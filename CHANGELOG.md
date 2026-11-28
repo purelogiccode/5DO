@@ -16,6 +16,14 @@ feature release on top of the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay
   button order from the rest positions. A USB DualSense was detected and mapped through
   all four face buttons, Create/Options, L3/R3, both sticks, the D-pad, and analog L2/R2.
 
+### Changed
+
+- **Faster library startup with large collections.** The first 100 games appear
+  immediately, the remaining games are added in 100-item batches, and cover-resolution
+  updates items in place instead of rebuilding the whole collection. Measured with 1,366
+  images: the first page applies in 10 ms and the full staged list completes in about
+  5.7 s, replacing the previous 1,442 ms full-list rebuild.
+
 ## [1.21.0] - 2026-11-28
 
 ### Added

@@ -52,6 +52,10 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class MainWindow : Window, IDisposable
 {
+    private const int LibraryInitialPageSize = 100;
+    private const int LibraryPageSize = 100;
+    private const int LibraryPageIntervalMilliseconds = 16;
+
     private NvramStore _nvramStore;
     private readonly AppSettings _settings;
     private readonly InMemorySerilogSink _logSink;
@@ -59,6 +63,12 @@ public partial class MainWindow : Window, IDisposable
     private readonly PlatformGamepadBackend? _gamepad;
     private readonly ObservableCollection<LibraryItem> _visibleGames = [];
     private readonly List<LibraryItem> _allGames = [];
+    private DispatcherTimer? _libraryPageTimer;
+    private Queue<LibraryItem>? _libraryPageQueue;
+    private LibraryItem? _pendingLibrarySelection;
+    private int _libraryPageGeneration;
+    private bool _libraryPageLoading;
+    private long _libraryPageStartedTimestamp;
     private readonly LibraryState _libraryState;
     private LibraryMetadataCatalog _libraryMetadata;
     private DiscHealthCache _discHealth;
@@ -4597,13 +4607,15 @@ public partial class MainWindow : Window, IDisposable
         e.Handled = true;
     }
 
-    private void ApplyLibraryFilter()
+    private void ApplyLibraryFilter(bool stage = false)
     {
         if (!_libraryReady)
         {
             return;
         }
 
+        CancelLibraryPageQueue();
+        var stopwatch = Stopwatch.StartNew();
         var query = SearchBox.Text?.Trim() ?? string.Empty;
         LibraryFilter filter = CurrentLibraryFilter();
         LibrarySort sort = CurrentLibrarySort();
@@ -4614,9 +4626,22 @@ public partial class MainWindow : Window, IDisposable
         visible.Sort((left, right) => LibraryQuery.Compare(left.Entry, right.Entry, sort));
 
         _visibleGames.Clear();
-        foreach (LibraryItem item in visible)
+        var firstPage = stage ? Math.Min(LibraryInitialPageSize, visible.Count) : visible.Count;
+        for (var index = 0; index < firstPage; index++)
         {
-            _visibleGames.Add(item);
+            _visibleGames.Add(visible[index]);
+        }
+
+        if (stage && visible.Count > firstPage)
+        {
+            _libraryPageLoading = true;
+            _libraryPageStartedTimestamp = Stopwatch.GetTimestamp();
+            _logger.ForCategory(LogCategory.Storage).Information(
+                "Library first page: {Page} of {Visible} items in {ElapsedMs} ms.",
+                firstPage,
+                visible.Count,
+                stopwatch.ElapsedMilliseconds);
+            StartLibraryPageQueue(visible.Skip(firstPage).ToList());
         }
 
         _syncingSelection = true;
@@ -4629,12 +4654,16 @@ public partial class MainWindow : Window, IDisposable
         {
             GridLibraryList.SelectedItem = null;
             ListLibraryList.SelectedItem = null;
+            if (stage && selected is not null && visible.Contains(selected))
+            {
+                _pendingLibrarySelection = selected;
+            }
         }
 
         _syncingSelection = false;
 
         var hasGames = _allGames.Count > 0;
-        var hasVisible = _visibleGames.Count > 0;
+        var hasVisible = visible.Count > 0;
         EmptyLibraryPanel.IsVisible = !hasVisible;
         if (!hasGames)
         {
@@ -4653,14 +4682,101 @@ public partial class MainWindow : Window, IDisposable
                     : "No game matches the selected collection.";
         }
 
+        UpdateLibraryCountText(query, filter);
+        if (stopwatch.ElapsedMilliseconds >= 25)
+        {
+            _logger.ForCategory(LogCategory.Storage).Debug(
+                "Library filter: {Visible} visible of {Total} items in {ElapsedMs} ms.",
+                _visibleGames.Count,
+                _allGames.Count,
+                stopwatch.ElapsedMilliseconds);
+        }
+    }
+
+    private void UpdateLibraryCountText()
+    {
+        UpdateLibraryCountText(
+            SearchBox.Text?.Trim() ?? string.Empty,
+            CurrentLibraryFilter());
+    }
+
+    private void UpdateLibraryCountText(string query, LibraryFilter filter)
+    {
         var narrowed = query.Length > 0 || filter != LibraryFilter.All;
-        LibraryCountText.Text = !hasGames
+        LibraryCountText.Text = _allGames.Count == 0
             ? "0 games"
-            : narrowed
-                ? $"{_visibleGames.Count} of {CountLabel(_allGames.Count)}"
-                : _libraryImageCount > _allGames.Count
-                    ? $"{CountLabel(_allGames.Count)} \u00b7 {_libraryImageCount:N0} images"
-                    : CountLabel(_allGames.Count);
+            : _libraryPageLoading
+                ? $"{_visibleGames.Count} of {CountLabel(_allGames.Count)} (loading...)"
+                : narrowed
+                    ? $"{_visibleGames.Count} of {CountLabel(_allGames.Count)}"
+                    : _libraryImageCount > _allGames.Count
+                        ? $"{CountLabel(_allGames.Count)} \u00b7 {_libraryImageCount:N0} images"
+                        : CountLabel(_allGames.Count);
+    }
+
+    private void StartLibraryPageQueue(List<LibraryItem> remaining)
+    {
+        if (remaining.Count == 0)
+        {
+            _libraryPageLoading = false;
+            return;
+        }
+
+        var generation = ++_libraryPageGeneration;
+        _libraryPageQueue = new Queue<LibraryItem>(remaining);
+        _libraryPageTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(LibraryPageIntervalMilliseconds),
+        };
+        _libraryPageTimer.Tick += (_, _) => PumpLibraryPageQueue(generation);
+        _libraryPageTimer.Start();
+    }
+
+    private void PumpLibraryPageQueue(int generation)
+    {
+        if (generation != _libraryPageGeneration || _libraryPageQueue is null)
+        {
+            return;
+        }
+
+        var added = 0;
+        while (added < LibraryPageSize && _libraryPageQueue.Count > 0)
+        {
+            LibraryItem item = _libraryPageQueue.Dequeue();
+            _visibleGames.Add(item);
+            if (ReferenceEquals(item, _pendingLibrarySelection))
+            {
+                SelectLibraryItem(item);
+                _pendingLibrarySelection = null;
+            }
+
+            added++;
+        }
+
+        var completed = _libraryPageQueue.Count == 0;
+        if (completed)
+        {
+            _libraryPageTimer?.Stop();
+            _libraryPageTimer = null;
+            _libraryPageQueue = null;
+            _libraryPageLoading = false;
+            _logger.ForCategory(LogCategory.Storage).Information(
+                "Library staged load completed: {Visible} visible items in {ElapsedMs} ms.",
+                _visibleGames.Count,
+                (long)Stopwatch.GetElapsedTime(_libraryPageStartedTimestamp).TotalMilliseconds);
+        }
+
+        UpdateLibraryCountText();
+    }
+
+    private void CancelLibraryPageQueue()
+    {
+        _libraryPageGeneration++;
+        _libraryPageTimer?.Stop();
+        _libraryPageTimer = null;
+        _libraryPageQueue = null;
+        _libraryPageLoading = false;
+        _pendingLibrarySelection = null;
     }
 
     private LibraryFilter CurrentLibraryFilter()
@@ -4928,7 +5044,38 @@ public partial class MainWindow : Window, IDisposable
             }
         }
 
-        ReplaceLibraryEntries(decorated);
+        var updated = 0;
+        if (_allGames.Count == decorated.Count)
+        {
+            var itemsByPath = new Dictionary<string, LibraryItem>(
+                _allGames.Count,
+                StringComparer.OrdinalIgnoreCase);
+            foreach (LibraryItem item in _allGames)
+            {
+                itemsByPath[item.Path] = item;
+            }
+
+            foreach (GameLibraryEntry entry in decorated)
+            {
+                if (itemsByPath.TryGetValue(entry.Path, out LibraryItem? item))
+                {
+                    item.Update(entry);
+                    updated++;
+                }
+            }
+        }
+
+        if (updated == decorated.Count)
+        {
+            _logger.ForCategory(LogCategory.Storage).Information(
+                "Library cover decorations updated in place: {Count} items.",
+                updated);
+        }
+        else
+        {
+            ReplaceLibraryEntries(decorated);
+        }
+
         var autoDownload = _settings.AutoDownloadCovers && !_suppressAutoDownloadOnce;
         _suppressAutoDownloadOnce = false;
         if (autoDownload)
@@ -5138,6 +5285,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void ReplaceLibraryEntries(IReadOnlyList<GameLibraryEntry> entries)
     {
+        var stopwatch = Stopwatch.StartNew();
         var selectedPath = SelectedLibraryItem()?.Path;
         ClearLibraryItems();
         foreach (var entry in entries
@@ -5147,22 +5295,38 @@ public partial class MainWindow : Window, IDisposable
             _allGames.Add(new LibraryItem(DecorateEntry(entry)));
         }
 
-        ApplyLibraryFilter();
+        long createdMs = stopwatch.ElapsedMilliseconds;
+        ApplyLibraryFilter(stage: true);
+        _logger.ForCategory(LogCategory.Storage).Information(
+            "Library UI replace: {Count} items created in {CreatedMs} ms, first page applied in {TotalMs} ms.",
+            _allGames.Count,
+            createdMs,
+            stopwatch.ElapsedMilliseconds);
         if (string.IsNullOrWhiteSpace(selectedPath))
         {
             return;
         }
 
-        var reselect = _visibleGames.FirstOrDefault(item =>
+        var reselect = _allGames.FirstOrDefault(item =>
             string.Equals(item.Path, selectedPath, StringComparison.OrdinalIgnoreCase));
-        if (reselect is not null)
+        if (reselect is null)
+        {
+            return;
+        }
+
+        if (_visibleGames.Contains(reselect))
         {
             SelectLibraryItem(reselect);
+        }
+        else
+        {
+            _pendingLibrarySelection = reselect;
         }
     }
 
     private void ClearLibraryItems()
     {
+        CancelLibraryPageQueue();
         _syncingSelection = true;
         GridLibraryList.SelectedItem = null;
         ListLibraryList.SelectedItem = null;
@@ -7944,6 +8108,7 @@ public partial class MainWindow : Window, IDisposable
         _displaySleep.Release();
         StopDisplayRefresh();
         _libraryScanCts?.Cancel();
+        CancelLibraryPageQueue();
         _playtime.Stop();
         StopInputRecording(save: true);
         _logTimer.Stop();

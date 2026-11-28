@@ -1066,3 +1066,27 @@ visible output lags the newest field by up to one field period. This is the docu
 trade-off, not an emulation-speed change. Bob-deinterlaced 480i content can show
 field-pair ghosting with the toggle on; use Auto/Weave for interlaced titles or turn it
 off.
+
+### 8.10 Library startup paging (2026-11-28)
+
+The desktop library used to populate the full `ObservableCollection` before the first
+layout pass, then rebuild every `LibraryItem` again after cover resolution. With the
+1,366-image `J:\Panasonic 3DO` corpus and a warm `library-cache.json`, the second rebuild
+took **1,442 ms** and the non-virtualizing `WrapPanel` kept the UI busy for roughly 6.5 s.
+The shell now adds the first **100** items immediately, appends the remaining items in
+100-item batches on a 16 ms `DispatcherTimer`, and updates cover decorations in place
+instead of replacing the collection.
+
+Measured on the Windows 11 / Ryzen 9 7900 host, Release build, no disc auto-open:
+
+| Library view | Before: first fill | Before: second rebuild | After: first page | After: full list |
+|---|---:|---:|---:|---:|
+| 1,366 entries (duplicates shown) | 66 ms | 1,442 ms | **6 ms / 10 ms applied** | 5,709 ms |
+| 653 entries (deduplicated) | 32 ms | 537 ms | **6 ms / 9 ms applied** | ~2,800 ms |
+
+The first page is available before the window finishes its first layout pass, and cover
+resolution no longer rebuilds the list (`Library cover decorations updated in place`).
+The remaining full-list time is the `WrapPanel` realizing one card per entry; a
+virtualizing wrap panel or pagination is the next step if the 1,366-entry tail still
+feels slow. The 1,366-entry tail is presentation-only and does not affect emulation,
+input, audio, or frame hashes.
