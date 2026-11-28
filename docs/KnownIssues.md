@@ -255,16 +255,19 @@ checksums are attached, and legal/attribution sign-off is recorded.
   keyboard and gamepad input work. If input is still missing, check **Settings >
   Emulation > Active input devices** and the per-game override.
 
-## Windows gamepads (2026-11-13)
+## Windows gamepads (2026-11-28)
 
-- The DirectInput/HID backend enumerates legacy pads and appends XInput slots. The
-  translation, hot-plug, and trigger calibration paths are covered by tests, but the
-  validation host had no physical DirectInput-only pad attached. Use
-  `FiveDo --gamepad-probe` to record the source, count, and raw
-  samples for the hardware check.
-- DirectInput device button numbering follows the common HID layout; unusual vendor
-  mappings can be remapped in Input Bindings. XInput remains the fallback when no
+- DirectInput 8 does not export `c_dfDIJoystick2`; the backend now builds the
+  DIDATAFORMAT in managed code, sets each axis to the -10000..10000 logical range, and
+  detects the classic Xbox or PlayStation axis/button order from the rest positions. A
+  USB DualSense (`VID_054C&PID_0CE6`) was validated: `--gamepad-probe` reported
+  `connected=1`, `layout=PlayStation`, all four face buttons, Create/Options, L3/R3,
+  both sticks, D-pad Up/Down, and analog L2/R2. XInput remains the fallback when no
   DirectInput pad is present.
+- DirectInput button numbering follows the pad's HID order; unusual vendor mappings can
+  be remapped in Input Bindings.
+- `FiveDo --gamepad-probe` prints the source, connected count, detected layout, and raw
+  button/axis samples for the hardware check.
 
 ## External metadata and media (2026-11-13)
 

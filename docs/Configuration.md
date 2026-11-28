@@ -493,6 +493,10 @@ Default gamepad mapping:
 | Start | P |
 | Select | X |
 
+PlayStation pads keep the same physical positions after layout detection: Cross is South
+(A), Square is West (B), Triangle is North (C), and Circle is East (unbound by default).
+Create is Select (X), Options is Start (P), and L3/R3 are the stick clicks.
+
 Explicit stick/trigger bindings win over the fallback. The default radial dead zone is
 0.5; the default trigger threshold is 0.5.
 
@@ -526,15 +530,20 @@ out of the DirectInput list by name, so one physical pad is never exposed twice.
 first XInput device remains player 1 when no DirectInput pad is attached, so existing
 profiles are unchanged.
 
+- DirectInput 8 does not export `c_dfDIJoystick2`, so the source builds the
+  DIDATAFORMAT in managed code with optional axes, POV hats, and buttons, then sets every
+  axis to the -10000..10000 logical range.
 - DirectInput uses background, non-exclusive cooperative level; the emulator does not
   take exclusive ownership of a pad.
 - Devices are re-enumerated every ten seconds. Unplugged devices are released; a newly
   attached pad appears without restarting the emulator.
-- Button 0-9 follow the common HID layout (South, East, West, North, LB, RB, Select,
-  Start, L3, R3). POV hat 0 maps to the D-pad. Z and Rz are treated as triggers with a
-  calibrated rest position; a centered Z axis is split into left/right movement.
-- `--gamepad-probe` prints the active source, connected count, and raw samples for
-  controller diagnostics.
+- The axis order is detected from the rest positions. Classic pads use X/Y for the left
+  stick, Rx/Ry for the right stick, and Z/Rz for the triggers. PlayStation HID pads use
+  Z/Rz for the right stick and Rx/Ry for the triggers; their buttons map Square/Cross/
+  Circle/Triangle to West/South/East/North, Create/Options to Select/Start, and L3/R3 to
+  the stick clicks. POV hat 0 maps to the D-pad.
+- `--gamepad-probe` prints the active source, connected count, detected layout, and raw
+  samples for controller diagnostics.
 
 Linux uses `EvdevGamepadSource`; macOS uses `MacOsGamepadSource` (IOKit HID). The
 eight-player binding profile is identical on every platform.

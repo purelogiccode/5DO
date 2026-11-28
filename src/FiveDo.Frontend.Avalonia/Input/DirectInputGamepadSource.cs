@@ -26,13 +26,48 @@ internal static class DirectInputStateTranslator
     /// <param name="buttons">128 DirectInput button bytes.</param>
     /// <param name="leftTrigger">Calibrated left trigger value in the range 0-1.</param>
     /// <param name="rightTrigger">Calibrated right trigger value in the range 0-1.</param>
+    /// <param name="layout">Button order reported by the device.</param>
     /// <returns>The translated sample.</returns>
     internal static GamepadState Translate(
         ReadOnlySpan<int> axes,
         ReadOnlySpan<uint> pov,
         ReadOnlySpan<byte> buttons,
         float leftTrigger,
-        float rightTrigger)
+        float rightTrigger,
+        DirectInputLayout layout = DirectInputLayout.Classic)
+    {
+        GamepadButtons result = layout == DirectInputLayout.PlayStation
+            ? MapPlayStationButtons(buttons)
+            : MapClassicButtons(buttons);
+
+        leftTrigger = Math.Clamp(leftTrigger, 0f, 1f);
+        rightTrigger = Math.Clamp(rightTrigger, 0f, 1f);
+        if (leftTrigger >= GamepadMapper.DefaultTriggerThreshold)
+        {
+            result |= GamepadButtons.LeftTrigger;
+        }
+
+        if (rightTrigger >= GamepadMapper.DefaultTriggerThreshold)
+        {
+            result |= GamepadButtons.RightTrigger;
+        }
+
+        if (pov.Length > 0)
+        {
+            ApplyPov(pov[0], ref result);
+        }
+
+        return new GamepadState(
+            result,
+            NormalizeAxis(GetAxis(axes, 0)),
+            NormalizeAxis(-GetAxis(axes, 1)),
+            NormalizeAxis(GetAxis(axes, 3)),
+            NormalizeAxis(-GetAxis(axes, 4)),
+            leftTrigger,
+            rightTrigger);
+    }
+
+    private static GamepadButtons MapClassicButtons(ReadOnlySpan<byte> buttons)
     {
         GamepadButtons result = GamepadButtons.None;
         if (IsPressed(buttons, 0))
@@ -85,31 +120,75 @@ internal static class DirectInputStateTranslator
             result |= GamepadButtons.RightStick;
         }
 
-        leftTrigger = Math.Clamp(leftTrigger, 0f, 1f);
-        rightTrigger = Math.Clamp(rightTrigger, 0f, 1f);
-        if (leftTrigger >= GamepadMapper.DefaultTriggerThreshold)
+        return result;
+    }
+
+    private static GamepadButtons MapPlayStationButtons(ReadOnlySpan<byte> buttons)
+    {
+        GamepadButtons result = GamepadButtons.None;
+        if (IsPressed(buttons, 0))
+        {
+            result |= GamepadButtons.West; // Square
+        }
+
+        if (IsPressed(buttons, 1))
+        {
+            result |= GamepadButtons.South; // Cross
+        }
+
+        if (IsPressed(buttons, 2))
+        {
+            result |= GamepadButtons.East; // Circle
+        }
+
+        if (IsPressed(buttons, 3))
+        {
+            result |= GamepadButtons.North; // Triangle
+        }
+
+        if (IsPressed(buttons, 4))
+        {
+            result |= GamepadButtons.LeftShoulder;
+        }
+
+        if (IsPressed(buttons, 5))
+        {
+            result |= GamepadButtons.RightShoulder;
+        }
+
+        // Buttons 6 and 7 are the digital L2/R2 contacts; mirror them so a trigger still
+        // reports when the analog axis is unavailable.
+        if (IsPressed(buttons, 6))
         {
             result |= GamepadButtons.LeftTrigger;
         }
 
-        if (rightTrigger >= GamepadMapper.DefaultTriggerThreshold)
+        if (IsPressed(buttons, 7))
         {
             result |= GamepadButtons.RightTrigger;
         }
 
-        if (pov.Length > 0)
+        if (IsPressed(buttons, 8))
         {
-            ApplyPov(pov[0], ref result);
+            result |= GamepadButtons.Select; // Create
         }
 
-        return new GamepadState(
-            result,
-            NormalizeAxis(GetAxis(axes, 0)),
-            NormalizeAxis(-GetAxis(axes, 1)),
-            NormalizeAxis(GetAxis(axes, 3)),
-            NormalizeAxis(-GetAxis(axes, 4)),
-            leftTrigger,
-            rightTrigger);
+        if (IsPressed(buttons, 9))
+        {
+            result |= GamepadButtons.Start; // Options
+        }
+
+        if (IsPressed(buttons, 10))
+        {
+            result |= GamepadButtons.LeftStick; // L3
+        }
+
+        if (IsPressed(buttons, 11))
+        {
+            result |= GamepadButtons.RightStick; // R3
+        }
+
+        return result;
     }
 
     /// <summary>Normalizes a DirectInput axis value to -1 through +1.</summary>
@@ -164,7 +243,258 @@ internal static class DirectInputStateTranslator
 }
 
 /// <summary>
-/// A Windows gamepad source that combines legacy DirectInput/HID devices with XInput.
+/// Owns the managed DirectInput joystick data format.
+/// </summary>
+/// <remarks>
+/// DirectInput 8 exports <c>DirectInput8Create</c> from dinput8.dll but not the
+/// <c>c_dfDIJoystick2</c> data symbol; that symbol comes from the static import library.
+/// The format is rebuilt here with the same DIDATAFORMAT/DIJOYSTATE2 layout the reader
+/// below uses: eight axes, four POV hats, and 128 buttons.
+/// </remarks>
+internal sealed class DirectInputDataFormat : IDisposable
+{
+    internal const int AxisCount = 8;
+    internal const int PovCount = 4;
+    internal const int ButtonCount = 128;
+    internal const int ObjectCount = AxisCount + PovCount + ButtonCount;
+    internal const int DataSize = 272;
+    internal const int AxisOffset = 0;
+    internal const int PovOffset = 32;
+    internal const int ButtonOffset = 48;
+
+    private const uint AbsAxisFlag = 0x00000001;
+    private const uint AxisType = 0x00000003;
+    private const uint ButtonType = 0x0000000C;
+    private const uint PovType = 0x00000010;
+    private const uint AnyInstance = 0x00FFFF00;
+    private const uint OptionalFlag = 0x80000000;
+    private const uint AspectPosition = 0x00000100;
+
+    private static readonly Guid[] GuidTable =
+    [
+        new("A36D02E0-C9F3-11CF-BFC7-444553540000"), // X
+        new("A36D02E1-C9F3-11CF-BFC7-444553540000"), // Y
+        new("A36D02E2-C9F3-11CF-BFC7-444553540000"), // Z
+        new("A36D02F4-C9F3-11CF-BFC7-444553540000"), // Rx
+        new("A36D02F5-C9F3-11CF-BFC7-444553540000"), // Ry
+        new("A36D02E3-C9F3-11CF-BFC7-444553540000"), // Rz
+        new("A36D02E4-C9F3-11CF-BFC7-444553540000"), // Slider
+        new("A36D02F2-C9F3-11CF-BFC7-444553540000"), // POV
+    ];
+
+    private IntPtr _header;
+    private IntPtr _objects;
+    private IntPtr _guids;
+    private bool _disposed;
+
+    private DirectInputDataFormat()
+    {
+    }
+
+    /// <summary>Gets the native DIDATAFORMAT pointer passed to SetDataFormat.</summary>
+    internal IntPtr Pointer => _header;
+
+    /// <summary>Creates the data format.</summary>
+    /// <returns>The owning format instance.</returns>
+    internal static DirectInputDataFormat Create()
+    {
+        var format = new DirectInputDataFormat();
+        int guidSize = Marshal.SizeOf<Guid>();
+        format._guids = Marshal.AllocHGlobal(guidSize * GuidTable.Length);
+        for (var index = 0; index < GuidTable.Length; index++)
+        {
+            Marshal.StructureToPtr(GuidTable[index], IntPtr.Add(format._guids, index * guidSize), false);
+        }
+
+        int objectSize = Marshal.SizeOf<DidObjectDataFormat>();
+        format._objects = Marshal.AllocHGlobal(objectSize * ObjectCount);
+        var slot = 0;
+        for (var axis = 0; axis < AxisCount; axis++)
+        {
+            format.WriteObject(slot++, axis, (uint)(axis * sizeof(int)), AxisType, AspectPosition);
+        }
+
+        for (var pov = 0; pov < PovCount; pov++)
+        {
+            format.WriteObject(slot++, 7, (uint)(PovOffset + (pov * sizeof(int))), PovType);
+        }
+
+        for (var button = 0; button < ButtonCount; button++)
+        {
+            format.WriteObject(slot++, -1, (uint)(ButtonOffset + button), ButtonType);
+        }
+
+        var header = new DidDataFormat
+        {
+            Size = (uint)Marshal.SizeOf<DidDataFormat>(),
+            ObjectSize = (uint)objectSize,
+            Flags = AbsAxisFlag,
+            DataSize = DataSize,
+            ObjectCount = ObjectCount,
+            Objects = format._objects,
+        };
+        format._header = Marshal.AllocHGlobal(Marshal.SizeOf<DidDataFormat>());
+        Marshal.StructureToPtr(header, format._header, false);
+        return format;
+    }
+
+    /// <summary>Reads the native header for diagnostics and tests.</summary>
+    /// <returns>The DIDATAFORMAT header.</returns>
+    internal DidDataFormat ReadHeader()
+    {
+        return Marshal.PtrToStructure<DidDataFormat>(_header);
+    }
+
+    /// <summary>Reads one native object entry for diagnostics and tests.</summary>
+    /// <param name="index">Object index.</param>
+    /// <returns>The DIOBJECTDATAFORMAT entry.</returns>
+    internal DidObjectDataFormat ReadObject(int index)
+    {
+        return Marshal.PtrToStructure<DidObjectDataFormat>(
+            IntPtr.Add(_objects, index * Marshal.SizeOf<DidObjectDataFormat>()));
+    }
+
+    /// <summary>Reads one GUID from the format table for diagnostics and tests.</summary>
+    /// <param name="index">GUID index.</param>
+    /// <returns>The GUID.</returns>
+    internal Guid ReadGuid(int index)
+    {
+        return Marshal.PtrToStructure<Guid>(IntPtr.Add(_guids, index * Marshal.SizeOf<Guid>()));
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        foreach (IntPtr pointer in new[] { _header, _objects, _guids })
+        {
+            if (pointer != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(pointer);
+            }
+        }
+
+        _header = IntPtr.Zero;
+        _objects = IntPtr.Zero;
+        _guids = IntPtr.Zero;
+    }
+
+    private void WriteObject(int index, int guidIndex, uint offset, uint type, uint flags = 0)
+    {
+        var entry = new DidObjectDataFormat
+        {
+            Guid = guidIndex < 0
+                ? IntPtr.Zero
+                : IntPtr.Add(_guids, guidIndex * Marshal.SizeOf<Guid>()),
+            Offset = offset,
+            Type = type | AnyInstance | OptionalFlag,
+            Flags = flags,
+        };
+        Marshal.StructureToPtr(
+            entry,
+            IntPtr.Add(_objects, index * Marshal.SizeOf<DidObjectDataFormat>()),
+            false);
+    }
+}
+
+/// <summary>The native DIDATAFORMAT header.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct DidDataFormat
+{
+    internal uint Size;
+    internal uint ObjectSize;
+    internal uint Flags;
+    internal uint DataSize;
+    internal uint ObjectCount;
+    internal IntPtr Objects;
+}
+
+/// <summary>The native DIOBJECTDATAFORMAT entry.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct DidObjectDataFormat
+{
+    internal IntPtr Guid;
+    internal uint Offset;
+    internal uint Type;
+    internal uint Flags;
+}
+
+/// <summary>The native DIPROPRANGE request used to set the axis logical range.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct DidPropertyRange
+{
+    internal uint Size;
+    internal uint HeaderSize;
+    internal uint Object;
+    internal uint How;
+    internal int Minimum;
+    internal int Maximum;
+}
+
+/// <summary>The DirectInput axis and button order used by the connected pad.</summary>
+internal enum DirectInputLayout
+{
+    /// <summary>X/Y sticks, Rx/Ry right stick, Z/Rz triggers (classic joystick).</summary>
+    Classic,
+
+    /// <summary>X/Y sticks, Z/Rz right stick, Rx/Ry triggers (PlayStation HID).</summary>
+    PlayStation,
+}
+
+/// <summary>Maps the raw DirectInput axis order to the classic X/Y/Rx/Ry/Z/Rz layout.</summary>
+internal static class DirectInputAxisMapping
+{
+    private const int LayoutMargin = 4000;
+
+    /// <summary>Detects the axis order from the rest positions of the stick and trigger pairs.</summary>
+    /// <param name="axes">Raw axes in DirectInput order.</param>
+    /// <returns>The detected layout, or <see langword="null"/> when both pairs are deflected.</returns>
+    internal static DirectInputLayout? TryDetect(ReadOnlySpan<int> axes)
+    {
+        int zPair = Math.Abs(axes[2]) + Math.Abs(axes[5]);
+        int rPair = Math.Abs(axes[3]) + Math.Abs(axes[4]);
+        if (zPair + LayoutMargin < rPair)
+        {
+            return DirectInputLayout.PlayStation;
+        }
+
+        return rPair + LayoutMargin < zPair ? DirectInputLayout.Classic : null;
+    }
+
+    /// <summary>Detects the axis order, falling back to the classic layout when ambiguous.</summary>
+    /// <param name="axes">Raw axes in DirectInput order.</param>
+    /// <returns>The detected layout.</returns>
+    internal static DirectInputLayout Detect(ReadOnlySpan<int> axes)
+    {
+        return TryDetect(axes) ?? DirectInputLayout.Classic;
+    }
+
+    /// <summary>Copies the raw axes into the classic order used by the translator.</summary>
+    /// <param name="axes">Raw axes in DirectInput order.</param>
+    /// <param name="layout">Detected axis layout.</param>
+    /// <param name="destination">Destination with room for eight axes.</param>
+    internal static void Normalize(
+        ReadOnlySpan<int> axes,
+        DirectInputLayout layout,
+        Span<int> destination)
+    {
+        axes.CopyTo(destination);
+        if (layout == DirectInputLayout.PlayStation)
+        {
+            destination[2] = axes[3];
+            destination[3] = axes[2];
+            destination[4] = axes[5];
+            destination[5] = axes[4];
+        }
+    }
+}
+
+/// <summary>A Windows gamepad source that combines legacy DirectInput/HID devices with XInput.
 /// </summary>
 /// <remarks>
 /// DirectInput 8 enumerates legacy HID pads (including axes, POV hats, and triggers) that
@@ -179,10 +509,8 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     private const uint DiEDflAttachedOnly = 0x0001;
     private const uint DisclNonExclusive = 0x00000002;
     private const uint DisclBackground = 0x00000008;
-    private const int DeviceStateBytes = 272;
-    private const int ButtonOffset = 48;
-    private const int PovOffset = 32;
-    private const int AxisOffset = 0;
+    private const int DipropRange = 4;
+    private const uint DipHowByOffset = 1;
     private const int ReenumerationMilliseconds = 10_000;
     private const int DiInputLost = unchecked((int)0x8007001E);
     private const int DiNotAcquired = unchecked((int)0x8007000C);
@@ -191,7 +519,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
 
     private readonly IntPtr _library;
     private readonly IntPtr _directInput;
-    private readonly IntPtr _dataFormat;
+    private readonly DirectInputDataFormat _dataFormat;
     private readonly IntPtr _window;
     private readonly Dictionary<Guid, Device> _devices = [];
     private readonly List<GamepadState> _samples = [];
@@ -199,7 +527,10 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     private long _lastEnumeration;
     private int _count;
 
-    private DirectInputGamepadSource(IntPtr library, IntPtr directInput, IntPtr dataFormat)
+    private DirectInputGamepadSource(
+        IntPtr library,
+        IntPtr directInput,
+        DirectInputDataFormat dataFormat)
     {
         _library = library;
         _directInput = directInput;
@@ -211,6 +542,9 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     /// <inheritdoc />
     public int Count => _count;
 
+    /// <summary>Gets the number of currently enumerated DirectInput devices.</summary>
+    internal int DeviceCount => _devices.Count;
+
     /// <summary>Loads DirectInput 8 and creates the source.</summary>
     /// <returns>The source, or <see langword="null"/> when DirectInput is unavailable.</returns>
     internal static DirectInputGamepadSource? TryCreate()
@@ -221,16 +555,17 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             return null;
         }
 
+        if (!NativeLibrary.TryGetExport(library, "DirectInput8Create", out var createAddress))
+        {
+            NativeLibrary.Free(library);
+            return null;
+        }
+
+        DirectInputDataFormat? dataFormat = null;
         IntPtr directInput = IntPtr.Zero;
         try
         {
-            if (!NativeLibrary.TryGetExport(library, "DirectInput8Create", out var createAddress)
-                || !NativeLibrary.TryGetExport(library, "c_dfDIJoystick2", out var dataFormat))
-            {
-                NativeLibrary.Free(library);
-                return null;
-            }
-
+            dataFormat = DirectInputDataFormat.Create();
             var create = Marshal.GetDelegateForFunctionPointer<NativeMethods.CreateDelegate>(createAddress);
             IntPtr module = NativeMethods.GetModuleHandleW(null);
             Guid interfaceId = DirectInput8W;
@@ -243,6 +578,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             if (result < 0 || directInput == IntPtr.Zero)
             {
                 NativeLibrary.Free(library);
+                dataFormat.Dispose();
                 return null;
             }
 
@@ -259,6 +595,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
                 Release(directInput);
             }
 
+            dataFormat?.Dispose();
             NativeLibrary.Free(library);
             return null;
         }
@@ -317,6 +654,8 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         {
             NativeLibrary.Free(_library);
         }
+
+        _dataFormat.Dispose();
     }
 
     private void Enumerate()
@@ -326,7 +665,13 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         NativeMethods.EnumCallbackDelegate callback = (instance, _) =>
         {
             DidDeviceInstance device = Marshal.PtrToStructure<DidDeviceInstance>(instance);
-            if (!IsXInputDevice(device.ProductName) && !IsXInputDevice(device.InstanceName))
+            bool filtered = IsXInputDevice(device.ProductName) || IsXInputDevice(device.InstanceName);
+            Serilog.Log.Debug(
+                "DirectInput device {InstanceName} ({ProductName}) filtered={Filtered}.",
+                device.InstanceName,
+                device.ProductName,
+                filtered);
+            if (!filtered)
             {
                 found.Add(device.Instance);
             }
@@ -344,6 +689,10 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         // The native enumerator calls through a function pointer that the GC cannot
         // see. Keep the delegate rooted until EnumDevices returns.
         GC.KeepAlive(callback);
+        Serilog.Log.Debug(
+            "DirectInput enumeration returned 0x{Result:X8} with {Count} device(s).",
+            result,
+            found.Count);
         if (result < 0)
         {
             return;
@@ -386,14 +735,19 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             IntPtr.Zero);
         if (result < 0 || handle == IntPtr.Zero)
         {
+            Serilog.Log.Debug(
+                "DirectInput CreateDevice returned 0x{Result:X8} (handle={Handle}).",
+                result,
+                handle);
             return false;
         }
 
         try
         {
-            result = GetDelegate<NativeMethods.SetDataFormatDelegate>(handle, 11)(handle, _dataFormat);
+            result = GetDelegate<NativeMethods.SetDataFormatDelegate>(handle, 11)(handle, _dataFormat.Pointer);
             if (result < 0)
             {
+                Serilog.Log.Debug("DirectInput SetDataFormat returned 0x{Result:X8}.", result);
                 Release(handle);
                 return false;
             }
@@ -404,12 +758,19 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
                 DisclBackground | DisclNonExclusive);
             if (result < 0)
             {
+                Serilog.Log.Debug("DirectInput SetCooperativeLevel returned 0x{Result:X8}.", result);
                 Release(handle);
                 return false;
             }
 
-            _ = GetDelegate<NativeMethods.AcquireDelegate>(handle, 7)(handle);
-            device = new Device(handle, Marshal.AllocHGlobal(DeviceStateBytes));
+            SetAxisRange(handle);
+            result = GetDelegate<NativeMethods.AcquireDelegate>(handle, 7)(handle);
+            if (result < 0)
+            {
+                Serilog.Log.Debug("DirectInput Acquire returned 0x{Result:X8}.", result);
+            }
+
+            device = new Device(handle, Marshal.AllocHGlobal(DirectInputDataFormat.DataSize));
             return true;
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
@@ -417,6 +778,41 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             Serilog.Log.Debug(exception, "DirectInput device setup failed.");
             Release(handle);
             return false;
+        }
+    }
+
+    private static void SetAxisRange(IntPtr handle)
+    {
+        var setProperty = GetDelegate<NativeMethods.SetPropertyDelegate>(handle, 6);
+        int size = Marshal.SizeOf<DidPropertyRange>();
+        IntPtr buffer = Marshal.AllocHGlobal(size);
+        try
+        {
+            for (var axis = 0; axis < DirectInputDataFormat.AxisCount; axis++)
+            {
+                var range = new DidPropertyRange
+                {
+                    Size = (uint)size,
+                    HeaderSize = 16,
+                    Object = (uint)(axis * sizeof(int)),
+                    How = DipHowByOffset,
+                    Minimum = -10000,
+                    Maximum = 10000,
+                };
+                Marshal.StructureToPtr(range, buffer, false);
+                int result = setProperty(handle, DipropRange, buffer);
+                if (result < 0 && axis < 6)
+                {
+                    Serilog.Log.Debug(
+                        "DirectInput DIPROP_RANGE for axis {Axis} returned 0x{Result:X8}.",
+                        axis,
+                        result);
+                }
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
         }
     }
 
@@ -438,7 +834,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
 
     private static GamepadState ReadDevice(Device device)
     {
-        int result = device.GetState(device.Handle, DeviceStateBytes, device.State);
+        int result = device.GetState(device.Handle, DirectInputDataFormat.DataSize, device.State);
         if (result == DiNotAcquired)
         {
             _ = device.Acquire(device.Handle);
@@ -453,24 +849,97 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         Span<int> axes = stackalloc int[DirectInputStateTranslator.AxisCount];
         for (var i = 0; i < axes.Length; i++)
         {
-            axes[i] = Marshal.ReadInt32(device.State, AxisOffset + (i * 4));
+            axes[i] = Marshal.ReadInt32(device.State, DirectInputDataFormat.AxisOffset + (i * sizeof(int)));
         }
 
         Span<uint> pov = stackalloc uint[DirectInputStateTranslator.PovCount];
         for (var i = 0; i < pov.Length; i++)
         {
-            pov[i] = unchecked((uint)Marshal.ReadInt32(device.State, PovOffset + (i * 4)));
+            pov[i] = unchecked((uint)Marshal.ReadInt32(
+                device.State,
+                DirectInputDataFormat.PovOffset + (i * sizeof(int))));
         }
 
         Span<byte> buttons = stackalloc byte[DirectInputStateTranslator.ButtonCount];
         for (var i = 0; i < buttons.Length; i++)
         {
-            buttons[i] = Marshal.ReadByte(device.State, ButtonOffset + i);
+            buttons[i] = Marshal.ReadByte(device.State, DirectInputDataFormat.ButtonOffset + i);
         }
 
-        device.CalibrateTriggers(axes);
-        (float left, float right) = device.ReadTriggers(axes);
-        return DirectInputStateTranslator.Translate(axes, pov, buttons, left, right);
+        if (IsEmptySample(axes, buttons))
+        {
+            return GamepadState.Empty;
+        }
+
+        device.DetectLayout(axes);
+        Span<int> normalized = stackalloc int[DirectInputStateTranslator.AxisCount];
+        DirectInputAxisMapping.Normalize(axes, device.Layout ?? DirectInputLayout.Classic, normalized);
+
+        if (device.ShouldReportRaw(buttons))
+        {
+            Serilog.Log.Debug(
+                "DirectInput raw sample: axes={Axes} pov={Pov} pressed=[{Pressed}] layout={Layout}.",
+                string.Join(',', axes.ToArray()),
+                string.Join(',', pov.ToArray()),
+                PressedIndices(buttons),
+                device.Layout);
+        }
+
+        device.CalibrateTriggers(normalized);
+        (float left, float right) = device.ReadTriggers(normalized);
+        return DirectInputStateTranslator.Translate(
+            normalized,
+            pov,
+            buttons,
+            left,
+            right,
+            device.Layout ?? DirectInputLayout.Classic);
+    }
+
+    private static bool IsEmptySample(ReadOnlySpan<int> axes, ReadOnlySpan<byte> buttons)
+    {
+        if (CountPressed(buttons) != 0)
+        {
+            return false;
+        }
+
+        foreach (int axis in axes)
+        {
+            if (axis != 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static int CountPressed(ReadOnlySpan<byte> buttons)
+    {
+        var count = 0;
+        foreach (byte button in buttons)
+        {
+            if (button != 0)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static string PressedIndices(ReadOnlySpan<byte> buttons)
+    {
+        var indices = new List<int>();
+        for (var index = 0; index < buttons.Length; index++)
+        {
+            if (buttons[index] != 0)
+            {
+                indices.Add(index);
+            }
+        }
+
+        return string.Join(',', indices);
     }
 
     private static bool IsXInputDevice(string name)
@@ -502,6 +971,10 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     private sealed class Device : IDisposable
     {
         private bool _hasCalibration;
+        private bool _hasReportedRaw;
+        private ulong _buttonMaskLow;
+        private ulong _buttonMaskHigh;
+        private DirectInputLayout? _layout;
         private int _zRest;
         private int _rzRest;
 
@@ -524,6 +997,16 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
 
         public NativeMethods.GetDeviceStateDelegate GetState { get; }
 
+        /// <summary>Gets the detected axis layout, or <see langword="null"/> before the first sample.</summary>
+        public DirectInputLayout? Layout => _layout;
+
+        /// <summary>Detects the axis order from the rest positions of the stick and trigger pairs.</summary>
+        /// <param name="axes">Raw axes in DirectInput order.</param>
+        public void DetectLayout(ReadOnlySpan<int> axes)
+        {
+            _layout ??= DirectInputAxisMapping.TryDetect(axes);
+        }
+
         public void CalibrateTriggers(ReadOnlySpan<int> axes)
         {
             if (_hasCalibration)
@@ -534,6 +1017,40 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             _zRest = axes[2];
             _rzRest = axes[5];
             _hasCalibration = true;
+        }
+
+        /// <summary>Reports whether the raw button sample changed since the last log.</summary>
+        /// <param name="buttons">Current button bytes.</param>
+        /// <returns><see langword="true"/> for the first sample or a changed button set.</returns>
+        public bool ShouldReportRaw(ReadOnlySpan<byte> buttons)
+        {
+            ulong low = 0;
+            ulong high = 0;
+            for (var index = 0; index < buttons.Length && index < 64; index++)
+            {
+                if (buttons[index] != 0)
+                {
+                    low |= 1UL << index;
+                }
+            }
+
+            for (var index = 64; index < buttons.Length && index < 128; index++)
+            {
+                if (buttons[index] != 0)
+                {
+                    high |= 1UL << (index - 64);
+                }
+            }
+
+            if (_hasReportedRaw && low == _buttonMaskLow && high == _buttonMaskHigh)
+            {
+                return false;
+            }
+
+            _hasReportedRaw = true;
+            _buttonMaskLow = low;
+            _buttonMaskHigh = high;
+            return true;
         }
 
         public (float Left, float Right) ReadTriggers(ReadOnlySpan<int> axes)
@@ -645,6 +1162,9 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
 
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         internal delegate int SetDataFormatDelegate(IntPtr self, IntPtr dataFormat);
+
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        internal delegate int SetPropertyDelegate(IntPtr self, IntPtr property, IntPtr header);
 
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         internal delegate int SetCooperativeLevelDelegate(IntPtr self, IntPtr window, uint flags);

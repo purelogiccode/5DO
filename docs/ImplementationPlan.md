@@ -7,7 +7,7 @@ only**; completed items, their evidence, the full stable-ID history, and the com
 portions of partially open IDs are in
 [ImplementationPlanArchive.md](ImplementationPlanArchive.md) Part II and §17.
 **Open items:** 12 - 2 P0 compliance/evidence, 3 platform/presentation, 3 release/packaging,
-2 rendering, 2 hardware/media.
+1 product, 2 rendering, 1 hardware/media.
 
 > **Filter rule.** An item belongs in §3 only when it can be completed and evidenced with
 > the current 378-title corpus, the current codebase, and obtainable hardware or CI. Items
@@ -24,7 +24,7 @@ portions of partially open IDs are in
 ## 1. Completed baseline
 
 No remaining §3 item is fully implemented; every open ID still has a remaining `Done when`
-condition. The completed `REL-13`/`REL-12`/`SYS-28`/`VID-22`/`UX-33`/`SYS-25`/`UX-38` rows are in
+condition. The completed `REL-13`/`REL-12`/`SYS-28`/`VID-22`/`UX-33`/`SYS-25`/`UX-38`/`SYS-23` rows are in
 [ImplementationPlanArchive.md](ImplementationPlanArchive.md) §12, completed sub-features of
 the still-partial IDs are in §17, and the completed baseline, results, stable-ID history,
 and release history are in §10–§16. Do not reopen a completed ID without new measurement.
@@ -112,7 +112,6 @@ prototype; more than two players and pointer devices remain out of scope.
 
 | ID | Status | Effort | Missing work | Why it is achievable | Done when |
 |---|---|---|---|---|---|
-| **SYS-23** | Awaiting hardware | M | **Windows DirectInput/generic HID gamepad physical check**: detect and map a physical DirectInput-only pad. The backend, duplicate filtering, trigger calibration, XInput fallback, and axis/POV/trigger tests are in archive §17. | `IRawGamepadSource`, `PlatformRawGamepadSource`, and `GamepadMapper` already abstract and test the mapping; a Windows source is additive. | A DirectInput-only pad is detected and mapped on Windows; axis/POV/trigger tests pass; XInput remains the default fallback; the backend and device selection are documented in [Configuration.md](Configuration.md). |
 | **SYS-29** | Partial | M | **Representative real-image validation**: the read-only Alcohol MDS/MDX and CloneCD CCD/IMG/SUB readers, factory/scanner/file-picker wiring, and synthetic/malformed tests are complete (archive §17). Remaining: open representative real 3DO MDS/MDF and CCD/IMG/SUB images, list tracks, verify sectors, and compare the 600-frame hash/PC with the equivalent BIN/CUE. | The `DiscImageFactory`, sector normalization, track table, and `disc info`/`tracks`/`verify` commands already exist, and MDSSharp/CCDSharp supply the container parsers. The new readers are additive and do not touch emulation state. | Representative MDS/MDF and CCD/IMG/SUB images open, list tracks, verify sectors, and boot to the same 600-frame hash/PC as the equivalent BIN/CUE; malformed inputs fail with typed errors; tests and `CliReference.md`/`KnownIssues.md` document the new formats. |
 
 ---
@@ -179,9 +178,10 @@ was measured and closed with a documented limitation, not that it is unachievabl
    as a bounded probe. `VID-22` high-refresh interpolation is complete (archive §12); it
    keeps the emulated machine at its native 59.94/50 Hz and only raises the presentation
    rate.
-6. **Hardware/media evidence:** `SYS-23` as soon as a DirectInput-only pad is available;
-   `SYS-29` when representative real MDS/MDF and CCD/IMG/SUB images are available for
-   boot-hash parity.
+6. **Hardware/media evidence:** `SYS-23` is complete (archive §12): a physical
+   DirectInput-only DualSense pad is detected and mapped on Windows, including the
+   PlayStation axis/button order. `SYS-29` is next when representative real MDS/MDF and
+   CCD/IMG/SUB images are available for boot-hash parity.
 7. **Presentation matrix:** `PLAT-06` when real GLES 3.1 and Tier B hardware is reachable.
    `PLAT-19` is blocked on official Avalonia Wayland support (§4).
 

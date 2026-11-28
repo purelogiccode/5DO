@@ -4,6 +4,18 @@ All notable changes are recorded here. The project is at v1.21.0, the desktop lo
 feature release on top of the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the
 1.18.x MDS/CCD, MP4, interpolation, void-bar, and live-clock features.
 
+## [Unreleased]
+
+### Fixed
+
+- **Windows DirectInput gamepads.** The DirectInput source looked for the
+  `c_dfDIJoystick2` export in `dinput8.dll`, but the DLL exports only
+  `DirectInput8Create`, so the backend always fell back to XInput and a DualSense was
+  invisible. The source now builds the data format in managed code, sets each axis to
+  the -10000..10000 logical range, and detects the classic Xbox or PlayStation axis and
+  button order from the rest positions. A USB DualSense was detected and mapped through
+  all four face buttons, Create/Options, L3/R3, both sticks, the D-pad, and analog L2/R2.
+
 ## [1.21.0] - 2026-11-28
 
 ### Added

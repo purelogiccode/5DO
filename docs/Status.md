@@ -1,5 +1,15 @@
 # Project Status and Next Steps
 
+**2026-11-28, SYS-23 Windows DirectInput validation:** a USB DualSense
+(`VID_054C&PID_0CE6`) validated the DirectInput backend and found three real defects:
+`dinput8.dll` does not export `c_dfDIJoystick2`, so the source never initialized; the HID
+axes report 0-65535 instead of -10000..10000; and the pad uses the PlayStation axis and
+button order. The source now builds the managed DIDATAFORMAT, sets `DIPROP_RANGE` per
+axis, detects the layout from rest positions, and maps the Sony buttons.
+`--gamepad-probe` reports `connected=1`, `layout=PlayStation`, all four face buttons,
+Create/Options, L3/R3, both sticks, D-pad Up/Down, and analog L2/R2; 17 DirectInput tests
+pass. `SYS-23` is complete and moved to archive §12.
+
 **2026-11-28, v1.21.0 feature release:** the desktop
 **Netplay > Host Session...** and **Join Session...** dialogs now offer **Use the online
 lobby**. The host creates a room at `https://lobby.purelogiccode.com`, shares the

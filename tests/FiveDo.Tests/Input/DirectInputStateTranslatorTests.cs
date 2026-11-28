@@ -122,4 +122,61 @@ public sealed class DirectInputStateTranslatorTests
         DirectInputStateTranslator.ApplyPov(value, ref buttons);
         Assert.Equal(expected, buttons);
     }
+
+    [Fact]
+    public void PlayStationLayout_MapsTheSonyButtonOrder()
+    {
+        Span<byte> buttons = stackalloc byte[DirectInputStateTranslator.ButtonCount];
+        buttons[0] = 1;
+        buttons[1] = 1;
+        buttons[2] = 1;
+        buttons[3] = 1;
+        buttons[8] = 1;
+        buttons[9] = 1;
+        buttons[10] = 1;
+        buttons[11] = 1;
+        Span<uint> pov = stackalloc uint[DirectInputStateTranslator.PovCount];
+        pov.Fill(0xFFFFFFFF);
+
+        GamepadState state = DirectInputStateTranslator.Translate(
+            new int[DirectInputStateTranslator.AxisCount],
+            pov,
+            buttons,
+            0,
+            0,
+            DirectInputLayout.PlayStation);
+
+        Assert.Equal(
+            GamepadButtons.West
+                | GamepadButtons.South
+                | GamepadButtons.East
+                | GamepadButtons.North
+                | GamepadButtons.Select
+                | GamepadButtons.Start
+                | GamepadButtons.LeftStick
+                | GamepadButtons.RightStick,
+            state.Buttons);
+    }
+
+    [Fact]
+    public void PlayStationLayout_MapsDigitalTriggerContactsToTheTriggerFlags()
+    {
+        Span<byte> buttons = stackalloc byte[DirectInputStateTranslator.ButtonCount];
+        buttons[6] = 1;
+        buttons[7] = 1;
+        Span<uint> pov = stackalloc uint[DirectInputStateTranslator.PovCount];
+        pov.Fill(0xFFFFFFFF);
+
+        GamepadState state = DirectInputStateTranslator.Translate(
+            new int[DirectInputStateTranslator.AxisCount],
+            pov,
+            buttons,
+            0,
+            0,
+            DirectInputLayout.PlayStation);
+
+        Assert.Equal(
+            GamepadButtons.LeftTrigger | GamepadButtons.RightTrigger,
+            state.Buttons);
+    }
 }

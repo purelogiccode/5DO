@@ -777,8 +777,9 @@ VID-04/12/16/17/18, and VID-19.
 
 `REL-13` retained the FreeDO modified GNU LGPL and resolved the 4DO game database as a
 separate GPL-2.0 data component; `REL-12` completed the post-decision documentation and
-claims sweep. `SYS-21` and `SYS-23` are code-complete but remain open for their named
-hardware evidence. `SYS-29` is code-complete for the MDS/MDX and CloneCD readers and
+claims sweep. `SYS-21` closed with the physical CD-R boot; `SYS-23` closed with the
+physical DirectInput pad validation on 2026-11-28 (archive §12). `SYS-29` is
+code-complete for the MDS/MDX and CloneCD readers and
 remains open for representative real-image boot-hash parity.
 `PLAT-08B` closed on 2026-11-17; its native-surface remainder became `PLAT-14`.
 `UX-16` is complete for the unsigned installer/package scaffolding; signing and
@@ -793,7 +794,7 @@ quality pass; `QUAL-03A`…`QUAL-03D` and `QUAL-05A` completed the follow-on scr
 aliases, old gates, and dated evidence entries are in Part I. Do not reopen a completed ID
 without new measurement.
 
-## 12. Completed backlog rows (2026-11-09 → 2026-11-26)
+## 12. Completed backlog rows (2026-11-09 → 2026-11-28)
 
 | ID | Priority | Completed result | Evidence |
 |---|---|---|---|
@@ -848,6 +849,7 @@ without new measurement.
 | **VID-22** | P3 | High-refresh frame interpolation: `FrameInterpolator` blends the two most recent completed VDL frames through the existing 15-bit direct-color path and returns the exact endpoint frames. The Settings > Video toggle requires a fixed rate above 60 Hz and is disabled with VRR. On the RTX 4070 / 164 Hz host, Road Rash held 59.4-60.4 fps while presentation measured 148-167 Hz on OpenGL, 132 Hz on Vulkan, and 83 Hz on Direct3D 11, with `audio ... u0 d0` and ~3 ms input-to-submit latency; the toggle-off run presented at 167 Hz without interpolation. A 36,000-frame CLI run kept the current baseline `0x8929E80A` / PC `0x0006826C`, two 600-frame runs matched at `0x76175DC5` / PC `0x00001BD0`, and the suite reports 2,627/2,627. | `FrameInterpolator`, `FrameInterpolatorTests`, `VdlFrameMailboxTests`, [Performance.md](Performance.md) §8.9, [KnownIssues.md](KnownIssues.md) "High-refresh interpolation", [TestCorpus.md](TestCorpus.md) 1.1cv |
 | **UX-33** | P3 | Patterned GPU void bars: `VoidPattern` moved to `FiveDo.Video` and carried in `RendererSettings`; OpenGL (fullscreen `FragmentVoidPattern` pass), Direct3D 11 (`VoidPattern.frag` pass), and Vulkan (`VoidPattern.frag` push-constant pass) render Solid, Checker, Grid, Scanline, FourDO, Bumps, and Metal with the same logical tile size and accent color. Checker and FourDO were verified on OpenGL at 1612x986; Checker was verified on Direct3D 11 and Vulkan at 1590x697; Solid mode keeps the configured base color. The pattern is presentation-only and the settings round-trip through `RendererSettings`. | `VoidPattern` (video model), `RendererSettings.VoidPattern`, `Shaders.FragmentVoidPattern`, `VoidPattern.frag`, `VoidPatternTests`, `VoidBrushTests`, `Direct3D11ShaderTests`, `VulkanShaderTests`, [TestCorpus.md](TestCorpus.md) 1.1cw, [Video.md](Video.md) "Void patterns" |
 | **SYS-25** | P3 | Live CPU-clock changes: `FiveDoMachine.SetArmClock` updates `Tuning`, `Quartz`, `Madam`, `Cdrom`, and `Clio` without recreating the machine, and the desktop settings path applies the clock at the next frame boundary. Six `LiveClockTests` prove a live switch matches a clock-override of the same pre-switch state, a post-switch state round-trip is deterministic, stock-speed runs are unchanged, and every component clock follows the machine. | `FiveDoMachine.SetArmClock`, `Clio.SetArmClock`, `LiveClockTests`, [TestCorpus.md](TestCorpus.md) 1.1cw |
+| **SYS-23** | P1 | Windows DirectInput/generic-HID gamepad physical validation. Found and fixed three real defects: `c_dfDIJoystick2` is not exported by `dinput8.dll`, so the DirectInput source never initialized and only the XInput fallback ran; the HID axes report 0-65535 while the translator assumed -10000..10000; and the pad uses the PlayStation axis/button order instead of the classic Xbox order. The source now builds a managed DIDATAFORMAT with optional axes/POV/buttons, sets `DIPROP_RANGE` to -10000..10000, detects the layout from the rest positions, and maps the Sony button order (Square/Cross/Circle/Triangle, Create/Options, L3/R3). A USB DualSense (`VID_054C&PID_0CE6`) was detected (`connected=1`, `layout=PlayStation`); face buttons mapped to South/East/North/West, Create/Options to Select/Start, L3/R3 to LeftStick/RightStick, both sticks, D-pad Up/Down, and analog L2/R2 all mapped. XInput remains the fallback. | `DirectInputGamepadSource`, `DirectInputDataFormatTests`, `DirectInputAxisMappingTests`, `DirectInputStateTranslatorTests`; [TestCorpus.md](TestCorpus.md) 1.1dd; [Configuration.md](Configuration.md) §3.1; [KnownIssues.md](KnownIssues.md) "Windows gamepads" |
 | **UX-38** | P3 | MP4 video recording: `Mp4Recorder` streams presented BGRA frames to H.264 and the DSP/CD mix to a WAV tee, then muxes H.264/AAC with `+faststart`; Low/Medium/High quality presets, desktop **File > Record MP4...**, CLI `--record-mp4`/`--record-quality`, `mp4Path`/`mp4Frames`, pause/FF/rewind handling, and external FFmpeg detection (`FIVEDO_FFMPEG`, apphost, PATH). Windows desktop (17.601 s) and CLI, Linux CLI, and macOS CLI (60.06 s) produced H.264/AAC files at 60000/1001 with non-silent audio; Linux Low/Medium/High sizes were 1.72/2.97/5.19 MB, and a UI-automation pass saved the desktop MP4 quality selector as High. | `Mp4Recorder`, `Mp4RecorderTests`, [TestCorpus.md](TestCorpus.md) 1.1cx, [Compatibility.md](Compatibility.md) §10.14, [KnownIssues.md](KnownIssues.md) "MP4 video recording" |
 
 `UX-16` unsigned scaffolding is also complete: the Windows Inno Setup installer with
@@ -856,9 +858,8 @@ MIME entries, and the macOS `.app`/`.dmg`/`.pkg` are built on native CI runners.
 and notarization remain blocked; see the active plan §4.
 
 The requested 4DO parity order (`UX-09` → `SYS-21` → `SYS-23`) is complete in code
-(2026-11-13). `UX-09` shipped; `SYS-21` and `SYS-23` keep their `Done when` lines open only
-for a physical host drive and a physical DirectInput-only pad, tracked in the active plan
-§3.5.
+(2026-11-13) and hardware (2026-11-28). `UX-09` shipped, `SYS-21` closed with the
+physical CD-R boot, and `SYS-23` closed with the physical DirectInput pad validation.
 
 ## 13. Platform workstreams (2026-11-16/17)
 
@@ -1093,8 +1094,9 @@ Azure VMs remain the practical targets for those platforms.
 
 > **Added 2026-11-25.** The active plan now lists only the remaining work for each open
 > ID. The completed portions below were moved here so the backlog no longer repeats
-> shipped features. `REL-12` and `SYS-28` were completed and moved to §12; `REL-13` was
-> resolved in §12 without a partial-delivery row. Each remaining ID stays open in
+> shipped features. `REL-12`, `SYS-28`, and `SYS-23` were completed and moved to §12;
+> `REL-13` was resolved in §12 without a partial-delivery row. Each remaining ID stays
+> open in
 > [ImplementationPlan.md](ImplementationPlan.md) until its remaining `Done when`
 > condition is satisfied.
 
@@ -1108,6 +1110,5 @@ Azure VMs remain the practical targets for those platforms.
 | **REL-09** | `build-flatpak.sh` and the manifest build x64/arm64 bundles; the arm64 Flatpak installed with its 26.08 runtime and passed the CLI selftest, frontend smoke, and Theme Park at 59.9 fps; CI runs the sandboxed selftest. | [Compatibility.md](Compatibility.md) §10.5; `packaging/linux/build-flatpak.sh`; `.github/workflows/linux-packages.yml` |
 | **REL-10** | The Deck/gamescope first-run layout, BIOS offer, Scan/Open Folder, controller layout, and Desktop Mode/non-Steam documentation are complete (2026-11-21). | `DeckModeTests`; [Installation.md](Installation.md); [Status.md](Status.md) 2026-11-21 entry |
 | **VID-20** | The opt-in `--true-2x` path, independent 480-line CEL fields, the host gate removal, and the OpenGL 480-line line-parameter upload fix are complete (VID-19); Jurassic Park Interactive and Family Feud are the validated references. | [TestCorpus.md](TestCorpus.md) 1.1cl; [HighResolutionCelResearch.md](HighResolutionCelResearch.md) §1; [Status.md](Status.md) 2026-11-16 entry |
-| **SYS-23** | `DirectInputGamepadSource`/`WindowsGamepadSource`, duplicate filtering, trigger calibration, the XInput fallback, and axis/POV/trigger tests are complete. | `DirectInputGamepadSource`, `WindowsGamepadSource`; [KnownIssues.md](KnownIssues.md) "Windows gamepads" |
 | **SYS-29** | Read-only Alcohol MDS/MDX and CloneCD CCD/IMG/SUB readers: `MdsDiscImage`/`CcdDiscImage`, `DiscImageFactory`/library/CLI wiring, per-source prepared-CUE cache, synthetic single-track and mixed-mode data/audio tests, malformed-input cases, and a real MDS v2 compressed-fixture smoke. | `MdsDiscImage.cs`, `CcdDiscImage.cs`, `DiscPreparationCache.cs`, `MdsCcdDiscImageTests`, [TestCorpus.md](TestCorpus.md) 1.1cu, [KnownIssues.md](KnownIssues.md) "Alcohol MDS and CloneCD CCD containers" |
 | **NET-01** | Direct-IP two-player netplay: TCP handshake/compressed state transfer, UDP delay-based lockstep, reconnect, CLI `netplay host|join`, desktop **Netplay** menu/dialog, port/input-delay settings, and 26 tests. Desktop host and join were each validated against a CLI peer with matching frame/audio hashes; the 36,000-frame CLI run matches the single-machine reference. | [NetplayProbe.md](NetplayProbe.md); [UserGuide.md](UserGuide.md#netplay-direct-ip); [CliReference.md](CliReference.md#12c-netplay); [TestCorpus.md](TestCorpus.md) 1.1da |

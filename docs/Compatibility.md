@@ -1269,6 +1269,18 @@ verified with **0 mismatches**. The published win-x64 bundle reports 1.21.0, pas
 audio `56582933`). The local copy is
 `src/FiveDo.Frontend.Avalonia/bin/Release/5do-1.21.0-win-x64.zip`.
 
+### 10.19 Windows DirectInput gamepad (2026-11-28, Windows x64)
+
+A USB DualSense (`VID_054C&PID_0CE6`) validated the DirectInput backend on Windows 11
+x64. The pass found and fixed three real defects: `dinput8.dll` does not export
+`c_dfDIJoystick2`, so the source never initialized; the HID axes report 0-65535 rather
+than -10000..10000; and the PlayStation axis/button order differs from the classic Xbox
+order. The probe reported `connected=1`, `layout=PlayStation`, all four face buttons
+(South/East/North/West), Create/Options (Select/Start), L3/R3
+(LeftStick/RightStick), both sticks, D-pad Up/Down, and analog L2/R2. All 17 DirectInput
+tests pass. Evidence: [TestCorpus.md](TestCorpus.md) 1.1dd and
+[Configuration.md](Configuration.md) §3.1.
+
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
 The data track of each CHD was extracted to ISO with `5do disc dump`, then run with

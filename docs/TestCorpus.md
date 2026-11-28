@@ -5110,3 +5110,45 @@ frames, `ok=true`, direct, frame hash `820256197`, audio `56582933`.
 **Limits.** The lobby remains a two-player prototype with in-memory rooms. Relay data is
 not encrypted. XGrid client integration, room persistence, and matchmaking remain. See
 [Lobby.md](Lobby.md) §3 and [UserGuide.md](UserGuide.md#netplay-direct-ip).
+
+### 1.1dd Windows DirectInput gamepad hardware validation (2026-11-28)
+
+**Device.** Sony DualSense Wireless Controller over USB
+(`USB\VID_054C&PID_0CE6`, HID usage page 0x01 / usage 0x05) on Windows 11 x64, using the
+`hidgamepad` HID class driver. The legacy `winmm` joystick API already reported the pad
+as joystick 0, so the hardware was present and readable before the fix.
+
+**Defects found and fixed.**
+
+1. `DirectInputGamepadSource.TryCreate` looked for the `c_dfDIJoystick2` data export in
+   `dinput8.dll`. The DLL exports only `DirectInput8Create` (confirmed with `dumpbin
+   /exports`), so the DirectInput source always returned `null` and
+   `WindowsGamepadSource` fell back to XInput, which cannot see a DualSense. The source
+   now builds a managed DIDATAFORMAT with 8 axes, 4 POV hats, and 128 optional buttons.
+2. The HID axes report 0-65535 (X at 32768 at rest), while the translator assumed
+   -10000..10000, so the left stick read as full deflection. Each axis now gets
+   `DIPROP_RANGE` -10000..10000.
+3. The pad uses the PlayStation order: Z/Rz for the right stick and Rx/Ry for the
+   triggers, with Square/Cross/Circle/Triangle at buttons 0-3, L2/R2 at 6/7,
+   Create/Options at 8/9, and L3/R3 at 10/11. The backend detects the layout from the
+   axis rest positions and maps the Sony button order.
+
+**Probe results.** After the fix, `FiveDo --gamepad-probe` reported:
+
+- `Windows gamepad backend ready (DirectInput 1 device(s), XInput fallback active)`
+- `connected=1`
+- rest sample `axes=1,-78,80,-10000,-10000,-156,0,0`, all POV `0xFFFFFFFF`,
+  `layout=PlayStation`; mapped rest `lx≈0 ly≈0 rx≈0 ry≈0 lt=0 rt=0`
+- all four face buttons held together: `buttons=South, East, North, West`
+- Create + Options: `buttons=Start, Select`
+- L3: raw `pressed=[10]`, `buttons=LeftStick`; R3: raw `pressed=[11]`,
+  `buttons=RightStick`
+- left stick right/down: `lx=1`, `ly=-1`; right stick left: `rx=-1`
+- L2/R2: `lt=1`, `rt=1`
+- D-pad Up/Down: `pov=0` / `buttons=DpadDown`
+
+**Tests.** `DirectInputDataFormatTests` (header, object offsets, GUIDs, Windows
+bootstrap), `DirectInputAxisMappingTests` (classic/PlayStation detection, ambiguous
+samples, and normalization), and the existing translator tests (including the
+PlayStation button order and digital trigger contacts) pass: 17/17. Full suite
+**2,706/2,706**.

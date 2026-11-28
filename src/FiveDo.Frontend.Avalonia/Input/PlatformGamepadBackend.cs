@@ -199,7 +199,7 @@ internal sealed class WindowsGamepadSource : IRawGamepadSource
 
         Serilog.Log.Information(
             "Windows gamepad backend ready (DirectInput {DirectInputDevices} device(s), XInput fallback active).",
-            directInput?.Count ?? 0);
+            directInput?.DeviceCount ?? 0);
         return new WindowsGamepadSource(directInput, xinput);
     }
 
