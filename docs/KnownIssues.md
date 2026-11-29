@@ -291,6 +291,24 @@ checksums are attached, and legal/attribution sign-off is recorded.
   FreeDOCore builds are accepted. Unsupported fields are reported as warnings, and
   native 4DO state compatibility is not guaranteed.
 
+## Unique-title soak findings (2026-11-29)
+
+- The 414-title render soak completed on Linux x64: **413 ok**, **1 timeout**, **412
+  rendered**, **1 minimal**, **1 no-render**. The full table, hashes, and screenshot
+  links are in [RenderCapabilities.md](RenderCapabilities.md) and
+  [`docs/data/unique-soak.csv`](data/unique-soak.csv).
+- **3DO Interactive Sampler CD, The** stayed black at every checkpoint
+  (120/600/1,200/2,400/3,600/6,000/10,000/20,000/30,000). It is a media disc; the
+  auto-play/boot path remains unverified rather than a confirmed core failure.
+- **LameNES Emulator** renders its `HELLO, WORLD!` homebrew screen (0.43% non-black,
+  207 colors); recorded as **minimal**.
+- **Policenauts - Pilot Disk** exceeded 3,600 s at 30,000 frames. It rendered
+  (93.7% non-black) but has no final hash; the partial captures are retained.
+- **San Diego Zoo Presents... The Animals!** renders at frame 2,400 and returns to black;
+  the final frame is black, so the expanded capture set classifies it as **yes**.
+- **Bonogurashi** completed 60,000 frames in 3,086.8 s (`0xF747F603`) on the retry with a
+  3,600 s limit.
+
 ## Beyond-title compatibility (2026-11-08)
 
 - The binary beyond-title pass covers all **378** game/homebrew titles. Every row has a
@@ -778,6 +796,17 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   replacement output's source. Outputs now share one context per device and the context
   is cleared only when the last output is destroyed; all three `FIVEDO_AUDIO_TESTS=1`
   cases pass on macOS.
+- **Psychic Detective FMV static (2026-11-29):** the first audible chapter has
+  high-frequency static/crackle for roughly 10 seconds before the mix settles. All four
+  Disc 1 dumps (US [!], EU [!], Europe, USA) verify **320,302/320,302 sectors** and
+  produce identical 1,200-frame frame/audio hashes (`0x48F9FE65` / `0x4280D117`), so the
+  image is not corrupt. The stream is the 3DO `SHDR`/`SNDS`/`SSMP`/`ADPX` ADPCM format;
+  audio starts around 9.6 s and its zero-crossing rate peaks at ~1,200 around 18-19 s.
+  `panafz1.bin` shifts the boot by ~2.6 s but keeps the same crackle pattern, so it is not
+  a BIOS/firmware fix. RetroArch Opera reproduces the same crackle, and the 4DO
+  compatibility list already records "Sound sometimes is just static during videos" for
+  this title. This is a shared title/core limitation, not a 5DO-specific regression; a fix
+  needs a real-hardware capture or an ADPCM/DSP reference.
 
 ## Emulation
 

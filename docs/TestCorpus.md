@@ -5152,3 +5152,41 @@ bootstrap), `DirectInputAxisMappingTests` (classic/PlayStation detection, ambigu
 samples, and normalization), and the existing translator tests (including the
 PlayStation button order and digital trigger contacts) pass: 17/17. Full suite
 **2,706/2,706**.
+
+### 1.1de Unique-title render soak (2026-11-29)
+
+**Setup.** The 5DO 1.21.0 Linux x64 bundle ran on the bare-metal `linuxgpu` host
+(Linux Mint 22.3, i7-3615QM, 8 threads) against the read-only SMB mount
+`/home/user/3DO` (`\\192.168.1.77\3DO` → `J:\Panasonic 3DO`). The runner is
+`tools/full-library-soak.py`; it uses the 414 canonical files from
+`docs/data/unique-corpus.csv`, automatic BIOS selection, the `tierb-10min.txt` input
+script, and a per-title NVRAM file. Each title ran **30,000 frames** (60,000 for titles
+whose beyond-title run took at least 60 s) with checkpoints and PNG captures at 120, 600,
+1,200, 2,400, 3,600, 6,000, 10,000, and 20,000 frames plus the final frame. Work was
+sharded across two to four workers; the systemd unit `5do-soak.service` resumed from
+`results/runs/*/result.json` after a reboot or failure.
+
+**Result.** 414/414 titles attempted: **413 completed**, **1 timeout**, **0 crashes**;
+**412 rendered**, **1 minimal**, **1 no-render**. Elapsed time was 9 h 41 m for the main
+pass at an average of 336.5 s per title. Bonogurashi was retried separately with a
+3,600 s limit and completed 60,000 frames in 3,086.8 s (`0xF747F603`).
+
+**Exceptions.**
+
+- **Policenauts - Pilot Disk** exceeded 3,600 s at 30,000 frames. It rendered
+  (93.7% non-black, 528 colors) but has no final hash; the partial captures are retained.
+- **LameNES Emulator** renders its `HELLO, WORLD!` homebrew screen (0.43% non-black, 207
+  colors); recorded as **minimal**, not a failure.
+- **3DO Interactive Sampler CD, The** stayed black at every checkpoint and is the only
+  **no-render** result. It is a media disc; the boot/auto-play path remains unverified.
+- **San Diego Zoo Presents... The Animals!** renders at frame 2,400 (33 KB capture) and
+  returns to black; the first capture set missed it, so the expanded set classifies it as
+  **yes**.
+
+**Evidence.** `docs/data/unique-soak.csv` has one row per title with status, render class,
+frame count, frame hash, PC, disc/game ID, BIOS selection, audio hash, wall time, warnings,
+and evidence path. `docs/RenderCapabilities.md` is the readable table, and
+`docs/assets/soak/` holds one best-render PNG per title plus 11 contact sheets
+(`docs/assets/soak/contact-sheets/renders-*.jpg`, 40 titles per sheet). The unique-title
+tier of `TEST-09` has run all 414 titles (413 completed, 1 timeout); the 1,371-image
+10,000-frame tier remains.

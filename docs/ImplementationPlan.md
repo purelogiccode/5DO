@@ -60,7 +60,7 @@ and release history are in §10–§16. Do not reopen a completed ID without new
 | ID | Status | Effort | Missing work | Why it is achievable | Done when |
 |---|---|---|---|---|---|
 | **REL-14** | Awaiting external review | S | **RetroAchievements hardcore client approval**: obtain RetroAchievements' approval, flip the switch, remove the pending wording, and record a live hardcore award. The client code path and rules are in archive §17. | The remaining step is RetroAchievements' external review, not 5DO code. The approval switch and live test are already scoped. | The approval is recorded; `RetroAchievementsCompliance.IsHardcoreApproved()` returns `true`; the pending wording is removed from KnownIssues/FAQ/README; a live hardcore award is recorded. |
-| **TEST-09** | Open | L | **Full-library extended soak**: run the whole library, not just the beyond-title checkpoint. Use every one of the **1,371 images** for a minimum of **10,000 frames** each, and every **414 unique title** (the 378-title game/homebrew set plus 36 secondary media) for a minimum of **30,000 frames**, with 60,000 frames for known-slow boots and scripted input where one exists. Record frame hash, PC, audio RMS/peak, exit status, warnings, and a final-frame capture; compare against a committed baseline and investigate every difference. This is longer coverage, not a claim of full-game completion. | The headless runner, frame/audio hashes, input scripts, and the 378-title evidence ledger already exist. At roughly 230 fps headless, 10,000 frames is about 43 seconds per image and 30,000 frames is about 130 seconds per unique title, so the two-tier pass is roughly one to two days on one machine and shards cleanly across CI workers. | A committed `docs/data/full-library-soak.csv` covers **1,371/1,371 images** and **414/414 unique titles**; 0 crashes and 0 loadability/status regressions; every hash/audio difference from the baseline is explained or fixed; the pass is wired into a weekly or release gate; results are summarized in [TestCorpus.md](TestCorpus.md) and [Compatibility.md](Compatibility.md). |
+| **TEST-09** | Partial | L | **Full-library extended soak**: the unique-title tier ran on 2026-11-29 — all **414 titles** attempted, 413 completed and 1 timeout (Policenauts - Pilot Disk), 30,000 frames (60,000 for known-slow), with per-title hashes and screenshots in `docs/data/unique-soak.csv` and [RenderCapabilities.md](RenderCapabilities.md). Remaining: the **1,371-image** 10,000-frame tier, the Policenauts timeout, the combined committed baseline, and the weekly/release gate. | The Linux runner (`tools/full-library-soak.py`) completed 413 of 414 titles in 9 h 41 m on the LAN host from the read-only SMB corpus and resumes from per-title results; the same harness accepts an image manifest for the all-image tier. | `docs/data/full-library-soak.csv` covers **1,371/1,371 images** and the existing **414/414 unique titles**; 0 crashes and 0 loadability/status regressions; every hash/audio difference from the baseline is explained or fixed; the pass is wired into a weekly or release gate; results are summarized in [TestCorpus.md](TestCorpus.md) and [Compatibility.md](Compatibility.md). |
 
 ### 3.1 P1 — macOS platform
 
@@ -213,8 +213,10 @@ gh workflow run platform-runtime.yml
 # Release bundles
 pwsh -NoProfile -File packaging/package-bundle.ps1
 
-# Full-library extended soak (TEST-09); harness to be added with the item
-# pwsh -NoProfile -File tools/run-full-library-soak.ps1 -ImageFrames 10000 -TitleFrames 30000 -Parallel 4
+# Full-library extended soak (TEST-09). The resumable unique-title pass runs on the
+# linuxgpu host; see AGENTS.local.md for the SMB mount and results layout.
+python tools/full-library-soak.py --jobs 4 --timeout 1800 --out results
+python tools/full-library-soak.py --status --out results
 ```
 
 ```bash

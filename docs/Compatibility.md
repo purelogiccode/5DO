@@ -1281,6 +1281,35 @@ order. The probe reported `connected=1`, `layout=PlayStation`, all four face but
 tests pass. Evidence: [TestCorpus.md](TestCorpus.md) 1.1dd and
 [Configuration.md](Configuration.md) §3.1.
 
+### 10.20 Unique-title render soak (2026-11-29, Linux x64)
+
+The 5DO 1.21.0 Linux x64 CLI ran all **414 unique titles** on the bare-metal `linuxgpu`
+host (Linux Mint 22.3, i7-3615QM) from the read-only SMB corpus, with automatic BIOS
+selection and the `tierb-10min.txt` input script. Each title ran **30,000 frames**
+(**60,000** for the known-slow set), with captures at 120, 600, 1,200, 2,400, 3,600,
+6,000, 10,000, and 20,000 frames plus the final frame.
+
+| Result | Count |
+|---|---:|
+| Titles | 414 |
+| Runs ok | 413 |
+| Timeouts | 1 |
+| Rendered | 412 |
+| Minimal render | 1 |
+| No render | 1 |
+
+- **Policenauts - Pilot Disk** exceeded the 3,600 s limit at 30,000 frames; it rendered
+  (93.7% non-black) but has no final hash.
+- **LameNES Emulator** shows its `HELLO, WORLD!` homebrew screen; classified **minimal**.
+- **3DO Interactive Sampler CD, The** stayed black at every checkpoint (media title).
+- **San Diego Zoo Presents... The Animals!** renders at frame 2,400 and returns to black;
+  the expanded capture set classifies it correctly.
+
+The full per-title table, hashes, and screenshot links are in
+[RenderCapabilities.md](RenderCapabilities.md) and
+[`docs/data/unique-soak.csv`](data/unique-soak.csv); 11 contact sheets are under
+`docs/assets/soak/contact-sheets/`.
+
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
 The data track of each CHD was extracted to ISO with `5do disc dump`, then run with
