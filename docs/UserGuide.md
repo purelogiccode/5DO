@@ -552,17 +552,6 @@ hashes at the native rate, but the visible output lags the newest field by up to
 period, and Bob-deinterlaced 480i content can ghost; use Auto/Weave or turn it off for
 those titles.
 
-The status bar carries an **emulation-health badge** between the renderer label and the
-FPS counter. A green **OK** means the frame rate matches the audio-derived target and
-audio is clean; **Watch** (amber) means the frame rate dipped below 95% of target, the
-display fell behind the emulated rate, audio dropped a buffer/sample in the last second,
-or run-ahead disabled itself; **Issue** (red) means the frame rate is below 75% of target
-or three or more audio underruns occurred in one second; **Idle** (gray) means no game is
-running. The tooltip explains the current verdict. The badge only reads the counters the
-FPS overlay already collects, so it never changes emulation or audio.
-
-![Emulation-health badge](assets/screenshots/health-badge.png)
-
 The **Graphics API** list selects
 **OpenGL**, **DirectX 11** (Windows only), **Vulkan**, or **Software (CPU)**; changing it
 recreates the presenter without restarting
