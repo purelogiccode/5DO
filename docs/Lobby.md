@@ -1,8 +1,9 @@
-# Lobby service (VPS prototype)
+# Lobby service (5DO client)
 
-**Status:** prototype, 2026-11-28. The lobby is an ASP.NET Core 11 service that runs on
-a Windows VPS. It is emulator-agnostic and is shared by 5DO and XGrid; each emulator
-keeps its own state, handshake, and frame-sync protocol.
+**Status:** prototype, 2026-11-29. The lobby server moved to the separate **GameLobby**
+solution. This page documents the 5DO client and the shared HTTP, WebSocket, and relay
+contract. Server installation, deployment scripts, the admin dashboard, and server
+operations now live in GameLobby.
 
 The service does four jobs:
 
@@ -18,229 +19,29 @@ It never interprets save states, frame hashes, input packets, or guest network f
 
 | Component | Runs on | Responsibility |
 | --- | --- | --- |
-| `FiveDo.Lobby` | Windows VPS | Room registry, join codes, WebSocket signaling, TCP control relay, UDP rendezvous, UDP relay |
-| `FiveDo.Lobby.Protocol` | Both sides | Shared HTTP/WebSocket models, UDP datagram codec, TCP relay handshake |
+| `GameLobby.Server` | Windows VPS | Room registry, join codes, WebSocket signaling, TCP control relay, UDP rendezvous, UDP relay; **separate GameLobby solution** |
+| `GameLobby.Protocol` | Server | Server-side HTTP/WebSocket models, UDP datagram codec, TCP relay handshake |
+| `FiveDo.Lobby.Protocol` | 5DO client | 5DO's own HTTP/WebSocket client models; each emulator keeps its client |
 | 5DO | Player PC | TCP state transfer, UDP lockstep input and hashes, desktop lobby dialog and `--lobby` client path |
 | XGrid | Player PC | Its own handshake and guest-network framing over the same control/data relays |
 | `FiveDo.LobbyProbe` | Any test machine | Headless room/control/UDP probe without a disc or BIOS |
 
 The VPS sees only opaque bytes after the relay handshake. It does not need a 3DO BIOS,
-an Xbox BIOS, a game image, or any emulator dependency.
+an Xbox BIOS, a game image, or any emulator dependency. Clients do not reference the
+GameLobby server project; the wire contract is the integration boundary.
 
-## 2. Windows VPS quick start
+## 2. Server repository and dashboard
 
-### 2.1 Publish and install as a Windows service
+- Server source: `GameLobby` repository, `src/GameLobby.Server` and `src/GameLobby.Protocol`.
+- Deployment: `GameLobby/packaging/windows/install-lobby-iis.ps1` (separate IIS site and
+  app pool) or `install-lobby-service.ps1` (Windows service).
+- Admin dashboard: `https://lobby.purelogiccode.com/admin`, ASP.NET Core Identity +
+  SQLite, with active rooms/players/connections, request and failure counters, relay
+  usage, health, and a 60-minute activity chart.
+- Configuration: see GameLobby `docs/Admin.md` and `docs/Lobby.md`.
 
-The server targets `net11.0` and uses Kestrel. The install script publishes a
-self-contained `win-x64` single-file executable, writes production settings, creates the
-`FiveDoLobby` service, and opens the firewall ports.
-
-```powershell
-# Elevated PowerShell, from the repository root.
-.\packaging\windows\install-lobby-service.ps1 `
-    -PublicHost lobby.example.com `
-    -RelayHost lobby-direct.example.com `
-    -HttpPort 8080 `
-    -UdpPort 5700 `
-    -Force
-```
-
-The VPS does **not** need the .NET runtime when the script publishes self-contained.
-The build machine needs the .NET 11 SDK.
-
-Manual equivalent:
-
-```powershell
-dotnet publish src\FiveDo.Lobby\FiveDo.Lobby.csproj `
-    -c Release -r win-x64 --self-contained true `
-    -p:PublishSingleFile=true -p:PublishTrimmed=false `
-    -o C:\FiveDoLobby
-
-sc.exe create FiveDoLobby binPath= "C:\FiveDoLobby\FiveDo.Lobby.exe" start= auto
-sc.exe start FiveDoLobby
-```
-
-Publishing with an explicit RID can add RID-specific entries to the `packages.lock.json`
-files in a source checkout. For a deployment copy that is expected; if you publish from
-your development tree, restore those files afterwards or publish from a clean copy.
-
-`appsettings.Production.json` beside the executable overrides the checked-in defaults:
-
-```json
-{
-  "Urls": "http://0.0.0.0:8080",
-  "Lobby": {
-    "PublicHost": "lobby.example.com",
-    "RelayHost": "lobby-direct.example.com",
-    "UdpPort": 5700,
-    "ControlRelayPortStart": 40000,
-    "ControlRelayPortEnd": 40999,
-    "UdpRelayPortStart": 41000,
-    "UdpRelayPortEnd": 41999,
-    "RoomLifetimeMinutes": 30,
-    "RoomIdleTimeoutMinutes": 10,
-    "MaxRooms": 500,
-    "EnableRelay": true
-  }
-}
-```
-
-Set `PublicHost` to the public HTTP/WebSocket address. Set `RelayHost` to a DNS-only
-address that points directly at the VPS for the TCP/UDP relay ports; when it is empty,
-`PublicHost` is reused. When both are empty, the service uses the HTTP request host, which
-works for LAN tests but is fragile behind a proxy.
-
-### 2.2 Firewall
-
-| Port | Protocol | Purpose |
-| --- | --- | --- |
-| 8080 | TCP | HTTP room API and WebSocket signaling |
-| 5700 | UDP | Rendezvous, registration, peer exchange |
-| 40000-40999 | TCP | Per-room control/state relay |
-| 41000-41999 | UDP | Per-room opaque data relay |
-
-The install script creates inbound rules for exactly these ranges. Change both the
-application settings and the firewall rules if you use different ports.
-
-### 2.3 Health and logs
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:8080/healthz
-Get-Service FiveDoLobby
-Get-WinEvent -LogName Application -MaxEvents 50 |
-    Where-Object ProviderName -like '*FiveDo*'
-```
-
-The service logs room creation, join, relay pairing, and cleanup through the standard
-ASP.NET Core logger.
-
-### 2.4 Update and uninstall
-
-```powershell
-# Republish and replace the service.
-.\packaging\windows\install-lobby-service.ps1 -PublicHost lobby.example.com -Force
-
-# Stop and remove the service; keep files and firewall rules.
-.\packaging\windows\uninstall-lobby-service.ps1
-
-# Also remove the firewall rules and the install directory.
-.\packaging\windows\uninstall-lobby-service.ps1 -RemoveFirewallRules -RemoveFiles
-```
-
-### 2.5 Company subdomain on IIS + Cloudflare
-
-The existing `purelogiccode.com` IIS site is a Razor Pages storefront. Do not add the
-lobby as a page or area inside that app: the lobby owns UDP/TCP relay listeners, a
-WebSocket endpoint, and an always-running process. Run it as a **separate IIS site on the
-same VPS** instead:
-
-```powershell
-.\packaging\windows\install-lobby-iis.ps1 `
-    -HostName lobby.purelogiccode.com `
-    -RelayHost lobby-direct.purelogiccode.com `
-    -CertificateThumbprint <thumbprint> `
-    -Force
-```
-
-The script publishes the lobby, creates the `FiveDoLobby` app pool and IIS site, writes
-`appsettings.Production.json`, adds the relay firewall rules, and preserves the existing
-website. Without `-CertificateThumbprint` it creates a temporary HTTP binding on port 80;
-use that only for staging.
-
-When the VPS does not have the source tree, publish on the build machine and run the
-package installer on the server:
-
-```powershell
-# Build machine
-dotnet publish src\FiveDo.Lobby\FiveDo.Lobby.csproj -c Release --no-restore `
-    -p:DebugType=None -p:DebugSymbols=false -o artifacts\lobby\iis-publish
-tar -czf artifacts\lobby\fivedo-lobby-iis.tar.gz -C artifacts\lobby\iis-publish .
-scp artifacts\lobby\fivedo-lobby-iis.tar.gz administrator@<vps>:C:/Deploy/
-scp packaging\windows\install-lobby-iis-package.ps1 administrator@<vps>:C:/Deploy/
-
-# VPS (elevated)
-powershell -NoProfile -ExecutionPolicy Bypass -File C:\Deploy\install-lobby-iis-package.ps1 `
-    -PackagePath C:\Deploy\fivedo-lobby-iis.tar.gz `
-    -HostName lobby.purelogiccode.com `
-    -RelayHost lobby-direct.purelogiccode.com `
-    -CertificateThumbprint <thumbprint> `
-    -Force
-```
-
-DNS:
-
-| Name | Type | Proxy | Purpose |
-| --- | --- | --- | --- |
-| `lobby.purelogiccode.com` | A → VPS IP | Proxied (orange) | HTTPS room API and WebSocket |
-| `lobby-direct.purelogiccode.com` | A → VPS IP | **DNS only (grey)** | TCP control relay and UDP rendezvous/relay |
-
-Cloudflare does not proxy arbitrary UDP or the high TCP relay ports. The relay hostname
-must be DNS-only; otherwise players will punch and relay against Cloudflare instead of the
-VPS. The lobby reports these two names separately through `PublicHost` and `RelayHost`.
-
-TLS:
-
-- The existing `purelogiccode.com` certificate covers `purelogiccode.com`, `www`, and
-  `mail`, not `lobby`. Issue a certificate that covers
-  `lobby.purelogiccode.com` and install it in `LocalMachine\My`.
-- The easiest option for the proxied host is a **Cloudflare Origin Certificate**:
-  Cloudflare dashboard -> select `purelogiccode.com` -> **SSL/TLS** -> **Origin
-  Server** -> **Create Certificate** -> include `*.purelogiccode.com` and
-  `purelogiccode.com` -> choose RSA -> create -> download the certificate and private
-  key. The private key is shown only once; save it immediately. If an older origin
-  certificate exists but the key was lost, create a new one.
-- Convert the PEM pair to a PFX for IIS, import it, and rebind
-  `FiveDoLobby` to the new thumbprint. The install script accepts the thumbprint
-  through `-CertificateThumbprint`.
-- The Cloudflare Origin CA is not in the public browser trust store; that is expected.
-  Use this certificate only on the Cloudflare-proxied `lobby` host, not on the DNS-only
-  `lobby-direct` host.
-- Set Cloudflare SSL/TLS to **Full (strict)** once the origin certificate is installed.
-  Flexible SSL is a staging-only fallback.
-- WebSockets work through Cloudflare and IIS; the IIS WebSocket feature is already
-  enabled on the verified VPS. The application calls `UseWebSockets`.
-
-Firewall rules on the VPS:
-
-```powershell
-New-NetFirewallRule -DisplayName 'FiveDo Lobby UDP rendezvous' -Direction Inbound `
-    -Action Allow -Protocol UDP -LocalPort 5700 -Profile Any
-New-NetFirewallRule -DisplayName 'FiveDo Lobby TCP control relay' -Direction Inbound `
-    -Action Allow -Protocol TCP -LocalPort 40000-40999 -Profile Any
-New-NetFirewallRule -DisplayName 'FiveDo Lobby UDP relay' -Direction Inbound `
-    -Action Allow -Protocol UDP -LocalPort 41000-41999 -Profile Any
-```
-
-Verify after the site starts:
-
-```powershell
-curl.exe -s https://lobby.purelogiccode.com/healthz
-```
-
-The existing storefront remains at `https://www.purelogiccode.com/`; the lobby is an
-independent app pool and content root (`C:\inetpub\purelogiccode.lobby`).
-
-**Validated deployment (2026-11-27):** a Windows Server VPS with IIS and Cloudflare
-hosted `lobby.purelogiccode.com` (proxied) and `lobby-direct.purelogiccode.com`
-(DNS-only). A 600-frame 5DO lobby session ran through the VPS relay with matching
-host/join frame hash `0x110E7DC5` and audio hash `0x035F6315`, 0 reconnects, and no
-failures. The same control path was exercised by `FiveDo.LobbyProbe`. Direct NAT between
-the Azure host and a home network also passed. The hardened deployment returned five
-room creates and then `429` with `Retry-After`; the health probe bypassed the limiter;
-the 600-frame session still matched after hardening. The origin lock is also live:
-Cloudflare requests return `200`, direct-origin requests without the secret return `403`,
-and direct requests with the secret return `200`.
-
-### 2.6 Standalone HTTPS
-
-The prototype can also run as a standalone Kestrel service. It listens on HTTP so the UDP
-and TCP endpoints are easy to test. Put IIS, Caddy, nginx, or another TLS terminator in
-front of the HTTP endpoint before exposing join codes to the internet:
-
-- Terminate TLS on `443` and proxy WebSockets to `http://127.0.0.1:8080`.
-- Keep the public `PublicHost` set to the TLS host name.
-- The UDP rendezvous and relay ports are independent of TLS and must still be opened.
-- Use a real certificate; do not use a self-signed certificate for players.
+The 5DO repository no longer contains the server, the IIS/service installers, or the
+server tests. The old `src\FiveDo.Lobby` paths in older notes are obsolete.
 
 ## 3. 5DO usage
 
@@ -574,7 +375,7 @@ for the highest expected emulator rate.
 ### 7.2 Logs and monitoring
 
 - IIS writes HTTP access logs under `C:\inetpub\logs\LogFiles\W3SVC<site-id>`. Find the
-  lobby site id with `appcmd list site FiveDoLobby`.
+  lobby site id with `appcmd list site GameLobby`; see GameLobby `docs/Admin.md`.
 - In-process ASP.NET Core errors and warnings are in the Windows `Application` event log:
 
 ```powershell
@@ -585,7 +386,7 @@ Get-WinEvent -LogName Application -MaxEvents 50 |
 - Run the health probe from Task Scheduler every 5 minutes:
 
 ```powershell
-.\packaging\windows\Test-LobbyHealth.ps1
+<GameLobby>\packaging\windows\Test-LobbyHealth.ps1
 ```
 
   It exits `0` when `/healthz` reports `status: ok` and `1` otherwise. Point an external
@@ -608,16 +409,19 @@ Cloudflare setup:
    characters (64 hex characters works well).
 4. Deploy the rule.
 
-Store the same value on the VPS and install with:
+Store the same value on the VPS and install with the GameLobby installer
+(`GameLobby\packaging\windows\install-lobby-iis-package.ps1`):
 
 ```powershell
 .\install-lobby-iis-package.ps1 `
-    -PackagePath C:\Deploy\fivedo-lobby-iis.tar.gz `
+    -PackagePath C:\Deploy\gamelobby-iis.tar.gz `
     -HostName lobby.purelogiccode.com `
     -RelayHost lobby-direct.purelogiccode.com `
     -CertificateThumbprint <thumbprint> `
     -OriginSecretFile C:\Deploy\lobby-origin-secret.txt `
     -TrustCloudflareHeaders `
+    -AdminEmail <admin-email> `
+    -AdminPassword <admin-password> `
     -Force
 ```
 
@@ -686,9 +490,12 @@ The desktop shell trims and uppercases the six-character join code before the re
 show an actionable message and are logged at Information, so a mistyped or expired code
 does not generate a bug report. Unexpected 5xx responses remain Error-level.
 
-For local validation without a VPS:
+For local validation without a VPS, use the separate GameLobby solution:
 
 ```powershell
-dotnet run --project src\FiveDo.Lobby -c Debug --urls http://127.0.0.1:8080
-dotnet test tests\FiveDo.Tests\FiveDo.Tests.csproj --filter "FullyQualifiedName~FiveDo.Tests.Lobby"
+dotnet run --project <GameLobby>\src\GameLobby.Server -c Debug --urls http://127.0.0.1:8080
+dotnet test <GameLobby>\GameLobby.sln
 ```
+
+The 5DO client tests remain in `tests\FiveDo.Tests`; the server and dashboard tests live
+in GameLobby.
