@@ -430,6 +430,14 @@ internal sealed class NetplayWindow : Window
         {
             _status.Text = "Canceled.";
         }
+        catch (LobbyApiException exception) when (LobbyErrorMessages.IsExpected(exception))
+        {
+            _status.Text = LobbyErrorMessages.Describe(exception);
+            Serilog.Log.Information(
+                "Netplay lobby request rejected: {Code} (HTTP {Status}).",
+                exception.Code,
+                (int)exception.StatusCode);
+        }
         catch (Exception exception) when (exception is IOException
             or SocketException
             or InvalidDataException
@@ -441,7 +449,9 @@ internal sealed class NetplayWindow : Window
             or JsonException
             or FormatException)
         {
-            _status.Text = exception.Message;
+            _status.Text = exception is LobbyApiException lobbyError
+                ? LobbyErrorMessages.Describe(lobbyError)
+                : exception.Message;
             Serilog.Log.Error(exception, "Netplay setup failed.");
         }
         finally

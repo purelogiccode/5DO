@@ -680,6 +680,12 @@ control relay paired on `lobby-direct.purelogiccode.com:40000`, and
 | Relay works but game desyncs | The lobby is transparent; investigate the emulator's own state/hash path |
 | Browser WebSocket upgrade fails | Reverse proxy must forward `Upgrade`/`Connection` headers |
 
+The desktop shell trims and uppercases the six-character join code before the request.
+`room_not_found`, `room_expired`, `room_full`, `content_mismatch`, `protocol_mismatch`,
+`emulator_mismatch`, `unauthorized`, and `room_quota` are expected 4xx rejections: they
+show an actionable message and are logged at Information, so a mistyped or expired code
+does not generate a bug report. Unexpected 5xx responses remain Error-level.
+
 For local validation without a VPS:
 
 ```powershell
