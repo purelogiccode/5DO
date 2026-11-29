@@ -823,8 +823,10 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   `READ_DATA` bursts between the periodic `READ_ID` polls while Opera's loader only
   polls. The current 3,000-frame audio-clock keys are in
   [`TestCorpus.md`](TestCorpus.md) 1.1.
-- High-resolution mode is opt-in. The legacy `--high-res` path is presentation-only: the
-  guest machine stays at native 320x240 and the 640x480 frame is a clean 2x nearest
+- High-resolution mode is enabled by default for new desktop settings since the next
+  release; `--high-res` remains the CLI opt-in and existing settings keep their saved
+  value. The legacy path is presentation-only: the guest machine stays at native 320x240
+  and the 640x480 frame is a clean 2x nearest
   upscale (0-pixel difference on the tested 2D, video, and 3D titles). The newer
   `--true-2x` path renders independent 480-line CEL fields but leaves bitmap/SPORT
   content line-doubled. It is validated on Jurassic Park Interactive's Raptor Maze (3D)

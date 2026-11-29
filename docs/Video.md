@@ -30,9 +30,10 @@ Source map:
 ## 1. Resolution and frame model
 
 The 3DO renders at **320x240** (NTSC, 4:3) in the default mode. Wider VDLP bitmap
-modes are parsed as **384, 512, 640, or 1024** pixels per line. The opt-in
+modes are parsed as **384, 512, 640, or 1024** pixels per line. The
 **high-resolution** mode (`--high-res`, Settings > Emulation, or
-`EmulatorTuning.HighResolution`) presents a line-doubled **640x480** frame. The CEL
+`EmulatorTuning.HighResolution`) is enabled by default for new desktop settings and
+presents a line-doubled **640x480** frame. The CEL
 X coordinate is 640-wide, but the source remains 240 lines; see the limitation below.
 
 `VdlFrame` contains:

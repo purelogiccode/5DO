@@ -867,6 +867,7 @@ public sealed class AppSettingsStoreTests
             CdSpeed = CdSpeed.X2,
             ArmTiming = ArmTimingMode.FreeDoCompatible,
             CdAudioVolume = 1f,
+            HighResolution = false,
         };
         settings.SetGameProfile(
             "A1B2C3D4",

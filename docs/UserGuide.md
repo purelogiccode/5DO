@@ -432,8 +432,8 @@ the join, so both start from the exact same frame and deterministic state.
 4. The host state is loaded and validated before the first input is applied.
 
 A desktop peer uses its saved emulation settings. A CLI peer must match them; for example,
-add `--high-res` when the desktop has **High resolution** enabled, or pass the same
-`--profile`.
+add `--high-res` when the desktop has **High resolution** enabled (new desktop settings
+enable it by default), or pass the same `--profile`.
 
 The host sets the input delay; the join uses the host's value. Use 2-4 frames on a LAN
 and 6-10 frames when one-way latency is around 50-100 ms. **Netplay > Stop Session** ends

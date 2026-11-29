@@ -154,7 +154,8 @@ timings/capabilities/parity JSON.
 
 ## H
 
-**High-resolution mode** - The opt-in 640x480 presentation mode (`--high-res`). The
+**High-resolution mode** - The 640x480 presentation mode (`--high-res`), enabled by
+default for new desktop settings and opt-in for the CLI. The
 legacy path keeps the guest machine native and samples each native line into a 640-wide
 line emitted twice, so 320-wide modes are an exact 2x nearest upscale. The opt-in
 `--true-2x` path (`TrueHighResolution`) uses four 1 MB VRAM planes and writes independent

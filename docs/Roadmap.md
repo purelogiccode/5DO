@@ -49,8 +49,8 @@ short version:
   Debian/Ubuntu/Fedora/openSUSE archives and Flathub are not eligible under those terms.
 - `REL-14` RetroAchievements hardcore client approval (request submitted; awaiting
   external review).
-- `TEST-09` full-library soak: all 1,371 images at 10,000 frames and all 414 unique
-  titles at 30,000 frames, with per-title hashes, audio, exit status, and captures.
+- `TEST-09` unique-title soak: all 414 unique titles at 30,000 frames completed. The
+  1,371-image 10,000-frame tier is deferred by owner decision (2026-11-29).
 
 **Platform and distribution**
 

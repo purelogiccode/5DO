@@ -278,7 +278,7 @@ workflow.
 | 1080p/1440p/4K output | Yes (GPU scaling); 4K60 on Tier A hardware | |
 | Fullscreen | Yes | |
 | 384/512/640/1024-wide VDLP modes | Parsed, may crop | Full presentation |
-| High-resolution output | Opt-in `--high-res` (presentation-only 2x nearest upscale to 640x480) or `--true-2x` (experimental independent 480-line CEL fields) | Bitmap/SPORT high-resolution sampling and full-collection validation remain VID-01 research |
+| High-resolution output | Desktop default since the next release; `--high-res` remains the CLI opt-in (presentation-only 2x nearest upscale to 640x480). `--true-2x` is the experimental independent 480-line CEL path. | Bitmap/SPORT high-resolution sampling and full-collection validation remain VID-01 research |
 | PAL | Yes: PAL1 320x288 and PAL2 384x288 at 50 Hz, with per-game BIOS selection | |
 | CPU fallback renderer | Yes (no GL context) | |
 | Screenshots | Yes (GL readback or CPU frame) | |
@@ -296,8 +296,9 @@ synthetic probe frame and parity tests match exactly.
 
 ### 6.1 High-resolution mode
 
-`EmulatorTuning.HighResolution` / `--high-res` is an opt-in 640x480 **presentation**
-mode. The guest machine remains byte-identical to native 320x240: CEL coordinates,
+The 640x480 **presentation** mode is enabled by default for new desktop settings;
+`EmulatorTuning.HighResolution` and the CLI `--high-res` flag remain the explicit switch.
+The guest machine remains byte-identical to native 320x240: CEL coordinates,
 VRAM layout, CPU-visible bitmap reads, and SPORT behavior do not change. When each
 frame is assembled, `Vdlp` samples each native line to the region's double-width
 frame (640 pixels for NTSC/PAL1, 768 for PAL2) and emits it twice, so the presented
@@ -338,8 +339,9 @@ full-collection sweep).
 Evidence: from a fresh Lemmings boot, the 640x480 title screen shows all four buttons
 and the full logo and matches the reference screenshot; the five 3,000-frame low-res
 corpus hashes were unchanged by high-res mode (the current keys are in
-[`TestCorpus.md`](TestCorpus.md) 1.1). The mode is off by default because a 320x240
-title should not silently switch its internal CEL coordinates. The Lemmings passcode
+[`TestCorpus.md`](TestCorpus.md) 1.1). New desktop settings enable it by default; existing
+settings keep their saved value, and the CLI remains opt-in via `--high-res`. A 320x240
+title still does not switch its internal CEL coordinates. The Lemmings passcode
 screen is a 320-wide UI scaled 2x; its five visible keyboard columns are the game's own
 window, not a framebuffer crop, so it does not need a separate high-resolution input
 path.
@@ -396,7 +398,9 @@ path.
   audio evidence remain.
 - PAL1/PAL2 are implemented and the Europe-only matrix titles have dated captures in
   [PalValidation.md](PalValidation.md).
-- High-resolution output is opt-in. The legacy `--high-res` path is a presentation-only
+- High-resolution output is enabled by default for new desktop settings; the legacy
+  `--high-res`/`EmulatorTuning.HighResolution` path remains opt-in for the CLI and existing
+  settings. It is a presentation-only
   2x nearest upscale and is validated for 2D, video, and 3D titles; `--true-2x` adds
   independent 480-line CEL fields and is validated on Jurassic Park Interactive's Raptor
   Maze and Family Feud. Bitmap/SPORT content remains line-doubled in true 2×. Output
@@ -1310,6 +1314,39 @@ The full per-title table, hashes, and screenshot links are in
 [RenderCapabilities.md](RenderCapabilities.md) and
 [`docs/data/unique-soak.csv`](data/unique-soak.csv); 11 contact sheets are under
 `docs/assets/soak/contact-sheets/`.
+
+### 10.21 GameLobby migration and netplay validation (2026-11-29)
+
+The 5DO 1.21.0 client was tested against the deployed **GameLobby** server at
+`https://lobby.purelogiccode.com` without client changes. All runs used Road Rash
+(Electronic Arts, EU-US; game id `D76725503D3AE78EDDFA76704EF69926`) and
+`panafz1.bin`; the content fingerprint was `0x91EFD374103B6133`.
+
+| Peers | Room | Frames | Transport | Reconnects | Result | Frame/audio hash |
+|---|---|---|---:|---|---|---|
+| Windows x64 host → linuxgpu x64 join | `NJFNY5` | 600 | direct | 0 | `ok=true` | `0x76175DC5` / `0x035F6315` |
+| linuxgpu x64 host → Windows x64 join | `DH8WXT` | 600 | direct | 0 | `ok=true` | `0x76175DC5` / `0x035F6315` |
+| Windows x64 host → linuxgpu x64 join, forced relay | `F44GRD` | 600 | relay | 0 | `ok=true` | `0x76175DC5` / `0x035F6315` |
+| Windows x64 host → Azure linux-arm64 join (cross-NAT) | `FY6K84` | 600 | direct | 0 | `ok=true` | `0x76175DC5` / `0x035F6315` |
+| Windows x64 host → Azure linux-arm64 join (cross-NAT) | `5W4C3N` | 600 | relay | 0 | `ok=true` | `0x76175DC5` / `0x035F6315` |
+| Windows desktop host ↔ linuxgpu desktop join | `W4QRUH` | 3,000+ | direct | 0 | running | matching 60-frame checkpoints |
+| Windows x64 host → linuxgpu x64 join, paused 12 s | `WNHNXL` | 2,999 / 3,000 | direct | 2 / 1 | host `ok=false` | host `0x5E9EE515` / join `0x80289AAA` |
+
+**Desktop UI:** the Windows desktop and the Linux X11 desktop both opened
+**Netplay > Host/Join Session** with the online lobby, joined room `W4QRUH`, and rendered
+Road Rash at 60 fps with `Netplay: joined room W4QRUH as player 2.` The peers required the
+same **High resolution** setting because it is part of the content fingerprint; the
+desktop UI itself was otherwise unchanged.
+
+**Reconnect finding:** pausing the Linux peer for 12 seconds made the host reconnect at
+frame 1716→1717 and resume, but the join finished all 3,000 frames while the host stopped
+at 2,999 and ended with `Timed out waiting for a joining peer.` The resume path works; the
+finish race remains open. A hard all-UDP blackhole on the desktop also produced a
+`SocketException (13)` and ended the Linux emulation, so router-level loss should be
+retested after the finish race is fixed.
+
+**Server:** `/healthz` reported `status: ok` throughout, and the new GameLobby admin
+login page was present. No 5DO client source changes were required for the server move.
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

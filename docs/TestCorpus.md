@@ -5191,4 +5191,5 @@ and evidence path. `docs/RenderCapabilities.md` is the readable table, and
 `docs/assets/soak/` holds one best-render PNG per title plus 11 contact sheets
 (`docs/assets/soak/contact-sheets/renders-*.jpg`, 40 titles per sheet). The unique-title
 tier of `TEST-09` has completed all 414 titles (Policenauts - Pilot Disk at a reduced
-10,000-frame cap); the 1,371-image 10,000-frame tier remains.
+10,000-frame cap); the 1,371-image 10,000-frame tier is deferred by owner decision
+(2026-11-29).

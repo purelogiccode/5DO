@@ -153,7 +153,7 @@ every serialized property in `AppSettings`.
 | `SaveNativeScreenshot` | bool | `false` | Also write a `-native.png` CPU frame with each screenshot. |
 | `Bloom` | float | `0.35` | CRT bloom strength, 0..1. |
 | `FsrSharpness` | float | `0.8` | FSR 1.0 RCAS sharpness, 0 (soft) .. 1 (maximum). |
-| `HighResolution` | bool | `false` | Opt-in 640x480 presentation mode; the guest stays native and the frame is a 2x nearest upscale. |
+| `HighResolution` | bool | `true` | 640x480 presentation mode, enabled by default for new settings; the guest stays native and the frame is a 2x nearest upscale. |
 | `TrueHighResolution` | bool | `false` | Experimental true 2× CEL path; independent 480-line fields, available for every title. |
 | `Profile` | enum string | `"Compatible"` | Last selected timing profile: `Compatible`, `Accuracy`, `Performance`, or `Custom`. The individual timing fields remain authoritative. |
 | `Region` | enum string | `"Ntsc"` | Video region used when `AutoRegion` is off: `Ntsc` (320x240, 60 Hz), `Pal1` (320x288, 50 Hz), or `Pal2` (384x288, 50 Hz). |
@@ -342,7 +342,7 @@ player-1 defaults. See section 3 for the full input structure.
   "SaveNativeScreenshot": false,
   "Bloom": 0.35,
   "FsrSharpness": 0.8,
-  "HighResolution": false,
+  "HighResolution": true,
   "TrueHighResolution": false,
   "Region": "Ntsc",
   "AutoRegion": true,
@@ -617,8 +617,9 @@ keys throw `UnknownMachineOptionException`.
 The Settings dialog's **Emulation** page edits:
 
 - `AutoGameFixes` checkbox.
-- `HighResolution` checkbox: presentation-only 640x480 output (2x nearest upscale); it
-  restarts the machine when changed but does not alter guest CEL/VRAM behavior.
+- `HighResolution` checkbox: presentation-only 640x480 output (2x nearest upscale),
+  enabled by default for new settings; it restarts the machine when changed but does not
+  alter guest CEL/VRAM behavior.
 - `TrueHighResolution` checkbox: the experimental true 2× CEL path. It requires
   high-resolution mode, leaves bitmap/SPORT content line-doubled, and restarts the machine
   when changed. It is available for every title; Jurassic Park Interactive and Family
@@ -980,7 +981,9 @@ Fresh settings target 60 fps without lowering image quality:
 - **Auto** frame skip. This is presentation-only and stays off when the core meets its
   deadline; if the host cannot present every frame, it drops presentation frames instead
   of slowing the game down.
-- High-resolution CEL mode disabled. Use it only for titles validated at 640x480.
+- High-resolution presentation mode enabled by default for new settings. It is a 2x
+  nearest upscale, not internal CEL rendering; disable it only if presentation is
+  GPU-bound on the host.
 
 If the machine is CPU-bound rather than presentation-bound, choose a faster filter
 (`Nearest`), reduce `OutputResolution`, or run a Release build. Auto frame skip cannot make

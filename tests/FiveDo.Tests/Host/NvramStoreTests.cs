@@ -284,7 +284,7 @@ public sealed class NvramStoreTests
         Assert.Equal(FrameSkipMode.Auto, settings.FrameSkip);
         Assert.True(settings.Vsync);
         Assert.True(settings.IntegerScale);
-        Assert.False(settings.HighResolution);
+        Assert.True(settings.HighResolution);
         Assert.Equal(EmulationProfile.Compatible, settings.Profile);
         Assert.Equal(ArmTimingMode.FreeDoCompatible, settings.ArmTiming);
         Assert.Equal(CdromTimingMode.FreeDoCompatible, settings.CdromTiming);

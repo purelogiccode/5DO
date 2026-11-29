@@ -58,7 +58,8 @@ disc and BIOS, start the game, then:
 
 Both peers must use the same disc, BIOS, and behavior-affecting settings. The desktop uses
 its saved settings; a CLI peer must match them (for example, add `--high-res` when the
-desktop has **High resolution** enabled, or use the same `--profile`).
+desktop has **High resolution** enabled, which is the new-settings default, or use the
+same `--profile`).
 
 The 5DO CLI can also create or join a lobby room directly.
 
@@ -102,6 +103,14 @@ behavior.
 
 The resulting JSON includes `lobby`, `roomCode`, and `transport` in addition to the
 direct-IP fields.
+
+**Validated 2026-11-29:** the deployed GameLobby service passed 600-frame sessions in
+both directions on the LAN, forced-relay sessions on the LAN, and cross-NAT sessions
+between Windows x64 and Azure linux-arm64 on direct and relay paths. A Windows desktop
+host and Linux X11 desktop join also ran past 3,000 frames. See
+[Compatibility.md](Compatibility.md) §10.21 for room codes and hashes. The 3,000-frame
+reconnect run resumed at frame 1717, but the host stopped at 2,999 when the join exited;
+that finish race is still open.
 
 ## 4. Emulator-agnostic control plane
 
@@ -279,7 +288,7 @@ the room's UDP relay port and sends game traffic to the relay. The relay records
 source endpoint from `RelayHello` and forwards every non-lobby datagram unchanged to the
 other slot. It never parses the emulator payload.
 
-## 5. XGrid integration (later, in the XGrid repository)
+## 5. XGrid integration (in the XGrid repository)
 
 Do not edit the XGrid tree from a 5DO change. The shared contract is the HTTP/WebSocket
 API, the TCP relay handshake, and the UDP datagram format above. When XGrid integrates:
@@ -292,8 +301,10 @@ API, the TCP relay handshake, and the UDP datagram format above. When XGrid inte
 5. Reuse the same auto/direct/relay decision: direct first, relay after the deadline.
 6. Keep XGrid's own state transfer, frame sync, and hashing out of the lobby.
 
-The local XGrid shell currently has no netplay UI, so the first XGrid step is a headless
-client against `FiveDo.LobbyProbe` and the documented relay before any UI work.
+XGrid already has its own netplay client and UI (`NetplaySettings`, `LobbyApiClient`,
+and `NetplayViewModel`); keep those changes in the XGrid repository. The GameLobby
+server accepts `xgrid` rooms and the same HTTP/WebSocket/relay contract, but 5DO changes
+must not edit the XGrid tree.
 
 ## 6. Headless probe
 

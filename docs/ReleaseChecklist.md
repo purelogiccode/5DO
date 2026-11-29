@@ -229,8 +229,9 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       decision; `mkdocs build --strict` passes.
 - [ ] `REL-14`: record the RetroAchievements hardcore approval and flip
       `RetroAchievementsCompliance.IsHardcoreApproved()` after the external review.
-- [ ] `TEST-09`: run the full-library soak (all 1,371 images at 10,000 frames; all 414
-      unique titles at 30,000 frames) and commit the baseline/results.
+- [x] `TEST-09`: the 414 unique titles completed at 30,000 frames (one reduced cap) and
+      the baseline/results are committed. The 1,371-image 10,000-frame tier is deferred
+      by owner decision (2026-11-29).
 - [x] `SYS-28`: repeated the physical-drive CD-R boot and `disc verify` (157,996/157,996
       sectors, hash `0x84b2bef01d157a9f`, 0 errors) with no warnings, read errors, or core
       stop over more than 3,000 frames; the Red Book audio CD extracted without a core

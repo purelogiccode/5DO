@@ -10,7 +10,8 @@ minimal and the 3DO Interactive Sampler CD stayed black. The full table is
 [RenderCapabilities.md](RenderCapabilities.md), the data is
 `docs/data/unique-soak.csv`, and 11 contact sheets plus one best-render PNG per title
 are under `docs/assets/soak/`. The unique-title tier of TEST-09 has completed all 414
-titles (one reduced frame cap); the 1,371-image 10,000-frame tier remains.
+titles (one reduced frame cap); the 1,371-image 10,000-frame tier is deferred by owner
+decision (2026-11-29).
 
 **2026-11-28, SYS-23 Windows DirectInput validation:** a USB DualSense
 (`VID_054C&PID_0CE6`) validated the DirectInput backend and found three real defects:
@@ -155,8 +156,8 @@ the 4DO game database is resolved as a separate **GPL-2.0** data component with 
 complete text in `docs/GPL-2.0.txt`. Official Debian/Ubuntu/Fedora/openSUSE archives and
 Flathub remain **not eligible**. The post-decision documentation sweep is complete, so
 `REL-13` and `REL-12` are closed and the active plan tracks `REL-14` RetroAchievements
-hardcore approval (request submitted; awaiting external review), `TEST-09` a full-library
-soak (all 1,371 images at 10,000 frames; all 414 unique titles at 30,000 frames), `UX-38`
+hardcore approval (request submitted; awaiting external review), `TEST-09`'s unique-title
+baseline (414 titles at 30,000 frames; the 1,371-image tier is deferred), `UX-38`
 video recording, and `SYS-29` representative real 3DO MDS/CCD validation. `SYS-29`'s
 read-only MDS/MDX and CloneCD readers are implemented with synthetic data/audio tests and a
 real MDS v2 compressed-fixture smoke; only representative real 3DO MDS/CCD boot-hash parity
