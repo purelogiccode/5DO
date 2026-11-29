@@ -4,6 +4,7 @@
   <a href="https://github.com/purelogiccode/5DO/actions/workflows/codeql.yml"><img src="https://github.com/purelogiccode/5DO/actions/workflows/codeql.yml/badge.svg?branch=master" alt="CodeQL"></a>
   <a href="https://securityscorecards.dev/viewer/?uri=github.com/purelogiccode/5DO"><img src="https://api.securityscorecards.dev/projects/github.com/purelogiccode/5DO/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://purelogiccode.github.io/5DO/"><img src="https://img.shields.io/badge/docs-5DO%20documentation-2ea44f" alt="Documentation"></a>
+  <a href="https://purelogiccode.github.io/5DO/CompatibilityComparison.html"><img src="https://img.shields.io/badge/compatibility-375%2F378%20playable-2ea44f" alt="Compatibility: 375/378 playable"></a>
   <a href="https://github.com/purelogiccode/5DO/wiki"><img src="https://img.shields.io/badge/wiki-community%20guides-0366d6" alt="Wiki"></a>
 </p>
 
@@ -24,6 +25,13 @@
 <p align="center">
   A modern, source-available <strong>C# 15 / .NET 11</strong> emulator for the
   <strong>3DO Interactive Multiplayer</strong>.
+</p>
+
+<p align="center">
+  <strong>375/378</strong> game/homebrew titles Playable &middot;
+  <strong>0</strong> <code>Behind</code>/<code>Regression</code> rows &middot;
+  strict superset of the <strong>252-title</strong> 4DO/Phoenix peer union &middot;
+  <a href="https://purelogiccode.github.io/5DO/CompatibilityComparison.html">see the compatibility table</a>
 </p>
 
 > [!IMPORTANT]
@@ -371,6 +379,9 @@ The compatibility-completion pass covers **1,371 images and 414 unique titles**,
 - **375 of 378** titles are Playable under the documented binary beyond-title rule.
 - **0 `Behind` and 0 `Regression` rows**; the playable set is a strict superset of the
   **252-title 4DO/Phoenix peer union**.
+- The 2026-11-29 unique-title render soak covers all **414 unique titles**: **412
+  rendered**, **1 minimal**, **1 no-render**, with 413 completed and one documented slow
+  timeout; see the [render capabilities table](https://purelogiccode.github.io/5DO/RenderCapabilities.html).
 - The remaining rows are three non-retail/add-on images: two Title-only captures and one
   No-video homebrew emulator.
 
