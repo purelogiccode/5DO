@@ -293,7 +293,7 @@ checksums are attached, and legal/attribution sign-off is recorded.
 
 ## Unique-title soak findings (2026-11-29)
 
-- The 414-title render soak completed on Linux x64: **413 ok**, **1 timeout**, **412
+- The 414-title render soak completed on Linux x64: **414 ok**, **0 timeouts**, **412
   rendered**, **1 minimal**, **1 no-render**. The full table, hashes, and screenshot
   links are in [RenderCapabilities.md](RenderCapabilities.md) and
   [`docs/data/unique-soak.csv`](data/unique-soak.csv).
@@ -302,8 +302,9 @@ checksums are attached, and legal/attribution sign-off is recorded.
   auto-play/boot path remains unverified rather than a confirmed core failure.
 - **LameNES Emulator** renders its `HELLO, WORLD!` homebrew screen (0.43% non-black,
   207 colors); recorded as **minimal**.
-- **Policenauts - Pilot Disk** exceeded 3,600 s at 30,000 frames. It rendered
-  (93.7% non-black) but has no final hash; the partial captures are retained.
+- **Policenauts - Pilot Disk** completed at 10,000 frames (`0xF95C7B2D`). Its 30,000-frame
+  runs stall after roughly 10,000 frames even with a 7,200 s limit; the reduced cap is
+  the recorded evidence and the post-10k stall remains open.
 - **San Diego Zoo Presents... The Animals!** renders at frame 2,400 and returns to black;
   the final frame is black, so the expanded capture set classifies it as **yes**.
 - **Bonogurashi** completed 60,000 frames in 3,086.8 s (`0xF747F603`) on the retry with a

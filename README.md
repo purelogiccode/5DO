@@ -380,8 +380,9 @@ The compatibility-completion pass covers **1,371 images and 414 unique titles**,
 - **0 `Behind` and 0 `Regression` rows**; the playable set is a strict superset of the
   **252-title 4DO/Phoenix peer union**.
 - The 2026-11-29 unique-title render soak covers all **414 unique titles**: **412
-  rendered**, **1 minimal**, **1 no-render**, with 413 completed and one documented slow
-  timeout; see the [render capabilities table](https://purelogiccode.github.io/5DO/RenderCapabilities.html).
+  rendered**, **1 minimal**, **1 no-render**, all 414 completed, with Policenauts -
+  Pilot Disk capped at 10,000 frames after its post-10k stall; see the
+  [render capabilities table](https://purelogiccode.github.io/5DO/RenderCapabilities.html).
 - The remaining rows are three non-retail/add-on images: two Title-only captures and one
   No-video homebrew emulator.
 

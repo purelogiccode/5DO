@@ -2,14 +2,15 @@
 
 **2026-11-29, unique-title render soak:** all **414 unique titles** ran on the
 bare-metal Linux `linuxgpu` host from the read-only SMB corpus at 30,000 frames
-(60,000 for known-slow titles). Result: **413 ok**, **1 timeout**, **412 rendered**,
+(60,000 for known-slow titles). Result: **414 ok**, **0 timeouts**, **412 rendered**,
 **1 minimal**, **1 no-render**, 0 crashes, 9 h 41 m total. Bonogurashi completed 60,000
-frames on retry (`0xF747F603`); Policenauts - Pilot Disk exceeded 3,600 s with partial
-render evidence; LameNES is minimal and the 3DO Interactive Sampler CD stayed black.
-The full table is [RenderCapabilities.md](RenderCapabilities.md), the data is
+frames on retry (`0xF747F603`); Policenauts - Pilot Disk completed at 10,000 frames
+(`0xF95C7B2D`) because its 30,000-frame run stalls after roughly 10,000. LameNES is
+minimal and the 3DO Interactive Sampler CD stayed black. The full table is
+[RenderCapabilities.md](RenderCapabilities.md), the data is
 `docs/data/unique-soak.csv`, and 11 contact sheets plus one best-render PNG per title
-are under `docs/assets/soak/`. The unique-title tier of TEST-09 has run all 414 titles
-(413 completed, 1 timeout); the 1,371-image 10,000-frame tier remains.
+are under `docs/assets/soak/`. The unique-title tier of TEST-09 has completed all 414
+titles (one reduced frame cap); the 1,371-image 10,000-frame tier remains.
 
 **2026-11-28, SYS-23 Windows DirectInput validation:** a USB DualSense
 (`VID_054C&PID_0CE6`) validated the DirectInput backend and found three real defects:

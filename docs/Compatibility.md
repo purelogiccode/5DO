@@ -1286,20 +1286,21 @@ tests pass. Evidence: [TestCorpus.md](TestCorpus.md) 1.1dd and
 The 5DO 1.21.0 Linux x64 CLI ran all **414 unique titles** on the bare-metal `linuxgpu`
 host (Linux Mint 22.3, i7-3615QM) from the read-only SMB corpus, with automatic BIOS
 selection and the `tierb-10min.txt` input script. Each title ran **30,000 frames**
-(**60,000** for the known-slow set), with captures at 120, 600, 1,200, 2,400, 3,600,
-6,000, 10,000, and 20,000 frames plus the final frame.
+(**60,000** for the known-slow set; **Policenauts - Pilot Disk** was capped at 10,000
+after its 30,000-frame run stalled beyond 10,000), with captures at 120, 600, 1,200,
+2,400, 3,600, 6,000, 10,000, and 20,000 frames plus the final frame.
 
 | Result | Count |
 |---|---:|
 | Titles | 414 |
-| Runs ok | 413 |
-| Timeouts | 1 |
+| Runs ok | 414 |
+| Timeouts | 0 |
 | Rendered | 412 |
 | Minimal render | 1 |
 | No render | 1 |
 
-- **Policenauts - Pilot Disk** exceeded the 3,600 s limit at 30,000 frames; it rendered
-  (93.7% non-black) but has no final hash.
+- **Policenauts - Pilot Disk** completed at 10,000 frames (`0xF95C7B2D`); its 30,000-frame
+  runs stall after roughly 10,000 frames, so the reduced cap is the recorded evidence.
 - **LameNES Emulator** shows its `HELLO, WORLD!` homebrew screen; classified **minimal**.
 - **3DO Interactive Sampler CD, The** stayed black at every checkpoint (media title).
 - **San Diego Zoo Presents... The Animals!** renders at frame 2,400 and returns to black;

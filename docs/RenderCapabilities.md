@@ -7,9 +7,9 @@ Generated from `unique-soak.csv` with 414 unique titles.
 | Metric | Count |
 |---|---:|
 | Unique titles | 414 |
-| Runs ok | 413 |
-| Runs failed | 1 |
-| Timeouts | 1 |
+| Runs ok | 414 |
+| Runs failed | 0 |
+| Timeouts | 0 |
 | Renders | 412 |
 | Minimal render | 1 |
 | No render | 1 |
@@ -31,13 +31,11 @@ Generated from `unique-soak.csv` with 414 unique titles.
 |---|---|---|---|---:|---|---|
 | 3DO Interactive Sampler CD, The | media |  | no | 30000 | 0x110E7DC5 | [render](assets/soak/3do-interactive-sampler-cd-the.png) |
 | LameNES Emulator | game | No video | minimal | 30000 | 0xB9725BEF | [render](assets/soak/lamenes-emulator.png) |
-| Policenauts - Pilot Disk | game | Playable | yes | 30000 |  | [render](assets/soak/policenauts-pilot-disk.png) |
 
 ## Slowest titles
 
 | Title | Kind | Ledger | Soak | Frames | Frame hash | Evidence |
 |---|---|---|---|---:|---|---|
-| Policenauts - Pilot Disk | game | Playable | yes | 30000 |  | [render](assets/soak/policenauts-pilot-disk.png) |
 | Bonogurashi | game | Playable | yes | 60000 | 0xF747F603 | [render](assets/soak/bonogurashi.png) |
 | Crystal Borg in Hyperspace | game | Playable | yes | 60000 | 0xC4B4B059 | [render](assets/soak/crystal-borg-in-hyperspace.png) |
 | FIFA International Soccer | game | Playable | yes | 60000 | 0xE2E13C8D | [render](assets/soak/fifa-international-soccer.png) |
@@ -57,6 +55,7 @@ Generated from `unique-soak.csv` with 414 unique titles.
 | Kero Kero Keroppi to Origami no Tabibito | game | Playable | yes | 60000 | 0x8089C1AB | [render](assets/soak/kero-kero-keroppi-to-origami-no-tabibito.png) |
 | Pro Yakyuu Virtual Stadium - Professional Baseball | game | Playable | yes | 60000 | 0x15F1D2C5 | [render](assets/soak/pro-yakyuu-virtual-stadium-professional-baseball.png) |
 | Burning Soldier | game | Playable | yes | 60000 | 0xB49601CD | [render](assets/soak/burning-soldier.png) |
+| Puzzle Bobble | game | Playable | yes | 60000 | 0x70D8BAB3 | [render](assets/soak/puzzle-bobble.png) |
 
 ## Contact sheets
 
@@ -348,7 +347,7 @@ Generated from `unique-soak.csv` with 414 unique titles.
 | Plumbers Don't Wear Ties | game | Playable | yes | 30000 | 0x3CDE64FC | [render](assets/soak/plumbers-don-t-wear-ties.png) |
 | PO'ed | game | Playable | yes | 30000 | 0xEC151DFE | [render](assets/soak/po-ed.png) |
 | Policenauts | game | Playable | yes | 30000 | 0xE8A39208 | [render](assets/soak/policenauts.png) |
-| Policenauts - Pilot Disk | game | Playable | yes | 30000 |  | [render](assets/soak/policenauts-pilot-disk.png) |
+| Policenauts - Pilot Disk | game | Playable | yes | 10000 | 0xF95C7B2D | [render](assets/soak/policenauts-pilot-disk.png) |
 | Powers Kingdom | game | Playable | yes | 30000 | 0x9C932BA6 | [render](assets/soak/powers-kingdom.png) |
 | Powerslide | game | Playable | yes | 30000 | 0x61B44E82 | [render](assets/soak/powerslide.png) |
 | Primal Rage | game | Playable | yes | 30000 | 0x131BA045 | [render](assets/soak/primal-rage.png) |

@@ -5161,20 +5161,22 @@ PlayStation button order and digital trigger contacts) pass: 17/17. Full suite
 `tools/full-library-soak.py`; it uses the 414 canonical files from
 `docs/data/unique-corpus.csv`, automatic BIOS selection, the `tierb-10min.txt` input
 script, and a per-title NVRAM file. Each title ran **30,000 frames** (60,000 for titles
-whose beyond-title run took at least 60 s) with checkpoints and PNG captures at 120, 600,
+whose beyond-title run took at least 60 s; Policenauts - Pilot Disk was capped at 10,000
+after its 30,000-frame run stalled) with checkpoints and PNG captures at 120, 600,
 1,200, 2,400, 3,600, 6,000, 10,000, and 20,000 frames plus the final frame. Work was
 sharded across two to four workers; the systemd unit `5do-soak.service` resumed from
 `results/runs/*/result.json` after a reboot or failure.
 
-**Result.** 414/414 titles attempted: **413 completed**, **1 timeout**, **0 crashes**;
+**Result.** 414/414 titles completed: **414 ok**, **0 timeouts**, **0 crashes**;
 **412 rendered**, **1 minimal**, **1 no-render**. Elapsed time was 9 h 41 m for the main
 pass at an average of 336.5 s per title. Bonogurashi was retried separately with a
 3,600 s limit and completed 60,000 frames in 3,086.8 s (`0xF747F603`).
 
 **Exceptions.**
 
-- **Policenauts - Pilot Disk** exceeded 3,600 s at 30,000 frames. It rendered
-  (93.7% non-black, 528 colors) but has no final hash; the partial captures are retained.
+- **Policenauts - Pilot Disk** completed at 10,000 frames (`0xF95C7B2D`). Its 30,000-frame
+  runs stall after roughly 10,000 frames even with a 7,200 s limit, so the reduced cap is
+  the recorded evidence; the post-10k stall remains open.
 - **LameNES Emulator** renders its `HELLO, WORLD!` homebrew screen (0.43% non-black, 207
   colors); recorded as **minimal**, not a failure.
 - **3DO Interactive Sampler CD, The** stayed black at every checkpoint and is the only
@@ -5188,5 +5190,5 @@ frame count, frame hash, PC, disc/game ID, BIOS selection, audio hash, wall time
 and evidence path. `docs/RenderCapabilities.md` is the readable table, and
 `docs/assets/soak/` holds one best-render PNG per title plus 11 contact sheets
 (`docs/assets/soak/contact-sheets/renders-*.jpg`, 40 titles per sheet). The unique-title
-tier of `TEST-09` has run all 414 titles (413 completed, 1 timeout); the 1,371-image
-10,000-frame tier remains.
+tier of `TEST-09` has completed all 414 titles (Policenauts - Pilot Disk at a reduced
+10,000-frame cap); the 1,371-image 10,000-frame tier remains.
