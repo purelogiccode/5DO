@@ -1329,14 +1329,15 @@ The 5DO 1.21.0 client was tested against the deployed **GameLobby** server at
 | Windows x64 host → linuxgpu x64 join, forced relay | `F44GRD` | 600 | relay | 0 | `ok=true` | `0x76175DC5` / `0x035F6315` |
 | Windows x64 host → Azure linux-arm64 join (cross-NAT) | `FY6K84` | 600 | direct | 0 | `ok=true` | `0x76175DC5` / `0x035F6315` |
 | Windows x64 host → Azure linux-arm64 join (cross-NAT) | `5W4C3N` | 600 | relay | 0 | `ok=true` | `0x76175DC5` / `0x035F6315` |
-| Windows desktop host ↔ linuxgpu desktop join | `W4QRUH` | 3,000+ | direct | 0 | running | matching 60-frame checkpoints |
+| Windows desktop host ↔ linuxgpu desktop join | `W4QRUH` | running at 5,400 | direct | 0 | stopped after capture | matching 60-frame checkpoints |
 | Windows x64 host → linuxgpu x64 join, paused 12 s | `WNHNXL` | 2,999 / 3,000 | direct | 2 / 1 | host `ok=false` | host `0x5E9EE515` / join `0x80289AAA` |
 
 **Desktop UI:** the Windows desktop and the Linux X11 desktop both opened
 **Netplay > Host/Join Session** with the online lobby, joined room `W4QRUH`, and rendered
 Road Rash at 60 fps with `Netplay: joined room W4QRUH as player 2.` The peers required the
 same **High resolution** setting because it is part of the content fingerprint; the
-desktop UI itself was otherwise unchanged.
+desktop UI itself was otherwise unchanged. The session was stopped after the capture at
+frame 5,400, so no final JSON was written.
 
 **Reconnect finding:** pausing the Linux peer for 12 seconds made the host reconnect at
 frame 1716→1717 and resume, but the join finished all 3,000 frames while the host stopped

@@ -401,8 +401,9 @@ or a flat CHD and verifies the game ID; see
 ## Netplay (direct IP and online lobby) {#netplay-direct-ip}
 
 > **Status:** the desktop direct-IP and online-lobby host/join flows, the CLI, and the
-> public lobby service are implemented and validated. XGrid client integration and
-> matchmaking remain.
+> public lobby service are implemented and validated. XGrid has its own netplay client in
+> its repository; recorded cross-emulator sessions, matchmaking, and the reconnect finish
+> race remain.
 
 Netplay connects two 5DO instances directly or through the public lobby. The host is
 player 1; the join is player 2. Both players must use the same 5DO build, BIOS, disc, and
@@ -452,7 +453,8 @@ frame is included in the request).
   expose the direct port to the public Internet without a VPN or firewall rules you
   understand.
 - Two players and joypads are supported. Pointer devices, more than two players,
-  matchmaking, XGrid client integration, and room persistence remain out of scope.
+  matchmaking, and recorded cross-emulator sessions remain out of scope; room persistence
+  is provided by GameLobby.
 
 The CLI exposes the same core for automation and evidence:
 
