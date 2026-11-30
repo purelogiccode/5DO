@@ -1,9 +1,12 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.21.0 is the current release**; five bundles (Windows/Linux
+**Release timing:** **v1.21.1 is the current release**; five bundles (Windows/Linux
 x64+arm64 and macOS arm64) are built from the same gates used for v1.0.0, v1.1.0, and
-v1.2.x. macOS is published as a DMG. v1.21.0 adds desktop lobby netplay to **Netplay >
+v1.2.x. macOS is published as a DMG. v1.21.1 is a maintenance release: DirectInput
+gamepads, staged large-library startup, actionable lobby errors, high-resolution enabled
+for new desktop settings, the status-bar health badge removed, and the shared server
+moved to GameLobby. v1.21.0 added desktop lobby netplay to **Netplay >
 Host/Join Session** with room codes, automatic punching/relay fallback, forced relay or
 direct-only transport, room close on stop, and reconnect. v1.20.0 added the
 emulator-agnostic VPS lobby
@@ -109,6 +112,22 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       [Status.md](Status.md).
 - [x] Keep local bundle copies under `src/FiveDo.Frontend.Avalonia/bin/Release`
       (`5do-1.18.0-win-x64.zip`).
+
+## 1.21.1 maintenance gate
+
+- [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, docs status,
+      MkDocs navigation, AppStream `<release>`, changelog, what's new, and
+      `ReleaseNotes-1.21.1.md` to 1.21.1.
+- [x] DirectInput gamepad, staged library, lobby-error, high-resolution-default, and
+      status-bar changes are in the release commit.
+- [x] Full Release suite **2,710/2,710**; `dotnet build` 0 warnings.
+- [x] `dotnet format 5DO.sln --verify-no-changes`, `jb inspectcode --severity=WARNING`
+      (0 results), and `mkdocs build --strict` clean.
+- [ ] Push `master`, tag `v1.21.1`, and publish the release from CI.
+- [ ] Verify the published manifests with 0 mismatches, run the published win-x64
+      bundle smoke, and record the result in [Compatibility.md](Compatibility.md) and
+      [Status.md](Status.md).
+- [ ] Keep the local bundle copy under `src/FiveDo.Frontend.Avalonia/bin/Release`.
 
 ## 1.21.0 feature gate
 

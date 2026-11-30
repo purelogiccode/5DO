@@ -6,10 +6,10 @@ This is the short public roadmap. The authoritative active plan is
 
 ## Current phase
 
-The project is at **v1.21.0** (published on GitHub). Windows x64 and Linux x64 are the
-validated desktop targets; macOS arm64 renders through Vulkan/MoltenVK; Linux arm64 and
-Windows arm64 pass native CLI/frontend runtime smoke. The compatibility program is
-complete on the current corpus:
+The project is at **v1.21.1** (the current maintenance release on top of v1.21.0).
+Windows x64 and Linux x64 are the validated desktop targets; macOS arm64 renders through
+Vulkan/MoltenVK; Linux arm64 and Windows arm64 pass native CLI/frontend runtime smoke.
+The compatibility program is complete on the current corpus:
 
 - **378 game-test-set titles** are classified beyond the title screen with dated evidence.
 - **375 are playable**; the other three are non-retail/add-on images with documented root
@@ -19,13 +19,16 @@ complete on the current corpus:
 - Five self-contained bundles are published (Windows/Linux x64+arm64 and macOS arm64);
   Linux also has `.deb`, `.rpm`, AppImage, and Flatpak assets. The .NET 11 runtime is
   embedded, so no separate runtime is required. Intel macOS is unsupported.
-- v1.21.0 adds desktop lobby netplay: **Netplay > Host/Join Session** offers the online
+- v1.21.1 is the maintenance release: DirectInput gamepads, staged large-library startup,
+  actionable lobby errors, high-resolution on for new desktop settings, the status-bar
+  health badge removed, and the lobby server moved to GameLobby.
+- v1.21.0 added desktop lobby netplay: **Netplay > Host/Join Session** offers the online
   lobby, room codes, automatic punching/relay fallback, forced relay or direct-only
   transport, room close on stop, and reconnect.
 - v1.20.0 added the emulator-agnostic VPS lobby prototype: `5do netplay host|join --lobby`,
   room/join codes, WebSocket signaling, TCP control relay, UDP punch/relay, and the
   public `https://lobby.purelogiccode.com` service. The desktop lobby UI followed in
-  1.21.0; XGrid integration and room persistence remain.
+  1.21.0; XGrid has its own client, and a recorded cross-emulator session remains.
 - v1.19.0 added direct-IP two-player netplay: desktop **Netplay > Host/Join Session**,
   `5do netplay host|join`, TCP compressed-state transfer, UDP delay-based lockstep, and
   reconnect from the host's current state. It retains the 1.18.x one-click FFmpeg
@@ -36,7 +39,7 @@ complete on the current corpus:
   containers, physical CD-DA and read-error recovery, the Steam Deck first-run layout,
   Arcade CRT, RetroAchievements, TAS movies, rewind/run-ahead, cheats, and the library.
 
-## Next (post-1.21.0)
+## Next (post-1.21.1)
 
 The full ordered backlog is in [ImplementationPlan.md](ImplementationPlan.md). The
 short version:

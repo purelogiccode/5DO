@@ -1,10 +1,12 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.21.0, the desktop lobby
-feature release on top of the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the
-1.18.x MDS/CCD, MP4, interpolation, void-bar, and live-clock features.
+All notable changes are recorded here. The project is at v1.21.1, the maintenance release
+on top of the 1.21.0 desktop lobby, the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP
+netplay, and the 1.18.x MDS/CCD, MP4, interpolation, void-bar, and live-clock features.
 
 ## [Unreleased]
+
+## [1.21.1] - 2026-11-29
 
 ### Fixed
 
@@ -15,14 +17,28 @@ feature release on top of the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay
   the -10000..10000 logical range, and detects the classic Xbox or PlayStation axis and
   button order from the rest positions. A USB DualSense was detected and mapped through
   all four face buttons, Create/Options, L3/R3, both sticks, the D-pad, and analog L2/R2.
+- **Expected lobby join errors.** Room-not-found, expired, full, content/protocol/
+  emulator mismatch, unauthorized, and quota rejections now show actionable desktop
+  messages and log at Information instead of creating a bug report (#70741).
+- **Large-library selection while loading.** The selected game is restored even when
+  it is not in the first 100-item page.
 
 ### Changed
 
+- **High-resolution presentation is the desktop default.** New settings enable the
+  safe 2x nearest-neighbor 640x480 presentation mode. Existing saved settings keep
+  their value, and the CLI remains opt-in through `--high-res`.
+- **The emulation-health badge was removed from the status bar.** The status message,
+  RetroAchievements, renderer, and FPS labels remain.
+- **The lobby server moved to the GameLobby solution.** 5DO keeps its client protocol
+  and `FiveDo.LobbyProbe`; the shared server, relays, and admin dashboard now live in
+  the separate repository.
 - **Faster library startup with large collections.** The first 100 games appear
   immediately, the remaining games are added in 100-item batches, and cover-resolution
   updates items in place instead of rebuilding the whole collection. Measured with 1,366
   images: the first page applies in 10 ms and the full staged list completes in about
   5.7 s, replacing the previous 1,442 ms full-list rebuild.
+- Updated Meziantou.Analyzer to 3.0.343 and Serilog to 4.4.1.
 
 ## [1.21.0] - 2026-11-28
 

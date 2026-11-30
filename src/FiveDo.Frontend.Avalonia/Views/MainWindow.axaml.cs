@@ -4491,6 +4491,11 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
+        if (!ReferenceEquals(_pendingLibrarySelection, item))
+        {
+            _pendingLibrarySelection = null;
+        }
+
         _syncingSelection = true;
         ListLibraryList.SelectedItem = item;
         _syncingSelection = false;
@@ -4502,6 +4507,11 @@ public partial class MainWindow : Window, IDisposable
         if (_syncingSelection || ListLibraryList.SelectedItem is not LibraryItem item)
         {
             return;
+        }
+
+        if (!ReferenceEquals(_pendingLibrarySelection, item))
+        {
+            _pendingLibrarySelection = null;
         }
 
         _syncingSelection = true;

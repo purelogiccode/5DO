@@ -1,5 +1,17 @@
 # Project Status and Next Steps
 
+**2026-11-29, v1.21.1 maintenance release:** Windows DirectInput gamepads are detected
+and mapped, large libraries stage their first 100 games before appending the rest,
+expected lobby join failures are actionable without creating bug reports, new desktop
+settings enable the safe 640x480 presentation mode, and the emulation-health badge was
+removed from the status bar. The shared lobby server moved to the separate **GameLobby**
+repository; 5DO keeps `FiveDo.Lobby.Protocol` and `FiveDo.LobbyProbe`. Netplay was
+revalidated on LAN and cross-NAT direct and relay paths, and a desktop host/join ran past
+5,400 frames. The suite is **2,710/2,710**; build, format, and InspectCode are clean. The
+3,000-frame reconnect run resumed at frame 1717 but the host stopped at 2,999 when the
+join exited, so the finish race remains open. See
+[ReleaseNotes-1.21.1.md](ReleaseNotes-1.21.1.md).
+
 **2026-11-29, unique-title render soak:** all **414 unique titles** ran on the
 bare-metal Linux `linuxgpu` host from the read-only SMB corpus at 30,000 frames
 (60,000 for known-slow titles). Result: **414 ok**, **0 timeouts**, **412 rendered**,

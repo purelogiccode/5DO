@@ -77,6 +77,16 @@
   </languages>
 
   <releases>
+    <release version="1.21.1" date="2026-11-29">
+      <description>
+        <p>
+          Maintenance release: Windows DirectInput gamepads, staged large-library
+          startup, actionable lobby join errors, 640x480 presentation enabled for new
+          desktop settings, the status-bar health badge removed, and the shared lobby
+          server moved to GameLobby.
+        </p>
+      </description>
+    </release>
     <release version="1.21.0" date="2026-11-28">
       <description>
         <p>

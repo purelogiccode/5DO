@@ -1,11 +1,13 @@
 # Known Issues
 
-**Snapshot:** 2026-11-28, v1.21.0. The 1.21.0 feature release adds desktop lobby netplay
-to **Netplay > Host Session...** and **Join Session...**: room codes, automatic punching
-with relay fallback, forced relay or direct-only transport, room close on stop, and
-reconnect. The 1.20.0 emulator-agnostic VPS lobby service remains: room/join codes,
-WebSocket signaling, TCP control relay, UDP punch/relay, the `5do netplay --lobby` CLI,
-and `FiveDo.LobbyProbe`. The 1.19.0 direct-IP
+**Snapshot:** 2026-11-29, v1.21.1. The 1.21.1 maintenance release fixes Windows
+DirectInput gamepads, stages large libraries, improves expected lobby errors, enables
+640x480 presentation for new desktop settings, and removes the emulation-health badge.
+The 1.21.0 feature release added desktop lobby netplay to **Netplay > Host Session...**
+and **Join Session...**: room codes, automatic punching with relay fallback, forced relay
+or direct-only transport, room close on stop, and reconnect. The shared server now lives
+in the separate **GameLobby** repository; 5DO keeps the client protocol and
+`FiveDo.LobbyProbe`. The 1.19.0 direct-IP
 netplay and the 1.18.x releases remain: direct-IP netplay with TCP state transfer, UDP
 lockstep, reconnect, a desktop host/join dialog, and the `5do netplay host|join` CLI; the
 1.18.x releases added read-only Alcohol MDS/MDX and CloneCD CCD/IMG/SUB images, optional
@@ -48,19 +50,22 @@ after 1.0 (2026-11-10). See
 GitHub**: the source is tagged `v1.0.0`, the unified Windows/Linux/macOS x64 bundles and
 checksums are attached, and legal/attribution sign-off is recorded.
 
-## Lobby prototype (v1.21.0)
+## Lobby prototype (v1.21.1)
 
 - The lobby is a prototype. Rooms and tokens are in memory only; restarting the service
   drops every room.
-- The desktop lobby is available from **Netplay > Host/Join Session**. XGrid client
-  integration is not included.
+- The desktop lobby is available from **Netplay > Host/Join Session**. XGrid has its own
+  netplay client in the XGrid repository; a recorded cross-emulator session remains.
 - Rooms are limited to two players. Relay data is not encrypted; use HTTPS and treat room
   and host tokens as bearer secrets.
 - The Cloudflare Free plan cannot enforce the requested 30-requests/1-minute edge rule.
   The app enforces 5 room creates, 20 joins, 10 signaling upgrades, and 120 total requests
   per IP per minute; `/healthz` is exempt.
-- There is no room persistence, account system, moderation, or automated origin-certificate
-  renewal.
+- GameLobby stores dashboard metrics and admin data in SQLite; room state is still
+  in-memory. There is no account system, moderation, matchmaking, or automated
+  origin-certificate renewal.
+- The reconnect finish race remains: after a mid-session reconnect, the host can stop one
+  frame short when the join completes first.
 
 ## OpenAL Windows bundles (fixed in 1.10.2)
 
