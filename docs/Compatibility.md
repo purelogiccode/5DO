@@ -1349,6 +1349,17 @@ retested after the finish race is fixed.
 **Server:** `/healthz` reported `status: ok` throughout, and the new GameLobby admin
 login page was present. No 5DO client source changes were required for the server move.
 
+### 10.22 v1.21.1 release bundles (2026-11-29)
+
+The v1.21.1 tag workflow
+<https://github.com/purelogiccode/5DO/actions/runs/46331272809> built the five bundles and
+Linux packages and published **17 assets**. `5do-1.21.1-win-x64.zip` matched
+`SHA256SUMS.txt` (`37ce4d5a...`), reports **5DO 1.21.1**, passes `selftest --json` with
+exit 0, and writes `FRONTEND SMOKE OK 1.21.1` with `locale=en`, `firstMenuHeader=File`,
+and `windowState=Normal`. The Linux package job installed and smoke-tested the `.deb` and
+`.rpm`; the portable and Flatpak builds completed. Local bundle copy:
+`src/FiveDo.Frontend.Avalonia/bin/Release/5do-1.21.1-win-x64.zip`.
+
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
 The data track of each CHD was extracted to ISO with `5do disc dump`, then run with

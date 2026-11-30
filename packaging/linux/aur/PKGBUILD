@@ -2,7 +2,7 @@
 # Reference copy for the AUR `5do-bin` package. The published package lives in its own
 # AUR git repository; see README.md for the submission steps.
 pkgname=5do-bin
-pkgver=1.21.0
+pkgver=1.21.1
 pkgrel=1
 pkgdesc="3DO Interactive Multiplayer emulator"
 arch=('x86_64' 'aarch64')
@@ -24,8 +24,8 @@ _asset="5do-$pkgver-$_rid.tar.gz"
 
 source=("$url/releases/download/v$pkgver/$_asset")
 noextract=("$_asset")
-sha256sums_x86_64=('4e53b9db9f5229d313059bc4a8637362618314ba8d2924a4cec521340252d542')
-sha256sums_aarch64=('a7818f946fe15437cd2f3c78ec62bac50b66b48af3f20a8b19f671f93b8c6ba7')
+sha256sums_x86_64=('d2125e770616c2ccbffa6c8025a8e398c9ad863d97f460bd3b6445c75c15cf51')
+sha256sums_aarch64=('53db6530957da9d6f493b887302e298967a446398fff20bf34b53976e1c62eb3')
 
 package() {
   install -d "$pkgdir/opt/5do"

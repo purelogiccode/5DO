@@ -123,11 +123,13 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 - [x] Full Release suite **2,710/2,710**; `dotnet build` 0 warnings.
 - [x] `dotnet format 5DO.sln --verify-no-changes`, `jb inspectcode --severity=WARNING`
       (0 results), and `mkdocs build --strict` clean.
-- [ ] Push `master`, tag `v1.21.1`, and publish the release from CI.
-- [ ] Verify the published manifests with 0 mismatches, run the published win-x64
-      bundle smoke, and record the result in [Compatibility.md](Compatibility.md) and
-      [Status.md](Status.md).
-- [ ] Keep the local bundle copy under `src/FiveDo.Frontend.Avalonia/bin/Release`.
+- [x] Push `master`, tag `v1.21.1`, and publish the release from CI. Run
+      <https://github.com/purelogiccode/5DO/actions/runs/46331272809> published 17 assets.
+- [x] Verify the published win-x64 checksum (`37ce4d5a...`) with 0 mismatches, run the
+      published bundle `selftest` and `FRONTEND SMOKE OK 1.21.1`, and record the result in
+      [Compatibility.md](Compatibility.md) 10.22 and [Status.md](Status.md).
+- [x] Keep the local bundle copy under `src/FiveDo.Frontend.Avalonia/bin/Release`
+      (`5do-1.21.1-win-x64.zip`).
 
 ## 1.21.0 feature gate
 
