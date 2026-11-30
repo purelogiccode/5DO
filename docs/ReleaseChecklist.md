@@ -125,9 +125,10 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       (0 results), and `mkdocs build --strict` clean.
 - [x] Push `master`, tag `v1.21.1`, and publish the release from CI. Run
       <https://github.com/purelogiccode/5DO/actions/runs/46331272809> published 17 assets.
-- [x] Verify the published win-x64 checksum (`37ce4d5a...`) with 0 mismatches, run the
-      published bundle `selftest` and `FRONTEND SMOKE OK 1.21.1`, and record the result in
-      [Compatibility.md](Compatibility.md) 10.22 and [Status.md](Status.md).
+- [x] Verify all published assets: 13 entries in `SHA256SUMS.txt` and 8 entries in
+      `SHA256SUMS-linux.txt` with 0 mismatches; run the published bundle `selftest` and
+      `FRONTEND SMOKE OK 1.21.1`, and record the result in [Compatibility.md](Compatibility.md)
+      10.22 and [Status.md](Status.md).
 - [x] Keep the local bundle copy under `src/FiveDo.Frontend.Avalonia/bin/Release`
       (`5do-1.21.1-win-x64.zip`).
 

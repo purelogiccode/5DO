@@ -9,9 +9,9 @@ repository; 5DO keeps `FiveDo.Lobby.Protocol` and `FiveDo.LobbyProbe`. Netplay w
 revalidated on LAN and cross-NAT direct and relay paths, and a desktop host/join ran past
 5,400 frames. The suite is **2,710/2,710**; build, format, and InspectCode are clean. The
 tag workflow
-<https://github.com/purelogiccode/5DO/actions/runs/46331272809> published 17 assets; the
-win-x64 bundle checksum matches, its `selftest` passes, and it reports
-`FRONTEND SMOKE OK 1.21.1`. The 3,000-frame reconnect run resumed at frame 1717 but the
+<https://github.com/purelogiccode/5DO/actions/runs/46331272809> published 17 assets; all
+13 `SHA256SUMS.txt` and 8 `SHA256SUMS-linux.txt` entries match, the win-x64 bundle
+`selftest` passes, and it reports `FRONTEND SMOKE OK 1.21.1`. The 3,000-frame reconnect run resumed at frame 1717 but the
 host stopped at 2,999 when the join exited, so the finish race remains open. See
 [ReleaseNotes-1.21.1.md](ReleaseNotes-1.21.1.md) and
 [Compatibility.md](Compatibility.md) §10.22.
