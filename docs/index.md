@@ -16,18 +16,19 @@
   <a href="https://github.com/purelogiccode/5DO/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License"></a>
 </p>
 
-!!! important "v1.21.1 maintenance release"
-    5DO is at v1.21.1. It fixes Windows DirectInput gamepads, reduces large-library
-    startup time, improves expected lobby join errors, enables 640x480 presentation by
-    default for new desktop settings, and removes the emulation-health badge from the
-    status bar. The shared lobby server moved to the separate **GameLobby** repository;
-    5DO keeps its own client protocol and `FiveDo.LobbyProbe`. The 1.21.0 desktop lobby,
-    1.20.0 lobby service/CLI, and 1.19.0 direct-IP netplay remain, along with the 1.18.x
-    MDS/CCD, MP4, interpolation, void-bar, and live-clock features. The desktop keeps a
-    rolling autosave, and ISO/BIN/CUE+BIN images can be opened from ZIP and 7z archives.
-    **Windows x64, Linux x64, and macOS arm64** are validated targets; Linux arm64 and
-    Windows arm64 pass the native runtime smoke. No BIOS ROMs, game images, or extracted
-    game assets are distributed here; supply legally obtained files.
+!!! important "v1.21.2 archive-scan maintenance release"
+    5DO is at v1.21.2. It fixes the out-of-memory failures when the library scans or
+    opens large ZIP/7z disc images (#70764-#70770). Metadata now comes from the archive
+    directory, the CUE sheet, and the first two data sectors instead of a full
+    decompression; full entries use one exact-size buffer, and an archive that cannot fit
+    reports extraction guidance instead of aborting the scan or crashing the app. The
+    1.21.1 DirectInput, staged-library, lobby-error, 640x480-default, and status-bar
+    changes remain, and the shared lobby server stays in the separate **GameLobby**
+    repository. The desktop keeps a rolling autosave, and ISO/BIN/CUE+BIN images can be
+    opened from ZIP and 7z archives. **Windows x64, Linux x64, and macOS arm64** are
+    validated targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No
+    BIOS ROMs, game images, or extracted game assets are distributed here; supply legally
+    obtained files.
 
 ## Start here
 
@@ -81,10 +82,18 @@
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
-| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.21.1.md) |
+| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.21.2.md) |
 | Read the license and attribution rules | [Licensing](Licensing.md), [project license](https://github.com/purelogiccode/5DO/blob/master/LICENSE), [third-party notices](https://github.com/purelogiccode/5DO/blob/master/THIRD-PARTY-NOTICES.md) |
 
 ## Current snapshot
+
+**2026-11-30, v1.21.2 archive-scan maintenance release.** The library no longer
+decompresses a whole ZIP/7z disc image to read its game ID, so scanning several large
+archives no longer exhausts memory. Full entries use one exact-size buffer, and an
+archive that cannot fit reports extraction guidance instead of an unhandled
+`OutOfMemoryException`. The suite is **2,714/2,714**. See
+[Release notes](ReleaseNotes-1.21.2.md) and
+[Compatibility](Compatibility.md) §10.23.
 
 **2026-11-29, v1.21.1 maintenance release.** Windows DirectInput gamepads are detected
 and mapped, large libraries show their first 100 games immediately and append the rest in

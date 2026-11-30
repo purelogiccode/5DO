@@ -601,16 +601,23 @@ public static class ArchiveDiscImage
             if (stream.Read(extra) != 0)
             {
                 // The central directory under-reported the entry. Keep the original
-                // copy-to-end behavior rather than silently truncating the image.
+                // copy-to-end behavior rather than silently truncating the image, but
+                // bound the growth so a lying directory cannot exhaust memory.
                 using var buffer = new MemoryStream(length + 1);
                 buffer.Write(bytes);
                 buffer.WriteByte(extra[0]);
-                stream.CopyTo(buffer);
-                if (buffer.Length > MaxEntryBytes)
+                var chunk = new byte[81920];
+                int read;
+                while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
                 {
-                    throw new DiscImageException(
-                        $"Archive entry '{name}' is larger than {MaxEntryBytes:N0} bytes; "
-                        + "extract this image before opening it.");
+                    if (buffer.Length + read > MaxEntryBytes)
+                    {
+                        throw new DiscImageException(
+                            $"Archive entry '{name}' is larger than {MaxEntryBytes:N0} bytes; "
+                            + "extract this image before opening it.");
+                    }
+
+                    buffer.Write(chunk, 0, read);
                 }
 
                 return buffer.ToArray();

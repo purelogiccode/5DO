@@ -1,10 +1,34 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.21.1, the maintenance release
-on top of the 1.21.0 desktop lobby, the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP
-netplay, and the 1.18.x MDS/CCD, MP4, interpolation, void-bar, and live-clock features.
+All notable changes are recorded here. The project is at v1.21.2, the archive-scan
+maintenance release on top of the 1.21.1 desktop maintenance release, the 1.21.0 desktop
+lobby, the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD,
+MP4, interpolation, void-bar, and live-clock features.
 
 ## [Unreleased]
+
+## [1.21.2] - 2026-11-30
+
+### Fixed
+
+- **Large ZIP/7z disc images no longer exhaust memory during a library scan.** The
+  scanner previously opened every archive and decompressed the whole ISO/BIN/CUE+BIN
+  payload just to read the game ID. `ArchiveDiscImage.Probe` now reads the sector count
+  and game ID from the archive directory, the CUE sheet, and the first two data sectors;
+  the full image is decompressed only when the disc is opened for play (#70764-#70770).
+- **Archive memory failures are per-file errors.** Full entry reads allocate one
+  exact-size buffer instead of a `MemoryStream` plus `ToArray()` copy, and an allocation
+  failure becomes an actionable extraction-guidance `DiscImageException` instead of an
+  unhandled `OutOfMemoryException` that aborted the scan or the desktop UI.
+- **Truncated archive entries are reported clearly.** A declared-size mismatch or a
+  short read now names the entry and recommends extracting the image.
+
+### Changed
+
+- Updated the CodeQL Action to 4.39.5 and
+  `mkdocs-git-revision-date-localized-plugin` to 1.7.2.
+- Added regression coverage for archive metadata probing, probe/open parity for ZIP ISO,
+  ZIP CUE+BIN, and 7z CUE+BIN, and proof that probing does not read the whole image.
 
 ## [1.21.1] - 2026-11-29
 

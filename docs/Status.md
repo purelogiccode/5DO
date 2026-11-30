@@ -1,5 +1,14 @@
 # Project Status and Next Steps
 
+**2026-11-30, v1.21.2 archive-scan maintenance release:** the desktop library no longer
+decompresses a whole ZIP/7z disc image to read its game ID. `ArchiveDiscImage.Probe`
+uses the archive directory, the CUE sheet, and the first two data sectors; full entry
+reads allocate one exact-size buffer, and allocation failures become extraction-guidance
+disc errors instead of an unhandled `OutOfMemoryException` (#70764-#70770). The suite is
+**2,714/2,714**; build, format, and InspectCode are clean. See
+[ReleaseNotes-1.21.2.md](ReleaseNotes-1.21.2.md) and
+[Compatibility.md](Compatibility.md) §10.23.
+
 **2026-11-29, v1.21.1 maintenance release:** Windows DirectInput gamepads are detected
 and mapped, large libraries stage their first 100 games before appending the rest,
 expected lobby join failures are actionable without creating bug reports, new desktop

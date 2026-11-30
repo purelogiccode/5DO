@@ -1,9 +1,12 @@
 # Known Issues
 
-**Snapshot:** 2026-11-29, v1.21.1. The 1.21.1 maintenance release fixes Windows
-DirectInput gamepads, stages large libraries, improves expected lobby errors, enables
-640x480 presentation for new desktop settings, and removes the emulation-health badge.
-The 1.21.0 feature release added desktop lobby netplay to **Netplay > Host Session...**
+**Snapshot:** 2026-11-30, v1.21.2. The 1.21.2 archive-scan maintenance release stops
+the library from decompressing a whole ZIP/7z image to read its game ID, uses one
+exact-size buffer when an entry is opened for play, and reports extraction guidance
+instead of an unhandled `OutOfMemoryException` (#70764-#70770). The 1.21.1 release fixed
+Windows DirectInput gamepads, staged large libraries, improved expected lobby errors,
+enabled 640x480 presentation for new desktop settings, and removed the emulation-health
+badge. The 1.21.0 feature release added desktop lobby netplay to **Netplay > Host Session...**
 and **Join Session...**: room codes, automatic punching with relay fallback, forced relay
 or direct-only transport, room close on stop, and reconnect. The shared server now lives
 in the separate **GameLobby** repository; 5DO keeps the client protocol and
@@ -50,7 +53,7 @@ after 1.0 (2026-11-10). See
 GitHub**: the source is tagged `v1.0.0`, the unified Windows/Linux/macOS x64 bundles and
 checksums are attached, and legal/attribution sign-off is recorded.
 
-## Lobby prototype (v1.21.1)
+## Lobby prototype (v1.21.2)
 
 - The lobby is a prototype. Rooms and tokens are in memory only; restarting the service
   drops every room.

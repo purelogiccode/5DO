@@ -6,7 +6,7 @@ This is the short public roadmap. The authoritative active plan is
 
 ## Current phase
 
-The project is at **v1.21.1** (the current maintenance release on top of v1.21.0).
+The project is at **v1.21.2** (the archive-scan maintenance release on top of v1.21.1).
 Windows x64 and Linux x64 are the validated desktop targets; macOS arm64 renders through
 Vulkan/MoltenVK; Linux arm64 and Windows arm64 pass native CLI/frontend runtime smoke.
 The compatibility program is complete on the current corpus:
@@ -19,9 +19,13 @@ The compatibility program is complete on the current corpus:
 - Five self-contained bundles are published (Windows/Linux x64+arm64 and macOS arm64);
   Linux also has `.deb`, `.rpm`, AppImage, and Flatpak assets. The .NET 11 runtime is
   embedded, so no separate runtime is required. Intel macOS is unsupported.
-- v1.21.1 is the maintenance release: DirectInput gamepads, staged large-library startup,
-  actionable lobby errors, high-resolution on for new desktop settings, the status-bar
-  health badge removed, and the lobby server moved to GameLobby.
+- v1.21.2 fixes archive library scans: metadata comes from the ZIP/7z directory, the
+  CUE sheet, and the first two data sectors, full entries use one exact-size buffer, and
+  allocation failures report extraction guidance instead of an unhandled OOM
+  (#70764-#70770).
+- v1.21.1 was the desktop maintenance release: DirectInput gamepads, staged large-library
+  startup, actionable lobby errors, high-resolution on for new desktop settings, the
+  status-bar health badge removed, and the lobby server moved to GameLobby.
 - v1.21.0 added desktop lobby netplay: **Netplay > Host/Join Session** offers the online
   lobby, room codes, automatic punching/relay fallback, forced relay or direct-only
   transport, room close on stop, and reconnect.
@@ -39,7 +43,7 @@ The compatibility program is complete on the current corpus:
   containers, physical CD-DA and read-error recovery, the Steam Deck first-run layout,
   Arcade CRT, RetroAchievements, TAS movies, rewind/run-ahead, cheats, and the library.
 
-## Next (post-1.21.1)
+## Next (post-1.21.2)
 
 The full ordered backlog is in [ImplementationPlan.md](ImplementationPlan.md). The
 short version:

@@ -1,12 +1,15 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.21.1 is the current release**; five bundles (Windows/Linux
+**Release timing:** **v1.21.2 is the current release**; five bundles (Windows/Linux
 x64+arm64 and macOS arm64) are built from the same gates used for v1.0.0, v1.1.0, and
-v1.2.x. macOS is published as a DMG. v1.21.1 is a maintenance release: DirectInput
-gamepads, staged large-library startup, actionable lobby errors, high-resolution enabled
-for new desktop settings, the status-bar health badge removed, and the shared server
-moved to GameLobby. v1.21.0 added desktop lobby netplay to **Netplay >
+v1.2.x. macOS is published as a DMG. v1.21.2 is an archive-scan maintenance release:
+the library probes ZIP/7z metadata without decompressing the whole image, full entries
+use one exact-size buffer, and allocation failures report extraction guidance instead of
+an unhandled OOM (#70764-#70770). v1.21.1 was the desktop maintenance release:
+DirectInput gamepads, staged large-library startup, actionable lobby errors,
+high-resolution enabled for new desktop settings, the status-bar health badge removed,
+and the shared server moved to GameLobby. v1.21.0 added desktop lobby netplay to **Netplay >
 Host/Join Session** with room codes, automatic punching/relay fallback, forced relay or
 direct-only transport, room close on stop, and reconnect. v1.20.0 added the
 emulator-agnostic VPS lobby
@@ -112,6 +115,22 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       [Status.md](Status.md).
 - [x] Keep local bundle copies under `src/FiveDo.Frontend.Avalonia/bin/Release`
       (`5do-1.18.0-win-x64.zip`).
+
+## 1.21.2 archive-scan gate
+
+- [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, docs status,
+      MkDocs navigation, AppStream `<release>`, AUR `PKGBUILD`, changelog, what's new,
+      and `ReleaseNotes-1.21.2.md` to 1.21.2.
+- [x] Review every commit after `v1.21.1`; harden the new archive reader's
+      declared-size fallback and keep the OOM-to-extraction-error path.
+- [x] Full Debug suite **2,714/2,714**; `dotnet build` 0 warnings.
+- [x] `dotnet format 5DO.sln --verify-no-changes`, `jb inspectcode --severity=WARNING`
+      (0 results), and `mkdocs build --strict` clean.
+- [x] Push `master` and wait for CI, CodeQL, and the documentation deploy.
+- [ ] Tag `v1.21.2` and publish the release from CI; record the run and verify every
+      bundle/package checksum plus the win-x64 `selftest` and frontend smoke.
+- [ ] Keep the local bundle copy under `src/FiveDo.Frontend.Avalonia/bin/Release`
+      (`5do-1.21.2-win-x64.zip`).
 
 ## 1.21.1 maintenance gate
 

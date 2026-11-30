@@ -1,7 +1,7 @@
 # Release Legal and Attribution Review
 
-**Date:** 2026-11-29
-**Release:** 1.21.1 (five self-contained bundles)
+**Date:** 2026-11-30
+**Release:** 1.21.2 (five self-contained bundles)
 **Status:** the 2026-11-25 `REL-13` license-compliance and relicense review is complete.
 The project **retains the FreeDO modified GNU LGPL** (non-commercial donationware) and
 resolves the 4DO game database as a separate **GPL-2.0** data component. Official Debian,
@@ -10,11 +10,12 @@ terms.
 **Distribution model:** **donationware** - non-commercial, source-available, voluntary
 donations only (no sales). See [Licensing.md](Licensing.md).
 
-**1.21.1 scope:** maintenance release. It uses the existing `FiveDo.Lobby.Protocol`
-client and adds no new third-party runtime packages. The only dependency updates are the
-build-time Meziantou.Analyzer 3.0.343 and Serilog 4.4.1 patches. The FreeDO modified
-LGPL and the 4DO GPL-2.0 data component decisions are unchanged; the shared lobby
-server now lives in the GameLobby repository.
+**1.21.2 scope:** archive-scan maintenance release. It uses the existing
+`FiveDo.Lobby.Protocol` client and adds no new third-party runtime packages. The only
+dependency updates are the build-time CodeQL Action 4.39.5 and
+`mkdocs-git-revision-date-localized-plugin` 1.7.2. The FreeDO modified LGPL and the 4DO
+GPL-2.0 data component decisions are unchanged; the shared lobby server remains in the
+GameLobby repository.
 
 This is an engineering audit, not legal advice. It records what the current release
 contains, what was verified, and which decisions remain.

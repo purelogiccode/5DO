@@ -77,6 +77,16 @@
   </languages>
 
   <releases>
+    <release version="1.21.2" date="2026-11-30">
+      <description>
+        <p>
+          Archive-scan maintenance release: ZIP/7z library metadata is probed without
+          decompressing the whole disc image, full entries use one exact-size buffer, and
+          allocation failures report extraction guidance instead of an unhandled
+          out-of-memory crash (#70764-#70770).
+        </p>
+      </description>
+    </release>
     <release version="1.21.1" date="2026-11-29">
       <description>
         <p>
