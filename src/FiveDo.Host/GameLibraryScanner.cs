@@ -368,13 +368,27 @@ public static class GameLibraryScanner
         var coverPath = coverIndex.Find(path);
         try
         {
-            using IDiscSource disc = DiscImageFactory.Open(path, chdReadAheadHunks: chdReadAheadHunks);
-            var gameId = disc.SectorCount >= 2 ? GameId.Compute(disc) : string.Empty;
+            int sectorCount;
+            string gameId;
+            if (DiscImageFactory.TryProbe(path, out DiscProbeInfo probe))
+            {
+                // Archives can hold a full CD image; reading only the metadata keeps a
+                // library scan from decompressing several images into memory at once.
+                sectorCount = probe.SectorCount;
+                gameId = probe.GameId;
+            }
+            else
+            {
+                using IDiscSource disc = DiscImageFactory.Open(path, chdReadAheadHunks: chdReadAheadHunks);
+                sectorCount = disc.SectorCount;
+                gameId = disc.SectorCount >= 2 ? GameId.Compute(disc) : string.Empty;
+            }
+
             GameRecord? record = gameId.Length == 0 ? null : GameDatabase.Default.FindByChecksum(gameId);
             return new GameLibraryEntry(
                 path,
                 FormatFor(path),
-                disc.SectorCount,
+                sectorCount,
                 gameId,
                 record?.Name ?? Path.GetFileNameWithoutExtension(path),
                 record is not null,

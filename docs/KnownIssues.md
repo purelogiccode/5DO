@@ -167,7 +167,11 @@ checksums are attached, and legal/attribution sign-off is recorded.
 - A ZIP or 7z may contain **one** ISO/BIN image or **one** CUE+BIN set. Multiple images
   without a CUE are ambiguous and are refused rather than guessed.
 - Entries are decompressed **in memory** (1.5 GB per-entry limit) rather than to a
-  temporary directory. A larger image should be extracted first.
+  temporary directory. A larger image should be extracted first. Library metadata scans
+  do not decompress the full image; they parse the archive directory and read only the
+  first two data sectors. Opening the disc for play still needs room for the full entry,
+  and a machine that cannot allocate it now shows an extraction-guidance error instead
+  of crashing.
 - CHD, CDI, NRG, MDS, and CloneCD entries are not opened inside an archive; extract them with their
   native layout. ISO, BIN, and CUE+BIN are the supported archive payloads.
 - Encrypted and multi-volume archives are refused with an actionable message and are

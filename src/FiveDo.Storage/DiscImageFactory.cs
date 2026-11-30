@@ -9,6 +9,13 @@ using NRGSharp;
 
 namespace FiveDo.Storage;
 
+/// <summary>Disc metadata that can be read without opening the full image.</summary>
+/// <param name="SectorCount">Number of logical sectors on the disc.</param>
+/// <param name="GameId">
+/// 3DO game identifier, or an empty string when the image has fewer than two sectors.
+/// </param>
+public readonly record struct DiscProbeInfo(int SectorCount, string GameId);
+
 /// <summary>
 /// Opens 3DO disc images and presents them through the common <see cref="IDiscSource"/> API.
 /// </summary>
@@ -89,6 +96,37 @@ public static class DiscImageFactory
             source.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Reads the sector count and game ID without decompressing a whole archive image.
+    /// </summary>
+    /// <param name="path">Disc image path.</param>
+    /// <param name="info">Receives the probed metadata when the format supports probing.</param>
+    /// <returns>
+    /// <see langword="true"/> when the image was probed; <see langword="false"/> when the
+    /// caller must open the image normally.
+    /// </returns>
+    /// <exception cref="DiscImageException">The archive cannot be read or has no usable image.</exception>
+    public static bool TryProbe(string path, out DiscProbeInfo info)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        path = Path.GetFullPath(path);
+        if (!File.Exists(path))
+        {
+            throw new DiscImageException($"Disc image '{path}' does not exist.");
+        }
+
+        string extension = Path.GetExtension(path);
+        if (extension.Equals(".zip", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".7z", StringComparison.OrdinalIgnoreCase))
+        {
+            info = ArchiveDiscImage.Probe(path);
+            return true;
+        }
+
+        info = default;
+        return false;
     }
 
     /// <summary>Detects whether a file looks like a raw 2352-byte-sector BIN image.</summary>

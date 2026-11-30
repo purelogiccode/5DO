@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using CHDSharp.Encoder.Models;
 using FiveDo.Core;
 using SharpCompress.Archives;
 
@@ -32,24 +33,66 @@ public static class ArchiveDiscImage
             throw new DiscImageException($"Disc archive '{archivePath}' does not exist.");
         }
 
-        var files = new ArchiveFileSystem(archivePath);
         try
         {
-            IDiscSource source = files.OpenDisc();
-            return source is ITrackedDiscSource tracked
-                ? new ArchiveTrackedDiscSource(source, tracked, files)
-                : new ArchiveDiscSource(source, files);
+            var files = new ArchiveFileSystem(archivePath);
+            try
+            {
+                IDiscSource source = files.OpenDisc();
+                return source is ITrackedDiscSource tracked
+                    ? new ArchiveTrackedDiscSource(source, tracked, files)
+                    : new ArchiveDiscSource(source, files);
+            }
+            catch
+            {
+                files.Dispose();
+                throw;
+            }
         }
-        catch
+        catch (OutOfMemoryException exception)
         {
-            files.Dispose();
-            throw;
+            throw new DiscImageException(
+                $"Archive '{archivePath}' could not be opened because there is not enough "
+                + "memory. Extract the disc image and open it directly.",
+                exception);
+        }
+    }
+
+    /// <summary>
+    /// Reads the sector count and game ID by decompressing only the CUE sheet and the
+    /// first two data sectors of the selected image.
+    /// </summary>
+    /// <param name="archivePath">Path to the ZIP or 7z archive.</param>
+    /// <returns>The probed disc metadata.</returns>
+    /// <exception cref="DiscImageException">
+    /// The archive cannot be read, has no usable image, or needs more memory than is available.
+    /// </exception>
+    public static DiscProbeInfo Probe(string archivePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
+        if (!File.Exists(archivePath))
+        {
+            throw new DiscImageException($"Disc archive '{archivePath}' does not exist.");
+        }
+
+        try
+        {
+            using var files = new ArchiveFileSystem(archivePath);
+            return files.ProbeDisc();
+        }
+        catch (OutOfMemoryException exception)
+        {
+            throw new DiscImageException(
+                $"Archive '{archivePath}' could not be inspected because there is not enough "
+                + "memory. Extract the disc image and open it directly.",
+                exception);
         }
     }
 
     private sealed class ArchiveFileSystem : IDisposable
     {
         private const long MaxEntryBytes = 1_500_000_000;
+        private const int MaxCueSheetBytes = 16 * 1024 * 1024;
         private readonly Dictionary<string, IArchiveEntry> _entries =
             new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, byte[]> _cache =
@@ -121,6 +164,18 @@ public static class ArchiveDiscImage
 
         internal IDiscSource OpenDisc()
         {
+            (string? cueEntry, string? imageEntry) = SelectDiscEntries();
+            return cueEntry is not null ? OpenCue(cueEntry) : OpenImage(imageEntry!);
+        }
+
+        internal DiscProbeInfo ProbeDisc()
+        {
+            (string? cueEntry, string? imageEntry) = SelectDiscEntries();
+            return cueEntry is not null ? ProbeCue(cueEntry) : ProbeImage(imageEntry!);
+        }
+
+        private (string? CueEntry, string? ImageEntry) SelectDiscEntries()
+        {
             List<string> cues = _entries.Keys
                 .Where(static key => key.EndsWith(".cue", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(static key => key, StringComparer.OrdinalIgnoreCase)
@@ -134,7 +189,7 @@ public static class ArchiveDiscImage
 
             if (cues.Count == 1)
             {
-                return OpenCue(cues[0]);
+                return (cues[0], null);
             }
 
             List<string> images = _entries.Keys
@@ -151,7 +206,7 @@ public static class ArchiveDiscImage
 
             if (images.Count == 1)
             {
-                return OpenImage(images[0]);
+                return (null, images[0]);
             }
 
             List<string> compressed = _entries.Keys
@@ -178,15 +233,213 @@ public static class ArchiveDiscImage
 
         private CueDiscImage OpenCue(string cueEntry)
         {
-            string text = Encoding.UTF8.GetString(ReadEntryBytes(cueEntry));
-            var toc = VirtualCueParser.Parse(
-                text,
-                cueEntry,
-                name => ReadEntryBytes(name).Length);
+            string text = ReadCueText(cueEntry);
+            var toc = VirtualCueParser.Parse(text, cueEntry, GetEntryLength);
             return CueDiscImage.OpenVirtual(
                 toc,
                 name => new MemoryStream(ReadEntryBytes(name), writable: false),
                 $"{_archivePath}:{cueEntry}");
+        }
+
+        private DiscProbeInfo ProbeCue(string cueEntry)
+        {
+            string text = ReadCueText(cueEntry);
+            CdToc toc = VirtualCueParser.Parse(text, cueEntry, GetEntryLength);
+            var tracks = new List<(DiscTrack Track, CdTrack Info)>(toc.Tracks.Count);
+            var startLba = 0;
+            foreach (CdTrack info in toc.Tracks)
+            {
+                // Mirrors CueDiscImage.BuildTracks; virtual CUEs reject stored pregaps.
+                if (info.Frames <= 0 || string.IsNullOrEmpty(info.FileName))
+                {
+                    continue;
+                }
+
+                int sectorSize = info.TrackType == CdTrackType.Audio
+                    ? CueDiscImage.RawSectorSize
+                    : info.DataSize;
+                if (sectorSize <= 0)
+                {
+                    continue;
+                }
+
+                DiscTrack track = new(
+                    info.Number,
+                    info.TrackType == CdTrackType.Audio ? DiscTrackKind.Audio : DiscTrackKind.Data,
+                    startLba,
+                    info.Frames,
+                    sectorSize,
+                    CueDiscImage.GetPayloadOffset(info));
+                tracks.Add((track, info));
+                startLba += info.Frames;
+            }
+
+            if (tracks.Count == 0)
+            {
+                throw new DiscImageException("CUE sheet has no usable tracks.");
+            }
+
+            if (tracks.All(static entry => entry.Track.IsAudio))
+            {
+                return new DiscProbeInfo(
+                    startLba,
+                    GameId.ComputeFromTracks(tracks.Select(static entry => entry.Track).ToList()));
+            }
+
+            if (tracks[0].Track.IsAudio)
+            {
+                throw new DiscImageException(
+                    $"Sector 0 of CUE sheet '{cueEntry}' belongs to an audio track and has no "
+                    + "2048-byte user data.");
+            }
+
+            if (startLba < 2)
+            {
+                return new DiscProbeInfo(startLba, string.Empty);
+            }
+
+            var data = new byte[4096];
+            for (var lba = 0; lba < 2; lba++)
+            {
+                (DiscTrack track, CdTrack info) = tracks.Find(entry => entry.Track.Contains(lba));
+                string fileName = info.FileName!;
+                long offset = info.FileOffset
+                    + ((long)(lba - track.StartLba) * (track.SectorSize + info.SubSize));
+                long length = GetEntryLength(fileName);
+                if (offset < 0 || offset + track.SectorSize > length)
+                {
+                    throw new DiscImageException(
+                        $"Sector {lba} is outside CUE track {track.Number} in '{fileName}'.");
+                }
+
+                using Stream stream = OpenEntry(fileName);
+                SkipBytes(stream, offset);
+                ReadSectorPayload(
+                    stream,
+                    track.SectorSize,
+                    track.PayloadOffset,
+                    data.AsSpan(lba * IsoImage.SectorBytes, IsoImage.SectorBytes));
+            }
+
+            return new DiscProbeInfo(startLba, GameId.ComputeFromSectors(data));
+        }
+
+        private DiscProbeInfo ProbeImage(string entry)
+        {
+            long length = GetEntryLength(entry);
+            if (length == 0)
+            {
+                return new DiscProbeInfo(0, string.Empty);
+            }
+
+            Span<byte> header = stackalloc byte[16];
+            int headerLength;
+            using (Stream stream = OpenEntry(entry))
+            {
+                headerLength = stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
+            }
+
+            bool isIso = entry.EndsWith(".iso", StringComparison.OrdinalIgnoreCase);
+            bool raw = headerLength >= 12
+                && HasCdSyncHeader(header)
+                && (!isIso || length % BinImage.RawSectorBytes == 0);
+            int sectorSize = raw ? BinImage.RawSectorBytes : IsoImage.SectorBytes;
+            int payloadOffset = 0;
+            if (raw)
+            {
+                payloadOffset = headerLength >= 16 && header[15] == 2 ? 24 : 16;
+            }
+
+            if (length <= 0 || length % sectorSize != 0)
+            {
+                throw new DiscImageException(
+                    isIso
+                        ? $"Archive entry '{entry}' is {length:N0} bytes, which is not a whole "
+                            + $"number of 2048-byte sectors (remainder {length % IsoImage.SectorBytes:N0})."
+                        : raw
+                            ? $"Archive entry '{entry}' is {length:N0} bytes, which is not a whole "
+                                + $"number of {BinImage.RawSectorBytes}-byte raw sectors."
+                            : $"Archive entry '{entry}' has neither a CD sync header nor 2048-byte sectors.");
+            }
+
+            var sectorCount = checked((int)(length / sectorSize));
+            if (sectorCount < 2)
+            {
+                return new DiscProbeInfo(sectorCount, string.Empty);
+            }
+
+            using Stream data = OpenEntry(entry);
+            return new DiscProbeInfo(
+                sectorCount,
+                ReadFirstSectors(data, sectorSize, payloadOffset));
+        }
+
+        private static string ReadFirstSectors(Stream stream, int sectorSize, int payloadOffset)
+        {
+            var data = new byte[4096];
+            for (var i = 0; i < 2; i++)
+            {
+                ReadSectorPayload(
+                    stream,
+                    sectorSize,
+                    payloadOffset,
+                    data.AsSpan(i * IsoImage.SectorBytes, IsoImage.SectorBytes));
+            }
+
+            return GameId.ComputeFromSectors(data);
+        }
+
+        private static void ReadSectorPayload(
+            Stream stream,
+            int sectorSize,
+            int payloadOffset,
+            Span<byte> destination)
+        {
+            Span<byte> sector = stackalloc byte[BinImage.RawSectorBytes];
+            stream.ReadExactly(sector[..sectorSize]);
+            int available = sectorSize - payloadOffset;
+            if (available < IsoImage.SectorBytes)
+            {
+                throw new DiscImageException(
+                    $"A {sectorSize}-byte sector at payload offset {payloadOffset} "
+                    + "does not hold 2048 bytes of user data.");
+            }
+
+            sector.Slice(payloadOffset, IsoImage.SectorBytes).CopyTo(destination);
+        }
+
+        private static void SkipBytes(Stream stream, long count)
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+
+            var buffer = new byte[81920];
+            long remaining = count;
+            while (remaining > 0)
+            {
+                int read = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
+                if (read == 0)
+                {
+                    throw new DiscImageException(
+                        $"Archive entry ended before the CUE track offset ({count} bytes).");
+                }
+
+                remaining -= read;
+            }
+        }
+
+        private string ReadCueText(string cueEntry)
+        {
+            if (GetEntryLength(cueEntry) > MaxCueSheetBytes)
+            {
+                throw new DiscImageException(
+                    $"CUE sheet '{cueEntry}' is larger than {MaxCueSheetBytes:N0} bytes; "
+                    + "extract the disc set instead.");
+            }
+
+            return Encoding.UTF8.GetString(ReadEntryBytes(cueEntry));
         }
 
         private IDiscSource OpenImage(string entry)
@@ -247,6 +500,42 @@ public static class ArchiveDiscImage
             return entry;
         }
 
+        private long GetEntryLength(string name)
+        {
+            IArchiveEntry entry = GetEntry(name);
+            ValidateEntry(name, entry);
+            return entry.Size;
+        }
+
+        private Stream OpenEntry(string name)
+        {
+            IArchiveEntry entry = GetEntry(name);
+            ValidateEntry(name, entry);
+            return entry.OpenEntryStream();
+        }
+
+        private static void ValidateEntry(string name, IArchiveEntry entry)
+        {
+            if (entry.IsEncrypted)
+            {
+                throw new DiscImageException(
+                    $"Archive entry '{name}' is encrypted; decrypt or extract the archive.");
+            }
+
+            if (entry.Size < 0)
+            {
+                throw new DiscImageException(
+                    $"Archive entry '{name}' has an invalid size in the archive directory.");
+            }
+
+            if (entry.Size > MaxEntryBytes)
+            {
+                throw new DiscImageException(
+                    $"Archive entry '{name}' is {entry.Size:N0} bytes; the in-memory limit is "
+                    + $"{MaxEntryBytes:N0}. Extract this image before opening it.");
+            }
+        }
+
         private byte[] ReadEntryBytes(string name)
         {
             if (_cache.TryGetValue(name, out byte[]? cached))
@@ -257,25 +546,16 @@ public static class ArchiveDiscImage
             IArchiveEntry entry = GetEntry(name);
             try
             {
-                if (entry.IsEncrypted)
+                ValidateEntry(name, entry);
+
+                byte[] bytes;
+                using (Stream stream = entry.OpenEntryStream())
                 {
-                    throw new DiscImageException(
-                        $"Archive entry '{name}' is encrypted; decrypt or extract the archive.");
+                    bytes = entry.Size is > 0 and <= int.MaxValue
+                        ? ReadDeclaredLength(stream, name, (int)entry.Size)
+                        : ReadUnknownLength(stream, name);
                 }
 
-                if (entry.Size > MaxEntryBytes)
-                {
-                    throw new DiscImageException(
-                        $"Archive entry '{name}' is {entry.Size:N0} bytes; the in-memory limit is "
-                        + $"{MaxEntryBytes:N0}. Extract this image before opening it.");
-                }
-
-                using Stream stream = entry.OpenEntryStream();
-                using var buffer = entry.Size is > 0 and <= int.MaxValue
-                    ? new MemoryStream((int)entry.Size)
-                    : new MemoryStream();
-                stream.CopyTo(buffer);
-                byte[] bytes = buffer.ToArray();
                 _cache[name] = bytes;
                 return bytes;
             }
@@ -283,12 +563,82 @@ public static class ArchiveDiscImage
             {
                 throw;
             }
+            catch (OutOfMemoryException exception)
+            {
+                // A single oversized archive must become a normal per-file error instead of
+                // aborting a parallel library scan or escaping to the UI dispatcher.
+                throw new DiscImageException(
+                    $"Archive entry '{name}' could not be decompressed because there is not "
+                    + "enough memory. Extract this image and open it directly.",
+                    exception);
+            }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 throw new DiscImageException(
                     $"Archive entry '{name}' could not be read: {exception.Message}",
                     exception);
             }
+        }
+
+        private static byte[] ReadDeclaredLength(Stream stream, string name, int length)
+        {
+            // Read straight into one exact-size buffer. The previous MemoryStream/ToArray
+            // pair held two full copies at once, which made a large image need twice its size.
+            byte[] bytes = new byte[length];
+            try
+            {
+                stream.ReadExactly(bytes);
+            }
+            catch (EndOfStreamException exception)
+            {
+                throw new DiscImageException(
+                    $"Archive entry '{name}' is shorter than the {length:N0} bytes declared in "
+                    + "the archive directory; the file may be corrupt or incomplete.",
+                    exception);
+            }
+
+            Span<byte> extra = stackalloc byte[1];
+            if (stream.Read(extra) != 0)
+            {
+                // The central directory under-reported the entry. Keep the original
+                // copy-to-end behavior rather than silently truncating the image.
+                using var buffer = new MemoryStream(length + 1);
+                buffer.Write(bytes);
+                buffer.WriteByte(extra[0]);
+                stream.CopyTo(buffer);
+                if (buffer.Length > MaxEntryBytes)
+                {
+                    throw new DiscImageException(
+                        $"Archive entry '{name}' is larger than {MaxEntryBytes:N0} bytes; "
+                        + "extract this image before opening it.");
+                }
+
+                return buffer.ToArray();
+            }
+
+            return bytes;
+        }
+
+        private static byte[] ReadUnknownLength(Stream stream, string name)
+        {
+            using var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            long total = 0;
+            int read;
+            while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
+            {
+                total += read;
+                if (total > MaxEntryBytes)
+                {
+                    throw new DiscImageException(
+                        $"Archive entry '{name}' is larger than {MaxEntryBytes:N0} bytes; "
+                        + "extract this image before opening it.");
+                }
+
+                buffer.Write(chunk, 0, read);
+            }
+
+            return buffer.ToArray();
         }
 
         private static string NormalizeEntry(string? key)
@@ -307,7 +657,7 @@ public static class ArchiveDiscImage
             return normalized;
         }
 
-        private static bool HasCdSyncHeader(byte[] data)
+        private static bool HasCdSyncHeader(ReadOnlySpan<byte> data)
         {
             if (data.Length < 12)
             {

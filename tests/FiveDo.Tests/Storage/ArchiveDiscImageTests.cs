@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
@@ -35,6 +36,67 @@ public sealed class ArchiveDiscImageTests
     }
 
     [Fact]
+    public void ZipIso_ProbeMatchesTheOpenedImage()
+    {
+        using var temp = new TempDirectory();
+        byte[] iso = BuildIso(8);
+        var zipPath = Path.Combine(temp.Path, "disc.zip");
+        CreateZip(zipPath, ("disc.iso", iso));
+
+        using IDiscSource source = DiscImageFactory.Open(zipPath);
+        DiscProbeInfo probe = ArchiveDiscImage.Probe(zipPath);
+
+        Assert.Equal(source.SectorCount, probe.SectorCount);
+        Assert.Equal(GameId.Compute(source), probe.GameId);
+        Assert.True(DiscImageFactory.TryProbe(zipPath, out DiscProbeInfo factoryProbe));
+        Assert.Equal(probe, factoryProbe);
+    }
+
+    [Fact]
+    public void ZipCueBin_ProbeMatchesTheOpenedImage()
+    {
+        using var temp = new TempDirectory();
+        var zipPath = Path.Combine(temp.Path, "disc.zip");
+        CreateZip(
+            zipPath,
+            ("game.bin", BuildBin()),
+            ("game.cue", Encoding.UTF8.GetBytes(CueText())));
+
+        using IDiscSource source = DiscImageFactory.Open(zipPath);
+        DiscProbeInfo probe = ArchiveDiscImage.Probe(zipPath);
+
+        Assert.Equal(source.SectorCount, probe.SectorCount);
+        Assert.Equal(GameId.Compute(source), probe.GameId);
+    }
+
+    [Fact]
+    public void Probe_DoesNotReadTheWholeImageEntry()
+    {
+        using var temp = new TempDirectory();
+        var zipPath = Path.Combine(temp.Path, "disc.zip");
+        CreateZip(zipPath, ("game.bin", BuildBin()));
+
+        // Declare 2,000 sectors while the entry still holds four. Probing only needs the
+        // first two, but a full open must try to read the declared size and fail.
+        PatchZipEntryUncompressedSize(zipPath, "game.bin", 2352L * 2000);
+
+        DiscProbeInfo probe = ArchiveDiscImage.Probe(zipPath);
+        Assert.Equal(2000, probe.SectorCount);
+        Assert.NotEmpty(probe.GameId);
+        Assert.Throws<DiscImageException>(() => DiscImageFactory.Open(zipPath));
+    }
+
+    [Fact]
+    public void TryProbe_ReturnsFalseForANonArchiveImage()
+    {
+        using var temp = new TempDirectory();
+        var isoPath = Path.Combine(temp.Path, "disc.iso");
+        File.WriteAllBytes(isoPath, BuildIso(4));
+
+        Assert.False(DiscImageFactory.TryProbe(isoPath, out _));
+    }
+
+    [Fact]
     public void SevenZipCueBin_ReadsDataAndAudioTracks()
     {
         var archivePath = Path.Combine(AppContext.BaseDirectory, "TestData", "archive-cue.7z");
@@ -63,6 +125,10 @@ public sealed class ArchiveDiscImageTests
                 bin.AsSpan(lba * 2352, 2352).ToArray(),
                 audio);
         }
+
+        DiscProbeInfo probe = ArchiveDiscImage.Probe(archivePath);
+        Assert.Equal(tracked.SectorCount, probe.SectorCount);
+        Assert.Equal(GameId.Compute(tracked), probe.GameId);
     }
 
     [Fact]
@@ -237,6 +303,53 @@ public sealed class ArchiveDiscImageTests
             using Stream stream = entry.Open();
             stream.Write(bytes);
         }
+    }
+
+    private static void PatchZipEntryUncompressedSize(string path, string entryName, long size)
+    {
+        byte[] bytes = File.ReadAllBytes(path);
+        var patched = false;
+        for (var index = 0; index + 46 <= bytes.Length; index++)
+        {
+            bool local = bytes[index] == (byte)'P'
+                && bytes[index + 1] == (byte)'K'
+                && bytes[index + 2] == 3
+                && bytes[index + 3] == 4;
+            bool central = bytes[index] == (byte)'P'
+                && bytes[index + 1] == (byte)'K'
+                && bytes[index + 2] == 1
+                && bytes[index + 3] == 2;
+            if (!local && !central)
+            {
+                continue;
+            }
+
+            int nameLength = BinaryPrimitives.ReadUInt16LittleEndian(
+                bytes.AsSpan(index + (local ? 26 : 28), 2));
+            int nameOffset = index + (local ? 30 : 46);
+            if (nameOffset + nameLength > bytes.Length)
+            {
+                continue;
+            }
+
+            string name = Encoding.UTF8.GetString(bytes, nameOffset, nameLength);
+            if (!string.Equals(name, entryName, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // Local headers store the uncompressed size at +22, central headers at +24.
+            int sizeOffset = index + (local ? 22 : 24);
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(sizeOffset, 4), (uint)size);
+            patched = true;
+        }
+
+        if (!patched)
+        {
+            throw new InvalidOperationException($"ZIP entry '{entryName}' was not found.");
+        }
+
+        File.WriteAllBytes(path, bytes);
     }
 
     private sealed class TempDirectory : IDisposable

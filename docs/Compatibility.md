@@ -163,11 +163,19 @@ CHD specifics:
   TOC-derived ID and a track table but no 3DO data track; 3DO software is CD-ROM based.
 - Read-ahead is enabled by default (4 hunks) for sequential streaming.
 
-ZIP/7z specifics (2026-11-21):
+ZIP/7z specifics (2026-11-21, revised 2026-11-30):
 
 - `ArchiveDiscImage` reads ZIP and 7z entries through SharpCompress, caches each
   uncompressed entry in memory, and presents it as an `IDiscSource`/`ITrackedDiscSource`.
-  The per-entry limit is 1.5 GB; larger images must be extracted.
+  The per-entry limit is 1.5 GB; larger images must be extracted. Entries are read into
+  one exact-size buffer rather than a `MemoryStream` plus `ToArray()` copy, halving the
+  peak allocation. A failed allocation becomes a per-file `DiscImageException` with
+  extraction guidance instead of escaping as an unhandled `OutOfMemoryException`.
+- The desktop library probes an archive without decompressing the payload:
+  `ArchiveDiscImage.Probe` parses the CUE (or entry size) from the archive directory and
+  reads only the first two data sectors for the game ID. This keeps a parallel library
+  scan from loading several full images into memory at once; the complete image is
+  decompressed only when the disc is opened for play.
 - The archive may contain one `.iso`, one `.bin`, or one `.cue` with its BIN files. A CUE
   resolves `FILE` entries relative to the CUE entry, including subfolders. Multiple CUEs
   or multiple images without a CUE are rejected as ambiguous.

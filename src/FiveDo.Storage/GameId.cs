@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -27,13 +28,7 @@ public static class GameId
         if (disc is ITrackedDiscSource { Tracks.Count: > 0 } tracked
             && tracked.Tracks.All(static track => track.IsAudio))
         {
-            var toc = new StringBuilder("audio-cd");
-            foreach (DiscTrack track in tracked.Tracks)
-            {
-                toc.Append('|').Append(track.Number).Append(':').Append(track.SectorCount);
-            }
-
-            return Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes(toc.ToString())));
+            return ComputeFromTracks(tracked.Tracks);
         }
 
         if (disc.SectorCount < 2)
@@ -44,6 +39,29 @@ public static class GameId
         var data = new byte[4096];
         disc.ReadSector(0, data.AsSpan(0, 2048));
         disc.ReadSector(1, data.AsSpan(2048, 2048));
-        return Convert.ToHexStringLower(MD5.HashData(data));
+        return ComputeFromSectors(data);
+    }
+
+    /// <summary>Computes the stable TOC-derived ID used for audio-only discs.</summary>
+    /// <param name="tracks">Track table.</param>
+    /// <returns>32 hexadecimal characters.</returns>
+    internal static string ComputeFromTracks(IReadOnlyList<DiscTrack> tracks)
+    {
+        ArgumentNullException.ThrowIfNull(tracks);
+        var toc = new StringBuilder("audio-cd");
+        foreach (DiscTrack track in tracks)
+        {
+            toc.Append('|').Append(track.Number).Append(':').Append(track.SectorCount);
+        }
+
+        return Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes(toc.ToString())));
+    }
+
+    /// <summary>Hashes the first two 2048-byte user-data sectors.</summary>
+    /// <param name="sectors">4096 bytes of user data.</param>
+    /// <returns>32 hexadecimal characters.</returns>
+    internal static string ComputeFromSectors(ReadOnlySpan<byte> sectors)
+    {
+        return Convert.ToHexStringLower(MD5.HashData(sectors));
     }
 }

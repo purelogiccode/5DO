@@ -231,7 +231,7 @@ public sealed class CueDiscImage : ITrackedDiscSource
         return result;
     }
 
-    private static int GetPayloadOffset(CdTrack info)
+    internal static int GetPayloadOffset(CdTrack info)
     {
         return info.TrackType switch
         {
