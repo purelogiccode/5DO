@@ -91,8 +91,9 @@
 decompresses a whole ZIP/7z disc image to read its game ID, so scanning several large
 archives no longer exhausts memory. Full entries use one exact-size buffer, and an
 archive that cannot fit reports extraction guidance instead of an unhandled
-`OutOfMemoryException`. The suite is **2,714/2,714**. See
-[Release notes](ReleaseNotes-1.21.2.md) and
+`OutOfMemoryException`. The suite is **2,714/2,714**; the tag workflow published 17
+assets, both checksum manifests verify with 0 mismatches, and the win-x64 bundle reports
+`FRONTEND SMOKE OK 1.21.2`. See [Release notes](ReleaseNotes-1.21.2.md) and
 [Compatibility](Compatibility.md) §10.23.
 
 **2026-11-29, v1.21.1 maintenance release.** Windows DirectInput gamepads are detected

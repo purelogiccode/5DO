@@ -51,7 +51,10 @@ packages; `SHA256SUMS-linux.txt` covers the Linux installers.
   (`FRONTEND SMOKE OK 1.21.2`).
 - New regression tests cover ZIP ISO, ZIP CUE+BIN, and 7z CUE+BIN probe/open parity and
   verify that probing does not read the whole image entry.
-- GitHub CI, CodeQL, and the release bundle workflow must pass for the `v1.21.2` tag.
+- GitHub CI and CodeQL passed. The `v1.21.2` tag workflow
+  <https://github.com/purelogiccode/5DO/actions/runs/46500454083> published 17 assets;
+  all 13 `SHA256SUMS.txt` and 8 `SHA256SUMS-linux.txt` entries verified with 0
+  mismatches, and the published win-x64 bundle reports `FRONTEND SMOKE OK 1.21.2`.
 
 The 1.21.1 desktop features remain unchanged: DirectInput gamepads, staged large-library
 startup, actionable lobby errors, 640x480 presentation for new settings, the status-bar

@@ -5,8 +5,11 @@ decompresses a whole ZIP/7z disc image to read its game ID. `ArchiveDiscImage.Pr
 uses the archive directory, the CUE sheet, and the first two data sectors; full entry
 reads allocate one exact-size buffer, and allocation failures become extraction-guidance
 disc errors instead of an unhandled `OutOfMemoryException` (#70764-#70770). The suite is
-**2,714/2,714**; build, format, and InspectCode are clean. See
-[ReleaseNotes-1.21.2.md](ReleaseNotes-1.21.2.md) and
+**2,714/2,714**; build, format, and InspectCode are clean. The tag workflow
+<https://github.com/purelogiccode/5DO/actions/runs/46500454083> published 17 assets; all
+13 `SHA256SUMS.txt` and 8 `SHA256SUMS-linux.txt` entries match, the win-x64 bundle
+reports 1.21.2, `selftest` passes, and the frontend smoke writes
+`FRONTEND SMOKE OK 1.21.2`. See [ReleaseNotes-1.21.2.md](ReleaseNotes-1.21.2.md) and
 [Compatibility.md](Compatibility.md) §10.23.
 
 **2026-11-29, v1.21.1 maintenance release:** Windows DirectInput gamepads are detected

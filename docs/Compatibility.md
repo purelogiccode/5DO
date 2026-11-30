@@ -1370,6 +1370,21 @@ installed and smoke-tested the `.deb` and `.rpm`; the portable and Flatpak build
 completed. Local bundle copy:
 `src/FiveDo.Frontend.Avalonia/bin/Release/5do-1.21.1-win-x64.zip`.
 
+### 10.23 v1.21.2 release bundles (2026-11-30)
+
+The v1.21.2 tag workflow
+<https://github.com/purelogiccode/5DO/actions/runs/46500454083> built the five bundles
+and Linux packages and published **17 assets**. The first attempt was rerun after the
+macOS arm64 runner cancelled its bundle job; the rerun passed. Both manifests were
+re-downloaded and checked against every asset: **13/13** entries in `SHA256SUMS.txt` and
+**8/8** entries in `SHA256SUMS-linux.txt`, **0 mismatches**. `5do-1.21.2-win-x64.zip`
+reports **5DO 1.21.2**, passes `selftest --json` with exit 0, and writes
+`FRONTEND SMOKE OK 1.21.2` with `locale=en`, `firstMenuHeader=File`, and
+`windowState=Normal`. The Linux package job installed and smoke-tested the `.deb` and
+`.rpm`; the portable and Flatpak builds completed. AUR checksums for the published Linux
+tarballs are recorded in `packaging/linux/aur/PKGBUILD`. Local bundle copy:
+`src/FiveDo.Frontend.Avalonia/bin/Release/5do-1.21.2-win-x64.zip`.
+
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
 The data track of each CHD was extracted to ISO with `5do disc dump`, then run with

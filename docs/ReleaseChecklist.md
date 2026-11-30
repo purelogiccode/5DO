@@ -126,10 +126,16 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 - [x] Full Debug suite **2,714/2,714**; `dotnet build` 0 warnings.
 - [x] `dotnet format 5DO.sln --verify-no-changes`, `jb inspectcode --severity=WARNING`
       (0 results), and `mkdocs build --strict` clean.
-- [x] Push `master` and wait for CI, CodeQL, and the documentation deploy.
-- [ ] Tag `v1.21.2` and publish the release from CI; record the run and verify every
-      bundle/package checksum plus the win-x64 `selftest` and frontend smoke.
-- [ ] Keep the local bundle copy under `src/FiveDo.Frontend.Avalonia/bin/Release`
+- [x] Push `master` and wait for CI, CodeQL, and the documentation deploy. CI passed
+      after rerunning one flaky netplay timing test; Platform runtime validation passed.
+- [x] Tag `v1.21.2` and publish the release from CI. Run
+      <https://github.com/purelogiccode/5DO/actions/runs/46500454083> published 17 assets
+      after a rerun of the cancelled macOS bundle job.
+- [x] Verify all published assets: 13/13 entries in `SHA256SUMS.txt` and 8/8 entries in
+      `SHA256SUMS-linux.txt` with 0 mismatches; the win-x64 bundle reports 1.21.2,
+      `selftest` passes, and the frontend smoke writes `FRONTEND SMOKE OK 1.21.2`.
+      Recorded in [Compatibility.md](Compatibility.md) §10.23 and [Status.md](Status.md).
+- [x] Keep the local bundle copy under `src/FiveDo.Frontend.Avalonia/bin/Release`
       (`5do-1.21.2-win-x64.zip`).
 
 ## 1.21.1 maintenance gate
