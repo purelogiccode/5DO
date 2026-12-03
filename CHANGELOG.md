@@ -8,6 +8,15 @@ features.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Non-3DO images no longer file a bug report from Disc Info or Disc Browser.**
+  Selecting a Mega CD/Sega CD ISO or another image without an Opera volume left the
+  action with the expected "does not contain a formatted 3DO volume" message but also
+  submitted an Error-level bug report (#70847). The message still appears in the status
+  line and the local log, and the expected condition is now marked
+  `WithoutBugReport()`.
+
 ## [1.21.3] - 2026-12-03
 
 ### Fixed

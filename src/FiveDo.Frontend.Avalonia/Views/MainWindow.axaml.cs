@@ -1095,7 +1095,10 @@ public partial class MainWindow : Window, IDisposable
             or ArgumentException)
         {
             StatusText.Text = $"Disc information could not be read: {exception.Message}";
-            _logger.ForCategory(LogCategory.Storage).Error(
+            // The image is supplied by the user. A non-3DO disc (for example a Mega CD
+            // ISO) or a malformed image is an expected condition, not an emulator fault,
+            // so keep the details in the local log without filing a bug report.
+            _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Error(
                 exception,
                 "Disc information failed for {Path}.",
                 path);

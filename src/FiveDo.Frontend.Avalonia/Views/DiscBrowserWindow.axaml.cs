@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 using FiveDo.Storage;
 
@@ -97,7 +99,12 @@ public partial class DiscBrowserWindow : Window
             or ArgumentException)
         {
             StatusText.Text = $"The disc could not be read: {exception.Message}";
-            Serilog.Log.Error(exception, "Disc browser failed to read {Path}.", _discPath);
+            // A user-selected image without an Opera volume (for example a Mega CD ISO)
+            // is an expected condition and must not create a bug report.
+            Serilog.Log.Logger.ForCategory(LogCategory.Storage).WithoutBugReport().Error(
+                exception,
+                "Disc browser failed to read {Path}.",
+                _discPath);
         }
     }
 
