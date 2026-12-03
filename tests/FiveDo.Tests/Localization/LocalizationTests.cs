@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using FiveDo.Localization;
@@ -59,11 +60,11 @@ public sealed class LocalizationTests
                 $"Locale '{catalog.Locale}' is missing non-tooltip keys:"
                 + Environment.NewLine
                 + string.Join(Environment.NewLine, missing));
-            Assert.All(catalog.Strings, pair =>
+            foreach (KeyValuePair<string, string> pair in catalog.Strings)
             {
                 Assert.True(english.Strings.ContainsKey(pair.Key));
                 Assert.False(string.IsNullOrWhiteSpace(pair.Value));
-            });
+            }
         }
     }
 

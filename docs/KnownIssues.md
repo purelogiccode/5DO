@@ -1,6 +1,11 @@
 # Known Issues
 
-**Snapshot:** 2026-11-30, v1.21.2. The 1.21.2 archive-scan maintenance release stops
+**Snapshot:** 2026-12-03, v1.21.3. The 1.21.3 disc-browser maintenance release fixes the
+Opera file-system names that retail discs store with a forward slash (`hot/cold.cel`,
+`02_mainMenu/100`), accepts fully filled directory blocks that omit the end-of-block
+marker, skips deleted records, keeps repeated names in one directory with a ` (2)` suffix
+instead of rejecting the disc, and recovers a lost OpenGL context in place instead of
+filing a bug report. The 1.21.2 archive-scan maintenance release stops
 the library from decompressing a whole ZIP/7z image to read its game ID, uses one
 exact-size buffer when an entry is opened for play, and reports extraction guidance
 instead of an unhandled `OutOfMemoryException` (#70764-#70770). The 1.21.1 release fixed
@@ -53,7 +58,7 @@ after 1.0 (2026-11-10). See
 GitHub**: the source is tagged `v1.0.0`, the unified Windows/Linux/macOS x64 bundles and
 checksums are attached, and legal/attribution sign-off is recorded.
 
-## Lobby prototype (v1.21.2)
+## Lobby prototype (v1.21.3)
 
 - The lobby is a prototype. Rooms and tokens are in memory only; restarting the service
   drops every room.

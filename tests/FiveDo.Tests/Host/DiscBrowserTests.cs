@@ -82,6 +82,35 @@ public sealed class DiscBrowserTests
     }
 
     [Fact]
+    public void Create_KeepsDuplicateNamesSeparate()
+    {
+        // A real disc (Little House) has two F.IS.602.cel records with different
+        // data blocks; the browser must keep both instead of rejecting the disc.
+        var image = SyntheticOperaDisc.Build(
+            [
+                new SyntheticOperaDisc.EntrySpec("F.IS.602.cel", IsDirectory: false, Lba: 2, LengthBytes: 3),
+                new SyntheticOperaDisc.EntrySpec("F.IS.602.cel", IsDirectory: false, Lba: 3, LengthBytes: 4),
+            ],
+            blockCount: 5);
+        SyntheticOperaDisc.WriteFile(image, 2, "one"u8);
+        SyntheticOperaDisc.WriteFile(image, 3, "two2"u8);
+
+        using var disc = new MemoryDisc(image);
+        using var browser = DiscBrowser.Create(disc);
+        using var destination = new TempDirectory();
+
+        Assert.Equal(2, browser.Info.FileCount);
+        var paths = browser.Nodes.Skip(1).Select(node => node.Path).OrderBy(path => path, StringComparer.Ordinal);
+        Assert.Equal("\\F.IS.602 (2).cel|\\F.IS.602.cel", string.Join('|', paths));
+        Assert.NotNull(browser.Find("\\F.IS.602 (2).cel"));
+
+        DiscExtractionResult result = browser.ExtractAll(destination.Path);
+        Assert.Equal(2, result.Files);
+        Assert.Equal("one", File.ReadAllText(Path.Combine(destination.Path, "F.IS.602.cel")));
+        Assert.Equal("two2", File.ReadAllText(Path.Combine(destination.Path, "F.IS.602 (2).cel")));
+    }
+
+    [Fact]
     public void ExtractDirectory_RecursesAndPreservesTheHierarchy()
     {
         var image = SyntheticOperaDisc.Build(

@@ -1,53 +1,58 @@
-# What's new in 5DO 1.21.2
+# What's new in 5DO 1.21.3
 
-**Released:** 2026-11-30
+**Released:** 2026-12-03
 
-5DO 1.21.2 is a maintenance release for large ZIP and 7z disc libraries. The desktop
-library no longer decompresses a whole ISO/BIN/CUE+BIN image just to read its game ID,
-so scanning several archives no longer exhausts memory on a small machine. When an image
-is opened for play, entries use one exact-size buffer, and an archive that still cannot
-fit reports clear extraction guidance instead of crashing.
+5DO 1.21.3 is a disc-browser and presentation maintenance release. Several retail discs
+that loaded and played still could not be browsed: the 3DO file system stores grouping
+separators inside file names, one directory can repeat a name with different data
+blocks, and a fully filled directory block has no room for its end marker. The browser
+now handles all three. A lost OpenGL context also recovers in place instead of dropping
+the session to the CPU presenter and filing a bug report.
 
 ## Pick the right file
 
 | Your system | Download |
 |---|---|
-| Windows 10/11 (x64) | `5do-1.21.2-win-x64.zip` |
-| Windows on ARM | `5do-1.21.2-win-arm64.zip` |
-| macOS on Apple Silicon | `5do-1.21.2-osx-arm64.dmg` |
-| Debian, Ubuntu, Mint | `5do_1.21.2_amd64.deb` (arm64: `_arm64`) |
-| Fedora, RHEL, openSUSE | `5do-1.21.2-1.linux.x86_64.rpm` (arm64: `aarch64`) |
-| Any Linux, no install | `5do-1.21.2-linux-x86_64.AppImage` (arm64: `aarch64`) |
-| Any Linux, sandboxed | `5do-1.21.2-linux-x86_64.flatpak` (arm64: `aarch64`) |
-| Any Linux, portable folder | `5do-1.21.2-linux-x64.tar.gz` (arm64: `linux-arm64`) |
+| Windows 10/11 (x64) | `5do-1.21.3-win-x64.zip` |
+| Windows on ARM | `5do-1.21.3-win-arm64.zip` |
+| macOS on Apple Silicon | `5do-1.21.3-osx-arm64.dmg` |
+| Debian, Ubuntu, Mint | `5do_1.21.3_amd64.deb` (arm64: `_arm64`) |
+| Fedora, RHEL, openSUSE | `5do-1.21.3-1.linux.x86_64.rpm` (arm64: `aarch64`) |
+| Any Linux, no install | `5do-1.21.3-linux-x86_64.AppImage` (arm64: `aarch64`) |
+| Any Linux, sandboxed | `5do-1.21.3-linux-x86_64.flatpak` (arm64: `aarch64`) |
+| Any Linux, portable folder | `5do-1.21.3-linux-x64.tar.gz` (arm64: `linux-arm64`) |
 
 Each bundle contains the desktop app and the CLI, with the .NET 11 runtime embedded.
 Extract the archive before running it. `SHA256SUMS.txt` and `SHA256SUMS-linux.txt` are on
-the [release page](https://github.com/purelogiccode/5DO/releases/tag/v1.21.2).
+the [release page](https://github.com/purelogiccode/5DO/releases/tag/v1.21.3).
 
 ## Highlights
 
-- **Archive library scans are memory-safe.** The scanner reads the sector count and game
-  ID from the archive directory, the CUE sheet, and the first two data sectors. The full
-  image is decompressed only when the disc is opened.
-- **One copy, not two.** Full archive entries are read into a single exact-size buffer
-  instead of a `MemoryStream` plus `ToArray()`, halving peak memory.
-- **Actionable memory errors.** An archive that cannot be allocated now shows an
-  extraction-guidance disc error. It no longer aborts the scan or terminates the app
-  (#70764-#70770).
-- **Clear truncation errors.** A short read or declared-size mismatch names the affected
-  entry and recommends extracting the disc.
-- **Dependency refresh.** CodeQL Action 4.39.5 and
-  `mkdocs-git-revision-date-localized-plugin` 1.7.2.
+- **Disc names with a slash now parse.** `hot/cold.cel` and `02_mainMenu/100` are
+  ordinary files recorded with a grouping separator, not directories. Onee-san to Issho!
+  Kise Kae Paradise, the 3DO Interactive Sampler CD 4, and the 3DO Magazine discs no
+  longer fail with "has an invalid name"; the slash is kept in the browser and becomes
+  `_` only on extraction.
+- **Fully filled directory blocks are accepted.** The 3DO Game Guru/BladeForce hybrids
+  ended a full block at LBA 4695 without an end-of-block marker; the relative next-block
+  link now ends the directory.
+- **Repeated names are kept.** The Little House (`F.IS.602.cel`), World Cup Golf
+  (`black_cell.cel`), and Doraemons (`m11621.cel`) discs store two records with the same
+  name and different data blocks. Later copies get ` (2)`, ` (3)` before the extension,
+  so both entries are browsable and extraction writes both files.
+- **A lost OpenGL context recovers in place.** The surface stays attached, Avalonia
+  re-creates the context, and a two-second watchdog falls back to the CPU presenter only
+  when it does not return. The expected event no longer files a bug report.
+- **Dependency refresh.** Avalonia 12.2.1, SkiaSharp 4.159.0, and
+  Meziantou.Analyzer 3.0.344.
 
-## What remains from 1.21.1
+## What remains from 1.21.2 and 1.21.1
 
+- ZIP/7z library scans read only the archive directory, the CUE sheet, and the first two
+  data sectors, so a scan no longer decompresses whole images (#70764-#70770).
 - Windows DirectInput gamepads with a managed `DIJOYSTATE2` format and PlayStation axis
-  mapping.
-- Staged large-library startup and in-place cover updates.
-- Specific, non-bug-reporting lobby join errors.
-- 640x480 presentation enabled for new desktop settings.
-- The emulation-health badge removed from the status bar.
+  mapping, staged large-library startup, specific lobby join errors, 640x480 presentation
+  for new desktop settings, and the status-bar cleanup.
 - The shared lobby server maintained in the separate **GameLobby** repository.
 
 ## Known issues

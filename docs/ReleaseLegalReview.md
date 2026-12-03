@@ -1,7 +1,7 @@
 # Release Legal and Attribution Review
 
-**Date:** 2026-11-30
-**Release:** 1.21.2 (five self-contained bundles)
+**Date:** 2026-12-03
+**Release:** 1.21.3 (five self-contained bundles)
 **Status:** the 2026-11-25 `REL-13` license-compliance and relicense review is complete.
 The project **retains the FreeDO modified GNU LGPL** (non-commercial donationware) and
 resolves the 4DO game database as a separate **GPL-2.0** data component. Official Debian,
@@ -9,6 +9,14 @@ Ubuntu, Fedora, openSUSE, and Flathub channels remain **not eligible** under the
 terms.
 **Distribution model:** **donationware** - non-commercial, source-available, voluntary
 donations only (no sales). See [Licensing.md](Licensing.md).
+
+**1.21.3 scope:** disc-browser and presentation maintenance release. It changes only the
+read-only Opera file-system parser, the disc browser, the OpenGL recovery path, and their
+tests; emulation behavior and the on-disc data read for play are unchanged. It adds no new
+third-party runtime packages. The dependency updates are Avalonia 12.2.1, SkiaSharp
+4.159.0, and Meziantou.Analyzer 3.0.344; SkiaSharp remains a build-time cover-packager
+dependency. The FreeDO modified LGPL and the 4DO GPL-2.0 data component decisions are
+unchanged; the shared lobby server remains in the GameLobby repository.
 
 **1.21.2 scope:** archive-scan maintenance release. It uses the existing
 `FiveDo.Lobby.Protocol` client and adds no new third-party runtime packages. The only

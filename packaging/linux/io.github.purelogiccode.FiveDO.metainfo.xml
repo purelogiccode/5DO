@@ -77,6 +77,17 @@
   </languages>
 
   <releases>
+    <release version="1.21.3" date="2026-12-03">
+       <description>
+         <p>
+           Disc-browser maintenance release: 3DO file names that store a grouping slash
+           (hot/cold.cel, 02_mainMenu/100) parse, fully filled directory blocks without
+           an end-of-block marker are accepted, repeated names in one directory are kept
+           with a numeric suffix instead of rejecting the disc, and a lost OpenGL context
+           recovers in place without filing a bug report.
+         </p>
+       </description>
+    </release>
     <release version="1.21.2" date="2026-11-30">
       <description>
         <p>

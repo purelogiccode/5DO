@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using FiveDo.Core;
@@ -243,6 +244,7 @@ public sealed class OperaFileSystem
         }
 
         var currentBlock = firstBlock;
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (true)
         {
             if (!_directoryBlocks.Add(currentBlock) && currentBlock != firstBlock)
@@ -272,6 +274,7 @@ public sealed class OperaFileSystem
                     offset,
                     parentPath,
                     depth,
+                    names,
                     out var lastInBlock,
                     out var entryBytes);
                 if (offset + entryBytes > entriesEnd)
@@ -323,9 +326,11 @@ public sealed class OperaFileSystem
         long offset,
         string parentPath,
         int depth,
+        HashSet<string> names,
         out bool lastInBlock,
         out int entryBytes)
     {
+        ArgumentNullException.ThrowIfNull(names);
         _reader.ReadAt(offset, _entryBuffer.AsSpan(0, DirectoryEntrySize));
         var flags = BinaryPrimitives.ReadUInt32BigEndian(_entryBuffer);
         var blockSize = BinaryPrimitives.ReadUInt32BigEndian(_entryBuffer.AsSpan(12));
@@ -371,6 +376,8 @@ public sealed class OperaFileSystem
                 type);
             return lastInDirectory;
         }
+
+        name = MakeUniqueName(name, names);
 
         var path = string.Equals(parentPath, "\\", StringComparison.Ordinal)
             ? "\\" + name
@@ -456,6 +463,38 @@ public sealed class OperaFileSystem
         }
 
         return name.Contains('\\') ? name.Replace('\\', '_') : name;
+    }
+
+    /// <summary>
+    /// Gives every entry in one directory a unique name.
+    /// </summary>
+    /// <remarks>
+    /// Retail discs repeat names in a directory: two <c>F.IS.602.cel</c> records with
+    /// different data blocks are legal. The browser and the extractor address entries by
+    /// path, so later copies get a numeric suffix before the extension, the same way a
+    /// desktop file manager names a duplicate. Comparison is case-insensitive because
+    /// the desktop browser and the Windows/macOS file systems are.
+    /// </remarks>
+    private static string MakeUniqueName(string name, HashSet<string> names)
+    {
+        if (names.Add(name))
+        {
+            return name;
+        }
+
+        var dot = name.LastIndexOf('.');
+        var stem = dot > 0 ? name[..dot] : name;
+        var extension = dot > 0 ? name[dot..] : string.Empty;
+        var copy = 2;
+        string candidate;
+        do
+        {
+            candidate = string.Create(CultureInfo.InvariantCulture, $"{stem} ({copy}){extension}");
+            copy++;
+        }
+        while (!names.Add(candidate));
+
+        return candidate;
     }
 
     private sealed class DiscReader

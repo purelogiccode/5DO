@@ -1,9 +1,13 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.21.2 is the current release**; five bundles (Windows/Linux
+**Release timing:** **v1.21.3 is the current release**; five bundles (Windows/Linux
 x64+arm64 and macOS arm64) are built from the same gates used for v1.0.0, v1.1.0, and
-v1.2.x. macOS is published as a DMG. v1.21.2 is an archive-scan maintenance release:
+v1.2.x. macOS is published as a DMG. v1.21.3 is a disc-browser and presentation
+maintenance release: the Opera parser keeps the grouping slashes that retail discs store
+inside file names, accepts fully filled directory blocks without an end marker, keeps
+repeated names in one directory instead of rejecting the disc, and recovers a lost OpenGL
+context in place. v1.21.2 was the archive-scan maintenance release:
 the library probes ZIP/7z metadata without decompressing the whole image, full entries
 use one exact-size buffer, and allocation failures report extraction guidance instead of
 an unhandled OOM (#70764-#70770). v1.21.1 was the desktop maintenance release:
@@ -115,6 +119,30 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       [Status.md](Status.md).
 - [x] Keep local bundle copies under `src/FiveDo.Frontend.Avalonia/bin/Release`
       (`5do-1.18.0-win-x64.zip`).
+
+## 1.21.3 disc-browser gate
+
+- [x] Review every commit after `v1.21.2`; the OpenGL recovery and Opera parser changes
+      are correct, and the AUR checksums in `6f0fc70` match the published 1.21.2 tarballs.
+      The review found one remaining disc-browser defect: discs that repeat a file name in
+      one directory (The Little House, World Cup Golf, Doraemons) aborted with "appears
+      more than once". Later copies now get a ` (2)`, ` (3)` suffix before the extension.
+- [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, docs status,
+      MkDocs navigation, AppStream `<release>`, AUR `PKGBUILD`, changelog, what's new,
+      and `ReleaseNotes-1.21.3.md` to 1.21.3.
+- [x] Full Debug suite **2,719/2,719**; `dotnet build` 0 warnings.
+- [x] `dotnet format 5DO.sln --verify-no-changes`, `jb inspectcode --severity=WARNING`
+      (0 results), and `mkdocs build --strict` clean.
+- [x] Disc browser corpus review: the reported Onee-san to Issho! Kise Kae Paradise,
+      3DO Interactive Sampler CD 4, 3DO Magazine 06/09, and 3DO Game Guru/BladeForce
+      images open and extract; a random 200-image sample has no parser/browser failure.
+- [ ] Push `master` and wait for CI, CodeQL, and the documentation deploy.
+- [ ] Tag `v1.21.3` and publish the release from CI; record the run and verify every
+      bundle/package checksum plus the win-x64 `selftest` and frontend smoke.
+- [ ] Fill the AUR `PKGBUILD` `sha256sums_x86_64`/`sha256sums_aarch64` from the
+      published 1.21.3 Linux tarballs.
+- [ ] Keep the local bundle copy under `src/FiveDo.Frontend.Avalonia/bin/Release`
+      (`5do-1.21.3-win-x64.zip`).
 
 ## 1.21.2 archive-scan gate
 

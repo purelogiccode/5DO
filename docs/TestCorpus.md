@@ -734,6 +734,23 @@ Command:
 dotnet test tests/FiveDo.Tests/FiveDo.Tests.csproj -c Release --filter "FullyQualifiedName~DiscBrowserTests"
 ```
 
+**2026-12-03 disc-browser corpus review (1.21.3).** The parser and browser were run
+against the local 1,366-image CHD collection:
+
+| Disc | Before | After |
+|---|---|---|
+| Onee-san to Issho! Kise Kae Paradise (Japan) | `has an invalid name` at byte 272596 (`02_mainMenu/100`) | 1,271 entries; extraction wrote 1,158 files / 530,910,406 bytes |
+| 3DO Interactive Sampler CD 4 (USA) | `has an invalid name` at byte 271876404 (`hot/cold.cel`) | 4,168 entries |
+| 3DO Magazine 06/09 | `has an invalid name` at byte 223540 | 901 and 4,168 entries |
+| 3DO Game Guru & BladeForce hybrids | `no end-of-block marker` at LBA 4695 | 546 entries |
+| The Little House (Japan) | `F.IS.602.cel` appears more than once | two entries; `F.IS.602 (2).cel` extraction |
+| World Cup Golf (Europe) | `black_cell.cel` appears more than once | two entries |
+| Doraemons demo (JP) | `m11621.cel` appears more than once | two entries |
+
+A random 200-image sample opened through `DiscBrowser` with no parser or browser failure;
+the only rejection was an audio-only CD (`LBA 0 is not a data track sector`), which is not
+a 3DO data volume.
+
 ### 1.1j Multi-track, CD-DA, and volume (2026-11-01)
 
 SYS-01/AUD-05 are covered by synthetic fixtures until a known CD-DA title is

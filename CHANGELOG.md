@@ -1,11 +1,47 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.21.2, the archive-scan
-maintenance release on top of the 1.21.1 desktop maintenance release, the 1.21.0 desktop
-lobby, the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD,
-MP4, interpolation, void-bar, and live-clock features.
+All notable changes are recorded here. The project is at v1.21.3, the disc-browser
+maintenance release on top of the 1.21.2 archive-scan release, the 1.21.1 desktop
+maintenance release, the 1.21.0 desktop lobby, the 1.20.0 VPS/CLI lobby, the 1.19.0
+direct-IP netplay, and the 1.18.x MDS/CCD, MP4, interpolation, void-bar, and live-clock
+features.
 
 ## [Unreleased]
+
+## [1.21.3] - 2026-12-03
+
+### Fixed
+
+- **Disc names with a forward slash parse and browse.** 3DO mastering tools store
+  grouping separators inside the 32-byte name field (`hot/cold.cel`,
+  `02_mainMenu/100`); these are ordinary files, not directory records. The parser
+  rejected every name containing `/` or `\` with "has an invalid name", which made
+  Onee-san to Issho! Kise Kae Paradise, 3DO Interactive Sampler CD 4, and the 3DO
+  Magazine discs unbrowsable. The slash is kept for display and is sanitized to `_`
+  only when extracting to the host file system.
+- **Fully filled directory blocks without an end-of-block marker.** A block that ends
+  exactly at its unused-offset boundary has no room for the marker; the relative
+  next-block link now ends the directory. This blocked the 3DO Game Guru/BladeForce
+  hybrids at LBA 4695.
+- **Repeated names in one directory are kept.** The Little House, World Cup Golf, and
+  Doraemons discs store two records with the same name and different data blocks. The
+  browser aborted with "appears more than once"; later copies now get a ` (2)`, ` (3)`
+  suffix before the extension, and extraction writes both files instead of overwriting
+  one.
+- **Deleted directory records are skipped.** Type-0 records no longer abort a mount when
+  their name field is empty or misaligned.
+- **A lost OpenGL context recovers in place.** A compositor- or driver-initiated context
+  loss switched the session to the CPU presenter on the next frame and submitted a bug
+  report each time. The surface now stays attached, Avalonia re-creates the context, and
+  a two-second watchdog falls back to the CPU presenter only if the context does not
+  return. `--gl-probe` fails explicitly if the probe loses its context.
+
+### Changed
+
+- **Dependency refresh.** Avalonia 12.2.1, SkiaSharp 4.159.0, and
+  Meziantou.Analyzer 3.0.344.
+- Added regression coverage for slash-containing names, full blocks without end
+  markers, unknown record types, duplicate names, and duplicate-name extraction.
 
 ## [1.21.2] - 2026-11-30
 

@@ -2,10 +2,14 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release (2026-11-28):** v1.21.0 adds desktop lobby netplay to **Netplay >
-Host Session...** and **Join Session...**: room codes, automatic punching with relay
-fallback, forced relay or direct-only transport, room close on stop, and reconnect. The
-1.20.0 lobby service, protocol client, `--lobby` CLI, and `FiveDo.LobbyProbe` remain; the
+**Current release (2026-12-03):** v1.21.3 is a disc-browser and presentation maintenance
+release. The Opera file-system parser keeps the grouping slashes that 3DO mastering tools
+store inside file names (`hot/cold.cel`, `02_mainMenu/100`), accepts fully filled directory
+blocks that omit the end-of-block marker, skips deleted type-0 records, and gives repeated
+names in one directory a ` (2)` suffix, so the discs reported as unbrowsable now open and
+extract. A lost OpenGL context recovers in place instead of filing a bug report. The
+1.21.2 archive-scan change, the 1.21.0 desktop lobby netplay, the 1.20.0 lobby service,
+protocol client, `--lobby` CLI, and `FiveDo.LobbyProbe` remain; the
 public service at `https://lobby.purelogiccode.com` was validated end to end on
 2026-11-27; see
 [Lobby.md](Lobby.md) §7.4. The 1.19.0 direct-IP netplay and the 1.18.x feature set remain:
@@ -1384,6 +1388,24 @@ reports **5DO 1.21.2**, passes `selftest --json` with exit 0, and writes
 `.rpm`; the portable and Flatpak builds completed. AUR checksums for the published Linux
 tarballs are recorded in `packaging/linux/aur/PKGBUILD`. Local bundle copy:
 `src/FiveDo.Frontend.Avalonia/bin/Release/5do-1.21.2-win-x64.zip`.
+
+### 10.24 v1.21.3 disc-browser release (2026-12-03)
+
+Local validation before tagging:
+
+- Full Debug suite **2,719/2,719**; `dotnet build 5DO.sln -c Debug` 0 warnings/0 errors;
+  `dotnet format --verify-no-changes` and `jb inspectcode --severity=WARNING` report
+  0 results.
+- The disc browser opens Onee-san to Issho! Kise Kae Paradise, 3DO Interactive Sampler
+  CD 4, 3DO Magazine 06/09, The Little House, World Cup Golf, Doraemons, and the
+  3DO Game Guru/BladeForce hybrids. Extracting Kisekae wrote **1,158 files /
+  530,910,406 bytes** with `02_mainMenu/100` stored as `02_mainMenu_100`.
+- A random **200-image** corpus sample opened through `DiscBrowser` without a parser or
+  browser failure. The only rejection was an audio-only CD
+  (`LBA 0 is not a data track sector`), which is not a 3DO data volume.
+- Windows x64 desktop `--smoke-test --smoke-output` exited 0 and wrote the marker;
+  `--gl-probe` passed on the RTX 4070 host (OpenGL 4.0, `WGL_EXT_swap_control`,
+  `ok: true`).
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

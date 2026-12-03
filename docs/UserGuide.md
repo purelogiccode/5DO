@@ -733,7 +733,10 @@ the same check as **Verify Health** and **DAT...**.
 stopping emulation. The list is sorted directories-first and shows each entry's
 depth, size, and LBA. **Extract Selected...** writes a file or directory,
 **Extract All...** writes the whole disc, and **Open Folder** opens the last
-destination. Extraction sanitizes names for Windows/Linux/macOS and refuses to
+destination. Names with a grouping slash (`hot/cold.cel`) are shown as recorded and
+become `hot_cold.cel` on disk; a name repeated in one directory gets a ` (2)`, ` (3)`
+suffix before the extension so both entries are kept. Extraction sanitizes names for
+Windows/Linux/macOS and refuses to
 write outside the chosen folder. **File > Disc Info...** shows the volume label
 and comment, full two-sector MD5, sector count, file/directory totals, the 4DO
 database title/region/publisher/year, and the automatic fix mask. The browser

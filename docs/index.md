@@ -16,16 +16,16 @@
   <a href="https://github.com/purelogiccode/5DO/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License"></a>
 </p>
 
-!!! important "v1.21.2 archive-scan maintenance release"
-    5DO is at v1.21.2. It fixes the out-of-memory failures when the library scans or
-    opens large ZIP/7z disc images (#70764-#70770). Metadata now comes from the archive
-    directory, the CUE sheet, and the first two data sectors instead of a full
-    decompression; full entries use one exact-size buffer, and an archive that cannot fit
-    reports extraction guidance instead of aborting the scan or crashing the app. The
-    1.21.1 DirectInput, staged-library, lobby-error, 640x480-default, and status-bar
-    changes remain, and the shared lobby server stays in the separate **GameLobby**
-    repository. The desktop keeps a rolling autosave, and ISO/BIN/CUE+BIN images can be
-    opened from ZIP and 7z archives. **Windows x64, Linux x64, and macOS arm64** are
+!!! important "v1.21.3 disc-browser maintenance release"
+    5DO is at v1.21.3. It fixes the 3DO file-system names that retail discs store with a
+    forward slash (`hot/cold.cel`, `02_mainMenu/100`), accepts fully filled directory
+    blocks that omit the end-of-block marker, keeps repeated names in one directory with
+    a ` (2)` suffix instead of rejecting the disc, and recovers a lost OpenGL context in
+    place instead of filing a bug report. Onee-san to Issho! Kise Kae Paradise, 3DO
+    Interactive Sampler CD 4, 3DO Magazine, The Little House, World Cup Golf, Doraemons,
+    and the Game Guru/BladeForce discs now open in the disc browser. The 1.21.2
+    archive-scan and 1.21.1 desktop changes remain, and the shared lobby server stays in
+    the separate **GameLobby** repository. **Windows x64, Linux x64, and macOS arm64** are
     validated targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No
     BIOS ROMs, game images, or extracted game assets are distributed here; supply legally
     obtained files.
@@ -82,10 +82,22 @@
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
-| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.21.2.md) |
+| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.21.3.md) |
 | Read the license and attribution rules | [Licensing](Licensing.md), [project license](https://github.com/purelogiccode/5DO/blob/master/LICENSE), [third-party notices](https://github.com/purelogiccode/5DO/blob/master/THIRD-PARTY-NOTICES.md) |
 
 ## Current snapshot
+
+**2026-12-03, v1.21.3 disc-browser maintenance release.** The Opera file-system parser
+keeps the grouping slashes that 3DO mastering tools store inside file names
+(`hot/cold.cel`, `02_mainMenu/100`), accepts fully filled directory blocks without an
+end-of-block marker, skips deleted records, and suffixes repeated names
+(`F.IS.602 (2).cel`) so every entry is browsable and extractable. Onee-san to Issho!
+Kise Kae Paradise,
+3DO Interactive Sampler CD 4, 3DO Magazine, The Little House, World Cup Golf, Doraemons,
+and the Game Guru/BladeForce discs now open in the disc browser. A lost OpenGL context
+recovers in place instead of filing a bug report. The suite is **2,719/2,719**; build,
+format, and InspectCode are clean. See [Release notes](ReleaseNotes-1.21.3.md) and
+[Compatibility](Compatibility.md) §10.24.
 
 **2026-11-30, v1.21.2 archive-scan maintenance release.** The library no longer
 decompresses a whole ZIP/7z disc image to read its game ID, so scanning several large

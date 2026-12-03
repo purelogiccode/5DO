@@ -1,5 +1,17 @@
 # Project Status and Next Steps
 
+**2026-12-03, v1.21.3 disc-browser maintenance release:** the Opera file-system parser
+keeps the grouping slashes that 3DO mastering tools store inside file names
+(`hot/cold.cel`, `02_mainMenu/100`), accepts fully filled directory blocks that omit the
+end-of-block marker, skips deleted type-0 records, and gives repeated names in one
+directory a ` (2)`, ` (3)` suffix so both entries browse and extract. Onee-san to Issho!
+Kise Kae Paradise, 3DO Interactive Sampler CD 4, 3DO Magazine, The Little House, World
+Cup Golf, Doraemons, and the Game Guru/BladeForce discs now open in the disc browser. A
+lost OpenGL context recovers in place, with a two-second CPU-fallback watchdog, instead
+of filing a bug report. The suite is **2,719/2,719**; build, format, and InspectCode are
+clean. See [ReleaseNotes-1.21.3.md](ReleaseNotes-1.21.3.md) and
+[Compatibility.md](Compatibility.md) §10.24.
+
 **2026-11-30, v1.21.2 archive-scan maintenance release:** the desktop library no longer
 decompresses a whole ZIP/7z disc image to read its game ID. `ArchiveDiscImage.Probe`
 uses the archive directory, the CUE sheet, and the first two data sectors; full entry

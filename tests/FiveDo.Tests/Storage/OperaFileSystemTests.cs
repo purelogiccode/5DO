@@ -240,6 +240,28 @@ public sealed class OperaFileSystemTests
         Assert.Equal("\\|\\KEEP.BIN", string.Join('|', fileSystem.Entries.Select(entry => entry.Path)));
     }
 
+    [Fact]
+    public void Mount_DisambiguatesDuplicateNames()
+    {
+        // Retail discs repeat names with different data blocks, for example two
+        // F.IS.602.cel files. Later copies get a suffix that keeps the extension.
+        var image = SyntheticOperaDisc.Build(
+            [
+                new SyntheticOperaDisc.EntrySpec("FILE.BIN", IsDirectory: false, Lba: 2, LengthBytes: 1),
+                new SyntheticOperaDisc.EntrySpec("FILE.BIN", IsDirectory: false, Lba: 3, LengthBytes: 1),
+                new SyntheticOperaDisc.EntrySpec("file.bin", IsDirectory: false, Lba: 4, LengthBytes: 1),
+            ],
+            blockCount: 5);
+
+        using var disc = new MemoryDisc(image);
+        var fileSystem = OperaFileSystem.Mount(disc);
+
+        Assert.Equal(
+            "\\FILE.BIN|\\FILE (2).BIN|\\file (3).bin",
+            string.Join('|', fileSystem.Entries.Skip(1).Select(entry => entry.Path)));
+        Assert.Equal(3, fileSystem.Entries.Count(entry => !entry.IsDirectory));
+    }
+
     private static string ReadText(OperaFileSystem fileSystem, OperaFileEntry entry)
     {
         var bytes = new byte[(int)entry.Size];
