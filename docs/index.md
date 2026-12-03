@@ -96,7 +96,10 @@ Kise Kae Paradise,
 3DO Interactive Sampler CD 4, 3DO Magazine, The Little House, World Cup Golf, Doraemons,
 and the Game Guru/BladeForce discs now open in the disc browser. A lost OpenGL context
 recovers in place instead of filing a bug report. The suite is **2,719/2,719**; build,
-format, and InspectCode are clean. See [Release notes](ReleaseNotes-1.21.3.md) and
+format, and InspectCode are clean. The tag workflow published 17 assets, both checksum
+manifests verify with 0 mismatches, the win-x64 bundle reports 1.21.3 and writes
+`FRONTEND SMOKE OK 1.21.3`, and its 600-frame hash is `0x110E7DC5` at PC `0x00059960`.
+See [Release notes](ReleaseNotes-1.21.3.md) and
 [Compatibility](Compatibility.md) §10.24.
 
 **2026-11-30, v1.21.2 archive-scan maintenance release.** The library no longer

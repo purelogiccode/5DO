@@ -136,12 +136,22 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 - [x] Disc browser corpus review: the reported Onee-san to Issho! Kise Kae Paradise,
       3DO Interactive Sampler CD 4, 3DO Magazine 06/09, and 3DO Game Guru/BladeForce
       images open and extract; a random 200-image sample has no parser/browser failure.
-- [ ] Push `master` and wait for CI, CodeQL, and the documentation deploy.
-- [ ] Tag `v1.21.3` and publish the release from CI; record the run and verify every
-      bundle/package checksum plus the win-x64 `selftest` and frontend smoke.
-- [ ] Fill the AUR `PKGBUILD` `sha256sums_x86_64`/`sha256sums_aarch64` from the
+- [x] Push `master` and wait for CI, CodeQL, and the documentation deploy. CI
+      <https://github.com/purelogiccode/5DO/actions/runs/47034167893>, Docs
+      <https://github.com/purelogiccode/5DO/actions/runs/47034167849>, CodeQL
+      <https://github.com/purelogiccode/5DO/actions/runs/47034167810>, Platform runtime
+      validation <https://github.com/purelogiccode/5DO/actions/runs/47034167780>, and
+      Scorecard <https://github.com/purelogiccode/5DO/actions/runs/47034168041> passed.
+- [x] Tag `v1.21.3` and publish the release from CI. Run
+      <https://github.com/purelogiccode/5DO/actions/runs/47036098062> published 17 assets.
+- [x] Verify all published assets: 13/13 entries in `SHA256SUMS.txt` and 8/8 entries in
+      `SHA256SUMS-linux.txt` with 0 mismatches; the win-x64 bundle reports 1.21.3,
+      `selftest` passes 15/15, the 600-frame hash is `0x110E7DC5` at PC `0x00059960`, and
+      the frontend smoke writes `FRONTEND SMOKE OK 1.21.3`. Recorded in
+      [Compatibility.md](Compatibility.md) §10.24.
+- [x] Fill the AUR `PKGBUILD` `sha256sums_x86_64`/`sha256sums_aarch64` from the
       published 1.21.3 Linux tarballs.
-- [ ] Keep the local bundle copy under `src/FiveDo.Frontend.Avalonia/bin/Release`
+- [x] Keep the local bundle copy under `src/FiveDo.Frontend.Avalonia/bin/Release`
       (`5do-1.21.3-win-x64.zip`).
 
 ## 1.21.2 archive-scan gate

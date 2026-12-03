@@ -1391,6 +1391,23 @@ tarballs are recorded in `packaging/linux/aur/PKGBUILD`. Local bundle copy:
 
 ### 10.24 v1.21.3 disc-browser release (2026-12-03)
 
+The v1.21.3 tag workflow
+<https://github.com/purelogiccode/5DO/actions/runs/47036098062> built the five bundles
+and Linux packages and published **17 assets**. Master CI
+<https://github.com/purelogiccode/5DO/actions/runs/47034167893>, Docs
+<https://github.com/purelogiccode/5DO/actions/runs/47034167849>, CodeQL
+<https://github.com/purelogiccode/5DO/actions/runs/47034167810>, Platform runtime
+validation <https://github.com/purelogiccode/5DO/actions/runs/47034167780>, and Scorecard
+<https://github.com/purelogiccode/5DO/actions/runs/47034168041> passed. All 17 assets were
+re-downloaded and checked: **13/13** entries in `SHA256SUMS.txt` and **8/8** entries in
+`SHA256SUMS-linux.txt`, **0 mismatches**. `5do-1.21.3-win-x64.zip` reports **5DO 1.21.3**,
+passes `selftest --json` with 15/15 checks, writes `FRONTEND SMOKE OK 1.21.3` with
+`locale=en`, `firstMenuHeader=File`, and `windowState=Normal`, and its 600-frame Wolfenstein
+3D run reproduces hash `0x110E7DC5` at PC `0x00059960`. The bundle contains no PDB/XML
+files and ships `whatsnew.md` plus `docs/ReleaseNotes-1.21.3.md`. AUR checksums for the
+published Linux tarballs are recorded in `packaging/linux/aur/PKGBUILD`. Local bundle
+copy: `src/FiveDo.Frontend.Avalonia/bin/Release/5do-1.21.3-win-x64.zip`.
+
 Local validation before tagging:
 
 - Full Debug suite **2,719/2,719**; `dotnet build 5DO.sln -c Debug` 0 warnings/0 errors;

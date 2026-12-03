@@ -70,6 +70,12 @@ game loads use the same sectors as before.
   data disc).
 - `--gl-probe` passes on the RTX 4070 host (OpenGL 4.0, `WGL_EXT_swap_control`) and the
   desktop `--smoke-test` writes the 1.21.3 marker.
+- The published `5do-1.21.3-win-x64.zip` reports 1.21.3, passes `selftest --json` with
+  15/15 checks, writes `FRONTEND SMOKE OK 1.21.3`, reproduces the 600-frame hash
+  `0x110E7DC5` at PC `0x00059960`, and contains no PDB/XML files. All 13
+  `SHA256SUMS.txt` and 8 `SHA256SUMS-linux.txt` entries verify with 0 mismatches; the
+  release run is
+  <https://github.com/purelogiccode/5DO/actions/runs/47036098062>.
 
 ## Known issues
 
