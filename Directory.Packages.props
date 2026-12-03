@@ -4,13 +4,13 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Desktop UI -->
-    <PackageVersion Include="Avalonia" Version="12.2.0" />
-    <PackageVersion Include="Avalonia.Desktop" Version="12.2.0" />
-    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.0" />
-    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.0" />
+    <PackageVersion Include="Avalonia" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.1" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <!-- Host services -->
-    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.343" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.344" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
     <PackageVersion Include="Roslynator.Analyzers" Version="5.0.1" />
@@ -35,10 +35,10 @@
     <PackageVersion Include="SharpCompress" Version="1.0.0" />
     <PackageVersion Include="MoonSharp" Version="2.0.0" />
     <!-- Cover packager (build-time tool) -->
-    <PackageVersion Include="SkiaSharp" Version="4.158.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.Win32" Version="4.158.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.158.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.macOS" Version="4.158.0" />
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Win32" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.macOS" Version="4.159.0" />
     <!-- Tests and benchmarks -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />

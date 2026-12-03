@@ -585,6 +585,12 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
 - The GPU probe's residual ~2.3 KB/frame allocation is outside `OpenGlRenderer.Present`
   and comes from the Avalonia UI/compositor loop; the renderer/mailbox path itself is
   zero-allocation after warm-up.
+- **OpenGL context loss (fixed 2026-12-03):** a lost WGL/GLX context used to switch the
+  session to the CPU presenter and submit a bug report on every affected driver. Avalonia
+  recreates the context for the next render pass, so `VideoSurface.OpenGlLost` now keeps
+  the surface attached, logs the event without reporting it, and re-arms the renderer when
+  `OpenGlReady` fires. A two-second watchdog switches to the CPU presenter only if the
+  compositor does not recreate the context.
 - Linux OpenGL GPU presentation is validated on the 2026-11-16 bare-metal host: the X11
   GL probe and Vulkan shell pass. **macOS OpenGL presentation is not implemented by
   Avalonia**: its macOS backend is Metal-only and never initializes `OpenGlControlBase`,
@@ -628,6 +634,14 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   `burst`/`gap` file layouts; malformed or non-3DO images fail with a clear parse
   error. `disc tracks` reports ISO, BIN, and CUE images as a single 2048-byte
   user-data track.
+- Opera names may contain a forward slash: 3DO mastering tools group assets with
+  names such as `hot/cold.cel` and `02_mainMenu/100`, which are ordinary files, not
+  directory records. The parser keeps the slash for display and sanitizes it to `_`
+  only when extracting to the host file system. A fully filled directory block with
+  no end-of-block marker now ends through the relative next-block link instead of
+  failing, and deleted records (type 0) are skipped. This restores browsing and
+  extraction for titles such as Onee-san to Issho! Kisekae Paradise and the 3DO
+  Interactive Sampler CD 4.
 - CLI JSON casing is split: `state inspect`/`state slots` are PascalCase for historical
   compatibility; other commands are camelCase.
 - Save states Brotli-compress large sections, so a state is typically 0.6-2.0 MB instead

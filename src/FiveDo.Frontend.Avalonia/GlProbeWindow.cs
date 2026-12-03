@@ -88,6 +88,7 @@ internal sealed class GlProbeWindow : Window, IDisposable
 
         InitializeSyntheticFrame();
         _video.OpenGlReady += OnOpenGlReady;
+        _video.OpenGlLost += OnOpenGlLost;
         _video.OpenGlFailed += OnOpenGlFailed;
         _video.FramePresented += OnFramePresented;
         _video.CaptureCompleted += OnCaptureCompleted;
@@ -145,6 +146,11 @@ internal sealed class GlProbeWindow : Window, IDisposable
     private void OnOpenGlFailed(object? sender, OpenGlFailedEventArgs e)
     {
         Finish(false, e.Exception.Message);
+    }
+
+    private void OnOpenGlLost(object? sender, EventArgs e)
+    {
+        Finish(false, "The OpenGL context was lost during the probe.");
     }
 
     /// <summary>
@@ -479,6 +485,7 @@ internal sealed class GlProbeWindow : Window, IDisposable
         _disposed = true;
         _timeout?.Stop();
         _video.OpenGlReady -= OnOpenGlReady;
+        _video.OpenGlLost -= OnOpenGlLost;
         _video.OpenGlFailed -= OnOpenGlFailed;
         _video.FramePresented -= OnFramePresented;
         _video.CaptureCompleted -= OnCaptureCompleted;

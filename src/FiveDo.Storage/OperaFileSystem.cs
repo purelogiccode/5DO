@@ -266,14 +266,13 @@ public sealed class OperaFileSystem
                 ? blockByte + unusedOffset
                 : blockByte + _blockSize;
             var offset = blockByte + directoryOffset;
-            var lastInBlock = false;
             while (offset + DirectoryEntrySize <= entriesEnd)
             {
                 var lastInDirectory = ReadDirectoryEntry(
                     offset,
                     parentPath,
                     depth,
-                    out lastInBlock,
+                    out var lastInBlock,
                     out var entryBytes);
                 if (offset + entryBytes > entriesEnd)
                 {
@@ -293,14 +292,18 @@ public sealed class OperaFileSystem
                 }
             }
 
-            if (!lastInBlock)
-            {
-                throw new InvalidDataException(
-                    $"The 3DO directory at LBA {currentBlock} has no end-of-block marker.");
-            }
-
+            // A block that is completely full has no room for an end-of-block
+            // marker, and some mastering tools never write the marker at all, so
+            // the relative next-block link is the authoritative end-of-directory
+            // signal. A negative link ends the directory; zero would loop onto the
+            // first block and is always invalid.
             if (nextBlock <= 0)
             {
+                if (nextBlock < 0)
+                {
+                    return;
+                }
+
                 throw new InvalidDataException(
                     $"The 3DO directory at LBA {currentBlock} has an invalid next block ({nextBlock}).");
             }
@@ -349,20 +352,26 @@ public sealed class OperaFileSystem
             }
         }
 
-        var name = ReadName(_entryBuffer.AsSpan(32, 32));
-        if (name.Length == 0)
-        {
-            throw new InvalidDataException($"The 3DO directory entry at byte {offset} has no name.");
-        }
-
-        if (name.Contains('\\') || name.Contains('/') || name is "." or "..")
-        {
-            throw new InvalidDataException($"The 3DO directory entry at byte {offset} has an invalid name.");
-        }
-
         lastInBlock = (flags & DirectoryEntryPositionLastInBlock) != 0;
         var lastInDirectory = (flags & DirectoryEntryPositionLastInDirectory) != 0;
         var type = flags & DirectoryEntryTypeMask;
+        if (type is not (DirectoryEntryTypeFile or DirectoryEntryTypeSpecial or DirectoryEntryTypeFolder))
+        {
+            // Deleted and vendor-specific records keep their position flags so the
+            // caller can still advance through the block, but they carry no payload.
+            return lastInDirectory;
+        }
+
+        var name = NormalizeName(ReadName(_entryBuffer.AsSpan(32, 32)));
+        if (name.Length == 0)
+        {
+            Serilog.Log.Debug(
+                "Skipping the unnamed 3DO directory entry at byte {Offset} (type {Type}).",
+                offset,
+                type);
+            return lastInDirectory;
+        }
+
         var path = string.Equals(parentPath, "\\", StringComparison.Ordinal)
             ? "\\" + name
             : parentPath + "\\" + name;
@@ -395,7 +404,7 @@ public sealed class OperaFileSystem
 
             ParseDirectory(copies[0], path, depth + 1);
         }
-        else if (type is DirectoryEntryTypeFile or DirectoryEntryTypeSpecial)
+        else
         {
             _entries.Add(new OperaFileEntry(
                 path,
@@ -427,6 +436,26 @@ public sealed class OperaFileSystem
         }
 
         return Encoding.Latin1.GetString(bytes).TrimEnd();
+    }
+
+    /// <summary>
+    /// Makes an on-disc name safe to use as one backslash-delimited path segment.
+    /// </summary>
+    /// <remarks>
+    /// 3DO mastering tools put grouping separators in the name field: <c>hot/cold.cel</c>
+    /// and <c>02_mainMenu/100</c> are ordinary files, not directory records, so a
+    /// forward slash is legal and is kept for display. A backslash cannot be kept
+    /// because this reader uses it as the path separator, and dot segments must not
+    /// survive because consumers resolve them as directory traversal.
+    /// </remarks>
+    private static string NormalizeName(string name)
+    {
+        if (name is "." or "..")
+        {
+            return "_";
+        }
+
+        return name.Contains('\\') ? name.Replace('\\', '_') : name;
     }
 
     private sealed class DiscReader

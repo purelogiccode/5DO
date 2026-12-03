@@ -146,6 +146,7 @@ public partial class MainWindow : Window, IDisposable
     private bool _openGlDisabled;
     private WriteableBitmap? _cpuBitmap;
     private DispatcherTimer? _cpuTimer;
+    private DispatcherTimer? _openGlRecoveryTimer;
     private byte[]? _cpuPixels;
     private bool _running;
     private readonly EscapeQuitPolicy _escapeQuit = new();
@@ -365,6 +366,7 @@ public partial class MainWindow : Window, IDisposable
         Activated += OnDonationCheckActivated;
 
         Video.OpenGlReady += OnOpenGlReady;
+        Video.OpenGlLost += OnOpenGlLost;
         Video.OpenGlFailed += OnOpenGlFailed;
         VulkanVideo.Failed += OnVulkanFailed;
         VulkanVideo.Started += OnVulkanStarted;
@@ -6717,6 +6719,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnOpenGlReady(object? sender, OpenGlReadyEventArgs e)
     {
+        StopOpenGlRecoveryWatchdog();
         if (_rendererKind != VideoRendererKind.OpenGl || _vulkanPresenter || _direct3DPresenter || _openGlDisabled)
         {
             return;
@@ -6832,6 +6835,7 @@ public partial class MainWindow : Window, IDisposable
     internal void DisableOpenGlPresenter(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
+        StopOpenGlRecoveryWatchdog();
         if (Video.Parent is Panel parent)
         {
             // Removing the control tears down its GL context and stops the compositor
@@ -6857,8 +6861,65 @@ public partial class MainWindow : Window, IDisposable
         }
     }
 
+    /// <summary>
+    /// Handles a transient OpenGL context loss. Avalonia recreates the context for the
+    /// next render pass, so the presenter is kept attached and a short watchdog checks
+    /// that the renderer really comes back before falling back to the CPU presenter.
+    /// </summary>
+    /// <param name="sender">Video surface that lost its context.</param>
+    /// <param name="e">Event arguments.</param>
+    private void OnOpenGlLost(object? sender, EventArgs e)
+    {
+        if (_rendererKind != VideoRendererKind.OpenGl
+            || _vulkanPresenter
+            || _direct3DPresenter
+            || _openGlDisabled
+            || _shuttingDown)
+        {
+            return;
+        }
+
+        // A context loss is an expected driver/compositor event (display mode change,
+        // driver reset, remote session, hybrid-GPU switch) and Avalonia recovers from
+        // it, so it must not create a bug report.
+        _logger.ForCategory(LogCategory.Video).WithoutBugReport().Information(
+            "The OpenGL context was lost; waiting for the compositor to recreate it.");
+        SetRendererLabel("OpenGL");
+        StatusText.Text = "OpenGL context lost; recreating the renderer...";
+        StartOpenGlRecoveryWatchdog();
+    }
+
+    private void StartOpenGlRecoveryWatchdog()
+    {
+        StopOpenGlRecoveryWatchdog();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += (_, _) =>
+        {
+            StopOpenGlRecoveryWatchdog();
+            if (_shuttingDown || Video.IsOpenGlAvailable)
+            {
+                return;
+            }
+
+            var exception = new InvalidOperationException("The OpenGL context was not recreated by the compositor.");
+            _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
+                exception,
+                "The OpenGL context was not recreated; falling back to the CPU presenter.");
+            StartCpuFallback(exception);
+        };
+        _openGlRecoveryTimer = timer;
+        timer.Start();
+    }
+
+    private void StopOpenGlRecoveryWatchdog()
+    {
+        _openGlRecoveryTimer?.Stop();
+        _openGlRecoveryTimer = null;
+    }
+
     private void OnOpenGlFailed(object? sender, OpenGlFailedEventArgs e)
     {
+        StopOpenGlRecoveryWatchdog();
         if (_rendererKind != VideoRendererKind.OpenGl || _openGlDisabled)
         {
             return;
@@ -7026,6 +7087,7 @@ public partial class MainWindow : Window, IDisposable
         bool allowGpuPresenters = true,
         bool allowNativeVulkan = true)
     {
+        StopOpenGlRecoveryWatchdog();
         if (_cpuVideo is not null || _vulkanPresenter || _direct3DPresenter || _shuttingDown)
         {
             return;
@@ -8071,6 +8133,7 @@ public partial class MainWindow : Window, IDisposable
         _shuttingDown = true;
         _displaySleep.Release();
         StopDisplayRefresh();
+        StopOpenGlRecoveryWatchdog();
         _libraryScanCts?.Cancel();
         CancelLibraryPageQueue();
         _playtime.Stop();

@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -153,14 +154,90 @@ public sealed class OperaFileSystemTests
     }
 
     [Fact]
-    public void Mount_RejectsDirectoryTraversalNames()
+    public void Mount_SanitizesBackslashAndDotSegments()
     {
         var image = SyntheticOperaDisc.Build(
-            [new SyntheticOperaDisc.EntrySpec("..\\escape", IsDirectory: false, Lba: 2, LengthBytes: 1)],
-            blockCount: 3);
+            [
+                new SyntheticOperaDisc.EntrySpec("..\\escape", IsDirectory: false, Lba: 2, LengthBytes: 1),
+                new SyntheticOperaDisc.EntrySpec("..", IsDirectory: false, Lba: 3, LengthBytes: 1),
+            ],
+            blockCount: 4);
 
         using var disc = new MemoryDisc(image);
-        Assert.Throws<InvalidDataException>(() => OperaFileSystem.Mount(disc));
+        var fileSystem = OperaFileSystem.Mount(disc);
+
+        Assert.Equal(
+            "\\.._escape|\\_",
+            string.Join('|', fileSystem.Entries.Skip(1).Select(entry => entry.Path)));
+    }
+
+    [Fact]
+    public void Mount_KeepsForwardSlashesInFileNames()
+    {
+        // 3DO mastering tools group assets with a slash inside the name field:
+        // "hot/cold.cel" and "02_mainMenu/100" are ordinary files, not directories.
+        var image = SyntheticOperaDisc.Build(
+            [
+                new SyntheticOperaDisc.EntrySpec("02_mainMenu", IsDirectory: false, Lba: 2, LengthBytes: 1),
+                new SyntheticOperaDisc.EntrySpec("02_mainMenu/100", IsDirectory: false, Lba: 3, LengthBytes: 1),
+                new SyntheticOperaDisc.EntrySpec("hot/cold.cel", IsDirectory: false, Lba: 4, LengthBytes: 1),
+            ],
+            blockCount: 5);
+        SyntheticOperaDisc.WriteFile(image, 2, [1]);
+        SyntheticOperaDisc.WriteFile(image, 3, [2]);
+        SyntheticOperaDisc.WriteFile(image, 4, [3]);
+
+        using var disc = new MemoryDisc(image);
+        var fileSystem = OperaFileSystem.Mount(disc);
+
+        Assert.Equal(
+            "\\02_mainMenu|\\02_mainMenu/100|\\hot/cold.cel",
+            string.Join('|', fileSystem.Entries.Skip(1).Select(entry => entry.Path)));
+        Assert.Equal(3, fileSystem.Entries.Count(entry => !entry.IsDirectory));
+    }
+
+    [Fact]
+    public void Mount_AcceptsFullDirectoryBlockWithoutEndMarker()
+    {
+        // A block filled to its last byte has no room for an end-of-block marker;
+        // the relative next-block link (-1) ends the directory instead.
+        const int entryCount = 28;
+        var entries = Enumerable.Range(0, entryCount)
+            .Select(index => new SyntheticOperaDisc.EntrySpec(
+                $"FILE{index:D2}",
+                IsDirectory: false,
+                Lba: (uint)(2 + index),
+                LengthBytes: 1))
+            .ToArray();
+        var image = SyntheticOperaDisc.Build(entries, blockCount: 40);
+        var lastEntryOffset = SyntheticOperaDisc.BlockSize + 20 + (72 * (entryCount - 1));
+        BinaryPrimitives.WriteUInt32BigEndian(image.AsSpan(lastEntryOffset), 0x00000002);
+
+        using var disc = new MemoryDisc(image);
+        var fileSystem = OperaFileSystem.Mount(disc);
+
+        Assert.Equal(entryCount + 1, fileSystem.Entries.Count);
+        Assert.Equal("\\FILE27", fileSystem.Entries[^1].Path);
+    }
+
+    [Fact]
+    public void Mount_SkipsRecordsWithUnknownType()
+    {
+        var image = SyntheticOperaDisc.Build(
+            [
+                new SyntheticOperaDisc.EntrySpec("KEEP.BIN", IsDirectory: false, Lba: 2, LengthBytes: 1),
+                new SyntheticOperaDisc.EntrySpec("DELETED.BIN", IsDirectory: false, Lba: 3, LengthBytes: 1),
+            ],
+            blockCount: 4);
+
+        // Type zero marks a deleted record; it keeps its position flags but has no
+        // name or payload.
+        BinaryPrimitives.WriteUInt32BigEndian(image.AsSpan(SyntheticOperaDisc.BlockSize + 20 + 72), 0);
+
+        using var disc = new MemoryDisc(image);
+        var fileSystem = OperaFileSystem.Mount(disc);
+
+        Assert.Equal("\\|\\KEEP.BIN", string.Join('|', fileSystem.Entries.Select(entry => entry.Path)));
     }
 
     private static string ReadText(OperaFileSystem fileSystem, OperaFileEntry entry)

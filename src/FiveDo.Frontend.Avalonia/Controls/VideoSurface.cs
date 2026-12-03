@@ -155,6 +155,13 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
     /// <summary>Raised on the UI thread when the GL renderer is ready.</summary>
     public event EventHandler<OpenGlReadyEventArgs>? OpenGlReady;
 
+    /// <summary>
+    /// Raised on the UI thread when the compositor reports that the GL context was
+    /// lost. Avalonia recreates the context for the next render pass, so the host
+    /// should wait for <see cref="OpenGlReady"/> instead of switching presenters.
+    /// </summary>
+    public event EventHandler? OpenGlLost;
+
     /// <summary>Raised on the UI thread when GL initialization or shader setup fails.</summary>
     public event EventHandler<OpenGlFailedEventArgs>? OpenGlFailed;
 
@@ -551,7 +558,7 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
         _adapter = null;
         _present = null;
         _gl = null;
-        OpenGlFailed?.Invoke(this, new OpenGlFailedEventArgs(new InvalidOperationException("The OpenGL context was lost.")));
+        OpenGlLost?.Invoke(this, EventArgs.Empty);
     }
 
     /// <inheritdoc />
