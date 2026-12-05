@@ -10,7 +10,11 @@ cover-cache clear warning during an active download (#70885) are fixed, and expe
 non-3DO disc errors no longer file bug reports (#70847). Full Debug and Release suites
 are **2,740/2,740**; build, format, and InspectCode are clean. Release validation used the
 real 1,366-image corpus (first page 6 ms, all 653 rows in 76 ms of page work warm) and a
-fullscreen WGL VRR run (59.73 Hz, p99 21.90 ms). See
+fullscreen WGL VRR run (59.73 Hz, p99 21.90 ms). The tag workflow
+<https://github.com/purelogiccode/5DO/actions/runs/47485015465> published 17 assets; all
+13 `SHA256SUMS.txt` and 8 `SHA256SUMS-linux.txt` entries verify with 0 mismatches, and the
+win-x64 bundle passes `selftest` 15/15, writes `FRONTEND SMOKE OK 1.22.0`, and reproduces
+hash `0x110E7DC5` at PC `0x00059960`. See
 [ReleaseNotes-1.22.0.md](ReleaseNotes-1.22.0.md) and
 [Compatibility.md](Compatibility.md) §10.25.
 

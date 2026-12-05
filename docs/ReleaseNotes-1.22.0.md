@@ -73,6 +73,12 @@ where that corpus title is present.
 - Release VRR fullscreen WGL: 59.73 Hz, p99 21.90 ms; VRR off: 59.76 Hz, p99 22.89 ms.
 - Linux `linuxgpu`: Release `--smoke-test` passed on OpenGL 4.2; a real-CHD functional
   run with 150 linked images completed the first page and `Load more` without errors.
+- The tag workflow
+  <https://github.com/purelogiccode/5DO/actions/runs/47485015465> published 17 assets. All
+  13 `SHA256SUMS.txt` and 8 `SHA256SUMS-linux.txt` entries verify with 0 mismatches; the
+  published `5do-1.22.0-win-x64.zip` reports 1.22.0, passes `selftest` 15/15, writes
+  `FRONTEND SMOKE OK 1.22.0`, reproduces the 600-frame hash `0x110E7DC5` at PC
+  `0x00059960`, and contains no PDB/XML files.
 
 ## Known issues
 

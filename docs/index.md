@@ -91,7 +91,11 @@ library opens with the first 30 games, on-demand `Load more` pages, and a cache-
 first page. The release also fixes the welcome-guide BIOS folder crash (#70891), the
 cover-cache clear warning during an active download (#70885), and expected non-3DO disc
 errors in bug reports (#70847). The suite is **2,740/2,740**; build, format, and
-InspectCode are clean. See [Release notes](ReleaseNotes-1.22.0.md) and
+InspectCode are clean. The tag workflow
+<https://github.com/purelogiccode/5DO/actions/runs/47485015465> published 17 assets; all
+13 `SHA256SUMS.txt` and 8 `SHA256SUMS-linux.txt` entries verify with 0 mismatches, and the
+win-x64 bundle passes `selftest` 15/15, writes `FRONTEND SMOKE OK 1.22.0`, and reproduces
+hash `0x110E7DC5` at PC `0x00059960`. See [Release notes](ReleaseNotes-1.22.0.md) and
 [Compatibility](Compatibility.md) §10.25.
 
 **2026-12-03, v1.21.3 disc-browser maintenance release.** The Opera file-system parser

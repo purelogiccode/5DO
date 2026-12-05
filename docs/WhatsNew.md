@@ -71,6 +71,9 @@ differential oracle panel, and the 375/378 beyond-title playability result are u
 - Release VRR fullscreen WGL: 59.73 Hz, p99 21.90 ms; VRR off: 59.76 Hz, p99 22.89 ms.
 - Linux `linuxgpu`: Release `--smoke-test` passed on OpenGL 4.2; a real-CHD functional
   run with 150 linked images completed the first page and `Load more` without errors.
+- The tag workflow published 17 assets; all 13 `SHA256SUMS.txt` and 8
+  `SHA256SUMS-linux.txt` entries verify with 0 mismatches, and the win-x64 bundle passes
+  `selftest` 15/15 and writes `FRONTEND SMOKE OK 1.22.0`.
 
 ## Known issues
 

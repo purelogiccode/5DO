@@ -1453,6 +1453,23 @@ Local validation before tagging:
   errors. The host was under an unrelated CI load, so those timings are functional
   evidence only.
 
+The v1.22.0 tag workflow
+<https://github.com/purelogiccode/5DO/actions/runs/47485015465> built the five bundles
+and Linux packages and published **17 assets**. Master CI
+<https://github.com/purelogiccode/5DO/actions/runs/47483827451>, Docs
+<https://github.com/purelogiccode/5DO/actions/runs/47483827454>, CodeQL
+<https://github.com/purelogiccode/5DO/actions/runs/47483827414>, Platform runtime
+validation <https://github.com/purelogiccode/5DO/actions/runs/47483827456>, and Scorecard
+<https://github.com/purelogiccode/5DO/actions/runs/47483827398> passed. All 17 assets were
+re-downloaded and checked: **13/13** entries in `SHA256SUMS.txt` and **8/8** entries in
+`SHA256SUMS-linux.txt`, **0 mismatches**. `5do-1.22.0-win-x64.zip` reports **5DO 1.22.0**,
+passes `selftest --json` with 15/15 checks, writes `FRONTEND SMOKE OK 1.22.0` with
+`locale=en`, `firstMenuHeader=File`, and `windowState=Normal`, and its 600-frame
+Wolfenstein 3D run reproduces hash `0x110E7DC5` at PC `0x00059960`. The bundle contains no
+PDB/XML files and ships `whatsnew.md` plus `docs/ReleaseNotes-1.22.0.md`. AUR checksums for
+the published Linux tarballs are recorded in `packaging/linux/aur/PKGBUILD`. Local bundle
+copy: `src/FiveDo.Frontend.Avalonia/bin/Release/5do-1.22.0-win-x64.zip`.
+
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
 The data track of each CHD was extracted to ISO with `5do disc dump`, then run with

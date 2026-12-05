@@ -142,10 +142,20 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       p99 22.89 ms.
 - [x] Linux `linuxgpu`: Release smoke on OpenGL 4.2; real-CHD first page and `Load more`
       functional pass.
-- [ ] Push `master`, wait for CI, CodeQL, docs deploy, platform runtime, and Scorecard.
-- [ ] Tag `v1.22.0` and publish the release from CI; verify all assets and checksums.
-- [ ] Fill the AUR checksums from the published 1.22.0 Linux tarballs and keep the local
-      bundle copy under `src/FiveDo.Frontend.Avalonia/bin/Release`.
+- [x] Push `master`, wait for CI, CodeQL, docs deploy, platform runtime, and Scorecard.
+      CI <https://github.com/purelogiccode/5DO/actions/runs/47483827451>, Docs
+      <https://github.com/purelogiccode/5DO/actions/runs/47483827454>, CodeQL
+      <https://github.com/purelogiccode/5DO/actions/runs/47483827414>, Platform runtime
+      validation <https://github.com/purelogiccode/5DO/actions/runs/47483827456>, and
+      Scorecard <https://github.com/purelogiccode/5DO/actions/runs/47483827398> passed.
+- [x] Tag `v1.22.0` and publish the release from CI; verify all assets and checksums.
+      Run <https://github.com/purelogiccode/5DO/actions/runs/47485015465> published 17
+      assets; 13/13 and 8/8 manifest entries verify with 0 mismatches, and the win-x64
+      bundle reports 1.22.0, passes `selftest` 15/15, writes `FRONTEND SMOKE OK 1.22.0`,
+      and reproduces hash `0x110E7DC5` at PC `0x00059960`.
+- [x] Fill the AUR checksums from the published 1.22.0 Linux tarballs and keep the local
+      bundle copy under `src/FiveDo.Frontend.Avalonia/bin/Release`
+      (`5do-1.22.0-win-x64.zip`).
 
 ## 1.21.3 disc-browser gate
 
