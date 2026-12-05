@@ -43,9 +43,9 @@
       },
       "xunit.runner.visualstudio": {
         "type": "Direct",
-        "requested": "[4.0.1, )",
-        "resolved": "4.0.1",
-        "contentHash": "8CoAaZkniVekR1ycJyxn+hOz+6ZQCDPcoIsIs6ujd4WyFcBMlxGNU15Qb8Uxd4iO4UmOuETb0M6vzBbwX/mfLA=="
+        "requested": "[4.0.2, )",
+        "resolved": "4.0.2",
+        "contentHash": "zRaPcOvd5MTEJlYqRVf4J3zgr2yNL/QDUV13hNJAumjHOwEXvAnSBqSoWTkILdFXbWyQ+VJki7eTWoLJwv5AhQ=="
       },
       "Avalonia.Angle.Windows.Natives": {
         "type": "Transitive",
@@ -311,7 +311,7 @@
           "FiveDo.Video.Direct3D": "[1.21.3, )",
           "FiveDo.Video.OpenGL": "[1.21.3, )",
           "FiveDo.Video.Vulkan": "[1.21.3, )",
-          "Serilog": "[4.4.1, )"
+          "Serilog": "[4.4.2, )"
         }
       },
       "fivedo.achievements": {
@@ -319,14 +319,14 @@
         "dependencies": {
           "FiveDo.Core": "[1.21.3, )",
           "FiveDo.Storage": "[1.21.3, )",
-          "Serilog": "[4.4.1, )"
+          "Serilog": "[4.4.2, )"
         }
       },
       "fivedo.audio": {
         "type": "Project",
         "dependencies": {
           "FiveDo.Core": "[1.21.3, )",
-          "Serilog": "[4.4.1, )",
+          "Serilog": "[4.4.2, )",
           "Silk.NET.OpenAL": "[2.23.0, )",
           "Silk.NET.OpenAL.Soft.Native": "[1.23.1, )"
         }
@@ -351,7 +351,7 @@
           "FiveDo.Localization": "[1.21.3, )",
           "FiveDo.Scripting": "[1.21.3, )",
           "FiveDo.Tas": "[1.21.3, )",
-          "Serilog": "[4.4.1, )",
+          "Serilog": "[4.4.2, )",
           "System.CommandLine": "[3.0.0, )"
         }
       },
@@ -375,9 +375,9 @@
         "dependencies": {
           "FiveDo.Core": "[1.21.3, )",
           "FiveDo.Cpu": "[1.21.3, )",
-          "Serilog": "[4.4.1, )",
-          "Serilog.Sinks.Console": "[6.1.1, )",
-          "Serilog.Sinks.File": "[7.0.0, )"
+          "Serilog": "[4.4.2, )",
+          "Serilog.Sinks.Console": "[6.1.2, )",
+          "Serilog.Sinks.File": "[8.0.0, )"
         }
       },
       "fivedo.diffharness": {
@@ -420,7 +420,7 @@
           "FiveDo.Machine": "[1.21.3, )",
           "FiveDo.Storage": "[1.21.3, )",
           "FiveDo.Video": "[1.21.3, )",
-          "Serilog": "[4.4.1, )"
+          "Serilog": "[4.4.2, )"
         }
       },
       "fivedo.input": {
@@ -487,7 +487,7 @@
           "FiveDo.Core": "[1.21.3, )",
           "MDSSharp": "[1.3.0, )",
           "NRGSharp": "[1.21.3, )",
-          "Serilog": "[4.4.1, )",
+          "Serilog": "[4.4.2, )",
           "SharpCompress": "[1.0.0, )"
         }
       },
@@ -509,7 +509,7 @@
         "dependencies": {
           "FiveDo.Core": "[1.21.3, )",
           "FiveDo.Video": "[1.21.3, )",
-          "Serilog": "[4.4.1, )",
+          "Serilog": "[4.4.2, )",
           "Vortice.D3DCompiler": "[3.8.3, )",
           "Vortice.DXGI": "[3.8.3, )",
           "Vortice.Direct3D11": "[3.8.3, )"
@@ -528,7 +528,7 @@
         "dependencies": {
           "FiveDo.Core": "[1.21.3, )",
           "FiveDo.Video": "[1.21.3, )",
-          "Serilog": "[4.4.1, )",
+          "Serilog": "[4.4.2, )",
           "Silk.NET.Vulkan": "[2.23.0, )",
           "Silk.NET.Vulkan.Extensions.EXT": "[2.23.0, )",
           "Silk.NET.Vulkan.Extensions.KHR": "[2.23.0, )"
@@ -621,26 +621,26 @@
       },
       "Serilog": {
         "type": "CentralTransitive",
-        "requested": "[4.4.1, )",
-        "resolved": "4.4.1",
-        "contentHash": "tHAtWZZYxlkbgil6fptT4ehPwtIFB1C7gNGqweY/G6xYyNZ1+stsHGi7QpMwFpPx2p2VJzUJ0hIKwRKYVt0S0w=="
+        "requested": "[4.4.2, )",
+        "resolved": "4.4.2",
+        "contentHash": "EHiwlKBDv4JwehMjA9PAFyWVLAuWaxQIwj22mDsBuNC4CQlSWNld7G4b/zI945Im/sgcW+IcBzljCGg8D9kkng=="
       },
       "Serilog.Sinks.Console": {
         "type": "CentralTransitive",
-        "requested": "[6.1.1, )",
-        "resolved": "6.1.1",
-        "contentHash": "8jbqgjUyZlfCuSTaJk6lOca465OndqOz3KZP6Cryt/IqZYybyBu7GP0fE/AXBzrrQB3EBmQntBFAvMVz1COvAA==",
+        "requested": "[6.1.2, )",
+        "resolved": "6.1.2",
+        "contentHash": "+TfoBGhzjA8nfC2zvhOC44RuHPHjqNzSQcmlamH0G12T5gu0uRjg3xqwbD4BbYwMkXisK89IVowBnj4R++klwQ==",
         "dependencies": {
-          "Serilog": "4.0.0"
+          "Serilog": "4.4.2"
         }
       },
       "Serilog.Sinks.File": {
         "type": "CentralTransitive",
-        "requested": "[7.0.0, )",
-        "resolved": "7.0.0",
-        "contentHash": "fKL7mXv7qaiNBUC71ssvn/dU0k9t0o45+qm2XgKAlSt19xF+ijjxyA3R6HmCgfKEKwfcfkwWjayuQtRueZFkYw==",
+        "requested": "[8.0.0, )",
+        "resolved": "8.0.0",
+        "contentHash": "qqLAP6BHLoOLsrwC/zsAFu/D60EyCUNyeYKtXkfF1nP6wVcJIlWRrE8hSZhpjeRrHgpL53lB+BSd1iKgITJ6AA==",
         "dependencies": {
-          "Serilog": "4.2.0"
+          "Serilog": "4.4.2"
         }
       },
       "SharpCompress": {
