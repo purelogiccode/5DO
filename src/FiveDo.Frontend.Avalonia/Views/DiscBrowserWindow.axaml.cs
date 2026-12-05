@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
@@ -239,21 +238,9 @@ public partial class DiscBrowserWindow : Window
             return;
         }
 
-        try
+        if (!FolderLauncher.TryOpen(_lastExtractionPath, out var error))
         {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = _lastExtractionPath,
-                UseShellExecute = true,
-            });
-        }
-        catch (Exception exception) when (exception is IOException
-            or UnauthorizedAccessException
-            or InvalidOperationException
-            or System.ComponentModel.Win32Exception)
-        {
-            StatusText.Text = $"The folder could not be opened: {exception.Message}";
-            Serilog.Log.Debug(exception, "Opening the extraction folder failed.");
+            StatusText.Text = $"The folder could not be opened: {error}";
         }
     }
 }

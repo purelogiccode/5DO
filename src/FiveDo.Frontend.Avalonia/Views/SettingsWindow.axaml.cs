@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -566,15 +565,9 @@ public partial class SettingsWindow : Window
 
     private void OnOpenProfilesFolderClick(object? sender, RoutedEventArgs e)
     {
-        try
+        if (!FolderLauncher.TryOpen(PortablePaths.ProfilesDirectory, out var error))
         {
-            Directory.CreateDirectory(PortablePaths.ProfilesDirectory);
-            Process.Start(new ProcessStartInfo(PortablePaths.ProfilesDirectory) { UseShellExecute = true });
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-        {
-            Serilog.Log.Debug(exception, "Could not open the profiles folder.");
-            ProfileStatusText.Text = $"Could not open the profiles folder: {exception.Message}";
+            ProfileStatusText.Text = $"Could not open the profiles folder: {error}";
         }
     }
 

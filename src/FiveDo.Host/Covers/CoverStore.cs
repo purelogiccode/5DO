@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
@@ -336,18 +337,69 @@ public sealed class CoverStore
     }
 
     /// <summary>Deletes cached catalog, images, temporary files, and packs.</summary>
+    /// <remarks>
+    /// Clearing is best-effort because an active cover download may hold a temporary
+    /// <c>.part</c> file open. The whole-tree delete is tried first; if a file is locked,
+    /// the remaining files and empty directories are removed individually and the locked
+    /// entries are left for the next clear.
+    /// </remarks>
     public void Clear()
     {
+        if (!Directory.Exists(_rootDirectory))
+        {
+            return;
+        }
+
+        if (TryDeleteDirectory(_rootDirectory, recursive: true))
+        {
+            return;
+        }
+
+        var remaining = 0;
         try
         {
-            if (Directory.Exists(_rootDirectory))
+            foreach (var file in Directory.EnumerateFiles(
+                         _rootDirectory,
+                         "*",
+                         SearchOption.AllDirectories))
             {
-                Directory.Delete(_rootDirectory, recursive: true);
+                if (!TryDelete(file))
+                {
+                    remaining++;
+                }
+            }
+
+            foreach (var directory in Directory.EnumerateDirectories(
+                         _rootDirectory,
+                         "*",
+                         SearchOption.AllDirectories)
+                         .OrderByDescending(path => path.Length))
+            {
+                if (!TryDeleteDirectory(directory, recursive: false))
+                {
+                    remaining++;
+                }
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Warning(exception, "Cover cache {Directory} could not be cleared.", _rootDirectory);
+            Serilog.Log.Debug(
+                exception,
+                "Cover cache {Directory} could not be fully enumerated while clearing.",
+                _rootDirectory);
+        }
+
+        if (!TryDeleteDirectory(_rootDirectory, recursive: false))
+        {
+            remaining++;
+        }
+
+        if (remaining > 0)
+        {
+            Serilog.Log.Debug(
+                "Cover cache {Directory} was partially cleared; {Remaining} entries are still in use and will be retried by the next clear.",
+                _rootDirectory,
+                remaining);
         }
     }
 
@@ -441,6 +493,20 @@ public sealed class CoverStore
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             Serilog.Log.Debug(exception, "Cover cache file {Path} could not be deleted.", path);
+            return false;
+        }
+    }
+
+    private static bool TryDeleteDirectory(string path, bool recursive)
+    {
+        try
+        {
+            Directory.Delete(path, recursive);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Serilog.Log.Debug(exception, "Cover cache directory {Path} could not be deleted.", path);
             return false;
         }
     }

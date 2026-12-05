@@ -22,6 +22,13 @@ features.
 
 ### Fixed
 
+- **Welcome guide BIOS folder no longer faults the UI thread.** The Open Folder button
+  now starts Explorer/open/xdg-open explicitly and handles a missing or restricted folder
+  as a logged, non-fatal error instead of an unhandled `Win32Exception` (#70891).
+- **Clearing the cover cache no longer reports a warning while a download is active.**
+  The cache clear is best-effort when a temporary `.part` file is locked; it removes what
+  it can, leaves the in-use entry for the next clear, and logs the partial result at debug
+  level (#70885).
 - **Non-3DO images no longer file a bug report from Disc Info or Disc Browser.**
   Selecting a Mega CD/Sega CD ISO or another image without an Opera volume left the
   action with the expected "does not contain a formatted 3DO volume" message but also

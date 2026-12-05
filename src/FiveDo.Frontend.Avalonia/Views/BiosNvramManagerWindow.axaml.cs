@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -797,21 +796,9 @@ public partial class BiosNvramManagerWindow : Window
             return;
         }
 
-        try
+        if (!FolderLauncher.TryOpen(folder, out var error))
         {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = folder,
-                UseShellExecute = true,
-            });
-        }
-        catch (Exception exception) when (exception is IOException
-            or UnauthorizedAccessException
-            or InvalidOperationException
-            or System.ComponentModel.Win32Exception)
-        {
-            status.Text = $"The folder could not be opened: {exception.Message}";
-            Serilog.Log.Debug(exception, "Opening the BIOS/NVRAM folder failed.");
+            status.Text = $"The folder could not be opened: {error}";
         }
     }
 }

@@ -142,6 +142,31 @@ public sealed class CoverTests
     }
 
     [Fact]
+    public void Store_ClearIsBestEffortWhileADownloadFileIsLocked()
+    {
+        using var temp = new TempDirectory();
+        var store = new CoverStore(temp.Path);
+        Directory.CreateDirectory(store.TempDirectory);
+        var temporary = Path.Combine(store.TempDirectory, "covers-v1.zip.part");
+        File.WriteAllText(temporary, "partial");
+        File.WriteAllText(Path.Combine(store.RootDirectory, "catalog.json"), "{}");
+
+        using (new FileStream(temporary, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            store.Clear();
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.True(File.Exists(temporary));
+            }
+
+            Assert.False(File.Exists(Path.Combine(store.RootDirectory, "catalog.json")));
+        }
+
+        store.Clear();
+        Assert.False(Directory.Exists(store.RootDirectory));
+    }
+
+    [Fact]
     public async Task Service_DownloadsLocalCatalogImageAndResolvesByGameId()
     {
         using var temp = new TempDirectory();

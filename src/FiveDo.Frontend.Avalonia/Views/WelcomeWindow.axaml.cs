@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -221,22 +220,11 @@ public partial class WelcomeWindow : Window
             return;
         }
 
-        try
+        if (!FolderLauncher.TryOpen(folder, out var error))
         {
-            Directory.CreateDirectory(folder);
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = folder,
-                UseShellExecute = true,
-            });
-        }
-        catch (Exception exception) when (exception is IOException
-            or UnauthorizedAccessException
-            or ArgumentException
-            or InvalidOperationException
-            or NotSupportedException)
-        {
-            Serilog.Log.Debug(exception, "The BIOS folder could not be opened from the welcome guide.");
+            Serilog.Log.Debug(
+                "The BIOS folder could not be opened from the welcome guide: {Error}",
+                error);
         }
     }
 }
