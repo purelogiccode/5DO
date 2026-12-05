@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/UI-Avalonia-8B44AC" alt="Avalonia">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey" alt="Windows, Linux, and macOS">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License: FreeDO modified LGPL"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.21.3-orange" alt="Version 1.21.3"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.22.0-orange" alt="Version 1.22.0"></a>
 </p>
 
 <p align="center">
@@ -35,47 +35,35 @@
 </p>
 
 > [!IMPORTANT]
-> 5DO is at **v1.21.3**, a disc-browser and presentation maintenance release on top of
-> 1.21.2. The 3DO file system stores grouping separators inside file names
-> (`hot/cold.cel`, `02_mainMenu/100`) and repeat names in one directory
-> (`F.IS.602.cel`); the parser rejected the first and the browser rejected the second,
-> so Onee-san to Issho! Kise Kae Paradise, 3DO Interactive Sampler CD 4, 3DO Magazine,
-> The Little House, World Cup Golf, and the Game Guru/BladeForce discs could not be
-> browsed. Those names now parse, fully filled directory blocks without an end-of-block
-> marker are accepted, and duplicate names become ` (2)`, ` (3)` while extracting so no
-> file is overwritten. A lost OpenGL context is treated as a transient compositor event:
-> the surface stays attached and re-creates the renderer, a two-second watchdog falls
-> back to the CPU presenter only if the context does not return, and the expected event
-> no longer files a bug report. The 1.21.2 archive-scan and 1.21.1 desktop changes
-> remain: the library probes ZIP/7z metadata without decompressing whole images
-> (#70764-#70770), Windows DirectInput gamepads, staged large-library startup,
-> actionable lobby join errors, 640x480 presentation for new settings, and the
-> status-bar cleanup.
-> The 1.21.1 desktop changes remain: Windows DirectInput gamepads, staged large-library
-> startup, actionable lobby join errors, 640x480 presentation for new settings, and the
-> status-bar cleanup. The shared lobby server lives in the separate **GameLobby**
-> repository; 5DO keeps its own client protocol and `FiveDo.LobbyProbe`.
-> **Netplay > Host Session** and **Join Session** offer **Use the online lobby** with
-> room codes, automatic punching/relay fallback, forced relay or direct only, and
-> reconnect. **Configuration > Install FFmpeg** downloads a pinned, SHA-256-verified
-> build when FFmpeg is missing; the CLI equivalent is `5do ffmpeg install`.
-> The desktop keeps a rolling autosave written on pause, clean exit, and a configurable
-> interval, and restores it at startup only when the disc game ID and effective BIOS MD5
-> match. ISO, BIN, and CUE+BIN images can also be opened directly from ZIP and 7z
-> archives. The 640x480 presentation mode is a safe 2x upscale and is enabled by default
-> for new desktop settings; `--high-res` remains the explicit CLI switch. Gamegun titles
-> keep a joypad on port 1. **P** pauses, **Space** toggles fast-forward, **F1** connects
-> the Gamegun, and **Alt+Enter** toggles fullscreen.
+> 5DO is at **v1.22.0**, the VRR and paged-library release on top of 1.21.3. Adaptive
+> sync now presents each emulated field instead of re-presenting at the monitor's maximum
+> refresh, and the game library opens with the first 30 games plus on-demand
+> `Load more` pages and a cache-first first page. The 1.21.3 disc-browser fixes remain:
+> grouping slashes (`hot/cold.cel`, `02_mainMenu/100`) parse, fully filled directory
+> blocks without an end marker are accepted, repeated names become ` (2)`, ` (3)`, and a
+> lost OpenGL context recovers in place. 1.22.0 also fixes the welcome-guide BIOS folder
+> crash (#70891) and the cover-cache clear warning during an active download (#70885),
+> and keeps expected non-3DO disc errors out of bug reports (#70847). The 1.21.2
+> archive-scan and earlier desktop changes remain. **Windows x64, Linux x64, and macOS
+> arm64** are validated targets; Linux arm64 and Windows arm64 pass the native runtime
+> smoke. No BIOS ROMs, game images, or extracted game assets are distributed here; supply
+> legally obtained files.
+> **Netplay > Host/Join Session** offers the online lobby with room codes, automatic
+> punching/relay fallback, forced relay or direct-only transport, and reconnect.
+> **Configuration > Install FFmpeg** downloads a pinned, SHA-256-verified build when
+> FFmpeg is missing; the CLI equivalent is `5do ffmpeg install`. The desktop keeps a
+> rolling autosave written on pause, clean exit, and a configurable interval, and restores
+> it at startup only when the disc game ID and effective BIOS MD5 match. ISO, BIN, and
+> CUE+BIN images can also be opened directly from ZIP and 7z archives.
 > Windows x64 and Linux x64 remain validated targets; macOS arm64, Linux arm64, and
 > Windows arm64 pass the native CLI/frontend runtime smoke. Intel macOS is no longer
 > supported. The macOS arm64 bundle includes the Vulkan loader and MoltenVK, so no
 > Homebrew install is required. The build works with only the .NET 11 SDK: the shader
 > compiler rolls forward instead of requiring the .NET 8 runtime.
 > Linux release downloads are validated with `SHA256SUMS.txt`/`SHA256SUMS-linux.txt`
-> only; no GPG signatures or keyring are published.
-> No BIOS ROMs, game images, or extracted game assets are included. You must supply
-> legally obtained files. The release remains under the FreeDO modified GNU LGPL as
-> non-commercial donationware; the 4DO game database is a separate GPL-2.0 data component.
+> only; no GPG signatures or keyring are published. The release remains under the FreeDO
+> modified GNU LGPL as non-commercial donationware; the 4DO game database is a separate
+> GPL-2.0 data component.
 
 **5DO** is an accuracy-focused C# port of the FreeDO 3DO emulation core, with
 [Opera/libopera](https://github.com/libretro/opera-libretro) as the primary behavioral
@@ -130,10 +118,10 @@ test harness designed for reproducible compatibility evidence.
 
 | Area | Current state |
 |---|---|
-| Version | `1.21.3` release (GitHub Releases) |
+| Version | `1.22.0` release (GitHub Releases) |
 | Validated platform | **Windows x64, Linux x64, and macOS arm64 GPU**; Linux arm64 and Windows arm64 pass runtime smoke |
 | Build/publish targets | Windows/Linux x64+arm64 and macOS arm64 (DMG); Intel macOS is unsupported |
-| Automated tests | **2,719 tests** in the current test assembly |
+| Automated tests | **2,740 tests** in the current test assembly |
 | Optical media | 1,366 local CHDs opened and track-probed; **496 unique titles fully sector-verified**; 26-case BIOS matrix; 3 audio-only CHDs; `disc audio` exports CD-DA to WAV; physical Red Book CD-DA verified on a real drive |
 | Disc containers | ISO, BIN, CUE+BIN, CHD (parent/child), CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, and ISO/BIN/CUE+BIN inside ZIP/7z |
 | Save states | Ten numbered slots plus a rolling autosave with validated startup resume; manual slots are never overwritten |
@@ -158,11 +146,11 @@ One bundle per system and architecture, each containing both the desktop app and
 
 | System | Bundle |
 |---|---|
-| Windows x64 | [`5do-1.21.3-win-x64.zip`](https://github.com/purelogiccode/5DO/releases/download/v1.21.3/5do-1.21.3-win-x64.zip) |
-| Windows arm64 | [`5do-1.21.3-win-arm64.zip`](https://github.com/purelogiccode/5DO/releases/download/v1.21.3/5do-1.21.3-win-arm64.zip) |
-| Linux x64 | [`5do-1.21.3-linux-x64.tar.gz`](https://github.com/purelogiccode/5DO/releases/download/v1.21.3/5do-1.21.3-linux-x64.tar.gz) |
-| Linux arm64 | [`5do-1.21.3-linux-arm64.tar.gz`](https://github.com/purelogiccode/5DO/releases/download/v1.21.3/5do-1.21.3-linux-arm64.tar.gz) |
-| macOS arm64 | [`5do-1.21.3-osx-arm64.dmg`](https://github.com/purelogiccode/5DO/releases/download/v1.21.3/5do-1.21.3-osx-arm64.dmg) |
+| Windows x64 | [`5do-1.22.0-win-x64.zip`](https://github.com/purelogiccode/5DO/releases/download/v1.22.0/5do-1.22.0-win-x64.zip) |
+| Windows arm64 | [`5do-1.22.0-win-arm64.zip`](https://github.com/purelogiccode/5DO/releases/download/v1.22.0/5do-1.22.0-win-arm64.zip) |
+| Linux x64 | [`5do-1.22.0-linux-x64.tar.gz`](https://github.com/purelogiccode/5DO/releases/download/v1.22.0/5do-1.22.0-linux-x64.tar.gz) |
+| Linux arm64 | [`5do-1.22.0-linux-arm64.tar.gz`](https://github.com/purelogiccode/5DO/releases/download/v1.22.0/5do-1.22.0-linux-arm64.tar.gz) |
+| macOS arm64 | [`5do-1.22.0-osx-arm64.dmg`](https://github.com/purelogiccode/5DO/releases/download/v1.22.0/5do-1.22.0-osx-arm64.dmg) |
 
 The Windows bundles contain both `OpenAL32.dll` and `soft_oal.dll`, so the bundled
 OpenAL Soft 1.23.1 runtime is loaded instead of a system copy. The Linux bundles ship
@@ -170,20 +158,20 @@ the same OpenAL Soft runtime and do not require a system OpenAL install.
 
 The apps are **self-contained single-file executables**: the .NET 11 runtime is
 embedded, so no separate runtime install is required. See the
-[release page](https://github.com/purelogiccode/5DO/releases/tag/v1.21.3)
+[release page](https://github.com/purelogiccode/5DO/releases/tag/v1.22.0)
 for `SHA256SUMS.txt` and [what's new](https://purelogiccode.github.io/5DO/WhatsNew.html).
 
 Linux users can also install the `.deb`/`.rpm` packages, run the portable AppImage, or
 install the single-file Flatpak bundle; all four are built for x64 and arm64 from the
 same bundles. The Linux files carry the platform and version in their names, for example
-`5do_1.21.3_amd64.deb`, `5do-1.21.3-1.linux.x86_64.rpm`,
-`5do-1.21.3-linux-x86_64.AppImage`, and `5do-1.21.3-linux-x86_64.flatpak`; the release
+`5do_1.22.0_amd64.deb`, `5do-1.22.0-1.linux.x86_64.rpm`,
+`5do-1.22.0-linux-x86_64.AppImage`, and `5do-1.22.0-linux-x86_64.flatpak`; the release
 page opens with a table that maps each system to the one file it needs. Verification
 commands, the checksum policy, and the optional mirror setup are in the
 [Linux distribution guide](https://purelogiccode.github.io/5DO/LinuxDistribution.html).
 
-Bundles are versioned and published for x64 and arm64, for example `5do-1.21.3-win-arm64.zip`
-or `5do-1.21.3-osx-arm64.dmg`.
+Bundles are versioned and published for x64 and arm64, for example `5do-1.22.0-win-arm64.zip`
+or `5do-1.22.0-osx-arm64.dmg`.
 
 Extract a bundle to a folder before running it. The apphosts load `libSkiaSharp`,
 `libHarfBuzzSharp`, OpenAL, and (on Windows) ANGLE from the same folder, so running
@@ -291,7 +279,7 @@ app; it now reports the missing files by name instead of crashing inside Skia.
 - No system OpenAL installation is required; the build bundles OpenAL Soft 1.23.1.
 
 > [!NOTE]
-> v1.21.3 is published on GitHub Releases as five bundles (Windows/Linux x64+arm64 and
+> v1.22.0 is published on GitHub Releases as five bundles (Windows/Linux x64+arm64 and
 > macOS arm64), each with the CLI, desktop app, and SHA-256 checksums. The .NET 11
 > runtime is embedded in each self-contained single-file apphost, so no separate runtime
 > install is required. Build from source below if you prefer.

@@ -1,5 +1,19 @@
 # Project Status and Next Steps
 
+**2026-12-05, v1.22.0 VRR and paged-library release:** adaptive-sync presentation now
+presents each emulated field once instead of starting a compositor re-presentation loop
+at the monitor's maximum refresh. Vulkan prefers immediate presentation, and the shell
+logs measured display cadence plus input-to-submit latency every ten seconds. The game
+library opens with 30 rows, adds 100-row `Load more` pages on demand, and paints cached
+entries before the folder scan. The welcome-guide BIOS folder crash (#70891) and the
+cover-cache clear warning during an active download (#70885) are fixed, and expected
+non-3DO disc errors no longer file bug reports (#70847). Full Debug and Release suites
+are **2,740/2,740**; build, format, and InspectCode are clean. Release validation used the
+real 1,366-image corpus (first page 6 ms, all 653 rows in 76 ms of page work warm) and a
+fullscreen WGL VRR run (59.73 Hz, p99 21.90 ms). See
+[ReleaseNotes-1.22.0.md](ReleaseNotes-1.22.0.md) and
+[Compatibility.md](Compatibility.md) §10.25.
+
 **2026-12-03, v1.21.3 disc-browser maintenance release:** the Opera file-system parser
 keeps the grouping slashes that 3DO mastering tools store inside file names
 (`hot/cold.cel`, `02_mainMenu/100`), accepts fully filled directory blocks that omit the

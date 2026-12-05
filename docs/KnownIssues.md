@@ -1,14 +1,17 @@
 # Known Issues
 
-**Snapshot:** 2026-12-03, v1.21.3. The 1.21.3 disc-browser maintenance release fixes the
-Opera file-system names that retail discs store with a forward slash (`hot/cold.cel`,
-`02_mainMenu/100`), accepts fully filled directory blocks that omit the end-of-block
-marker, skips deleted records, keeps repeated names in one directory with a ` (2)` suffix
-instead of rejecting the disc, and recovers a lost OpenGL context in place instead of
-filing a bug report. The 1.21.2 archive-scan maintenance release stops
-the library from decompressing a whole ZIP/7z image to read its game ID, uses one
-exact-size buffer when an entry is opened for play, and reports extraction guidance
-instead of an unhandled `OutOfMemoryException` (#70764-#70770). The 1.21.1 release fixed
+**Snapshot:** 2026-12-05, v1.22.0. The 1.22.0 release adds source-paced VRR
+presentation, a paged 30/100 game library with a cache-first first page, and fixes the
+welcome-guide BIOS folder crash (#70891), the cover-cache clear warning during an active
+download (#70885), and expected non-3DO disc errors filing bug reports (#70847). The
+1.21.3 disc-browser maintenance release fixes the Opera file-system names that retail
+discs store with a forward slash (`hot/cold.cel`, `02_mainMenu/100`), accepts fully filled
+directory blocks that omit the end-of-block marker, skips deleted records, keeps repeated
+names in one directory with a ` (2)` suffix instead of rejecting the disc, and recovers a
+lost OpenGL context in place instead of filing a bug report. The 1.21.2 archive-scan
+maintenance release stops the library from decompressing a whole ZIP/7z image to read its
+game ID, uses one exact-size buffer when an entry is opened for play, and reports
+extraction guidance instead of an unhandled `OutOfMemoryException` (#70764-#70770). The 1.21.1 release fixed
 Windows DirectInput gamepads, staged large libraries, improved expected lobby errors,
 enabled 640x480 presentation for new desktop settings, and removed the emulation-health
 badge. The 1.21.0 feature release added desktop lobby netplay to **Netplay > Host Session...**

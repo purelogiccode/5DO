@@ -1,7 +1,7 @@
 # 5DO — Missing Features
 
-**Snapshot:** 2026-12-03
-**Release:** v1.21.3
+**Snapshot:** 2026-12-05
+**Release:** v1.22.0
 **Status:** the compatibility program is complete. This file tracks **remaining work
 only**; completed items, their evidence, the full stable-ID history, and the completed
 portions of partially open IDs are in

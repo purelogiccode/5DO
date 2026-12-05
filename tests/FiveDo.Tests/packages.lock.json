@@ -304,28 +304,28 @@
           "Avalonia.Fonts.Inter": "[12.2.1, )",
           "Avalonia.Themes.Fluent": "[12.2.1, )",
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "FiveDo.Host": "[1.21.3, )",
-          "FiveDo.Lobby.Protocol": "[1.21.3, )",
-          "FiveDo.Localization": "[1.21.3, )",
-          "FiveDo.Tas": "[1.21.3, )",
-          "FiveDo.Video.Direct3D": "[1.21.3, )",
-          "FiveDo.Video.OpenGL": "[1.21.3, )",
-          "FiveDo.Video.Vulkan": "[1.21.3, )",
+          "FiveDo.Host": "[1.22.0, )",
+          "FiveDo.Lobby.Protocol": "[1.22.0, )",
+          "FiveDo.Localization": "[1.22.0, )",
+          "FiveDo.Tas": "[1.22.0, )",
+          "FiveDo.Video.Direct3D": "[1.22.0, )",
+          "FiveDo.Video.OpenGL": "[1.22.0, )",
+          "FiveDo.Video.Vulkan": "[1.22.0, )",
           "Serilog": "[4.4.2, )"
         }
       },
       "fivedo.achievements": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )",
-          "FiveDo.Storage": "[1.21.3, )",
+          "FiveDo.Core": "[1.22.0, )",
+          "FiveDo.Storage": "[1.22.0, )",
           "Serilog": "[4.4.2, )"
         }
       },
       "fivedo.audio": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )",
+          "FiveDo.Core": "[1.22.0, )",
           "Serilog": "[4.4.2, )",
           "Silk.NET.OpenAL": "[2.23.0, )",
           "Silk.NET.OpenAL.Soft.Native": "[1.23.1, )"
@@ -334,23 +334,23 @@
       "fivedo.cdrom": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )"
+          "FiveDo.Core": "[1.22.0, )"
         }
       },
       "fivedo.cheats": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Input": "[1.21.3, )",
-          "FiveDo.Machine": "[1.21.3, )"
+          "FiveDo.Input": "[1.22.0, )",
+          "FiveDo.Machine": "[1.22.0, )"
         }
       },
       "fivedo.cli": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Host": "[1.21.3, )",
-          "FiveDo.Localization": "[1.21.3, )",
-          "FiveDo.Scripting": "[1.21.3, )",
-          "FiveDo.Tas": "[1.21.3, )",
+          "FiveDo.Host": "[1.22.0, )",
+          "FiveDo.Localization": "[1.22.0, )",
+          "FiveDo.Scripting": "[1.22.0, )",
+          "FiveDo.Tas": "[1.22.0, )",
           "Serilog": "[4.4.2, )",
           "System.CommandLine": "[3.0.0, )"
         }
@@ -358,7 +358,7 @@
       "fivedo.clio": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )"
+          "FiveDo.Core": "[1.22.0, )"
         }
       },
       "fivedo.core": {
@@ -367,14 +367,14 @@
       "fivedo.cpu": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )"
+          "FiveDo.Core": "[1.22.0, )"
         }
       },
       "fivedo.diagnostics": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )",
-          "FiveDo.Cpu": "[1.21.3, )",
+          "FiveDo.Core": "[1.22.0, )",
+          "FiveDo.Cpu": "[1.22.0, )",
           "Serilog": "[4.4.2, )",
           "Serilog.Sinks.Console": "[6.1.2, )",
           "Serilog.Sinks.File": "[8.0.0, )"
@@ -383,50 +383,50 @@
       "fivedo.diffharness": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Audio": "[1.21.3, )",
-          "FiveDo.Core": "[1.21.3, )",
-          "FiveDo.Input": "[1.21.3, )",
-          "FiveDo.Storage": "[1.21.3, )",
-          "FiveDo.Video": "[1.21.3, )"
+          "FiveDo.Audio": "[1.22.0, )",
+          "FiveDo.Core": "[1.22.0, )",
+          "FiveDo.Input": "[1.22.0, )",
+          "FiveDo.Storage": "[1.22.0, )",
+          "FiveDo.Video": "[1.22.0, )"
         }
       },
       "fivedo.dsp": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )"
+          "FiveDo.Core": "[1.22.0, )"
         }
       },
       "fivedo.fuzz": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Cdrom": "[1.21.3, )",
-          "FiveDo.Core": "[1.21.3, )",
-          "FiveDo.Cpu": "[1.21.3, )",
-          "FiveDo.Machine": "[1.21.3, )",
-          "FiveDo.Memory": "[1.21.3, )",
-          "FiveDo.Storage": "[1.21.3, )"
+          "FiveDo.Cdrom": "[1.22.0, )",
+          "FiveDo.Core": "[1.22.0, )",
+          "FiveDo.Cpu": "[1.22.0, )",
+          "FiveDo.Machine": "[1.22.0, )",
+          "FiveDo.Memory": "[1.22.0, )",
+          "FiveDo.Storage": "[1.22.0, )"
         }
       },
       "fivedo.host": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Achievements": "[1.21.3, )",
-          "FiveDo.Audio": "[1.21.3, )",
-          "FiveDo.Cheats": "[1.21.3, )",
-          "FiveDo.Core": "[1.21.3, )",
-          "FiveDo.Diagnostics": "[1.21.3, )",
-          "FiveDo.Input": "[1.21.3, )",
-          "FiveDo.Lobby.Protocol": "[1.21.3, )",
-          "FiveDo.Machine": "[1.21.3, )",
-          "FiveDo.Storage": "[1.21.3, )",
-          "FiveDo.Video": "[1.21.3, )",
+          "FiveDo.Achievements": "[1.22.0, )",
+          "FiveDo.Audio": "[1.22.0, )",
+          "FiveDo.Cheats": "[1.22.0, )",
+          "FiveDo.Core": "[1.22.0, )",
+          "FiveDo.Diagnostics": "[1.22.0, )",
+          "FiveDo.Input": "[1.22.0, )",
+          "FiveDo.Lobby.Protocol": "[1.22.0, )",
+          "FiveDo.Machine": "[1.22.0, )",
+          "FiveDo.Storage": "[1.22.0, )",
+          "FiveDo.Video": "[1.22.0, )",
           "Serilog": "[4.4.2, )"
         }
       },
       "fivedo.input": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )"
+          "FiveDo.Core": "[1.22.0, )"
         }
       },
       "fivedo.lobby.protocol": {
@@ -438,55 +438,55 @@
       "fivedo.machine": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Cdrom": "[1.21.3, )",
-          "FiveDo.Clio": "[1.21.3, )",
-          "FiveDo.Core": "[1.21.3, )",
-          "FiveDo.Cpu": "[1.21.3, )",
-          "FiveDo.Diagnostics": "[1.21.3, )",
-          "FiveDo.Dsp": "[1.21.3, )",
-          "FiveDo.Madam": "[1.21.3, )",
-          "FiveDo.Memory": "[1.21.3, )",
-          "FiveDo.Sport": "[1.21.3, )",
-          "FiveDo.Video": "[1.21.3, )",
-          "FiveDo.Xbus": "[1.21.3, )"
+          "FiveDo.Cdrom": "[1.22.0, )",
+          "FiveDo.Clio": "[1.22.0, )",
+          "FiveDo.Core": "[1.22.0, )",
+          "FiveDo.Cpu": "[1.22.0, )",
+          "FiveDo.Diagnostics": "[1.22.0, )",
+          "FiveDo.Dsp": "[1.22.0, )",
+          "FiveDo.Madam": "[1.22.0, )",
+          "FiveDo.Memory": "[1.22.0, )",
+          "FiveDo.Sport": "[1.22.0, )",
+          "FiveDo.Video": "[1.22.0, )",
+          "FiveDo.Xbus": "[1.22.0, )"
         }
       },
       "fivedo.madam": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )"
+          "FiveDo.Core": "[1.22.0, )"
         }
       },
       "fivedo.memory": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )"
+          "FiveDo.Core": "[1.22.0, )"
         }
       },
       "fivedo.scripting": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )",
-          "FiveDo.Input": "[1.21.3, )",
-          "FiveDo.Tas": "[1.21.3, )",
+          "FiveDo.Core": "[1.22.0, )",
+          "FiveDo.Input": "[1.22.0, )",
+          "FiveDo.Tas": "[1.22.0, )",
           "MoonSharp": "[2.0.0, )"
         }
       },
       "fivedo.sport": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )"
+          "FiveDo.Core": "[1.22.0, )"
         }
       },
       "fivedo.storage": {
         "type": "Project",
         "dependencies": {
           "CCDSharp": "[1.0.3, )",
-          "CDISharp": "[1.21.3, )",
+          "CDISharp": "[1.22.0, )",
           "CHDSharp": "[1.7.3, )",
-          "FiveDo.Core": "[1.21.3, )",
+          "FiveDo.Core": "[1.22.0, )",
           "MDSSharp": "[1.3.0, )",
-          "NRGSharp": "[1.21.3, )",
+          "NRGSharp": "[1.22.0, )",
           "Serilog": "[4.4.2, )",
           "SharpCompress": "[1.0.0, )"
         }
@@ -494,21 +494,21 @@
       "fivedo.tas": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )",
-          "FiveDo.Input": "[1.21.3, )"
+          "FiveDo.Core": "[1.22.0, )",
+          "FiveDo.Input": "[1.22.0, )"
         }
       },
       "fivedo.video": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )"
+          "FiveDo.Core": "[1.22.0, )"
         }
       },
       "fivedo.video.direct3d": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )",
-          "FiveDo.Video": "[1.21.3, )",
+          "FiveDo.Core": "[1.22.0, )",
+          "FiveDo.Video": "[1.22.0, )",
           "Serilog": "[4.4.2, )",
           "Vortice.D3DCompiler": "[3.8.3, )",
           "Vortice.DXGI": "[3.8.3, )",
@@ -518,16 +518,16 @@
       "fivedo.video.opengl": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )",
-          "FiveDo.Video": "[1.21.3, )",
+          "FiveDo.Core": "[1.22.0, )",
+          "FiveDo.Video": "[1.22.0, )",
           "Silk.NET.OpenGL": "[2.23.0, )"
         }
       },
       "fivedo.video.vulkan": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )",
-          "FiveDo.Video": "[1.21.3, )",
+          "FiveDo.Core": "[1.22.0, )",
+          "FiveDo.Video": "[1.22.0, )",
           "Serilog": "[4.4.2, )",
           "Silk.NET.Vulkan": "[2.23.0, )",
           "Silk.NET.Vulkan.Extensions.EXT": "[2.23.0, )",
@@ -537,7 +537,7 @@
       "fivedo.xbus": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.21.3, )"
+          "FiveDo.Core": "[1.22.0, )"
         }
       },
       "nrgsharp": {

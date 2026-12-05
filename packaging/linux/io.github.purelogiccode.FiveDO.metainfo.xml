@@ -77,6 +77,19 @@
   </languages>
 
   <releases>
+    <release version="1.22.0" date="2026-12-05">
+       <description>
+         <p>
+           VRR and paged-library release: adaptive-sync presentation follows the emulated
+           field rate instead of re-presenting at the monitor's maximum refresh, the game
+           library opens with 30 rows plus on-demand 100-row pages and a cache-first first
+           page, and display-cadence/input-latency telemetry is logged every ten seconds.
+           Fixes the welcome-guide BIOS folder crash (#70891), the cover-cache clear
+           warning during an active download (#70885), and expected non-3DO disc errors
+           filing bug reports (#70847).
+         </p>
+       </description>
+    </release>
     <release version="1.21.3" date="2026-12-03">
        <description>
          <p>

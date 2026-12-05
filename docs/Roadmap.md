@@ -6,7 +6,7 @@ This is the short public roadmap. The authoritative active plan is
 
 ## Current phase
 
-The project is at **v1.21.3** (the disc-browser maintenance release on top of v1.21.2).
+The project is at **v1.22.0** (the VRR and paged-library release on top of v1.21.3).
 Windows x64 and Linux x64 are the validated desktop targets; macOS arm64 renders through
 Vulkan/MoltenVK; Linux arm64 and Windows arm64 pass native CLI/frontend runtime smoke.
 The compatibility program is complete on the current corpus:
@@ -19,6 +19,9 @@ The compatibility program is complete on the current corpus:
 - Five self-contained bundles are published (Windows/Linux x64+arm64 and macOS arm64);
   Linux also has `.deb`, `.rpm`, AppImage, and Flatpak assets. The .NET 11 runtime is
   embedded, so no separate runtime is required. Intel macOS is unsupported.
+- v1.22.0 adds source-paced VRR presentation, a paged 30/100 game library with
+  cache-first startup, display-cadence/input-latency telemetry, and fixes for the
+  welcome-guide BIOS folder crash (#70891) and cover-cache clear warning (#70885).
 - v1.21.3 fixes the disc browser: names that store a grouping slash (`hot/cold.cel`,
   `02_mainMenu/100`) parse, fully filled directory blocks without an end marker are
   accepted, repeated names in one directory are kept with a ` (2)` suffix, and a lost
@@ -47,7 +50,7 @@ The compatibility program is complete on the current corpus:
   containers, physical CD-DA and read-error recovery, the Steam Deck first-run layout,
   Arcade CRT, RetroAchievements, TAS movies, rewind/run-ahead, cheats, and the library.
 
-## Next (post-1.21.3)
+## Next (post-1.22.0)
 
 The full ordered backlog is in [ImplementationPlan.md](ImplementationPlan.md). The
 short version:

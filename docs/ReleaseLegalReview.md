@@ -1,7 +1,7 @@
 # Release Legal and Attribution Review
 
-**Date:** 2026-12-03
-**Release:** 1.21.3 (five self-contained bundles)
+**Date:** 2026-12-05
+**Release:** 1.22.0 (five self-contained bundles)
 **Status:** the 2026-11-25 `REL-13` license-compliance and relicense review is complete.
 The project **retains the FreeDO modified GNU LGPL** (non-commercial donationware) and
 resolves the 4DO game database as a separate **GPL-2.0** data component. Official Debian,
@@ -9,6 +9,15 @@ Ubuntu, Fedora, openSUSE, and Flathub channels remain **not eligible** under the
 terms.
 **Distribution model:** **donationware** - non-commercial, source-available, voluntary
 donations only (no sales). See [Licensing.md](Licensing.md).
+
+**1.22.0 scope:** presentation and library-startup release. It changes the presentation
+cadence (source-paced VRR), the game-library paging/cache-first path, folder-open and
+cover-cache error handling, and their tests; emulation behavior and frame hashes are
+unchanged. It adds no new third-party runtime packages. The dependency refresh is Serilog
+4.4.2, Serilog.Sinks.Console 6.1.2, Serilog.Sinks.File 8.0.0, and
+xunit.runner.visualstudio 4.0.2; all retain their existing licenses. The FreeDO modified
+LGPL and the 4DO GPL-2.0 data component decisions are unchanged; the shared lobby server
+remains in the GameLobby repository.
 
 **1.21.3 scope:** disc-browser and presentation maintenance release. It changes only the
 read-only Opera file-system parser, the disc browser, the OpenGL recovery path, and their

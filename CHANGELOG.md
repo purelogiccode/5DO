@@ -1,12 +1,12 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.21.3, the disc-browser
-maintenance release on top of the 1.21.2 archive-scan release, the 1.21.1 desktop
-maintenance release, the 1.21.0 desktop lobby, the 1.20.0 VPS/CLI lobby, the 1.19.0
-direct-IP netplay, and the 1.18.x MDS/CCD, MP4, interpolation, void-bar, and live-clock
-features.
+All notable changes are recorded here. The project is at v1.22.0, the VRR and paged
+library release on top of the 1.21.3 disc-browser maintenance release, the 1.21.2
+archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop lobby,
+the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
+interpolation, void-bar, and live-clock features.
 
-## [Unreleased]
+## [1.22.0] - 2026-12-05
 
 ### Changed
 
@@ -19,6 +19,9 @@ features.
   `Load more` appends up to 100 rows on demand, and cached entries are painted before the
   background folder walk so large or remote libraries do not leave the window blank.
   The old automatic 100-item background fill is removed.
+- **Dependency refresh.** Serilog 4.4.2, Serilog.Sinks.Console 6.1.2,
+  Serilog.Sinks.File 8.0.0, and xunit.runner.visualstudio 4.0.2, with every runtime lock
+  file regenerated.
 
 ### Fixed
 

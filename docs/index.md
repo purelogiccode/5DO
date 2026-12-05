@@ -16,16 +16,14 @@
   <a href="https://github.com/purelogiccode/5DO/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License"></a>
 </p>
 
-!!! important "v1.21.3 disc-browser maintenance release"
-    5DO is at v1.21.3. It fixes the 3DO file-system names that retail discs store with a
-    forward slash (`hot/cold.cel`, `02_mainMenu/100`), accepts fully filled directory
-    blocks that omit the end-of-block marker, keeps repeated names in one directory with
-    a ` (2)` suffix instead of rejecting the disc, and recovers a lost OpenGL context in
-    place instead of filing a bug report. Onee-san to Issho! Kise Kae Paradise, 3DO
-    Interactive Sampler CD 4, 3DO Magazine, The Little House, World Cup Golf, Doraemons,
-    and the Game Guru/BladeForce discs now open in the disc browser. The 1.21.2
-    archive-scan and 1.21.1 desktop changes remain, and the shared lobby server stays in
-    the separate **GameLobby** repository. **Windows x64, Linux x64, and macOS arm64** are
+!!! important "v1.22.0 VRR and paged-library release"
+    5DO is at v1.22.0. Adaptive sync now presents each emulated field instead of
+    re-presenting at the monitor's maximum refresh, and the game library opens with the
+    first 30 games plus on-demand `Load more` pages and a cache-first first page. The
+    release also fixes the welcome-guide BIOS folder crash (#70891) and the cover-cache
+    clear warning during an active download (#70885), and keeps expected non-3DO disc
+    errors out of bug reports (#70847). The 1.21.3 disc-browser fixes and earlier
+    archive-scan/desktop changes remain. **Windows x64, Linux x64, and macOS arm64** are
     validated targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No
     BIOS ROMs, game images, or extracted game assets are distributed here; supply legally
     obtained files.
@@ -82,10 +80,19 @@
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
-| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.21.3.md) |
+| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.22.0.md) |
 | Read the license and attribution rules | [Licensing](Licensing.md), [project license](https://github.com/purelogiccode/5DO/blob/master/LICENSE), [third-party notices](https://github.com/purelogiccode/5DO/blob/master/THIRD-PARTY-NOTICES.md) |
 
 ## Current snapshot
+
+**2026-12-05, v1.22.0 VRR and paged-library release.** Adaptive sync now presents each
+emulated field instead of re-presenting at the monitor's maximum refresh; the game
+library opens with the first 30 games, on-demand `Load more` pages, and a cache-first
+first page. The release also fixes the welcome-guide BIOS folder crash (#70891), the
+cover-cache clear warning during an active download (#70885), and expected non-3DO disc
+errors in bug reports (#70847). The suite is **2,740/2,740**; build, format, and
+InspectCode are clean. See [Release notes](ReleaseNotes-1.22.0.md) and
+[Compatibility](Compatibility.md) §10.25.
 
 **2026-12-03, v1.21.3 disc-browser maintenance release.** The Opera file-system parser
 keeps the grouping slashes that 3DO mastering tools store inside file names

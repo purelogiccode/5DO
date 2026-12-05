@@ -1,9 +1,12 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.21.3 is the current release**; five bundles (Windows/Linux
+**Release timing:** **v1.22.0 is the current release**; five bundles (Windows/Linux
 x64+arm64 and macOS arm64) are built from the same gates used for v1.0.0, v1.1.0, and
-v1.2.x. macOS is published as a DMG. v1.21.3 is a disc-browser and presentation
+v1.2.x. macOS is published as a DMG. v1.22.0 is the VRR and paged-library release:
+adaptive-sync presentation follows the emulated field rate, the game library opens with
+30 rows plus on-demand 100-row pages and a cache-first first page, and the welcome-guide
+folder/cache bug reports are fixed. v1.21.3 was the disc-browser and presentation
 maintenance release: the Opera parser keeps the grouping slashes that retail discs store
 inside file names, accepts fully filled directory blocks without an end marker, keeps
 repeated names in one directory instead of rejecting the disc, and recovers a lost OpenGL
@@ -119,6 +122,30 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       [Status.md](Status.md).
 - [x] Keep local bundle copies under `src/FiveDo.Frontend.Avalonia/bin/Release`
       (`5do-1.18.0-win-x64.zip`).
+
+## 1.22.0 VRR and paged-library gate
+
+- [x] Review every commit after `v1.21.3`; record confirmed regressions and fixes.
+      The review covered #70847 expected-disc reporting, VRR source pacing, the paged
+      library/cache-first path, the dependency refresh, and the #70891/#70885 fixes.
+      No further regression was found after those fixes.
+- [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, docs status,
+      MkDocs navigation, AppStream `<release>`, AUR `PKGBUILD`, changelog, what's new,
+      and `ReleaseNotes-1.22.0.md` to 1.22.0.
+- [x] Full Debug and Release suites **2,740/2,740**; `dotnet build 5DO.sln -c Debug`
+      0 warnings/0 errors.
+- [x] `dotnet format 5DO.sln --verify-no-changes`, `jb inspectcode --severity=WARNING`
+      (0 results), and `mkdocs build --strict` clean.
+- [x] Release frontend on the real 1,366-image corpus: first page 30 of 1,366 in 6 ms;
+      cold metadata 46.46 s; warm listing 248 ms; all 653 rows in 76 ms of page work.
+- [x] Release fullscreen WGL VRR: 59.73 Hz, p99 21.90 ms; VRR off 59.76 Hz,
+      p99 22.89 ms.
+- [x] Linux `linuxgpu`: Release smoke on OpenGL 4.2; real-CHD first page and `Load more`
+      functional pass.
+- [ ] Push `master`, wait for CI, CodeQL, docs deploy, platform runtime, and Scorecard.
+- [ ] Tag `v1.22.0` and publish the release from CI; verify all assets and checksums.
+- [ ] Fill the AUR checksums from the published 1.22.0 Linux tarballs and keep the local
+      bundle copy under `src/FiveDo.Frontend.Avalonia/bin/Release`.
 
 ## 1.21.3 disc-browser gate
 

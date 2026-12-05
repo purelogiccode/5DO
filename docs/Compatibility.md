@@ -2,7 +2,15 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release (2026-12-03):** v1.21.3 is a disc-browser and presentation maintenance
+**Current release (2026-12-05):** v1.22.0 is the VRR and paged-library release.
+Adaptive-sync presentation follows the emulated field rate instead of re-presenting at the
+monitor's maximum refresh, the game library opens with 30 rows plus 100-row `Load more`
+pages and a cache-first first page, and display-cadence/input-to-submit telemetry is
+logged every ten seconds. It fixes the welcome-guide BIOS folder crash (#70891), the
+cover-cache clear warning during an active download (#70885), and expected non-3DO disc
+errors filing bug reports (#70847). Emulation behavior and frame hashes are unchanged.
+
+**Previous release (2026-12-03):** v1.21.3 was a disc-browser and presentation maintenance
 release. The Opera file-system parser keeps the grouping slashes that 3DO mastering tools
 store inside file names (`hot/cold.cel`, `02_mainMenu/100`), accepts fully filled directory
 blocks that omit the end-of-block marker, skips deleted type-0 records, and gives repeated
@@ -1423,6 +1431,27 @@ Local validation before tagging:
 - Windows x64 desktop `--smoke-test --smoke-output` exited 0 and wrote the marker;
   `--gl-probe` passed on the RTX 4070 host (OpenGL 4.0, `WGL_EXT_swap_control`,
   `ok: true`).
+
+### 10.25 v1.22.0 VRR and paged-library release (2026-12-05)
+
+The v1.22.0 release adds source-paced VRR presentation, a paged game library with a
+cache-first first page, display-cadence/input-latency logging, and the #70847, #70885,
+and #70891 fixes. No emulation behavior or frame-hash baseline changed.
+
+Local validation before tagging:
+
+- Full Debug and Release suites **2,740/2,740**; `dotnet build 5DO.sln -c Debug` reports
+  0 warnings/0 errors; `dotnet format --verify-no-changes` and
+  `jb inspectcode --severity=WARNING` report 0 results.
+- Release frontend on the real 1,366-image corpus: first page 30 of 1,366 in **6 ms**;
+  cold metadata inspection **46.46 s**; warm cache listing **248 ms**; all 653
+  deduplicated rows in **76 ms of page work**.
+- Release fullscreen WGL VRR: **59.73 Hz**, mean 16.74 ms, p99 21.90 ms, input-to-submit
+  2.7/46.9 ms; VRR off: 59.76 Hz, p99 22.89 ms.
+- Linux `linuxgpu`: Release frontend `--smoke-test` passed on OpenGL 4.2; a real-CHD
+  functional run with 150 linked images completed the first page and `Load more` without
+  errors. The host was under an unrelated CI load, so those timings are functional
+  evidence only.
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
