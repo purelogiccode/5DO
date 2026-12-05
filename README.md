@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/logo2.png" alt="5DO — 3DO Emulator" width="720">
+  <img src="assets/newlogo2.png" alt="5DO — 3DO Emulator" width="720">
 </p>
 
 <h1 align="center">5DO</h1>
