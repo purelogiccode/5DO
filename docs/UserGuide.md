@@ -595,8 +595,10 @@ accepts the same two options; JSON output stays in English.
 the latest input reaches the screen sooner; it costs extra CPU and disables rewind and
 deterministic movies while active. **Frame delay** (0-8 frames, default 0) deliberately
 holds the image behind the core, which is useful for matching a high-latency audio path.
-**Adaptive sync (VRR)** disables the blocking swap interval and follows the compositor; the
-monitor, GPU driver, and desktop must already support VRR. The FPS overlay shows the
+**Adaptive sync (VRR)** disables the blocking swap interval and presents each new emulated
+field without a compositor re-presentation loop, so a VRR display can follow the 3DO field
+rate instead of staying at its maximum refresh. The monitor, GPU driver, and desktop must
+already support VRR. The FPS overlay shows the
 software input-poll-to-frame-submit time as `in mean/max ms` and the active `raN`/`fdN`
 settings. **Audio sync** (Settings > Audio, -250 to 250 ms) shifts the host audio stream
 against video; positive values delay audio and negative values advance it without changing
@@ -707,6 +709,10 @@ instead, enable **Settings > Paths > Show duplicate disc images**.
 Use the star button on a card or list row to mark a favorite. The filter selector
 switches between **All games**, **Favorites**, **Played**, and **Unplayed**; the sort
 selector orders by title, recently played, most played, release year, or publisher.
+The grid opens with the first **30** games and a **Load more** footer; each additional
+page adds up to **100** rows without changing the search, filter, or sort order. Cached
+entries are shown before the background folder scan completes, so a large or remote
+library does not leave the window blank while it is enumerated.
 The **Icon size** slider resizes the cover cards from 128 to 384 pixels, and the chosen
 size is remembered between sessions.
 The library records play time while emulation is running and flushes it every minute

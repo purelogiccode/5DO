@@ -33,4 +33,33 @@ public sealed class RendererSelectionTests
     {
         Assert.Equal(kind, MainWindow.NormalizeRendererKind(kind, isMacOs: false));
     }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, false)]
+    public void SourcePacedVrrRequiresVrrAndAGpuPresenter(
+        bool vrr,
+        bool cpuFallback,
+        bool expected)
+    {
+        Assert.Equal(expected, MainWindow.UsesSourcePacedVrr(vrr, cpuFallback));
+    }
+
+    [Theory]
+    [InlineData(0, false, false, true)]
+    [InlineData(0, true, false, false)]
+    [InlineData(0, false, true, false)]
+    [InlineData(60, false, false, false)]
+    public void CompositorDisplayLoopOnlyRunsForMatchDisplayWithoutVrr(
+        int rate,
+        bool vrr,
+        bool cpuFallback,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            MainWindow.UsesCompositorDisplayLoop(rate, vrr, cpuFallback));
+    }
 }

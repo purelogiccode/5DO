@@ -8,6 +8,18 @@ features.
 
 ## [Unreleased]
 
+### Changed
+
+- **VRR presentation follows the emulated field rate.** Adaptive sync mode no longer
+  starts the compositor animation-frame loop or re-presents the latest frame at the
+  monitor's maximum refresh. Each new emulated field is presented once, Vulkan prefers
+  immediate presentation over the refresh-locked mailbox mode, and the shell logs a
+  measured display cadence plus input-to-submit latency every ten seconds.
+- **The game library opens as a paged grid.** The first 30 entries appear immediately,
+  `Load more` appends up to 100 rows on demand, and cached entries are painted before the
+  background folder walk so large or remote libraries do not leave the window blank.
+  The old automatic 100-item background fill is removed.
+
 ### Fixed
 
 - **Non-3DO images no longer file a bug report from Disc Info or Disc Browser.**

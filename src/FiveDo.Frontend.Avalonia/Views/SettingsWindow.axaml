@@ -221,7 +221,7 @@
                         </StackPanel>
                         <CheckBox x:Name="VrrCheck" Grid.Row="37" Grid.Column="1"
                                    Content="Adaptive sync (VRR) presentation"
-                                   ToolTip.Tip="Disable the blocking swap interval and present through the compositor so the GPU driver and monitor can drive adaptive sync. The display, driver, and desktop must already support VRR." />
+                                   ToolTip.Tip="Disable the blocking swap interval and present each new emulated field without a compositor re-presentation loop, so a VRR display can follow the 3DO field rate. The display, driver, and desktop must already support adaptive sync." />
                         <TextBlock Grid.Row="38" Grid.Column="1"
                                    Text="Run-ahead saves and restores state every displayed frame; rewind recording and deterministic movies are paused while it is active. Frame delay intentionally adds latency. The FPS overlay reports the software input-poll-to-frame-submit time."
                                    Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"

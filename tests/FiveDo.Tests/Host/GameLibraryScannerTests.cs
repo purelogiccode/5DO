@@ -208,6 +208,46 @@ public sealed class GameLibraryScannerTests
     }
 
     [Fact]
+    public void LoadCachedEntries_ReturnsCachedEntriesWithoutWalkingFolders()
+    {
+        using var directory = new TempDirectory();
+        var isoPath = Path.Combine(directory.Path, "game.iso");
+        WriteIso(isoPath, sectors: 3);
+        var cachePath = Path.Combine(directory.Path, "library-cache.json");
+        Assert.Single(GameLibraryScanner.Scan([directory.Path], cachePath: cachePath));
+
+        File.Delete(isoPath);
+        IReadOnlyList<GameLibraryEntry> cached = GameLibraryScanner.LoadCachedEntries(
+            [directory.Path],
+            cachePath);
+
+        GameLibraryEntry entry = Assert.Single(cached);
+        Assert.Equal(3, entry.SectorCount);
+        Assert.False(entry.Pending);
+        Assert.Equal(string.Empty, entry.Error);
+    }
+
+    [Fact]
+    public void LoadCachedEntries_IgnoresFoldersOutsideTheConfiguredLibrary()
+    {
+        using var included = new TempDirectory();
+        using var excluded = new TempDirectory();
+        var includedPath = Path.Combine(included.Path, "included.iso");
+        var excludedPath = Path.Combine(excluded.Path, "excluded.iso");
+        WriteIso(includedPath, sectors: 1);
+        WriteIso(excludedPath, sectors: 2);
+        var cachePath = Path.Combine(included.Path, "library-cache.json");
+        Assert.Equal(2, GameLibraryScanner.Scan([included.Path, excluded.Path], cachePath: cachePath).Count);
+
+        IReadOnlyList<GameLibraryEntry> cached = GameLibraryScanner.LoadCachedEntries(
+            [included.Path],
+            cachePath);
+
+        GameLibraryEntry entry = Assert.Single(cached);
+        Assert.Equal(includedPath, entry.Path);
+    }
+
+    [Fact]
     public void Scan_UsesCachedMetadataForUnchangedFiles()
     {
         using var directory = new TempDirectory();

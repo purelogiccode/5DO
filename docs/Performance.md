@@ -1040,7 +1040,7 @@ path. Every buffer is reused, the endpoint frames are returned unchanged so the 
 frame keeps its full 8-bit palette, and the emulated machine, input sampling, audio clock,
 frame/state/audio hashes, and save states are untouched. The toggle is **Settings > Video
 > Frame interpolation**; it requires a fixed `DisplayRefreshRate` above 60 Hz and is
-disabled with VRR, where the compositor already owns the cadence.
+disabled with VRR, where the emulated field rate owns the cadence.
 
 Measured on the Windows 11 / RTX 4070 development host (3440x1440 at 164 Hz), Road Rash
 (EU, `panafz1.bin`), 640x480 CRT output. The status bar reports the measured presentation
@@ -1090,3 +1090,73 @@ The remaining full-list time is the `WrapPanel` realizing one card per entry; a
 virtualizing wrap panel or pagination is the next step if the 1,366-entry tail still
 feels slow. The 1,366-entry tail is presentation-only and does not affect emulation,
 input, audio, or frame hashes.
+
+> **2026-12-05 update:** the automatic 100-item page queue described above was replaced
+> by the on-demand `Load more` grid in §8.11. The historical measurements remain for the
+> before/after comparison.
+
+### 8.11 VRR source pacing and paged library (2026-12-05)
+
+Two presentation/startup changes were measured on the Windows 11 / Ryzen 9 7900 /
+RTX 4070 host with a **Release** frontend and the real `J:\Panasonic 3DO` corpus. No disc
+was auto-opened for the library runs. A Linux functional pass also ran on the bare-metal
+`linuxgpu` host against 150 real CHD files linked from the same corpus.
+
+**VRR source pacing.** `ApplyDisplayRefreshRate` no longer starts the compositor
+animation-frame loop when **Adaptive sync (VRR) presentation** is enabled. The old loop
+re-presented the latest frame every compositor tick, which kept a VRR display at its
+maximum refresh instead of following the 3DO field rate. VRR now presents each new
+emulated field once. A fullscreen Release WGL run of Joypad Test measured the following
+while the window was foreground:
+
+| Mode | Cadence | Mean | p50 | p95 | p99 | Input-to-submit |
+|---|---:|---:|---:|---:|---:|---:|
+| VRR on | **59.73 Hz** | 16.74 ms | 16.77 ms | 18.24 ms | 21.90 ms | 2.7 / 46.9 ms |
+| VRR off | **59.76 Hz** | 16.73 ms | 16.69 ms | 19.20 ms | 22.89 ms | 3.0 / 48.2 ms |
+
+The log line is emitted every ten seconds as
+`Display cadence: ... Hz (...); configured N Hz; VRR ...; renderer ...; input-to-submit ...`.
+The runtime cadence is the presented-frame cadence measured by the shell, not a hardware
+adaptive-sync status query. The display, driver, and desktop must still support VRR, and
+the OpenGL/Avalonia path remains best-effort for actual adaptive-sync engagement. A
+windowed or background run can be throttled by the compositor (an earlier probe measured
+~17-20 Hz before the window was foregrounded), so VRR evidence must be taken with the game
+window visible and active.
+
+**Paged library.** `LibraryInitialPageSize` is now **30**, the grid shows a
+`Load more` footer, and additional pages add **100** items on demand. The old background
+page queue is gone, so opening the window no longer creates every card and cover in the
+background. The shell also paints cached entries before walking folders, so a network or
+slow library folder does not leave the window blank for the whole enumeration.
+
+Release measurements from the real 1,366-image corpus:
+
+| Stage | Cold cache | Warm cache |
+|---|---:|---:|
+| Settings load | 285 ms | 219 ms |
+| XAML initialized | 602 ms | 501 ms |
+| MainWindow constructor completed | 765 ms | 602 ms |
+| MainWindow opened (process start) | 3.28 s | 1.45 s |
+| Library listing (folder walk + cache reuse) | 1,366 images in 1.13 s | 653 entries from 1,366 images in 248 ms |
+| Library metadata inspection | 653 entries in 46.46 s | 653 entries in 248 ms |
+| Library cache shown | n/a | 653 entries, 30 rendered in 202-285 ms |
+| Library first page | 30 of 1,366 in 6 ms | 30 of 653 in 1-3 ms |
+| `Load more` page | 100 items in 1-6 ms | 100 items in 3-28 ms |
+| All 653 rows through manual paging | 22 ms of page work | 76 ms of page work |
+
+The cold-cache cost is now dominated by metadata inspection of every disc
+(**46.46 s**), not by the first page or folder walk. The cache-first page appears before
+the authoritative scan completes; the scan then replaces it with the current entries.
+The first-ever scan still has to inspect the images because no cache exists yet; later
+launches paint the cached page after 202-285 ms and complete the listing in 248 ms.
+`Library staged load completed` reports accumulated page work rather than wall time
+between manual clicks (`653 visible items in 76 ms of page work` in the warm run).
+
+On `linuxgpu`, the Release binary passed `--smoke-test` on OpenGL 4.2 under an unrelated
+CI load. A real-CHD functional run used 150 linked images from `/home/user/3DO`: it
+deduplicated to 81 entries, showed the first 30 in 32 ms, completed metadata in 19.7 s,
+and `Load more` added the remaining 51 in 26 ms (81 entries in 43 ms of page work). The
+host was heavily loaded by another build, so those Linux timings are functional evidence,
+not performance reference numbers. The paged grid still uses `WrapPanel` for the current
+page; a future virtualizing wrap panel can remove the remaining per-page card realization
+if a very large page is used.

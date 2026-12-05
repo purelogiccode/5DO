@@ -322,7 +322,7 @@
         </Border>
 
         <!-- Game library -->
-        <Grid Grid.Row="2" x:Name="LibraryView" RowDefinitions="Auto,*,Auto">
+        <Grid Grid.Row="2" x:Name="LibraryView" RowDefinitions="Auto,*,Auto,Auto">
             <Border Grid.Row="0" Padding="14,8"
                     Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
@@ -507,8 +507,24 @@
                         ToolTip.Tip="Add a folder that contains ISO, BIN, CUE, CHD, CDI, NRG, MDS, CCD, ZIP, or 7z images." />
             </StackPanel>
 
+            <!-- Pagination footer. The library only realizes the current page, so large
+                 libraries open without creating every card and cover. -->
+            <Border x:Name="LibraryPagerPanel" Grid.Row="2" IsVisible="False"
+                    Padding="12,6"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+                    ToolTip.Tip="Load more games from the scanned library.">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock x:Name="LibraryPagerText" Classes="caption"
+                               VerticalAlignment="Center" />
+                    <Button x:Name="LoadMoreButton" Grid.Column="1" Content="Load more"
+                            Padding="12,4" Click="OnLoadMoreLibraryClick"
+                            ToolTip.Tip="Add the next page of games to the library view." />
+                </Grid>
+            </Border>
+
             <!-- Optional donation strip. It stays inside the library view so gameplay is never covered. -->
-            <Border x:Name="DonationBanner" Grid.Row="2" IsVisible="False"
+            <Border x:Name="DonationBanner" Grid.Row="3" IsVisible="False"
                     Padding="12,6"
                     Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"

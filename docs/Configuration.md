@@ -119,7 +119,7 @@ every serialized property in `AppSettings`.
 | `Aspect` | enum string | `"FourThree"` | Aspect policy: `Integer`, `FourThree`, `FiveFour`, `SixteenNine`, `SixteenTen`, `TwentyOneNine`, `Stretch`, or `Custom`. |
 | `CustomAspect` | double | `1.3333` | Width/height ratio used when `Aspect` is `Custom`. |
 | `Vsync` | bool | `true` | Request platform vsync (where supported). |
-| `Vrr` | bool | `false` | Disable the blocking swap interval and follow the compositor so a VRR/adaptive-sync display can drive cadence. Actual VRR activation depends on the GPU/driver/monitor/desktop. |
+| `Vrr` | bool | `false` | Disable the blocking swap interval and present each new emulated field without a compositor re-presentation loop so a VRR/adaptive-sync display can follow the field rate. Actual VRR activation depends on the GPU/driver/monitor/desktop. |
 | `RunAheadFrames` | int | `0` | Speculative frames ahead of presentation, 0-2. Trades CPU for lower input latency; rewind and deterministic movie recording are disabled while active. |
 | `FrameDelayFrames` | int | `0` | Hold the presented image this many frames behind the core, 0-8. Intentionally increases latency; zero is the default. |
 | `IntegerScale` | bool | `true` | Prefer integer scaling for 4:3/integer modes. |

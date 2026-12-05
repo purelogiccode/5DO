@@ -513,13 +513,13 @@ public sealed class AppSettings
 
     /// <summary>
     /// Gets or sets a value indicating whether presentation should avoid blocking on vsync
-    /// and follow the compositor so a VRR/adaptive-sync display can drive the cadence.
+    /// and present each new emulated field without a compositor re-presentation loop.
     /// </summary>
     /// <remarks>
     /// VRR is a display/driver feature; 5DO cannot enable it. This option only disables the
-    /// swap interval and presents through the compositor animation-frame loop. Actual
-    /// adaptive-sync activation depends on the host GPU, driver, monitor, and desktop
-    /// configuration.
+    /// swap interval and lets the emulated field rate drive presentation so a VRR/adaptive-sync
+    /// display can follow it. Actual adaptive-sync activation depends on the host GPU, driver,
+    /// monitor, and desktop configuration.
     /// </remarks>
     public bool Vrr { get; set; }
 

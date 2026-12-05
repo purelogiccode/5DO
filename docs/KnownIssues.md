@@ -585,8 +585,10 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   (~5.6 ms on the current desktop) plus one extra emulated frame. Titles that cannot hold
   the audio-derived deadline are auto-disabled after 45 overruns. Rewind history is cleared
   and deterministic movie recording/playback is refused while run-ahead is active. Frame
-  delay above zero intentionally increases input-to-photon latency. VRR only removes the
-  blocking swap interval; the driver, monitor, and desktop must enable adaptive sync.
+  delay above zero intentionally increases input-to-photon latency. VRR removes the
+  blocking swap interval and avoids re-presenting the latest frame at the compositor rate;
+  the driver, monitor, and desktop must enable adaptive sync. The OpenGL/Avalonia path
+  remains best-effort for actual adaptive-sync engagement.
 - The GPU probe's residual ~2.3 KB/frame allocation is outside `OpenGlRenderer.Present`
   and comes from the Avalonia UI/compositor loop; the renderer/mailbox path itself is
   zero-allocation after warm-up.

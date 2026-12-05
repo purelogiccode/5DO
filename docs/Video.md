@@ -555,9 +555,14 @@ run at 4 Hz.
   `VdlFrame` ring. It intentionally increases input-to-photon latency and is useful for
   matching a high-latency audio path or inspecting a frame while the game runs. Each slot
   copies only the visible lines; eight slots cost roughly 20-23 MB of managed memory.
-- **VRR/adaptive sync** sets `Vsync=false` in `RendererSettings` and selects the compositor
-  animation-frame loop. 5DO cannot enable VRR itself; the GPU driver, monitor, and desktop
-  must already support it. The default remains vsync on with no VRR.
+- **VRR/adaptive sync** sets `Vsync=false` in `RendererSettings` and presents each new
+  emulated field without a compositor re-presentation loop. 5DO cannot enable VRR itself;
+  the GPU driver, monitor, and desktop must already support it. The default remains vsync
+  on with no VRR. In VRR mode the 3DO field rate (~59.94 Hz NTSC) owns the cadence; the
+  shell does not keep re-presenting the latest frame at the monitor's maximum refresh.
+  The OpenGL path still runs inside Avalonia's compositor, so actual adaptive-sync
+  engagement remains best-effort there; the native D3D11/Vulkan presenters are the
+  reliable path.
 
 The FPS overlay reports the rolling input-poll-to-frame-submit time and the active
 `raN`/`fdN` values. See `Performance.md` §8.7.

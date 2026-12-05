@@ -52,9 +52,8 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class MainWindow : Window, IDisposable
 {
-    private const int LibraryInitialPageSize = 100;
+    private const int LibraryInitialPageSize = 30;
     private const int LibraryPageSize = 100;
-    private const int LibraryPageIntervalMilliseconds = 16;
 
     private NvramStore _nvramStore;
     private readonly AppSettings _settings;
@@ -63,12 +62,9 @@ public partial class MainWindow : Window, IDisposable
     private readonly PlatformGamepadBackend? _gamepad;
     private readonly ObservableCollection<LibraryItem> _visibleGames = [];
     private readonly List<LibraryItem> _allGames = [];
-    private DispatcherTimer? _libraryPageTimer;
-    private Queue<LibraryItem>? _libraryPageQueue;
+    private List<LibraryItem> _filteredGames = [];
     private LibraryItem? _pendingLibrarySelection;
-    private int _libraryPageGeneration;
-    private bool _libraryPageLoading;
-    private long _libraryPageStartedTimestamp;
+    private long _libraryPageLoadMilliseconds;
     private readonly LibraryState _libraryState;
     private LibraryMetadataCatalog _libraryMetadata;
     private DiscHealthCache _discHealth;
@@ -184,8 +180,12 @@ public partial class MainWindow : Window, IDisposable
     private int _displayFrameGeneration;
     private bool _frameInterpolationActive;
     private bool _frameInterpolationWasActive;
+    private bool _vrrActive;
+    private int _configuredDisplayRefreshRate = AppSettings.DefaultDisplayRefreshRate;
     private long _displayPresents;
     private long _presentRateStartTicks = Stopwatch.GetTimestamp();
+    private readonly PresentCadenceMonitor _presentCadence = new();
+    private long _cadenceLogTimestamp;
     private bool _runAheadAutoDisabledShown;
     private readonly FocusPausePolicy _focusPause = new();
     private readonly DisplaySleepPolicy _displaySleep = new(DisplaySleepBackend.Create());
@@ -1895,6 +1895,8 @@ public partial class MainWindow : Window, IDisposable
             }
 
             _logger.ForCategory(LogCategory.Host).Information("Emulation started.");
+            _presentCadence.Reset();
+            _cadenceLogTimestamp = 0;
         }
 
         if (!string.IsNullOrWhiteSpace(_settings.DiscPath))
@@ -1997,6 +1999,8 @@ public partial class MainWindow : Window, IDisposable
         _achievements?.EndGame();
         _running = false;
         StopDisplayRefresh();
+        _presentCadence.Reset();
+        _cadenceLogTimestamp = 0;
         SetPlayState(running: false);
         ShowLibraryView();
         StatusText.Text = "Emulation stopped.";
@@ -3860,7 +3864,7 @@ public partial class MainWindow : Window, IDisposable
         Direct3DVideo.SetPresentationVisible(false);
         LibraryView.IsVisible = true;
         _input.Keyboard.Reset();
-        ApplyLibraryFilter();
+        ApplyLibraryFilter(resetPage: false);
     }
 
     private void ShowEmulationView()
@@ -4609,50 +4613,42 @@ public partial class MainWindow : Window, IDisposable
         var favorite = _libraryState.ToggleFavorite(item.Entry.GameId, item.Path);
         LibraryStateStore.Save(_libraryState);
         item.Update(DecorateEntry(item.Entry));
-        ApplyLibraryFilter();
+        ApplyLibraryFilter(resetPage: false);
         StatusText.Text = favorite
             ? $"{item.Name} added to favorites."
             : $"{item.Name} removed from favorites.";
         e.Handled = true;
     }
 
-    private void ApplyLibraryFilter(bool stage = false)
+    private void ApplyLibraryFilter(bool resetPage = true)
     {
         if (!_libraryReady)
         {
             return;
         }
 
-        CancelLibraryPageQueue();
         var stopwatch = Stopwatch.StartNew();
         var query = SearchBox.Text?.Trim() ?? string.Empty;
         LibraryFilter filter = CurrentLibraryFilter();
         LibrarySort sort = CurrentLibrarySort();
         var selected = SelectedLibraryItem();
+        int previousPageCount = _visibleGames.Count;
         var visible = _allGames
             .Where(item => LibraryQuery.Matches(item.Entry, query, filter))
             .ToList();
         visible.Sort((left, right) => LibraryQuery.Compare(left.Entry, right.Entry, sort));
+        _filteredGames = visible;
 
         _visibleGames.Clear();
-        var firstPage = stage ? Math.Min(LibraryInitialPageSize, visible.Count) : visible.Count;
-        for (var index = 0; index < firstPage; index++)
+        int pageCount = resetPage
+            ? Math.Min(LibraryInitialPageSize, visible.Count)
+            : Math.Clamp(Math.Max(previousPageCount, LibraryInitialPageSize), 0, visible.Count);
+        for (var index = 0; index < pageCount; index++)
         {
             _visibleGames.Add(visible[index]);
         }
 
-        if (stage && visible.Count > firstPage)
-        {
-            _libraryPageLoading = true;
-            _libraryPageStartedTimestamp = Stopwatch.GetTimestamp();
-            _logger.ForCategory(LogCategory.Storage).Information(
-                "Library first page: {Page} of {Visible} items in {ElapsedMs} ms.",
-                firstPage,
-                visible.Count,
-                stopwatch.ElapsedMilliseconds);
-            StartLibraryPageQueue(visible.Skip(firstPage).ToList());
-        }
-
+        _pendingLibrarySelection = null;
         _syncingSelection = true;
         if (selected is not null && _visibleGames.Contains(selected))
         {
@@ -4663,13 +4659,23 @@ public partial class MainWindow : Window, IDisposable
         {
             GridLibraryList.SelectedItem = null;
             ListLibraryList.SelectedItem = null;
-            if (stage && selected is not null && visible.Contains(selected))
+            if (selected is not null && visible.Contains(selected))
             {
                 _pendingLibrarySelection = selected;
             }
         }
 
         _syncingSelection = false;
+
+        if (resetPage)
+        {
+            _libraryPageLoadMilliseconds = stopwatch.ElapsedMilliseconds;
+            _logger.ForCategory(LogCategory.Storage).Information(
+                "Library first page: {Page} of {Visible} items in {ElapsedMs} ms.",
+                pageCount,
+                visible.Count,
+                stopwatch.ElapsedMilliseconds);
+        }
 
         var hasGames = _allGames.Count > 0;
         var hasVisible = visible.Count > 0;
@@ -4714,78 +4720,71 @@ public partial class MainWindow : Window, IDisposable
         var narrowed = query.Length > 0 || filter != LibraryFilter.All;
         LibraryCountText.Text = _allGames.Count == 0
             ? "0 games"
-            : _libraryPageLoading
-                ? $"{_visibleGames.Count} of {CountLabel(_allGames.Count)} (loading...)"
+            : HasMoreLibraryItems
+                ? $"{_visibleGames.Count} of {CountLabel(_filteredGames.Count)}"
                 : narrowed
                     ? $"{_visibleGames.Count} of {CountLabel(_allGames.Count)}"
                     : _libraryImageCount > _allGames.Count
                         ? $"{CountLabel(_allGames.Count)} \u00b7 {_libraryImageCount:N0} images"
                         : CountLabel(_allGames.Count);
+        UpdateLibraryPager();
     }
 
-    private void StartLibraryPageQueue(List<LibraryItem> remaining)
+    private bool HasMoreLibraryItems => _visibleGames.Count < _filteredGames.Count;
+
+    private void UpdateLibraryPager()
     {
-        if (remaining.Count == 0)
+        bool hasMore = _libraryReady && HasMoreLibraryItems;
+        LibraryPagerPanel.IsVisible = hasMore;
+        if (hasMore)
         {
-            _libraryPageLoading = false;
+            LibraryPagerText.Text =
+                $"Showing {_visibleGames.Count:N0} of {_filteredGames.Count:N0} games";
+        }
+    }
+
+    private void OnLoadMoreLibraryClick(object? sender, RoutedEventArgs e)
+    {
+        LoadMoreLibraryItems();
+    }
+
+    private void LoadMoreLibraryItems()
+    {
+        if (!_libraryReady || !HasMoreLibraryItems)
+        {
+            UpdateLibraryPager();
             return;
         }
 
-        var generation = ++_libraryPageGeneration;
-        _libraryPageQueue = new Queue<LibraryItem>(remaining);
-        _libraryPageTimer = new DispatcherTimer
+        var stopwatch = Stopwatch.StartNew();
+        int start = _visibleGames.Count;
+        int end = Math.Min(start + LibraryPageSize, _filteredGames.Count);
+        for (var index = start; index < end; index++)
         {
-            Interval = TimeSpan.FromMilliseconds(LibraryPageIntervalMilliseconds),
-        };
-        _libraryPageTimer.Tick += (_, _) => PumpLibraryPageQueue(generation);
-        _libraryPageTimer.Start();
-    }
-
-    private void PumpLibraryPageQueue(int generation)
-    {
-        if (generation != _libraryPageGeneration || _libraryPageQueue is null)
-        {
-            return;
-        }
-
-        var added = 0;
-        while (added < LibraryPageSize && _libraryPageQueue.Count > 0)
-        {
-            LibraryItem item = _libraryPageQueue.Dequeue();
+            LibraryItem item = _filteredGames[index];
             _visibleGames.Add(item);
             if (ReferenceEquals(item, _pendingLibrarySelection))
             {
                 SelectLibraryItem(item);
                 _pendingLibrarySelection = null;
             }
-
-            added++;
-        }
-
-        var completed = _libraryPageQueue.Count == 0;
-        if (completed)
-        {
-            _libraryPageTimer?.Stop();
-            _libraryPageTimer = null;
-            _libraryPageQueue = null;
-            _libraryPageLoading = false;
-            _logger.ForCategory(LogCategory.Storage).Information(
-                "Library staged load completed: {Visible} visible items in {ElapsedMs} ms.",
-                _visibleGames.Count,
-                (long)Stopwatch.GetElapsedTime(_libraryPageStartedTimestamp).TotalMilliseconds);
         }
 
         UpdateLibraryCountText();
-    }
-
-    private void CancelLibraryPageQueue()
-    {
-        _libraryPageGeneration++;
-        _libraryPageTimer?.Stop();
-        _libraryPageTimer = null;
-        _libraryPageQueue = null;
-        _libraryPageLoading = false;
-        _pendingLibrarySelection = null;
+        _libraryPageLoadMilliseconds += stopwatch.ElapsedMilliseconds;
+        _logger.ForCategory(LogCategory.Storage).Information(
+            "Library page loaded: {Added} new items, {Visible} of {Filtered} visible in {ElapsedMs} ms.",
+            end - start,
+            _visibleGames.Count,
+            _filteredGames.Count,
+            stopwatch.ElapsedMilliseconds);
+        if (!HasMoreLibraryItems)
+        {
+            _logger.ForCategory(LogCategory.Storage).Information(
+                "Library staged load completed: {Visible} visible items in {ElapsedMs} ms of page work.",
+                _visibleGames.Count,
+                _libraryPageLoadMilliseconds);
+        }
     }
 
     private LibraryFilter CurrentLibraryFilter()
@@ -4822,7 +4821,7 @@ public partial class MainWindow : Window, IDisposable
 
         if (_libraryReady)
         {
-            ApplyLibraryFilter();
+            ApplyLibraryFilter(resetPage: false);
         }
     }
 
@@ -4855,6 +4854,44 @@ public partial class MainWindow : Window, IDisposable
             : "Scanning game folders...";
 
         var scanToken = scanCts.Token;
+        if (_allGames.Count == 0 && folders.Count > 0)
+        {
+            // Paint the last known library before walking folders. Network libraries and
+            // large collections can take several seconds just to enumerate; the cached
+            // first page keeps the window responsive while the authoritative scan runs.
+            var cacheStopwatch = Stopwatch.StartNew();
+            try
+            {
+                IReadOnlyList<GameLibraryEntry> cachedEntries = await Task.Run(
+                    () => GameLibraryScanner.LoadCachedEntries(
+                        folders,
+                        GameLibraryScanner.DefaultCachePath,
+                        coverDirectory,
+                        deduplicate),
+                    scanToken).ConfigureAwait(true);
+                if (!_shuttingDown && generation == _scanGeneration && cachedEntries.Count > 0)
+                {
+                    _libraryImageCount = cachedEntries.Count;
+                    ReplaceLibraryEntries(cachedEntries);
+                    _logger.ForCategory(LogCategory.Storage).Information(
+                        "Library cache shown: {Count} entries, {Page} rendered in {ElapsedMs} ms.",
+                        cachedEntries.Count,
+                        _visibleGames.Count,
+                        cacheStopwatch.ElapsedMilliseconds);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _logger.ForCategory(LogCategory.Storage).Debug(
+                    exception,
+                    "Library cache could not be shown before the scan.");
+            }
+        }
+
         var stopwatch = Stopwatch.StartNew();
         IReadOnlyList<GameLibraryEntry> finalEntries;
         try
@@ -5305,7 +5342,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         long createdMs = stopwatch.ElapsedMilliseconds;
-        ApplyLibraryFilter(stage: true);
+        ApplyLibraryFilter();
         _logger.ForCategory(LogCategory.Storage).Information(
             "Library UI replace: {Count} items created in {CreatedMs} ms, first page applied in {TotalMs} ms.",
             _allGames.Count,
@@ -5335,7 +5372,10 @@ public partial class MainWindow : Window, IDisposable
 
     private void ClearLibraryItems()
     {
-        CancelLibraryPageQueue();
+        _pendingLibrarySelection = null;
+        _filteredGames = [];
+        _libraryPageLoadMilliseconds = 0;
+        LibraryPagerPanel.IsVisible = false;
         _syncingSelection = true;
         GridLibraryList.SelectedItem = null;
         ListLibraryList.SelectedItem = null;
@@ -6578,10 +6618,10 @@ public partial class MainWindow : Window, IDisposable
         long presentNow = Stopwatch.GetTimestamp();
         double presentSeconds = (presentNow - _presentRateStartTicks) / (double)Stopwatch.Frequency;
         _presentRateStartTicks = presentNow;
-        var display = _settings.DisplayRefreshRate == AppSettings.DefaultDisplayRefreshRate
+        var display = _configuredDisplayRefreshRate == AppSettings.DefaultDisplayRefreshRate && !_vrrActive
             ? string.Empty
             : $"  display {(presentSeconds > 0 ? presents / presentSeconds : 0):F0} Hz"
-                + (_frameInterpolationActive ? " interp" : string.Empty);
+                + (_frameInterpolationActive ? " interp" : _vrrActive ? " vrr" : string.Empty);
         var skip = status.FrameSkipMode == FrameSkipMode.Off && status.FrameSkipCadence <= 1
             ? string.Empty
             : $" ({FrameSkipPolicy.Describe(status.FrameSkipMode, status.FrameSkipCadence)})";
@@ -6632,6 +6672,69 @@ public partial class MainWindow : Window, IDisposable
             InputButtonsText.Text =
                 $"P{status.InputPlayer} {PbusDecoder.FormatButtons(status.Player1)}";
         }
+
+        LogPresentCadence(status);
+    }
+
+    private void LogPresentCadence(CoreStatus status)
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (_cadenceLogTimestamp == 0)
+        {
+            _cadenceLogTimestamp = now;
+            return;
+        }
+
+        // Keep the diagnostic low-rate: one entry per ten seconds is enough to see
+        // the cadence and input latency without flooding the log during gameplay.
+        if (now - _cadenceLogTimestamp < Stopwatch.Frequency * 10)
+        {
+            return;
+        }
+
+        if (!_presentCadence.TryGetSnapshot(out PresentCadenceSnapshot cadence))
+        {
+            return;
+        }
+
+        _cadenceLogTimestamp = now;
+        string input = status.LatencySamples > 0
+            ? $"{status.InputLatencyMilliseconds:F1}/{status.InputLatencyMaxMilliseconds:F1} ms "
+                + $"({status.LatencySamples} samples)"
+            : "not sampled";
+        _logger.ForCategory(LogCategory.Video).Information(
+            "Display cadence: {Hertz:F2} Hz ({Mean:F2} ms mean, p50 {P50:F2}, p95 {P95:F2}, p99 {P99:F2}; {Samples} presents); configured {Configured} Hz; VRR {Vrr}; {Renderer}; input-to-submit {Input}.",
+            cadence.Hertz,
+            cadence.MeanMilliseconds,
+            cadence.P50Milliseconds,
+            cadence.P95Milliseconds,
+            cadence.P99Milliseconds,
+            cadence.Samples,
+            _configuredDisplayRefreshRate,
+            _vrrActive,
+            ActiveRendererName(),
+            input);
+        _presentCadence.Reset();
+    }
+
+    private string ActiveRendererName()
+    {
+        if (_direct3DPresenter)
+        {
+            return "Direct3D 11";
+        }
+
+        if (_vulkanPresenter)
+        {
+            return "Vulkan";
+        }
+
+        if (_cpuTimer is not null)
+        {
+            return _cpuVideo is VulkanOffscreenRenderer ? "Vulkan (Metal)" : "CPU";
+        }
+
+        return "OpenGL";
     }
 
     private void OnInputDisplayChanged(object? sender, RoutedEventArgs e)
@@ -6976,6 +7079,30 @@ public partial class MainWindow : Window, IDisposable
     internal static bool IsFullscreenShortcut(Key key, KeyModifiers modifiers)
     {
         return key == Key.Enter && modifiers.HasFlag(KeyModifiers.Alt);
+    }
+
+    /// <summary>
+    /// Returns whether VRR should present each emulated field directly instead of
+    /// re-presenting the latest frame from the compositor.
+    /// </summary>
+    /// <param name="vrr">Whether adaptive-sync presentation is requested.</param>
+    /// <param name="cpuFallback">Whether the CPU fallback owns the render loop.</param>
+    /// <returns><see langword="true"/> when source-paced VRR presentation is active.</returns>
+    internal static bool UsesSourcePacedVrr(bool vrr, bool cpuFallback)
+    {
+        return vrr && !cpuFallback;
+    }
+
+    /// <summary>
+    /// Returns whether presentation should follow the compositor animation-frame loop.
+    /// </summary>
+    /// <param name="rate">Configured display refresh rate; zero means match the compositor.</param>
+    /// <param name="vrr">Whether adaptive-sync presentation is requested.</param>
+    /// <param name="cpuFallback">Whether the CPU fallback owns the render loop.</param>
+    /// <returns><see langword="true"/> when the compositor loop should be started.</returns>
+    internal static bool UsesCompositorDisplayLoop(int rate, bool vrr, bool cpuFallback)
+    {
+        return !cpuFallback && !vrr && rate == 0;
     }
 
     /// <summary>Applies platform renderer constraints for a known operating system.</summary>
@@ -7910,6 +8037,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _displayPresents++;
+        _presentCadence.Add(Stopwatch.GetTimestamp());
     }
 
     private static bool HasVisibleContent(VdlFrame frame)
@@ -7940,7 +8068,9 @@ public partial class MainWindow : Window, IDisposable
     /// The default 60 Hz leaves the render-on-demand path untouched. Higher rates
     /// re-present the latest mailbox frame on a timer so the swap chain runs at the
     /// requested rate even though the 3DO only produces 60 fields per second. Zero
-    /// follows the compositor's animation frames instead of a fixed interval.
+    /// follows the compositor's animation frames instead of a fixed interval. VRR takes
+    /// precedence over both: it presents each new emulated field and does not start a
+    /// re-presentation loop.
     /// </remarks>
     private void ApplyDisplayRefreshRate()
     {
@@ -7961,11 +8091,13 @@ public partial class MainWindow : Window, IDisposable
             rate = AppSettings.DefaultDisplayRefreshRate;
         }
 
+        _vrrActive = UsesSourcePacedVrr(effective.Vrr, _cpuTimer is not null);
+        _configuredDisplayRefreshRate = rate;
         if (_cpuTimer is not null)
         {
             // The CPU fallback owns its render loop; retime it instead of stacking a
             // second timer on top. It stays at the 60 Hz cadence by default.
-            _cpuTimer.Interval = rate > AppSettings.DefaultDisplayRefreshRate
+            _cpuTimer.Interval = rate > AppSettings.DefaultDisplayRefreshRate && !effective.Vrr
                 ? TimeSpan.FromSeconds(1.0 / rate)
                 : TimeSpan.FromMilliseconds(16);
             SetFrameInterpolationState(effective, rate);
@@ -7977,22 +8109,24 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        if (rate == 0 || effective.Vrr)
+        if (effective.Vrr)
+        {
+            // The emulated field rate owns the cadence. Re-presenting the latest
+            // frame from the compositor would keep a VRR display at its maximum
+            // refresh instead of letting it follow the 3DO's ~59.94 Hz output.
+            _logger.ForCategory(LogCategory.Video).Information(
+                "Adaptive sync (VRR) presentation requested; swap interval is disabled and each new emulated field is presented without a compositor re-presentation loop.");
+            SetFrameInterpolationState(effective, rate);
+            return;
+        }
+
+        if (UsesCompositorDisplayLoop(rate, effective.Vrr, cpuFallback: _cpuTimer is not null))
         {
             _displayFrameLoop = true;
             int generation = ++_displayFrameGeneration;
             RequestDisplayFrame(generation);
-            if (effective.Vrr)
-            {
-                _logger.ForCategory(LogCategory.Video).Information(
-                    "Adaptive sync (VRR) presentation requested; swap interval is disabled and the compositor drives presentation.");
-            }
-            else
-            {
-                _logger.ForCategory(LogCategory.Video).Information(
-                    "Presentation refresh rate follows the compositor.");
-            }
-
+            _logger.ForCategory(LogCategory.Video).Information(
+                "Presentation refresh rate follows the compositor.");
             SetFrameInterpolationState(effective, rate);
             return;
         }
@@ -8138,7 +8272,6 @@ public partial class MainWindow : Window, IDisposable
         StopDisplayRefresh();
         StopOpenGlRecoveryWatchdog();
         _libraryScanCts?.Cancel();
-        CancelLibraryPageQueue();
         _playtime.Stop();
         StopInputRecording(save: true);
         _logTimer.Stop();

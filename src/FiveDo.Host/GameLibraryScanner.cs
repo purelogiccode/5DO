@@ -108,6 +108,90 @@ public static class GameLibraryScanner
     }
 
     /// <summary>
+    /// Loads the last known library entries from the metadata cache without walking the
+    /// configured folders. The shell uses this to paint the first page immediately while
+    /// the full scan runs in the background.
+    /// </summary>
+    /// <param name="folders">Configured library folders. Cached paths outside them are ignored.</param>
+    /// <param name="cachePath">Cache file path, or <see langword="null"/> to return no entries.</param>
+    /// <param name="coverDirectory">Optional directory containing cover images named after disc files.</param>
+    /// <param name="deduplicate">When true, disc images that share a 3DO game ID are collapsed to one entry.</param>
+    /// <returns>Cached entries sorted by title then path.</returns>
+    public static IReadOnlyList<GameLibraryEntry> LoadCachedEntries(
+        IEnumerable<string> folders,
+        string? cachePath,
+        string? coverDirectory = null,
+        bool deduplicate = true)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        if (string.IsNullOrWhiteSpace(cachePath) || !File.Exists(cachePath))
+        {
+            return [];
+        }
+
+        var normalizedFolders = new List<string>();
+        foreach (string folder in folders)
+        {
+            if (string.IsNullOrWhiteSpace(folder))
+            {
+                continue;
+            }
+
+            try
+            {
+                normalizedFolders.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)));
+            }
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                Serilog.Log.Debug(exception, "Skipped invalid library folder {Folder} while loading the cache.", folder);
+            }
+        }
+
+        if (normalizedFolders.Count == 0)
+        {
+            return [];
+        }
+
+        LibraryCache cache = LibraryCacheStore.Load(cachePath);
+        var coverIndex = new CoverIndex(coverDirectory);
+        var entries = new List<GameLibraryEntry>(cache.Entries.Count);
+        foreach (CachedLibraryEntry cached in cache.Entries)
+        {
+            if (!IsUnderAnyFolder(cached.Path, normalizedFolders))
+            {
+                continue;
+            }
+
+            entries.Add(CreateEntry(cached, coverIndex));
+        }
+
+        SortEntries(entries);
+        return deduplicate ? Deduplicate(entries) : entries;
+    }
+
+    private static bool IsUnderAnyFolder(string path, IReadOnlyList<string> folders)
+    {
+        foreach (string folder in folders)
+        {
+            if (string.Equals(path, folder, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            string prefix = folder.EndsWith(Path.DirectorySeparatorChar)
+                || folder.EndsWith(Path.AltDirectorySeparatorChar)
+                ? folder
+                : folder + Path.DirectorySeparatorChar;
+            if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Computes game IDs and sector counts for the entries returned by <see cref="BeginScan"/>.
     /// </summary>
     /// <param name="paths">Pending disc paths.</param>

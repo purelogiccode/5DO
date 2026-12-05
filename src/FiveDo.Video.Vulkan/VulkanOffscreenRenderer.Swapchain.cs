@@ -390,27 +390,32 @@ public sealed unsafe partial class VulkanOffscreenRenderer
         if (!_swapchainVsync)
         {
             _swapchainFifo = false;
-            presentMode = PresentModeKHR.ImmediateKhr;
-            for (var i = 0; i < modeCount; i++)
-            {
-                if (modes[i] == PresentModeKHR.MailboxKhr)
-                {
-                    presentMode = modes[i];
-                    break;
-                }
-            }
-
             var hasImmediate = false;
+            var hasMailbox = false;
             for (var i = 0; i < modeCount; i++)
             {
                 if (modes[i] == PresentModeKHR.ImmediateKhr)
                 {
                     hasImmediate = true;
-                    break;
+                }
+                else if (modes[i] == PresentModeKHR.MailboxKhr)
+                {
+                    hasMailbox = true;
                 }
             }
 
-            if (!hasImmediate && presentMode == PresentModeKHR.ImmediateKhr)
+            // Immediate presentation lets a VRR display follow the emulated field
+            // cadence. Mailbox is still refresh-locked, so use it only when the
+            // surface cannot present immediately.
+            if (hasImmediate)
+            {
+                presentMode = PresentModeKHR.ImmediateKhr;
+            }
+            else if (hasMailbox)
+            {
+                presentMode = PresentModeKHR.MailboxKhr;
+            }
+            else
             {
                 presentMode = PresentModeKHR.FifoKhr;
                 _swapchainFifo = true;
