@@ -4,9 +4,9 @@
     "net11.0": {
       "Meziantou.Analyzer": {
         "type": "Direct",
-        "requested": "[3.0.347, )",
-        "resolved": "3.0.347",
-        "contentHash": "AsMtJwuTEUTnXUL4hj/478pmMy5nCSKyCVMQOJAOibRPpicYG8hfwJT/n6+mc51iUWQjtULgQpIEDCyiD244ag=="
+        "requested": "[3.0.350, )",
+        "resolved": "3.0.350",
+        "contentHash": "xd14HPiNBikAFcP7s+fTHmg7Vb0THaaXRi0uApcJScPbgNZwPPes8ZjX+IuwteBwOxJBUNsvJSSFyZ2WuZ2B2g=="
       },
       "Roslynator.Analyzers": {
         "type": "Direct",
@@ -192,11 +192,11 @@
       "fivedo.storage": {
         "type": "Project",
         "dependencies": {
-          "CCDSharp": "[1.0.3, )",
+          "CCDSharp": "[1.0.4, )",
           "CDISharp": "[1.22.0, )",
           "CHDSharp": "[1.7.4, )",
           "FiveDo.Core": "[1.22.0, )",
-          "MDSSharp": "[1.3.0, )",
+          "MDSSharp": "[1.3.1, )",
           "NRGSharp": "[1.22.0, )",
           "Serilog": "[4.4.2, )",
           "SharpCompress": "[1.0.0, )"
@@ -219,9 +219,9 @@
       },
       "CCDSharp": {
         "type": "CentralTransitive",
-        "requested": "[1.0.3, )",
-        "resolved": "1.0.3",
-        "contentHash": "mQrrMwtT4XQEjF5wF1r1ZXDiBtdbwdeYdr+C0JnkeLGYHpCE5wsjzvYA3mStKeGSVIYo77Lltm5w1mmYP2K+Kg=="
+        "requested": "[1.0.4, )",
+        "resolved": "1.0.4",
+        "contentHash": "HaRzzfy5mAOhIIgAOwMoVyUYMkl/ztPBOpTEJeTMWb/cV2FnW0nk1chrDJ6AI1pMGDN2fczc70aKOO3MmNZkNg=="
       },
       "CHDSharp": {
         "type": "CentralTransitive",
@@ -234,9 +234,9 @@
       },
       "MDSSharp": {
         "type": "CentralTransitive",
-        "requested": "[1.3.0, )",
-        "resolved": "1.3.0",
-        "contentHash": "9cX4jIw+r8QH8SJoMOosnT8T2A6XCkHamQkvczIGW207nVwfmQ7jHnkhyPkBzorF3jI2yDyHtEM4w+qPf3tnEw=="
+        "requested": "[1.3.1, )",
+        "resolved": "1.3.1",
+        "contentHash": "s4cefsbQSL2/ereJMQeolof0jYenOiPjsQX5ZnsrkClv2oPGqPdqapcdWbtj6fM+sx4dqudl7Qrn72K7vCSC9w=="
       },
       "Serilog": {
         "type": "CentralTransitive",
