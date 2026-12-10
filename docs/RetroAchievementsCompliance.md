@@ -74,7 +74,7 @@ scripting tools do not load RetroAchievements, so they cannot earn achievements.
 | Cheats disabled | Cheat application and the cheats window are blocked; an already-loaded set stops being applied |
 | Loading save states always blocked | Quick-menu load and the save-slot manager load action are blocked. Creating states, deleting states, and the save-slot manager remain available for debugging, as RA permits. |
 | Rewind disabled | Menu, hotkey, and quick-menu rewind are blocked |
-| Slow motion disabled | 5DO has no slow-motion mode |
+| Slow motion disabled in hardcore | Casual slow motion (0.5x/0.25x) is presentation-only: it holds emulated frames, mutes audio, and leaves emulated state, input frames, and hashes unchanged. Hardcore blocks it and clears any active slow motion when hardcore starts |
 | Fast-forward allowed | Menu, hotkey, and quick-menu fast-forward remain available, matching the RA FAQ exception for speed control |
 | Frame advance disabled | `FrameAdvance` hotkey is blocked |
 | TAS / recorded-input playback prohibited | Movie playback, movie recording, input recording, movie editor, and input timeline are blocked |

@@ -45,6 +45,93 @@ public sealed class SaveStateSlotManagerTests
     }
 
     [Fact]
+    public void SaveAndLoad_RoundtripsSlotNameAndNotes()
+    {
+        using var directory = new TempDirectory();
+        var manager = new SaveStateSlotManager(directory.Path, slotCount: 2);
+        FiveDoMachine machine = CreateMachine();
+
+        SaveStateSlotInfo saved = manager.Save(
+            machine,
+            "9F7D72BC",
+            "Alone in the Dark",
+            slot: 0,
+            name: "Attic save",
+            notes: "Before the monster encounter.");
+
+        Assert.Equal("Attic save", saved.Name);
+        Assert.Equal("Before the monster encounter.", saved.Notes);
+        Assert.Equal("Attic save", saved.DisplayName);
+        Assert.Equal("Attic save", manager.List()[0].Name);
+        Assert.Equal("Before the monster encounter.", manager.List()[0].Notes);
+    }
+
+    [Fact]
+    public void UpdateMetadata_ChangesTheSlotDetails()
+    {
+        using var directory = new TempDirectory();
+        var manager = new SaveStateSlotManager(directory.Path, slotCount: 2);
+        FiveDoMachine machine = CreateMachine();
+        manager.Save(machine, "9F7D72BC", "Alone in the Dark", slot: 0);
+
+        SaveStateSlotInfo updated = manager.UpdateMetadata(0, "Boss door", "Keep the shotgun.");
+
+        Assert.Equal("Boss door", updated.Name);
+        Assert.Equal("Keep the shotgun.", updated.Notes);
+        Assert.Equal("Boss door", manager.List()[0].DisplayName);
+    }
+
+    [Fact]
+    public void Save_PreservesCustomDetailsWhenOverwrittenWithoutNewDetails()
+    {
+        using var directory = new TempDirectory();
+        var manager = new SaveStateSlotManager(directory.Path, slotCount: 2);
+        FiveDoMachine machine = CreateMachine();
+        manager.Save(machine, "9F7D72BC", "Alone in the Dark", slot: 0, name: "Keep", notes: "Keep these notes.");
+
+        SaveStateSlotInfo saved = manager.Save(machine, "9F7D72BC", "Alone in the Dark", slot: 0);
+
+        Assert.Equal("Keep", saved.Name);
+        Assert.Equal("Keep these notes.", saved.Notes);
+    }
+
+    [Fact]
+    public void List_ReadsAnOlderSidecarWithoutNameOrNotes()
+    {
+        using var directory = new TempDirectory();
+        var manager = new SaveStateSlotManager(directory.Path, slotCount: 1);
+        FiveDoMachine machine = CreateMachine();
+        manager.Save(machine, "9F7D72BC", "Alone in the Dark", slot: 0);
+        File.WriteAllText(
+            manager.GetMetadataPath(0),
+            """
+            {
+              "Slot": 0,
+              "GameId": "9F7D72BC",
+              "GameName": "Alone in the Dark",
+              "SavedAtUtc": "2026-10-28T01:23:45.678+00:00",
+              "FramesExecuted": 3
+            }
+            """);
+
+        SaveStateSlotInfo info = manager.List()[0];
+
+        Assert.Equal("Alone in the Dark", info.GameName);
+        Assert.Equal(string.Empty, info.Name);
+        Assert.Equal(string.Empty, info.Notes);
+        Assert.Equal("Alone in the Dark", info.DisplayName);
+    }
+
+    [Fact]
+    public void UpdateMetadata_RejectsAnEmptySlot()
+    {
+        using var directory = new TempDirectory();
+        var manager = new SaveStateSlotManager(directory.Path, slotCount: 2);
+
+        Assert.Throws<FileNotFoundException>(() => manager.UpdateMetadata(1, "Name", "Notes"));
+    }
+
+    [Fact]
     public void Save_WritesCompressedState()
     {
         using var directory = new TempDirectory();

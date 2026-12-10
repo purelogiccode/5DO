@@ -115,18 +115,23 @@ public sealed class SaveStateSlotManager
     /// <param name="retroAchievementsState">
     /// Optional RetroAchievements progress payload stored as a separate state section.
     /// </param>
+    /// <param name="name">Optional user name; <see langword="null"/> keeps the previous name.</param>
+    /// <param name="notes">Optional user notes; <see langword="null"/> keeps the previous notes.</param>
     /// <returns>The written slot information.</returns>
     public SaveStateSlotInfo Save(
         FiveDoMachine machine,
         string? gameId = null,
         string? gameName = null,
         int? slot = null,
-        byte[]? retroAchievementsState = null)
+        byte[]? retroAchievementsState = null,
+        string? name = null,
+        string? notes = null)
     {
         ArgumentNullException.ThrowIfNull(machine);
         var target = slot ?? CurrentSlot;
         ValidateSlot(target);
         System.IO.Directory.CreateDirectory(Directory);
+        SaveStateSlotMetadata? previous = ReadMetadata(target);
 
         string statePath = GetStatePath(target);
         if (retroAchievementsState is { Length: > 0 })
@@ -148,7 +153,9 @@ public sealed class SaveStateSlotManager
             gameId ?? string.Empty,
             gameName ?? string.Empty,
             DateTimeOffset.UtcNow,
-            machine.FramesExecuted);
+            machine.FramesExecuted,
+            name ?? previous?.Name ?? string.Empty,
+            notes ?? previous?.Notes ?? string.Empty);
         try
         {
             WriteMetadata(target, metadata);
@@ -243,6 +250,37 @@ public sealed class SaveStateSlotManager
         return removed;
     }
 
+    /// <summary>Updates the user name and notes for an existing slot.</summary>
+    /// <param name="slot">Zero-based slot number.</param>
+    /// <param name="name">New user name; empty clears it.</param>
+    /// <param name="notes">New user notes; empty clears them.</param>
+    /// <returns>The updated slot information.</returns>
+    /// <exception cref="FileNotFoundException">Thrown when the slot has no state file.</exception>
+    public SaveStateSlotInfo UpdateMetadata(int slot, string? name, string? notes)
+    {
+        ValidateSlot(slot);
+        if (!File.Exists(GetStatePath(slot)))
+        {
+            throw new FileNotFoundException($"Save slot {slot} is empty.", GetStatePath(slot));
+        }
+
+        SaveStateSlotInfo info = Inspect(slot);
+        SaveStateSlotMetadata metadata = ReadMetadata(slot)
+            ?? new SaveStateSlotMetadata(
+                slot,
+                info.GameId,
+                info.GameName,
+                DateTimeOffset.UtcNow,
+                info.FramesExecuted);
+        metadata = metadata with
+        {
+            Name = name ?? metadata.Name,
+            Notes = notes ?? metadata.Notes,
+        };
+        WriteMetadata(slot, metadata);
+        return Inspect(slot);
+    }
+
     /// <summary>Lists every slot, including empty ones.</summary>
     /// <returns>Slot information ordered by slot number.</returns>
     public IReadOnlyList<SaveStateSlotInfo> List()
@@ -261,7 +299,18 @@ public sealed class SaveStateSlotManager
         var statePath = GetStatePath(slot);
         if (!File.Exists(statePath))
         {
-            return new SaveStateSlotInfo(slot, statePath, false, string.Empty, string.Empty, null, -1, 0, string.Empty);
+            return new SaveStateSlotInfo(
+                slot,
+                statePath,
+                false,
+                string.Empty,
+                string.Empty,
+                null,
+                -1,
+                0,
+                string.Empty,
+                Name: string.Empty,
+                Notes: string.Empty);
         }
 
         var info = new FileInfo(statePath);
@@ -280,7 +329,9 @@ public sealed class SaveStateSlotManager
                 state.FramesExecuted,
                 info.Length,
                 string.Empty,
-                thumbnailPath);
+                thumbnailPath,
+                metadata?.Name ?? string.Empty,
+                metadata?.Notes ?? string.Empty);
         }
         catch (Exception exception) when (exception is InvalidStateException or IOException or UnauthorizedAccessException)
         {
@@ -295,7 +346,9 @@ public sealed class SaveStateSlotManager
                 -1,
                 info.Length,
                 exception.Message,
-                thumbnailPath);
+                thumbnailPath,
+                metadata?.Name ?? string.Empty,
+                metadata?.Notes ?? string.Empty);
         }
     }
 

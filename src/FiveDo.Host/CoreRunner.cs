@@ -50,6 +50,8 @@ public sealed class CoreRunner : IDisposable
     private long _presentedFrames;
     private int _frameSkipMode = (int)FrameSkipMode.Auto;
     private int _speedMultiplier = 1;
+    private int _slowMotionFactor = 1;
+    private int _slowMotionHold;
     private int _runAheadFrames;
     private int _runAheadOverruns;
     private bool _runAheadAutoDisabled;
@@ -205,6 +207,30 @@ public sealed class CoreRunner : IDisposable
             }
 
             Volatile.Write(ref _speedMultiplier, value);
+        }
+    }
+
+    /// <summary>Gets or sets the presentation slow-motion factor. The default is 1 (off).</summary>
+    /// <remarks>
+    /// A factor of 2 presents one emulated frame every two pacer ticks (half speed);
+    /// 4 presents one every four ticks (quarter speed). Emulated frames, input sampling,
+    /// and save states are deterministic and unchanged, so movie and frame hashes match
+    /// normal playback. Audio is muted while a factor above one is active.
+    /// </remarks>
+    public int SlowMotionFactor
+    {
+        get => Volatile.Read(ref _slowMotionFactor);
+        set
+        {
+            if (value is not (1 or 2 or 4))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(value),
+                    value,
+                    "The slow-motion factor must be 1 (off), 2 (half speed), or 4 (quarter speed).");
+            }
+
+            Volatile.Write(ref _slowMotionFactor, value);
         }
     }
 
@@ -630,6 +656,7 @@ public sealed class CoreRunner : IDisposable
             var statusPresentedFrames = 0L;
             var previousMode = FrameSkipMode.Off;
             var previousSpeed = 1;
+            var previousSlowMotion = 1;
             TimeSpan statusStart = statusClock.Elapsed;
 
             while (true)
@@ -660,6 +687,8 @@ public sealed class CoreRunner : IDisposable
                         _autoRecoverFrames = 0;
                         previousMode = FrameSkip;
                         previousSpeed = SpeedMultiplier;
+                        previousSlowMotion = SlowMotionFactor;
+                        _slowMotionHold = 0;
                     }
 
                     if (_stop)
@@ -689,19 +718,35 @@ public sealed class CoreRunner : IDisposable
                     ResetFrameDelayBuffer();
                 }
 
-                var runAhead = speed == 1 ? RunAhead : 0;
+                var slowMotion = speed == 1 ? SlowMotionFactor : 1;
+                if (slowMotion != previousSlowMotion)
+                {
+                    previousSlowMotion = slowMotion;
+                    _slowMotionHold = 0;
+                    pacer.Resync();
+                    presentedAudioSamples = _machine.AudioSamplesProduced;
+                    audioPacer.Resync(presentedAudioSamples);
+                    _runAheadSnapshot.Invalidate();
+                    ResetFrameDelayBuffer();
+                }
+
+                var runAhead = speed == 1 && slowMotion == 1 ? RunAhead : 0;
                 var present = FrameSkipPolicy.ShouldPresent(mode, _frameSkipIndex, _autoSkipLevel + 1);
-                if (runAhead > 0)
+                if (runAhead > 0 || slowMotion > 1)
                 {
                     // Run-ahead owns the timing-sensitive path. Frame skipping would
                     // leave the snapshot and the visible timeline out of step, so the
-                    // latency feature always presents every displayed frame.
+                    // latency feature always presents every displayed frame. Slow motion
+                    // presents every emulated frame and holds it between pacer ticks.
                     present = true;
                 }
 
+                var emulate = slowMotion == 1 || _slowMotionHold == 0;
                 ConfigureFrameDelay();
                 var frameStart = Stopwatch.GetTimestamp();
-                IAudioSink? mutedAudio = speed > 1 ? _machine.AudioSink : null;
+                IAudioSink? mutedAudio = emulate && (speed > 1 || slowMotion > 1)
+                    ? _machine.AudioSink
+                    : null;
                 if (mutedAudio is not null)
                 {
                     _machine.AudioSink = null;
@@ -709,7 +754,11 @@ public sealed class CoreRunner : IDisposable
 
                 try
                 {
-                    if (runAhead > 0)
+                    if (!emulate)
+                    {
+                        _slowMotionHold--;
+                    }
+                    else if (runAhead > 0)
                     {
                         bool ranAhead = RunAheadFrame(runAhead, mutedAudio, out long visibleSamples);
                         if (!ranAhead)
@@ -771,6 +820,11 @@ public sealed class CoreRunner : IDisposable
                     }
                 }
 
+                if (emulate && slowMotion > 1)
+                {
+                    _slowMotionHold = slowMotion - 1;
+                }
+
                 var frameDuration = Stopwatch.GetTimestamp() - frameStart;
                 pacer.SetPeriod(audioPacer.FramePeriodTicks);
                 if (runAhead > 0 && pacer.PeriodTicks > 0)
@@ -799,8 +853,8 @@ public sealed class CoreRunner : IDisposable
                     _runAheadOverruns = 0;
                 }
 
-                statusFrames += speed;
-                _frameSkipIndex += speed;
+                statusFrames += emulate ? speed : 0;
+                _frameSkipIndex += emulate ? speed : 0;
 
                 TimeSpan elapsed = statusClock.Elapsed;
                 if (elapsed - statusStart >= TimeSpan.FromMilliseconds(250))
@@ -838,7 +892,7 @@ public sealed class CoreRunner : IDisposable
                 }
 
                 pacer.Wait();
-                if (runAhead == 0)
+                if (runAhead == 0 && slowMotion == 1)
                 {
                     UpdateAutoFrameSkip(mode, present, frameDuration, pacer.PeriodTicks);
                 }

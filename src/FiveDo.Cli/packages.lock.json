@@ -4,15 +4,15 @@
     "net11.0": {
       "Meziantou.Analyzer": {
         "type": "Direct",
-        "requested": "[3.0.344, )",
-        "resolved": "3.0.344",
-        "contentHash": "SoujFQ4sDV+tx0NzVKq6mfjpguPJHySmylKoSJvh/FlHc38Dd4R43a9kNF1zH8inxtB40pzkbgUuk5Sk2l3PWA=="
+        "requested": "[3.0.347, )",
+        "resolved": "3.0.347",
+        "contentHash": "AsMtJwuTEUTnXUL4hj/478pmMy5nCSKyCVMQOJAOibRPpicYG8hfwJT/n6+mc51iUWQjtULgQpIEDCyiD244ag=="
       },
       "Microsoft.NET.ILLink.Tasks": {
         "type": "Direct",
-        "requested": "[11.0.0, )",
-        "resolved": "11.0.0",
-        "contentHash": "gK2aq4XvChj5kvozpPHrkfKkr7zc5Z4xoTrJb4GPZzDEPMlCk0TX632bwY3LsWcX2UVcVRQBBGzsBGC2lq6YhA=="
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "ip8/LkbVXCEuHXMQnySmDfEk0ggxwmpE91sv5gyiDr0V9YHocO2Sy0GqrT6RYunyuIMpIjse5To5t3mom8NtSg=="
       },
       "Roslynator.Analyzers": {
         "type": "Direct",
@@ -28,9 +28,9 @@
       },
       "System.CommandLine": {
         "type": "Direct",
-        "requested": "[3.0.0, )",
-        "resolved": "3.0.0",
-        "contentHash": "swNpSTl0iYJeBuvYYfaY+VxzZ5YC8wklwkqDCNOq2aTQqJzjauJfh/O3Zw93nwxspWrxvZTjT45f8VPR0ParEA=="
+        "requested": "[3.0.1, )",
+        "resolved": "3.0.1",
+        "contentHash": "lkqtQZGPFAeKvizrKh+j8VXebU3eKAPLx/Va1mgWuljZ5960DzoaqSoX6rSLxANFAboA0J2Le0Y0We1gXh1Lyw=="
       },
       "Microsoft.DotNet.PlatformAbstractions": {
         "type": "Transitive",
@@ -196,7 +196,7 @@
         "dependencies": {
           "CCDSharp": "[1.0.3, )",
           "CDISharp": "[1.22.0, )",
-          "CHDSharp": "[1.7.3, )",
+          "CHDSharp": "[1.7.4, )",
           "FiveDo.Core": "[1.22.0, )",
           "MDSSharp": "[1.3.0, )",
           "NRGSharp": "[1.22.0, )",
@@ -234,9 +234,9 @@
       },
       "CHDSharp": {
         "type": "CentralTransitive",
-        "requested": "[1.7.3, )",
-        "resolved": "1.7.3",
-        "contentHash": "XgltXoMi+NUHfnnufQC5xVX+r3x+fcP5Rs8jYUvUoEuYwFKayXpEu2y+CgbfoP7GoPqwAC5Scunwrzsr1nSEUA==",
+        "requested": "[1.7.4, )",
+        "resolved": "1.7.4",
+        "contentHash": "3CdX9szgjynrRcJGFHYLLppcgFaO4jF4zWTyP2grxPTlO+Uk3goPVAiCVowGcnaaPditaS26Qq4yFx8aAiMvnw==",
         "dependencies": {
           "System.IO.Hashing": "11.0.0"
         }

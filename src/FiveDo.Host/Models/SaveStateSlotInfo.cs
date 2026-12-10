@@ -15,6 +15,8 @@ namespace FiveDo.Host;
 /// <param name="FileSize">State file size in bytes, or 0.</param>
 /// <param name="Error">Why the state could not be inspected, or empty.</param>
 /// <param name="ThumbnailPath">PNG thumbnail path, or empty when no thumbnail exists.</param>
+/// <param name="Name">Optional user name for the slot.</param>
+/// <param name="Notes">Optional user notes for the slot.</param>
 public sealed record SaveStateSlotInfo(
     int Slot,
     string StatePath,
@@ -25,13 +27,21 @@ public sealed record SaveStateSlotInfo(
     long FramesExecuted,
     long FileSize,
     string Error,
-    string ThumbnailPath = "")
+    string ThumbnailPath = "",
+    string Name = "",
+    string Notes = "")
 {
     /// <summary>Gets the one-based slot number used by the UI.</summary>
     public int DisplaySlot => Slot + 1;
 
-    /// <summary>Gets the game name, or a placeholder for an unnamed state.</summary>
-    public string DisplayName => string.IsNullOrWhiteSpace(GameName) ? "(unnamed)" : GameName;
+    /// <summary>Gets the user name, game name, or a placeholder for an unnamed state.</summary>
+    public string DisplayName =>
+        string.IsNullOrWhiteSpace(Name)
+            ? (string.IsNullOrWhiteSpace(GameName) ? "(unnamed)" : GameName)
+            : Name;
+
+    /// <summary>Gets the user notes, or an empty string.</summary>
+    public string DisplayNotes => Notes;
 
     /// <summary>Gets the local save time, or an empty string when metadata is missing.</summary>
     public string DisplaySavedAt => SavedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? string.Empty;

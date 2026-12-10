@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using FiveDo.Input;
 
@@ -15,6 +18,9 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class InputBindingsWindow : Window
 {
+    private static readonly string[] GamepadHotkeyChoices =
+        new[] { "(none)" }.Concat(GamepadMapper.BindingNames).ToArray();
+
     private static readonly ControllerButton[] GamepadChoices =
     [
         ControllerButton.None,
@@ -31,17 +37,23 @@ public partial class InputBindingsWindow : Window
         ControllerButton.Right,
     ];
 
-    private readonly InputProfile _profile;
+    private InputProfile _profile;
     private readonly Func<GamepadState>? _gamepadState;
     private KeyboardBindingEditor _editor;
+    private HotkeyBindingEditor _hotkeyEditor;
     private DispatcherTimer? _gamepadTimer;
     private int _playerIndex;
     private ControllerButton? _pendingButton;
+    private HotkeyAction? _pendingHotkey;
     private ControllerButton _selectedButton;
     private ControllerButton _keyboardPressed;
     private ControllerButton _gamepadPressed;
     private readonly bool _initializing;
     private bool _refreshingGamepad;
+    private bool _refreshingHotkeys;
+    private bool _refreshingProfiles;
+    private bool _applyingProfile;
+    private string? _pendingDeleteName;
 
     /// <summary>Creates the dialog with the default input profile.</summary>
     public InputBindingsWindow()
@@ -74,8 +86,17 @@ public partial class InputBindingsWindow : Window
         _profile = profile.Clone();
         _gamepadState = gamepadState;
         _editor = new KeyboardBindingEditor(_profile.Players[0]);
+        _hotkeyEditor = new HotkeyBindingEditor(_profile);
+        DeadZoneSlider.Value = Math.Clamp(_profile.GamepadDeadZone, 0f, 1f);
+        TriggerThresholdSlider.Value = Math.Clamp(_profile.GamepadTriggerThreshold, 0f, 1f);
+        StickCurveSlider.Value = Math.Clamp(
+            _profile.GamepadStickCurve,
+            GamepadMapper.MinStickCurve,
+            GamepadMapper.MaxStickCurve);
+        UpdateThresholdText();
         PlayerCombo.ItemsSource = Enumerable.Range(1, _profile.Players.Length).ToArray();
         PlayerCombo.SelectedIndex = 0;
+        PopulateNamedProfiles(null);
         _initializing = false;
         RefreshRows();
 
@@ -101,9 +122,259 @@ public partial class InputBindingsWindow : Window
         };
     }
 
+    private void PopulateNamedProfiles(string? selected)
+    {
+        string[] names = NamedInputProfileStore.List().ToArray();
+        _refreshingProfiles = true;
+        try
+        {
+            ProfileCombo.ItemsSource = names;
+            ProfileCombo.SelectedItem = selected is null
+                ? null
+                : names.FirstOrDefault(
+                    name => string.Equals(name, selected, StringComparison.OrdinalIgnoreCase));
+            if (ProfileCombo.SelectedItem is null)
+            {
+                ProfileCombo.SelectedIndex = -1;
+            }
+        }
+        finally
+        {
+            _refreshingProfiles = false;
+        }
+    }
+
+    private void OnProfileChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing || _refreshingProfiles || ProfileCombo.SelectedItem is not string name)
+        {
+            return;
+        }
+
+        _pendingDeleteName = null;
+        try
+        {
+            InputProfile loaded = NamedInputProfileStore.Load(name);
+            LoadProfileIntoEditor(loaded);
+            ProfileNameBox.Text = name;
+            StatusText.Text = $"Loaded input profile {name}.";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException
+            or ArgumentException)
+        {
+            Serilog.Log.Debug(exception, "Input profile {Name} could not be loaded.", name);
+            StatusText.Text = $"Could not load input profile {name}: {exception.Message}";
+            PopulateNamedProfiles(null);
+        }
+    }
+
+    private void LoadProfileIntoEditor(InputProfile profile)
+    {
+        _applyingProfile = true;
+        try
+        {
+            _profile = profile.Clone();
+            _playerIndex = 0;
+            PlayerCombo.SelectedIndex = 0;
+            _editor = new KeyboardBindingEditor(_profile.Players[0]);
+            _hotkeyEditor = new HotkeyBindingEditor(_profile);
+            DeadZoneSlider.Value = Math.Clamp(_profile.GamepadDeadZone, 0f, 1f);
+            TriggerThresholdSlider.Value = Math.Clamp(_profile.GamepadTriggerThreshold, 0f, 1f);
+            StickCurveSlider.Value = Math.Clamp(
+                _profile.GamepadStickCurve,
+                GamepadMapper.MinStickCurve,
+                GamepadMapper.MaxStickCurve);
+            _pendingButton = null;
+            _pendingHotkey = null;
+            _selectedButton = ControllerButton.None;
+            _keyboardPressed = ControllerButton.None;
+            _gamepadPressed = ControllerButton.None;
+        }
+        finally
+        {
+            _applyingProfile = false;
+        }
+
+        UpdateThresholdText();
+        RefreshRows();
+    }
+
+    private void ApplyEditorsToProfile()
+    {
+        _editor.ApplyTo(_profile.Players[_playerIndex]);
+        _hotkeyEditor.ApplyTo(_profile);
+        _profile.GamepadDeadZone = CurrentDeadZone();
+        _profile.GamepadTriggerThreshold = CurrentTriggerThreshold();
+        _profile.GamepadStickCurve = CurrentStickCurve();
+    }
+
+    private void OnSaveProfile(object? sender, RoutedEventArgs e)
+    {
+        var name = ProfileNameBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            StatusText.Text = "Type a profile name before choosing Save As.";
+            return;
+        }
+
+        try
+        {
+            ApplyEditorsToProfile();
+            var saved = NamedInputProfileStore.Save(name, _profile);
+            _pendingDeleteName = null;
+            PopulateNamedProfiles(saved);
+            ProfileNameBox.Text = saved;
+            StatusText.Text = $"Saved input profile {saved}.";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException)
+        {
+            Serilog.Log.Debug(exception, "Input profile {Name} could not be saved.", name);
+            StatusText.Text = $"Could not save input profile: {exception.Message}";
+        }
+    }
+
+    private void OnDeleteProfile(object? sender, RoutedEventArgs e)
+    {
+        if (ProfileCombo.SelectedItem is not string name)
+        {
+            StatusText.Text = "Select a named profile before choosing Delete.";
+            return;
+        }
+
+        if (!string.Equals(_pendingDeleteName, name, StringComparison.OrdinalIgnoreCase))
+        {
+            _pendingDeleteName = name;
+            StatusText.Text = $"Click Delete again to remove input profile {name}.";
+            return;
+        }
+
+        _pendingDeleteName = null;
+        try
+        {
+            bool deleted = NamedInputProfileStore.Delete(name);
+            PopulateNamedProfiles(null);
+            ProfileNameBox.Text = string.Empty;
+            StatusText.Text = deleted
+                ? $"Deleted input profile {name}."
+                : $"Input profile {name} was already absent.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Serilog.Log.Debug(exception, "Input profile {Name} could not be deleted.", name);
+            StatusText.Text = $"Could not delete input profile {name}: {exception.Message}";
+        }
+    }
+
+    private async void OnImportProfileAsync(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(
+                new FilePickerOpenOptions
+                {
+                    Title = "Import input profile",
+                    AllowMultiple = false,
+                    FileTypeFilter =
+                    [
+                        new FilePickerFileType("Input profile") { Patterns = ["*.json"] },
+                    ],
+                }).ConfigureAwait(true);
+            var path = (files.Count > 0 ? files[0] : null)?.TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            var name = NamedInputProfileStore.Import(path);
+            _pendingDeleteName = null;
+            PopulateNamedProfiles(name);
+            ProfileNameBox.Text = name;
+            StatusText.Text = $"Imported input profile {name}.";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException
+            or ArgumentException
+            or NotSupportedException)
+        {
+            Serilog.Log.Debug(exception, "Input profile import failed.");
+            StatusText.Text = $"Could not import the input profile: {exception.Message}";
+        }
+    }
+
+    private async void OnExportProfileAsync(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            ApplyEditorsToProfile();
+            var selected = ProfileCombo.SelectedItem as string;
+            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(
+                new FilePickerSaveOptions
+                {
+                    Title = "Export input profile",
+                    SuggestedFileName = string.IsNullOrWhiteSpace(selected)
+                        ? "input-profile.json"
+                        : selected + NamedInputProfileStore.Extension,
+                    DefaultExtension = "json",
+                    FileTypeChoices =
+                    [
+                        new FilePickerFileType("Input profile") { Patterns = ["*.json"] },
+                    ],
+                }).ConfigureAwait(true);
+            var path = file?.TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            InputProfileStore.Save(path, _profile);
+            _pendingDeleteName = null;
+            StatusText.Text = $"Exported input profile to {path}.";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException)
+        {
+            Serilog.Log.Debug(exception, "Input profile export failed.");
+            StatusText.Text = $"Could not export the input profile: {exception.Message}";
+        }
+    }
+
     /// <inheritdoc />
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        if (_pendingHotkey is { } hotkey)
+        {
+            if (e.Key == Key.Escape)
+            {
+                _pendingHotkey = null;
+                StatusText.Text = "Hotkey rebind cancelled.";
+                RefreshHotkeyRows();
+                e.Handled = true;
+                return;
+            }
+
+            if (IsModifierKey(e.Key))
+            {
+                return;
+            }
+
+            var key = e.Key.ToString();
+            _hotkeyEditor.Rebind(hotkey, key);
+            _pendingHotkey = null;
+            StatusText.Text = ReportHotkeyStatus(
+                $"Bound {HotkeyBindingEditor.GetDisplayName(hotkey)} to {key}.");
+            RefreshHotkeyRows();
+            e.Handled = true;
+            return;
+        }
+
         if (_pendingButton is null)
         {
             base.OnKeyDown(e);
@@ -119,25 +390,30 @@ public partial class InputBindingsWindow : Window
             return;
         }
 
-        if (e.Key is Key.None or Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl
-            or Key.LeftAlt or Key.RightAlt)
+        if (IsModifierKey(e.Key))
         {
             return;
         }
 
         ControllerButton button = _pendingButton.Value;
-        var key = e.Key.ToString();
-        _editor.Rebind(button, key);
+        var keyName = e.Key.ToString();
+        _editor.Rebind(button, keyName);
         _pendingButton = null;
         _selectedButton = button;
-        StatusText.Text = $"Bound player {_playerIndex + 1} {button} to {key}.";
+        StatusText.Text = $"Bound player {_playerIndex + 1} {button} to {keyName}.";
         RefreshRows();
         e.Handled = true;
     }
 
+    private static bool IsModifierKey(Key key)
+    {
+        return key is Key.None or Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl
+            or Key.LeftAlt or Key.RightAlt;
+    }
+
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
-        if (_pendingButton is not null)
+        if (_pendingButton is not null || _pendingHotkey is not null)
         {
             return;
         }
@@ -175,7 +451,12 @@ public partial class InputBindingsWindow : Window
             return;
         }
 
-        ControllerState state = GamepadMapper.Map(_profile.Players[_playerIndex], _gamepadState());
+        ControllerState state = GamepadMapper.Map(
+            _profile.Players[_playerIndex],
+            _gamepadState(),
+            CurrentDeadZone(),
+            CurrentTriggerThreshold(),
+            CurrentStickCurve());
         if (state.Buttons == _gamepadPressed)
         {
             return;
@@ -187,7 +468,7 @@ public partial class InputBindingsWindow : Window
 
     private void OnPlayerChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_initializing || PlayerCombo.SelectedIndex < 0)
+        if (_initializing || _applyingProfile || PlayerCombo.SelectedIndex < 0)
         {
             return;
         }
@@ -196,6 +477,7 @@ public partial class InputBindingsWindow : Window
         _playerIndex = PlayerCombo.SelectedIndex;
         _editor = new KeyboardBindingEditor(_profile.Players[_playerIndex]);
         _pendingButton = null;
+        _pendingHotkey = null;
         _selectedButton = ControllerButton.None;
         _keyboardPressed = ControllerButton.None;
         _gamepadPressed = ControllerButton.None;
@@ -253,7 +535,175 @@ public partial class InputBindingsWindow : Window
         }
 
         RefreshGamepadRows();
+        RefreshHotkeyRows();
         UpdatePreview();
+    }
+
+    private void RefreshHotkeyRows()
+    {
+        _refreshingHotkeys = true;
+        try
+        {
+            HotkeyRowsPanel.Children.Clear();
+            foreach (HotkeyAction action in HotkeyBindingEditor.Actions)
+            {
+                var row = new Grid
+                {
+                    RowDefinitions = new RowDefinitions("Auto,Auto"),
+                    ColumnDefinitions = new ColumnDefinitions("170,*,Auto,Auto"),
+                    Margin = new global::Avalonia.Thickness(0, 4),
+                };
+
+                var label = new TextBlock
+                {
+                    Text = HotkeyBindingEditor.GetDisplayName(action),
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                ToolTip.SetTip(label, $"Console hotkey: {HotkeyBindingEditor.GetDisplayName(action)}.");
+                Grid.SetColumn(label, 0);
+                row.Children.Add(label);
+
+                var key = new TextBox
+                {
+                    Text = _hotkeyEditor.GetKey(action) ?? "(unbound)",
+                    IsReadOnly = true,
+                    Margin = new global::Avalonia.Thickness(0, 0, 6, 0),
+                };
+                ToolTip.SetTip(key, $"Current key for {HotkeyBindingEditor.GetDisplayName(action)}.");
+                Grid.SetColumn(key, 1);
+                row.Children.Add(key);
+
+                var rebind = new Button
+                {
+                    Content = _pendingHotkey == action ? "Press a key..." : "Rebind",
+                    Tag = action,
+                    Margin = new global::Avalonia.Thickness(0, 0, 6, 0),
+                };
+                ToolTip.SetTip(
+                    rebind,
+                    _pendingHotkey == action
+                        ? "Press the new key, or Escape to cancel."
+                        : $"Bind {HotkeyBindingEditor.GetDisplayName(action)} to a new key.");
+                rebind.Click += OnHotkeyRebind;
+                Grid.SetColumn(rebind, 2);
+                row.Children.Add(rebind);
+
+                var clear = new Button
+                {
+                    Content = "Clear",
+                    Tag = action,
+                };
+                ToolTip.SetTip(clear, $"Leave {HotkeyBindingEditor.GetDisplayName(action)} unbound.");
+                clear.Click += OnHotkeyClear;
+                Grid.SetColumn(clear, 3);
+                row.Children.Add(clear);
+
+                var padLabel = new TextBlock
+                {
+                    Text = "Gamepad",
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Opacity = 0.75,
+                    Margin = new global::Avalonia.Thickness(0, 2, 0, 0),
+                };
+                ToolTip.SetTip(padLabel, "Optional gamepad control for this console hotkey.");
+                Grid.SetRow(padLabel, 1);
+                Grid.SetColumn(padLabel, 0);
+                row.Children.Add(padLabel);
+
+                var padCombo = new ComboBox
+                {
+                    ItemsSource = GamepadHotkeyChoices,
+                    SelectedItem = _hotkeyEditor.GetGamepadControl(action) ?? "(none)",
+                    Tag = action,
+                    Margin = new global::Avalonia.Thickness(0, 2, 6, 0),
+                };
+                ToolTip.SetTip(
+                    padCombo,
+                    $"Choose the physical gamepad control that triggers {HotkeyBindingEditor.GetDisplayName(action)}.");
+                padCombo.SelectionChanged += OnGamepadHotkeyChanged;
+                Grid.SetRow(padCombo, 1);
+                Grid.SetColumn(padCombo, 1);
+                Grid.SetColumnSpan(padCombo, 3);
+                row.Children.Add(padCombo);
+
+                HotkeyRowsPanel.Children.Add(row);
+            }
+        }
+        finally
+        {
+            _refreshingHotkeys = false;
+        }
+    }
+
+    private void OnGamepadHotkeyChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_refreshingHotkeys || sender is not ComboBox { Tag: HotkeyAction action } combo)
+        {
+            return;
+        }
+
+        var control = combo.SelectedItem as string;
+        if (string.IsNullOrWhiteSpace(control) || string.Equals(control, "(none)", StringComparison.Ordinal))
+        {
+            _hotkeyEditor.ClearGamepad(action);
+            StatusText.Text = ReportHotkeyStatus(
+                $"Cleared the gamepad control for {HotkeyBindingEditor.GetDisplayName(action)}.");
+        }
+        else
+        {
+            _hotkeyEditor.RebindGamepad(action, control);
+            StatusText.Text = ReportHotkeyStatus(
+                $"Bound {HotkeyBindingEditor.GetDisplayName(action)} to gamepad {control}.");
+        }
+
+        RefreshHotkeyRows();
+    }
+
+    private string ReportHotkeyStatus(string message)
+    {
+        IReadOnlyList<string> conflicts = _hotkeyEditor.FindConflicts(_profile);
+        return conflicts.Count == 0 ? message : $"{message} {conflicts[0]}";
+    }
+
+    private void OnHotkeyRebind(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: HotkeyAction action })
+        {
+            return;
+        }
+
+        _pendingHotkey = action;
+        _pendingButton = null;
+        _keyboardPressed = ControllerButton.None;
+        StatusText.Text =
+            $"Press a key for {HotkeyBindingEditor.GetDisplayName(action)} (Escape cancels).";
+        RefreshHotkeyRows();
+        Focus();
+        e.Handled = true;
+    }
+
+    private void OnHotkeyClear(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: HotkeyAction action })
+        {
+            return;
+        }
+
+        _hotkeyEditor.Clear(action);
+        _pendingHotkey = null;
+        StatusText.Text = ReportHotkeyStatus(
+            $"Cleared {HotkeyBindingEditor.GetDisplayName(action)}.");
+        RefreshHotkeyRows();
+        e.Handled = true;
+    }
+
+    private void OnResetHotkeys(object? sender, RoutedEventArgs e)
+    {
+        _hotkeyEditor.ResetDefaults();
+        _pendingHotkey = null;
+        StatusText.Text = "Restored the default console hotkeys.";
+        RefreshHotkeyRows();
+        e.Handled = true;
     }
 
     private void RefreshGamepadRows()
@@ -303,6 +753,54 @@ public partial class InputBindingsWindow : Window
         }
     }
 
+    private void OnDeadZoneChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        UpdateThresholdText();
+        UpdatePreview();
+    }
+
+    private void OnTriggerThresholdChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        UpdateThresholdText();
+        UpdatePreview();
+    }
+
+    private void OnStickCurveChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        UpdateThresholdText();
+        UpdatePreview();
+    }
+
+    private void UpdateThresholdText()
+    {
+        if (DeadZoneText is null || TriggerThresholdText is null || StickCurveText is null)
+        {
+            return;
+        }
+
+        DeadZoneText.Text = CurrentDeadZone().ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        TriggerThresholdText.Text = CurrentTriggerThreshold().ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        StickCurveText.Text = CurrentStickCurve().ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private float CurrentDeadZone()
+    {
+        return (float)Math.Clamp(DeadZoneSlider.Value, 0, 1);
+    }
+
+    private float CurrentTriggerThreshold()
+    {
+        return (float)Math.Clamp(TriggerThresholdSlider.Value, 0, 1);
+    }
+
+    private float CurrentStickCurve()
+    {
+        return (float)Math.Clamp(
+            StickCurveSlider.Value,
+            GamepadMapper.MinStickCurve,
+            GamepadMapper.MaxStickCurve);
+    }
+
     private void OnGamepadBindingChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_refreshingGamepad || sender is not ComboBox { Tag: string name } combo)
@@ -340,6 +838,11 @@ public partial class InputBindingsWindow : Window
 
     private void UpdatePreview()
     {
+        if (_initializing)
+        {
+            return;
+        }
+
         PlayerProfile profile = _profile.Players[_playerIndex];
         PadPreview.MappedButtons = ControllerPreview.GetMappedButtons(profile);
         PadPreview.SelectedButton = _selectedButton;
@@ -415,6 +918,7 @@ public partial class InputBindingsWindow : Window
             defaults.Gamepad,
             StringComparer.OrdinalIgnoreCase);
         _pendingButton = null;
+        _pendingHotkey = null;
         _keyboardPressed = ControllerButton.None;
         _gamepadPressed = ControllerButton.None;
         StatusText.Text = $"Restored the default keyboard and gamepad bindings for player {_playerIndex + 1}.";
@@ -423,7 +927,7 @@ public partial class InputBindingsWindow : Window
 
     private void OnOk(object? sender, RoutedEventArgs e)
     {
-        _editor.ApplyTo(_profile.Players[_playerIndex]);
+        ApplyEditorsToProfile();
         Close(_profile);
     }
 

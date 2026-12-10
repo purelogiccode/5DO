@@ -10,7 +10,7 @@
             <TabItem Header="General" ToolTip.Tip="UI language and desktop presentation behavior.">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                     <Grid ColumnDefinitions="170,*"
-                          RowDefinitions="Auto,Auto,Auto,Auto"
+                          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
                           Margin="8">
                         <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Text="Language"
                                    FontWeight="SemiBold" Margin="0,0,0,4" />
@@ -22,6 +22,24 @@
                                    Text="Changing the language only changes presentation strings. Emulation, input, audio, save states, and frame hashes are unchanged."
                                    Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"
                                    ToolTip.Tip="The selected locale is stored in settings.json and can be overridden for one launch with --locale." />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Text="Window"
+                                   FontWeight="SemiBold" Margin="0,8,0,4"
+                                   ToolTip.Tip="Desktop window and fullscreen behavior." />
+                        <CheckBox x:Name="StartFullscreenCheck" Grid.Row="4" Grid.Column="1"
+                                  Content="Start in fullscreen"
+                                  ToolTip.Tip="Enter fullscreen when the desktop shell opens." />
+                        <CheckBox x:Name="RememberWindowCheck" Grid.Row="5" Grid.Column="1"
+                                  Content="Remember window size and position"
+                                  ToolTip.Tip="Restore the last normal window size and position on the next launch." />
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="Fullscreen monitor" VerticalAlignment="Center"
+                                   ToolTip.Tip="Choose which monitor fullscreen uses." />
+                        <ComboBox x:Name="FullscreenMonitorCombo" Grid.Row="6" Grid.Column="1" Margin="0,0,0,4"
+                                  ToolTip.Tip="Primary follows the monitor that owns the window. A numbered entry pins fullscreen to that monitor." />
+                        <TextBlock Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2"
+                                   Text="Window geometry is stored in settings.json. A monitor that is no longer present is ignored and the window is centered instead."
+                                   Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"
+                                   ToolTip.Tip="Presentation-only. Window geometry never affects emulation, input, audio, or save states." />
                     </Grid>
                 </ScrollViewer>
             </TabItem>
@@ -101,9 +119,18 @@
                                    ToolTip.Tip="Frame skipping is presentation-only." />
                         <CheckBox x:Name="OverlayCheck" Grid.Row="15" Grid.Column="1" Content="Show FPS/status overlay"
                                   ToolTip.Tip="Show frame rate, renderer timing, and audio queue counters over the game." />
-                        <CheckBox x:Name="NativeScreenshotCheck" Grid.Row="16" Grid.Column="1"
-                                  Content="Also save the native CPU frame with screenshots"
-                                  ToolTip.Tip="Write a second, unfiltered PNG of the native CPU frame beside the filtered capture." />
+                        <StackPanel Grid.Row="16" Grid.Column="1" Spacing="4">
+                            <CheckBox x:Name="NativeScreenshotCheck"
+                                      Content="Also save the native CPU frame with screenshots"
+                                      ToolTip.Tip="Write a second, unfiltered image of the native CPU frame beside the filtered capture." />
+                            <Grid ColumnDefinitions="Auto,160" ColumnSpacing="8">
+                                <TextBlock Grid.Column="0" Text="Screenshot format" VerticalAlignment="Center"
+                                           ToolTip.Tip="Choose the image format for new screenshots." />
+                                <ComboBox x:Name="ScreenshotFormatCombo" Grid.Column="1" Width="160"
+                                          HorizontalAlignment="Left"
+                                          ToolTip.Tip="PNG is lossless; JPEG and WebP produce smaller files with some quality loss." />
+                            </Grid>
+                        </StackPanel>
                         <TextBlock Grid.Row="17" Grid.Column="0" Text="CRT bloom" VerticalAlignment="Center"
                                    ToolTip.Tip="Adjust the glow around bright areas in the CRT filter." />
                         <Slider x:Name="BloomSlider" Grid.Row="17" Grid.Column="1"
@@ -304,7 +331,7 @@
 
             <TabItem Header="Emulation" ToolTip.Tip="Per-game fixes, ARM, CLIO, CEL, and CD timing, CD speed, CPU clock, random seed, Opera DIPIR/soft reset, NVRAM storage, high-resolution mode, rewind/fast-forward, and overrides.">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="8">
+                <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="8">
                     <CheckBox x:Name="AutoFixesCheck" Grid.Row="0" Grid.Column="1"
                               Content="Apply the 4DO per-game fixes automatically"
                               ToolTip.Tip="Apply the compatibility fix mask from the built-in game database when a disc opens." />
@@ -505,6 +532,9 @@
                     <CheckBox x:Name="AutoResumeCheck" Grid.Row="41" Grid.Column="1" Margin="0,8,0,0"
                               Content="Resume the newest autosave at startup"
                               ToolTip.Tip="After reopening the last disc, load the autosave only when its disc and BIOS hashes match. Disable to leave it available under Emulation > Resume Autosave." />
+                    <CheckBox x:Name="AutoLoadLastSlotCheck" Grid.Row="42" Grid.Column="1" Margin="0,8,0,0"
+                              Content="Load the newest manual slot when a game opens"
+                              ToolTip.Tip="Opt-in: on disc open, load the newest manual save whose game ID matches. It runs only when the game opens and never replaces a slot selected during play." />
                 </Grid>
                 </ScrollViewer>
             </TabItem>
@@ -546,7 +576,7 @@
                     <Button Grid.Row="4" Grid.Column="2" Content="Browse" Click="OnBrowseSaveDirectoryAsync" Margin="0,0,0,8"
                             ToolTip.Tip="Choose the save-state folder." />
                     <TextBlock Grid.Row="5" Grid.Column="0" Text="Screenshots" VerticalAlignment="Center"
-                               ToolTip.Tip="Folder used for PNG screenshots." />
+                               ToolTip.Tip="Folder used for screenshots." />
                     <TextBox x:Name="ScreenshotDirectoryBox" Grid.Row="5" Grid.Column="1" Margin="0,0,6,8"
                              ToolTip.Tip="Path to the screenshot folder." />
                     <Button Grid.Row="5" Grid.Column="2" Content="Browse" Click="OnBrowseScreenshotDirectoryAsync" Margin="0,0,0,8"
@@ -704,6 +734,47 @@
                                    Text="Cover images are copyrighted by their respective publishers. The catalog and images are downloaded only from the configured server; no library, game, or user data is sent."
                                    Opacity="0.6" FontSize="11" TextWrapping="Wrap" Margin="0,12,0,0"
                                    ToolTip.Tip="See docs/CoverArt.md for the catalog format, hosting, and takedown policy." />
+                    </Grid>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Privacy" ToolTip.Tip="Automatic diagnostics, usage statistics, and stored account data.">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <Grid ColumnDefinitions="190,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="8">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Text="Privacy"
+                                   FontWeight="SemiBold" Margin="0,0,0,8"
+                                   ToolTip.Tip="Control automatic diagnostics, launch statistics, and stored account data." />
+                        <CheckBox x:Name="EnableBugReportsCheck" Grid.Row="1" Grid.Column="1"
+                                  Content="Send automatic bug reports"
+                                  ToolTip.Tip="Warning-or-higher events include the environment, error, and exception blocks. Automated smoke/probe runs never report. Takes effect on the next launch." />
+                        <TextBlock Grid.Row="2" Grid.Column="1"
+                                   Text="Warning-level diagnostics include environment, error, and exception details. Automated runs never report."
+                                   Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"
+                                   ToolTip.Tip="FIVEDO_BUG_REPORTS=0 still overrides this setting." />
+                        <CheckBox x:Name="EnableLaunchStatisticsCheck" Grid.Row="3" Grid.Column="1"
+                                  Content="Send launch statistics"
+                                  ToolTip.Tip="Sends only the application id and version. No user, machine, game, or settings data is included. Takes effect on the next launch." />
+                        <TextBlock Grid.Row="4" Grid.Column="1"
+                                   Text="Sends only the application id and version; no user, machine, or game data."
+                                   Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,12"
+                                   ToolTip.Tip="FIVEDO_STATS=0 and CI/automated runs still override this setting." />
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="RetroAchievements token" VerticalAlignment="Center"
+                                   ToolTip.Tip="The token is stored in settings.json." />
+                        <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="ClearTokenButton" Content="Clear saved token" Click="OnClearToken"
+                                    ToolTip.Tip="Remove the stored RetroAchievements API token when you choose OK." />
+                            <TextBlock x:Name="PrivacyStatusText" VerticalAlignment="Center" Opacity="0.75"
+                                       TextWrapping="Wrap"
+                                       ToolTip.Tip="Token-clearing status." />
+                        </StackPanel>
+                        <Expander Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2"
+                                  Header="What is sent" Margin="0,8,0,0"
+                                  ToolTip.Tip="Example bug-report and launch-statistics POST bodies generated from this build and machine. The bug-report body includes environment paths and a sample exception; API keys and the RetroAchievements token are not included.">
+                            <TextBox x:Name="PrivacyPayloadPreviewBox" IsReadOnly="True" AcceptsReturn="True"
+                                     TextWrapping="NoWrap" FontFamily="Consolas,monospace" FontSize="11"
+                                     Height="260" Margin="0,6,0,0"
+                                     ToolTip.Tip="Read-only preview of the JSON bodies the two telemetry features send." />
+                        </Expander>
                     </Grid>
                 </ScrollViewer>
             </TabItem>

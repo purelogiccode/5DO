@@ -68,6 +68,32 @@ public sealed class ScreenshotLibraryTests
     }
 
     [Fact]
+    public void List_IncludesJpegAndWebpCaptures()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"fivedo-shots-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(directory, "Gex (USA)-20261101-120000-f000010.jpg"), [1]);
+            File.WriteAllBytes(Path.Combine(directory, "Gex (USA)-20261101-120000-f000010.jpeg"), [1]);
+            File.WriteAllBytes(Path.Combine(directory, "Road Rash (USA)-20261031-090000-f000020.webp"), [1]);
+            File.WriteAllBytes(Path.Combine(directory, "notes.txt"), [1]);
+
+            var entries = ScreenshotLibrary.List(directory);
+
+            Assert.Equal(3, entries.Count);
+            Assert.Contains(entries, entry => entry.FileName.EndsWith(".jpg", StringComparison.Ordinal));
+            Assert.Contains(entries, entry => entry.FileName.EndsWith(".jpeg", StringComparison.Ordinal));
+            Assert.Contains(entries, entry => entry.FileName.EndsWith(".webp", StringComparison.Ordinal));
+            Assert.DoesNotContain(entries, entry => entry.FileName.EndsWith(".txt", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void List_FiltersByGameAndCaptureTime()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"fivedo-shots-{Guid.NewGuid():N}");

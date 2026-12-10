@@ -27,6 +27,7 @@ public static class HotkeyRouter
         ["Rewind"] = HotkeyAction.Rewind,
         ["FastForward"] = HotkeyAction.FastForward,
         ["ToggleFastForward"] = HotkeyAction.ToggleFastForward,
+        ["SlowMotion"] = HotkeyAction.SlowMotion,
         ["ToggleGamegun"] = HotkeyAction.ToggleGamegun,
         ["QuickMenu"] = HotkeyAction.QuickMenu,
         ["SwapDisc"] = HotkeyAction.SwapDisc,
@@ -70,6 +71,22 @@ public static class HotkeyRouter
         return action != HotkeyAction.None;
     }
 
+    /// <summary>Parses a persisted action name from a keyboard or gamepad hotkey map.</summary>
+    /// <param name="actionName">Persisted action name, for example <c>SaveState</c>.</param>
+    /// <param name="action">The matching action, or <see cref="HotkeyAction.None"/>.</param>
+    /// <returns><see langword="true"/> when the name is a known action.</returns>
+    public static bool TryParseActionName(string? actionName, out HotkeyAction action)
+    {
+        if (!string.IsNullOrWhiteSpace(actionName)
+            && Actions.TryGetValue(actionName, out action))
+        {
+            return true;
+        }
+
+        action = HotkeyAction.None;
+        return false;
+    }
+
     /// <summary>Gets the action name stored in <see cref="InputProfile.Hotkeys"/>.</summary>
     /// <param name="action">Action to name.</param>
     /// <returns>The persisted action name, or an empty string for <see cref="HotkeyAction.None"/>.</returns>
@@ -89,6 +106,7 @@ public static class HotkeyRouter
             HotkeyAction.Rewind => "Rewind",
             HotkeyAction.FastForward => "FastForward",
             HotkeyAction.ToggleFastForward => "ToggleFastForward",
+            HotkeyAction.SlowMotion => "SlowMotion",
             HotkeyAction.ToggleGamegun => "ToggleGamegun",
             HotkeyAction.QuickMenu => "QuickMenu",
             HotkeyAction.SwapDisc => "SwapDisc",

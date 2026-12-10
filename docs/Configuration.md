@@ -60,7 +60,7 @@ shows the owner and exits. `FIVEDO_ALLOW_MULTIPLE=1` disables that guard. Differ
 profiles or data directories use different lock files and may run together.
 
 Settings are written through a temporary file and an atomic replace by default and carry
-`"SettingsVersion": 10`. An older file is loaded with defaults for new properties and
+`"SettingsVersion": 11`. An older file is loaded with defaults for new properties and
 rewritten at the current version on the next save. If a cloud-sync provider, read-only
 file, or another process denies the atomic replace, the store copies the completed
 temporary file over the destination; if even that write is denied, the application keeps
@@ -83,8 +83,10 @@ every serialized property in `AppSettings`.
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
-| `SettingsVersion` | int | `10` | Settings schema version. Unversioned files are migrated on load. |
+| `SettingsVersion` | int | `11` | Settings schema version. Unversioned files are migrated on load. |
 | `Language` | string | `"system"` | UI locale code (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-br`, `zh`) or `system`. Presentation-only; `--locale` overrides it for one launch. |
+| `EnableBugReports` | bool | `true` | Allow warning-or-higher events to be submitted to the bug-report service. Read at startup; `FIVEDO_BUG_REPORTS=0` and automated runs still override it. |
+| `EnableLaunchStatistics` | bool | `true` | Send the application id and version to the launch-statistics service. Read at startup; `FIVEDO_STATS=0` and automated runs still override it. |
 | `FirstRunCompleted` | bool | `false` | Whether the first-run guide has been shown. |
 | `BiosPath` | string | `""` | Last primary BIOS path; fallback when auto-selection is off or unavailable. |
 | `Bios2Path` | string | `""` | Optional BIOS2/Kanji font path. |
@@ -105,6 +107,7 @@ every serialized property in `AppSettings`.
 | `AutoSaveEnabled` | bool | `true` | Write the rolling autosave on pause, clean exit, and the configured interval. It never overwrites a manual slot and is suppressed in RetroAchievements hardcore mode. |
 | `AutoSaveIntervalSeconds` | int | `300` | Interval autosave period in seconds, clamped to 60..3600 (1-60 minutes). Zero or missing uses 300. |
 | `AutoResumeEnabled` | bool | `true` | Restore the autosave when the last disc reopens at startup, only when its disc and BIOS hashes match. Disable to leave it under **Emulation > Resume Autosave**. |
+| `AutoLoadLastManualSlot` | bool | `false` | Opt-in: when a disc opens, load the newest manual slot whose game ID matches. It runs once per open, skips hardcore/netplay/movie/smoke runs, and suppresses autosave-resume for that open. |
 | `LibraryFolders` | string[] | `[]` | Folders scanned by the game library. |
 | `LibraryCardSize` | double | `176` | Game-card width in device-independent pixels for the grid library (128-384). Invalid values fall back to the default. |
 | `LibraryMetadataPath` | string | `""` | Optional offline metadata JSON; empty means `<LocalApplicationData>/5DO/library-metadata.json`. |
@@ -124,6 +127,12 @@ every serialized property in `AppSettings`.
 | `FrameDelayFrames` | int | `0` | Hold the presented image this many frames behind the core, 0-8. Intentionally increases latency; zero is the default. |
 | `IntegerScale` | bool | `true` | Prefer integer scaling for 4:3/integer modes. |
 | `DisplayRefreshRate` | int | `60` | Presentation refresh rate in hertz. `60` keeps render-on-demand, `30`-`480` re-present the latest frame at that rate, and `0` follows the compositor. The 3DO still produces 60 fields per second (50 for PAL). |
+| `RememberWindowGeometry` | bool | `true` | Restore the last normal window size and position. Off-screen saved positions are ignored and the window is centered. |
+| `WindowWidth`, `WindowHeight` | int | `1060`, `620` | Last normal window size, clamped to 640×480..10000×10000. |
+| `WindowX`, `WindowY` | int? | `null` | Last normal window position; null centers the window. |
+| `WindowMaximized` | bool | `false` | Restore the window maximized. |
+| `StartFullscreen` | bool | `false` | Enter fullscreen when the desktop shell opens. `--fullscreen` also requests it. |
+| `FullscreenMonitor` | int | `-1` | Fullscreen monitor index, or -1 for the current monitor. |
 | `OverscanPixels` | int | `0` | Legacy uniform crop applied to every edge when the per-edge values are all zero (0-32). Presentation-only. |
 | `OverscanLeft` | int | `0` | Left-edge crop in native pixels (0-32). Takes precedence over `OverscanPixels` when any per-edge value is nonzero. |
 | `OverscanTop` | int | `0` | Top-edge crop in native pixels (0-32). |
@@ -143,14 +152,15 @@ every serialized property in `AppSettings`.
 | `RetroAchievementsEnabled` | bool | `false` | Enable the RetroAchievements client. |
 | `RetroAchievementsUsername` | string | `""` | Account name. |
 | `RetroAchievementsToken` | string | `""` | API token returned by the login endpoint. Treat the settings file as sensitive. |
-| `RetroAchievementsHardcore` | bool | `false` | Use hardcore rules and unlocks. Blocks save-state loads, rewind, frame advance, cheats, TAS/movie playback, input recording, and input tools; fast-forward and creating save states remain available. Casual-to-hardcore switches reset the game. Hardcore credit is pending RA client approval. |
+| `RetroAchievementsHardcore` | bool | `false` | Use hardcore rules and unlocks. Blocks save-state loads, rewind, frame advance, cheats, TAS/movie playback, input recording, slow motion, and input tools; fast-forward and creating save states remain available. Casual-to-hardcore switches reset the game. Hardcore credit is pending RA client approval. |
 | `RetroAchievementsShowNotifications` | bool | `true` | Show unlock/game-identification OSD messages. |
 | `RetroAchievementsShowProgressNotifications` | bool | `false` | Show measured-progress OSD messages. |
 | `RetroAchievementsShowRichPresence` | bool | `true` | Show rich presence in the shell. |
 | `RetroAchievementsShowLeaderboardNotifications` | bool | `true` | Show leaderboard start/cancel/submit OSD messages. |
 | `RetroAchievementsHost` | string | `"https://retroachievements.org"` | Web API host. |
 | `QuickMenuEnabled` | bool | `true` | Enable the F4/Select+Start in-game quick menu. |
-| `SaveNativeScreenshot` | bool | `false` | Also write a `-native.png` CPU frame with each screenshot. |
+| `SaveNativeScreenshot` | bool | `false` | Also write a `-native` CPU frame beside each screenshot. |
+| `ScreenshotFormat` | enum string | `"Png"` | New screenshot format: `Png` (lossless), `Jpeg`, or `Webp` (both lossy, quality 90). |
 | `Bloom` | float | `0.35` | CRT bloom strength, 0..1. |
 | `FsrSharpness` | float | `0.8` | FSR 1.0 RCAS sharpness, 0 (soft) .. 1 (maximum). |
 | `HighResolution` | bool | `true` | 640x480 presentation mode, enabled by default for new settings; the guest stays native and the frame is a 2x nearest upscale. |
@@ -270,7 +280,7 @@ player-1 defaults. See section 3 for the full input structure.
 
 ```json
 {
-  "SettingsVersion": 10,
+  "SettingsVersion": 11,
   "FirstRunCompleted": true,
   "BiosPath": "C:\\3DO\\panafz1.bin",
   "Bios2Path": "",
@@ -283,6 +293,8 @@ player-1 defaults. See section 3 for the full input structure.
   "DonationEmail": "",
   "HasDonated": false,
   "DonationLastCheckedUtc": null,
+  "EnableBugReports": true,
+  "EnableLaunchStatistics": true,
   "DiscPath": "C:\\3DO\\Road Rash (USA).chd",
   "RecentDiscs": [
     "C:\\3DO\\Road Rash (USA).chd"
@@ -295,6 +307,15 @@ player-1 defaults. See section 3 for the full input structure.
   "AutoSaveEnabled": true,
   "AutoSaveIntervalSeconds": 300,
   "AutoResumeEnabled": true,
+  "AutoLoadLastManualSlot": false,
+  "RememberWindowGeometry": true,
+  "WindowWidth": 1060,
+  "WindowHeight": 620,
+  "WindowX": null,
+  "WindowY": null,
+  "WindowMaximized": false,
+  "StartFullscreen": false,
+  "FullscreenMonitor": -1,
   "LibraryFolders": [
     "C:\\3DO"
   ],
@@ -340,6 +361,7 @@ player-1 defaults. See section 3 for the full input structure.
   "RetroAchievementsHost": "https://retroachievements.org",
   "QuickMenuEnabled": true,
   "SaveNativeScreenshot": false,
+  "ScreenshotFormat": "Png",
   "Bloom": 0.35,
   "FsrSharpness": 0.8,
   "HighResolution": true,
@@ -410,6 +432,7 @@ player-1 defaults. See section 3 for the full input structure.
       "Rewind": "R",
       "FastForward": "Tab",
       "ToggleFastForward": "Space",
+      "SlowMotion": "T",
       "ToggleGamegun": "F1"
     }
   }
@@ -445,6 +468,10 @@ warn when the loaded BIOS hash differs from the state header.
 
 - `Players`: array of eight `PlayerProfile` objects.
 - `Hotkeys`: action-name to key-name map.
+- `GamepadHotkeys`: optional action-name to physical-control map. It is empty by default
+  so a pad button is never consumed by both a console action and the emulated pad.
+- `GamepadDeadZone`: analog stick dead zone, 0-1, default 0.5.
+- `GamepadTriggerThreshold`: analog trigger press threshold, 0-1, default 0.5.
 
 Each `PlayerProfile`:
 
@@ -498,11 +525,21 @@ PlayStation pads keep the same physical positions after layout detection: Cross 
 Create is Select (X), Options is Start (P), and L3/R3 are the stick clicks.
 
 Explicit stick/trigger bindings win over the fallback. The default radial dead zone is
-0.5; the default trigger threshold is 0.5.
+0.5, the default trigger threshold is 0.5, and the default stick response is linear
+(1.0). All three are configurable in the Input Bindings Gamepad tab; the thresholds are
+clamped to 0-1 and the response curve to 0.5-2 when the profile is loaded.
+
+The Input Bindings dialog also manages named input profiles. They are stored as the same
+JSON format in `<data>/input-profiles/<name>.json`; **Save As** writes the current
+bindings, selecting an entry loads it into the dialog, **Delete** requires a second click
+to confirm, and **Import**/**Export** copy a profile file. The names are normalized with
+`PortablePaths.NormalizeProfileName`, so path separators cannot escape the profile
+folder. **OK** still writes the edited bindings to the active `settings.json` profile.
 
 **Hotkeys:** the profile stores default F5 (save), F8 (load), F6/F7 (previous/next
 slot), F9 (advance one frame while paused), Shift+F9 (rewind one frame), R (rewind one
 second), P (pause/resume), Tab (hold to fast-forward), Space (toggle fast-forward),
+T (cycle slow motion off/0.5x/0.25x),
 F1 (connect/disconnect Gamegun), F4 (quick menu), F12 (screenshot), F11 (fullscreen),
 and F10 (reset). Alt+Enter also
 toggles fullscreen. The shell dispatches these bindings before forwarding a key to the
@@ -514,8 +551,13 @@ disarms that second press.
 `HotkeyRouter` resolves the persisted action names case-insensitively, so a custom key
 assignment in the profile is honored. Unknown action names and unbound keys are ignored.
 
-The binding editor reports conflicts when one key/control is bound to multiple buttons
-or one hotkey is bound to multiple actions.
+The binding editor reports conflicts when one key/control is bound to multiple buttons,
+one hotkey is bound to multiple actions, or a gamepad hotkey uses a control that is also
+mapped to a player button. The **Hotkeys** tab edits the global console hotkey map
+(rebind, clear, reset) and optionally assigns a physical gamepad control to each action;
+cleared actions are stored as empty keys so the default binding is not re-added on the
+next launch. Gamepad hotkeys are edge-triggered; a hold-style `FastForward` binding starts
+on press and stops on release.
 
 `InputProfileStore` can load/save a standalone input JSON file, but the desktop shell
 uses the embedded `AppSettings.Input` object. There is no separate `input.json` by
@@ -721,7 +763,7 @@ written after the run when supplied.
 | `DiscPath` | Last disc; used by optional startup auto-open. |
 | `RecentDiscs` | Newest first, deduplicated case-insensitively, capped at 10. |
 | `SaveDirectory` | Default `.../5DO/states`; used by `SaveStateSlotManager`. |
-| `ScreenshotDirectory` | Empty means Pictures; screenshots are named `<game>-<yyyyMMdd-HHmmss>-f<frame>.png`. |
+| `ScreenshotDirectory` | Empty means Pictures; screenshots are named `<game>-<yyyyMMdd-HHmmss>-f<frame>.<ext>` with the configured `ScreenshotFormat` extension. |
 | `CoverDirectory` | Optional shared folder for cover art named after the disc files. |
 | `UseOnlineCovers` | Enables the online cover catalog (default `true`). |
 | `AutoDownloadCovers` | Downloads missing covers after a library scan (default `true`). |
@@ -858,18 +900,25 @@ library refresh and works fully offline.
 Screenshots:
 
 - Default directory: Pictures.
-- Name: `<sanitized game name>-<yyyyMMdd-HHmmss>-f<frames:D6>.png`.
+- Name: `<sanitized game name>-<yyyyMMdd-HHmmss>-f<frames:D6>.<ext>`, where `<ext>` is
+  `png`, `jpg`, or `webp` from `ScreenshotFormat`.
 - With `SaveNativeScreenshot`, a second
-  `<name>-<stamp>-f<frames:D6>-native.png` is written from the CPU assembler.
+  `<name>-<stamp>-f<frames:D6>-native.<ext>` is written from the CPU assembler.
 - The filtered screenshot comes from the OpenGL readback when available; otherwise the
   CPU frame is used.
+- The sidecar also stores optional user `Tags` and `Notes`; the gallery edits both and
+  saves them without touching the image.
 
 Save slots:
 
 - `SaveSlotCount` defaults to 10 and is clamped to 1..100 on load.
 - Files: `slot-NN.tdos`, `slot-NN.json`, `slot-NN.png` (zero-based `NN`).
 - The state header is authoritative for game ID and frame count; the sidecar is
-  metadata only and may be missing.
+  metadata only and may be missing. It can also store an optional user `Name` and
+  `Notes`; `SaveStateSlotManager.UpdateMetadata` updates them without rewriting the
+  state.
+- `SaveSlotQuery` provides the desktop filter (all/current game), search, and sort
+  (slot/name/newest/frames). It is presentation-only and never moves slot files.
 - Writes are atomic; a failed load does not change the current slot index.
 - See [`SaveStates.md`](SaveStates.md) for the format.
 
@@ -882,6 +931,9 @@ Autosave:
 - `AutoResumeEnabled` restores it after the last disc reopens, but only when the state's
   disc game ID and effective BIOS MD5 match the current machine. A mismatch is refused
   with an actionable message and the machine is untouched.
+- `AutoLoadLastManualSlot` (default false) loads the newest manual slot whose game ID
+  matches when a disc opens. It skips hardcore, netplay, movie, and automated smoke runs,
+  and suppresses the autosave restore for that open.
 - RetroAchievements hardcore mode suppresses autosave writes and restores.
 - Settings schema version 11 adds `AutoSaveEnabled`, `AutoSaveIntervalSeconds`, and
   `AutoResumeEnabled`; older files load with the defaults shown above.

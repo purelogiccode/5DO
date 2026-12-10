@@ -121,7 +121,7 @@ FiveDo.Cdrom --------------> Core
 | `FiveDo.Cheats` | Per-game cheat parser, typed/conditional/button engine, atomic JSON store | `CheatSet`, `CheatEntry`, `CheatDocument`, `CheatStore` | Machine, Input |
 | `FiveDo.Tas` | TAS movie container, recorder/playback PBUS sources, branch/trim editor, frame/PC/state verifier | `MovieFile`, `Movie`, `MovieHeader`, `MovieRecorder`, `MoviePbusSource`, `MovieEditor`, `MovieVerifier` | Core, Input |
 | `FiveDo.Scripting` | Sandboxed Lua input scripting and frame/button emission | `LuaInputScript` | Core, Input, Tas, MoonSharp |
-| `FiveDo.Host` | Core thread/pacing, settings, BIOS/disc/NVRAM loading, audio/input backends, save slots, library, fixes, autopilot | `CoreRunner`, `AudioFramePacer`, `AppSettings`, `AppSettingsStore`, `NvramStore`, `SaveStateSlotManager`, `StateInspector`, `GameLibraryScanner`, `GameCompatibility`, `MemoryPatch`, `RoadRashAutopilot` | Core, Machine, Storage, Audio, Input, Video, Diagnostics |
+| `FiveDo.Host` | Core thread/pacing, slow motion, settings, BIOS/disc/NVRAM loading, audio/input backends, save slots, library, fixes, autopilot | `CoreRunner`, `AudioFramePacer`, `AppSettings`, `AppSettingsStore`, `NvramStore`, `SaveStateSlotManager`, `StateInspector`, `GameLibraryScanner`, `GameCompatibility`, `MemoryPatch`, `RoadRashAutopilot` | Core, Machine, Storage, Audio, Input, Video, Diagnostics |
 | `FiveDo.Cli` | Headless commands, JSON contracts | `Program`, `CliJsonModels` | Host |
 | `FiveDo.Frontend.Avalonia` | Desktop shell, library, settings, input, save slots, logs, donation banner, GPU probes | `MainWindow`, `VideoSurface`, `SettingsWindow`, `InputBindingsWindow`, `SaveSlotsWindow`, `LogsWindow`, `WelcomeWindow`, `DonationEmailWindow`, `GlProbeWindow`, `GlProbeOptions`, `VkProbeRunner`, `VkProbeOptions`, `GlBackendOption`, `PlatformGamepadBackend` | Host, Video.OpenGL, Video.Vulkan, Avalonia |
 | `FiveDo.Tests` | Unit/integration/golden/CLI/frontend tests | subsystem fixtures, ARM test assembler/rig, fake chips/MMIO, PNG writer | all production projects |
@@ -332,6 +332,16 @@ lines from the current VDLP state for the optional multitask path.
   `InputManager.Recorder` is called on the emulation thread and `FrameProvider`
   supplies the frame number. The desktop writes `<game>-<timestamp>-input.txt`.
 - Keyboard/gamepad profiles are per-player; gamepad fallbacks for sticks/triggers.
+  `InputProfile.GamepadDeadZone` and `GamepadTriggerThreshold` are clamped on load and
+  passed to every `GamepadMapper.Map`/`GamepadHotkeyRouter.ResolveMask` call.
+- `HotkeyBindingEditor` edits the global console key and gamepad hotkey maps for the
+  **Hotkeys** tab, preventing duplicate controls and storing cleared actions as empty
+  strings so defaults are not re-added on the next load.
+- `PlatformGamepadBackend` resolves `InputProfile.GamepadHotkeys` on the emulation thread
+  with `GamepadHotkeyRouter`, publishes edge-triggered press/release masks, and
+  `MainWindow.ProcessGamepadHotkeys` dispatches them through `HandleHotkey`. A
+  `FastForward` release stops fast-forward. A 50 ms UI timer pumps the same path while
+  emulation is paused or stopped, because `CoreStatus` only fires while the core runs.
 - `HotkeyRouter` resolves the persisted console hotkeys; the shell dispatches
   them before forwarding a key to the emulated pad. P pauses/resumes, Tab holds
   fast-forward, Space toggles fast-forward, and F1 connects or disconnects the Gamegun.
@@ -365,6 +375,7 @@ lines from the current VDLP state for the optional multitask path.
 - `AppSettings`/`AppSettingsStore` are source-generated JSON, atomic writes.
 - `NvramStore` 250 ms debounce, atomic writes, `.bad` on corruption.
 - `SaveStateSlotManager` slots/metadata/thumbnails; state header authoritative.
+  `SaveSlotQuery` is the presentation-only filter/search/sort layer for the slot window.
 - `GameLibraryScanner` extensions/depth/cover art.
 - `GameCompatibility` maps 4DO IDs to fix bits.
 - `RoadRashAutopilot` is a test harness; do not generalize it without evidence.

@@ -3,20 +3,40 @@
         xmlns:ctrl="using:FiveDo.Frontend.Avalonia.Controls"
         x:Class="FiveDo.Frontend.Avalonia.Views.InputBindingsWindow"
         Title="Input Bindings"
-        Width="840" Height="640"
+        Width="1040" Height="700"
         WindowStartupLocation="CenterOwner">
 
     <Grid ColumnDefinitions="*,236" Margin="12">
         <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto" Margin="0,0,12,0">
-            <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*">
-                <TextBlock Grid.Column="0" Text="Player" VerticalAlignment="Center" Margin="0,0,6,0"
-                           ToolTip.Tip="Choose which player's bindings to edit." />
-                <ComboBox x:Name="PlayerCombo" Grid.Column="1" Width="120" SelectionChanged="OnPlayerChanged"
-                          ToolTip.Tip="Players 1-6. Each player has an independent keyboard and gamepad profile." />
-                <TextBlock Grid.Column="2" Margin="12,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center"
-                           Text="Keyboard: select Rebind, then press the new key. Gamepad: choose a 3DO button for each physical control."
-                           ToolTip.Tip="Keyboard rows capture the next key. Gamepad rows map a physical control to a 3DO button." />
-            </Grid>
+            <StackPanel Grid.Row="0" Spacing="6">
+                <Grid ColumnDefinitions="Auto,170,Auto,150,Auto,Auto,Auto,*" ColumnSpacing="6">
+                    <TextBlock Grid.Column="0" Text="Profile" VerticalAlignment="Center"
+                               ToolTip.Tip="Load a named input profile, or save the current bindings under a new name." />
+                    <ComboBox Grid.Column="1" x:Name="ProfileCombo" SelectionChanged="OnProfileChanged"
+                              ToolTip.Tip="Named profiles are stored in the 5DO data folder. Selecting one replaces the current edits." />
+                    <TextBlock Grid.Column="2" Text="Name" VerticalAlignment="Center"
+                               ToolTip.Tip="Name used by Save As." />
+                    <TextBox Grid.Column="3" x:Name="ProfileNameBox"
+                             ToolTip.Tip="Type a name, then choose Save As to store the current bindings as a named profile." />
+                    <Button Grid.Column="4" Content="Save As..." Click="OnSaveProfile"
+                            ToolTip.Tip="Save the current bindings under the typed name." />
+                    <Button Grid.Column="5" Content="Import..." Click="OnImportProfileAsync"
+                            ToolTip.Tip="Import an input profile JSON file into the named profile folder." />
+                    <Button Grid.Column="6" Content="Export..." Click="OnExportProfileAsync"
+                            ToolTip.Tip="Export the current bindings to a JSON file." />
+                    <Button Grid.Column="7" Content="Delete" Click="OnDeleteProfile" HorizontalAlignment="Left"
+                            ToolTip.Tip="Delete the selected named profile. Click again to confirm." />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,Auto,*">
+                    <TextBlock Grid.Column="0" Text="Player" VerticalAlignment="Center" Margin="0,0,6,0"
+                               ToolTip.Tip="Choose which player's bindings to edit." />
+                    <ComboBox Grid.Column="1" x:Name="PlayerCombo" Width="120" SelectionChanged="OnPlayerChanged"
+                              ToolTip.Tip="Players 1-6. Each player has an independent keyboard and gamepad profile." />
+                    <TextBlock Grid.Column="2" Margin="12,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center"
+                               Text="Keyboard: select Rebind, then press the new key. Gamepad: choose a 3DO button for each physical control."
+                               ToolTip.Tip="Keyboard rows capture the next key. Gamepad rows map a physical control to a 3DO button." />
+                </Grid>
+            </StackPanel>
 
             <TabControl Grid.Row="1" Margin="0,8"
                         ToolTip.Tip="Keyboard and gamepad binding pages.">
@@ -27,11 +47,54 @@
                 </TabItem>
                 <TabItem Header="Gamepad" ToolTip.Tip="Map physical gamepad controls to 3DO buttons.">
                     <Grid RowDefinitions="Auto,*" Margin="4">
-                        <TextBlock Grid.Row="0" TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,6"
-                                   Text="Left-stick directions fall back to the D-pad when no stick binding is set; analog triggers fall back to the matching shoulder."
-                                   ToolTip.Tip="Unmapped stick directions and triggers use sensible fallbacks." />
+                        <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,6">
+                            <Grid ColumnDefinitions="120,*,Auto">
+                                <TextBlock Text="Dead zone" VerticalAlignment="Center"
+                                           ToolTip.Tip="Radial dead zone applied to both analog sticks." />
+                                <Slider x:Name="DeadZoneSlider" Grid.Column="1" Minimum="0" Maximum="1"
+                                        TickFrequency="0.05" ValueChanged="OnDeadZoneChanged"
+                                        ToolTip.Tip="0.50 is the default. Raise it for worn sticks; lower it for finer control." />
+                                <TextBlock x:Name="DeadZoneText" Grid.Column="2" Width="42"
+                                           TextAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                            <Grid ColumnDefinitions="120,*,Auto">
+                                <TextBlock Text="Trigger threshold" VerticalAlignment="Center"
+                                           ToolTip.Tip="Analog trigger press threshold." />
+                                <Slider x:Name="TriggerThresholdSlider" Grid.Column="1" Minimum="0" Maximum="1"
+                                        TickFrequency="0.05" ValueChanged="OnTriggerThresholdChanged"
+                                        ToolTip.Tip="0.50 is the default. Lower it for a shorter trigger pull." />
+                                <TextBlock x:Name="TriggerThresholdText" Grid.Column="2" Width="42"
+                                           TextAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                            <Grid ColumnDefinitions="120,*,Auto">
+                                <TextBlock Text="Stick response" VerticalAlignment="Center"
+                                           ToolTip.Tip="Shapes analog stick travel before the dead zone. Lower values reach it sooner; higher values require more travel." />
+                                <Slider x:Name="StickCurveSlider" Grid.Column="1" Minimum="0.5" Maximum="2"
+                                        TickFrequency="0.05" ValueChanged="OnStickCurveChanged"
+                                        ToolTip.Tip="1.00 is linear. 0.70 is quicker; 1.40 requires more push." />
+                                <TextBlock x:Name="StickCurveText" Grid.Column="2" Width="42"
+                                           TextAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock TextWrapping="Wrap" Opacity="0.8"
+                                       Text="Left-stick directions fall back to the D-pad when no stick binding is set; analog triggers fall back to the matching shoulder."
+                                       ToolTip.Tip="Unmapped stick directions and triggers use sensible fallbacks." />
+                        </StackPanel>
                         <ScrollViewer Grid.Row="1">
                             <StackPanel x:Name="GamepadRowsPanel" Spacing="4" />
+                        </ScrollViewer>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Hotkeys" ToolTip.Tip="Rebind console hotkeys such as save, load, screenshot, and fullscreen.">
+                    <Grid RowDefinitions="Auto,Auto,*" Margin="4">
+                        <TextBlock Grid.Row="0" TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,6"
+                                   Text="Console hotkeys are handled before the emulated pad. Select Rebind and press the new key, or Clear to leave the action unbound."
+                                   ToolTip.Tip="Hotkeys are global, not per player. Clearing a hotkey is preserved across restarts." />
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
+                            <Button Content="Reset Hotkeys" Click="OnResetHotkeys"
+                                    ToolTip.Tip="Restore the default console hotkey map." />
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="2">
+                            <StackPanel x:Name="HotkeyRowsPanel" Spacing="4" />
                         </ScrollViewer>
                     </Grid>
                 </TabItem>

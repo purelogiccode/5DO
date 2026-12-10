@@ -2,6 +2,7 @@ using System;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -111,6 +112,23 @@ public static class ApplicationStatsClient
         {
             Serilog.Log.Debug(exception, "Application stats request failed.");
         }
+    }
+
+    /// <summary>Gets the exact payload sent by a launch-statistics request.</summary>
+    /// <returns>The application id and version that would be submitted.</returns>
+    public static ApplicationStatsPayload CreatePayload()
+    {
+        ApplicationStatsOptions options = CreateOptions();
+        return new ApplicationStatsPayload(options.ApplicationId, options.Version);
+    }
+
+    /// <summary>Serializes the launch-statistics payload to indented JSON for the privacy preview.</summary>
+    /// <returns>Indented JSON.</returns>
+    public static string CreatePreviewJson()
+    {
+        return JsonSerializer.Serialize(
+            CreatePayload(),
+            ApplicationStatsJsonContext.Default.ApplicationStatsPayload);
     }
 
     /// <summary>Gets a value indicating whether launch statistics are enabled.</summary>

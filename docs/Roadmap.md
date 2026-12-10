@@ -76,12 +76,44 @@ short version:
 - `UX-16` signed Windows/macOS artifacts when the certificate and Apple account are
   available.
 
-**Product and rendering**
+**Product and UX**
+
+- Landed since 1.22.0: keyboard hotkey remapping UI and optional direct gamepad
+  hotkeys, with a **Hotkeys** tab, conflict detection, persistent clear/reset,
+  edge-triggered presses, and configurable dead zone/trigger threshold; save slots also
+  support user names, notes, per-game filtering,
+  search, sorting, and an opt-in newest-manual-slot load on game open; window geometry,
+  start-fullscreen, and fullscreen-monitor selection are remembered; Privacy settings
+  control automatic bug reports/statistics and can clear the saved RA token.
+- `UX-40` in-app compatibility and recommended-settings panel: grade, notes, known
+  issues, recommended BIOS/region/input/CEL timing, and **Apply recommended settings**.
+- `UX-41` input polish: per-game bindings, optional haptics, and Set All/Clear All.
+  Keyboard/gamepad hotkeys, configurable dead zone/trigger threshold, the stick response
+  curve, and named input profiles with import/export are in the current build.
+- `UX-43` privacy/trust: OS-keychain RetroAchievements token storage. The Settings >
+  Privacy toggles, token clear, and live "What is sent" payload preview are in the
+  current build.
+- `UX-50` multi-player input recording/timeline. Screenshot tags/notes,
+  PNG/JPEG/WebP capture, file clipboard copy, slow motion, and the all-player TAS movie
+  editor are in the current build.
+- `UX-39` Library 2.0: in-app metadata lookup, rich details, statistics, achievement
+  progress, facets/collections, and multi-disc grouping.
+- `UX-44` accessibility and couch UI: UI scale, light/high-contrast themes, screen-reader
+  labels, and controller-only navigation.
+- `UX-42` RetroAchievements 2.0: badge overlay, leaderboard browser, bonus sets,
+  screenshot-on-unlock, and offline leaderboard queue.
+- `NET-03` netplay social QoL: chat, ping/quality display, invite links, and automatic
+  delay tuning.
+
+**Rendering and preservation**
 
 - `SYS-29` representative real 3DO MDS/MDF and CloneCD CCD/IMG/SUB validation; the
   readers and synthetic data/audio tests are complete.
+- `SYS-30` user-supplied IPS/BPS disc patches for translations and bug fixes.
+- `SYS-31` Opera-style ODE virtual-disc guest API (niche; only if ODE homebrew matters).
 - `VID-20` true-2x CEL production completeness; `VID-21` GPU CEL rasterization as a
   bounded probe.
+- `REL-15` in-app updater after `UX-16` signing.
 
 **Accuracy residuals (not release blockers)**
 

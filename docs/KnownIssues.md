@@ -600,7 +600,9 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   recreates the context for the next render pass, so `VideoSurface.OpenGlLost` now keeps
   the surface attached, logs the event without reporting it, and re-arms the renderer when
   `OpenGlReady` fires. A two-second watchdog switches to the CPU presenter only if the
-  compositor does not recreate the context.
+  compositor does not recreate the context. Handled OpenGL fallback warnings are logged
+  without a bug report, so a driver that cannot create a context at all does not report
+  one per launch either.
 - Linux OpenGL GPU presentation is validated on the 2026-11-16 bare-metal host: the X11
   GL probe and Vulkan shell pass. **macOS OpenGL presentation is not implemented by
   Avalonia**: its macOS backend is Metal-only and never initializes `OpenGlControlBase`,

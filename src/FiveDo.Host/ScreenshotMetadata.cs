@@ -25,6 +25,12 @@ public sealed class ScreenshotMetadata
     /// <summary>Gets or sets the 4DO game ID, or an empty string when unknown.</summary>
     public string GameId { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets optional user tags for the capture.</summary>
+    public string Tags { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets optional user notes for the capture.</summary>
+    public string Notes { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the emulated frame number, or -1 when unavailable.</summary>
     public long Frame { get; set; } = -1;
 
@@ -153,7 +159,7 @@ public sealed class ScreenshotMetadata
     }
 
     /// <summary>Gets the sidecar path for a screenshot.</summary>
-    /// <param name="screenshotPath">Screenshot PNG path.</param>
+    /// <param name="screenshotPath">Screenshot image path.</param>
     /// <returns>The adjacent <c>.json</c> path.</returns>
     public static string GetSidecarPath(string screenshotPath)
     {
@@ -162,7 +168,7 @@ public sealed class ScreenshotMetadata
     }
 
     /// <summary>Writes the sidecar beside a screenshot.</summary>
-    /// <param name="screenshotPath">Screenshot PNG path.</param>
+    /// <param name="screenshotPath">Screenshot image path.</param>
     public void Save(string screenshotPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(screenshotPath);
@@ -203,15 +209,23 @@ public sealed class ScreenshotMetadata
     }
 
     /// <summary>Loads sidecar metadata for a screenshot.</summary>
-    /// <param name="screenshotPath">Screenshot PNG path.</param>
+    /// <param name="screenshotPath">Screenshot image path.</param>
     /// <returns>The metadata, or <see langword="null"/> when the sidecar is absent or invalid.</returns>
     public static ScreenshotMetadata? Load(string screenshotPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(screenshotPath);
         var path = GetSidecarPath(screenshotPath);
-        if (!File.Exists(path) && screenshotPath.EndsWith("-native.png", StringComparison.OrdinalIgnoreCase))
+        if (!File.Exists(path))
         {
-            path = GetSidecarPath(screenshotPath[..^"-native.png".Length] + ".png");
+            var stem = Path.GetFileNameWithoutExtension(screenshotPath);
+            if (stem.EndsWith("-native", StringComparison.OrdinalIgnoreCase))
+            {
+                var sibling = stem[..^"-native".Length] + Path.GetExtension(screenshotPath);
+                var directory = Path.GetDirectoryName(screenshotPath);
+                path = GetSidecarPath(string.IsNullOrEmpty(directory)
+                    ? sibling
+                    : Path.Combine(directory, sibling));
+            }
         }
 
         if (!File.Exists(path))

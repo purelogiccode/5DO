@@ -50,6 +50,9 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <!-- Match the SkiaSharp that Avalonia.Skia already resolves so screenshot
+         encoding uses the bundled libSkiaSharp without a second native asset. -->
+    <PackageReference Include="SkiaSharp" VersionOverride="3.119.4" />
     <PackageReference Include="Meziantou.Analyzer">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

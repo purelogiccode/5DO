@@ -1,5 +1,31 @@
 # Project Status and Next Steps
 
+**2026-12-10, plan re-baseline and reference audit:** the active
+[ImplementationPlan.md](ImplementationPlan.md) now contains only missing work. The
+completed v1.22.0 baseline and the 4DO/FreeDO/opera-libretro audit moved to
+[ImplementationPlanArchive.md](ImplementationPlanArchive.md) §18-§20. The audit confirmed
+that 4DO-master and fourdo-code-r389-trunk are byte-identical 4DO 1.3.2.4 trees, FreeDO is
+a shell-less core, and opera-libretro's 18 core options are covered by 5DO; the only
+reference behavior not modeled is the ODE virtual-disc guest API. The new product backlog
+covers compatibility/recommended settings, hotkey and controller polish, privacy
+controls, Library 2.0, RetroAchievements 2.0, accessibility/couch UI, window/display QoL,
+save-state QoL, slow motion, cheat search, screenshot extras, netplay social QoL, disc
+patches, ODE, and the in-app updater. See `ImplementationPlan.md` §3.4–§3.7.
+The first product features are also in: the Input Bindings dialog now has a **Hotkeys**
+tab with keyboard rebind/clear/reset, optional direct gamepad hotkeys, edge-triggered
+Fast forward, configurable dead zone/trigger threshold, and conflict detection; save
+slots now support user names, notes, per-game
+filtering, search, sorting, and an opt-in newest-manual-slot load on game open; window
+geometry, start-fullscreen, and fullscreen-monitor selection are remembered; Settings >
+Privacy controls automatic bug reports/statistics and can clear the saved RA token;
+screenshots support tags and notes and can be saved as PNG, JPEG, or WebP; the TAS movie
+editor edits every recorded player; slow motion adds 0.5x/0.25x presentation with a
+hotkey, menu, and quick-menu button; the gamepad tab adds a configurable stick response
+curve; input bindings can load, save, import, and export named profiles; Settings >
+Privacy shows the exact bug-report and launch-statistics payloads.
+Suite **2,805/2,805**; build, format, and InspectCode
+are clean; the frontend smoke marker passes.
+
 **2026-12-05, v1.22.0 VRR and paged-library release:** adaptive-sync presentation now
 presents each emulated field once instead of starting a compositor re-presentation loop
 at the monitor's maximum refresh. Vulkan prefers immediate presentation, and the shell

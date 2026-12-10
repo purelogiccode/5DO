@@ -95,8 +95,8 @@ duration (500-10000 ms).
 
 Press **F4** (the default Quick Menu hotkey) or hold **Select+Start** on a gamepad to
 open the quick menu. It pauses the game and offers Resume/Pause, Save State, Load
-State, Rewind 1 Second, Fast-Forward, Connect/Disconnect Gamegun, Screenshot, Reset,
-Cheats..., Settings..., Stop Game, and Close. Use Up/Down/Home/End to move, Enter or
+State, Rewind 1 Second, Fast-Forward, Slow Motion, Connect/Disconnect Gamegun, Screenshot,
+Reset, Cheats..., Settings..., Stop Game, and Close. Use Up/Down/Home/End to move, Enter or
 Space to activate, and F4 or
 Escape to close. Closing the menu resumes the game only if it was running when the
 menu opened. Settings > Video can disable the quick menu.
@@ -163,9 +163,20 @@ Default player 1 keyboard bindings:
 **Input** opens the binding editor. Keyboard bindings can be captured for all six
 players. The **Gamepad** tab maps physical controls to 3DO buttons; left-stick
 directions fall back to the D-pad, and analog triggers fall back to the matching
-shoulder button when no explicit binding exists. The controller preview draws a 3DO
+shoulder button when no explicit binding exists. The same tab sets the stick **dead
+zone** and **trigger threshold** (0-1, default 0.50) plus the **stick response** curve
+(0.5-2, default 1.00). The response exponent shapes stick travel before the dead zone:
+lower values register with less movement, higher values require a longer push. All
+three are saved in the input
+profile and used by the live preview and gameplay. The controller preview draws a 3DO
 pad beside the tabs: blue outlines mark mapped buttons, amber marks the selected row,
 and a held key or gamepad control lights its mapped button green.
+
+Use the **Profile** row above the tabs to save the current mappings under a name, load a
+stored profile, delete one (click Delete twice to confirm), or import/export the same
+JSON format. Named profiles live in the 5DO data folder under `input-profiles/`, and
+names are normalized so a profile cannot escape that folder. Choosing **OK** still
+applies the edited bindings to the active configuration.
 
 Supported gamepad backends:
 
@@ -174,7 +185,6 @@ Supported gamepad backends:
 - macOS: IOKit HID (Generic Desktop Joystick, Gamepad, or Multi-axis Controller).
   macOS may request Input Monitoring permission; without it the frontend falls back
   to the keyboard.
-- macOS: no platform backend yet; use a keyboard.
 
 Windows/Linux backends hot-plug controllers. The **About** dialog reports the number
 of connected controllers.
@@ -237,6 +247,7 @@ is widened.
 - **P** pauses or resumes emulation.
 - **Tab** holds fast-forward; release it to return to normal speed.
 - **Space** toggles fast-forward on or off, matching RetroArch's toggle behavior.
+- **T** cycles slow motion off, half speed (0.5x), and quarter speed (0.25x).
 - **F1** connects or disconnects the emulated 3DO Gamegun on the game's lightgun port.
 - **F10** resets the machine.
 - **F11** toggles fullscreen.
@@ -251,15 +262,22 @@ is widened.
   running game is fullscreen, the first press leaves fullscreen and pauses together, and
   the second press closes 5DO. Resuming or stopping emulation, opening the quick menu, or
   switching away from the window disarms the second press.
-- **Save State**, **Load State**, **Screenshot**, **Reset**, slot changes, and
-  fullscreen are also available from the toolbar and the **Emulation** menu.
+- **Save State**, **Load State**, **Screenshot**, **Reset**, **Slow Motion**, slot
+  changes, and fullscreen are also available from the toolbar and the **Emulation** menu.
 
-The hotkey map is part of the input profile. Custom key assignments are resolved
-case-insensitively; an unbound key falls through to the emulated pad. **P** is the
-default Pause binding. **Escape** remains a system shortcut: it pauses and arms the
+The hotkey map is part of the input profile. Open **Configuration > Input Bindings...**
+and select the **Hotkeys** tab to rebind, clear, or reset console hotkeys; the dialog
+reports duplicate hotkeys, keys that collide with a player binding, and gamepad controls
+that are also mapped to a 3DO button. Each action can also have an optional gamepad
+control, so couch players can save, load, screenshot, pause, or open the quick menu
+without the keyboard. Gamepad hotkeys are opt-in and edge-triggered; they also work
+while emulation is paused, and holding a control bound to **Fast forward** starts it
+while releasing stops it. Custom key assignments are
+resolved case-insensitively; an unbound key falls through to the emulated pad. **P** is
+the default Pause binding. **Escape** remains a system shortcut: it pauses and arms the
 second-press quit, independent of the configured Pause key.
 
-### Rewind and fast-forward
+### Rewind, fast-forward, and slow motion
 
 Rewind is on by default. 5DO keeps compressed keyframes and the exact per-frame
 controller packet for the configured window (60 seconds by default, 30-300 seconds in
@@ -275,6 +293,13 @@ to return to normal speed. The default multiplier is 4x and is configurable from
 same mode for pointer-only use. Intermediate frames skip presentation and audio is
 muted while fast-forwarding; emulation and input are unchanged. Releasing **Tab**,
 pausing, stopping, or resetting returns to normal speed.
+
+Press **T**, or use **Emulation > Slow Motion**, to cycle slow motion off, half speed
+(0.5x), and quarter speed (0.25x). Slow motion presents each emulated frame for two or
+four display ticks, so the emulated frames, input packets, and save states are the same
+as at normal speed; only presentation pacing changes and audio is muted. Fast-forward
+and slow motion are mutually exclusive. RetroAchievements hardcore mode blocks slow
+motion and clears it when hardcore starts; casual mode leaves it available.
 
 The default memory cap for compressed keyframes is 256 MB. Older keyframes are dropped
 first, and at least one keyframe is always retained. Keyframes are compressed on the
@@ -444,8 +469,8 @@ frame is included in the request).
 
 **During a session**
 
-- Pause, reset, load state, rewind, and fast-forward are disabled; frame skip and run-ahead
-  are forced off so every peer executes every frame.
+- Pause, reset, load state, rewind, fast-forward, and slow motion are disabled; frame
+  skip and run-ahead are forced off so every peer executes every frame.
 - P1 and P2 use the existing player 1/player 2 keyboard and gamepad bindings.
 - The menu shows **Stop Session**; the status bar shows the role.
 - Direct-IP traffic has no authentication or encryption. The lobby API uses HTTPS and
@@ -534,7 +559,10 @@ Aspect presets (4:3, 5:4, 16:9, 16:10, and 21:9), custom aspect ratio, integer s
 vsync preference (applied through WGL/GLX/EGL where the platform exposes a swap-interval
 extension), CRT bloom, FSR sharpness, fullscreen
 (F11/Escape; the cursor is hidden while fullscreen), and the FPS/status overlay are in
-**Settings > Video**. **Frame skip** controls presentation catch-up: **Auto** is the
+**Settings > Video**. **Settings > General > Window** remembers the normal window size and
+position, can start in fullscreen, and chooses the fullscreen monitor; an off-screen saved
+position is ignored and the window is centered. **Frame skip** controls presentation
+catch-up: **Auto** is the
 default and only drops presentation frames when the host misses its deadline; fixed
 modes present one of every 2/3/4/5 frames. Emulation, input, audio, and save states still
 run at full speed in every mode, so this is not fast-forward. Use Auto for normal play;
@@ -623,8 +651,10 @@ personal data. Turn it off with **Settings > Video > Check for updates when 5DO 
 `--no-update-check`, or `FIVEDO_UPDATE_CHECK=0`. `5do update --json` prints the same
 information for scripts.
 
-The opt-in **Hi-Res** mode renders 640x480 CELs and restarts the machine when toggled.
-It is off by default because 320x240 titles must not be upscaled.
+**Hi-Res** is the safe 640x480 presentation mode and is on by default for new desktop
+settings; it enlarges the presented frame without changing the emulated machine. The
+opt-in **True 2×** mode is the experimental path that renders independent 480-line CEL
+fields and restarts the machine when toggled.
 
 ## Save states and screenshots
 
@@ -644,15 +674,27 @@ last disc is reopened and the autosave is restored only when its disc game ID an
 effective BIOS MD5 match; a renamed, re-burned, or different disc is refused with an
 actionable message instead of loading the wrong save. **Emulation > Resume Autosave**
 loads it on demand, and **Emulation > Delete Autosave** removes only the autosave files.
+The slot manager also stores an optional **Name** and **Notes** next to each slot:
+select a slot, edit the fields below the thumbnail, and choose **Save Details**. Saving
+over a slot keeps its custom name and notes unless you change them. The toolbar filters
+the list to the current game, searches by name/game/notes/ID/slot number, and sorts by
+slot, name, newest save, or frame count. **Settings > Emulation > Load the newest manual
+slot when a game opens** is an opt-in startup convenience; it runs once per disc open and
+skips hardcore, netplay, movie, and automated test sessions.
 RetroAchievements hardcore mode suppresses both autosave writes and restores.
 
-**Screenshot** writes a PNG named `<game>-<timestamp>-f<frames>.png` plus a
-`<png>.json` sidecar with the renderer, filter, region, crop, border, field handling,
-and timing profile used for the capture. **File > Screenshot Gallery...** lists
+**Screenshot** writes an image named `<game>-<timestamp>-f<frames>.<ext>` plus a
+`<image>.json` sidecar with the renderer, filter, region, crop, border, field handling,
+and timing profile used for the capture. **Settings > Video > Screenshot format** chooses
+lossless PNG or smaller JPEG/WebP; **Also save the native CPU frame** writes a matching
+`-native` image. **File > Screenshot Gallery...** lists
 captures with thumbnails,
-filters by game text and date, and supports open, copy path, export, side-by-side compare
+filters by game text and date, and supports open, copy path, copy file, export,
+side-by-side compare
 (select exactly two), refresh, and delete (the first Delete click asks for confirmation).
-The selected capture's sidecar summary appears in the status line. **File > Record GIF...** records
+Select one capture to edit its optional **Tags** and **Notes** below the list and choose
+**Save Details**; both are stored in the sidecar. The selected capture's sidecar summary
+appears in the status line. **File > Record GIF...** records
 emulated frames to an animated GIF at 30 fps and asks for a destination; click it again
 (or stop emulation) to finish the file. **File > Record MP4...** records the presented
 frame and the DSP/CD audio mix as H.264/AAC MP4 at the native 59.94/50 Hz rate; click it
@@ -879,16 +921,27 @@ Both apps also write rolling daily files (seven retained):
 Set `FIVEDO_LOG_DIR` to redirect the files. Warning-or-higher events are also sent
 asynchronously to the bug-report service with environment, error, and exception
 details; submissions are deduplicated for five minutes and capped at ten per minute.
-Set `FIVEDO_BUG_REPORTS=0` to disable submission. CI and test runs disable it
-automatically, and the CLI keeps JSON on stdout with concise errors on stderr.
+Set `FIVEDO_BUG_REPORTS=0` or turn off **Settings > Privacy > Send automatic bug
+reports** to disable submission; the setting is read at startup. CI and test runs disable
+it automatically, and the CLI keeps JSON on stdout with concise errors on stderr.
 
 ### Usage statistics
 
 On launch, 5DO sends the application id (`5do`) and version to the
 ApplicationStats service so the project can track usage. No user, machine, or game
-data is sent. Set `FIVEDO_STATS=0` to opt out; CI and test runs are disabled
+data is sent. Set `FIVEDO_STATS=0` or turn off **Settings > Privacy > Send launch
+statistics** to opt out; the setting is read at startup. CI and test runs are disabled
 automatically. Override the endpoint, key, or id with `FIVEDO_STATS_ENDPOINT`,
-`FIVEDO_STATS_API_KEY`, and `FIVEDO_STATS_APPLICATION_ID`.
+`FIVEDO_STATS_API_KEY`, and `FIVEDO_STATS_APPLICATION_ID`. **Settings > Privacy > Clear
+saved token** removes the stored RetroAchievements token when you choose OK.
+
+**Settings > Privacy > What is sent** expands a read-only preview of both POST bodies,
+generated from the current build and machine. The bug-report preview shows the real
+environment block with a labelled example warning and exception; the launch-statistics
+preview contains only the application id and version. The API keys and
+RetroAchievements token are not part of either body. The bug-report environment block
+does include the application base directory and temp path. Opening the preview does not
+send a request.
 
 ## CLI
 

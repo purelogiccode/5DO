@@ -320,6 +320,11 @@ public static class AppSettingsStore
                 settings.FrameSkip = FrameSkipMode.Auto;
             }
 
+            if (!Enum.IsDefined(settings.ScreenshotFormat))
+            {
+                settings.ScreenshotFormat = ScreenshotFormat.Png;
+            }
+
             if (!double.IsFinite(settings.CustomAspect) || settings.CustomAspect <= 0)
             {
                 settings.CustomAspect = 4.0 / 3.0;
@@ -350,6 +355,9 @@ public static class AppSettingsStore
                 settings.Region = VideoRegion.Ntsc;
             }
 
+            settings.WindowWidth = Math.Clamp(settings.WindowWidth, 640, 10000);
+            settings.WindowHeight = Math.Clamp(settings.WindowHeight, 480, 10000);
+            settings.FullscreenMonitor = Math.Max(settings.FullscreenMonitor, -1);
             settings.InputDisplayPlayer = Math.Clamp(settings.InputDisplayPlayer, 1, 6);
             settings.RunAheadFrames = Math.Clamp(settings.RunAheadFrames, 0, AppSettings.MaxRunAheadFrames);
             settings.FrameDelayFrames = Math.Clamp(settings.FrameDelayFrames, 0, AppSettings.MaxFrameDelayFrames);

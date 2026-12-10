@@ -63,6 +63,22 @@ public sealed class AppSettings
     /// </summary>
     public bool CheckForUpdates { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether warning-or-higher events may be
+    /// submitted to the bug-report service.</summary>
+    /// <remarks>
+    /// The setting is read at startup. Automated smoke/probe runs always disable reports,
+    /// and <c>FIVEDO_BUG_REPORTS=0</c> still overrides it.
+    /// </remarks>
+    public bool EnableBugReports { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the app sends the application
+    /// id and version to the launch-statistics service.</summary>
+    /// <remarks>
+    /// The setting is read at startup. CI and automated probe runs always disable it, and
+    /// <c>FIVEDO_STATS=0</c> still overrides it.
+    /// </remarks>
+    public bool EnableLaunchStatistics { get; set; } = true;
+
     /// <summary>Gets or sets the last primary BIOS path.</summary>
     public string BiosPath { get; set; } = string.Empty;
 
@@ -191,6 +207,15 @@ public sealed class AppSettings
     /// <c>Emulation &gt; Resume Autosave</c>.
     /// </remarks>
     public bool AutoResumeEnabled { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether opening a disc loads the newest
+    /// manual save slot whose game ID matches.</summary>
+    /// <remarks>
+    /// Opt-in and separate from <see cref="AutoResumeEnabled"/>. The load happens once
+    /// when the disc opens, never while a session is already running, and never replaces
+    /// a slot the user selects during play.
+    /// </remarks>
+    public bool AutoLoadLastManualSlot { get; set; }
 
     /// <summary>Gets the default autosave interval in seconds.</summary>
     public const int DefaultAutoSaveIntervalSeconds = 300;
@@ -580,6 +605,31 @@ public sealed class AppSettings
     /// <summary>Gets the highest refresh rate that can be configured explicitly.</summary>
     public const int MaxDisplayRefreshRate = 480;
 
+    /// <summary>Gets or sets a value indicating whether the shell restores the last normal
+    /// window size and position.</summary>
+    public bool RememberWindowGeometry { get; set; } = true;
+
+    /// <summary>Gets or sets the last normal window width in device-independent pixels.</summary>
+    public int WindowWidth { get; set; } = 1060;
+
+    /// <summary>Gets or sets the last normal window height in device-independent pixels.</summary>
+    public int WindowHeight { get; set; } = 620;
+
+    /// <summary>Gets or sets the last normal window X position, or null to center.</summary>
+    public int? WindowX { get; set; }
+
+    /// <summary>Gets or sets the last normal window Y position, or null to center.</summary>
+    public int? WindowY { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the window was maximized.</summary>
+    public bool WindowMaximized { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the shell starts in fullscreen.</summary>
+    public bool StartFullscreen { get; set; }
+
+    /// <summary>Gets or sets the fullscreen monitor index, or -1 for the current monitor.</summary>
+    public int FullscreenMonitor { get; set; } = -1;
+
     /// <summary>Gets or sets the desktop presentation renderer.</summary>
     public VideoRendererKind Renderer { get; set; } = VideoRendererKind.OpenGl;
 
@@ -709,6 +759,9 @@ public sealed class AppSettings
 
     /// <summary>Gets or sets a value indicating whether a screenshot also saves the native CPU frame.</summary>
     public bool SaveNativeScreenshot { get; set; }
+
+    /// <summary>Gets or sets the image format used for new screenshots.</summary>
+    public ScreenshotFormat ScreenshotFormat { get; set; } = ScreenshotFormat.Png;
 
     /// <summary>Gets or sets the CRT bloom strength (0-1).</summary>
     public float Bloom { get; set; } = 0.35f;

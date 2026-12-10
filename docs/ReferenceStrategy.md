@@ -28,12 +28,20 @@ This is a reference change, not a rewrite:
 | Priority | Reference | Use |
 |---|---|---|
 | 1 | `References/opera-libretro-master/libopera` | New compatibility/accuracy fixes; game behavior; ARM, CLIO, MADAM, DSP, CD-ROM, VDLP, PBUS |
-| 2 | `References/4DO-master/FreeDOCore` | Original C# port baseline; existing golden tests; FreeDO-specific quirks |
-| 3 | `References/freedo-master` | Historical/differential comparison only |
+| 2 | `References/4DO-master/FreeDOCore` | Original C# port baseline; existing golden tests; FreeDO-specific quirks. `References/fourdo-code-r389-trunk` is byte-identical and is not a separate reference. |
+| 3 | `References/freedo-master` | Historical/differential comparison only; the tree is a static core (`libfreedo.a`) with no shell. |
 | 4 | `References/CPP_SimpleGui/Cores/OperaCore` | Windows empirical harness for Opera (not product code) |
 | 5 | `References/Docs`, `References/Docs2`, `References/Docs3/*` | Hardware/SDK truth when the software references disagree |
 | 6 | `References/Aaru` | Disc-image format reference for MDS/MDF, CCD/IMG/SUB, CDI/NRG edge cases, and sector normalization (`SYS-29`); behavior/reference only, no copied code |
 | 7 | `References/cdirip`, `References/libcdio` | CDI layout, track/sector parsing, and physical-drive behavior reference |
+
+**2026-12-10 audit note.** `References/4DO-master` and
+`References/fourdo-code-r389-trunk` are byte-identical 4DO 1.3.2.4 trees (492 extracted
+files with the same SHA-256). Do not budget a separate r389 regression comparison. The
+only extra artifact is the external compatibility-list MHTML capture. `freedo-master` is
+a static core with no shell; the sibling Qt frontend is minimal and is not a feature
+reference. `opera-libretro`'s 18 core options are already covered by 5DO; the only
+reference behavior not modeled is the ODE virtual-disc guest file API (`SYS-31`).
 
 Do not commit anything from `References/`; it is gitignored.
 

@@ -291,7 +291,9 @@ The desktop shell uses `SaveStateSlotManager` with a directory and slot count:
   "GameId": "0123456789abcdef0123456789abcdef",
   "GameName": "Road Rash (USA)",
   "SavedAtUtc": "2026-10-28T01:23:45.678+00:00",
-  "FramesExecuted": 12000
+  "FramesExecuted": 12000,
+  "Name": "Final race",
+  "Notes": "Keep the nitro for the last straight."
 }
 ```
 
@@ -309,8 +311,18 @@ sidecar or thumbnail.
 - **Delete:** removes the `.tdos`, `.json`, and `.png`.
 - **Next/Previous:** wrap at the ends; the UI can skip empty slots.
 - **List:** returns every slot, including empty ones, with `Exists`, `GameId`,
-  `GameName`, `SavedAtUtc`, `FramesExecuted`, `FileSize`, `Error`, and
-  `ThumbnailPath`.
+  `GameName`, `SavedAtUtc`, `FramesExecuted`, `FileSize`, `Error`, `ThumbnailPath`,
+  `Name`, and `Notes`.
+- **Details:** the slot manager can update the optional `Name` and `Notes` without
+  rewriting the state. The desktop slot window shows both fields below the thumbnail;
+  the list uses `Name` when present, then `GameName`, then `(unnamed)`.
+- **Filter/search/sort:** the desktop slot window can show all slots or only the current
+  game's slots, search by name/game/notes/ID/slot number, and sort by slot, name, newest
+  save, or frame count. The filtering is presentation-only and does not move files.
+- **Open-time auto-load:** `AutoLoadLastManualSlot` (default false) loads the newest
+  manual slot whose game ID matches when a disc opens. It skips hardcore, netplay, movie,
+  and automated smoke runs, and suppresses the autosave restore for that open so the
+  manual slot wins.
 
 ---
 

@@ -384,6 +384,8 @@ public partial class MainWindow
         _runner.FrameDelay = 0;
         _runner.FrameSkip = FrameSkipMode.Off;
         _runner.SpeedMultiplier = 1;
+        _runner.SlowMotionFactor = 1;
+        UpdateSlowMotionUi();
         _netplay = new NetplayRuntime
         {
             Session = session,
@@ -521,6 +523,8 @@ public partial class MainWindow
             ApplyLatencySettings(_settings);
             _runner.FrameSkip = _settings.FrameSkip;
             _runner.SpeedMultiplier = 1;
+            _runner.SlowMotionFactor = 1;
+            UpdateSlowMotionUi();
         }
 
         if (!keepListener && !_netplayEnding && _running && _runner?.IsRunning == true)

@@ -8,9 +8,12 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using FiveDo.Audio;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
+using FiveDo.Diagnostics.Statistics;
 using FiveDo.Host;
 using FiveDo.Host.Osd;
 using FiveDo.Host.Rewind;
@@ -35,6 +38,7 @@ public partial class SettingsWindow : Window
 
     private bool _coverBusy;
     private bool _coverCacheClearPending;
+    private bool _clearRetroAchievementsToken;
 
     /// <summary>Gets a value indicating whether a cover action changed the shared cache.</summary>
     internal bool CoversChanged { get; private set; }
@@ -236,6 +240,13 @@ public partial class SettingsWindow : Window
         new(OsdPosition.BottomRight, "Bottom right"),
     ];
 
+    private static readonly ScreenshotFormatOption[] _screenshotFormatOptions =
+    [
+        new(ScreenshotFormat.Png, "PNG (lossless)"),
+        new(ScreenshotFormat.Jpeg, "JPEG (smaller)"),
+        new(ScreenshotFormat.Webp, "WebP (smaller)"),
+    ];
+
     private static readonly ResolutionOption[] _resolutionOptions =
     [
         new(OutputResolution.Window, "Match window"),
@@ -349,6 +360,10 @@ public partial class SettingsWindow : Window
         OsdDurationBox.Text = settings.OsdDurationMilliseconds.ToString(CultureInfo.InvariantCulture);
         QuickMenuCheck.IsChecked = settings.QuickMenuEnabled;
         NativeScreenshotCheck.IsChecked = settings.SaveNativeScreenshot;
+        ScreenshotFormatCombo.ItemsSource = _screenshotFormatOptions;
+        ScreenshotFormatCombo.SelectedItem = _screenshotFormatOptions
+            .FirstOrDefault(option => option.Value == settings.ScreenshotFormat)
+            ?? _screenshotFormatOptions[0];
         CheckUpdatesCheck.IsChecked = settings.CheckForUpdates;
         BloomSlider.Value = settings.Bloom;
         FsrSharpnessSlider.Value = settings.FsrSharpness;
@@ -432,6 +447,12 @@ public partial class SettingsWindow : Window
         AutoSaveIntervalBox.Text = Math.Round(settings.ResolveAutoSaveIntervalSeconds() / 60.0)
             .ToString(CultureInfo.InvariantCulture);
         AutoResumeCheck.IsChecked = settings.AutoResumeEnabled;
+        AutoLoadLastSlotCheck.IsChecked = settings.AutoLoadLastManualSlot;
+        StartFullscreenCheck.IsChecked = settings.StartFullscreen;
+        RememberWindowCheck.IsChecked = settings.RememberWindowGeometry;
+        PopulateFullscreenMonitors(settings.FullscreenMonitor);
+        EnableBugReportsCheck.IsChecked = settings.EnableBugReports;
+        EnableLaunchStatisticsCheck.IsChecked = settings.EnableLaunchStatistics;
         RewindCheck.IsChecked = settings.RewindEnabled;
         RewindSecondsBox.Text = settings.RewindSeconds.ToString(CultureInfo.InvariantCulture);
         FastForwardBox.Text = settings.FastForwardMultiplier.ToString(CultureInfo.InvariantCulture);
@@ -480,6 +501,7 @@ public partial class SettingsWindow : Window
         FixMode? overrideMode = settings.GetFixModeOverride(gameId);
         FixModeBox.Text = overrideMode is null ? string.Empty : $"0x{(uint)overrideMode.Value:x}";
         _initializing = false;
+        UpdatePrivacyPayloadPreview();
         UpdateGameProfileStatus();
     }
 
@@ -1271,6 +1293,9 @@ public partial class SettingsWindow : Window
             : Localizer.SystemLocale;
         settings.QuickMenuEnabled = QuickMenuCheck.IsChecked == true;
         settings.SaveNativeScreenshot = NativeScreenshotCheck.IsChecked == true;
+        settings.ScreenshotFormat = ScreenshotFormatCombo.SelectedItem is ScreenshotFormatOption screenshotFormat
+            ? screenshotFormat.Value
+            : ScreenshotFormat.Png;
         settings.CheckForUpdates = CheckUpdatesCheck.IsChecked == true;
         settings.Bloom = (float)BloomSlider.Value;
         settings.FsrSharpness = (float)FsrSharpnessSlider.Value;
@@ -1364,6 +1389,20 @@ public partial class SettingsWindow : Window
         settings.PauseOnFocusLoss = PauseOnFocusLossCheck.IsChecked == true;
         settings.AutoSaveEnabled = AutoSaveCheck.IsChecked == true;
         settings.AutoResumeEnabled = AutoResumeCheck.IsChecked == true;
+        settings.AutoLoadLastManualSlot = AutoLoadLastSlotCheck.IsChecked == true;
+        settings.StartFullscreen = StartFullscreenCheck.IsChecked == true;
+        settings.RememberWindowGeometry = RememberWindowCheck.IsChecked == true;
+        if (FullscreenMonitorCombo.SelectedItem is MonitorOption monitor)
+        {
+            settings.FullscreenMonitor = monitor.Index;
+        }
+
+        settings.EnableBugReports = EnableBugReportsCheck.IsChecked == true;
+        settings.EnableLaunchStatistics = EnableLaunchStatisticsCheck.IsChecked == true;
+        if (_clearRetroAchievementsToken)
+        {
+            settings.RetroAchievementsToken = string.Empty;
+        }
         var autoSaveMinutesText = AutoSaveIntervalBox.Text?.Trim();
         if (string.IsNullOrEmpty(autoSaveMinutesText))
         {
@@ -1558,6 +1597,48 @@ public partial class SettingsWindow : Window
     private void OnCancel(object? sender, RoutedEventArgs e)
     {
         Close(false);
+    }
+
+    private void OnClearToken(object? sender, RoutedEventArgs e)
+    {
+        _clearRetroAchievementsToken = true;
+        ClearTokenButton.IsEnabled = false;
+        PrivacyStatusText.Text = "The saved token will be cleared when you choose OK.";
+    }
+
+    private void UpdatePrivacyPayloadPreview()
+    {
+        if (PrivacyPayloadPreviewBox is null)
+        {
+            return;
+        }
+
+        try
+        {
+            string bugReport = BugReportFormatter.CreatePreviewJson("Desktop");
+            string statistics = ApplicationStatsClient.CreatePreviewJson();
+            PrivacyPayloadPreviewBox.Text =
+                "// Example payloads generated from this build and machine."
+                + Environment.NewLine
+                + "// Real bug reports include the triggering warning/error and its exception."
+                + Environment.NewLine
+                + "// Bug report: POST /bugreport/api/send-bug-report"
+                + Environment.NewLine
+                + bugReport
+                + Environment.NewLine
+                + Environment.NewLine
+                + "// Launch statistics: POST /ApplicationStats/stats"
+                + Environment.NewLine
+                + statistics;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+            or NotSupportedException
+            or System.Text.Json.JsonException)
+        {
+            // Never log this at warning level: a warning would itself become a bug report.
+            Serilog.Log.Debug(exception, "The privacy payload preview could not be generated.");
+            PrivacyPayloadPreviewBox.Text = "The payload preview could not be generated.";
+        }
     }
 
     private void RefreshLibraryFoldersList()
@@ -2270,6 +2351,33 @@ public partial class SettingsWindow : Window
         return false;
     }
 
+    private void PopulateFullscreenMonitors(int selectedIndex)
+    {
+        var options = new List<MonitorOption> { new(-1, "Primary monitor") };
+        var index = 0;
+        foreach (Screen screen in Screens.All)
+        {
+            options.Add(new MonitorOption(
+                index,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{index + 1}: {screen.Bounds.Width}x{screen.Bounds.Height}")));
+            index++;
+        }
+
+        FullscreenMonitorCombo.ItemsSource = options;
+        FullscreenMonitorCombo.SelectedItem = options.FirstOrDefault(option => option.Index == selectedIndex)
+            ?? options[0];
+    }
+
+    private sealed record MonitorOption(int Index, string Label)
+    {
+        public override string ToString()
+        {
+            return Label;
+        }
+    }
+
     private sealed record LanguageOption(string Code, string Label)
     {
         public override string ToString()
@@ -2303,6 +2411,14 @@ public partial class SettingsWindow : Window
     }
 
     private sealed record FrameSkipOption(FrameSkipMode Value, string Label)
+    {
+        public override string ToString()
+        {
+            return Label;
+        }
+    }
+
+    private sealed record ScreenshotFormatOption(ScreenshotFormat Value, string Label)
     {
         public override string ToString()
         {

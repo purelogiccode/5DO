@@ -214,7 +214,7 @@ Game ID is the MD5 of the first two 2048-byte sectors (4096 bytes), matching 4DO
 - Writes are debounced (250 ms, ported from 4DO) and written atomically (temp file + replace).
 - The NVRAM address mapping has a FreeDO quirk: one byte per 32-bit word address. Do not "fix" it.
 - A fresh NVRAM image is initialized with the 3DO volume header (record type 1, `ZZZZZ` sync, label `nvram`, 32768 blocks, root directory copy at `0x84`), matching 4DO.
-- Per-game NVRAM is a possible later enhancement; v1 uses the 4DO-compatible global file.
+- Per-game NVRAM is supported: Settings > Paths exposes shared/per-game storage and versions 0-9, with list/backup/import/reset/delete and a layout-preserving backup-all action.
 
 ---
 
@@ -226,7 +226,7 @@ The 3DO pad has: **A, B, C, P, X, L, R**, plus D-pad directions. P is the pause 
 |---|---|
 | 1-8 controllers | v1 (six in the legacy packet; eight in the Opera chain) |
 | Keyboard mapping | v1 |
-| Gamepad mapping | v1 target; backend selected in M7/M9 |
+| Gamepad mapping | Windows DirectInput + XInput fallback, Linux evdev, macOS IOKit HID |
 | PBUS packet | Legacy 16-byte 4DO layout (device order 1,3,2,5,4,6) for all-joypad configurations on ports 1-6; Opera daisy-chain records when a peripheral is selected or ports 7-8 are active |
 | Input devices | Joypad, flightstick, mouse, lightgun, arcade lightgun, Orbatak trackball, and none |
 | Console hotkeys | Save/load state, slot next/previous, fullscreen, screenshot, pause, frame advance, reset |

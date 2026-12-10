@@ -99,14 +99,21 @@ public partial class ScreenshotGalleryWindow : Window
         ScreenshotRow[] selected = SelectedRows();
         if (selected.Length == 1)
         {
-            var metadata = ScreenshotMetadata.Load(selected[0].Entry.Path);
+            ScreenshotMetadata? metadata = ScreenshotMetadata.Load(selected[0].Entry.Path);
+            TagsBox.Text = metadata?.Tags ?? string.Empty;
+            NotesBox.Text = metadata?.Notes ?? string.Empty;
             StatusText.Text = metadata is null
                 ? "Selected. The first Delete click asks for confirmation."
                 : $"Selected. {metadata.Summary()}";
         }
-        else if (selected.Length > 1)
+        else
         {
-            StatusText.Text = $"{selected.Length} selected. Select exactly two to compare.";
+            TagsBox.Text = string.Empty;
+            NotesBox.Text = string.Empty;
+            if (selected.Length > 1)
+            {
+                StatusText.Text = $"{selected.Length} selected. Select exactly two to compare.";
+            }
         }
     }
 
@@ -144,6 +151,75 @@ public partial class ScreenshotGalleryWindow : Window
         StatusText.Text = $"Copied {row.Entry.FileName}.";
     }
 
+    private void OnSaveDetailsClick(object? sender, RoutedEventArgs e)
+    {
+        ScreenshotRow[] selected = SelectedRows();
+        if (selected.Length != 1)
+        {
+            StatusText.Text = "Select one screenshot to edit its tags and notes.";
+            return;
+        }
+
+        ScreenshotRow row = selected[0];
+
+        try
+        {
+            ScreenshotMetadata metadata = ScreenshotMetadata.Load(row.Entry.Path)
+                ?? new ScreenshotMetadata
+                {
+                    GameName = row.Entry.GameName,
+                    Frame = row.Entry.FrameNumber,
+                    CapturedAtUtc = row.Entry.CapturedAt,
+                };
+            metadata.Tags = TagsBox.Text?.Trim() ?? string.Empty;
+            metadata.Notes = NotesBox.Text?.Trim() ?? string.Empty;
+            metadata.Save(row.Entry.Path);
+            StatusText.Text = $"Saved details for {row.Entry.FileName}.";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or System.Text.Json.JsonException
+            or NotSupportedException)
+        {
+            Serilog.Log.Debug(exception, "Screenshot details could not be saved for {Path}.", row.Entry.Path);
+            StatusText.Text = $"Could not save screenshot details: {exception.Message}";
+        }
+    }
+
+    private async void OnCopyFileClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (SelectedRows().FirstOrDefault() is not { } row)
+            {
+                return;
+            }
+
+            IStorageFile? file = await StorageProvider
+                .TryGetFileFromPathAsync(new Uri(row.Entry.Path))
+                .ConfigureAwait(true);
+            if (file is null || Clipboard is null)
+            {
+                StatusText.Text = "The screenshot file could not be placed on the clipboard.";
+                return;
+            }
+
+            var transfer = new DataTransfer();
+            transfer.Add(DataTransferItem.CreateFile(file));
+            await Clipboard.SetDataAsync(transfer).ConfigureAwait(true);
+            StatusText.Text = $"Copied {row.Entry.FileName} as a file.";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or InvalidOperationException
+            or NotSupportedException)
+        {
+            Serilog.Log.Debug(exception, "Screenshot file clipboard copy failed.");
+            StatusText.Text = $"Could not copy the screenshot file: {exception.Message}";
+        }
+    }
+
     private async Task CopyPathAsync(string path)
     {
         if (Clipboard is not null)
@@ -163,15 +239,24 @@ public partial class ScreenshotGalleryWindow : Window
                 return;
             }
 
+            var extension = Path.GetExtension(row.Entry.Path).TrimStart('.').ToLowerInvariant();
+            if (extension.Length == 0)
+            {
+                extension = "png";
+            }
+
             IStorageFile? file = await StorageProvider.SaveFilePickerAsync(
                 new FilePickerSaveOptions
                 {
                     Title = "Export screenshot",
                     SuggestedFileName = row.Entry.FileName,
-                    DefaultExtension = "png",
+                    DefaultExtension = extension,
                     FileTypeChoices =
                     [
-                        new FilePickerFileType("PNG image") { Patterns = ["*.png"] },
+                        new FilePickerFileType($"{extension.ToUpperInvariant()} image")
+                        {
+                            Patterns = [$"*.{extension}"],
+                        },
                     ],
                 }).ConfigureAwait(true);
             var destination = file?.TryGetLocalPath();
@@ -293,9 +378,14 @@ public partial class ScreenshotGalleryWindow : Window
         var any = selected.Length > 0;
         OpenButton.IsEnabled = any;
         CopyPathButton.IsEnabled = any;
+        CopyFileButton.IsEnabled = any;
         ExportButton.IsEnabled = any;
         DeleteButton.IsEnabled = any;
         CompareButton.IsEnabled = selected.Length == 2;
+        bool single = selected.Length == 1;
+        TagsBox.IsEnabled = single;
+        NotesBox.IsEnabled = single;
+        SaveDetailsButton.IsEnabled = single;
     }
 
     private ScreenshotRow[] SelectedRows()
@@ -345,7 +435,7 @@ public sealed class ScreenshotRow : IDisposable
     /// <summary>Gets the screenshot metadata.</summary>
     public ScreenshotEntry Entry { get; }
 
-    /// <summary>Gets the decoded thumbnail, or <see langword="null"/> when the PNG is unreadable.</summary>
+    /// <summary>Gets the decoded thumbnail, or <see langword="null"/> when the image is unreadable.</summary>
     public Bitmap? Thumbnail { get; }
 
     /// <inheritdoc />

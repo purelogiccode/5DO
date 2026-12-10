@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -109,6 +111,36 @@ public sealed class LoggingInfrastructureTests
         Assert.Contains("Inner Exception 1: Type: System.InvalidOperationException", details, StringComparison.Ordinal);
         Assert.Contains("Inner Exception 2: Type: System.NotSupportedException", details, StringComparison.Ordinal);
         Assert.Contains("Message: leaf", details, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BugReportFormatter_CreatePreview_ShowsEnvironmentErrorAndExceptionBlocks()
+    {
+        var json = BugReportFormatter.CreatePreviewJson("Desktop");
+
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonElement root = document.RootElement;
+        Assert.Equal(FiveDoVersion.ProductName, root.GetProperty("applicationName").GetString());
+        Assert.Equal(FiveDoVersion.Version, root.GetProperty("version").GetString());
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("userInfo").ValueKind);
+        Assert.Contains("Desktop", root.GetProperty("environment").GetString()!, StringComparison.Ordinal);
+        Assert.Contains("=== Error Details ===", root.GetProperty("message").GetString()!, StringComparison.Ordinal);
+        Assert.Contains(
+            "=== Exception Details ===",
+            root.GetProperty("stackTrace").GetString()!,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("password", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ApplicationStatsClient_CreatePreviewJson_ContainsOnlyIdAndVersion()
+    {
+        using JsonDocument document = JsonDocument.Parse(ApplicationStatsClient.CreatePreviewJson());
+
+        JsonElement root = document.RootElement;
+        Assert.Equal(ApplicationStatsOptions.DefaultApplicationId, root.GetProperty("applicationId").GetString());
+        Assert.Equal(FiveDoVersion.Version, root.GetProperty("version").GetString());
+        Assert.Equal(2, root.EnumerateObject().Count());
     }
 
     [Fact]
@@ -379,7 +411,7 @@ public sealed class LoggingInfrastructureTests
             Environment: "Windows / Desktop",
             StackTrace: "stack");
 
-        var json = System.Text.Json.JsonSerializer.Serialize(
+        var json = JsonSerializer.Serialize(
             payload,
             BugReportJsonContext.Default.BugReportPayload);
 
@@ -395,7 +427,7 @@ public sealed class LoggingInfrastructureTests
     {
         var payload = new ApplicationStatsPayload("5do", "1.2.3");
 
-        var json = System.Text.Json.JsonSerializer.Serialize(
+        var json = JsonSerializer.Serialize(
             payload,
             ApplicationStatsJsonContext.Default.ApplicationStatsPayload);
 

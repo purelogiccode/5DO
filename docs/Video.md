@@ -607,17 +607,18 @@ The pass is presentation-only and does not touch frame, state, or audio data.
 
 ## 8. Screenshots
 
-**Screenshot** writes a PNG from the OpenGL output when available, from the Direct3D 11
-readback when that presenter is active, otherwise from the CPU frame:
+**Screenshot** writes an image from the OpenGL output when available, from the Direct3D 11
+readback when that presenter is active, otherwise from the CPU frame. The
+**Screenshot format** setting chooses PNG, JPEG, or WebP:
 
 ```text
-<game>-<yyyyMMdd-HHmmss>-f<frames:D6>.png
+<game>-<yyyyMMdd-HHmmss>-f<frames:D6>.<png|jpg|webp>
 ```
 
 With **Also save the native CPU frame with screenshots**, a second file is written:
 
 ```text
-<game>-<yyyyMMdd-HHmmss>-f<frames:D6>-native.png
+<game>-<yyyyMMdd-HHmmss>-f<frames:D6>-native.<png|jpg|webp>
 ```
 
 The filtered screenshot comes from `OpenGlRenderer.ReadPixels`, which reads RGBA,

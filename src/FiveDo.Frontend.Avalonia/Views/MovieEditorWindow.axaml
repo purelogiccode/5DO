@@ -37,7 +37,14 @@
             </ListBox>
 
             <StackPanel Grid.Column="1" Spacing="8">
-                <TextBlock Text="Player 1 buttons" FontWeight="SemiBold"
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                    <TextBlock Grid.Column="0" Text="Player" VerticalAlignment="Center"
+                               ToolTip.Tip="Choose which player's buttons to edit." />
+                    <ComboBox Grid.Column="1" x:Name="PlayerCombo"
+                              SelectionChanged="OnPlayerChanged"
+                              ToolTip.Tip="Players 1-6 are stored in the movie's PBUS packets." />
+                </Grid>
+                <TextBlock x:Name="PlayerButtonsText" Text="Player 1 buttons" FontWeight="SemiBold"
                            ToolTip.Tip="Toggle the 3DO pad buttons held on the selected frame." />
                 <WrapPanel ItemWidth="96" ItemHeight="28">
                     <CheckBox x:Name="AButton" Content="A" Tag="A" ToolTip.Tip="3DO pad A button." />

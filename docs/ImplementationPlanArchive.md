@@ -226,6 +226,13 @@ These items are explicitly **not** part of this plan. They stay in the repositor
 | Full 594/1,371-image differential | **Replaced** by the 414-title corpus | Regional copies do not add compatibility signal; they add hours and noise. | A region-specific defect is suspected. |
 | Top-100 audit | **Replaced** by Tier A 378 + Tier B ~100 + Tier C 50 | The corpus has 378 games, not 594; Tier B already covers every peer-flagged title. | The matrix shows a blind spot outside Tier B. |
 
+> **Historical note (2026-12-10).** The deferred-ID row above is a snapshot from the
+> compatibility phase. Several IDs it lists have since shipped: `UX-06`/`UX-29` (TAS,
+> Lua/timeline), `UX-07`/`UX-20` (partial input/per-game work), `UX-21`/`UX-22`
+> (diagnostics/CLI tracing), `UX-24` (Lua), and `VID-16`/`VID-17` (VDLP formats and void
+> patterns). Check §12 and §17 before treating a listed ID as missing; the active plan is
+> the source of truth.
+
 ### 3.5 Closed decisions (not backlog)
 
 These are recorded decisions, not completed work. Do not reopen them without new measurement.
@@ -718,7 +725,7 @@ This is a crosswalk, not a second backlog. "Canonical item" is the only place th
 
 ---
 
-# Part II — Consolidated baseline and completed backlog (2026-11-09 → 2026-11-25)
+# Part II — Consolidated baseline and completed backlog (2026-11-09 → 2026-12-10)
 
 > **Added 2026-11-17.** The active plan was reduced to missing features only. This part
 > receives the completed baseline, results, completed backlog rows, stable-ID index,
@@ -1112,3 +1119,138 @@ Azure VMs remain the practical targets for those platforms.
 | **VID-20** | The opt-in `--true-2x` path, independent 480-line CEL fields, the host gate removal, and the OpenGL 480-line line-parameter upload fix are complete (VID-19); Jurassic Park Interactive and Family Feud are the validated references. | [TestCorpus.md](TestCorpus.md) 1.1cl; [HighResolutionCelResearch.md](HighResolutionCelResearch.md) §1; [Status.md](Status.md) 2026-11-16 entry |
 | **SYS-29** | Read-only Alcohol MDS/MDX and CloneCD CCD/IMG/SUB readers: `MdsDiscImage`/`CcdDiscImage`, `DiscImageFactory`/library/CLI wiring, per-source prepared-CUE cache, synthetic single-track and mixed-mode data/audio tests, malformed-input cases, and a real MDS v2 compressed-fixture smoke. | `MdsDiscImage.cs`, `CcdDiscImage.cs`, `DiscPreparationCache.cs`, `MdsCcdDiscImageTests`, [TestCorpus.md](TestCorpus.md) 1.1cu, [KnownIssues.md](KnownIssues.md) "Alcohol MDS and CloneCD CCD containers" |
 | **NET-01** | Direct-IP two-player netplay: TCP handshake/compressed state transfer, UDP delay-based lockstep, reconnect, CLI `netplay host|join`, desktop **Netplay** menu/dialog, port/input-delay settings, and 26 tests. Desktop host and join were each validated against a CLI peer with matching frame/audio hashes; the 36,000-frame CLI run matches the single-machine reference. | [NetplayProbe.md](NetplayProbe.md); [UserGuide.md](UserGuide.md#netplay-direct-ip); [CliReference.md](CliReference.md#12c-netplay); [TestCorpus.md](TestCorpus.md) 1.1da |
+
+## 18. v1.22.0 re-baseline and reference audit (2026-12-10)
+
+> **Added 2026-12-10.** The active plan was re-baselined so that
+> [ImplementationPlan.md](ImplementationPlan.md) contains only missing work. The
+> completed v1.22.0 baseline, the 4DO/FreeDO/opera-libretro feature audit, and the
+> completed portions of the new partial IDs are recorded here.
+
+### 18.1 Completed baseline retained
+
+The v1.22.0 release is the current baseline:
+
+- **Compatibility:** 414 unique titles soaked at 30,000 frames (60,000 for known-slow
+  titles), 378-title beyond-title matrix, 375 playable, 0 `Behind`, 0 `Regression`.
+- **Desktop:** Avalonia shell with a paged library, covers, favorites, playtime,
+  metadata cache, BIOS/NVRAM managers, ten save slots with thumbnails, rolling
+  autosave/auto-resume, rewind/fast-forward/run-ahead, cheats, TAS movies/timelines,
+  screenshots/gallery/GIF/WAV/MP4, eight-player PBUS devices, RetroAchievements,
+  direct-IP and lobby netplay, per-game profiles, and nine UI locales.
+- **Core:** ARM60 interpreter plus experimental JIT, CLIO, MADAM/CEL, VDLP, SPORT, DSP,
+  XBUS, CD-ROM, NVRAM, Quartz state v4, exact NTSC/PAL timing, CHD/CDI/NRG/MDS/CCD and
+  ZIP/7z containers, physical optical drives, and CD-DA.
+- **Release:** five self-contained bundles, Linux `.deb`/`.rpm`/AppImage/Flatpak, AUR
+  PKGBUILD, unsigned Inno Setup installer scaffold, and SHA-256 manifests.
+- **v1.21.3/v1.22.0 fixes:** OpenGL context-loss recovery, Opera grouping-slash names,
+  fully filled directory blocks, duplicate names, deleted records, VRR source pacing,
+  paged/cache-first library, welcome-guide BIOS folder crash, and cover-cache clear.
+
+Completed IDs and detailed evidence remain in §10–§17.
+
+### 18.2 Reference audit findings
+
+The 2026-12-10 audit checked the four requested reference trees plus the product
+benchmarks:
+
+| Reference | Finding |
+|---|---|
+| `References/4DO-master` | 4DO 1.3.2.4 (.NET 4.0/WinForms, FreeDOCore). All user-facing behavior is covered by 5DO or intentionally not adopted (health light, legacy plugins, global keyboard hook, TopMost fullscreen, raw unversioned states). Remaining small gaps: direct gamepad hotkeys, optional auto-load last manual slot, window snap, Set All/Clear All. |
+| `References/fourdo-code-r389-trunk` | **Byte-identical to 4DO-master**: 492 extracted files with the same SHA-256; both are 4DO 1.3.2.4. It is not a separate historical snapshot and should not get its own regression track. |
+| `References/freedo-master` | Static core (`libfreedo.a`) with no shell. The sibling Qt frontend is minimal: no save-state UI, cheats, CD-DA/CUE/multi-track, mouse/lightgun, region/PAL, or CLI. 5DO far exceeds it. |
+| `References/opera-libretro-master` | 18 core options, all covered by 5DO (BIOS/font, overclock, memory capacity, random seed, CD speed, NTSC/PAL1/PAL2, VDLP formats/bypass CLUT, 2x HiRes, matrix engine, SWI HLE, threaded DSP, NVRAM storage/version, active devices, crosshair, KPRINT). The only behavior not modeled is the ODE virtual-disc guest file API (`SYS-31`). |
+| `References/RMG-master`, `References/rpcs3-0.0.43` | UX benchmarks only: input-profile database, patch manager, compatibility surfaces, auto-updater. No code copied. |
+
+Consequences recorded in the active plan:
+
+- The 4DO r389 row in §7 is now marked as a duplicate and removed from the
+  regression-comparison budget.
+- The 4DO fix table is not treated as authoritative: `FIX_BIT_TIMING_2` is assigned but
+  never tested, and `FIX_BIT_TIMING_4`/`7` are never assigned in this snapshot.
+- The new product backlog (`UX-39`–`UX-50`, `NET-03`, `SYS-30`, `SYS-31`, `REL-15`) was
+  created from the audit and the desktop gap analysis.
+
+### 18.3 Completed portions of new partial IDs
+
+| ID | Completed portion moved from the active plan | Evidence |
+|---|---|---|
+| **UX-39** | Library scan/dedupe/cache, covers, favorites, playtime/last played, offline metadata overlay, external metadata client/cache, manual media, and the 30+100 paged grid. | `GameLibraryScanner`, `LibraryState`, `CoverService`, `MetadataCatalogClient`; [UserGuide.md](UserGuide.md) §library; [Metadata.md](Metadata.md) |
+| **UX-40** | Per-game profiles, 4DO database metadata, compatibility JSON and playability ledger, automatic fix mode, and the game-ID lookup. | `GameProfile`, `GameCompatibility`, `docs/data/compatibility.json`, `docs/data/playability-grades.csv`; [FixParity.md](FixParity.md) |
+| **UX-41** | Eight-player keyboard/gamepad profile, rebind editor, controller preview, hotkey router, quick-menu chord, DirectInput/XInput/evdev/IOKit backends, and pointer/lightgun calibration. | `InputProfile`, `HotkeyRouter`, `InputBindingsWindow`, `PlatformGamepadBackend`; [UserGuide.md](UserGuide.md) §input |
+| **UX-42** | rcheevos-compatible engine, RA client, game identification, hardcore rules, offline unlock queue, save-state progress, leaderboards, rich presence, OSD, and the achievements window. | [RetroAchievements.md](RetroAchievements.md) §5; `RetroAchievements*Tests` |
+| **UX-44** | Deck/gamescope first-run layout, larger welcome controls, and the Select+Start quick menu. | `DeckMode`, `GamepadMenuChord`; [Installation.md](Installation.md) §Steam Deck |
+| **UX-45** | Resizable window, fullscreen, integer scaling, aspect presets, and display-sleep inhibit. | `MainWindow`, `AppSettings`; [UserGuide.md](UserGuide.md) §display |
+| **UX-46** | Ten configurable slots, PNG thumbnails, sidecar metadata, rolling autosave/auto-resume, and 4DO state import/export. | `SaveStateSlotManager`, `AutoSaveManager`, `FourDoStateConverter`; [SaveStates.md](SaveStates.md) |
+| **UX-49** | PNG screenshots, sidecars, native companion image, gallery filters/open/export/compare/delete, GIF, WAV, and MP4. | `ScreenshotLibrary`, `ScreenshotGalleryWindow`, `Mp4Recorder`; [UserGuide.md](UserGuide.md) §screenshots |
+| **NET-02** | Lobby server/client, room codes, WebSocket signaling, TCP/UDP relay, punch/fallback, rate limits, desktop/CLI lobby, and the headless probe. | [Lobby.md](Lobby.md); `GameLobby`; `FiveDo.LobbyProbe` |
+| **NET-03** | Lobby, control channel, metrics, and desktop/CLI session dialogs. | `LobbyNetplaySession`, `NetplayWindow`; [Lobby.md](Lobby.md) |
+| **REL-15** | Startup update check, release feed parsing, cache, update dialog, and release-page browser launch. | `UpdateChecker`, `UpdateAvailableWindow`, `UpdateLauncher`; [Privacy.md](Privacy.md) §update checks |
+| **VID-20** | Opt-in true-2x path, independent 480-line fields, host gate removal, and the OpenGL 480-line upload fix (VID-19). | [HighResolutionCelResearch.md](HighResolutionCelResearch.md) §1; [TestCorpus.md](TestCorpus.md) 1.1cl |
+| **SYS-29** | MDS/MDX and CCD/IMG/SUB readers, factory/library/CLI wiring, synthetic/malformed tests, and a real MDS v2 smoke. | `MdsDiscImage`, `CcdDiscImage`, `MdsCcdDiscImageTests`; [TestCorpus.md](TestCorpus.md) 1.1cu |
+| **TEST-09** | 414 unique titles at 30,000 frames (60,000 for known-slow), one reduced 10,000-frame Policenauts run, per-title hashes/screenshots, and the resumable runner. | `docs/data/unique-soak.csv`; [RenderCapabilities.md](RenderCapabilities.md); [Status.md](Status.md) 2026-11-29 |
+
+## 19. Product backlog completed sub-features (2026-12-10 onward)
+
+> **Added 2026-12-10.** When a shipped sub-feature of a partial `UX`/`NET`/`SYS` row no
+> longer appears in the active plan, record it here. The active row keeps only the
+> remaining work.
+
+| ID | Completed sub-feature | Evidence |
+|---|---|---|
+| **UX-41** | Keyboard hotkey remapping UI: the Input Bindings dialog now has a Hotkeys tab with rebind/clear/reset, conflict detection, persistent empty bindings, and localized labels for the new non-tooltip strings. | `HotkeyBindingEditor`, `InputBindingsWindow`, `Locales/*.json`; `HotkeyBindingEditorTests`, `LocalizationCoverageTests`; suite 2,750/2,750 at this increment |
+| **UX-41** | Direct gamepad hotkeys: each console action can be bound to an optional physical pad control. `PlatformGamepadBackend` resolves edges on the emulation thread, `MainWindow.ProcessGamepadHotkeys` dispatches them, a 50 ms UI pump keeps them working while paused, and a hold-style Fast forward binding stops on release. Duplicate controls and controls already mapped to a player button are reported. | `GamepadHotkeyRouter`, `PlatformGamepadBackend`, `MainWindow.ProcessGamepadHotkeys`, `InputProfile.GamepadHotkeys`; `GamepadHotkeyRouterTests`; suite 2,764/2,764 at this increment |
+| **UX-41** | Configurable gamepad dead zone and trigger threshold in the Input Bindings Gamepad tab. `InputProfile` clamps and persists both; mapping, hotkey routing, and the live controller preview all honor the profile values. | `InputProfile.GamepadDeadZone/GamepadTriggerThreshold`, `GamepadMapper`, `PlatformGamepadBackend`, `InputBindingsWindow`; `InputProfileTests`; suite 2,781/2,781 |
+| **UX-41** | Configurable analog stick response curve: `InputProfile.GamepadStickCurve` (0.5-2, default 1.0) is clamped, persisted, and cloned; the mapper exponentiates stick travel before the dead-zone comparison, and mapping, hotkey routing, and the live preview all use it. | `InputProfile.GamepadStickCurve`, `GamepadMapper.StickPastDeadZone`, `GamepadHotkeyRouter`, `InputBindingsWindow`; `GamepadMapperTests`, `InputProfileTests`, `GamepadHotkeyRouterTests`; suite 2,799/2,799 |
+| **UX-41** | Named input profiles with import/export: profiles are JSON files under `<data>/input-profiles`, and the Input Bindings dialog can load, save as, delete (two-click confirmation), import, and export them. Names are normalized to stay inside the profile directory, and the current dialog edits are applied before save/export. | `NamedInputProfileStore`, `InputBindingsWindow` profile row; `NamedInputProfileStoreTests`; suite 2,805/2,805 |
+| **UX-46** | Save-slot names and notes: the sidecar stores optional `Name`/`Notes`, the slot window edits them below the thumbnail, the list prefers the custom name, and saving over a slot preserves the details unless changed. | `SaveStateSlotMetadata`, `SaveStateSlotInfo`, `SaveStateSlotManager.UpdateMetadata`, `SaveSlotsWindow`; `SaveStateSlotManagerTests`; suite 2,769/2,769 at this increment |
+| **UX-46** | Save-slot filtering, search, and sorting: the slot window filters to the current game, searches name/game/notes/ID/slot, and sorts by slot, name, newest save, or frames. | `SaveSlotQuery`, `SaveSlotsWindow`; `SaveSlotQueryTests`; suite 2,774/2,774 |
+| **UX-46** | **Complete:** opt-in "load newest manual slot when a game opens" (`AutoLoadLastManualSlot`, default off). It loads the newest manual save whose game ID matches at disc open, skips hardcore/netplay/movie/smoke runs, and suppresses autosave-resume for that open so the manual slot wins. | `AppSettings.AutoLoadLastManualSlot`, `SettingsWindow`, `MainWindow.TryLoadLastManualSlot`; `AppSettingsStoreTests`; docs |
+| **UX-45** | **Complete:** remembered window size/position/maximized state, start-fullscreen setting, and fullscreen monitor selection. Off-screen saved positions are ignored and the window centers; normal geometry is preserved across fullscreen/maximized sessions. Snap-to-160×120 is not adopted because integer scaling already covers clean window sizes. | `AppSettings` window fields, `MainWindow.RestoreWindowSize/RestoreWindowPosition/SaveWindowGeometry/EnterFullscreen`, `SettingsWindow`; `AppSettingsStoreTests`; suite 2,781/2,781 |
+| **UX-43** | Settings > Privacy toggles for automatic bug reports and launch statistics (read at startup; environment variables/automated runs still override), a clear-saved-token action, and accurate Privacy.md/UserGuide wording. Secure OS-keychain token storage and a live payload preview remain. | `AppSettings.EnableBugReports/EnableLaunchStatistics`, `Program` logging/stats gates, `SettingsWindow` Privacy tab; `AppSettingsStoreTests`; suite 2,781/2,781 |
+| **UX-43** | Live "What is sent" payload preview: Settings > Privacy expands a read-only box with the bug-report POST body (real environment block plus a labelled example warning/exception) and the launch-statistics POST body (application id and version only). The bodies are generated by the same formatters used by the senders and include no token, path, or user fields. | `BugReportFormatter.CreatePreviewJson`, `ApplicationStatsClient.CreatePreviewJson`, `SettingsWindow.UpdatePrivacyPayloadPreview`; `LoggingInfrastructureTests`; suite 2,801/2,801 |
+| **UX-49** | **Complete:** screenshot tags and notes, a PNG/JPEG/WebP format setting for new captures, and file clipboard copy from the gallery. The sidecar stores optional `Tags`/`Notes`, the gallery edits both for one selected screenshot, old sidecars load with empty values, and the capture path/native companion/gallery/export use the selected extension. | `ScreenshotFormat`, `ScreenshotEncoder`, `ScreenshotMetadata.Tags/Notes`, `ScreenshotGalleryWindow`, `ScreenshotLibrary`; `ScreenshotEncoderTests`, `ScreenshotMetadataTests`, `ScreenshotLibraryTests`, `AppSettingsStoreTests`; suite 2,789/2,789 |
+| **UX-50** | TAS movie editor supports every recorded player: a player selector switches the button grid, the frame list shows each pressed player, and applying edits writes only the selected player's controller state. | `MovieEditorWindow`, `MovieFrameRow`, `MovieEditor.SetFrame`; `MovieEditorTests`; suite 2,781/2,781 |
+| **UX-47** | **Complete:** 0.5x/0.25x slow motion with a hotkey (`T` cycles off/half/quarter), Emulation menu check items, a quick-menu button, audio muting, mutual exclusion with fast-forward, and hardcore blocking. The core loop holds each emulated frame across two or four pacer ticks, so emulated frames, input packets, save states, and hashes are unchanged. | `CoreRunner.SlowMotionFactor`, `HotkeyRouter`, `MainWindow`, `InputProfile`; `CoreRunnerTests`, `HotkeyRouterTests`; suite 2,793/2,793 |
+
+## 20. Blocked, residual, and not-achievable decisions
+
+These items are not missing features and are not checkboxes. They stay out of the active
+plan until the named condition changes. "Residual" means the item was measured and closed
+with a documented limitation, not that it is unachievable.
+
+| Item | Why it is not in the achievable backlog | Revisit if |
+|---|---|---|
+| **SYS-05 embedded boot ROM** | GPL-2.0-only licensing risk; no distributable ROM exists. Retail titles still need a user BIOS. | Legal sign-off and a distributable ROM exist. |
+| **BIOS-less/HLE boot** | Explicitly out of scope for 1.x. 5DO uses the real BIOS boot path and would need a separate compatibility matrix and licence review. | Product scope changes and an HLE boot can be validated against the real-BIOS oracle. |
+| **UX-16 signing/notarization** | A Windows code-signing certificate purchase is planned; an Apple developer account is still required for macOS notarization. Current release artifacts are unsigned ZIP/DMG/tar.gz bundles. | The Windows certificate and Apple account are available, and signed artifacts pass the release gate. |
+| **Official Linux archives (Debian, Ubuntu, Fedora, openSUSE)** | The FreeDO notice forbids commercial use without the rights holders' approval, which fails the Debian DFSG and Fedora legal tests; the archive builders also run without network access. | The rights holders grant a compatible licence **or** the restricted core is replaced, **and** a network-free vendored source build exists. |
+| **Intel macOS** | Dropped in 1.12.0; the validation host is arm64 and Intel Mac Metal hardware is unavailable. | Product scope changes and an Intel Mac becomes available. |
+| **PLAT-17 Retina 2x row** | The rented macOS host's paravirtual display advertises only 1:1 modes. | A macOS host with a HiDPI display is available. |
+| **PLAT-19 native Wayland Vulkan surface** | Avalonia 12.2 has no officially supported native Wayland backend; there is no stable native child-window/subsurface handoff. | Avalonia officially supports Wayland in the default backend and a Wayland-only host is available. |
+| **SYS-16 six-player/multi-tap validation** | No matrix title requires it and the hardware is unavailable; the 8-port PBUS model exists. | A matrix title requires it and hardware is available. |
+| **SYS-01 audio-only CD playback** | The FZ-10 BIOS CD player lists the TOC but transport controls remain inert; 4DO documents the same BIOS limitation. | A guest CD-player application or a hardware/Opera capture proves the transport path. |
+| **CORE-01 ARM60 cycle-class** | Closed: the panel proved frame-boundary phase, not a cycle-model gap; no game-visible effect. | A title changes status with the ARM timing model and no other cause explains it. |
+| **CORE-05 threaded DSP** | Closed: DSP is ~14% of frame time; handoff/validation cost exceeds the work. | A title spends >30% of frame time in DSP. |
+| **PERF-08 managed JIT** | Closed: the interpreter remains faster on real titles and is the accuracy oracle. | A measured 1.5× end-to-end win on a real title. |
+| **VID-01 true 640×480 / 4K internal CEL** | Open-ended 4K research; `VID-20` tracks the bounded 2x production slice. | A hardware/reference capture proves a 4K internal path is bounded, or `VID-20` produces a compatibility/visual win. |
+| **Full 594/1,371-image differential** | Replaced by the unique-title corpus; `TEST-09`’s 414-title tier is the accepted baseline. | A region-specific defect is suspected. |
+| **Top-100 audit** | Replaced by Tier A (378) + Tier B (~100) + Tier C (50). | The matrix shows a blind spot outside Tier B. |
+| **Hardware test ROM suite** | Dropped; the differential oracle, 2,600+ tests, and fuzz targets already catch the regressions a ROM suite would. | A hardware-only defect appears that the oracle cannot reproduce. |
+| **WebAssembly/browser, Android/iOS, Raspberry Pi, libretro core** | Explicitly out of scope for the desktop product; Steam Deck is covered by the Linux packaging path (`REL-10`). | Product scope changes. |
+| **Full debugger UI** | Out of scope for the 1.x desktop product; CLI tracing/disassembly/diagnostics remain. | A post-compatibility product roadmap opens and a debugger is prioritized. |
+| **Custom shader pipeline, Discord Rich Presence, cloud saves** | Explicitly not planned for 1.x. | Product scope changes and a concrete integration requirement is accepted. |
+| **3DO M2** | A different console, not a 5DO feature; the closed feature request is recorded. | A separate M2 emulator project starts. |
+| **Video CD / Photo CD add-ons** | No reference support; large scope and low demand. | A reference implementation or a concrete title requirement appears. |
+| **ACC-01 Road Rash long-run divergence** | Documented residual: first behavioral divergence is frame 600 (guest read-request ordering); no game-visible impact shown. | A Road Rash gameplay scene diverges, or a matrix title changes status. |
+| **ACC-04 Jurassic Park default CEL pacing** | Documented residual: the default FreeDO CEL model advances the Raptor Maze ahead of the reference; `--cel-timing opera` matches the OperaCore hash. | A per-game Opera-busy profile is adopted or the default CEL model is retuned. |
+| **VID-19 true 2x presentation residual** | Documented blocker, tracked by `VID-20`: unvalidated titles may misrender bitmap/SPORT or framebuffer-read content. | `VID-20` corrects the remaining paths and passes a frame-by-frame comparison. |
+| **CORE-04 CD command-cadence residual** | 11/50 panel titles still differ at frame 300; video/audio match. | A title shows a player-visible CD/audio effect, or a matrix title changes status. |
+| **Crash 'n Burn (Japan)** | The Japan dump/BIOS pair is the limit; every tested BIOS stays on the Anvil boot screen. USA/Korea work. | A verified Japan dump/BIOS pair renders the game. |
+| **DeathKeep / Kingdom gameplay** | Both match the reference’s black/title screen; no known input reaches gameplay. | A reference gameplay capture proves a reachable scene. |
+| **480i real-title validation** | No local title is confirmed 480i; only synthetic processor tests exist. | A confirmed 480i title or hardware capture is available. |
+| **Deep playthrough of all 378 titles** | The compatibility claim is beyond-title, not full-game completion; TEST-09’s soak is not a scripted full-game completion. | A title’s status or quality grade depends on deeper play. |
+
+---
+
+

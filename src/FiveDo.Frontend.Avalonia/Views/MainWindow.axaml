@@ -83,6 +83,14 @@
                 <MenuItem x:Name="FastForwardMenuItem" Header="Fast-Forward" ToggleType="CheckBox"
                           Click="OnFastForward"
                           ToolTip.Tip="Run at the configured 2x-10x speed until toggled off or Tab is released." />
+                <MenuItem Header="Slow Motion" ToolTip.Tip="Hold each emulated frame longer without changing emulation state.">
+                    <MenuItem x:Name="SlowMotionHalfMenuItem" Header="0.5x (half speed)"
+                              ToggleType="CheckBox" Click="OnSlowMotionHalf"
+                              ToolTip.Tip="Present one emulated frame every two display ticks." />
+                    <MenuItem x:Name="SlowMotionQuarterMenuItem" Header="0.25x (quarter speed)"
+                              ToggleType="CheckBox" Click="OnSlowMotionQuarter"
+                              ToolTip.Tip="Present one emulated frame every four display ticks." />
+                </MenuItem>
                 <Separator />
                 <MenuItem Header="Save State" Click="OnSaveState"
                           ToolTip.Tip="Save the current state to the selected slot." />
@@ -104,7 +112,7 @@
                           ToolTip.Tip="Enable, add, or edit per-game RAM cheats." />
                 <Separator />
                 <MenuItem Header="Screenshot" Click="OnScreenshot"
-                          ToolTip.Tip="Save a PNG screenshot of the current frame." />
+                          ToolTip.Tip="Save a screenshot of the current frame." />
                 <MenuItem x:Name="RecordInputMenuItem" Header="Record Input" ToggleType="CheckBox"
                           Click="OnRecordInput"
                           ToolTip.Tip="Record player-1 input to a replay script that the CLI can run with --input-script." />
@@ -136,7 +144,7 @@
                 <MenuItem Header="RetroAchievements..." Click="OnRetroAchievementsAsync"
                           ToolTip.Tip="Sign in, choose hardcore mode, and view achievements for the current disc." />
                 <MenuItem Header="Input Bindings..." Click="OnInputBindingsAsync"
-                          ToolTip.Tip="Configure keyboard and gamepad bindings for all six players." />
+                          ToolTip.Tip="Configure keyboard and gamepad bindings for all eight players and console hotkeys." />
                 <MenuItem Header="Cover Art"
                           ToolTip.Tip="Refresh the online cover catalog, download missing covers, or clear the cover cache.">
                     <MenuItem Header="Refresh Catalog" Click="OnRefreshCoverCatalogAsync"
@@ -747,6 +755,10 @@
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                     Click="OnQuickMenuFastForward"
                                     ToolTip.Tip="Run at the configured 2x-10x speed." />
+                            <Button x:Name="QuickMenuSlowMotionButton" Content="Slow Motion"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Click="OnQuickMenuSlowMotion"
+                                    ToolTip.Tip="Cycle slow motion off, half speed, and quarter speed." />
                             <Button x:Name="QuickMenuGamegunButton" Content="Connect Gamegun"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                     Click="OnQuickMenuGamegun"
@@ -754,7 +766,7 @@
                             <Button x:Name="QuickMenuScreenshotButton" Content="Screenshot"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                     Click="OnQuickMenuScreenshot"
-                                    ToolTip.Tip="Save a PNG screenshot of the current frame." />
+                                    ToolTip.Tip="Save a screenshot of the current frame." />
                             <Button x:Name="QuickMenuResetButton" Content="Reset"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                     Click="OnQuickMenuReset"

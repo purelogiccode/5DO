@@ -57,6 +57,9 @@ public enum HotkeyAction
     /// <summary>Toggle fast-forward playback on or off.</summary>
     ToggleFastForward,
 
+    /// <summary>Cycle slow motion off, half speed, and quarter speed.</summary>
+    SlowMotion,
+
     /// <summary>Connect or disconnect the emulated 3DO Gamegun.</summary>
     ToggleGamegun,
 }

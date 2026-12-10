@@ -1119,6 +1119,7 @@ public sealed class AppSettingsStoreTests
         {
             AutoSaveEnabled = false,
             AutoResumeEnabled = false,
+            AutoLoadLastManualSlot = true,
             AutoSaveIntervalSeconds = 60,
         };
 
@@ -1126,6 +1127,7 @@ public sealed class AppSettingsStoreTests
         AppSettings loaded = AppSettingsStore.Load(path);
         Assert.False(loaded.AutoSaveEnabled);
         Assert.False(loaded.AutoResumeEnabled);
+        Assert.True(loaded.AutoLoadLastManualSlot);
         Assert.Equal(AppSettings.MinAutoSaveIntervalSeconds, loaded.AutoSaveIntervalSeconds);
 
         File.WriteAllText(path, """{"SettingsVersion":11,"AutoSaveIntervalSeconds":5}""");
@@ -1178,6 +1180,69 @@ public sealed class AppSettingsStoreTests
         Assert.True(File.Exists(path + ".v99.bak"));
         Assert.Equal(newer, File.ReadAllText(path + ".v99.bak"));
         Assert.Equal(AppSettings.CurrentVersion, AppSettingsStore.Inspect(path).Version);
+    }
+
+    [Fact]
+    public void PrivacySettings_Roundtrip()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        var settings = new AppSettings
+        {
+            EnableBugReports = false,
+            EnableLaunchStatistics = false,
+        };
+
+        Assert.True(AppSettingsStore.Save(settings, path));
+        AppSettings loaded = AppSettingsStore.Load(path);
+
+        Assert.False(loaded.EnableBugReports);
+        Assert.False(loaded.EnableLaunchStatistics);
+    }
+
+    [Fact]
+    public void WindowGeometrySettings_RoundtripAndClamp()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        var settings = new AppSettings
+        {
+            RememberWindowGeometry = false,
+            WindowWidth = 100,
+            WindowHeight = 100,
+            WindowX = 25,
+            WindowY = 40,
+            WindowMaximized = true,
+            StartFullscreen = true,
+            FullscreenMonitor = -5,
+        };
+
+        Assert.True(AppSettingsStore.Save(settings, path));
+        AppSettings loaded = AppSettingsStore.Load(path);
+
+        Assert.False(loaded.RememberWindowGeometry);
+        Assert.Equal(640, loaded.WindowWidth);
+        Assert.Equal(480, loaded.WindowHeight);
+        Assert.Equal(25, loaded.WindowX);
+        Assert.Equal(40, loaded.WindowY);
+        Assert.True(loaded.WindowMaximized);
+        Assert.True(loaded.StartFullscreen);
+        Assert.Equal(-1, loaded.FullscreenMonitor);
+    }
+
+    [Fact]
+    public void SaveAndLoad_RoundtripTheScreenshotFormat()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+
+        Assert.True(AppSettingsStore.Save(
+            new AppSettings { ScreenshotFormat = ScreenshotFormat.Webp },
+            path));
+        Assert.Equal(ScreenshotFormat.Webp, AppSettingsStore.Load(path).ScreenshotFormat);
+
+        File.WriteAllText(path, """{"SettingsVersion":1,"ScreenshotFormat":99}""");
+        Assert.Equal(ScreenshotFormat.Png, AppSettingsStore.Load(path).ScreenshotFormat);
     }
 
     [Fact]

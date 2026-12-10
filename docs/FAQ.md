@@ -143,11 +143,12 @@ field by up to one field period, so turn it off if you prefer the lowest possibl
 
 Achievements are implemented, including per-frame evaluation, hardcore rules, a durable
 offline unlock queue, leaderboards, and rich presence. Hardcore credit is awaiting
-RetroAchievements client approval (`REL-14`). Netplay is in progress (`NET-01`): the
-loopback probe passed, but host/join is not yet available. A full
-debugger UI, BIOS-less HLE boot, custom shaders, Discord Rich Presence, and cloud saves
-are out of scope for 1.x. Linux packages and an unsigned Windows installer scaffold
-exist; the Windows installer is not a published release asset.
+RetroAchievements client approval (`REL-14`). Netplay is implemented (`NET-01`): direct-IP
+host/join, state transfer, UDP lockstep, reconnect, and the desktop/CLI lobby are
+available; the lobby/NAT prototype hardening is tracked as `NET-02`. A full debugger UI,
+BIOS-less HLE boot, custom shaders, Discord Rich Presence, and cloud saves are out of
+scope for 1.x. Linux packages and an unsigned Windows installer scaffold exist; the
+Windows installer is not a published release asset.
 
 ## Saves, cheats, and TAS
 
@@ -164,7 +165,8 @@ guaranteed. State compatibility across 5DO builds is documented in
 Yes. Rewind is on by default with a compressed 30–300 second window. Press `R` to
 rewind one second or `Shift+F9` to step back one frame. Hold `Tab` or tap `Space` to
 fast-forward at 2×–10×; tap `Space` again to return to normal speed. Audio is muted
-while fast-forwarding.
+while fast-forwarding. Press `T` to cycle slow motion off, 0.5x, and 0.25x; slow
+motion also mutes audio and leaves emulated frames and save states unchanged.
 
 ### Where are saves, screenshots, and logs?
 

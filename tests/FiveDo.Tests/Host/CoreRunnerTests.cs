@@ -221,6 +221,43 @@ public sealed class CoreRunnerTests
     }
 
     [Fact]
+    public void SlowMotionFactor_RejectsUnsupportedValues()
+    {
+        FiveDoMachine machine = CreateMachine();
+        using var runner = new CoreRunner(machine);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => runner.SlowMotionFactor = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => runner.SlowMotionFactor = 3);
+        Assert.Throws<ArgumentOutOfRangeException>(() => runner.SlowMotionFactor = 8);
+
+        runner.SlowMotionFactor = 4;
+        Assert.Equal(4, runner.SlowMotionFactor);
+    }
+
+    [Fact]
+    public void SlowMotionFactor_HoldsFramesAndMutesAudio()
+    {
+        FiveDoMachine machine = CreateMachine();
+        var audio = new RecordingAudioSink();
+        machine.AudioSink = audio;
+        using var runner = new CoreRunner(machine);
+        runner.SlowMotionFactor = 2;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        runner.Start();
+        Assert.True(SpinWait.SpinUntil(() => runner.Frames >= 8, TimeSpan.FromSeconds(10)));
+        clock.Stop();
+        runner.Stop();
+
+        Assert.Equal(runner.Frames, machine.FramesExecuted);
+        Assert.Equal(0, audio.SampleCount);
+        Assert.True(audio.ResetCount > 0);
+        Assert.True(
+            clock.Elapsed >= TimeSpan.FromMilliseconds(200),
+            $"Eight frames took {clock.ElapsedMilliseconds} ms; half speed should need about 266 ms.");
+    }
+
+    [Fact]
     public void Rewind_RestoresAnEarlierFrameAndUpdatesTheRunnerCounter()
     {
         FiveDoMachine machine = CreateMachine();

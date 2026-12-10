@@ -7,7 +7,7 @@
         MinWidth="680" MinHeight="460"
         WindowStartupLocation="CenterOwner">
 
-    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="16">
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="16">
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,8">
             <TextBox Grid.Column="0" x:Name="GameFilterBox"
                      PlaceholderText="Filter by game"
@@ -24,7 +24,7 @@
 
         <ListBox Grid.Row="2" x:Name="ScreenshotList" SelectionMode="Multiple"
                  SelectionChanged="OnSelectionChanged" DoubleTapped="OnDoubleTapped"
-                 ToolTip.Tip="Captured PNG screenshots, newest first. Select two to compare.">
+                 ToolTip.Tip="Captured screenshots, newest first. Select two to compare.">
             <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="local:ScreenshotRow">
                     <Grid ColumnDefinitions="180,*" Margin="4" ColumnSpacing="10">
@@ -45,7 +45,21 @@
             </ListBox.ItemTemplate>
         </ListBox>
 
-        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,14,0,0">
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,160,Auto,*,Auto" ColumnSpacing="8" Margin="0,10,0,0">
+            <TextBlock Grid.Column="0" Text="Tags" VerticalAlignment="Center"
+                       ToolTip.Tip="Optional comma-separated tags stored beside the screenshot." />
+            <TextBox Grid.Column="1" x:Name="TagsBox" PlaceholderText="Optional tags"
+                     ToolTip.Tip="Tags are stored in the screenshot JSON sidecar." />
+            <TextBlock Grid.Column="2" Text="Notes" VerticalAlignment="Center"
+                       ToolTip.Tip="Optional notes stored beside the screenshot." />
+            <TextBox Grid.Column="3" x:Name="NotesBox" PlaceholderText="Optional notes"
+                     ToolTip.Tip="Notes are stored in the screenshot JSON sidecar." />
+            <Button Grid.Column="4" x:Name="SaveDetailsButton" Content="Save Details"
+                    Click="OnSaveDetailsClick"
+                    ToolTip.Tip="Write the tags and notes to the selected screenshot sidecar." />
+        </Grid>
+
+        <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="0,14,0,0">
             <TextBlock Grid.Column="0" x:Name="StatusText" VerticalAlignment="Center"
                        Opacity="0.8" TextWrapping="Wrap"
                        ToolTip.Tip="Selection and file operation status." />
@@ -58,6 +72,8 @@
                         ToolTip.Tip="Open the selected screenshot in the default image viewer." />
                 <Button x:Name="CopyPathButton" Content="Copy Path" Click="OnCopyPathClick" IsEnabled="False"
                         ToolTip.Tip="Copy the selected screenshot path to the clipboard." />
+                <Button x:Name="CopyFileButton" Content="Copy File" Click="OnCopyFileClick" IsEnabled="False"
+                        ToolTip.Tip="Copy the selected screenshot as a file for pasting into Explorer or another app." />
                 <Button x:Name="DeleteButton" Content="Delete" Click="OnDeleteClick" IsEnabled="False"
                         ToolTip.Tip="Delete the selected screenshot. The first click asks for confirmation." />
                 <Button x:Name="RefreshButton" Content="Refresh" Click="OnRefreshClick"

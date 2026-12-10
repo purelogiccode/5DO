@@ -6,6 +6,68 @@ archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
 
+## [Unreleased]
+
+### Added
+
+- **Keyboard hotkey remapping UI.** **Configuration > Input Bindings...** now has a
+  **Hotkeys** tab that lists every console action (save/load, slots, frame advance,
+  rewind, fast-forward, slow motion, pause, reset, fullscreen, screenshot, quick menu,
+  disc swap, Gamegun, input display), supports rebind/clear/reset, and reports duplicate
+  hotkeys or
+  keys that collide with a player binding. Cleared actions are stored as empty keys so
+  defaults are not re-added on the next launch. The new non-tooltip labels are localized
+  in all nine catalogs.
+- **Optional direct gamepad hotkeys.** Each console action can also be bound to a
+  physical gamepad control. The backend resolves press/release edges on the emulation
+  thread, a hold-style **Fast forward** binding stops on release, and the editor warns
+  when a control is already mapped to a player button or another hotkey.
+- **Save-slot names and notes.** The slot manager sidecar now stores an optional
+  `Name` and `Notes`; the Save Slots window edits both below the thumbnail and prefers
+  the custom name in the list. Saving over a slot keeps its details unless changed.
+- **Save-slot filtering, search, and sorting.** The Save Slots window can show all
+  slots or only the current game's slots, search by slot/game/notes/ID, and sort by
+  slot, name, newest save, or frame count.
+- **Opt-in newest-manual-slot load on game open.** `AutoLoadLastManualSlot` loads the
+  newest manual save whose game ID matches when a disc opens, then suppresses the
+  autosave restore for that open. It is off by default and skips hardcore, netplay,
+  movie, and automated smoke runs.
+- **Window and display quality of life.** The shell remembers the normal window size,
+  position, and maximized state, can start in fullscreen, and can pin fullscreen to a
+  monitor. Off-screen saved positions are ignored and centered.
+- **Privacy settings.** Settings > Privacy controls automatic bug reports and launch
+  statistics (read at startup; environment variables and automated runs still override
+  them) and can clear the saved RetroAchievements token. Privacy.md and UserGuide now
+  document the exact payloads and recipients.
+- **Gamepad dead zone, trigger threshold, and stick response.** The Input Bindings
+  Gamepad tab can tune the analog stick dead zone, trigger press threshold, and stick
+  response exponent. All three are persisted in the input profile and honored by the
+  mapper, hotkey router, and live preview.
+- **Screenshot tags and notes.** The screenshot sidecar stores optional `Tags` and
+  `Notes`; the gallery edits both for one selected screenshot and preserves them when
+  exporting the image.
+- **Screenshot format and file copy.** New captures can be saved as lossless PNG or as
+  smaller JPEG/WebP images. The gallery can copy a screenshot file for pasting into
+  Explorer or another app, and export keeps the image's extension.
+- **TAS movie editor for every player.** A player selector switches the button grid,
+  the frame list shows which players are pressed, and applying an edit writes only the
+  selected player's controller state.
+- **Slow motion.** `T`, **Emulation > Slow Motion**, or the quick menu cycles 0.5x and
+  0.25x playback. The core holds each emulated frame across two or four pacer ticks, so
+  frames, input packets, save states, and hashes are unchanged. Audio is muted, fast
+  forward and slow motion are mutually exclusive, and RetroAchievements hardcore blocks
+  slow motion.
+- **Privacy payload preview.** Settings > Privacy > **What is sent** expands a
+  read-only box with the exact bug-report and launch-statistics POST bodies generated
+  from the current build and machine. The bug-report example uses the real environment
+  block with a labelled sample warning and exception; the statistics body contains only
+  the application id and version.
+- **Named input profiles with import/export.** The Input Bindings dialog can save the
+  current bindings under a name, load a stored profile, delete one with a two-click
+  confirmation, and import/export the same JSON format. Profiles live in
+  `<data>/input-profiles`, and names are normalized so a profile cannot escape that
+  folder.
+
 ## [1.22.0] - 2026-12-05
 
 ### Changed

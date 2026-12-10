@@ -1,8 +1,10 @@
 using System;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using FiveDo.Core;
 using Serilog.Events;
+using Serilog.Parsing;
 
 namespace FiveDo.Diagnostics.Logging;
 
@@ -51,6 +53,46 @@ public static class BugReportFormatter
             UserInfo: null,
             Environment: environment,
             StackTrace: Truncate(FormatException(logEvent.Exception), MaxStackTraceLength));
+    }
+
+    /// <summary>
+    /// Builds an example payload for the privacy preview using this machine's real
+    /// environment block and a labelled sample warning and exception.
+    /// </summary>
+    /// <param name="applicationMode">Host mode shown in the environment field (CLI, Desktop, Probe).</param>
+    /// <returns>The example payload.</returns>
+    public static BugReportPayload CreatePreview(string applicationMode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(applicationMode);
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException(
+                "Example exception: the privacy preview does not indicate a real failure.");
+        }
+        catch (InvalidOperationException caught)
+        {
+            exception = caught;
+        }
+
+        var logEvent = new LogEvent(
+            DateTimeOffset.Now,
+            LogEventLevel.Warning,
+            exception,
+            new MessageTemplateParser().Parse(
+                "Example warning: real reports include the triggering message, environment, and exception."),
+            [new LogEventProperty("SourceContext", new ScalarValue("FiveDo.Preview"))]);
+        return Create(logEvent, applicationMode);
+    }
+
+    /// <summary>Serializes the example payload to indented JSON for the privacy preview.</summary>
+    /// <param name="applicationMode">Host mode shown in the environment field (CLI, Desktop, Probe).</param>
+    /// <returns>Indented JSON.</returns>
+    public static string CreatePreviewJson(string applicationMode)
+    {
+        return JsonSerializer.Serialize(
+            CreatePreview(applicationMode),
+            BugReportJsonContext.Default.BugReportPayload);
     }
 
     /// <summary>Formats the exception details block required by the bug-report service.</summary>

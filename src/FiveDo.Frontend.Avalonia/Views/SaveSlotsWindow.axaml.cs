@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -20,6 +21,7 @@ public partial class SaveSlotsWindow : Window, IDisposable
     private readonly Action<int> _load;
     private readonly Action<int> _delete;
     private readonly bool _allowLoad;
+    private readonly string? _currentGameId;
     private Bitmap? _thumbnail;
 
     /// <summary>Creates the dialog with the default slot directory.</summary>
@@ -41,12 +43,14 @@ public partial class SaveSlotsWindow : Window, IDisposable
     /// Whether load operations are permitted. Hardcore mode still allows creating and
     /// deleting states but blocks loading them.
     /// </param>
+    /// <param name="currentGameId">Current game ID for the per-game filter, or null.</param>
     public SaveSlotsWindow(
         SaveStateSlotManager manager,
         Func<int, SaveStateSlotInfo?> saveCurrent,
         Action<int> load,
         Action<int> delete,
-        bool allowLoad = true)
+        bool allowLoad = true,
+        string? currentGameId = null)
     {
         ArgumentNullException.ThrowIfNull(manager);
         ArgumentNullException.ThrowIfNull(saveCurrent);
@@ -58,6 +62,8 @@ public partial class SaveSlotsWindow : Window, IDisposable
         _load = load;
         _delete = delete;
         _allowLoad = allowLoad;
+        _currentGameId = currentGameId;
+        FilterCombo.IsEnabled = !string.IsNullOrWhiteSpace(currentGameId);
         LoadButton.IsEnabled = allowLoad;
         ToolTip.SetTip(
             LoadButton,
@@ -87,6 +93,7 @@ public partial class SaveSlotsWindow : Window, IDisposable
         _thumbnail?.Dispose();
         _thumbnail = null;
         ThumbnailImage.Source = null;
+        UpdateDetails();
 
         if (SlotList.SelectedItem is not SaveStateSlotInfo { HasThumbnail: true } info)
         {
@@ -104,6 +111,55 @@ public partial class SaveSlotsWindow : Window, IDisposable
         {
             Serilog.Log.Debug(exception, "Save-slot thumbnail could not be loaded for {Path}.", info.ThumbnailPath);
             NoThumbnailText.IsVisible = true;
+        }
+    }
+
+    private void UpdateDetails()
+    {
+        if (SlotList.SelectedItem is SaveStateSlotInfo info)
+        {
+            NameBox.Text = info.Name;
+            NotesBox.Text = info.Notes;
+            bool enabled = info.Exists;
+            NameBox.IsEnabled = enabled;
+            NotesBox.IsEnabled = enabled;
+            SaveDetailsButton.IsEnabled = enabled;
+            return;
+        }
+
+        NameBox.Text = string.Empty;
+        NotesBox.Text = string.Empty;
+        NameBox.IsEnabled = false;
+        NotesBox.IsEnabled = false;
+        SaveDetailsButton.IsEnabled = false;
+    }
+
+    private void OnSaveDetails(object? sender, RoutedEventArgs e)
+    {
+        if (SlotList.SelectedItem is not SaveStateSlotInfo info)
+        {
+            StatusText.Text = "Select a save slot first.";
+            return;
+        }
+
+        if (!info.Exists)
+        {
+            StatusText.Text = $"Slot {info.DisplaySlot} is empty.";
+            return;
+        }
+
+        try
+        {
+            SaveStateSlotInfo updated = _manager.UpdateMetadata(info.Slot, NameBox.Text, NotesBox.Text);
+            StatusText.Text = $"Saved details for slot {updated.DisplaySlot}.";
+            Refresh();
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or JsonException
+            or NotSupportedException)
+        {
+            StatusText.Text = $"Could not save the slot details: {exception.Message}";
         }
     }
 
@@ -196,11 +252,64 @@ public partial class SaveSlotsWindow : Window, IDisposable
         return _manager.CurrentSlot;
     }
 
+    private void OnFilterChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        Refresh();
+    }
+
+    private void OnSortChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        Refresh();
+    }
+
+    private void OnSearchChanged(object? sender, TextChangedEventArgs e)
+    {
+        Refresh();
+    }
+
+    private SaveSlotFilter CurrentFilter()
+    {
+        return FilterCombo.SelectedItem is ComboBoxItem { Tag: "Current" }
+            ? SaveSlotFilter.CurrentGame
+            : SaveSlotFilter.All;
+    }
+
+    private SaveSlotSort CurrentSort()
+    {
+        return SortCombo.SelectedItem is ComboBoxItem { Tag: string tag }
+            ? tag switch
+            {
+                "Name" => SaveSlotSort.Name,
+                "Newest" => SaveSlotSort.Newest,
+                "Frames" => SaveSlotSort.Frames,
+                _ => SaveSlotSort.Slot,
+            }
+            : SaveSlotSort.Slot;
+    }
+
     private void Refresh()
     {
-        IReadOnlyList<SaveStateSlotInfo> slots = _manager.List();
+        int selectedSlot = SlotList.SelectedItem is SaveStateSlotInfo selected
+            ? selected.Slot
+            : _manager.CurrentSlot;
+        IReadOnlyList<SaveStateSlotInfo> slots = SaveSlotQuery.Apply(
+            _manager.List(),
+            _currentGameId,
+            SearchBox.Text,
+            CurrentFilter(),
+            CurrentSort());
         SlotList.ItemsSource = slots;
-        SlotList.SelectedItem = slots.FirstOrDefault(slot => slot.Slot == _manager.CurrentSlot) ?? slots[0];
+        if (slots.Count == 0)
+        {
+            SlotList.SelectedItem = null;
+            StatusText.Text = "No save states match the filter.";
+            UpdateThumbnail();
+            return;
+        }
+
+        SlotList.SelectedItem = slots.FirstOrDefault(slot => slot.Slot == selectedSlot)
+            ?? slots.FirstOrDefault(slot => slot.Slot == _manager.CurrentSlot)
+            ?? slots[0];
         if (slots.All(slot => !slot.Exists))
         {
             StatusText.Text = "No save states in this directory.";

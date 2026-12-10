@@ -208,6 +208,18 @@ internal static class Program
                 $"warning: unknown locale '{LocaleOverride}'; using {Localizer.Locale}.");
         }
 
+        AppSettings privacySettings;
+        try
+        {
+            privacySettings = AppSettingsStore.Load();
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException)
+        {
+            privacySettings = new AppSettings();
+        }
+
         try
         {
             AppLogging.Initialize(new LoggingOptions
@@ -217,7 +229,7 @@ internal static class Program
                 WriteToFile = true,
                 // Automated smoke/probe runs must never create bug reports; they run
                 // without a user session and their environment warnings are expected.
-                EnableBugReports = !IsAutomatedRun(args),
+                EnableBugReports = privacySettings.EnableBugReports && !IsAutomatedRun(args),
             });
         }
         catch (Exception exception)
@@ -418,7 +430,11 @@ internal static class Program
                 return;
             }
 
-            if (GlProbe is null && VkProbe is null && D3dProbe is null && !SmokeTest)
+            if (privacySettings.EnableLaunchStatistics
+                && GlProbe is null
+                && VkProbe is null
+                && D3dProbe is null
+                && !SmokeTest)
             {
                 _ = Task.Run(ApplicationStatsClient.TrackLaunch);
             }

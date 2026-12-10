@@ -115,6 +115,33 @@ public sealed class GamepadMapperTests
         Assert.False(mapped.IsDown(ControllerButton.C));
     }
 
+    [Theory]
+    [InlineData(0.45f, 1f, false)]
+    [InlineData(0.45f, 0.5f, true)]
+    [InlineData(0.70f, 1f, true)]
+    [InlineData(0.70f, 2f, false)]
+    public void StickCurve_ShapesTravelBeforeTheDeadZone(float axis, float curve, bool pressed)
+    {
+        var profile = new PlayerProfile();
+        profile.Gamepad["LeftStickRight"] = ControllerButton.Right;
+
+        ControllerState mapped = GamepadMapper.Map(
+            profile,
+            new GamepadState(GamepadButtons.None, LeftStickX: axis),
+            stickCurve: curve);
+
+        Assert.Equal(pressed, mapped.IsDown(ControllerButton.Right));
+    }
+
+    [Fact]
+    public void InvalidStickCurve_IsRejected()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => GamepadMapper.Map(PlayerProfile.CreateDefault(1), GamepadState.Empty, stickCurve: 0.25f));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => GamepadMapper.Map(PlayerProfile.CreateDefault(1), GamepadState.Empty, stickCurve: 2.5f));
+    }
+
     [Fact]
     public void InvalidDeadZone_IsRejected()
     {

@@ -70,12 +70,14 @@ public partial class MainWindow : Window, IDisposable
     private DiscHealthCache _discHealth;
     private readonly LibraryPlaytimeTracker _playtime;
     private readonly DispatcherTimer _logTimer;
+    private DispatcherTimer? _gamepadHotkeyTimer;
     private InputManager _input;
     private readonly SaveStateSlotManager _slots;
     private readonly AutoSaveManager _autoSave;
     private DateTimeOffset _lastAutoSaveUtc;
     private long _lastAutoSaveFrame = -1;
     private bool _gameSessionActive;
+    private bool _lastOpenLoadedManualSlot;
     private InputRecorder? _inputRecorder;
     private string? _inputRecordingPath;
     private MovieRecorder? _movieRecorder;
@@ -216,6 +218,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         InitializeComponent();
+        RestoreWindowSize();
         AddHandler(KeyDownEvent, OnPreviewKeyDownForFullscreen, RoutingStrategies.Tunnel);
         Serilog.Log.Information("Startup timing: XAML initialized at {ElapsedMs} ms.", _startupClock.ElapsedMilliseconds);
         DragDrop.SetAllowDrop(this, true);
@@ -260,6 +263,7 @@ public partial class MainWindow : Window, IDisposable
             QuickMenuLoadButton,
             QuickMenuRewindButton,
             QuickMenuFastForwardButton,
+            QuickMenuSlowMotionButton,
             QuickMenuGamegunButton,
             QuickMenuScreenshotButton,
             QuickMenuResetButton,
@@ -352,6 +356,15 @@ public partial class MainWindow : Window, IDisposable
             TryWriteIntervalAutoSave();
         };
         _logTimer.Start();
+        if (_gamepad is not null)
+        {
+            // Poll and dispatch gamepad hotkeys even while emulation is paused; the core
+            // status event only fires while the core thread is running.
+            _gamepadHotkeyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            _gamepadHotkeyTimer.Tick += (_, _) => PumpGamepadHotkeys();
+            _gamepadHotkeyTimer.Start();
+        }
+
         _movieTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _movieTimer.Tick += (_, _) => UpdateMovieStatus();
         _movieTimer.Start();
@@ -377,6 +390,13 @@ public partial class MainWindow : Window, IDisposable
         {
             try
             {
+                SaveWindowGeometry();
+                if (!AppSettingsStore.Save(_settings))
+                {
+                    _logger.ForCategory(LogCategory.Host).Warning(
+                        "Window geometry could not be saved; check the data folder permissions.");
+                }
+
                 Shutdown();
             }
             catch (Exception exception)
@@ -395,6 +415,11 @@ public partial class MainWindow : Window, IDisposable
         Serilog.Log.Information(
             "Startup timing: MainWindow opened at {ElapsedMs} ms (process start).",
             Program.StartupClock.ElapsedMilliseconds);
+        if (!Program.SmokeTest)
+        {
+            RestoreWindowPosition();
+        }
+
         if (Program.SmokeTest)
         {
             // The packaged smoke test validates XAML/window construction and exits;
@@ -644,15 +669,16 @@ public partial class MainWindow : Window, IDisposable
                     return;
                 }
 
-                if (!OpenDiscPath(discPath, autoStart: false))
+                if (!OpenDiscPath(discPath, autoStart: false, loadManualSlot: true))
                 {
                     return;
                 }
 
-                var resumed = _settings.AutoResumeEnabled
+                var resumed = !_lastOpenLoadedManualSlot
+                    && _settings.AutoResumeEnabled
                     && _autoSave.Exists
                     && TryResumeAutoSave(announce: true);
-                if (resumed || startupDisc is not null)
+                if (resumed || _lastOpenLoadedManualSlot || startupDisc is not null)
                 {
                     StartEmulation(showGameView: true);
                     TryStartAutomatedNetplay();
@@ -1011,7 +1037,7 @@ public partial class MainWindow : Window, IDisposable
         string? selected = await picker.ShowDialog<string?>(this).ConfigureAwait(true);
         if (!string.IsNullOrWhiteSpace(selected))
         {
-            OpenDiscPath(selected, autoStart: true);
+            OpenDiscPath(selected, autoStart: true, loadManualSlot: true);
         }
     }
 
@@ -1043,7 +1069,7 @@ public partial class MainWindow : Window, IDisposable
         var path = files.Count > 0 ? files[0].TryGetLocalPath() : null;
         if (path is not null)
         {
-            OpenDiscPath(path, autoStart: true);
+            OpenDiscPath(path, autoStart: true, loadManualSlot: true);
         }
     }
 
@@ -1286,7 +1312,7 @@ public partial class MainWindow : Window, IDisposable
         {
             if (!_running)
             {
-                OpenDiscPath(paths[0], autoStart: true);
+                OpenDiscPath(paths[0], autoStart: true, loadManualSlot: true);
                 ShowOsd(
                     $"Opened playlist: {Path.GetFileName(paths[0])}.",
                     OsdSeverity.Success);
@@ -1345,7 +1371,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        if (OpenDiscPath(entries[0].Path, autoStart: true, preservePlaylist: true))
+        if (OpenDiscPath(entries[0].Path, autoStart: true, preservePlaylist: true, loadManualSlot: true))
         {
             _playlist = dropped;
             _playlistPath = null;
@@ -1450,8 +1476,13 @@ public partial class MainWindow : Window, IDisposable
         }
     }
 
-    private bool OpenDiscPath(string path, bool autoStart = false, bool preservePlaylist = false)
+    private bool OpenDiscPath(
+        string path,
+        bool autoStart = false,
+        bool preservePlaylist = false,
+        bool loadManualSlot = false)
     {
+        _lastOpenLoadedManualSlot = false;
         StopMovie(save: true);
         StopInputRecording(save: true);
         if (autoStart && _running)
@@ -1761,6 +1792,16 @@ public partial class MainWindow : Window, IDisposable
                 (uint)fixMode,
                 biosText);
 
+            if (loadManualSlot
+                && _settings.AutoLoadLastManualSlot
+                && !IsRetroAchievementsHardcore
+                && _netplay is null
+                && _moviePlayback is null
+                && !Program.SmokeTest)
+            {
+                _lastOpenLoadedManualSlot = TryLoadLastManualSlot();
+            }
+
             if (autoStart)
             {
                 StartEmulation(showGameView: true);
@@ -1876,6 +1917,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _gameSessionActive = true;
+        _gamepad?.ResetHotkeyState();
         if (!_running)
         {
             if (showGameView && !_runner.IsRunning)
@@ -1971,6 +2013,7 @@ public partial class MainWindow : Window, IDisposable
 
         _focusPause.Clear();
         _escapeQuit.Disarm();
+        _gamepad?.ResetHotkeyState();
         HideLoadingOverlay();
         StopAudioRecording();
         StopGifRecording();
@@ -2073,6 +2116,111 @@ public partial class MainWindow : Window, IDisposable
         else
         {
             StopFastForward();
+        }
+    }
+
+    private void OnSlowMotionHalf(object? sender, RoutedEventArgs e)
+    {
+        SetSlowMotion(SlowMotionHalfMenuItem.IsChecked ? 2 : 1);
+    }
+
+    private void OnSlowMotionQuarter(object? sender, RoutedEventArgs e)
+    {
+        SetSlowMotion(SlowMotionQuarterMenuItem.IsChecked ? 4 : 1);
+    }
+
+    private void SetSlowMotion(int factor)
+    {
+        if (factor is not (1 or 2 or 4))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(factor),
+                factor,
+                "The slow-motion factor must be 1 (off), 2 (half speed), or 4 (quarter speed).");
+        }
+
+        if (_netplay is not null)
+        {
+            UpdateSlowMotionUi();
+            ShowOsd("Slow motion is disabled during netplay.", OsdSeverity.Warning);
+            return;
+        }
+
+        if (_runner is null || _machine is null)
+        {
+            UpdateSlowMotionUi();
+            StatusText.Text = "Open a 3DO BIOS before using slow motion.";
+            ShowOsd("Open a 3DO BIOS before using slow motion.", OsdSeverity.Warning);
+            return;
+        }
+
+        if (factor > 1)
+        {
+            if (IsHardcoreBlocked("Slow motion"))
+            {
+                UpdateSlowMotionUi();
+                return;
+            }
+
+            CancelFastForward();
+            if (_mp4Recorder is not null)
+            {
+                StopMp4Recording();
+                ShowOsd("MP4 recording stopped for slow motion.", OsdSeverity.Warning);
+            }
+        }
+
+        _runner.SlowMotionFactor = factor;
+        UpdateSlowMotionUi();
+        switch (factor)
+        {
+            case 2:
+                StatusText.Text = "Slow motion 0.5x.";
+                ShowOsd("Slow motion 0.5x. Audio is muted.");
+                break;
+            case 4:
+                StatusText.Text = "Slow motion 0.25x.";
+                ShowOsd("Slow motion 0.25x. Audio is muted.");
+                break;
+            default:
+                StatusText.Text = "Slow motion off.";
+                ShowOsd("Slow motion off.");
+                break;
+        }
+    }
+
+    private void CycleSlowMotion()
+    {
+        int current = _runner?.SlowMotionFactor ?? 1;
+        SetSlowMotion(current switch
+        {
+            2 => 4,
+            4 => 1,
+            _ => 2,
+        });
+    }
+
+    private void UpdateSlowMotionUi()
+    {
+        int factor = _runner?.SlowMotionFactor ?? 1;
+        if (SlowMotionHalfMenuItem is not null)
+        {
+            SlowMotionHalfMenuItem.IsChecked = factor == 2;
+        }
+
+        if (SlowMotionQuarterMenuItem is not null)
+        {
+            SlowMotionQuarterMenuItem.IsChecked = factor == 4;
+        }
+
+        if (QuickMenuSlowMotionButton is not null)
+        {
+            QuickMenuSlowMotionButton.Content = factor switch
+            {
+                2 => "Slow Motion (0.5x)",
+                4 => "Slow Motion (0.25x)",
+                _ => "Slow Motion",
+            };
         }
     }
 
@@ -2382,6 +2530,67 @@ public partial class MainWindow : Window, IDisposable
         return true;
     }
 
+    private bool TryLoadLastManualSlot()
+    {
+        if (_machine is null || string.IsNullOrWhiteSpace(_gameId))
+        {
+            return false;
+        }
+
+        SaveStateSlotInfo? newest = _slots.List()
+            .Where(slot => slot.Exists
+                && slot.SavedAtUtc is not null
+                && string.Equals(slot.GameId, _gameId, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(slot => slot.SavedAtUtc)
+            .FirstOrDefault();
+        if (newest is null)
+        {
+            return false;
+        }
+
+        SaveStateSlotInfo? loaded = null;
+        try
+        {
+            _runner!.Invoke(() =>
+            {
+                loaded = _slots.LoadWithProgress(_machine, newest.Slot, _gameId, out byte[]? progress);
+                _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                if (progress is null || _achievements?.ImportProgress(progress) != true)
+                {
+                    _achievements?.ResetRuntime();
+                }
+            });
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException
+            or InvalidStateException
+            or ArgumentException
+            or InvalidOperationException)
+        {
+            _logger.ForCategory(LogCategory.State).WithoutBugReport().Debug(
+                exception,
+                "The newest manual save slot could not be loaded when the disc opened.");
+            return false;
+        }
+
+        if (loaded is null)
+        {
+            return false;
+        }
+
+        _lastAutoSaveFrame = _machine.FramesExecuted;
+        _lastAutoSaveUtc = DateTimeOffset.UtcNow;
+        _logger.ForCategory(LogCategory.State).Information(
+            "Loaded manual save slot {Slot} ({Name}) at frame {Frame} when {Game} opened.",
+            loaded.Slot,
+            loaded.DisplayName,
+            _machine.FramesExecuted,
+            _gameName);
+        ShowOsd($"Loaded slot {loaded.DisplaySlot} ({loaded.DisplayName}).");
+        return true;
+    }
+
     private void TryWriteIntervalAutoSave()
     {
         if (!_settings.AutoSaveEnabled
@@ -2538,7 +2747,7 @@ public partial class MainWindow : Window, IDisposable
                 statePath = prefix + ".state";
                 framePath = prefix + ".png";
                 _runner?.Invoke(() => _machine.SaveStateToFile(statePath, _gameId));
-                SaveNativeScreenshot(framePath);
+                SaveNativeScreenshot(framePath, ScreenshotFormat.Png);
             }
 
             DiagnosticsBundleResult result = DiagnosticsBundle.Create(
@@ -3165,18 +3374,25 @@ public partial class MainWindow : Window, IDisposable
         var directory = _settings.ResolveScreenshotDirectory();
         var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : SanitizeFileName(_gameName);
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-        var path = Path.Combine(directory, $"{name}-{stamp}-f{_machine.FramesExecuted:D6}.png");
-        var nativePath = Path.Combine(directory, $"{name}-{stamp}-f{_machine.FramesExecuted:D6}-native.png");
+        ScreenshotFormat format = _settings.ScreenshotFormat;
+        var extension = format switch
+        {
+            ScreenshotFormat.Jpeg => ".jpg",
+            ScreenshotFormat.Webp => ".webp",
+            _ => ".png",
+        };
+        var path = Path.Combine(directory, $"{name}-{stamp}-f{_machine.FramesExecuted:D6}{extension}");
+        var nativePath = Path.Combine(directory, $"{name}-{stamp}-f{_machine.FramesExecuted:D6}-native{extension}");
         if (_direct3DPresenter && Direct3DVideo.TryCapture(out byte[]? direct3DPixels, out int direct3DWidth, out int direct3DHeight))
         {
-            if (!TryWriteScreenshot(path, () => PngDumper.WriteBgra(direct3DPixels, direct3DWidth, direct3DHeight, path)))
+            if (!TryWriteScreenshot(path, () => ScreenshotEncoder.WriteBgra(direct3DPixels, direct3DWidth, direct3DHeight, path, format)))
             {
                 return;
             }
 
             if (_settings.SaveNativeScreenshot)
             {
-                SaveNativeScreenshot(nativePath);
+                SaveNativeScreenshot(nativePath, format);
             }
 
             ReportScreenshot(path);
@@ -3193,21 +3409,21 @@ public partial class MainWindow : Window, IDisposable
             void OnCaptured(object? sender, CaptureCompletedEventArgs e)
             {
                 Video.CaptureCompleted -= OnCaptured;
-                if (!TryWriteScreenshot(path, () => PngDumper.WriteBgra(e.Pixels, e.Width, e.Height, path)))
+                if (!TryWriteScreenshot(path, () => ScreenshotEncoder.WriteBgra(e.Pixels, e.Width, e.Height, path, format)))
                 {
                     return;
                 }
 
                 if (_settings.SaveNativeScreenshot)
                 {
-                    SaveNativeScreenshot(nativePath);
+                    SaveNativeScreenshot(nativePath, format);
                 }
 
                 ReportScreenshot(path);
             }
         }
 
-        if (SaveNativeScreenshot(path))
+        if (SaveNativeScreenshot(path, format))
         {
             ReportScreenshot(path, fromCpuFrame: true);
         }
@@ -3651,7 +3867,7 @@ public partial class MainWindow : Window, IDisposable
         };
     }
 
-    private bool SaveNativeScreenshot(string path)
+    private bool SaveNativeScreenshot(string path, ScreenshotFormat format)
     {
         if (_machine is null)
         {
@@ -3678,7 +3894,7 @@ public partial class MainWindow : Window, IDisposable
 
                 var frame = new FrameBuffer(source.SourceWidth, source.SourceHeight);
                 FrameAssembler.Assemble(source, frame, frame.Width, frame.Height);
-                PngDumper.Write(frame, path);
+                ScreenshotEncoder.Write(frame, path, format);
                 WriteScreenshotMetadata(path);
             }
             catch (Exception exception) when (exception is IOException
@@ -3813,9 +4029,74 @@ public partial class MainWindow : Window, IDisposable
         EnterFullscreen();
     }
 
+    private void RestoreWindowSize()
+    {
+        if (!_settings.RememberWindowGeometry)
+        {
+            return;
+        }
+
+        Width = Math.Max(MinWidth, _settings.WindowWidth);
+        Height = Math.Max(MinHeight, _settings.WindowHeight);
+        if (_settings.WindowMaximized)
+        {
+            WindowState = WindowState.Maximized;
+        }
+    }
+
+    private void RestoreWindowPosition()
+    {
+        if (!_settings.RememberWindowGeometry
+            || _settings.WindowX is not { } x
+            || _settings.WindowY is not { } y)
+        {
+            return;
+        }
+
+        var position = new PixelPoint(x, y);
+        foreach (Screen screen in Screens.All)
+        {
+            if (Contains(screen.Bounds, position))
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Position = position;
+                return;
+            }
+        }
+    }
+
+    private static bool Contains(PixelRect rectangle, PixelPoint point)
+    {
+        return point.X >= rectangle.X
+            && point.Y >= rectangle.Y
+            && point.X < rectangle.X + rectangle.Width
+            && point.Y < rectangle.Y + rectangle.Height;
+    }
+
+    private void SaveWindowGeometry()
+    {
+        if (!_settings.RememberWindowGeometry)
+        {
+            return;
+        }
+
+        if (WindowState == WindowState.Normal)
+        {
+            _settings.WindowWidth = (int)Math.Max(MinWidth, Math.Round(Width));
+            _settings.WindowHeight = (int)Math.Max(MinHeight, Math.Round(Height));
+            _settings.WindowX = Position.X;
+            _settings.WindowY = Position.Y;
+            _settings.WindowMaximized = false;
+        }
+        else if (WindowState == WindowState.Maximized)
+        {
+            _settings.WindowMaximized = true;
+        }
+    }
+
     private void EnterFullscreenIfRequested()
     {
-        if (Program.StartFullscreen)
+        if (Program.StartFullscreen || _settings.StartFullscreen)
         {
             EnterFullscreen();
         }
@@ -3826,6 +4107,12 @@ public partial class MainWindow : Window, IDisposable
         if (WindowState == WindowState.FullScreen)
         {
             return;
+        }
+
+        if (_settings.FullscreenMonitor >= 0 && _settings.FullscreenMonitor < Screens.All.Count)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Position = Screens.All[_settings.FullscreenMonitor].Bounds.Position;
         }
 
         WindowState = WindowState.FullScreen;
@@ -4559,7 +4846,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        OpenDiscPath(item.Path, autoStart: true);
+        OpenDiscPath(item.Path, autoStart: true, loadManualSlot: true);
     }
 
     private LibraryItem? SelectedLibraryItem()
@@ -5421,7 +5708,7 @@ public partial class MainWindow : Window, IDisposable
         {
             var item = new MenuItem { Header = Path.GetFileName(path) };
             ToolTip.SetTip(item, path);
-            item.Click += (_, _) => OpenDiscPath(path, autoStart: true);
+            item.Click += (_, _) => OpenDiscPath(path, autoStart: true, loadManualSlot: true);
             RecentMenu.Items.Add(item);
         }
 
@@ -5858,7 +6145,8 @@ public partial class MainWindow : Window, IDisposable
                 }
             },
             slot => _slots.Delete(slot),
-            allowLoad);
+            allowLoad,
+            _gameId);
         await window.ShowDialog(this).ConfigureAwait(true);
         PersistSlot();
         UpdateSlotText();
@@ -6225,6 +6513,12 @@ public partial class MainWindow : Window, IDisposable
         StopInputRecording(save: true);
         StopMovie(save: true);
         CancelFastForward();
+        if (_runner is not null)
+        {
+            _runner.SlowMotionFactor = 1;
+        }
+
+        UpdateSlowMotionUi();
 
         if (_disc is not null && _machine is not null && _runner is not null)
         {
@@ -6474,6 +6768,7 @@ public partial class MainWindow : Window, IDisposable
         QuickMenuFastForwardButton.Content = _fastForwardHeld
             ? "Stop Fast-Forward"
             : $"Fast-Forward ({multiplier}x)";
+        UpdateSlowMotionUi();
         InputDeviceType gamegun = _input.Devices.GetDevice(
             Math.Clamp(_gamegunPort, 0, PbusEncoder.MaxPorts - 1));
         QuickMenuGamegunButton.Content =
@@ -6545,6 +6840,17 @@ public partial class MainWindow : Window, IDisposable
         StartFastForward();
     }
 
+    private void OnQuickMenuSlowMotion(object? sender, RoutedEventArgs e)
+    {
+        CloseQuickMenu();
+        if (!_running)
+        {
+            StartEmulation(showGameView: false);
+        }
+
+        CycleSlowMotion();
+    }
+
     private void OnQuickMenuGamegun(object? sender, RoutedEventArgs e)
     {
         ToggleGamegun();
@@ -6599,6 +6905,8 @@ public partial class MainWindow : Window, IDisposable
         {
             ToggleQuickMenu();
         }
+
+        ProcessGamepadHotkeys();
 
         if (_quickMenuOpen)
         {
@@ -7032,7 +7340,11 @@ public partial class MainWindow : Window, IDisposable
         }
 
         var exception = e.Exception;
-        _logger.ForCategory(LogCategory.Video).Warning(
+
+        // The CPU presenter keeps emulation running, so this is a handled fallback,
+        // not a bug. The log still records the driver error for diagnostics, but an
+        // affected machine must not file a report on every launch.
+        _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
             exception,
             "OpenGL unavailable; falling back to the CPU presenter.");
         StartCpuFallback(exception);
@@ -8275,6 +8587,8 @@ public partial class MainWindow : Window, IDisposable
         _playtime.Stop();
         StopInputRecording(save: true);
         _logTimer.Stop();
+        _gamepadHotkeyTimer?.Stop();
+        _gamepadHotkeyTimer = null;
         _movieTimer?.Stop();
         _movieTimer = null;
         StopAudioRecording();
@@ -8649,6 +8963,7 @@ public partial class MainWindow : Window, IDisposable
 
         if ((hotkey is HotkeyAction.Pause
                 or HotkeyAction.ToggleFastForward
+                or HotkeyAction.SlowMotion
                 or HotkeyAction.ToggleGamegun)
             && !_heldToggleKeys.Add(e.Key))
         {
@@ -8670,6 +8985,46 @@ public partial class MainWindow : Window, IDisposable
         }
 
         base.OnKeyDown(e);
+    }
+
+    private void PumpGamepadHotkeys()
+    {
+        if (_gamepad is null || _machine is null || _shuttingDown)
+        {
+            return;
+        }
+
+        if (!_running)
+        {
+            // The core thread owns polling while a session is running. When paused or
+            // stopped, the UI timer keeps the raw gamepad state and hotkey edges fresh.
+            _gamepad.Poll();
+        }
+
+        ProcessGamepadHotkeys();
+    }
+
+    private void ProcessGamepadHotkeys()
+    {
+        if (_gamepad is null || _machine is null || _shuttingDown)
+        {
+            return;
+        }
+
+        int presses = _gamepad.ConsumeGamepadHotkeyPresses();
+        for (var value = 1; value < 32; value++)
+        {
+            if ((presses & (1 << value)) != 0)
+            {
+                HandleHotkey((HotkeyAction)value);
+            }
+        }
+
+        int releases = _gamepad.ConsumeGamepadHotkeyReleases();
+        if ((releases & (1 << (int)HotkeyAction.FastForward)) != 0)
+        {
+            StopFastForward();
+        }
     }
 
     private void HandleHotkey(HotkeyAction action)
@@ -8711,6 +9066,9 @@ public partial class MainWindow : Window, IDisposable
                 break;
             case HotkeyAction.ToggleFastForward:
                 ToggleFastForward();
+                break;
+            case HotkeyAction.SlowMotion:
+                CycleSlowMotion();
                 break;
             case HotkeyAction.ToggleGamegun:
                 ToggleGamegun();
@@ -8818,6 +9176,12 @@ public partial class MainWindow : Window, IDisposable
         {
             StopMp4Recording();
             ShowOsd("MP4 recording stopped for fast-forward.", OsdSeverity.Warning);
+        }
+
+        if (_runner.SlowMotionFactor != 1)
+        {
+            _runner.SlowMotionFactor = 1;
+            UpdateSlowMotionUi();
         }
 
         try

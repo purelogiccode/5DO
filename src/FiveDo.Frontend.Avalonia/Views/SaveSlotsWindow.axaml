@@ -6,7 +6,7 @@
         Width="720" Height="520"
         WindowStartupLocation="CenterOwner">
 
-    <Grid RowDefinitions="Auto,*,Auto" Margin="12">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="12">
         <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6">
             <Button x:Name="SaveCurrentButton" Content="Save Current" Click="OnSaveCurrent"
                     ToolTip.Tip="Save the running game to the selected slot." />
@@ -18,7 +18,31 @@
                     ToolTip.Tip="Rescan the save-slot folder." />
         </StackPanel>
 
-        <Grid Grid.Row="1" ColumnDefinitions="*,220" Margin="0,8">
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
+            <TextBlock Text="Filter" VerticalAlignment="Center"
+                       ToolTip.Tip="Choose whether to show all slots or only the current game's slots." />
+            <ComboBox x:Name="FilterCombo" Width="140" SelectedIndex="0"
+                      SelectionChanged="OnFilterChanged"
+                      ToolTip.Tip="Filter by the current game or show every slot.">
+                <ComboBoxItem Content="All games" Tag="All" />
+                <ComboBoxItem Content="Current game" Tag="Current" />
+            </ComboBox>
+            <TextBlock Text="Sort" VerticalAlignment="Center" Margin="8,0,0,0"
+                       ToolTip.Tip="Choose the slot sort order." />
+            <ComboBox x:Name="SortCombo" Width="130" SelectedIndex="0"
+                      SelectionChanged="OnSortChanged"
+                      ToolTip.Tip="Sort by slot number, name, newest save, or frame count.">
+                <ComboBoxItem Content="Slots" Tag="Slot" />
+                <ComboBoxItem Content="Name" Tag="Name" />
+                <ComboBoxItem Content="Newest" Tag="Newest" />
+                <ComboBoxItem Content="Frames" Tag="Frames" />
+            </ComboBox>
+            <TextBox x:Name="SearchBox" Width="220" PlaceholderText="Search slots"
+                     TextChanged="OnSearchChanged"
+                     ToolTip.Tip="Search by slot name, game name, notes, game ID, or slot number." />
+        </StackPanel>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,220" Margin="0,8">
             <ListBox x:Name="SlotList" Grid.Column="0" DoubleTapped="OnDoubleTapped" SelectionChanged="OnSelectionChanged"
                      ToolTip.Tip="Select a save slot. Double-click to load it.">
                 <ListBox.ItemTemplate>
@@ -43,17 +67,33 @@
 
             <Border Grid.Column="1" Background="#181818" CornerRadius="3" Margin="8,0,0,0"
                     BorderBrush="#333333" BorderThickness="1">
-                <Grid>
-                    <Image x:Name="ThumbnailImage" Stretch="Uniform" Margin="6"
-                           ToolTip.Tip="Preview image captured when the slot was saved." />
-                    <TextBlock x:Name="NoThumbnailText" Text="No preview" HorizontalAlignment="Center"
-                               VerticalAlignment="Center" Opacity="0.5"
-                               ToolTip.Tip="This slot has no preview image." />
-                </Grid>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="4" Margin="6">
+                        <Border Background="#101010" CornerRadius="3" Height="130">
+                            <Grid>
+                                <Image x:Name="ThumbnailImage" Stretch="Uniform" Margin="6"
+                                       ToolTip.Tip="Preview image captured when the slot was saved." />
+                                <TextBlock x:Name="NoThumbnailText" Text="No preview" HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" Opacity="0.5"
+                                           ToolTip.Tip="This slot has no preview image." />
+                            </Grid>
+                        </Border>
+                        <TextBlock Text="Name" Margin="0,4,0,0"
+                                   ToolTip.Tip="Optional name for this save slot." />
+                        <TextBox x:Name="NameBox"
+                                 ToolTip.Tip="Shown in the slot list instead of the game name." />
+                        <TextBlock Text="Notes" Margin="0,4,0,0"
+                                   ToolTip.Tip="Optional notes for this save slot." />
+                        <TextBox x:Name="NotesBox" AcceptsReturn="True" TextWrapping="Wrap" Height="72"
+                                 ToolTip.Tip="Free-form notes such as the room, objective, or route." />
+                        <Button x:Name="SaveDetailsButton" Content="Save Details" Click="OnSaveDetails"
+                                ToolTip.Tip="Write the slot name and notes to its metadata sidecar." />
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
         </Grid>
 
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
             <TextBlock x:Name="StatusText" Grid.Column="0" VerticalAlignment="Center" TextWrapping="Wrap"
                        ToolTip.Tip="Result of the most recent slot operation." />
             <Button Grid.Column="1" Content="Close" Click="OnClose"

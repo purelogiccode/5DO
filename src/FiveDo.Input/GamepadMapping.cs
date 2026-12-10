@@ -30,6 +30,15 @@ public static class GamepadMapper
     /// <summary>Gets the default threshold for treating an analog trigger as pressed.</summary>
     public const float DefaultTriggerThreshold = 0.5f;
 
+    /// <summary>Gets the default analog stick response exponent (linear).</summary>
+    public const float DefaultStickCurve = 1f;
+
+    /// <summary>Gets the minimum analog stick response exponent.</summary>
+    public const float MinStickCurve = 0.5f;
+
+    /// <summary>Gets the maximum analog stick response exponent.</summary>
+    public const float MaxStickCurve = 2f;
+
     /// <summary>
     /// Gets the raw input names understood by the mapper, in a stable order suitable for a
     /// binding editor.
@@ -67,14 +76,19 @@ public static class GamepadMapper
     /// <param name="state">Raw platform sample.</param>
     /// <param name="deadZone">Stick dead zone in the range 0-1. Defaults to <see cref="DefaultDeadZone"/>.</param>
     /// <param name="triggerThreshold">Trigger press threshold in the range 0-1.</param>
+    /// <param name="stickCurve">
+    /// Analog stick response exponent in the range 0.5-2. Values below 1 reach the dead
+    /// zone with less travel; values above 1 require more travel.
+    /// </param>
     /// <returns>The mapped 3DO controller state.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="profile"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when a threshold is outside 0-1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a threshold is outside its supported range.</exception>
     public static ControllerState Map(
         PlayerProfile profile,
         GamepadState state,
         float deadZone = DefaultDeadZone,
-        float triggerThreshold = DefaultTriggerThreshold)
+        float triggerThreshold = DefaultTriggerThreshold,
+        float stickCurve = DefaultStickCurve)
     {
         ArgumentNullException.ThrowIfNull(profile);
         if (!float.IsFinite(deadZone) || deadZone is < 0f or > 1f)
@@ -90,6 +104,14 @@ public static class GamepadMapper
                 "The trigger threshold must be between 0 and 1.");
         }
 
+        if (!float.IsFinite(stickCurve) || stickCurve is < MinStickCurve or > MaxStickCurve)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(stickCurve),
+                stickCurve,
+                "The stick curve must be between 0.5 and 2.");
+        }
+
         ControllerState result = ControllerState.Empty;
         if (profile.Gamepad is not { Count: > 0 })
         {
@@ -103,18 +125,63 @@ public static class GamepadMapper
                 continue;
             }
 
-            if (IsPressed(name, state, deadZone, triggerThreshold))
+            if (IsPressed(name, state, deadZone, triggerThreshold, stickCurve))
             {
                 result = result.With(button);
             }
         }
 
-        ApplyStickFallback(profile, state, deadZone, ref result);
+        ApplyStickFallback(profile, state, deadZone, stickCurve, ref result);
         ApplyTriggerFallback(profile, state, triggerThreshold, ref result);
         return result;
     }
 
-    private static bool IsPressed(string name, GamepadState state, float deadZone, float triggerThreshold)
+    /// <summary>Returns whether one named physical control is pressed in a raw sample.</summary>
+    /// <param name="name">Physical control name, for example <c>South</c> or <c>LeftTrigger</c>.</param>
+    /// <param name="state">Raw platform sample.</param>
+    /// <param name="deadZone">Stick dead zone in the range 0-1.</param>
+    /// <param name="triggerThreshold">Trigger press threshold in the range 0-1.</param>
+    /// <param name="stickCurve">Analog stick response exponent in the range 0.5-2.</param>
+    /// <returns><see langword="true"/> when the named control is pressed.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a threshold is outside its supported range.</exception>
+    public static bool IsControlPressed(
+        string? name,
+        GamepadState state,
+        float deadZone = DefaultDeadZone,
+        float triggerThreshold = DefaultTriggerThreshold,
+        float stickCurve = DefaultStickCurve)
+    {
+        if (!float.IsFinite(deadZone) || deadZone is < 0f or > 1f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(deadZone), deadZone, "The dead zone must be between 0 and 1.");
+        }
+
+        if (!float.IsFinite(triggerThreshold) || triggerThreshold is < 0f or > 1f)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(triggerThreshold),
+                triggerThreshold,
+                "The trigger threshold must be between 0 and 1.");
+        }
+
+        if (!float.IsFinite(stickCurve) || stickCurve is < MinStickCurve or > MaxStickCurve)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(stickCurve),
+                stickCurve,
+                "The stick curve must be between 0.5 and 2.");
+        }
+
+        return !string.IsNullOrWhiteSpace(name)
+            && IsPressed(name, state, deadZone, triggerThreshold, stickCurve);
+    }
+
+    private static bool IsPressed(
+        string name,
+        GamepadState state,
+        float deadZone,
+        float triggerThreshold,
+        float stickCurve)
     {
         if (string.Equals(name, "South", StringComparison.OrdinalIgnoreCase))
         {
@@ -198,51 +265,57 @@ public static class GamepadMapper
 
         if (string.Equals(name, "LeftStickUp", StringComparison.OrdinalIgnoreCase))
         {
-            return state.LeftStickY > deadZone;
+            return state.LeftStickY > 0 && StickPastDeadZone(state.LeftStickY, deadZone, stickCurve);
         }
 
         if (string.Equals(name, "LeftStickDown", StringComparison.OrdinalIgnoreCase))
         {
-            return state.LeftStickY < -deadZone;
+            return state.LeftStickY < 0 && StickPastDeadZone(state.LeftStickY, deadZone, stickCurve);
         }
 
         if (string.Equals(name, "LeftStickLeft", StringComparison.OrdinalIgnoreCase))
         {
-            return state.LeftStickX < -deadZone;
+            return state.LeftStickX < 0 && StickPastDeadZone(state.LeftStickX, deadZone, stickCurve);
         }
 
         if (string.Equals(name, "LeftStickRight", StringComparison.OrdinalIgnoreCase))
         {
-            return state.LeftStickX > deadZone;
+            return state.LeftStickX > 0 && StickPastDeadZone(state.LeftStickX, deadZone, stickCurve);
         }
 
         if (string.Equals(name, "RightStickUp", StringComparison.OrdinalIgnoreCase))
         {
-            return state.RightStickY > deadZone;
+            return state.RightStickY > 0 && StickPastDeadZone(state.RightStickY, deadZone, stickCurve);
         }
 
         if (string.Equals(name, "RightStickDown", StringComparison.OrdinalIgnoreCase))
         {
-            return state.RightStickY < -deadZone;
+            return state.RightStickY < 0 && StickPastDeadZone(state.RightStickY, deadZone, stickCurve);
         }
 
         if (string.Equals(name, "RightStickLeft", StringComparison.OrdinalIgnoreCase))
         {
-            return state.RightStickX < -deadZone;
+            return state.RightStickX < 0 && StickPastDeadZone(state.RightStickX, deadZone, stickCurve);
         }
 
         if (string.Equals(name, "RightStickRight", StringComparison.OrdinalIgnoreCase))
         {
-            return state.RightStickX > deadZone;
+            return state.RightStickX > 0 && StickPastDeadZone(state.RightStickX, deadZone, stickCurve);
         }
 
         return false;
+    }
+
+    private static bool StickPastDeadZone(float value, float deadZone, float stickCurve)
+    {
+        return MathF.Pow(MathF.Abs(value), stickCurve) > deadZone;
     }
 
     private static void ApplyStickFallback(
         PlayerProfile profile,
         GamepadState state,
         float deadZone,
+        float stickCurve,
         ref ControllerState result)
     {
         if (HasBinding(profile, "LeftStickUp")
@@ -253,22 +326,22 @@ public static class GamepadMapper
             return;
         }
 
-        if (state.LeftStickY > deadZone)
+        if (state.LeftStickY > 0 && StickPastDeadZone(state.LeftStickY, deadZone, stickCurve))
         {
             AddBinding(profile, "DpadUp", ref result);
         }
 
-        if (state.LeftStickY < -deadZone)
+        if (state.LeftStickY < 0 && StickPastDeadZone(state.LeftStickY, deadZone, stickCurve))
         {
             AddBinding(profile, "DpadDown", ref result);
         }
 
-        if (state.LeftStickX < -deadZone)
+        if (state.LeftStickX < 0 && StickPastDeadZone(state.LeftStickX, deadZone, stickCurve))
         {
             AddBinding(profile, "DpadLeft", ref result);
         }
 
-        if (state.LeftStickX > deadZone)
+        if (state.LeftStickX > 0 && StickPastDeadZone(state.LeftStickX, deadZone, stickCurve))
         {
             AddBinding(profile, "DpadRight", ref result);
         }

@@ -6,7 +6,7 @@ using System.Linq;
 
 namespace FiveDo.Host;
 
-/// <summary>One PNG screenshot on disk.</summary>
+/// <summary>One screenshot image on disk.</summary>
 /// <param name="Path">Absolute file path.</param>
 /// <param name="FileName">File name with extension.</param>
 /// <param name="GameName">Game title parsed from the file name, or the file stem.</param>
@@ -35,9 +35,16 @@ public sealed record ScreenshotEntry(
     }
 }
 
-/// <summary>Lists, parses, and deletes screenshot PNGs.</summary>
+/// <summary>Lists, parses, and deletes screenshot images.</summary>
 public static class ScreenshotLibrary
 {
+    private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".webp",
+    };
     private const string StampFormat = "yyyyMMdd-HHmmss";
 
     /// <summary>Lists screenshots in a directory, newest first.</summary>
@@ -58,7 +65,7 @@ public static class ScreenshotLibrary
         }
 
         var normalizedGame = gameFilter?.Trim();
-        return Directory.GetFiles(directory, "*.png")
+        return ListFiles(directory)
             .Select(Parse)
             .Where(entry => Matches(entry, normalizedGame, from, to))
             .OrderByDescending(entry => entry.CapturedAt)
@@ -76,7 +83,7 @@ public static class ScreenshotLibrary
             return [];
         }
 
-        return Directory.GetFiles(directory, "*.png")
+        return ListFiles(directory)
             .Select(Parse)
             .Select(entry => entry.GameName)
             .Where(name => name.Length > 0)
@@ -109,6 +116,12 @@ public static class ScreenshotLibrary
 
         File.Copy(source, target, overwrite: true);
         return target;
+    }
+
+    private static IEnumerable<string> ListFiles(string directory)
+    {
+        return Directory.EnumerateFiles(directory)
+            .Where(path => SupportedExtensions.Contains(Path.GetExtension(path)));
     }
 
     private static bool Matches(

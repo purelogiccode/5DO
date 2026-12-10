@@ -18,6 +18,7 @@ public sealed class HotkeyRouterTests
     [InlineData("R", HotkeyAction.Rewind)]
     [InlineData("Tab", HotkeyAction.FastForward)]
     [InlineData("Space", HotkeyAction.ToggleFastForward)]
+    [InlineData("T", HotkeyAction.SlowMotion)]
     [InlineData("F1", HotkeyAction.ToggleGamegun)]
     [InlineData("F4", HotkeyAction.QuickMenu)]
     public void Resolve_ReturnsEveryDefaultHotkey(string key, HotkeyAction expected)
@@ -82,6 +83,7 @@ public sealed class HotkeyRouterTests
     [InlineData(HotkeyAction.Rewind, "Rewind")]
     [InlineData(HotkeyAction.FastForward, "FastForward")]
     [InlineData(HotkeyAction.ToggleFastForward, "ToggleFastForward")]
+    [InlineData(HotkeyAction.SlowMotion, "SlowMotion")]
     [InlineData(HotkeyAction.ToggleGamegun, "ToggleGamegun")]
     [InlineData(HotkeyAction.QuickMenu, "QuickMenu")]
     [InlineData(HotkeyAction.None, "")]
@@ -97,6 +99,7 @@ public sealed class HotkeyRouterTests
 
         Assert.Equal("P", profile.Hotkeys["Pause"]);
         Assert.Equal("Space", profile.Hotkeys["ToggleFastForward"]);
+        Assert.Equal("T", profile.Hotkeys["SlowMotion"]);
         Assert.Equal("F1", profile.Hotkeys["ToggleGamegun"]);
     }
 
@@ -109,6 +112,19 @@ public sealed class HotkeyRouterTests
         profile.Normalize();
 
         Assert.Equal("P", profile.Hotkeys["Pause"]);
+    }
+
+    [Fact]
+    public void TryParseActionName_ParsesKnownNamesOnly()
+    {
+        Assert.True(HotkeyRouter.TryParseActionName("SaveState", out HotkeyAction save));
+        Assert.Equal(HotkeyAction.SaveState, save);
+        Assert.True(HotkeyRouter.TryParseActionName("savestate", out HotkeyAction caseInsensitive));
+        Assert.Equal(HotkeyAction.SaveState, caseInsensitive);
+        Assert.False(HotkeyRouter.TryParseActionName("NotARealAction", out HotkeyAction unknown));
+        Assert.Equal(HotkeyAction.None, unknown);
+        Assert.False(HotkeyRouter.TryParseActionName(null, out HotkeyAction none));
+        Assert.Equal(HotkeyAction.None, none);
     }
 
     [Fact]

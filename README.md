@@ -214,8 +214,8 @@ app; it now reports the missing files by name instead of crashing inside Skia.
   overrides.
 - Shared and per-game NVRAM with backup, import, reset, and delete.
 - Ten save slots with PNG thumbnails, state inspection, state diffing, and format v3.
-- Compressed rewind history (30–300 seconds) and 2×–10× fast-forward; hold `Tab` or
-  toggle it with `Space`.
+- Compressed rewind history (30–300 seconds), 2×–10× fast-forward, and 0.5×/0.25× slow
+  motion; hold `Tab`, toggle with `Space`, or cycle slow motion with `T`.
 - Latency controls: 0-2 frame run-ahead, 0-8 frame presentation delay, VRR/adaptive-sync
   presentation, a -250..250 ms audio sync offset, and software input-to-present telemetry.
 - Per-game cheats with raw/typed/conditional/button codes and a desktop manager.
@@ -223,7 +223,7 @@ app; it now reports the missing files by name instead of crashing inside Skia.
   identification, measured progress, a durable offline unlock queue, hardcore rules,
   rich presence, hardcore-only leaderboard submission, OSD notifications, and an
   achievement progress window. Fast-forward and creating save states remain available in
-  hardcore; loading states, rewind, frame advance, cheats, and TAS are blocked. Hardcore
+  hardcore; loading states, rewind, frame advance, cheats, slow motion, and TAS are blocked. Hardcore
   credit is pending RetroAchievements client approval. See
   [RetroAchievements](docs/RetroAchievements.md) and
   [the compliance package](docs/RetroAchievementsCompliance.md).
@@ -233,11 +233,12 @@ app; it now reports the missing files by name instead of crashing inside Skia.
 - Disc browser with file/directory extraction, disc info, track listing, and integrity
   verification. Data discs can boot from a host CD/DVD drive (no image file required).
 - Best-effort 4DO `.4dosav` import/export (`state import-4do` / `state export-4do`).
-- Screenshots, screenshot gallery, GIF recording, WAV recording, and a live FPS/input
-  overlay.
+- Screenshots (PNG/JPEG/WebP with tags and notes), screenshot gallery, GIF recording,
+  WAV recording, and a live FPS/input overlay.
 - Eight-player keyboard and gamepad mapping; DirectInput/HID plus XInput on Windows,
   evdev on Linux, and IOKit HID on macOS; joypad, flightstick, mouse, lightgun, arcade
-  lightgun, and Orbatak trackball devices. Input scripts can drive pointer devices.
+  lightgun, and Orbatak trackball devices. Console hotkeys are remappable on keyboard or
+  gamepad; input scripts can drive pointer devices.
 - Opt-in focus-loss pausing with automatic resume, display-sleep inhibition while a game
   is running, automatic blank-border crop, and solid/checker/grid/scanline void-area
   patterns recorded in screenshot sidecars.
@@ -349,6 +350,7 @@ The complete command surface is documented in the [CLI reference](https://purelo
 Useful desktop shortcuts: `F5` save state, `F8` load state, `F6`/`F7` change slots,
 `F9` advance one frame while paused, `Shift+F9` rewind one frame, `R` rewind one
 second, `P` pause or resume, hold `Tab` to fast-forward or tap `Space` to toggle it,
+`T` to cycle slow motion,
 `F1` connect/disconnect the Gamegun, `F10` reset, `F11` or `Alt+Enter` fullscreen,
 `F12` screenshot, `F3` swap disc, and `F4` open the quick menu. Bindings are
 configurable for eight players in **Input**.

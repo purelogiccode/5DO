@@ -17,6 +17,9 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     private int _count;
     private bool _menuChordHeld;
     private int _quickMenuToggle;
+    private int _gamepadHotkeyHeld;
+    private int _pendingGamepadHotkeyPresses;
+    private int _pendingGamepadHotkeyReleases;
     private bool _disposed;
 
     private PlatformGamepadBackend(IRawGamepadSource source, InputProfile profile)
@@ -91,10 +94,39 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
 
             GamepadState raw = _source.Read(player);
             _rawStates[player] = raw;
-            _states[player] = GamepadMapper.Map(profile.Players[player], raw);
+            _states[player] = GamepadMapper.Map(
+                profile.Players[player],
+                raw,
+                profile.GamepadDeadZone,
+                profile.GamepadTriggerThreshold,
+                profile.GamepadStickCurve);
         }
 
         _count = available;
+
+        // Resolve opt-in console hotkeys from the first controller and publish only the
+        // button edges. The UI thread drains them from OnCoreStatus.
+        int hotkeyMask = available > 0
+            ? GamepadHotkeyRouter.ResolveMask(
+                profile,
+                _rawStates[0],
+                profile.GamepadDeadZone,
+                profile.GamepadTriggerThreshold,
+                profile.GamepadStickCurve)
+            : 0;
+        int pressed = hotkeyMask & ~_gamepadHotkeyHeld;
+        int released = _gamepadHotkeyHeld & ~hotkeyMask;
+        if (pressed != 0)
+        {
+            Interlocked.Or(ref _pendingGamepadHotkeyPresses, pressed);
+        }
+
+        if (released != 0)
+        {
+            Interlocked.Or(ref _pendingGamepadHotkeyReleases, released);
+        }
+
+        _gamepadHotkeyHeld = hotkeyMask;
     }
 
     /// <summary>
@@ -104,6 +136,28 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     public bool ConsumeQuickMenuToggle()
     {
         return Interlocked.Exchange(ref _quickMenuToggle, 0) != 0;
+    }
+
+    /// <summary>Takes the gamepad hotkeys that were pressed since the last call.</summary>
+    /// <returns>A bit mask where bit <c>(int)action</c> is set for each pressed action.</returns>
+    public int ConsumeGamepadHotkeyPresses()
+    {
+        return Interlocked.Exchange(ref _pendingGamepadHotkeyPresses, 0);
+    }
+
+    /// <summary>Takes the gamepad hotkeys that were released since the last call.</summary>
+    /// <returns>A bit mask where bit <c>(int)action</c> is set for each released action.</returns>
+    public int ConsumeGamepadHotkeyReleases()
+    {
+        return Interlocked.Exchange(ref _pendingGamepadHotkeyReleases, 0);
+    }
+
+    /// <summary>Clears pending and held gamepad hotkey edges across a session boundary.</summary>
+    public void ResetHotkeyState()
+    {
+        _gamepadHotkeyHeld = 0;
+        Interlocked.Exchange(ref _pendingGamepadHotkeyPresses, 0);
+        Interlocked.Exchange(ref _pendingGamepadHotkeyReleases, 0);
     }
 
     /// <inheritdoc />

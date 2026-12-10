@@ -12,6 +12,24 @@ public sealed class InputProfile
     /// <summary>Gets player profiles. The array always has eight entries.</summary>
     public PlayerProfile[] Players { get; set; } = CreateDefaultPlayers();
 
+    /// <summary>Gets console hotkeys bound to a physical gamepad control (action name to control name).</summary>
+    /// <remarks>
+    /// The dictionary is empty by default. Gamepad hotkeys are opt-in because a physical
+    /// control that is also mapped to a 3DO button would otherwise fire both the console
+    /// action and the emulated pad input.
+    /// </remarks>
+    public IDictionary<string, string> GamepadHotkeys { get; set; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>Gets or sets the analog stick dead zone, 0-1.</summary>
+    public float GamepadDeadZone { get; set; } = GamepadMapper.DefaultDeadZone;
+
+    /// <summary>Gets or sets the analog trigger press threshold, 0-1.</summary>
+    public float GamepadTriggerThreshold { get; set; } = GamepadMapper.DefaultTriggerThreshold;
+
+    /// <summary>Gets or sets the analog stick response exponent, 0.5-2.</summary>
+    public float GamepadStickCurve { get; set; } = GamepadMapper.DefaultStickCurve;
+
     /// <summary>Gets console hotkeys (action name to key name).</summary>
     public IDictionary<string, string> Hotkeys { get; set; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -27,6 +45,7 @@ public sealed class InputProfile
         ["Rewind"] = "R",
         ["FastForward"] = "Tab",
         ["ToggleFastForward"] = "Space",
+        ["SlowMotion"] = "T",
         ["ToggleGamegun"] = "F1",
         ["QuickMenu"] = "F4",
         ["SwapDisc"] = "F3",
@@ -64,6 +83,23 @@ public sealed class InputProfile
         }
 
         Players = players;
+        GamepadDeadZone = NormalizeThreshold(
+            GamepadDeadZone,
+            GamepadMapper.DefaultDeadZone);
+        GamepadTriggerThreshold = NormalizeThreshold(
+            GamepadTriggerThreshold,
+            GamepadMapper.DefaultTriggerThreshold);
+        GamepadStickCurve = float.IsFinite(GamepadStickCurve)
+            ? Math.Clamp(GamepadStickCurve, GamepadMapper.MinStickCurve, GamepadMapper.MaxStickCurve)
+            : GamepadMapper.DefaultStickCurve;
+
+        // Older profiles predate gamepad hotkeys; an empty map keeps them opt-in.
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (GamepadHotkeys is null)
+        {
+            GamepadHotkeys = new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+
         AddMissingDefaultHotkeys();
         MigrateLegacyPauseKey();
     }
@@ -114,7 +150,13 @@ public sealed class InputProfile
         return new InputProfile
         {
             Players = players,
+            GamepadDeadZone = GamepadDeadZone,
+            GamepadTriggerThreshold = GamepadTriggerThreshold,
+            GamepadStickCurve = GamepadStickCurve,
             Hotkeys = new Dictionary<string, string>(Hotkeys, StringComparer.OrdinalIgnoreCase),
+            GamepadHotkeys = new Dictionary<string, string>(
+                GamepadHotkeys,
+                StringComparer.OrdinalIgnoreCase),
         };
     }
 
@@ -134,6 +176,12 @@ public sealed class InputProfile
         var hotkeyNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (action, key) in Hotkeys)
         {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                // Cleared hotkeys are stored as empty strings so a default is not re-added.
+                continue;
+            }
+
             if (hotkeyNames.TryGetValue(key, out var existing))
             {
                 conflicts.Add($"Hotkey '{key}' is bound to both {existing} and {action}.");
@@ -144,7 +192,45 @@ public sealed class InputProfile
             }
         }
 
+        var gamepadControls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (action, control) in GamepadHotkeys)
+        {
+            if (string.IsNullOrWhiteSpace(control))
+            {
+                continue;
+            }
+
+            if (gamepadControls.TryGetValue(control, out var existing))
+            {
+                conflicts.Add($"Gamepad hotkey '{control}' is bound to both {existing} and {action}.");
+            }
+            else
+            {
+                gamepadControls[control] = action;
+            }
+        }
+
+        for (var i = 0; i < Players.Length; i++)
+        {
+            foreach ((var control, ControllerButton button) in Players[i].Gamepad)
+            {
+                if (button == ControllerButton.None
+                    || !gamepadControls.TryGetValue(control, out var action))
+                {
+                    continue;
+                }
+
+                conflicts.Add(
+                    $"Gamepad hotkey '{control}' ({action}) is also bound to Player {i + 1} {button}.");
+            }
+        }
+
         return conflicts;
+    }
+
+    private static float NormalizeThreshold(float value, float fallback)
+    {
+        return float.IsFinite(value) ? Math.Clamp(value, 0f, 1f) : fallback;
     }
 
     private static PlayerProfile[] CreateDefaultPlayers()

@@ -10,9 +10,9 @@
       },
       "CHDSharp": {
         "type": "Direct",
-        "requested": "[1.7.3, )",
-        "resolved": "1.7.3",
-        "contentHash": "XgltXoMi+NUHfnnufQC5xVX+r3x+fcP5Rs8jYUvUoEuYwFKayXpEu2y+CgbfoP7GoPqwAC5Scunwrzsr1nSEUA==",
+        "requested": "[1.7.4, )",
+        "resolved": "1.7.4",
+        "contentHash": "3CdX9szgjynrRcJGFHYLLppcgFaO4jF4zWTyP2grxPTlO+Uk3goPVAiCVowGcnaaPditaS26Qq4yFx8aAiMvnw==",
         "dependencies": {
           "System.IO.Hashing": "11.0.0"
         }
@@ -25,9 +25,9 @@
       },
       "Meziantou.Analyzer": {
         "type": "Direct",
-        "requested": "[3.0.344, )",
-        "resolved": "3.0.344",
-        "contentHash": "SoujFQ4sDV+tx0NzVKq6mfjpguPJHySmylKoSJvh/FlHc38Dd4R43a9kNF1zH8inxtB40pzkbgUuk5Sk2l3PWA=="
+        "requested": "[3.0.347, )",
+        "resolved": "3.0.347",
+        "contentHash": "AsMtJwuTEUTnXUL4hj/478pmMy5nCSKyCVMQOJAOibRPpicYG8hfwJT/n6+mc51iUWQjtULgQpIEDCyiD244ag=="
       },
       "Roslynator.Analyzers": {
         "type": "Direct",

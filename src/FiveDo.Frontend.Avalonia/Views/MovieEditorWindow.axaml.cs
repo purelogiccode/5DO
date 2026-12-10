@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -19,6 +21,7 @@ public partial class MovieEditorWindow : Window
     private readonly (CheckBox Box, ControllerButton Button)[] _buttons;
     private Movie? _movie;
     private string? _path;
+    private int _playerIndex;
 
     /// <summary>Creates the movie editor.</summary>
     public MovieEditorWindow()
@@ -39,6 +42,9 @@ public partial class MovieEditorWindow : Window
             (LeftButton, ControllerButton.Left),
             (RightButton, ControllerButton.Right),
         ];
+        PlayerCombo.ItemsSource = Enumerable.Range(1, PbusEncoder.MaxControllers).ToArray();
+        PlayerCombo.SelectedIndex = 0;
+        UpdatePlayerLabel();
         UpdateStatus();
     }
 
@@ -134,7 +140,25 @@ public partial class MovieEditorWindow : Window
         TrimButton.IsEnabled = selected;
         if (FrameList.SelectedItem is MovieFrameRow row)
         {
-            SetButtons(row.Player1);
+            SetButtons(row.GetPlayer(_playerIndex));
+        }
+    }
+
+    private void OnPlayerChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        _playerIndex = Math.Clamp(PlayerCombo.SelectedIndex, 0, PbusEncoder.MaxControllers - 1);
+        UpdatePlayerLabel();
+        if (FrameList.SelectedItem is MovieFrameRow row)
+        {
+            SetButtons(row.GetPlayer(_playerIndex));
+        }
+    }
+
+    private void UpdatePlayerLabel()
+    {
+        if (PlayerButtonsText is not null)
+        {
+            PlayerButtonsText.Text = $"Player {_playerIndex + 1} buttons";
         }
     }
 
@@ -155,10 +179,11 @@ public partial class MovieEditorWindow : Window
         }
 
         ControllerState[] controllers = _movie.GetControllers(row.Index);
-        controllers[0] = state;
+        controllers[_playerIndex] = state;
         _movie = MovieEditor.SetFrame(_movie, row.Index, controllers);
         Refresh(row.Index);
-        StatusText.Text = $"Frame {row.Index}: {PbusDecoder.FormatButtons(state)}.";
+        StatusText.Text =
+            $"Player {_playerIndex + 1}, frame {row.Index}: {PbusDecoder.FormatButtons(state)}.";
     }
 
     private void OnInsertClick(object? sender, RoutedEventArgs e)
@@ -207,7 +232,7 @@ public partial class MovieEditorWindow : Window
         {
             for (var i = 0; i < _movie.FrameCount; i++)
             {
-                _rows.Add(new MovieFrameRow(i, _movie.GetControllers(i)[0]));
+                _rows.Add(new MovieFrameRow(i, _movie.GetControllers(i)));
             }
         }
 
@@ -246,24 +271,46 @@ public partial class MovieEditorWindow : Window
 /// <summary>One row in the movie frame list.</summary>
 public sealed class MovieFrameRow
 {
+    private readonly ControllerState[] _controllers;
+
     /// <summary>Initializes a row.</summary>
     /// <param name="index">Zero-based frame index.</param>
-    /// <param name="player1">Player-1 controller state.</param>
-    public MovieFrameRow(int index, ControllerState player1)
+    /// <param name="controllers">Controller states, player 1 first.</param>
+    public MovieFrameRow(int index, IReadOnlyList<ControllerState> controllers)
     {
+        ArgumentNullException.ThrowIfNull(controllers);
         Index = index;
-        Player1 = player1;
+        _controllers = new ControllerState[PbusEncoder.MaxControllers];
+        for (var i = 0; i < _controllers.Length; i++)
+        {
+            _controllers[i] = i < controllers.Count ? controllers[i] : ControllerState.Empty;
+        }
+
         FrameText = index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        Caption = player1.IsPressed
-            ? PbusDecoder.FormatButtons(player1)
-            : "(no buttons)";
+        var parts = new List<string>();
+        for (var i = 0; i < _controllers.Length; i++)
+        {
+            if (_controllers[i].IsPressed)
+            {
+                parts.Add($"P{i + 1} {PbusDecoder.FormatButtons(_controllers[i])}");
+            }
+        }
+
+        Caption = parts.Count == 0 ? "(no buttons)" : string.Join("; ", parts);
     }
 
     /// <summary>Gets the zero-based frame index.</summary>
     public int Index { get; }
 
-    /// <summary>Gets the player-1 controller state.</summary>
-    public ControllerState Player1 { get; }
+    /// <summary>Gets one player's controller state.</summary>
+    /// <param name="player">Zero-based player index.</param>
+    /// <returns>The controller state, or an empty state outside the stored range.</returns>
+    public ControllerState GetPlayer(int player)
+    {
+        return player >= 0 && player < _controllers.Length
+            ? _controllers[player]
+            : ControllerState.Empty;
+    }
 
     /// <summary>Gets the frame index text.</summary>
     public string FrameText { get; }

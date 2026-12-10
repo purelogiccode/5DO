@@ -62,6 +62,18 @@ internal static class Program
             args = Array.FindAll(args, arg => !string.Equals(arg, "--no-update-check", StringComparison.OrdinalIgnoreCase));
         }
 
+        AppSettings privacySettings;
+        try
+        {
+            privacySettings = AppSettingsStore.Load();
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException)
+        {
+            privacySettings = new AppSettings();
+        }
+
         try
         {
             AppLogging.Initialize(new LoggingOptions
@@ -71,7 +83,7 @@ internal static class Program
                 // diagnostics go to the rolling file and the bug-report sink.
                 WriteToConsole = false,
                 WriteToFile = true,
-                EnableBugReports = true,
+                EnableBugReports = privacySettings.EnableBugReports,
             });
         }
         catch (Exception exception)
@@ -103,7 +115,7 @@ internal static class Program
             var json = HasFlag(args, "--json");
             var logger = Serilog.Log.ForContext("SourceContext", "FiveDo.Cli.Program");
             logger.Information("CLI command {Command} starting.", args[0]);
-            if (!IsDiagnosticCommand(args[0]))
+            if (privacySettings.EnableLaunchStatistics && !IsDiagnosticCommand(args[0]))
             {
                 ApplicationStatsClient.TrackLaunch();
             }
