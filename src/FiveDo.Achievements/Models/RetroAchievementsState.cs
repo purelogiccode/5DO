@@ -12,8 +12,11 @@ public sealed class RetroAchievementsSettings
     /// <summary>Gets or sets the login username.</summary>
     public string Username { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the API token returned by the login endpoint.</summary>
+    /// <summary>Gets or sets the RetroAchievements API token returned by the login endpoint.</summary>
     public string ApiToken { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the web API key for official metadata and entries endpoints.</summary>
+    public string WebApiKey { get; set; } = string.Empty;
 
     /// <summary>Gets or sets a value indicating whether hardcore mode is active.</summary>
     public bool Hardcore { get; set; }
@@ -29,6 +32,15 @@ public sealed class RetroAchievementsSettings
 
     /// <summary>Gets or sets a value indicating whether leaderboard events are shown on the OSD.</summary>
     public bool ShowLeaderboardNotifications { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether an unlock writes a tagged screenshot.</summary>
+    public bool ScreenshotOnUnlock { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether unofficial achievement definitions are
+    /// activated locally. Unofficial unlocks never enter official totals or the award queue.
+    /// </summary>
+    public bool IncludeUnofficialAchievements { get; set; }
 
     /// <summary>Gets or sets the web host. An empty value uses the official host.</summary>
     public string Host { get; set; } = RetroAchievementsClient.DefaultHost;
@@ -59,6 +71,9 @@ public sealed class AchievementProgress
     /// <summary>Gets the locked badge URL.</summary>
     public string BadgeLockedUrl { get; init; } = string.Empty;
 
+    /// <summary>Gets the badge URL that matches the current lock state.</summary>
+    public string DisplayBadgeUrl => Unlocked ? BadgeUrl : BadgeLockedUrl;
+
     /// <summary>Gets a value indicating whether the achievement is an official core achievement.</summary>
     public bool IsOfficial { get; init; }
 
@@ -80,8 +95,12 @@ public sealed class AchievementProgress
     /// <summary>Gets the rarity percentage.</summary>
     public double Rarity { get; init; } = 100.0;
 
-    /// <summary>Gets a short display status: unlocked, locked, or unsupported.</summary>
-    public string StatusText => IsUnsupported ? "Unsupported" : Unlocked ? "Unlocked" : "Locked";
+    /// <summary>Gets a short display status: unlocked, locked, unofficial, or unsupported.</summary>
+    public string StatusText => IsUnsupported
+        ? "Unsupported"
+        : !IsOfficial
+            ? Unlocked ? "Unofficial (unlocked)" : "Unofficial"
+            : Unlocked ? "Unlocked" : "Locked";
 }
 
 /// <summary>A leaderboard's runtime state.</summary>
@@ -97,11 +116,26 @@ public sealed class LeaderboardProgress
     /// <summary>Gets the title.</summary>
     public string Title { get; init; } = string.Empty;
 
+    /// <summary>Gets the leaderboard description.</summary>
+    public string Description { get; init; } = string.Empty;
+
+    /// <summary>Gets the value display format, such as <c>TIME</c> or <c>SCORE</c>.</summary>
+    public string Format { get; init; } = "VALUE";
+
+    /// <summary>Gets a value indicating whether a lower score is better.</summary>
+    public bool LowerIsBetter { get; init; }
+
+    /// <summary>Gets a value indicating whether the leaderboard is hidden.</summary>
+    public bool Hidden { get; init; }
+
     /// <summary>Gets the active attempt's current value.</summary>
     public int Value { get; init; }
 
     /// <summary>Gets a value indicating whether an attempt is in progress.</summary>
     public bool IsActive { get; init; }
+
+    /// <summary>Gets a short display status.</summary>
+    public string StatusText => Hidden ? "Hidden" : IsActive ? "Active" : "Idle";
 }
 
 /// <summary>An immutable snapshot of the RetroAchievements service state.</summary>
@@ -152,6 +186,9 @@ public sealed record RetroAchievementsState
 
     /// <summary>Gets the number of queued unlocks waiting to sync.</summary>
     public int PendingUnlocks { get; init; }
+
+    /// <summary>Gets the number of queued leaderboard scores waiting to sync.</summary>
+    public int PendingLeaderboardScores { get; init; }
 
     /// <summary>Gets the achievement states.</summary>
     public IReadOnlyList<AchievementProgress> Achievements { get; init; } = [];

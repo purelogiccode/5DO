@@ -156,6 +156,7 @@ internal static class Program
                 or InvalidDataException
                 or InvalidStateException
                 or DiscImageException
+                or DiscPatchException
                 or UnauthorizedAccessException
                 or JsonException
                 or OverflowException
@@ -3508,11 +3509,73 @@ internal static class Program
         return result.Ok ? 0 : 1;
     }
 
+    private static int DiscPatchCommand(string[] args)
+    {
+        ParsedOptions options = Parse(args, startIndex: 2);
+        var sourcePath = options.Positional
+            ?? throw new ArgumentException("disc patch needs a source ISO/BIN/IMG path.", nameof(args));
+        var patchPath = options.Get("--patch")
+            ?? throw new ArgumentException("disc patch needs --patch <ips|bps>.", nameof(args));
+        var outputPath = options.Get("--out")
+            ?? throw new ArgumentException("disc patch needs --out <patched-image>.", nameof(args));
+
+        DiscPatchResult result = DiscPatch.Apply(
+            sourcePath,
+            patchPath,
+            outputPath,
+            options.Get("--source-sha256"),
+            options.Get("--target-sha256"));
+        var patchResult = new CliDiscPatchResult(
+            Ok: true,
+            Source: Path.GetFullPath(sourcePath),
+            Patch: Path.GetFullPath(patchPath),
+            Output: Path.GetFullPath(outputPath),
+            Format: result.Format.ToString().ToLowerInvariant(),
+            SourceBytes: result.SourceBytes,
+            TargetBytes: result.TargetBytes,
+            SourceSha256: result.SourceSha256,
+            TargetSha256: result.TargetSha256,
+            SourceCrc32: result.SourceCrc32,
+            TargetCrc32: result.TargetCrc32,
+            PatchCrc32: result.PatchCrc32);
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                patchResult,
+                CliJsonContext.Default.CliDiscPatchResult));
+        }
+        else
+        {
+            Console.WriteLine($"format:  {patchResult.Format}");
+            Console.WriteLine($"source:  {patchResult.Source}");
+            Console.WriteLine($"patch:   {patchResult.Patch}");
+            Console.WriteLine($"output:  {patchResult.Output}");
+            Console.WriteLine($"bytes:   {patchResult.SourceBytes} -> {patchResult.TargetBytes}");
+            Console.WriteLine($"sha256:  {patchResult.SourceSha256} -> {patchResult.TargetSha256}");
+            if (patchResult.SourceCrc32 is { } sourceCrc && patchResult.TargetCrc32 is { } targetCrc)
+            {
+                Console.WriteLine($"crc32:   0x{sourceCrc:x8} -> 0x{targetCrc:x8}");
+            }
+
+            if (patchResult.PatchCrc32 is { } patchCrc)
+            {
+                Console.WriteLine($"patch crc32: 0x{patchCrc:x8}");
+            }
+        }
+
+        return 0;
+    }
+
     private static int DiscCommand(string[] args)
     {
         if (args.Length < 2)
         {
-            throw new ArgumentException("disc needs the 'convert', 'dump', 'tracks', 'verify', or 'playlist' subcommand.", nameof(args));
+            throw new ArgumentException("disc needs the 'patch', 'convert', 'dump', 'tracks', 'verify', or 'playlist' subcommand.", nameof(args));
+        }
+
+        if (string.Equals(args[1], "patch", StringComparison.OrdinalIgnoreCase))
+        {
+            return DiscPatchCommand(args);
         }
 
         if (string.Equals(args[1], "playlist", StringComparison.OrdinalIgnoreCase))
@@ -4469,6 +4532,150 @@ internal static class Program
         }
     }
 
+    private static int CheatSearchCommand(string[] args)
+    {
+        ParsedOptions options = Parse(args, startIndex: 2);
+        var statePath = options.Get("--state")
+            ?? throw new ArgumentException("cheat search needs --state <state-file>.", nameof(args));
+        RamSearchSize size = ParseRamSearchSize(options.GetInt("--size", 32));
+        int alignment = options.GetInt("--alignment", (int)size);
+        var scanPath = options.Get("--scan");
+        RamSearch search;
+        if (scanPath is null)
+        {
+            search = new RamSearch(size, alignment);
+        }
+        else
+        {
+            RamSearchDocument document = JsonSerializer.Deserialize(
+                    File.ReadAllText(scanPath),
+                    CheatJsonContext.Default.RamSearchDocument)
+                ?? throw new InvalidDataException("The RAM-search file is empty.");
+            search = RamSearch.FromDocument(document);
+        }
+
+        var valueText = options.Get("--value");
+        if (scanPath is null && valueText is null)
+        {
+            throw new ArgumentException("The first RAM scan needs --value <number>.", nameof(args));
+        }
+
+        uint value = valueText is null ? 0 : ParseCheatSearchValue(valueText);
+        RamSearchComparison comparison = ParseRamSearchComparison(options.Get("--compare") ?? "equal");
+        FiveDoMachine machine = new();
+        machine.LoadStateFromFile(statePath);
+        byte[] snapshot = RamSearch.Snapshot(machine.Memory.Ram, machine.Memory.RamSize);
+        IReadOnlyList<RamSearchResult> results = scanPath is null
+            ? search.FirstScan(snapshot, value)
+            : search.NextScan(snapshot, comparison, value);
+        var outputPath = options.Get("--out");
+        if (outputPath is not null)
+        {
+            EnsureParentDirectory(outputPath);
+            File.WriteAllText(
+                outputPath,
+                JsonSerializer.Serialize(search.ToDocument(), CheatJsonContext.Default.RamSearchDocument));
+        }
+
+        var entries = results
+            .Take(1000)
+            .Select(result => new CliRamSearchEntry(
+                result.Address,
+                result.Value,
+                RamSearch.WriteCode(result, search.Size)))
+            .ToArray();
+        var result = new CliRamSearchResult(
+            Ok: true,
+            State: Path.GetFullPath(statePath),
+            ScanInput: scanPath is null ? null : Path.GetFullPath(scanPath),
+            ScanOutput: outputPath is null ? null : Path.GetFullPath(outputPath),
+            Size: search.Size.ToString().ToLowerInvariant(),
+            Alignment: search.Alignment,
+            Comparison: comparison.ToString().ToLowerInvariant(),
+            Count: results.Count,
+            Truncated: search.Truncated,
+            Results: entries);
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliRamSearchResult));
+        }
+        else
+        {
+            Console.WriteLine($"state:  {result.State}");
+            Console.WriteLine($"scan:   {result.Size}, alignment {result.Alignment}, {result.Count} result(s)");
+            if (result.Truncated)
+            {
+                Console.WriteLine("note:   the first 100,000 candidates were kept; narrow the scan.");
+            }
+
+            foreach (CliRamSearchEntry entry in entries)
+            {
+                Console.WriteLine($"0x{entry.Address:x8} = 0x{entry.Value:x8}  {entry.WriteCode}");
+            }
+
+            if (result.ScanOutput is not null)
+            {
+                Console.WriteLine($"saved:  {result.ScanOutput}");
+            }
+        }
+
+        return 0;
+    }
+
+    private static RamSearchSize ParseRamSearchSize(int bits)
+    {
+        return bits switch
+        {
+            8 => RamSearchSize.Byte,
+            16 => RamSearchSize.Word,
+            32 => RamSearchSize.Dword,
+            _ => throw new ArgumentException("--size must be 8, 16, or 32.", nameof(bits)),
+        };
+    }
+
+    private static RamSearchComparison ParseRamSearchComparison(string text)
+    {
+        var normalized = text.Replace("-", string.Empty, StringComparison.Ordinal)
+            .Replace("_", string.Empty, StringComparison.Ordinal)
+            .ToLowerInvariant();
+        normalized = normalized switch
+        {
+            "eq" or "==" => nameof(RamSearchComparison.Equal).ToLowerInvariant(),
+            "ne" or "!=" => nameof(RamSearchComparison.NotEqual).ToLowerInvariant(),
+            "lt" or "<" => nameof(RamSearchComparison.Less).ToLowerInvariant(),
+            "le" or "<=" => nameof(RamSearchComparison.LessOrEqual).ToLowerInvariant(),
+            "gt" or ">" => nameof(RamSearchComparison.Greater).ToLowerInvariant(),
+            "ge" or ">=" => nameof(RamSearchComparison.GreaterOrEqual).ToLowerInvariant(),
+            _ => normalized,
+        };
+        return Enum.TryParse(normalized, ignoreCase: true, out RamSearchComparison comparison)
+            && Enum.IsDefined(comparison)
+            ? comparison
+            : throw new ArgumentException(
+                $"Unknown RAM comparison '{text}'. Use equal, not-equal, less, less-or-equal, greater, greater-or-equal, changed, unchanged, increased, or decreased.",
+                nameof(text));
+    }
+
+    private static uint ParseCheatSearchValue(string text)
+    {
+        var value = text.Trim();
+        if (value.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            return uint.Parse(value[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        }
+
+        if (value.StartsWith("0d", StringComparison.OrdinalIgnoreCase))
+        {
+            return uint.Parse(value[2..], NumberStyles.Integer, CultureInfo.InvariantCulture);
+        }
+
+        return uint.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : uint.Parse(value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+    }
+
     private static int CheatCommand(string[] args)
     {
         if (args.Length < 2)
@@ -4479,6 +4686,11 @@ internal static class Program
         }
 
         var subcommand = args[1].ToLowerInvariant();
+        if (string.Equals(subcommand, "search", StringComparison.Ordinal))
+        {
+            return CheatSearchCommand(args);
+        }
+
         ParsedOptions options = Parse(args, startIndex: 2);
         var directory = CheatStore.ResolveDirectory(options.Get("--dir"));
         var gameId = options.Get("--game");
@@ -5171,8 +5383,9 @@ internal static class Program
         if (args.Length < 3)
         {
             throw new ArgumentException(
-                "movie timeline needs a subcommand: export <movie> --out <script> | "
-                + "apply <script> <movie> --out <movie> | set <script> --frame N --buttons A [--out <script>].",
+                "movie timeline needs a subcommand: export <movie> --out <script> [--player 1-6] | "
+                + "apply <script> <movie> --out <movie> | set <script> --frame N --buttons A "
+                + "[--player 1-6] [--out <script>].",
                 nameof(args));
         }
 
@@ -5198,13 +5411,34 @@ internal static class Program
         Movie movie = MovieFile.Load(args[3]);
         InputTimeline timeline = InputTimeline.FromMovie(movie);
         var output = options.Get("--out") ?? Path.ChangeExtension(args[3], ".timeline.txt");
-        timeline.Save(output);
+        var player = options.GetInt("--player", 0);
+        if (player is < 0 or > PbusEncoder.MaxControllers)
+        {
+            throw new ArgumentException(
+                $"--player must be 1-{PbusEncoder.MaxControllers}, or omit it to export every player.",
+                nameof(args));
+        }
+
+        var playerIndex = player - 1;
+        if (player > 0)
+        {
+            timeline.Save(output, playerIndex);
+        }
+        else
+        {
+            timeline.Save(output);
+        }
+
+        var exported = player > 0
+            ? timeline.Entries.Count(entry => entry.Player == playerIndex)
+            : timeline.Entries.Count;
+        var playerLabel = player > 0 ? $" for player {player}" : " across every player";
         return WriteTimelineResult(
             new CliMovieActionResult(
                 Ok: true,
                 Path: Path.GetFullPath(output),
-                FrameCount: timeline.Entries.Count,
-                Message: $"exported {timeline.Entries.Count} entries from {movie.FrameCount} frames"),
+                FrameCount: exported,
+                Message: $"exported {exported} entries{playerLabel} from {movie.FrameCount} frames"),
             options.Json);
     }
 
@@ -5249,9 +5483,17 @@ internal static class Program
 
         var buttons = options.Get("--buttons") ?? "None";
         ControllerState state = InputScript.ParseButtons(buttons);
+        var player = options.GetInt("--player", 1);
+        if (player is < 1 or > PbusEncoder.MaxControllers)
+        {
+            throw new ArgumentException(
+                $"--player must be 1-{PbusEncoder.MaxControllers}.",
+                nameof(args));
+        }
+
         var frameCount = options.GetInt("--frames", int.MaxValue);
         InputTimeline timeline = InputTimeline.Load(args[3], frameCount);
-        InputTimeline updated = timeline.WithFrame(frame, state);
+        InputTimeline updated = timeline.WithFrame(frame, player - 1, state);
         var output = options.Get("--out") ?? args[3];
         updated.Save(output);
         return WriteTimelineResult(
@@ -5259,7 +5501,7 @@ internal static class Program
                 Ok: true,
                 Path: Path.GetFullPath(output),
                 FrameCount: updated.Entries.Count,
-                Message: $"frame {frame} = {InputRecorder.FormatButtons(state.Buttons)}"),
+                Message: $"player {player} frame {frame} = {InputRecorder.FormatButtons(state.Buttons)}"),
             options.Json);
     }
 
@@ -6856,6 +7098,7 @@ internal static class Program
         Console.WriteLine("  gamedb scan <folder> --out path      Derive XML records from disc IDs and filenames.");
         Console.WriteLine("  gamedb export --out path             Export the embedded game database.");
         Console.WriteLine("  gamedb merge <path> --out path       Merge a fragment into the embedded database.");
+        Console.WriteLine("  disc patch <iso|bin|img> --patch patch.ips|patch.bps --out patched.iso [--source-sha256 HEX] [--target-sha256 HEX]");
         Console.WriteLine("  disc convert <disc> --out path [--format iso|bin|cue|chd]");
         Console.WriteLine("                                       Convert a data-only image and verify the game ID.");
         Console.WriteLine("  disc tracks <disc> [--json]          List every ISO/BIN/CUE/CHD/CDI/NRG/MDS/CCD/ZIP/7z track.");
@@ -6908,6 +7151,7 @@ internal static class Program
         Console.WriteLine("  --locale <code>                      Use a UI locale (for example en, de, ja, or pt-br) for this command.");
         Console.WriteLine("  --list-locales                       List the embedded UI locales.");
         Console.WriteLine("  --portable                           Store settings, NVRAM, cheats, and logs beside the executable.");
+        Console.WriteLine("  cheat search --state path --value N [--size 8|16|32] [--scan results.json] [--compare equal] [--out results.json] [--json]");
         Console.WriteLine("  cheat list|add|enable|disable|remove|import|export --game ID [--dir path] [--json]");
         Console.WriteLine("                                       Manage per-game cheats. add needs --name and --code;");
         Console.WriteLine("                                       import/export use --in/--out. See docs/Cheats.md.");

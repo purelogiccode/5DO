@@ -1,0 +1,51 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:FiveDo.Frontend.Avalonia.Views"
+        x:Class="FiveDo.Frontend.Avalonia.Views.GameCollectionsWindow"
+        Title="Collections"
+        Width="480" Height="500"
+        MinWidth="420" MinHeight="400"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid RowDefinitions="Auto,*,Auto" Margin="16">
+        <TextBlock Grid.Row="0"
+                   Text="Choose the collections that contain this game, or create a new one."
+                   TextWrapping="Wrap" Opacity="0.75"
+                   ToolTip.Tip="Collections are stored in the local library-state file." />
+
+        <Grid Grid.Row="1" RowDefinitions="*,Auto" Margin="0,12,0,0">
+            <ListBox x:Name="CollectionList"
+                     ToolTip.Tip="Check every collection that should contain this game.">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="views:CollectionChoice">
+                        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                  ToolTip.Tip="Include this game in the collection." />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                <TextBox x:Name="NewCollectionBox" PlaceholderText="New collection"
+                         ToolTip.Tip="Type a new collection name." />
+                <Button Grid.Column="1" Content="Add" Click="OnAddCollection" Margin="8,0,0,0"
+                        ToolTip.Tip="Create and select the new collection." />
+            </Grid>
+        </Grid>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+            <StackPanel Spacing="4">
+                <CheckBox x:Name="HiddenCheck" Content="Hide from library"
+                          ToolTip.Tip="Remove this game from the All, Favorites, Played, and Unplayed views." />
+                <TextBlock x:Name="StatusText" Opacity="0.7" FontSize="11" TextWrapping="Wrap"
+                           ToolTip.Tip="Collection status and validation messages." />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                        VerticalAlignment="Top">
+                <Button Classes="accent" Content="Apply" Click="OnApply"
+                        ToolTip.Tip="Save the selected collections and hidden state." />
+                <Button Content="Cancel" Click="OnCancel"
+                        ToolTip.Tip="Close without changing collections." />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

@@ -11,6 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\..\docs\data\compatibility.json"
+                      LogicalName="FiveDo.Host.Data.Compatibility.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\FiveDo.Achievements\FiveDo.Achievements.csproj" />
     <ProjectReference Include="..\FiveDo.Cheats\FiveDo.Cheats.csproj" />
     <ProjectReference Include="..\FiveDo.Core\FiveDo.Core.csproj" />

@@ -34,6 +34,7 @@ public partial class MainWindow
     private string _netplayHost = "127.0.0.1";
     private int _netplayPort = 5600;
     private byte _netplayInputDelay = 4;
+    private double _netplayHandshakeRttMs;
     private int _netplayReconnectTimeout = 30;
     private long _netplayLastFrame;
     private uint _netplayLastHash;
@@ -174,6 +175,7 @@ public partial class MainWindow
             DiscId = _netplayDiscId,
             ContentHash = _netplayContentHash,
             SessionId = _netplaySessionId,
+            LastHandshakeRttMilliseconds = _netplayHandshakeRttMs,
             Listener = host ? _netplayListener : null,
             UseLobby = _netplayUseLobby,
             LobbyUrl = _netplayLobbyUrl,
@@ -303,6 +305,25 @@ public partial class MainWindow
         return error;
     }
 
+    private void UpdateNetplayStatus()
+    {
+        if (_netplay is null)
+        {
+            NetplayText.IsVisible = false;
+            NetplayText.Text = string.Empty;
+            return;
+        }
+
+        NetplayMetrics metrics = _netplay.Session.Metrics;
+        byte suggested = NetplayDelayRecommendation.RecommendFrames(_netplayHandshakeRttMs);
+        NetplayText.Text = $"Netplay: {NetplayQualityEvaluator.Describe(
+            metrics,
+            _netplayHandshakeRttMs,
+            _netplayInputDelay,
+            suggested)}";
+        NetplayText.IsVisible = true;
+    }
+
     private bool AttachNetplay(NetplaySetup setup)
     {
         if (_machine is null || _runner is null)
@@ -394,8 +415,10 @@ public partial class MainWindow
             PreviousBeforeFrame = previousBeforeFrame,
             Lobby = setup.Lobby,
         };
+        _netplayHandshakeRttMs = setup.HandshakeRttMilliseconds;
         _netplayLastFrame = setup.StartFrame;
         _netplayLastHash = setup.StartFrame == 0 ? 0 : _netplayLastHash;
+        UpdateNetplayStatus();
         if (_runner.IsRunning)
         {
             _runner.Resume();
@@ -494,6 +517,8 @@ public partial class MainWindow
         NetplayRuntime? netplay = _netplay;
         LobbyNetplaySession? lobby = netplay?.Lobby ?? _netplayLobby;
         _netplay = null;
+        _netplayHandshakeRttMs = 0;
+        UpdateNetplayStatus();
         if (netplay is not null)
         {
             netplay.Session.RequestStop(NetplayByeReason.Normal);

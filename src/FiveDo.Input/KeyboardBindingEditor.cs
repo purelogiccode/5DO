@@ -83,6 +83,27 @@ public sealed class KeyboardBindingEditor
         _bindings.Remove(button);
     }
 
+    /// <summary>Clears every keyboard binding for the current player.</summary>
+    public void ClearAll()
+    {
+        _bindings.Clear();
+    }
+
+    /// <summary>Finds the first controller button without a keyboard binding.</summary>
+    /// <returns>The first unbound button in display order, or <see langword="null"/>.</returns>
+    public ControllerButton? FirstUnbound()
+    {
+        foreach (ControllerButton button in Buttons)
+        {
+            if (!_bindings.ContainsKey(button))
+            {
+                return button;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Replaces the bindings with the player-1 defaults.</summary>
     public void ResetDefaults()
     {

@@ -5210,3 +5210,20 @@ and evidence path. `docs/RenderCapabilities.md` is the readable table, and
 tier of `TEST-09` has completed all 414 titles (Policenauts - Pilot Disk at a reduced
 10,000-frame cap); the 1,371-image 10,000-frame tier is deferred by owner decision
 (2026-11-29).
+
+### 1.1df Disc patch manager (2026-12-10, SYS-30)
+
+**Setup.** `Space Invaders Invaders (2014)(Mihai, Sebastian).chd` was converted with
+`disc convert` to a 3,407,872-byte ISO (1,664 sectors). A one-record IPS patch replaced
+the final four bytes with `DE AD BE EF`. A separate reference ISO was patched manually
+with the same four bytes.
+
+**Result.** `disc patch` produced SHA-256
+`31059e764cc53769d8520e48e820dabd878c7274a392ec4c130760a1e9353f1b`, identical to the
+manually pre-patched reference (`6784e911...` source). The source image was unchanged.
+Both images booted for 600 frames with `panafz1.bin` (MD5
+`f47264dd47fe30f73ab3c010015c155b`) and produced frame hash `0x110E7DC5`, PC
+`0x0002ACB8`. The synthetic unit tests also cover
+IPS literal/RLE records, IPS extension, BPS source read/copy, overlapping target copy,
+BPS source-size and CRC rejection, malformed records, bad expected SHA-256 values, and
+source/output path collision. See [DiscPatches.md](DiscPatches.md).

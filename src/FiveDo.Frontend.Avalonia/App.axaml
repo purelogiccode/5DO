@@ -7,6 +7,8 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceInclude Source="avares://FiveDo/Styles/Palette.axaml" />
+                <ResourceInclude Source="avares://FiveDo/Styles/ThemeLight.axaml" />
+                <ResourceInclude Source="avares://FiveDo/Styles/ThemeHighContrast.axaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

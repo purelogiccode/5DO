@@ -13,19 +13,20 @@ namespace FiveDo.Input;
 /// <para>Each non-comment line is <c>frame buttons</c>, optionally followed by one
 /// pointer token, for example:</para>
 /// <code>
-/// # frame  buttons
+/// # frame [@pN] buttons [pointer]
 /// 0        None
 /// 120      A
 /// 180      A,Down
 /// 240      None
-/// 300      @mouse 40 -20 left
-/// 320      @lightgun 160 120 trigger
+/// 300      @p2 B
+/// 320      @p1 @mouse 40 -20 left
 /// </code>
 /// <para>
-/// Frames may be decimal or <c>0x</c>-prefixed. Button names are the
-/// <see cref="ControllerButton"/> names, case-insensitive, separated by commas, plus
-/// signs, or vertical bars. <c>None</c> (or an empty field) releases every button.
-/// The pad state persists until the next entry.
+/// Frames may be decimal or <c>0x</c>-prefixed. An optional <c>@pN</c> token selects the
+/// PBUS port (1-6, default 1). Button names are the <see cref="ControllerButton"/> names,
+/// case-insensitive, separated by commas, plus signs, or vertical bars. <c>None</c> (or
+/// an empty field) releases every button on that port. The pad state persists until the
+/// next entry for the same port.
 /// </para>
 /// <para>
 /// Pointer tokens start with <c>@</c> and may appear after the pad buttons:
@@ -78,6 +79,14 @@ public static class InputScript
                 throw new FormatException($"Line {lineNumber}: invalid frame '{tokens[0]}'.");
             }
 
+            var player = 0;
+            var playerIndex = FindPlayerToken(tokens, lineNumber);
+            if (playerIndex >= 0)
+            {
+                player = ParsePlayerToken(tokens[playerIndex], lineNumber);
+                tokens = RemoveToken(tokens, playerIndex);
+            }
+
             var pointerIndex = FindPointerToken(tokens);
             var state = pointerIndex < 0
                 ? ParseButtons(JoinTokens(tokens, 1, tokens.Length - 1), lineNumber)
@@ -85,10 +94,14 @@ public static class InputScript
             var pointer = pointerIndex < 0
                 ? InputScriptPointer.Empty
                 : ParsePointer(tokens, pointerIndex, lineNumber);
-            entries.Add(new InputScriptEntry(frame, state, pointer));
+            entries.Add(new InputScriptEntry(frame, state, pointer, player));
         }
 
-        entries.Sort(static (left, right) => left.Frame.CompareTo(right.Frame));
+        entries.Sort(static (left, right) =>
+        {
+            var frameOrder = left.Frame.CompareTo(right.Frame);
+            return frameOrder != 0 ? frameOrder : left.Player.CompareTo(right.Player);
+        });
         return Coalesce(entries);
     }
 
@@ -130,7 +143,11 @@ public static class InputScript
         for (var i = 0; i < entries.Count; i++)
         {
             var frame = checked((int)(entries[i].Frame + baseFrame));
-            result[i] = new InputScriptEntry(frame, entries[i].State, entries[i].PointerState);
+            result[i] = new InputScriptEntry(
+                frame,
+                entries[i].State,
+                entries[i].PointerState,
+                entries[i].Player);
         }
 
         return result;
@@ -147,6 +164,66 @@ public static class InputScript
         }
 
         return -1;
+    }
+
+    private static int FindPlayerToken(string[] tokens, int lineNumber)
+    {
+        var index = -1;
+        for (var i = 1; i < tokens.Length; i++)
+        {
+            if (!IsPlayerToken(tokens[i]))
+            {
+                continue;
+            }
+
+            if (index >= 0)
+            {
+                throw new FormatException(
+                    $"Line {lineNumber}: only one @pN player token is allowed per line.");
+            }
+
+            index = i;
+        }
+
+        return index;
+    }
+
+    private static bool IsPlayerToken(string token)
+    {
+        return token.Length > 2
+            && token[0] == '@'
+            && (token[1] == 'p' || token[1] == 'P')
+            && char.IsAsciiDigit(token[2]);
+    }
+
+    private static int ParsePlayerToken(string token, int lineNumber)
+    {
+        if (!int.TryParse(
+                token.AsSpan(2),
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var player)
+            || player is < 1 or > PbusEncoder.MaxControllers)
+        {
+            throw new FormatException(
+                $"Line {lineNumber}: player token '{token}' must be @p1 through "
+                + $"@p{PbusEncoder.MaxControllers}.");
+        }
+
+        return player - 1;
+    }
+
+    private static string[] RemoveToken(string[] tokens, int index)
+    {
+        if (tokens.Length == 1)
+        {
+            return [];
+        }
+
+        var result = new string[tokens.Length - 1];
+        Array.Copy(tokens, 0, result, 0, index);
+        Array.Copy(tokens, index + 1, result, index, tokens.Length - index - 1);
+        return result;
     }
 
     private static string JoinTokens(string[] tokens, int start, int count)
@@ -418,7 +495,9 @@ public static class InputScript
         var result = new List<InputScriptEntry>(entries.Count);
         foreach (InputScriptEntry entry in entries)
         {
-            if (result.Count > 0 && result[^1].Frame == entry.Frame)
+            if (result.Count > 0
+                && result[^1].Frame == entry.Frame
+                && result[^1].Player == entry.Player)
             {
                 result[^1] = entry;
             }
@@ -440,6 +519,7 @@ public sealed class ScriptedPbusSource : IPbusSource
 {
     private readonly PbusSource _inner = new();
     private readonly InputScriptEntry[] _entries;
+    private readonly ControllerState[] _states = new ControllerState[PbusEncoder.MaxControllers];
     private int _index = -1;
 
     /// <summary>Initializes a new instance of the <see cref="ScriptedPbusSource"/> class.</summary>
@@ -448,7 +528,22 @@ public sealed class ScriptedPbusSource : IPbusSource
     {
         ArgumentNullException.ThrowIfNull(entries);
         _entries = [.. entries];
-        Array.Sort(_entries, static (left, right) => left.Frame.CompareTo(right.Frame));
+        foreach (InputScriptEntry entry in _entries)
+        {
+            if (entry.Player is < 0 || entry.Player >= PbusEncoder.MaxControllers)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(entries),
+                    entry.Player,
+                    $"A script player must be 0-{PbusEncoder.MaxControllers - 1}.");
+            }
+        }
+
+        Array.Sort(_entries, static (left, right) =>
+        {
+            var frameOrder = left.Frame.CompareTo(right.Frame);
+            return frameOrder != 0 ? frameOrder : left.Player.CompareTo(right.Player);
+        });
     }
 
     /// <summary>Gets the inner PBUS source so a host can configure devices.</summary>
@@ -461,8 +556,12 @@ public sealed class ScriptedPbusSource : IPbusSource
         Justification = "Public diagnostic state consumed by host tooling.")]
     public long CurrentFrame { get; private set; } = -1;
 
-    /// <summary>Gets the most recently applied controller state.</summary>
-    public ControllerState CurrentState { get; private set; }
+    /// <summary>Gets the most recently applied player-1 controller state.</summary>
+    public ControllerState CurrentState => _states[0];
+
+    /// <summary>Gets a copy of the most recently applied controller states for every port.</summary>
+    /// <returns>One state per PBUS port; ports without a script entry are empty.</returns>
+    public ControllerState[] GetCurrentStates() => [.. _states];
 
     /// <summary>Gets the most recently applied pointer state.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
@@ -480,13 +579,14 @@ public sealed class ScriptedPbusSource : IPbusSource
         while (_index + 1 < _entries.Length && _entries[_index + 1].Frame <= frame)
         {
             _index++;
+            InputScriptEntry entry = _entries[_index];
+            _states[entry.Player] = entry.State;
+            _inner[entry.Player] = entry.State;
             changed = true;
         }
 
         CurrentFrame = frame;
-        CurrentState = _index >= 0 ? _entries[_index].State : default;
         CurrentPointerState = _index >= 0 ? _entries[_index].PointerState : InputScriptPointer.Empty;
-        _inner[0] = CurrentState;
         if (changed)
         {
             ApplyPointer(CurrentPointerState);

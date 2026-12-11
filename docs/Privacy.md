@@ -39,15 +39,20 @@ version. The API keys and RetroAchievements token are not part of either body. T
 bug-report environment block includes the application base directory, temp path, OS
 description, and architecture. Opening the preview does not send a request.
 
-The RetroAchievements token is stored in `settings.json`; **Settings > Privacy > Clear
-saved token** removes it when you choose OK. Protect the data directory if other users
-share the machine.
+The RetroAchievements token is stored through the operating system: Windows DPAPI
+(`ra-token.dat` in the 5DO data directory), the macOS login Keychain, or libsecret on
+Linux. It is not written to `settings.json`. Legacy plaintext tokens are migrated on load
+and removed from the settings file. If no secure backend is available, the token remains
+in memory for the session and is not persisted. **Settings > Privacy > Clear saved
+token** removes the stored value when you choose OK.
 
 ## What stays on your machine
 
 The desktop app stores its state in the local 5DO data directory:
 
-- `settings.json` — configuration and paths.
+- `settings.json` - configuration and paths; it does not contain the RetroAchievements token.
+- `ra-token.dat` - the Windows DPAPI-protected RetroAchievements token, when signed in.
+  macOS and Linux keep the token in the login Keychain or libsecret instead.
 - `nvram.ram` and per-game NVRAM images — console save memory.
 - `states/` — save slots and thumbnails.
 - `cheats/` — per-game cheat files.
@@ -90,8 +95,8 @@ game content, and a log can contain a title or path that the scrubber did not re
 RetroAchievements is opt-in. When enabled and signed in, 5DO sends the account's API
 token, the disc hash, the current rich-presence string, achievement unlocks, leaderboard
 scores, and play-session pings to `retroachievements.org` (or the configured host). The
-account name and API token are stored in `settings.json`; protect that file like a
-password. Pending unlocks are queued locally in `retroachievements-pending.json` with the
+account name is stored in `settings.json`; the API token is stored in Windows DPAPI, the
+macOS Keychain, or libsecret, not in the settings file. Pending unlocks are queued locally in `retroachievements-pending.json` with the
 title, points, game hash, account name, hardcore flag, and unlock time; the queue never
 stores the API token. Diagnostics bundles replace known path-valued settings, but review
 any bundle before sharing it. Disabling RetroAchievements stops all requests and clears

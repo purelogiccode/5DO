@@ -10,7 +10,7 @@
             <TabItem Header="General" ToolTip.Tip="UI language and desktop presentation behavior.">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                     <Grid ColumnDefinitions="170,*"
-                          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
                           Margin="8">
                         <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Text="Language"
                                    FontWeight="SemiBold" Margin="0,0,0,4" />
@@ -40,6 +40,26 @@
                                    Text="Window geometry is stored in settings.json. A monitor that is no longer present is ignored and the window is centered instead."
                                    Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"
                                    ToolTip.Tip="Presentation-only. Window geometry never affects emulation, input, audio, or save states." />
+
+                        <TextBlock Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="2" Text="Appearance"
+                                   FontWeight="SemiBold" Margin="0,8,0,4"
+                                   ToolTip.Tip="Desktop color theme." />
+                        <TextBlock Grid.Row="9" Grid.Column="0" Text="UI theme" VerticalAlignment="Center"
+                                   ToolTip.Tip="Choose the desktop color palette." />
+                        <ComboBox x:Name="ThemeCombo" Grid.Row="9" Grid.Column="1" Margin="0,0,0,4"
+                                  ToolTip.Tip="Switch between dark, light, and high-contrast palettes without restarting." />
+                        <TextBlock Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2"
+                                   Text="Theme changes apply immediately and only affect presentation colors; emulation, input, audio, save states, and frame hashes are unchanged."
+                                   Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"
+                                   ToolTip.Tip="The selected theme is stored in settings.json." />
+                        <TextBlock Grid.Row="11" Grid.Column="0" Text="Interface scale" VerticalAlignment="Center"
+                                   ToolTip.Tip="Scale the desktop interface and text between 100% and 200%." />
+                        <ComboBox x:Name="UiScaleCombo" Grid.Row="11" Grid.Column="1" Margin="0,0,0,4"
+                                  ToolTip.Tip="Choose a preset; the new scale applies after restarting 5DO." />
+                        <TextBlock Grid.Row="12" Grid.Column="0" Grid.ColumnSpan="2"
+                                   Text="Interface scale changes take effect after restarting 5DO. Emulation, input, audio, save states, and frame hashes are unchanged."
+                                   Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"
+                                   ToolTip.Tip="The selected scale is stored in settings.json." />
                     </Grid>
                 </ScrollViewer>
             </TabItem>
@@ -759,7 +779,7 @@
                                    Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,12"
                                    ToolTip.Tip="FIVEDO_STATS=0 and CI/automated runs still override this setting." />
                         <TextBlock Grid.Row="5" Grid.Column="0" Text="RetroAchievements token" VerticalAlignment="Center"
-                                   ToolTip.Tip="The token is stored in settings.json." />
+                                   ToolTip.Tip="The token is stored in Windows DPAPI, the macOS Keychain, or libsecret; it is not written to settings.json." />
                         <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Spacing="8">
                             <Button x:Name="ClearTokenButton" Content="Clear saved token" Click="OnClearToken"
                                     ToolTip.Tip="Remove the stored RetroAchievements API token when you choose OK." />

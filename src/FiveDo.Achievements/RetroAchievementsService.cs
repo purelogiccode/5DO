@@ -35,6 +35,7 @@ public sealed class RetroAchievementsService : IDisposable
     private readonly SemaphoreSlim _queueFlushGate = new(1, 1);
     private readonly CancellationTokenSource _lifetime = new();
     private readonly PendingUnlockQueue _pendingUnlocks;
+    private readonly PendingLeaderboardQueue _pendingLeaderboards;
     private readonly Task _queueTask;
     private readonly List<AchievementEntry> _entries = [];
     private readonly List<LeaderboardProgress> _leaderboards = [];
@@ -61,11 +62,16 @@ public sealed class RetroAchievementsService : IDisposable
     /// Optional path for the durable offline-unlock queue. When omitted, unlocks are only
     /// retried for the lifetime of this service instance.
     /// </param>
+    /// <param name="pendingLeaderboardPath">
+    /// Optional path for the durable offline-leaderboard queue. When omitted, scores are
+    /// only retried for the lifetime of this service instance.
+    /// </param>
     public RetroAchievementsService(
         IAchievementMemory memory,
         RetroAchievementsSettings settings,
         HttpClient? httpClient = null,
-        string? pendingUnlockPath = null)
+        string? pendingUnlockPath = null,
+        string? pendingLeaderboardPath = null)
     {
         ArgumentNullException.ThrowIfNull(memory);
         ArgumentNullException.ThrowIfNull(settings);
@@ -75,6 +81,7 @@ public sealed class RetroAchievementsService : IDisposable
         _httpClient = httpClient;
         _client = new RetroAchievementsClient(settings.Host, httpClient);
         _pendingUnlocks = new PendingUnlockQueue(pendingUnlockPath);
+        _pendingLeaderboards = new PendingLeaderboardQueue(pendingLeaderboardPath);
         UpdateState(state => state with
         {
             Enabled = settings.Enabled,
@@ -82,6 +89,7 @@ public sealed class RetroAchievementsService : IDisposable
             LoggedIn = !string.IsNullOrWhiteSpace(settings.ApiToken),
             Username = settings.Username,
             PendingUnlocks = _pendingUnlocks.Count,
+            PendingLeaderboardScores = _pendingLeaderboards.Count,
             Status = settings.Enabled ? "RetroAchievements ready." : "RetroAchievements disabled.",
         });
 
@@ -120,6 +128,62 @@ public sealed class RetroAchievementsService : IDisposable
                 return CloneSettings(_settings);
             }
         }
+    }
+
+    /// <summary>Updates the web API key without restarting the current game session.</summary>
+    /// <param name="webApiKey">Web API key, or an empty value to clear it.</param>
+    public void SetWebApiKey(string? webApiKey)
+    {
+        lock (_gate)
+        {
+            _settings.WebApiKey = webApiKey?.Trim() ?? string.Empty;
+        }
+    }
+
+    /// <summary>Fetches one page of remote leaderboard entries.</summary>
+    /// <param name="leaderboardId">Leaderboard ID.</param>
+    /// <param name="count">Number of entries to request (1-500).</param>
+    /// <param name="offset">Number of entries to skip.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The entries page, or a failure result.</returns>
+    public async Task<RaLeaderboardEntriesResult> GetLeaderboardEntriesAsync(
+        uint leaderboardId,
+        int count = 50,
+        int offset = 0,
+        CancellationToken cancellationToken = default)
+    {
+        if (!IsEnabled())
+        {
+            return new RaLeaderboardEntriesResult
+            {
+                Success = false,
+                Error = "RetroAchievements is disabled.",
+            };
+        }
+
+        string webApiKey;
+        lock (_gate)
+        {
+            webApiKey = _settings.WebApiKey;
+        }
+
+        if (string.IsNullOrWhiteSpace(webApiKey))
+        {
+            return new RaLeaderboardEntriesResult
+            {
+                Success = false,
+                Error = "Enter a RetroAchievements web API key to load leaderboard entries.",
+            };
+        }
+
+        return await _client
+            .FetchLeaderboardEntriesAsync(
+                leaderboardId,
+                webApiKey,
+                count,
+                offset,
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>Gets a value indicating whether a game is loaded and being evaluated.</summary>
@@ -449,6 +513,10 @@ public sealed class RetroAchievementsService : IDisposable
                 {
                     Id = _leaderboards[index].Id,
                     Title = _leaderboards[index].Title,
+                    Description = _leaderboards[index].Description,
+                    Format = _leaderboards[index].Format,
+                    LowerIsBetter = _leaderboards[index].LowerIsBetter,
+                    Hidden = _leaderboards[index].Hidden,
                     Value = 0,
                     IsActive = false,
                 };
@@ -534,6 +602,10 @@ public sealed class RetroAchievementsService : IDisposable
                 {
                     Id = _leaderboards[index].Id,
                     Title = _leaderboards[index].Title,
+                    Description = _leaderboards[index].Description,
+                    Format = _leaderboards[index].Format,
+                    LowerIsBetter = _leaderboards[index].LowerIsBetter,
+                    Hidden = _leaderboards[index].Hidden,
                     Value = leaderboard.Value,
                     IsActive = leaderboard.Leaderboard.State == RcLeaderboardState.Started,
                 };
@@ -807,7 +879,10 @@ public sealed class RetroAchievementsService : IDisposable
                 bool isUnlocked = unlocked.Contains(achievement.Id);
                 bool unsupported = false;
 
-                if (achievement.IsOfficial && !isUnlocked)
+                if (ShouldActivateAchievement(
+                        achievement,
+                        _settings.IncludeUnofficialAchievements,
+                        isUnlocked))
                 {
                     RcError error = runtime.ActivateAchievement(achievement.Id, achievement.MemAddr);
                     if (error != RcError.Ok)
@@ -903,6 +978,10 @@ public sealed class RetroAchievementsService : IDisposable
                 {
                     Id = id,
                     Title = definition.Title,
+                    Description = definition.Description,
+                    Format = definition.Format,
+                    LowerIsBetter = definition.LowerIsBetter,
+                    Hidden = definition.Hidden,
                     IsActive = false,
                 });
             }
@@ -1052,6 +1131,16 @@ public sealed class RetroAchievementsService : IDisposable
             Hardcore = game.Hardcore,
         });
 
+        if (!entry.Definition.IsOfficial)
+        {
+            // Unofficial definitions are a local completion aid. They never enter the
+            // official totals and are not sent to the award endpoint.
+            Log.Information(
+                "RetroAchievements unofficial achievement {AchievementId} unlocked locally",
+                achievementId);
+            return;
+        }
+
         (string username, _, _) = SnapshotCredentials();
         var pending = new PendingUnlock(
             achievementId,
@@ -1122,6 +1211,10 @@ public sealed class RetroAchievementsService : IDisposable
                 {
                     Id = leaderboardId,
                     Title = _leaderboards[index].Title,
+                    Description = _leaderboards[index].Description,
+                    Format = _leaderboards[index].Format,
+                    LowerIsBetter = _leaderboards[index].LowerIsBetter,
+                    Hidden = _leaderboards[index].Hidden,
                     Value = value,
                     IsActive = active,
                 };
@@ -1259,6 +1352,11 @@ public sealed class RetroAchievementsService : IDisposable
 
             if (!result.Success)
             {
+                if (IsTransientAwardError(result.Error))
+                {
+                    QueueLeaderboardScore(game, leaderboardId, value, username);
+                }
+
                 Log.Warning(
                     "RetroAchievements leaderboard {LeaderboardId} submission failed: {Error}",
                     leaderboardId,
@@ -1266,6 +1364,14 @@ public sealed class RetroAchievementsService : IDisposable
             }
             else
             {
+                if (_pendingLeaderboards.Remove(leaderboardId, username))
+                {
+                    UpdateState(state => state with
+                    {
+                        PendingLeaderboardScores = _pendingLeaderboards.Count,
+                    });
+                }
+
                 Log.Information(
                     "RetroAchievements leaderboard {LeaderboardId} submitted {Score} (best {BestScore}, rank {Rank}/{Entries})",
                     leaderboardId,
@@ -1293,7 +1399,35 @@ public sealed class RetroAchievementsService : IDisposable
         }
         catch (Exception exception)
         {
+            QueueLeaderboardScore(game, leaderboardId, value, username);
             Log.Error(exception, "RetroAchievements leaderboard submission failed");
+        }
+    }
+
+    private void QueueLeaderboardScore(
+        RuntimeGame game,
+        uint leaderboardId,
+        int value,
+        string username)
+    {
+        bool added = _pendingLeaderboards.Add(new PendingLeaderboardScore(
+            leaderboardId,
+            game.Game.GameId,
+            game.Hash,
+            username,
+            value,
+            DateTimeOffset.UtcNow,
+            GetLeaderboardTitle(game, leaderboardId)));
+        if (added)
+        {
+            Log.Information(
+                "RetroAchievements queued leaderboard {LeaderboardId} score {Score} for offline sync",
+                leaderboardId,
+                value);
+            UpdateState(state => state with
+            {
+                PendingLeaderboardScores = _pendingLeaderboards.Count,
+            });
         }
     }
 
@@ -1443,6 +1577,10 @@ public sealed class RetroAchievementsService : IDisposable
             {
                 Id = leaderboard.Id,
                 Title = leaderboard.Title,
+                Description = leaderboard.Description,
+                Format = leaderboard.Format,
+                LowerIsBetter = leaderboard.LowerIsBetter,
+                Hidden = leaderboard.Hidden,
                 Value = leaderboard.Value,
                 IsActive = leaderboard.IsActive,
             });
@@ -1556,6 +1694,7 @@ public sealed class RetroAchievementsService : IDisposable
                 try
                 {
                     await FlushPendingUnlocksOnceAsync(_lifetime.Token).ConfigureAwait(false);
+                    await FlushPendingLeaderboardsOnceAsync(_lifetime.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -1575,6 +1714,7 @@ public sealed class RetroAchievementsService : IDisposable
             try
             {
                 await FlushPendingUnlocksOnceAsync(cancellationToken).ConfigureAwait(false);
+                await FlushPendingLeaderboardsOnceAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -1710,12 +1850,140 @@ public sealed class RetroAchievementsService : IDisposable
         }
     }
 
+    /// <summary>Attempts to submit every queued leaderboard score for the signed-in user.</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <remarks>Exposed internally for deterministic tests; production uses the 30-second loop.</remarks>
+    internal async Task FlushPendingLeaderboardsOnceAsync(CancellationToken cancellationToken)
+    {
+        _pendingLeaderboards.Prune();
+        if (_pendingLeaderboards.Count == 0)
+        {
+            if (State.PendingLeaderboardScores != 0)
+            {
+                UpdateState(state => state with { PendingLeaderboardScores = 0 });
+            }
+
+            return;
+        }
+
+        if (!IsEnabled())
+        {
+            return;
+        }
+
+        (string username, string token, _) = SnapshotCredentials();
+        if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(token))
+        {
+            return;
+        }
+
+        if (!await _queueFlushGate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (PendingLeaderboardScore pending in _pendingLeaderboards.Snapshot())
+            {
+                if (!string.Equals(pending.Username, username, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    RaLeaderboardSubmitResult result = await _client
+                        .SubmitLeaderboardAsync(
+                            pending.LeaderboardId,
+                            pending.Score,
+                            pending.Username,
+                            token,
+                            pending.GameHash,
+                            SecondsSince(pending.CompletedAtUtc),
+                            cancellationToken)
+                        .ConfigureAwait(false);
+
+                    if (result.Success)
+                    {
+                        _pendingLeaderboards.Remove(pending.LeaderboardId, pending.Username);
+                        Log.Information(
+                            "RetroAchievements synced queued leaderboard {LeaderboardId} score {Score} ({Title})",
+                            pending.LeaderboardId,
+                            pending.Score,
+                            pending.Title);
+                        UpdateState(state => state with
+                        {
+                            PendingLeaderboardScores = _pendingLeaderboards.Count,
+                        });
+
+                        if (_settings.ShowLeaderboardNotifications)
+                        {
+                            Notify(new AchievementNotification
+                            {
+                                Kind = AchievementNotificationKind.LeaderboardSubmitted,
+                                Title = pending.Title,
+                                Message = $"Queued score {result.SubmittedScore} synced.",
+                                Hardcore = true,
+                            });
+                        }
+                    }
+                    else if (!IsTransientAwardError(result.Error))
+                    {
+                        _pendingLeaderboards.Remove(pending.LeaderboardId, pending.Username);
+                        Log.Warning(
+                            "RetroAchievements dropped queued leaderboard {LeaderboardId}: {Error}",
+                            pending.LeaderboardId,
+                            result.Error);
+                        UpdateState(state => state with
+                        {
+                            PendingLeaderboardScores = _pendingLeaderboards.Count,
+                        });
+                    }
+                    else
+                    {
+                        Log.Debug(
+                            "RetroAchievements queued leaderboard {LeaderboardId} will retry: {Error}",
+                            pending.LeaderboardId,
+                            result.Error);
+                        break;
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    Log.Debug(
+                        exception,
+                        "RetroAchievements queued leaderboard {LeaderboardId} will retry",
+                        pending.LeaderboardId);
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            _queueFlushGate.Release();
+        }
+    }
+
     private static uint SecondsSince(DateTimeOffset unlockedAt)
     {
         double seconds = (DateTimeOffset.UtcNow - unlockedAt).TotalSeconds;
         return seconds <= 0
             ? 0
             : seconds >= uint.MaxValue ? uint.MaxValue : (uint)seconds;
+    }
+
+    internal static bool ShouldActivateAchievement(
+        RaAchievement achievement,
+        bool includeUnofficial,
+        bool unlocked)
+    {
+        ArgumentNullException.ThrowIfNull(achievement);
+        return !unlocked && (achievement.IsOfficial || includeUnofficial);
     }
 
     private static bool IsTransientAwardError(string error) =>
@@ -1741,11 +2009,14 @@ public sealed class RetroAchievementsService : IDisposable
         Enabled = settings.Enabled,
         Username = settings.Username,
         ApiToken = settings.ApiToken,
+        WebApiKey = settings.WebApiKey,
         Hardcore = settings.Hardcore,
         ShowNotifications = settings.ShowNotifications,
         ShowProgressNotifications = settings.ShowProgressNotifications,
         ShowRichPresence = settings.ShowRichPresence,
         ShowLeaderboardNotifications = settings.ShowLeaderboardNotifications,
+        ScreenshotOnUnlock = settings.ScreenshotOnUnlock,
+        IncludeUnofficialAchievements = settings.IncludeUnofficialAchievements,
         Host = settings.Host,
     };
 

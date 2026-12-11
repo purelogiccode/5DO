@@ -22,9 +22,11 @@ public sealed class OsdEntry
     /// <summary>Initializes a new instance of the <see cref="OsdEntry"/> class.</summary>
     /// <param name="text">Notification text.</param>
     /// <param name="severity">Notification severity.</param>
-    public OsdEntry(string text, OsdSeverity severity)
+    /// <param name="badgeUrl">Optional badge image URL.</param>
+    public OsdEntry(string text, OsdSeverity severity, string? badgeUrl = null)
     {
         Text = text;
+        BadgeUrl = badgeUrl?.Trim() ?? string.Empty;
         Accent = severity switch
         {
             OsdSeverity.Success => SuccessAccent,
@@ -43,6 +45,12 @@ public sealed class OsdEntry
 
     /// <summary>Gets the notification text.</summary>
     public string Text { get; }
+
+    /// <summary>Gets the optional badge image URL.</summary>
+    public string BadgeUrl { get; }
+
+    /// <summary>Gets a value indicating whether a badge image should be shown.</summary>
+    public bool HasBadge => !string.IsNullOrWhiteSpace(BadgeUrl);
 
     /// <summary>Gets the severity accent brush.</summary>
     public IBrush Accent { get; }

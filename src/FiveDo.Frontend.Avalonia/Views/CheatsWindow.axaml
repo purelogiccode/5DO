@@ -64,6 +64,8 @@
                                     ToolTip.Tip="Apply the edited fields to the selected cheat." />
                             <Button Content="Delete" Click="OnDelete"
                                     ToolTip.Tip="Remove the selected cheat." />
+                            <Button Content="RAM Search" Click="OnRamSearch"
+                                    ToolTip.Tip="Find a value in guest RAM and add a write cheat." />
                         </StackPanel>
                         <TextBlock Opacity="0.65" TextWrapping="Wrap" Margin="0,8,0,0"
                                    ToolTip.Tip="Cheat code syntax reference. Hex is the default; typed and conditional writes are also supported."

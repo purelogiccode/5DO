@@ -7,4 +7,5 @@ namespace FiveDo.Cheats;
     WriteIndented = true,
     PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(CheatDocument))]
+[JsonSerializable(typeof(RamSearchDocument))]
 public sealed partial class CheatJsonContext : JsonSerializerContext;

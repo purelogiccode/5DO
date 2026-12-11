@@ -36,6 +36,54 @@ public sealed class LibraryStateTests
     }
 
     [Fact]
+    public void HiddenAndCollections_RoundTripThroughTheStateStore()
+    {
+        using var directory = new TempDirectory();
+        var path = Path.Combine(directory.Path, "game.iso");
+        var statePath = Path.Combine(directory.Path, "library-state.json");
+        var state = new LibraryState();
+
+        Assert.True(state.SetHidden("F3AF1B13", path, true));
+        Assert.Equal(
+            ["Backlog", "RPG"],
+            state.SetCollections("F3AF1B13", path, ["RPG", "Backlog", "rpg", " "]));
+        Assert.Equal(["Backlog", "RPG"], state.AllCollections());
+
+        LibraryStateStore.Save(state, statePath);
+        LibraryState loaded = LibraryStateStore.Load(statePath);
+        GameLibraryEntry entry = loaded.Apply(CreateEntry(path, "F3AF1B13"));
+
+        Assert.True(entry.Hidden);
+        Assert.Equal(["Backlog", "RPG"], entry.Collections);
+        Assert.Equal("Backlog, RPG", entry.CollectionsText);
+        Assert.Equal(["Backlog", "RPG"], loaded.AllCollections());
+    }
+
+    [Fact]
+    public void LibraryQuery_HiddenFilterExcludesHiddenGamesFromNormalCollections()
+    {
+        using var directory = new TempDirectory();
+        GameLibraryEntry hidden = CreateEntry(Path.Combine(directory.Path, "hidden.iso"), "HIDDEN01") with
+        {
+            Hidden = true,
+            Favorite = true,
+            PlaytimeSeconds = 60,
+        };
+        GameLibraryEntry visible = CreateEntry(Path.Combine(directory.Path, "visible.iso"), "VISIBLE1") with
+        {
+            PlaytimeSeconds = 60,
+        };
+        GameLibraryEntry[] entries = [hidden, visible];
+
+        Assert.Single(LibraryQuery.Apply(entries, string.Empty, LibraryFilter.All, LibrarySort.Title));
+        Assert.Empty(LibraryQuery.Apply(entries, string.Empty, LibraryFilter.Favorites, LibrarySort.Title));
+        Assert.Equal(visible, Assert.Single(
+            LibraryQuery.Apply(entries, string.Empty, LibraryFilter.Played, LibrarySort.Title)));
+        Assert.Equal(hidden, Assert.Single(
+            LibraryQuery.Apply(entries, string.Empty, LibraryFilter.Hidden, LibrarySort.Title)));
+    }
+
+    [Fact]
     public void RecordLaunch_CountsLaunchesAndSetsTheLastPlayedTimestamp()
     {
         using var directory = new TempDirectory();

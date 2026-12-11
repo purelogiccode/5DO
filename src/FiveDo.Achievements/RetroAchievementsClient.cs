@@ -247,6 +247,92 @@ public sealed class RetroAchievementsClient : IDisposable
         };
     }
 
+    /// <summary>Fetches one page of leaderboard entries from the official web API.</summary>
+    /// <param name="leaderboardId">Leaderboard ID.</param>
+    /// <param name="webApiKey">Account web API key.</param>
+    /// <param name="count">Number of entries to request (1-500).</param>
+    /// <param name="offset">Number of entries to skip.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The entries page, or a failure result.</returns>
+    public async Task<RaLeaderboardEntriesResult> FetchLeaderboardEntriesAsync(
+        uint leaderboardId,
+        string webApiKey,
+        int count = 50,
+        int offset = 0,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(leaderboardId);
+        if (string.IsNullOrWhiteSpace(webApiKey))
+        {
+            return new RaLeaderboardEntriesResult
+            {
+                Success = false,
+                Error = "Enter a RetroAchievements web API key to load leaderboard entries.",
+            };
+        }
+
+        count = Math.Clamp(count, 1, 500);
+        offset = Math.Max(0, offset);
+        var path = string.Create(
+            CultureInfo.InvariantCulture,
+            $"/API/API_GetLeaderboardEntries.php?y={Uri.EscapeDataString(webApiKey.Trim())}&i={leaderboardId}&c={count}&o={offset}");
+        using JsonDocument? document = await GetAsync(path, cancellationToken).ConfigureAwait(false);
+        if (document is null)
+        {
+            return new RaLeaderboardEntriesResult
+            {
+                Success = false,
+                Error = "Unable to contact RetroAchievements.",
+            };
+        }
+
+        JsonElement root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("Results", out JsonElement results)
+            || results.ValueKind != JsonValueKind.Array)
+        {
+            return new RaLeaderboardEntriesResult
+            {
+                Success = false,
+                Error = GetString(root, "Error") is { Length: > 0 } error
+                    ? error
+                    : "The leaderboard entries response was not readable.",
+            };
+        }
+
+        var entries = new List<RaLeaderboardEntry>();
+        foreach (JsonElement entry in results.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            string submitted = GetString(entry, "DateSubmitted");
+            _ = DateTimeOffset.TryParse(
+                submitted,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal,
+                out DateTimeOffset dateSubmitted);
+            entries.Add(new RaLeaderboardEntry
+            {
+                Rank = GetUInt32(entry, "Rank"),
+                User = GetString(entry, "User"),
+                Score = GetInt32(entry, "Score"),
+                FormattedScore = GetString(entry, "FormattedScore"),
+                DateSubmitted = dateSubmitted,
+            });
+        }
+
+        return new RaLeaderboardEntriesResult
+        {
+            Success = true,
+            Count = GetInt32(root, "Count"),
+            Total = GetInt32(root, "Total"),
+            Entries = entries,
+        };
+    }
+
     /// <summary>Starts a play session, returning achievements already unlocked by the user.</summary>
     /// <param name="gameId">Game ID.</param>
     /// <param name="gameHash">Disc hash.</param>
@@ -542,6 +628,50 @@ public sealed class RetroAchievementsClient : IDisposable
         if (_ownsHttp)
         {
             _http.Dispose();
+        }
+    }
+
+    private async Task<JsonDocument?> GetAsync(
+        string path,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, Host + path);
+        request.Headers.UserAgent.ParseAdd(_userAgent);
+
+        try
+        {
+            using HttpResponseMessage response = await _http
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            return string.IsNullOrWhiteSpace(body) ? null : JsonDocument.Parse(body);
+        }
+        catch (HttpRequestException exception)
+        {
+            Serilog.Log.Debug(exception, "RetroAchievements GET {Path} failed.", path);
+            return null;
+        }
+        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            Serilog.Log.Debug(exception, "RetroAchievements GET {Path} timed out.", path);
+            return null;
+        }
+        catch (JsonException exception)
+        {
+            Serilog.Log.Debug(exception, "RetroAchievements GET {Path} returned non-JSON content.", path);
+            return null;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+            or NotSupportedException
+            or ArgumentException)
+        {
+            Serilog.Log.Debug(exception, "RetroAchievements GET {Path} could not be sent.", path);
+            return null;
         }
     }
 

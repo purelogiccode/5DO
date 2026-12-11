@@ -20,9 +20,12 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     private int _gamepadHotkeyHeld;
     private int _pendingGamepadHotkeyPresses;
     private int _pendingGamepadHotkeyReleases;
+    private long _rumbleUntil;
+    private float _rumbleStrength;
+    private bool _rumbleActive;
     private bool _disposed;
 
-    private PlatformGamepadBackend(IRawGamepadSource source, InputProfile profile)
+    internal PlatformGamepadBackend(IRawGamepadSource source, InputProfile profile)
     {
         _source = source;
         _profile = profile;
@@ -57,6 +60,25 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     /// <summary>Gets the platform source name for diagnostics.</summary>
     public string SourceName => _source.GetType().Name;
 
+    /// <summary>Gets a value indicating whether host rumble is available.</summary>
+    public bool IsRumbleSupported => _source.SupportsRumble;
+
+    /// <summary>Pulses the first controller's rumble motors for host feedback.</summary>
+    /// <param name="strength">Motor strength, 0-1.</param>
+    /// <param name="milliseconds">Pulse length in milliseconds.</param>
+    public void PulseRumble(float strength, int milliseconds)
+    {
+        if (!_source.SupportsRumble || _disposed)
+        {
+            return;
+        }
+
+        Volatile.Write(ref _rumbleStrength, Math.Clamp(strength, 0f, 1f));
+        Volatile.Write(
+            ref _rumbleUntil,
+            Environment.TickCount64 + Math.Max(1, milliseconds));
+    }
+
     /// <summary>Replaces the profile used to map physical inputs.</summary>
     /// <param name="profile">New profile. The backend does not take ownership.</param>
     public void UpdateProfile(InputProfile profile)
@@ -69,6 +91,7 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     public void Poll()
     {
         _source.Poll();
+        UpdateRumble();
 
         // Select+Start is the desktop quick-menu chord. Track the edge here so the
         // UI thread only sees one toggle per press, and leave the individual buttons
@@ -180,6 +203,22 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
         return player >= 0 && player < _rawStates.Length ? _rawStates[player] : GamepadState.Empty;
     }
 
+    private void UpdateRumble()
+    {
+        bool active = Environment.TickCount64 < Volatile.Read(ref _rumbleUntil);
+        if (active)
+        {
+            float strength = Volatile.Read(ref _rumbleStrength);
+            _source.SetRumble(0, strength, strength);
+            _rumbleActive = true;
+        }
+        else if (_rumbleActive)
+        {
+            _source.SetRumble(0, 0f, 0f);
+            _rumbleActive = false;
+        }
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -189,6 +228,11 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
         }
 
         _disposed = true;
+        if (_source.SupportsRumble)
+        {
+            _source.SetRumble(0, 0f, 0f);
+        }
+
         _source.Dispose();
     }
 }

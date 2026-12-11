@@ -14,8 +14,9 @@ and an internet connection while playing.
 
 1. Open **Configuration > RetroAchievements...**.
 2. Enter your RetroAchievements username and password (or an existing API token).
-3. Select **Sign in**. The returned API token is stored in `settings.json` so later
-   launches do not need the password.
+3. Select **Sign in**. The returned API token is stored in the operating-system secure
+   store (Windows DPAPI, macOS Keychain, or libsecret) so later launches do not need the
+   password. It is not written to `settings.json`.
 4. Leave **Enable RetroAchievements** checked and boot a supported 3DO disc.
 
 The same window shows the achievement list for the current disc, the current hardcore
@@ -28,12 +29,23 @@ The settings are also available directly in `settings.json`:
 |---|---|
 | `RetroAchievementsEnabled` | Master switch. |
 | `RetroAchievementsUsername` | Account name. |
-| `RetroAchievementsToken` | API token; treat the settings file as sensitive. |
+
+The API token is not a settings key. It is stored through Windows DPAPI, the macOS
+Keychain, or libsecret; legacy `RetroAchievementsToken` values are migrated on load and
+removed from `settings.json`. If no secure backend exists, the token is memory-only for
+that session.
+
+The optional web API key used for official leaderboard-entry pages is also not a
+settings key. It is stored through the same secure backends in `ra-web-api-key.dat` and
+is never serialized to `settings.json`. It is separate from the Connect login token and
+is entered in the RetroAchievements window.
 | `RetroAchievementsHardcore` | Use hardcore unlocks and rules. |
 | `RetroAchievementsShowNotifications` | Unlock and game-identification toasts. |
 | `RetroAchievementsShowProgressNotifications` | Measured-progress toasts. |
 | `RetroAchievementsShowRichPresence` | Show rich presence in the status bar/window. |
 | `RetroAchievementsShowLeaderboardNotifications` | Leaderboard start/cancel/submit toasts. |
+| `RetroAchievementsScreenshotOnUnlock` | Write a tagged screenshot when an achievement unlocks. |
+| `RetroAchievementsIncludeUnofficial` | Activate unofficial achievements locally; excluded from totals and awards. |
 | `RetroAchievementsHost` | Web API host; leave the default unless you use a compatible server. |
 
 ---
@@ -106,6 +118,15 @@ rcheevos' `rc_client` does.
 
 ---
 
+### Library details progress
+
+The library **Details** pane can load progress for a disc without booting it. It computes
+the 3DO hash from the image, resolves the game, fetches achievement definitions and user
+unlocks with the signed-in account, and shows official achievement and point totals. This
+is a read-only lookup: it does not start a session, award achievements, or change the
+running machine. Disabled, signed-out, unrecognized-disc, and offline states are reported
+inline.
+
 ## 4. Memory map
 
 RetroAchievements' 3DO memory map exposes **Main RAM** at `0x000000-0x1FFFFF` as
@@ -134,6 +155,12 @@ excluded so the hit counts do not double-count a replayed frame.
   `retroachievements-pending.json` in the 5DO data directory, and retried every 30
   seconds, after login, and when the matching game session starts. The queue never stores
   the API token and keeps entries for up to 30 days.
+- A durable offline leaderboard-score queue. Hardcore scores that cannot reach the server
+  are checksummed and written atomically to
+  `retroachievements-leaderboard-pending.json`, then retried every 30 seconds, after
+  login, and after a successful direct submission clears older entries for that board.
+  The client preserves the completion age with the `o` request parameter. Entries expire
+  after 30 days and are capped at 500.
 - Mode-specific session imports: a hardcore session only treats hardcore unlocks as
   complete, so casual-only achievements can be earned again with hardcore credit.
 - Save-state progress persistence: achievement hit counts, measured values, trigger state,
@@ -143,30 +170,55 @@ excluded so the hit counts do not double-count a replayed frame.
   match; otherwise it is discarded and the runtime resets normally.
 - Unlock, progress, leaderboard, game-identification, and error notifications on the
   existing OSD queue.
-- An achievements window with title, description, points, progress, unlock state,
-  pending-sync count, and unsupported-definition markers.
+- Optional screenshot-on-unlock. The RetroAchievements window stores
+  `RetroAchievementsScreenshotOnUnlock`; when enabled, an unlock writes a quiet,
+  achievement-tagged capture (`<game>-<stamp>-achievement-<id>-f<frame>.<format>`) through
+  the active presenter with the normal sidecar metadata.
+- Unlock notifications and the achievements window show achievement badges alongside the
+  text. Unlocks also show a four-second in-game overlay with the badge, title, and points.
+  Badges load asynchronously from the RetroAchievements media host, use a bounded
+  in-memory cache, and reject non-HTTP URLs.
+- Optional unofficial achievement activation. The **Include unofficial** option activates
+  unofficial definitions in the local runtime so they can unlock in the achievements
+  list. They never enter official totals or the award queue; their status reads
+  `Unofficial` or `Unofficial (unlocked)`.
+- An achievements window and a dedicated Leaderboards tab. The achievements tab shows
+  locked/unlocked badge images, title, description, points, progress, unlock state,
+  pending-sync count, and unsupported-definition markers. The Leaderboards tab lists each
+  board's description, value format, lower-is-better direction, current local attempt
+  value, and active/idle/hidden status. **View entries** loads the official top entries
+  through the separately stored web API key, and **Open leaderboard page** launches the
+  official page. Badges load asynchronously from the
+  RetroAchievements media host, use a bounded in-memory cache, and reject non-HTTP URLs.
 
 ### Current limitations
 
 - Only the core achievement set returned by the compatibility endpoint is used. Bonus,
-  specialty, and exclusive subsets are not selected yet.
-- Unofficial achievements are listed but not activated or submitted.
+  specialty, and exclusive subsets are separate game IDs, and the documented web API has
+  no endpoint that lists them; selection remains blocked until such an endpoint or a
+  maintained local mapping exists.
+- Unofficial achievements are listed by default but not activated; enable **Include
+  unofficial** to activate them locally. Their unlocks are not submitted to the server.
 - Hardcore credit is pending RetroAchievements client approval. Casual mode is fully
   usable now.
-- Offline queueing covers achievement unlocks; leaderboard scores still require a live
-  connection when the leaderboard completes and are only submitted from hardcore mode.
+- Offline queueing covers achievement unlocks and hardcore leaderboard scores. A queued
+  score is retried while the same user remains signed in; a permanent server rejection is
+  dropped with a log entry instead of retrying forever.
 - Save-state progress is keyed to the current definitions. Applying a state after the
   achievement set changes resets hit counts rather than guessing at incompatible progress.
 - Hardcore mode still blocks loading save states, so progress persistence is a casual-mode
   feature. Creating states remains allowed.
 - Pending unlocks for a game sync when that game's session is active again. A queue entry
   for a game you do not reopen remains pending until it expires after 30 days.
-- The achievement window is a text list; the rich badge/overlay presentation from
-  RetroArch is not implemented.
-- Leaderboards are evaluated and submitted in hardcore, but there is no dedicated
-  leaderboard browser.
-- The API token is stored in the plain settings file. Use a dedicated token and protect
-  the data directory if other users share the machine.
+- The achievement window shows badges and unlock toasts include them; the larger unlock
+  overlay and compact toast together cover the in-game presentation. Full-screen
+  RetroArch-style animations are not implemented.
+- The Leaderboards tab lists definitions and the current local attempt value. **View
+  entries** loads up to the top 50 remote entries through the separately stored web API
+  key; **Open leaderboard page** remains available for the full official page.
+- The API token is stored in the platform secure store. On a system without DPAPI,
+  Keychain, or libsecret the token is not persisted; sign in again for each session. Use
+  a dedicated token and protect the data directory if other users share the machine.
 
 ---
 

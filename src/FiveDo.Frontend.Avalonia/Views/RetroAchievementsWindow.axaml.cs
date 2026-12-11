@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -13,6 +15,10 @@ namespace FiveDo.Frontend.Avalonia.Views;
 public partial class RetroAchievementsWindow : Window
 {
     private readonly RetroAchievementsService _service;
+    private readonly Action<RetroAchievementsSettings> _persist;
+    private readonly Action<string>? _persistWebApiKey;
+    private bool _initializing;
+    private bool _closed;
 
     /// <summary>Creates an empty dialog for the XAML smoke test.</summary>
     public RetroAchievementsWindow()
@@ -22,18 +28,17 @@ public partial class RetroAchievementsWindow : Window
             _ => { })
     {
     }
-    private readonly Action<RetroAchievementsSettings> _persist;
-    private bool _initializing;
-    private bool _closed;
 
     /// <summary>Creates the RetroAchievements dialog.</summary>
     /// <param name="service">Achievement service owned by the shell.</param>
     /// <param name="settings">Current settings.</param>
     /// <param name="persist">Callback that saves updated settings.</param>
+    /// <param name="persistWebApiKey">Optional callback that persists the web API key securely.</param>
     public RetroAchievementsWindow(
         RetroAchievementsService service,
         RetroAchievementsSettings settings,
-        Action<RetroAchievementsSettings> persist)
+        Action<RetroAchievementsSettings> persist,
+        Action<string>? persistWebApiKey = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(settings);
@@ -41,6 +46,7 @@ public partial class RetroAchievementsWindow : Window
 
         _service = service;
         _persist = persist;
+        _persistWebApiKey = persistWebApiKey;
         _initializing = true;
         InitializeComponent();
 
@@ -50,8 +56,11 @@ public partial class RetroAchievementsWindow : Window
         UnlockNotificationsCheck.IsChecked = settings.ShowNotifications;
         ProgressNotificationsCheck.IsChecked = settings.ShowProgressNotifications;
         LeaderboardNotificationsCheck.IsChecked = settings.ShowLeaderboardNotifications;
+        ScreenshotOnUnlockCheck.IsChecked = settings.ScreenshotOnUnlock;
+        IncludeUnofficialCheck.IsChecked = settings.IncludeUnofficialAchievements;
         RichPresenceCheck.IsChecked = settings.ShowRichPresence;
         UseTokenCheck.IsChecked = false;
+        LeaderboardsList.SelectionChanged += OnLeaderboardSelectionChanged;
         _initializing = false;
         UpdateHardcoreNote();
 
@@ -147,6 +156,31 @@ public partial class RetroAchievementsWindow : Window
         StatusText.Text = "Signed out.";
     }
 
+    private void OnSaveWebApiKey(object? sender, RoutedEventArgs e)
+    {
+        string key = WebApiKeyBox.Text?.Trim() ?? string.Empty;
+        if (key.Length == 0)
+        {
+            StatusText.Text = "Enter a RetroAchievements web API key first.";
+            return;
+        }
+
+        _service.SetWebApiKey(key);
+        _persistWebApiKey?.Invoke(key);
+        WebApiKeyBox.Text = string.Empty;
+        StatusText.Text = _persistWebApiKey is null
+            ? "Web API key saved for this session."
+            : "Web API key saved.";
+    }
+
+    private void OnClearWebApiKey(object? sender, RoutedEventArgs e)
+    {
+        _service.SetWebApiKey(string.Empty);
+        _persistWebApiKey?.Invoke(string.Empty);
+        WebApiKeyBox.Text = string.Empty;
+        StatusText.Text = "Web API key cleared.";
+    }
+
     private void OnOptionsChanged(object? sender, RoutedEventArgs e)
     {
         if (_initializing)
@@ -188,6 +222,8 @@ public partial class RetroAchievementsWindow : Window
             ShowProgressNotifications = ProgressNotificationsCheck.IsChecked == true,
             ShowRichPresence = hardcore || RichPresenceCheck.IsChecked == true,
             ShowLeaderboardNotifications = LeaderboardNotificationsCheck.IsChecked == true,
+            ScreenshotOnUnlock = ScreenshotOnUnlockCheck.IsChecked == true,
+            IncludeUnofficialAchievements = IncludeUnofficialCheck.IsChecked == true,
             Host = current.Host,
         };
 
@@ -238,10 +274,19 @@ public partial class RetroAchievementsWindow : Window
             ? state.Status
             : $"{state.Status} {state.Error}";
 
-        string pending = state.PendingUnlocks > 0
-            ? string.Create(
-                System.Globalization.CultureInfo.InvariantCulture,
-                $"\n{state.PendingUnlocks} pending sync")
+        var pendingParts = new List<string>();
+        if (state.PendingUnlocks > 0)
+        {
+            pendingParts.Add($"{state.PendingUnlocks} unlocks");
+        }
+
+        if (state.PendingLeaderboardScores > 0)
+        {
+            pendingParts.Add($"{state.PendingLeaderboardScores} leaderboard scores");
+        }
+
+        string pending = pendingParts.Count > 0
+            ? $"\n{string.Join(", ", pendingParts)} pending sync"
             : string.Empty;
         TotalsText.Text = state.GameLoaded
             ? $"{state.UnlockedAchievements}/{state.TotalAchievements} unlocked\n{state.UnlockedPoints}/{state.TotalPoints} pts{pending}"
@@ -254,6 +299,8 @@ public partial class RetroAchievementsWindow : Window
             : string.Empty;
 
         AchievementsList.ItemsSource = state.Achievements;
+        LeaderboardsList.ItemsSource = state.Leaderboards;
+        LeaderboardsEmptyText.IsVisible = state.Leaderboards.Count == 0;
         FooterText.Text = state.GameLoaded
             ? $"Game {state.GameId}: {state.GameTitle} | hash {state.GameHash}"
             : string.IsNullOrEmpty(state.GameHash)
@@ -262,5 +309,57 @@ public partial class RetroAchievementsWindow : Window
     }
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close();
+
+    private void OnLeaderboardSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        bool selected = LeaderboardsList.SelectedItem is LeaderboardProgress;
+        LeaderboardPageButton.IsEnabled = selected;
+        ViewEntriesButton.IsEnabled = selected;
+    }
+
+    private void OnViewLeaderboardEntries(object? sender, RoutedEventArgs e)
+    {
+        if (LeaderboardsList.SelectedItem is not LeaderboardProgress leaderboard)
+        {
+            return;
+        }
+
+        AsyncEvent.Run(
+            async () =>
+            {
+                var window = new LeaderboardEntriesWindow(_service, leaderboard);
+                await window.ShowDialog(this).ConfigureAwait(true);
+            },
+            "loading leaderboard entries");
+    }
+
+    private void OnOpenLeaderboardPage(object? sender, RoutedEventArgs e)
+    {
+        if (LeaderboardsList.SelectedItem is not LeaderboardProgress leaderboard)
+        {
+            return;
+        }
+
+        try
+        {
+            Uri uri = RetroAchievementsLinks.LeaderboardPage(_service.Settings.Host, leaderboard.Id);
+            using Process? process = Process.Start(new ProcessStartInfo(uri.AbsoluteUri)
+            {
+                UseShellExecute = true,
+            });
+            if (process is null)
+            {
+                StatusText.Text = "The leaderboard page could not be opened.";
+            }
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or InvalidOperationException
+            or NotSupportedException
+            or System.ComponentModel.Win32Exception)
+        {
+            StatusText.Text = $"The leaderboard page could not be opened: {exception.Message}";
+            Serilog.Log.Debug(exception, "The RetroAchievements leaderboard page could not be opened.");
+        }
+    }
 }
 

@@ -644,6 +644,14 @@ public sealed class RetroAchievementsClientTests
         }
 
         Assert.True(service.State.GameLoaded, service.State.Error);
+        LeaderboardProgress leaderboard = Assert.Single(service.State.Leaderboards);
+        Assert.Equal(20u, leaderboard.Id);
+        Assert.Equal("Fastest", leaderboard.Title);
+        Assert.Equal("Go fast", leaderboard.Description);
+        Assert.Equal("TIME", leaderboard.Format);
+        Assert.True(leaderboard.LowerIsBetter);
+        Assert.False(leaderboard.Hidden);
+        Assert.Equal("Idle", leaderboard.StatusText);
         service.Tick();
         memory.Set(0, 1);
         service.Tick();
@@ -783,6 +791,75 @@ public sealed class RetroAchievementsClientTests
         {
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task FetchLeaderboardEntries_ParsesTheOfficialPage()
+    {
+        string? query = null;
+        var handler = new FakeHandler(request =>
+        {
+            query = request.RequestUri?.Query;
+            Assert.Equal("/API/API_GetLeaderboardEntries.php", request.RequestUri?.AbsolutePath);
+            Assert.Contains("y=web-key", query, StringComparison.Ordinal);
+            Assert.Contains("i=123", query, StringComparison.Ordinal);
+            return Json("""
+                {
+                  "Count": 2,
+                  "Total": 42,
+                  "Results": [
+                    {
+                      "Rank": 1,
+                      "User": "vani11a",
+                      "Score": 390490,
+                      "FormattedScore": "390,490",
+                      "DateSubmitted": "2024-07-25T15:51:00+00:00"
+                    },
+                    {
+                      "Rank": 2,
+                      "User": "second",
+                      "Score": 120,
+                      "FormattedScore": "120",
+                      "DateSubmitted": "2024-07-26T10:00:00+00:00"
+                    }
+                  ]
+                }
+                """);
+        });
+        using var client = new RetroAchievementsClient(
+            "https://retroachievements.org",
+            new HttpClient(handler));
+
+        RaLeaderboardEntriesResult result = await client.FetchLeaderboardEntriesAsync(
+            123,
+            "web-key",
+            count: 10,
+            offset: 5);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(2, result.Count);
+        Assert.Equal(42, result.Total);
+        Assert.Equal(2, result.Entries.Count);
+        Assert.Equal("vani11a", result.Entries[0].User);
+        Assert.Equal(390490, result.Entries[0].Score);
+        Assert.Equal("390,490", result.Entries[0].FormattedScore);
+        Assert.Equal(1u, result.Entries[0].Rank);
+        Assert.Equal(2024, result.Entries[0].DateSubmitted.Year);
+        Assert.Contains("c=10", query, StringComparison.Ordinal);
+        Assert.Contains("o=5", query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FetchLeaderboardEntries_RequiresAWebKey()
+    {
+        using var client = new RetroAchievementsClient(
+            "https://retroachievements.org",
+            new HttpClient(new FakeHandler(_ => Json("{}"))));
+
+        RaLeaderboardEntriesResult result = await client.FetchLeaderboardEntriesAsync(123, " ");
+
+        Assert.False(result.Success);
+        Assert.Contains("web API key", result.Error, StringComparison.OrdinalIgnoreCase);
     }
 
     private static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK)

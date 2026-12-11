@@ -19,4 +19,15 @@ internal interface IRawGamepadSource : IDisposable
     /// <param name="index">Zero-based connected-controller index.</param>
     /// <returns>The current sample, or <see cref="GamepadState.Empty"/>.</returns>
     GamepadState Read(int index);
+
+    /// <summary>Gets a value indicating whether the source can drive controller rumble.</summary>
+    bool SupportsRumble => false;
+
+    /// <summary>Sets the low- and high-frequency rumble motors on a controller.</summary>
+    /// <param name="index">Zero-based connected-controller index.</param>
+    /// <param name="low">Low-frequency strength, 0-1.</param>
+    /// <param name="high">High-frequency strength, 0-1.</param>
+    void SetRumble(int index, float low, float high)
+    {
+    }
 }

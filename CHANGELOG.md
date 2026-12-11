@@ -10,6 +10,121 @@ interpolation, void-bar, and live-clock features.
 
 ### Added
 
+- **Trimmed frontend startup fixed.** Release bundles use statically referenced dark, light,
+  and high-contrast palette dictionaries; `ThemeManager` reorders those existing includes
+  instead of creating `ResourceInclude` objects at runtime. The trimmed single-file
+  frontend now starts and the smoke marker passes for dark, light, and high-contrast
+  settings.
+- **RetroAchievements 2.0 complete.** The desktop client now covers badges, the in-game
+  unlock overlay, remote leaderboard entries and official page links, opt-in unofficial
+  achievements, screenshot-on-unlock, and durable offline unlock/leaderboard queues.
+  Bonus/specialty/exclusive subset selection remains blocked by the RetroAchievements API;
+  hardcore approval remains external.
+- **Reconnect-time automatic delay tuning.** The reconnect dialog offers **Auto-tune delay
+  on reconnect**. The join requests the latency-derived recommendation, and the host
+  accepts a higher request up to 30 frames. Fresh sessions still use the host's chosen
+  delay because the RTT is not known before the first handshake.
+- **Latency-aware netplay delay recommendation.** The join handshake RTT now produces
+  an advisory input-delay value (`ceil(one-way / field time) + 2`, clamped to 2–30
+  frames). The status line shows the negotiated delay and the recommendation, so a
+  high-latency session is visible without changing the host-owned delay automatically.
+- **In-client leaderboard entries.** The Leaderboards tab now has **View entries**, which
+  loads the official top 50 entries with rank, player, formatted score, and submission
+  date. Remote entries use a separate securely stored RetroAchievements web API key;
+  without one, the dialog explains how to add it.
+- **Open official leaderboard pages.** The local Leaderboards tab now has **Open
+  leaderboard page**, which launches the selected board's official RetroAchievements
+  entry page in the default browser. It uses the configured RetroAchievements host and
+  validates the HTTP/HTTPS scheme.
+- **Netplay handshake RTT.** The joining peer times the join request/response round trip
+  and the status bar shows it as `RTT <n> ms` alongside the quality band, maximum input
+  wait, and resend count. Hosts show no RTT value because they do not send a join request.
+- **In-game achievement badge overlay.** Unlock notifications now show a larger
+  bottom-left overlay with the earned badge, achievement title, and points for four
+  seconds instead of only the compact OSD toast. The overlay respects the unlock-toast
+  setting and hides when the emulation view is not active.
+- **Lobby invite links.** A hosted lobby room now has a **Copy invite** action that
+  copies the lobby URL with a `join=CODE` query parameter. The join field accepts either
+  the six-character code or the full invite link, adopting the link's lobby URL when it
+  differs. Other query parameters are preserved.
+- **Netplay quality display.** While a netplay session is active, the status bar shows a
+  Good/Fair/Poor band derived from the lockstep maximum input wait and input-resend
+  counters, with the max wait and resend count. It hides when the session stops.
+- **Optional unofficial achievements.** RetroAchievements settings gain an **Include
+  unofficial** option. When enabled, unofficial definitions are activated locally and
+  can unlock in the achievements list, but they never enter official totals or the online
+  award queue.
+- **RetroAchievements leaderboard browser.** The achievements window gains an
+  Achievements/Leaderboards tab switch. The Leaderboards tab lists each board for the
+  current disc with its description, value format, lower-is-better direction, current
+  local attempt value, active/idle/hidden status, and an empty-state message.
+- **Offline leaderboard scores.** Hardcore leaderboard submissions that fail with a
+  transient error are written to a checksummed, atomic
+  `retroachievements-leaderboard-pending.json` queue and retried every 30 seconds, after
+  login, and when a direct submission succeeds. The queued score keeps its completion age
+  (`o` request parameter), expires after 30 days, and is capped at 500 entries. Pending
+  unlock and score counts both appear in the status bar and achievements window.
+- **RetroAchievements badge images.** Unlock toasts and the achievements window now show
+  the achievement's badge. Images load asynchronously, are cached in memory for the
+  process, reject non-HTTP URLs, and stay empty on failure or oversized responses instead
+  of interrupting the UI.
+- **Screenshot on achievement unlock.** The RetroAchievements window adds an option to
+  write a tagged screenshot when an achievement unlocks. The capture uses the active
+  presenter, the configured screenshot format, and the normal sidecar metadata, and it
+  stays quiet on the OSD so it does not stack extra toasts under the unlock.
+- **Interface scale and Deck layout.** Settings > General > Appearance adds a 100–200%
+  interface scale. The library, menus, toolbar, status bar, dialogs, and quick menu scale
+  together; the emulated video surface stays at native presentation resolution. The scale
+  is stored in `settings.json` and applies after restarting 5DO. Steam Deck/gamescope
+  sessions also get larger menu, toolbar, chrome, heading, and status text plus a larger
+  default library card, beyond the first-run guide.
+- **Screen-reader labels and live status.** Every window fills missing automation names
+  and help text from its translated labels and tooltips while keeping explicit
+  `AutomationProperties` overrides. The library lists and game video expose localized
+  names, and the status bar and on-screen notifications are polite live regions, so a
+  screen reader announces state changes without stealing focus.
+- **Controller-only desktop navigation.** In the library and in dialogs, the gamepad
+  D-pad or left stick moves focus, **South** accepts, **East** cancels, and **Start**
+  opens the menu. The navigator uses a 0.55 dead zone with an initial repeat delay,
+  routes focus to the active modal dialog, and drains emulation hotkeys so a controller
+  cannot save, load, or fast-forward while a dialog is focused.
+- **Light and high-contrast themes.** Settings > General > Appearance switches between
+  the dark default, a light palette, and a high-contrast palette. The change applies
+  immediately without restarting and only affects presentation colors; emulation, input,
+  audio, save states, and frame hashes are unchanged. The selected theme is stored in
+  `settings.json`.
+- **RetroAchievements progress in library details.** The details pane can compute the
+  3DO hash from the disc image, resolve the RetroAchievements game, and fetch achievement
+  and point totals without starting the game or opening a session. It uses the signed-in
+  account, respects the hardcore setting, and reports disabled/signed-out/offline states
+  inline.
+- **Multi-disc set grouping.** The details pane detects sibling discs with matching
+  base titles (`Disc 1`, `CD2`, `Disk 3`, `(Disc 1 of 2)`), shows a **Disc Set** selector,
+  and can boot either the selected disc or the whole set as an in-memory playlist. The
+  existing F3/swap-disc flow then works without writing an M3U file.
+- **Game-scoped screenshot gallery.** The library details pane gains **Screenshots**,
+  which opens the existing gallery pre-filtered to the selected game. Closing the gallery
+  refreshes the screenshot count shown in details.
+- **In-app metadata lookup.** The Game Metadata editor gains a catalog URL/path field,
+  **Browse...**, and **Look up**. The action searches the existing external metadata
+  client/cache, fills the editor fields from the best match, preserves manual media
+  attachments, and reports cache/offline warnings without blocking the library.
+- **Library collections, hidden games, and random selection.** The game details pane
+  gains **Collections**, which opens an organizer for custom collection membership,
+  creating collections, and hiding a game from the All/Favorites/Played/Unplayed views.
+  A **Hidden** library filter shows hidden games again, collection membership is available
+  as a library facet, and **View > Random Game** opens a random game from the current
+  filtered library.
+- **Library metadata facets.** The library now has a **Filters** dialog for genre,
+  publisher, release year, region, and player count. Facets combine with the existing
+  search text, favorites/played collection, and sort order; **Clear** removes all facets,
+  and the Filters button shows the active count.
+- **Library game details.** Selecting a library game and choosing **Details** opens a
+  rich pane with cover art, format, game ID, sector count, file size, path, offline
+  metadata, play time, last played, launch count, screenshot count, compatibility
+  grade/notes/known issues, matching save slots, and manual media. **Play** boots the
+  game, **Edit Metadata...** opens the existing editor, **Open Folder** reveals the
+  image, and **Open** launches a selected media attachment.
 - **Keyboard hotkey remapping UI.** **Configuration > Input Bindings...** now has a
   **Hotkeys** tab that lists every console action (save/load, slots, frame advance,
   rewind, fast-forward, slow motion, pause, reset, fullscreen, screenshot, quick menu,
@@ -52,6 +167,39 @@ interpolation, void-bar, and live-clock features.
 - **TAS movie editor for every player.** A player selector switches the button grid,
   the frame list shows which players are pressed, and applying an edit writes only the
   selected player's controller state.
+- **Multi-player input recording and timeline.** The input recorder captures every
+  active PBUS port and writes players 2-6 with the new `@pN` script token. The Input
+  Timeline window and `movie timeline export|set` gain a player selector (`--player
+  1-6`), applying a timeline rewrites only the players it contains, and single-player,
+  script, and movie behavior is unchanged.
+- **Per-game input profiles and binding polish.** The Input Bindings dialog gains
+  **Use for this game** to store a per-game keyboard/gamepad/hotkey profile in
+  `InputProfiles`, **Set All** and **Clear All** for keyboard bindings, **Clear All** for
+  gamepad mappings, and an opt-in **Rumble on gamepad hotkeys** pulse for XInput
+  controllers. Opening a disc resolves its per-game profile, and unchecking the scope
+  restores the global bindings.
+- **Secure RetroAchievements token storage.** The API token is stored through Windows
+  DPAPI, the macOS login Keychain, or libsecret instead of plaintext `settings.json`.
+  Legacy plaintext tokens are migrated on load and removed from the file; systems without
+  a secure backend keep the token in memory only. The Privacy page reports the active
+  backend, and **Clear saved token** removes the secure value.
+- **In-app compatibility panel.** **File > Compatibility...** shows the embedded
+  compatibility grade, playability notes, known issues, and recommended BIOS, region,
+  input devices, CEL timing, and fix mode for the current game. **Apply Recommended
+  Settings** writes only per-game overrides and keeps explicit user overrides; the data
+  is matched by title or disc name and never modifies the source compatibility files.
+- **RAM search and freeze.** The Cheats window has a **RAM Search** action and the CLI
+  has `cheat search`: a first scan finds an exact 8/16/32-bit value in CPU-visible RAM,
+  follow-up scans filter by equal/not-equal/less/greater/changed/unchanged/increased/
+  decreased, and a candidate can be copied, added as a normal cheat, or frozen as an
+  enabled `write8`/`write16`/`write32` entry. Scan results can be saved with `--out` and
+  resumed with `--scan`, and the engine is documented in `docs/Cheats.md`.
+- **Disc patch manager.** `disc patch` and **File > Apply Disc Patch...** apply
+  user-supplied IPS or BPS patches to a new ISO/BIN/IMG image. The source is never
+  modified, BPS source/target/patch CRC-32 values are always checked, optional SHA-256
+  source/target checks are available, and the last patch settings are remembered per
+  game. CRCs, hashes, format limits, and the desktop/CLI flows are documented in
+  `docs/DiscPatches.md`.
 - **Slow motion.** `T`, **Emulation > Slow Motion**, or the quick menu cycles 0.5x and
   0.25x playback. The core holds each emulated frame across two or four pacer ticks, so
   frames, input packets, save states, and hashes are unchanged. Audio is muted, fast

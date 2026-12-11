@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using FiveDo.Achievements.Models;
 using FiveDo.Core;
 using FiveDo.Host;
 using FiveDo.Input;
@@ -368,6 +369,61 @@ public sealed class AppSettingsStoreTests
 
         loaded.SetGameProfile("A1B2C3D4", null);
         Assert.Null(loaded.GetGameProfile("a1b2c3d4"));
+    }
+
+    [Fact]
+    public void InputProfiles_RoundtripResolveAndRemoveByGameId()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        var settings = new AppSettings();
+        InputProfile gameProfile = InputProfile.CreateDefault();
+        gameProfile.Players[0].Keyboard.Clear();
+        gameProfile.Players[0].Keyboard["Q"] = ControllerButton.A;
+        settings.SetInputProfile("a1b2c3d4", gameProfile);
+
+        AppSettingsStore.Save(settings, path);
+        AppSettings loaded = AppSettingsStore.Load(path);
+        InputProfile? profile = loaded.GetInputProfile("A1B2C3D4");
+        Assert.NotNull(profile);
+        Assert.Equal(ControllerButton.A, profile.Players[0].Keyboard["Q"]);
+        Assert.Equal(profile, loaded.ResolveInputProfile("a1b2c3d4"));
+        Assert.Equal(loaded.Input, loaded.ResolveInputProfile("ffffffff"));
+
+        loaded.SetInputProfile("A1B2C3D4", null);
+        Assert.Null(loaded.GetInputProfile("a1b2c3d4"));
+        Assert.Equal(loaded.Input, loaded.ResolveInputProfile("a1b2c3d4"));
+    }
+
+    [Fact]
+    public void DiscPatchProfiles_RoundtripAndApplyByGameId()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        var settings = new AppSettings();
+        settings.SetDiscPatchProfile(
+            "a1b2c3d4",
+            new DiscPatchProfile
+            {
+                GameName = "Test Game",
+                PatchPath = @"C:\patches\translation.bps",
+                OutputPath = @"C:\games\test-patched.iso",
+                SourceSha256 = new string('a', 64),
+                TargetSha256 = new string('b', 64),
+                LastUsedUtc = new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc),
+            });
+
+        AppSettingsStore.Save(settings, path);
+        AppSettings loaded = AppSettingsStore.Load(path);
+        DiscPatchProfile? profile = loaded.GetDiscPatchProfile("A1B2C3D4");
+        Assert.NotNull(profile);
+        Assert.Equal("Test Game", profile.GameName);
+        Assert.Equal(@"C:\patches\translation.bps", profile.PatchPath);
+        Assert.Equal(new string('a', 64), profile.SourceSha256);
+        Assert.Equal(new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc), profile.LastUsedUtc);
+
+        loaded.SetDiscPatchProfile("A1B2C3D4", null);
+        Assert.Null(loaded.GetDiscPatchProfile("a1b2c3d4"));
     }
 
     [Fact]
@@ -1243,6 +1299,79 @@ public sealed class AppSettingsStoreTests
 
         File.WriteAllText(path, """{"SettingsVersion":1,"ScreenshotFormat":99}""");
         Assert.Equal(ScreenshotFormat.Png, AppSettingsStore.Load(path).ScreenshotFormat);
+    }
+
+    [Fact]
+    public void SaveAndLoad_RoundtripTheUiTheme()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+
+        Assert.True(AppSettingsStore.Save(
+            new AppSettings { UiTheme = UiTheme.HighContrast },
+            path));
+        Assert.Equal(UiTheme.HighContrast, AppSettingsStore.Load(path).UiTheme);
+
+        File.WriteAllText(path, """{"SettingsVersion":11,"UiTheme":99}""");
+        Assert.Equal(UiTheme.Dark, AppSettingsStore.Load(path).UiTheme);
+    }
+
+    [Fact]
+    public void SaveAndLoad_RoundtripTheUiScale()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+
+        Assert.True(AppSettingsStore.Save(
+            new AppSettings { UiScale = 150 },
+            path));
+        Assert.Equal(150, AppSettingsStore.Load(path).UiScale);
+
+        File.WriteAllText(path, """{"SettingsVersion":11,"UiScale":999}""");
+        Assert.Equal(AppSettings.MaxUiScale, AppSettingsStore.Load(path).UiScale);
+
+        File.WriteAllText(path, """{"SettingsVersion":11,"UiScale":50}""");
+        Assert.Equal(AppSettings.MinUiScale, AppSettingsStore.Load(path).UiScale);
+    }
+
+    [Fact]
+    public void SaveAndLoad_RoundtripTheRetroAchievementsScreenshotOption()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+
+        Assert.True(AppSettingsStore.Save(
+            new AppSettings
+            {
+                RetroAchievementsScreenshotOnUnlock = true,
+                RetroAchievementsIncludeUnofficial = true,
+            },
+            path));
+        AppSettings loaded = AppSettingsStore.Load(path);
+        Assert.True(loaded.RetroAchievementsScreenshotOnUnlock);
+        Assert.True(loaded.RetroAchievementsIncludeUnofficial);
+        RetroAchievementsSettings raSettings = loaded.CreateRetroAchievementsSettings();
+        Assert.True(raSettings.ScreenshotOnUnlock);
+        Assert.True(raSettings.IncludeUnofficialAchievements);
+
+        raSettings.ScreenshotOnUnlock = false;
+        raSettings.IncludeUnofficialAchievements = false;
+        loaded.ApplyRetroAchievementsSettings(raSettings);
+        Assert.False(loaded.RetroAchievementsScreenshotOnUnlock);
+        Assert.False(loaded.RetroAchievementsIncludeUnofficial);
+    }
+
+    [Fact]
+    public void RetroAchievementsWebApiKey_MapsToAndFromServiceSettings()
+    {
+        var settings = new AppSettings { RetroAchievementsWebApiKey = "web-key" };
+
+        RetroAchievementsSettings serviceSettings = settings.CreateRetroAchievementsSettings();
+        Assert.Equal("web-key", serviceSettings.WebApiKey);
+
+        serviceSettings.WebApiKey = "updated";
+        settings.ApplyRetroAchievementsSettings(serviceSettings);
+        Assert.Equal("updated", settings.RetroAchievementsWebApiKey);
     }
 
     [Fact]

@@ -8,13 +8,16 @@ using FiveDo.Input;
 namespace FiveDo.Tas;
 
 /// <summary>
-/// An editable player-1 input timeline that can be exported from and applied to a movie.
+/// An editable input timeline that covers every controller port and can be exported from
+/// and applied to a movie.
 /// </summary>
 /// <remarks>
 /// The timeline stores state changes rather than one entry per frame. Entries are sorted
-/// by frame, duplicate frames keep the last value, and consecutive identical states are
-/// coalesced. Applying the timeline rewrites player 1's buttons on every movie frame and
-/// preserves the other controller slots and the embedded starting state.
+/// by frame and then by player, duplicate frame/player pairs keep the last value, and
+/// consecutive identical states are coalesced per player. Applying the timeline rewrites
+/// only the ports that have timeline entries and preserves every other controller slot
+/// and the embedded starting state. Player 1 entries are written without a port token;
+/// other players use the <c>@pN</c> input-script syntax.
 /// </remarks>
 public sealed class InputTimeline
 {
@@ -24,7 +27,9 @@ public sealed class InputTimeline
     /// <param name="entries">State changes, in any order.</param>
     /// <param name="frameCount">Number of frames the timeline covers.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="entries"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when the frame count or an entry frame is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when the frame count, an entry frame, or an entry player is invalid.
+    /// </exception>
     public InputTimeline(IEnumerable<InputScriptEntry> entries, int frameCount)
     {
         ArgumentNullException.ThrowIfNull(entries);
@@ -36,10 +41,10 @@ public sealed class InputTimeline
     /// <summary>Gets the timeline length in frames.</summary>
     public int FrameCount { get; }
 
-    /// <summary>Gets the coalesced state changes.</summary>
+    /// <summary>Gets the coalesced state changes, ordered by frame then player.</summary>
     public IReadOnlyList<InputScriptEntry> Entries => _entries;
 
-    /// <summary>Extracts player-1 state changes from a movie.</summary>
+    /// <summary>Extracts every player's state changes from a movie.</summary>
     /// <param name="movie">Source movie.</param>
     /// <returns>A timeline covering the movie's frames.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="movie"/> is null.</exception>
@@ -47,16 +52,19 @@ public sealed class InputTimeline
     {
         ArgumentNullException.ThrowIfNull(movie);
         var entries = new List<InputScriptEntry>();
-        ControllerState previous = default;
-        var first = true;
+        var previous = new ControllerState[PbusEncoder.MaxControllers];
         for (var frame = 0; frame < movie.FrameCount; frame++)
         {
-            ControllerState state = movie.GetControllers(frame)[0];
-            if (first || state != previous)
+            ControllerState[] states = movie.GetControllers(frame);
+            for (var player = 0; player < PbusEncoder.MaxControllers; player++)
             {
-                entries.Add(new InputScriptEntry(frame, state));
-                previous = state;
-                first = false;
+                ControllerState state = states[player];
+                if (state != previous[player] || (player == 0 && frame == 0))
+                {
+                    entries.Add(new InputScriptEntry(frame, state, default, player));
+                }
+
+                previous[player] = state;
             }
         }
 
@@ -94,15 +102,30 @@ public sealed class InputTimeline
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the frame is outside the timeline.</exception>
     public InputTimeline WithFrame(int frame, ControllerState state)
     {
+        return WithFrame(frame, player: 0, state);
+    }
+
+    /// <summary>Returns a copy with one frame's buttons replaced for a player.</summary>
+    /// <param name="frame">Zero-based frame.</param>
+    /// <param name="player">Zero-based player index, 0-5.</param>
+    /// <param name="state">Replacement controller state.</param>
+    /// <returns>A new timeline.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when the frame or player is outside the timeline.
+    /// </exception>
+    public InputTimeline WithFrame(int frame, int player, ControllerState state)
+    {
         ArgumentOutOfRangeException.ThrowIfNegative(frame);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(frame, FrameCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(player);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(player, PbusEncoder.MaxControllers);
         var entries = new List<InputScriptEntry>(_entries.Length + 1);
         var replaced = false;
         foreach (InputScriptEntry entry in _entries)
         {
-            if (entry.Frame == frame)
+            if (entry.Frame == frame && entry.Player == player)
             {
-                entries.Add(new InputScriptEntry(frame, state));
+                entries.Add(new InputScriptEntry(frame, state, default, player));
                 replaced = true;
             }
             else
@@ -113,7 +136,7 @@ public sealed class InputTimeline
 
         if (!replaced)
         {
-            entries.Add(new InputScriptEntry(frame, state));
+            entries.Add(new InputScriptEntry(frame, state, default, player));
         }
 
         return new InputTimeline(entries, FrameCount);
@@ -126,8 +149,23 @@ public sealed class InputTimeline
     /// <returns>A new timeline.</returns>
     public InputTimeline WithButton(int frame, ControllerButton button, bool pressed)
     {
-        ControllerState state = StateAt(frame);
-        return WithFrame(frame, state.Set(button, pressed));
+        return WithButton(frame, player: 0, button, pressed);
+    }
+
+    /// <summary>Returns a copy with one player's button set or cleared on one frame.</summary>
+    /// <param name="frame">Zero-based frame.</param>
+    /// <param name="player">Zero-based player index, 0-5.</param>
+    /// <param name="button">Button to change.</param>
+    /// <param name="pressed">Whether the button is held.</param>
+    /// <returns>A new timeline.</returns>
+    public InputTimeline WithButton(
+        int frame,
+        int player,
+        ControllerButton button,
+        bool pressed)
+    {
+        ControllerState state = StateAt(frame, player);
+        return WithFrame(frame, player, state.Set(button, pressed));
     }
 
     /// <summary>Returns a shortened copy.</summary>
@@ -141,12 +179,26 @@ public sealed class InputTimeline
         return new InputTimeline(_entries, frameCount);
     }
 
-    /// <summary>Gets the controller state active on a frame.</summary>
+    /// <summary>Gets the player-1 controller state active on a frame.</summary>
     /// <param name="frame">Zero-based frame.</param>
     /// <returns>The active state, or an empty state before the first entry.</returns>
     public ControllerState StateAt(int frame)
     {
+        return StateAt(frame, player: 0);
+    }
+
+    /// <summary>Gets one player's controller state active on a frame.</summary>
+    /// <param name="frame">Zero-based frame.</param>
+    /// <param name="player">Zero-based player index, 0-5.</param>
+    /// <returns>The active state, or an empty state before the first entry.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when the frame is negative or the player is outside 0-5.
+    /// </exception>
+    public ControllerState StateAt(int frame, int player)
+    {
         ArgumentOutOfRangeException.ThrowIfNegative(frame);
+        ArgumentOutOfRangeException.ThrowIfNegative(player);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(player, PbusEncoder.MaxControllers);
         ControllerState state = default;
         foreach (InputScriptEntry entry in _entries)
         {
@@ -155,32 +207,51 @@ public sealed class InputTimeline
                 break;
             }
 
-            state = entry.State;
+            if (entry.Player == player)
+            {
+                state = entry.State;
+            }
         }
 
         return state;
     }
 
-    /// <summary>Applies the timeline to a movie's player-1 input.</summary>
-    /// <param name="movie">Source movie; its state, header metadata, and other players are kept.</param>
-    /// <returns>A movie with rewritten player-1 packets and cleared completion evidence.</returns>
+    /// <summary>Applies the timeline to the movie's tracked players.</summary>
+    /// <param name="movie">
+    /// Source movie; its state, header metadata, and any untracked players are kept.
+    /// </param>
+    /// <returns>A movie with rewritten packets and cleared completion evidence.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="movie"/> is null.</exception>
     public Movie ApplyTo(Movie movie)
     {
         ArgumentNullException.ThrowIfNull(movie);
+        var tracked = new bool[PbusEncoder.MaxControllers];
+        foreach (InputScriptEntry entry in _entries)
+        {
+            tracked[entry.Player] = true;
+        }
+
+        var current = new ControllerState[PbusEncoder.MaxControllers];
         var frames = new List<byte[]>(movie.FrameCount);
         var entryIndex = 0;
-        ControllerState current = default;
         for (var frame = 0; frame < movie.FrameCount; frame++)
         {
             while (entryIndex < _entries.Length && _entries[entryIndex].Frame <= frame)
             {
-                current = _entries[entryIndex].State;
+                InputScriptEntry entry = _entries[entryIndex];
+                current[entry.Player] = entry.State;
                 entryIndex++;
             }
 
             ControllerState[] controllers = movie.GetControllers(frame);
-            controllers[0] = current;
+            for (var player = 0; player < PbusEncoder.MaxControllers; player++)
+            {
+                if (tracked[player])
+                {
+                    controllers[player] = current[player];
+                }
+            }
+
             var packet = new byte[PbusEncoder.PacketSize];
             PbusEncoder.Encode(controllers, packet);
             frames.Add(packet);
@@ -197,27 +268,72 @@ public sealed class InputTimeline
         return new Movie(header, frames, movie.State);
     }
 
-    /// <summary>Formats the timeline as an input-script document.</summary>
+    /// <summary>Formats every player's changes as an input-script document.</summary>
     /// <returns>A UTF-8 text document using the normal frame/buttons syntax.</returns>
     public string ToScript()
     {
+        return ToScript(player: null);
+    }
+
+    /// <summary>Formats one player's changes as an input-script document.</summary>
+    /// <param name="player">Zero-based player index, 0-5.</param>
+    /// <returns>A UTF-8 text document for that player.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the player is outside 0-5.</exception>
+    public string ToScript(int player)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(player);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(player, PbusEncoder.MaxControllers);
+        return ToScript((int?)player);
+    }
+
+    /// <summary>Writes every player's changes to a script file, creating its directory when needed.</summary>
+    /// <param name="path">Destination path.</param>
+    /// <exception cref="ArgumentException">Thrown when the path is empty.</exception>
+    public void Save(string path)
+    {
+        Save(path, player: null);
+    }
+
+    /// <summary>Writes one player's changes to a script file.</summary>
+    /// <param name="path">Destination path.</param>
+    /// <param name="player">Zero-based player index, 0-5.</param>
+    /// <exception cref="ArgumentException">Thrown when the path is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the player is outside 0-5.</exception>
+    public void Save(string path, int player)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(player);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(player, PbusEncoder.MaxControllers);
+        Save(path, (int?)player);
+    }
+
+    private string ToScript(int? player)
+    {
         var text = new StringBuilder();
         text.AppendLine("# 5DO input timeline");
-        text.AppendLine("# frame buttons");
+        text.AppendLine("# frame [@pN] buttons");
         foreach (InputScriptEntry entry in _entries)
         {
+            if (player is { } selected && entry.Player != selected)
+            {
+                continue;
+            }
+
             text.Append(entry.Frame.ToString(CultureInfo.InvariantCulture));
             text.Append(' ');
+            if (entry.Player > 0)
+            {
+                text.Append("@p");
+                text.Append((entry.Player + 1).ToString(CultureInfo.InvariantCulture));
+                text.Append(' ');
+            }
+
             text.AppendLine(InputRecorder.FormatButtons(entry.State.Buttons));
         }
 
         return text.ToString();
     }
 
-    /// <summary>Writes the timeline as an input-script document.</summary>
-    /// <param name="path">Destination path.</param>
-    /// <exception cref="ArgumentException">Thrown when the path is empty.</exception>
-    public void Save(string path)
+    private void Save(string path, int? player)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var directory = Path.GetDirectoryName(Path.GetFullPath(path));
@@ -226,12 +342,12 @@ public sealed class InputTimeline
             Directory.CreateDirectory(directory);
         }
 
-        File.WriteAllText(path, ToScript());
+        File.WriteAllText(path, ToScript(player));
     }
 
     private static InputScriptEntry[] Normalize(IEnumerable<InputScriptEntry> entries, int frameCount)
     {
-        var byFrame = new SortedDictionary<int, ControllerState>();
+        var byKey = new SortedDictionary<(int Frame, int Player), ControllerState>();
         foreach (InputScriptEntry entry in entries)
         {
             if (entry.Frame < 0)
@@ -242,27 +358,36 @@ public sealed class InputTimeline
                     "A timeline entry frame cannot be negative.");
             }
 
+            if (entry.Player is < 0 or >= PbusEncoder.MaxControllers)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(entries),
+                    entry.Player,
+                    $"A timeline player must be 0-{PbusEncoder.MaxControllers - 1}.");
+            }
+
             if (entry.Frame >= frameCount)
             {
                 continue;
             }
 
-            byFrame[entry.Frame] = entry.State;
+            byKey[(entry.Frame, entry.Player)] = entry.State;
         }
 
-        var result = new List<InputScriptEntry>(byFrame.Count);
-        ControllerState previous = default;
-        var first = true;
-        foreach (KeyValuePair<int, ControllerState> pair in byFrame)
+        var previous = new ControllerState[PbusEncoder.MaxControllers];
+        var seen = new bool[PbusEncoder.MaxControllers];
+        var result = new List<InputScriptEntry>(byKey.Count);
+        foreach (KeyValuePair<(int Frame, int Player), ControllerState> pair in byKey)
         {
-            if (!first && pair.Value == previous)
+            var player = pair.Key.Player;
+            if (seen[player] && pair.Value == previous[player])
             {
                 continue;
             }
 
-            result.Add(new InputScriptEntry(pair.Key, pair.Value));
-            previous = pair.Value;
-            first = false;
+            result.Add(new InputScriptEntry(pair.Key.Frame, pair.Value, default, player));
+            previous[player] = pair.Value;
+            seen[player] = true;
         }
 
         return [.. result];

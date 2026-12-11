@@ -61,6 +61,22 @@ public partial class SettingsWindow : Window
             ];
     }
 
+    private static readonly ThemeOption[] _themeOptions =
+    [
+        new(UiTheme.Dark, Localizer.Translate("ui.theme_dark")),
+        new(UiTheme.Light, Localizer.Translate("ui.theme_light")),
+        new(UiTheme.HighContrast, Localizer.Translate("ui.theme_high_contrast")),
+    ];
+
+    private static readonly UiScaleOption[] _uiScaleOptions =
+    [
+        new(AppSettings.MinUiScale),
+        new(125),
+        new(150),
+        new(175),
+        new(AppSettings.MaxUiScale),
+    ];
+
     private static readonly LanguageOption[] _languageOptions = CreateLanguageOptions();
 
     private static LanguageOption[] CreateLanguageOptions()
@@ -293,12 +309,25 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         _gameId = gameId;
         _settings = settings;
+        PrivacyStatusText.Text = SecureTokenStore.Default.IsAvailable
+            ? $"RetroAchievements token storage: {SecureTokenStore.Default.BackendName}."
+            : "No secure token store is available; the token will not persist after this session.";
         _libraryFolders.AddRange(settings.LibraryFolders);
 
         LanguageCombo.ItemsSource = _languageOptions;
         LanguageCombo.SelectedItem = _languageOptions.FirstOrDefault(
                 option => string.Equals(option.Code, settings.Language, StringComparison.OrdinalIgnoreCase))
             ?? _languageOptions[0];
+        ThemeCombo.ItemsSource = _themeOptions;
+        ThemeCombo.SelectedItem = _themeOptions.FirstOrDefault(option => option.Value == settings.UiTheme)
+            ?? _themeOptions[0];
+        UiScaleCombo.ItemsSource = _uiScaleOptions;
+        UiScaleCombo.SelectedItem = _uiScaleOptions.FirstOrDefault(
+                option => option.Percent == Math.Clamp(
+                    settings.UiScale,
+                    AppSettings.MinUiScale,
+                    AppSettings.MaxUiScale))
+            ?? _uiScaleOptions[0];
         RendererCombo.ItemsSource = _rendererOptions;
         RendererCombo.SelectedItem = _rendererOptions.FirstOrDefault(option => option.Value == settings.Renderer)
             ?? _rendererOptions[0];
@@ -1291,6 +1320,12 @@ public partial class SettingsWindow : Window
         settings.Language = LanguageCombo.SelectedItem is LanguageOption language
             ? language.Code
             : Localizer.SystemLocale;
+        settings.UiTheme = ThemeCombo.SelectedItem is ThemeOption theme
+            ? theme.Value
+            : UiTheme.Dark;
+        settings.UiScale = UiScaleCombo.SelectedItem is UiScaleOption uiScale
+            ? uiScale.Percent
+            : AppSettings.MinUiScale;
         settings.QuickMenuEnabled = QuickMenuCheck.IsChecked == true;
         settings.SaveNativeScreenshot = NativeScreenshotCheck.IsChecked == true;
         settings.ScreenshotFormat = ScreenshotFormatCombo.SelectedItem is ScreenshotFormatOption screenshotFormat
@@ -2383,6 +2418,22 @@ public partial class SettingsWindow : Window
         public override string ToString()
         {
             return Label;
+        }
+    }
+
+    private sealed record ThemeOption(UiTheme Value, string Label)
+    {
+        public override string ToString()
+        {
+            return Label;
+        }
+    }
+
+    private sealed record UiScaleOption(int Percent)
+    {
+        public override string ToString()
+        {
+            return $"{Percent}%";
         }
     }
 

@@ -43,6 +43,22 @@ public sealed class KeyboardBindingEditorTests
     }
 
     [Fact]
+    public void ClearAll_RemovesEveryBindingAndFirstUnboundFindsTheNext()
+    {
+        var editor = new KeyboardBindingEditor(PlayerProfile.CreateDefault(1));
+        Assert.Null(editor.FirstUnbound());
+
+        editor.ClearAll();
+
+        Assert.Null(editor.GetKey(ControllerButton.A));
+        Assert.Null(editor.GetKey(ControllerButton.Right));
+        Assert.Equal(ControllerButton.A, editor.FirstUnbound());
+
+        editor.Rebind(ControllerButton.A, "Q");
+        Assert.Equal(ControllerButton.B, editor.FirstUnbound());
+    }
+
+    [Fact]
     public void ApplyTo_ReplacesTheProfileBindings()
     {
         var editor = new KeyboardBindingEditor(PlayerProfile.CreateDefault(1));

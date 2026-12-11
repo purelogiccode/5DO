@@ -9,7 +9,9 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -18,6 +20,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using FiveDo.Achievements;
 using FiveDo.Achievements.Models;
 using FiveDo.Audio;
@@ -64,14 +67,17 @@ public partial class MainWindow : Window, IDisposable
     private readonly List<LibraryItem> _allGames = [];
     private List<LibraryItem> _filteredGames = [];
     private LibraryItem? _pendingLibrarySelection;
+    private LibraryFacets _libraryFacets = LibraryFacets.Empty;
     private long _libraryPageLoadMilliseconds;
     private readonly LibraryState _libraryState;
     private LibraryMetadataCatalog _libraryMetadata;
     private DiscHealthCache _discHealth;
     private readonly LibraryPlaytimeTracker _playtime;
     private readonly DispatcherTimer _logTimer;
+    private readonly DesktopGamepadNavigator _desktopGamepad = new();
     private DispatcherTimer? _gamepadHotkeyTimer;
     private InputManager _input;
+    private InputProfile _inputProfile;
     private readonly SaveStateSlotManager _slots;
     private readonly AutoSaveManager _autoSave;
     private DateTimeOffset _lastAutoSaveUtc;
@@ -92,6 +98,7 @@ public partial class MainWindow : Window, IDisposable
     private readonly ObservableCollection<OsdEntry> _osdEntries = [];
     private readonly Button[] _quickMenuButtons;
     private DispatcherTimer? _osdTimer;
+    private DispatcherTimer? _achievementUnlockTimer;
     private bool _quickMenuOpen;
     private bool _quickMenuResumeAfterClose;
     private bool _fastForwardHeld;
@@ -210,6 +217,7 @@ public partial class MainWindow : Window, IDisposable
         // The locale must be selected before XAML is realized so the first loaded pass
         // sees the same catalog as every later dialog. --locale wins for this launch.
         _settings = AppSettingsStore.Load();
+        UiScaleManager.Initialize(_settings.UiScale);
         Serilog.Log.Information("Startup timing: settings loaded at {ElapsedMs} ms.", _startupClock.ElapsedMilliseconds);
         if (Program.LocaleOverride is null
             && !Localizer.TryUse(_settings.Language))
@@ -217,8 +225,16 @@ public partial class MainWindow : Window, IDisposable
             _ = Localizer.TryUse(Localizer.DefaultLocale);
         }
 
+        ThemeManager.Apply(_settings.UiTheme);
         InitializeComponent();
+        AutomationProperties.SetName(GridLibraryList, Localizer.Translate("ui.game_library"));
+        AutomationProperties.SetName(ListLibraryList, Localizer.Translate("ui.game_library"));
+        AutomationProperties.SetName(VideoSurfaceHost, Localizer.Translate("ui.video"));
+        AutomationProperties.SetLiveSetting(StatusText, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(OsdList, AutomationLiveSetting.Polite);
         RestoreWindowSize();
+        UiScaleManager.ApplyWindowSize(this);
+        UiScaleManager.ApplyTo(MenuScale, ToolbarScale, LibraryScale, LogScale, StatusScale, QuickMenuScale);
         AddHandler(KeyDownEvent, OnPreviewKeyDownForFullscreen, RoutingStrategies.Tunnel);
         Serilog.Log.Information("Startup timing: XAML initialized at {ElapsedMs} ms.", _startupClock.ElapsedMilliseconds);
         DragDrop.SetAllowDrop(this, true);
@@ -231,8 +247,18 @@ public partial class MainWindow : Window, IDisposable
         VulkanVideo.FramePresented += OnFramePresented;
         _loadingOverlayTimer.Tick += (_, _) => HideLoadingOverlay();
         _coverService = new CoverService(CoverServiceOptions.FromSettings(_settings));
+        bool deckSession = DeckMode.IsDeckSession();
+        if (deckSession)
+        {
+            Classes.Add("deck");
+        }
+
+        double defaultCardSize = deckSession
+            && Math.Abs(_settings.LibraryCardSize - AppSettings.DefaultLibraryCardSize) < 0.001
+                ? DeckMode.MainLayout(deck: true).LibraryCardSize
+                : _settings.LibraryCardSize;
         IconSizeSlider.Value = Math.Clamp(
-            _settings.LibraryCardSize,
+            defaultCardSize,
             AppSettings.MinLibraryCardSize,
             AppSettings.MaxLibraryCardSize);
         ApplyLibraryCardSize(IconSizeSlider.Value);
@@ -284,8 +310,9 @@ public partial class MainWindow : Window, IDisposable
         _slots.Select(Math.Clamp(_settings.SaveSlot, 0, _slots.SlotCount - 1));
         _autoSave = new AutoSaveManager(_settings.SaveDirectory);
         _lastAutoSaveUtc = DateTimeOffset.UtcNow;
-        _gamepad = PlatformGamepadBackend.TryCreate(_settings.Input);
-        _input = new InputManager(_settings.Input, _gamepad);
+        _inputProfile = _settings.Input;
+        _gamepad = PlatformGamepadBackend.TryCreate(_inputProfile);
+        _input = new InputManager(_inputProfile, _gamepad);
         _settings.ApplyInputDevices(_input);
         _audioDevice = _settings.AudioDevice;
         _audioBufferMilliseconds = _settings.AudioBufferMilliseconds;
@@ -329,6 +356,12 @@ public partial class MainWindow : Window, IDisposable
             _ = new RetroAchievementsWindow();
             _ = new CheatsWindow();
             _ = new InputBindingsWindow(_settings.Input);
+            _ = new InputTimelineWindow();
+            _ = new CompatibilityWindow();
+            _ = new GameDetailsWindow();
+            _ = new GameCollectionsWindow();
+            _ = new LibraryFiltersWindow();
+            _ = new RamSearchWindow();
             _ = new DiscBrowserWindow();
             _ = new DiscInfoWindow();
             _ = new BiosNvramManagerWindow();
@@ -354,6 +387,7 @@ public partial class MainWindow : Window, IDisposable
             }
 
             TryWriteIntervalAutoSave();
+            UpdateNetplayStatus();
         };
         _logTimer.Start();
         if (_gamepad is not null)
@@ -1135,6 +1169,171 @@ public partial class MainWindow : Window, IDisposable
         await window.ShowDialog(this).ConfigureAwait(true);
     }
 
+    private void OnApplyDiscPatchAsync(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(ApplyDiscPatchAsync, "applying a disc patch");
+    }
+
+    private async Task ApplyDiscPatchAsync()
+    {
+        var sourcePath = _playlist?.Current.Path ?? _settings.DiscPath;
+        if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+        {
+            StatusText.Text = "Boot an ISO, BIN, or IMG disc before applying a patch.";
+            return;
+        }
+
+        try
+        {
+            DiscPatch.ValidateImagePath(sourcePath);
+        }
+        catch (DiscPatchException exception)
+        {
+            StatusText.Text = exception.Message;
+            ShowOsd(exception.Message, OsdSeverity.Warning);
+            return;
+        }
+
+        DiscPatchProfile? profile = _settings.GetDiscPatchProfile(_gameId);
+        var patchFiles = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select an IPS or BPS patch",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("IPS or BPS patch") { Patterns = ["*.ips", "*.bps"] },
+                new FilePickerFileType("All files") { Patterns = ["*"] },
+            ],
+        }).ConfigureAwait(true);
+        var patchPath = patchFiles.Count > 0 ? patchFiles[0].TryGetLocalPath() : null;
+        if (string.IsNullOrWhiteSpace(patchPath))
+        {
+            return;
+        }
+
+        var extension = Path.GetExtension(sourcePath);
+        var suggestedName = Path.GetFileNameWithoutExtension(sourcePath) + "-patched" + extension;
+        var outputFile = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Save patched disc",
+            SuggestedFileName = suggestedName,
+            DefaultExtension = extension.TrimStart('.'),
+            FileTypeChoices =
+            [
+                new FilePickerFileType("Disc image") { Patterns = ["*" + extension] },
+            ],
+        }).ConfigureAwait(true);
+        var outputPath = outputFile?.TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(outputPath))
+        {
+            return;
+        }
+
+        bool samePatch = profile is not null
+            && string.Equals(profile.PatchPath, patchPath, StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            DiscPatchResult result = await Task.Run(() => DiscPatch.Apply(
+                sourcePath,
+                patchPath,
+                outputPath,
+                samePatch ? profile!.SourceSha256 : null,
+                samePatch ? profile!.TargetSha256 : null)).ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(_gameId))
+            {
+                _settings.SetDiscPatchProfile(
+                    _gameId,
+                    new DiscPatchProfile
+                    {
+                        GameName = _gameName,
+                        PatchPath = patchPath,
+                        OutputPath = outputPath,
+                        SourceSha256 = result.SourceSha256,
+                        TargetSha256 = result.TargetSha256,
+                        LastUsedUtc = DateTime.UtcNow,
+                    });
+                try
+                {
+                    AppSettingsStore.Save(_settings);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    _logger.ForCategory(LogCategory.Storage).Warning(
+                        exception,
+                        "The disc-patch profile could not be saved.");
+                }
+            }
+
+            StatusText.Text =
+                $"Patched image saved: {outputPath} ({result.Format}, {result.TargetBytes} bytes).";
+            ShowOsd($"Patched image saved: {Path.GetFileName(outputPath)}", OsdSeverity.Success);
+            _logger.ForCategory(LogCategory.Storage).Information(
+                "Disc patch applied: {Source} + {Patch} -> {Output} ({Format}, {Bytes} bytes).",
+                sourcePath,
+                patchPath,
+                outputPath,
+                result.Format,
+                result.TargetBytes);
+        }
+        catch (Exception exception) when (exception is DiscPatchException
+            or IOException
+            or UnauthorizedAccessException
+            or ArgumentException)
+        {
+            StatusText.Text = $"Disc patch failed: {exception.Message}";
+            ShowOsd("The disc patch could not be applied.", OsdSeverity.Warning);
+            _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Error(
+                exception,
+                "Disc patch failed for {Source} with {Patch}.",
+                sourcePath,
+                patchPath);
+        }
+    }
+
+    private void OnCompatibilityAsync(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(ShowCompatibilityAsync, "showing compatibility data");
+    }
+
+    private async Task ShowCompatibilityAsync()
+    {
+        var path = _playlist?.Current.Path ?? _settings.DiscPath;
+        CompatibilityInfo? info = CompatibilityCatalog.Default.Find(_gameName, path);
+        if (info is null)
+        {
+            StatusText.Text = "No compatibility data is available for this game.";
+            ShowOsd("No compatibility data is available for this game.", OsdSeverity.Warning);
+            return;
+        }
+
+        CompatibilityRecommendation recommendation = CompatibilityRecommendation.Create(info, _gameId);
+        var window = new CompatibilityWindow(info, recommendation, _settings, _gameId);
+        if (!await window.ShowDialog<bool>(this).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        try
+        {
+            if (!AppSettingsStore.Save(_settings))
+            {
+                StatusText.Text = "Recommended settings could not be saved.";
+                return;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = $"Recommended settings could not be saved: {exception.Message}";
+            _logger.ForCategory(LogCategory.Host).Warning(
+                exception,
+                "Compatibility settings could not be saved.");
+            return;
+        }
+
+        StatusText.Text = "Recommended settings saved. Restart the game to use them.";
+        ShowOsd("Recommended settings saved. Restart the game to use them.", OsdSeverity.Success);
+    }
+
     private void OpenBiosPath(string path, string? bios2Path = null, bool persist = true, string? reason = null)
     {
         StopMovie(save: true);
@@ -1720,6 +1919,15 @@ public partial class MainWindow : Window, IDisposable
             }
 
             _gameId = gameId;
+            _inputProfile = _settings.ResolveInputProfile(gameId);
+            _gamepad?.UpdateProfile(_inputProfile);
+            _input = new InputManager(_inputProfile, _gamepad);
+            _settings.ApplyInputDevices(_input, gameId);
+            if (_machine is not null)
+            {
+                _machine.PbusSource = _input;
+            }
+
             var displayName = Path.GetFileNameWithoutExtension(
                 path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             _gameName = record?.Name ?? (displayName.Length > 0 ? displayName : path);
@@ -3319,6 +3527,124 @@ public partial class MainWindow : Window, IDisposable
         AsyncEvent.Run(EditGameMetadataAsync, "editing game metadata");
     }
 
+    private void OnLibraryFiltersAsync(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(ShowLibraryFiltersAsync, "editing library filters");
+    }
+
+    private async Task ShowLibraryFiltersAsync()
+    {
+        LibraryFacetOptions options = LibraryFacetOptions.Create(
+            _allGames.Select(item => item.Entry),
+            _libraryState.AllCollections());
+        var window = new LibraryFiltersWindow(options, _libraryFacets);
+        LibraryFacets? result = await window.ShowDialog<LibraryFacets?>(this).ConfigureAwait(true);
+        if (result is null)
+        {
+            return;
+        }
+
+        _libraryFacets = result;
+        var filters = Localizer.Translate("ui.filters");
+        LibraryFiltersButton.Content = result.IsEmpty ? filters : $"{filters} ({result.Count})";
+        ApplyLibraryFilter();
+    }
+
+    private void OnLibraryDetailsAsync(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(ShowLibraryDetailsAsync, "showing game details");
+    }
+
+    private async Task ShowLibraryDetailsAsync()
+    {
+        LibraryItem? item = SelectedLibraryItem();
+        if (item is null)
+        {
+            StatusText.Text = "Select a game first.";
+            return;
+        }
+
+        await ShowLibraryDetailsForAsync(item).ConfigureAwait(true);
+    }
+
+    private async Task ShowLibraryDetailsForAsync(LibraryItem item)
+    {
+        var window = new GameDetailsWindow(
+            item,
+            _libraryState,
+            _settings.ResolveLibraryMetadataPath(),
+            _settings.SaveDirectory,
+            _settings.ResolveScreenshotDirectory(),
+            _settings.SaveSlotCount,
+            _allGames.Select(candidate => candidate.Entry),
+            _settings.CreateRetroAchievementsSettings());
+        bool boot = await window.ShowDialog<bool>(this).ConfigureAwait(true);
+        bool organizationChanged = window.ConsumeOrganizationChanged();
+        bool metadataChanged = window.ConsumeMetadataChanged();
+        if (organizationChanged)
+        {
+            LibraryStateStore.Save(_libraryState);
+        }
+
+        if (metadataChanged)
+        {
+            _libraryMetadata = LibraryMetadataCatalog.Load(_settings.ResolveLibraryMetadataPath());
+        }
+
+        if (organizationChanged || metadataChanged)
+        {
+            RefreshLibraryDecorations();
+        }
+
+        if (boot)
+        {
+            (string? playPath, IReadOnlyList<string>? playlistPaths) = window.ConsumePlayback();
+            string bootPath = playPath ?? item.Path;
+            if (playlistPaths is { Count: > 1 })
+            {
+                string[] paths = playlistPaths.ToArray();
+                var entries = paths
+                    .Select(path => new DiscPlaylistEntry(
+                        path,
+                        Path.GetFileNameWithoutExtension(path)))
+                    .ToArray();
+                DiscPlaylist playlist = DiscPlaylist.Create(entries);
+                int selected = Array.FindIndex(
+                    paths,
+                    path => string.Equals(path, bootPath, StringComparison.OrdinalIgnoreCase));
+                playlist.Select(Math.Max(0, selected));
+                if (OpenDiscPath(
+                        bootPath,
+                        autoStart: true,
+                        preservePlaylist: true,
+                        loadManualSlot: true))
+                {
+                    _playlist = playlist;
+                    _playlistPath = null;
+                    ShowOsd(
+                        $"Loaded {playlist.Count}-disc set: {Path.GetFileNameWithoutExtension(bootPath)}.",
+                        OsdSeverity.Success);
+                }
+            }
+            else
+            {
+                OpenDiscPath(bootPath, autoStart: true, loadManualSlot: true);
+            }
+        }
+    }
+
+    private void OnRandomGame(object? sender, RoutedEventArgs e)
+    {
+        if (_filteredGames.Count == 0)
+        {
+            StatusText.Text = "No games are available to choose from.";
+            return;
+        }
+
+        LibraryItem item = _filteredGames[Random.Shared.Next(_filteredGames.Count)];
+        AsyncEvent.Run(() => ShowLibraryDetailsForAsync(item), "showing a random game");
+    }
+
     private async Task EditGameMetadataAsync()
     {
         if (string.IsNullOrWhiteSpace(_gameId) && string.IsNullOrWhiteSpace(_settings.DiscPath))
@@ -3365,14 +3691,24 @@ public partial class MainWindow : Window, IDisposable
 
     private void CaptureScreenshot()
     {
+        CaptureScreenshot(label: null, quiet: false);
+    }
+
+    private void CaptureScreenshot(string? label, bool quiet)
+    {
         if (_machine is null)
         {
-            ShowOsd("Boot a disc before taking a screenshot.", OsdSeverity.Warning);
+            if (!quiet)
+            {
+                ShowOsd("Boot a disc before taking a screenshot.", OsdSeverity.Warning);
+            }
+
             return;
         }
 
         var directory = _settings.ResolveScreenshotDirectory();
         var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : SanitizeFileName(_gameName);
+        var labelPart = string.IsNullOrWhiteSpace(label) ? string.Empty : $"-{SanitizeFileName(label)}";
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
         ScreenshotFormat format = _settings.ScreenshotFormat;
         var extension = format switch
@@ -3381,8 +3717,8 @@ public partial class MainWindow : Window, IDisposable
             ScreenshotFormat.Webp => ".webp",
             _ => ".png",
         };
-        var path = Path.Combine(directory, $"{name}-{stamp}-f{_machine.FramesExecuted:D6}{extension}");
-        var nativePath = Path.Combine(directory, $"{name}-{stamp}-f{_machine.FramesExecuted:D6}-native{extension}");
+        var path = Path.Combine(directory, $"{name}-{stamp}{labelPart}-f{_machine.FramesExecuted:D6}{extension}");
+        var nativePath = Path.Combine(directory, $"{name}-{stamp}{labelPart}-f{_machine.FramesExecuted:D6}-native{extension}");
         if (_direct3DPresenter && Direct3DVideo.TryCapture(out byte[]? direct3DPixels, out int direct3DWidth, out int direct3DHeight))
         {
             if (!TryWriteScreenshot(path, () => ScreenshotEncoder.WriteBgra(direct3DPixels, direct3DWidth, direct3DHeight, path, format)))
@@ -3395,7 +3731,7 @@ public partial class MainWindow : Window, IDisposable
                 SaveNativeScreenshot(nativePath, format);
             }
 
-            ReportScreenshot(path);
+            ReportScreenshot(path, quiet: quiet);
             return;
         }
 
@@ -3403,7 +3739,11 @@ public partial class MainWindow : Window, IDisposable
         {
             Video.CaptureCompleted += OnCaptured;
             Video.RequestCapture();
-            StatusText.Text = "Capturing screenshot...";
+            if (!quiet)
+            {
+                StatusText.Text = "Capturing screenshot...";
+            }
+
             return;
 
             void OnCaptured(object? sender, CaptureCompletedEventArgs e)
@@ -3419,13 +3759,13 @@ public partial class MainWindow : Window, IDisposable
                     SaveNativeScreenshot(nativePath, format);
                 }
 
-                ReportScreenshot(path);
+                ReportScreenshot(path, quiet: quiet);
             }
         }
 
         if (SaveNativeScreenshot(path, format))
         {
-            ReportScreenshot(path, fromCpuFrame: true);
+            ReportScreenshot(path, fromCpuFrame: true, quiet: quiet);
         }
     }
 
@@ -3451,10 +3791,14 @@ public partial class MainWindow : Window, IDisposable
         }
     }
 
-    private void ReportScreenshot(string path, bool fromCpuFrame = false)
+    private void ReportScreenshot(string path, bool fromCpuFrame = false, bool quiet = false)
     {
-        StatusText.Text = $"Screenshot: {path}";
-        ShowOsd($"Screenshot: {Path.GetFileName(path)}", OsdSeverity.Success);
+        if (!quiet)
+        {
+            StatusText.Text = $"Screenshot: {path}";
+            ShowOsd($"Screenshot: {Path.GetFileName(path)}", OsdSeverity.Success);
+        }
+
         if (fromCpuFrame)
         {
             _logger.ForCategory(LogCategory.Host).Information(
@@ -4082,8 +4426,9 @@ public partial class MainWindow : Window, IDisposable
 
         if (WindowState == WindowState.Normal)
         {
-            _settings.WindowWidth = (int)Math.Max(MinWidth, Math.Round(Width));
-            _settings.WindowHeight = (int)Math.Max(MinHeight, Math.Round(Height));
+            double scale = UiScaleManager.Scale;
+            _settings.WindowWidth = (int)Math.Max(MinWidth / scale, Math.Round(Width / scale));
+            _settings.WindowHeight = (int)Math.Max(MinHeight / scale, Math.Round(Height / scale));
             _settings.WindowX = Position.X;
             _settings.WindowY = Position.Y;
             _settings.WindowMaximized = false;
@@ -4782,8 +5127,14 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnGridSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_syncingSelection || GridLibraryList.SelectedItem is not LibraryItem item)
+        if (_syncingSelection)
         {
+            return;
+        }
+
+        if (GridLibraryList.SelectedItem is not LibraryItem item)
+        {
+            LibraryDetailsButton.IsEnabled = false;
             return;
         }
 
@@ -4800,8 +5151,14 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnListSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_syncingSelection || ListLibraryList.SelectedItem is not LibraryItem item)
+        if (_syncingSelection)
         {
+            return;
+        }
+
+        if (ListLibraryList.SelectedItem is not LibraryItem item)
+        {
+            LibraryDetailsButton.IsEnabled = false;
             return;
         }
 
@@ -4870,6 +5227,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void UpdateSelectedStatus(LibraryItem item)
     {
+        LibraryDetailsButton.IsEnabled = true;
         StatusText.Text = string.IsNullOrWhiteSpace(item.Entry.Error)
             ? $"{item.Name} · {item.Format} · {item.SectorText}"
             : $"{item.Name} · {item.Entry.Error}";
@@ -4921,7 +5279,7 @@ public partial class MainWindow : Window, IDisposable
         var selected = SelectedLibraryItem();
         int previousPageCount = _visibleGames.Count;
         var visible = _allGames
-            .Where(item => LibraryQuery.Matches(item.Entry, query, filter))
+            .Where(item => LibraryQuery.Matches(item.Entry, query, filter, _libraryFacets))
             .ToList();
         visible.Sort((left, right) => LibraryQuery.Compare(left.Entry, right.Entry, sort));
         _filteredGames = visible;
@@ -4979,9 +5337,13 @@ public partial class MainWindow : Window, IDisposable
             EmptyLibraryTitle.Text = "No matching games";
             EmptyLibraryText.Text = query.Length > 0
                 ? $"No game matches \"{query}\"."
-                : filter == LibraryFilter.Favorites
-                    ? "No favorites yet. Select a game and click the star."
-                    : "No game matches the selected collection.";
+                : !_libraryFacets.IsEmpty
+                    ? "No game matches the selected filters."
+                    : filter == LibraryFilter.Hidden
+                        ? "No hidden games."
+                        : filter == LibraryFilter.Favorites
+                            ? "No favorites yet. Select a game and click the star."
+                            : "No game matches the selected collection.";
         }
 
         UpdateLibraryCountText(query, filter);
@@ -5004,7 +5366,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void UpdateLibraryCountText(string query, LibraryFilter filter)
     {
-        var narrowed = query.Length > 0 || filter != LibraryFilter.All;
+        var narrowed = query.Length > 0 || filter != LibraryFilter.All || !_libraryFacets.IsEmpty;
         LibraryCountText.Text = _allGames.Count == 0
             ? "0 games"
             : HasMoreLibraryItems
@@ -5668,6 +6030,7 @@ public partial class MainWindow : Window, IDisposable
         ListLibraryList.SelectedItem = null;
         _syncingSelection = false;
         _visibleGames.Clear();
+        LibraryDetailsButton.IsEnabled = false;
         foreach (var item in _allGames)
         {
             item.Dispose();
@@ -5832,6 +6195,7 @@ public partial class MainWindow : Window, IDisposable
         try
         {
             window.ApplyTo(_settings);
+            ThemeManager.Apply(_settings.UiTheme);
         }
         catch (FormatException exception)
         {
@@ -6159,32 +6523,80 @@ public partial class MainWindow : Window, IDisposable
 
     private async Task ShowInputBindingsAsync()
     {
-        var window = new InputBindingsWindow(_settings.Input, ReadGamepadPreview);
+        InputProfile current = _settings.ResolveInputProfile(_gameId);
+        var window = new InputBindingsWindow(
+            current,
+            ReadGamepadPreview,
+            _gameId,
+            _gameName,
+            useForGame: _settings.GetInputProfile(_gameId) is not null);
         var profile = await window.ShowDialog<InputProfile?>(this).ConfigureAwait(true);
         if (profile is null)
         {
             return;
         }
 
-        _settings.Input = profile;
+        if (window.UseForGame && !string.IsNullOrWhiteSpace(_gameId))
+        {
+            _settings.SetInputProfile(_gameId, profile);
+        }
+        else
+        {
+            _settings.Input = profile;
+            if (!string.IsNullOrWhiteSpace(_gameId))
+            {
+                _settings.SetInputProfile(_gameId, null);
+            }
+        }
+
         AppSettingsStore.Save(_settings);
         StopMovie(save: true);
-        _gamepad?.UpdateProfile(profile);
-        _input = new InputManager(_settings.Input, _gamepad);
+        _inputProfile = _settings.ResolveInputProfile(_gameId);
+        _gamepad?.UpdateProfile(_inputProfile);
+        _input = new InputManager(_inputProfile, _gamepad);
         _settings.ApplyInputDevices(_input, _gameId);
         if (_machine is not null)
         {
             _machine.PbusSource = _input;
         }
 
-        var conflicts = _settings.Input.FindConflicts();
+        var conflicts = _inputProfile.FindConflicts();
         StatusText.Text = conflicts.Count == 0
-            ? "Input bindings saved."
+            ? window.UseForGame
+                ? "Per-game input bindings saved."
+                : "Input bindings saved."
             : $"Input bindings saved with {conflicts.Count} conflict(s).";
         _logger.ForCategory(LogCategory.Input).Information(
-            "Input bindings saved ({Conflicts} conflict(s)); {Gamepads} gamepad(s).",
+            "Input bindings saved ({Conflicts} conflict(s), per-game={PerGame}); {Gamepads} gamepad(s).",
             conflicts.Count,
+            window.UseForGame,
             _gamepad?.ConnectedControllers ?? 0);
+    }
+
+    private byte[] SnapshotRam()
+    {
+        FiveDoMachine? machine = _machine;
+        if (machine is null)
+        {
+            return [];
+        }
+
+        byte[]? snapshot = null;
+        void Capture()
+        {
+            snapshot = RamSearch.Snapshot(machine.Memory.Ram, machine.Memory.RamSize);
+        }
+
+        if (_runner is not null && _running)
+        {
+            _runner.Invoke(Capture);
+        }
+        else
+        {
+            Capture();
+        }
+
+        return snapshot ?? [];
     }
 
     private GamepadState ReadGamepadPreview()
@@ -6421,7 +6833,10 @@ public partial class MainWindow : Window, IDisposable
             _settings.CreateRetroAchievementsSettings(),
             pendingUnlockPath: Path.Combine(
                 AppSettingsStore.DefaultDirectory,
-                "retroachievements-pending.json"));
+                "retroachievements-pending.json"),
+            pendingLeaderboardPath: Path.Combine(
+                AppSettingsStore.DefaultDirectory,
+                "retroachievements-leaderboard-pending.json"));
 
     private void OnRetroAchievementsLogin()
     {
@@ -6476,9 +6891,19 @@ public partial class MainWindow : Window, IDisposable
         var window = new RetroAchievementsWindow(
             _achievements,
             _settings.CreateRetroAchievementsSettings(),
-            settings => ApplyRetroAchievementsSettings(settings));
+            settings => ApplyRetroAchievementsSettings(settings),
+            SaveRetroAchievementsWebApiKey);
 
         await window.ShowDialog(this).ConfigureAwait(true);
+    }
+
+    private void SaveRetroAchievementsWebApiKey(string webApiKey)
+    {
+        _settings.RetroAchievementsWebApiKey = webApiKey;
+        if (!AppSettingsStore.Save(_settings))
+        {
+            StatusText.Text = "The RetroAchievements web API key could not be saved securely.";
+        }
     }
 
     private void ApplyRetroAchievementsSettings(RetroAchievementsSettings settings, bool save = true)
@@ -6556,14 +6981,30 @@ public partial class MainWindow : Window, IDisposable
             _ => false,
         };
 
-        if (!show)
-        {
-            return;
-        }
-
         if (notification.Kind == AchievementNotificationKind.GameIdentified)
         {
             _retroAchievementsGameNotified = true;
+        }
+
+        if (ShouldCaptureAchievementScreenshot(
+                notification,
+                _settings.RetroAchievementsScreenshotOnUnlock)
+            && _machine is not null)
+        {
+            CaptureScreenshot($"achievement-{notification.AchievementId}", quiet: true);
+        }
+
+        if (ShouldShowAchievementOverlay(
+                notification,
+                _settings.RetroAchievementsShowNotifications))
+        {
+            ShowAchievementUnlock(notification);
+            return;
+        }
+
+        if (!show)
+        {
+            return;
         }
 
         string text = notification.Kind switch
@@ -6594,7 +7035,57 @@ public partial class MainWindow : Window, IDisposable
             _ => OsdSeverity.Info,
         };
 
-        ShowOsd(text, severity);
+        ShowOsd(text, severity, notification.BadgeUrl);
+    }
+
+    /// <summary>Returns whether an unlock should write a tagged screenshot.</summary>
+    /// <param name="notification">Achievement notification.</param>
+    /// <param name="enabled">Whether the persisted option is enabled.</param>
+    /// <returns><see langword="true"/> for an enabled achievement unlock.</returns>
+    internal static bool ShouldCaptureAchievementScreenshot(
+        AchievementNotification notification,
+        bool enabled)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        return enabled && notification.Kind == AchievementNotificationKind.AchievementUnlocked;
+    }
+
+    /// <summary>Returns whether an unlock should show the in-game badge overlay.</summary>
+    /// <param name="notification">Achievement notification.</param>
+    /// <param name="notificationsEnabled">Whether unlock notifications are enabled.</param>
+    /// <returns><see langword="true"/> for an enabled achievement unlock.</returns>
+    internal static bool ShouldShowAchievementOverlay(
+        AchievementNotification notification,
+        bool notificationsEnabled)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        return notificationsEnabled
+            && notification.Kind == AchievementNotificationKind.AchievementUnlocked;
+    }
+
+    private void ShowAchievementUnlock(AchievementNotification notification)
+    {
+        AchievementUnlockBadge.Url = notification.BadgeUrl;
+        AchievementUnlockTitle.Text = notification.Title;
+        AchievementUnlockPoints.Text = notification.Points > 0
+            ? string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"{notification.Points} points")
+            : "Unofficial";
+        AchievementUnlockPanel.IsVisible = true;
+        if (_achievementUnlockTimer is null)
+        {
+            _achievementUnlockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            _achievementUnlockTimer.Tick += (_, _) =>
+            {
+                _achievementUnlockTimer?.Stop();
+                AchievementUnlockPanel.IsVisible = false;
+                AchievementUnlockBadge.Url = null;
+            };
+        }
+
+        _achievementUnlockTimer.Stop();
+        _achievementUnlockTimer.Start();
     }
 
     private void OnRetroAchievementsStateChanged(RetroAchievementsState state)
@@ -6623,10 +7114,10 @@ public partial class MainWindow : Window, IDisposable
             string mode = state.Hardcore
                 ? RetroAchievementsCompliance.HardcoreApproved ? " hardcore" : " hardcore (pending)"
                 : " softcore";
-            string pending = state.PendingUnlocks > 0
+            string pending = state.PendingUnlocks + state.PendingLeaderboardScores > 0
                 ? string.Create(
                     System.Globalization.CultureInfo.InvariantCulture,
-                    $" · {state.PendingUnlocks} pending")
+                    $" · {state.PendingUnlocks + state.PendingLeaderboardScores} pending")
                 : string.Empty;
             RetroAchievementsText.Text = string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
@@ -6637,10 +7128,10 @@ public partial class MainWindow : Window, IDisposable
             string mode = state.Hardcore
                 ? RetroAchievementsCompliance.HardcoreApproved ? " hardcore" : " hardcore (pending)"
                 : string.Empty;
-            string pending = state.PendingUnlocks > 0
+            string pending = state.PendingUnlocks + state.PendingLeaderboardScores > 0
                 ? string.Create(
                     System.Globalization.CultureInfo.InvariantCulture,
-                    $" · {state.PendingUnlocks} pending")
+                    $" · {state.PendingUnlocks + state.PendingLeaderboardScores} pending")
                 : string.Empty;
             RetroAchievementsText.Text = $"RA{mode}: {state.Username}{pending}";
         }
@@ -6650,14 +7141,17 @@ public partial class MainWindow : Window, IDisposable
             : $"{state.Status}\n{state.RichPresence}");
     }
 
-    private void ShowOsd(string text, OsdSeverity severity = OsdSeverity.Info)
+    private void ShowOsd(
+        string text,
+        OsdSeverity severity = OsdSeverity.Info,
+        string? badgeUrl = null)
     {
         if (!_settings.OsdEnabled)
         {
             return;
         }
 
-        if (_osdNotifications.Enqueue(text, severity, DateTimeOffset.UtcNow) is null)
+        if (_osdNotifications.Enqueue(text, severity, DateTimeOffset.UtcNow, badgeUrl) is null)
         {
             return;
         }
@@ -6688,7 +7182,7 @@ public partial class MainWindow : Window, IDisposable
         _osdEntries.Clear();
         foreach (OsdMessage message in _osdNotifications.Messages)
         {
-            _osdEntries.Add(new OsdEntry(message.Text, message.Severity));
+            _osdEntries.Add(new OsdEntry(message.Text, message.Severity, message.BadgeUrl));
         }
     }
 
@@ -7905,7 +8399,8 @@ public partial class MainWindow : Window, IDisposable
             {
                 ReloadCheats();
                 _runner?.ResetRewind();
-            });
+            },
+            SnapshotRam);
         await window.ShowDialog(this).ConfigureAwait(true);
         ReloadCheats();
         StatusText.Text = $"Cheats: {_cheats.ActiveCount} enabled ({_cheatPath}).";
@@ -8587,6 +9082,8 @@ public partial class MainWindow : Window, IDisposable
         _playtime.Stop();
         StopInputRecording(save: true);
         _logTimer.Stop();
+        _achievementUnlockTimer?.Stop();
+        _achievementUnlockTimer = null;
         _gamepadHotkeyTimer?.Stop();
         _gamepadHotkeyTimer = null;
         _movieTimer?.Stop();
@@ -8872,7 +9369,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         var keyName = e.Key.ToString();
-        HotkeyAction hotkey = HotkeyRouter.Resolve(_settings.Input, keyName);
+        HotkeyAction hotkey = HotkeyRouter.Resolve(_inputProfile, keyName);
 
         if (_quickMenuOpen)
         {
@@ -8989,7 +9486,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void PumpGamepadHotkeys()
     {
-        if (_gamepad is null || _machine is null || _shuttingDown)
+        if (_gamepad is null || _shuttingDown)
         {
             return;
         }
@@ -9001,7 +9498,230 @@ public partial class MainWindow : Window, IDisposable
             _gamepad.Poll();
         }
 
-        ProcessGamepadHotkeys();
+        if (!ShouldUseDesktopGamepadNavigation())
+        {
+            ProcessGamepadHotkeys();
+            return;
+        }
+
+        // Desktop focus must not trigger save/load/fast-forward hotkeys. Drain the
+        // edges published by the core thread while a dialog or the library is active.
+        DrainGamepadHotkeyEdges();
+        ProcessDesktopGamepadNavigation();
+    }
+
+    private bool ShouldUseDesktopGamepadNavigation()
+    {
+        if (_machine is null || _quickMenuOpen || LibraryView.IsVisible)
+        {
+            return true;
+        }
+
+        Window? active = GetActiveDesktopWindow();
+        return active is not null && !ReferenceEquals(active, this);
+    }
+
+    private static Window? GetActiveDesktopWindow()
+    {
+        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            return null;
+        }
+
+        foreach (Window window in desktop.Windows)
+        {
+            if (window.IsActive)
+            {
+                return window;
+            }
+        }
+
+        return null;
+    }
+
+    private void DrainGamepadHotkeyEdges()
+    {
+        _ = _gamepad?.ConsumeGamepadHotkeyPresses();
+        _ = _gamepad?.ConsumeGamepadHotkeyReleases();
+        _ = _gamepad?.ConsumeQuickMenuToggle();
+    }
+
+    private void ProcessDesktopGamepadNavigation()
+    {
+        if (_gamepad is null)
+        {
+            return;
+        }
+
+        Window active = GetActiveDesktopWindow() ?? this;
+        DesktopGamepadAction action = _desktopGamepad.Update(
+            _gamepad.GetRawState(0),
+            Environment.TickCount64);
+        if (action == DesktopGamepadAction.None)
+        {
+            return;
+        }
+
+        if (_quickMenuOpen && ReferenceEquals(active, this))
+        {
+            HandleQuickMenuGamepadAction(action);
+            return;
+        }
+
+        switch (action)
+        {
+            case DesktopGamepadAction.Up:
+                MoveDesktopFocus(active, Key.Up, NavigationDirection.Up);
+                break;
+            case DesktopGamepadAction.Down:
+                MoveDesktopFocus(active, Key.Down, NavigationDirection.Down);
+                break;
+            case DesktopGamepadAction.Left:
+                MoveDesktopFocus(active, Key.Left, NavigationDirection.Left);
+                break;
+            case DesktopGamepadAction.Right:
+                MoveDesktopFocus(active, Key.Right, NavigationDirection.Right);
+                break;
+            case DesktopGamepadAction.Accept:
+                AcceptDesktopFocus(active);
+                break;
+            case DesktopGamepadAction.Cancel:
+                CancelDesktopSurface(active);
+                break;
+            case DesktopGamepadAction.Menu:
+                OpenDesktopMenu(active);
+                break;
+        }
+    }
+
+    private void HandleQuickMenuGamepadAction(DesktopGamepadAction action)
+    {
+        switch (action)
+        {
+            case DesktopGamepadAction.Up:
+                MoveQuickMenuFocus(-1);
+                break;
+            case DesktopGamepadAction.Down:
+                MoveQuickMenuFocus(1);
+                break;
+            case DesktopGamepadAction.Accept:
+                AcceptDesktopFocus(this);
+                break;
+            case DesktopGamepadAction.Cancel:
+            case DesktopGamepadAction.Menu:
+                CloseQuickMenu();
+                break;
+        }
+    }
+
+    private static void MoveDesktopFocus(Window window, Key key, NavigationDirection direction)
+    {
+        IFocusManager focus = window.FocusManager;
+        IInputElement? focused = focus.GetFocusedElement();
+        if (focused is InputElement input && SendDesktopKey(input, key))
+        {
+            return;
+        }
+
+        if (!focus.TryMoveFocus(direction))
+        {
+            FocusFirstDesktopControl(window);
+        }
+    }
+
+    private static void AcceptDesktopFocus(Window window)
+    {
+        IFocusManager focus = window.FocusManager;
+        IInputElement? focused = focus.GetFocusedElement();
+        if (focused is InputElement input && SendDesktopKey(input, Key.Enter))
+        {
+            return;
+        }
+
+        if (focused is Button button)
+        {
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+            return;
+        }
+
+        FocusFirstDesktopControl(window);
+    }
+
+    private static void CancelDesktopSurface(Window window)
+    {
+        IFocusManager focus = window.FocusManager;
+        IInputElement? focused = focus.GetFocusedElement();
+        if (focused is TextBox && window is MainWindow { LibraryView.IsVisible: true } main)
+        {
+            main.FocusLibraryForController();
+            return;
+        }
+
+        if (focused is InputElement input && SendDesktopKey(input, Key.Escape))
+        {
+            return;
+        }
+
+        if (SendDesktopKey(window, Key.Escape))
+        {
+            return;
+        }
+
+        Button? cancel = window
+            .GetVisualDescendants()
+            .OfType<Button>()
+            .FirstOrDefault(button => button.IsCancel);
+        cancel?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, cancel));
+    }
+
+    private void FocusLibraryForController()
+    {
+        Control target = GridLibraryList.IsVisible
+            ? GridLibraryList
+            : ListLibraryList.IsVisible
+                ? ListLibraryList
+                : SearchBox;
+        _ = FocusManager.Focus(target, NavigationMethod.Directional);
+    }
+
+    private static void OpenDesktopMenu(Window window)
+    {
+        if (window is MainWindow main)
+        {
+            _ = main.FocusManager.Focus(main.MainMenu, NavigationMethod.Directional);
+            main.MainMenu.Open();
+            return;
+        }
+
+        FocusFirstDesktopControl(window);
+    }
+
+    private static void FocusFirstDesktopControl(Window window)
+    {
+        if (window is MainWindow { LibraryView.IsVisible: true } main)
+        {
+            main.FocusLibraryForController();
+            return;
+        }
+
+        IFocusManager focus = window.FocusManager;
+        IInputElement? first = focus.FindFirstFocusableElement();
+        if (first is not null)
+        {
+            _ = focus.Focus(first, NavigationMethod.Directional);
+        }
+    }
+
+    private static bool SendDesktopKey(InputElement target, Key key)
+    {
+        var args = new KeyEventArgs
+        {
+            RoutedEvent = InputElement.KeyDownEvent,
+            Key = key,
+            Source = target,
+        };
+        target.RaiseEvent(args);
+        return args.Handled;
     }
 
     private void ProcessGamepadHotkeys()
@@ -9012,6 +9732,11 @@ public partial class MainWindow : Window, IDisposable
         }
 
         int presses = _gamepad.ConsumeGamepadHotkeyPresses();
+        if (presses != 0 && _inputProfile.GamepadRumbleEnabled && _gamepad.IsRumbleSupported)
+        {
+            _gamepad.PulseRumble(0.35f, 120);
+        }
+
         for (var value = 1; value < 32; value++)
         {
             if ((presses & (1 << value)) != 0)
@@ -9294,7 +10019,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        HotkeyAction hotkey = HotkeyRouter.Resolve(_settings.Input, e.Key.ToString());
+        HotkeyAction hotkey = HotkeyRouter.Resolve(_inputProfile, e.Key.ToString());
         if (hotkey == HotkeyAction.FastForward)
         {
             StopFastForward();

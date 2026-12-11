@@ -38,6 +38,12 @@ public sealed class AppSettings
     /// </remarks>
     public const int CurrentVersion = 11;
 
+    /// <summary>The smallest supported desktop interface scale, in percent.</summary>
+    public const int MinUiScale = 100;
+
+    /// <summary>The largest supported desktop interface scale, in percent.</summary>
+    public const int MaxUiScale = 200;
+
     /// <summary>
     /// Gets or sets the settings schema version. Zero or missing means a pre-versioned file
     /// that is migrated by <see cref="AppSettingsStore"/> on load.
@@ -56,6 +62,19 @@ public sealed class AppSettings
     /// desktop launch.
     /// </remarks>
     public string Language { get; set; } = "system";
+
+    /// <summary>
+    /// Gets or sets the desktop color theme. The theme only changes presentation colors;
+    /// it never affects emulation, input, audio, save states, or frame hashes.
+    /// </summary>
+    public UiTheme UiTheme { get; set; } = UiTheme.Dark;
+
+    /// <summary>
+    /// Gets or sets the desktop interface scale in percent (100 through 200). The scale
+    /// applies to the next launch and never affects emulation, input, audio, save states,
+    /// or frame hashes.
+    /// </summary>
+    public int UiScale { get; set; } = MinUiScale;
 
     /// <summary>
     /// Gets or sets a value indicating whether the desktop shell checks GitHub for a newer
@@ -331,6 +350,10 @@ public sealed class AppSettings
 
     /// <summary>Gets per-game timing and CD-DA profiles keyed by 4DO game ID.</summary>
     public IDictionary<string, GameProfile> GameProfiles { get; set; } = new Dictionary<string, GameProfile>(StringComparer.Ordinal);
+
+    /// <summary>Gets per-game disc-patch profiles keyed by 4DO game ID.</summary>
+    public IDictionary<string, DiscPatchProfile> DiscPatchProfiles { get; set; } =
+        new Dictionary<string, DiscPatchProfile>(StringComparer.Ordinal);
 
     /// <summary>Gets or sets the presentation filter.</summary>
     public VideoFilter Filter { get; set; } = VideoFilter.SharpBilinear;
@@ -672,10 +695,24 @@ public sealed class AppSettings
     /// Gets or sets the RetroAchievements API token returned by the login endpoint.
     /// </summary>
     /// <remarks>
-    /// The token is stored in the local settings file. It grants API access to the
-    /// account, so treat the settings file as sensitive and do not share it.
+    /// The token is stored through <see cref="SecureTokenStore"/> in Windows DPAPI, the
+    /// macOS Keychain, or libsecret. It is never serialized to <c>settings.json</c>; legacy
+    /// plaintext values are migrated on load. It grants API access to the account, so do
+    /// not copy it into logs or support bundles.
     /// </remarks>
+    [JsonIgnore]
     public string RetroAchievementsToken { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the RetroAchievements web API key used for official metadata and
+    /// leaderboard-entry endpoints.
+    /// </summary>
+    /// <remarks>
+    /// The key is stored through <see cref="SecureTokenStore"/> in Windows DPAPI, the
+    /// macOS Keychain, or libsecret. It is never serialized to <c>settings.json</c>.
+    /// </remarks>
+    [JsonIgnore]
+    public string RetroAchievementsWebApiKey { get; set; } = string.Empty;
 
     /// <summary>Gets or sets a value indicating whether hardcore mode is active.</summary>
     public bool RetroAchievementsHardcore { get; set; }
@@ -692,6 +729,18 @@ public sealed class AppSettings
     /// <summary>Gets or sets a value indicating whether leaderboard events are shown on the OSD.</summary>
     public bool RetroAchievementsShowLeaderboardNotifications { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether an achievement unlock writes a tagged
+    /// screenshot. The capture is presentation-only and is suppressed while no disc is booted.
+    /// </summary>
+    public bool RetroAchievementsScreenshotOnUnlock { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether unofficial achievement definitions are
+    /// activated locally. Unofficial unlocks are excluded from official totals and awards.
+    /// </summary>
+    public bool RetroAchievementsIncludeUnofficial { get; set; }
+
     /// <summary>Gets or sets the RetroAchievements web host.</summary>
     public string RetroAchievementsHost { get; set; } = "https://retroachievements.org";
 
@@ -702,11 +751,14 @@ public sealed class AppSettings
         Enabled = RetroAchievementsEnabled,
         Username = RetroAchievementsUsername,
         ApiToken = RetroAchievementsToken,
+        WebApiKey = RetroAchievementsWebApiKey,
         Hardcore = RetroAchievementsHardcore,
         ShowNotifications = RetroAchievementsShowNotifications,
         ShowProgressNotifications = RetroAchievementsShowProgressNotifications,
         ShowRichPresence = RetroAchievementsShowRichPresence,
         ShowLeaderboardNotifications = RetroAchievementsShowLeaderboardNotifications,
+        ScreenshotOnUnlock = RetroAchievementsScreenshotOnUnlock,
+        IncludeUnofficialAchievements = RetroAchievementsIncludeUnofficial,
         Host = RetroAchievementsHost,
     };
 
@@ -718,11 +770,14 @@ public sealed class AppSettings
         RetroAchievementsEnabled = settings.Enabled;
         RetroAchievementsUsername = settings.Username;
         RetroAchievementsToken = settings.ApiToken;
+        RetroAchievementsWebApiKey = settings.WebApiKey;
         RetroAchievementsHardcore = settings.Hardcore;
         RetroAchievementsShowNotifications = settings.ShowNotifications;
         RetroAchievementsShowProgressNotifications = settings.ShowProgressNotifications;
         RetroAchievementsShowRichPresence = settings.ShowRichPresence;
         RetroAchievementsShowLeaderboardNotifications = settings.ShowLeaderboardNotifications;
+        RetroAchievementsScreenshotOnUnlock = settings.ScreenshotOnUnlock;
+        RetroAchievementsIncludeUnofficial = settings.IncludeUnofficialAchievements;
         RetroAchievementsHost = settings.Host;
     }
 
@@ -1393,6 +1448,10 @@ public sealed class AppSettings
     /// <summary>Gets or sets player input bindings.</summary>
     public InputProfile Input { get; set; } = InputProfile.CreateDefault();
 
+    /// <summary>Gets per-game input profiles keyed by 4DO game ID.</summary>
+    public IDictionary<string, InputProfile> InputProfiles { get; set; } =
+        new Dictionary<string, InputProfile>(StringComparer.Ordinal);
+
     /// <summary>Gets the per-game BIOS override MD5, if one is configured.</summary>
     /// <param name="gameId">4DO game ID, case-insensitive.</param>
     /// <returns>The override MD5, or <see langword="null"/> when the game uses automatic selection.</returns>
@@ -1692,6 +1751,100 @@ public sealed class AppSettings
         if (profile is not null)
         {
             GameProfiles[normalized] = profile;
+        }
+    }
+
+    /// <summary>Gets the per-game input profile, if one is configured.</summary>
+    /// <param name="gameId">4DO game ID, case-insensitive.</param>
+    /// <returns>The profile, or <see langword="null"/> when the game uses global bindings.</returns>
+    public InputProfile? GetInputProfile(string? gameId)
+    {
+        if (string.IsNullOrWhiteSpace(gameId))
+        {
+            return null;
+        }
+
+        var normalized = NormalizeGameId(gameId);
+        foreach ((var id, InputProfile profile) in InputProfiles)
+        {
+            if (string.Equals(NormalizeGameId(id), normalized, StringComparison.Ordinal))
+            {
+                return profile;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Sets or removes a per-game input profile.</summary>
+    /// <param name="gameId">4DO game ID, case-insensitive.</param>
+    /// <param name="profile">Profile, or <see langword="null"/> to restore global bindings.</param>
+    public void SetInputProfile(string gameId, InputProfile? profile)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(gameId);
+        var normalized = NormalizeGameId(gameId);
+        foreach (var id in InputProfiles.Keys.ToArray())
+        {
+            if (string.Equals(NormalizeGameId(id), normalized, StringComparison.Ordinal))
+            {
+                InputProfiles.Remove(id);
+            }
+        }
+
+        if (profile is not null)
+        {
+            InputProfiles[normalized] = profile;
+        }
+    }
+
+    /// <summary>Resolves the input profile for a game, falling back to the global profile.</summary>
+    /// <param name="gameId">4DO game ID, or <see langword="null"/>.</param>
+    /// <returns>The per-game profile when present, otherwise <see cref="Input"/>.</returns>
+    public InputProfile ResolveInputProfile(string? gameId)
+    {
+        return GetInputProfile(gameId) ?? Input;
+    }
+
+    /// <summary>Gets the per-game disc-patch profile, if one is configured.</summary>
+    /// <param name="gameId">4DO game ID, case-insensitive.</param>
+    /// <returns>The profile, or <see langword="null"/> when no patch was saved for the game.</returns>
+    public DiscPatchProfile? GetDiscPatchProfile(string? gameId)
+    {
+        if (string.IsNullOrWhiteSpace(gameId))
+        {
+            return null;
+        }
+
+        var normalized = NormalizeGameId(gameId);
+        foreach ((var id, DiscPatchProfile profile) in DiscPatchProfiles)
+        {
+            if (string.Equals(NormalizeGameId(id), normalized, StringComparison.Ordinal))
+            {
+                return profile;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Sets or removes a per-game disc-patch profile.</summary>
+    /// <param name="gameId">4DO game ID, case-insensitive.</param>
+    /// <param name="profile">Profile, or <see langword="null"/> to remove it.</param>
+    public void SetDiscPatchProfile(string gameId, DiscPatchProfile? profile)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(gameId);
+        var normalized = NormalizeGameId(gameId);
+        foreach (var id in DiscPatchProfiles.Keys.ToArray())
+        {
+            if (string.Equals(NormalizeGameId(id), normalized, StringComparison.Ordinal))
+            {
+                DiscPatchProfiles.Remove(id);
+            }
+        }
+
+        if (profile is not null)
+        {
+            DiscPatchProfiles[normalized] = profile;
         }
     }
 

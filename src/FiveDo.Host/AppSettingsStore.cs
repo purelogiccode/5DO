@@ -126,10 +126,23 @@ public static class AppSettingsStore
     /// <returns>The loaded or default settings.</returns>
     public static AppSettings Load(string? path = null)
     {
+        return Load(path, SecureTokenStore.Default, SecureTokenStore.DefaultWebApiKey);
+    }
+
+    internal static AppSettings Load(
+        string? path,
+        SecureTokenStore tokenStore,
+        SecureTokenStore? webApiKeyStore = null)
+    {
+        ArgumentNullException.ThrowIfNull(tokenStore);
+        webApiKeyStore ??= SecureTokenStore.DefaultWebApiKey;
         var resolved = path ?? DefaultPath;
         if (!File.Exists(resolved))
         {
-            return new AppSettings { SettingsVersion = AppSettings.CurrentVersion };
+            var defaults = new AppSettings { SettingsVersion = AppSettings.CurrentVersion };
+            defaults.RetroAchievementsToken = tokenStore.Load() ?? string.Empty;
+            defaults.RetroAchievementsWebApiKey = webApiKeyStore.Load() ?? string.Empty;
+            return defaults;
         }
 
         try
@@ -173,6 +186,20 @@ public static class AppSettingsStore
             // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
             settings.Input ??= InputProfile.CreateDefault();
             settings.Input.Normalize();
+            // JSON can deserialize null despite the non-nullable annotation.
+            // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
+            settings.InputProfiles ??= new Dictionary<string, InputProfile>(StringComparer.Ordinal);
+            foreach ((var id, InputProfile profile) in settings.InputProfiles.ToArray())
+            {
+                if (string.IsNullOrWhiteSpace(id) || profile is null)
+                {
+                    settings.InputProfiles.Remove(id);
+                    continue;
+                }
+
+                profile.Normalize();
+            }
+
             settings.InputDevices = AppSettings.NormalizeInputDevices(settings.InputDevices).ToList();
             // JSON can deserialize null despite the non-nullable annotation.
             // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
@@ -295,9 +322,32 @@ public static class AppSettingsStore
                 }
             }
 
+            // JSON can deserialize null despite the non-nullable annotation.
+            // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
+            settings.DiscPatchProfiles ??= new Dictionary<string, DiscPatchProfile>(StringComparer.Ordinal);
+            foreach ((var id, DiscPatchProfile profile) in settings.DiscPatchProfiles.ToArray())
+            {
+                if (string.IsNullOrWhiteSpace(id) || profile is null)
+                {
+                    settings.DiscPatchProfiles.Remove(id);
+                    continue;
+                }
+
+                profile.GameName = NormalizeText(profile.GameName);
+                profile.PatchPath = NormalizeText(profile.PatchPath);
+                profile.OutputPath = NormalizeText(profile.OutputPath);
+                profile.SourceSha256 = NormalizeText(profile.SourceSha256);
+                profile.TargetSha256 = NormalizeText(profile.TargetSha256);
+            }
+
             if (!Enum.IsDefined(settings.Renderer))
             {
                 settings.Renderer = VideoRendererKind.OpenGl;
+            }
+
+            if (!Enum.IsDefined(settings.UiTheme))
+            {
+                settings.UiTheme = UiTheme.Dark;
             }
 
             if (!Enum.IsDefined(settings.Filter))
@@ -357,6 +407,7 @@ public static class AppSettingsStore
 
             settings.WindowWidth = Math.Clamp(settings.WindowWidth, 640, 10000);
             settings.WindowHeight = Math.Clamp(settings.WindowHeight, 480, 10000);
+            settings.UiScale = Math.Clamp(settings.UiScale, AppSettings.MinUiScale, AppSettings.MaxUiScale);
             settings.FullscreenMonitor = Math.Max(settings.FullscreenMonitor, -1);
             settings.InputDisplayPlayer = Math.Clamp(settings.InputDisplayPlayer, 1, 6);
             settings.RunAheadFrames = Math.Clamp(settings.RunAheadFrames, 0, AppSettings.MaxRunAheadFrames);
@@ -504,6 +555,38 @@ public static class AppSettingsStore
                 settings.Profile = detectedProfile;
             }
 
+            // The token moved out of settings.json. Prefer an existing secure value,
+            // otherwise migrate a legacy plaintext value and rewrite the file without it.
+            string? legacyToken = TryReadLegacyToken(json);
+            string? secureToken = tokenStore.Load();
+            settings.RetroAchievementsToken = !string.IsNullOrWhiteSpace(secureToken)
+                ? secureToken
+                : legacyToken ?? string.Empty;
+            settings.RetroAchievementsWebApiKey = webApiKeyStore.Load() ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(legacyToken))
+            {
+                bool migrated = !string.IsNullOrWhiteSpace(settings.RetroAchievementsToken)
+                    && tokenStore.Save(settings.RetroAchievementsToken);
+                if (!migrated)
+                {
+                    Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
+                        "The legacy RetroAchievements token could not be moved to a secure store; "
+                        + "it will not persist after this session.");
+                }
+
+                try
+                {
+                    _ = Save(settings, resolved, tokenStore, webApiKeyStore);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
+                        exception,
+                        "The settings file {Path} could not be rewritten without the legacy token.",
+                        resolved);
+                }
+            }
+
             settings.SettingsVersion = AppSettings.CurrentVersion;
             return settings;
         }
@@ -526,6 +609,8 @@ public static class AppSettingsStore
             return new AppSettings { SettingsVersion = AppSettings.CurrentVersion };
         }
     }
+
+    private static string NormalizeText(string? value) => value?.Trim() ?? string.Empty;
 
     private static List<string> NormalizeStringList(IList<string>? values)
     {
@@ -598,12 +683,75 @@ public static class AppSettingsStore
     /// <returns><see langword="true"/> when the file was written; otherwise <see langword="false"/>.</returns>
     public static bool Save(AppSettings settings, string? path = null)
     {
+        return Save(settings, path, SecureTokenStore.Default, SecureTokenStore.DefaultWebApiKey);
+    }
+
+    internal static bool Save(
+        AppSettings settings,
+        string? path,
+        SecureTokenStore tokenStore,
+        SecureTokenStore? webApiKeyStore = null)
+    {
         ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(tokenStore);
+        webApiKeyStore ??= SecureTokenStore.DefaultWebApiKey;
         var resolved = path ?? DefaultPath;
+        if (!string.IsNullOrWhiteSpace(settings.RetroAchievementsToken))
+        {
+            if (!tokenStore.Save(settings.RetroAchievementsToken))
+            {
+                Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
+                    "The RetroAchievements token could not be saved to {Backend}; it will not persist.",
+                    tokenStore.BackendName);
+            }
+        }
+        else if (PathsEqual(resolved, DefaultPath))
+        {
+            _ = tokenStore.Clear();
+        }
+
+        if (!string.IsNullOrWhiteSpace(settings.RetroAchievementsWebApiKey))
+        {
+            if (!webApiKeyStore.Save(settings.RetroAchievementsWebApiKey))
+            {
+                Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
+                    "The RetroAchievements web API key could not be saved to {Backend}; it will not persist.",
+                    webApiKeyStore.BackendName);
+            }
+        }
+        else if (PathsEqual(resolved, DefaultPath))
+        {
+            _ = webApiKeyStore.Clear();
+        }
+
         settings.SettingsVersion = AppSettings.CurrentVersion;
         return AtomicFile.WriteAllText(
             resolved,
             JsonSerializer.Serialize(settings, AppSettingsJsonContext.Default.AppSettings),
             "settings file");
+    }
+
+    private static bool PathsEqual(string left, string right)
+    {
+        return string.Equals(
+            Path.GetFullPath(left),
+            Path.GetFullPath(right),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
+    private static string? TryReadLegacyToken(string json)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty("RetroAchievementsToken", out JsonElement value)
+                && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 }

@@ -86,6 +86,43 @@
         <Setter Property="Opacity" Value="0.4" />
     </Style>
 
+    <Style Selector="Button.toolbar TextBlock">
+        <Setter Property="FontSize" Value="10.5" />
+    </Style>
+
+    <!-- Couch-friendly Deck sizing. The main window adds the `deck` class when a
+         Steam Deck or gamescope session is detected. -->
+    <Style Selector="Window.deck Menu > MenuItem">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Padding" Value="12,6" />
+    </Style>
+
+    <Style Selector="Window.deck Button.toolbar">
+        <Setter Property="MinWidth" Value="72" />
+        <Setter Property="Padding" Value="12,7" />
+    </Style>
+
+    <Style Selector="Window.deck Button.toolbar TextBlock">
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <Style Selector="Window.deck Button.chrome">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Padding" Value="10,6" />
+    </Style>
+
+    <Style Selector="Window.deck TextBlock.sectionTitle">
+        <Setter Property="FontSize" Value="18" />
+    </Style>
+
+    <Style Selector="Window.deck TextBlock.status">
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+
+    <Style Selector="Window.deck TextBlock.statusStrong">
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+
     <!-- Small flat buttons used in the game view header, log dock, and dialogs. -->
     <Style Selector="Button.chrome">
         <Setter Property="Background" Value="Transparent" />

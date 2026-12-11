@@ -18,16 +18,21 @@ internal sealed class XInputGamepadSource : IRawGamepadSource
     private const int MaxControllers = 4;
 
     private readonly XInputGetStateDelegate _getState;
+    private readonly XInputSetStateDelegate? _setState;
     private IntPtr _library;
     private readonly XInputState[] _nativeStates = new XInputState[MaxControllers];
     private readonly GamepadState[] _states = new GamepadState[MaxControllers];
     private readonly int[] _connected = new int[MaxControllers];
     private int _count;
 
-    private XInputGamepadSource(IntPtr library, XInputGetStateDelegate getState)
+    private XInputGamepadSource(
+        IntPtr library,
+        XInputGetStateDelegate getState,
+        XInputSetStateDelegate? setState)
     {
         _library = library;
         _getState = getState;
+        _setState = setState;
     }
 
     /// <summary>Loads XInput, trying the common DLL names in newest-first order.</summary>
@@ -48,7 +53,10 @@ internal sealed class XInputGamepadSource : IRawGamepadSource
             }
 
             XInputGetStateDelegate getState = Marshal.GetDelegateForFunctionPointer<XInputGetStateDelegate>(export);
-            return new XInputGamepadSource(library, getState);
+            XInputSetStateDelegate? setState = NativeLibrary.TryGetExport(library, "XInputSetState", out var setExport)
+                ? Marshal.GetDelegateForFunctionPointer<XInputSetStateDelegate>(setExport)
+                : null;
+            return new XInputGamepadSource(library, getState, setState);
         }
 
         return null;
@@ -83,6 +91,25 @@ internal sealed class XInputGamepadSource : IRawGamepadSource
         }
 
         return _states[_connected[index]];
+    }
+
+    /// <inheritdoc />
+    public bool SupportsRumble => _setState is not null;
+
+    /// <inheritdoc />
+    public void SetRumble(int index, float low, float high)
+    {
+        if (_setState is null || index < 0 || index >= _count)
+        {
+            return;
+        }
+
+        var vibration = new XInputVibration
+        {
+            LeftMotorSpeed = ToMotorSpeed(low),
+            RightMotorSpeed = ToMotorSpeed(high),
+        };
+        _ = _setState((uint)_connected[index], ref vibration);
     }
 
     /// <inheritdoc />
@@ -195,8 +222,23 @@ internal sealed class XInputGamepadSource : IRawGamepadSource
         return value == short.MinValue ? -1f : Math.Clamp(value / 32767f, -1f, 1f);
     }
 
+    private static ushort ToMotorSpeed(float value)
+    {
+        return (ushort)Math.Round(Math.Clamp(value, 0f, 1f) * ushort.MaxValue);
+    }
+
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate uint XInputGetStateDelegate(uint index, out XInputState state);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate uint XInputSetStateDelegate(uint index, ref XInputVibration vibration);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XInputVibration
+    {
+        internal ushort LeftMotorSpeed;
+        internal ushort RightMotorSpeed;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct XInputState

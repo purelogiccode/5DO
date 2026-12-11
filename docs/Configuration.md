@@ -85,6 +85,8 @@ every serialized property in `AppSettings`.
 |---|---|---|---|
 | `SettingsVersion` | int | `11` | Settings schema version. Unversioned files are migrated on load. |
 | `Language` | string | `"system"` | UI locale code (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-br`, `zh`) or `system`. Presentation-only; `--locale` overrides it for one launch. |
+| `UiTheme` | enum | `"Dark"` | Desktop palette: `Dark`, `Light`, or `HighContrast`. Presentation-only and applied without restart. |
+| `UiScale` | int | `100` | Desktop interface scale in percent (`100`–`200`). Applies on the next launch; emulation, input, audio, save states, and frame hashes are unchanged. |
 | `EnableBugReports` | bool | `true` | Allow warning-or-higher events to be submitted to the bug-report service. Read at startup; `FIVEDO_BUG_REPORTS=0` and automated runs still override it. |
 | `EnableLaunchStatistics` | bool | `true` | Send the application id and version to the launch-statistics service. Read at startup; `FIVEDO_STATS=0` and automated runs still override it. |
 | `FirstRunCompleted` | bool | `false` | Whether the first-run guide has been shown. |
@@ -151,12 +153,13 @@ every serialized property in `AppSettings`.
 | `OsdDurationMilliseconds` | int | `2200` | Notification lifetime, 500..10000 ms. |
 | `RetroAchievementsEnabled` | bool | `false` | Enable the RetroAchievements client. |
 | `RetroAchievementsUsername` | string | `""` | Account name. |
-| `RetroAchievementsToken` | string | `""` | API token returned by the login endpoint. Treat the settings file as sensitive. |
 | `RetroAchievementsHardcore` | bool | `false` | Use hardcore rules and unlocks. Blocks save-state loads, rewind, frame advance, cheats, TAS/movie playback, input recording, slow motion, and input tools; fast-forward and creating save states remain available. Casual-to-hardcore switches reset the game. Hardcore credit is pending RA client approval. |
 | `RetroAchievementsShowNotifications` | bool | `true` | Show unlock/game-identification OSD messages. |
 | `RetroAchievementsShowProgressNotifications` | bool | `false` | Show measured-progress OSD messages. |
 | `RetroAchievementsShowRichPresence` | bool | `true` | Show rich presence in the shell. |
 | `RetroAchievementsShowLeaderboardNotifications` | bool | `true` | Show leaderboard start/cancel/submit OSD messages. |
+| `RetroAchievementsScreenshotOnUnlock` | bool | `false` | Write a tagged screenshot when an achievement unlocks. |
+| `RetroAchievementsIncludeUnofficial` | bool | `false` | Activate unofficial achievements locally; excluded from totals and awards. |
 | `RetroAchievementsHost` | string | `"https://retroachievements.org"` | Web API host. |
 | `QuickMenuEnabled` | bool | `true` | Enable the F4/Select+Start in-game quick menu. |
 | `SaveNativeScreenshot` | bool | `false` | Also write a `-native` CPU frame beside each screenshot. |
@@ -203,6 +206,12 @@ every serialized property in `AppSettings`.
 | `InputDeviceOverrides` | object | `{}` | Per-game eight-device lists keyed by game ID. An override wins over `InputDevices`. |
 | `AutoInputDevices` | bool | `true` | Seed a lightgun or Orbatak trackball override for known titles when the game has no override. |
 | `Input` | object | defaults | Eight-player keyboard/gamepad bindings plus hotkeys. |
+
+The RetroAchievements Connect token and the optional web API key are not settings keys.
+They are stored through Windows DPAPI, the macOS Keychain, or libsecret; legacy
+`RetroAchievementsToken` values are migrated on load and removed from `settings.json`.
+The web API key is used only for official leaderboard-entry pages and is entered in the
+RetroAchievements window.
 
 The legacy `PreferOpenGl` boolean is still read when loading older files; `false` maps to
 `Renderer: "Software"`. New files write `Renderer` instead.
@@ -352,12 +361,13 @@ player-1 defaults. See section 3 for the full input structure.
   "OsdDurationMilliseconds": 2200,
   "RetroAchievementsEnabled": false,
   "RetroAchievementsUsername": "",
-  "RetroAchievementsToken": "",
   "RetroAchievementsHardcore": false,
   "RetroAchievementsShowNotifications": true,
   "RetroAchievementsShowProgressNotifications": false,
   "RetroAchievementsShowRichPresence": true,
   "RetroAchievementsShowLeaderboardNotifications": true,
+  "RetroAchievementsScreenshotOnUnlock": false,
+  "RetroAchievementsIncludeUnofficial": false,
   "RetroAchievementsHost": "https://retroachievements.org",
   "QuickMenuEnabled": true,
   "SaveNativeScreenshot": false,
@@ -472,6 +482,8 @@ warn when the loaded BIOS hash differs from the state header.
   so a pad button is never consumed by both a console action and the emulated pad.
 - `GamepadDeadZone`: analog stick dead zone, 0-1, default 0.5.
 - `GamepadTriggerThreshold`: analog trigger press threshold, 0-1, default 0.5.
+- `GamepadRumbleEnabled`: opt-in XInput rumble pulse when a gamepad hotkey fires,
+  default `false`.
 
 Each `PlayerProfile`:
 
@@ -534,7 +546,15 @@ JSON format in `<data>/input-profiles/<name>.json`; **Save As** writes the curre
 bindings, selecting an entry loads it into the dialog, **Delete** requires a second click
 to confirm, and **Import**/**Export** copy a profile file. The names are normalized with
 `PortablePaths.NormalizeProfileName`, so path separators cannot escape the profile
-folder. **OK** still writes the edited bindings to the active `settings.json` profile.
+folder. **OK** writes the edited bindings to the active `settings.json` profile unless
+**Use for this game** is checked, in which case they are stored in
+`AppSettings.InputProfiles[gameId]`. Unchecking it for a game removes that override and
+falls back to `AppSettings.Input`.
+
+`Set All` on the keyboard tab starts at the first unbound button and advances through the
+remaining buttons as keys are pressed; `Clear All` removes every keyboard binding for the
+current player. The Gamepad tab has its own `Clear All`. Rumble is opt-in and available
+only when the active backend supports it (currently XInput on Windows).
 
 **Hotkeys:** the profile stores default F5 (save), F8 (load), F6/F7 (previous/next
 slot), F9 (advance one frame while paused), Shift+F9 (rewind one frame), R (rewind one

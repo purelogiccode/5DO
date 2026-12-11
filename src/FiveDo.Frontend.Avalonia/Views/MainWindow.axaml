@@ -16,7 +16,8 @@
     <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
 
         <!-- Menu bar -->
-        <Menu Grid.Row="0" x:Name="MainMenu" ToolTip.Tip="Open discs, control emulation, configure the app, and view logs.">
+        <LayoutTransformControl Grid.Row="0" x:Name="MenuScale">
+            <Menu x:Name="MainMenu" ToolTip.Tip="Open discs, control emulation, configure the app, and view logs.">
             <MenuItem Header="File" ToolTip.Tip="Open a BIOS or disc, add game folders, boot recent discs, or exit.">
                 <MenuItem Header="Open BIOS..." Click="OnOpenBiosAsync"
                           ToolTip.Tip="Choose a 3DO BIOS ROM (for example panafz1.bin)." />
@@ -40,6 +41,10 @@
                           ToolTip.Tip="Browse and extract files from the current disc image." />
                 <MenuItem Header="Disc Info..." Click="OnDiscInfoAsync"
                           ToolTip.Tip="Show the current disc's volume, game ID, metadata, and fixes." />
+                <MenuItem Header="Apply Disc Patch..." Click="OnApplyDiscPatchAsync"
+                          ToolTip.Tip="Apply a user-supplied IPS or BPS patch to the current ISO/BIN/IMG image and write a new patched image." />
+                <MenuItem Header="Compatibility..." Click="OnCompatibilityAsync"
+                          ToolTip.Tip="Show the compatibility grade, notes, known issues, and recommended settings for the current game." />
                 <MenuItem Header="Game Metadata..." Click="OnGameMetadataAsync"
                           ToolTip.Tip="Edit offline library metadata (title, developer, publisher, year, genre, regions, players, description) for the current disc." />
                 <MenuItem Header="Screenshot Gallery..." Click="OnScreenshotGalleryAsync"
@@ -165,6 +170,8 @@
             <MenuItem Header="View" ToolTip.Tip="Switch the library layout, toggle the log dock, or go fullscreen.">
                 <MenuItem Header="Game List" Click="OnShowLibrary"
                           ToolTip.Tip="Return to the game library." />
+                <MenuItem Header="Random Game" Click="OnRandomGame"
+                          ToolTip.Tip="Open a random game from the current filtered library." />
                 <Separator />
                 <MenuItem x:Name="GridModeMenuItem" Header="Grid Mode" ToggleType="CheckBox"
                           IsChecked="True" Click="OnGridView"
@@ -202,10 +209,12 @@
                 <MenuItem Header="Support 5DO..." Click="OnDonate"
                           ToolTip.Tip="Open the 5DO donation page on purelogiccode.com." />
             </MenuItem>
-        </Menu>
+            </Menu>
+        </LayoutTransformControl>
 
         <!-- Toolbar -->
-        <Border Grid.Row="1" x:Name="ToolbarBorder" Padding="10,5"
+        <LayoutTransformControl Grid.Row="1" x:Name="ToolbarScale">
+        <Border x:Name="ToolbarBorder" Padding="10,5"
                 Background="{DynamicResource ToolbarBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
             <Grid ColumnDefinitions="Auto,*,Auto">
@@ -214,21 +223,21 @@
                         <StackPanel Spacing="2">
                             <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
                                       Data="{StaticResource IconOpen}" />
-                            <TextBlock Text="Open" FontSize="10.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="Open" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button Classes="toolbar" Click="OnOpenBiosAsync" ToolTip.Tip="Open a 3DO BIOS ROM">
                         <StackPanel Spacing="2">
                             <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
                                       Data="{StaticResource IconBios}" />
-                            <TextBlock Text="BIOS" FontSize="10.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="BIOS" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button Classes="toolbar" Click="OnRefresh" ToolTip.Tip="Refresh the game list">
                         <StackPanel Spacing="2">
                             <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
                                       Data="{StaticResource IconRefresh}" />
-                            <TextBlock Text="Refresh" FontSize="10.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="Refresh" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
@@ -238,7 +247,7 @@
                         <StackPanel Spacing="2">
                             <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
                                       Data="{StaticResource IconFullscreen}" />
-                            <TextBlock Text="FullScr" FontSize="10.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="FullScr" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="StopButton" Classes="toolbar" Click="OnStop"
@@ -246,7 +255,7 @@
                         <StackPanel Spacing="2">
                             <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
                                       Data="{StaticResource IconStop}" />
-                            <TextBlock Text="Stop" FontSize="10.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="Stop" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="PlayPauseButton" Classes="toolbar" Click="OnPlayPause"
@@ -254,7 +263,7 @@
                         <StackPanel Spacing="2">
                             <PathIcon x:Name="PlayPauseIcon" Width="22" Height="22"
                                       HorizontalAlignment="Center" Data="{StaticResource IconPlay}" />
-                            <TextBlock x:Name="PlayPauseText" Text="Start" FontSize="10.5"
+                            <TextBlock x:Name="PlayPauseText" Text="Start"
                                        HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
@@ -265,14 +274,14 @@
                         <StackPanel Spacing="2">
                             <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
                                       Data="{StaticResource IconSettings}" />
-                            <TextBlock Text="Config" FontSize="10.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="Config" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button Classes="toolbar" Click="OnInputBindingsAsync" ToolTip.Tip="Configure keyboard and gamepad input">
                         <StackPanel Spacing="2">
                             <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
                                       Data="{StaticResource IconGamepad}" />
-                            <TextBlock Text="Pads" FontSize="10.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="Pads" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
@@ -282,28 +291,28 @@
                         <StackPanel Spacing="2">
                             <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
                                       Data="{StaticResource IconSave}" />
-                            <TextBlock Text="Save" FontSize="10.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="Save" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button Classes="toolbar" Click="OnLoadState" ToolTip.Tip="Load the current save slot">
                         <StackPanel Spacing="2">
                             <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
                                       Data="{StaticResource IconLoad}" />
-                            <TextBlock Text="Load" FontSize="10.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="Load" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button Classes="toolbar" Click="OnSaveSlotsAsync" ToolTip.Tip="Manage save slots">
                         <StackPanel Spacing="2">
                             <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
                                       Data="{StaticResource IconSlots}" />
-                            <TextBlock Text="Slots" FontSize="10.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="Slots" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="LogsButton" Classes="toolbar" Click="OnToggleLog" ToolTip.Tip="Show or hide the log dock">
                         <StackPanel Spacing="2">
                             <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
                                       Data="{StaticResource IconLogs}" />
-                            <TextBlock Text="Logs" FontSize="10.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="Logs" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -314,7 +323,7 @@
                         <StackPanel Spacing="2">
                             <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
                                       Data="{StaticResource IconList}" />
-                            <TextBlock Text="List" FontSize="10.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="List" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="GridViewButton" Classes="toolbar active" Click="OnGridView"
@@ -322,15 +331,17 @@
                         <StackPanel Spacing="2">
                             <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
                                       Data="{StaticResource IconGrid}" />
-                            <TextBlock Text="Grid" FontSize="10.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="Grid" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
             </Grid>
         </Border>
+        </LayoutTransformControl>
 
         <!-- Game library -->
-        <Grid Grid.Row="2" x:Name="LibraryView" RowDefinitions="Auto,*,Auto,Auto">
+        <LayoutTransformControl Grid.Row="2" x:Name="LibraryScale">
+        <Grid x:Name="LibraryView" RowDefinitions="Auto,*,Auto,Auto">
             <Border Grid.Row="0" Padding="14,8"
                     Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
@@ -357,11 +368,12 @@
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <ComboBox x:Name="LibraryFilterBox" Width="118" VerticalAlignment="Center"
                                   SelectionChanged="OnLibraryViewChanged"
-                                  ToolTip.Tip="Show all games, favorites, played games, or unplayed games.">
+                                  ToolTip.Tip="Show all, favorites, played, unplayed, or hidden games.">
                             <ComboBoxItem Content="All games" Tag="All" />
                             <ComboBoxItem Content="Favorites" Tag="Favorites" />
                             <ComboBoxItem Content="Played" Tag="Played" />
                             <ComboBoxItem Content="Unplayed" Tag="Unplayed" />
+                            <ComboBoxItem Content="Hidden" Tag="Hidden" />
                         </ComboBox>
                         <ComboBox x:Name="LibrarySortBox" Width="138" VerticalAlignment="Center"
                                   SelectionChanged="OnLibraryViewChanged"
@@ -372,6 +384,12 @@
                             <ComboBoxItem Content="Release year" Tag="ReleaseYear" />
                             <ComboBoxItem Content="Publisher" Tag="Publisher" />
                         </ComboBox>
+                        <Button x:Name="LibraryFiltersButton" Content="Filters"
+                                Click="OnLibraryFiltersAsync"
+                                ToolTip.Tip="Filter by genre, publisher, release year, region, or players." />
+                        <Button x:Name="LibraryDetailsButton" Content="Details"
+                                Click="OnLibraryDetailsAsync" IsEnabled="False"
+                                ToolTip.Tip="Open the selected game's details." />
                         <TextBlock Text="Icon size" Classes="caption" VerticalAlignment="Center"
                                    ToolTip.Tip="Thumbnail size used by the game library grid." />
                         <Slider x:Name="IconSizeSlider" Width="150" Minimum="128" Maximum="384"
@@ -562,6 +580,7 @@
                 </Grid>
             </Border>
         </Grid>
+        </LayoutTransformControl>
 
         <!-- Emulation view (shown while a game is booted) -->
         <Grid Grid.Row="2" x:Name="EmulationView" RowDefinitions="Auto,*"
@@ -716,12 +735,40 @@
                                     BorderBrush="{Binding Accent}" BorderThickness="3,0,0,0"
                                     CornerRadius="3" Padding="9,5" Margin="0,0,0,4"
                                     ToolTip.Tip="On-screen notification. Configure the position, opacity, and duration in Settings.">
-                                <TextBlock Text="{Binding Text}" Foreground="#F2F4F6"
-                                           FontSize="12" TextWrapping="Wrap" />
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                    <ctrl:AsyncBadge Grid.Column="0" Url="{Binding BadgeUrl}"
+                                                     IsVisible="{Binding HasBadge}"
+                                                     Width="40" Height="40" Stretch="Uniform"
+                                                     VerticalAlignment="Top" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Text}" Foreground="#F2F4F6"
+                                               FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </Grid>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <!-- Achievement unlock overlay. -->
+                <Border x:Name="AchievementUnlockPanel" IsVisible="False"
+                        HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                        Margin="18" MaxWidth="440"
+                        Background="#F0141519" BorderBrush="{DynamicResource AccentBrush}"
+                        BorderThickness="1" CornerRadius="8" Padding="12,10"
+                        ToolTip.Tip="Achievement unlock overlay with the earned badge, title, and points.">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <ctrl:AsyncBadge x:Name="AchievementUnlockBadge" Grid.Column="0"
+                                         Width="56" Height="56" Stretch="Uniform"
+                                         VerticalAlignment="Top" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="Achievement unlocked" Foreground="#F2F4F6"
+                                       FontSize="12" Opacity="0.8" />
+                            <TextBlock x:Name="AchievementUnlockTitle" Foreground="#F2F4F6"
+                                       FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="AchievementUnlockPoints"
+                                       Foreground="{DynamicResource AccentBrush}" FontSize="11" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
 
                 <!-- In-game quick menu. Keyboard, mouse, or the Select+Start gamepad chord. -->
                 <Border x:Name="QuickMenuPanel" IsVisible="False"
@@ -729,6 +776,7 @@
                         Background="#F0141519" BorderBrush="#663DAEE9" BorderThickness="1"
                         CornerRadius="8" Padding="18,16" MinWidth="300"
                         ToolTip.Tip="Quick access to save/load, rewind, fast-forward, screenshots, reset, cheats, and settings.">
+                    <LayoutTransformControl x:Name="QuickMenuScale">
                     <StackPanel Spacing="8">
                         <TextBlock Text="Quick Menu" Foreground="#F2F4F6"
                                    FontSize="16" FontWeight="SemiBold" />
@@ -791,12 +839,14 @@
                         <TextBlock Text="Up/Down select · Enter activate · F4 or Esc close"
                                    Foreground="#6E747D" FontSize="10" Margin="0,4,0,0" />
                     </StackPanel>
+                    </LayoutTransformControl>
                 </Border>
             </Grid>
         </Grid>
 
         <!-- Log dock -->
-        <Border Grid.Row="3" x:Name="LogPanel" IsVisible="False" Height="180"
+        <LayoutTransformControl Grid.Row="3" x:Name="LogScale">
+        <Border x:Name="LogPanel" IsVisible="False" Height="180"
                 Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
             <Grid RowDefinitions="Auto,*">
@@ -828,12 +878,14 @@
                          ToolTip.Tip="Recent diagnostic messages. Open the Log Viewer for filtering." />
             </Grid>
         </Border>
+        </LayoutTransformControl>
 
         <!-- Status bar -->
-        <Border Grid.Row="4" x:Name="StatusBarBorder" Padding="10,4"
+        <LayoutTransformControl Grid.Row="4" x:Name="StatusScale">
+        <Border x:Name="StatusBarBorder" Padding="10,4"
                 Background="{DynamicResource StatusBarBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
                 <Ellipse Width="6" Height="6" Margin="0,0,7,0" VerticalAlignment="Center"
                          Fill="{DynamicResource AccentBrush}" />
                 <TextBlock x:Name="StatusText" Grid.Column="1" Classes="status"
@@ -842,12 +894,16 @@
                 <TextBlock x:Name="RetroAchievementsText" Grid.Column="2" Classes="status" Margin="12,0"
                            TextTrimming="CharacterEllipsis"
                            ToolTip.Tip="RetroAchievements account, achievement progress, and rich presence." />
-                <TextBlock x:Name="RendererText" Grid.Column="3" Classes="status" Margin="12,0"
+                <TextBlock x:Name="NetplayText" Grid.Column="3" Classes="status" Margin="12,0"
+                           IsVisible="False" TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="Netplay quality, maximum input wait, and input resends for this session." />
+                <TextBlock x:Name="RendererText" Grid.Column="4" Classes="status" Margin="12,0"
                            ToolTip.Tip="Active graphics renderer, API version, and video filter." />
-                <TextBlock x:Name="FpsText" Grid.Column="4" Classes="statusStrong"
+                <TextBlock x:Name="FpsText" Grid.Column="5" Classes="statusStrong"
                            MinWidth="60" TextAlignment="Right"
                            ToolTip.Tip="Measured emulated frame rate and, when configured above 60 Hz, the measured display rate." />
             </Grid>
         </Border>
+        </LayoutTransformControl>
     </Grid>
 </Window>

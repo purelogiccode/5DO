@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
@@ -110,6 +111,52 @@ public sealed class RaLeaderboardDefinition
 
     /// <summary>Gets a value indicating whether the leaderboard is hidden.</summary>
     public bool Hidden { get; init; }
+}
+
+/// <summary>One entry on a RetroAchievements leaderboard page.</summary>
+[SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "Public API data-transfer properties are consumed by callers and tests.")]
+public sealed class RaLeaderboardEntry
+{
+    /// <summary>Gets the rank on the leaderboard.</summary>
+    public uint Rank { get; init; }
+
+    /// <summary>Gets the player's display name.</summary>
+    public string User { get; init; } = string.Empty;
+
+    /// <summary>Gets the raw score value.</summary>
+    public int Score { get; init; }
+
+    /// <summary>Gets the score formatted for the board's value type.</summary>
+    public string FormattedScore { get; init; } = string.Empty;
+
+    /// <summary>Gets the submission timestamp.</summary>
+    public DateTimeOffset DateSubmitted { get; init; }
+}
+
+/// <summary>One page of leaderboard entries and its total count.</summary>
+[SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "Public API data-transfer properties are consumed by callers and tests.")]
+public sealed class RaLeaderboardEntriesResult
+{
+    /// <summary>Gets a value indicating whether the request succeeded.</summary>
+    public bool Success { get; init; }
+
+    /// <summary>Gets the failure message, or an empty string.</summary>
+    public string Error { get; init; } = string.Empty;
+
+    /// <summary>Gets the number of entries returned in this page.</summary>
+    public int Count { get; init; }
+
+    /// <summary>Gets the total number of entries on the leaderboard.</summary>
+    public int Total { get; init; }
+
+    /// <summary>Gets the returned entries.</summary>
+    public IReadOnlyList<RaLeaderboardEntry> Entries { get; init; } = [];
 }
 
 /// <summary>The achievements, leaderboards, and rich presence for a game.</summary>

@@ -18,6 +18,10 @@ public enum LibraryFilter
 
     /// <summary>Show games that have never been played.</summary>
     Unplayed,
+
+    /// <summary>Show games hidden from the main library.</summary>
+    Hidden,
+
 }
 
 /// <summary>Library sort orders exposed by the desktop shell.</summary>
@@ -46,11 +50,21 @@ public static class LibraryQuery
     /// <param name="entry">Library entry.</param>
     /// <param name="query">Search text; empty matches everything.</param>
     /// <param name="filter">Collection filter.</param>
+    /// <param name="facets">Optional metadata facets.</param>
     /// <returns><see langword="true"/> when the entry should be visible.</returns>
-    public static bool Matches(GameLibraryEntry entry, string? query, LibraryFilter filter)
+    public static bool Matches(
+        GameLibraryEntry entry,
+        string? query,
+        LibraryFilter filter,
+        LibraryFacets? facets = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (!MatchesFilter(entry, filter))
+        {
+            return false;
+        }
+
+        if (facets is not null && !facets.Matches(entry))
         {
             return false;
         }
@@ -105,18 +119,20 @@ public static class LibraryQuery
     /// <param name="query">Search text; empty matches everything.</param>
     /// <param name="filter">Collection filter.</param>
     /// <param name="sort">Sort order.</param>
+    /// <param name="facets">Optional metadata facets.</param>
     /// <returns>A new, sorted list.</returns>
     public static IReadOnlyList<GameLibraryEntry> Apply(
         IEnumerable<GameLibraryEntry> entries,
         string? query,
         LibraryFilter filter,
-        LibrarySort sort)
+        LibrarySort sort,
+        LibraryFacets? facets = null)
     {
         ArgumentNullException.ThrowIfNull(entries);
         var result = new List<GameLibraryEntry>();
         foreach (GameLibraryEntry entry in entries)
         {
-            if (Matches(entry, query, filter))
+            if (Matches(entry, query, filter, facets))
             {
                 result.Add(entry);
             }
@@ -130,10 +146,14 @@ public static class LibraryQuery
     {
         return filter switch
         {
-            LibraryFilter.Favorites => entry.Favorite,
-            LibraryFilter.Played => entry.PlaytimeSeconds > 0 || entry.LastPlayedUtc is not null,
-            LibraryFilter.Unplayed => entry.PlaytimeSeconds <= 0 && entry.LastPlayedUtc is null,
-            _ => true,
+            LibraryFilter.Favorites => !entry.Hidden && entry.Favorite,
+            LibraryFilter.Played => !entry.Hidden
+                && (entry.PlaytimeSeconds > 0 || entry.LastPlayedUtc is not null),
+            LibraryFilter.Unplayed => !entry.Hidden
+                && entry.PlaytimeSeconds <= 0
+                && entry.LastPlayedUtc is null,
+            LibraryFilter.Hidden => entry.Hidden,
+            _ => !entry.Hidden,
         };
     }
 

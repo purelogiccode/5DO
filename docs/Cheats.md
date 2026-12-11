@@ -116,6 +116,45 @@ if word 0x00200100 < 0x0032 then write16 0x00200100 = 0x0064
 if button B then write8 0x00200200 = 0x01
 ```
 
+## RAM search
+
+When a code is not known, **RAM Search** in the Cheats window (or `cheat search` in
+the CLI) finds a value in CPU-visible guest RAM and turns the address into a normal
+`write` code:
+
+1. Load a save state from the same game and moment, or start the game.
+2. Enter a value (decimal or `0x` hex) and its width (8, 16, or 32 bits), then **Scan**.
+3. Change the value in the game, enter the new value, and use **Filter** with a
+   comparison such as equal, less, greater, changed, unchanged, increased, or
+   decreased. Repeat until the candidate list is small.
+4. Select a candidate and **Copy Code**, **Add** (disabled), or **Freeze** (an enabled
+   write that runs every frame). The result is an ordinary cheat entry and can be
+   edited or disabled like any other.
+
+The desktop search starts at the width's natural alignment and snapshots RAM on the
+emulation thread, so a scan is safe while the game is running. The candidate list is
+capped at 100,000 addresses per scan; the window displays the first 1,000 and reports a
+truncated scan. The CLI persists the full candidate list so a follow-up scan can run in
+a later process:
+
+```powershell
+# First scan of a saved state; writes the candidate list.
+5do cheat search --state run.state --value 0x12345678 --size 32 --out scan.json
+
+# Follow-up scan after loading the next state.
+5do cheat search --state later.state --scan scan.json --compare changed --value 0 --out scan2.json
+
+# Filter by an absolute value and print the generated write codes.
+5do cheat search --state run.state --scan scan.json --compare less --value 100
+```
+
+`--size` accepts `8`, `16`, or `32`; `--alignment` overrides the default width
+alignment. `--compare` accepts `equal`, `not-equal`, `less`, `less-or-equal`, `greater`,
+`greater-or-equal`, `changed`, `unchanged`, `increased`, and `decreased`.
+`--out` writes a `RamSearchDocument` JSON file, and `--json` prints
+`state`, `scanInput`, `scanOutput`, `size`, `alignment`, `comparison`, `count`,
+`truncated`, and up to 1,000 `results` with `address`, `value`, and `writeCode`.
+
 ## CLI
 
 ```powershell
@@ -168,6 +207,10 @@ the source of truth for which entries are enabled.
   reapplication.
 - Store tests cover atomic roundtrip, missing files, invalid-code preservation, malformed
   JSON, unsupported document versions, and game ID normalization.
-- CLI process tests cover add/list/enable/disable/remove and malformed-code errors.
+- RAM-search tests cover values in 8/16/32-bit widths, alignment, every follow-up
+  comparison, generated write codes, snapshot byte order, document roundtrip, and the
+  first-scan-before-filter guard.
+- CLI process tests cover add/list/enable/disable/remove, malformed-code errors, first
+  and follow-up RAM scans, JSON output, saved scan files, and missing `--value` errors.
 - The `run --cheat-code` smoke path reports the write count in `run --json` and the
   patched bytes in `--dump-ram`.

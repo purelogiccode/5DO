@@ -51,6 +51,7 @@ public sealed class TimelineStrip : Control
 
     private InputTimeline? _timeline;
     private int _selectedFrame;
+    private int _player;
 
     /// <summary>Initializes a new timeline strip.</summary>
     public TimelineStrip()
@@ -84,6 +85,17 @@ public sealed class TimelineStrip : Control
         }
     }
 
+    /// <summary>Gets or sets the zero-based player whose rows are drawn.</summary>
+    public int Player
+    {
+        get => _player;
+        set
+        {
+            _player = Math.Max(0, value);
+            InvalidateVisual();
+        }
+    }
+
     /// <inheritdoc />
     public override void Render(DrawingContext context)
     {
@@ -106,22 +118,29 @@ public sealed class TimelineStrip : Control
         for (var row = 0; row < Buttons.Length; row++)
         {
             ControllerButton button = Buttons[row];
-            for (var index = 0; index < _timeline.Entries.Count; index++)
+            var end = _timeline.FrameCount;
+            for (var index = _timeline.Entries.Count - 1; index >= 0; index--)
             {
                 InputScriptEntry entry = _timeline.Entries[index];
-                if (!entry.State.IsDown(button))
+                if (entry.Player != _player)
                 {
                     continue;
                 }
 
-                var end = index + 1 < _timeline.Entries.Count
-                    ? _timeline.Entries[index + 1].Frame
-                    : _timeline.FrameCount;
-                var x = entry.Frame / (double)_timeline.FrameCount * width;
-                var right = Math.Max(x + 1, end / (double)_timeline.FrameCount * width);
-                context.FillRectangle(
-                    RowBrushes[row],
-                    new Rect(x, row * rowHeight + 1, Math.Max(1, right - x), Math.Max(1, rowHeight - 2)));
+                if (entry.State.IsDown(button))
+                {
+                    var x = entry.Frame / (double)_timeline.FrameCount * width;
+                    var right = Math.Max(x + 1, end / (double)_timeline.FrameCount * width);
+                    context.FillRectangle(
+                        RowBrushes[row],
+                        new Rect(
+                            x,
+                            row * rowHeight + 1,
+                            Math.Max(1, right - x),
+                            Math.Max(1, rowHeight - 2)));
+                }
+
+                end = entry.Frame;
             }
         }
 

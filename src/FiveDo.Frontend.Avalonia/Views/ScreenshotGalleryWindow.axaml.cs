@@ -41,7 +41,8 @@ public partial class ScreenshotGalleryWindow : Window
 
     /// <summary>Creates the window for a screenshot directory.</summary>
     /// <param name="directory">Directory to scan.</param>
-    public ScreenshotGalleryWindow(string directory)
+    /// <param name="gameFilter">Optional initial game-name filter.</param>
+    public ScreenshotGalleryWindow(string directory, string? gameFilter = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         InitializeComponent();
@@ -49,6 +50,7 @@ public partial class ScreenshotGalleryWindow : Window
         ScreenshotList.ItemsSource = _rows;
         DateFilterCombo.ItemsSource = DateFilters;
         DateFilterCombo.SelectedIndex = 0;
+        GameFilterBox.Text = gameFilter ?? string.Empty;
         GameFilterBox.TextChanged += OnGameFilterChanged;
         DateFilterCombo.SelectionChanged += OnDateFilterChanged;
         _filterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };

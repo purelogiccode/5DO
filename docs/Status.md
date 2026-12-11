@@ -9,8 +9,8 @@ a shell-less core, and opera-libretro's 18 core options are covered by 5DO; the 
 reference behavior not modeled is the ODE virtual-disc guest API. The new product backlog
 covers compatibility/recommended settings, hotkey and controller polish, privacy
 controls, Library 2.0, RetroAchievements 2.0, accessibility/couch UI, window/display QoL,
-save-state QoL, slow motion, cheat search, screenshot extras, netplay social QoL, disc
-patches, ODE, and the in-app updater. See `ImplementationPlan.md` §3.4–§3.7.
+save-state QoL, slow motion, screenshot extras, netplay social QoL, disc patches, ODE,
+and the in-app updater. See `ImplementationPlan.md` §3.4-§3.6.
 The first product features are also in: the Input Bindings dialog now has a **Hotkeys**
 tab with keyboard rebind/clear/reset, optional direct gamepad hotkeys, edge-triggered
 Fast forward, configurable dead zone/trigger threshold, and conflict detection; save
@@ -19,11 +19,34 @@ filtering, search, sorting, and an opt-in newest-manual-slot load on game open; 
 geometry, start-fullscreen, and fullscreen-monitor selection are remembered; Settings >
 Privacy controls automatic bug reports/statistics and can clear the saved RA token;
 screenshots support tags and notes and can be saved as PNG, JPEG, or WebP; the TAS movie
-editor edits every recorded player; slow motion adds 0.5x/0.25x presentation with a
-hotkey, menu, and quick-menu button; the gamepad tab adds a configurable stick response
-curve; input bindings can load, save, import, and export named profiles; Settings >
-Privacy shows the exact bug-report and launch-statistics payloads.
-Suite **2,805/2,805**; build, format, and InspectCode
+editor edits every recorded player, the input recorder captures every active PBUS port
+with the `@pN` script token, and the Input Timeline window/CLI edit players 1-6
+(`UX-50` complete); slow motion adds 0.5x/0.25x presentation with a hotkey, menu, and
+quick-menu button; the gamepad tab adds a configurable stick response curve; input
+bindings can load, save, import, and export named profiles; Settings > Privacy shows the
+exact bug-report and launch-statistics payloads; `disc patch` and **File > Apply Disc
+Patch...** apply IPS/BPS patches with CRC/SHA verification and per-game profiles
+(`SYS-30` complete); **File > Compatibility...** shows the embedded compatibility grade,
+notes, known issues, and recommended settings and applies them without replacing
+explicit overrides (`UX-40` complete); the RetroAchievements token is stored through
+Windows DPAPI, the macOS Keychain, or libsecret and legacy plaintext tokens are migrated
+and removed (`UX-43` complete); the input bindings dialog supports per-game profiles,
+Set All/Clear All, and opt-in XInput rumble feedback (`UX-41` complete); the Cheats window
+has a **RAM Search** dialog and `cheat search` persists/resumes scans and generates write
+codes (`UX-48` complete); the library's **Details** pane shows offline metadata, activity,
+compatibility, matching save slots, screenshot count, and manual media; genre, publisher,
+release year, region, and player-count facets filter the library; custom collections,
+hidden games, **View > Random Game**, an in-app metadata catalog lookup, a game-scoped
+screenshot gallery, multi-disc set grouping/playlist launch, RetroAchievements progress
+without starting the game (`UX-39` complete), the full accessibility/couch UI set —
+dark/light/high-contrast themes, 100–200% interface scale, screen-reader labels/live
+status, controller-only focus navigation, and a larger Deck layout (`UX-44` complete) —
+and screenshot-on-achievement-unlock, badge images in unlock toasts and the
+achievements window, the local leaderboard browser, opt-in unofficial achievements, the
+offline leaderboard-score queue (`UX-42` complete), and a netplay quality display,
+measured handshake RTT, an advisory delay recommendation, reconnect-time automatic delay
+negotiation, and shareable lobby invite links (`NET-03` partial) are available.
+Suite **2,997/2,997**; build, format, and InspectCode
 are clean; the frontend smoke marker passes.
 
 **2026-12-05, v1.22.0 VRR and paged-library release:** adaptive-sync presentation now

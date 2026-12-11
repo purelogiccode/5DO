@@ -18,6 +18,7 @@ public partial class CheatsWindow : Window
     private readonly string _path;
     private readonly CheatSet _set;
     private readonly Action? _changed;
+    private readonly Func<byte[]>? _ramSnapshot;
 
     /// <summary>Creates an empty window for XAML preview and smoke tests.</summary>
     public CheatsWindow()
@@ -36,12 +37,14 @@ public partial class CheatsWindow : Window
     /// <param name="path">Cheat document path.</param>
     /// <param name="document">Loaded document.</param>
     /// <param name="changed">Optional callback invoked after a successful save.</param>
+    /// <param name="ramSnapshot">Optional RAM snapshot provider for the search dialog.</param>
     public CheatsWindow(
         string gameId,
         string gameName,
         string path,
         CheatDocument document,
-        Action? changed)
+        Action? changed,
+        Func<byte[]>? ramSnapshot = null)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(document);
@@ -50,6 +53,7 @@ public partial class CheatsWindow : Window
         _path = path;
         _set = CheatSet.FromDocument(document);
         _changed = changed;
+        _ramSnapshot = ramSnapshot;
         HeaderText.Text = string.IsNullOrWhiteSpace(gameName)
             ? "Cheats"
             : $"Cheats - {gameName}";
@@ -162,6 +166,42 @@ public partial class CheatsWindow : Window
         EnabledCheck.IsChecked = false;
         RefreshList();
         RefreshStatus();
+    }
+
+    private void OnRamSearch(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(ShowRamSearchAsync, "searching RAM");
+    }
+
+    private async System.Threading.Tasks.Task ShowRamSearchAsync()
+    {
+        if (_ramSnapshot is null)
+        {
+            StatusText.Text = "RAM search needs a running game.";
+            return;
+        }
+
+        var window = new RamSearchWindow(_ramSnapshot);
+        CheatEntry? entry = await window.ShowDialog<CheatEntry?>(this).ConfigureAwait(true);
+        if (entry is null)
+        {
+            return;
+        }
+
+        try
+        {
+            CheatEntry added = _set.Add(entry);
+            if (Save())
+            {
+                RefreshList(added.Name);
+                RefreshStatus();
+            }
+        }
+        catch (Exception exception) when (exception is ArgumentException or FormatException)
+        {
+            Serilog.Log.Debug(exception, "RAM-search cheat add failed.");
+            StatusText.Text = exception.Message;
+        }
     }
 
     private void OnClose(object? sender, RoutedEventArgs e)

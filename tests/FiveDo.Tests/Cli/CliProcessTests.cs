@@ -2025,6 +2025,76 @@ public sealed class CliProcessTests
     }
 
     [Fact]
+    public void MovieTimeline_ExportsAndEditsASelectedPlayer()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"fivedo-cli-movie-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var sourcePath = Path.Combine(directory, "source.5domovie");
+        var exportedPath = Path.Combine(directory, "player2.timeline.txt");
+        var editedPath = Path.Combine(directory, "player2-edited.timeline.txt");
+        try
+        {
+            var movie = new FiveDo.Tas.Movie(
+                new FiveDo.Tas.MovieHeader { GameName = "Timeline" },
+                [
+                    Packet(new ControllerState(ControllerButton.A), new ControllerState(ControllerButton.B)),
+                    Packet(new ControllerState(ControllerButton.A), new ControllerState(ControllerButton.B)),
+                    Packet(ControllerState.Empty, ControllerState.Empty),
+                ]);
+            FiveDo.Tas.MovieFile.Save(sourcePath, movie);
+
+            CliResult export = Invoke(
+                "movie",
+                "timeline",
+                "export",
+                sourcePath,
+                "--out",
+                exportedPath,
+                "--player",
+                "2",
+                "--json");
+
+            Assert.Equal(0, export.Code);
+            Assert.Contains("@p2", File.ReadAllText(exportedPath), StringComparison.Ordinal);
+
+            CliResult set = Invoke(
+                "movie",
+                "timeline",
+                "set",
+                exportedPath,
+                "--frame",
+                "1",
+                "--buttons",
+                "C,Down",
+                "--player",
+                "2",
+                "--out",
+                editedPath,
+                "--json");
+
+            Assert.Equal(0, set.Code);
+            FiveDo.Tas.InputTimeline timeline = FiveDo.Tas.InputTimeline.Load(editedPath, 3);
+            Assert.Equal(
+                ControllerButton.C | ControllerButton.Down,
+                timeline.StateAt(1, 1).Buttons);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    private static byte[] Packet(ControllerState player1, ControllerState player2)
+    {
+        var packet = new byte[PbusEncoder.PacketSize];
+        PbusEncoder.Encode([player1, player2], packet);
+        return packet;
+    }
+
+    [Fact]
     public void MovieVerify_MismatchedEvidence_ReturnsTwo()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"fivedo-cli-movie-{Guid.NewGuid():N}");
@@ -2410,6 +2480,51 @@ public sealed class CliProcessTests
             Assert.NotEqual(0, result.Code);
             Assert.Contains("overwrite", result.Error, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(original, File.ReadAllBytes(sourcePath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DiscPatch_AppliesIpsAndReportsJson()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "fivedo-cli-patch-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string sourcePath = Path.Combine(directory, "source.iso");
+            string patchPath = Path.Combine(directory, "translation.ips");
+            string outputPath = Path.Combine(directory, "patched.iso");
+            byte[] source = [1, 2, 3, 4, 5, 6, 7, 8];
+            File.WriteAllBytes(sourcePath, source);
+            var patch = new List<byte>();
+            patch.AddRange("PATCH"u8.ToArray());
+            patch.AddRange([0, 0, 2, 0, 2, 0xAA, 0xBB]);
+            patch.AddRange([0x45, 0x4F, 0x46]);
+            File.WriteAllBytes(patchPath, patch.ToArray());
+
+            CliResult result = Invoke(
+                "disc",
+                "patch",
+                sourcePath,
+                "--patch",
+                patchPath,
+                "--out",
+                outputPath,
+                "--json");
+
+            Assert.Equal(0, result.Code);
+            using JsonDocument document = JsonDocument.Parse(result.Output);
+            JsonElement root = document.RootElement;
+            Assert.True(root.GetProperty("ok").GetBoolean());
+            Assert.Equal("ips", root.GetProperty("format").GetString());
+            Assert.Equal(8, root.GetProperty("targetBytes").GetInt64());
+            Assert.Equal(64, root.GetProperty("sourceSha256").GetString()!.Length);
+            Assert.Equal(64, root.GetProperty("targetSha256").GetString()!.Length);
+            Assert.Equal(source, File.ReadAllBytes(sourcePath));
+            Assert.Equal([1, 2, 0xAA, 0xBB, 5, 6, 7, 8], File.ReadAllBytes(outputPath));
         }
         finally
         {

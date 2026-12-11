@@ -12,7 +12,7 @@
                    ToolTip.Tip="Values entered here are stored per game and take precedence over the game database and file names." />
 
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Title" VerticalAlignment="Center"
                            ToolTip.Tip="Display title shown in the game library." />
                 <TextBox Grid.Row="0" Grid.Column="1" x:Name="TitleBox" ToolTip.Tip="Display title. Empty keeps the database title." />
@@ -66,7 +66,18 @@
                     </StackPanel>
                 </Grid>
 
-                <TextBlock Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2" x:Name="StatusText"
+                <TextBlock Grid.Row="9" Grid.Column="0" Text="Catalog" VerticalAlignment="Center"
+                           ToolTip.Tip="External library-metadata catalog." />
+                <Grid Grid.Row="9" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                    <TextBox x:Name="CatalogLocationBox" PlaceholderText="Catalog URL or path"
+                             ToolTip.Tip="HTTP(S) URL or a local catalog JSON file." />
+                    <Button Grid.Column="1" Content="Browse..." Click="OnBrowseCatalogAsync"
+                            ToolTip.Tip="Choose a local metadata catalog file." />
+                    <Button Grid.Column="2" Content="Look up" Click="OnLookupMetadataAsync"
+                            ToolTip.Tip="Search the catalog and fill the fields from the best match." />
+                </Grid>
+
+                <TextBlock Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2" x:Name="StatusText"
                            Opacity="0.75" FontSize="11" TextWrapping="Wrap"
                            ToolTip.Tip="Metadata file and save status." />
             </Grid>

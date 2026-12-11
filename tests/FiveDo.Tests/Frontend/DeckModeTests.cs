@@ -56,4 +56,17 @@ public sealed class DeckModeTests
         Assert.Equal(960, deck.Width);
         Assert.Equal(680, deck.Height);
     }
+
+    [Fact]
+    public void MainLayout_UsesLargerChromeAndCardsOnDeck()
+    {
+        DeckMainLayout deck = DeckMode.MainLayout(deck: true);
+        DeckMainLayout desktop = DeckMode.MainLayout(deck: false);
+
+        Assert.True(deck.MenuFontSize > desktop.MenuFontSize);
+        Assert.True(deck.ToolbarCaptionFontSize > desktop.ToolbarCaptionFontSize);
+        Assert.True(deck.SectionTitleFontSize > desktop.SectionTitleFontSize);
+        Assert.True(deck.StatusFontSize > desktop.StatusFontSize);
+        Assert.True(deck.LibraryCardSize > desktop.LibraryCardSize);
+    }
 }

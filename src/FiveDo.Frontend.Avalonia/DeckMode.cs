@@ -17,6 +17,19 @@ internal sealed record WelcomeLayout(
     double ButtonHeight,
     double ButtonFontSize);
 
+/// <summary>Desktop layout values used by the main window.</summary>
+/// <param name="MenuFontSize">Top-level menu label size.</param>
+/// <param name="ToolbarCaptionFontSize">Toolbar caption size.</param>
+/// <param name="SectionTitleFontSize">Library section heading size.</param>
+/// <param name="StatusFontSize">Status bar text size.</param>
+/// <param name="LibraryCardSize">Default library card size.</param>
+internal sealed record DeckMainLayout(
+    double MenuFontSize,
+    double ToolbarCaptionFontSize,
+    double SectionTitleFontSize,
+    double StatusFontSize,
+    double LibraryCardSize);
+
 /// <summary>
 /// Detects a Steam Deck-style session so the first-run BIOS offer can use a larger,
 /// touch- and controller-friendly layout.
@@ -57,6 +70,23 @@ internal static class DeckMode
                 BodyFontSize: 13,
                 ButtonHeight: 32,
                 ButtonFontSize: 13);
+
+    /// <summary>Returns the main-window layout for the current session.</summary>
+    /// <param name="deck">Whether the Deck layout should be used.</param>
+    internal static DeckMainLayout MainLayout(bool deck) =>
+        deck
+            ? new DeckMainLayout(
+                MenuFontSize: 14,
+                ToolbarCaptionFontSize: 12,
+                SectionTitleFontSize: 18,
+                StatusFontSize: 13,
+                LibraryCardSize: 220)
+            : new DeckMainLayout(
+                MenuFontSize: 12,
+                ToolbarCaptionFontSize: 10.5,
+                SectionTitleFontSize: 15,
+                StatusFontSize: 11,
+                LibraryCardSize: 176);
 
     private static bool IsEnabled(string? value)
     {

@@ -11,8 +11,8 @@ using FiveDo.Tas;
 namespace FiveDo.Frontend.Avalonia.Views;
 
 /// <summary>
-/// Loads a movie, shows its player-1 input as a per-button timeline, and applies edits
-/// back to a movie.
+/// Loads a movie, shows one player's input as a per-button timeline, and applies edits
+/// back to a movie. A player selector switches between the six controller ports.
 /// </summary>
 public partial class InputTimelineWindow : Window
 {
@@ -20,6 +20,7 @@ public partial class InputTimelineWindow : Window
     private Movie? _movie;
     private InputTimeline? _timeline;
     private string? _moviePath;
+    private int _player;
 
     /// <summary>Creates the input timeline window.</summary>
     public InputTimelineWindow()
@@ -40,7 +41,24 @@ public partial class InputTimelineWindow : Window
             (RightButton, ControllerButton.Right),
         ];
         Strip.FrameSelected += OnStripFrameSelected;
+        var players = new int[PbusEncoder.MaxControllers];
+        for (var i = 0; i < players.Length; i++)
+        {
+            players[i] = i + 1;
+        }
+
+        PlayerBox.ItemsSource = players;
+        PlayerBox.SelectedIndex = 0;
+        Strip.Player = 0;
         UpdateStatus();
+    }
+
+    private void OnPlayerChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        _player = Math.Clamp(PlayerBox.SelectedIndex, 0, PbusEncoder.MaxControllers - 1);
+        PlayerLabel.Text = $"Player {_player + 1} buttons";
+        Strip.Player = _player;
+        SelectFrame((int)Math.Round(FrameSlider.Value));
     }
 
     private void OnOpenClick(object? sender, RoutedEventArgs e)
@@ -110,7 +128,7 @@ public partial class InputTimelineWindow : Window
         var selected = Math.Clamp(frame, 0, _timeline.FrameCount - 1);
         Strip.SelectedFrame = selected;
         FrameText.Text = $"{selected} / {_timeline.FrameCount - 1}";
-        SetButtons(_timeline.StateAt(selected));
+        SetButtons(_timeline.StateAt(selected, _player));
         ApplyButton.IsEnabled = true;
     }
 
@@ -131,10 +149,11 @@ public partial class InputTimelineWindow : Window
         }
 
         var frame = Math.Clamp((int)Math.Round(FrameSlider.Value), 0, _timeline.FrameCount - 1);
-        _timeline = _timeline.WithFrame(frame, state);
+        _timeline = _timeline.WithFrame(frame, _player, state);
         Strip.Timeline = _timeline;
         Strip.SelectedFrame = frame;
-        StatusText.Text = $"Frame {frame}: {PbusDecoder.FormatButtons(state)}.";
+        StatusText.Text =
+            $"Player {_player + 1} frame {frame}: {PbusDecoder.FormatButtons(state)}.";
     }
 
     private void OnSaveTimelineClick(object? sender, RoutedEventArgs e)

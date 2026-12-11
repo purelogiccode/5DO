@@ -1,0 +1,41 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Light theme overrides. Common icons, sizes, and default resources come from Palette.axaml. -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://FiveDo/Styles/Palette.axaml" />
+    </ResourceDictionary.MergedDictionaries>
+
+    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F5F6F8" />
+    <SolidColorBrush x:Key="MenuBarBrush" Color="#ECEFF3" />
+    <SolidColorBrush x:Key="ToolbarBrush" Color="#E4E8ED" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#F0F2F5" />
+    <SolidColorBrush x:Key="StatusBarBrush" Color="#E8EBF0" />
+    <SolidColorBrush x:Key="FieldBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="HoverBrush" Color="#E8EDF3" />
+    <SolidColorBrush x:Key="PressedBrush" Color="#DCE3EA" />
+    <SolidColorBrush x:Key="BorderBrush" Color="#C9D0D8" />
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="#9AA5B1" />
+    <SolidColorBrush x:Key="TextBrush" Color="#20242A" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#5D6672" />
+    <SolidColorBrush x:Key="TextDimBrush" Color="#8A94A0" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#0067C0" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#1A7BD0" />
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="#00559F" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="SelectionBrush" Color="#D6E8F8" />
+    <SolidColorBrush x:Key="SelectionBorderBrush" Color="#0067C0" />
+    <SolidColorBrush x:Key="SuccessBrush" Color="#107C10" />
+    <SolidColorBrush x:Key="WarningBrush" Color="#9A6700" />
+    <SolidColorBrush x:Key="ErrorBrush" Color="#C42B1C" />
+
+    <Color x:Key="SystemAccentColor">#0067C0</Color>
+    <Color x:Key="SystemAccentColorLight1">#1A7BD0</Color>
+    <Color x:Key="SystemAccentColorLight2">#3D92DD</Color>
+    <Color x:Key="SystemAccentColorLight3">#66A9E6</Color>
+    <Color x:Key="SystemAccentColorDark1">#00559F</Color>
+    <Color x:Key="SystemAccentColorDark2">#00447F</Color>
+    <Color x:Key="SystemAccentColorDark3">#00335F</Color>
+</ResourceDictionary>

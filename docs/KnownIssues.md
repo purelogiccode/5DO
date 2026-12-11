@@ -149,25 +149,30 @@ checksums are attached, and legal/attribution sign-off is recorded.
   text relies on the host's system font fallback; a minimal Linux image without a CJK
   font may show missing-glyph boxes even though the catalog is selected correctly.
 
-## RetroAchievements (2026-11-15)
+## RetroAchievements (2026-11-15; updated 2026-12-10)
 
-- The client uses the core achievement set and does not select bonus, specialty, or
-  exclusive subsets. Unofficial achievements are listed but never activated or awarded.
+- The client uses the core achievement set. Bonus, specialty, and exclusive subsets are
+  separate game IDs and the web API does not expose a listing endpoint, so they are not
+  selectable yet. Unofficial achievements are listed and can be activated with **Include
+  unofficial**; they never enter official totals or the award queue.
 - **Hardcore credit is pending RetroAchievements client approval.** The server currently
   injects `Warning: Unknown Emulator` and treats hardcore unlocks as casual. Casual mode
   is fully usable. A compliance request has been submitted; the review is tracked as
   `REL-14`. See [RetroAchievementsCompliance.md](RetroAchievementsCompliance.md).
-- Achievement unlocks are queued durably when the server is unavailable and retried every
-  30 seconds, after login, and when the matching game session starts. Leaderboard scores
-  are not queued offline; they require a live connection when the attempt completes and
-  are submitted only from hardcore mode.
+- Achievement unlocks and hardcore leaderboard scores are queued durably when the server
+  is unavailable and retried every 30 seconds, after login, and when the matching game
+  session starts. Leaderboard scores keep their completion age and are submitted only
+  from hardcore mode.
 - Hardcore permits fast-forward and creating save states (the save-slot manager can save
   and delete but not load). It blocks save-state loading, rewind, frame advance, cheats,
   TAS/movie playback, input recording, the movie editor, and the input timeline.
-- The achievement window is a text/progress list. RetroArch-style badge overlays and a
-  dedicated leaderboard browser are not implemented.
-- The API token is stored in the plain `settings.json`. Use a dedicated token and protect
-  the data directory if other users share the machine.
+- The achievements window shows badge images, a four-second in-game unlock overlay, and
+  the dedicated leaderboard browser with local values, remote entries, and official page
+  links. RetroArch-style full-screen animations are not implemented.
+- The Connect API token and the optional web API key are stored in the platform secure
+  store (Windows DPAPI, macOS Keychain, or libsecret). If no secure backend exists they
+  are memory-only for the session. Use dedicated credentials and protect the data
+  directory if other users share the machine.
 - Live validation passed for login, game identification, game data, session start,
   rich-presence ping, hardcore session start, and a real softcore award on Gex
   (achievement 579967). Leaderboard submission was not exercised because the tested 3DO
@@ -654,6 +659,11 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   failing, and deleted records (type 0) are skipped. This restores browsing and
   extraction for titles such as Onee-san to Issho! Kisekae Paradise and the 3DO
   Interactive Sampler CD 4.
+- Disc patches apply only to single-file **ISO**, **BIN**, and **IMG** images. CUE, CHD,
+  CDI, NRG, MDS, and CCD containers are rejected with conversion guidance; use
+  `disc convert` or extract the data track first. The current implementation patches the
+  raw file, so a BIN that is part of a CUE must be pointed to by the CUE or converted.
+  IPS32 truncation is not applied, and the output path must be new.
 - CLI JSON casing is split: `state inspect`/`state slots` are PascalCase for historical
   compatibility; other commands are camelCase.
 - Save states Brotli-compress large sections, so a state is typically 0.6-2.0 MB instead

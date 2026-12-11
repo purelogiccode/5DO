@@ -189,6 +189,24 @@ public sealed class MetadataCatalogClientTests
     }
 
     [Fact]
+    public void NormalizeCatalogLocation_ConvertsLocalPathsAndPreservesUrls()
+    {
+        using var temp = new TempDirectory();
+        var catalog = Path.Combine(temp.Path, "catalog.json");
+        File.WriteAllText(catalog, CatalogJson);
+
+        var fileUri = MetadataCatalogClient.NormalizeCatalogLocation(catalog);
+
+        Assert.True(Uri.TryCreate(fileUri, UriKind.Absolute, out Uri? uri));
+        Assert.True(uri.IsFile);
+        Assert.Equal(Path.GetFullPath(catalog), uri.LocalPath);
+        Assert.Equal(
+            "https://example.test/catalog.json",
+            MetadataCatalogClient.NormalizeCatalogLocation(" https://example.test/catalog.json "));
+        Assert.Throws<ArgumentException>(() => MetadataCatalogClient.NormalizeCatalogLocation(" "));
+    }
+
+    [Fact]
     public void Load_DropsNullRecordsAndNormalizesMedia()
     {
         using var temp = new TempDirectory();

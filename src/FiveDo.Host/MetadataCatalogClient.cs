@@ -71,6 +71,19 @@ public sealed class MetadataCatalogClient : IDisposable
     public static string DefaultCachePath =>
         Path.Combine(AppSettingsStore.DefaultDirectory, "metadata-cache.json");
 
+    /// <summary>Normalizes a user-entered catalog location to a URL or file URI.</summary>
+    /// <param name="location">HTTP(S) URL, file URI, or local JSON path.</param>
+    /// <returns>The absolute URL or file URI supplied to <see cref="LookupAsync"/>.</returns>
+    /// <exception cref="ArgumentException">Thrown when the location is empty.</exception>
+    public static string NormalizeCatalogLocation(string location)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(location);
+        var trimmed = location.Trim();
+        return File.Exists(trimmed)
+            ? new Uri(Path.GetFullPath(trimmed)).AbsoluteUri
+            : trimmed;
+    }
+
     /// <summary>Downloads, caches, and searches an external metadata catalog.</summary>
     /// <param name="title">Game title to match.</param>
     /// <param name="gameId">Optional 4DO game ID for an exact match.</param>

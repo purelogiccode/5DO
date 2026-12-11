@@ -23,7 +23,12 @@ public enum OsdSeverity
 /// <param name="Text">Display text.</param>
 /// <param name="Severity">Notification severity.</param>
 /// <param name="ExpiresAt">UTC time after which the notification is removed.</param>
-public sealed record OsdMessage(string Text, OsdSeverity Severity, DateTimeOffset ExpiresAt);
+/// <param name="BadgeUrl">Optional badge image URL.</param>
+public sealed record OsdMessage(
+    string Text,
+    OsdSeverity Severity,
+    DateTimeOffset ExpiresAt,
+    string BadgeUrl = "");
 
 /// <summary>
 /// Bounded, time-based queue of on-screen notifications.
@@ -85,8 +90,13 @@ public sealed class OsdNotifications
     /// <param name="text">Display text. Empty or whitespace text is ignored.</param>
     /// <param name="severity">Notification severity.</param>
     /// <param name="now">Current UTC time.</param>
+    /// <param name="badgeUrl">Optional badge image URL.</param>
     /// <returns>The queued message, or <see langword="null"/> when the text was empty.</returns>
-    public OsdMessage? Enqueue(string? text, OsdSeverity severity, DateTimeOffset now)
+    public OsdMessage? Enqueue(
+        string? text,
+        OsdSeverity severity,
+        DateTimeOffset now,
+        string? badgeUrl = null)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -94,7 +104,11 @@ public sealed class OsdNotifications
         }
 
         RemoveExpired(now);
-        var message = new OsdMessage(text.Trim(), severity, now + _lifetime);
+        var message = new OsdMessage(
+            text.Trim(),
+            severity,
+            now + _lifetime,
+            badgeUrl?.Trim() ?? string.Empty);
         _messages.Add(message);
         while (_messages.Count > MaxMessages)
         {

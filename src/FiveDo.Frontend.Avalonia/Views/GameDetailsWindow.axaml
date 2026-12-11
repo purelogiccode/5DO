@@ -1,0 +1,235 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:host="using:FiveDo.Host"
+        x:Class="FiveDo.Frontend.Avalonia.Views.GameDetailsWindow"
+        x:DataType="host:GameDetailsInfo"
+        Title="Game Details"
+        Width="900" Height="680"
+        MinWidth="720" MinHeight="520"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid RowDefinitions="*,Auto" Margin="16">
+        <Grid ColumnDefinitions="250,16,*">
+            <StackPanel Grid.Column="0"
+                        ToolTip.Tip="Cover art, format, game ID, size, and path.">
+                <Border Height="250" CornerRadius="4"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                        ToolTip.Tip="Cover art, format, game ID, size, and path.">
+                    <Panel>
+                        <TextBlock Text="5DO" FontSize="34" FontWeight="Bold" Opacity="0.12"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Image x:Name="CoverImage" Stretch="Uniform" Margin="8" />
+                    </Panel>
+                </Border>
+
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,10,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Format" Classes="caption" />
+                        <TextBlock Text="{Binding Entry.Format}" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="Game ID" Classes="caption" />
+                        <TextBlock Text="{Binding GameIdText}" FontFamily="Consolas,monospace"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel Margin="0,8,0,0">
+                    <TextBlock Text="Sectors" Classes="caption" />
+                    <TextBlock Text="{Binding SectorText}" />
+                </StackPanel>
+
+                <StackPanel Margin="0,8,0,0">
+                    <TextBlock Text="File size" Classes="caption" />
+                    <TextBlock Text="{Binding FileSizeText}" />
+                </StackPanel>
+
+                <StackPanel Margin="0,8,0,0">
+                    <TextBlock Text="Path" Classes="caption" />
+                    <TextBlock Text="{Binding Entry.Path}" FontSize="11" TextWrapping="Wrap"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </StackPanel>
+
+            <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4"
+                                ToolTip.Tip="Game title, description, and library metadata.">
+                        <TextBlock Text="{Binding Entry.Name}" FontSize="22" FontWeight="Bold"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Entry.MetadataText}" Classes="caption"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Entry.Description}" TextWrapping="Wrap"
+                                   IsVisible="{Binding HasDescription}" />
+                    </StackPanel>
+
+                    <Border CornerRadius="4" Padding="10"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                            ToolTip.Tip="Offline metadata for this game.">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Metadata" FontWeight="SemiBold" />
+                            <Grid ColumnDefinitions="110,*"
+                                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                                  RowSpacing="4">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Developer" Classes="caption" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Entry.Developer}" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Publisher" Classes="caption" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Entry.Publisher}" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Release year" Classes="caption" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Entry.ReleaseYear}" />
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Genre" Classes="caption" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Entry.Genre}" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Regions" Classes="caption" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Entry.Regions}" />
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="Players" Classes="caption" />
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding PlayersText}" />
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="Favorite" Classes="caption" />
+                                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding Entry.FavoriteGlyph}" />
+                                <TextBlock Grid.Row="7" Grid.Column="0" Text="Collections" Classes="caption" />
+                                <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding Entry.CollectionsText}" TextWrapping="Wrap" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="DiscSetPanel" CornerRadius="4" Padding="10"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                            IsVisible="False"
+                            ToolTip.Tip="Other discs detected with the same base title.">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Disc Set" FontWeight="SemiBold" />
+                            <ComboBox x:Name="DiscSetCombo" HorizontalAlignment="Stretch"
+                                      ToolTip.Tip="Choose the disc to launch." />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Content="Play Selected" Click="OnPlaySelectedDisc"
+                                        ToolTip.Tip="Boot the selected disc." />
+                                <Button Content="Play Set" Click="OnPlaySet"
+                                        ToolTip.Tip="Boot the selected disc with the full set as the active playlist." />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border CornerRadius="4" Padding="10"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                            ToolTip.Tip="Play time, launch history, and screenshot count for this game.">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Library" FontWeight="SemiBold" />
+                            <Grid ColumnDefinitions="110,*"
+                                  RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Play time" Classes="caption" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding PlaytimeText}" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Last played" Classes="caption" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LastPlayedText}" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Launches" Classes="caption" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding LaunchCountText}" />
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Screenshots" Classes="caption" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ScreenshotCountText}" />
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Hidden" Classes="caption" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding HiddenText}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border CornerRadius="4" Padding="10"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                            IsVisible="{Binding HasCompatibility}"
+                            ToolTip.Tip="Compatibility grade, notes, and known issues for this game.">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Compatibility" FontWeight="SemiBold" />
+                            <Grid ColumnDefinitions="110,*"
+                                  RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Grade" Classes="caption" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Compatibility.Grade}" FontWeight="SemiBold" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Status" Classes="caption" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Compatibility.Status}" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Known issues" Classes="caption" />
+                                <TextBlock Grid.Row="2" Grid.Column="1"
+                                           Text="{Binding Compatibility.KnownIssues}" TextWrapping="Wrap" />
+                            </Grid>
+                            <TextBlock Text="{Binding Compatibility.Notes}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border CornerRadius="4" Padding="10"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                            IsVisible="{Binding HasSaveSlots}"
+                            ToolTip.Tip="Save slots that belong to this game.">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Save slots" FontWeight="SemiBold" />
+                            <ListBox ItemsSource="{Binding SaveSlots}" MaxHeight="140">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="host:SaveStateSlotInfo">
+                                        <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding DisplaySavedAt}" Classes="caption" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding DisplaySlot}"
+                                                       Classes="caption" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </Border>
+
+                    <Border CornerRadius="4" Padding="10"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                            IsVisible="{Binding HasMedia}"
+                            ToolTip.Tip="Manual media attachments stored with this game.">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Media" FontWeight="SemiBold" />
+                            <ListBox x:Name="MediaList" ItemsSource="{Binding Media}" MaxHeight="110" />
+                            <Button Content="Open" Click="OnOpenMedia" HorizontalAlignment="Left"
+                                    ToolTip.Tip="Open the selected media attachment." />
+                        </StackPanel>
+                    </Border>
+
+                    <Border CornerRadius="4" Padding="10"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                            ToolTip.Tip="RetroAchievements progress for this game.">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="RetroAchievements" FontWeight="SemiBold" />
+                            <TextBlock x:Name="AchievementStatusText" TextWrapping="Wrap"
+                                       ToolTip.Tip="RetroAchievements account and request status." />
+                            <TextBlock x:Name="AchievementProgressText" FontWeight="SemiBold"
+                                       ToolTip.Tip="Achievement totals for the current disc." />
+                            <Button x:Name="AchievementLoadButton" Content="Load Progress"
+                                    Click="OnLoadAchievements" HorizontalAlignment="Left"
+                                    ToolTip.Tip="Fetch achievements and unlocked progress from RetroAchievements." />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+            <TextBlock x:Name="StatusText" VerticalAlignment="Center"
+                       TextWrapping="Wrap" Opacity="0.7" FontSize="11"
+                       ToolTip.Tip="Game-details status and action messages." />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Classes="accent" Content="Play" Click="OnPlay"
+                        ToolTip.Tip="Boot this game." />
+                <Button Content="Collections" Click="OnCollections"
+                        ToolTip.Tip="Choose collections or hide this game." />
+                <Button Content="Screenshots" Click="OnScreenshots"
+                        ToolTip.Tip="Browse screenshots for this game." />
+                <Button Content="Edit Metadata..." Click="OnEditMetadata"
+                        ToolTip.Tip="Edit this game's offline metadata." />
+                <Button Content="Open Folder" Click="OnOpenFolder"
+                        ToolTip.Tip="Open the folder that contains this disc image." />
+                <Button Content="Close" Click="OnClose"
+                        ToolTip.Tip="Close the game details." />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

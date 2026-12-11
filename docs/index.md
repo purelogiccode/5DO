@@ -76,7 +76,7 @@
 | Play games on the desktop app | [Installation](Installation.md), [User guide](UserGuide.md), [FAQ](FAQ.md) |
 | Use the headless emulator or automate tests | [CLI reference](CliReference.md), [Diagnostics](Diagnostics.md) |
 | Configure settings, profiles, or controllers | [Configuration](Configuration.md), [User guide](UserGuide.md) |
-| Understand save states, cheats, or TAS movies | [Save states](SaveStates.md), [Cheats](Cheats.md), [TAS movies](Tas.md) |
+| Understand save states, cheats, disc patches, or TAS movies | [Save states](SaveStates.md), [Cheats](Cheats.md), [Disc patches](DiscPatches.md), [TAS movies](Tas.md) |
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
@@ -244,7 +244,8 @@ the remaining work.
 - [Configuration](Configuration.md) — `settings.json`, profiles, paths, input, NVRAM, environment.
 - [Cover art](CoverArt.md) — online catalog, WebP pack, matching, R2 hosting, and takedown.
 - [Save states](SaveStates.md) — `.tdos` v3 layout, validation, slots, and diffing.
-- [Cheats](Cheats.md) — per-game code syntax, desktop manager, and CLI.
+- [Cheats](Cheats.md) - per-game code syntax, RAM search, desktop manager, and CLI.
+- [Disc patches](DiscPatches.md) - IPS/BPS application, verification, desktop/CLI flows, and per-game profiles.
 - [TAS movies](Tas.md) — `.5domovie` recording, replay, verification, branching, and editing.
 - [Audio](Audio.md) — DSP clock, OpenAL output, WAV capture, tap, analysis, and pacing.
 - [Video](Video.md) — VDLP, frame assembly, OpenGL/GLES pipeline, filters, and probes.

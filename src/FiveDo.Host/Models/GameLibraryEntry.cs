@@ -75,6 +75,17 @@ public sealed record GameLibraryEntry(
     /// <summary>Gets the number of times the disc was opened.</summary>
     public int LaunchCount { get; init; }
 
+    /// <summary>Gets a value indicating whether the user hid this game from the main library.</summary>
+    public bool Hidden { get; init; }
+
+    /// <summary>Gets the user collections that contain this game.</summary>
+    public IReadOnlyList<string> Collections { get; init; } = [];
+
+    /// <summary>Gets the comma-separated collection names for display.</summary>
+    public string CollectionsText => Collections.Count == 0
+        ? string.Empty
+        : string.Join(", ", Collections);
+
     /// <summary>Gets the favorite indicator shown by the desktop shell.</summary>
     public string FavoriteGlyph => Favorite ? "★" : "☆";
 

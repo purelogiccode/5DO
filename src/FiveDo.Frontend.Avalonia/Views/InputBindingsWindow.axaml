@@ -36,14 +36,24 @@
                                Text="Keyboard: select Rebind, then press the new key. Gamepad: choose a 3DO button for each physical control."
                                ToolTip.Tip="Keyboard rows capture the next key. Gamepad rows map a physical control to a 3DO button." />
                 </Grid>
+                <CheckBox x:Name="UseForGameCheck" Content="Use for this game"
+                          ToolTip.Tip="Save these bindings as a per-game profile instead of changing the global profile." />
             </StackPanel>
 
             <TabControl Grid.Row="1" Margin="0,8"
                         ToolTip.Tip="Keyboard and gamepad binding pages.">
                 <TabItem Header="Keyboard" ToolTip.Tip="Rebind each 3DO button to a keyboard key.">
-                    <ScrollViewer>
-                        <StackPanel x:Name="RowsPanel" Spacing="4" Margin="4" />
-                    </ScrollViewer>
+                    <Grid RowDefinitions="Auto,*" Margin="4">
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
+                            <Button Content="Set All" Click="OnSetAll"
+                                    ToolTip.Tip="Bind every keyboard button in order, starting with the first unbound button." />
+                            <Button Content="Clear All" Click="OnClearAll"
+                                    ToolTip.Tip="Clear every keyboard binding for this player." />
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1">
+                            <StackPanel x:Name="RowsPanel" Spacing="4" />
+                        </ScrollViewer>
+                    </Grid>
                 </TabItem>
                 <TabItem Header="Gamepad" ToolTip.Tip="Map physical gamepad controls to 3DO buttons.">
                     <Grid RowDefinitions="Auto,*" Margin="4">
@@ -75,6 +85,12 @@
                                 <TextBlock x:Name="StickCurveText" Grid.Column="2" Width="42"
                                            TextAlignment="Right" VerticalAlignment="Center" />
                             </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Clear All" Click="OnClearGamepad"
+                                        ToolTip.Tip="Clear every gamepad mapping for this player." />
+                                <CheckBox x:Name="RumbleCheck" Content="Rumble on gamepad hotkeys"
+                                          ToolTip.Tip="Pulse XInput rumble when a gamepad hotkey fires. Opt-in host feedback; 3DO games have no rumble protocol." />
+                            </StackPanel>
                             <TextBlock TextWrapping="Wrap" Opacity="0.8"
                                        Text="Left-stick directions fall back to the D-pad when no stick binding is set; analog triggers fall back to the matching shoulder."
                                        ToolTip.Tip="Unmapped stick directions and triggers use sensible fallbacks." />

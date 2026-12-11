@@ -39,6 +39,9 @@ public partial class InputBindingsWindow : Window
 
     private InputProfile _profile;
     private readonly Func<GamepadState>? _gamepadState;
+    private readonly string? _gameId;
+    private bool _useForGame;
+    private bool _settingAll;
     private KeyboardBindingEditor _editor;
     private HotkeyBindingEditor _hotkeyEditor;
     private DispatcherTimer? _gamepadTimer;
@@ -55,6 +58,9 @@ public partial class InputBindingsWindow : Window
     private bool _applyingProfile;
     private string? _pendingDeleteName;
 
+    /// <summary>Gets a value indicating whether the result should be saved for the current game.</summary>
+    public bool UseForGame => _useForGame;
+
     /// <summary>Creates the dialog with the default input profile.</summary>
     public InputBindingsWindow()
         : this(InputProfile.CreateDefault())
@@ -64,7 +70,7 @@ public partial class InputBindingsWindow : Window
     /// <summary>Creates the dialog for an input profile. The profile is copied.</summary>
     /// <param name="profile">Profile to edit.</param>
     public InputBindingsWindow(InputProfile profile)
-        : this(profile, null)
+        : this(profile, gamepadState: null)
     {
     }
 
@@ -78,13 +84,27 @@ public partial class InputBindingsWindow : Window
     /// Optional callback returning the latest raw sample from the first connected
     /// controller, or <see langword="null"/> to disable live gamepad highlighting.
     /// </param>
-    public InputBindingsWindow(InputProfile profile, Func<GamepadState>? gamepadState)
+    /// <param name="gameId">Current 4DO game ID, or <see langword="null"/> when no game is loaded.</param>
+    /// <param name="gameName">Current game name shown by the per-game scope option.</param>
+    /// <param name="useForGame">Whether the per-game scope starts selected.</param>
+    public InputBindingsWindow(
+        InputProfile profile,
+        Func<GamepadState>? gamepadState = null,
+        string? gameId = null,
+        string? gameName = null,
+        bool useForGame = false)
     {
         ArgumentNullException.ThrowIfNull(profile);
         _initializing = true;
         InitializeComponent();
         _profile = profile.Clone();
         _gamepadState = gamepadState;
+        _gameId = gameId;
+        UseForGameCheck.IsEnabled = !string.IsNullOrWhiteSpace(gameId);
+        UseForGameCheck.IsChecked = useForGame && UseForGameCheck.IsEnabled;
+        UseForGameCheck.Content = string.IsNullOrWhiteSpace(gameName)
+            ? "Use for this game"
+            : $"Use for {gameName}";
         _editor = new KeyboardBindingEditor(_profile.Players[0]);
         _hotkeyEditor = new HotkeyBindingEditor(_profile);
         DeadZoneSlider.Value = Math.Clamp(_profile.GamepadDeadZone, 0f, 1f);
@@ -93,6 +113,7 @@ public partial class InputBindingsWindow : Window
             _profile.GamepadStickCurve,
             GamepadMapper.MinStickCurve,
             GamepadMapper.MaxStickCurve);
+        RumbleCheck.IsChecked = _profile.GamepadRumbleEnabled;
         UpdateThresholdText();
         PlayerCombo.ItemsSource = Enumerable.Range(1, _profile.Players.Length).ToArray();
         PlayerCombo.SelectedIndex = 0;
@@ -186,8 +207,10 @@ public partial class InputBindingsWindow : Window
                 _profile.GamepadStickCurve,
                 GamepadMapper.MinStickCurve,
                 GamepadMapper.MaxStickCurve);
+            RumbleCheck.IsChecked = _profile.GamepadRumbleEnabled;
             _pendingButton = null;
             _pendingHotkey = null;
+            _settingAll = false;
             _selectedButton = ControllerButton.None;
             _keyboardPressed = ControllerButton.None;
             _gamepadPressed = ControllerButton.None;
@@ -208,6 +231,7 @@ public partial class InputBindingsWindow : Window
         _profile.GamepadDeadZone = CurrentDeadZone();
         _profile.GamepadTriggerThreshold = CurrentTriggerThreshold();
         _profile.GamepadStickCurve = CurrentStickCurve();
+        _profile.GamepadRumbleEnabled = RumbleCheck.IsChecked == true;
     }
 
     private void OnSaveProfile(object? sender, RoutedEventArgs e)
@@ -384,6 +408,7 @@ public partial class InputBindingsWindow : Window
         if (e.Key == Key.Escape)
         {
             _pendingButton = null;
+            _settingAll = false;
             StatusText.Text = "Rebind cancelled.";
             RefreshRows();
             e.Handled = true;
@@ -401,7 +426,15 @@ public partial class InputBindingsWindow : Window
         _pendingButton = null;
         _selectedButton = button;
         StatusText.Text = $"Bound player {_playerIndex + 1} {button} to {keyName}.";
-        RefreshRows();
+        if (_settingAll)
+        {
+            StartNextSetAll();
+        }
+        else
+        {
+            RefreshRows();
+        }
+
         e.Handled = true;
     }
 
@@ -478,6 +511,7 @@ public partial class InputBindingsWindow : Window
         _editor = new KeyboardBindingEditor(_profile.Players[_playerIndex]);
         _pendingButton = null;
         _pendingHotkey = null;
+        _settingAll = false;
         _selectedButton = ControllerButton.None;
         _keyboardPressed = ControllerButton.None;
         _gamepadPressed = ControllerButton.None;
@@ -901,12 +935,62 @@ public partial class InputBindingsWindow : Window
             return;
         }
 
+        _settingAll = false;
+        BeginRebind(button);
+        e.Handled = true;
+    }
+
+    private void OnSetAll(object? sender, RoutedEventArgs e)
+    {
+        _settingAll = true;
+        StartNextSetAll();
+        e.Handled = true;
+    }
+
+    private void StartNextSetAll()
+    {
+        ControllerButton? next = _editor.FirstUnbound();
+        if (next is not { } button)
+        {
+            _settingAll = false;
+            StatusText.Text = "Every keyboard button already has a binding. Use Clear All first.";
+            RefreshRows();
+            return;
+        }
+
+        BeginRebind(button);
+    }
+
+    private void BeginRebind(ControllerButton button)
+    {
         _pendingButton = button;
         _keyboardPressed = ControllerButton.None;
         _selectedButton = button;
-        StatusText.Text = $"Press a key for player {_playerIndex + 1} {button} (Escape cancels).";
+        StatusText.Text = _settingAll
+            ? $"Set All: press a key for player {_playerIndex + 1} {button} (Escape cancels)."
+            : $"Press a key for player {_playerIndex + 1} {button} (Escape cancels).";
         RefreshRows();
         Focus();
+    }
+
+    private void OnClearAll(object? sender, RoutedEventArgs e)
+    {
+        _settingAll = false;
+        _pendingButton = null;
+        _editor.ClearAll();
+        _selectedButton = ControllerButton.None;
+        StatusText.Text = $"Cleared every keyboard binding for player {_playerIndex + 1}.";
+        RefreshRows();
+        e.Handled = true;
+    }
+
+    private void OnClearGamepad(object? sender, RoutedEventArgs e)
+    {
+        _profile.Players[_playerIndex].Gamepad.Clear();
+        _gamepadPressed = ControllerButton.None;
+        StatusText.Text = $"Cleared every gamepad mapping for player {_playerIndex + 1}.";
+        RefreshGamepadRows();
+        UpdatePreview();
         e.Handled = true;
     }
 
@@ -928,6 +1012,8 @@ public partial class InputBindingsWindow : Window
     private void OnOk(object? sender, RoutedEventArgs e)
     {
         ApplyEditorsToProfile();
+        _useForGame = UseForGameCheck.IsChecked == true
+            && !string.IsNullOrWhiteSpace(_gameId);
         Close(_profile);
     }
 

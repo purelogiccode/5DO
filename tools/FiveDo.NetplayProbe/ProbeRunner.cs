@@ -460,6 +460,11 @@ internal static class ProbeInput
             }
         }
 
+        while (match >= 0 && entries[match].Player != 0)
+        {
+            match--;
+        }
+
         return match >= 0 ? entries[match].State : ControllerState.Empty;
     }
 }

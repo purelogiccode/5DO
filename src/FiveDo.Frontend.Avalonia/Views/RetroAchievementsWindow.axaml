@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:models="using:FiveDo.Achievements.Models"
+        xmlns:ctrl="using:FiveDo.Frontend.Avalonia.Controls"
         x:Class="FiveDo.Frontend.Avalonia.Views.RetroAchievementsWindow"
         Title="RetroAchievements"
         Width="860" Height="640"
@@ -25,25 +26,39 @@
         <Border Grid.Row="1" Padding="10" Margin="0,0,0,10"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                 CornerRadius="4">
-            <Grid ColumnDefinitions="Auto,180,Auto,220,Auto,Auto,Auto" RowDefinitions="Auto" >
-                <TextBlock Grid.Column="0" Text="User" VerticalAlignment="Center" Margin="0,0,6,0"
+            <Grid ColumnDefinitions="Auto,180,Auto,220,Auto,Auto,Auto" RowDefinitions="Auto,Auto" >
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="User" VerticalAlignment="Center" Margin="0,0,6,0"
                            ToolTip.Tip="RetroAchievements account name." />
-                <TextBox x:Name="UsernameBox" Grid.Column="1" Margin="0,0,12,0"
+                <TextBox x:Name="UsernameBox" Grid.Row="0" Grid.Column="1" Margin="0,0,12,0"
                          PlaceholderText="RetroAchievements username"
                          ToolTip.Tip="Your RetroAchievements account name." />
-                <TextBlock Grid.Column="2" Text="Password / token" VerticalAlignment="Center" Margin="0,0,6,0"
+                <TextBlock Grid.Row="0" Grid.Column="2" Text="Password / token" VerticalAlignment="Center" Margin="0,0,6,0"
                            ToolTip.Tip="Password or API token used to sign in." />
-                <TextBox x:Name="SecretBox" Grid.Column="3" PasswordChar="●" Margin="0,0,8,0"
+                <TextBox x:Name="SecretBox" Grid.Row="0" Grid.Column="3" PasswordChar="●" Margin="0,0,8,0"
                          PlaceholderText="Password or saved token"
                          ToolTip.Tip="Password or API token. The token is stored in the settings file." />
-                <CheckBox x:Name="UseTokenCheck" Grid.Column="4" Content="Token" VerticalAlignment="Center"
+                <CheckBox x:Name="UseTokenCheck" Grid.Row="0" Grid.Column="4" Content="Token" VerticalAlignment="Center"
                           Margin="0,0,10,0"
                           ToolTip.Tip="Treat the value as an API token instead of a password." />
-                <Button x:Name="LoginButton" Grid.Column="5" Content="Sign in" Click="OnLogin"
+                <Button x:Name="LoginButton" Grid.Row="0" Grid.Column="5" Content="Sign in" Click="OnLogin"
                         Margin="0,0,6,0"
                         ToolTip.Tip="Sign in to RetroAchievements." />
-                <Button x:Name="LogoutButton" Grid.Column="6" Content="Sign out" Click="OnLogout"
+                <Button x:Name="LogoutButton" Grid.Row="0" Grid.Column="6" Content="Sign out" Click="OnLogout"
                         ToolTip.Tip="Sign out and clear the stored token." />
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Web API key"
+                           VerticalAlignment="Center" Margin="0,6,6,0"
+                           ToolTip.Tip="RetroAchievements web API key for loading leaderboard entries." />
+                <TextBox x:Name="WebApiKeyBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3"
+                         PasswordChar="●" Margin="0,6,8,0"
+                         PlaceholderText="Web API key"
+                         ToolTip.Tip="The key is stored securely and is never written to settings.json." />
+                <Button x:Name="SaveWebApiKeyButton" Grid.Row="1" Grid.Column="4" Content="Save"
+                        Margin="0,6,10,0" Click="OnSaveWebApiKey"
+                        ToolTip.Tip="Save the web API key securely." />
+                <Button x:Name="ClearWebApiKeyButton" Grid.Row="1" Grid.Column="5" Content="Clear"
+                        Margin="0,6,0,0" Click="OnClearWebApiKey"
+                        ToolTip.Tip="Clear the saved web API key." />
             </Grid>
         </Border>
 
@@ -60,6 +75,12 @@
                       IsCheckedChanged="OnOptionsChanged" />
             <CheckBox x:Name="LeaderboardNotificationsCheck" ToolTip.Tip="Toggle this RetroAchievements option." Content="Leaderboard toasts" Margin="0,0,16,0"
                       IsCheckedChanged="OnOptionsChanged" />
+            <CheckBox x:Name="ScreenshotOnUnlockCheck" ToolTip.Tip="Write a tagged screenshot when an achievement unlocks."
+                      Content="Screenshot on unlock" Margin="0,0,16,0"
+                      IsCheckedChanged="OnOptionsChanged" />
+            <CheckBox x:Name="IncludeUnofficialCheck" ToolTip.Tip="Activate unofficial achievements locally; they never count toward official totals or awards."
+                      Content="Include unofficial" Margin="0,0,16,0"
+                      IsCheckedChanged="OnOptionsChanged" />
             <CheckBox x:Name="RichPresenceCheck" ToolTip.Tip="Toggle this RetroAchievements option." Content="Show rich presence" Margin="0,0,16,0"
                       IsCheckedChanged="OnOptionsChanged" />
         </WrapPanel>
@@ -73,43 +94,105 @@
                        ToolTip.Tip="Rich presence reported to RetroAchievements." />
         </StackPanel>
 
-        <Border Grid.Row="4" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                CornerRadius="4">
-            <Grid RowDefinitions="Auto,*">
-                <Grid Grid.Row="0" ColumnDefinitions="*,70,90,90" Margin="10,7"
-                      Background="{DynamicResource SurfaceAltBrush}">
-                    <TextBlock Grid.Column="0" Text="Achievement" FontWeight="SemiBold"
-                               ToolTip.Tip="Achievement title and description." />
-                    <TextBlock Grid.Column="1" Text="Points" FontWeight="SemiBold" TextAlignment="Right"
-                               ToolTip.Tip="RetroAchievements points awarded for each achievement." />
-                    <TextBlock Grid.Column="2" Text="Progress" FontWeight="SemiBold" TextAlignment="Right"
-                               ToolTip.Tip="Measured progress toward each achievement." />
-                    <TextBlock Grid.Column="3" Text="Status" FontWeight="SemiBold" TextAlignment="Right"
-                               ToolTip.Tip="Whether each achievement is locked or unlocked." />
-                </Grid>
-                <ListBox x:Name="AchievementsList" Grid.Row="1" ToolTip.Tip="Achievements for the current disc."
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="models:AchievementProgress">
-                            <Grid ColumnDefinitions="*,70,90,90" Margin="4,2">
-                                <StackPanel Grid.Column="0" Spacing="1">
-                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
-                                               TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Description}" Opacity="0.7"
-                                               FontSize="11" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <TextBlock Grid.Column="1" Text="{Binding Points}" TextAlignment="Right"
-                                           VerticalAlignment="Top" />
-                                <TextBlock Grid.Column="2" Text="{Binding ProgressText}" TextAlignment="Right"
-                                           VerticalAlignment="Top" />
-                                <TextBlock Grid.Column="3" Text="{Binding StatusText}" TextAlignment="Right"
-                                           VerticalAlignment="Top" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </Grid>
-        </Border>
+        <TabControl Grid.Row="4" ToolTip.Tip="Achievements and leaderboards for the current disc.">
+            <TabItem Header="Achievements" ToolTip.Tip="Unlocked and locked achievements.">
+                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                        CornerRadius="4">
+                    <Grid RowDefinitions="Auto,*">
+                        <Grid Grid.Row="0" ColumnDefinitions="36,*,70,90,90" Margin="10,7"
+                              Background="{DynamicResource SurfaceAltBrush}">
+                            <TextBlock Grid.Column="1" Text="Achievement" FontWeight="SemiBold"
+                                       ToolTip.Tip="Achievement title and description." />
+                            <TextBlock Grid.Column="2" Text="Points" FontWeight="SemiBold" TextAlignment="Right"
+                                       ToolTip.Tip="RetroAchievements points awarded for each achievement." />
+                            <TextBlock Grid.Column="3" Text="Progress" FontWeight="SemiBold" TextAlignment="Right"
+                                       ToolTip.Tip="Measured progress toward each achievement." />
+                            <TextBlock Grid.Column="4" Text="Status" FontWeight="SemiBold" TextAlignment="Right"
+                                       ToolTip.Tip="Whether each achievement is locked or unlocked." />
+                        </Grid>
+                        <ListBox x:Name="AchievementsList" Grid.Row="1" ToolTip.Tip="Achievements for the current disc."
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="models:AchievementProgress">
+                                    <Grid ColumnDefinitions="36,*,70,90,90" Margin="4,2">
+                                        <ctrl:AsyncBadge Grid.Column="0" Url="{Binding DisplayBadgeUrl}"
+                                                         Width="30" Height="30" Margin="0,0,6,0"
+                                                         Stretch="Uniform" VerticalAlignment="Top" />
+                                        <StackPanel Grid.Column="1" Spacing="1">
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Description}" Opacity="0.7"
+                                                       FontSize="11" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="{Binding Points}" TextAlignment="Right"
+                                                   VerticalAlignment="Top" />
+                                        <TextBlock Grid.Column="3" Text="{Binding ProgressText}" TextAlignment="Right"
+                                                   VerticalAlignment="Top" />
+                                        <TextBlock Grid.Column="4" Text="{Binding StatusText}" TextAlignment="Right"
+                                                   VerticalAlignment="Top" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+            </TabItem>
+
+            <TabItem Header="Leaderboards" ToolTip.Tip="Leaderboard definitions and local attempt values.">
+                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                        CornerRadius="4">
+                    <Grid RowDefinitions="Auto,*,Auto">
+                        <Grid Grid.Row="0" ColumnDefinitions="*,90,110,90" Margin="10,7"
+                              Background="{DynamicResource SurfaceAltBrush}">
+                            <TextBlock Grid.Column="0" Text="Leaderboard" FontWeight="SemiBold"
+                                       ToolTip.Tip="Leaderboard title, description, and value direction." />
+                            <TextBlock Grid.Column="1" Text="Format" FontWeight="SemiBold" TextAlignment="Right"
+                                       ToolTip.Tip="RetroAchievements value format for this leaderboard." />
+                            <TextBlock Grid.Column="2" Text="Current value" FontWeight="SemiBold" TextAlignment="Right"
+                                       ToolTip.Tip="The active or most recent local attempt value." />
+                            <TextBlock Grid.Column="3" Text="Status" FontWeight="SemiBold" TextAlignment="Right"
+                                       ToolTip.Tip="Whether an attempt is active, idle, or hidden." />
+                        </Grid>
+                        <ListBox x:Name="LeaderboardsList" Grid.Row="1"
+                                 ToolTip.Tip="Leaderboards for the current disc."
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="models:LeaderboardProgress">
+                                    <Grid ColumnDefinitions="*,90,110,90" Margin="4,3">
+                                        <StackPanel Grid.Column="0" Spacing="1">
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Description}" Opacity="0.7"
+                                                       FontSize="11" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding Format}"
+                                                   TextAlignment="Right" VerticalAlignment="Top" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Value}"
+                                                   TextAlignment="Right" VerticalAlignment="Top" />
+                                        <TextBlock Grid.Column="3" Text="{Binding StatusText}"
+                                                   TextAlignment="Right" VerticalAlignment="Top" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" Margin="10,8">
+                            <TextBlock x:Name="LeaderboardsEmptyText" Grid.Column="0"
+                                       Text="No leaderboards are active for this game."
+                                       Opacity="0.7" TextWrapping="Wrap" VerticalAlignment="Center"
+                                       ToolTip.Tip="Leaderboards appear after a game with leaderboard definitions loads." />
+                            <Button x:Name="ViewEntriesButton" Grid.Column="1"
+                                    Content="View entries" IsEnabled="False"
+                                    Margin="0,0,8,0" Click="OnViewLeaderboardEntries"
+                                    ToolTip.Tip="Load the official RetroAchievements entry list for the selected leaderboard." />
+                            <Button x:Name="LeaderboardPageButton" Grid.Column="2"
+                                    Content="Open leaderboard page" IsEnabled="False"
+                                    Click="OnOpenLeaderboardPage"
+                                    ToolTip.Tip="Open the official RetroAchievements entry page for the selected leaderboard." />
+                        </Grid>
+                    </Grid>
+                </Border>
+            </TabItem>
+        </TabControl>
 
         <Grid Grid.Row="5" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
             <TextBlock x:Name="FooterText" Grid.Column="0" VerticalAlignment="Center" Opacity="0.7"

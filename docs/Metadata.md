@@ -59,6 +59,11 @@ is never blocked by a lookup.
 the metadata. Existing user media attachments and the local disc path are preserved.
 Without `--write`, the catalog remains external and only the CLI prints the result.
 
+The desktop **Game Metadata** editor exposes the same lookup: enter an HTTP(S) URL or a
+local catalog path (or use **Browse...**) and choose **Look up**. The best match fills the
+editor fields from the catalog/cache and leaves media attachments untouched; warnings are
+shown in the status line until the record is saved.
+
 The lookup is a metadata provider, not a scraper: it only downloads the configured URL
 and sends no library, game, or user data.
 
@@ -82,9 +87,21 @@ named profiles.
   an unknown game, an empty-title/path record that must not match every query, and
   null-record/media normalization.
 - `LibraryStateTests` continue to cover the offline overlay and per-game precedence.
+- `MetadataCatalogClientTests` cover local catalog path normalization to `file:` URIs
+  and preservation of HTTP(S) URLs.
+- `GameDetailsTests` cover the details aggregation: metadata/media merge, save-slot
+  filtering by game ID (or name when unknown), newest-first ordering, file-size and
+  playtime formatting, compatibility presence, and a missing image path.
 - Game Metadata window smoke: the **Media** list is populated from the record, the
   **Add...** picker appends files, **Remove** deletes the selection, **Open** launches the
   selected file, and **Save** preserves the list in the metadata document.
+- The library **Details** pane reuses the same record for its metadata, media, and save
+  slots; saving from **Edit Metadata...** refreshes the library decorations.
+- `LibraryFacetsTests` cover exact genre/publisher/year matching, tokenized region
+  matching, player-count and collection matching, option de-duplication/sorting, and
+  combination with search/collection filters.
+- `LibraryStateTests` cover hidden-state persistence, normalized/deduplicated custom
+  collections, `AllCollections`, and the Hidden library filter.
 - CLI smoke (2026-11-13): a file catalog populated `Test Game` / `Test Studio`; after the
   source file was removed, the same lookup returned `fromCache: true` with the record and
   a warning; `--add`, `--list`, and `--remove` round-tripped the media path.

@@ -44,6 +44,20 @@ public sealed class InputProfileTests
     }
 
     [Fact]
+    public void GamepadRumble_IsOptInAndClones()
+    {
+        InputProfile profile = InputProfile.CreateDefault();
+        Assert.False(profile.GamepadRumbleEnabled);
+
+        profile.GamepadRumbleEnabled = true;
+        InputProfile clone = profile.Clone();
+        clone.GamepadRumbleEnabled = false;
+
+        Assert.True(profile.GamepadRumbleEnabled);
+        Assert.False(clone.GamepadRumbleEnabled);
+    }
+
+    [Fact]
     public void Clone_CopiesGamepadThresholds()
     {
         var profile = InputProfile.CreateDefault();

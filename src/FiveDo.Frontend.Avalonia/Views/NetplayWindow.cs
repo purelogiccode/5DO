@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
@@ -10,12 +11,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using FiveDo.Host.Netplay;
 using FiveDo.Host.Netplay.Lobby;
 using FiveDo.Lobby.Protocol;
+using FiveDo.Localization;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -63,6 +66,9 @@ internal sealed class NetplayWindowOptions
 
     public string JoinCode { get; init; } = string.Empty;
 
+    /// <summary>Gets the previous session's handshake RTT, or zero when unavailable.</summary>
+    public double LastHandshakeRttMilliseconds { get; init; }
+
     public LobbyNetplaySession? LobbySession { get; init; }
 
     public required Func<NetplayStateMessage> CaptureState { get; init; }
@@ -95,6 +101,12 @@ internal sealed class NetplaySetup
     public LobbyNetplaySession? Lobby { get; init; }
 
     public string DisplayName { get; init; } = string.Empty;
+
+    /// <summary>Gets the measured join-control round-trip time, or zero when unavailable.</summary>
+    public double HandshakeRttMilliseconds { get; init; }
+
+    /// <summary>Gets the previous session's handshake RTT, or zero when unavailable.</summary>
+    public double LastHandshakeRttMilliseconds { get; init; }
 }
 
 /// <summary>
@@ -109,11 +121,13 @@ internal sealed class NetplayWindow : Window
     private readonly TextBox _host;
     private readonly NumericUpDown _port;
     private readonly NumericUpDown _delay;
+    private readonly CheckBox _autoDelay;
     private readonly NumericUpDown _reconnect;
     private readonly TextBox _lobbyUrl;
     private readonly TextBox _lobbyName;
     private readonly TextBox _joinCode;
     private readonly TextBox _roomCode;
+    private readonly Button _copyInvite;
     private readonly ComboBox _transport;
     private readonly Grid _hostRow;
     private readonly Grid _portRow;
@@ -193,6 +207,15 @@ internal sealed class NetplayWindow : Window
             FormatString = "0",
             IsEnabled = !reconnect,
         };
+        _autoDelay = new CheckBox
+        {
+            Content = Localizer.Translate("ui.auto_tune_delay"),
+            IsChecked = true,
+            IsEnabled = reconnect,
+        };
+        ToolTip.SetTip(
+            _autoDelay,
+            "Honor a higher join-requested input delay on reconnect, up to 30 frames.");
         _reconnect = new NumericUpDown
         {
             Minimum = 0,
@@ -217,8 +240,8 @@ internal sealed class NetplayWindow : Window
         _joinCode = new TextBox
         {
             Text = options.JoinCode,
-            PlaceholderText = "Join code (for example ABC123)",
-            MaxLength = 6,
+            PlaceholderText = "Room code or invite link",
+            MaxLength = 256,
             IsEnabled = !reconnect,
         };
         _roomCode = new TextBox
@@ -229,6 +252,14 @@ internal sealed class NetplayWindow : Window
             FontSize = 18,
             FontWeight = FontWeight.SemiBold,
         };
+        _copyInvite = new Button
+        {
+            Content = "Copy invite",
+            IsVisible = false,
+            Margin = new Thickness(8, 0, 0, 0),
+        };
+        ToolTip.SetTip(_copyInvite, "Copy a lobby invite link containing the room code.");
+        _copyInvite.Click += OnCopyInvite;
         _transport = new ComboBox
         {
             ItemsSource = new[] { "Automatic (direct, then relay)", "Force relay", "Direct only" },
@@ -246,7 +277,7 @@ internal sealed class NetplayWindow : Window
         _lobbyUrlRow = FieldRow("Lobby URL", _lobbyUrl);
         _lobbyNameRow = FieldRow("Display name", _lobbyName);
         _joinCodeRow = FieldRow("Join code", _joinCode);
-        _roomCodeRow = FieldRow("Room code", _roomCode);
+        _roomCodeRow = FieldRow("Room code", _roomCode, _copyInvite);
         _transportRow = FieldRow("Transport", _transport);
         var delayRow = FieldRow("Input delay (frames)", _delay);
         var reconnectRow = FieldRow("Wait timeout (seconds)", _reconnect);
@@ -303,6 +334,7 @@ internal sealed class NetplayWindow : Window
         panel.Children.Add(_hostRow);
         panel.Children.Add(_portRow);
         panel.Children.Add(delayRow);
+        panel.Children.Add(_autoDelay);
         panel.Children.Add(reconnectRow);
         panel.Children.Add(_transportRow);
         panel.Children.Add(_progress);
@@ -315,6 +347,7 @@ internal sealed class NetplayWindow : Window
         if (options.LobbySession is not null)
         {
             _roomCodeRow.IsVisible = true;
+            _copyInvite.IsVisible = true;
         }
 
         Closed += (_, _) =>
@@ -343,11 +376,11 @@ internal sealed class NetplayWindow : Window
         return dialog.ShowDialog<NetplaySetup?>(owner);
     }
 
-    private static Grid FieldRow(string label, Control field)
+    private static Grid FieldRow(string label, Control field, Control? accessory = null)
     {
         var grid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("170,*"),
+            ColumnDefinitions = new ColumnDefinitions(accessory is null ? "170,*" : "170,*,Auto"),
         };
         var text = new TextBlock
         {
@@ -358,6 +391,12 @@ internal sealed class NetplayWindow : Window
         Grid.SetColumn(field, 1);
         grid.Children.Add(text);
         grid.Children.Add(field);
+        if (accessory is not null)
+        {
+            Grid.SetColumn(accessory, 2);
+            grid.Children.Add(accessory);
+        }
+
         return grid;
     }
 
@@ -565,6 +604,7 @@ internal sealed class NetplayWindow : Window
             TimeSpan.FromSeconds(3));
         _roomCode.Text = lobby.JoinCode;
         _roomCodeRow.IsVisible = true;
+        _copyInvite.IsVisible = true;
         Program.ReportNetplayJoinCode(lobby.JoinCode);
         _status.Text = $"Room {lobby.JoinCode} - share this code. Waiting for player 2...";
         var success = false;
@@ -613,12 +653,19 @@ internal sealed class NetplayWindow : Window
 
     private async Task<NetplaySetup?> JoinLobbyAsync(CancellationToken cancellationToken)
     {
-        Uri lobbyUri = ParseLobbyUri(_lobbyUrl.Text ?? string.Empty);
-        string code = (_joinCode.Text ?? string.Empty).Trim().ToUpperInvariant();
-        if (code.Length != 6)
+        if (!LobbyInviteLink.TryParse(
+                _joinCode.Text,
+                out Uri? inviteLobby,
+                out string code))
         {
-            _status.Text = "Enter the six-character room code.";
+            _status.Text = "Enter the six-character room code or a lobby invite link.";
             return null;
+        }
+
+        Uri lobbyUri = inviteLobby ?? ParseLobbyUri(_lobbyUrl.Text ?? string.Empty);
+        if (inviteLobby is not null)
+        {
+            _lobbyUrl.Text = inviteLobby.ToString();
         }
 
         using var client = new LobbyApiClient(lobbyUri);
@@ -643,6 +690,7 @@ internal sealed class NetplayWindow : Window
             TimeSpan.FromSeconds(3));
         _roomCode.Text = lobby.JoinCode;
         _roomCodeRow.IsVisible = true;
+        _copyInvite.IsVisible = true;
         _status.Text = $"Room {lobby.JoinCode} joined. Connecting to the host...";
         using NetplayControlChannel channel = await LobbyControlRelay.ConnectAsync(
             lobby.Room.ControlRelay.Host,
@@ -665,6 +713,7 @@ internal sealed class NetplayWindow : Window
     {
         _roomCode.Text = lobby.JoinCode;
         _roomCodeRow.IsVisible = true;
+        _copyInvite.IsVisible = true;
         _status.Text = $"Reconnecting to room {lobby.JoinCode}...";
         using NetplayControlChannel channel = await LobbyControlRelay.ConnectAsync(
             lobby.Room.ControlRelay.Host,
@@ -707,10 +756,22 @@ internal sealed class NetplayWindow : Window
             || request.PlayerCount != 2
             || !string.Equals(request.DiscId, _options.DiscId, StringComparison.Ordinal))
         {
-            await SendResponseAsync(channel, false, 0, 0, "BIOS, disc, or tuning does not match.").ConfigureAwait(true);
+            await SendResponseAsync(
+                    channel,
+                    false,
+                    0,
+                    0,
+                    "BIOS, disc, or tuning does not match.",
+                    (byte)(_delay.Value ?? _options.InputDelay))
+                .ConfigureAwait(true);
             _status.Text = "The joining peer does not match this BIOS, disc, and tuning.";
             return null;
         }
+
+        byte inputDelay = NetplayDelayNegotiation.Resolve(
+            (byte)(_delay.Value ?? _options.InputDelay),
+            request.InputDelay,
+            _autoDelay.IsChecked == true);
 
         _status.Text = "Transferred state is being prepared...";
         NetplayStateMessage state;
@@ -720,7 +781,14 @@ internal sealed class NetplayWindow : Window
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            await SendResponseAsync(channel, false, 0, 0, exception.Message).ConfigureAwait(true);
+            await SendResponseAsync(
+                    channel,
+                    false,
+                    0,
+                    0,
+                    exception.Message,
+                    (byte)(_delay.Value ?? _options.InputDelay))
+                .ConfigureAwait(true);
             throw;
         }
 
@@ -737,7 +805,8 @@ internal sealed class NetplayWindow : Window
             true,
             sessionId,
             state.StartFrame,
-            string.Empty).ConfigureAwait(true);
+            string.Empty,
+            inputDelay).ConfigureAwait(true);
         _status.Text = "Sending the machine state...";
         byte[] statePayload = NetplayControlCodec.Encode(state);
         await channel.SendAsync(statePayload, cancellationToken).ConfigureAwait(true);
@@ -764,7 +833,7 @@ internal sealed class NetplayWindow : Window
             SessionId = response.SessionId,
             ContentHash = _options.ContentHash,
             StartFrame = state.StartFrame,
-            InputDelay = (byte)(_delay.Value ?? _options.InputDelay),
+            InputDelay = inputDelay,
             HostAddress = string.Empty,
             Port = port,
             Listener = listener,
@@ -780,6 +849,17 @@ internal sealed class NetplayWindow : Window
         int port,
         CancellationToken cancellationToken)
     {
+        long requestStarted = Stopwatch.GetTimestamp();
+        byte requestedDelay = (byte)(_delay.Value ?? _options.InputDelay);
+        if (_options.Mode == NetplayDialogMode.ReconnectJoin
+            && _autoDelay.IsChecked == true
+            && _options.LastHandshakeRttMilliseconds > 0)
+        {
+            requestedDelay = Math.Max(
+                requestedDelay,
+                NetplayDelayRecommendation.RecommendFrames(_options.LastHandshakeRttMilliseconds));
+        }
+
         var request = new NetplayJoinRequest(
             _options.Mode == NetplayDialogMode.ReconnectJoin
                 ? NetplayJoinKind.Reconnect
@@ -788,11 +868,12 @@ internal sealed class NetplayWindow : Window
             _options.SessionId,
             _options.LastFrame,
             _options.LastFrameHash,
-            (byte)(_delay.Value ?? _options.InputDelay),
+            requestedDelay,
             2,
             _options.DiscId);
         await channel.SendAsync(NetplayControlCodec.Encode(request), cancellationToken).ConfigureAwait(true);
         byte[]? responsePayload = await channel.ReceiveAsync(cancellationToken).ConfigureAwait(true);
+        double handshakeRtt = Stopwatch.GetElapsedTime(requestStarted).TotalMilliseconds;
         if (responsePayload is null
             || !NetplayControlCodec.TryDecodeJoinResponse(responsePayload, out NetplayJoinResponse response)
             || !response.Accepted)
@@ -837,6 +918,7 @@ internal sealed class NetplayWindow : Window
             Port = port,
             Lobby = lobby,
             DisplayName = DisplayNameText(),
+            HandshakeRttMilliseconds = handshakeRtt,
         };
     }
 
@@ -845,7 +927,8 @@ internal sealed class NetplayWindow : Window
         bool accepted,
         ulong sessionId,
         long startFrame,
-        string message)
+        string message,
+        byte inputDelay)
     {
         var response = new NetplayJoinResponse(
             accepted,
@@ -853,11 +936,43 @@ internal sealed class NetplayWindow : Window
             sessionId,
             _options.ContentHash,
             startFrame,
-            (byte)(_delay.Value ?? _options.InputDelay),
+            inputDelay,
             2,
             message);
         await channel.SendAsync(NetplayControlCodec.Encode(response), CancellationToken.None).ConfigureAwait(true);
         return response;
+    }
+
+    private void OnCopyInvite(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(CopyInviteAsync, "copying a lobby invite link");
+    }
+
+    private async Task CopyInviteAsync()
+    {
+        try
+        {
+            Uri lobbyUri = ParseLobbyUri(_lobbyUrl.Text ?? string.Empty);
+            string invite = LobbyInviteLink.Create(lobbyUri, _roomCode.Text);
+            if (Clipboard is null)
+            {
+                _status.Text = "The clipboard is not available.";
+                return;
+            }
+
+            var transfer = new DataTransfer();
+            transfer.Add(DataTransferItem.CreateText(invite));
+            await Clipboard.SetDataAsync(transfer).ConfigureAwait(true);
+            _status.Text = $"Invite copied: {invite}";
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or InvalidOperationException
+            or NotSupportedException
+            or IOException)
+        {
+            _status.Text = exception.Message;
+            Serilog.Log.Debug(exception, "The lobby invite link could not be copied.");
+        }
     }
 
     private static Uri ParseLobbyUri(string text)

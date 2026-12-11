@@ -646,7 +646,11 @@ internal sealed class OperaCoreHost : IDisposable
 
         while (_inputIndex < _script.Count && _script[_inputIndex].Frame <= frame)
         {
-            _currentButtons = _script[_inputIndex].State.Buttons;
+            if (_script[_inputIndex].Player == 0)
+            {
+                _currentButtons = _script[_inputIndex].State.Buttons;
+            }
+
             _inputIndex++;
         }
     }

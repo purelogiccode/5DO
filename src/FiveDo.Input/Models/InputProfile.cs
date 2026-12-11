@@ -30,6 +30,10 @@ public sealed class InputProfile
     /// <summary>Gets or sets the analog stick response exponent, 0.5-2.</summary>
     public float GamepadStickCurve { get; set; } = GamepadMapper.DefaultStickCurve;
 
+    /// <summary>Gets or sets a value indicating whether gamepad hotkeys pulse host rumble.</summary>
+    /// <remarks>Opt-in; 3DO games have no rumble protocol, so this is host feedback only.</remarks>
+    public bool GamepadRumbleEnabled { get; set; }
+
     /// <summary>Gets console hotkeys (action name to key name).</summary>
     public IDictionary<string, string> Hotkeys { get; set; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -153,6 +157,7 @@ public sealed class InputProfile
             GamepadDeadZone = GamepadDeadZone,
             GamepadTriggerThreshold = GamepadTriggerThreshold,
             GamepadStickCurve = GamepadStickCurve,
+            GamepadRumbleEnabled = GamepadRumbleEnabled,
             Hotkeys = new Dictionary<string, string>(Hotkeys, StringComparer.OrdinalIgnoreCase),
             GamepadHotkeys = new Dictionary<string, string>(
                 GamepadHotkeys,

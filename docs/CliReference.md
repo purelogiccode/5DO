@@ -71,6 +71,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `gamedb scan <folder> --out <file>` | Derive XML records from disc IDs and filenames. |
 | `gamedb export --out <file>` | Export the embedded database. |
 | `gamedb merge <file> --out <file>` | Merge a fragment into the embedded database for review. |
+| `disc patch <iso\|bin\|img> --patch <ips\|bps> --out <path>` | Apply a user-supplied patch to a new image; verifies BPS CRC-32 and optional SHA-256 values. |
 | `disc convert <disc> --out <path> [--format iso\|bin\|cue\|chd]` | Convert a data-only image and verify the game ID. |
 | `disc audio <disc> --track N --out path.wav` | Extract a CD-DA track to WAV (images or a physical drive). |
 | `disc dump <disc>` | Write raw 2048-byte sectors. |
@@ -90,7 +91,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `settings validate\|migrate` | Check or normalize a `settings.json` file. |
 | `settings profiles` | List named configuration profiles under the data directory. |
 | `settings options` | Print the validated machine-option registry as Markdown, text, or JSON. |
-| `cheat list\|add\|enable\|disable\|remove\|import\|export` | Manage per-game RAM cheat files. |
+| `cheat list\|add\|enable\|disable\|remove\|import\|export\|search` | Manage per-game RAM cheat files and search guest RAM for write codes. |
 | `movie info\|record\|play\|verify\|branch\|timeline` | Inspect, record, replay, verify, branch, or edit `.5domovie` TAS movies and their input timeline. |
 | `metadata lookup <title>` | Match and cache an external library-metadata catalog. |
 | `metadata media <disc>` | Add, remove, or list manual media attachments. |
@@ -259,18 +260,22 @@ as Olympic Summer Games that reject the boot when PBUS reports no controller.
 Input script format:
 
 ```text
-# frame  buttons
+# frame [@pN]  buttons
 0        None
 120      A
 180      A,Down
 240      None
+0        @p2 B
+60       @p2 None
 ```
 
-Frames are absolute emulated frame numbers (decimal or `0x`). Button names are
-case-insensitive `A`, `B`, `C`, `P`, `X`, `L`, `R`, `Up`, `Down`, `Left`, `Right`.
-`Start`, `Play`, and `Pause` are aliases for `P`; `Stop` is an alias for `X`.
-Separators are comma, plus, or vertical bar. `None` or an empty field releases all
-buttons. The state persists until the next entry. Duplicate frames keep the last entry.
+Frames are absolute emulated frame numbers (decimal or `0x`). An optional `@pN` token
+selects the PBUS port (1-6; omitted means player 1), and each port keeps its own state.
+Button names are case-insensitive `A`, `B`, `C`, `P`, `X`, `L`, `R`, `Up`, `Down`,
+`Left`, `Right`. `Start`, `Play`, and `Pause` are aliases for `P`; `Stop` is an alias for
+`X`. Separators are comma, plus, or vertical bar. `None` or an empty field releases all
+buttons on that port. The state persists until the next entry for the same port.
+Duplicate frame/port pairs keep the last entry.
 With `--state-in`, a script starting at `0` applies its last entry immediately unless
 `--script-base state` is used.
 
@@ -569,6 +574,20 @@ either the database title or `unknown`.
 ---
 
 ## 6. `disc`
+
+### `disc patch`
+
+```powershell
+5do disc patch game.iso --patch translation.bps --out game-patched.iso
+5do disc patch game.iso --patch fix.ips --out game-patched.iso `
+  --source-sha256 0123abcd... --target-sha256 fedcba98... --json
+```
+
+`disc patch` applies IPS or BPS records to a new ISO/BIN/IMG file. The source is never
+modified, the output must not already exist, and BPS patches always verify their embedded
+source, target, and patch CRC-32 values. IPS patches have no hashes, so pass the optional
+SHA-256 values when the patch provider publishes them. CUE/CHD/CDI/NRG/MDS/CCD containers
+must be converted or extracted first. See [`DiscPatches.md`](DiscPatches.md).
 
 ### `disc convert`
 
@@ -871,6 +890,17 @@ existing entries with the same name. The file format and code syntax are documen
 `{ "ok": true, "action", "path", "gameId", "name", "count" }`. Invalid code is an error
 for `add` and is preserved with an `error` field when it is already in a file.
 
+`cheat search --state <state> --value <number>` scans CPU-visible guest RAM for an exact
+value. `--size 8|16|32` selects the width (default 32), `--alignment N` overrides the
+default width alignment, and `--out <file>` writes the candidate list. A later process
+can resume with `--scan <file>` and filter with `--compare`. The comparison names are
+`equal`, `not-equal`, `less`, `less-or-equal`, `greater`, `greater-or-equal`, `changed`,
+`unchanged`, `increased`, and `decreased`.
+`--json` returns `state`, `scanInput`, `scanOutput`, `size`, `alignment`, `comparison`,
+`count`, `truncated`, and up to 1,000 `results` with `address`, `value`, and `writeCode`.
+A first scan requires `--value`; a resumable scan can omit it and defaults to zero. See
+[`Cheats.md`](Cheats.md).
+
 ---
 
 ## 8.3 `movie` commands
@@ -899,14 +929,17 @@ normal `run --json` contract with `moviePath`, `movieFrames`, `movieVerification
 
 ```powershell
 5do movie timeline export run.5domovie --out run.timeline.txt --json
-5do movie timeline set run.timeline.txt --frame 300 --buttons Down,A --out edited.txt --json
+5do movie timeline export run.5domovie --out player2.txt --player 2 --json
+5do movie timeline set player2.txt --frame 300 --buttons Down,A --player 2 --out edited.txt --json
 5do movie timeline apply edited.txt run.5domovie --out edited.5domovie --json
 ```
 
-`export` writes the movie's player-1 state changes as a plain input-script document.
-`set` replaces one frame's buttons in that document (`--frames` defaults to unlimited).
-`apply` rewrites player 1's input on every movie frame, preserves the other slots and
-the embedded state, and clears completion evidence. See [`Tas.md`](Tas.md) §9.
+`export` writes the movie's state changes as a plain input-script document; omit
+`--player` to export every port, or pass `--player 1-6` for one port (players 2-6 use
+the `@pN` token). `set` replaces one frame's buttons for `--player` (`--frames` defaults
+to unlimited). `apply` rewrites every port that has timeline entries, preserves the
+other slots and the embedded state, and clears completion evidence. See
+[`Tas.md`](Tas.md) §9.
 
 ### Lua input
 

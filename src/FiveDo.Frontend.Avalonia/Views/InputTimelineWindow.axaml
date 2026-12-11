@@ -11,7 +11,7 @@
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,0,10">
             <TextBlock Grid.Column="0" x:Name="PathText" VerticalAlignment="Center"
                        Text="No movie loaded." TextTrimming="CharacterEllipsis"
-                       ToolTip.Tip="Open a .5domovie file to view and edit its player-1 input timeline." />
+                       ToolTip.Tip="Open a .5domovie file to view and edit its controller-port input timeline." />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                 <Button x:Name="OpenButton" Content="Open Movie..." Click="OnOpenClick"
                         ToolTip.Tip="Load a 5DO TAS movie." />
@@ -32,8 +32,15 @@
             </Border>
 
             <StackPanel Grid.Column="1" Spacing="8">
-                <TextBlock Text="Player 1 buttons" FontWeight="SemiBold"
-                           ToolTip.Tip="Toggle the 3DO pad buttons held on the selected frame." />
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Text="Player" VerticalAlignment="Center"
+                               ToolTip.Tip="Choose the PBUS port to inspect and edit." />
+                    <ComboBox Grid.Column="1" x:Name="PlayerBox"
+                              SelectionChanged="OnPlayerChanged"
+                              ToolTip.Tip="Players 1-6 are the controller slots stored by the movie format." />
+                </Grid>
+                <TextBlock x:Name="PlayerLabel" Text="Player 1 buttons" FontWeight="SemiBold"
+                           ToolTip.Tip="Toggle the selected player's 3DO pad buttons on the selected frame." />
                 <WrapPanel ItemWidth="96" ItemHeight="28">
                     <CheckBox x:Name="AButton" Content="A" Tag="A" ToolTip.Tip="3DO pad A button." />
                     <CheckBox x:Name="BButton" Content="B" Tag="B" ToolTip.Tip="3DO pad B button." />
@@ -49,7 +56,7 @@
                 </WrapPanel>
                 <Button x:Name="ApplyButton" Content="Apply to selected frame" Click="OnApplyClick"
                         IsEnabled="False" HorizontalAlignment="Stretch"
-                        ToolTip.Tip="Replace player 1's buttons on the selected frame." />
+                        ToolTip.Tip="Replace the selected player's buttons on the selected frame." />
                 <Separator />
                 <TextBlock Text="Legend" FontWeight="SemiBold"
                            ToolTip.Tip="Legend for the timeline colors." />

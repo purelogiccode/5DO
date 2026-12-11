@@ -22,6 +22,12 @@ public sealed class LibraryGameState
 
     /// <summary>Gets or sets the number of times the disc was opened.</summary>
     public int LaunchCount { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the game is hidden from the main library.</summary>
+    public bool Hidden { get; set; }
+
+    /// <summary>Gets or sets the user collections that contain the game.</summary>
+    public IList<string> Collections { get; set; } = [];
 }
 
 /// <summary>
@@ -119,6 +125,56 @@ public sealed class LibraryState
         return state.Favorite;
     }
 
+    /// <summary>Sets whether a game is hidden from the main library.</summary>
+    /// <param name="gameId">4DO game ID, or empty for an unknown disc.</param>
+    /// <param name="path">Full disc path.</param>
+    /// <param name="hidden">New hidden state.</param>
+    /// <returns>The stored hidden state.</returns>
+    public bool SetHidden(string? gameId, string path, bool hidden)
+    {
+        LibraryGameState state = GetOrCreate(gameId, path);
+        state.Hidden = hidden;
+        return state.Hidden;
+    }
+
+    /// <summary>Sets the user collections that contain a game.</summary>
+    /// <param name="gameId">4DO game ID, or empty for an unknown disc.</param>
+    /// <param name="path">Full disc path.</param>
+    /// <param name="collections">Collection names; empty and duplicate names are removed.</param>
+    /// <returns>The normalized collection names.</returns>
+    public IReadOnlyList<string> SetCollections(
+        string? gameId,
+        string path,
+        IEnumerable<string> collections)
+    {
+        ArgumentNullException.ThrowIfNull(collections);
+        LibraryGameState state = GetOrCreate(gameId, path);
+        state.Collections = NormalizeCollections(collections);
+        return [.. state.Collections];
+    }
+
+    /// <summary>Lists every user collection present in the library state.</summary>
+    /// <returns>Case-insensitively sorted collection names.</returns>
+    public IReadOnlyList<string> AllCollections()
+    {
+        return Games.Values
+            .SelectMany(state => state.Collections)
+            .Select(NormalizeCollectionName)
+            .Where(name => name.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    /// <summary>Normalizes a user collection name.</summary>
+    /// <param name="name">Raw name.</param>
+    /// <returns>The trimmed name, limited to 40 characters.</returns>
+    public static string NormalizeCollectionName(string? name)
+    {
+        var trimmed = name?.Trim() ?? string.Empty;
+        return trimmed.Length <= 40 ? trimmed : trimmed[..40].TrimEnd();
+    }
+
     /// <summary>Records that a disc was opened.</summary>
     /// <param name="gameId">4DO game ID, or empty for an unknown disc.</param>
     /// <param name="path">Full disc path.</param>
@@ -152,7 +208,7 @@ public sealed class LibraryState
 
     /// <summary>Copies user data onto a scanner entry.</summary>
     /// <param name="entry">Scanner entry to decorate.</param>
-    /// <returns>The entry with favorite, play time, and launch history applied.</returns>
+    /// <returns>The entry with favorite, hidden, collection, play time, and launch history applied.</returns>
     public GameLibraryEntry Apply(GameLibraryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -162,6 +218,8 @@ public sealed class LibraryState
             : entry with
             {
                 Favorite = state.Favorite,
+                Hidden = state.Hidden,
+                Collections = [.. state.Collections],
                 PlaytimeSeconds = Math.Max(0, state.PlaytimeSeconds),
                 LastPlayedUtc = state.LastPlayedUtc,
                 LaunchCount = Math.Max(0, state.LaunchCount),
@@ -196,6 +254,23 @@ public sealed class LibraryState
         }
 
         return removed;
+    }
+
+    internal static string[] NormalizeCollections(IEnumerable<string> collections)
+    {
+        var normalized = new List<string>();
+        foreach (var name in collections)
+        {
+            var candidate = NormalizeCollectionName(name);
+            if (candidate.Length > 0
+                && !normalized.Contains(candidate, StringComparer.OrdinalIgnoreCase))
+            {
+                normalized.Add(candidate);
+            }
+        }
+
+        normalized.Sort(StringComparer.OrdinalIgnoreCase);
+        return [.. normalized];
     }
 
     private static string NormalizeGameId(string? gameId)
@@ -260,7 +335,13 @@ public static class LibraryStateStore
                 if (state.Games[key] is null)
                 {
                     state.Games.Remove(key);
+                    continue;
                 }
+
+                LibraryGameState game = state.Games[key];
+                // JSON can deserialize a null collection list despite the annotation.
+                // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
+                game.Collections = LibraryState.NormalizeCollections(game.Collections ?? []);
             }
 
             return state;

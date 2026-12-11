@@ -182,7 +182,7 @@ public sealed class InputManager : IPbusSource
         }
     }
 
-    /// <summary>Gets or sets an optional recorder for player 1 input.</summary>
+    /// <summary>Gets or sets an optional recorder for all active controller ports.</summary>
     /// <remarks>
     /// The recorder is invoked from the emulation thread once per <see cref="GetPbusData"/>
     /// call. Set it before starting emulation and clear it before disposing the recorder.
@@ -244,7 +244,7 @@ public sealed class InputManager : IPbusSource
         if (recorder is not null)
         {
             Func<long>? frameProvider = Volatile.Read(ref _frameProvider);
-            recorder.Record(frameProvider?.Invoke() ?? 0, _devices.GetJoypad(0));
+            recorder.Record(frameProvider?.Invoke() ?? 0, _devices.Joypads);
         }
 
         var length = _devices.HasPeripheral

@@ -98,7 +98,8 @@ open the quick menu. It pauses the game and offers Resume/Pause, Save State, Loa
 State, Rewind 1 Second, Fast-Forward, Slow Motion, Connect/Disconnect Gamegun, Screenshot,
 Reset, Cheats..., Settings..., Stop Game, and Close. Use Up/Down/Home/End to move, Enter or
 Space to activate, and F4 or
-Escape to close. Closing the menu resumes the game only if it was running when the
+Escape to close. A gamepad can use the D-pad to move, South to activate, and East or
+Start to close. Closing the menu resumes the game only if it was running when the
 menu opened. Settings > Video can disable the quick menu.
 
 ## Command-line launch (frontends and file associations)
@@ -178,6 +179,15 @@ JSON format. Named profiles live in the 5DO data folder under `input-profiles/`,
 names are normalized so a profile cannot escape that folder. Choosing **OK** still
 applies the edited bindings to the active configuration.
 
+The **Use for this game** checkbox saves the edited profile as a per-game override in
+`InputProfiles` instead of changing the global profile. Opening that disc then uses its
+per-game keyboard, gamepad, and hotkey bindings; unchecking it restores the global
+profile. The keyboard tab's **Set All** starts at the first unbound button and advances
+through the remaining buttons as you press keys; **Clear All** removes every keyboard
+binding for the current player. The Gamepad tab has its own **Clear All**. **Rumble on
+gamepad hotkeys** is an opt-in pulse for XInput controllers when a gamepad hotkey fires;
+3DO software has no rumble protocol, so this is host feedback only.
+
 Supported gamepad backends:
 
 - Windows: XInput (`xinput1_4`, `xinput1_3`, or `xinput9_1_0`).
@@ -188,6 +198,13 @@ Supported gamepad backends:
 
 Windows/Linux backends hot-plug controllers. The **About** dialog reports the number
 of connected controllers.
+
+The library and dialogs also accept the controller without a keyboard or mouse. The
+D-pad or left stick moves focus, **South** (A on an Xbox pad) accepts, **East** (B)
+cancels or returns from the search field, and **Start** opens the File menu. A held
+direction repeats after a short delay, and the left stick uses the same 0.55 dead zone
+for navigation. This desktop navigation is disabled while a game is running and no
+dialog is focused, so the controller keeps driving the emulated pad.
 
 ### Input devices
 
@@ -323,6 +340,12 @@ description, or code, or use **Add**, **Update**, and **Delete**. Changes are sa
 immediately, invalid code is shown in red and is not applied, and the running game picks
 up the new set without a restart.
 
+When a code is not known, **RAM Search** in the same window finds a value in guest RAM.
+Choose a value and width, scan, change the value in the game, then filter by
+equal/less/greater/changed until one address remains. **Copy Code** shows the generated
+`write` statement, **Add** creates a disabled entry, and **Freeze** creates an enabled
+entry that runs every frame.
+
 Cheats are applied before every emulated frame, so they survive save-state loads, rewind,
 and fast-forward. The engine supports raw byte writes, typed `write8`/`write16`/`write32`
 writes, memory conditions, button conditions, and `and`/`or`/`not` combinations. Numbers
@@ -331,18 +354,21 @@ CLI commands.
 
 ### Recording input
 
-**Emulation > Record Input** starts capturing player-1 controller input while the
+**Emulation > Record Input** starts capturing every active controller port while the
 game runs. Selecting it again stops recording and writes
 `<game>-<timestamp>-input.txt` to the configured save-state directory (or the default
-5DO directory). Unchanged frames are coalesced into one line per button change, and
-the file uses the same format as `--input-script`:
+5DO directory). Player 1 uses the normal `frame buttons` lines; players 2-6 use the
+`frame @pN buttons` syntax. Unchanged frames are coalesced per port into one line per
+button change, and the file uses the same format as `--input-script`:
 
 ```text
-# frame buttons
+# frame [@pN] buttons
 0 None
 120 A
 180 A,Down
 240 None
+0 @p2 B
+60 @p2 None
 ```
 
 Replay a recording headlessly with:
@@ -375,10 +401,14 @@ also saves an active recording.
 **File > Game Metadata...** edits the current disc's offline library metadata
 (title, developer, publisher, year, genre, regions, players, description) and its
 manual media attachments. Saving upserts the record in `library-metadata.json`;
-**Clear Metadata** removes it.
-**File > Movie Editor...** opens a `.5domovie` and lists every frame with player-1
-buttons. Select a frame, toggle buttons, and Apply; Insert copy after, Delete frame, and
-Trim after frame edit the timeline, then Save As writes a new movie. The CLI equivalents
+**Clear Metadata** removes it. The editor's **Catalog URL or path** field accepts an
+HTTP(S) URL or local catalog JSON; **Browse...** picks a file and **Look up** fills the
+fields from the best match, preserving media attachments and reporting cache/offline
+warnings.
+**File > Movie Editor...** opens a `.5domovie` and lists every frame with the selected
+player's buttons (players 1-6). Select a frame, toggle buttons, and Apply; Insert copy
+after, Delete frame, and Trim after frame edit the timeline, then Save As writes a new
+movie. The CLI equivalents
 are `movie record`, `movie play`, `movie verify`, `movie info`,
 and `movie branch`. Verification replays every frame and compares the recorded frame
 hash, ARM PC, and state hash; it exits with code 2 on a mismatch. Branching keeps a
@@ -389,10 +419,12 @@ and the full command set.
 **Lua input scripting and the input timeline.** `run` and `movie record` accept
 `--input-lua <file.lua>`; the hard-sandboxed script calls `frame`, `hold`, `press`, and
 `release` (also under `input.*`) to emit frame-stamped buttons. **Emulation > Input
-Timeline...** loads a `.5domovie`, draws one row per pad button with a playhead, and lets
-you edit a frame or save the timeline as a plain script. The CLI equivalents are
-`movie timeline export`, `movie timeline set`, and `movie timeline apply`. Applying a
-timeline rewrites player 1 and clears the recorded final evidence, so re-verify the new
+Timeline...** loads a `.5domovie`, draws one row per pad button with a playhead and a
+player selector (1-6), and lets you edit a frame or save the timeline as a plain script.
+The CLI equivalents are `movie timeline export`, `movie timeline set`, and
+`movie timeline apply`; `export` and `set` accept `--player 1-6`. Applying a timeline
+rewrites only the players that have timeline entries and clears the recorded final
+evidence, so re-verify the new
 movie. `state import-4do` and `state export-4do` convert best-effort 4DO `.4dosav`
 states; unsupported fields are reported as warnings.
 
@@ -442,7 +474,8 @@ the join, so both start from the exact same frame and deterministic state.
 3. For a direct connection, set the TCP/UDP port (default `5600`), select **Start
    hosting**, and share the host address and port. For the online lobby, select **Use the
    online lobby**, leave the lobby URL at `https://lobby.purelogiccode.com`, and select
-   **Create lobby room**; share the six-character room code.
+   **Create lobby room**; share the six-character room code or use **Copy invite** to copy
+   a full invite link. The joining player can paste either into the join field.
 4. Set the input delay (default 4 frames) and wait timeout. **Transport** selects
    automatic punching with relay fallback, forced relay, or direct only.
 5. The session starts when player 2 connects and validates the transferred state. The
@@ -453,8 +486,8 @@ the join, so both start from the exact same frame and deterministic state.
 1. Open the same disc and BIOS. Do not start a different game.
 2. Choose **Netplay > Join Session...**.
 3. For a direct connection, enter the host address and port and select **Join session**.
-   For the online lobby, select **Use the online lobby**, enter the room code, and select
-   **Join lobby room**.
+   For the online lobby, select **Use the online lobby**, enter the room code or paste a
+   lobby invite link, and select **Join lobby room**.
 4. The host state is loaded and validated before the first input is applied.
 
 A desktop peer uses its saved emulation settings. A CLI peer must match them; for example,
@@ -463,7 +496,14 @@ enable it by default), or pass the same `--profile`.
 
 The host sets the input delay; the join uses the host's value. Use 2-4 frames on a LAN
 and 6-10 frames when one-way latency is around 50-100 ms. **Netplay > Stop Session** ends
-the session and restores local input. If the link drops, 5DO offers a reconnect: the host
+the session and restores local input. While it runs, the status bar shows a
+**Good/Fair/Poor** quality band with the maximum input wait and resend count. The joining
+peer also sees its measured join handshake RTT; hosts do not send a join request, so they
+show no RTT value. The status line also shows the host-owned input delay and an advisory
+delay recommendation derived from the RTT; the recommendation does not change the
+negotiated delay by itself. The reconnect dialog's **Auto-tune delay on reconnect** does
+request a higher recommended delay, and the host accepts it up to 30 frames. If the link
+drops, 5DO offers a reconnect: the host
 sends its current state, and the join resumes from that state (the join's last confirmed
 frame is included in the request).
 
@@ -618,6 +658,24 @@ switching back to English. Passing `--locale <code>` to the desktop app override
 saved setting for one launch, and `--list-locales` prints the embedded catalogs. The CLI
 accepts the same two options; JSON output stays in English.
 
+**Settings > General > UI theme** switches between **Dark**, **Light**, and **High
+contrast**. The change applies immediately, is stored in `settings.json`, and only
+changes presentation colors; emulation, input, audio, save states, and frame hashes are
+unchanged.
+
+**Screen readers.** Each desktop window fills missing automation names from its visible
+labels and tooltips after localization, so icon-only buttons, search, sliders, and
+dialogs are announced. A control with an explicit `AutomationProperties.Name` or
+`HelpText` keeps it. The library lists and game video have localized names, and the
+status bar and on-screen notifications are polite live regions.
+
+**Interface scale.** **Settings > General > Interface scale** offers 100%, 125%, 150%,
+175%, and 200%. The chosen scale is stored in `settings.json` and applies after
+restarting 5DO. Menus, toolbar, library, status bar, dialogs, and the quick menu scale
+together; the emulated video surface keeps its native resolution. Steam Deck and
+gamescope sessions also use larger menu, toolbar, heading, and status text with a larger
+default library card.
+
 **Latency** (Settings > Video) adds run-ahead, frame delay, and adaptive sync controls.
 **Run-ahead** (0-2 frames, default 0) saves and restores the machine each displayed frame so
 the latest input reaches the screen sooner; it costs extra CPU and disables rewind and
@@ -769,6 +827,35 @@ by full `Path`, or both and may set `Title`, `Developer`, `Publisher`, `ReleaseY
 time and works completely offline; see [`Configuration.md`](Configuration.md) for the
 schema.
 
+Select a game and choose **Details** to open its library pane. It shows the cover,
+format, game ID, size, path, offline metadata, play time, last played, launch count,
+screenshot count, compatibility grade/notes/known issues, matching save slots, and manual
+media. **Play** boots the game, **Screenshots** opens the gallery pre-filtered to this
+game, **Edit Metadata...** opens the metadata editor, **Open Folder** reveals the disc
+image, and **Open** launches a selected media attachment. When sibling discs share a base
+title, a **Disc Set** selector appears; **Play Selected** boots one disc and **Play Set**
+boots the selected disc with the full set as the active playlist, so **F3** and automatic
+eject swapping work without writing an M3U file. The **RetroAchievements** section can
+fetch achievement and point totals for the selected disc without starting it; sign in
+under **Configuration > RetroAchievements** first. The achievements window shows each
+achievement's locked or unlocked badge beside its title, and its **Leaderboards** tab
+lists the current disc's boards with format, direction, local value, and status.
+**View entries** loads the official top entries when a web API key is saved, and
+**Open leaderboard page** launches the full official page. Unlock toasts show the earned
+badge, and an unlock also shows a larger four-second in-game overlay with the badge,
+title, and points. The **Include unofficial** option activates unofficial achievements
+locally without adding them to official totals or awards.
+
+**Filters** opens a dialog for genre, publisher, release year, region, player count, and
+custom collection. The selected facets combine with the search text, collection filter,
+and sort order; the button shows the active count, and **Clear** removes every facet.
+
+**Collections** opens an organizer for the selected game. Check every custom collection
+that should contain it, type a name and choose **Add** to create one, and optionally
+**Hide from library**. Hidden games leave the All/Favorites/Played/Unplayed views but
+remain available through the **Hidden** library filter. **View > Random Game** opens the
+details for a random game from the current filtered library.
+
 **File > Verify Library Discs...** reads every library image and checks it against a
 Redump/No-Intro DAT. If no DAT is configured, the command asks for one; cancel to check
 readability only. A **Known dump** badge means every track matched, **Not in DAT** means
@@ -789,6 +876,19 @@ write outside the chosen folder. **File > Disc Info...** shows the volume label
 and comment, full two-sector MD5, sector count, file/directory totals, the 4DO
 database title/region/publisher/year, and the automatic fix mask. The browser
 is read-only; it never modifies the image.
+
+**File > Apply Disc Patch...** applies a user-supplied IPS or BPS patch to the current
+ISO/BIN/IMG image and writes a new patched image. The source stays untouched, BPS
+patches verify their embedded CRCs, and the last patch settings are remembered per game.
+The CLI equivalent is `disc patch`; CUE/CHD/CDI/NRG/MDS/CCD images must be converted or
+extracted first. See [`DiscPatches.md`](DiscPatches.md).
+
+**File > Compatibility...** shows the embedded compatibility grade, playability notes,
+known issues, and recommended BIOS, region, input devices, CEL timing, and fix mode for
+the current game. **Apply Recommended Settings** writes only per-game overrides and keeps
+any explicit region, BIOS, input, fix, or CEL override you already set. Restart the game
+after applying; the panel never modifies the source compatibility data. See
+[`Compatibility.md`](Compatibility.md) §5.1.
 
 Settings persist under the user local application data folder:
 
@@ -933,7 +1033,9 @@ data is sent. Set `FIVEDO_STATS=0` or turn off **Settings > Privacy > Send launc
 statistics** to opt out; the setting is read at startup. CI and test runs are disabled
 automatically. Override the endpoint, key, or id with `FIVEDO_STATS_ENDPOINT`,
 `FIVEDO_STATS_API_KEY`, and `FIVEDO_STATS_APPLICATION_ID`. **Settings > Privacy > Clear
-saved token** removes the stored RetroAchievements token when you choose OK.
+saved token** removes the stored RetroAchievements token when you choose OK. The token
+itself is kept in Windows DPAPI, the macOS Keychain, or libsecret rather than
+`settings.json`; the Privacy page shows the active backend.
 
 **Settings > Privacy > What is sent** expands a read-only preview of both POST bodies,
 generated from the current build and machine. The bug-report preview shows the real

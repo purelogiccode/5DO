@@ -17,6 +17,7 @@ public partial class GameMetadataWindow : Window
     private readonly string _gameId;
     private readonly string _discPath;
     private readonly string _metadataPath;
+    private readonly string _fallbackTitle;
     private readonly List<string> _media = [];
 
     /// <summary>Creates an empty editor for XAML preview and smoke tests.</summary>
@@ -37,6 +38,7 @@ public partial class GameMetadataWindow : Window
         _gameId = gameId;
         _discPath = discPath;
         _metadataPath = metadataPath;
+        _fallbackTitle = fallbackTitle;
         PathText.Text = metadataPath;
         LibraryMetadataRecord? record = LibraryMetadataCatalog.Load(metadataPath).Find(gameId, discPath);
         TitleBox.Text = record?.Title ?? fallbackTitle;
@@ -106,6 +108,128 @@ public partial class GameMetadataWindow : Window
         {
             Serilog.Log.Debug(exception, "Game metadata clear failed for {Path}.", _metadataPath);
             StatusText.Text = $"Could not clear metadata: {exception.Message}";
+        }
+    }
+
+    private void OnBrowseCatalogAsync(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(BrowseCatalogAsync, "choosing a metadata catalog");
+    }
+
+    private async System.Threading.Tasks.Task BrowseCatalogAsync()
+    {
+        IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(
+            new FilePickerOpenOptions
+            {
+                Title = "Choose metadata catalog",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Metadata catalog") { Patterns = ["*.json"] },
+                ],
+            }).ConfigureAwait(true);
+        var path = files.Count > 0 ? files[0].TryGetLocalPath() : null;
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            CatalogLocationBox.Text = path;
+        }
+    }
+
+    private void OnLookupMetadataAsync(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(LookupMetadataAsync, "looking up metadata");
+    }
+
+    private async System.Threading.Tasks.Task LookupMetadataAsync()
+    {
+        var location = CatalogLocationBox.Text?.Trim() ?? string.Empty;
+        if (location.Length == 0)
+        {
+            StatusText.Text = "Enter a catalog URL or path first.";
+            return;
+        }
+
+        var title = TitleBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            title = string.IsNullOrWhiteSpace(_fallbackTitle) ? _gameId : _fallbackTitle;
+        }
+
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            StatusText.Text = "Enter a title or load a disc before looking up metadata.";
+            return;
+        }
+
+        try
+        {
+            var catalogUrl = MetadataCatalogClient.NormalizeCatalogLocation(location);
+            using var client = new MetadataCatalogClient();
+            MetadataLookupResult result = await client
+                .LookupAsync(title, _gameId, catalogUrl, cachePath: null)
+                .ConfigureAwait(true);
+            if (result.Record is null)
+            {
+                StatusText.Text = result.Warning ?? "No metadata matched this game.";
+                return;
+            }
+
+            FillFromRecord(result.Record);
+            var source = result.FromCache ? "cached catalog" : "catalog";
+            StatusText.Text = result.Warning is null
+                ? $"Filled metadata from the {source}."
+                : $"Filled metadata from the {source}. {result.Warning}";
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or IOException
+            or UnauthorizedAccessException
+            or InvalidDataException)
+        {
+            Serilog.Log.Debug(exception, "Game metadata lookup failed.");
+            StatusText.Text = $"Metadata lookup failed: {exception.Message}";
+        }
+    }
+
+    private void FillFromRecord(LibraryMetadataRecord record)
+    {
+        if (!string.IsNullOrWhiteSpace(record.Title))
+        {
+            TitleBox.Text = record.Title.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(record.Developer))
+        {
+            DeveloperBox.Text = record.Developer.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(record.Publisher))
+        {
+            PublisherBox.Text = record.Publisher.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(record.ReleaseYear))
+        {
+            YearBox.Text = record.ReleaseYear.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(record.Genre))
+        {
+            GenreBox.Text = record.Genre.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(record.Regions))
+        {
+            RegionsBox.Text = record.Regions.Trim();
+        }
+
+        if (record.Players > 0)
+        {
+            PlayersBox.Text = record.Players.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (!string.IsNullOrWhiteSpace(record.Description))
+        {
+            DescriptionBox.Text = record.Description.Trim();
         }
     }
 

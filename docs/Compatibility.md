@@ -280,6 +280,33 @@ bonus discs with no data track, not game images. See
 [`GameDatabase.md`](GameDatabase.md) for the schema and the `gamedb` contribution
 workflow.
 
+### 5.1 In-app compatibility panel (UX-40)
+
+**File > Compatibility...** opens the panel for the current game. The data comes from the
+embedded copy of `docs/data/compatibility.json`, which carries the playability-ledger
+grade/notes and the sweep evidence; the panel shows the manual grade, sweep status,
+playability notes, reference known issues, and the recommended BIOS, region, input
+devices, CEL timing, and automatic fix mask. Matching is by normalized database
+title or by a variant disc name, so titles such as `Crash 'n Burn (USA) (Not for Resale)`
+resolve to the same entry.
+
+The recommendation is deliberately conservative:
+
+- **BIOS** is applied only when every evidence variant names the same image. Titles with
+  region-specific or mixed BIOS evidence stay on automatic region matching.
+- **Region** is PAL1 only when every known region is European; mixed or NTSC evidence
+  stays on NTSC.
+- **Input** is inferred only from explicit lightgun, arcade-lightgun, mouse, flightstick,
+  or trackball notes.
+- **CEL** is `OperaBusy` only for Jurassic Park Interactive, matching
+  [KnownIssues.md](KnownIssues.md).
+- **Fix mode** comes from the existing game-ID database mapping.
+
+**Apply Recommended Settings** writes only per-game overrides. An explicit user region,
+BIOS, input-device, fix-mode, or CEL/profile override is kept and reported as skipped.
+The action does not hot-swap a running machine; restart the game to use the new values.
+The panel does not activate automatically and never edits the source compatibility data.
+
 ---
 
 ## 6. Video

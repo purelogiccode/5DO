@@ -101,7 +101,8 @@ dotnet run --project src/FiveDo.Cli -- run "game.chd" --bios "panafz1.bin" `
 5DO runs as a non-Steam AppImage or Flatpak on SteamOS. The first-run guide detects a
 Steam Deck/gamescope session and switches to a larger layout with bigger buttons, the
 BIOS folder path, and **Scan** / **Open Folder** actions, so the initial BIOS step works
-with the touchscreen or the Deck's trackpad.
+with the touchscreen or the Deck's trackpad. The main window also gets larger menu,
+toolbar, heading, and status text plus a larger default library card in the same session.
 
 1. Switch to **Desktop Mode**.
 2. Download `5do-<version>-linux-x86_64.AppImage` from

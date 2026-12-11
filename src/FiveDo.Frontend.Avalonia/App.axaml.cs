@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.OpenGL;
 using Avalonia.Threading;
 using FiveDo.Core;
+using FiveDo.Frontend.Avalonia.Accessibility;
 using FiveDo.Frontend.Avalonia.Localization;
 using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Frontend.Avalonia.Views;
@@ -28,9 +29,16 @@ public class App : Application
     public override void Initialize()
     {
         // Every window, including dialogs built in code, gets the selected locale after
-        // its logical tree is realized. The pass only changes presentation properties.
+        // its logical tree is realized. The accessibility pass then derives missing
+        // screen-reader names from those translated labels and tooltips. Both passes
+        // only change presentation properties.
         Control.LoadedEvent.AddClassHandler<Window>(
-            static (window, _) => UiLocalizer.Apply(window));
+            static (window, _) =>
+            {
+                UiLocalizer.Apply(window);
+                AccessibilityLabeler.Apply(window);
+                UiScaleManager.Apply(window);
+            });
         try
         {
             AvaloniaXamlLoader.Load(this);
