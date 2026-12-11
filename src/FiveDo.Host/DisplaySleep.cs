@@ -131,6 +131,13 @@ internal sealed class WindowsDisplaySleepBackend : IDisplaySleepBackend
 internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
 {
     private const string Python = "python3";
+    private const string HelperName = "5do-display-inhibit";
+    private static readonly string[] HelperCandidates =
+    [
+        "/app/bin/5do-display-inhibit",
+        "/usr/local/bin/5do-display-inhibit",
+        "/usr/bin/5do-display-inhibit",
+    ];
     private const string Script =
         "import sys, dbus\n" +
         "bus = dbus.SessionBus()\n" +
@@ -147,7 +154,17 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
 
     private static bool Probe()
     {
-        if (!OperatingSystem.IsLinux() || !FindOnPath(Python))
+        if (!OperatingSystem.IsLinux())
+        {
+            return false;
+        }
+
+        if (FindHelper() is not null)
+        {
+            return true;
+        }
+
+        if (!FindOnPath(Python))
         {
             return false;
         }
@@ -219,14 +236,22 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
         {
             ProcessStartInfo start = new()
             {
-                FileName = Python,
                 UseShellExecute = false,
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
-            start.ArgumentList.Add("-c");
-            start.ArgumentList.Add(Script);
+            if (FindHelper() is { } helper)
+            {
+                start.FileName = helper;
+            }
+            else
+            {
+                start.FileName = Python;
+                start.ArgumentList.Add("-c");
+                start.ArgumentList.Add(Script);
+            }
+
             process = Process.Start(start);
             if (process is null)
             {
@@ -297,12 +322,27 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
         }
     }
 
-    private static bool FindOnPath(string name)
+    private static string? FindHelper()
+    {
+        foreach (var candidate in HelperCandidates)
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return FindOnPathPath(HelperName);
+    }
+
+    private static bool FindOnPath(string name) => FindOnPathPath(name) is not null;
+
+    private static string? FindOnPathPath(string name)
     {
         string? path = Environment.GetEnvironmentVariable("PATH");
         if (string.IsNullOrEmpty(path))
         {
-            return false;
+            return null;
         }
 
         foreach (string directory in path.Split(
@@ -311,9 +351,10 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
         {
             try
             {
-                if (File.Exists(Path.Combine(directory, name)))
+                var candidate = Path.Combine(directory, name);
+                if (File.Exists(candidate))
                 {
-                    return true;
+                    return candidate;
                 }
             }
             catch (Exception exception) when (exception is ArgumentException
@@ -324,7 +365,7 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
             }
         }
 
-        return false;
+        return null;
     }
 }
 /// <summary>

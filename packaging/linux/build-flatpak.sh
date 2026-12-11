@@ -136,6 +136,8 @@ grep -q "desktop-id\">$app_id.desktop<" "$stage/desktop/$app_id.metainfo.xml" ||
 install -m 0644 "$repo_root/packaging/linux/5do.xml" "$stage/desktop/5do.xml"
 install -m 0644 "$repo_root/packaging/5do.svg" "$stage/desktop/$app_id.svg"
 install -m 0644 "$repo_root/packaging/linux/5do-256.png" "$stage/desktop/$app_id.png"
+install -m 0644 "$repo_root/packaging/linux/display-sleep-inhibit.c" \
+    "$stage/desktop/display-sleep-inhibit.c"
 for document in README.md LICENSE THIRD-PARTY-NOTICES.md; do
     if [[ -f "$repo_root/$document" ]]; then
         install -m 0644 "$repo_root/$document" "$stage/desktop/$document"

@@ -35,7 +35,8 @@ interpolation, void-bar, and live-clock features.
 - **Flatpak sandbox diagnostics.** `5do-cli doctor` reports a **Flatpak sandbox** row with
   network, X11/Wayland, PulseAudio, `devices=all`, home filesystem, and display-sleep
   permissions, plus the display-sleep backend status. CI checks the sandbox permissions
-  and runs `doctor --json` inside the installed Flatpak.
+  and runs `doctor --json` inside the installed Flatpak. The Flatpak builds a native
+  `libdbus` display-sleep helper, so inhibit does not depend on runtime Python.
 - **Latency-aware netplay delay recommendation.** The join handshake RTT now produces
   an advisory input-delay value (`ceil(one-way / field time) + 2`, clamped to 2–30
   frames). The status line shows the negotiated delay and the recommendation, so a

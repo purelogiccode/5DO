@@ -275,16 +275,14 @@ jobs:
             fi
           done
 
-          # The display-sleep inhibitor prefers python3 + dbus on the host. If the
-          # runtime does not carry the module, report it instead of failing packaging;
-          # the app falls back to the null backend and the sandbox permission is still
-          # present for hosts that do.
-          if ! flatpak run --command=sh "$app_id" -c 'python3 -c "import dbus"' 2>/dev/null; then
-            echo "::warning::python3-dbus is unavailable in the Flatpak runtime; display-sleep inhibit falls back to no-op."
-          fi
+          # The Flatpak ships the native display-sleep helper, so it does not depend
+          # on the runtime's Python/dbus modules.
+          flatpak run --command=sh "$app_id" -c 'test -x /app/bin/5do-display-inhibit'
 
           flatpak run --command=5do-cli "$app_id" doctor --json > artifacts/flatpak-doctor.json
           jq -e '.checks[] | select(.name == "Flatpak sandbox" and .status == "ok")' \
+            artifacts/flatpak-doctor.json >/dev/null
+          jq -e '.checks[] | select(.name == "Display sleep inhibit" and .status == "ok")' \
             artifacts/flatpak-doctor.json >/dev/null
           jq -r '.checks[] | select(.name == "Display sleep inhibit") | "\(.status): \(.detail)"' \
             artifacts/flatpak-doctor.json

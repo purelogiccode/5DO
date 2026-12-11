@@ -623,11 +623,11 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   OpenGL.
 - Display-sleep inhibition is implemented for Windows and Linux. Linux holds an
   `org.freedesktop.ScreenSaver` inhibitor through a small `python3-dbus` helper for as
-  long as an unpaused game runs; hosts without `python3-dbus` fall back silently. Inside
-  the Flatpak the same helper needs `python3-dbus` from the runtime; `5do-cli doctor`
-  reports the backend status, and the sandbox permission
-  (`org.freedesktop.ScreenSaver`) is always present. macOS compositors may still blank or
-  dim the display during play, so macOS remains best-effort.
+  long as an unpaused game runs; hosts without `python3-dbus` fall back silently. The
+  Flatpak ships a native `5do-display-inhibit` helper built against the runtime's libdbus,
+  so it does not need Python; `5do-cli doctor` reports the backend status. macOS
+  compositors may still blank or dim the display during play, so macOS remains
+  best-effort.
 - The Flatpak sandbox requests network, X11/Wayland, PulseAudio, `devices=all`, and
   home/media filesystems. `5do-cli doctor` reports those permissions and the sandbox
   status; physical gamepad, audio-device, and display-sleep acceptance still needs the

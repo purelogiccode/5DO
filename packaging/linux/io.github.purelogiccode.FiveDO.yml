@@ -50,6 +50,7 @@ modules:
       - find /app/lib/5do -type d -exec chmod 0755 {} +
       - find /app/lib/5do -type f -exec chmod 0644 {} +
       - chmod 0755 /app/lib/5do/FiveDo /app/lib/5do/FiveDo.Cli
+      - gcc -O2 -Wall -Wextra -o /app/bin/5do-display-inhibit desktop/display-sleep-inhibit.c $(pkg-config --cflags --libs dbus-1)
       - ln -s ../lib/5do/FiveDo /app/bin/5do
       - ln -s ../lib/5do/FiveDo.Cli /app/bin/5do-cli
       - install -m 0644 desktop/io.github.purelogiccode.FiveDO.desktop /app/share/applications/
