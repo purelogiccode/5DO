@@ -31,6 +31,14 @@ measurement.
    `PLAT-05`/`PLAT-06`/`PLAT-17` when the named macOS/GLES hardware is available;
    `SYS-29` when representative real MDS/CCD images are available.
 4. **After signing:** `REL-15` download/verify/apply/rollback needs `UX-16` signing.
+5. **RPCS3-benchmark UX:** `UX-51` runtime game patches is the highest-value gap;
+   `UX-52` memory viewer and `UX-53` CEL/VRAM inspector are the next developer-tool
+   candidates, and `UX-59` is the visual patch creator that follows `UX-51`.
+   `UX-54`-`UX-58` are P3 polish and should not displace the current rendering/media
+   work.
+6. **5DO-native candidates:** `UX-60` disc ripper, `UX-61` completion tracking, and
+   `UX-62` per-game data cleanup are the strongest; `UX-63`-`UX-71` are bounded input,
+   audio, netplay, and developer candidates.
 
 `REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
 
@@ -168,6 +176,237 @@ measurement.
   - Done when: an ODE-aware title/homebrew browses and launches a disc from the virtual
     root; path sandboxing is enforced; save-state blocking during an active ODE session is
     documented; tests/docs.
+
+### 2.7 P2/P3 — RPCS3-benchmark patches, tools, and UX
+
+RPCS3 0.0.43 is a UX benchmark only (§7). The 2026-12-11 survey found the gaps below;
+none changes emulation behavior. `SYS-30` (offline IPS/BPS application) is complete and
+is not reopened by `UX-51`. RPCS3 references: `rpcs3/rpcs3qt/patch_manager_dialog.*`,
+`patch_creator_dialog.*`, and `Utilities/bin_patch.*` (patches);
+`rpcs3/rpcs3qt/memory_viewer_panel.*` (memory viewer);
+`rpcs3/rpcs3qt/rsx_debugger.*` (rendering inspector);
+`rpcs3/rpcs3qt/recording_settings_dialog.*` (recording);
+`Emu/RSX/Overlays/overlay_perf_metrics.*` (performance overlay); and
+`rpcs3/rpcs3qt/game_list_frame.*` plus `settings_dialog.*` (library notes and per-game
+config).
+
+- [ ] **UX-51 — Runtime game-patch manager** — **Candidate**, L.
+  - Remaining: add `GamePatchDocument` (`patches/<gameId>.json` plus `global.json`) and
+    a sparse `DiscPatchOverlay` that applies IPS/BPS patches in memory at boot through a
+    `PatchedDiscSource`, instead of writing a new image. This keeps one clean image per
+    game and lets translation, bug-fix, and widescreen patch packs update without a new
+    5DO release. Support enable/disable, groups, author/notes, order and conflict
+    validation, and a stable patch-set hash. Reuse `DiscPatch`, `CheatStore`, and
+    `DiscPatchProfile`. Add CLI
+    `patch list|enable|disable|import|verify` and `run --patch`, a
+    **File > Game Patches...** desktop window, and a library/details badge. Record the
+    patch-set hash in save-state and movie headers; require a match for netplay and
+    disable or warn in RetroAchievements hardcore mode. Start with 2048-byte ISO/IMG;
+    BIN/CUE raw-offset mapping is a documented residual unless the MVP covers it or
+    caches a patched copy for raw containers.
+    Document the IPS 16 MB offset limit; BPS covers larger patches. User-supplied patch
+    packs only: do not bundle copyrighted patches, and verify any downloaded catalog
+    entry with SHA-256 before import.
+  - Done when: a clean ISO/IMG boots with an enabled IPS/BPS patch without modifying the
+    source, the source image hash is unchanged, the patched frame/state hash is
+    deterministic, the CLI and desktop can list/enable/disable/import, mismatch handling
+    is tested for save states/netplay/TAS, and `docs/GamePatches.md`, `DiscPatches.md`,
+    `CliReference.md`, `UserGuide.md`, and `Configuration.md` are updated.
+
+- [ ] **UX-52 — Memory viewer and hex editor** — **Candidate**, M.
+  - Remaining: add a read-only hex/ASCII viewer for RAM and VRAM with address navigation,
+    paging, follow-PC, region labels, string/hex/8/16/32-bit search, copy, and
+    add/freeze-as-cheat. Take snapshots on the emulation thread. Add **Emulation >
+    Memory Viewer...** and a CLI viewer. Do not add breakpoints or a full debugger
+    (out of scope in §5).
+  - Done when: the desktop and CLI show RAM/VRAM at an arbitrary address, searches and
+    copies work, a selected value can be frozen as a normal cheat, snapshot consistency
+    is tested, and the window does not pause or tear the running machine.
+
+- [ ] **UX-53 — CEL/VRAM inspector** — **Candidate**, L.
+  - Remaining: add an interactive frame inspector that captures the CEL list/CCB chain,
+    flags, PRE0/PRE1, data address, bpp, size, positions, clip, source/destination, and
+    a VRAM/CLUT preview; support pause/frame-step and JSON/PNG export. Feed the same
+    parser from `--cel-trace` so both paths agree. This helps `VID-20`/`VID-21`; keep it
+    a developer tool.
+  - Done when: a captured frame shows the same CEL list and geometry as `--cel-trace`,
+    the VRAM/CLUT preview matches the frame, a capture can be attached to the
+    diagnostics bundle, and capture determinism is tested.
+
+- [ ] **UX-54 — Recording settings** — **Candidate**, S.
+  - Remaining: extend the existing Low/Medium/High presets with codec, bitrate,
+    resolution, and frame-rate controls for MP4, plus GIF frame rate; persist the values
+    and expose them from the CLI. Read FFmpeg capabilities and fail with a typed error
+    when a requested codec is unavailable.
+  - Done when: desktop and CLI recordings honour the selected bitrate/resolution/FPS,
+    the effective settings are reported, and parsing/persistence/FFmpeg argument tests
+    pass.
+
+- [ ] **UX-55 — Per-game user notes** — **Candidate**, S.
+  - Remaining: add a private `Notes` field to `LibraryState`, editable in Game Details
+    and Game Metadata, visible in the details pane and tooltip, searchable, and exposed
+    as `library note` in the CLI. Keep provider metadata and user notes separate.
+  - Done when: notes survive library refreshes and portable profiles, search by note
+    text works, clearing a note removes it, and migration/roundtrip tests pass.
+
+- [ ] **UX-56 — Frame-time graph and profiler overlay** — **Candidate**, M.
+  - Remaining: extend the FPS/status overlay with a rolling frame-time graph and
+    p50/p95/p99/dropped-frame statistics, optional per-stage CPU/GPU/audio lines, and
+    persisted position/opacity/size. Keep the steady-state path allocation-free.
+  - Done when: the overlay renders a stable graph at 60/120 Hz without changing frame
+    hashes or adding steady-state allocations, the statistics match `FrameTiming`, and
+    the toggle/position persist.
+
+- [ ] **UX-57 — Per-game all-settings page** — **Candidate**, M.
+  - Remaining: add a per-game properties page that shows global values and allows
+    overrides for the safe subset (renderer, output resolution, filter, aspect, vsync,
+    audio device/volume, input devices); extend `GameProfiles` or add an override map
+    with explicit "use global" and "reset" actions. Keep theme, UI scale, and paths
+    global. Add CLI `settings game show|set|clear`.
+  - Done when: a game can override the named settings without changing global settings,
+    clearing restores the global value, precedence is tested, and the library/details
+    page reports active overrides.
+
+- [ ] **UX-58 — Library compatibility column and filter** — **Candidate**, S.
+  - Remaining: surface the existing compatibility grade/status in the library as an
+    optional column/card badge, filter, and sort; keep unknown/peer status and the
+    existing `GameCompatibility` mapping unchanged. Add CLI `library list --compat`.
+  - Done when: the library shows and filters playable/unplayable/unknown grades, the
+    catalog and boot behavior are unchanged, and mapping/filter/sort tests pass.
+
+- [ ] **UX-59 — Visual patch creator** — **Candidate**, M.
+  - Remaining: add a small editor for the per-game patch document covering type
+    (IPS/BPS/RAM), path/code, name, group, author, notes, and order; validate against
+    the clean image and export/import the document. Reuse the `UX-51` parser and
+    validator so there is one source of truth.
+  - Done when: a user can create a patch entry from a selected IPS/BPS file or a RAM
+    code, validate it against the clean image, and save it without editing JSON;
+    malformed or mismatched patches are rejected with typed errors.
+
+### 2.8 P2/P3 — Additional 5DO-native features
+
+These come from the 5DO platform and preservation review, not RPCS3 parity. `UX-60` is
+the strongest preservation candidate; `UX-61`/`UX-62` are library quality-of-life; the
+rest are bounded input, audio, netplay, and developer candidates.
+
+| ID | Gap |
+|---|---|
+| `UX-60` | 5DO can boot and verify a physical disc, but it cannot rip one. |
+| `UX-61` | The library tracks played/unplayed and favorites, but not completion status or a Continue shelf. |
+| `UX-62` | Per-game states, screenshots, recordings, cheats, patches, and covers have no size view or scoped cleanup. |
+| `UX-63` | Lua scripts and the input recorder exist, but there is no live per-button turbo or macro binding. |
+| `UX-64` | Fast-forward and slow motion do not preserve audio pitch; there is no time-stretch stage. |
+| `UX-65` | The CLI cannot control a running desktop session; external tools have no IPC surface. |
+| `UX-66` | Netplay is limited to two players; the 8-port PBUS model is unused online. |
+| `UX-67` | Device state is visible only through CLI traces, not a live read-only inspector. |
+| `UX-68` | There is no interactive debug transport for 3DO homebrew; CLI tracing is one-shot. |
+| `UX-69` | Lobby and relay traffic, including chat, are unencrypted in the prototype. |
+| `UX-70` | CEL traces and frame dumps can be inspected but not replayed deterministically. |
+| `UX-71` | Gamepad bindings are global; mixed devices cannot keep separate mappings. |
+
+- [ ] **UX-60 — Disc ripper and DAT verification** — **Candidate**, L.
+  - Remaining: add `disc rip <drive>` and **File > Rip Disc...** to read data and CD-DA
+    tracks from an attached optical drive with read retries, write ISO or BIN/CUE with
+    track metadata, and verify the result against the configured Redump/No-Intro DAT.
+    Reuse the physical-disc source, `DiscImageWriter`, `DiscHealthCache`, and
+    `disc verify`. Require an explicit user action for copyrighted media; never upload
+    automatically.
+  - Done when: a physical 3DO disc rips to a playable ISO or BIN/CUE, the data and audio
+    tracks match the disc TOC, the output boots to the same 600-frame hash/PC as a
+    reference image, DAT match/mismatch is reported, and synthetic-source tests plus
+    docs cover the path.
+
+- [ ] **UX-61 — Game completion tracking and Continue shelf** — **Candidate**, S.
+  - Remaining: add `CompletionStatus` (`Unset`, `Playing`, `Completed`, `Abandoned`) and
+    `CompletedAtUtc` to `LibraryState`; show badges and filters in the library, expose
+    them in Game Details and CLI `library completion`, and add a **Continue** row that
+    boots the most recent game with its newest manual slot or autosave.
+  - Done when: status persists and migrates, badges/filters/sort work, Continue boots
+    the last game and state in one action, and roundtrip/precedence tests pass.
+
+- [ ] **UX-62 — Per-game data cleanup and disk usage** — **Candidate**, M.
+  - Remaining: add **Manage Game Data...** (Game Details/context menu) showing the size
+    of save states, screenshots, recordings, cheats, patches, covers, and metadata, with
+    scoped deletion, open-folder, and orphan cleanup for removed games. Add CLI
+    `library data --game` and `library clean --dry-run`.
+  - Done when: sizes match on-disk data, deletion is confirmed and scoped, orphan
+    cleanup is dry-run first, and path/refusal/migration tests pass.
+
+- [ ] **UX-63 — Turbo/autofire and macro bindings** — **Candidate**, M.
+  - Remaining: add per-player/per-button turbo (2-30 Hz, hold/toggle), macro sequences
+    recorded from the input recorder/timeline and replayed at frame boundaries, profile
+    persistence, and Input Bindings UI. Define the RetroAchievements hardcore policy
+    (disable or warn) and do not change frame determinism when disabled.
+  - Done when: turbo and macros work in-game and survive profile roundtrip/state
+    load/netplay rules, hardcore conflicts are enforced, and rate/edge-case tests pass.
+
+- [ ] **UX-64 — Pitch-preserving time stretching** — **Candidate**, M.
+  - Remaining: add an optional time-stretch stage for live OpenAL output at 0.5x-4x
+    (WSOLA or a small pitch-preserving resampler), mute above a configurable threshold,
+    and expose it in Audio settings. Emulated PCM, recordings, and audio hashes stay
+    unchanged; only the live output is stretched.
+  - Done when: 0.5x/2x/4x audio stays intelligible and in sync, hashes/recordings are
+    unchanged, and ratio/disabled-path tests pass.
+
+- [ ] **UX-65 — IPC control socket** — **Candidate**, M.
+  - Remaining: add an opt-in local IPC server (Windows named pipe, Unix domain socket)
+    with a small JSON request/response protocol for status, game, frame, paused, FPS,
+    start/stop/pause/resume, save/load slot, screenshot, cheat enable/disable, and patch
+    list/toggle. Local-only, token-authenticated, documented for Stream Deck/OBS/scripts.
+  - Done when: a sample client can query and control a running session, remote and
+    unauthenticated requests are rejected, errors are typed, and framing/auth/command
+    tests pass.
+
+- [ ] **UX-66 — Four-player netplay and spectator mode** — **Candidate**, L.
+  - Remaining: extend the two-player lockstep/lobby contract to 3-4 players (and
+    optionally the 8-port PBUS model) with host-relayed inputs, per-player delay,
+    device assignment, reconnect, and a read-only spectator stream. Keep the 2-player
+    path as the default/fast path; test with scripted bots rather than `SYS-16`
+    hardware.
+  - Done when: three/four peers complete a lobby session with deterministic frame
+    hashes, a spectator sees the same frames without input, reconnect works, and the
+    2-player path is unchanged. Document pointer-device and save-state limits.
+
+- [ ] **UX-67 — Hardware state inspector** — **Candidate**, M.
+  - Remaining: add a read-only live inspector for ARM60 registers/CPSR/mode, CLIO
+    timers/interrupts, MADAM/SPORT registers, DSP state, CD state, and the memory map
+    with pause/frame-step, JSON/PNG snapshot, and diagnostics-bundle attachment. Reuse
+    `StateInspector`/`StateDiff`; do not add breakpoints (out of scope in §5).
+  - Done when: values match `--trace`/state sections, snapshots re-open deterministically,
+    and formatting/snapshot tests pass.
+
+- [ ] **UX-68 — ARM60 GDB stub** — **Candidate**, L.
+  - Remaining: add an opt-in localhost GDB remote stub for ARM60: register/memory
+    read/write, exec breakpoints, continue/step, stop reasons, and `--gdb <port>` plus a
+    desktop setting. Document a `gdb-multiarch` workflow; no debugger UI. Invalidate or
+    fall back from JIT blocks that contain breakpoints.
+  - Done when: GDB connects, reads registers/memory, sets/clears breakpoints, steps and
+    continues on a homebrew ROM, JIT/interpreter stops agree, and protocol/breakpoint
+    tests pass.
+
+- [ ] **UX-69 — Encrypted netplay transport** — **Candidate**, M.
+  - Remaining: add TLS for lobby HTTP/WebSocket, authenticated single-use room tokens,
+    and end-to-end encryption for relay/direct input and state (or at least an encrypted
+    relay). Keep an explicit opt-out for LAN debugging and document the threat model.
+  - Done when: lobby and relay traffic are encrypted/authenticated, tokens cannot be
+    reused across peers, an encrypted direct session works, and downgrade/refusal tests
+    and docs cover the policy.
+
+- [ ] **UX-70 — CEL frame capture and replay** — **Candidate**, L.
+  - Remaining: extend `UX-53` from inspection to deterministic replay: record the CEL
+    command stream plus VRAM/CLUT/SPORT snapshot and replay it without the CPU for
+    GPU-parity and regression tests; reuse the `UX-53` parser and the `VID-21` comparison
+    harness. Capture files should attach to diagnostics bundles and the CLI.
+  - Done when: a captured frame replays to the same CPU reference at frame N, CPU/GPU
+    outputs match within the `VID-21` threshold, captures are stable across runs, and the
+    CLI/desktop/docs path is covered.
+
+- [ ] **UX-71 — Per-device controller mapping** — **Candidate**, M.
+  - Remaining: identify gamepads by stable device ID and keep a mapping profile per
+    device/backend (XInput, DirectInput, evdev, IOKit), with a "Detect and map" wizard
+    and fallback to the global profile. Preserve existing bindings and per-game profiles.
+  - Done when: two different gamepads can use different mappings in the same session,
+    hot-plug preserves the assignment, and migration/roundtrip tests pass.
 
 ---
 
@@ -411,6 +650,10 @@ status; `REL-15` waits on `UX-16`.
   title screen; no known input reaches gameplay.
 - [ ] **480i real-title validation** — **Blocked (no title/capture).** Only synthetic
   processor tests exist.
+- [ ] **Texture replacement / HD texture packs** — **Not planned as an RPCS3-parity
+  item.** RPCS3 0.0.43 has no user texture replacement or texture dumping; its texture
+  cache is internal. Revisit only with a 3DO CEL pack format, a title panel, and an
+  evidence path.
 - [ ] **Deep playthrough of all 378 titles** — **Beyond the compatibility claim.** The
   soak is not a scripted full-game completion.
 
@@ -436,6 +679,13 @@ status; `REL-15` waits on `UX-16`.
    acceptance run remain. `SYS-30` disc patches is complete.
 10. **Platform evidence:** `PLAT-06`, `PLAT-17`, and `PLAT-05` when the named hardware is
     reachable. `PLAT-19` stays blocked on Avalonia Wayland support.
+11. **RPCS3-benchmark UX:** `UX-51` runtime game patches is the highest-value addition
+    after the current rendering/media work; `UX-52`/`UX-53` are developer tools,
+    `UX-59` is the visual patch creator that follows `UX-51`, and `UX-54`-`UX-58` are P3
+    polish. None changes emulation behavior.
+12. **5DO-native candidates:** `UX-60` disc ripper, `UX-61` completion tracking, and
+    `UX-62` per-game data cleanup are the strongest; `UX-63`-`UX-71` are bounded input,
+    audio, netplay, and developer candidates.
 
 **Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform
 smoke, or packaging gate is failing.

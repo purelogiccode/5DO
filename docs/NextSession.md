@@ -2,7 +2,7 @@
 
 This handoff points at the single checkbox plan and its evidence index:
 
-- [Open work](ImplementationPlan.md#2-open-work) - the 14 remaining features, grouped by priority; each has one `[ ]` checkbox and a done-when line.
+- [Open work](ImplementationPlan.md#2-open-work) - the remaining features, grouped by priority; each has one `[ ]` checkbox and a done-when line.
 - [Blocked, residual, and not planned](ImplementationPlan.md#5-blocked-residual-and-not-planned) - work that is not in the active plan until its condition clears.
 - [Execution order](ImplementationPlan.md#6-execution-order) - priority and stop rules.
 - [Verification commands](ImplementationPlan.md#8-verification-commands) - build, platform, and release checks.
