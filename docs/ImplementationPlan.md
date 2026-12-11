@@ -402,7 +402,8 @@ status; `REL-15` waits on `UX-16`.
   remain.
 - [ ] **Custom shader pipeline, Discord Rich Presence, cloud saves** — **Not planned for
   1.x.**
-- [ ] **3DO M2** — **Different console**, not a 5DO feature.
+- [ ] **3DO M2** — **Different console**, not a 5DO feature; see
+  [Creating a 3DO M2 core](Create3doM2Core.md) for the research and design record.
 - [ ] **Video CD / Photo CD add-ons** — **Out of scope**; no reference support.
 - [ ] **Crash 'n Burn (Japan)** — **Residual.** The Japan dump/BIOS pair is the limit; USA/
   Korea work.

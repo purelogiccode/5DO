@@ -29,9 +29,9 @@
 14. [Risks and open questions](#14-risks-and-open-questions)
 15. [Reference inventory](#15-reference-inventory)
 16. [Suggested reply to the feature request](#16-suggested-reply-to-the-feature-request)
-17. [Appendix A — MAME source facts](#appendix-a--mame-source-facts)
-18. [Appendix B — Glossary](#appendix-b--glossary)
-19. [Appendix C — Decision log](#appendix-c--decision-log)
+17. [Appendix A — MAME source facts](#appendix-a-mame-source-facts)
+18. [Appendix B — Glossary](#appendix-b-glossary)
+19. [Appendix C — Decision log](#appendix-c-decision-log)
 
 ---
 
@@ -922,7 +922,7 @@ Key 5DO files for integration:
 
 ---
 
-## Appendix A — MAME source facts
+## Appendix A: MAME source facts
 
 At MAME master `a914b3e` (2026-11-30):
 
@@ -938,7 +938,7 @@ At MAME master `a914b3e` (2026-11-30):
 - The driver TODO list includes Heat of Eleven soft-lock, Polystars speed, texture
   compression, CD images, and PPC602 protection-only mode.
 
-## Appendix B — Glossary
+## Appendix B: Glossary
 
 | Term | Meaning |
 |---|---|
@@ -958,7 +958,7 @@ At MAME master `a914b3e` (2026-11-30):
 | **OperaFS** | 3DO/M2 CD filesystem |
 | **FZ-21S / FZ-35S** | Panasonic M2 kiosk/home-console units |
 
-## Appendix C — Decision log
+## Appendix C: Decision log
 
 | Decision | Rationale |
 |---|---|
