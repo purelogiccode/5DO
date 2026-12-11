@@ -1,5 +1,17 @@
 # Project Status and Next Steps
 
+**2026-12-11, pitch-preserving live audio (`UX-64`):** fast-forward and 0.5x slow motion
+can now keep audio intelligible instead of muting it. A streaming WSOLA stage on the live
+OpenAL branch supports 0.5x, 2x, and 4x, with a configurable mute threshold (default 4x;
+0.25x slow motion and higher speeds stay muted). The stage is allocation-free after
+construction and is isolated behind a `LiveCaptureAudioSink` that suppresses WAV/MP4
+capture while stretching, so recordings, the audio hash, emulated PCM, frame hashes, and
+save states keep their original samples. Settings > Audio exposes the enable flag and
+threshold. Tests cover duration at 0.5x/2x/4x, pitch energy via Goertzel, stereo
+separation, live/capture isolation, CoreRunner ratio handoff, and settings clamping. The
+opt-in OpenAL null-driver test queued a 2x stretched stream at the normal 44.1 kHz output
+rate without device failure. Suite **3,044/3,044**, format and build clean.
+
 **2026-12-11, xdelta3/VCDIFF patch support (`SYS-32`):** `DiscPatch` now applies
 IPS, BPS, and xdelta3 patches. The xdelta3 decoder implements the RFC 3284 default
 instruction table, source and target copies, multiple target windows, the near/same

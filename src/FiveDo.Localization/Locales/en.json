@@ -1509,6 +1509,14 @@
     "ui.tip.overlay_opacity_slider": "Opacity from 0.2 (nearly transparent) to 1 (opaque). Shift+wheel over the overlay also changes it.",
     "ui.tip.overlay_scale": "Overlay text and graph size.",
     "ui.tip.overlay_scale_slider": "Scale from 0.75 (compact) to 2 (large). Ctrl+wheel over the overlay also changes it.",
-    "ui.tip.reset_overlay_position": "Return the overlay to the top-left corner above the video."
+    "ui.tip.reset_overlay_position": "Return the overlay to the top-left corner above the video.",
+    "ui.audio_time_stretch": "Time-stretch fast-forward and slow-motion audio",
+    "ui.audio_time_stretch_mute_above": "Mute above speed",
+    "ui.audio_time_stretch_explain": "Time stretching keeps pitch and tempo intelligible at 0.5x, 2x, and 4x. 0.25x slow motion and speeds above the threshold stay muted. Only live output is stretched.",
+    "ui.tip.audio_time_stretch": "Keep the pitch while fast-forwarding or using 0.5x slow motion. This is a live-output option; recordings, the audio hash, frame hashes, and save states keep the emulated samples.",
+    "ui.tip.audio_time_stretch_mute_above": "Fast-forward speeds above this threshold stay muted. The supported time-stretch range is 0.5x through 4x.",
+    "ui.tip.audio_time_stretch_max": "Highest fast-forward multiplier that is time-stretched (1x-4x). Above this value audio is muted.",
+    "ui.tip.audio_time_stretch_value": "Current time-stretch speed threshold.",
+    "ui.tip.audio_time_stretch_explain": "WSOLA overlap-add runs on the live OpenAL stream after emulation. It adds a few milliseconds of latency and never changes emulated PCM or recordings."
   }
 }

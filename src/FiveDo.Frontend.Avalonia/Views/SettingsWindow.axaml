@@ -369,6 +369,27 @@
                               Content="Swap left and right audio channels"
                               Margin="0,12,0,0"
                               ToolTip.Tip="Exchange the stereo channels of the live output. Recordings, the audio hash, frame hashes, and save states keep the emulated channel order, and the setting applies immediately." />
+                    <CheckBox x:Name="AudioTimeStretchCheck" Grid.Row="13" Grid.Column="0" Grid.ColumnSpan="2"
+                              Content="Time-stretch fast-forward and slow-motion audio"
+                              Margin="0,12,0,0"
+                              ToolTip.Tip="Keep the pitch while fast-forwarding or using 0.5x slow motion. This is a live-output option; recordings, the audio hash, frame hashes, and save states keep the emulated samples." />
+                    <TextBlock Grid.Row="14" Grid.Column="0" Text="Mute above speed"
+                               VerticalAlignment="Center" Margin="0,12,0,0"
+                               ToolTip.Tip="Fast-forward speeds above this threshold stay muted. The supported time-stretch range is 0.5x through 4x." />
+                    <StackPanel Grid.Row="14" Grid.Column="1" Orientation="Horizontal"
+                                Margin="0,12,0,0" Spacing="6">
+                        <Slider x:Name="AudioTimeStretchMaxSlider" Width="220"
+                                Minimum="1" Maximum="4" TickFrequency="1"
+                                IsSnapToTickEnabled="True"
+                                ToolTip.Tip="Highest fast-forward multiplier that is time-stretched (1x-4x). Above this value audio is muted." />
+                        <TextBlock x:Name="AudioTimeStretchMaxValueText"
+                                   VerticalAlignment="Center" Opacity="0.7" Width="50"
+                                   ToolTip.Tip="Current time-stretch speed threshold." />
+                    </StackPanel>
+                    <TextBlock Grid.Row="15" Grid.Column="1"
+                               Text="Time stretching keeps pitch and tempo intelligible at 0.5x, 2x, and 4x. 0.25x slow motion and speeds above the threshold stay muted. Only live output is stretched."
+                               Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
+                               ToolTip.Tip="WSOLA overlap-add runs on the live OpenAL stream after emulation. It adds a few milliseconds of latency and never changes emulated PCM or recordings." />
                 </Grid>
             </TabItem>
 

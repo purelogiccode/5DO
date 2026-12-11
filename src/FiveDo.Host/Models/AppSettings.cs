@@ -35,8 +35,9 @@ public sealed class AppSettings
     /// swap. Version 10 runs the one-shot legacy input-device override migration and
     /// records the new default hotkeys. Version 11 adds the rolling autosave and startup
     /// resume options. Version 12 adds the performance-overlay graph, stage, position,
-    /// opacity, and scale options. Older files load with the documented defaults for new
-    /// properties.
+    /// opacity, and scale options, plus live pitch-preserving time stretching for
+    /// fast-forward and slow motion. Older files load with the documented defaults for
+    /// new properties.
     /// </remarks>
     public const int CurrentVersion = 12;
 
@@ -1287,6 +1288,28 @@ public sealed class AppSettings
     /// order, and the setting can be toggled while a game is running.
     /// </remarks>
     public bool AudioChannelSwap { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether fast-forward and slow-motion audio is
+    /// pitch-corrected instead of muted.
+    /// </summary>
+    /// <remarks>
+    /// Time stretching is a live-output-only stage. Emulated PCM, WAV/MP4 recordings,
+    /// the audio hash, frame hashes, and save states keep the original samples.
+    /// </remarks>
+    public bool AudioTimeStretchEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the highest fast-forward speed that is time-stretched. Slower speeds
+    /// are muted instead. Slow motion is stretched at 0.5x; 0.25x stays muted.
+    /// </summary>
+    public int AudioTimeStretchMaxSpeed { get; set; } = MaxAudioTimeStretchMaxSpeed;
+
+    /// <summary>Gets the smallest supported time-stretch speed threshold.</summary>
+    public const int MinAudioTimeStretchMaxSpeed = 1;
+
+    /// <summary>Gets the largest supported time-stretch speed threshold.</summary>
+    public const int MaxAudioTimeStretchMaxSpeed = 4;
 
     /// <summary>Gets or sets the target OpenAL buffer latency in milliseconds (20-500).</summary>
     public int AudioBufferMilliseconds { get; set; } = 100;

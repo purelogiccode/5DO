@@ -770,6 +770,9 @@
     "ui.overlay_scale": "Escala de la superposición",
     "ui.reset_overlay_position": "Restablecer posición",
     "ui.show_frame_time_graph": "Mostrar gráfico de tiempo de fotograma",
-    "ui.show_per_stage_timing": "Mostrar tiempos por etapa"
+    "ui.show_per_stage_timing": "Mostrar tiempos por etapa",
+    "ui.audio_time_stretch": "Estirar el audio de avance rápido y cámara lenta",
+    "ui.audio_time_stretch_mute_above": "Silenciar por encima de la velocidad",
+    "ui.audio_time_stretch_explain": "El estiramiento de tiempo mantiene el tono y el tempo inteligibles a 0,5x, 2x y 4x. La cámara lenta de 0,25x y las velocidades superiores al umbral permanecen silenciadas. Solo se estira la salida en vivo."
   }
 }

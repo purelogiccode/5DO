@@ -36,4 +36,14 @@ public sealed class TeeAudioSink : IAudioSink
         _first?.Reset();
         _second?.Reset();
     }
+
+    /// <inheritdoc />
+    public bool TrySetTimeStretch(double playbackRatio)
+    {
+        // Do not short-circuit: every live branch must see the ratio change, including a
+        // reset back to one when another branch refused the new ratio.
+        bool first = _first?.TrySetTimeStretch(playbackRatio) == true;
+        bool second = _second?.TrySetTimeStretch(playbackRatio) == true;
+        return first || second;
+    }
 }

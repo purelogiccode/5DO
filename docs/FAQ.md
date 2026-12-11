@@ -167,8 +167,10 @@ guaranteed. State compatibility across 5DO builds is documented in
 Yes. Rewind is on by default with a compressed 30–300 second window. Press `R` to
 rewind one second or `Shift+F9` to step back one frame. Hold `Tab` or tap `Space` to
 fast-forward at 2×–10×; tap `Space` again to return to normal speed. Audio is muted
-while fast-forwarding. Press `T` to cycle slow motion off, 0.5x, and 0.25x; slow
-motion also mutes audio and leaves emulated frames and save states unchanged.
+unless time stretching is enabled in **Settings > Audio**, which keeps pitch at 0.5×
+through 4× and mutes speeds above the selected threshold. Press `T` to cycle slow motion
+off, 0.5x, and 0.25x; 0.5x can also be time-stretched, while 0.25x is muted. Emulated
+frames and save states are unchanged.
 
 ### Where are saves, screenshots, and logs?
 

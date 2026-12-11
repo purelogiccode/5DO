@@ -276,6 +276,8 @@ public sealed class AppSettingsStoreTests
             Vrr = true,
             AudioSyncMilliseconds = -40,
             AudioChannelSwap = true,
+            AudioTimeStretchEnabled = true,
+            AudioTimeStretchMaxSpeed = 3,
             AutoCrop = true,
         };
 
@@ -298,7 +300,43 @@ public sealed class AppSettingsStoreTests
         Assert.True(loaded.Vrr);
         Assert.Equal(-40, loaded.AudioSyncMilliseconds);
         Assert.True(loaded.AudioChannelSwap);
+        Assert.True(loaded.AudioTimeStretchEnabled);
+        Assert.Equal(3, loaded.AudioTimeStretchMaxSpeed);
         Assert.True(loaded.AutoCrop);
+    }
+
+    [Fact]
+    public void Load_ClampsAudioTimeStretchThreshold()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        File.WriteAllText(
+            path,
+            """
+            {
+              "SettingsVersion": 12,
+              "AudioTimeStretchEnabled": true,
+              "AudioTimeStretchMaxSpeed": 99
+            }
+            """);
+
+        AppSettings high = AppSettingsStore.Load(path);
+
+        Assert.True(high.AudioTimeStretchEnabled);
+        Assert.Equal(AppSettings.MaxAudioTimeStretchMaxSpeed, high.AudioTimeStretchMaxSpeed);
+
+        File.WriteAllText(
+            path,
+            """
+            {
+              "SettingsVersion": 12,
+              "AudioTimeStretchMaxSpeed": 0
+            }
+            """);
+
+        AppSettings low = AppSettingsStore.Load(path);
+
+        Assert.Equal(AppSettings.MinAudioTimeStretchMaxSpeed, low.AudioTimeStretchMaxSpeed);
     }
 
     [Fact]

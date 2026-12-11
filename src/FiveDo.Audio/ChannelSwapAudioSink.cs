@@ -46,4 +46,10 @@ public sealed class ChannelSwapAudioSink : IAudioSink
     {
         _inner.Reset();
     }
+
+    /// <inheritdoc />
+    public bool TrySetTimeStretch(double playbackRatio)
+    {
+        return _inner.TrySetTimeStretch(playbackRatio);
+    }
 }

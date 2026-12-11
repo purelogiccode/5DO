@@ -770,6 +770,9 @@
     "ui.overlay_scale": "Échelle de la superposition",
     "ui.reset_overlay_position": "Réinitialiser la position",
     "ui.show_frame_time_graph": "Afficher le graphique des temps de frame",
-    "ui.show_per_stage_timing": "Afficher les temps par étape"
+    "ui.show_per_stage_timing": "Afficher les temps par étape",
+    "ui.audio_time_stretch": "Étirer l’audio de l’avance rapide et du ralenti",
+    "ui.audio_time_stretch_mute_above": "Muet au-delà de la vitesse",
+    "ui.audio_time_stretch_explain": "L’étirement temporel garde le ton et le tempo intelligibles à 0,5x, 2x et 4x. Le ralenti 0,25x et les vitesses supérieures au seuil restent muets. Seule la sortie en direct est étirée."
   }
 }

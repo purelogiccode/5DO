@@ -35,6 +35,45 @@ public sealed class OpenAlAudioOutputTests
     }
 
     [Fact]
+    public void TimeStretchOutput_QueuesAtNormalRate()
+    {
+        // Opening an audio device is opt-in so headless CI does not depend on a sound card.
+        if (!string.Equals(
+                Environment.GetEnvironmentVariable("FIVEDO_AUDIO_TESTS"),
+                "1",
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        using OpenAlAudioOutput? output = OpenAlAudioOutput.TryCreate(100, deviceName: null, out _);
+        Assert.NotNull(output);
+        var stretch = new TimeStretchAudioSink(output, maximumPlaybackRatio: 4);
+        Assert.True(stretch.TrySetTimeStretch(2));
+
+        // At 2x the core produces 88.2k input samples per second; the stage must emit
+        // roughly 44.1k per second. Push about 1.9 seconds of doubled input in 16 ms
+        // bursts and let OpenAL's null/real device drain it.
+        for (var burst = 0; burst < 120; burst++)
+        {
+            for (var frame = 0; frame < 1_470; frame++)
+            {
+                var phase = (burst * 1_470 + frame) * 2.0 * Math.PI * 440.0 / 44_100.0;
+                var value = (short)(Math.Sin(phase) * 6_000.0);
+                stretch.PushSample(new AudioSample(value, value).Packed);
+            }
+
+            Thread.Sleep(16);
+        }
+
+        Thread.Sleep(200);
+        Assert.False(output.DeviceFailed);
+        Assert.True(output.SamplesPushed > 70_000, $"Only {output.SamplesPushed} stretched samples were queued.");
+        Assert.True(output.SamplesDropped < 10_000, $"{output.SamplesDropped} stretched samples were dropped.");
+        Assert.True(WaitForQueuedBuffers(output), "The time-stretched source has no queued buffers.");
+    }
+
+    [Fact]
     public void ReplacingOutput_WhileAnotherIsOpen_KeepsTheReplacementAlive()
     {
         // Opening an audio device is opt-in so headless CI does not depend on a sound card.

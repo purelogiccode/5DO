@@ -199,6 +199,8 @@ every serialized property in `AppSettings`.
 | `AudioDevice` | string | `""` | OpenAL playback device name; empty uses the system default. |
 | `AudioBufferMilliseconds` | int | `100` | Target OpenAL buffer latency, 20-500 ms. |
 | `AudioSyncMilliseconds` | int | `0` | Host audio/video offset, -250..250 ms. Positive delays audio by inserting silence; negative advances it by dropping the first samples. Applied when OpenAL output is created or reset. |
+| `AudioTimeStretchEnabled` | bool | `false` | Pitch-preserving live time stretch during fast-forward and 0.5x slow motion. Emulated PCM, recordings, the audio hash, frame hashes, and save states are unchanged. |
+| `AudioTimeStretchMaxSpeed` | int | `4` | Highest fast-forward multiplier that is time-stretched, 1..4. Higher speeds and 0.25x slow motion stay muted. |
 | `PointerPort` | int | `0` | `0` sends host pointer input to every pointer device; `1`-`8` routes it to that controller port. |
 | `HideLightgunCrosshair` | bool | `false` | Hide the desktop lightgun crosshair. The pointer still drives the emulated lightgun; useful when the game draws its own reticle or when recording. |
 | `PointerScale` | float | `1.0` | Pointer calibration scale (0.5-2.0). |
@@ -206,7 +208,7 @@ every serialized property in `AppSettings`.
 | `AutoSwapOnEject` | bool | `true` | Advance to the next playlist entry when the guest ejects the disc (ODE-style). Without a playlist, **F3** opens a disc picker. |
 | `RewindEnabled` | bool | `true` | Record compressed keyframes and input for rewind. |
 | `RewindSeconds` | int | `60` | Rewind history length in seconds, 30..300. |
-| `FastForwardMultiplier` | int | `4` | Fast-forward speed, 2..10. Audio is muted while active. |
+| `FastForwardMultiplier` | int | `4` | Fast-forward speed, 2..10. Audio is muted unless `AudioTimeStretchEnabled` covers the speed. |
 | `InputDevices` | string[] | eight `"Joypad"` entries | PBUS device per port: `Joypad`, `Flightstick`, `Mouse`, `Lightgun`, `ArcadeLightgun`, `OrbatakTrackball`, or `None`. Active ports 7-8 use the Opera daisy chain; the legacy 4DO packet carries six. |
 | `ActiveInputDevices` | int? | `null` (automatic) | Maximum polled PBUS devices, 0-8. `0` reports no devices; `8` allows every port. Automatic keeps one joypad and grows to the highest configured peripheral port. |
 | `InputDeviceOverrides` | object | `{}` | Per-game eight-device lists keyed by game ID. An override wins over `InputDevices`. |
@@ -395,6 +397,8 @@ player-1 defaults. See section 3 for the full input structure.
   "AudioDevice": "",
   "AudioBufferMilliseconds": 100,
   "AudioSyncMilliseconds": 0,
+  "AudioTimeStretchEnabled": false,
+  "AudioTimeStretchMaxSpeed": 4,
   "InputDeviceOverrides": {},
   "AutoInputDevices": true,
   "CdAudioVolume": 0.8,
@@ -978,6 +982,8 @@ Autosave:
 |---|---|
 | `AudioEnabled` | Opens OpenAL Soft at startup. If no device is present, the app logs a warning and runs silently. |
 | `Volume` | OpenAL gain, clamped 0..1. |
+| `AudioTimeStretchEnabled` | Pitch-preserving live time stretch at 0.5x, 2x, and 4x. Recordings, hashes, and state stay raw. |
+| `AudioTimeStretchMaxSpeed` | Highest fast-forward multiplier that is time-stretched (1..4). Higher speeds stay muted. |
 | `CdAudioVolume` | CD-DA mix level, clamped 0..1. |
 | `CdAudioMuted` | Removes CD-DA from the mix while playback continues. |
 | `AutoSwapOnEject` | ODE-style automatic advance to the next playlist disc after a guest eject. |

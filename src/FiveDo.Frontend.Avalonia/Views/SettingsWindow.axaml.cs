@@ -418,8 +418,17 @@ public partial class SettingsWindow : Window
             FrameDelayValueText.Text = ((int)Math.Round(args.NewValue)).ToString(CultureInfo.InvariantCulture);
         AudioSyncSlider.ValueChanged += (_, args) =>
             AudioSyncValueText.Text = $"{Math.Round(args.NewValue)} ms";
+        AudioTimeStretchMaxSlider.ValueChanged += (_, args) =>
+            AudioTimeStretchMaxValueText.Text =
+                $"{(int)Math.Round(args.NewValue)}x";
         AudioCheck.IsChecked = settings.AudioEnabled;
         AudioSwapCheck.IsChecked = settings.AudioChannelSwap;
+        AudioTimeStretchCheck.IsChecked = settings.AudioTimeStretchEnabled;
+        AudioTimeStretchMaxSlider.Value = Math.Clamp(
+            settings.AudioTimeStretchMaxSpeed,
+            AppSettings.MinAudioTimeStretchMaxSpeed,
+            AppSettings.MaxAudioTimeStretchMaxSpeed);
+        AudioTimeStretchMaxValueText.Text = $"{settings.AudioTimeStretchMaxSpeed}x";
         PopulateAudioDevices(settings.AudioDevice);
         AudioBufferBox.Text = settings.AudioBufferMilliseconds.ToString(CultureInfo.InvariantCulture);
         AudioSyncSlider.Value = Math.Clamp(
@@ -1372,6 +1381,11 @@ public partial class SettingsWindow : Window
         settings.Vrr = VrrCheck.IsChecked == true;
         settings.AudioEnabled = AudioCheck.IsChecked == true;
         settings.AudioChannelSwap = AudioSwapCheck.IsChecked == true;
+        settings.AudioTimeStretchEnabled = AudioTimeStretchCheck.IsChecked == true;
+        settings.AudioTimeStretchMaxSpeed = Math.Clamp(
+            (int)Math.Round(AudioTimeStretchMaxSlider.Value),
+            AppSettings.MinAudioTimeStretchMaxSpeed,
+            AppSettings.MaxAudioTimeStretchMaxSpeed);
         settings.AudioDevice = AudioDeviceCombo.SelectedItem is AudioDeviceOption { Name: { } device }
             ? device
             : string.Empty;

@@ -770,6 +770,9 @@
     "ui.overlay_scale": "Overlay-Skalierung",
     "ui.reset_overlay_position": "Overlay-Position zurücksetzen",
     "ui.show_frame_time_graph": "Frame-Zeitdiagramm anzeigen",
-    "ui.show_per_stage_timing": "Zeitmessung pro Stufe anzeigen"
+    "ui.show_per_stage_timing": "Zeitmessung pro Stufe anzeigen",
+    "ui.audio_time_stretch": "Fast-Forward- und Zeitlupen-Audio mit Tonhöhenkorrektur",
+    "ui.audio_time_stretch_mute_above": "Stummschalten ab Geschwindigkeit",
+    "ui.audio_time_stretch_explain": "Zeitdehnung hält Tonhöhe und Tempo bei 0,5x, 2x und 4x verständlich. 0,25x Zeitlupe und Geschwindigkeiten über dem Schwellenwert bleiben stumm. Nur die Live-Ausgabe wird gedehnt."
   }
 }

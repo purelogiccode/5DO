@@ -770,6 +770,9 @@
     "ui.overlay_scale": "오버레이 크기",
     "ui.reset_overlay_position": "오버레이 위치 초기화",
     "ui.show_frame_time_graph": "프레임 시간 그래프 표시",
-    "ui.show_per_stage_timing": "단계별 시간 표시"
+    "ui.show_per_stage_timing": "단계별 시간 표시",
+    "ui.audio_time_stretch": "빨리 감기 및 슬로 모션 오디오 시간 늘리기",
+    "ui.audio_time_stretch_mute_above": "이 속도 이상은 음소거",
+    "ui.audio_time_stretch_explain": "시간 늘리기는 0.5x, 2x, 4x에서도 음높이와 템포를 알아듣기 쉽게 유지합니다. 0.25x 슬로 모션과 임계값을 초과하는 속도는 음소거됩니다. 라이브 출력만 늘어납니다."
   }
 }

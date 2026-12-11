@@ -770,6 +770,9 @@
     "ui.overlay_scale": "Scala sovrapposizione",
     "ui.reset_overlay_position": "Reimposta posizione",
     "ui.show_frame_time_graph": "Mostra grafico tempi frame",
-    "ui.show_per_stage_timing": "Mostra tempi per fase"
+    "ui.show_per_stage_timing": "Mostra tempi per fase",
+    "ui.audio_time_stretch": "Allunga l’audio di avanzamento rapido e rallentatore",
+    "ui.audio_time_stretch_mute_above": "Muto oltre la velocità",
+    "ui.audio_time_stretch_explain": "L’allungamento temporale mantiene intonazione e tempo intelligibili a 0,5x, 2x e 4x. Il rallentatore 0,25x e le velocità oltre la soglia restano muti. Viene allungata solo l’uscita dal vivo."
   }
 }

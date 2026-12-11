@@ -770,6 +770,9 @@
     "ui.overlay_scale": "オーバーレイの拡大率",
     "ui.reset_overlay_position": "オーバーレイ位置をリセット",
     "ui.show_frame_time_graph": "フレーム時間グラフを表示",
-    "ui.show_per_stage_timing": "ステージ別タイミングを表示"
+    "ui.show_per_stage_timing": "ステージ別タイミングを表示",
+    "ui.audio_time_stretch": "早送りとスローモーションの音声をタイムストレッチ",
+    "ui.audio_time_stretch_mute_above": "この速度を超えたらミュート",
+    "ui.audio_time_stretch_explain": "タイムストレッチにより、0.5x、2x、4x でも音程とテンポが聞き取りやすく保たれます。0.25x のスローモーションとしきい値を超える速度はミュートされます。ライブ出力のみが伸縮されます。"
   }
 }
