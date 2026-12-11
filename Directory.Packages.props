@@ -37,6 +37,7 @@
     <!-- Cover packager (build-time tool) -->
     <PackageVersion Include="SkiaSharp" Version="4.159.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Win32" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.macOS" Version="4.159.0" />
     <!-- Tests and benchmarks -->

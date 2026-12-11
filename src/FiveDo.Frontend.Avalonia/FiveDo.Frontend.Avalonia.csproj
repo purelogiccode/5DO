@@ -50,9 +50,11 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
-    <!-- Match the SkiaSharp that Avalonia.Skia already resolves so screenshot
-         encoding uses the bundled libSkiaSharp without a second native asset. -->
+    <!-- Keep managed SkiaSharp and every native libSkiaSharp on the same
+         4.159.0 version. Avalonia.Skia still brings 3.119.4 Linux assets
+         transitively, so the direct reference below upgrades them. -->
     <PackageReference Include="SkiaSharp" VersionOverride="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
     <PackageReference Include="Meziantou.Analyzer">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

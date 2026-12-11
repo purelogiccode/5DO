@@ -102,9 +102,16 @@ public sealed class CompatibilityCatalog
 
         if (!string.IsNullOrWhiteSpace(discPath))
         {
-            yield return Path.GetFileNameWithoutExtension(discPath);
-            yield return Path.GetFileName(discPath);
+            var fileName = GetFileName(discPath);
+            yield return Path.GetFileNameWithoutExtension(fileName);
+            yield return fileName;
         }
+    }
+
+    private static string GetFileName(string path)
+    {
+        var separator = path.LastIndexOfAny(['/', '\\']);
+        return separator >= 0 ? path[(separator + 1)..] : path;
     }
 
     private static bool IsTitlePrefix(string query, string title)
@@ -185,7 +192,7 @@ public sealed class CompatibilityCatalog
                             AddName(
                                 exact,
                                 names,
-                                Normalize(Path.GetFileNameWithoutExtension(disc)),
+                                Normalize(Path.GetFileNameWithoutExtension(GetFileName(disc))),
                                 info);
                         }
                     }

@@ -222,6 +222,13 @@ interpolation, void-bar, and live-clock features.
   (`rollForward: disable`), and the lock files no longer contain the host-RID or
   `Microsoft.NET.ILLink.Tasks` entries left by local trimmed publishes. Locked restores
   on Windows, Linux, and macOS use the same ILLink version as the build.
+- **Linux frontend starts with matching SkiaSharp native assets.** The desktop package now
+  references `SkiaSharp.NativeAssets.Linux` 4.159.0, so the bundled `libSkiaSharp.so`
+  matches managed SkiaSharp. Avalonia's transitive 3.119.4 Linux asset no longer causes
+  the native-version mismatch that stopped the Linux bundle and arm64 runtime smokes.
+- **Compatibility catalog accepts Windows paths on Unix.** Disc paths are split on both
+  slash styles before the file name is normalized, so compatibility recommendations
+  resolve when a Windows-style path is used on Linux or macOS.
 
 ## [1.22.0] - 2026-12-05
 
