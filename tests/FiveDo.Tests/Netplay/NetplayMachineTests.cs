@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Host.Netplay;
 using FiveDo.Input;
@@ -210,11 +211,25 @@ public sealed class NetplayMachineTests
         int frames,
         bool negotiated)
     {
-        var hostTask = Task.Run(() => RunPeer(hostPeer, hostHashes, frames, negotiated));
-        var joinTask = Task.Run(() => RunPeer(joinPeer, joinHashes, frames, negotiated));
+        var hostTask = RunOnDedicatedThread(() => RunPeer(hostPeer, hostHashes, frames, negotiated));
+        var joinTask = RunOnDedicatedThread(() => RunPeer(joinPeer, joinHashes, frames, negotiated));
         return await Task.WhenAll(hostTask, joinTask)
             .WaitAsync(TimeSpan.FromSeconds(60))
             .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Runs one peer on a dedicated thread. Both peers must make progress at the same time;
+    /// sharing the thread pool with unrelated tests can starve one peer past the step
+    /// timeout on a loaded CI runner.
+    /// </summary>
+    private static Task<T> RunOnDedicatedThread<T>(Func<T> work)
+    {
+        return Task.Factory.StartNew(
+            work,
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
     }
 
     private static bool RunPeer(

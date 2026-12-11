@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Host.Netplay;
 using FiveDo.Input;
@@ -129,8 +130,8 @@ public sealed class NetplaySessionTests
         List<(long Frame, ControllerState Local, ControllerState Remote)> hostApplied = [];
         List<(long Frame, ControllerState Local, ControllerState Remote)> joinApplied = [];
 
-        var hostTask = Task.Run(() => RunPeer(host, hostApplied));
-        var joinTask = Task.Run(() => RunPeer(join, joinApplied));
+        var hostTask = RunOnDedicatedThread(() => RunPeer(host, hostApplied));
+        var joinTask = RunOnDedicatedThread(() => RunPeer(join, joinApplied));
         bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.True(results[0], host.FailureMessage);
@@ -166,8 +167,8 @@ public sealed class NetplaySessionTests
         LockstepSession host = CreateSession(hostTransport, NetplayRole.Host, P1Script);
         LockstepSession join = CreateSession(joinTransport, NetplayRole.Join, P2Script);
 
-        var hostTask = Task.Run(() => RunPeer(host, []));
-        var joinTask = Task.Run(() => RunPeer(join, []));
+        var hostTask = RunOnDedicatedThread(() => RunPeer(host, []));
+        var joinTask = RunOnDedicatedThread(() => RunPeer(join, []));
         bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.True(results[0], host.FailureMessage);
@@ -190,8 +191,8 @@ public sealed class NetplaySessionTests
         LockstepSession host = CreateSession(hostTransport, NetplayRole.Host, P1Script);
         LockstepSession join = CreateSession(joinTransport, NetplayRole.Join, P2Script);
 
-        var hostTask = Task.Run(() => RunPeer(host, []));
-        var joinTask = Task.Run(() => RunPeer(join, []));
+        var hostTask = RunOnDedicatedThread(() => RunPeer(host, []));
+        var joinTask = RunOnDedicatedThread(() => RunPeer(join, []));
         bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.True(results[0], host.FailureMessage);
@@ -217,8 +218,8 @@ public sealed class NetplaySessionTests
         Assert.True(host.StartNegotiated());
         Assert.True(join.StartNegotiated());
 
-        var hostTask = Task.Run(() => RunNegotiated(host));
-        var joinTask = Task.Run(() => RunNegotiated(join));
+        var hostTask = RunOnDedicatedThread(() => RunNegotiated(host));
+        var joinTask = RunOnDedicatedThread(() => RunNegotiated(join));
         bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.True(results[0], host.FailureMessage);
@@ -235,8 +236,8 @@ public sealed class NetplaySessionTests
     public async Task Session_ReportsDesyncWhenCheckpointHashesDiffer()
     {
         (LockstepSession host, LockstepSession join) = CreatePair();
-        var hostTask = Task.Run(() => RunPeer(host, [], corruptFrame: -1));
-        var joinTask = Task.Run(() => RunPeer(join, [], corruptFrame: 300));
+        var hostTask = RunOnDedicatedThread(() => RunPeer(host, [], corruptFrame: -1));
+        var joinTask = RunOnDedicatedThread(() => RunPeer(join, [], corruptFrame: 300));
         _ = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.True(
@@ -255,8 +256,8 @@ public sealed class NetplaySessionTests
         Assert.True(host.SendChat("hello from player 1"));
         Assert.True(join.SendChat("hi from player 2"));
 
-        var hostTask = Task.Run(() => RunFrames(host, 10));
-        var joinTask = Task.Run(() => RunFrames(join, 10));
+        var hostTask = RunOnDedicatedThread(() => RunFrames(host, 10));
+        var joinTask = RunOnDedicatedThread(() => RunFrames(join, 10));
         bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.True(results[0], host.FailureMessage);
@@ -283,8 +284,8 @@ public sealed class NetplaySessionTests
         Assert.True(host.StartNegotiated());
         Assert.True(join.StartNegotiated());
 
-        var hostTask = Task.Run(() => RunFrames(host, frames));
-        var joinTask = Task.Run(() => RunFrames(join, frames));
+        var hostTask = RunOnDedicatedThread(() => RunFrames(host, frames));
+        var joinTask = RunOnDedicatedThread(() => RunFrames(join, frames));
         bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.True(results[0], host.FailureMessage);
@@ -308,14 +309,28 @@ public sealed class NetplaySessionTests
         LockstepSession host = CreateSession(hostTransport, NetplayRole.Host, P1Script);
         LockstepSession join = CreateSession(joinTransport, NetplayRole.Join, P2Script);
 
-        var hostTask = Task.Run(() => RunPeer(host, []));
-        var joinTask = Task.Run(() => RunPeer(join, []));
+        var hostTask = RunOnDedicatedThread(() => RunPeer(host, []));
+        var joinTask = RunOnDedicatedThread(() => RunPeer(join, []));
         bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.False(results[0]);
         Assert.Equal(NetplaySessionState.TimedOut, host.State);
         Assert.Contains("Timed out", host.FailureMessage, StringComparison.Ordinal);
         Assert.True(host.Frame < Frames);
+    }
+
+    /// <summary>
+    /// Runs one peer on a dedicated thread. Both peers must make progress at the same time,
+    /// so sharing the thread pool with unrelated tests could starve one of them past the
+    /// step timeout on a loaded CI runner.
+    /// </summary>
+    private static Task<T> RunOnDedicatedThread<T>(Func<T> work)
+    {
+        return Task.Factory.StartNew(
+            work,
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
     }
 
     private static (LockstepSession Host, LockstepSession Join) CreatePair()
