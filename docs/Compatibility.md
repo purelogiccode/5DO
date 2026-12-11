@@ -409,7 +409,7 @@ path.
 | Audio analysis | `audio analyze <wav> --json` | Spectrum/loudness comparison with Opera remains a manual check |
 | AOT live audio | Validated for the win-x64 NativeAOT CLI and frontend with the bundled runtime; frontend null/real soaks report 0 drops/0 underruns | Linux/macOS AOT audio is not claimed |
 | CD-DA | Partial | Raw 2352-byte audio sectors from images and host drives, PLAY_AUDIO position, 44.1 kHz DSP mixing, persisted volume/mute, READ_DATA subcode/Q packing, and Settings/CLI controls; audio-only BIOS playback remains blocked by the guest player |
-| Multi-disc | Partial | M3U/M3U8 playlist, F3/UI/CLI swap, guest inject, and per-disc hash; guest ODE prompts and a known multi-disc title remain |
+| Multi-disc | Partial | M3U/M3U8 playlist, F3/UI/CLI swap, guest inject, per-disc hash, and the ODE virtual-disc guest API (desktop root wiring pending); a known multi-disc title remains |
 
 ---
 
@@ -441,7 +441,7 @@ path.
   ships yet.
 - Rewind, fast-forward, cheats, TAS movies, OSD/quick menu, multi-track/CD-DA
   sectors, CD-DA volume/mute, READ_DATA subcode/Q packing, and multi-disc playlists
-  are implemented; audio-only BIOS playback, guest ODE prompts, and known-title disc
+  are implemented; audio-only BIOS playback, desktop ODE root wiring, and known-title disc
   audio evidence remain.
 - PAL1/PAL2 are implemented and the Europe-only matrix titles have dated captures in
   [PalValidation.md](PalValidation.md).

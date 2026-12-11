@@ -20,7 +20,7 @@ namespace FiveDo.Cdrom;
 /// status in the reference; they are accepted here too.
 /// </para>
 /// </remarks>
-public sealed class CdromDevice : IXbusDevice, IStateSection
+public sealed partial class CdromDevice : IXbusDevice, IStateSection
 {
     private const int RequestSize = 2048;
 
@@ -583,6 +583,8 @@ public sealed class CdromDevice : IXbusDevice, IStateSection
         {
             BuildToc(tracked);
         }
+
+        ResetOdeSession();
     }
 
     /// <inheritdoc />
@@ -675,6 +677,8 @@ public sealed class CdromDevice : IXbusDevice, IStateSection
         {
             BuildToc(tracked);
         }
+
+        ResetOdeSession();
     }
 
     /// <inheritdoc />
@@ -715,8 +719,28 @@ public sealed class CdromDevice : IXbusDevice, IStateSection
     public void SetData(uint value)
     {
         TraceRegister("dataw", value);
-        // The CD device ignores the data FIFO in the reference.
-        _ = value;
+
+        // Opera ignores FIFO writes while the local reset control bit is asserted.
+        if (UseOperaPollSemantics && (_poll & PollResetMask) != 0)
+        {
+            return;
+        }
+
+        // Opera: the CD-ROM data FIFO is normally a sink, but ODE 0xE8
+        // (fast buffer send) reads the bytes the guest wrote here.
+        if (_odeWriteLength < OdeTransferSize)
+        {
+            _odeWriteBuffer[_odeWriteLength] = (byte)value;
+        }
+        else
+        {
+            _odeWriteOverflow = true;
+        }
+
+        if (_odeWriteLength < int.MaxValue)
+        {
+            _odeWriteLength++;
+        }
     }
 
     /// <inheritdoc />
@@ -786,6 +810,9 @@ public sealed class CdromDevice : IXbusDevice, IStateSection
             else
             {
                 _poll &= unchecked((byte)~PollStatus);
+                // Opera completes an armed ODE playlist launch only after the
+                // 0xC5 status response has fully drained.
+                OdeCompleteRestartIfArmed();
             }
         }
 
@@ -864,6 +891,7 @@ public sealed class CdromDevice : IXbusDevice, IStateSection
         Array.Clear(_command);
         Array.Clear(_status);
         Array.Clear(_data);
+        OdeResetWriteBuffer();
         SetMsf(_discState.CurrentAbsoluteMsf, 0, 2, 0);
     }
 
@@ -885,6 +913,12 @@ public sealed class CdromDevice : IXbusDevice, IStateSection
     public void Save(IStateWriter writer)
     {
         ArgumentNullException.ThrowIfNull(writer);
+        if (_odeSaveStateBlocked)
+        {
+            throw new InvalidStateException(
+                "Save states are unavailable during an active ODE session.");
+        }
+
         writer.WriteByte(_poll);
         writer.WriteByte(_xbusStatus);
         writer.WriteByte(_statusLength);
@@ -1115,6 +1149,11 @@ public sealed class CdromDevice : IXbusDevice, IStateSection
             _discState.Toc[i].Reserved2 = reader.ReadByte();
         }
 
+        // Opera discards the ODE session on a state load but keeps the configured
+        // root, and a loaded state unblocks serialization again.
+        ResetOdeSession();
+        _odeSaveStateBlocked = false;
+
         // Opera applies the local reset after loading a state that was saved with
         // the media-access/reset latch asserted.
         if (UseOperaPollSemantics && (_poll & PollResetMask) != 0)
@@ -1150,6 +1189,12 @@ public sealed class CdromDevice : IXbusDevice, IStateSection
             + $"cmd {_command[0]:x2} {_command[1]:x2} {_command[2]:x2} "
             + $"{_command[3]:x2} {_command[4]:x2} {_command[5]:x2} {_command[6]:x2}");
         CommandObserver?.Invoke(_command[0]);
+
+        if (TryExecuteOdeCommand())
+        {
+            CommandCompleted?.Invoke();
+            return;
+        }
 
         // The old READ_ID idle heuristic set POLMA after two polls >=50 frames apart.
         // With the Opera poll enables restored (0x07), that bit raised a level-held

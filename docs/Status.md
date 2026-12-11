@@ -1,5 +1,18 @@
 # Project Status and Next Steps
 
+**2026-12-11, ODE virtual-disc guest API (`SYS-31` partial):** `CdromDevice` now
+implements Opera's FCare/Fixel ODE command set: extended id (`0x93`), TOC
+change/window/description (`0xC0`-`0xC2`), playlist clear/add/launch (`0xC3`-`0xC5`),
+TOC list (`0xD1`), guest file create/open/seek/read/write/close and buffer commands
+(`0xE0`-`0xE8`), and start-update (`0xF0`). The virtual root is sandboxed to a host
+directory (`.iso`/`.cue` and subdirectories only); a `0xC5` launch opens the selected
+image and cold-resets the machine, and any ODE command blocks save states until the
+session resets. The CLI enables it with `run --ode-root <dir>`. The legacy `0x93`
+response is unchanged when no root is configured. Remaining: desktop root/settings
+wiring and a real ODE-aware homebrew acceptance run. Tests: `CdromOdeTests` (11) plus a
+600-frame Road Rash no-regression run, pixel-identical with and without the root; suite
+**3,024/3,024**, format and build clean.
+
 **2026-12-10, netplay completion, chat, and auto delay (unreleased):** the reconnect
 finish race is fixed with a two-second completion handshake: the finishing peer keeps
 answering resend requests, and the other peer applies the final frame before completing.

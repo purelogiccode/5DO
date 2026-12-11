@@ -727,6 +727,17 @@ internal static class Program
             throw new ArgumentException("--swap-at requires --swap-disc.", nameof(args));
         }
 
+        var odeRoot = options.Get("--ode-root");
+        if (odeRoot is not null)
+        {
+            if (!Directory.Exists(odeRoot))
+            {
+                throw new ArgumentException("--ode-root must name an existing directory.", nameof(args));
+            }
+
+            odeRoot = Path.GetFullPath(odeRoot);
+        }
+
         if (biosPath is not null && biosAutoFolder is not null)
         {
             throw new ArgumentException("Use either --bios or --bios-auto, not both.", nameof(args));
@@ -866,6 +877,11 @@ internal static class Program
         machine.Clio.TimerTelemetryEnabled = clioTimerStats;
 
         using AudioOutput audio = CreateAudio(options, audioHashEnabled, HasFlag(args, "--audio-swap"));
+        if (odeRoot is not null)
+        {
+            machine.Cdrom.OdeRoot = odeRoot;
+        }
+
         if (disc is not null)
         {
             machine.InsertDisc(disc);
@@ -1337,6 +1353,7 @@ internal static class Program
                 && captureFrames.Length == 0
                 && !realtime
                 && swapDiscPath is null
+                && odeRoot is null
                 && gifRecorder is null
                 && mp4Recorder is null)
             {
@@ -1367,6 +1384,21 @@ internal static class Program
 
                     scriptedInput?.AdvanceTo(machine.FramesExecuted);
                     machine.RunFrame();
+                    if (odeRoot is not null
+                        && machine.Cdrom.TryConsumeOdeRestartRequest(out string odeLaunchPath))
+                    {
+                        IDiscSource launched = DiscImageFactory.Open(
+                            odeLaunchPath,
+                            prefetch: HasFlag(args, "--prefetch"));
+                        machine.InsertDisc(launched);
+                        machine.Reset();
+                        disc?.Dispose();
+                        disc = launched;
+                        discHash = GameId.Compute(launched);
+                        Console.Error.WriteLine(
+                            $"ODE launched disc at frame {machine.FramesExecuted}: {odeLaunchPath}");
+                    }
+
                     gifRecorder?.OnFrame(machine.Frame);
                     mp4Recorder?.OnFrame(machine.Frame);
                     if (realtimePacer is not null && realtimeClock is not null)
@@ -7077,6 +7109,7 @@ internal static class Program
         Console.WriteLine("             [--capture-frames 3000,6000] [--capture-dir path]");
         Console.WriteLine("             [--movie-record path] [--movie-play path] [--movie-verify] [--movie-no-state]");
         Console.WriteLine("             [--playlist path] [--swap-at N --swap-disc path]");
+        Console.WriteLine("             [--ode-root dir]");
         Console.WriteLine("                                       Emit deterministic checkpoint samples and optional frame images.");
         Console.WriteLine("  trace [disc] --bios path [--bios2 path] [--bios-auto folder] [--allow-unsigned-discs] [--frames N] [--trace-frames N] [--ring N]");
         Console.WriteLine("             [--stop-pc 0xADDR] [--stop-kprint text] [--stop-cd 0xCMD]");

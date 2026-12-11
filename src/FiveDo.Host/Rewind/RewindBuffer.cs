@@ -181,6 +181,18 @@ public sealed class RewindBuffer : IDisposable
                 return;
             }
 
+            if (_machine.Cdrom.OdeSaveStateBlocked)
+            {
+                // The guest owns host file handles and an ODE TOC/playlist session that
+                // the machine snapshot does not contain. Opera refuses CD-ROM state
+                // saves for the same reason, so drop the rewinding timeline instead of
+                // capturing an unusable state.
+                ClearCore();
+                _lastCapturedFrame = frame;
+                _newestFrame = frame;
+                return;
+            }
+
             if (_lastCapturedFrame >= 0 && frame != _lastCapturedFrame + 1)
             {
                 // A reset or state load changed the timeline. Keep the new timeline only.

@@ -1358,3 +1358,41 @@ M1 implements the section primitive used by all later chips:
   3,000-frame sample keeps 4/5 video matches (Alone, Lemmings, Space Ace,
   Wolfenstein); Road Rash is the only video divergence. The heuristic's fields and
   tests were removed.
+### 12.39 ODE virtual-disc guest API (2026-12-11)
+
+- Ported Opera's FCare/Fixel ODE extensions from `opera_cdrom.c`: extended id
+  (`0x93`), TOC change/window/description (`0xC0`-`0xC2`), playlist
+  clear/add/launch (`0xC3`-`0xC5`), TOC list (`0xD1`), guest file
+  create/open/seek/read/write/close and buffer commands (`0xE0`-`0xE8`), and
+  start-update (`0xF0`). The 7-byte command layout is
+  `[opcode][BE32 id][BE16 argument]`, so the TOC/file id starts at byte 1.
+- The virtual root is a host directory. Directory listings sort directories
+  before files, compare case-insensitively like `dir_list_sort(..., true)`, and
+  expose only subdirectories and `.iso`/`.cue` files (hidden and dot entries are
+  skipped). `..` is entry `0x00FFFFFF`, the current directory is `0`, and the
+  TOC entry record is `BE32 flags`, `BE32 id`, `BE32 name length including NUL`,
+  then the name. The TOC is 2048 bytes filled with `0xFF`.
+- Guest file names are relative only. Absolute paths, empty components, `.`,
+  `..`, `:`, path-invalid characters, and control characters are rejected before
+  `Path.GetFullPath`; the resolved path must still compare inside the configured
+  root (case-insensitive on Windows, case-sensitive elsewhere). Writes are
+  allowed inside the root, matching the reference's read/write file commands.
+- `0xC5` reports the eject in its status response and arms the launch; the media
+  insert/restart latch completes only when that status response drains, matching
+  `ode_complete_restart_if_armed`. `CdromDevice.TryConsumeOdeRestartRequest`
+  returns the selected absolute path to the host, which opens the image and
+  cold-resets the machine. The CLI `run` command does this after each frame.
+- Any ODE command blocks CD-ROM save-state serialization, exactly like Opera's
+  `savestate_blocked`: the guest may hold host file handles and an in-memory
+  TOC/playlist session that the machine snapshot does not contain. Setting
+  `OdeRoot` or loading a state clears the block. Rewind and run-ahead snapshots
+  skip capture while it is set; `FiveDoMachine.SaveState` rejects the save.
+- The legacy 4-byte `0x93` stub is unchanged when no ODE root is configured, so
+  existing titles and save states keep their command transcript. ODE is opt-in
+  through `--ode-root` or `CdromDevice.OdeRoot`.
+- Tests: `CdromOdeTests` covers the extended id, TOC listing/window, directory
+  navigation, playlist launch/restart drain, file round-trip, traversal/absolute
+  path rejection, fast-buffer FIFO input, and save-state blocking. A 600-frame
+  Road Rash boot with `--ode-root` is pixel-identical to the same boot without it
+  (SHA-256 `F716D34A...`). A real ODE-aware 3DO homebrew title is still needed for
+  end-to-end evidence, and the desktop root/settings wiring is not implemented.

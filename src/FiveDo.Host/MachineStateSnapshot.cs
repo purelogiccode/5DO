@@ -45,6 +45,12 @@ public sealed class MachineStateSnapshot
     public void Capture(FiveDoMachine machine)
     {
         ArgumentNullException.ThrowIfNull(machine);
+        if (machine.Cdrom.OdeSaveStateBlocked)
+        {
+            Invalidate();
+            return;
+        }
+
         _writer.Reset();
         _writer.CompressionEnabled = false;
         _writer.ChecksumsEnabled = false;

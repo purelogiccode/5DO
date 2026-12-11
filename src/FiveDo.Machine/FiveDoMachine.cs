@@ -548,6 +548,12 @@ public sealed class FiveDoMachine
     {
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(options);
+        if (Cdrom.OdeSaveStateBlocked)
+        {
+            throw new InvalidStateException(
+                "Save states are unavailable during an active ODE session.");
+        }
+
         var compress = options.CompressionEnabled;
         StateWriter writer = reusableWriter ?? new StateWriter(options.InitialCapacity);
         writer.Reset();

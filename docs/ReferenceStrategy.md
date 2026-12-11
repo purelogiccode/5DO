@@ -40,8 +40,9 @@ This is a reference change, not a rewrite:
 files with the same SHA-256). Do not budget a separate r389 regression comparison. The
 only extra artifact is the external compatibility-list MHTML capture. `freedo-master` is
 a static core with no shell; the sibling Qt frontend is minimal and is not a feature
-reference. `opera-libretro`'s 18 core options are already covered by 5DO; the only
-reference behavior not modeled is the ODE virtual-disc guest file API (`SYS-31`).
+reference. `opera-libretro`'s 18 core options are already covered by 5DO. The ODE
+virtual-disc guest API is now ported in `CdromDevice` (`SYS-31`); the desktop root/settings
+wiring and a real ODE-aware homebrew run remain.
 
 Do not commit anything from `References/`; it is gitignored.
 

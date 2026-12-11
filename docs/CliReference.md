@@ -200,6 +200,7 @@ the BIOS file.
 | `--playlist <m3u>` | none | Open the first entry of an M3U/M3U8 playlist. Cannot be combined with a positional disc. A positional `.m3u`/`.m3u8` is also detected. |
 | `--swap-at N` | none | With `--swap-disc`, replace the disc at emulated frame N without resetting the machine. |
 | `--swap-disc <path>` | none | Disc opened at `--swap-at`; the reported disc hash updates after the swap. |
+| `--ode-root <dir>` | none | Enable the Opera ODE virtual-disc guest API with `<dir>` as the root. The guest browses `.iso`/`.cue` files and subdirectories through CD commands `0x93`, `0xC0`-`0xC5`, `0xD1`, `0xE0`-`0xE8`, and `0xF0`; file paths are sandboxed to this tree. A `0xC5` playlist launch opens the selected image and cold-resets the machine. Once the guest issues an ODE command, save states are unavailable until the root is reset. |
 | `--fix-mode 0xMASK` | database | Explicit `FixMode` bits. Accepts hex with or without `0x`. Overrides `--no-game-fixes`. |
 | `--no-game-fixes` | off | Disable automatic 4DO fixes. |
 | `--poke ADDR=HEX[;...]` | none | Patch RAM bytes after state load. Address decimal or `0x`; bytes hex with optional spaces/commas. |

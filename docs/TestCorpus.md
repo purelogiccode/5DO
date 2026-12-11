@@ -5258,3 +5258,19 @@ interactive stdin chat relay, and `inputDelay` in `CliNetplayResult`.
 **Limits.** These are unit and protocol tests. The 2026-11-29 two-NAT reconnect run has not
 been repeated with the new completion handshake, and the hard-cut path has not been
 re-exercised with a router-level blackhole; both remain part of `NET-02` acceptance.
+
+### 1.1dh ODE virtual-disc guest API (2026-12-11, SYS-31)
+
+- `CdromOdeTests` (11) covers the ODE identity at `0x93` and the unchanged legacy response
+  without a root; the 2048-byte TOC list ordering (directories before `.cue`/`.iso`, dot and
+  hidden entries excluded); `..`/enter/parent navigation at `0xC0`; the 16-byte `0xC1`
+  window; playlist add and `0xC5` launch, including the rule that the restart latch completes
+  only after the launch status drains; create/write/seek/read/close round-trip through the
+  guest file buffer and `0xE7`; `../` and absolute-path rejection; `0xE8` data-FIFO buffering;
+  and save-state blocking until `OdeRoot` is reassigned or a state is loaded.
+- No-regression evidence: Road Rash (USA) 600 frames with `panafz10.bin`, with and without
+  `--ode-root D:\Samples\3DO`, produced the same PNG SHA-256
+  `F716D34AC431FDBA3113177C1F379BE25AC9D92020A501DF1C8C91A2D12C0A6D`.
+- Remaining: a real ODE-aware homebrew run and desktop root/settings wiring. The CLI path
+  opens the selected image and cold-resets the machine after `0xC5`; the desktop frontend
+  does not yet surface a root setting.

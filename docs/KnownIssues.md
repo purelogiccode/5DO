@@ -907,7 +907,9 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   report the configured mode and detector verdict.
 - PAL1/PAL2 video and per-game PAL BIOS selection are implemented; the Europe-only
   matrix titles have dated PAL captures in [PalValidation.md](PalValidation.md).
-  Guest ODE prompts, audio-only BIOS playback, and additional peripherals remain out of
+  Guest ODE prompts are implemented through the ODE virtual-disc guest API (`SYS-31`);
+  desktop root selection and a real ODE-aware homebrew run remain. Audio-only BIOS
+  playback and additional peripherals remain out of
   scope for v1. Direct-IP netplay (`NET-01`) is complete. The `NET-02` lobby prototype
   supports two IPv4 players over an in-memory ASP.NET Core service; the desktop lobby is
   available in **Netplay > Host/Join Session**, while room persistence and the XGrid
