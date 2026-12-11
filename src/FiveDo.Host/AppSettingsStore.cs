@@ -408,6 +408,18 @@ public static class AppSettingsStore
             settings.WindowWidth = Math.Clamp(settings.WindowWidth, 640, 10000);
             settings.WindowHeight = Math.Clamp(settings.WindowHeight, 480, 10000);
             settings.UiScale = Math.Clamp(settings.UiScale, AppSettings.MinUiScale, AppSettings.MaxUiScale);
+            settings.OverlayOpacity = double.IsFinite(settings.OverlayOpacity)
+                ? Math.Clamp(settings.OverlayOpacity, AppSettings.MinOverlayOpacity, AppSettings.MaxOverlayOpacity)
+                : 0.85;
+            settings.OverlayScale = double.IsFinite(settings.OverlayScale)
+                ? Math.Clamp(settings.OverlayScale, AppSettings.MinOverlayScale, AppSettings.MaxOverlayScale)
+                : 1.0;
+            settings.OverlayOffsetX = double.IsFinite(settings.OverlayOffsetX)
+                ? Math.Clamp(settings.OverlayOffsetX, -AppSettings.MaxOverlayOffset, AppSettings.MaxOverlayOffset)
+                : 0;
+            settings.OverlayOffsetY = double.IsFinite(settings.OverlayOffsetY)
+                ? Math.Clamp(settings.OverlayOffsetY, -AppSettings.MaxOverlayOffset, AppSettings.MaxOverlayOffset)
+                : 0;
             settings.FullscreenMonitor = Math.Max(settings.FullscreenMonitor, -1);
             settings.InputDisplayPlayer = Math.Clamp(settings.InputDisplayPlayer, 1, 6);
             settings.RunAheadFrames = Math.Clamp(settings.RunAheadFrames, 0, AppSettings.MaxRunAheadFrames);

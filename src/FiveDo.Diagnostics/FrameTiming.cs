@@ -26,18 +26,32 @@ public static class FrameTiming
         var sorted = samplesMs.ToArray();
         Array.Sort(sorted);
 
+        return SummarizeSorted(sorted);
+    }
+
+    /// <summary>Summarizes a set of per-frame timings that are already sorted.</summary>
+    /// <param name="sortedSamplesMs">Per-frame timings in ascending order. The span is not modified.</param>
+    /// <returns>Mean, p50, p95, p99, and maximum.</returns>
+    /// <exception cref="ArgumentException">The sample set is empty.</exception>
+    public static FrameTimingSummary SummarizeSorted(ReadOnlySpan<double> sortedSamplesMs)
+    {
+        if (sortedSamplesMs.IsEmpty)
+        {
+            throw new ArgumentException("At least one timing sample is required.", nameof(sortedSamplesMs));
+        }
+
         var total = 0.0;
-        foreach (var sample in sorted)
+        foreach (var sample in sortedSamplesMs)
         {
             total += sample;
         }
 
         return new FrameTimingSummary(
-            total / sorted.Length,
-            PercentileSorted(sorted, 0.50),
-            PercentileSorted(sorted, 0.95),
-            PercentileSorted(sorted, 0.99),
-            sorted[^1]);
+            total / sortedSamplesMs.Length,
+            PercentileSorted(sortedSamplesMs, 0.50),
+            PercentileSorted(sortedSamplesMs, 0.95),
+            PercentileSorted(sortedSamplesMs, 0.99),
+            sortedSamplesMs[^1]);
     }
 
     /// <summary>Returns a percentile from an already sorted sample array.</summary>

@@ -38,6 +38,54 @@ public sealed class AppSettingsStoreTests
     }
 
     [Fact]
+    public void Load_ClampsPerformanceOverlayOptionsAndRoundtripsThem()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        File.WriteAllText(
+            path,
+            """
+            {
+              "SettingsVersion": 12,
+              "ShowOverlay": true,
+              "ShowOverlayGraph": false,
+              "ShowOverlayStages": false,
+              "OverlayOffsetX": 99999,
+              "OverlayOffsetY": -99999,
+              "OverlayOpacity": 5,
+              "OverlayScale": 0.1
+            }
+            """);
+
+        AppSettings clamped = AppSettingsStore.Load(path);
+
+        Assert.True(clamped.ShowOverlay);
+        Assert.False(clamped.ShowOverlayGraph);
+        Assert.False(clamped.ShowOverlayStages);
+        Assert.Equal(AppSettings.MaxOverlayOffset, clamped.OverlayOffsetX);
+        Assert.Equal(-AppSettings.MaxOverlayOffset, clamped.OverlayOffsetY);
+        Assert.Equal(AppSettings.MaxOverlayOpacity, clamped.OverlayOpacity);
+        Assert.Equal(AppSettings.MinOverlayScale, clamped.OverlayScale);
+
+        clamped.OverlayOffsetX = -12.5;
+        clamped.OverlayOffsetY = 34.5;
+        clamped.OverlayOpacity = 0.65;
+        clamped.OverlayScale = 1.5;
+        clamped.ShowOverlayGraph = true;
+        clamped.ShowOverlayStages = true;
+        AppSettingsStore.Save(clamped, path);
+
+        AppSettings loaded = AppSettingsStore.Load(path);
+
+        Assert.Equal(-12.5, loaded.OverlayOffsetX);
+        Assert.Equal(34.5, loaded.OverlayOffsetY);
+        Assert.Equal(0.65, loaded.OverlayOpacity);
+        Assert.Equal(1.5, loaded.OverlayScale);
+        Assert.True(loaded.ShowOverlayGraph);
+        Assert.True(loaded.ShowOverlayStages);
+    }
+
+    [Fact]
     public void Load_NormalizesNullCollectionsAndInvalidPresentationValues()
     {
         using var temp = new TemporaryDirectory();

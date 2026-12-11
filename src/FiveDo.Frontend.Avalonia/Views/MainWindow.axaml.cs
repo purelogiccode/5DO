@@ -194,8 +194,18 @@ public partial class MainWindow : Window, IDisposable
     private long _displayPresents;
     private long _presentRateStartTicks = Stopwatch.GetTimestamp();
     private readonly PresentCadenceMonitor _presentCadence = new();
+    private readonly double[] _overlaySamples = new double[PresentCadenceMonitor.WindowCapacity];
     private long _cadenceLogTimestamp;
     private bool _runAheadAutoDisabledShown;
+    private readonly Lock _memorySnapshotGate = new();
+    private MemoryViewerSnapshot? _memorySnapshot;
+    private long _memorySnapshotVersion;
+    private int _memorySnapshotRequested;
+    private MemoryViewerWindow? _memoryViewerWindow;
+    private bool _overlayDragging;
+    private Point _overlayDragStart;
+    private double _overlayDragOffsetX;
+    private double _overlayDragOffsetY;
     private readonly FocusPausePolicy _focusPause = new();
     private readonly DisplaySleepPolicy _displaySleep = new(DisplaySleepBackend.Create());
 
@@ -324,6 +334,8 @@ public partial class MainWindow : Window, IDisposable
         _nvramStore = CreateNvramStore(null);
         HighResMenuItem.IsChecked = _settings.HighResolution;
         OverlayPanel.IsVisible = _settings.ShowOverlay;
+        OverlayMenuItem.IsChecked = _settings.ShowOverlay;
+        ApplyOverlaySettings();
         InputDisplayPanel.IsVisible = _settings.ShowInputDisplay;
         InputDisplayMenuItem.IsChecked = _settings.ShowInputDisplay;
         Video.Settings = _settings.ToRendererSettings(_gameId);
@@ -362,6 +374,7 @@ public partial class MainWindow : Window, IDisposable
             _ = new GameCollectionsWindow();
             _ = new LibraryFiltersWindow();
             _ = new RamSearchWindow();
+            _ = new MemoryViewerWindow();
             _ = new DiscBrowserWindow();
             _ = new DiscInfoWindow();
             _ = new BiosNvramManagerWindow();
@@ -2146,6 +2159,7 @@ public partial class MainWindow : Window, IDisposable
 
             _logger.ForCategory(LogCategory.Host).Information("Emulation started.");
             _presentCadence.Reset();
+            ResetOverlayStatistics();
             _cadenceLogTimestamp = 0;
         }
 
@@ -2251,6 +2265,8 @@ public partial class MainWindow : Window, IDisposable
         _running = false;
         StopDisplayRefresh();
         _presentCadence.Reset();
+        ResetOverlayStatistics();
+        InvalidateMemorySnapshot();
         _cadenceLogTimestamp = 0;
         SetPlayState(running: false);
         ShowLibraryView();
@@ -6303,6 +6319,8 @@ public partial class MainWindow : Window, IDisposable
         ApplyDisplayRefreshRate();
 
         OverlayPanel.IsVisible = _settings.ShowOverlay;
+        OverlayMenuItem.IsChecked = _settings.ShowOverlay;
+        ApplyOverlaySettings();
         InputDisplayPanel.IsVisible = _settings.ShowInputDisplay;
         InputDisplayMenuItem.IsChecked = _settings.ShowInputDisplay;
         ApplyOsdSettings();
@@ -6597,6 +6615,161 @@ public partial class MainWindow : Window, IDisposable
         }
 
         return snapshot ?? [];
+    }
+
+    private void OnMemoryViewerAsync(object? sender, RoutedEventArgs e)
+    {
+        if (_machine is null)
+        {
+            StatusText.Text = "Open a game before opening the memory viewer.";
+            return;
+        }
+
+        if (_memoryViewerWindow is { } existing)
+        {
+            existing.Activate();
+            return;
+        }
+
+        var window = new MemoryViewerWindow(
+            GetMemorySnapshot,
+            RequestMemorySnapshot,
+            AddCheatFromMemoryViewer);
+        _memoryViewerWindow = window;
+        window.Closed += (_, _) => _memoryViewerWindow = null;
+        window.Show(this);
+    }
+
+    private void RequestMemorySnapshot()
+    {
+        FiveDoMachine? machine = _machine;
+        if (machine is null)
+        {
+            return;
+        }
+
+        if (!_running || _runner is null)
+        {
+            lock (_memorySnapshotGate)
+            {
+                if (_memorySnapshot is not null
+                    && _memorySnapshot.Frame == machine.FramesExecuted)
+                {
+                    return;
+                }
+            }
+
+            if (_runner is not null)
+            {
+                try
+                {
+                    _runner.Invoke(() => CaptureMemorySnapshot(machine));
+                }
+                catch (InvalidOperationException)
+                {
+                    // The core is stopping or faulted; the next tick can try again.
+                }
+            }
+            else
+            {
+                CaptureMemorySnapshot(machine);
+            }
+
+            return;
+        }
+
+        Interlocked.Exchange(ref _memorySnapshotRequested, 1);
+    }
+
+    private (MemoryViewerSnapshot? Snapshot, long Version) GetMemorySnapshot()
+    {
+        lock (_memorySnapshotGate)
+        {
+            return (_memorySnapshot, _memorySnapshotVersion);
+        }
+    }
+
+    private void CaptureMemorySnapshot(FiveDoMachine machine)
+    {
+        MemoryViewerSnapshot snapshot = MemoryViewerSnapshot.Capture(
+            machine.Memory.Ram,
+            machine.Memory.Layout,
+            machine.FramesExecuted,
+            machine.Cpu.ProgramCounter);
+        lock (_memorySnapshotGate)
+        {
+            _memorySnapshot = snapshot;
+            _memorySnapshotVersion++;
+        }
+    }
+
+    private void CaptureRequestedMemorySnapshot()
+    {
+        if (Interlocked.Exchange(ref _memorySnapshotRequested, 0) == 0)
+        {
+            return;
+        }
+
+        FiveDoMachine? machine = _machine;
+        if (machine is not null)
+        {
+            CaptureMemorySnapshot(machine);
+        }
+    }
+
+    private void InvalidateMemorySnapshot()
+    {
+        Interlocked.Exchange(ref _memorySnapshotRequested, 0);
+        lock (_memorySnapshotGate)
+        {
+            _memorySnapshot = null;
+            _memorySnapshotVersion++;
+        }
+    }
+
+    private bool AddCheatFromMemoryViewer(CheatEntry entry)
+    {
+        if (IsRetroAchievementsHardcore)
+        {
+            StatusText.Text = "Cheats are disabled in RetroAchievements hardcore mode.";
+            return false;
+        }
+
+        try
+        {
+            ReloadCheats();
+            if (_cheats is null)
+            {
+                return false;
+            }
+
+            var name = entry.Name;
+            for (var suffix = 2; _cheats.Find(name) is not null && suffix < 1000; suffix++)
+            {
+                name = $"{entry.Name} ({suffix})";
+            }
+
+            entry.Name = name;
+            CheatEntry added = _cheats.Add(entry);
+            CheatStore.Save(_cheatPath, CheatDocument.FromSet(_gameId, _cheats));
+            ReloadCheats();
+            _runner?.ResetRewind();
+            StatusText.Text = $"Cheat added: {added.Name} ({added.Code}).";
+            ShowOsd($"Cheat added: {added.Name}.", OsdSeverity.Success);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or FormatException
+            or NotSupportedException)
+        {
+            _logger.ForCategory(LogCategory.Host).Warning(
+                exception,
+                "Memory-viewer cheat add failed.");
+            StatusText.Text = "The cheat could not be added: " + exception.Message;
+            return false;
+        }
     }
 
     private GamepadState ReadGamepadPreview()
@@ -7460,6 +7633,40 @@ public partial class MainWindow : Window, IDisposable
             OverlayText.Text =
                 $"{status.FramesPerSecond,5:F1}/{status.TargetFramesPerSecond:F2} fps{display}{shown}{skip}  "
                 + $"{status.Cycles,6} cyc  PC 0x{status.ProgramCounter:x8}  {timing}{audio}{latency}{latencyMode}";
+
+            double targetMilliseconds = status.TargetFramesPerSecond > 0
+                ? 1000.0 / status.TargetFramesPerSecond
+                : 1000.0 / 60.0;
+            if (_presentCadence.TryGetSnapshot(targetMilliseconds, out PresentCadenceSnapshot cadence))
+            {
+                OverlayStatsText.Text =
+                    $"p50 {cadence.P50Milliseconds,5:F2}  p95 {cadence.P95Milliseconds,5:F2}  "
+                    + $"p99 {cadence.P99Milliseconds,5:F2}  max {cadence.Timing.MaxMs,5:F2} ms  "
+                    + $"drop {cadence.DroppedFrames,2}  {cadence.Hertz:F1} Hz";
+                if (_settings.ShowOverlayGraph)
+                {
+                    int sampleCount = _presentCadence.CopySamples(_overlaySamples);
+                    OverlayGraph.SetSamples(
+                        _overlaySamples.AsSpan(0, sampleCount),
+                        targetMilliseconds);
+                }
+
+                if (_settings.ShowOverlayStages)
+                {
+                    var stageGpu = gpu is null ? string.Empty : $"gpu {gpu.Value,4:F2} ms  ";
+                    var stageAudio = _audio is null
+                        ? string.Empty
+                        : $"  audio {_audio.LatencyMilliseconds,3:F0} ms q{_audio.QueuedBuffers} "
+                            + $"u{_audio.UnderrunBuffers} d{_audio.SamplesDropped}";
+                    OverlayStagesText.Text =
+                        $"core {status.CoreMilliseconds,4:F2} ms  {stageGpu}present {present,4:F2} ms{stageAudio}";
+                }
+            }
+            else
+            {
+                OverlayStatsText.Text = "collecting frame times...";
+                OverlayStagesText.Text = string.Empty;
+            }
         }
 
         if (InputDisplayPanel.IsVisible)
@@ -7563,6 +7770,136 @@ public partial class MainWindow : Window, IDisposable
         InputDisplayPanel.IsVisible = enabled;
         AppSettingsStore.Save(_settings);
         ShowOsd(enabled ? "Input display on." : "Input display off.");
+    }
+
+    private void OnOverlayChanged(object? sender, RoutedEventArgs e)
+    {
+        SetOverlayVisible(OverlayMenuItem.IsChecked);
+    }
+
+    private void SetOverlayVisible(bool enabled)
+    {
+        _settings.ShowOverlay = enabled;
+        OverlayPanel.IsVisible = enabled;
+        OverlayMenuItem.IsChecked = enabled;
+        AppSettingsStore.Save(_settings);
+        ShowOsd(enabled ? "Performance overlay on." : "Performance overlay off.");
+    }
+
+    private void ResetOverlayStatistics()
+    {
+        OverlayStatsText.Text = string.Empty;
+        OverlayStagesText.Text = string.Empty;
+        OverlayGraph.Clear();
+    }
+
+    private void ApplyOverlaySettings()
+    {
+        double opacity = double.IsFinite(_settings.OverlayOpacity)
+            ? Math.Clamp(_settings.OverlayOpacity, AppSettings.MinOverlayOpacity, AppSettings.MaxOverlayOpacity)
+            : 0.85;
+        double scale = double.IsFinite(_settings.OverlayScale)
+            ? Math.Clamp(_settings.OverlayScale, AppSettings.MinOverlayScale, AppSettings.MaxOverlayScale)
+            : 1.0;
+        OverlayPanel.Opacity = opacity;
+        OverlayPanel.Margin = new Thickness(
+            8 + _settings.OverlayOffsetX,
+            8 + _settings.OverlayOffsetY,
+            0,
+            0);
+        OverlayText.FontSize = 12 * scale;
+        OverlayStatsText.FontSize = 11 * scale;
+        OverlayStagesText.FontSize = 11 * scale;
+        OverlayPanel.MaxWidth = 900 * scale;
+        OverlayGraph.Width = 300 * scale;
+        OverlayGraph.Height = 52 * scale;
+        OverlayGraph.IsVisible = _settings.ShowOverlayGraph;
+        OverlayStagesText.IsVisible = _settings.ShowOverlayStages;
+    }
+
+    private void OnOverlayPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(OverlayPanel).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        _overlayDragging = true;
+        _overlayDragStart = e.GetPosition(this);
+        _overlayDragOffsetX = _settings.OverlayOffsetX;
+        _overlayDragOffsetY = _settings.OverlayOffsetY;
+        e.Pointer.Capture(OverlayPanel);
+        e.Handled = true;
+    }
+
+    private void OnOverlayPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_overlayDragging)
+        {
+            return;
+        }
+
+        Point position = e.GetPosition(this);
+        SetOverlayOffset(
+            _overlayDragOffsetX + position.X - _overlayDragStart.X,
+            _overlayDragOffsetY + position.Y - _overlayDragStart.Y);
+        e.Handled = true;
+    }
+
+    private void OnOverlayPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_overlayDragging)
+        {
+            return;
+        }
+
+        _overlayDragging = false;
+        e.Pointer.Capture(null);
+        AppSettingsStore.Save(_settings);
+        e.Handled = true;
+    }
+
+    private void OnOverlayPointerWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            _settings.OverlayScale = Math.Clamp(
+                _settings.OverlayScale + (e.Delta.Y * 0.05),
+                AppSettings.MinOverlayScale,
+                AppSettings.MaxOverlayScale);
+        }
+        else if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            _settings.OverlayOpacity = Math.Clamp(
+                _settings.OverlayOpacity + (e.Delta.Y * 0.05),
+                AppSettings.MinOverlayOpacity,
+                AppSettings.MaxOverlayOpacity);
+        }
+        else
+        {
+            return;
+        }
+
+        ApplyOverlaySettings();
+        AppSettingsStore.Save(_settings);
+        e.Handled = true;
+    }
+
+    private void SetOverlayOffset(double x, double y)
+    {
+        double maxX = Math.Max(
+            -8,
+            VideoSurfaceHost.Bounds.Width - OverlayPanel.Bounds.Width - 8);
+        double maxY = Math.Max(
+            -8,
+            VideoSurfaceHost.Bounds.Height - OverlayPanel.Bounds.Height - 8);
+        _settings.OverlayOffsetX = Math.Clamp(x, -8, maxX);
+        _settings.OverlayOffsetY = Math.Clamp(y, -8, maxY);
+        OverlayPanel.Margin = new Thickness(
+            8 + _settings.OverlayOffsetX,
+            8 + _settings.OverlayOffsetY,
+            0,
+            0);
     }
 
     private string FormatAudioMeter(float level)

@@ -648,6 +648,7 @@ public partial class MainWindow
 
     private void OnFrameCompleted(object? sender, EventArgs e)
     {
+        CaptureRequestedMemorySnapshot();
         _achievements?.Tick();
         if (_netplay is { } netplay && !_netplayEnding && _machine is not null)
         {

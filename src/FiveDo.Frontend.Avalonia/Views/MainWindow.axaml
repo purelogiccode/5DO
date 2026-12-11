@@ -115,6 +115,8 @@
                           ToolTip.Tip="Remove the rolling autosave without touching numbered slots." />
                 <MenuItem Header="Cheats..." Click="OnCheatsAsync"
                           ToolTip.Tip="Enable, add, or edit per-game RAM cheats." />
+                <MenuItem Header="Memory Viewer..." Click="OnMemoryViewerAsync"
+                          ToolTip.Tip="Inspect DRAM and VRAM, follow the program counter, search the snapshot, copy a dump, and freeze a value as a cheat." />
                 <Separator />
                 <MenuItem Header="Screenshot" Click="OnScreenshot"
                           ToolTip.Tip="Save a screenshot of the current frame." />
@@ -182,6 +184,9 @@
                           Click="OnListView"
                           ToolTip.Tip="Show games as a compact list." />
                 <Separator />
+                <MenuItem x:Name="OverlayMenuItem" Header="Performance Overlay" ToggleType="CheckBox"
+                          Click="OnOverlayChanged"
+                          ToolTip.Tip="Show the FPS/status overlay, rolling frame-time graph, percentiles, dropped-frame count, and per-stage timing. Drag the overlay to move it; Ctrl+wheel resizes and Shift+wheel changes opacity." />
                 <MenuItem x:Name="InputDisplayMenuItem" Header="Input Display" ToggleType="CheckBox"
                           Click="OnInputDisplayChanged"
                           ToolTip.Tip="Show the frame/skip counters and player-1 buttons over the game. F2." />
@@ -709,10 +714,26 @@
 
                 <Border x:Name="OverlayPanel" IsVisible="False" HorizontalAlignment="Left"
                         VerticalAlignment="Top" Margin="8" Padding="6,3"
-                        Background="#A0000000" CornerRadius="3">
-                    <TextBlock x:Name="OverlayText" Foreground="#E0E0E0"
-                               FontFamily="Cascadia Mono, Consolas, monospace"
-                               ToolTip.Tip="Live frame, PC, renderer, and audio diagnostics." />
+                        Background="#A0000000" CornerRadius="3"
+                        PointerPressed="OnOverlayPointerPressed"
+                        PointerMoved="OnOverlayPointerMoved"
+                        PointerReleased="OnOverlayPointerReleased"
+                        PointerWheelChanged="OnOverlayPointerWheel"
+                        ToolTip.Tip="Live frame, PC, renderer, and audio diagnostics with a rolling frame-time graph. Drag to move; Ctrl+wheel resizes; Shift+wheel changes opacity.">
+                    <StackPanel Spacing="3">
+                        <TextBlock x:Name="OverlayText" Foreground="#E0E0E0"
+                                   FontFamily="Cascadia Mono, Consolas, monospace"
+                                   ToolTip.Tip="Measured frame rate, cycles, program counter, renderer timing, audio queue counters, and input latency." />
+                        <TextBlock x:Name="OverlayStatsText" Foreground="#9FD8FF"
+                                   FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
+                                   ToolTip.Tip="Frame-time p50, p95, p99, maximum, and dropped-frame count over the rolling window." />
+                        <TextBlock x:Name="OverlayStagesText" Foreground="#B7E0B7"
+                                   FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
+                                   ToolTip.Tip="Mean core-loop, GPU, present, and audio timing for the latest status interval." />
+                        <ctrl:FrameTimeGraph x:Name="OverlayGraph" Width="300" Height="52"
+                                             HorizontalAlignment="Left"
+                                             ToolTip.Tip="Rolling presented-frame intervals. The amber line is the target frame time; red segments are late frames." />
+                    </StackPanel>
                 </Border>
                 <Border x:Name="InputDisplayPanel" IsVisible="False" HorizontalAlignment="Left"
                         VerticalAlignment="Bottom" Margin="8" Padding="7,4"

@@ -1,0 +1,121 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:FiveDo.Frontend.Avalonia.Views"
+        x:Class="FiveDo.Frontend.Avalonia.Views.MemoryViewerWindow"
+        Title="Memory Viewer"
+        Width="1040" Height="700"
+        MinWidth="820" MinHeight="520"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="12"
+          ToolTip.Tip="Read-only DRAM and VRAM viewer with paging, follow-PC, search, copy, and freeze-as-cheat.">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,180,Auto,190,Auto,Auto,Auto,Auto,*"
+              ColumnSpacing="6">
+            <TextBlock Grid.Column="0" Text="Region" VerticalAlignment="Center"
+                       ToolTip.Tip="Choose DRAM, VRAM, or the combined CPU-visible memory." />
+            <ComboBox Grid.Column="1" x:Name="RegionCombo" SelectedIndex="0"
+                      SelectionChanged="OnRegionChanged"
+                      ToolTip.Tip="DRAM is addressed from zero. VRAM addresses are relative to the VRAM base.">
+                <ComboBoxItem Content="DRAM" />
+                <ComboBoxItem Content="VRAM" />
+                <ComboBoxItem Content="CPU RAM" />
+            </ComboBox>
+            <TextBlock Grid.Column="2" Text="Address" VerticalAlignment="Center"
+                       ToolTip.Tip="Region-relative address in decimal or 0x-prefixed hexadecimal." />
+            <TextBox Grid.Column="3" x:Name="AddressBox"
+                     KeyDown="OnAddressKeyDown"
+                     ToolTip.Tip="Type an address and press Enter or Go. Paging moves 320 bytes at a time." />
+            <Button Grid.Column="4" Content="Go" Click="OnGo"
+                    ToolTip.Tip="Show the entered address." />
+            <Button Grid.Column="5" Content="Page Up" Click="OnPageUp"
+                    ToolTip.Tip="Move back one visible page." />
+            <Button Grid.Column="6" Content="Page Down" Click="OnPageDown"
+                    ToolTip.Tip="Move forward one visible page." />
+            <CheckBox Grid.Column="7" x:Name="FollowPcCheck" Content="Follow PC"
+                      Click="OnFollowPcChanged"
+                      ToolTip.Tip="Jump to the ARM program counter after every captured frame. ROM and MMIO PCs stay visible in the header only." />
+            <Button Grid.Column="8" Content="Refresh" Click="OnRefresh"
+                    HorizontalAlignment="Right"
+                    ToolTip.Tip="Request a fresh snapshot on the emulation thread." />
+        </Grid>
+
+        <TextBlock Grid.Row="1" x:Name="HeaderText" Margin="0,8"
+                   FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                   TextTrimming="CharacterEllipsis"
+                   ToolTip.Tip="Region label, address, memory layout, frame, and program counter for the current snapshot." />
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,340" ColumnSpacing="12">
+            <TextBox Grid.Column="0" x:Name="DumpText" IsReadOnly="True"
+                     AcceptsReturn="True" TextWrapping="NoWrap"
+                     FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                     ToolTip.Tip="Hex and ASCII dump. Select text and press Ctrl+C, or use Copy Dump." />
+
+            <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="6">
+                <TextBlock Grid.Row="0" Text="Search" FontWeight="SemiBold"
+                           ToolTip.Tip="Search the current snapshot for text, hex bytes, or an 8/16/32-bit value." />
+                <ComboBox Grid.Row="1" x:Name="SearchKindCombo" SelectedIndex="0"
+                          HorizontalAlignment="Stretch"
+                          ToolTip.Tip="Text and hex bytes scan every byte. Numeric values scan aligned addresses.">
+                    <ComboBoxItem Content="String" />
+                    <ComboBoxItem Content="Hex bytes" />
+                    <ComboBoxItem Content="8-bit" />
+                    <ComboBoxItem Content="16-bit" />
+                    <ComboBoxItem Content="32-bit" />
+                </ComboBox>
+                <TextBox Grid.Row="2" x:Name="SearchValueBox"
+                         KeyDown="OnSearchKeyDown"
+                         ToolTip.Tip="Search text, separated hex bytes such as 48 65 6C, or a decimal/0x number." />
+                <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                    <CheckBox Grid.Column="0" x:Name="IgnoreCaseCheck" Content="Ignore case"
+                              ToolTip.Tip="Match ASCII letters without case sensitivity for string searches." />
+                    <Button Grid.Column="1" Content="Search" Click="OnSearch"
+                            ToolTip.Tip="Search the latest snapshot and list the matches." />
+                    <Button Grid.Column="2" Content="Clear" Click="OnClearSearch"
+                            ToolTip.Tip="Clear the search results." />
+                </Grid>
+                <ListBox Grid.Row="4" x:Name="SearchResults"
+                         DoubleTapped="OnSearchResultActivated"
+                         ToolTip.Tip="Double-click a match to jump to it in the dump.">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="views:MemorySearchRow">
+                            <Grid ColumnDefinitions="46,90,*" Margin="2">
+                                <TextBlock Grid.Column="0" Text="{Binding RegionText}"
+                                           FontFamily="Consolas,monospace" />
+                                <TextBlock Grid.Column="1" Text="{Binding AddressText}"
+                                           FontFamily="Consolas,monospace" />
+                                <TextBlock Grid.Column="2" Text="{Binding Preview}"
+                                           FontFamily="Consolas,monospace"
+                                           TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+        </Grid>
+
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="6"
+              Margin="0,8,0,0">
+            <TextBlock Grid.Column="0" Text="Freeze width" VerticalAlignment="Center"
+                       ToolTip.Tip="Value width used by Add Cheat and Freeze Value." />
+            <ComboBox Grid.Column="1" x:Name="FreezeWidthCombo" SelectedIndex="2"
+                      ToolTip.Tip="8-bit, 16-bit, or 32-bit little-endian value at the current address.">
+                <ComboBoxItem Content="8-bit" />
+                <ComboBoxItem Content="16-bit" />
+                <ComboBoxItem Content="32-bit" />
+            </ComboBox>
+            <Button Grid.Column="2" Content="Add Cheat" Click="OnAddCheat"
+                    ToolTip.Tip="Add a disabled write cheat for the value at the current address." />
+            <Button Grid.Column="3" Content="Freeze Value" Click="OnFreezeValue"
+                    ToolTip.Tip="Add an enabled write cheat, reapplied every frame, for the value at the current address." />
+            <TextBlock Grid.Column="4" x:Name="StatusText" VerticalAlignment="Center"
+                       Margin="8,0" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="Memory-viewer status, search count, and cheat result." />
+            <Button Grid.Column="5" Content="Copy Dump" Click="OnCopyDump"
+                    ToolTip.Tip="Copy the visible hex/ASCII dump to the clipboard." />
+            <Button Grid.Column="6" Content="Close" Click="OnClose"
+                    ToolTip.Tip="Close the memory viewer without changing emulation." />
+        </Grid>
+    </Grid>
+</Window>

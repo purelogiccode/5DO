@@ -1,9 +1,11 @@
+using System;
 using System.Diagnostics;
 using FiveDo.Frontend.Avalonia;
 
 namespace FiveDo.Tests.Frontend;
 
 /// <summary>Covers the presented-frame cadence monitor used by the desktop shell.</summary>
+[Collection("Allocation")]
 public sealed class PresentCadenceMonitorTests
 {
     [Fact]
@@ -58,6 +60,76 @@ public sealed class PresentCadenceMonitorTests
         monitor.Add(timestamp + Stopwatch.Frequency * 2 + (Stopwatch.Frequency * 2 / 60));
         Assert.True(monitor.TryGetSnapshot(out PresentCadenceSnapshot snapshot));
         Assert.Equal(2, snapshot.Samples);
+    }
+
+    [Fact]
+    public void Snapshot_CountsLateIntervalsAsDropped()
+    {
+        var monitor = new PresentCadenceMonitor();
+        long frame = Stopwatch.Frequency / 60;
+        long timestamp = 1_000_000;
+        monitor.Add(timestamp);
+        for (var i = 0; i < 4; i++)
+        {
+            timestamp += frame;
+            monitor.Add(timestamp);
+        }
+
+        timestamp += frame * 2;
+        monitor.Add(timestamp);
+
+        Assert.True(monitor.TryGetSnapshot(1000.0 / 60, out PresentCadenceSnapshot snapshot));
+        Assert.Equal(5, snapshot.Samples);
+        Assert.Equal(1, snapshot.DroppedFrames);
+        Assert.Equal(snapshot.P99Milliseconds, snapshot.Timing.P99Ms);
+    }
+
+    [Fact]
+    public void CopySamples_ReturnsChronologicalWindowAndNewestWhenTruncated()
+    {
+        var monitor = new PresentCadenceMonitor();
+        long timestamp = 1_000_000;
+        for (var i = 0; i < 6; i++)
+        {
+            monitor.Add(timestamp);
+            timestamp += Stopwatch.Frequency / 60;
+        }
+
+        var samples = new double[10];
+        Assert.Equal(5, monitor.CopySamples(samples));
+        Assert.All(samples[..5], sample => Assert.InRange(sample, 16.66, 16.67));
+
+        var small = new double[2];
+        Assert.Equal(2, monitor.CopySamples(small));
+        Assert.InRange(small[0], 16.66, 16.67);
+    }
+
+    [Fact]
+    public void Snapshot_DoesNotAllocateInSteadyState()
+    {
+        var monitor = new PresentCadenceMonitor();
+        long timestamp = 1_000_000;
+        for (var i = 0; i < PresentCadenceMonitor.WindowCapacity + 1; i++)
+        {
+            monitor.Add(timestamp);
+            timestamp += Stopwatch.Frequency / 60;
+        }
+
+        var samples = new double[PresentCadenceMonitor.WindowCapacity];
+        for (var i = 0; i < 60; i++)
+        {
+            _ = monitor.TryGetSnapshot(1000.0 / 60, out _);
+            _ = monitor.CopySamples(samples);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 60; i++)
+        {
+            _ = monitor.TryGetSnapshot(1000.0 / 60, out _);
+            _ = monitor.CopySamples(samples);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
     [Fact]

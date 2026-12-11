@@ -1,5 +1,17 @@
 # Project Status and Next Steps
 
+**2026-12-11, memory viewer and performance overlay (`UX-52`/`UX-56`):** **Emulation >
+Memory Viewer...** adds a read-only DRAM/VRAM hex/ASCII viewer with region-relative
+addresses, paging, follow-PC, text/hex/8/16/32-bit search, copy, and add/freeze-as-cheat.
+Snapshots are requested by the window and copied on the emulation thread from
+`FrameCompleted`, so the game keeps running without a pause or a torn read. The CLI adds
+`memory read|search`, which inspects a save state and reports the matching region and
+absolute address for a normal cheat. The FPS overlay now adds a rolling frame-time graph,
+p50/p95/p99/max/dropped statistics, optional core/GPU/present/audio lines, and persisted
+position/opacity/scale; the monitor's steady-state snapshot path allocates zero bytes. A
+600-frame Road Rash run is unchanged at hash `0x76175DC5`, PC `0x00001BD0`, 208,561
+cycles/frame. Suite **3,044/3,044**, format and build clean.
+
 **2026-12-11, ODE virtual-disc guest API (`SYS-31` partial):** `CdromDevice` now
 implements Opera's FCare/Fixel ODE command set: extended id (`0x93`), TOC
 change/window/description (`0xC0`-`0xC2`), playlist clear/add/launch (`0xC3`-`0xC5`),
