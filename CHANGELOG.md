@@ -24,6 +24,10 @@ interpolation, void-bar, and live-clock features.
   and asks for it. The host accepts a higher value up to 30 frames when its own auto-tune
   option is enabled; both peers use the response delay. The CLI exposes `--auto-delay` on
   host and join.
+- **In-session netplay chat.** **Netplay > Chat...** opens a chat window while a session is
+  running. Messages are limited to 200 characters, are repeated on the UDP link with
+  duplicate suppression, and appear locally and in the peer's window. The CLI session
+  accepts the same chat packets but has no chat input UI.
 - **Latency-aware netplay delay recommendation.** The join handshake RTT now produces
   an advisory input-delay value (`ceil(one-way / field time) + 2`, clamped to 2–30
   frames). The status line shows the negotiated delay and the recommendation, so a

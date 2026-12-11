@@ -25,6 +25,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 public partial class MainWindow
 {
     private NetplayRuntime? _netplay;
+    private NetplayChatWindow? _netplayChatWindow;
     private NetplayControlListener? _netplayListener;
     private bool _netplayEnding;
     private bool _netplayHostMode;
@@ -112,6 +113,29 @@ public partial class MainWindow
         _ = sender;
         _ = e;
         AsyncEvent.Run(() => StopNetplayAsync(), "stopping netplay");
+    }
+
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
+    private void OnNetplayChatAsync(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        if (_netplay is null)
+        {
+            ShowError("Netplay", "Start a netplay session before opening chat.");
+            return;
+        }
+
+        if (_netplayChatWindow is { } existing)
+        {
+            existing.Activate();
+            return;
+        }
+
+        var window = new NetplayChatWindow(_netplay.Session);
+        window.Closed += (_, _) => _netplayChatWindow = null;
+        _netplayChatWindow = window;
+        window.Show(this);
     }
 
     private async Task StartNetplayAsync(bool host, bool reconnect, bool autoStart = false)
@@ -262,6 +286,7 @@ public partial class MainWindow
         }
 
         NetplayStopMenuItem.IsEnabled = true;
+        NetplayChatMenuItem.IsEnabled = true;
         if (setup.Lobby is { } lobby)
         {
             ShowOsd(
@@ -543,6 +568,13 @@ public partial class MainWindow
         }
 
         NetplayStopMenuItem.IsEnabled = false;
+        NetplayChatMenuItem.IsEnabled = false;
+        if (_netplayChatWindow is { } chat)
+        {
+            _netplayChatWindow = null;
+            chat.Close();
+        }
+
         if (_runner is not null)
         {
             ApplyLatencySettings(_settings);

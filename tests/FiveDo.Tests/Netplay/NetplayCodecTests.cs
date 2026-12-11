@@ -82,6 +82,22 @@ public sealed class NetplayCodecTests
     }
 
     [Fact]
+    public void Chat_RoundTripsAndRejectsOversizedText()
+    {
+        var packet = new byte[NetplayCodec.MaxPacketSize];
+        var length = NetplayCodec.WriteChat(packet, 1, 42, "hello 3DO");
+
+        Assert.True(NetplayCodec.TryReadChat(packet.AsSpan(0, length), out NetplayChatMessage chat));
+        Assert.Equal(1, chat.Player);
+        Assert.Equal(42u, chat.Sequence);
+        Assert.Equal("hello 3DO", chat.Text);
+        Assert.False(NetplayCodec.TryReadChat(packet.AsSpan(0, length - 1), out _));
+
+        var oversized = new string('a', NetplayCodec.MaxChatBytes + 1);
+        Assert.Throws<ArgumentException>(() => NetplayCodec.WriteChat(packet, 0, 1, oversized));
+    }
+
+    [Fact]
     public void Reader_RejectsBadMagicVersionLengthAndTruncation()
     {
         var packet = new byte[NetplayCodec.MaxPacketSize];

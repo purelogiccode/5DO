@@ -1236,7 +1236,8 @@ reconnect request. A deliberate packet loss of every third input datagram is rec
 the eight-entry redundant input window; longer gaps use an explicit input request. A
 normal close keeps the session in a short grace period so the final input can be
 recovered; a socket or stream send failure ends the session cleanly so the reconnect loop
-can take over.
+can take over. The desktop **Netplay > Chat...** window is the chat surface; the CLI
+session accepts the same best-effort chat packets but has no chat input prompt.
 
 JSON fields: `ok`, `role`, `host`, `port`, `frames`, `startFrame`, `sessionId`,
 `contentHash`, `finalFrameHash`, `finalAudioHash`, `reconnects`, `bytesSent`,

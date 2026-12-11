@@ -281,6 +281,25 @@ public sealed class NetplaySessionTests
     }
 
     [Fact]
+    public async Task Session_ExchangesChatOnce()
+    {
+        (LockstepSession host, LockstepSession join) = CreatePair();
+        host.SendChat("hello from host");
+
+        var hostTask = Task.Run(() => RunPeer(host, []));
+        var joinTask = Task.Run(() => RunPeer(join, []));
+        bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(results[0], host.FailureMessage);
+        Assert.True(results[1], join.FailureMessage);
+        IReadOnlyList<NetplayChatMessage> messages = join.TakeChatMessages();
+        Assert.Single(messages);
+        Assert.Equal(0, messages[0].Player);
+        Assert.Equal("hello from host", messages[0].Text);
+        Assert.Empty(host.TakeChatMessages());
+    }
+
+    [Fact]
     public void Session_TransportSendFailureStopsCleanly()
     {
         var transport = new InMemoryNetplayTransport

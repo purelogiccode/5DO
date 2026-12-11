@@ -6,7 +6,7 @@
 only**; completed items, their evidence, the full stable-ID history, and the completed
 portions of partially open IDs are in
 [ImplementationPlanArchive.md](ImplementationPlanArchive.md) Part II §10–§20.
-**Open items:** 15 - 2 P0 compliance/evidence, 7 P1 platform/release, and 6 P2/P3
+**Open items:** 14 - 2 P0 compliance/evidence, 7 P1 platform/release, and 5 P2/P3
 product, netplay, rendering, and media work. Several rows are **Partial** and list only
 the remaining work; shipped sub-features are archived.
 
@@ -88,7 +88,6 @@ rows.
 | ID | Status | Effort | Missing work | Why it is achievable | Done when |
 |---|---|---|---|---|---|
 | **NET-02** | Partial | M | **VPS lobby and NAT traversal prototype**: the emulator-agnostic ASP.NET Core 11 server lives in the separate **GameLobby** solution with room/join codes, WebSocket signaling, TCP control relay, UDP punch coordination, relay fallback, rate limits, quotas, health monitoring, and an admin dashboard. Remaining: automated origin-certificate renewal in GameLobby and the live lobby retest/evidence. The reconnect finish race and client transport-failure handling are shipped. | The control plane, relays, 5DO transport, desktop lobby, client reconnect path, and headless probe are implemented. | Two 5DO peers complete a lobby-hosted session from different NATs with direct and relay evidence; both peers finish after a mid-session reconnect; the probe/lobby tests pass; an XGrid netplay session joins the same room contract. |
-| **NET-03** | Partial | M | **Netplay social QoL**: add in-session chat. A Good/Fair/Poor quality band with maximum input wait and resend counts, a measured join handshake RTT, an advisory input-delay recommendation, fresh-session automatic delay selection (pre-join RTT probe), reconnect-time automatic delay negotiation, and shareable lobby invite links are shipped. Relay encryption, matchmaking, authentication, spectator mode, and more than two players remain out of scope. | The lobby, control channel, metrics, and CLI/desktop dialogs already exist. | Chat and ping are visible; invite links join a room; delay tunes automatically from measured RTT; tests/docs. |
 
 ### 3.5 P2/P3 — Rendering completeness
 
@@ -133,8 +132,8 @@ condition for each one.
    browser with remote entries, unofficial sets, screenshot on unlock, and the offline
    leaderboard queue are archived. Bonus/specialty/exclusive subset selection is blocked
    by the RetroAchievements API (see §20).
-7. **Netplay:** `NET-02` reconnect finish race/hard network cut/certificate renewal;
-   `NET-03` chat/ping/invite/auto delay.
+7. **Netplay:** `NET-02` certificate renewal in GameLobby and the live lobby
+   retest/evidence. `NET-03` is complete (chat, ping, invite links, and automatic delay).
 8. **Rendering:** `VID-20` true-2x completeness first, then `VID-21` GPU CEL as a bounded
    probe.
 9. **Media/preservation:** `SYS-29` real MDS/CCD evidence, `SYS-31` ODE guest API.

@@ -149,6 +149,16 @@ public sealed class LockstepSession : IDisposable
     private readonly Stopwatch _resendClock = new();
     private readonly Stopwatch _normalByeClock = new();
     private const int NormalByeGraceMilliseconds = 1000;
+    private const int ChatRepeats = 3;
+    private const int MaxChatCharacters = 200;
+    private const int MaxPendingChat = 20;
+    private const int MaxReceivedChat = 200;
+    private readonly List<PendingChat> _pendingChat = [];
+    private readonly Queue<NetplayChatMessage> _receivedChat = new();
+    private readonly HashSet<uint> _seenChatSequences = [];
+    private readonly Queue<uint> _chatSequenceOrder = new();
+    private readonly Lock _chatLock = new();
+    private uint _nextChatSequence;
     private bool _lastInputPacketValid;
     private bool _stopRequested;
     private bool _remoteNormalBye;
@@ -314,6 +324,11 @@ public sealed class LockstepSession : IDisposable
             return false;
         }
 
+        if (State == NetplaySessionState.Running)
+        {
+            FlushChat();
+        }
+
         var frame = Frame;
         while (_nextLocalFrame <= frame + _options.InputDelayFrames)
         {
@@ -407,6 +422,60 @@ public sealed class LockstepSession : IDisposable
         if (_remoteHashes.TryGetValue(frame, out NetplayHash remote))
         {
             CompareHashes(hash, remote);
+        }
+    }
+
+    /// <summary>Queues an in-session chat line for the peer.</summary>
+    /// <param name="text">Message text. Whitespace-only messages are ignored.</param>
+    /// <remarks>This method is safe to call from a UI thread.</remarks>
+    public void SendChat(string text)
+    {
+        ThrowIfDisposed();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        var normalized = string.Join(
+            ' ',
+            text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (normalized.Length > MaxChatCharacters)
+        {
+            normalized = normalized[..MaxChatCharacters];
+        }
+
+        lock (_chatLock)
+        {
+            if (_pendingChat.Count >= MaxPendingChat)
+            {
+                _pendingChat.RemoveAt(0);
+            }
+
+            _pendingChat.Add(new PendingChat(
+                normalized,
+                ++_nextChatSequence,
+                ChatRepeats));
+        }
+    }
+
+    /// <summary>Takes the chat lines received since the previous call.</summary>
+    /// <returns>A snapshot of the pending chat lines; empty when none arrived.</returns>
+    public IReadOnlyList<NetplayChatMessage> TakeChatMessages()
+    {
+        lock (_chatLock)
+        {
+            if (_receivedChat.Count == 0)
+            {
+                return [];
+            }
+
+            var messages = new NetplayChatMessage[_receivedChat.Count];
+            for (var i = 0; i < messages.Length; i++)
+            {
+                messages[i] = _receivedChat.Dequeue();
+            }
+
+            return messages;
         }
     }
 
@@ -672,6 +741,13 @@ public sealed class LockstepSession : IDisposable
 
                     RespondToInputRequest(requestedFrame);
                     break;
+                case NetplayMessageType.Chat:
+                    if (NetplayCodec.TryReadChat(packet, out NetplayChatMessage chat))
+                    {
+                        AcceptChat(chat);
+                    }
+
+                    break;
                 case NetplayMessageType.Bye:
                     if (!NetplayCodec.TryReadBye(packet, out NetplayByeReason reason))
                     {
@@ -825,6 +901,66 @@ public sealed class LockstepSession : IDisposable
         }
     }
 
+    private void FlushChat()
+    {
+        List<PendingChat>? completed = null;
+        lock (_chatLock)
+        {
+            for (var i = 0; i < _pendingChat.Count; i++)
+            {
+                PendingChat pending = _pendingChat[i];
+                SendChatPacket(pending.Sequence, pending.Text);
+                if (--pending.Repeats <= 0)
+                {
+                    (completed ??= []).Add(pending);
+                }
+            }
+
+            if (completed is not null)
+            {
+                foreach (PendingChat pending in completed)
+                {
+                    _pendingChat.Remove(pending);
+                }
+            }
+        }
+    }
+
+    private void SendChatPacket(uint sequence, string text)
+    {
+        var length = NetplayCodec.WriteChat(
+            _sendBuffer,
+            LocalPlayerIndex,
+            sequence,
+            text);
+        Send(_sendBuffer.AsSpan(0, length));
+    }
+
+    private void AcceptChat(in NetplayChatMessage chat)
+    {
+        if (chat.Player == LocalPlayerIndex
+            || !_seenChatSequences.Add(chat.Sequence))
+        {
+            return;
+        }
+
+        _chatSequenceOrder.Enqueue(chat.Sequence);
+        while (_chatSequenceOrder.Count > 512)
+        {
+            _seenChatSequences.Remove(_chatSequenceOrder.Dequeue());
+        }
+
+        lock (_chatLock)
+        {
+            if (_receivedChat.Count >= MaxReceivedChat)
+            {
+                _ = _receivedChat.Dequeue();
+            }
+
+            _receivedChat.Enqueue(chat);
+        }
+    }
+
     private bool ResendInputPacket()
     {
         if (!_lastInputPacketValid)
@@ -936,5 +1072,14 @@ public sealed class LockstepSession : IDisposable
     private void ThrowIfDisposed()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+    }
+
+    private sealed class PendingChat(string text, uint sequence, int repeats)
+    {
+        public string Text { get; } = text;
+
+        public uint Sequence { get; } = sequence;
+
+        public int Repeats { get; set; } = repeats;
     }
 }

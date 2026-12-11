@@ -211,11 +211,10 @@ internal sealed class NetplayWindow : Window
         {
             Content = Localizer.Translate("ui.auto_tune_delay"),
             IsChecked = true,
-            IsEnabled = reconnect,
         };
         ToolTip.SetTip(
             _autoDelay,
-            "Honor a higher join-requested input delay on reconnect, up to 30 frames.");
+            "On join, request the measured-RTT input delay; on host, accept a higher request up to 30 frames.");
         _reconnect = new NumericUpDown
         {
             Minimum = 0,

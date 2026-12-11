@@ -460,7 +460,7 @@ or a flat CHD and verifies the game ID; see
 > **Status:** the desktop direct-IP and online-lobby host/join flows, the CLI, and the
 > public lobby service are implemented and validated. XGrid has its own netplay client in
 > its repository; recorded cross-emulator sessions and matchmaking remain. The reconnect
-> finish race and hard-cut transport handling are fixed; in-session chat remains.
+> finish race and hard-cut transport handling are fixed, and in-session chat is available.
 
 Netplay connects two 5DO instances directly or through the public lobby. The host is
 player 1; the join is player 2. Both players must use the same 5DO build, BIOS, disc, and
@@ -515,6 +515,9 @@ frame is included in the request).
   skip and run-ahead are forced off so every peer executes every frame.
 - P1 and P2 use the existing player 1/player 2 keyboard and gamepad bindings.
 - The menu shows **Stop Session**; the status bar shows the role.
+- **Netplay > Chat...** opens a chat window. Type a message and press Enter; messages are
+  best-effort over the UDP link, limited to 200 characters, and appear in both windows
+  while the session runs.
 - Direct-IP traffic has no authentication or encryption. The lobby API uses HTTPS and
   bearer tokens, but relayed game data is not encrypted. Use trusted peers and do not
   expose the direct port to the public Internet without a VPN or firewall rules you
