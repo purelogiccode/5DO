@@ -417,6 +417,10 @@ public static class AppSettingsStore
                 settings.AudioSyncMilliseconds,
                 AppSettings.MinAudioSyncMilliseconds,
                 AppSettings.MaxAudioSyncMilliseconds);
+            settings.AudioTimeStretchMaxSpeed = Math.Clamp(
+                settings.AudioTimeStretchMaxSpeed,
+                AppSettings.MinAudioTimeStretchMaxSpeed,
+                AppSettings.MaxAudioTimeStretchMaxSpeed);
             // JSON can deserialize null despite the non-nullable annotation.
             // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
             settings.AudioDevice ??= string.Empty;

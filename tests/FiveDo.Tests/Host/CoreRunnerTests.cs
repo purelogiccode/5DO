@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using FiveDo.Audio;
 using FiveDo.Core;
 using FiveDo.Host;
 using FiveDo.Host.Rewind;
@@ -221,6 +222,26 @@ public sealed class CoreRunnerTests
     }
 
     [Fact]
+    public void SpeedMultiplier_KeepsTimeStretchAwareAudioAttached()
+    {
+        FiveDoMachine machine = CreateMachine();
+        var live = new StretchProbeSink();
+        var capture = new RecordingAudioSink();
+        machine.AudioSink = new LiveCaptureAudioSink(live, capture);
+        using var runner = new CoreRunner(machine);
+        runner.SpeedMultiplier = 2;
+
+        runner.Start();
+        Assert.True(SpinWait.SpinUntil(() => runner.Frames >= 40, TimeSpan.FromSeconds(10)));
+        runner.Stop();
+
+        Assert.True(live.RatioCalls > 0);
+        Assert.Equal(2, live.LastRatio);
+        Assert.Equal(0, live.Resets);
+        Assert.Equal(0, capture.SampleCount);
+    }
+
+    [Fact]
     public void SlowMotionFactor_RejectsUnsupportedValues()
     {
         FiveDoMachine machine = CreateMachine();
@@ -397,6 +418,31 @@ public sealed class CoreRunnerTests
         for (var i = 1; i < 7; i++)
         {
             machine.Cdrom.SetCommand(0);
+        }
+    }
+
+    private sealed class StretchProbeSink : IAudioSink
+    {
+        public int RatioCalls { get; private set; }
+
+        public double LastRatio { get; private set; } = 1;
+
+        public int Resets { get; private set; }
+
+        public void PushSample(uint packedSample)
+        {
+        }
+
+        public bool TrySetTimeStretch(double playbackRatio)
+        {
+            RatioCalls++;
+            LastRatio = playbackRatio;
+            return true;
+        }
+
+        public void Reset()
+        {
+            Resets++;
         }
     }
 

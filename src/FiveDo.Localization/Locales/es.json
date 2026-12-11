@@ -743,6 +743,9 @@
     "ui.write_a_rolling_autosave": "Escribir un guardado automático rotativo",
     "ui.loading_game": "Cargando juego...",
     "ui.please_wait": "Espera un momento...",
-    "ui.tip.loading_game": "Cargando el juego, la BIOS y el renderizador. Este mensaje desaparece cuando se muestra el primer fotograma."
+    "ui.tip.loading_game": "Cargando el juego, la BIOS y el renderizador. Este mensaje desaparece cuando se muestra el primer fotograma.",
+    "ui.audio_time_stretch": "Estirar el audio de avance rápido y cámara lenta",
+    "ui.audio_time_stretch_mute_above": "Silenciar por encima de la velocidad",
+    "ui.audio_time_stretch_explain": "El estiramiento de tiempo mantiene el tono y el tempo inteligibles a 0,5x, 2x y 4x. La cámara lenta de 0,25x y las velocidades superiores al umbral permanecen silenciadas. Solo se estira la salida en vivo."
   }
 }

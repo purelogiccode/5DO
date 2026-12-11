@@ -743,6 +743,9 @@
     "ui.write_a_rolling_autosave": "Scrivi un salvataggio automatico a rotazione",
     "ui.loading_game": "Caricamento del gioco...",
     "ui.please_wait": "Attendere...",
-    "ui.tip.loading_game": "Caricamento del gioco, del BIOS e del renderer. Questo messaggio scompare quando viene visualizzato il primo fotogramma."
+    "ui.tip.loading_game": "Caricamento del gioco, del BIOS e del renderer. Questo messaggio scompare quando viene visualizzato il primo fotogramma.",
+    "ui.audio_time_stretch": "Allunga l’audio di avanzamento rapido e rallentatore",
+    "ui.audio_time_stretch_mute_above": "Muto oltre la velocità",
+    "ui.audio_time_stretch_explain": "L’allungamento temporale mantiene intonazione e tempo intelligibili a 0,5x, 2x e 4x. Il rallentatore 0,25x e le velocità oltre la soglia restano muti. Viene allungata solo l’uscita dal vivo."
   }
 }

@@ -744,9 +744,22 @@ public sealed class CoreRunner : IDisposable
                 var emulate = slowMotion == 1 || _slowMotionHold == 0;
                 ConfigureFrameDelay();
                 var frameStart = Stopwatch.GetTimestamp();
-                IAudioSink? mutedAudio = emulate && (speed > 1 || slowMotion > 1)
-                    ? _machine.AudioSink
-                    : null;
+                double playbackRatio = speed / (double)slowMotion;
+                bool unityPlayback = Math.Abs(playbackRatio - 1) <= 1e-9;
+                bool timeStretched = !unityPlayback
+                    && _machine.AudioSink?.TrySetTimeStretch(playbackRatio) == true;
+                if (unityPlayback)
+                {
+                    // Clear any active stretch when normal speed resumes. The call is a
+                    // no-op when no live sink opted into time stretching.
+                    _machine.AudioSink?.TrySetTimeStretch(1);
+                }
+
+                IAudioSink? mutedAudio = emulate
+                    && (speed > 1 || slowMotion > 1)
+                    && !timeStretched
+                        ? _machine.AudioSink
+                        : null;
                 if (mutedAudio is not null)
                 {
                     _machine.AudioSink = null;

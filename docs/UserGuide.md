@@ -307,16 +307,19 @@ reset, or a different disc starts.
 Hold **Tab** to fast-forward, or tap **Space** to toggle it on and tap **Space** again
 to return to normal speed. The default multiplier is 4x and is configurable from 2x to
 10x in **Settings > Emulation**. The **Emulation > Fast-Forward** menu item toggles the
-same mode for pointer-only use. Intermediate frames skip presentation and audio is
-muted while fast-forwarding; emulation and input are unchanged. Releasing **Tab**,
+same mode for pointer-only use. Intermediate frames skip presentation; emulation and
+input are unchanged. Audio is muted unless **Settings > Audio > Time-stretch
+fast-forward and slow-motion audio** is enabled, in which case speeds up to the selected
+threshold keep their pitch. Speeds above that threshold stay muted. Releasing **Tab**,
 pausing, stopping, or resetting returns to normal speed.
 
 Press **T**, or use **Emulation > Slow Motion**, to cycle slow motion off, half speed
 (0.5x), and quarter speed (0.25x). Slow motion presents each emulated frame for two or
 four display ticks, so the emulated frames, input packets, and save states are the same
-as at normal speed; only presentation pacing changes and audio is muted. Fast-forward
-and slow motion are mutually exclusive. RetroAchievements hardcore mode blocks slow
-motion and clears it when hardcore starts; casual mode leaves it available.
+as at normal speed; only presentation pacing changes. With time-stretch enabled, 0.5x
+audio is pitch-corrected; 0.25x remains muted. Fast-forward and slow motion are mutually
+exclusive. RetroAchievements hardcore mode blocks slow motion and clears it when hardcore
+starts; casual mode leaves it available.
 
 The default memory cap for compressed keyframes is 256 MB. Older keyframes are dropped
 first, and at least one keyframe is always retained. Keyframes are compressed on the

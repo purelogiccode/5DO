@@ -112,6 +112,9 @@ public partial class MainWindow : Window, IDisposable
     private int _audioBufferMilliseconds;
     private int _audioSyncMilliseconds;
     private bool _audioChannelSwap;
+    private bool _audioTimeStretchEnabled;
+    private int _audioTimeStretchMaxSpeed = 4;
+    private TimeStretchAudioSink? _audioTimeStretchSink;
     private GifRecorder? _gifRecorder;
     private FileStream? _gifStream;
     private string? _gifPath;
@@ -318,6 +321,8 @@ public partial class MainWindow : Window, IDisposable
         _audioBufferMilliseconds = _settings.AudioBufferMilliseconds;
         _audioSyncMilliseconds = _settings.AudioSyncMilliseconds;
         _audioChannelSwap = _settings.AudioChannelSwap;
+        _audioTimeStretchEnabled = _settings.AudioTimeStretchEnabled;
+        _audioTimeStretchMaxSpeed = _settings.AudioTimeStretchMaxSpeed;
         _nvramMode = _settings.NvramStorageMode;
         _nvramVersion = _settings.NvramVersion;
         _nvramDirectory = _settings.NvramDirectory;
@@ -2380,11 +2385,16 @@ public partial class MainWindow : Window, IDisposable
 
         _runner.SlowMotionFactor = factor;
         UpdateSlowMotionUi();
+        bool stretchedAudio = factor == 2
+            && _audioTimeStretchEnabled
+            && _audio is not null;
         switch (factor)
         {
             case 2:
                 StatusText.Text = "Slow motion 0.5x.";
-                ShowOsd("Slow motion 0.5x. Audio is muted.");
+                ShowOsd(stretchedAudio
+                    ? "Slow motion 0.5x. Audio is time-stretched."
+                    : "Slow motion 0.5x. Audio is muted.");
                 break;
             case 4:
                 StatusText.Text = "Slow motion 0.25x.";
@@ -3172,6 +3182,15 @@ public partial class MainWindow : Window, IDisposable
             live = new ChannelSwapAudioSink(live);
         }
 
+        _audioTimeStretchSink = null;
+        if (live is not null && _audioTimeStretchEnabled)
+        {
+            _audioTimeStretchSink = new TimeStretchAudioSink(
+                live,
+                Math.Clamp(_audioTimeStretchMaxSpeed, 1, 4));
+            live = _audioTimeStretchSink;
+        }
+
         IAudioSink? capture = _audioRecorder;
         if (_mp4Recorder is not null)
         {
@@ -3182,7 +3201,7 @@ public partial class MainWindow : Window, IDisposable
 
         _machine.AudioSink = capture is null
             ? live
-            : new TeeAudioSink(live, capture);
+            : new LiveCaptureAudioSink(live, capture);
     }
 
     private void OnRecordGifAsync(object? sender, RoutedEventArgs e)
@@ -6621,7 +6640,12 @@ public partial class MainWindow : Window, IDisposable
     {
         AppSettings effective = _settings.CreateEffectiveForGame(_gameId);
         bool channelSwapChanged = _audioChannelSwap != effective.AudioChannelSwap;
+        bool timeStretchChanged =
+            _audioTimeStretchEnabled != effective.AudioTimeStretchEnabled
+            || _audioTimeStretchMaxSpeed != effective.AudioTimeStretchMaxSpeed;
         _audioChannelSwap = effective.AudioChannelSwap;
+        _audioTimeStretchEnabled = effective.AudioTimeStretchEnabled;
+        _audioTimeStretchMaxSpeed = effective.AudioTimeStretchMaxSpeed;
         if (_machine is not null)
         {
             _machine.CdAudioVolume = effective.CdAudioVolume;
@@ -6629,7 +6653,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         EnsureAudioInitialized(effective);
-        if (channelSwapChanged && _machine is not null)
+        if ((channelSwapChanged || timeStretchChanged) && _machine is not null)
         {
             UpdateAudioSink();
         }
@@ -7442,7 +7466,10 @@ public partial class MainWindow : Window, IDisposable
             var audio = _audio is null
                 ? string.Empty
                 : $"  audio {_audio.LatencyMilliseconds:F0}ms {_audio.BufferedFrames}f q{_audio.QueuedBuffers} u{_audio.UnderrunBuffers} "
-                    + $"d{_audio.SamplesDropped} {FormatAudioMeter(_audio.TakePeakLevel())}";
+                    + $"d{_audio.SamplesDropped} {FormatAudioMeter(_audio.TakePeakLevel())}"
+                    + (_audioTimeStretchSink is { StageLatencyMilliseconds: > 0 } stretch
+                        ? $" st{stretch.StageLatencyMilliseconds:F0}ms"
+                        : string.Empty);
             var shown = status.PresentedFramesPerSecond > 0 && status.PresentedFramesPerSecond < status.FramesPerSecond - 0.5
                 ? $"  shown {status.PresentedFramesPerSecond:F1}"
                 : string.Empty;
@@ -9927,7 +9954,12 @@ public partial class MainWindow : Window, IDisposable
         }
 
         StatusText.Text = $"Fast-forward {_runner.SpeedMultiplier}x.";
-        ShowOsd($"Fast-forward {_runner.SpeedMultiplier}x");
+        bool stretchedAudio = _audioTimeStretchEnabled
+            && _audio is not null
+            && _runner.SpeedMultiplier <= _audioTimeStretchMaxSpeed;
+        ShowOsd(stretchedAudio
+            ? $"Fast-forward {_runner.SpeedMultiplier}x · audio time-stretched"
+            : $"Fast-forward {_runner.SpeedMultiplier}x · audio muted");
     }
 
     private void ToggleFastForward()

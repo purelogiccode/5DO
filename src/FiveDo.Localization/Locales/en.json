@@ -1441,6 +1441,14 @@
     "ui.tip.the_autosave_lives_in_the_autosave_subfolder_of_the_sav": "The autosave lives in the autosave subfolder of the save-state directory. Writing is disabled in RetroAchievements hardcore mode.",
     "ui.loading_game": "Loading game...",
     "ui.please_wait": "Please wait...",
-    "ui.tip.loading_game": "Loading the game, BIOS, and renderer. This message disappears when the first frame is presented."
+    "ui.tip.loading_game": "Loading the game, BIOS, and renderer. This message disappears when the first frame is presented.",
+    "ui.audio_time_stretch": "Time-stretch fast-forward and slow-motion audio",
+    "ui.audio_time_stretch_mute_above": "Mute above speed",
+    "ui.audio_time_stretch_explain": "Time stretching keeps pitch and tempo intelligible at 0.5x, 2x, and 4x. 0.25x slow motion and speeds above the threshold stay muted. Only live output is stretched.",
+    "ui.tip.audio_time_stretch": "Keep the pitch while fast-forwarding or using 0.5x slow motion. This is a live-output option; recordings, the audio hash, frame hashes, and save states keep the emulated samples.",
+    "ui.tip.audio_time_stretch_mute_above": "Fast-forward speeds above this threshold stay muted. The supported time-stretch range is 0.5x through 4x.",
+    "ui.tip.audio_time_stretch_max": "Highest fast-forward multiplier that is time-stretched (1x-4x). Above this value audio is muted.",
+    "ui.tip.audio_time_stretch_value": "Current time-stretch speed threshold.",
+    "ui.tip.audio_time_stretch_explain": "WSOLA overlap-add runs on the live OpenAL stream after emulation. It adds a few milliseconds of latency and never changes emulated PCM or recordings."
   }
 }

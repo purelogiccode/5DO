@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-11
 **Release:** v1.22.0
-**Suite:** 3,024/3,024
+**Suite:** 3,044/3,044
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -295,7 +295,6 @@ rest are bounded input, audio, netplay, and developer candidates.
 | `UX-61` | The library tracks played/unplayed and favorites, but not completion status or a Continue shelf. |
 | `UX-62` | Per-game states, screenshots, recordings, cheats, patches, and covers have no size view or scoped cleanup. |
 | `UX-63` | Lua scripts and the input recorder exist, but there is no live per-button turbo or macro binding. |
-| `UX-64` | Fast-forward and slow motion do not preserve audio pitch; there is no time-stretch stage. |
 | `UX-65` | The CLI cannot control a running desktop session; external tools have no IPC surface. |
 | `UX-66` | Netplay is limited to two players; the 8-port PBUS model is unused online. |
 | `UX-67` | Device state is visible only through CLI traces, not a live read-only inspector. |
@@ -339,14 +338,6 @@ rest are bounded input, audio, netplay, and developer candidates.
     (disable or warn) and do not change frame determinism when disabled.
   - Done when: turbo and macros work in-game and survive profile roundtrip/state
     load/netplay rules, hardcore conflicts are enforced, and rate/edge-case tests pass.
-
-- [ ] **UX-64 — Pitch-preserving time stretching** — **Candidate**, M.
-  - Remaining: add an optional time-stretch stage for live OpenAL output at 0.5x-4x
-    (WSOLA or a small pitch-preserving resampler), mute above a configurable threshold,
-    and expose it in Audio settings. Emulated PCM, recordings, and audio hashes stay
-    unchanged; only the live output is stretched.
-  - Done when: 0.5x/2x/4x audio stays intelligible and in sync, hashes/recordings are
-    unchanged, and ratio/disabled-path tests pass.
 
 - [ ] **UX-65 — IPC control socket** — **Candidate**, M.
   - Remaining: add an opt-in local IPC server (Windows named pipe, Unix domain socket)
@@ -451,6 +442,10 @@ history remains in git history; the checklist below is the current record.
   Evidence: [Performance.md](Performance.md).
 - [X] **AUD-02** — Linux real-device audio soak on bare metal.
   Evidence: [Performance.md](Performance.md).
+- [X] **UX-64** — Pitch-preserving live time stretch at 0.5x/2x/4x with a configurable
+  mute threshold, raw capture/hash isolation, and allocation-free WSOLA.
+  Evidence: [Audio.md](Audio.md), [Configuration.md](Configuration.md),
+  [UserGuide.md](UserGuide.md).
 - [X] **ACC-03** — CD subcode support (2352+96 wire size, Q packing, CRC).
   Evidence: [TestCorpus.md](TestCorpus.md).
 

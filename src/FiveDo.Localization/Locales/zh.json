@@ -743,6 +743,9 @@
     "ui.write_a_rolling_autosave": "写入滚动自动保存",
     "ui.loading_game": "\u6b63\u5728\u52a0\u8f7d\u6e38\u620f...",
     "ui.please_wait": "\u8bf7\u7a0d\u5019...",
-    "ui.tip.loading_game": "\u6b63\u5728\u52a0\u8f7d\u6e38\u620f\u3001BIOS \u548c\u6e32\u67d3\u5668\u3002\u7b2c\u4e00\u5e27\u663e\u793a\u540e\u6b64\u6d88\u606f\u5c06\u6d88\u5931\u3002"
+    "ui.tip.loading_game": "\u6b63\u5728\u52a0\u8f7d\u6e38\u620f\u3001BIOS \u548c\u6e32\u67d3\u5668\u3002\u7b2c\u4e00\u5e27\u663e\u793a\u540e\u6b64\u6d88\u606f\u5c06\u6d88\u5931\u3002",
+    "ui.audio_time_stretch": "对快进和慢动作音频进行时间拉伸",
+    "ui.audio_time_stretch_mute_above": "高于此速度时静音",
+    "ui.audio_time_stretch_explain": "时间拉伸可在 0.5 倍、2 倍和 4 倍速下保持音高和节奏清晰。0.25 倍慢动作以及高于阈值的速度仍会静音。只有实时输出会被拉伸。"
   }
 }

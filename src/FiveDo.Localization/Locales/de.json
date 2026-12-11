@@ -743,6 +743,9 @@
     "ui.write_a_rolling_autosave": "Eine rollierende Auto-Speicherung schreiben",
     "ui.loading_game": "Spiel wird geladen...",
     "ui.please_wait": "Bitte warten...",
-    "ui.tip.loading_game": "Spiel, BIOS und Renderer werden geladen. Diese Meldung verschwindet, sobald das erste Bild angezeigt wird."
+    "ui.tip.loading_game": "Spiel, BIOS und Renderer werden geladen. Diese Meldung verschwindet, sobald das erste Bild angezeigt wird.",
+    "ui.audio_time_stretch": "Fast-Forward- und Zeitlupen-Audio mit Tonhöhenkorrektur",
+    "ui.audio_time_stretch_mute_above": "Stummschalten ab Geschwindigkeit",
+    "ui.audio_time_stretch_explain": "Zeitdehnung hält Tonhöhe und Tempo bei 0,5x, 2x und 4x verständlich. 0,25x Zeitlupe und Geschwindigkeiten über dem Schwellenwert bleiben stumm. Nur die Live-Ausgabe wird gedehnt."
   }
 }

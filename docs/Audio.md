@@ -215,6 +215,29 @@ comparison.
 
 ---
 
+### Time stretching
+
+The optional time-stretch stage keeps pitch while the game runs at 0.5x, 2x, or 4x. It
+is a WSOLA (waveform-similarity overlap-add) processor on the live OpenAL branch, after
+the DSP/CD mix and channel swap. The output hop is fixed at 512 frames; the analysis hop
+is scaled by the playback ratio, and a bounded similarity search keeps successive windows
+phase-continuous. The window grows with compression so the output overlap-add still blends
+four windows at 4x. A ratio of one is a direct pass-through with no added latency.
+
+`CoreRunner` still owns the mute decision. When speed or slow motion is active, it calls
+`TrySetTimeStretch(ratio)` on the machine sink. A `LiveCaptureAudioSink` forwards the
+ratio to the live `TimeStretchAudioSink` and suppresses the capture branch while
+stretching, matching the old all-sink mute behavior. Capture and hashing sinks never see
+stretched samples. If the sink does not support the ratio, the setting is disabled, or the
+speed is outside 0.5x-4x, the sink is muted exactly as before.
+
+The stage adds about one window of latency: roughly 23 ms at 2x and 46 ms at 4x, plus up
+to 6 ms of block buffering. The OpenAL queue and sync offset remain in front of it, so the
+overlay latency only includes the OpenAL ring. WSOLA preserves pitch and average tempo;
+very fast 4x audio is intelligible but not high-fidelity.
+
+---
+
 ## 4. WAV capture
 
 `WavAudioSink` writes a 44.1 kHz, 16-bit, stereo RIFF/WAVE file. Samples are buffered
@@ -257,6 +280,12 @@ This writes:
   soft limiter. This is the signal before the driver, Bluetooth link, and speakers.
 - `<prefix>.csv`: one row per queued buffer:
   `elapsedMs,buffer,frames,ringFrames,queuedBuffers,queuedFrames,underrun,peak,openAlError`.
+
+When live time stretching is active, the tap captures the stretched PCM that is actually
+queued to OpenAL. WAV/MP4 recordings and `--audio-hash` remain on the raw emulated stream
+(and capture is muted during stretched fast-forward/slow motion, matching the earlier
+all-sink mute). Use recordings and the hash for emulation-hash evidence and the tap for
+live-output diagnostics.
 
 Comparing `tap.wav` with a loopback recording of the output device separates emulator
 defects from driver/Bluetooth/speaker problems. If the tap is clean but the loopback
@@ -328,6 +357,8 @@ fps.
 | `Volume` | OpenAL gain, 0..1. |
 | `AudioBufferMilliseconds` | Target OpenAL queue latency, 20-500 ms. |
 | `AudioSyncMilliseconds` | Host audio/video offset, -250..250 ms. Positive delays audio; negative advances it. |
+| `AudioTimeStretchEnabled` | Pitch-preserving live time stretch during fast-forward and 0.5x slow motion. |
+| `AudioTimeStretchMaxSpeed` | Highest fast-forward multiplier that is time-stretched, 1-4. Higher speeds are muted. |
 | `FIVEDO_AUDIO_TAP` | Enable the PCM/timing tap. |
 
 Settings > Audio also has a **Play 440 Hz test tone** button. It creates a separate
@@ -348,11 +379,29 @@ that crackle and lets the button test the selected device cleanly.
 | `AudioPipelineTests` | Ring conversion, drop-on-full, reset. |
 | `AudioAnalyzerTests` | WAV chunk parsing, statistics, mono/stereo, truncation errors. |
 | `AudioTapTests` | WAV/CSV contents, header patching. |
-| `OpenAlAudioOutputTests` (opt-in `FIVEDO_AUDIO_TESTS=1`) | Real device opens, accepts ~40k samples, queues buffers. |
+| `OpenAlAudioOutputTests` (opt-in `FIVEDO_AUDIO_TESTS=1`) | Real device opens, accepts ~40k samples, queues buffers, and queues a 2x time-stretched stream at the normal output rate. |
 | `AudioBufferConfigurationTests` | Queue sizing, latency clamping, sync-offset frames, ring reserve. |
+| `TimeStretchProcessorTests` | 0.5x/2x/4x duration, pitch via Goertzel energy, stereo separation, reset, allocation-free steady state. |
+| `TimeStretchAudioSinkTests` | Ratio acceptance, pass-through at 1x, stretched duration, live/capture split. |
 | `AudioFramePacerTests` | Rolling average, clamping, fallback, resync. |
 | DSP tests | Instruction decode, ALU/multiplier, sample cadence, semaphore. |
 | Real-content captures | 600-frame/10 s captures and per-title WAV evidence in [`TestCorpus.md`](TestCorpus.md). |
+
+### Time-stretch validation (UX-64, 2026-12-11)
+
+`TimeStretchProcessorTests` feeds synthetic 440 Hz stereo through the WSOLA stage at
+0.5x, 2x, and 4x. Duration lands within one window of `input / ratio`; Goertzel energy at
+440 Hz stays at least eight times the 880 Hz (pitch-shifted) energy; left 440 Hz / right
+660 Hz separation survives; the one-ratio path is bit-identical; and the steady-state
+processing loop allocates zero bytes. `TimeStretchAudioSinkTests` covers ratio acceptance,
+live/capture suppression, raw hashing outside the stage, and the tee/channel-swap
+capability forwarding.
+
+The opt-in OpenAL null-driver test (`FIVEDO_AUDIO_TESTS=1`, `ALSOFT_DRIVERS=null`) pushes
+a 2x stream and confirms the stage queues about the normal 44.1 kHz output rate with no
+device failure. A 600-frame Road Rash run remains at frame hash `0x76175DC5` and PC
+`0x00001BD0`, and its `--audio-hash` result is `0x035F6315`; both are produced before the
+live stage.
 
 ### Real-time soak (AUD-01, 2026-11-09)
 
@@ -490,6 +539,9 @@ dotnet test tests/FiveDo.Tests/FiveDo.Tests.csproj -c Release --filter "FullyQua
   discs still do not start playback in the FZ-10 BIOS CD player; the transport is
   inert after the TOC is listed (see [KnownIssues.md](KnownIssues.md)).
 - No platform-native audio backend beyond OpenAL Soft.
+- Live fast-forward/slow-motion audio can use a WSOLA time-stretch stage at 0.5x-4x.
+  This is not a general resampler: 0.25x slow motion and speeds above the configured
+  threshold remain muted, and the stage adds a few dozen milliseconds of latency.
 - No audio resampling in 5DO; OpenAL/the device handles the 44.1 kHz stream.
 - The frontend NativeAOT path is validated on Windows with the null and default playback
   devices (2026-11-10); Linux/macOS AOT audio is not claimed.
