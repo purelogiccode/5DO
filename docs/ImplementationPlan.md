@@ -1,140 +1,428 @@
-# 5DO — Missing Features
+# 5DO Implementation Plan
 
-**Snapshot:** 2026-12-10
+**Snapshot:** 2026-12-11
 **Release:** v1.22.0
-**Status:** the compatibility program is complete. This file tracks **remaining work
-only**; completed items, their evidence, the full stable-ID history, and the completed
-portions of partially open IDs are in
-[ImplementationPlanArchive.md](ImplementationPlanArchive.md) Part II §10–§20.
-**Open items:** 14 - 2 P0 compliance/evidence, 7 P1 platform/release, and 5 P2/P3
-product, netplay, rendering, and media work. Several rows are **Partial** and list only
-the remaining work; shipped sub-features are archived.
+**Suite:** 3,013/3,013
 
-> **Filter rule.** An item belongs in §3 only when it can be completed and evidenced with
-> the current corpus, the current codebase, and obtainable hardware or CI. Items blocked
-> by licensing, missing hardware, unavailable reference captures, or open-ended research
-> are archived in §20 and are **not** checkboxes.
->
-> **Evidence rule.** A task is complete only when its **Done when** line is satisfied and
-> the capture, hash, frame count, BIOS/disc identity, test, or release artifact is
-> committed. Completed rows and shipped sub-features move to the archive; they are not
-> kept here.
+This is the single plan and completed-feature record. Open work is listed first. Each
+top-level feature has one checkbox:
+
+- `[X]` — complete and evidenced.
+- `[ ]` — missing, partial, deferred, or blocked. The label on the item says which.
+- `[ ] **Blocked**` — do not start until the named prerequisite changes.
+- `[ ] **Deferred**` — owner decision; not next work.
+- `[ ] **Candidate**` — bounded probe; commit only after the stated evidence exists.
+
+Partial items list only their remaining work. Check the feature box when every remaining
+sub-item is done. Do not reopen a completed ID without a new failing title, test, or
+measurement.
 
 ---
 
-## 1. Completed baseline
+## 1. Recommended next work
 
-The v1.22.0 baseline, completed IDs, release notes, reference-audit findings, and the
-completed portions of still-partial IDs are in
-[ImplementationPlanArchive.md](ImplementationPlanArchive.md) §10–§20. Do not reopen a
-completed ID without new measurement. This plan intentionally keeps no shipped feature
-rows.
+1. **Code:** `VID-20` is the next rendering item in the plan; `SYS-31` is the most
+   bounded independent code item. Neither is blocked by external services.
+2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io), `REL-10`
+   (EmuDeck/RetroDeck upstream), and `NET-02` (GameLobby certificate renewal plus a fresh
+   two-NAT reconnect run) need accounts, upstream acceptance, or the live lobby.
+3. **Hardware/evidence:** `REL-09` physical gamepad/audio inside the Flatpak;
+   `PLAT-05`/`PLAT-06`/`PLAT-17` when the named macOS/GLES hardware is available;
+   `SYS-29` when representative real MDS/CCD images are available.
+4. **After signing:** `REL-15` download/verify/apply/rollback needs `UX-16` signing.
 
----
-
-## 2. How the remaining backlog works
-
-- **Priority:** **P0** compliance/player-visible quality/evidence, **P1** release/platform
-  hardening, **P2** product/accuracy features, **P3** optional product polish.
-- **Effort:** **S** under 3 developer-days, **M** 3–10, **L** 10–30, **XL** 30–90+.
-- **Status:** **Open** (not started), **Partial** (a usable subset ships; only remaining
-  work is listed), **Candidate** (probe first, commit only on evidence), **Awaiting
-  hardware**, **Awaiting external review**, **Awaiting certificate**.
-- **One feature per change.** Do not mix accuracy, rendering, and UX work in one change.
-- **One root cause per fix.** Every fix starts from a failing title, test, or panel row.
-- **No speculative work.** If a task cannot change a status, a gate, or a release
-  artifact, it does not belong in P0/P1.
-- **No duplicate entries.** Reference an ID instead of restating the same work.
-- **Partial rows list remaining work only.** Shipped sub-features are recorded in the
-  archive; do not re-narrate them as missing work.
-- **Blocked items stay blocked.** Moving an item from §4 to §3 requires the named blocking
-  condition to be resolved first.
+`REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
 
 ---
 
-## 3. Missing features — achievable backlog
+## 2. Open work
 
-### 3.0 P0 — Compliance and evidence
+### 2.1 P0 — Compliance and evidence
 
-| ID | Status | Effort | Missing work | Why it is achievable | Done when |
-|---|---|---|---|---|---|
-| **REL-14** | Awaiting external review | S | **RetroAchievements hardcore client approval**: obtain approval, flip the switch, remove the pending wording, and record a live hardcore award. The client code path and rules are already complete. | The remaining step is RetroAchievements' external review, not 5DO code. | The approval is recorded; `RetroAchievementsCompliance.IsHardcoreApproved()` returns `true`; the pending wording is removed from KnownIssues/FAQ/README; a live hardcore award is recorded. |
-| **TEST-09** | Deferred | L | **Full-library extended soak**: the 414-title unique-title tier is the accepted baseline. The 1,371-image 10,000-frame tier is deferred by owner decision (2026-11-29); the Policenauts 30k stall and weekly/release gate remain optional follow-ups. | The resumable Linux runner and per-title results already exist. | The 414/414 baseline remains current with 0 crashes and 0 loadability/status regressions; any resumption of the 1,371-image tier is explicitly documented. |
+- [ ] **REL-14 — RetroAchievements hardcore approval** — **Blocked (external review)**, S.
+  - Remaining: obtain RetroAchievements client approval, remove the pending wording, and
+    record a live hardcore award. The client code path and rules are complete.
+  - Done when: the approval is recorded; `RetroAchievementsCompliance.IsHardcoreApproved()`
+    returns `true`; KnownIssues/FAQ/README no longer say pending; a live hardcore award is
+    recorded.
 
-### 3.1 P1 — macOS platform
+- [ ] **TEST-09 — Extended full-library soak** — **Deferred (owner)**, L.
+  - Current accepted baseline: 414 unique titles at 30,000 frames (60,000 for known-slow
+    titles), with per-title hashes/screenshots and the resumable runner.
+  - Remaining: the 1,371-image 10,000-frame tier is deferred by owner decision
+    (2026-11-29); the Policenauts 30k stall and weekly/release gate are optional follow-ups.
+  - Done when: the 414/414 baseline remains current with 0 crashes and 0
+    loadability/status regressions, and any resumption of the 1,371-image tier is
+    explicitly documented.
 
-| ID | Status | Effort | Missing work | Why it is achievable | Done when |
-|---|---|---|---|---|---|
-| **PLAT-17** | Partial | S | **macOS Retina 2x row**: validate the shell on a HiDPI display. The paravirtual host advertises only 1:1 modes, so `backingScaleFactor` stays 1.0. The 1x matrix is archived. | `PixelSizeTests` and the `MacMetalSurface` drawable math already cover points × backing scale. | A run on a HiDPI display records `scale 2.0`, a drawable at twice the points, and an unstretched 4:3 viewport in Performance.md §8.8. |
-| **PLAT-05** | Awaiting hardware | S | **macOS physical gamepad detection**: detect and map a physical controller through the existing eight-player profile. The IOKit HID source and 21 mapping/profile tests are archived; only the host is missing. | Only the physical check needs a macOS host with a connected controller. | A macOS gamepad is detected and mapped through the existing eight-player profile. |
+### 2.2 P1 — macOS platform
 
-### 3.2 P1 — Presentation and performance validation
+- [ ] **PLAT-17 — macOS Retina 2x row** — **Blocked (HiDPI hardware)**, S.
+  - Remaining: validate the shell on a HiDPI display. The paravirtual host advertises only
+    1:1 modes, so `backingScaleFactor` stays 1.0. The 1x matrix is complete.
+  - Done when: a run on a HiDPI display records `scale 2.0`, a drawable at twice the points,
+    and an unstretched 4:3 viewport in `Performance.md` §8.8.
 
-| ID | Status | Effort | Missing work | Why it is achievable | Done when |
-|---|---|---|---|---|---|
-| **PLAT-06** | Partial | M | **GLES 3.1 and Tier B timing validation**: run real GLES 3.1 hardware and a real Tier B percentile run. The earlier DPI/ANGLE/4K matrix is archived. | The renderer and benchmark harness exist; only the named hardware is missing. | Results are recorded in Performance.md §8.8, with every residual labeled `validated` or `best-effort`. |
+- [ ] **PLAT-05 — macOS physical gamepad detection** — **Blocked (hardware)**, S.
+  - Remaining: detect and map a physical controller through the existing eight-player
+    profile. The IOKit HID source and 21 mapping/profile tests are complete.
+  - Done when: a macOS gamepad is detected and mapped through the existing profile.
 
-### 3.3 P1 — Release, packaging, and updates
+- [ ] **PLAT-06 — GLES 3.1 and Tier B timing validation** — **Blocked (hardware)**, M.
+  - Remaining: run real GLES 3.1 hardware and a real Tier B percentile run. The earlier
+    DPI/ANGLE/4K matrix is complete.
+  - Done when: results are recorded in `Performance.md` §8.8 with every residual labeled
+    `validated` or `best-effort`.
 
-| ID | Status | Effort | Missing work | Why it is achievable | Done when |
-|---|---|---|---|---|---|
-| **REL-08** | Open | M | **Third-party channel listings**: publish the AUR package, AppImageHub entry, and itch.io project page under the retained non-commercial terms. | These channels accept a repackaged upstream release and need no code change. | `yay -S 5do-bin` installs and launches on Arch; the AppImageHub entry appears; the itch.io page serves the current AppImage with the FreeDO notice and GPL-2.0 database text. |
-| **REL-09** | Partial | L | **Flatpak sandbox and self-hosted distribution**: verify a physical gamepad and an audio device inside the sandbox on Linux hardware; display-sleep now uses the bundled native `5do-display-inhibit` libdbus helper, and CI verifies the helper and a successful `doctor` row. The repository builder/descriptors, `doctor` sandbox report, and CI permission/selftest checks are shipped. Flathub is **not eligible** under the retained terms. | The runtime supplies GL/audio and the manifest only repackages the self-contained apphosts. | `flatpak install --user ./5do-<arch>.flatpak` then `flatpak run io.github.purelogiccode.FiveDO` launches with gamepad, audio, and display-sleep inhibit working; CI runs `5do-cli selftest` inside the sandbox; the self-hosted repository is documented. |
-| **REL-10** | Partial | S | **Steam Deck and EmuDeck integration**: add the upstream EmuDeck/RetroDeck 3DO entry, which needs their repository. | evdev gamepads and display-sleep inhibit are validated on Linux hardware; the rest is presentation/documentation. | A Deck user installs from the AppImage or EmuDeck, boots a game with a controller, and reaches gameplay without a keyboard; setup steps are in Installation.md. |
-| **REL-15** | Partial | M | **In-app updater**: the startup check and release-page browser link exist. Add download, SHA-256/signature verification, and installer/portable-bundle replacement, phased per platform after `UX-16` signing. | The release feed, asset names, and checksums already exist; the update dialog and `UpdateChecker` are implemented. | Windows portable/installer and AppImage/DMG paths download, verify, and apply an update with rollback on failure; the update still works offline/declined; docs record the trust model. |
+### 2.3 P1 — Release, packaging, and updates
 
-### 3.4 P2/P3 — Netplay
+- [ ] **REL-08 — Third-party channel listings** — **External**, M.
+  - Remaining: publish the AUR package, AppImageHub entry, and itch.io project page under
+    the retained non-commercial terms. No code change is required.
+  - Done when: `yay -S 5do-bin` installs and launches on Arch; the AppImageHub entry
+    appears; the itch.io page serves the current AppImage with the FreeDO notice and
+    GPL-2.0 database text.
 
-| ID | Status | Effort | Missing work | Why it is achievable | Done when |
-|---|---|---|---|---|---|
-| **NET-02** | Partial | M | **VPS lobby and NAT traversal prototype**: the emulator-agnostic ASP.NET Core 11 server lives in the separate **GameLobby** solution with room/join codes, WebSocket signaling, TCP control relay, UDP punch coordination, relay fallback, rate limits, quotas, health monitoring, and an admin dashboard. Remaining: automated origin-certificate renewal in GameLobby, and a fresh two-NAT reconnect acceptance run now that the finish race and hard-cut handling are fixed. | The control plane, relays, 5DO transport, desktop lobby, and headless probe are implemented. | Two 5DO peers complete a lobby-hosted session from different NATs with direct and relay evidence; both peers finish after a mid-session reconnect; the probe/lobby tests pass; an XGrid netplay session joins the same room contract. |
+- [ ] **REL-09 — Flatpak sandbox and self-hosted distribution** — **Partial**, L.
+  - Shipped: manifest sandbox permissions; `build-flatpak-repo.sh` with OSTree repository,
+    `.flatpakrepo`/`.flatpakref`, optional GPG signing, and hosting notes; `doctor`
+    Flatpak-sandbox and display-sleep rows; native `5do-display-inhibit` libdbus helper;
+    CI repository export, permission, `selftest`, and `doctor` checks.
+  - Remaining:
+    - [ ] Verify a physical gamepad inside the sandbox.
+    - [ ] Verify a real audio device inside the sandbox.
+  - Done when: `flatpak install --user ./5do-<arch>.flatpak` then
+    `flatpak run io.github.purelogiccode.FiveDO` launches with gamepad, audio, and
+    display-sleep inhibit working; CI runs `5do-cli selftest` inside the sandbox; the
+    self-hosted repository is documented.
 
-### 3.5 P2/P3 — Rendering completeness
+- [ ] **REL-10 — Steam Deck and EmuDeck integration** — **Partial (upstream)**, S.
+  - Shipped: Deck/gamescope first-run layout, controller layout, and the Linux packaging
+    path. Remaining: the upstream EmuDeck/RetroDeck 3DO entry, which needs their repository.
+  - Done when: a Deck user installs from the AppImage or EmuDeck, boots a game with a
+    controller, and reaches gameplay without a keyboard; setup steps are in
+    `Installation.md`.
 
-| ID | Status | Effort | Missing work | Why it is achievable | Done when |
-|---|---|---|---|---|---|
-| **VID-20** | Candidate | L | **True 2x production completeness**: add bitmap/SPORT high-resolution sampling and framebuffer-read semantics, validated per title across the 378-title corpus. The `--true-2x` base path, gate removal, and OpenGL upload fix are archived. | The existing path writes independent 480-line fields and matches the reference on a 3D and a 2D title; the frame-hash harness can gate every step. | The 50-title panel and 378-title corpus run with true 2x where validated; native frame/state/audio hashes stay unchanged; Road Rash transitions show no stale rows; the mode is available or documented per title; results are recorded. |
-| **VID-21** | Candidate | XL | **GPU 3D CEL rasterization**: move packed, scaled, and arbitrary CEL rasterization to the GPU with palette/CLUT-correct output, texture sampling/filtering, SPORT fill/copy interaction, and a CPU fallback. Keep the CPU rasterizer as the accuracy oracle and compare every stage. | 5DO owns the CEL parser, CLUT/VRAM layout, and GL/Vulkan/D3D11 presenters; the 50-title panel and true-2x captures provide the oracle. | A GPU path matches the CPU reference on at least the 50-title panel at frame 300 with zero pixel differences; the default path is unchanged; all three backends agree; the CPU fallback remains; a named title measures faster; otherwise the probe is closed with evidence. |
+- [ ] **REL-15 — In-app updater** — **Partial / blocked on UX-16**, M.
+  - Shipped: startup check, release-feed parsing, cache, update dialog, and release-page
+    browser launch. Remaining: download, SHA-256/signature verification,
+    installer/portable-bundle replacement, and rollback, phased per platform after signing.
+  - Done when: Windows portable/installer and AppImage/DMG paths download, verify, and
+    apply an update with rollback on failure; offline/declined behavior still works; docs
+    record the trust model.
 
-### 3.6 P3 — Media, hardware, and preservation
+### 2.4 P2/P3 — Netplay
 
-| ID | Status | Effort | Missing work | Why it is achievable | Done when |
-|---|---|---|---|---|---|
-| **SYS-29** | Partial | M | **Representative real-image validation**: the read-only Alcohol MDS/MDX and CloneCD CCD/IMG/SUB readers, factory/scanner/file-picker wiring, and synthetic/malformed tests are archived. Remaining: open representative real 3DO MDS/MDF and CCD/IMG/SUB images, list tracks, verify sectors, and compare the 600-frame hash/PC with the equivalent BIN/CUE. | The `DiscImageFactory`, sector normalization, track table, and `disc info`/`tracks`/`verify` commands exist. | Representative images open, list tracks, verify sectors, and boot to the same 600-frame hash/PC as BIN/CUE; malformed inputs fail with typed errors; tests/docs. |
-| **SYS-31** | Open | M | **ODE virtual-disc guest API**: model Opera's ODE TOC window/list, playlists, guest file create/open/read/write/seek, launch, and update commands. 5DO has ODE-style disc swapping and M3U but not the guest file protocol. | The CD-ROM command state machine and M3U/disc-swap layer already exist; the reference behavior is documented in opera-libretro. | An ODE-aware title/homebrew browses and launches a disc from the virtual root; path sandboxing is enforced; save-state blocking during an active ODE session is documented; tests/docs. |
+- [ ] **NET-02 — VPS lobby and NAT traversal prototype** — **Partial**, M.
+  - Shipped: emulator-agnostic GameLobby server, room/join codes, WebSocket signaling,
+    TCP control relay, UDP punch/rendezvous, relay fallback, rate limits, quotas, health
+    monitoring, admin dashboard, 5DO transport, desktop/CLI lobby, headless probe, reconnect
+    finish-race handshake, and hard-cut socket-error handling.
+  - Remaining:
+    - [ ] Automated origin-certificate renewal in GameLobby.
+    - [ ] Fresh two-NAT reconnect acceptance run with the new completion handshake.
+  - Done when: two 5DO peers complete a lobby-hosted session from different NATs with
+    direct and relay evidence; both peers finish after a mid-session reconnect; the
+    probe/lobby tests pass; an XGrid session joins the same room contract.
+
+### 2.5 P2/P3 — Rendering completeness
+
+- [ ] **VID-20 — True 2x production completeness** — **Candidate**, L.
+  - Remaining: bitmap/SPORT high-resolution sampling and framebuffer-read semantics,
+    validated per title across the 378-title corpus. The `--true-2x` base path, gate removal,
+    OpenGL upload fix, and two validated references are complete.
+  - Done when: the 50-title panel and 378-title corpus run with true 2x where validated;
+    native frame/state/audio hashes stay unchanged; Road Rash transitions show no stale
+    rows; the mode is available or documented per title; results are recorded.
+
+- [ ] **VID-21 — GPU 3D CEL rasterization** — **Candidate**, XL.
+  - Remaining: move packed, scaled, and arbitrary CEL rasterization to the GPU with
+    palette/CLUT-correct output, texture sampling/filtering, SPORT fill/copy interaction,
+    and a CPU fallback. Keep the CPU rasterizer as the accuracy oracle.
+  - Done when: a GPU path matches the CPU reference on at least the 50-title panel at
+    frame 300 with zero pixel differences; the default path is unchanged; all three
+    backends agree; the CPU fallback remains; a named title measures faster; otherwise the
+    probe is closed with evidence.
+
+### 2.6 P3 — Media, hardware, and preservation
+
+- [ ] **SYS-29 — Representative real-image validation** — **Partial / needs images**, M.
+  - Shipped: read-only Alcohol MDS/MDX and CloneCD CCD/IMG/SUB readers, factory/scanner/
+    file-picker wiring, prepared-CUE cache, synthetic/malformed tests, and one real MDS v2
+    fixture.
+  - Remaining: open representative real 3DO MDS/MDF and CCD/IMG/SUB images, list tracks,
+    verify sectors, and compare the 600-frame hash/PC with the equivalent BIN/CUE.
+  - Done when: representative images open, list tracks, verify sectors, and boot to the
+    same 600-frame hash/PC as BIN/CUE; malformed inputs fail with typed errors; tests/docs
+    record the evidence.
+
+- [ ] **SYS-31 — ODE virtual-disc guest API** — **Open**, M.
+  - Remaining: model Opera's ODE TOC window/list, playlists, guest file
+    create/open/read/write/seek, launch, and update commands. 5DO has ODE-style disc
+    swapping and M3U but not the guest file protocol.
+  - Done when: an ODE-aware title/homebrew browses and launches a disc from the virtual
+    root; path sandboxing is enforced; save-state blocking during an active ODE session is
+    documented; tests/docs.
 
 ---
 
-## 4. Blocked, residual, or not achievable (do not add checkboxes)
+## 3. Completed baseline
 
-The blocked, residual, and out-of-scope decisions are archived in
-[ImplementationPlanArchive.md](ImplementationPlanArchive.md) §20. They are not missing
-features and are not part of this implementation backlog; the archive records the revisit
-condition for each one.
+**v1.22.0** is the current baseline:
+
+- **Compatibility:** 414 unique titles soaked at 30,000 frames (60,000 for known-slow
+  titles), a 378-title beyond-title matrix, **375 playable**, 0 `Behind`, 0 `Regression`.
+- **Desktop:** Avalonia shell with a paged library, covers, favorites, playtime, metadata
+  cache, BIOS/NVRAM managers, ten save slots with thumbnails, rolling autosave/auto-resume,
+  rewind/fast-forward/run-ahead, cheats, TAS movies/timelines, screenshots/gallery/GIF/WAV/
+  MP4, eight-player PBUS devices, RetroAchievements, direct-IP and lobby netplay, per-game
+  profiles, and nine UI locales.
+- **Core:** ARM60 interpreter plus experimental JIT, CLIO, MADAM/CEL, VDLP, SPORT, DSP,
+  XBUS, CD-ROM, NVRAM, Quartz state v4, exact NTSC/PAL timing, CHD/CDI/NRG/MDS/CCD and
+  ZIP/7z containers, physical optical drives, and CD-DA.
+- **Release:** five self-contained bundles, Linux `.deb`/`.rpm`/AppImage/Flatpak, AUR
+  PKGBUILD, unsigned Inno Setup installer scaffold, and SHA-256 manifests.
+
+Detailed current evidence is in [Status.md](Status.md), [Compatibility.md](Compatibility.md),
+[TestCorpus.md](TestCorpus.md), and [KnownIssues.md](KnownIssues.md). Detailed pre-2026-12-11
+history remains in git history; the checklist below is the current record.
 
 ---
 
-## 5. Execution order
+## 4. Completed features
+
+### 4.1 Compatibility, quality, and audio
+
+- [X] **QUAL-03A** — BladeForce: Training Mission, Recon Maps, and Supply Depot reached.
+  Evidence: [TestCorpus.md](TestCorpus.md).
+- [X] **QUAL-03B** — Jurassic Park Interactive: Security Systems / Security Tracking opened.
+  Evidence: [TestCorpus.md](TestCorpus.md).
+- [X] **QUAL-03C** — Off-world Interceptor: pre-mission shop and first mission.
+  Evidence: [TestCorpus.md](TestCorpus.md).
+- [X] **QUAL-03D** — PGA Tour 96: Golf Bag / Pro Info cycle and Hole 1.
+  Evidence: [TestCorpus.md](TestCorpus.md).
+- [X] **QUAL-05A** — Alone in the Dark: room exploration through 30,000-35,000 frames.
+  Evidence: [TestCorpus.md](TestCorpus.md).
+- [X] **AUD-01** — 10-minute Windows real-time audio soak, null and real devices, 0 drops.
+  Evidence: [Performance.md](Performance.md).
+- [X] **AUD-02** — Linux real-device audio soak on bare metal.
+  Evidence: [Performance.md](Performance.md).
+- [X] **ACC-03** — CD subcode support (2352+96 wire size, Q packing, CRC).
+  Evidence: [TestCorpus.md](TestCorpus.md).
+
+### 4.2 Core, storage, and media
+
+- [X] **SYS-22** — Disc image conversion between ISO/BIN/CUE/CHD from the CLI.
+  Evidence: [CliReference.md](CliReference.md).
+- [X] **SYS-23** — Windows DirectInput/generic-HID gamepad physical validation.
+  Evidence: [Compatibility.md](Compatibility.md).
+- [X] **SYS-24** — CDI and NRG read-only disc images with standalone readers.
+  Evidence: [KnownIssues.md](KnownIssues.md), [TestCorpus.md](TestCorpus.md).
+- [X] **SYS-25** — Live CPU-clock changes at the next frame boundary.
+  Evidence: [Performance.md](Performance.md).
+- [X] **SYS-26** — Movie verification fixed for multi-disc/emulated frame spans.
+  Evidence: [Status.md](Status.md).
+- [X] **SYS-28** — Physical-disc stall verification on the re-burned CD-R.
+  Evidence: [Compatibility.md](Compatibility.md).
+- [X] **SYS-30** — Disc patch manager: IPS/BPS with CRC/SHA checks, atomic output, CLI and
+  desktop profiles. Evidence: [DiscPatches.md](DiscPatches.md).
+
+### 4.3 Desktop, library, input, and accessibility
+
+- [X] **UX-09** — Nine embedded localization catalogs, language settings, `--locale`.
+  Evidence: [UserGuide.md](UserGuide.md).
+- [X] **UX-25** — Session focus behavior: pause or release input on focus loss.
+  Evidence: [UserGuide.md](UserGuide.md).
+- [X] **UX-28** — Metadata providers and media cache with deterministic failure handling.
+  Evidence: [Metadata.md](Metadata.md).
+- [X] **UX-29** — Sandboxed Lua input scripting and the input timeline.
+  Evidence: [UserGuide.md](UserGuide.md).
+- [X] **UX-30** — 4DO `.4dosav` best-effort import/export.
+  Evidence: [SaveStates.md](SaveStates.md).
+- [X] **UX-31** — Controller preview in Input Bindings.
+  Evidence: [UserGuide.md](UserGuide.md).
+- [X] **UX-32** — Display-sleep inhibition while a game runs.
+  Evidence: [UserGuide.md](UserGuide.md).
+- [X] **UX-33** — Patterned GPU void bars.
+  Evidence: [Video.md](Video.md).
+- [X] **UX-34** — BIOS discovery and first-run offer.
+  Evidence: [UserGuide.md](UserGuide.md).
+- [X] **UX-35** — `5do-cli doctor` host report.
+  Evidence: [CliReference.md](CliReference.md).
+- [X] **UX-36** — Startup preflight for partial extractions and missing native libraries.
+  Evidence: [KnownIssues.md](KnownIssues.md).
+- [X] **UX-38** — MP4 H.264/AAC video recording with an external FFmpeg.
+  Evidence: [UserGuide.md](UserGuide.md).
+- [X] **UX-39** — Library 2.0: details pane, metadata lookup, facets, collections,
+  hidden/random, screenshot gallery, multi-disc sets, achievement progress.
+  Evidence: [UserGuide.md](UserGuide.md), [Metadata.md](Metadata.md).
+- [X] **UX-40** — Compatibility panel: embedded catalog, grades, notes, recommended
+  settings, apply without replacing explicit overrides.
+  Evidence: [Compatibility.md](Compatibility.md).
+- [X] **UX-41** — Input polish: hotkey remapping, direct gamepad hotkeys, dead zone,
+  trigger threshold, stick curve, named profiles, per-game profiles, Set All/Clear All,
+  optional rumble. Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md).
+- [X] **UX-42** — RetroAchievements 2.0: badges, in-game overlay, remote leaderboard
+  entries and official links, unofficial sets, screenshot on unlock, durable offline
+  unlock and leaderboard queues, leaderboard browser. Bonus/specialty/exclusive subsets
+  remain blocked by the API (see §5). Evidence: [RetroAchievements.md](RetroAchievements.md).
+- [X] **UX-43** — Privacy/trust: bug-report and statistics toggles, payload preview,
+  secure token storage (DPAPI/Keychain/libsecret), clear-token action.
+  Evidence: [Privacy.md](Privacy.md).
+- [X] **UX-44** — Accessibility/couch UI: dark/light/high-contrast themes, 100-200% scale,
+  screen-reader labels/live regions, controller-only navigation, larger Deck layout.
+  Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md).
+- [X] **UX-45** — Window/display QoL: remembered geometry, start-fullscreen, monitor
+  selection, integer scaling, aspect presets, display-sleep inhibit.
+  Evidence: [UserGuide.md](UserGuide.md).
+- [X] **UX-46** — Save-state QoL: ten slots, thumbnails, names/notes, filtering/search/
+  sorting, rolling autosave/auto-resume, opt-in newest manual slot, 4DO state import/export.
+  Evidence: [SaveStates.md](SaveStates.md).
+- [X] **UX-47** — Slow motion 0.5x/0.25x with hotkey, menu, quick-menu button, audio mute,
+  hardcore/netplay blocking. Evidence: [UserGuide.md](UserGuide.md).
+- [X] **UX-48** — RAM search/freeze and persisted scan documents; CLI `cheat search`.
+  Evidence: [Cheats.md](Cheats.md), [CliReference.md](CliReference.md).
+- [X] **UX-49** — Screenshot extras: tags/notes, PNG/JPEG/WebP, gallery filters/export/
+  compare/delete, GIF/WAV/MP4. Evidence: [UserGuide.md](UserGuide.md).
+- [X] **UX-50** — TAS multi-player movie editor, input recorder/timeline for players 1-6.
+  Evidence: [UserGuide.md](UserGuide.md), [CliReference.md](CliReference.md).
+
+### 4.4 Video and presentation
+
+- [X] **VID-16** — VDLP pixel formats 0RGB1555, RGB565, XRGB8888.
+  Evidence: [Video.md](Video.md).
+- [X] **VID-17** — Void-area patterns: checker, grid, scanline brushes.
+  Evidence: [Video.md](Video.md).
+- [X] **VID-18** — Automatic blank-border crop with 25% edge limit and hysteresis.
+  Evidence: [Video.md](Video.md).
+- [X] **VID-19** — Opt-in true-2x CEL high-resolution spike; residual tracked by `VID-20`.
+  Evidence: [HighResolutionCelResearch.md](HighResolutionCelResearch.md).
+- [X] **VID-22** — High-refresh frame interpolation.
+  Evidence: [Video.md](Video.md), [Performance.md](Performance.md).
+
+### 4.5 Netplay
+
+- [X] **NET-01** — Direct-IP netplay: TCP handshake/state transfer, UDP delay lockstep,
+  reconnect, CLI host/join, desktop dialog, 36,000-frame and packet-loss evidence.
+  Evidence: [NetplayProbe.md](NetplayProbe.md), [UserGuide.md](UserGuide.md).
+- [X] **NET-03** — Netplay social QoL: chat (desktop window/OSD, CLI stdin relay),
+  Good/Fair/Poor quality, handshake RTT, delay recommendation, fresh-session and reconnect
+  automatic delay negotiation, invite links.
+  Evidence: [Lobby.md](Lobby.md), [UserGuide.md](UserGuide.md), [CliReference.md](CliReference.md).
+
+### 4.6 Platform and release
+
+- [X] **PLAT-02** — Linux x64 GPU presentation, 1920x1080 sharp-bilinear probe.
+- [X] **PLAT-03** — macOS arm64 runtime validation.
+- [X] **PLAT-04** — Windows/Linux arm64 hardware validation.
+- [X] **PLAT-07** — Frontend NativeAOT audio validation.
+- [X] **PLAT-08A** — Vulkan Linux surfaces and device selection.
+- [X] **PLAT-09** — Full PAL library validation.
+- [X] **PLAT-10** — Real-machine acceptance on the bare-metal Linux host.
+- [X] **PLAT-11** — Linux evdev gamepad validation and fixes.
+- [X] **PLAT-12** — Linux display-sleep inhibit.
+- [X] **PLAT-13** — Linux desktop exit segfault fix.
+- [X] **PLAT-14** — macOS native Metal surface.
+- [X] **PLAT-15** — macOS GPU runtime packaging.
+- [X] **PLAT-16** — macOS OpenAL live-switch fix.
+- [X] **PLAT-18** — macOS NoMac release gate.
+  - Platform evidence: [Compatibility.md](Compatibility.md) §10, [Performance.md](Performance.md),
+    [BuildAndTest.md](BuildAndTest.md) §7.2.
+- [X] **REL-06** — Software-center/AppStream metadata.
+  Evidence: [LinuxDistribution.md](LinuxDistribution.md) §5.2.
+- [X] **REL-07** — AppImage update metadata.
+  Evidence: [LinuxDistribution.md](LinuxDistribution.md).
+- [X] **REL-11** — Windows app-local MSVC runtime for OpenAL Soft.
+  Evidence: [ReleaseChecklist.md](ReleaseChecklist.md).
+- [X] **REL-12** — Documentation and legal-claim consistency.
+  Evidence: [ReleaseLegalReview.md](ReleaseLegalReview.md).
+- [X] **REL-13** — License-compliance and FreeDO modified LGPL decision.
+  Evidence: [ReleaseLegalReview.md](ReleaseLegalReview.md).
+
+> **Historical note.** `REL-04` (Linux release signing) and `REL-05` (signed mirror tooling)
+> were retired in 1.17.1. Current release artifacts are SHA-256-only; optional mirror
+> signing is operator tooling. They are not current feature checkboxes.
+
+---
+
+## 5. Blocked, residual, and not planned
+
+These are not actionable checklist items until the named condition changes. The blocked
+open features `REL-14`, `PLAT-05`, `PLAT-06`, and `PLAT-17` are listed in §2 with their
+status; `REL-15` waits on `UX-16`.
+
+- [ ] **UX-42 bonus/specialty/exclusive set selection** — **Blocked by API.** The
+  RetroAchievements web API has no endpoint that lists a game's subsets; scraping is not
+  acceptable. Revisit if a supported endpoint or maintained mapping exists.
+- [ ] **UX-16 signing/notarization** — **Blocked (certificate/account).** Windows signing
+  certificate and Apple developer account are required; current artifacts are unsigned.
+  Revisit when both are available and signed artifacts pass the release gate.
+- [ ] **PLAT-19 native Wayland Vulkan surface** — **Blocked (Avalonia).** Avalonia 12.2
+  has no officially supported native Wayland child-window/subsurface handoff. Revisit when
+  Avalonia supports Wayland in the default backend.
+- [ ] **SYS-16 six-player/multi-tap validation** — **Blocked (hardware).** The 8-port PBUS
+  model exists; no matrix title requires it and the hardware is unavailable.
+- [ ] **SYS-01 audio-only CD playback** — **Residual.** The FZ-10 BIOS CD player lists the
+  TOC but transport controls remain inert; 4DO documents the same BIOS limitation.
+- [ ] **CORE-01 ARM60 cycle-class** — **Residual/closed.** The panel proved frame-boundary
+  phase, not a cycle-model gap.
+- [ ] **CORE-04 CD command-cadence residual** — **Residual.** 11/50 panel titles still
+  differ at frame 300; video/audio match.
+- [ ] **CORE-05 threaded DSP** — **Closed.** DSP is ~14% of frame time; handoff/validation
+  cost exceeds the work.
+- [ ] **PERF-08 managed JIT** — **Closed.** The interpreter remains faster on real titles
+  and is the accuracy oracle.
+- [ ] **VID-01 true 640x480 / 4K internal CEL** — **Out of scope.** Open-ended 4K research;
+  `VID-20` tracks the bounded 2x slice.
+- [ ] **VID-19 true 2x residual** — **Residual.** Unvalidated titles may misrender bitmap/
+  SPORT or framebuffer-read content; `VID-20` tracks the correction.
+- [ ] **ACC-01 Road Rash long-run divergence** — **Residual.** First behavioral divergence
+  at frame 600 (guest read-request ordering); no game-visible impact shown.
+- [ ] **ACC-04 Jurassic Park default CEL pacing** — **Residual.** The default FreeDO CEL
+  model advances the Raptor Maze ahead of the reference; `--cel-timing opera` matches.
+- [ ] **BIOS-less/HLE boot** — **Out of scope for 1.x.** Requires a separate compatibility
+  matrix and licence review.
+- [ ] **Official Debian/Ubuntu/Fedora/openSUSE archives** — **Blocked (licence).** The
+  FreeDO notice forbids commercial use without rights-holder approval; archive builders also
+  need a network-free vendored source build.
+- [ ] **Intel macOS** — **Dropped in 1.12.0.** The validation host is arm64 and Intel Metal
+  hardware is unavailable.
+- [ ] **Full 594/1,371-image differential** — **Replaced** by the 414-title unique corpus;
+  `TEST-09` is the accepted baseline.
+- [ ] **Top-100 audit and hardware ROM suite** — **Replaced** by the 378/50-title panels,
+  the differential oracle, the 3,013-test suite, and fuzz targets.
+- [ ] **WebAssembly/browser, Android/iOS, Raspberry Pi, libretro core** — **Out of scope**
+  for the desktop product; Steam Deck is covered by the Linux packaging path (`REL-10`).
+- [ ] **Full debugger UI** — **Out of scope for 1.x**; CLI tracing/disassembly/diagnostics
+  remain.
+- [ ] **Custom shader pipeline, Discord Rich Presence, cloud saves** — **Not planned for
+  1.x.**
+- [ ] **3DO M2** — **Different console**, not a 5DO feature.
+- [ ] **Video CD / Photo CD add-ons** — **Out of scope**; no reference support.
+- [ ] **Crash 'n Burn (Japan)** — **Residual.** The Japan dump/BIOS pair is the limit; USA/
+  Korea work.
+- [ ] **DeathKeep / Kingdom gameplay** — **Residual.** Both match the reference's black/
+  title screen; no known input reaches gameplay.
+- [ ] **480i real-title validation** — **Blocked (no title/capture).** Only synthetic
+  processor tests exist.
+- [ ] **Deep playthrough of all 378 titles** — **Beyond the compatibility claim.** The
+  soak is not a scripted full-game completion.
+
+---
+
+## 6. Execution order
 
 1. **Compliance and evidence:** `REL-14` runs in parallel as an external review. Keep the
-   completed 414-title `TEST-09` baseline current before changing emulation behavior. The
-   broader 1,371-image tier stays deferred by owner decision.
-2. **Release and packaging:** publish `REL-08`/`REL-10`; the `REL-09`
-   repository/sandbox tooling is shipped, with physical gamepad/audio acceptance
-   remaining. Start `REL-15` only after `UX-16` signing is available.
-3. **Product quick wins:** complete. `UX-40` compatibility/recommended settings,
-   `UX-41` input and hotkey polish, `UX-43` privacy/trust, `UX-48` RAM search, and
-   `UX-50` TAS multi-player editing are archived.
-4. **Library 2.0:** complete. `UX-39` details, metadata lookup, facets, collections, hidden/random, screenshot gallery, multi-disc, and achievement progress are archived.
-5. **Accessibility and couch play:** complete. `UX-44` themes, screen-reader labels, UI
-   scale, controller-only navigation, and the larger Deck layout are archived.
-6. **RetroAchievements 2.0:** complete. `UX-42` badges, in-game overlay, leaderboard
-   browser with remote entries, unofficial sets, screenshot on unlock, and the offline
-   leaderboard queue are archived. Bonus/specialty/exclusive subset selection is blocked
-   by the RetroAchievements API (see §20).
-7. **Netplay:** `NET-02` certificate renewal in GameLobby and a fresh two-NAT reconnect
-   acceptance run. `NET-03` chat, ping/invite links, and automatic delay selection are
-   complete.
+   completed 414-title `TEST-09` baseline current before changing emulation behavior; the
+   1,371-image tier stays deferred.
+2. **Release and packaging:** publish `REL-08`/`REL-10`; `REL-09` repository/sandbox tooling
+   is shipped with physical gamepad/audio acceptance remaining. Start `REL-15` only after
+   `UX-16` signing is available.
+3. **Product quick wins:** complete — `UX-40`, `UX-41`, `UX-43`, `UX-48`, `UX-50`.
+4. **Library 2.0:** complete — `UX-39`.
+5. **Accessibility and couch play:** complete — `UX-44`.
+6. **RetroAchievements 2.0:** complete — `UX-42`; bonus subsets blocked by API.
+7. **Netplay:** `NET-02` certificate renewal and fresh two-NAT acceptance. `NET-03` complete.
 8. **Rendering:** `VID-20` true-2x completeness first, then `VID-21` GPU CEL as a bounded
    probe.
 9. **Media/preservation:** `SYS-29` real MDS/CCD evidence, `SYS-31` ODE guest API.
@@ -143,57 +431,7 @@ condition for each one.
     reachable. `PLAT-19` stays blocked on Avalonia Wayland support.
 
 **Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform
-smoke, or packaging gate is failing. §4 items stay blocked until their revisit condition
-is met.
-
----
-
-## 6. Verification commands
-
-```powershell
-# Build, test, format, static analysis
-dotnet build 5DO.sln -c Debug
-dotnet test 5DO.sln -c Debug --no-build --no-restore
-dotnet format 5DO.sln --verify-no-changes --no-restore
-jb inspectcode 5DO.sln --severity=WARNING --no-updates --no-build --output=inspectcode.sarif
-
-# Documentation and public-claim consistency
-mkdocs build --strict
-
-# Frontend smoke and host diagnostics
-dotnet run --project src/FiveDo.Frontend.Avalonia -c Release -- --smoke-test
-dotnet run --project src/FiveDo.Cli -c Debug -- doctor --strict
-dotnet run --project src/FiveDo.Cli -c Debug -- bios discover --json
-
-# Native platform runtime smoke (macOS arm64, Linux arm64, Windows arm64)
-gh workflow run platform-runtime.yml
-
-# Release bundles
-pwsh -NoProfile -File packaging/package-bundle.ps1
-
-# Full-library extended soak (TEST-09). The resumable unique-title pass runs on the
-# linuxgpu host; see AGENTS.local.md for the SMB mount and results layout.
-python tools/full-library-soak.py --jobs 4 --timeout 1800 --out results
-python tools/full-library-soak.py --status --out results
-```
-
-```bash
-# Linux packages and checksums, AppImage, and Flatpak (Linux or WSL)
-bash packaging/linux/build-deb.sh --bundle artifacts/bundle/linux-x64 --rid linux-x64
-bash packaging/linux/build-rpm.sh --bundle artifacts/bundle/linux-x64 --rid linux-x64
-bash packaging/linux/build-appimage.sh --bundle artifacts/bundle/linux-x64 --name 5do-x86_64.AppImage
-bash packaging/linux/build-flatpak.sh --bundle artifacts/bundle/linux-x64 --rid linux-x64
-( cd artifacts/installers && find . -maxdepth 1 -type f \
-    \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.flatpak' \) \
-    -printf '%f\n' | sort | xargs -r sha256sum > SHA256SUMS-linux.txt )
-```
-
-The macOS runbook is [BuildAndTest.md](BuildAndTest.md) §7.2. Compatibility and quality
-regression gates stay enforced by `compat-baseline.yml` and
-`tools/verify-playability-grades.py`; the full release gate is
-[ReleaseChecklist.md](ReleaseChecklist.md). Keep a local copy of each bundle in
-`src/FiveDo.Frontend.Avalonia/bin/Release`, remove PDB/XML files, and publish
-`SHA256SUMS.txt`.
+smoke, or packaging gate is failing.
 
 ---
 
@@ -203,57 +441,80 @@ regression gates stay enforced by `compat-baseline.yml` and
 |---|---|---|
 | `References/opera-libretro-master` | Timing/behavior oracle | CD-ROM, DSP, peripherals, SWI HLE, boot ROM, accuracy fixes |
 | `References/4DO-master` | Compatibility oracle | Game database, fix flags, known-bad titles, UI behavior |
-| `References/fourdo-code-r389-trunk` | **Duplicate of 4DO-master** | Byte-identical 4DO 1.3.2.4 snapshot; do not budget a separate regression comparison |
+| `References/fourdo-code-r389-trunk` | **Duplicate of 4DO-master** | Byte-identical 4DO 1.3.2.4 snapshot; no separate regression track |
 | `References/FourDO Ported` | Porting notes/code | 4DO-to-C# mapping and conventions |
-| `References/freedo-master` | Original core reference | FreeDO quirks, ARM/CLIO/MADAM/DSP baseline; core-only, no shell |
+| `References/freedo-master` | Original core reference | FreeDO quirks, ARM/CLIO/MADAM/DSP baseline; core-only |
 | `References/CPP_SimpleGui` | Opera test harness | Differential runs and reference captures |
-| `References/Docs`, `References/Docs2`, `References/Docs3` | Hardware/SDK documentation | ARM60, 3DO, CD-ROM, VDLP, and Portfolio details |
-| `References/Aaru` | Disc-image format reference | MDS/MDF, CCD/IMG/SUB, CDI/NRG edge cases, sector normalization (`SYS-29`) |
-| `References/cdirip`, `References/libcdio` | Optical-format references | CDI layout, track/sector parsing, and physical-drive behavior |
-| `References/RMG-master`, `References/rpcs3-0.0.43` | UX benchmarks only | Library, controller profiles, patch managers, compatibility surfaces, packaging, video recording, high-refresh presentation |
+| `References/Docs`, `Docs2`, `Docs3` | Hardware/SDK documentation | ARM60, 3DO, CD-ROM, VDLP, Portfolio |
+| `References/Aaru` | Disc-image format reference | MDS/MDF, CCD/IMG/SUB, CDI/NRG edge cases |
+| `References/cdirip`, `References/libcdio` | Optical-format references | CDI layout, track/sector parsing |
+| `References/RMG-master`, `References/rpcs3-0.0.43` | UX benchmarks only | Library, profiles, patches, packaging, video |
 
 **Rules:** port behavior, not code; one reference per change; tests first; preserve
 determinism; keep the core single-threaded by default; do not anchor to Opera bugs; do not
-ship copyrighted BIOS or game content; document intentional divergence in
-[PortingNotes.md](PortingNotes.md). Aaru/cdirip/libcdio are **format references only**:
-implement the parsers in-tree and cover them with representative images and malformed-input
-tests; do not copy their code or ship their binaries.
-
-**Reference-audit notes (2026-12-10):**
-
-- `4DO-master` and `fourdo-code-r389-trunk` are byte-identical 4DO 1.3.2.4 trees; the
-  r389 folder is not a separate historical snapshot.
-- `freedo-master` is a static core (`libfreedo.a`) with no shell; the only FreeDO GUI is
-  the sibling Qt frontend, which lacks save-state UI, cheats, CD-DA/CUE/multi-track,
-  mouse/lightgun, region/PAL, and a CLI.
-- `opera-libretro`’s 18 core options are covered by 5DO. The only reference behavior not
-  modeled is the ODE virtual-disc guest file API (`SYS-31`); the rest of Opera’s gaps
-  (physical CD, cheats, achievements, filters/crop/aspect, frame skip, auto-region) are
-  5DO strengths.
-- Do not treat 4DO’s fix table as authoritative: `FIX_BIT_TIMING_2` is assigned but never
-  tested in this snapshot, and `FIX_BIT_TIMING_4`/`7` are never assigned. 5DO’s
-  [FixParity.md](FixParity.md) records the actual mapping.
+ship copyrighted BIOS/game content; document intentional divergence in `PortingNotes.md`.
+Aaru/cdirip/libcdio are format references only: implement parsers in-tree and cover them
+with representative and malformed-input tests; do not copy code or ship binaries.
 
 ---
 
-## 8. Evidence and history
+## 8. Verification commands
 
-- [Status](Status.md) — current position and release state.
-- [Compatibility](Compatibility.md) — supported set and platform evidence.
-- [5DO vs 4DO vs Phoenix](CompatibilityComparison.md) — unique-title matrix.
+```powershell
+# Build, test, format, static analysis
+dotnet build 5DO.sln -c Release
+dotnet test 5DO.sln -c Release
+dotnet format 5DO.sln --verify-no-changes --no-restore
+jb inspectcode 5DO.sln --severity=WARNING --no-updates --no-build --output=inspectcode.sarif
+
+# Documentation
+python -m mkdocs build --strict
+
+# Frontend smoke
+dotnet run --project src/FiveDo.Frontend.Avalonia -c Release -- --smoke-test
+```
+
+```powershell
+# Native platform runtime (macOS arm64, Linux arm64, Windows arm64)
+gh workflow run platform-runtime.yml
+
+# Release bundles
+pwsh -NoProfile -File packaging/package-bundle.ps1
+
+# Full-library soak (TEST-09; optional/deferred)
+python tools/full-library-soak.py --jobs 4 --timeout 1800 --out results
+python tools/full-library-soak.py --status --out results
+```
+
+```bash
+# Linux packages, AppImage, Flatpak, checksums
+bash packaging/linux/build-deb.sh --bundle artifacts/bundle/linux-x64 --rid linux-x64
+bash packaging/linux/build-rpm.sh --bundle artifacts/bundle/linux-x64 --rid linux-x64
+bash packaging/linux/build-appimage.sh --bundle artifacts/bundle/linux-x64 --name 5do-x86_64.AppImage
+bash packaging/linux/build-flatpak.sh --bundle artifacts/bundle/linux-x64 --rid linux-x64
+bash packaging/linux/build-flatpak-repo.sh --bundle artifacts/bundle/linux-x64 --rid linux-x64 \
+  --repo-url https://example.invalid/5do --output artifacts/flatpak-repo
+```
+
+---
+
+## 9. Evidence and history
+
+- [Status.md](Status.md) — current release state, gates, and dated evidence.
+- [Compatibility.md](Compatibility.md) — supported set and platform evidence.
+- [CompatibilityComparison.md](CompatibilityComparison.md) — 378-title matrix.
 - [BeyondTitleEvidence.md](BeyondTitleEvidence.md) — per-title captures and failure reasons.
-- [KnownIssues.md](KnownIssues.md) — current limitations.
-- [DiscPatches.md](DiscPatches.md) — IPS/BPS application, verification, and evidence.
-- [DifferentialHarness.md](DifferentialHarness.md) — Opera comparison and panel evidence.
 - [TestCorpus.md](TestCorpus.md) — test inventory and dated batches.
-- [ReleaseLegalReview.md](ReleaseLegalReview.md) — `REL-13` licence decision, 4DO database
-  provenance, and channel eligibility.
-- [GPL-2.0.txt](GPL-2.0.txt) — complete GPL-2.0 text for the 4DO game database.
+- [KnownIssues.md](KnownIssues.md) — current limitations and residuals.
+- [Performance.md](Performance.md) — timing, GPU, and platform measurements.
+- [BuildAndTest.md](BuildAndTest.md) — build, test, publish, and platform runbooks.
 - [ReleaseChecklist.md](ReleaseChecklist.md) — release gate.
-- [ImplementationPlanArchive.md](ImplementationPlanArchive.md) — completed baseline,
-  results, completed backlog rows, reference-audit findings, and the completed portions
-  of partial IDs (§10–§20).
+- [ReleaseLegalReview.md](ReleaseLegalReview.md) — licence decision and channel eligibility.
+- [Lobby.md](Lobby.md) — netplay lobby protocol and validation.
+- [NetplayProbe.md](NetplayProbe.md) — direct-IP netplay evidence.
+- [RetroAchievements.md](RetroAchievements.md) — achievement client, leaderboards, limits.
+- [DiscPatches.md](DiscPatches.md) — IPS/BPS patch behavior and evidence.
 
-The archive is retained for traceability only. New work belongs in this file; a whole
-item leaves this file when its **Done when** line is satisfied, and a shipped sub-feature
-of a partial item moves to archive §19.
+Detailed pre-2026-12-11 history is retained in git history. New work belongs here; a
+completed item moves from §2 to §4 when its done-when line is satisfied and its evidence
+is recorded. Blocked/residual decisions stay in §5 until their revisit condition changes.

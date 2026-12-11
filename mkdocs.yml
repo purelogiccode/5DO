@@ -167,7 +167,6 @@ nav:
       - What's new: WhatsNew.md
       - Roadmap: Roadmap.md
       - Implementation plan: ImplementationPlan.md
-      - Implementation plan archive: ImplementationPlanArchive.md
       - Netplay loopback probe: NetplayProbe.md
       - Lobby service: Lobby.md
       - Compatibility sweep: CompatibilitySweep.md

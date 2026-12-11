@@ -160,9 +160,10 @@ GitHub release without the built artifacts is not a complete release.
 
 ## Documentation rules
 
-- `docs/ImplementationPlan.md` is the active implementation and missing-feature backlog.
-  Historical status, milestones, evidence, and the completed log live in
-  `docs/ImplementationPlanArchive.md`.
+- `docs/ImplementationPlan.md` is the single checklist plan: open work, completed
+  features, blocked/residual decisions, execution order, and evidence index. There is no
+  separate archive; completed items move to §4 when their done-when line is satisfied and
+  evidence is recorded.
 - v1.0 is a **documented-compatibility** release. Full compatibility, M13.5/M13.6
   visual/high-resolution review, and M14 high-resolution CEL research are post-1.0.
 - Legal/attribution sign-off is recorded under the FreeDO modified GNU LGPL as free,
