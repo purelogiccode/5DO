@@ -110,7 +110,8 @@ between Windows x64 and Azure linux-arm64 on direct and relay paths. A Windows d
 host and Linux X11 desktop join also ran past 3,000 frames. See
 [Compatibility.md](Compatibility.md) §10.21 for room codes and hashes. The 3,000-frame
 reconnect run resumed at frame 1717, but the host stopped at 2,999 when the join exited;
-that finish race is still open.
+that finish race is fixed in the client as of 2026-12-11 (normal-close grace and
+completed-state handling in `NetplaySessionTests`), and a live lobby retest remains.
 
 ## 4. Emulator-agnostic control plane
 

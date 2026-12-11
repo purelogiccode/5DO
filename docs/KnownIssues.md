@@ -74,9 +74,13 @@ checksums are attached, and legal/attribution sign-off is recorded.
   per IP per minute; `/healthz` is exempt.
 - GameLobby stores dashboard metrics and admin data in SQLite; room state is still
   in-memory. There is no account system, moderation, matchmaking, or automated
-  origin-certificate renewal.
-- The reconnect finish race remains: after a mid-session reconnect, the host can stop one
-  frame short when the join completes first.
+  origin-certificate renewal; certificate renewal remains a GameLobby deployment task.
+- The reconnect finish race is fixed in the client: a normal close grants a one-second
+  grace to recover the final input, and the CLI treats a remotely completed session as
+  complete. A live lobby retest across a mid-session reconnect remains.
+- A hard UDP send failure is converted to a transport failure so the desktop failure
+  handler and CLI reconnect loop can recover instead of ending the emulation thread. A
+  router-level blackhole retest remains.
 
 ## OpenAL Windows bundles (fixed in 1.10.2)
 

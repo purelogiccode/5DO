@@ -232,6 +232,13 @@ interpolation, void-bar, and live-clock features.
 - **Named input profiles are case-insensitive on Linux.** Loading, saving, or deleting
   `arcade` now resolves the existing `Arcade.json` instead of reporting it missing or
   creating a duplicate. Save returns the on-disk profile name.
+- **Netplay reconnect finish race.** A normal close no longer completes the session before
+  the final input arrives. The peer keeps a one-second grace, requests the missing input,
+  and only then completes; the CLI also treats a remotely completed session as complete
+  instead of reconnecting. Both peers now finish the same frame count after a reconnect.
+- **Netplay transport failures stop cleanly.** Socket and stream send failures mark the
+  session failed instead of escaping the emulation thread, so the desktop failure handler
+  and the CLI reconnect loop can recover from a hard network cut.
 
 ## [1.22.0] - 2026-12-05
 

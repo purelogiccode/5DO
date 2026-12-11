@@ -3,6 +3,8 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
@@ -145,8 +147,11 @@ public sealed class LockstepSession : IDisposable
     private readonly Stopwatch _handshakeClock = new();
     private readonly Stopwatch _waitClock = new();
     private readonly Stopwatch _resendClock = new();
+    private readonly Stopwatch _normalByeClock = new();
+    private const int NormalByeGraceMilliseconds = 1000;
     private bool _lastInputPacketValid;
     private bool _stopRequested;
+    private bool _remoteNormalBye;
     private NetplayByeReason _stopReason = NetplayByeReason.PeerStopped;
     private long _nextLocalFrame;
     private long _lastHandshakeSend;
@@ -281,7 +286,7 @@ public sealed class LockstepSession : IDisposable
 
         SendInputPacket();
         _resendClock.Restart();
-        return true;
+        return State == NetplaySessionState.Running;
     }
 
     /// <summary>Advances one frame after collecting both peers' input.</summary>
@@ -319,6 +324,9 @@ public sealed class LockstepSession : IDisposable
         SendInputPacket();
         _waitClock.Restart();
         _resendClock.Restart();
+        var normalByeGrace = Math.Min(
+            NormalByeGraceMilliseconds,
+            _options.StepTimeout.TotalMilliseconds);
         var spin = new SpinWait();
         while (!_remoteInputs.ContainsKey(frame))
         {
@@ -338,6 +346,15 @@ public sealed class LockstepSession : IDisposable
             if (State != NetplaySessionState.Running)
             {
                 RecordWait();
+                return false;
+            }
+
+            if (_remoteNormalBye
+                && _normalByeClock.Elapsed.TotalMilliseconds >= normalByeGrace)
+            {
+                RecordWait();
+                SendBye(NetplayByeReason.Normal);
+                State = NetplaySessionState.Completed;
                 return false;
             }
 
@@ -405,10 +422,12 @@ public sealed class LockstepSession : IDisposable
         var grace = Stopwatch.StartNew();
         var timeout = TimeSpan.FromMilliseconds(
             Math.Min(2000, _options.StepTimeout.TotalMilliseconds));
-        while (State == NetplaySessionState.Running && grace.Elapsed < timeout)
+        while (State == NetplaySessionState.Running
+            && !_remoteNormalBye
+            && grace.Elapsed < timeout)
         {
             Pump();
-            if (State != NetplaySessionState.Running)
+            if (State != NetplaySessionState.Running || _remoteNormalBye)
             {
                 break;
             }
@@ -662,7 +681,19 @@ public sealed class LockstepSession : IDisposable
 
                     if (reason == NetplayByeReason.Normal)
                     {
-                        State = NetplaySessionState.Completed;
+                        if (State == NetplaySessionState.Running)
+                        {
+                            if (!_remoteNormalBye)
+                            {
+                                _remoteNormalBye = true;
+                                _normalByeClock.Restart();
+                            }
+                        }
+                        else
+                        {
+                            State = NetplaySessionState.Completed;
+                        }
+
                         return;
                     }
 
@@ -812,8 +843,19 @@ public sealed class LockstepSession : IDisposable
             return;
         }
 
-        _transport.Send(packet);
-        Metrics.RecordSent(packet.Length);
+        try
+        {
+            _transport.Send(packet);
+            Metrics.RecordSent(packet.Length);
+        }
+        catch (Exception exception) when (exception is SocketException or IOException)
+        {
+            if (State is NetplaySessionState.Running or NetplaySessionState.Handshaking)
+            {
+                State = NetplaySessionState.Failed;
+                FailureMessage = $"The netplay transport failed: {exception.Message}";
+            }
+        }
     }
 
     private void SendBye(NetplayByeReason reason)

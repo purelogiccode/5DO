@@ -1389,9 +1389,11 @@ frame 5,400, so no final JSON was written.
 **Reconnect finding:** pausing the Linux peer for 12 seconds made the host reconnect at
 frame 1716→1717 and resume, but the join finished all 3,000 frames while the host stopped
 at 2,999 and ended with `Timed out waiting for a joining peer.` The resume path works; the
-finish race remains open. A hard all-UDP blackhole on the desktop also produced a
-`SocketException (13)` and ended the Linux emulation, so router-level loss should be
-retested after the finish race is fixed.
+finish race was fixed in the client on 2026-12-11 (normal-close grace and completed-state
+handling), with a live lobby retest remaining. A hard all-UDP blackhole on the desktop
+also produced a `SocketException (13)` and ended the Linux emulation; socket/IO send
+failures now mark the session failed so the desktop failure handler reconnects, with a
+router-level blackhole retest remaining.
 
 **Server:** `/healthz` reported `status: ok` throughout, and the new GameLobby admin
 login page was present. No 5DO client source changes were required for the server move.

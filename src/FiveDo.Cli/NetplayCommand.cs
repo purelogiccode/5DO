@@ -857,7 +857,11 @@ internal static class NetplayCommand
             count++;
         }
 
-        if (complete && peer.Session.State == NetplaySessionState.Running)
+        if (peer.Session.State == NetplaySessionState.Completed)
+        {
+            completed = true;
+        }
+        else if (complete && peer.Session.State == NetplaySessionState.Running)
         {
             peer.Session.Complete();
             completed = true;

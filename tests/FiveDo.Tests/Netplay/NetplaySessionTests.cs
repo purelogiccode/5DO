@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Net.Sockets;
 using System.Threading.Tasks;
 using FiveDo.Host.Netplay;
 using FiveDo.Input;
@@ -23,16 +24,29 @@ internal sealed class InMemoryNetplayTransport : INetplayTransport
 
     public int DropInputTo { get; set; } = -1;
 
+    public int? ThrowAfterPacket { get; set; }
+
+    public int ReorderInputPacket { get; set; }
+
+    public bool ReorderedInputDelivered { get; private set; }
+
     public int SentPackets { get; private set; }
 
     private int _inputPackets;
+
+    private byte[]? _reorderedInput;
 
     public bool HasRemote => Peer is not null;
 
     public void Send(ReadOnlySpan<byte> packet)
     {
         SentPackets++;
-        if (DropAfterPacket is { } limit && SentPackets > limit)
+        if (ThrowAfterPacket is { } limit && SentPackets > limit)
+        {
+            throw new SocketException((int)SocketError.NetworkUnreachable);
+        }
+
+        if (DropAfterPacket is { } dropLimit && SentPackets > dropLimit)
         {
             return;
         }
@@ -42,12 +56,28 @@ internal sealed class InMemoryNetplayTransport : INetplayTransport
             return;
         }
 
-        if (NetplayCodec.TryPeekType(packet, out NetplayMessageType type)
-            && type == NetplayMessageType.Input)
+        if (NetplayCodec.TryPeekType(packet, out NetplayMessageType type))
         {
-            _inputPackets++;
-            if (_inputPackets >= DropInputFrom && _inputPackets <= DropInputTo)
+            if (type == NetplayMessageType.Input)
             {
+                _inputPackets++;
+                if (_inputPackets == ReorderInputPacket)
+                {
+                    _reorderedInput = packet.ToArray();
+                    return;
+                }
+
+                if (_inputPackets >= DropInputFrom && _inputPackets <= DropInputTo)
+                {
+                    return;
+                }
+            }
+            else if (type == NetplayMessageType.Bye && _reorderedInput is not null)
+            {
+                Peer?._inbox.Add(packet.ToArray());
+                Peer?._inbox.Add(_reorderedInput);
+                _reorderedInput = null;
+                ReorderedInputDelivered = true;
                 return;
             }
         }
@@ -220,6 +250,50 @@ public sealed class NetplaySessionTests
         Assert.Equal(NetplaySessionState.TimedOut, host.State);
         Assert.Contains("Timed out", host.FailureMessage, StringComparison.Ordinal);
         Assert.True(host.Frame < Frames);
+    }
+
+    [Fact]
+    public async Task Session_CompletesWhenNormalByeArrivesBeforeFinalInput()
+    {
+        var hostTransport = new InMemoryNetplayTransport();
+        var joinTransport = new InMemoryNetplayTransport
+        {
+            ReorderInputPacket = 601,
+        };
+        hostTransport.Peer = joinTransport;
+        joinTransport.Peer = hostTransport;
+        LockstepSession host = CreateSession(hostTransport, NetplayRole.Host, P1Script);
+        LockstepSession join = CreateSession(joinTransport, NetplayRole.Join, P2Script);
+
+        var hostTask = Task.Run(() => RunPeer(host, []));
+        var joinTask = Task.Run(() => RunPeer(join, []));
+        bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(joinTransport.ReorderedInputDelivered, "the final input packet was not reordered");
+        Assert.True(results[0], host.FailureMessage);
+        Assert.True(results[1], join.FailureMessage);
+        Assert.Null(host.Desync);
+        Assert.Null(join.Desync);
+        Assert.Equal(NetplaySessionState.Completed, host.State);
+        Assert.Equal(NetplaySessionState.Completed, join.State);
+        Assert.Equal(Frames, host.Frame);
+        Assert.Equal(Frames, join.Frame);
+    }
+
+    [Fact]
+    public void Session_TransportSendFailureStopsCleanly()
+    {
+        var transport = new InMemoryNetplayTransport
+        {
+            ThrowAfterPacket = 1,
+            Peer = new InMemoryNetplayTransport(),
+        };
+        using LockstepSession session = CreateSession(transport, NetplayRole.Host, P1Script);
+
+        Assert.True(session.StartNegotiated());
+        Assert.False(session.Step());
+        Assert.Equal(NetplaySessionState.Failed, session.State);
+        Assert.Contains("transport failed", session.FailureMessage, StringComparison.OrdinalIgnoreCase);
     }
 
     private static (LockstepSession Host, LockstepSession Join) CreatePair()
