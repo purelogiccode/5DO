@@ -292,6 +292,7 @@ public partial class SettingsWindow : Window
     private readonly AppSettings _settings;
     private readonly List<string> _libraryFolders = [];
     private bool _initializing = true;
+    private bool _overlayPositionReset;
 
     /// <summary>Creates the dialog with the persisted settings.</summary>
     public SettingsWindow()
@@ -379,6 +380,16 @@ public partial class SettingsWindow : Window
         VoidAreaColorBox.Text = settings.ResolveVoidAreaColor();
         VoidPatternCombo.SelectedItem = settings.ResolveVoidAreaPattern();
         OverlayCheck.IsChecked = settings.ShowOverlay;
+        OverlayGraphCheck.IsChecked = settings.ShowOverlayGraph;
+        OverlayStagesCheck.IsChecked = settings.ShowOverlayStages;
+        OverlayOpacitySlider.Value = Math.Clamp(
+            settings.OverlayOpacity,
+            AppSettings.MinOverlayOpacity,
+            AppSettings.MaxOverlayOpacity);
+        OverlayScaleSlider.Value = Math.Clamp(
+            settings.OverlayScale,
+            AppSettings.MinOverlayScale,
+            AppSettings.MaxOverlayScale);
         InputPlayerCombo.ItemsSource = new[] { 1, 2, 3, 4, 5, 6 };
         InputPlayerCombo.SelectedItem = Math.Clamp(settings.InputDisplayPlayer, 1, 6);
         OsdCheck.IsChecked = settings.OsdEnabled;
@@ -1293,6 +1304,22 @@ public partial class SettingsWindow : Window
             ? pattern
             : VoidPattern.Solid).ToString();
         settings.ShowOverlay = OverlayCheck.IsChecked == true;
+        settings.ShowOverlayGraph = OverlayGraphCheck.IsChecked == true;
+        settings.ShowOverlayStages = OverlayStagesCheck.IsChecked == true;
+        settings.OverlayOpacity = Math.Clamp(
+            OverlayOpacitySlider.Value,
+            AppSettings.MinOverlayOpacity,
+            AppSettings.MaxOverlayOpacity);
+        settings.OverlayScale = Math.Clamp(
+            OverlayScaleSlider.Value,
+            AppSettings.MinOverlayScale,
+            AppSettings.MaxOverlayScale);
+        if (_overlayPositionReset)
+        {
+            settings.OverlayOffsetX = 0;
+            settings.OverlayOffsetY = 0;
+        }
+
         settings.InputDisplayPlayer = InputPlayerCombo.SelectedItem is int inputPlayer
             ? inputPlayer
             : 1;
@@ -2547,6 +2574,11 @@ public partial class SettingsWindow : Window
         PointerScaleBox.Text = "1.00";
         PointerOffsetXBox.Text = "0";
         PointerOffsetYBox.Text = "0";
+    }
+
+    private void OnResetOverlayPosition(object? sender, RoutedEventArgs e)
+    {
+        _overlayPositionReset = true;
     }
 
     private sealed record RegionOption(VideoRegion Value, string Label)

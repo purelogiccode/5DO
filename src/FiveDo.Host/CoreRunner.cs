@@ -654,6 +654,8 @@ public sealed class CoreRunner : IDisposable
             var statusClock = Stopwatch.StartNew();
             var statusFrames = 0L;
             var statusPresentedFrames = 0L;
+            var statusWorkTicks = 0L;
+            var statusIterations = 0;
             var previousMode = FrameSkipMode.Off;
             var previousSpeed = 1;
             var previousSlowMotion = 1;
@@ -681,6 +683,8 @@ public sealed class CoreRunner : IDisposable
                         statusStart = TimeSpan.Zero;
                         statusFrames = 0;
                         statusPresentedFrames = 0;
+                        statusWorkTicks = 0;
+                        statusIterations = 0;
                         _frameSkipIndex = 0;
                         _autoSkipLevel = 0;
                         _autoBehindFrames = 0;
@@ -826,6 +830,8 @@ public sealed class CoreRunner : IDisposable
                 }
 
                 var frameDuration = Stopwatch.GetTimestamp() - frameStart;
+                statusWorkTicks += frameDuration;
+                statusIterations++;
                 pacer.SetPeriod(audioPacer.FramePeriodTicks);
                 if (runAhead > 0 && pacer.PeriodTicks > 0)
                 {
@@ -885,10 +891,15 @@ public sealed class CoreRunner : IDisposable
                         InputLatencyMilliseconds = _latency.MeanMilliseconds,
                         InputLatencyMaxMilliseconds = _latency.MaxMilliseconds,
                         LatencySamples = _latency.Samples,
+                        CoreMilliseconds = statusIterations > 0
+                            ? statusWorkTicks * 1000.0 / (Stopwatch.Frequency * statusIterations)
+                            : 0,
                     });
                     statusStart = elapsed;
                     statusFrames = 0;
                     statusPresentedFrames = 0;
+                    statusWorkTicks = 0;
+                    statusIterations = 0;
                 }
 
                 pacer.Wait();

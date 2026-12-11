@@ -34,15 +34,32 @@ public sealed class AppSettings
     /// catalog options. Version 8 adds the UI locale. Version 9 adds the audio channel
     /// swap. Version 10 runs the one-shot legacy input-device override migration and
     /// records the new default hotkeys. Version 11 adds the rolling autosave and startup
-    /// resume options. Older files load with the documented defaults for new properties.
+    /// resume options. Version 12 adds the performance-overlay graph, stage, position,
+    /// opacity, and scale options. Older files load with the documented defaults for new
+    /// properties.
     /// </remarks>
-    public const int CurrentVersion = 11;
+    public const int CurrentVersion = 12;
 
     /// <summary>The smallest supported desktop interface scale, in percent.</summary>
     public const int MinUiScale = 100;
 
     /// <summary>The largest supported desktop interface scale, in percent.</summary>
     public const int MaxUiScale = 200;
+
+    /// <summary>The smallest supported performance-overlay opacity.</summary>
+    public const double MinOverlayOpacity = 0.2;
+
+    /// <summary>The largest supported performance-overlay opacity.</summary>
+    public const double MaxOverlayOpacity = 1.0;
+
+    /// <summary>The smallest supported performance-overlay scale.</summary>
+    public const double MinOverlayScale = 0.75;
+
+    /// <summary>The largest supported performance-overlay scale.</summary>
+    public const double MaxOverlayScale = 2.0;
+
+    /// <summary>The largest absolute performance-overlay drag offset in device-independent pixels.</summary>
+    public const double MaxOverlayOffset = 4000;
 
     /// <summary>
     /// Gets or sets the settings schema version. Zero or missing means a pre-versioned file
@@ -678,6 +695,24 @@ public sealed class AppSettings
 
     /// <summary>Gets or sets a value indicating whether the FPS/status overlay is shown over the video.</summary>
     public bool ShowOverlay { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the overlay draws the rolling frame-time graph.</summary>
+    public bool ShowOverlayGraph { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the overlay shows per-stage CPU/GPU/audio lines.</summary>
+    public bool ShowOverlayStages { get; set; } = true;
+
+    /// <summary>Gets or sets the overlay's horizontal drag offset in device-independent pixels.</summary>
+    public double OverlayOffsetX { get; set; }
+
+    /// <summary>Gets or sets the overlay's vertical drag offset in device-independent pixels.</summary>
+    public double OverlayOffsetY { get; set; }
+
+    /// <summary>Gets or sets the performance-overlay opacity (0.2 through 1).</summary>
+    public double OverlayOpacity { get; set; } = 0.85;
+
+    /// <summary>Gets or sets the performance-overlay scale (0.75 through 2).</summary>
+    public double OverlayScale { get; set; } = 1.0;
 
     /// <summary>Gets or sets a value indicating whether the frame/input display is shown.</summary>
     public bool ShowInputDisplay { get; set; }

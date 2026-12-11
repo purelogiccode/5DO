@@ -155,6 +155,39 @@ alignment. `--compare` accepts `equal`, `not-equal`, `less`, `less-or-equal`, `g
 `state`, `scanInput`, `scanOutput`, `size`, `alignment`, `comparison`, `count`,
 `truncated`, and up to 1,000 `results` with `address`, `value`, and `writeCode`.
 
+## Memory viewer
+
+**Emulation > Memory Viewer...** opens a read-only hex/ASCII view of captured DRAM and
+VRAM while the game keeps running. The snapshot is taken on the emulation thread at the
+end of a frame; the window never reads the live machine and never pauses or tears
+emulation. Use **Refresh** to request another snapshot.
+
+- **Region** selects DRAM, VRAM, or the combined CPU-visible space. VRAM addresses are
+  relative to the VRAM base, so address zero is the first VRAM byte.
+- **Address** accepts decimal, `0x`/`$` hexadecimal, or a `dram:`, `vram:`, or `ram:`
+  prefix. **Page Up** and **Page Down** move 320 bytes; **Follow PC** jumps to the ARM
+  program counter and switches to DRAM or VRAM when the PC lands there.
+- Addresses use the same raw RAM/VRAM offsets and little-endian 8/16/32-bit order as
+  cheats and RAM Search. This is the order that `write8`/`write16`/`write32` codes use.
+- **Search** finds UTF-8 text (optionally ASCII case-insensitive), separated hex bytes,
+  or an aligned 8/16/32-bit value. Double-click a result to jump to it.
+- **Copy Dump** copies the visible rows; the dump box also supports normal selection and
+  Ctrl+C.
+- **Add Cheat** writes a disabled `write` entry for the value at the current address.
+  **Freeze Value** writes an enabled entry, reapplied every frame, which is the normal
+  freeze behavior. Both are disabled in RetroAchievements hardcore mode.
+
+The CLI works from a save state so it can inspect a run without the desktop:
+
+```powershell
+5do memory read --state run.state --region dram --address 0x100 --length 128
+5do memory search --state run.state --region all --type string --value "GAME" --ignore-case
+5do memory search --state run.state --type dword --value 0xDEADBEEF --json
+```
+
+See [`CliReference.md`](CliReference.md#83-memory-commands) for every option and the JSON
+contract.
+
 ## CLI
 
 ```powershell

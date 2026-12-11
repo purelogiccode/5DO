@@ -37,6 +37,24 @@ public sealed class FrameTimingTests
     }
 
     [Fact]
+    public void SummarizeSorted_MatchesUnsortedSummarize()
+    {
+        var unsorted = new[] { 18.0, 16.0, 33.0, 17.0, 16.5, 20.0 };
+        var sorted = new[] { 16.0, 16.5, 17.0, 18.0, 20.0, 33.0 };
+
+        FrameTimingSummary expected = FrameTiming.Summarize(unsorted);
+        FrameTimingSummary actual = FrameTiming.SummarizeSorted(sorted);
+
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void SummarizeSorted_RejectsEmptyInput()
+    {
+        Assert.Throws<ArgumentException>(() => FrameTiming.SummarizeSorted(ReadOnlySpan<double>.Empty));
+    }
+
+    [Fact]
     public void PercentileSorted_HandlesBoundaries()
     {
         var samples = new[] { 1.0, 2.0, 3.0 };

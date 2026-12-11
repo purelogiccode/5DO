@@ -73,4 +73,10 @@ public readonly record struct CoreStatus(
 
     /// <summary>Gets the number of retained latency samples.</summary>
     public int LatencySamples { get; init; }
+
+    /// <summary>
+    /// Gets the mean core-loop work per pacer tick in milliseconds, excluding the
+    /// pacer wait. This is host work (emulation and frame submission), not emulated time.
+    /// </summary>
+    public double CoreMilliseconds { get; init; }
 }

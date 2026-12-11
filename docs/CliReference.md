@@ -93,6 +93,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `settings profiles` | List named configuration profiles under the data directory. |
 | `settings options` | Print the validated machine-option registry as Markdown, text, or JSON. |
 | `cheat list\|add\|enable\|disable\|remove\|import\|export\|search` | Manage per-game RAM cheat files and search guest RAM for write codes. |
+| `memory read\|search` | Show or search captured DRAM/VRAM from a save state. |
 | `movie info\|record\|play\|verify\|branch\|timeline` | Inspect, record, replay, verify, branch, or edit `.5domovie` TAS movies and their input timeline. |
 | `metadata lookup <title>` | Match and cache an external library-metadata catalog. |
 | `metadata media <disc>` | Add, remove, or list manual media attachments. |
@@ -933,7 +934,33 @@ A first scan requires `--value`; a resumable scan can omit it and defaults to ze
 
 ---
 
-## 8.3 `movie` commands
+## 8.3 `memory` commands
+
+```powershell
+5do memory read --state run.state --region dram --address 0x100 --length 128
+5do memory read --state run.state --region vram --address 0 --length 256 --out dump.txt --json
+5do memory search --state run.state --region all --type string --value "GAME" --ignore-case
+5do memory search --state run.state --type dword --value 0xDEADBEEF --json
+5do memory search --state run.state --type hex --value "48 65 6C 6C 6F" --limit 50
+```
+
+`memory read` loads a save state and prints a hex/ASCII dump from captured DRAM or VRAM.
+`--region` accepts `dram`, `vram`, or `all` (the linear CPU-visible space, default).
+Addresses are region-relative: VRAM address zero is the VRAM base, while `all` uses the
+CPU-visible offset. `--length` defaults to 256 bytes and stops at the end of the region.
+`--bytes-per-row` defaults to 16 and accepts 1-64. `--out` also writes the dump text.
+
+`memory search` supports `--type string|hex|byte|word|dword` (aliases `text`, `bytes`,
+`8`, `16`, and `32`). Text and hex patterns scan every byte; numeric values scan their
+natural little-endian alignment. `--ignore-case` applies to text searches, and `--limit`
+defaults to 1,000 matches. The JSON result includes `state`, `region`, `type`, `query`,
+`ignoreCase`, `count`, `truncated`, and `results` with `region`, `address`,
+`absoluteAddress`, `length`, and `preview`. `absoluteAddress` is the value to pass to a
+normal `write8`/`write16`/`write32` cheat. Use [`Cheats.md`](Cheats.md) for the code syntax.
+
+---
+
+## 8.4 `movie` commands
 
 ```powershell
 5do movie info run.5domovie --json
@@ -980,7 +1007,7 @@ replay determinism still comes from the resulting movie. See [`Tas.md`](Tas.md) 
 
 ---
 
-## 8.4 `settings` commands
+## 8.5 `settings` commands
 
 ```powershell
 5do settings validate

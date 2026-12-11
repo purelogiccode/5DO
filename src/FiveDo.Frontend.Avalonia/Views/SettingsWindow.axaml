@@ -137,8 +137,31 @@
                                    Text="Auto only drops presentation frames when the loop misses its deadline. The game still runs at full speed, so input, audio, and save states are unchanged."
                                    Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"
                                    ToolTip.Tip="Frame skipping is presentation-only." />
-                        <CheckBox x:Name="OverlayCheck" Grid.Row="15" Grid.Column="1" Content="Show FPS/status overlay"
-                                  ToolTip.Tip="Show frame rate, renderer timing, and audio queue counters over the game." />
+                        <StackPanel Grid.Row="15" Grid.Column="1" Spacing="4">
+                            <CheckBox x:Name="OverlayCheck" Content="Show FPS/status overlay"
+                                      ToolTip.Tip="Show frame rate, renderer timing, and audio queue counters over the game." />
+                            <CheckBox x:Name="OverlayGraphCheck" Content="Show frame-time graph"
+                                      ToolTip.Tip="Draw a rolling presented-frame interval graph with a target line and late-frame markers." />
+                            <CheckBox x:Name="OverlayStagesCheck" Content="Show per-stage timing"
+                                      ToolTip.Tip="Show mean core-loop, GPU, present, and audio timing under the percentiles." />
+                            <Grid ColumnDefinitions="Auto,160" ColumnSpacing="8">
+                                <TextBlock Grid.Column="0" Text="Overlay opacity" VerticalAlignment="Center"
+                                           ToolTip.Tip="Overlay background and text opacity." />
+                                <Slider Grid.Column="1" x:Name="OverlayOpacitySlider"
+                                        Minimum="0.2" Maximum="1" TickFrequency="0.05"
+                                        ToolTip.Tip="Opacity from 0.2 (nearly transparent) to 1 (opaque). Shift+wheel over the overlay also changes it." />
+                            </Grid>
+                            <Grid ColumnDefinitions="Auto,160" ColumnSpacing="8">
+                                <TextBlock Grid.Column="0" Text="Overlay scale" VerticalAlignment="Center"
+                                           ToolTip.Tip="Overlay text and graph size." />
+                                <Slider Grid.Column="1" x:Name="OverlayScaleSlider"
+                                        Minimum="0.75" Maximum="2" TickFrequency="0.05"
+                                        ToolTip.Tip="Scale from 0.75 (compact) to 2 (large). Ctrl+wheel over the overlay also changes it." />
+                            </Grid>
+                            <Button Content="Reset overlay position" Click="OnResetOverlayPosition"
+                                    HorizontalAlignment="Left"
+                                    ToolTip.Tip="Return the overlay to the top-left corner above the video." />
+                        </StackPanel>
                         <StackPanel Grid.Row="16" Grid.Column="1" Spacing="4">
                             <CheckBox x:Name="NativeScreenshotCheck"
                                       Content="Also save the native CPU frame with screenshots"

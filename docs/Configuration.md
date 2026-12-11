@@ -60,7 +60,7 @@ shows the owner and exits. `FIVEDO_ALLOW_MULTIPLE=1` disables that guard. Differ
 profiles or data directories use different lock files and may run together.
 
 Settings are written through a temporary file and an atomic replace by default and carry
-`"SettingsVersion": 11`. An older file is loaded with defaults for new properties and
+`"SettingsVersion": 12`. An older file is loaded with defaults for new properties and
 rewritten at the current version on the next save. If a cloud-sync provider, read-only
 file, or another process denies the atomic replace, the store copies the completed
 temporary file over the destination; if even that write is denied, the application keeps
@@ -83,7 +83,7 @@ every serialized property in `AppSettings`.
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
-| `SettingsVersion` | int | `11` | Settings schema version. Unversioned files are migrated on load. |
+| `SettingsVersion` | int | `12` | Settings schema version. Unversioned files are migrated on load. |
 | `Language` | string | `"system"` | UI locale code (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-br`, `zh`) or `system`. Presentation-only; `--locale` overrides it for one launch. |
 | `UiTheme` | enum | `"Dark"` | Desktop palette: `Dark`, `Light`, or `HighContrast`. Presentation-only and applied without restart. |
 | `UiScale` | int | `100` | Desktop interface scale in percent (`100`–`200`). Applies on the next launch; emulation, input, audio, save states, and frame hashes are unchanged. |
@@ -144,7 +144,13 @@ every serialized property in `AppSettings`.
 | `VoidAreaColor` | string | `"#FF101010"` | Void-area and border color as `#RRGGBB` or `#AARRGGBB`. Invalid values fall back to the default. |
 | `Renderer` | enum string | `"OpenGl"` | Presentation backend: `OpenGl`, `Vulkan`, or `Software`. |
 | `OutputResolution` | enum string | `"Window"` | Final output size: `Window`, `Native`, `Scale2X`, `Scale3X`, `Scale4X`, `Hd720`, `FullHd1080`, `Qhd1440`, or `Uhd2160`. |
-| `ShowOverlay` | bool | `false` | Show the FPS/status overlay. |
+| `ShowOverlay` | bool | `false` | Show the FPS/status overlay, frame-time graph, percentiles, and per-stage timing. |
+| `ShowOverlayGraph` | bool | `true` | Draw the rolling frame-time graph inside the overlay. |
+| `ShowOverlayStages` | bool | `true` | Show the per-stage core-loop/GPU/present/audio timing line. |
+| `OverlayOffsetX` | double | `0` | Horizontal overlay drag offset in device-independent pixels. |
+| `OverlayOffsetY` | double | `0` | Vertical overlay drag offset in device-independent pixels. |
+| `OverlayOpacity` | double | `0.85` | Overlay opacity, 0.2..1. Shift+wheel changes it. |
+| `OverlayScale` | double | `1.0` | Overlay text and graph scale, 0.75..2. Ctrl+wheel changes it. |
 | `ShowInputDisplay` | bool | `false` | Show the frame/skip/lag counters and controller buttons over the game. |
 | `InputDisplayPlayer` | int | `1` | Controller port (1-6) shown by the input display. |
 | `OsdEnabled` | bool | `true` | Show transient on-screen notifications. |
@@ -289,7 +295,7 @@ player-1 defaults. See section 3 for the full input structure.
 
 ```json
 {
-  "SettingsVersion": 11,
+  "SettingsVersion": 12,
   "FirstRunCompleted": true,
   "BiosPath": "C:\\3DO\\panafz1.bin",
   "Bios2Path": "",
@@ -354,6 +360,12 @@ player-1 defaults. See section 3 for the full input structure.
   "Renderer": "OpenGl",
   "OutputResolution": "Window",
   "ShowOverlay": false,
+  "ShowOverlayGraph": true,
+  "ShowOverlayStages": true,
+  "OverlayOffsetX": 0,
+  "OverlayOffsetY": 0,
+  "OverlayOpacity": 0.85,
+  "OverlayScale": 1.0,
   "ShowInputDisplay": false,
   "OsdEnabled": true,
   "OsdPosition": "TopRight",

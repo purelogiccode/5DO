@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-11
 **Release:** v1.22.0
-**Suite:** 3,044/3,044
+**Suite:** 3,064/3,064
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -32,10 +32,9 @@ measurement.
    `SYS-29` when representative real MDS/CCD images are available.
 4. **After signing:** `REL-15` download/verify/apply/rollback needs `UX-16` signing.
 5. **RPCS3-benchmark UX:** `UX-51` runtime game patches is the highest-value gap;
-   `UX-52` memory viewer and `UX-53` CEL/VRAM inspector are the next developer-tool
-   candidates, and `UX-59` is the visual patch creator that follows `UX-51`.
-   `UX-54`-`UX-58` are P3 polish and should not displace the current rendering/media
-   work.
+   `UX-53` CEL/VRAM inspector is the next developer-tool candidate, and `UX-59` is the
+   visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, `UX-57`, and `UX-58`
+   are P3 polish and should not displace the current rendering/media work.
 6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support is complete. `UX-60`
    disc ripper, `UX-61` completion tracking, and `UX-62` per-game data cleanup are the
    strongest product candidates; `UX-63`-`UX-71` are bounded input, audio, netplay, and
@@ -216,16 +215,6 @@ config).
     `DiscPatches.md`, `CliReference.md`, `UserGuide.md`, and `Configuration.md` are
     updated.
 
-- [ ] **UX-52 — Memory viewer and hex editor** — **Candidate**, M.
-  - Remaining: add a read-only hex/ASCII viewer for RAM and VRAM with address navigation,
-    paging, follow-PC, region labels, string/hex/8/16/32-bit search, copy, and
-    add/freeze-as-cheat. Take snapshots on the emulation thread. Add **Emulation >
-    Memory Viewer...** and a CLI viewer. Do not add breakpoints or a full debugger
-    (out of scope in §5).
-  - Done when: the desktop and CLI show RAM/VRAM at an arbitrary address, searches and
-    copies work, a selected value can be frozen as a normal cheat, snapshot consistency
-    is tested, and the window does not pause or tear the running machine.
-
 - [ ] **UX-53 — CEL/VRAM inspector** — **Candidate**, L.
   - Remaining: add an interactive frame inspector that captures the CEL list/CCB chain,
     flags, PRE0/PRE1, data address, bpp, size, positions, clip, source/destination, and
@@ -251,14 +240,6 @@ config).
     as `library note` in the CLI. Keep provider metadata and user notes separate.
   - Done when: notes survive library refreshes and portable profiles, search by note
     text works, clearing a note removes it, and migration/roundtrip tests pass.
-
-- [ ] **UX-56 — Frame-time graph and profiler overlay** — **Candidate**, M.
-  - Remaining: extend the FPS/status overlay with a rolling frame-time graph and
-    p50/p95/p99/dropped-frame statistics, optional per-stage CPU/GPU/audio lines, and
-    persisted position/opacity/size. Keep the steady-state path allocation-free.
-  - Done when: the overlay renders a stable graph at 60/120 Hz without changing frame
-    hashes or adding steady-state allocations, the statistics match `FrameTiming`, and
-    the toggle/position persist.
 
 - [ ] **UX-57 — Per-game all-settings page** — **Candidate**, M.
   - Remaining: add a per-game properties page that shows global values and allows
@@ -537,6 +518,16 @@ history remains in git history; the checklist below is the current record.
   compare/delete, GIF/WAV/MP4. Evidence: [UserGuide.md](UserGuide.md).
 - [X] **UX-50** — TAS multi-player movie editor, input recorder/timeline for players 1-6.
   Evidence: [UserGuide.md](UserGuide.md), [CliReference.md](CliReference.md).
+- [X] **UX-52** — Read-only DRAM/VRAM memory viewer with paging, follow-PC, region labels,
+  text/hex/8/16/32-bit search, copy, add/freeze-as-cheat, frame-end emulation-thread
+  snapshots, and CLI `memory read|search`.
+  Evidence: [Cheats.md](Cheats.md), [CliReference.md](CliReference.md),
+  [UserGuide.md](UserGuide.md), [Performance.md](Performance.md) §8.12.
+- [X] **UX-56** — Performance overlay: rolling frame-time graph, p50/p95/p99/max/dropped
+  statistics, optional core/GPU/present/audio lines, persisted position/opacity/scale,
+  allocation-free monitor, and unchanged 600-frame hash `0x76175DC5`.
+  Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md),
+  [Performance.md](Performance.md) §8.12.
 
 ### 4.4 Video and presentation
 
@@ -687,9 +678,9 @@ status; `REL-15` waits on `UX-16`.
 10. **Platform evidence:** `PLAT-06`, `PLAT-17`, and `PLAT-05` when the named hardware is
     reachable. `PLAT-19` stays blocked on Avalonia Wayland support.
 11. **RPCS3-benchmark UX:** `UX-51` runtime game patches is the highest-value addition
-    after the current rendering/media work; `UX-52`/`UX-53` are developer tools,
-    `UX-59` is the visual patch creator that follows `UX-51`, and `UX-54`-`UX-58` are P3
-    polish. None changes emulation behavior.
+    after the current rendering/media work; `UX-53` is the next developer tool and
+    `UX-59` is the visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, `UX-57`,
+    and `UX-58` are P3 polish. None changes emulation behavior.
 12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support is complete;
     `UX-60` disc ripper, `UX-61` completion tracking, and `UX-62` per-game data cleanup
     are the strongest product candidates; `UX-63`-`UX-71` are bounded input, audio,

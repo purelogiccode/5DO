@@ -137,6 +137,7 @@ internal static class Program
                     "fs" => FsCommand(args),
                     "bios" => Bios(args),
                     "cheat" => CheatCommand(args),
+                    "memory" => MemoryCommand(args),
                     "nvram" => NvramCommand(args),
                     "movie" => MovieCommand(args),
                     "audio" => AudioCommand(args),
@@ -4817,6 +4818,221 @@ internal static class Program
         return 0;
     }
 
+    private static int MemoryCommand(string[] args)
+    {
+        if (args.Length < 2)
+        {
+            throw new ArgumentException(
+                "memory needs read or search.",
+                nameof(args));
+        }
+
+        var subcommand = args[1].ToLowerInvariant();
+        ParsedOptions options = Parse(args, startIndex: 2);
+        var statePath = options.Get("--state")
+            ?? throw new ArgumentException("memory needs --state <state-file>.", nameof(args));
+        MemoryRegion region = ParseMemoryRegion(options.Get("--region") ?? "all");
+        var machine = new FiveDoMachine();
+        machine.LoadStateFromFile(statePath);
+        MemoryViewerSnapshot snapshot = MemoryViewerSnapshot.Capture(
+            machine.Memory.Ram,
+            machine.Memory.Layout,
+            machine.FramesExecuted,
+            machine.Cpu.ProgramCounter);
+
+        return subcommand switch
+        {
+            "read" => MemoryRead(options, snapshot, statePath, region),
+            "search" => MemorySearch(options, snapshot, statePath, region),
+            _ => throw new ArgumentException(
+                $"Unknown memory command '{subcommand}'. Use read or search.",
+                nameof(args)),
+        };
+    }
+
+    private static int MemoryRead(
+        ParsedOptions options,
+        MemoryViewerSnapshot snapshot,
+        string statePath,
+        MemoryRegion region)
+    {
+        uint address = options.Get("--address") is { } addressText
+            ? ParseCheatSearchValue(addressText)
+            : 0;
+        uint requestedLength = options.Get("--length") is { } lengthText
+            ? ParseCheatSearchValue(lengthText)
+            : 256;
+        int bytesPerRow = options.GetInt("--bytes-per-row", MemoryViewerSnapshot.DefaultBytesPerRow);
+        if (bytesPerRow is < 1 or > 64)
+        {
+            throw new ArgumentException("--bytes-per-row must be between 1 and 64.", nameof(options));
+        }
+
+        MemoryRegionInfo info = snapshot.GetRegion(region);
+        if (address >= (uint)info.Length)
+        {
+            throw new ArgumentException(
+                $"Address 0x{address:x8} is outside {info.Label} (0x00000000-0x{info.Length - 1:x8}).",
+                nameof(options));
+        }
+
+        int available = info.Length - (int)address;
+        int length = (int)Math.Min((uint)available, Math.Max(requestedLength, 1u));
+        int rows = (length + bytesPerRow - 1) / bytesPerRow;
+        string dump = snapshot.FormatDump(region, address, rows, bytesPerRow);
+        var outputPath = options.Get("--out");
+        if (outputPath is not null)
+        {
+            EnsureParentDirectory(outputPath);
+            File.WriteAllText(outputPath, dump + Environment.NewLine);
+        }
+
+        var result = new CliMemoryReadResult(
+            Ok: true,
+            State: Path.GetFullPath(statePath),
+            Region: FormatMemoryRegion(region),
+            Address: address,
+            Length: length,
+            BytesPerRow: bytesPerRow,
+            ProgramCounter: snapshot.ProgramCounter,
+            Frame: snapshot.Frame,
+            MemoryLayout: MemoryLayout.FormatDescription(snapshot.Layout.Configuration),
+            Dump: dump,
+            OutputPath: outputPath is null ? null : Path.GetFullPath(outputPath));
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliMemoryReadResult));
+            return 0;
+        }
+
+        Console.WriteLine($"state:  {result.State}");
+        Console.WriteLine($"region: {result.Region}  {result.MemoryLayout}  PC 0x{result.ProgramCounter:x8}  frame {result.Frame}");
+        Console.WriteLine(result.Dump);
+        if (result.OutputPath is not null)
+        {
+            Console.WriteLine($"saved:  {result.OutputPath}");
+        }
+
+        return 0;
+    }
+
+    private static int MemorySearch(
+        ParsedOptions options,
+        MemoryViewerSnapshot snapshot,
+        string statePath,
+        MemoryRegion region)
+    {
+        var valueText = options.Get("--value")
+            ?? throw new ArgumentException("memory search needs --value <text-or-number>.", nameof(options));
+        MemorySearchKind kind = ParseMemorySearchKind(options.Get("--type") ?? "string");
+        bool ignoreCase = options.Get("--ignore-case") is not null;
+        int limit = options.GetInt("--limit", MemoryViewerSearch.DefaultLimit);
+        if (limit < 1)
+        {
+            throw new ArgumentException("--limit must be at least 1.", nameof(options));
+        }
+
+        IReadOnlyList<MemorySearchMatch> matches = MemoryViewerSearch.Find(
+            snapshot,
+            region,
+            kind,
+            valueText,
+            ignoreCase,
+            limit);
+        var entries = matches
+            .Select(match => new CliMemoryMatch(
+                FormatMemoryRegion(match.Region),
+                match.Address,
+                match.AbsoluteAddress,
+                match.Length,
+                match.Preview))
+            .ToArray();
+        var result = new CliMemorySearchResult(
+            Ok: true,
+            State: Path.GetFullPath(statePath),
+            Region: FormatMemoryRegion(region),
+            Type: kind switch
+            {
+                MemorySearchKind.Text => "string",
+                MemorySearchKind.Hex => "hex",
+                MemorySearchKind.Byte => "byte",
+                MemorySearchKind.Word => "word",
+                _ => "dword",
+            },
+            Query: valueText,
+            IgnoreCase: ignoreCase,
+            Count: entries.Length,
+            Truncated: entries.Length >= limit,
+            Results: entries);
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliMemorySearchResult));
+            return 0;
+        }
+
+        Console.WriteLine($"state:  {result.State}");
+        Console.WriteLine(
+            $"search: {result.Region} {result.Type} \"{result.Query}\"  {result.Count} match(es)");
+        if (result.Truncated)
+        {
+            Console.WriteLine($"note:   stopped at the {limit:N0}-match limit; raise --limit to see more.");
+        }
+
+        foreach (CliMemoryMatch match in entries)
+        {
+            Console.WriteLine(
+                $"{match.Region,-4}  0x{match.Address:x8} (abs 0x{match.AbsoluteAddress:x8})  {match.Preview}");
+        }
+
+        return 0;
+    }
+
+    private static MemoryRegion ParseMemoryRegion(string text)
+    {
+        var normalized = text.Replace("-", string.Empty, StringComparison.Ordinal)
+            .ToLowerInvariant();
+        return normalized switch
+        {
+            "dram" => MemoryRegion.Dram,
+            "vram" => MemoryRegion.Vram,
+            "all" or "ram" or "cpu" or "ramvram" => MemoryRegion.All,
+            _ => throw new ArgumentException(
+                $"Unknown memory region '{text}'. Use dram, vram, or all.",
+                nameof(text)),
+        };
+    }
+
+    private static string FormatMemoryRegion(MemoryRegion region)
+    {
+        return region switch
+        {
+            MemoryRegion.Dram => "dram",
+            MemoryRegion.Vram => "vram",
+            _ => "all",
+        };
+    }
+
+    private static MemorySearchKind ParseMemorySearchKind(string text)
+    {
+        var normalized = text.Replace("-", string.Empty, StringComparison.Ordinal)
+            .ToLowerInvariant();
+        return normalized switch
+        {
+            "string" or "text" or "ascii" => MemorySearchKind.Text,
+            "hex" or "bytes" or "bytepattern" => MemorySearchKind.Hex,
+            "8" or "byte" or "u8" => MemorySearchKind.Byte,
+            "16" or "word" or "u16" => MemorySearchKind.Word,
+            "32" or "dword" or "u32" => MemorySearchKind.Dword,
+            _ => throw new ArgumentException(
+                $"Unknown memory search type '{text}'. Use string, hex, byte, word, or dword.",
+                nameof(text)),
+        };
+    }
+
     private static RamSearchSize ParseRamSearchSize(int bits)
     {
         return bits switch
@@ -7350,6 +7566,10 @@ internal static class Program
         Console.WriteLine("  cheat list|add|enable|disable|remove|import|export --game ID [--dir path] [--json]");
         Console.WriteLine("                                       Manage per-game cheats. add needs --name and --code;");
         Console.WriteLine("                                       import/export use --in/--out. See docs/Cheats.md.");
+        Console.WriteLine("  memory read --state path [--region dram|vram|all] [--address N] [--length N] [--bytes-per-row N] [--out path] [--json]");
+        Console.WriteLine("                                       Show captured DRAM/VRAM at an address from a save state.");
+        Console.WriteLine("  memory search --state path [--region dram|vram|all] --type string|hex|byte|word|dword --value Q [--ignore-case] [--limit N] [--json]");
+        Console.WriteLine("                                       Find text, hex bytes, or 8/16/32-bit values in captured memory.");
         Console.WriteLine("  movie info <movie> [--json]          Movie metadata without running the emulator.");
         Console.WriteLine("  movie record <disc> --out <movie> [run options]");
         Console.WriteLine("                                       Record deterministic PBUS input while running.");
@@ -7453,6 +7673,7 @@ internal static class Program
             "--fix",
             "--force",
             "--high-res",
+            "--ignore-case",
             "--include-known",
             "--json",
             "--latency",

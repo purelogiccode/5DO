@@ -352,6 +352,22 @@ writes, memory conditions, button conditions, and `and`/`or`/`not` combinations.
 are hexadecimal by default. See [`Cheats.md`](Cheats.md) for the complete syntax and
 CLI commands.
 
+### Memory viewer
+
+**Emulation > Memory Viewer...** opens a read-only hex/ASCII view of captured DRAM and
+VRAM. The snapshot is taken between frames on the emulation thread, so the game keeps
+running without a pause or a torn read. Choose **DRAM**, **VRAM**, or **CPU RAM**, type
+an address (decimal, `0x` hex, or `dram:`/`vram:`/`ram:`), and use **Page Up**/**Page
+Down** or **Follow PC** to navigate. **Search** finds text, separated hex bytes, or an
+aligned 8/16/32-bit value; double-click a result to jump to it. **Copy Dump** copies the
+visible rows.
+
+**Add Cheat** creates a disabled `write` entry from the current value, while **Freeze
+Value** creates an enabled entry that is reapplied every frame. Both use the same raw
+RAM/VRAM offsets and little-endian order as RAM Search and the normal cheat codes. The
+CLI exposes the same view from a save state with `memory read` and `memory search`; see
+[`Cheats.md`](Cheats.md) and [`CliReference.md`](CliReference.md#83-memory-commands).
+
 ### Recording input
 
 **Emulation > Record Input** starts capturing every active controller port while the
@@ -605,8 +621,15 @@ reference-compatible and accepts `--deinterlace auto|bob|weave|blend`.
 Aspect presets (4:3, 5:4, 16:9, 16:10, and 21:9), custom aspect ratio, integer scaling,
 vsync preference (applied through WGL/GLX/EGL where the platform exposes a swap-interval
 extension), CRT bloom, FSR sharpness, fullscreen
-(F11/Escape; the cursor is hidden while fullscreen), and the FPS/status overlay are in
-**Settings > Video**. **Settings > General > Window** remembers the normal window size and
+(F11/Escape; the cursor is hidden while fullscreen), and the performance overlay are in
+**Settings > Video**. **View > Performance Overlay** toggles the overlay without opening
+Settings. It shows the FPS/status line, a rolling frame-time graph, p50/p95/p99 and
+maximum frame times, a late-frame count, and optional per-stage core/GPU/present/audio
+timing. Drag the overlay to move it, hold **Ctrl** and scroll to resize it, and hold
+**Shift** and scroll to change its opacity; the position, scale, and opacity persist in
+`settings.json`. The overlay is presentation-only: screenshots, GIF/MP4 recordings,
+movies, `--frame-out`, and frame hashes never include it. **Settings > General > Window**
+remembers the normal window size and
 position, can start in fullscreen, and chooses the fullscreen monitor; an off-screen saved
 position is ignored and the window is centered. **Frame skip** controls presentation
 catch-up: **Auto** is the

@@ -1160,3 +1160,34 @@ host was heavily loaded by another build, so those Linux timings are functional 
 not performance reference numbers. The paged grid still uses `WrapPanel` for the current
 page; a future virtualizing wrap panel can remove the remaining per-page card realization
 if a very large page is used.
+
+### 8.12 Performance overlay and memory viewer (2026-12-11, UX-52/UX-56)
+
+The desktop performance overlay now adds a rolling presented-frame graph, p50/p95/p99,
+maximum, dropped-frame count, and optional core/GPU/present/audio lines. Statistics use
+the same nearest-rank helpers behind `FrameTiming`: `FrameTiming.SummarizeSorted` is the
+allocation-free sibling of `Summarize`, and `PresentCadenceMonitor` sorts its fixed
+300-sample ring into a preallocated scratch buffer. A late frame is an interval longer
+than 1.5 times the audio-derived target frame period. The monitor's add, snapshot, and
+copy path measured **0 bytes** of steady-state allocation in
+`PresentCadenceMonitorTests.Snapshot_DoesNotAllocateInSteadyState`.
+
+The overlay remains presentation-only. A 600-frame Road Rash (USA) CHD run used the same
+`panafz1.bin` BIOS and default Compatible profile before and after the change:
+
+| Frames | PC | Cycles/frame | Frame hash |
+|---:|---:|---:|---:|
+| 600 | `0x00001BD0` | 208,561 | **`0x76175DC5`** |
+
+The hash and PC match the pre-change run, confirming that the graph, timing text, and
+desktop snapshot plumbing never enter the emulated frame, renderer upload, movie, or
+`--frame-out` path. The full suite passed 3,044/3,044 and the frontend
+`--smoke-test --smoke-output` marker was written with the new overlay XAML and memory
+viewer constructed. A live Road Rash desktop run also showed the overlay text,
+percentiles, stages, and rolling graph over the running game.
+
+The memory viewer captures DRAM/VRAM on the emulation thread from `FrameCompleted` only
+when the window requested a fresh snapshot, so it does not pause the loop or read the
+live machine while it mutates. `MemoryViewerSnapshotTests` verifies the copy is detached
+from later writes, region geometry follows the active memory layout, and string/hex/
+8/16/32-bit searches return the expected region-relative and absolute addresses.
