@@ -2,7 +2,6 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Net.Sockets;
 using System.Threading.Tasks;
 using FiveDo.Host.Netplay;
 using FiveDo.Input;
@@ -13,6 +12,8 @@ namespace FiveDo.Tests.Netplay;
 internal sealed class InMemoryNetplayTransport : INetplayTransport
 {
     private readonly BlockingCollection<byte[]> _inbox = new();
+    private readonly List<byte[]> _heldInputs = [];
+    private bool _byeSent;
 
     public InMemoryNetplayTransport? Peer { get; set; }
 
@@ -24,29 +25,22 @@ internal sealed class InMemoryNetplayTransport : INetplayTransport
 
     public int DropInputTo { get; set; } = -1;
 
-    public int? ThrowAfterPacket { get; set; }
-
-    public int ReorderInputPacket { get; set; }
-
-    public bool ReorderedInputDelivered { get; private set; }
+    /// <summary>
+    /// Input packets that contain this frame are held back until a bye has been sent, so a
+    /// test can force the completion notice to arrive before the final input.
+    /// </summary>
+    public long HoldInputContainingFrame { get; set; } = -1;
 
     public int SentPackets { get; private set; }
 
     private int _inputPackets;
-
-    private byte[]? _reorderedInput;
 
     public bool HasRemote => Peer is not null;
 
     public void Send(ReadOnlySpan<byte> packet)
     {
         SentPackets++;
-        if (ThrowAfterPacket is { } limit && SentPackets > limit)
-        {
-            throw new SocketException((int)SocketError.NetworkUnreachable);
-        }
-
-        if (DropAfterPacket is { } dropLimit && SentPackets > dropLimit)
+        if (DropAfterPacket is { } limit && SentPackets > limit)
         {
             return;
         }
@@ -56,33 +50,54 @@ internal sealed class InMemoryNetplayTransport : INetplayTransport
             return;
         }
 
-        if (NetplayCodec.TryPeekType(packet, out NetplayMessageType type))
+        NetplayCodec.TryPeekType(packet, out NetplayMessageType type);
+        if (type == NetplayMessageType.Input)
         {
-            if (type == NetplayMessageType.Input)
+            _inputPackets++;
+            if (_inputPackets >= DropInputFrom && _inputPackets <= DropInputTo)
             {
-                _inputPackets++;
-                if (_inputPackets == ReorderInputPacket)
-                {
-                    _reorderedInput = packet.ToArray();
-                    return;
-                }
-
-                if (_inputPackets >= DropInputFrom && _inputPackets <= DropInputTo)
-                {
-                    return;
-                }
+                return;
             }
-            else if (type == NetplayMessageType.Bye && _reorderedInput is not null)
+
+            if (!_byeSent
+                && HoldInputContainingFrame >= 0
+                && ContainsInputFrame(packet, HoldInputContainingFrame))
             {
-                Peer?._inbox.Add(packet.ToArray());
-                Peer?._inbox.Add(_reorderedInput);
-                _reorderedInput = null;
-                ReorderedInputDelivered = true;
+                _heldInputs.Add(packet.ToArray());
                 return;
             }
         }
 
         Peer?._inbox.Add(packet.ToArray());
+        if (type == NetplayMessageType.Bye)
+        {
+            _byeSent = true;
+            foreach (byte[] held in _heldInputs)
+            {
+                Peer?._inbox.Add(held);
+            }
+
+            _heldInputs.Clear();
+        }
+    }
+
+    private static bool ContainsInputFrame(ReadOnlySpan<byte> packet, long frame)
+    {
+        Span<NetplayInputEntry> entries = stackalloc NetplayInputEntry[NetplayCodec.InputRedundancy];
+        if (!NetplayCodec.TryReadInput(packet, out _, entries, out int count))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            if (entries[i].Frame == frame)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public bool TryReceive(Span<byte> destination, out int length)
@@ -232,6 +247,57 @@ public sealed class NetplaySessionTests
     }
 
     [Fact]
+    public async Task Session_DeliversChatOnceDespiteRedundancy()
+    {
+        (LockstepSession host, LockstepSession join) = CreatePair();
+        Assert.True(host.StartNegotiated());
+        Assert.True(join.StartNegotiated());
+        Assert.True(host.SendChat("hello from player 1"));
+        Assert.True(join.SendChat("hi from player 2"));
+
+        var hostTask = Task.Run(() => RunFrames(host, 10));
+        var joinTask = Task.Run(() => RunFrames(join, 10));
+        bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.True(results[0], host.FailureMessage);
+        Assert.True(results[1], join.FailureMessage);
+        Assert.True(join.TryDequeueChat(out string? toJoin));
+        Assert.Equal("hello from player 1", toJoin);
+        Assert.False(join.TryDequeueChat(out _));
+        Assert.True(host.TryDequeueChat(out string? toHost));
+        Assert.Equal("hi from player 2", toHost);
+        Assert.False(host.TryDequeueChat(out _));
+    }
+
+    [Fact]
+    public async Task Session_CompletesFinalFrameWhenCompletionNoticeArrivesFirst()
+    {
+        const int frames = 20;
+        var hostTransport = new InMemoryNetplayTransport();
+        var joinTransport = new InMemoryNetplayTransport();
+        hostTransport.Peer = joinTransport;
+        joinTransport.Peer = hostTransport;
+        joinTransport.HoldInputContainingFrame = frames - 1;
+        LockstepSession host = CreateSession(hostTransport, NetplayRole.Host, P1Script);
+        LockstepSession join = CreateSession(joinTransport, NetplayRole.Join, P2Script);
+        Assert.True(host.StartNegotiated());
+        Assert.True(join.StartNegotiated());
+
+        var hostTask = Task.Run(() => RunFrames(host, frames));
+        var joinTask = Task.Run(() => RunFrames(join, frames));
+        bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.True(results[0], host.FailureMessage);
+        Assert.True(results[1], join.FailureMessage);
+        Assert.Equal(NetplaySessionState.Completed, host.State);
+        Assert.Equal(NetplaySessionState.Completed, join.State);
+        Assert.Equal(frames, host.Frame);
+        Assert.Equal(frames, join.Frame);
+        Assert.Null(host.FailureMessage);
+        Assert.Null(join.FailureMessage);
+    }
+
+    [Fact]
     public async Task Session_TimesOutWhenRemotePacketsStop()
     {
         var hostTransport = new InMemoryNetplayTransport();
@@ -239,16 +305,8 @@ public sealed class NetplaySessionTests
         hostTransport.Peer = joinTransport;
         joinTransport.Peer = hostTransport;
         joinTransport.DropAfterPacket = 120;
-        LockstepSession host = CreateSession(
-            hostTransport,
-            NetplayRole.Host,
-            P1Script,
-            stepTimeout: TimeSpan.FromSeconds(2));
-        LockstepSession join = CreateSession(
-            joinTransport,
-            NetplayRole.Join,
-            P2Script,
-            stepTimeout: TimeSpan.FromSeconds(2));
+        LockstepSession host = CreateSession(hostTransport, NetplayRole.Host, P1Script);
+        LockstepSession join = CreateSession(joinTransport, NetplayRole.Join, P2Script);
 
         var hostTask = Task.Run(() => RunPeer(host, []));
         var joinTask = Task.Run(() => RunPeer(join, []));
@@ -258,69 +316,6 @@ public sealed class NetplaySessionTests
         Assert.Equal(NetplaySessionState.TimedOut, host.State);
         Assert.Contains("Timed out", host.FailureMessage, StringComparison.Ordinal);
         Assert.True(host.Frame < Frames);
-    }
-
-    [Fact]
-    public async Task Session_CompletesWhenNormalByeArrivesBeforeFinalInput()
-    {
-        var hostTransport = new InMemoryNetplayTransport();
-        var joinTransport = new InMemoryNetplayTransport
-        {
-            ReorderInputPacket = 601,
-        };
-        hostTransport.Peer = joinTransport;
-        joinTransport.Peer = hostTransport;
-        LockstepSession host = CreateSession(hostTransport, NetplayRole.Host, P1Script);
-        LockstepSession join = CreateSession(joinTransport, NetplayRole.Join, P2Script);
-
-        var hostTask = Task.Run(() => RunPeer(host, []));
-        var joinTask = Task.Run(() => RunPeer(join, []));
-        bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(60));
-
-        Assert.True(joinTransport.ReorderedInputDelivered, "the final input packet was not reordered");
-        Assert.True(results[0], host.FailureMessage);
-        Assert.True(results[1], join.FailureMessage);
-        Assert.Null(host.Desync);
-        Assert.Null(join.Desync);
-        Assert.Equal(NetplaySessionState.Completed, host.State);
-        Assert.Equal(NetplaySessionState.Completed, join.State);
-        Assert.Equal(Frames, host.Frame);
-        Assert.Equal(Frames, join.Frame);
-    }
-
-    [Fact]
-    public async Task Session_ExchangesChatOnce()
-    {
-        (LockstepSession host, LockstepSession join) = CreatePair();
-        host.SendChat("hello from host");
-
-        var hostTask = Task.Run(() => RunPeer(host, []));
-        var joinTask = Task.Run(() => RunPeer(join, []));
-        bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(60));
-
-        Assert.True(results[0], host.FailureMessage);
-        Assert.True(results[1], join.FailureMessage);
-        IReadOnlyList<NetplayChatMessage> messages = join.TakeChatMessages();
-        Assert.Single(messages);
-        Assert.Equal(0, messages[0].Player);
-        Assert.Equal("hello from host", messages[0].Text);
-        Assert.Empty(host.TakeChatMessages());
-    }
-
-    [Fact]
-    public void Session_TransportSendFailureStopsCleanly()
-    {
-        var transport = new InMemoryNetplayTransport
-        {
-            ThrowAfterPacket = 1,
-            Peer = new InMemoryNetplayTransport(),
-        };
-        using LockstepSession session = CreateSession(transport, NetplayRole.Host, P1Script);
-
-        Assert.True(session.StartNegotiated());
-        Assert.False(session.Step());
-        Assert.Equal(NetplaySessionState.Failed, session.State);
-        Assert.Contains("transport failed", session.FailureMessage, StringComparison.OrdinalIgnoreCase);
     }
 
     private static (LockstepSession Host, LockstepSession Join) CreatePair()
@@ -338,8 +333,7 @@ public sealed class NetplaySessionTests
         InMemoryNetplayTransport transport,
         NetplayRole role,
         Func<long, ControllerState> script,
-        long firstFrame = 0,
-        TimeSpan? stepTimeout = null)
+        long firstFrame = 0)
     {
         return new LockstepSession(
             transport,
@@ -350,7 +344,7 @@ public sealed class NetplaySessionTests
                 SessionId = SessionId,
                 ContentHash = ContentHash,
                 FirstFrame = firstFrame,
-                StepTimeout = stepTimeout ?? TimeSpan.FromSeconds(15),
+                StepTimeout = TimeSpan.FromSeconds(5),
             },
             script);
     }
@@ -382,6 +376,25 @@ public sealed class NetplaySessionTests
 
         session.Complete();
         return true;
+    }
+
+    private static bool RunFrames(LockstepSession session, int frames)
+    {
+        for (var i = 0; i < frames; i++)
+        {
+            if (!session.Step())
+            {
+                return session.State == NetplaySessionState.Completed;
+            }
+
+            var frame = session.Frame - 1;
+            ControllerState player1 = session.LocalPlayerIndex == 0 ? session.LocalInput : session.RemoteInput;
+            ControllerState player2 = session.LocalPlayerIndex == 0 ? session.RemoteInput : session.LocalInput;
+            session.PublishHash(frame, HashFrame(frame, player1, player2), 0, 0);
+        }
+
+        session.Complete();
+        return session.State == NetplaySessionState.Completed;
     }
 
     private static bool RunNegotiated(LockstepSession session)

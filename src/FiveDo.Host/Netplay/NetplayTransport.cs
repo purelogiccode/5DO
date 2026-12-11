@@ -69,14 +69,38 @@ public sealed class UdpNetplayTransport : INetplayTransport
             throw new InvalidOperationException("The remote netplay endpoint is not known yet.");
         }
 
-        _socket.SendTo(packet, _remote);
+        try
+        {
+            _socket.SendTo(packet, _remote);
+        }
+        catch (SocketException)
+        {
+            // A firewall or route change can reject a datagram (for example EACCES on a
+            // hard blackhole). UDP is best-effort; the session notices the missing peer
+            // and reconnects instead of aborting emulation.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Shutdown race.
+        }
     }
 
     /// <inheritdoc />
     public bool TryReceive(Span<byte> destination, out int length)
     {
         length = 0;
-        if (!_socket.Poll(0, SelectMode.SelectRead))
+        try
+        {
+            if (!_socket.Poll(0, SelectMode.SelectRead))
+            {
+                return false;
+            }
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+        catch (ObjectDisposedException)
         {
             return false;
         }
@@ -87,6 +111,10 @@ public sealed class UdpNetplayTransport : INetplayTransport
             length = _socket.ReceiveFrom(destination, ref from);
         }
         catch (SocketException)
+        {
+            return false;
+        }
+        catch (ObjectDisposedException)
         {
             return false;
         }

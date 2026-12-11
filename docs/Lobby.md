@@ -13,7 +13,9 @@ The service does four jobs:
 4. Relay the emulator control channel over TCP and the emulator data channel over UDP
    when a direct path is blocked.
 
-It never interprets save states, frame hashes, input packets, or guest network frames.
+It never interprets save states, frame hashes, input packets, guest network frames, or
+in-session chat. Chat is a 5DO/xgrid protocol message carried on the emulator datagram
+path, so it uses the same direct/relay decision and remains opaque to the lobby.
 
 ## 1. What runs where
 
@@ -108,10 +110,12 @@ direct-IP fields.
 both directions on the LAN, forced-relay sessions on the LAN, and cross-NAT sessions
 between Windows x64 and Azure linux-arm64 on direct and relay paths. A Windows desktop
 host and Linux X11 desktop join also ran past 3,000 frames. See
-[Compatibility.md](Compatibility.md) §10.21 for room codes and hashes. The 3,000-frame
-reconnect run resumed at frame 1717, but the host stopped at 2,999 when the join exited;
-that finish race is fixed in the client as of 2026-12-11 (normal-close grace and
-completed-state handling in `NetplaySessionTests`), and a live lobby retest remains.
+[Compatibility.md](Compatibility.md) §10.21 for room codes and hashes. The 2026-11-29
+reconnect run resumed at frame 1717 but left the host at 2,999 when the join exited.
+The completion handshake now keeps the finishing peer pumping resend requests for two
+seconds and defers the other peer's completion until the final frame is applied, so the
+race is fixed in code and covered by a lost-final-input test. A fresh two-NAT re-run of
+the reconnect scenario is still required before the `NET-02` acceptance line is closed.
 
 ## 4. Emulator-agnostic control plane
 

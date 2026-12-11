@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,6 +28,68 @@ public sealed class NetplayControlTests
     }
 
     [Fact]
+    public void JoinRequest_AutoDelayRoundTripsAndLegacyPayloadDecodes()
+    {
+        var expected = new NetplayJoinRequest(
+            NetplayJoinKind.Fresh,
+            0x0123456789ABCDEF,
+            0,
+            0,
+            0,
+            4,
+            2,
+            "disc-id")
+        {
+            AutoDelay = true,
+        };
+        byte[] payload = NetplayControlCodec.Encode(expected);
+
+        Assert.True(NetplayControlCodec.TryDecodeJoinRequest(payload, out NetplayJoinRequest actual));
+        Assert.Equal(expected, actual);
+        Assert.True(actual.AutoDelay);
+
+        // The flag is the high bit of the delay byte, so the payload length is unchanged
+        // and a peer that predates the negotiation still reads a well-formed request.
+        var legacy = new NetplayJoinRequest(
+            NetplayJoinKind.Fresh,
+            0x0123456789ABCDEF,
+            0,
+            0,
+            0,
+            4,
+            2,
+            "disc-id");
+        Assert.True(NetplayControlCodec.TryDecodeJoinRequest(
+            NetplayControlCodec.Encode(legacy),
+            out NetplayJoinRequest decodedLegacy));
+        Assert.False(decodedLegacy.AutoDelay);
+        Assert.Equal(4, decodedLegacy.InputDelay);
+        Assert.Equal(legacy.DiscId, decodedLegacy.DiscId);
+    }
+
+    [Fact]
+    public void DelayMessages_RoundTripAndRejectOutOfRange()
+    {
+        var request = new NetplayDelayMessage(12);
+        Assert.True(NetplayControlCodec.TryDecodeDelayRequest(
+            NetplayControlCodec.EncodeDelayRequest(request),
+            out NetplayDelayMessage decodedRequest));
+        Assert.Equal(request, decodedRequest);
+
+        var response = new NetplayDelayMessage(7);
+        Assert.True(NetplayControlCodec.TryDecodeDelayResponse(
+            NetplayControlCodec.EncodeDelayResponse(response),
+            out NetplayDelayMessage decodedResponse));
+        Assert.Equal(response, decodedResponse);
+
+        Assert.False(NetplayControlCodec.TryDecodeDelayRequest(
+            NetplayControlCodec.EncodeDelayResponse(response),
+            out _));
+        Assert.False(NetplayControlCodec.TryDecodeDelayRequest([0x06], out _));
+        Assert.False(NetplayControlCodec.TryDecodeDelayResponse([0x07, 121], out _));
+    }
+
+    [Fact]
     public void JoinResponse_RoundTrips()
     {
         var expected = new NetplayJoinResponse(
@@ -44,28 +105,6 @@ public sealed class NetplayControlTests
 
         Assert.True(NetplayControlCodec.TryDecodeJoinResponse(payload, out NetplayJoinResponse actual));
         Assert.Equal(expected, actual);
-    }
-
-    [Fact]
-    public void PingAndPong_RoundTrip()
-    {
-        Assert.True(NetplayControlCodec.TryDecodePing(
-            NetplayControlCodec.EncodePing(12345, reply: false),
-            out long ping,
-            out bool pingReply));
-        Assert.Equal(12345, ping);
-        Assert.False(pingReply);
-
-        Assert.True(NetplayControlCodec.TryDecodePing(
-            NetplayControlCodec.EncodePing(12345, reply: true),
-            out long pong,
-            out bool pongReply));
-        Assert.Equal(12345, pong);
-        Assert.True(pongReply);
-        Assert.False(NetplayControlCodec.TryDecodePing(
-            NetplayControlCodec.EncodePing(1, reply: false).AsSpan(0, 5),
-            out _,
-            out _));
     }
 
     [Fact]
@@ -159,62 +198,6 @@ public sealed class NetplayControlTests
         Assert.Equal(state.StartFrame, decodedState.StartFrame);
         Assert.Equal(state.FrameHash, decodedState.FrameHash);
         Assert.Equal(state.Data.Length, decodedState.Data.Length);
-    }
-
-    [Fact]
-    public async Task PingThenJoinRequest_NegotiatesFreshAutoDelay()
-    {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        using var listener = new NetplayControlListener(0, IPAddress.Loopback);
-        int port = listener.LocalEndPoint.Port;
-        Task<NetplayControlChannel> accept = listener.AcceptAsync(cts.Token);
-        using NetplayControlChannel client = await NetplayControlChannel
-            .ConnectAsync("127.0.0.1", port, cts.Token);
-        using NetplayControlChannel server = await accept;
-
-        long started = Stopwatch.GetTimestamp();
-        await client.SendAsync(NetplayControlCodec.EncodePing(started, reply: false), cts.Token);
-        byte[]? pingPayload = await server.ReceiveAsync(cts.Token);
-        Assert.NotNull(pingPayload);
-        Assert.True(NetplayControlCodec.TryDecodePing(
-            pingPayload,
-            out long pingTimestamp,
-            out bool pingReply));
-        Assert.False(pingReply);
-        Assert.Equal(started, pingTimestamp);
-
-        await server.SendAsync(NetplayControlCodec.EncodePing(pingTimestamp, reply: true), cts.Token);
-        byte[]? pongPayload = await client.ReceiveAsync(cts.Token);
-        Assert.NotNull(pongPayload);
-        Assert.True(NetplayControlCodec.TryDecodePing(
-            pongPayload,
-            out long echoed,
-            out bool pongReply));
-        Assert.True(pongReply);
-        Assert.Equal(started, echoed);
-
-        byte requestedDelay = Math.Max(
-            (byte)4,
-            NetplayDelayRecommendation.RecommendFrames(200));
-        var request = new NetplayJoinRequest(
-            NetplayJoinKind.Fresh,
-            0x1234,
-            0,
-            0,
-            0,
-            requestedDelay,
-            2,
-            "disc");
-        await client.SendAsync(NetplayControlCodec.Encode(request), cts.Token);
-        byte[]? requestPayload = await server.ReceiveAsync(cts.Token);
-        Assert.NotNull(requestPayload);
-        Assert.True(NetplayControlCodec.TryDecodeJoinRequest(
-            requestPayload,
-            out NetplayJoinRequest decoded));
-        Assert.Equal(requestedDelay, decoded.InputDelay);
-        byte resolved = NetplayDelayNegotiation.Resolve(4, decoded.InputDelay, autoTune: true);
-        Assert.Equal(requestedDelay, resolved);
-        Assert.True(resolved > 4);
     }
 
     [Fact]

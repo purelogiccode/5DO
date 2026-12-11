@@ -1,141 +1,154 @@
 using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Layout;
-using Avalonia.Threading;
-using FiveDo.Host.Netplay;
-using FiveDo.Localization;
+using Avalonia.Media;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
-/// <summary>A lightweight in-session netplay chat window.</summary>
+/// <summary>
+/// A modeless in-session chat window. The emulator keeps running while the player types;
+/// messages travel over the netplay datagram channel so direct and lobby sessions both work.
+/// </summary>
 internal sealed class NetplayChatWindow : Window
 {
-    private const int MaxLines = 200;
-    private readonly LockstepSession _session;
-    private readonly ObservableCollection<string> _lines = [];
-    private readonly ListBox _list;
+    private const int MaximumLogLines = 200;
+
+    private readonly Func<string, bool> _send;
+    private readonly StackPanel _log;
+    private readonly ScrollViewer _scroll;
     private readonly TextBox _input;
-    private readonly DispatcherTimer _timer;
+    private readonly Button _sendButton;
+    private readonly TextBlock _status;
 
-    /// <summary>Initializes a chat window for a running netplay session.</summary>
-    /// <param name="session">Session whose chat queue is polled.</param>
-    public NetplayChatWindow(LockstepSession session)
+    public NetplayChatWindow(Func<string, bool> send)
     {
-        ArgumentNullException.ThrowIfNull(session);
-        _session = session;
-        Title = Localizer.Translate("ui.netplay") + " Chat";
-        Width = 440;
-        Height = 360;
+        ArgumentNullException.ThrowIfNull(send);
+        _send = send;
+        Title = "Netplay Chat";
+        Width = 460;
+        Height = 340;
         MinWidth = 320;
-        MinHeight = 240;
+        MinHeight = 220;
         ShowInTaskbar = false;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
-        _list = new ListBox
+        _log = new StackPanel
         {
-            ItemsSource = _lines,
-            Margin = new Thickness(0, 0, 0, 8),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
+            Margin = new Thickness(12),
+            Spacing = 6,
         };
+        _scroll = new ScrollViewer
+        {
+            Content = _log,
+        };
+
         _input = new TextBox
         {
             PlaceholderText = "Type a message and press Enter",
-            MaxLength = 200,
             AcceptsReturn = false,
-            Margin = new Thickness(0, 0, 8, 0),
+            MaxLength = 200,
         };
         _input.KeyDown += OnInputKeyDown;
-        var send = new Button
+        _sendButton = new Button
         {
             Content = "Send",
-            IsDefault = true,
+            Margin = new Thickness(8, 0, 0, 0),
         };
-        send.Click += (_, _) => SendCurrent();
-
-        var inputRow = new DockPanel
+        _sendButton.Click += (_, _) => SendInput();
+        var composer = new DockPanel
         {
-            LastChildFill = true,
+            Margin = new Thickness(12, 0, 12, 0),
         };
-        DockPanel.SetDock(send, Dock.Right);
-        inputRow.Children.Add(send);
-        inputRow.Children.Add(_input);
+        DockPanel.SetDock(_sendButton, Dock.Right);
+        composer.Children.Add(_sendButton);
+        composer.Children.Add(_input);
 
-        var grid = new Grid
+        _status = new TextBlock
         {
-            RowDefinitions = new RowDefinitions("*,Auto"),
-            Margin = new Thickness(16),
+            Text = "Connected to the netplay peer.",
+            Margin = new Thickness(12, 6, 12, 10),
+            Opacity = 0.75,
+            TextWrapping = TextWrapping.Wrap,
         };
-        Grid.SetRow(_list, 0);
-        Grid.SetRow(inputRow, 1);
-        grid.Children.Add(_list);
-        grid.Children.Add(inputRow);
-        Content = grid;
 
-        _timer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(100),
-        };
-        _timer.Tick += (_, _) => Poll();
-        _timer.Start();
-        Closed += (_, _) => _timer.Stop();
+        var panel = new DockPanel();
+        DockPanel.SetDock(composer, Dock.Bottom);
+        DockPanel.SetDock(_status, Dock.Bottom);
+        panel.Children.Add(composer);
+        panel.Children.Add(_status);
+        panel.Children.Add(_scroll);
+        Content = panel;
+
+        KeyDown += OnWindowKeyDown;
         Opened += (_, _) => _input.Focus();
     }
 
-    private void OnInputKeyDown(object? sender, KeyEventArgs e)
+    /// <summary>Appends one line to the transcript. Must be called on the UI thread.</summary>
+    /// <param name="speaker">Display name of the sender.</param>
+    /// <param name="text">Sanitized message text.</param>
+    public void Append(string speaker, string text)
     {
-        if (e.Key == Key.Enter)
+        ArgumentNullException.ThrowIfNull(text);
+        var line = new TextBlock
         {
-            SendCurrent();
-            e.Handled = true;
+            Text = $"{speaker}: {text}",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = string.Equals(speaker, "You", StringComparison.Ordinal) ? 1.0 : 0.85,
+        };
+        _log.Children.Add(line);
+        while (_log.Children.Count > MaximumLogLines)
+        {
+            _log.Children.RemoveAt(0);
         }
+
+        _scroll.ScrollToEnd();
     }
 
-    private void SendCurrent()
+    /// <summary>Updates the composer availability when the session stops or reconnects.</summary>
+    /// <param name="connected">Whether a session can accept messages.</param>
+    public void SetConnected(bool connected)
     {
-        var text = _input.Text?.Trim();
-        if (string.IsNullOrEmpty(text))
+        _input.IsEnabled = connected;
+        _sendButton.IsEnabled = connected;
+        _status.Text = connected
+            ? "Connected to the netplay peer."
+            : "The netplay session is not connected.";
+    }
+
+    private void SendInput()
+    {
+        string text = _input.Text?.Trim() ?? string.Empty;
+        if (text.Length == 0)
         {
             return;
         }
 
-        try
+        if (!_send(text))
         {
-            _session.SendChat(text);
-            AddLine("You: " + text);
-        }
-        catch (ObjectDisposedException)
-        {
-            AddLine("The netplay session has ended.");
+            _status.Text = "The netplay session is not connected.";
+            return;
         }
 
         _input.Text = string.Empty;
         _input.Focus();
     }
 
-    private void Poll()
+    private void OnInputKeyDown(object? sender, KeyEventArgs e)
     {
-        IReadOnlyList<NetplayChatMessage> messages = _session.TakeChatMessages();
-        foreach (NetplayChatMessage message in messages)
+        if (e.Key == Key.Enter)
         {
-            AddLine(
-                (message.Player == _session.LocalPlayerIndex ? "You" : "Peer")
-                + ": "
-                + message.Text);
+            SendInput();
+            e.Handled = true;
         }
     }
 
-    private void AddLine(string line)
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
-        _lines.Add(line);
-        while (_lines.Count > MaxLines)
+        if (e.Key == Key.Escape)
         {
-            _lines.RemoveAt(0);
+            Close();
+            e.Handled = true;
         }
-
-        _list.ScrollIntoView(_lines[^1]);
     }
 }

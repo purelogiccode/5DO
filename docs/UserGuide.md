@@ -457,10 +457,11 @@ or a flat CHD and verifies the game ID; see
 
 ## Netplay (direct IP and online lobby) {#netplay-direct-ip}
 
-> **Status:** the desktop direct-IP and online-lobby host/join flows, the CLI, and the
-> public lobby service are implemented and validated. XGrid has its own netplay client in
-> its repository; recorded cross-emulator sessions and matchmaking remain. The reconnect
-> finish race and hard-cut transport handling are fixed, and in-session chat is available.
+> **Status:** the desktop direct-IP and online-lobby host/join flows, the CLI, in-session
+> chat, and the public lobby service are implemented and validated. XGrid has its own
+> netplay client in its repository; recorded cross-emulator sessions and matchmaking
+> remain. The reconnect finish race is fixed in code and covered by tests; a physical
+> re-run across two NATs is still tracked by `NET-02`.
 
 Netplay connects two 5DO instances directly or through the public lobby. The host is
 player 1; the join is player 2. Both players must use the same 5DO build, BIOS, disc, and
@@ -500,24 +501,24 @@ the session and restores local input. While it runs, the status bar shows a
 **Good/Fair/Poor** quality band with the maximum input wait and resend count. The joining
 peer also sees its measured join handshake RTT; hosts do not send a join request, so they
 show no RTT value. The status line also shows the host-owned input delay and an advisory
-delay recommendation derived from the RTT; the recommendation does not change the
-negotiated delay by itself. With **Auto-tune delay on reconnect** checked, a fresh join
-probes the control channel before requesting the session and asks for the recommended
-delay; the host accepts it up to 30 frames when its own option is enabled. The reconnect
-dialog uses the same setting. If the link
-drops, 5DO offers a reconnect: the host
-sends its current state, and the join resumes from that state (the join's last confirmed
-frame is included in the request).
+delay recommendation derived from the RTT. With **Auto-tune input delay** enabled (the
+join default), a fresh join measures the control-channel round trip after the host accepts
+the request and asks for the higher recommended delay before the state transfer; the host
+accepts it up to 30 frames. The same setting re-negotiates the delay on every reconnect.
+If the link drops, 5DO offers a reconnect: the host sends its current state, and the join
+resumes from that state (the join's last confirmed frame is included in the request).
 
 **During a session**
 
 - Pause, reset, load state, rewind, fast-forward, and slow motion are disabled; frame
   skip and run-ahead are forced off so every peer executes every frame.
 - P1 and P2 use the existing player 1/player 2 keyboard and gamepad bindings.
+- **Netplay > Chat...** opens a modeless chat window. The emulator keeps running while a
+  player types; incoming lines also appear as a short on-screen message. Chat uses the
+  same best-effort UDP path as input, so it works for direct-IP and lobby sessions, is
+  not encrypted, and can lose a line. Control characters and escape sequences are
+  stripped from both directions.
 - The menu shows **Stop Session**; the status bar shows the role.
-- **Netplay > Chat...** opens a chat window. Type a message and press Enter; messages are
-  best-effort over the UDP link, limited to 200 characters, and appear in both windows
-  while the session runs.
 - Direct-IP traffic has no authentication or encryption. The lobby API uses HTTPS and
   bearer tokens, but relayed game data is not encrypted. Use trusted peers and do not
   expose the direct port to the public Internet without a VPN or firewall rules you
@@ -534,7 +535,8 @@ The CLI exposes the same core for automation and evidence:
 ```
 
 Both commands accept `--input-script <path>` for the local player, `--delay <frames>`,
-`--reconnect-timeout <seconds>`, `--auto-delay`, and `--json`. See
+`--auto-delay`/`--no-auto-delay`, `--reconnect-timeout <seconds>`, and `--json`. In an
+interactive terminal, typing a line while the session runs sends it as chat. See
 [CliReference.md](CliReference.md#12c-netplay) and [NetplayProbe.md](NetplayProbe.md) for the
 protocol and measured evidence.
 

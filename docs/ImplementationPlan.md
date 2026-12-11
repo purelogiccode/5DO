@@ -87,7 +87,7 @@ rows.
 
 | ID | Status | Effort | Missing work | Why it is achievable | Done when |
 |---|---|---|---|---|---|
-| **NET-02** | Partial | M | **VPS lobby and NAT traversal prototype**: the emulator-agnostic ASP.NET Core 11 server lives in the separate **GameLobby** solution with room/join codes, WebSocket signaling, TCP control relay, UDP punch coordination, relay fallback, rate limits, quotas, health monitoring, and an admin dashboard. Remaining: automated origin-certificate renewal in GameLobby and the live lobby retest/evidence. The reconnect finish race and client transport-failure handling are shipped. | The control plane, relays, 5DO transport, desktop lobby, client reconnect path, and headless probe are implemented. | Two 5DO peers complete a lobby-hosted session from different NATs with direct and relay evidence; both peers finish after a mid-session reconnect; the probe/lobby tests pass; an XGrid netplay session joins the same room contract. |
+| **NET-02** | Partial | M | **VPS lobby and NAT traversal prototype**: the emulator-agnostic ASP.NET Core 11 server lives in the separate **GameLobby** solution with room/join codes, WebSocket signaling, TCP control relay, UDP punch coordination, relay fallback, rate limits, quotas, health monitoring, and an admin dashboard. Remaining: automated origin-certificate renewal in GameLobby, and a fresh two-NAT reconnect acceptance run now that the finish race and hard-cut handling are fixed. | The control plane, relays, 5DO transport, desktop lobby, and headless probe are implemented. | Two 5DO peers complete a lobby-hosted session from different NATs with direct and relay evidence; both peers finish after a mid-session reconnect; the probe/lobby tests pass; an XGrid netplay session joins the same room contract. |
 
 ### 3.5 P2/P3 — Rendering completeness
 
@@ -119,9 +119,9 @@ condition for each one.
 1. **Compliance and evidence:** `REL-14` runs in parallel as an external review. Keep the
    completed 414-title `TEST-09` baseline current before changing emulation behavior. The
    broader 1,371-image tier stays deferred by owner decision.
-2. **Release and packaging:** publish `REL-08`/`REL-10` and finish the self-hosted Flatpak
-   repository/sandbox checks (`REL-09`). Start `REL-15` only after `UX-16` signing is
-   available.
+2. **Release and packaging:** publish `REL-08`/`REL-10`; the `REL-09`
+   repository/sandbox tooling is shipped, with physical gamepad/audio acceptance
+   remaining. Start `REL-15` only after `UX-16` signing is available.
 3. **Product quick wins:** complete. `UX-40` compatibility/recommended settings,
    `UX-41` input and hotkey polish, `UX-43` privacy/trust, `UX-48` RAM search, and
    `UX-50` TAS multi-player editing are archived.
@@ -132,8 +132,9 @@ condition for each one.
    browser with remote entries, unofficial sets, screenshot on unlock, and the offline
    leaderboard queue are archived. Bonus/specialty/exclusive subset selection is blocked
    by the RetroAchievements API (see §20).
-7. **Netplay:** `NET-02` certificate renewal in GameLobby and the live lobby
-   retest/evidence. `NET-03` is complete (chat, ping, invite links, and automatic delay).
+7. **Netplay:** `NET-02` certificate renewal in GameLobby and a fresh two-NAT reconnect
+   acceptance run. `NET-03` chat, ping/invite links, and automatic delay selection are
+   complete.
 8. **Rendering:** `VID-20` true-2x completeness first, then `VID-21` GPU CEL as a bounded
    probe.
 9. **Media/preservation:** `SYS-29` real MDS/CCD evidence, `SYS-31` ODE guest API.

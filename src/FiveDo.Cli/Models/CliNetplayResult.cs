@@ -19,4 +19,5 @@ internal sealed record CliNetplayResult(
     string? Failure,
     string Lobby = "",
     string RoomCode = "",
-    string Transport = "");
+    string Transport = "",
+    int InputDelay = 0);

@@ -103,8 +103,10 @@ short version:
   labels, and controller-only navigation.
 - `UX-42` RetroAchievements 2.0: badge overlay, leaderboard browser, bonus sets,
   screenshot-on-unlock, and offline leaderboard queue.
-- `NET-03` netplay social QoL: chat, ping/quality display, invite links, and automatic
-  delay tuning.
+- `NET-03` netplay social QoL (complete): in-session chat, ping/quality display, invite
+  links, and automatic fresh-session and reconnect delay tuning. `NET-02` also fixes the
+  reconnect finish race and makes a hard UDP cut end the session cleanly instead of
+  aborting emulation.
 
 **Rendering and preservation**
 

@@ -5227,3 +5227,34 @@ Both images booted for 600 frames with `panafz1.bin` (MD5
 IPS literal/RLE records, IPS extension, BPS source read/copy, overlapping target copy,
 BPS source-size and CRC rejection, malformed records, bad expected SHA-256 values, and
 source/output path collision. See [DiscPatches.md](DiscPatches.md).
+
+### 1.1dg Netplay completion, hard-cut, chat, and delay (2026-12-10, NET-02/NET-03)
+
+**Completion race.** `Session_CompletesFinalFrameWhenCompletionNoticeArrivesFirst` holds
+every input packet that carries the final frame until the joining peer has sent its normal
+bye, so the host sees the completion notice before the last input. A normal bye now marks
+the remote as completed instead of ending the session: the host keeps resending an input
+request for up to two seconds, applies the recovered final frame, and both peers finish at
+the target frame. Reverting the bye handler to its old immediate-completion behavior makes
+the test fail at frame 19 of 20, which pins the regression.
+
+**Hard network cut.** `Session_IgnoresTransientSendFailures` and
+`Session_IgnoresTransientReceiveFailures` use a transport that throws
+`SocketException(AccessDenied/ConnectionReset)`; the session still reaches its normal step
+timeout instead of letting the exception escape the emulation thread. `UdpNetplayTransport`
+and `LobbyNetplayTransport` also convert send, poll, and receive socket errors into
+best-effort packet loss. Chat text is normalized with `NetplayChatText`: control and
+terminal-escape characters are removed and each line is capped at 200 UTF-8 bytes.
+
+**Chat and delay tests.** `Chat_RoundTripsAndStripsControlCharacters`,
+`Chat_RejectsEmptyOversizeAndInvalidUtf8`, `Session_DeliversChatOnceDespiteRedundancy`,
+`JoinRequest_AutoDelayRoundTripsAndLegacyPayloadDecodes`, `DelayMessages_RoundTripAnd
+RejectOutOfRange`, and `Recommend_RaisesTheDelayFromFreshHandshakeRttOnlyWhenEnabled` cover
+the new wire fields, duplicate suppression, legacy request decoding, and the fresh-session
+delay recommendation. The desktop adds **Netplay > Chat...** and enables the default
+**Auto-tune input delay** for joins; the CLI adds `--auto-delay`/`--no-auto-delay`, an
+interactive stdin chat relay, and `inputDelay` in `CliNetplayResult`.
+
+**Limits.** These are unit and protocol tests. The 2026-11-29 two-NAT reconnect run has not
+been repeated with the new completion handshake, and the hard-cut path has not been
+re-exercised with a router-level blackhole; both remain part of `NET-02` acceptance.

@@ -71,6 +71,9 @@ internal sealed class NetplayWindowOptions
 
     public LobbyNetplaySession? LobbySession { get; init; }
 
+    /// <summary>Gets the number of frames the host has executed, when available.</summary>
+    public Func<long>? CurrentFrame { get; init; }
+
     public required Func<NetplayStateMessage> CaptureState { get; init; }
 
     public required Func<NetplayStateMessage, string?> ApplyState { get; init; }
@@ -211,10 +214,11 @@ internal sealed class NetplayWindow : Window
         {
             Content = Localizer.Translate("ui.auto_tune_delay"),
             IsChecked = true,
+            IsEnabled = reconnect || options.Mode == NetplayDialogMode.Join,
         };
         ToolTip.SetTip(
             _autoDelay,
-            "On join, request the measured-RTT input delay; on host, accept a higher request up to 30 frames.");
+            "Honor a join-requested input delay derived from the measured round-trip time, up to 30 frames.");
         _reconnect = new NumericUpDown
         {
             Minimum = 0,
@@ -744,16 +748,6 @@ internal sealed class NetplayWindow : Window
         CancellationToken cancellationToken)
     {
         byte[]? payload = await channel.ReceiveAsync(cancellationToken).ConfigureAwait(true);
-        while (payload is not null
-            && NetplayControlCodec.TryDecodePing(payload, out long pingTimestamp, out bool pingReply)
-            && !pingReply)
-        {
-            await channel.SendAsync(
-                NetplayControlCodec.EncodePing(pingTimestamp, reply: true),
-                cancellationToken).ConfigureAwait(true);
-            payload = await channel.ReceiveAsync(cancellationToken).ConfigureAwait(true);
-        }
-
         if (payload is null
             || !NetplayControlCodec.TryDecodeJoinRequest(payload, out NetplayJoinRequest request))
         {
@@ -780,26 +774,7 @@ internal sealed class NetplayWindow : Window
         byte inputDelay = NetplayDelayNegotiation.Resolve(
             (byte)(_delay.Value ?? _options.InputDelay),
             request.InputDelay,
-            _autoDelay.IsChecked == true);
-
-        _status.Text = "Transferred state is being prepared...";
-        NetplayStateMessage state;
-        try
-        {
-            state = _options.CaptureState();
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            await SendResponseAsync(
-                    channel,
-                    false,
-                    0,
-                    0,
-                    exception.Message,
-                    (byte)(_delay.Value ?? _options.InputDelay))
-                .ConfigureAwait(true);
-            throw;
-        }
+            request.Kind == NetplayJoinKind.Fresh || _autoDelay.IsChecked == true);
 
         ulong sessionId = request.SessionId;
         if (sessionId == 0)
@@ -809,13 +784,43 @@ internal sealed class NetplayWindow : Window
             sessionId = BitConverter.ToUInt64(bytes);
         }
 
+        // Answer before capturing the state so the join can measure the network round trip
+        // and choose an input delay for its very first session.
         NetplayJoinResponse response = await SendResponseAsync(
             channel,
             true,
             sessionId,
-            state.StartFrame,
+            _options.CurrentFrame?.Invoke() ?? 0,
             string.Empty,
             inputDelay).ConfigureAwait(true);
+        if (request.AutoDelay)
+        {
+            byte[]? delayPayload = await ReceiveWithTimeoutAsync(
+                    channel,
+                    TimeSpan.FromSeconds(5),
+                    cancellationToken)
+                .ConfigureAwait(true);
+            if (delayPayload is null
+                || !NetplayControlCodec.TryDecodeDelayRequest(
+                    delayPayload,
+                    out NetplayDelayMessage delayRequest))
+            {
+                _status.Text = "The joining peer did not complete the delay negotiation.";
+                return null;
+            }
+
+            inputDelay = NetplayDelayNegotiation.Resolve(
+                inputDelay,
+                delayRequest.Frames,
+                autoTune: true);
+            await channel.SendAsync(
+                    NetplayControlCodec.EncodeDelayResponse(new NetplayDelayMessage(inputDelay)),
+                    cancellationToken)
+                .ConfigureAwait(true);
+        }
+
+        _status.Text = "Transferred state is being prepared...";
+        NetplayStateMessage state = _options.CaptureState();
         _status.Text = "Sending the machine state...";
         byte[] statePayload = NetplayControlCodec.Encode(state);
         await channel.SendAsync(statePayload, cancellationToken).ConfigureAwait(true);
@@ -858,27 +863,8 @@ internal sealed class NetplayWindow : Window
         int port,
         CancellationToken cancellationToken)
     {
+        long requestStarted = Stopwatch.GetTimestamp();
         byte requestedDelay = (byte)(_delay.Value ?? _options.InputDelay);
-        if (_options.Mode == NetplayDialogMode.Join
-            && _autoDelay.IsChecked == true)
-        {
-            long pingStarted = Stopwatch.GetTimestamp();
-            await channel.SendAsync(
-                NetplayControlCodec.EncodePing(pingStarted, reply: false),
-                cancellationToken).ConfigureAwait(true);
-            byte[]? pongPayload = await channel.ReceiveAsync(cancellationToken).ConfigureAwait(true);
-            if (pongPayload is not null
-                && NetplayControlCodec.TryDecodePing(pongPayload, out long echoed, out bool isReply)
-                && isReply
-                && echoed == pingStarted)
-            {
-                double probeRtt = Stopwatch.GetElapsedTime(pingStarted).TotalMilliseconds;
-                requestedDelay = Math.Max(
-                    requestedDelay,
-                    NetplayDelayRecommendation.RecommendFrames(probeRtt));
-            }
-        }
-
         if (_options.Mode == NetplayDialogMode.ReconnectJoin
             && _autoDelay.IsChecked == true
             && _options.LastHandshakeRttMilliseconds > 0)
@@ -888,6 +874,7 @@ internal sealed class NetplayWindow : Window
                 NetplayDelayRecommendation.RecommendFrames(_options.LastHandshakeRttMilliseconds));
         }
 
+        bool autoDelay = _autoDelay.IsChecked == true;
         var request = new NetplayJoinRequest(
             _options.Mode == NetplayDialogMode.ReconnectJoin
                 ? NetplayJoinKind.Reconnect
@@ -898,8 +885,10 @@ internal sealed class NetplayWindow : Window
             _options.LastFrameHash,
             requestedDelay,
             2,
-            _options.DiscId);
-        long requestStarted = Stopwatch.GetTimestamp();
+            _options.DiscId)
+        {
+            AutoDelay = autoDelay,
+        };
         await channel.SendAsync(NetplayControlCodec.Encode(request), cancellationToken).ConfigureAwait(true);
         byte[]? responsePayload = await channel.ReceiveAsync(cancellationToken).ConfigureAwait(true);
         double handshakeRtt = Stopwatch.GetElapsedTime(requestStarted).TotalMilliseconds;
@@ -917,14 +906,57 @@ internal sealed class NetplayWindow : Window
             return null;
         }
 
-        _status.Text = "Receiving the machine state...";
-        byte[]? statePayload = await channel.ReceiveAsync(cancellationToken).ConfigureAwait(true);
-        if (statePayload is null
-            || !NetplayControlCodec.TryDecodeState(statePayload, out NetplayStateMessage? state)
-            || state is null)
+        byte inputDelay = response.InputDelay;
+        NetplayStateMessage? state = null;
+        if (autoDelay)
         {
-            _status.Text = "The host did not send a readable state.";
-            return null;
+            byte recommended = NetplayDelayNegotiation.Recommend(
+                inputDelay,
+                handshakeRtt,
+                autoTune: true);
+            await channel.SendAsync(
+                    NetplayControlCodec.EncodeDelayRequest(new NetplayDelayMessage(recommended)),
+                    cancellationToken)
+                .ConfigureAwait(true);
+            byte[]? decision = await ReceiveWithTimeoutAsync(
+                    channel,
+                    TimeSpan.FromSeconds(5),
+                    cancellationToken)
+                .ConfigureAwait(true);
+            if (decision is null)
+            {
+                _status.Text = "The host closed the channel during delay negotiation.";
+                return null;
+            }
+
+            if (NetplayControlCodec.TryDecodeDelayResponse(decision, out NetplayDelayMessage accepted))
+            {
+                inputDelay = accepted.Frames;
+            }
+            else if (NetplayControlCodec.TryDecodeState(decision, out NetplayStateMessage? earlyState)
+                && earlyState is not null)
+            {
+                // A host that predates delay negotiation sends the state immediately.
+                state = earlyState;
+            }
+            else
+            {
+                _status.Text = "The host sent an invalid delay response.";
+                return null;
+            }
+        }
+
+        if (state is null)
+        {
+            _status.Text = "Receiving the machine state...";
+            byte[]? statePayload = await channel.ReceiveAsync(cancellationToken).ConfigureAwait(true);
+            if (statePayload is null
+                || !NetplayControlCodec.TryDecodeState(statePayload, out state)
+                || state is null)
+            {
+                _status.Text = "The host did not send a readable state.";
+                return null;
+            }
         }
 
         string? error = _options.ApplyState(state);
@@ -942,13 +974,36 @@ internal sealed class NetplayWindow : Window
             SessionId = response.SessionId,
             ContentHash = response.ContentHash,
             StartFrame = state.StartFrame,
-            InputDelay = response.InputDelay,
+            InputDelay = inputDelay,
             HostAddress = hostAddress,
             Port = port,
             Lobby = lobby,
             DisplayName = DisplayNameText(),
             HandshakeRttMilliseconds = handshakeRtt,
         };
+    }
+
+    private static async Task<byte[]?> ReceiveWithTimeoutAsync(
+        NetplayControlChannel channel,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limited.CancelAfter(timeout);
+        try
+        {
+            return await channel.ReceiveAsync(limited.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException
+            or SocketException
+            or InvalidDataException)
+        {
+            return null;
+        }
     }
 
     private async Task<NetplayJoinResponse> SendResponseAsync(

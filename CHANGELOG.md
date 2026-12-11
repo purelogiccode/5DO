@@ -15,19 +15,19 @@ interpolation, void-bar, and live-clock features.
   achievements, screenshot-on-unlock, and durable offline unlock/leaderboard queues.
   Bonus/specialty/exclusive subset selection remains blocked by the RetroAchievements API;
   hardcore approval remains external.
-- **Reconnect-time automatic delay tuning.** The reconnect dialog offers **Auto-tune delay
-  on reconnect**. The join requests the latency-derived recommendation, and the host
-  accepts a higher request up to 30 frames. Fresh sessions use the host's chosen delay
-  unless the join enables auto-tune.
-- **Fresh-session automatic delay selection.** With auto-tune enabled, the join probes the
-  control channel before sending the join request, computes the latency-derived input lead,
-  and asks for it. The host accepts a higher value up to 30 frames when its own auto-tune
-  option is enabled; both peers use the response delay. The CLI exposes `--auto-delay` on
-  host and join.
-- **In-session netplay chat.** **Netplay > Chat...** opens a chat window while a session is
-  running. Messages are limited to 200 characters, are repeated on the UDP link with
-  duplicate suppression, and appear locally and in the peer's window. The CLI session
-  accepts the same chat packets but has no chat input UI.
+- **Reconnect-time automatic delay tuning.** Reconnects reuse the previous handshake RTT
+  and can ask for the latency-derived recommendation; the host accepts a higher request up
+  to 30 frames. The desktop option is now **Auto-tune input delay**.
+- **Fresh-session automatic delay selection.** With auto-tune enabled (the join default),
+  the host answers the join request before capturing state, the join measures the
+  control-channel RTT, and a `DelayRequest`/`DelayResponse` exchange sets the final input
+  lead before the first state transfer. The CLI adds `--auto-delay`/`--no-auto-delay` and
+  reports `inputDelay` in JSON.
+- **In-session netplay chat.** **Netplay > Chat...** opens a modeless chat window while a
+  session runs; incoming lines also appear as OSD toasts. Lines are stripped of control
+  characters, capped at 200 UTF-8 bytes, repeated on the UDP path with sequence-based
+  duplicate suppression, and bounded on receive. The CLI relays interactive stdin lines
+  and prints `[chat]` lines on stderr.
 - **Self-hosted Flatpak repository.** `packaging/linux/build-flatpak-repo.sh` exports a
   static OSTree repository, the `.flatpak` bundle, `.flatpakrepo`/`.flatpakref`
   descriptors, and a hosting README. Signing with a GPG key is supported; CI validates
@@ -250,13 +250,13 @@ interpolation, void-bar, and live-clock features.
 - **Named input profiles are case-insensitive on Linux.** Loading, saving, or deleting
   `arcade` now resolves the existing `Arcade.json` instead of reporting it missing or
   creating a duplicate. Save returns the on-disk profile name.
-- **Netplay reconnect finish race.** A normal close no longer completes the session before
-  the final input arrives. The peer keeps a one-second grace, requests the missing input,
-  and only then completes; the CLI also treats a remotely completed session as complete
-  instead of reconnecting. Both peers now finish the same frame count after a reconnect.
-- **Netplay transport failures stop cleanly.** Socket and stream send failures mark the
-  session failed instead of escaping the emulation thread, so the desktop failure handler
-  and the CLI reconnect loop can recover from a hard network cut.
+- **Netplay reconnect finish race.** A normal close no longer ends a pending final-frame
+  wait. The finishing peer keeps answering resend requests for two seconds, and the other
+  peer applies the recovered final frame before completing. Both peers finish the same
+  frame count after a reconnect.
+- **Netplay hard-cut handling.** UDP send, poll, and receive socket errors are treated as
+  packet loss instead of escaping the emulation thread, so the lockstep timeout reaches
+  the desktop reconnect flow cleanly.
 
 ## [1.22.0] - 2026-12-05
 

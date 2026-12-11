@@ -74,13 +74,17 @@ checksums are attached, and legal/attribution sign-off is recorded.
   per IP per minute; `/healthz` is exempt.
 - GameLobby stores dashboard metrics and admin data in SQLite; room state is still
   in-memory. There is no account system, moderation, matchmaking, or automated
-  origin-certificate renewal; certificate renewal remains a GameLobby deployment task.
-- The reconnect finish race is fixed in the client: a normal close grants a one-second
-  grace to recover the final input, and the CLI treats a remotely completed session as
-  complete. A live lobby retest across a mid-session reconnect remains.
-- A hard UDP send failure is converted to a transport failure so the desktop failure
-  handler and CLI reconnect loop can recover instead of ending the emulation thread. A
-  router-level blackhole retest remains.
+  origin-certificate renewal.
+- The reconnect finish race is fixed: a normal bye no longer aborts a pending final-frame
+  wait, the finishing peer answers resend requests for two seconds, and the other peer
+  completes after applying that frame. `NetplaySessionTests` covers the lost-final-input
+  order; a fresh two-NAT reconnect re-run is still tracked by `NET-02`.
+- A hard UDP blackhole no longer aborts emulation: socket sends and receives treat OS
+  rejection as packet loss, the lockstep timeout ends the session cleanly, and the desktop
+  opens its reconnect flow. Router-level loss should still be retested for the acceptance
+  evidence.
+- In-session chat is plaintext, best-effort UDP. A line can be lost, and lobby relays do
+  not add confidentiality. Control characters and terminal escape sequences are stripped.
 
 ## OpenAL Windows bundles (fixed in 1.10.2)
 

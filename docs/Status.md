@@ -1,5 +1,19 @@
 # Project Status and Next Steps
 
+**2026-12-10, netplay completion, chat, and auto delay (unreleased):** the reconnect
+finish race is fixed with a two-second completion handshake: the finishing peer keeps
+answering resend requests, and the other peer applies the final frame before completing.
+A hard UDP cut now behaves as packet loss instead of throwing `SocketException` through
+the emulation thread, so the session reaches its timeout and the desktop reconnect flow.
+`NET-03` is complete: **Netplay > Chat...** adds modeless in-session chat over the
+redundant UDP path (OSD toasts, control-character stripping, CLI stdin relay), and a
+fresh join now measures the control-channel RTT and negotiates an automatic input delay
+before the first state transfer; reconnects reuse the same exchange. The desktop enables
+**Auto-tune input delay** for joins and the CLI adds `--auto-delay`/`--no-auto-delay` and
+reports `inputDelay`. `NET-02` still tracks automated origin-certificate renewal in
+GameLobby and a fresh two-NAT reconnect acceptance run. Suite **3,013/3,013**; build,
+format, and InspectCode are clean.
+
 **2026-12-10, plan re-baseline and reference audit:** the active
 [ImplementationPlan.md](ImplementationPlan.md) now contains only missing work. The
 completed v1.22.0 baseline and the 4DO/FreeDO/opera-libretro audit moved to
@@ -49,7 +63,7 @@ selection, reconnect-time automatic delay negotiation, shareable lobby invite li
 in-session chat (`NET-03` complete), the netplay
 reconnect finish-race/transport-failure handling (`NET-02` partial), and the Flatpak
 sandbox report/self-hosted repository builder (`REL-09` partial) are available.
-Suite **3,004/3,004**; build, format, and InspectCode
+Suite **3,013/3,013**; build, format, and InspectCode
 are clean; the frontend smoke marker passes.
 
 **2026-12-05, v1.22.0 VRR and paged-library release:** adaptive-sync presentation now

@@ -25,7 +25,6 @@ namespace FiveDo.Frontend.Avalonia.Views;
 public partial class MainWindow
 {
     private NetplayRuntime? _netplay;
-    private NetplayChatWindow? _netplayChatWindow;
     private NetplayControlListener? _netplayListener;
     private bool _netplayEnding;
     private bool _netplayHostMode;
@@ -43,6 +42,7 @@ public partial class MainWindow
     private string _netplayLobbyUrl = "https://lobby.purelogiccode.com";
     private string _netplayLobbyName = Environment.UserName;
     private LobbyNetplaySession? _netplayLobby;
+    private NetplayChatWindow? _netplayChatWindow;
     private FrameBuffer? _netplayHashBuffer;
     private ControllerState _lastNetplayLocalInput;
 
@@ -116,7 +116,7 @@ public partial class MainWindow
     }
 
     [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
-    private void OnNetplayChatAsync(object? sender, RoutedEventArgs e)
+    private void OnNetplayChat(object? sender, RoutedEventArgs e)
     {
         _ = sender;
         _ = e;
@@ -126,16 +126,50 @@ public partial class MainWindow
             return;
         }
 
-        if (_netplayChatWindow is { } existing)
+        if (_netplayChatWindow is not null)
         {
-            existing.Activate();
+            _netplayChatWindow.Activate();
             return;
         }
 
-        var window = new NetplayChatWindow(_netplay.Session);
-        window.Closed += (_, _) => _netplayChatWindow = null;
+        var window = new NetplayChatWindow(SendNetplayChat);
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_netplayChatWindow, window))
+            {
+                _netplayChatWindow = null;
+            }
+        };
         _netplayChatWindow = window;
         window.Show(this);
+    }
+
+    private bool SendNetplayChat(string text)
+    {
+        if (_netplay is null)
+        {
+            return false;
+        }
+
+        if (!_netplay.Session.SendChat(text))
+        {
+            return false;
+        }
+
+        string? normalized = NetplayChatText.Normalize(text);
+        if (normalized is not null)
+        {
+            _netplayChatWindow?.Append("You", normalized);
+        }
+
+        return true;
+    }
+
+    private void DisposeNetplayChat()
+    {
+        NetplayChatWindow? window = _netplayChatWindow;
+        _netplayChatWindow = null;
+        window?.Close();
     }
 
     private async Task StartNetplayAsync(bool host, bool reconnect, bool autoStart = false)
@@ -207,6 +241,7 @@ public partial class MainWindow
             JoinCode = _netplayLobby?.JoinCode
                 ?? (_netplayUseLobby && !host ? _netplayHost : string.Empty),
             LobbySession = reconnect ? _netplayLobby : null,
+            CurrentFrame = CurrentNetplayFrame,
             CaptureState = CaptureNetplayState,
             ApplyState = ApplyNetplayState,
         };
@@ -287,6 +322,7 @@ public partial class MainWindow
 
         NetplayStopMenuItem.IsEnabled = true;
         NetplayChatMenuItem.IsEnabled = true;
+        _netplayChatWindow?.SetConnected(connected: true);
         if (setup.Lobby is { } lobby)
         {
             ShowOsd(
@@ -301,6 +337,18 @@ public partial class MainWindow
                     ? $"Netplay: hosting as player 1 on port {setup.Port}."
                     : $"Netplay: joined {setup.HostAddress}:{setup.Port} as player 2.");
         }
+    }
+
+    private long CurrentNetplayFrame()
+    {
+        if (_machine is null || _runner is null)
+        {
+            return 0;
+        }
+
+        long frame = 0;
+        _runner.Invoke(() => frame = _machine.FramesExecuted);
+        return frame;
     }
 
     private NetplayStateMessage CaptureNetplayState()
@@ -569,12 +617,7 @@ public partial class MainWindow
 
         NetplayStopMenuItem.IsEnabled = false;
         NetplayChatMenuItem.IsEnabled = false;
-        if (_netplayChatWindow is { } chat)
-        {
-            _netplayChatWindow = null;
-            chat.Close();
-        }
-
+        DisposeNetplayChat();
         if (_runner is not null)
         {
             ApplyLatencySettings(_settings);
@@ -619,6 +662,17 @@ public partial class MainWindow
             var frame = netplay.Session.Frame - 1;
             var hash = HashNetplayFrame();
             netplay.Session.PublishHash(frame, hash, netplay.Audio.Hash, netplay.Audio.SampleCount);
+            while (netplay.Session.TryDequeueChat(out string? chat))
+            {
+                string message = chat;
+                string osd = message.Length <= 120 ? message : message[..120] + "...";
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _netplayChatWindow?.Append("Peer", message);
+                    ShowOsd("Chat: " + osd);
+                });
+            }
+
             _netplayLastFrame = frame;
             _netplayLastHash = hash;
             if (frame % 60 == 0)

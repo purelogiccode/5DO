@@ -21,4 +21,23 @@ public sealed class NetplayDelayNegotiationTests
             expected,
             NetplayDelayNegotiation.Resolve(hostDelay, requestedDelay, autoTune));
     }
+
+    [Theory]
+    [InlineData(2, 0, false, 2)]
+    [InlineData(2, 0, true, 2)]
+    [InlineData(2, 100, true, 5)]
+    [InlineData(6, 400, true, 14)]
+    [InlineData(30, 400, true, 30)]
+    [InlineData(40, 400, true, 30)]
+    [InlineData(40, 0, true, 30)]
+    public void Recommend_RaisesTheDelayFromFreshHandshakeRttOnlyWhenEnabled(
+        byte currentDelay,
+        double rttMilliseconds,
+        bool autoTune,
+        byte expected)
+    {
+        Assert.Equal(
+            expected,
+            NetplayDelayNegotiation.Recommend(currentDelay, rttMilliseconds, autoTune));
+    }
 }
