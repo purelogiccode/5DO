@@ -72,7 +72,8 @@ short version:
   gamepad hardware evidence. `PLAT-19` native Wayland Vulkan is blocked until Avalonia
   officially supports Wayland.
 - `REL-08` AUR/AppImageHub/itch.io listings and `REL-10` EmuDeck/RetroDeck integration;
-  `REL-09` Flatpak sandbox/repository work once the licence position is settled.
+  `REL-09` Flatpak repository/sandbox diagnostics are shipped, with physical
+  gamepad/audio/display-sleep acceptance remaining.
 - `UX-16` signed Windows/macOS artifacts when the certificate and Apple account are
   available.
 

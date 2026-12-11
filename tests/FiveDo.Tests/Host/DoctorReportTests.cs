@@ -74,7 +74,8 @@ public sealed class DoctorReportTests
             + "sockets=x11;wayland;pulseaudio;\n"
             + "devices=all;\n"
             + "filesystems=home;/media;/run/media;\n"
-            + "talk-name=org.freedesktop.ScreenSaver;\n");
+            + "[Session Bus Policy]\n"
+            + "org.freedesktop.ScreenSaver=talk\n");
         var checks = new List<DoctorCheck>();
         DoctorReport.ProbeSandbox(checks, path);
 

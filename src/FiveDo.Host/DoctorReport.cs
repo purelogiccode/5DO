@@ -445,9 +445,10 @@ public static class DoctorReport
         }
 
         Dictionary<string, string> context;
+        HashSet<string> sessionBusTalk;
         try
         {
-            context = ReadFlatpakContext(path);
+            (context, sessionBusTalk) = ReadFlatpakInfo(path);
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
@@ -487,7 +488,7 @@ public static class DoctorReport
             missing.Add("home filesystem");
         }
 
-        if (!HasContextValue(context, "talk-name", "org.freedesktop.ScreenSaver"))
+        if (!sessionBusTalk.Contains("org.freedesktop.ScreenSaver"))
         {
             missing.Add("display-sleep inhibit");
         }
@@ -503,32 +504,46 @@ public static class DoctorReport
                 "Missing permissions: " + string.Join(", ", missing)));
     }
 
-    private static Dictionary<string, string> ReadFlatpakContext(string path)
+    private static (Dictionary<string, string> Context, HashSet<string> SessionBusTalk)
+        ReadFlatpakInfo(string path)
     {
         var context = new Dictionary<string, string>(StringComparer.Ordinal);
-        var inContext = false;
+        var sessionBusTalk = new HashSet<string>(StringComparer.Ordinal);
+        var section = string.Empty;
         foreach (var line in File.ReadLines(path))
         {
             var trimmed = line.Trim();
             if (trimmed.StartsWith('['))
             {
-                inContext = string.Equals(trimmed, "[Context]", StringComparison.Ordinal);
+                section = trimmed;
                 continue;
             }
 
-            if (!inContext || trimmed.Length == 0)
+            if (trimmed.Length == 0)
             {
                 continue;
             }
 
             var equals = trimmed.IndexOf('=');
-            if (equals > 0)
+            if (equals <= 0)
             {
-                context[trimmed[..equals]] = trimmed[(equals + 1)..];
+                continue;
+            }
+
+            var key = trimmed[..equals];
+            var value = trimmed[(equals + 1)..];
+            if (string.Equals(section, "[Context]", StringComparison.Ordinal))
+            {
+                context[key] = value;
+            }
+            else if (string.Equals(section, "[Session Bus Policy]", StringComparison.Ordinal)
+                && string.Equals(value.Trim(), "talk", StringComparison.Ordinal))
+            {
+                _ = sessionBusTalk.Add(key.Trim());
             }
         }
 
-        return context;
+        return (context, sessionBusTalk);
     }
 
     private static bool HasContextValue(

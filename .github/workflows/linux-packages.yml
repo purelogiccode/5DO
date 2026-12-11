@@ -268,7 +268,7 @@ jobs:
               'sockets=.*pulseaudio' \
               'devices=all' \
               'filesystems=.*home' \
-              'talk-name=org.freedesktop.ScreenSaver'; do
+              'org.freedesktop.ScreenSaver=talk'; do
             if ! grep -Eq "$pattern" <<<"$permissions"; then
               echo "The Flatpak sandbox is missing '$pattern'." >&2
               exit 1
