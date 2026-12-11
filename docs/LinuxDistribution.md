@@ -253,6 +253,42 @@ GNOME Software 46.0:
 
 Evidence: [TestCorpus.md](TestCorpus.md) §1.1cp.
 
+### 5.3 Self-hosted Flatpak repository
+
+`packaging/linux/build-flatpak-repo.sh` builds a static OSTree repository plus the
+descriptors a client needs:
+
+```sh
+bash packaging/linux/build-flatpak-repo.sh \
+  --bundle artifacts/bundle/linux-x64 --rid linux-x64 \
+  --version 1.22.0 --repo-url https://mirror.example.internal/5do \
+  --output /srv/5do/flatpak --gpg-key <fingerprint>
+```
+
+The output contains `repo/`, `packages/*.flatpak`, `5do.flatpakrepo`,
+`5do.flatpakref`, and a hosting README. Serve the directory over HTTPS; clients run:
+
+```sh
+flatpak remote-add --user --if-not-exists 5do \
+  https://mirror.example.internal/5do/5do.flatpakrepo
+flatpak install --user 5do io.github.purelogiccode.FiveDO
+flatpak run io.github.purelogiccode.FiveDO
+```
+
+Sign the repository with `--gpg-key` so the generated descriptors carry the public key
+and `flatpak` verifies the summary. An unsigned repository works only with
+`--no-gpg-verify` and is appropriate for a throwaway test, not a public mirror. The
+repository is additive: `flatpak build-update-repo` updates the summary and static
+deltas in place, so pinned versions remain available.
+
+CI validates the exported repository (`repo/config` and
+`flatpak build-update-repo --generate-static-deltas`) while building each Flatpak, checks
+the sandbox permissions (`network`, `pulseaudio`, `devices=all`, home filesystem, and
+`org.freedesktop.ScreenSaver`), and runs `5do-cli doctor --json` inside the sandbox.
+Physical gamepad, audio-device, and display-sleep-inhibit acceptance still needs the
+target Linux hardware; the repository and descriptors are operator tooling and are not
+published as a project service.
+
 ---
 
 ## 6. Releasing and validating
@@ -283,8 +319,10 @@ CI (`linux-packages.yml`, called by `release.yml`) already:
 - installs the `.deb` with `apt-get install`, checks the generated symlinks, desktop
   entry, MIME, metainfo, and icon, runs `5do --version`, `5do-cli selftest --json`, and
   `5do-cli doctor`, then removes the package and verifies the removal;
-- installs each `.flatpak` and runs `5do-cli --version` and `5do-cli selftest --json`
-  inside the sandbox;
+- installs each `.flatpak` and runs `5do-cli --version`, `5do-cli selftest --json`, and
+  `5do-cli doctor --json` inside the sandbox, verifies the sandbox permissions, and
+  validates the exported OSTree repository;
+- writes `SHA256SUMS-linux.txt` for the `.deb`/`.rpm`/AppImage/Flatpak artifacts;
 - publishes `5do-linux-installers` (packages and checksums), which `release.yml`
   attaches to the GitHub release.
 

@@ -86,6 +86,7 @@ jobs:
             dpkg-dev \
             flatpak \
             flatpak-builder \
+            jq \
             rpm \
             shared-mime-info \
             zstd \
@@ -166,6 +167,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          for script in packaging/linux/*.sh; do
+            bash -n "$script"
+          done
           desktop-file-validate packaging/5do.desktop packaging/5do-portable.desktop
           # AppStream checks that <launchable> resolves to an installed desktop file.
           sudo install -m 0644 packaging/5do.desktop /usr/share/applications/5do.desktop
@@ -242,16 +246,48 @@ jobs:
             --bundle "artifacts/bundle/${{ matrix.rid }}" \
             --rid "${{ matrix.rid }}" \
             --version "$VERSION" \
-            --output artifacts/installers
+            --output artifacts/installers \
+            --repo-dir "artifacts/installers/flatpak-repo-${IMAGE_ARCH}"
 
           bundle="artifacts/installers/5do-${VERSION}-linux-${IMAGE_ARCH}.flatpak"
           test -f "$bundle"
+          test -f "artifacts/installers/flatpak-repo-${IMAGE_ARCH}/config"
+          flatpak build-update-repo --generate-static-deltas "artifacts/installers/flatpak-repo-${IMAGE_ARCH}"
 
+          app_id=io.github.purelogiccode.FiveDO
           # Install the shipped bundle and run the CLI inside the sandbox: this proves
           # the self-contained apphosts start against the Flatpak runtime.
           flatpak install --user --noninteractive -y "$bundle"
-          flatpak run --command=5do-cli io.github.purelogiccode.FiveDO --version
-          flatpak run --command=5do-cli io.github.purelogiccode.FiveDO selftest --json
+          flatpak run --command=5do-cli "$app_id" --version
+          flatpak run --command=5do-cli "$app_id" selftest --json
+
+          permissions="$(flatpak info --user --show-permissions "$app_id")"
+          printf '%s\n' "$permissions"
+          for pattern in \
+              'shared=network' \
+              'sockets=.*pulseaudio' \
+              'devices=all' \
+              'filesystems=.*home' \
+              'talk-name=org.freedesktop.ScreenSaver'; do
+            if ! grep -Eq "$pattern" <<<"$permissions"; then
+              echo "The Flatpak sandbox is missing '$pattern'." >&2
+              exit 1
+            fi
+          done
+
+          # The display-sleep inhibitor prefers python3 + dbus on the host. If the
+          # runtime does not carry the module, report it instead of failing packaging;
+          # the app falls back to the null backend and the sandbox permission is still
+          # present for hosts that do.
+          if ! flatpak run --command=sh "$app_id" -c 'python3 -c "import dbus"' 2>/dev/null; then
+            echo "::warning::python3-dbus is unavailable in the Flatpak runtime; display-sleep inhibit falls back to no-op."
+          fi
+
+          flatpak run --command=5do-cli "$app_id" doctor --json > artifacts/flatpak-doctor.json
+          jq -e '.checks[] | select(.name == "Flatpak sandbox" and .status == "ok")' \
+            artifacts/flatpak-doctor.json >/dev/null
+          jq -r '.checks[] | select(.name == "Display sleep inhibit") | "\(.status): \(.detail)"' \
+            artifacts/flatpak-doctor.json
 
       - name: Upload ${{ matrix.rid }} packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

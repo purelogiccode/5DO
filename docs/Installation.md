@@ -209,6 +209,14 @@ Named profiles live under `profiles/<name>/` and can be selected with
 - `flatpak install --user ./5do-<version>-linux-<arch>.flatpak` installs the sandboxed
   build. It keeps its data under `~/.var/app/io.github.purelogiccode.FiveDO/`, while the
   file picker can still read BIOS and disc images from your home directory.
+- The Flatpak asks for network, X11/Wayland, PulseAudio, `devices=all` (gamepads,
+  optical drives, and DRI render nodes), home/media filesystems, and the
+  `org.freedesktop.ScreenSaver` name for display-sleep inhibit. `5do-cli doctor` reports
+  a **Flatpak sandbox** row and the display-sleep backend inside the sandbox.
+- A self-hosted Flatpak repository can be built with
+  `packaging/linux/build-flatpak-repo.sh`; it emits the OSTree repository, a
+  `.flatpakrepo`, a `.flatpakref`, and a hosting README. See
+  [Linux distribution](LinuxDistribution.md) §5.2.
 - X11 works directly. On a Wayland session the shell uses the OpenGL presenter; native
   Wayland Vulkan is deferred until Avalonia officially supports Wayland (plan §4).
   `5do-cli doctor` reports which session case applies.

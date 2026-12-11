@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using FiveDo.Core;
@@ -59,6 +60,38 @@ public sealed class DoctorReportTests
         Assert.Equal(DoctorStatus.Ok, bios.Status);
         Assert.Contains("Panasonic FZ-1", bios.Detail, StringComparison.Ordinal);
         Assert.True(result.Bios.HasBios);
+    }
+
+    [Fact]
+    public void ProbeSandbox_ReportsCompleteAndMissingPermissions()
+    {
+        using var folder = new TempFolder();
+        var path = Path.Combine(folder.Path, ".flatpak-info");
+        File.WriteAllText(
+            path,
+            "[Context]\n"
+            + "shared=network;\n"
+            + "sockets=x11;wayland;pulseaudio;\n"
+            + "devices=all;\n"
+            + "filesystems=home;/media;/run/media;\n"
+            + "talk-name=org.freedesktop.ScreenSaver;\n");
+        var checks = new List<DoctorCheck>();
+        DoctorReport.ProbeSandbox(checks, path);
+
+        DoctorCheck complete = Assert.Single(checks);
+        Assert.Equal(DoctorStatus.Ok, complete.Status);
+
+        File.WriteAllText(
+            path,
+            "[Context]\nshared=network;\nsockets=x11;\ndevices=dri;\nfilesystems=home;\n");
+        checks.Clear();
+        DoctorReport.ProbeSandbox(checks, path);
+
+        DoctorCheck incomplete = Assert.Single(checks);
+        Assert.Equal(DoctorStatus.Warn, incomplete.Status);
+        Assert.Contains("PulseAudio", incomplete.Detail, StringComparison.Ordinal);
+        Assert.Contains("devices=all", incomplete.Detail, StringComparison.Ordinal);
+        Assert.Contains("display-sleep", incomplete.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -46,9 +46,10 @@ achievements window, the local leaderboard browser, opt-in unofficial achievemen
 offline leaderboard-score queue (`UX-42` complete), a netplay quality display,
 measured handshake RTT, an advisory delay recommendation, fresh-session automatic delay
 selection, reconnect-time automatic delay negotiation, shareable lobby invite links, and
-in-session chat (`NET-03` complete), and the netplay
-reconnect finish-race/transport-failure handling (`NET-02` partial) are available.
-Suite **3,003/3,003**; build, format, and InspectCode
+in-session chat (`NET-03` complete), the netplay
+reconnect finish-race/transport-failure handling (`NET-02` partial), and the Flatpak
+sandbox report/self-hosted repository builder (`REL-09` partial) are available.
+Suite **3,004/3,004**; build, format, and InspectCode
 are clean; the frontend smoke marker passes.
 
 **2026-12-05, v1.22.0 VRR and paged-library release:** adaptive-sync presentation now

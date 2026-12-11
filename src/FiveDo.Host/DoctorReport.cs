@@ -92,6 +92,8 @@ public static class DoctorReport
         }
 
         ProbeSettings(checks);
+        ProbeSandbox(checks);
+        ProbeDisplaySleep(checks);
 
         BiosDiscoveryResult biosResult;
         try
@@ -432,6 +434,127 @@ public static class DoctorReport
             OperatingSystem.IsWindows()
                 ? "No optical drive with readable media. Insert a disc and use File > Boot Optical Drive."
                 : "No /dev/sr* device. File > Boot Optical Drive needs an attached drive."));
+    }
+
+    internal static void ProbeSandbox(List<DoctorCheck> checks, string? infoPath = null)
+    {
+        var path = infoPath ?? "/.flatpak-info";
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        Dictionary<string, string> context;
+        try
+        {
+            context = ReadFlatpakContext(path);
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException)
+        {
+            checks.Add(new DoctorCheck(
+                "Flatpak sandbox",
+                DoctorStatus.Warn,
+                $"Could not read {path}: {exception.Message}"));
+            return;
+        }
+
+        var missing = new List<string>();
+        if (!HasContextValue(context, "shared", "network"))
+        {
+            missing.Add("network");
+        }
+
+        if (!HasContextValue(context, "sockets", "x11")
+            && !HasContextValue(context, "sockets", "wayland"))
+        {
+            missing.Add("X11/Wayland");
+        }
+
+        if (!HasContextValue(context, "sockets", "pulseaudio"))
+        {
+            missing.Add("PulseAudio");
+        }
+
+        if (!HasContextValue(context, "devices", "all"))
+        {
+            missing.Add("devices=all");
+        }
+
+        if (!HasContextValue(context, "filesystems", "home"))
+        {
+            missing.Add("home filesystem");
+        }
+
+        if (!HasContextValue(context, "talk-name", "org.freedesktop.ScreenSaver"))
+        {
+            missing.Add("display-sleep inhibit");
+        }
+
+        checks.Add(missing.Count == 0
+            ? new DoctorCheck(
+                "Flatpak sandbox",
+                DoctorStatus.Ok,
+                "network, X11/Wayland, PulseAudio, devices=all, home filesystem, display-sleep inhibit")
+            : new DoctorCheck(
+                "Flatpak sandbox",
+                DoctorStatus.Warn,
+                "Missing permissions: " + string.Join(", ", missing)));
+    }
+
+    private static Dictionary<string, string> ReadFlatpakContext(string path)
+    {
+        var context = new Dictionary<string, string>(StringComparer.Ordinal);
+        var inContext = false;
+        foreach (var line in File.ReadLines(path))
+        {
+            var trimmed = line.Trim();
+            if (trimmed.StartsWith('['))
+            {
+                inContext = string.Equals(trimmed, "[Context]", StringComparison.Ordinal);
+                continue;
+            }
+
+            if (!inContext || trimmed.Length == 0)
+            {
+                continue;
+            }
+
+            var equals = trimmed.IndexOf('=');
+            if (equals > 0)
+            {
+                context[trimmed[..equals]] = trimmed[(equals + 1)..];
+            }
+        }
+
+        return context;
+    }
+
+    private static bool HasContextValue(
+        Dictionary<string, string> context,
+        string key,
+        string value)
+    {
+        return context.TryGetValue(key, out var raw)
+            && raw.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Contains(value, StringComparer.Ordinal);
+    }
+
+    private static void ProbeDisplaySleep(List<DoctorCheck> checks)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        bool available = LinuxDisplaySleepBackend.IsAvailable;
+        checks.Add(new DoctorCheck(
+            "Display sleep inhibit",
+            available ? DoctorStatus.Ok : DoctorStatus.Info,
+            available
+                ? "ScreenSaver inhibitor available"
+                : "python3 with dbus is unavailable; the screen may blank during play"));
     }
 
     private static void ProbeSettings(List<DoctorCheck> checks)

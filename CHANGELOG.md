@@ -28,6 +28,14 @@ interpolation, void-bar, and live-clock features.
   running. Messages are limited to 200 characters, are repeated on the UDP link with
   duplicate suppression, and appear locally and in the peer's window. The CLI session
   accepts the same chat packets but has no chat input UI.
+- **Self-hosted Flatpak repository.** `packaging/linux/build-flatpak-repo.sh` exports a
+  static OSTree repository, the `.flatpak` bundle, `.flatpakrepo`/`.flatpakref`
+  descriptors, and a hosting README. Signing with a GPG key is supported; CI validates
+  the exported repository on both architectures.
+- **Flatpak sandbox diagnostics.** `5do-cli doctor` reports a **Flatpak sandbox** row with
+  network, X11/Wayland, PulseAudio, `devices=all`, home filesystem, and display-sleep
+  permissions, plus the display-sleep backend status. CI checks the sandbox permissions
+  and runs `doctor --json` inside the installed Flatpak.
 - **Latency-aware netplay delay recommendation.** The join handshake RTT now produces
   an advisory input-delay value (`ceil(one-way / field time) + 2`, clamped to 2–30
   frames). The status line shows the negotiated delay and the recommendation, so a

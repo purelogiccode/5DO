@@ -143,8 +143,48 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
         "except Exception:\n" +
         "    pass\n";
 
-    private static readonly Lazy<bool> Available =
-        new(() => OperatingSystem.IsLinux() && FindOnPath(Python));
+    private static readonly Lazy<bool> Available = new(Probe);
+
+    private static bool Probe()
+    {
+        if (!OperatingSystem.IsLinux() || !FindOnPath(Python))
+        {
+            return false;
+        }
+
+        try
+        {
+            var start = new ProcessStartInfo
+            {
+                FileName = Python,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            start.ArgumentList.Add("-c");
+            start.ArgumentList.Add("import dbus");
+            using Process? process = Process.Start(start);
+            if (process is null)
+            {
+                return false;
+            }
+
+            if (!process.WaitForExit(1000))
+            {
+                process.Kill(entireProcessTree: true);
+                return false;
+            }
+
+            return process.ExitCode == 0;
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception
+            or InvalidOperationException
+            or IOException)
+        {
+            Serilog.Log.Debug(exception, "The D-Bus Python probe failed.");
+            return false;
+        }
+    }
 
     private Process? _process;
 
