@@ -28,6 +28,68 @@ public sealed class NetplayControlTests
     }
 
     [Fact]
+    public void JoinRequest_AutoDelayRoundTripsAndLegacyPayloadDecodes()
+    {
+        var expected = new NetplayJoinRequest(
+            NetplayJoinKind.Fresh,
+            0x0123456789ABCDEF,
+            0,
+            0,
+            0,
+            4,
+            2,
+            "disc-id")
+        {
+            AutoDelay = true,
+        };
+        byte[] payload = NetplayControlCodec.Encode(expected);
+
+        Assert.True(NetplayControlCodec.TryDecodeJoinRequest(payload, out NetplayJoinRequest actual));
+        Assert.Equal(expected, actual);
+        Assert.True(actual.AutoDelay);
+
+        // The flag is the high bit of the delay byte, so the payload length is unchanged
+        // and a peer that predates the negotiation still reads a well-formed request.
+        var legacy = new NetplayJoinRequest(
+            NetplayJoinKind.Fresh,
+            0x0123456789ABCDEF,
+            0,
+            0,
+            0,
+            4,
+            2,
+            "disc-id");
+        Assert.True(NetplayControlCodec.TryDecodeJoinRequest(
+            NetplayControlCodec.Encode(legacy),
+            out NetplayJoinRequest decodedLegacy));
+        Assert.False(decodedLegacy.AutoDelay);
+        Assert.Equal(4, decodedLegacy.InputDelay);
+        Assert.Equal(legacy.DiscId, decodedLegacy.DiscId);
+    }
+
+    [Fact]
+    public void DelayMessages_RoundTripAndRejectOutOfRange()
+    {
+        var request = new NetplayDelayMessage(12);
+        Assert.True(NetplayControlCodec.TryDecodeDelayRequest(
+            NetplayControlCodec.EncodeDelayRequest(request),
+            out NetplayDelayMessage decodedRequest));
+        Assert.Equal(request, decodedRequest);
+
+        var response = new NetplayDelayMessage(7);
+        Assert.True(NetplayControlCodec.TryDecodeDelayResponse(
+            NetplayControlCodec.EncodeDelayResponse(response),
+            out NetplayDelayMessage decodedResponse));
+        Assert.Equal(response, decodedResponse);
+
+        Assert.False(NetplayControlCodec.TryDecodeDelayRequest(
+            NetplayControlCodec.EncodeDelayResponse(response),
+            out _));
+        Assert.False(NetplayControlCodec.TryDecodeDelayRequest([0x06], out _));
+        Assert.False(NetplayControlCodec.TryDecodeDelayResponse([0x07, 121], out _));
+    }
+
+    [Fact]
     public void JoinResponse_RoundTrips()
     {
         var expected = new NetplayJoinResponse(

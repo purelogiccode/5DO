@@ -1,8 +1,11 @@
 using System;
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
@@ -15,6 +18,9 @@ namespace FiveDo.Host.Netplay;
 /// </summary>
 public sealed record NetplayOptions
 {
+    /// <summary>The largest input lead accepted by the wire protocol.</summary>
+    public const byte MaximumInputDelayFrames = 120;
+
     /// <summary>Gets the local role. The host owns player 1; the join owns player 2.</summary>
     public NetplayRole Role { get; init; }
 
@@ -53,7 +59,7 @@ public sealed record NetplayOptions
     public void Validate()
     {
         ArgumentOutOfRangeException.ThrowIfNegative(FirstFrame);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(InputDelayFrames, (byte)120);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(InputDelayFrames, MaximumInputDelayFrames);
         ArgumentOutOfRangeException.ThrowIfLessThan(PlayerCount, (byte)2);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(PlayerCount, (byte)2);
         if (StepTimeout <= TimeSpan.Zero)
@@ -129,6 +135,16 @@ public readonly record struct NetplayDesync(
 /// </remarks>
 public sealed class LockstepSession : IDisposable
 {
+    /// <summary>
+    /// How long a peer keeps waiting for the final input after the remote announces a normal
+    /// completion. The completing peer stays in <see cref="Complete"/> for the same window,
+    /// so it can answer the resend request that recovers a lost last-frame packet.
+    /// </summary>
+    private static readonly TimeSpan CompletionGrace = TimeSpan.FromSeconds(2);
+
+    /// <summary>The maximum number of received chat lines kept for the caller.</summary>
+    private const int MaximumQueuedChatMessages = 64;
+
     private readonly INetplayTransport _transport;
     private readonly NetplayOptions _options;
     private readonly Func<long, ControllerState> _localInput;
@@ -136,6 +152,13 @@ public sealed class LockstepSession : IDisposable
     private readonly Dictionary<long, ControllerButton> _remoteInputs = [];
     private readonly Dictionary<long, NetplayHash> _localHashes = [];
     private readonly Dictionary<long, NetplayHash> _remoteHashes = [];
+    private readonly ConcurrentQueue<string> _outgoingChat = new();
+    private readonly ConcurrentQueue<string> _incomingChat = new();
+    private readonly byte[] _pendingChatPacket = new byte[NetplayCodec.MaxPacketSize];
+    private int _pendingChatLength;
+    private int _pendingChatSends;
+    private uint _nextChatSequence;
+    private uint _lastRemoteChatSequence;
     private readonly byte[] _lastInputPacket = new byte[NetplayCodec.MaxPacketSize];
     private int _lastInputPacketLength;
     private readonly byte[] _receiveBuffer = new byte[NetplayCodec.MaxPacketSize];
@@ -145,7 +168,10 @@ public sealed class LockstepSession : IDisposable
     private readonly Stopwatch _handshakeClock = new();
     private readonly Stopwatch _waitClock = new();
     private readonly Stopwatch _resendClock = new();
+    private readonly Stopwatch _completionClock = new();
     private bool _lastInputPacketValid;
+    private bool _localCompleted;
+    private bool _remoteCompleted;
     private bool _stopRequested;
     private NetplayByeReason _stopReason = NetplayByeReason.PeerStopped;
     private long _nextLocalFrame;
@@ -280,6 +306,7 @@ public sealed class LockstepSession : IDisposable
         }
 
         SendInputPacket();
+        PumpChat();
         _resendClock.Restart();
         return true;
     }
@@ -317,6 +344,7 @@ public sealed class LockstepSession : IDisposable
         }
 
         SendInputPacket();
+        PumpChat();
         _waitClock.Restart();
         _resendClock.Restart();
         var spin = new SpinWait();
@@ -338,6 +366,16 @@ public sealed class LockstepSession : IDisposable
             if (State != NetplaySessionState.Running)
             {
                 RecordWait();
+                return false;
+            }
+
+            if (_remoteCompleted && _completionClock.Elapsed > CompletionGrace)
+            {
+                // The peer announced a normal completion and had the same grace window to
+                // answer our resend requests. The final input never arrived, so finish now
+                // rather than reporting a timeout after a clean session end.
+                RecordWait();
+                State = NetplaySessionState.Completed;
                 return false;
             }
 
@@ -367,6 +405,11 @@ public sealed class LockstepSession : IDisposable
         RemoteInput = new ControllerState(_remoteInputs[frame]);
         Frame = frame + 1;
         Prune(frame);
+        if (_remoteCompleted)
+        {
+            State = NetplaySessionState.Completed;
+        }
+
         return true;
     }
 
@@ -394,6 +437,12 @@ public sealed class LockstepSession : IDisposable
     }
 
     /// <summary>Closes a running session normally.</summary>
+    /// <remarks>
+    /// The peer may still be one frame behind and waiting for the final input packet. A
+    /// normal completion therefore keeps this peer pumping resend requests for
+    /// <see cref="CompletionGrace"/> before it stops, and the receiving peer defers its own
+    /// completion until it has applied that frame.
+    /// </remarks>
     public void Complete()
     {
         if (State != NetplaySessionState.Running)
@@ -401,11 +450,16 @@ public sealed class LockstepSession : IDisposable
             return;
         }
 
+        _localCompleted = true;
         SendBye(NetplayByeReason.Normal);
+        if (_remoteCompleted)
+        {
+            State = NetplaySessionState.Completed;
+            return;
+        }
+
         var grace = Stopwatch.StartNew();
-        var timeout = TimeSpan.FromMilliseconds(
-            Math.Min(2000, _options.StepTimeout.TotalMilliseconds));
-        while (State == NetplaySessionState.Running && grace.Elapsed < timeout)
+        while (State == NetplaySessionState.Running && grace.Elapsed < CompletionGrace)
         {
             Pump();
             if (State != NetplaySessionState.Running)
@@ -420,6 +474,37 @@ public sealed class LockstepSession : IDisposable
         {
             State = NetplaySessionState.Completed;
         }
+    }
+
+    /// <summary>Queues an in-session chat line for the remote peer.</summary>
+    /// <remarks>
+    /// This method is thread-safe: the desktop shell queues text from the UI thread and the
+    /// session thread sends it on the next steps. Chat shares the best-effort datagram path
+    /// with input, so a line can be lost; each line is sent three times to soften loss.
+    /// </remarks>
+    /// <param name="text">Chat text. Control characters are removed.</param>
+    /// <returns><see langword="true"/> when printable text was queued.</returns>
+    public bool SendChat(string text)
+    {
+        ThrowIfDisposed();
+        string? normalized = NetplayChatText.Normalize(text);
+        if (normalized is null
+            || State is not (NetplaySessionState.Running or NetplaySessionState.Handshaking)
+            || _outgoingChat.Count >= MaximumQueuedChatMessages)
+        {
+            return false;
+        }
+
+        _outgoingChat.Enqueue(normalized);
+        return true;
+    }
+
+    /// <summary>Removes one chat line received from the remote peer.</summary>
+    /// <param name="text">Chat text, or <see langword="null"/> when the queue is empty.</param>
+    /// <returns><see langword="true"/> when a line was available.</returns>
+    public bool TryDequeueChat([NotNullWhen(true)] out string? text)
+    {
+        return _incomingChat.TryDequeue(out text);
     }
 
     /// <summary>Stops the session and notifies the peer.</summary>
@@ -578,12 +663,25 @@ public sealed class LockstepSession : IDisposable
     {
         for (var processed = 0; processed < 64; processed++)
         {
-            if (!_transport.TryReceive(_receiveBuffer, out var length))
+            int length;
+            try
             {
+                if (!_transport.TryReceive(_receiveBuffer, out length))
+                {
+                    return;
+                }
+
+                Metrics.RecordReceived(length);
+            }
+            catch (Exception exception) when (exception is SocketException
+                or ObjectDisposedException
+                or IOException)
+            {
+                // A transport can lose its socket while the OS tears down a network path.
+                // Treat it like an empty queue; the step timeout drives reconnection.
                 return;
             }
 
-            Metrics.RecordReceived(length);
             ReadOnlySpan<byte> packet = _receiveBuffer.AsSpan(0, length);
             if (!NetplayCodec.TryPeekType(packet, out NetplayMessageType type))
             {
@@ -653,6 +751,13 @@ public sealed class LockstepSession : IDisposable
 
                     RespondToInputRequest(requestedFrame);
                     break;
+                case NetplayMessageType.Chat:
+                    if (NetplayCodec.TryReadChat(packet, out NetplayChatMessage chat))
+                    {
+                        AcceptChat(chat);
+                    }
+
+                    break;
                 case NetplayMessageType.Bye:
                     if (!NetplayCodec.TryReadBye(packet, out NetplayByeReason reason))
                     {
@@ -662,7 +767,13 @@ public sealed class LockstepSession : IDisposable
 
                     if (reason == NetplayByeReason.Normal)
                     {
-                        State = NetplaySessionState.Completed;
+                        _remoteCompleted = true;
+                        _completionClock.Restart();
+                        if (_localCompleted)
+                        {
+                            State = NetplaySessionState.Completed;
+                        }
+
                         return;
                     }
 
@@ -715,6 +826,42 @@ public sealed class LockstepSession : IDisposable
         {
             CompareHashes(local, hash);
         }
+    }
+
+    private void AcceptChat(in NetplayChatMessage chat)
+    {
+        if (chat.Sequence <= _lastRemoteChatSequence)
+        {
+            return;
+        }
+
+        _lastRemoteChatSequence = chat.Sequence;
+        if (_incomingChat.Count >= MaximumQueuedChatMessages)
+        {
+            _incomingChat.TryDequeue(out _);
+        }
+
+        _incomingChat.Enqueue(chat.Text);
+    }
+
+    private void PumpChat()
+    {
+        if (_pendingChatSends > 0)
+        {
+            Send(_pendingChatPacket.AsSpan(0, _pendingChatLength));
+            _pendingChatSends--;
+            return;
+        }
+
+        if (!_outgoingChat.TryDequeue(out string? text))
+        {
+            return;
+        }
+
+        uint sequence = ++_nextChatSequence;
+        _pendingChatLength = NetplayCodec.WriteChat(_pendingChatPacket, sequence, text);
+        Send(_pendingChatPacket.AsSpan(0, _pendingChatLength));
+        _pendingChatSends = NetplayCodec.ChatRedundancy - 1;
     }
 
     private void CompareHashes(in NetplayHash local, in NetplayHash remote)
@@ -812,8 +959,19 @@ public sealed class LockstepSession : IDisposable
             return;
         }
 
-        _transport.Send(packet);
-        Metrics.RecordSent(packet.Length);
+        try
+        {
+            _transport.Send(packet);
+            Metrics.RecordSent(packet.Length);
+        }
+        catch (Exception exception) when (exception is SocketException
+            or ObjectDisposedException
+            or IOException)
+        {
+            // A dropped send is indistinguishable from packet loss to the peer. Never let
+            // a transient OS socket error abort the emulation thread; the next resend or
+            // the step timeout drives recovery.
+        }
     }
 
     private void SendBye(NetplayByeReason reason)

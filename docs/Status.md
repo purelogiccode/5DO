@@ -1,5 +1,19 @@
 # Project Status and Next Steps
 
+**2026-12-10, netplay completion, chat, and auto delay (unreleased):** the reconnect
+finish race is fixed with a two-second completion handshake: the finishing peer keeps
+answering resend requests, and the other peer applies the final frame before completing.
+A hard UDP cut now behaves as packet loss instead of throwing `SocketException` through
+the emulation thread, so the session reaches its timeout and the desktop reconnect flow.
+`NET-03` is complete: **Netplay > Chat...** adds modeless in-session chat over the
+redundant UDP path (OSD toasts, control-character stripping, CLI stdin relay), and a
+fresh join now measures the control-channel RTT and negotiates an automatic input delay
+before the first state transfer; reconnects reuse the same exchange. The desktop enables
+**Auto-tune input delay** for joins and the CLI adds `--auto-delay`/`--no-auto-delay` and
+reports `inputDelay`. `NET-02` still tracks automated origin-certificate renewal in
+GameLobby and a fresh two-NAT reconnect acceptance run. Suite **3,012/3,012**; build,
+format, and InspectCode are clean.
+
 **2026-12-10, plan re-baseline and reference audit:** the active
 [ImplementationPlan.md](ImplementationPlan.md) now contains only missing work. The
 completed v1.22.0 baseline and the 4DO/FreeDO/opera-libretro audit moved to
@@ -45,7 +59,8 @@ and screenshot-on-achievement-unlock, badge images in unlock toasts and the
 achievements window, the local leaderboard browser, opt-in unofficial achievements, the
 offline leaderboard-score queue (`UX-42` complete), and a netplay quality display,
 measured handshake RTT, an advisory delay recommendation, reconnect-time automatic delay
-negotiation, and shareable lobby invite links (`NET-03` partial) are available.
+negotiation, and shareable lobby invite links (`NET-03`, completed by the netplay entry
+above) are available.
 Suite **2,997/2,997**; build, format, and InspectCode
 are clean; the frontend smoke marker passes.
 

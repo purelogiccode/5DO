@@ -138,7 +138,19 @@ public sealed class LobbyNetplayTransport : INetplayTransport
             throw new InvalidOperationException("The lobby netplay endpoint is not known yet.");
         }
 
-        _socket.SendTo(packet, _remote);
+        try
+        {
+            _socket.SendTo(packet, _remote);
+        }
+        catch (SocketException)
+        {
+            // UDP is best-effort. The relay or direct path may reject a datagram after a
+            // hard route/firewall change; the session timeout starts the reconnect flow.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Shutdown race.
+        }
     }
 
     /// <inheritdoc />
@@ -157,6 +169,10 @@ public sealed class LobbyNetplayTransport : INetplayTransport
             try
             {
                 readable = _socket.Poll(0, SelectMode.SelectRead);
+            }
+            catch (SocketException)
+            {
+                return false;
             }
             catch (ObjectDisposedException)
             {

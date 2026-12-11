@@ -82,6 +82,35 @@ public sealed class NetplayCodecTests
     }
 
     [Fact]
+    public void Chat_RoundTripsAndStripsControlCharacters()
+    {
+        var packet = new byte[NetplayCodec.MaxPacketSize];
+        var length = NetplayCodec.WriteChat(packet, 42, "hello \u001b[31mred\u001b[0m");
+
+        Assert.True(NetplayCodec.TryReadChat(packet.AsSpan(0, length), out NetplayChatMessage message));
+        Assert.Equal(42u, message.Sequence);
+        Assert.Equal("hello [31mred[0m", message.Text);
+        Assert.False(NetplayCodec.TryReadChat(packet.AsSpan(0, length - 1), out _));
+    }
+
+    [Fact]
+    public void Chat_RejectsEmptyOversizeAndInvalidUtf8()
+    {
+        var packet = new byte[NetplayCodec.MaxPacketSize];
+        Assert.Throws<ArgumentException>(() => NetplayCodec.WriteChat(packet, 1, " \u0000 "));
+
+        string longText = new('a', NetplayChatText.MaximumBytes + 50);
+        var length = NetplayCodec.WriteChat(packet, 1, longText);
+        Assert.True(NetplayCodec.TryReadChat(packet.AsSpan(0, length), out NetplayChatMessage truncated));
+        Assert.Equal(NetplayChatText.MaximumBytes, truncated.Text.Length);
+
+        length = NetplayCodec.WriteChat(packet, 1, "ok");
+        byte[] invalid = packet[..length];
+        invalid[^1] = 0xFF;
+        Assert.False(NetplayCodec.TryReadChat(invalid, out _));
+    }
+
+    [Fact]
     public void Reader_RejectsBadMagicVersionLengthAndTruncation()
     {
         var packet = new byte[NetplayCodec.MaxPacketSize];

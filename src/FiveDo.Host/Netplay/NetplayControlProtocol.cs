@@ -24,6 +24,12 @@ public enum NetplayControlMessageType : byte
 
     /// <summary>Either peer closes the control channel.</summary>
     Close = 5,
+
+    /// <summary>The joining peer requests an input delay after measuring handshake RTT.</summary>
+    DelayRequest = 6,
+
+    /// <summary>The hosting peer reports the delay both peers will use.</summary>
+    DelayResponse = 7,
 }
 
 /// <summary>
@@ -91,7 +97,15 @@ public readonly record struct NetplayJoinRequest(
     uint LastFrameHash,
     byte InputDelay,
     byte PlayerCount,
-    string DiscId);
+    string DiscId)
+{
+    /// <summary>
+    /// Gets whether the join wants to choose the delay from the measured handshake RTT
+    /// before the state transfer. The flag shares the delay byte (high bit), so a peer that
+    /// predates the negotiation still decodes the request and keeps its offered delay.
+    /// </summary>
+    public bool AutoDelay { get; init; }
+}
 
 /// <summary>
 /// The hosting peer's control response.
@@ -157,6 +171,13 @@ public readonly record struct NetplayStateAck(
     string Message);
 
 /// <summary>
+/// A delay offer or decision exchanged before a fresh state transfer.
+/// </summary>
+/// <param name="Frames">Input lead in emulated frames.</param>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct NetplayDelayMessage(byte Frames);
+
+/// <summary>
 /// A control-channel close notification.
 /// </summary>
 /// <param name="Reason">Close reason.</param>
@@ -192,7 +213,7 @@ public static class NetplayControlCodec
         writer.Write(request.SessionId);
         writer.Write(request.LastFrame);
         writer.Write(request.LastFrameHash);
-        writer.Write(request.InputDelay);
+        writer.Write((byte)(request.InputDelay | (request.AutoDelay ? 0x80 : 0)));
         writer.Write(request.PlayerCount);
         writer.Write(request.DiscId ?? string.Empty);
         writer.Flush();
@@ -226,7 +247,9 @@ public static class NetplayControlCodec
             var sessionId = reader.ReadUInt64();
             var lastFrame = reader.ReadInt64();
             var lastFrameHash = reader.ReadUInt32();
-            var inputDelay = reader.ReadByte();
+            byte rawDelay = reader.ReadByte();
+            var inputDelay = (byte)(rawDelay & 0x7F);
+            var autoDelay = (rawDelay & 0x80) != 0;
             var playerCount = reader.ReadByte();
             var discId = reader.ReadString();
             if (!AtEnd(reader))
@@ -242,7 +265,10 @@ public static class NetplayControlCodec
                 lastFrameHash,
                 inputDelay,
                 playerCount,
-                discId);
+                discId)
+            {
+                AutoDelay = autoDelay,
+            };
             return true;
         }
         catch (Exception exception) when (IsDecodeException(exception))
@@ -429,6 +455,44 @@ public static class NetplayControlCodec
         }
     }
 
+    /// <summary>Encodes a join's delay request.</summary>
+    /// <param name="message">Requested delay.</param>
+    /// <returns>Payload bytes.</returns>
+    public static byte[] EncodeDelayRequest(in NetplayDelayMessage message)
+    {
+        return EncodeDelay(NetplayControlMessageType.DelayRequest, message.Frames);
+    }
+
+    /// <summary>Decodes a join's delay request.</summary>
+    /// <param name="payload">Payload bytes.</param>
+    /// <param name="message">Decoded delay.</param>
+    /// <returns><see langword="true"/> when the payload is a valid delay request.</returns>
+    public static bool TryDecodeDelayRequest(
+        ReadOnlySpan<byte> payload,
+        out NetplayDelayMessage message)
+    {
+        return TryDecodeDelay(payload, NetplayControlMessageType.DelayRequest, out message);
+    }
+
+    /// <summary>Encodes the host's delay decision.</summary>
+    /// <param name="message">Accepted delay.</param>
+    /// <returns>Payload bytes.</returns>
+    public static byte[] EncodeDelayResponse(in NetplayDelayMessage message)
+    {
+        return EncodeDelay(NetplayControlMessageType.DelayResponse, message.Frames);
+    }
+
+    /// <summary>Decodes the host's delay decision.</summary>
+    /// <param name="payload">Payload bytes.</param>
+    /// <param name="message">Decoded delay.</param>
+    /// <returns><see langword="true"/> when the payload is a valid delay response.</returns>
+    public static bool TryDecodeDelayResponse(
+        ReadOnlySpan<byte> payload,
+        out NetplayDelayMessage message)
+    {
+        return TryDecodeDelay(payload, NetplayControlMessageType.DelayResponse, out message);
+    }
+
     /// <summary>Encodes a close notification.</summary>
     /// <param name="close">Close notification to encode.</param>
     /// <returns>Payload bytes.</returns>
@@ -477,6 +541,38 @@ public static class NetplayControlCodec
         {
             return false;
         }
+    }
+
+    private static byte[] EncodeDelay(NetplayControlMessageType type, byte frames)
+    {
+        if (frames > NetplayOptions.MaximumInputDelayFrames)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(frames),
+                $"A delay of {frames} frames exceeds the supported maximum.");
+        }
+
+        return [(byte)type, frames];
+    }
+
+    private static bool TryDecodeDelay(
+        ReadOnlySpan<byte> payload,
+        NetplayControlMessageType type,
+        out NetplayDelayMessage message)
+    {
+        message = default;
+        if (payload.Length != 2 || payload[0] != (byte)type)
+        {
+            return false;
+        }
+
+        if (payload[1] > NetplayOptions.MaximumInputDelayFrames)
+        {
+            return false;
+        }
+
+        message = new NetplayDelayMessage(payload[1]);
+        return true;
     }
 
     private static BinaryReader CreateReader(ReadOnlySpan<byte> payload)

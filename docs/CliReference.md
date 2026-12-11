@@ -1209,7 +1209,9 @@ Options:
 
 - `--bios <path>` (required), `--bios2 <path>`.
 - `--port <n>`: TCP and UDP port (default 5600; host prints the actual port).
-- `--delay <n>`: input lead in frames (default 4; the host sets the join's value).
+- `--delay <n>`: initial input lead in frames (default 4; the host offers the value).
+- `--auto-delay` / `--no-auto-delay`: let the join raise the delay from the measured
+  handshake RTT before the first state transfer and on each reconnect (default enabled).
 - `--frames <n>`: frames to execute (default 3600).
 - `--input-script <path>`: local player's deterministic input script.
 - `--reconnect-timeout <seconds>`: reconnect/listen deadline (default 30; 0 disables the
@@ -1228,13 +1230,22 @@ Options:
 If the UDP link drops, the host keeps the TCP listener open and the join reconnects.
 The host sends its current state and both resume at that frame, so the join may move
 forward past its last confirmed frame. The join includes its last frame and hash in the
-reconnect request. A deliberate packet loss of every third input datagram is recovered by
-the eight-entry redundant input window; longer gaps use an explicit input request.
+reconnect request. A normal completion uses a two-way bye handshake: the peer that
+finishes first keeps answering resend requests for two seconds, so a lost final input
+packet cannot leave the other peer one frame short. A deliberate packet loss of every
+third input datagram is recovered by the eight-entry redundant input window; longer gaps
+use an explicit input request.
+
+When stdin is interactive, each line typed while a session runs is sent as netplay chat
+and echoed on stderr as `[chat] you: ...`. Incoming lines print as `[chat] peer: ...`;
+they also appear on the desktop as an on-screen message. Chat is skipped automatically
+when stdin is redirected, so scripted runs and JSON output are unchanged. Chat shares the
+best-effort UDP path, is not encrypted, and strips control characters.
 
 JSON fields: `ok`, `role`, `host`, `port`, `frames`, `startFrame`, `sessionId`,
 `contentHash`, `finalFrameHash`, `finalAudioHash`, `reconnects`, `bytesSent`,
-`bytesReceived`, `seconds`, `failure`, and the lobby fields `lobby`, `roomCode`, and
-`transport` when `--lobby` is used.
+`bytesReceived`, `seconds`, `inputDelay`, `failure`, and the lobby fields `lobby`,
+`roomCode`, and `transport` when `--lobby` is used.
 
 Lobby mode keeps the same TCP state transfer and UDP lockstep core. The lobby allocates
 a TCP control relay and a UDP rendezvous/relay; 5DO punches a direct UDP path first and

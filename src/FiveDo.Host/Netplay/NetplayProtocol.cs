@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using System.Text;
 using FiveDo.Input;
 
 namespace FiveDo.Host.Netplay;
@@ -27,6 +28,9 @@ public enum NetplayMessageType : byte
 
     /// <summary>Requests a resend of a specific input frame.</summary>
     InputRequest = 6,
+
+    /// <summary>Carries one in-session chat line.</summary>
+    Chat = 7,
 }
 
 /// <summary>
@@ -107,6 +111,61 @@ public readonly record struct NetplayHash(
     long AudioSamples);
 
 /// <summary>
+/// An in-session chat line carried over the same best-effort datagram path as input.
+/// </summary>
+/// <param name="Sequence">Sender-assigned sequence number used to discard redundant copies.</param>
+/// <param name="Text">Sanitized, printable chat text.</param>
+[StructLayout(LayoutKind.Auto)]
+public readonly record struct NetplayChatMessage(uint Sequence, string Text);
+
+/// <summary>
+/// Validates and normalizes chat text before it reaches a terminal or desktop control.
+/// </summary>
+public static class NetplayChatText
+{
+    /// <summary>The maximum UTF-8 size of one chat line.</summary>
+    public const int MaximumBytes = 200;
+
+    /// <summary>
+    /// Removes control characters, trims the result, and caps the UTF-8 size. Chat text is
+    /// untrusted input, so escape sequences are never allowed to reach a console.
+    /// </summary>
+    /// <param name="text">Candidate chat text.</param>
+    /// <returns>The printable text, or <see langword="null"/> when nothing remains.</returns>
+    public static string? Normalize(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var builder = new StringBuilder(text.Length);
+        Span<char> runeChars = stackalloc char[2];
+        var bytes = 0;
+        foreach (Rune rune in text.EnumerateRunes())
+        {
+            if (Rune.IsControl(rune))
+            {
+                continue;
+            }
+
+            int size = rune.Utf8SequenceLength;
+            if (bytes + size > MaximumBytes)
+            {
+                break;
+            }
+
+            int written = rune.EncodeToUtf16(runeChars);
+            builder.Append(runeChars[..written]);
+            bytes += size;
+        }
+
+        string result = builder.ToString().Trim();
+        return result.Length == 0 ? null : result;
+    }
+}
+
+/// <summary>
 /// Serializes and validates the fixed netplay message set.
 /// </summary>
 /// <remarks>
@@ -126,6 +185,9 @@ public static class NetplayCodec
     /// <summary>The number of input entries carried by one redundant packet.</summary>
     public const int InputRedundancy = 8;
 
+    /// <summary>The number of copies sent for one chat line.</summary>
+    public const int ChatRedundancy = 3;
+
     /// <summary>The fixed header size in bytes.</summary>
     public const int HeaderSize = 8;
 
@@ -134,6 +196,7 @@ public static class NetplayCodec
     private const int HashPayloadSize = 24;
     private const int InputHeaderSize = 4;
     private const int InputEntrySize = 12;
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     /// <summary>Writes a hello or hello-acknowledgement packet.</summary>
     /// <param name="destination">Destination span of at least <see cref="MaxPacketSize"/> bytes.</param>
@@ -338,6 +401,68 @@ public static class NetplayCodec
         return frame >= 0;
     }
 
+    /// <summary>Writes one chat line.</summary>
+    /// <param name="destination">Destination span of at least <see cref="MaxPacketSize"/> bytes.</param>
+    /// <param name="sequence">Sender-assigned sequence number.</param>
+    /// <param name="text">Chat text. Control characters are removed before encoding.</param>
+    /// <returns>The number of bytes written.</returns>
+    /// <exception cref="ArgumentException">Thrown when no printable text remains.</exception>
+    public static int WriteChat(Span<byte> destination, uint sequence, string text)
+    {
+        string normalized = NetplayChatText.Normalize(text)
+            ?? throw new ArgumentException("A chat line must contain printable text.", nameof(text));
+        int textBytes = StrictUtf8.GetByteCount(normalized);
+        var payloadSize = 5 + textBytes;
+        RequireCapacity(destination, payloadSize);
+        WriteHeader(destination, NetplayMessageType.Chat, payloadSize);
+        Span<byte> payload = destination.Slice(HeaderSize, payloadSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload, sequence);
+        payload[4] = (byte)textBytes;
+        _ = StrictUtf8.GetBytes(normalized, payload[5..]);
+        return HeaderSize + payloadSize;
+    }
+
+    /// <summary>Reads one chat line.</summary>
+    /// <param name="packet">Complete datagram.</param>
+    /// <param name="message">Decoded and sanitized chat line.</param>
+    /// <returns><see langword="true"/> when the packet is a valid chat message.</returns>
+    public static bool TryReadChat(ReadOnlySpan<byte> packet, out NetplayChatMessage message)
+    {
+        message = default;
+        if (!TryReadHeader(packet, NetplayMessageType.Chat, out ReadOnlySpan<byte> payload)
+            || payload.Length < 6)
+        {
+            return false;
+        }
+
+        var sequence = BinaryPrimitives.ReadUInt32LittleEndian(payload);
+        int textBytes = payload[4];
+        if (textBytes is 0 or > NetplayChatText.MaximumBytes
+            || payload.Length != 5 + textBytes)
+        {
+            return false;
+        }
+
+        string text;
+        try
+        {
+            text = StrictUtf8.GetString(payload[5..]);
+        }
+        catch (DecoderFallbackException)
+        {
+            return false;
+        }
+
+        string? normalized = NetplayChatText.Normalize(text);
+        if (normalized is null)
+        {
+            return false;
+        }
+
+        message = new NetplayChatMessage(sequence, normalized);
+        return true;
+    }
+
     /// <summary>Writes a session-close packet.</summary>
     /// <param name="destination">Destination span of at least <see cref="MaxPacketSize"/> bytes.</param>
     /// <param name="reason">Close reason.</param>
@@ -381,7 +506,7 @@ public static class NetplayCodec
         }
 
         type = (NetplayMessageType)packet[5];
-        return type is >= NetplayMessageType.Hello and <= NetplayMessageType.InputRequest;
+        return type is >= NetplayMessageType.Hello and <= NetplayMessageType.Chat;
     }
 
     private static void WriteHeader(Span<byte> destination, NetplayMessageType type, int payloadSize)
