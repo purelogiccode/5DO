@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 namespace FiveDo.Core;
@@ -24,6 +25,10 @@ public readonly record struct FiqRequest(long Cycle, uint ActiveReason1, uint Ac
 /// </param>
 /// <param name="MatchedRequest">Whether this entry consumed a tracked request.</param>
 [StructLayout(LayoutKind.Sequential)]
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Public interrupt telemetry consumed outside this assembly by the CLI trace and tests.")]
 public readonly record struct FiqEntry(
     long Cycle,
     uint ReturnAddress,

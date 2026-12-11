@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -22,12 +23,20 @@ public sealed record DiagnosticsBundleOptions
     public string? LogDirectory { get; init; }
 
     /// <summary>Gets the optional save state to include.</summary>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Public option initialized by the CLI and tests.")]
     public string? StatePath { get; init; }
 
     /// <summary>Gets the optional frame PNG to include.</summary>
     public string? FramePath { get; init; }
 
     /// <summary>Gets the optional TAS movie/input replay to include.</summary>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Public option initialized by the CLI and tests.")]
     public string? MoviePath { get; init; }
 
     /// <summary>Gets optional user notes included in the manifest.</summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using FiveDo.Core;
@@ -30,6 +31,10 @@ public sealed record DiscVerificationResult(
 /// <param name="TrackNumber">Current one-based track number, or zero before the first read.</param>
 /// <param name="TrackCount">Number of tracks in the pass.</param>
 [StructLayout(LayoutKind.Auto)]
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Public progress DTO consumed outside this assembly by the CLI and JSON output.")]
 public readonly record struct DiscVerificationProgress(
     int SectorsVerified,
     int TotalSectors,

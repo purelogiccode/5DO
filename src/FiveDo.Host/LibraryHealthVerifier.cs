@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading;
 using FiveDo.Core;
@@ -11,6 +12,10 @@ namespace FiveDo.Host;
 /// <param name="Completed">Number of discs checked.</param>
 /// <param name="Total">Total number of discs.</param>
 /// <param name="Path">Disc that was just checked.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Public progress DTO consumed outside this assembly by the CLI and desktop.")]
 public sealed record LibraryHealthProgress(int Completed, int Total, string Path);
 
 /// <summary>

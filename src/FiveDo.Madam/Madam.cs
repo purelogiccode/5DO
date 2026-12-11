@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading;
 using FiveDo.Core;
@@ -182,6 +183,10 @@ public sealed class Madam : IMadamBus, IStateSection
     /// Gets or sets a diagnostic sink for kernel debug characters written to MADAM register 0.
     /// FreeDO: <c>EXT_KPRINT</c>. The value is the character code in the low byte.
     /// </summary>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Public diagnostic hook assigned by the CLI and tests.")]
     public Action<uint>? KPrint { get; set; }
 
     /// <summary>Gets the read modulo value. FreeDO: <c>RMOD</c>.</summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -49,6 +50,10 @@ public readonly record struct FfmpegInstallProgress(
 /// <param name="SourceUrl">Pinned source URL.</param>
 /// <param name="Sha256">Verified SHA-256.</param>
 /// <param name="Bytes">Downloaded bytes.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Public install result consumed outside this assembly by the CLI and desktop.")]
 public sealed record FfmpegInstallResult(
     string Path,
     string Version,

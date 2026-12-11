@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 
 namespace FiveDo.Audio;
 
@@ -9,6 +10,10 @@ namespace FiveDo.Audio;
 /// <param name="BitsPerSample">Bits per sample (16).</param>
 /// <param name="Frames">Number of sample frames.</param>
 /// <param name="DataBytes">Number of PCM bytes in the file.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Public audio-analysis DTO consumed outside this assembly by the CLI and JSON output.")]
 public sealed record AudioFileInfo(
     string Path,
     int SampleRate,

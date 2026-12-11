@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using FiveDo.Core;
 using FiveDo.Input;
 
@@ -127,6 +128,10 @@ public sealed class RoadRashAutopilot
     /// streaming. Load screens and cutscenes need A presses even when the scene
     /// signature keeps changing.
     /// </summary>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Public autopilot hook assigned by the CLI and tests.")]
     public Func<bool>? IsLoadActive { get; set; }
 
     /// <summary>

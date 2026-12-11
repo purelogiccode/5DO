@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using FiveDo.Core;
 
@@ -137,6 +138,10 @@ public sealed partial class Arm60 : ICpuBackend, IStateSection
     /// Disabled by default so normal runs do not allocate a dictionary entry for every SWI.
     /// Enable it for HLE coverage diagnostics; see <see cref="GetSwiCommentUsage"/>.
     /// </remarks>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Public diagnostic hook assigned by the CLI and tests.")]
     public bool SwiCommentTelemetryEnabled { get; set; }
 
     /// <summary>Gets the SWI comment histogram collected since the last reset.</summary>

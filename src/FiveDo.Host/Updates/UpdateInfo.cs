@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using FiveDo.Core;
 
 namespace FiveDo.Host;
@@ -14,6 +15,10 @@ namespace FiveDo.Host;
 /// <param name="DownloadUrl">Best matching downloadable asset, or the release page when no asset matches.</param>
 /// <param name="PublishedAtUtc">Publication timestamp, when GitHub supplied one.</param>
 /// <param name="AssetName">Selected asset file name, when one matched this platform.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Public update DTO consumed outside this assembly by the CLI and desktop.")]
 public sealed record UpdateInfo(
     bool UpdateAvailable,
     string CurrentVersion,

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using FiveDo.Core;
 
@@ -310,6 +311,10 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
     public Action? InterruptRequested { get; set; }
 
     /// <summary>Gets or sets an optional diagnostic writer for command and sector traces.</summary>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Public diagnostic hook assigned by the CLI, host, and tests.")]
     public System.IO.TextWriter? TraceWriter { get; set; }
 
     /// <summary>
@@ -337,6 +342,10 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
     public Func<long>? FrameProvider { get; set; }
 
     /// <summary>Gets or sets an optional observer invoked for each executed command (diagnostics only).</summary>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Public diagnostic hook assigned by the CLI, host, and tests.")]
     public Action<byte>? CommandObserver { get; set; }
 
     /// <summary>
@@ -435,7 +444,7 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
     /// Red Book audio sectors carry 588 stereo frames (2352 bytes) at 44.1 kHz. The
     /// machine calls this once per DSP sample and mixes the result into its output.
     /// </remarks>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+    [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
         Justification = "A bad audio sector stops CD-DA playback; it must not fault emulation.")]
@@ -2404,7 +2413,7 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+    [SuppressMessage(
         "ReSharper",
         "UnusedMember.Local",
         Justification = "The MEI error code table is kept complete for hardware reference.")]

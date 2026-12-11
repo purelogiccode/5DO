@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using FiveDo.Core;
 
@@ -134,6 +135,10 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
     /// offset, the written value, and the access size in bytes. It is null in normal
     /// operation and must stay off the hot path unless a diagnostic is requested.
     /// </remarks>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Public diagnostic hook assigned by the CLI and tests.")]
     public Action<uint, uint, int>? RamWriteObserver { get; set; }
 
     /// <summary>

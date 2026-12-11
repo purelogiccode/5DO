@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using FiveDo.Core;
 
@@ -148,6 +149,10 @@ public sealed class Dsp : IDsp, IStateSection
         _runningLoops == 0 ? 0 : (double)_instructionsExecuted / _runningLoops;
 
     /// <summary>Gets or sets a value indicating whether DSP instructions are recorded.</summary>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Public diagnostic hook assigned by the CLI and tests.")]
     public bool DspTraceEnabled { get; set; }
 
     /// <summary>Gets or sets the DSP trace ring capacity.</summary>
@@ -169,6 +174,10 @@ public sealed class Dsp : IDsp, IStateSection
     /// <param name="SemaphoreData">Sema4 data before execution.</param>
     /// <param name="NextPc">Program counter after the instruction fetch.</param>
     [StructLayout(LayoutKind.Sequential)]
+    [SuppressMessage(
+        "ReSharper",
+        "NotAccessedPositionalProperty.Global",
+        Justification = "Public DSP trace DTO consumed outside this assembly by the CLI trace.")]
     public readonly record struct DspTraceEntry(
         uint Pc,
         ushort Instruction,

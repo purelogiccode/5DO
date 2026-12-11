@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace FiveDo.Host;
 
@@ -144,6 +145,10 @@ public sealed class CoverServiceOptions
 /// <param name="PackVersion">Catalog pack version.</param>
 /// <param name="CoverCount">Number of cover entries.</param>
 /// <param name="Error">Optional failure detail.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Consumed by the Avalonia cover workflow, CLI, and JSON output.")]
 public sealed record CoverCatalogRefreshResult(
     bool Success,
     bool FromCache,
@@ -160,6 +165,10 @@ public sealed record CoverCatalogRefreshResult(
 /// <param name="MatchedName">Cover alias or catalog name that matched.</param>
 /// <param name="CoverId">Catalog image identifier, or empty for local files.</param>
 /// <param name="NeedsDownload">Whether the local cache file still needs to be downloaded.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Consumed by the Avalonia cover workflow, CLI, and JSON output.")]
 public sealed record CoverResolution(
     string EntryPath,
     string? CoverPath,
@@ -188,6 +197,10 @@ public sealed record CoverDownloadProgress(
 /// <param name="EntryPath">Disc path, or empty for a catalog-wide download.</param>
 /// <param name="CoverId">Catalog image identifier.</param>
 /// <param name="Message">Failure detail.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Consumed by the Avalonia cover workflow, CLI, and JSON output.")]
 public sealed record CoverDownloadFailure(string EntryPath, string CoverId, string Message);
 
 /// <summary>Result of a batch cover download.</summary>
@@ -198,7 +211,7 @@ public sealed record CoverDownloadFailure(string EntryPath, string CoverId, stri
 /// <param name="UsedPack">Whether the bulk pack was used.</param>
 /// <param name="Failures">Failed items.</param>
 /// <param name="CoverPaths">Resolved cover paths keyed by disc path.</param>
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
+[SuppressMessage(
     "ReSharper",
     "NotAccessedPositionalProperty.Global",
     Justification = "Consumed by the Avalonia cover workflow.")]
@@ -215,12 +228,20 @@ public sealed record CoverDownloadResult(
 /// <param name="Completed">Completed items.</param>
 /// <param name="Total">Total items.</param>
 /// <param name="CurrentName">Current cover name.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Consumed by the Avalonia cover workflow, CLI, and JSON output.")]
 public sealed record CoverVerifyProgress(int Completed, int Total, string CurrentName);
 
 /// <summary>One failed cache verification.</summary>
 /// <param name="CoverId">Catalog image identifier.</param>
 /// <param name="Path">Cached file path.</param>
 /// <param name="Message">Failure detail.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Consumed by the Avalonia cover workflow, CLI, and JSON output.")]
 public sealed record CoverVerifyFailure(string CoverId, string Path, string Message);
 
 /// <summary>Result of a cache verification.</summary>
@@ -229,6 +250,10 @@ public sealed record CoverVerifyFailure(string CoverId, string Path, string Mess
 /// <param name="Corrupt">Corrupt images.</param>
 /// <param name="Bytes">Valid bytes.</param>
 /// <param name="Failures">Failed items.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Consumed by the Avalonia cover workflow, CLI, and JSON output.")]
 public sealed record CoverVerifyResult(
     int Ok,
     int Missing,
@@ -241,4 +266,8 @@ public sealed record CoverVerifyResult(
 /// <param name="Bytes">Total cached image bytes.</param>
 /// <param name="CatalogPresent">Whether a cached catalog exists.</param>
 /// <param name="PackPresent">Whether a cached pack exists.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Consumed by the Avalonia cover workflow, CLI, and JSON output.")]
 public sealed record CoverCacheStats(int ImageCount, long Bytes, bool CatalogPresent, bool PackPresent);

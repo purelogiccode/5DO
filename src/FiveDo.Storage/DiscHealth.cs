@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
@@ -16,6 +17,10 @@ namespace FiveDo.Storage;
 /// <param name="Matched">Whether a DAT ROM entry matched size and every supplied hash.</param>
 /// <param name="Game">Matched DAT game name, or empty.</param>
 /// <param name="Rom">Matched DAT ROM name, or empty.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Public DAT result DTO consumed outside this assembly by the CLI and JSON output.")]
 public sealed record DiscDatTrackResult(
     int Track,
     long Size,

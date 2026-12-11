@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -15,6 +16,10 @@ namespace FiveDo.Storage;
 /// <param name="CheckSum">Uppercase MD5 of the first two sectors.</param>
 /// <param name="Record">Existing database record, or a record derived from the filename.</param>
 /// <param name="Known">True when the embedded database already contains the checksum.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Public scan result DTO consumed outside this assembly by the CLI and JSON output.")]
 public sealed record GameDatabaseScanEntry(
     string Path,
     string CheckSum,
@@ -24,6 +29,10 @@ public sealed record GameDatabaseScanEntry(
 /// <summary>Result of scanning a folder for 3DO discs.</summary>
 /// <param name="Entries">Successfully scanned discs, ordered by path.</param>
 /// <param name="Failures">Files that could not be read, as <c>path: message</c>.</param>
+[SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "Public scan result DTO consumed outside this assembly by the CLI and JSON output.")]
 public sealed record GameDatabaseScanResult(
     IReadOnlyList<GameDatabaseScanEntry> Entries,
     IReadOnlyList<string> Failures)
