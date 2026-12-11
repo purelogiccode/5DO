@@ -42,7 +42,7 @@
                 <MenuItem Header="Disc Info..." Click="OnDiscInfoAsync"
                           ToolTip.Tip="Show the current disc's volume, game ID, metadata, and fixes." />
                 <MenuItem Header="Apply Disc Patch..." Click="OnApplyDiscPatchAsync"
-                          ToolTip.Tip="Apply a user-supplied IPS or BPS patch to the current ISO/BIN/IMG image and write a new patched image." />
+                          ToolTip.Tip="Apply a user-supplied IPS, BPS, or xdelta3 patch to the current ISO/BIN/IMG image and write a new patched image." />
                 <MenuItem Header="Compatibility..." Click="OnCompatibilityAsync"
                           ToolTip.Tip="Show the compatibility grade, notes, known issues, and recommended settings for the current game." />
                 <MenuItem Header="Game Metadata..." Click="OnGameMetadataAsync"

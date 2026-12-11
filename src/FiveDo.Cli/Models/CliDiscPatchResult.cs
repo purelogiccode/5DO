@@ -12,4 +12,11 @@ internal sealed record CliDiscPatchResult(
     string TargetSha256,
     uint? SourceCrc32,
     uint? TargetCrc32,
-    uint? PatchCrc32);
+    uint? PatchCrc32,
+    string? SecondaryCompressor,
+    int WindowCount,
+    string? ApplicationHeader,
+    string? DeclaredSourceSha256,
+    string? DeclaredTargetSha256,
+    long? OutputBytes,
+    string? OutputSha256);

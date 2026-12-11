@@ -11,7 +11,7 @@ public sealed class DiscPatchProfile
     /// <summary>Gets or sets the game name shown when the profile was saved.</summary>
     public string GameName { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the IPS or BPS patch path.</summary>
+    /// <summary>Gets or sets the IPS, BPS, or xdelta3 patch path.</summary>
     public string PatchPath { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the last patched image path.</summary>

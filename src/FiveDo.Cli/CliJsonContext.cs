@@ -29,6 +29,7 @@ namespace FiveDo.Cli;
 [JsonSerializable(typeof(CliDiscVerifyResult))]
 [JsonSerializable(typeof(CliDiscConvertResult))]
 [JsonSerializable(typeof(CliDiscPatchResult))]
+[JsonSerializable(typeof(CliDiscPatchInfo))]
 [JsonSerializable(typeof(CliLibraryVerifyResult))]
 [JsonSerializable(typeof(CliDiscDatResult))]
 [JsonSerializable(typeof(CliDatTrackResult))]

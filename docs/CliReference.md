@@ -71,7 +71,8 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `gamedb scan <folder> --out <file>` | Derive XML records from disc IDs and filenames. |
 | `gamedb export --out <file>` | Export the embedded database. |
 | `gamedb merge <file> --out <file>` | Merge a fragment into the embedded database for review. |
-| `disc patch <iso\|bin\|img> --patch <ips\|bps> --out <path>` | Apply a user-supplied patch to a new image; verifies BPS CRC-32 and optional SHA-256 values. |
+| `disc patch <iso\|bin\|img\|chd> --patch <ips\|bps\|xdelta3> --out <iso\|bin\|img\|chd> [--chd-parent <parent>]` | Apply a user-supplied patch to a new image; verifies BPS CRC-32, xdelta3 Adler-32/application hashes, and optional SHA-256 values. A CHD source is patched through its extracted 2048-byte data track. |
+| `disc patch inspect <patch> [--source <iso\|bin\|img\|chd>] [--chd-parent <parent>]` | Read patch format, sizes, CRCs/SHA-256, secondary compressor, and window count without applying it. |
 | `disc convert <disc> --out <path> [--format iso\|bin\|cue\|chd]` | Convert a data-only image and verify the game ID. |
 | `disc audio <disc> --track N --out path.wav` | Extract a CD-DA track to WAV (images or a physical drive). |
 | `disc dump <disc>` | Write raw 2048-byte sectors. |
@@ -580,15 +581,43 @@ either the database title or `unknown`.
 
 ```powershell
 5do disc patch game.iso --patch translation.bps --out game-patched.iso
+5do disc patch game.iso --patch translation.xdelta3 --out game-patched.iso
+5do disc patch game.chd --patch translation.xdelta3 --out game-patched.chd
+5do disc patch game.chd --patch fix.ips --out game-patched.iso --chd-parent base.chd
 5do disc patch game.iso --patch fix.ips --out game-patched.iso `
   --source-sha256 0123abcd... --target-sha256 fedcba98... --json
+5do disc patch inspect translation.xdelta3 --json
+5do disc patch inspect translation.bps --source game.iso --json
 ```
 
-`disc patch` applies IPS or BPS records to a new ISO/BIN/IMG file. The source is never
-modified, the output must not already exist, and BPS patches always verify their embedded
-source, target, and patch CRC-32 values. IPS patches have no hashes, so pass the optional
-SHA-256 values when the patch provider publishes them. CUE/CHD/CDI/NRG/MDS/CCD containers
-must be converted or extracted first. See [`DiscPatches.md`](DiscPatches.md).
+`disc patch` applies IPS, BPS, or xdelta3/VCDIFF records to a new ISO/BIN/IMG file, or to
+a flat CHD when the output ends in `.chd`. The source is never modified, the output must
+not already exist, and BPS patches always verify their embedded source, target, and patch
+CRC-32 values. xdelta3 patches support the RFC 3284 instruction table, multiple target
+windows, source and target copies, per-window Adler-32 checks, and LZMA or DJW secondary
+compression; source/target SHA-256 values in the xdelta3 application header are enforced
+when present. FGK secondary compression, application-defined code tables, and
+`VCD_TARGET` windows are rejected with a typed error. IPS patches have no hashes, so pass
+the optional SHA-256 values when the patch provider publishes them.
+
+A CHD source is decompressed to its 2048-byte data track in a temporary ISO, patched, and
+written to the requested container. The source/target hashes describe the cooked image;
+`outputBytes`/`outputSha256` describe the actual file. A `.chd` output is a standalone flat
+16384-byte-hunk, 2048-byte-unit CHD, not a `createcd` CHD and not a delta child; use
+`--chd-parent` only to read a differential source. Patches must target the cooked image.
+Raw 2352-byte BIN patches, multi-track, and audio-bearing CHDs are not supported through a
+CHD source. CUE/CDI/NRG/MDS/CCD containers must be converted or extracted first. See
+[`DiscPatches.md`](DiscPatches.md).
+
+`disc patch inspect` reads a patch without applying it. It reports the format, patch size,
+declared/minimum source size, target size, BPS CRC-32 values, xdelta3 secondary
+compressor/window count/application header, and any embedded source/target SHA-256. Pass
+`--source <image>` to check the source size and, when available, its SHA-256 or BPS CRC-32.
+A CHD source is checked through its extracted 2048-byte data track and the `note` field
+records that. JSON fields: `ok`, `patch`, `source`, `format`, `patchBytes`, `sourceBytes`,
+`targetBytes`, `sourceCrc32`, `targetCrc32`, `patchCrc32`, `secondaryCompressor`,
+`applicationHeader`, `sourceName`, `targetName`, `sourceSha256`, `targetSha256`,
+`windowCount`, `sourceSizeMatches`, and `note`.
 
 ### `disc convert`
 

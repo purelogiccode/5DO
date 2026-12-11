@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 using System.Security.Cryptography;
+using FiveDo.Core;
 
 namespace FiveDo.Storage;
 
@@ -13,6 +14,9 @@ public enum DiscPatchFormat
 
     /// <summary>BPS patch with source and target CRC-32 checks.</summary>
     Bps,
+
+    /// <summary>xdelta3/VCDIFF patch (RFC 3284) with optional secondary compression.</summary>
+    Xdelta3,
 }
 
 /// <summary>Summary of a successfully applied disc patch.</summary>
@@ -21,9 +25,24 @@ public enum DiscPatchFormat
 /// <param name="TargetBytes">Patched image size in bytes.</param>
 /// <param name="SourceSha256">Lowercase SHA-256 of the source image.</param>
 /// <param name="TargetSha256">Lowercase SHA-256 of the patched image.</param>
-/// <param name="SourceCrc32">BPS source CRC-32, or <see langword="null"/> for IPS.</param>
-/// <param name="TargetCrc32">BPS target CRC-32, or <see langword="null"/> for IPS.</param>
-/// <param name="PatchCrc32">BPS patch CRC-32, or <see langword="null"/> for IPS.</param>
+/// <param name="SourceCrc32">BPS source CRC-32, or <see langword="null"/> for IPS/xdelta3.</param>
+/// <param name="TargetCrc32">BPS target CRC-32, or <see langword="null"/> for IPS/xdelta3.</param>
+/// <param name="PatchCrc32">BPS patch CRC-32, or <see langword="null"/> for IPS/xdelta3.</param>
+/// <param name="SecondaryCompressor">
+/// xdelta3 secondary compressor label, or <see langword="null"/> for IPS/BPS.
+/// </param>
+/// <param name="WindowCount">xdelta3 target-window count, or zero for IPS/BPS.</param>
+/// <param name="ApplicationHeader">xdelta3 application header, or <see langword="null"/>.</param>
+/// <param name="DeclaredSourceSha256">Source SHA-256 embedded in the xdelta3 application header.</param>
+/// <param name="DeclaredTargetSha256">Target SHA-256 embedded in the xdelta3 application header.</param>
+/// <param name="OutputBytes">
+/// Size of the file that was written. This differs from <paramref name="TargetBytes"/> when the
+/// patched image is re-encoded into a CHD container.
+/// </param>
+/// <param name="OutputSha256">
+/// SHA-256 of the file that was written. This differs from <paramref name="TargetSha256"/> when
+/// the patched image is re-encoded into a CHD container.
+/// </param>
 [System.Diagnostics.CodeAnalysis.SuppressMessage(
     "ReSharper",
     "NotAccessedPositionalProperty.Global",
@@ -36,7 +55,14 @@ public sealed record DiscPatchResult(
     string TargetSha256,
     uint? SourceCrc32,
     uint? TargetCrc32,
-    uint? PatchCrc32);
+    uint? PatchCrc32,
+    string? SecondaryCompressor = null,
+    int WindowCount = 0,
+    string? ApplicationHeader = null,
+    string? DeclaredSourceSha256 = null,
+    string? DeclaredTargetSha256 = null,
+    long? OutputBytes = null,
+    string? OutputSha256 = null);
 
 /// <summary>Thrown when a disc patch is malformed, mismatched, or cannot be applied.</summary>
 public sealed class DiscPatchException : Exception
@@ -64,31 +90,42 @@ public sealed class DiscPatchException : Exception
 }
 
 /// <summary>
-/// Applies user-supplied IPS or BPS patches to a single-file disc image.
+/// Applies user-supplied IPS, BPS, or xdelta3 patches to a single-file disc image.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The source image is never modified. The caller supplies a distinct output path and the
 /// patched image is written to a temporary file before it is moved into place. BPS patches
-/// always validate the embedded source, target, and patch CRC-32 values; both formats can
-/// additionally be checked with an expected source and target SHA-256.
+/// always validate the embedded source, target, and patch CRC-32 values; xdelta3 patches
+/// validate each target window's Adler-32 and any source/target SHA-256 values embedded in
+/// the application header. Both formats can additionally be checked with an expected source
+/// and target SHA-256.
 /// </para>
 /// <para>
-/// The first implementation targets ISO, BIN, and IMG images with one data track. CUE and
-/// CHD containers are rejected with a typed error so the user can convert or extract the
-/// data track first.
+/// ISO, BIN, and IMG images are patched directly. A CHD source is first decompressed to its
+/// 2048-byte data track in a temporary ISO, then the patch is applied to that image. When
+/// the output path ends in <c>.chd</c>, the patched image is re-encoded as a flat
+/// 2048-byte-unit CHD. This is not an in-place CHD update: the CHD block map is compressed
+/// as a whole, so changing a hunk requires rewriting the file. CUE, CDI, NRG, MDS, and CCD
+/// containers are rejected with a typed error so the user can convert or extract the data
+/// track first.
 /// </para>
 /// </remarks>
-public static class DiscPatch
+public static partial class DiscPatch
 {
     /// <summary>Largest patch accepted by the loader.</summary>
-    public const int MaxPatchBytes = 64 * 1024 * 1024;
+    /// <remarks>
+    /// xdelta3 patches for disc-sized sources can be tens of megabytes; 256 MiB leaves
+    /// room for the largest translations in the supported collection while bounding
+    /// memory use when the patch is read into a byte array.
+    /// </remarks>
+    public const int MaxPatchBytes = 256 * 1024 * 1024;
 
     /// <summary>Largest source or patched image accepted by the applier.</summary>
     public const long MaxImageBytes = 4L * 1024 * 1024 * 1024;
 
     private const int CopyBufferSize = 1024 * 1024;
-    private static readonly string[] SupportedExtensions = [".iso", ".bin", ".img"];
+    private static readonly string[] SupportedExtensions = [".iso", ".bin", ".img", ".chd"];
 
     /// <summary>Detects a patch format from its header.</summary>
     /// <param name="patch">Patch bytes.</param>
@@ -115,7 +152,17 @@ public static class DiscPatch
             return DiscPatchFormat.Bps;
         }
 
-        throw new DiscPatchException("The patch is neither an IPS (PATCH) nor a BPS (BPS1) file.");
+        if (patch.Length >= 5
+            && patch[0] == 0xD6
+            && patch[1] == 0xC3
+            && patch[2] == 0xC4
+            && patch[3] == 0x00)
+        {
+            return DiscPatchFormat.Xdelta3;
+        }
+
+        throw new DiscPatchException(
+            "The patch is not an IPS (PATCH), BPS (BPS1), or xdelta3/VCDIFF file.");
     }
 
     /// <summary>Applies a patch to an in-memory image.</summary>
@@ -128,24 +175,51 @@ public static class DiscPatch
         DiscPatchFormat format = DetectFormat(patch);
         using var sourceStream = new MemoryStream(source.ToArray(), writable: false);
         using var targetStream = new MemoryStream();
-        if (format == DiscPatchFormat.Ips)
+        DiscPatchResult? result = null;
+        switch (format)
         {
-            _ = ApplyIps(sourceStream, patch, targetStream, string.Empty);
-        }
-        else
-        {
-            _ = ApplyBps(sourceStream, patch, targetStream, string.Empty);
+            case DiscPatchFormat.Ips:
+                _ = ApplyIps(sourceStream, patch, targetStream, string.Empty);
+                break;
+            case DiscPatchFormat.Bps:
+                _ = ApplyBps(sourceStream, patch, targetStream, string.Empty);
+                break;
+            default:
+                string sourceSha = Convert
+                    .ToHexString(SHA256.HashData(source))
+                    .ToLowerInvariant();
+                result = ApplyXdelta(sourceStream, patch, targetStream, sourceSha);
+                break;
         }
 
-        return targetStream.ToArray();
+        byte[] target = targetStream.ToArray();
+        if (result?.DeclaredTargetSha256 is not null)
+        {
+            string targetSha = Convert
+                .ToHexString(SHA256.HashData(target))
+                .ToLowerInvariant();
+            if (!string.Equals(result.DeclaredTargetSha256, targetSha, StringComparison.Ordinal))
+            {
+                throw new DiscPatchException(
+                    $"The patched SHA-256 is {targetSha}, "
+                    + $"not the xdelta3 header value {result.DeclaredTargetSha256}.");
+            }
+        }
+
+        return target;
     }
 
     /// <summary>Applies a patch file to a disc image and writes a new patched image.</summary>
-    /// <param name="sourcePath">Source ISO, BIN, or IMG path.</param>
-    /// <param name="patchPath">IPS or BPS patch path.</param>
-    /// <param name="outputPath">New patched image path. It must differ from both inputs.</param>
+    /// <param name="sourcePath">Source ISO, BIN, IMG, or CHD path.</param>
+    /// <param name="patchPath">IPS, BPS, or xdelta3 patch path.</param>
+    /// <param name="outputPath">
+    /// New patched image path. It must differ from both inputs. An <c>.iso</c>, <c>.bin</c>,
+    /// or <c>.img</c> output receives the patched 2048-byte image; a <c>.chd</c> output is
+    /// re-encoded as a flat 2048-byte-unit CHD.
+    /// </param>
     /// <param name="expectedSourceSha256">Optional expected source SHA-256.</param>
     /// <param name="expectedTargetSha256">Optional expected patched SHA-256.</param>
+    /// <param name="chdParentPath">Optional parent CHD for a differential CHD source.</param>
     /// <returns>Patch details, including both SHA-256 values.</returns>
     /// <exception cref="ArgumentException">Thrown when a path is empty or equal to another path.</exception>
     /// <exception cref="DiscPatchException">Thrown when the patch is malformed or a hash does not match.</exception>
@@ -155,7 +229,8 @@ public static class DiscPatch
         string patchPath,
         string outputPath,
         string? expectedSourceSha256 = null,
-        string? expectedTargetSha256 = null)
+        string? expectedTargetSha256 = null,
+        string? chdParentPath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(patchPath);
@@ -184,17 +259,17 @@ public static class DiscPatch
         }
 
         ValidateImagePath(sourceFull);
+        bool outputIsChd = IsChdPath(outputFull);
+        if (!outputIsChd && !IsSupportedImagePath(outputFull))
+        {
+            throw new DiscPatchException(
+                $"The patched output must be an ISO, BIN, IMG, or CHD file. "
+                + $"'{Path.GetFileName(outputPath)}' has an unsupported extension.");
+        }
 
         if (!File.Exists(patchFull))
         {
             throw new DiscPatchException($"The patch file '{patchPath}' does not exist.");
-        }
-
-        var sourceInfo = new FileInfo(sourceFull);
-        if (sourceInfo.Length > MaxImageBytes)
-        {
-            throw new DiscPatchException(
-                $"The source image is {sourceInfo.Length} bytes; the maximum is {MaxImageBytes}.");
         }
 
         var patchInfo = new FileInfo(patchFull);
@@ -206,7 +281,16 @@ public static class DiscPatch
 
         byte[] patch = File.ReadAllBytes(patchFull);
         DiscPatchFormat format = DetectFormat(patch);
-        string sourceSha = ComputeSha256(sourceFull);
+
+        using PreparedPatchSource prepared = PreparePatchSource(sourceFull, chdParentPath);
+        var sourceInfo = new FileInfo(prepared.Path);
+        if (sourceInfo.Length > MaxImageBytes)
+        {
+            throw new DiscPatchException(
+                $"The source image is {sourceInfo.Length} bytes; the maximum is {MaxImageBytes}.");
+        }
+
+        string sourceSha = ComputeSha256(prepared.Path);
         string? normalizedSource = NormalizeExpectedHash(expectedSourceSha256, "--source-sha256");
         if (normalizedSource is not null
             && !string.Equals(normalizedSource, sourceSha, StringComparison.Ordinal))
@@ -224,32 +308,36 @@ public static class DiscPatch
                 $"The output file '{outputPath}' already exists. Choose a new patched-image path.");
         }
 
-        string temporaryPath = outputFull + ".tmp-" + Guid.NewGuid().ToString("N");
+        string? temporaryImagePath = outputFull + ".tmp-" + Guid.NewGuid().ToString("N");
+        string? temporaryChdPath = null;
         try
         {
             DiscPatchResult result;
             using (var source = new FileStream(
-                       sourceFull,
+                       prepared.Path,
                        FileMode.Open,
                        FileAccess.Read,
                        FileShare.Read,
                        CopyBufferSize,
                        FileOptions.SequentialScan))
             using (var target = new FileStream(
-                       temporaryPath,
+                       temporaryImagePath,
                        FileMode.CreateNew,
                        FileAccess.ReadWrite,
                        FileShare.None,
                        CopyBufferSize,
                        FileOptions.SequentialScan))
             {
-                result = format == DiscPatchFormat.Ips
-                    ? ApplyIps(source, patch, target, sourceSha)
-                    : ApplyBps(source, patch, target, sourceSha);
+                result = format switch
+                {
+                    DiscPatchFormat.Ips => ApplyIps(source, patch, target, sourceSha),
+                    DiscPatchFormat.Bps => ApplyBps(source, patch, target, sourceSha),
+                    _ => ApplyXdelta(source, patch, target, sourceSha),
+                };
                 target.Flush(flushToDisk: true);
             }
 
-            string targetSha = ComputeSha256(temporaryPath);
+            string targetSha = ComputeSha256(temporaryImagePath);
             if (normalizedTarget is not null
                 && !string.Equals(normalizedTarget, targetSha, StringComparison.Ordinal))
             {
@@ -257,15 +345,57 @@ public static class DiscPatch
                     $"The patched SHA-256 is {targetSha}, not the expected {normalizedTarget}.");
             }
 
-            File.Move(temporaryPath, outputFull, overwrite: false);
-            return result with { TargetSha256 = targetSha };
+            if (result.DeclaredTargetSha256 is not null
+                && !string.Equals(result.DeclaredTargetSha256, targetSha, StringComparison.Ordinal))
+            {
+                throw new DiscPatchException(
+                    $"The patched SHA-256 is {targetSha}, "
+                    + $"not the xdelta3 header value {result.DeclaredTargetSha256}.");
+            }
+
+            string outputSha;
+            long outputBytes;
+            if (outputIsChd)
+            {
+                temporaryChdPath = outputFull + ".tmp-" + Guid.NewGuid().ToString("N");
+                try
+                {
+                    using IDiscSource patched = DiscImageFactory.Open(temporaryImagePath);
+                    DiscImageWriter.Write(patched, temporaryChdPath, DiscImageFormat.Chd);
+                }
+                catch (Exception exception) when (exception is IOException
+                    or NotSupportedException
+                    or ArgumentException)
+                {
+                    throw new DiscPatchException(
+                        $"The patched image could not be encoded as CHD: {exception.Message}",
+                        exception);
+                }
+
+                File.Move(temporaryChdPath, outputFull, overwrite: false);
+                temporaryChdPath = null;
+                outputBytes = new FileInfo(outputFull).Length;
+                outputSha = ComputeSha256(outputFull);
+            }
+            else
+            {
+                File.Move(temporaryImagePath, outputFull, overwrite: false);
+                temporaryImagePath = null;
+                outputBytes = new FileInfo(outputFull).Length;
+                outputSha = targetSha;
+            }
+
+            return result with
+            {
+                TargetSha256 = targetSha,
+                OutputBytes = outputBytes,
+                OutputSha256 = outputSha,
+            };
         }
         finally
         {
-            if (File.Exists(temporaryPath))
-            {
-                File.Delete(temporaryPath);
-            }
+            TryDelete(temporaryImagePath);
+            TryDelete(temporaryChdPath);
         }
     }
 
@@ -275,14 +405,106 @@ public static class DiscPatch
     public static void ValidateImagePath(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var extension = Path.GetExtension(path);
-        if (!Array.Exists(
-                SupportedExtensions,
-                candidate => string.Equals(candidate, extension, StringComparison.OrdinalIgnoreCase)))
+        if (!IsSupportedImagePath(path))
         {
+            var extension = Path.GetExtension(path);
             throw new DiscPatchException(
-                $"Disc patches currently support ISO, BIN, and IMG images. "
+                $"Disc patches support ISO, BIN, IMG, and CHD images. "
                 + $"'{Path.GetFileName(path)}' is a {extension} file; convert or extract its data track first.");
+        }
+    }
+
+    private static bool IsSupportedImagePath(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return Array.Exists(
+            SupportedExtensions,
+            candidate => string.Equals(candidate, extension, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsChdPath(string path)
+    {
+        return string.Equals(
+            Path.GetExtension(path),
+            ".chd",
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static PreparedPatchSource PreparePatchSource(string sourceFull, string? chdParentPath)
+    {
+        if (!IsChdPath(sourceFull))
+        {
+            return new PreparedPatchSource(sourceFull, temporary: false);
+        }
+
+        string temporaryPath = Path.Combine(
+            Path.GetTempPath(),
+            $"5do-patch-source-{Guid.NewGuid():N}.iso");
+        try
+        {
+            using IDiscSource source = DiscImageFactory.Open(sourceFull, chdParentPath);
+            DiscImageWriter.Write(source, temporaryPath, DiscImageFormat.Iso);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or NotSupportedException
+            or UnauthorizedAccessException
+            or ArgumentException)
+        {
+            TryDelete(temporaryPath);
+            throw new DiscPatchException(
+                $"The CHD source '{Path.GetFileName(sourceFull)}' could not be read as a data-only "
+                + $"2048-byte disc image: {exception.Message}",
+                exception);
+        }
+
+        return new PreparedPatchSource(temporaryPath, temporary: true);
+    }
+
+    private static string AppendNote(string? existing, string note)
+    {
+        return string.IsNullOrWhiteSpace(existing) ? note : existing + " " + note;
+    }
+
+    private static void TryDelete(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException)
+        {
+            // Best-effort cleanup; the caller's original failure is more important.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Best-effort cleanup; the caller's original failure is more important.
+        }
+    }
+
+    private sealed class PreparedPatchSource : IDisposable
+    {
+        public PreparedPatchSource(string path, bool temporary)
+        {
+            Path = path;
+            _temporary = temporary;
+        }
+
+        private readonly bool _temporary;
+
+        public string Path { get; }
+
+        public void Dispose()
+        {
+            if (_temporary)
+            {
+                TryDelete(Path);
+            }
         }
     }
 

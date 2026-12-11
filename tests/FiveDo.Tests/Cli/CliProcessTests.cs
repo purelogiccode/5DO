@@ -8,6 +8,7 @@ using FiveDo.Host;
 using FiveDo.Input;
 using FiveDo.Machine;
 using FiveDo.Storage;
+using FiveDo.Tests.Storage;
 
 namespace FiveDo.Tests.Cli;
 
@@ -2521,10 +2522,138 @@ public sealed class CliProcessTests
             Assert.True(root.GetProperty("ok").GetBoolean());
             Assert.Equal("ips", root.GetProperty("format").GetString());
             Assert.Equal(8, root.GetProperty("targetBytes").GetInt64());
+            Assert.Equal(8, root.GetProperty("outputBytes").GetInt64());
             Assert.Equal(64, root.GetProperty("sourceSha256").GetString()!.Length);
             Assert.Equal(64, root.GetProperty("targetSha256").GetString()!.Length);
+            Assert.Equal(64, root.GetProperty("outputSha256").GetString()!.Length);
             Assert.Equal(source, File.ReadAllBytes(sourcePath));
             Assert.Equal([1, 2, 0xAA, 0xBB, 5, 6, 7, 8], File.ReadAllBytes(outputPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DiscPatch_InspectsXdeltaFixture()
+    {
+        string patchPath = Path.Combine(
+            AppContext.BaseDirectory,
+            "TestData",
+            "DiscPatch",
+            "xdelta-lzma.patch");
+        Assert.True(File.Exists(patchPath), $"Missing xdelta3 fixture: {patchPath}");
+
+        CliResult result = Invoke("disc", "patch", "inspect", patchPath, "--json");
+
+        Assert.Equal(0, result.Code);
+        using JsonDocument document = JsonDocument.Parse(result.Output);
+        JsonElement root = document.RootElement;
+        Assert.True(root.GetProperty("ok").GetBoolean());
+        Assert.Equal("xdelta3", root.GetProperty("format").GetString());
+        Assert.Equal("lzma", root.GetProperty("secondaryCompressor").GetString());
+        Assert.True(root.GetProperty("windowCount").GetInt32() >= 1);
+        Assert.True(root.GetProperty("targetBytes").GetInt64() > 0);
+    }
+
+    [Fact]
+    public void DiscPatch_AppliesXdeltaFixture()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "fivedo-cli-xdelta-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string sourcePath = Path.Combine(directory, "source.bin");
+            string patchPath = Path.Combine(
+                AppContext.BaseDirectory,
+                "TestData",
+                "DiscPatch",
+                "xdelta-none.patch");
+            string outputPath = Path.Combine(directory, "target.bin");
+            Assert.True(File.Exists(patchPath), $"Missing xdelta3 fixture: {patchPath}");
+            File.WriteAllBytes(sourcePath, XdeltaFixtureData.Source);
+
+            CliResult result = Invoke(
+                "disc",
+                "patch",
+                sourcePath,
+                "--patch",
+                patchPath,
+                "--out",
+                outputPath,
+                "--json");
+
+            Assert.Equal(0, result.Code);
+            using JsonDocument document = JsonDocument.Parse(result.Output);
+            JsonElement root = document.RootElement;
+            Assert.True(root.GetProperty("ok").GetBoolean());
+            Assert.Equal("xdelta3", root.GetProperty("format").GetString());
+            Assert.Equal("none", root.GetProperty("secondaryCompressor").GetString());
+            Assert.Equal(XdeltaFixtureData.Target.Length, root.GetProperty("targetBytes").GetInt64());
+            Assert.Equal(XdeltaFixtureData.Source, File.ReadAllBytes(sourcePath));
+            Assert.Equal(XdeltaFixtureData.Target, File.ReadAllBytes(outputPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DiscPatch_AcceptsChdSourceAndWritesChd()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "fivedo-cli-patch-chd-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string sourceIso = Path.Combine(directory, "source.iso");
+            string sourceChd = Path.Combine(directory, "source.chd");
+            string patchPath = Path.Combine(directory, "translation.ips");
+            string outputPath = Path.Combine(directory, "patched.chd");
+            var source = new byte[8 * IsoImage.SectorBytes];
+            for (var i = 0; i < source.Length; i++)
+            {
+                source[i] = (byte)((i * 17) + 3);
+            }
+
+            File.WriteAllBytes(sourceIso, source);
+            using (IDiscSource disc = DiscImageFactory.Open(sourceIso))
+            {
+                DiscImageWriter.Write(disc, sourceChd, DiscImageFormat.Chd);
+            }
+
+            var patch = new List<byte>();
+            patch.AddRange("PATCH"u8.ToArray());
+            patch.AddRange([0x00, 0x08, 0x00, 0x00, 0x02, 0xAA, 0xBB]);
+            patch.AddRange([0x45, 0x4F, 0x46]);
+            File.WriteAllBytes(patchPath, patch.ToArray());
+
+            CliResult result = Invoke(
+                "disc",
+                "patch",
+                sourceChd,
+                "--patch",
+                patchPath,
+                "--out",
+                outputPath,
+                "--json");
+
+            Assert.Equal(0, result.Code);
+            using JsonDocument document = JsonDocument.Parse(result.Output);
+            JsonElement root = document.RootElement;
+            Assert.True(root.GetProperty("ok").GetBoolean());
+            Assert.Equal("ips", root.GetProperty("format").GetString());
+            Assert.Equal(source.Length, root.GetProperty("sourceBytes").GetInt64());
+            Assert.Equal(source.Length, root.GetProperty("targetBytes").GetInt64());
+            Assert.True(root.GetProperty("outputBytes").GetInt64() > 0);
+            Assert.Equal(64, root.GetProperty("outputSha256").GetString()!.Length);
+            using IDiscSource patched = DiscImageFactory.Open(outputPath);
+            Assert.Equal(8, patched.SectorCount);
+            var sector = new byte[IsoImage.SectorBytes];
+            patched.ReadSector(1, sector);
+            Assert.Equal(0xAA, sector[0]);
+            Assert.Equal(0xBB, sector[1]);
         }
         finally
         {

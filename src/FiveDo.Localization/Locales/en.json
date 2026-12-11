@@ -899,6 +899,7 @@
     "ui.tip.browse_and_extract_files_from_the_current_disc_image": "Browse and extract files from the current disc image.",
     "ui.tip.show_the_current_disc_s_volume_game_id_metadata_and_fixe": "Show the current disc's volume, game ID, metadata, and fixes.",
     "ui.tip.apply_a_user_supplied_ips_or_bps_patch_to_the_current_iso_bin": "Apply a user-supplied IPS or BPS patch to the current ISO/BIN/IMG image and write a new patched image.",
+    "ui.tip.apply_a_user_supplied_ips_bps_or_xdelta3_patch_to_the_current_iso_bin": "Apply a user-supplied IPS, BPS, or xdelta3 patch to the current ISO/BIN/IMG image and write a new patched image.",
     "ui.tip.show_the_compatibility_grade_notes_known_issues_and_recommended": "Show the compatibility grade, notes, known issues, and recommended settings for the current game.",
     "ui.tip.game_title_from_the_compatibility_data": "Game title from the compatibility data.",
     "ui.tip.compatibility_data_snapshot_date_sweep_status_and_grade": "Compatibility-data snapshot date, sweep status, and grade.",

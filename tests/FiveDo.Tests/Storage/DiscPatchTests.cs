@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using CHDSharp.Encoder;
+using CHDSharp.Encoder.Models;
+using FiveDo.Core;
 using FiveDo.Storage;
 
 namespace FiveDo.Tests.Storage;
@@ -220,7 +223,275 @@ public sealed class DiscPatchTests
     {
         DiscPatchException exception = Assert.Throws<DiscPatchException>(
             () => DiscPatch.ValidateImagePath("game.cue"));
-        Assert.Contains("ISO, BIN, and IMG", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("ISO, BIN, IMG, and CHD", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ValidateImagePath_AcceptsChdImages()
+    {
+        DiscPatch.ValidateImagePath("game.chd");
+    }
+
+    [Fact]
+    public void ChdSource_AppliesPatchAndWritesPatchedIso()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"fivedo-patch-chd-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var sourceIso = Path.Combine(directory, "game.iso");
+        var chdPath = Path.Combine(directory, "game.chd");
+        var patchPath = Path.Combine(directory, "translation.ips");
+        var outputPath = Path.Combine(directory, "game-patched.iso");
+        try
+        {
+            byte[] source = CreateImage(8);
+            File.WriteAllBytes(sourceIso, source);
+            using (IDiscSource disc = DiscImageFactory.Open(sourceIso))
+            {
+                DiscImageWriter.Write(disc, chdPath, DiscImageFormat.Chd);
+            }
+
+            byte[] chdBefore = File.ReadAllBytes(chdPath);
+            byte[] patch = BuildIps(offset: 4096, [0xDE, 0xAD, 0xBE, 0xEF]);
+            File.WriteAllBytes(patchPath, patch);
+            byte[] expected = (byte[])source.Clone();
+            expected[4096] = 0xDE;
+            expected[4097] = 0xAD;
+            expected[4098] = 0xBE;
+            expected[4099] = 0xEF;
+
+            DiscPatchResult result = DiscPatch.Apply(chdPath, patchPath, outputPath);
+
+            Assert.Equal(expected, File.ReadAllBytes(outputPath));
+            Assert.Equal(source.Length, result.SourceBytes);
+            Assert.Equal(source.Length, result.TargetBytes);
+            Assert.Equal(source.Length, result.OutputBytes);
+            Assert.Equal(HexSha256(expected), result.OutputSha256);
+            Assert.Equal(chdBefore, File.ReadAllBytes(chdPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ChdSource_WritesAPatchedFlatChd()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"fivedo-patch-chd-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var sourceIso = Path.Combine(directory, "game.iso");
+        var chdPath = Path.Combine(directory, "game.chd");
+        var patchPath = Path.Combine(directory, "translation.ips");
+        var outputPath = Path.Combine(directory, "game-patched.chd");
+        try
+        {
+            byte[] source = CreateImage(8);
+            File.WriteAllBytes(sourceIso, source);
+            using (IDiscSource disc = DiscImageFactory.Open(sourceIso))
+            {
+                DiscImageWriter.Write(disc, chdPath, DiscImageFormat.Chd);
+            }
+
+            byte[] chdBefore = File.ReadAllBytes(chdPath);
+            byte[] patch = BuildIps(offset: 8192, [0x11, 0x22, 0x33, 0x44]);
+            File.WriteAllBytes(patchPath, patch);
+            byte[] expected = (byte[])source.Clone();
+            expected[8192] = 0x11;
+            expected[8193] = 0x22;
+            expected[8194] = 0x33;
+            expected[8195] = 0x44;
+
+            DiscPatchResult result = DiscPatch.Apply(chdPath, patchPath, outputPath);
+
+            Assert.True(result.OutputBytes > 0);
+            Assert.False(string.Equals(
+                result.TargetSha256,
+                result.OutputSha256,
+                StringComparison.Ordinal));
+            Assert.Equal(chdBefore, File.ReadAllBytes(chdPath));
+            using IDiscSource patched = DiscImageFactory.Open(outputPath);
+            Assert.Equal(8, patched.SectorCount);
+            var actual = new byte[IsoImage.SectorBytes];
+            for (var lba = 0; lba < patched.SectorCount; lba++)
+            {
+                patched.ReadSector(lba, actual);
+                Assert.Equal(
+                    expected.AsSpan(lba * IsoImage.SectorBytes, IsoImage.SectorBytes).ToArray(),
+                    actual);
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ChdSource_ReadsADifferentialChildWithParent()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"fivedo-patch-chd-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var sourceIso = Path.Combine(directory, "game.iso");
+        var parentPath = Path.Combine(directory, "parent.chd");
+        var childPath = Path.Combine(directory, "child.chd");
+        var patchPath = Path.Combine(directory, "translation.ips");
+        var outputPath = Path.Combine(directory, "game-patched.iso");
+        try
+        {
+            byte[] source = CreateImage(8);
+            File.WriteAllBytes(sourceIso, source);
+            using (IDiscSource disc = DiscImageFactory.Open(sourceIso))
+            {
+                DiscImageWriter.Write(disc, parentPath, DiscImageFormat.Chd);
+            }
+
+            ChdEncoder.EncodeRaw(
+                sourceIso,
+                childPath,
+                hunkBytes: 16384,
+                unitBytes: 2048,
+                codecTags: [CodecTags.Zlib],
+                options: new ChdEncodeOptions { ParentPath = parentPath });
+
+            byte[] patch = BuildIps(offset: 1024, [0x5A, 0xA5]);
+            File.WriteAllBytes(patchPath, patch);
+            byte[] expected = (byte[])source.Clone();
+            expected[1024] = 0x5A;
+            expected[1025] = 0xA5;
+
+            DiscPatchResult result = DiscPatch.Apply(
+                childPath,
+                patchPath,
+                outputPath,
+                chdParentPath: parentPath);
+
+            Assert.Equal(expected, File.ReadAllBytes(outputPath));
+            Assert.Equal(source.Length, result.SourceBytes);
+            Assert.Equal(source.Length, result.TargetBytes);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Inspect_ChdSourceUsesTheExtractedDataTrack()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"fivedo-patch-chd-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var sourceIso = Path.Combine(directory, "game.iso");
+        var chdPath = Path.Combine(directory, "game.chd");
+        var patchPath = Path.Combine(directory, "identity.bps");
+        try
+        {
+            byte[] source = CreateImage(8);
+            File.WriteAllBytes(sourceIso, source);
+            using (IDiscSource disc = DiscImageFactory.Open(sourceIso))
+            {
+                DiscImageWriter.Write(disc, chdPath, DiscImageFormat.Chd);
+            }
+
+            var actions = new List<byte>();
+            AddBpsAction(actions, command: 0, length: source.Length);
+            File.WriteAllBytes(patchPath, BuildBps(source, source, actions));
+
+            DiscPatchInfo info = DiscPatch.Inspect(patchPath, chdPath);
+
+            Assert.True(info.SourceSizeMatches);
+            Assert.Contains("2048-byte data track", info.Note, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Inspect_IpsReportsTargetBytesAndNote()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"fivedo-patch-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var patchPath = Path.Combine(directory, "patch.ips");
+        try
+        {
+            var patch = new List<byte>();
+            patch.AddRange("PATCH"u8.ToArray());
+            AddIpsRecord(patch, offset: 2, [1, 2, 3]);
+            AddIpsEnd(patch);
+            File.WriteAllBytes(patchPath, patch.ToArray());
+
+            DiscPatchInfo info = DiscPatch.Inspect(patchPath);
+
+            Assert.Equal(DiscPatchFormat.Ips, info.Format);
+            Assert.Equal(patch.Count, info.PatchBytes);
+            Assert.Null(info.SourceBytes);
+            Assert.Equal(5, info.TargetBytes);
+            Assert.Contains("no embedded", info.Note, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Inspect_BpsReportsSizesAndCrcsAndChecksTheSource()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"fivedo-patch-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var sourcePath = Path.Combine(directory, "source.bin");
+        var patchPath = Path.Combine(directory, "patch.bps");
+        try
+        {
+            byte[] source = "ABCD"u8.ToArray();
+            var actions = new List<byte>();
+            AddBpsAction(actions, command: 0, length: 4);
+            byte[] patch = BuildBps(source, source, actions);
+            File.WriteAllBytes(sourcePath, source);
+            File.WriteAllBytes(patchPath, patch);
+
+            DiscPatchInfo info = DiscPatch.Inspect(patchPath, sourcePath);
+
+            Assert.Equal(DiscPatchFormat.Bps, info.Format);
+            Assert.Equal(4, info.SourceBytes);
+            Assert.Equal(4, info.TargetBytes);
+            Assert.NotNull(info.SourceCrc32);
+            Assert.NotNull(info.TargetCrc32);
+            Assert.NotNull(info.PatchCrc32);
+            Assert.True(info.SourceSizeMatches);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static byte[] CreateImage(int sectors)
+    {
+        var image = new byte[sectors * IsoImage.SectorBytes];
+        for (var i = 0; i < image.Length; i++)
+        {
+            image[i] = (byte)((i * 31) + 7);
+        }
+
+        return image;
+    }
+
+    private static byte[] BuildIps(int offset, byte[] data)
+    {
+        var patch = new List<byte>();
+        patch.AddRange("PATCH"u8.ToArray());
+        AddIpsRecord(patch, offset, data);
+        AddIpsEnd(patch);
+        return patch.ToArray();
+    }
+
+    private static string HexSha256(byte[] data)
+    {
+        return Convert
+            .ToHexString(System.Security.Cryptography.SHA256.HashData(data))
+            .ToLowerInvariant();
     }
 
     private static void AddIpsRecord(List<byte> patch, int offset, byte[] data)

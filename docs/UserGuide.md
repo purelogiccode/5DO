@@ -884,11 +884,15 @@ and comment, full two-sector MD5, sector count, file/directory totals, the 4DO
 database title/region/publisher/year, and the automatic fix mask. The browser
 is read-only; it never modifies the image.
 
-**File > Apply Disc Patch...** applies a user-supplied IPS or BPS patch to the current
-ISO/BIN/IMG image and writes a new patched image. The source stays untouched, BPS
-patches verify their embedded CRCs, and the last patch settings are remembered per game.
-The CLI equivalent is `disc patch`; CUE/CHD/CDI/NRG/MDS/CCD images must be converted or
-extracted first. See [`DiscPatches.md`](DiscPatches.md).
+**File > Apply Disc Patch...** applies a user-supplied IPS, BPS, or xdelta3 patch to the
+current ISO/BIN/IMG/CHD image and writes a new patched image. The source stays untouched;
+BPS patches verify their embedded CRCs, and xdelta3 patches verify each window's Adler-32
+plus any source/target SHA-256 embedded in the application header. A CHD source is patched
+through its extracted 2048-byte data track; a `.chd` output is re-encoded as a flat CHD.
+The last patch settings are remembered per game. The CLI equivalent is `disc patch`; use
+`disc patch inspect` to read a patch's format, sizes, hashes, and window count without
+applying it. CUE/CDI/NRG/MDS/CCD images must be converted or extracted first. See
+[`DiscPatches.md`](DiscPatches.md).
 
 **File > Compatibility...** shows the embedded compatibility grade, playability notes,
 known issues, and recommended BIOS, region, input devices, CEL timing, and fix mode for

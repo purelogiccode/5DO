@@ -25,8 +25,7 @@ public enum DiscImageFormat
 }
 
 /// <summary>
-/// Writes a data-only disc source to ISO, BIN, or CUE. CHD output remains an external
-/// <c>chdman</c> step because the managed reader does not include an encoder.
+/// Writes a data-only disc source to ISO, BIN, CUE, or a flat 2048-byte-unit CHD.
 /// </summary>
 public static class DiscImageWriter
 {

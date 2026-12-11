@@ -5228,6 +5228,27 @@ IPS literal/RLE records, IPS extension, BPS source read/copy, overlapping target
 BPS source-size and CRC rejection, malformed records, bad expected SHA-256 values, and
 source/output path collision. See [DiscPatches.md](DiscPatches.md).
 
+**xdelta3 (2026-12-11, SYS-32).** `DiscPatch` now applies xdelta3/VCDIFF patches with
+LZMA or DJW secondary compression and validates per-window Adler-32 plus application-header
+SHA-256 values. Committed fixtures under `tests/FiveDo.Tests/TestData/DiscPatch/` were
+generated with real `xdelta3 3.0.11` (`-S none`, `-S lzma`, `-S djw`, `-W 16384`) and
+round-trip byte-for-byte; the 17-window fixture covers persistent LZMA decoder state. The
+FGK fixture is reported by `disc patch inspect` and rejected by the apply path with a typed
+error. Real collection patches (Belzerion, Doctor Hauzer, Royal Pro Wrestling, Twinkle
+Knights, Oyaji Hunter, Oukoku no Grand Chef, Supreme Warrior) were inspected for format,
+window count, sizes, secondary compressor, and embedded hashes; their source discs are not
+present, so they were not applied. See [DiscPatches.md](DiscPatches.md).
+
+**CHD patch sources (2026-12-11, SYS-32).** CHDSharp's reader exposes CHD data as
+decompressed sectors but has no hunk-write API (`ChdImageStream.CanWrite == false`;
+`SetMetadata`/`DeleteMetadata` rewrite only metadata; `EncodeRaw`/`EncodeCd`/`Copy` write
+new files). `DiscPatch` therefore patches a CHD source through a temporary cooked ISO and
+re-encodes a `.chd` output as a flat 2048-byte-unit CHD. The tests create an 8-sector
+deterministic ISO, encode it as a CHD with `DiscImageWriter`, apply an IPS patch to the CHD
+source, and verify the patched ISO and patched flat CHD; `disc patch inspect --source
+game.chd` checks the extracted data track and reports that in `note`. See
+[DiscPatches.md](DiscPatches.md).
+
 ### 1.1dg Netplay completion, hard-cut, chat, and delay (2026-12-10, NET-02/NET-03)
 
 **Completion race.** `Session_CompletesFinalFrameWhenCompletionNoticeArrivesFirst` holds

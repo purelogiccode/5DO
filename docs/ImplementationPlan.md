@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-11
 **Release:** v1.22.0
-**Suite:** 3,024/3,024
+**Suite:** 3,044/3,044
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -36,9 +36,10 @@ measurement.
    candidates, and `UX-59` is the visual patch creator that follows `UX-51`.
    `UX-54`-`UX-58` are P3 polish and should not displace the current rendering/media
    work.
-6. **5DO-native candidates:** `UX-60` disc ripper, `UX-61` completion tracking, and
-   `UX-62` per-game data cleanup are the strongest; `UX-63`-`UX-71` are bounded input,
-   audio, netplay, and developer candidates.
+6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support is complete. `UX-60`
+   disc ripper, `UX-61` completion tracking, and `UX-62` per-game data cleanup are the
+   strongest product candidates; `UX-63`-`UX-71` are bounded input, audio, netplay, and
+   developer candidates.
 
 `REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
 
@@ -180,8 +181,9 @@ measurement.
 ### 2.7 P2/P3 — RPCS3-benchmark patches, tools, and UX
 
 RPCS3 0.0.43 is a UX benchmark only (§7). The 2026-12-11 survey found the gaps below;
-none changes emulation behavior. `SYS-30` (offline IPS/BPS application) is complete and
-is not reopened by `UX-51`. RPCS3 references: `rpcs3/rpcs3qt/patch_manager_dialog.*`,
+none changes emulation behavior. `SYS-30` (offline IPS/BPS application) and `SYS-32`
+(xdelta3/VCDIFF application) are complete and are not reopened by `UX-51`. RPCS3
+references: `rpcs3/rpcs3qt/patch_manager_dialog.*`,
 `patch_creator_dialog.*`, and `Utilities/bin_patch.*` (patches);
 `rpcs3/rpcs3qt/memory_viewer_panel.*` (memory viewer);
 `rpcs3/rpcs3qt/rsx_debugger.*` (rendering inspector);
@@ -192,26 +194,27 @@ config).
 
 - [ ] **UX-51 — Runtime game-patch manager** — **Candidate**, L.
   - Remaining: add `GamePatchDocument` (`patches/<gameId>.json` plus `global.json`) and
-    a sparse `DiscPatchOverlay` that applies IPS/BPS patches in memory at boot through a
-    `PatchedDiscSource`, instead of writing a new image. This keeps one clean image per
-    game and lets translation, bug-fix, and widescreen patch packs update without a new
-    5DO release. Support enable/disable, groups, author/notes, order and conflict
-    validation, and a stable patch-set hash. Reuse `DiscPatch`, `CheatStore`, and
-    `DiscPatchProfile`. Add CLI
-    `patch list|enable|disable|import|verify` and `run --patch`, a
+    a sparse `DiscPatchOverlay` that applies IPS/BPS/xdelta3 patches in memory at boot
+    through a `PatchedDiscSource`, instead of writing a new image. This keeps one clean
+    image per game and lets translation, bug-fix, and widescreen patch packs update
+    without a new 5DO release. Support enable/disable, groups, author/notes, order and
+    conflict validation, and a stable patch-set hash. Reuse `DiscPatch`, `SYS-32`,
+    `CheatStore`, and `DiscPatchProfile`. Add CLI
+    `patch list|enable|disable|import|inspect|scan|verify` and `run --patch`, a
     **File > Game Patches...** desktop window, and a library/details badge. Record the
     patch-set hash in save-state and movie headers; require a match for netplay and
     disable or warn in RetroAchievements hardcore mode. Start with 2048-byte ISO/IMG;
-    BIN/CUE raw-offset mapping is a documented residual unless the MVP covers it or
+    BIN/CUE/CHD raw-offset mapping is a documented residual unless the MVP covers it or
     caches a patched copy for raw containers.
     Document the IPS 16 MB offset limit; BPS covers larger patches. User-supplied patch
     packs only: do not bundle copyrighted patches, and verify any downloaded catalog
     entry with SHA-256 before import.
-  - Done when: a clean ISO/IMG boots with an enabled IPS/BPS patch without modifying the
-    source, the source image hash is unchanged, the patched frame/state hash is
-    deterministic, the CLI and desktop can list/enable/disable/import, mismatch handling
-    is tested for save states/netplay/TAS, and `docs/GamePatches.md`, `DiscPatches.md`,
-    `CliReference.md`, `UserGuide.md`, and `Configuration.md` are updated.
+  - Done when: a clean ISO/IMG boots with an enabled IPS/BPS/xdelta3 patch without
+    modifying the source, the source image hash is unchanged, the patched frame/state
+    hash is deterministic, the CLI and desktop can list/enable/disable/import, mismatch
+    handling is tested for save states/netplay/TAS, and `docs/GamePatches.md`,
+    `DiscPatches.md`, `CliReference.md`, `UserGuide.md`, and `Configuration.md` are
+    updated.
 
 - [ ] **UX-52 — Memory viewer and hex editor** — **Candidate**, M.
   - Remaining: add a read-only hex/ASCII viewer for RAM and VRAM with address navigation,
@@ -276,8 +279,8 @@ config).
 
 - [ ] **UX-59 — Visual patch creator** — **Candidate**, M.
   - Remaining: add a small editor for the per-game patch document covering type
-    (IPS/BPS/RAM), path/code, name, group, author, notes, and order; validate against
-    the clean image and export/import the document. Reuse the `UX-51` parser and
+    (IPS/BPS/xdelta3/RAM), path/code, name, group, author, notes, and order; validate
+    against the clean image and export/import the document. Reuse the `UX-51` parser and
     validator so there is one source of truth.
   - Done when: a user can create a patch entry from a selected IPS/BPS file or a RAM
     code, validate it against the clean image, and save it without editing JSON;
@@ -470,6 +473,10 @@ history remains in git history; the checklist below is the current record.
   Evidence: [Compatibility.md](Compatibility.md).
 - [X] **SYS-30** — Disc patch manager: IPS/BPS with CRC/SHA checks, atomic output, CLI and
   desktop profiles. Evidence: [DiscPatches.md](DiscPatches.md).
+- [X] **SYS-32** - xdelta3/VCDIFF patch support with LZMA/DJW secondary compression,
+  per-window Adler-32, application-header SHA-256 checks, `disc patch inspect`, committed
+  real-encoder fixtures, and CHD sources/outputs through extract-patch-re-encode.
+  Evidence: [DiscPatches.md](DiscPatches.md), [CliReference.md](CliReference.md).
 
 ### 4.3 Desktop, library, input, and accessibility
 
@@ -676,16 +683,17 @@ status; `REL-15` waits on `UX-16`.
    probe.
 9. **Media/preservation:** `SYS-29` real MDS/CCD evidence. `SYS-31`'s ODE
    device/CLI path is shipped; desktop root wiring and a real ODE-aware homebrew
-   acceptance run remain. `SYS-30` disc patches is complete.
+   acceptance run remain. `SYS-30` and `SYS-32` disc patches are complete.
 10. **Platform evidence:** `PLAT-06`, `PLAT-17`, and `PLAT-05` when the named hardware is
     reachable. `PLAT-19` stays blocked on Avalonia Wayland support.
 11. **RPCS3-benchmark UX:** `UX-51` runtime game patches is the highest-value addition
     after the current rendering/media work; `UX-52`/`UX-53` are developer tools,
     `UX-59` is the visual patch creator that follows `UX-51`, and `UX-54`-`UX-58` are P3
     polish. None changes emulation behavior.
-12. **5DO-native candidates:** `UX-60` disc ripper, `UX-61` completion tracking, and
-    `UX-62` per-game data cleanup are the strongest; `UX-63`-`UX-71` are bounded input,
-    audio, netplay, and developer candidates.
+12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support is complete;
+    `UX-60` disc ripper, `UX-61` completion tracking, and `UX-62` per-game data cleanup
+    are the strongest product candidates; `UX-63`-`UX-71` are bounded input, audio,
+    netplay, and developer candidates.
 
 **Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform
 smoke, or packaging gate is failing.
@@ -770,7 +778,7 @@ bash packaging/linux/build-flatpak-repo.sh --bundle artifacts/bundle/linux-x64 -
 - [Lobby.md](Lobby.md) — netplay lobby protocol and validation.
 - [NetplayProbe.md](NetplayProbe.md) — direct-IP netplay evidence.
 - [RetroAchievements.md](RetroAchievements.md) — achievement client, leaderboards, limits.
-- [DiscPatches.md](DiscPatches.md) — IPS/BPS patch behavior and evidence.
+- [DiscPatches.md](DiscPatches.md) — IPS/BPS/xdelta3 patch behavior and evidence.
 
 Detailed pre-2026-12-11 history is retained in git history. New work belongs here; a
 completed item moves from §2 to §4 when its done-when line is satisfied and its evidence

@@ -673,11 +673,22 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   failing, and deleted records (type 0) are skipped. This restores browsing and
   extraction for titles such as Onee-san to Issho! Kisekae Paradise and the 3DO
   Interactive Sampler CD 4.
-- Disc patches apply only to single-file **ISO**, **BIN**, and **IMG** images. CUE, CHD,
+- Disc patches support single-file **ISO**, **BIN**, **IMG**, and **CHD** sources. CUE,
   CDI, NRG, MDS, and CCD containers are rejected with conversion guidance; use
-  `disc convert` or extract the data track first. The current implementation patches the
-  raw file, so a BIN that is part of a CUE must be pointed to by the CUE or converted.
-  IPS32 truncation is not applied, and the output path must be new.
+  `disc convert` or extract the data track first. A CHD source is decompressed to its
+  2048-byte data track before patching, and a `.chd` output is a standalone flat
+  2048-byte-unit CHD, not a delta or `createcd` CHD. Raw 2352-byte BIN patches,
+  multi-track, and audio-bearing CHDs are not supported through a CHD source; extract a
+  raw BIN/CUE first. CHDSharp has no in-place hunk-write API, so 5DO re-encodes rather
+  than updating the source container. The desktop patch action does not expose
+  `--chd-parent`; use the CLI for a differential CHD source. The current implementation
+  patches the raw file,
+  so a BIN that is part of a CUE must be pointed to by the CUE or converted. IPS32
+  truncation is not applied, and the output path must be new. IPS, BPS, and xdelta3 are
+  supported; xdelta3 patches with FGK secondary compression, application-defined code
+  tables, or `VCD_TARGET` windows are rejected (re-encode FGK with `-S lzma` or `-S djw`).
+  xdelta3 source sizes are a minimum, and the source/target SHA-256 values in the
+  application header are enforced when present.
 - CLI JSON casing is split: `state inspect`/`state slots` are PascalCase for historical
   compatibility; other commands are camelCase.
 - Save states Brotli-compress large sections, so a state is typically 0.6-2.0 MB instead

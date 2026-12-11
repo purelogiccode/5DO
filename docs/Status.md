@@ -1,5 +1,18 @@
 # Project Status and Next Steps
 
+**2026-12-11, xdelta3/VCDIFF patch support (`SYS-32`):** `DiscPatch` now applies
+IPS, BPS, and xdelta3 patches. The xdelta3 decoder implements the RFC 3284 default
+instruction table, source and target copies, multiple target windows, the near/same
+address cache, per-window Adler-32 checks, LZMA and DJW secondary compression, and
+application-header source/target SHA-256 checks. `disc patch inspect` reports the
+format, sizes, CRC-32/SHA-256 values, secondary compressor, window count, and source
+match status without applying. The desktop picker accepts `.ips`, `.bps`, `.xdelta`,
+and `.xdelta3`. Real xdelta3 3.0.11 fixtures cover no secondary, LZMA, DJW, a 17-window
+LZMA patch, application-header hashes, and FGK rejection; the local collection patches
+were inspected. CHD sources are patched through an extracted 2048-byte data track, and a
+`.chd` output is re-encoded as a flat CHD; CHDSharp has no in-place hunk-write API.
+Suite **3,044/3,044**, format and build clean.
+
 **2026-12-11, ODE virtual-disc guest API (`SYS-31` partial):** `CdromDevice` now
 implements Opera's FCare/Fixel ODE command set: extended id (`0x93`), TOC
 change/window/description (`0xC0`-`0xC2`), playlist clear/add/launch (`0xC3`-`0xC5`),
@@ -52,8 +65,9 @@ with the `@pN` script token, and the Input Timeline window/CLI edit players 1-6
 quick-menu button; the gamepad tab adds a configurable stick response curve; input
 bindings can load, save, import, and export named profiles; Settings > Privacy shows the
 exact bug-report and launch-statistics payloads; `disc patch` and **File > Apply Disc
-Patch...** apply IPS/BPS patches with CRC/SHA verification and per-game profiles
-(`SYS-30` complete); **File > Compatibility...** shows the embedded compatibility grade,
+Patch...** apply IPS/BPS/xdelta3 patches with CRC/Adler/SHA verification and per-game
+profiles (`SYS-30` and `SYS-32` complete); **File > Compatibility...** shows the
+embedded compatibility grade,
 notes, known issues, and recommended settings and applies them without replacing
 explicit overrides (`UX-40` complete); the RetroAchievements token is stored through
 Windows DPAPI, the macOS Keychain, or libsecret and legacy plaintext tokens are migrated

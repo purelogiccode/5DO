@@ -245,7 +245,7 @@ the remaining work.
 - [Cover art](CoverArt.md) — online catalog, WebP pack, matching, R2 hosting, and takedown.
 - [Save states](SaveStates.md) — `.tdos` v3 layout, validation, slots, and diffing.
 - [Cheats](Cheats.md) - per-game code syntax, RAM search, desktop manager, and CLI.
-- [Disc patches](DiscPatches.md) - IPS/BPS application, verification, desktop/CLI flows, and per-game profiles.
+- [Disc patches](DiscPatches.md) - IPS/BPS/xdelta3 application, verification, desktop/CLI flows, and per-game profiles.
 - [TAS movies](Tas.md) — `.5domovie` recording, replay, verification, branching, and editing.
 - [Audio](Audio.md) — DSP clock, OpenAL output, WAV capture, tap, analysis, and pacing.
 - [Video](Video.md) — VDLP, frame assembly, OpenGL/GLES pipeline, filters, and probes.

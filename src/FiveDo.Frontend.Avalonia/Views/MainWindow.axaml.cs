@@ -1179,7 +1179,7 @@ public partial class MainWindow : Window, IDisposable
         var sourcePath = _playlist?.Current.Path ?? _settings.DiscPath;
         if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
         {
-            StatusText.Text = "Boot an ISO, BIN, or IMG disc before applying a patch.";
+            StatusText.Text = "Boot an ISO, BIN, IMG, or CHD disc before applying a patch.";
             return;
         }
 
@@ -1197,11 +1197,14 @@ public partial class MainWindow : Window, IDisposable
         DiscPatchProfile? profile = _settings.GetDiscPatchProfile(_gameId);
         var patchFiles = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Select an IPS or BPS patch",
+            Title = "Select an IPS, BPS, or xdelta3 patch",
             AllowMultiple = false,
             FileTypeFilter =
             [
-                new FilePickerFileType("IPS or BPS patch") { Patterns = ["*.ips", "*.bps"] },
+                new FilePickerFileType("IPS, BPS, or xdelta3 patch")
+                {
+                    Patterns = ["*.ips", "*.bps", "*.xdelta", "*.xdelta3"],
+                },
                 new FilePickerFileType("All files") { Patterns = ["*"] },
             ],
         }).ConfigureAwait(true);
@@ -1264,8 +1267,9 @@ public partial class MainWindow : Window, IDisposable
                 }
             }
 
+            long outputBytes = result.OutputBytes ?? result.TargetBytes;
             StatusText.Text =
-                $"Patched image saved: {outputPath} ({result.Format}, {result.TargetBytes} bytes).";
+                $"Patched image saved: {outputPath} ({result.Format}, {outputBytes} bytes).";
             ShowOsd($"Patched image saved: {Path.GetFileName(outputPath)}", OsdSeverity.Success);
             _logger.ForCategory(LogCategory.Storage).Information(
                 "Disc patch applied: {Source} + {Patch} -> {Output} ({Format}, {Bytes} bytes).",
@@ -1273,7 +1277,7 @@ public partial class MainWindow : Window, IDisposable
                 patchPath,
                 outputPath,
                 result.Format,
-                result.TargetBytes);
+                outputBytes);
         }
         catch (Exception exception) when (exception is DiscPatchException
             or IOException
