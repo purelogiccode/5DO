@@ -24,6 +24,12 @@ public enum NetplayControlMessageType : byte
 
     /// <summary>Either peer closes the control channel.</summary>
     Close = 5,
+
+    /// <summary>The joining peer probes latency before requesting a session.</summary>
+    Ping = 6,
+
+    /// <summary>The hosting peer echoes a latency probe.</summary>
+    Pong = 7,
 }
 
 /// <summary>
@@ -315,6 +321,55 @@ public static class NetplayControlCodec
                 inputDelay,
                 playerCount,
                 message);
+            return true;
+        }
+        catch (Exception exception) when (IsDecodeException(exception))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Encodes a latency probe or its reply.</summary>
+    /// <param name="timestamp">Caller timestamp echoed by the peer.</param>
+    /// <param name="reply">Whether this is a reply instead of a new probe.</param>
+    /// <returns>Payload bytes.</returns>
+    public static byte[] EncodePing(long timestamp, bool reply)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
+        writer.Write((byte)(reply
+            ? NetplayControlMessageType.Pong
+            : NetplayControlMessageType.Ping));
+        writer.Write(timestamp);
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    /// <summary>Decodes a latency probe or reply.</summary>
+    /// <param name="payload">Payload bytes.</param>
+    /// <param name="timestamp">Decoded caller timestamp.</param>
+    /// <param name="reply">Whether the payload is a reply.</param>
+    /// <returns><see langword="true"/> when the payload is a valid probe or reply.</returns>
+    public static bool TryDecodePing(ReadOnlySpan<byte> payload, out long timestamp, out bool reply)
+    {
+        timestamp = 0;
+        reply = false;
+        try
+        {
+            using var reader = CreateReader(payload);
+            var type = (NetplayControlMessageType)reader.ReadByte();
+            if (type is not (NetplayControlMessageType.Ping or NetplayControlMessageType.Pong))
+            {
+                return false;
+            }
+
+            timestamp = reader.ReadInt64();
+            if (!AtEnd(reader))
+            {
+                return false;
+            }
+
+            reply = type == NetplayControlMessageType.Pong;
             return true;
         }
         catch (Exception exception) when (IsDecodeException(exception))

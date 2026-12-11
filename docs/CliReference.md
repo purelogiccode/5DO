@@ -1209,8 +1209,12 @@ Options:
 
 - `--bios <path>` (required), `--bios2 <path>`.
 - `--port <n>`: TCP and UDP port (default 5600; host prints the actual port).
-- `--delay <n>`: input lead in frames (default 4; the host sets the join's value).
+- `--delay <n>`: input lead in frames (default 4; the host sets the join's value unless
+  auto-delay raises it).
 - `--frames <n>`: frames to execute (default 3600).
+- `--auto-delay`: probe the control channel before requesting the session and ask for the
+  latency-derived input lead. The host accepts a higher value up to 30 frames when its
+  auto-tune option is enabled; both peers then use the response delay.
 - `--input-script <path>`: local player's deterministic input script.
 - `--reconnect-timeout <seconds>`: reconnect/listen deadline (default 30; 0 disables the
   wait).
@@ -1229,7 +1233,10 @@ If the UDP link drops, the host keeps the TCP listener open and the join reconne
 The host sends its current state and both resume at that frame, so the join may move
 forward past its last confirmed frame. The join includes its last frame and hash in the
 reconnect request. A deliberate packet loss of every third input datagram is recovered by
-the eight-entry redundant input window; longer gaps use an explicit input request.
+the eight-entry redundant input window; longer gaps use an explicit input request. A
+normal close keeps the session in a short grace period so the final input can be
+recovered; a socket or stream send failure ends the session cleanly so the reconnect loop
+can take over.
 
 JSON fields: `ok`, `role`, `host`, `port`, `frames`, `startFrame`, `sessionId`,
 `contentHash`, `finalFrameHash`, `finalAudioHash`, `reconnects`, `bytesSent`,

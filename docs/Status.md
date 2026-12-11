@@ -44,10 +44,11 @@ status, controller-only focus navigation, and a larger Deck layout (`UX-44` comp
 and screenshot-on-achievement-unlock, badge images in unlock toasts and the
 achievements window, the local leaderboard browser, opt-in unofficial achievements, the
 offline leaderboard-score queue (`UX-42` complete), a netplay quality display,
-measured handshake RTT, an advisory delay recommendation, reconnect-time automatic delay
-negotiation, and shareable lobby invite links (`NET-03` partial), and the netplay
+measured handshake RTT, an advisory delay recommendation, fresh-session automatic delay
+selection, reconnect-time automatic delay negotiation, and shareable lobby invite links
+(`NET-03` partial), and the netplay
 reconnect finish-race/transport-failure handling (`NET-02` partial) are available.
-Suite **2,999/2,999**; build, format, and InspectCode
+Suite **3,001/3,001**; build, format, and InspectCode
 are clean; the frontend smoke marker passes.
 
 **2026-12-05, v1.22.0 VRR and paged-library release:** adaptive-sync presentation now

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -51,7 +52,7 @@ internal static class NetplayCommand
 
         ulong contentHash = NetplayContentHash.Compute(bios1, bios2, discId, tuning);
         Func<long, ControllerState> localInput = LoadInputScript(options.InputScriptPath);
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var clock = Stopwatch.StartNew();
 
         NetplayRunResult result = string.Equals(options.Mode, "host", StringComparison.Ordinal)
             ? await RunHostAsync(options, bios1, bios2, tuning, discId, contentHash, localInput)
@@ -211,6 +212,7 @@ internal static class NetplayCommand
         var lastHash = 0u;
         var lastAudioHash = 0u;
         var transport = "direct";
+        byte negotiatedDelay = options.InputDelay;
         string? failure = null;
         if (lobbyRoom is null)
         {
@@ -257,6 +259,18 @@ internal static class NetplayCommand
             using (control)
             {
                 byte[]? payload = await control.ReceiveAsync(stop.Token).ConfigureAwait(false);
+                while (payload is not null
+                    && NetplayControlCodec.TryDecodePing(payload, out long pingTimestamp, out bool pingReply)
+                    && !pingReply)
+                {
+                    await control
+                        .SendAsync(
+                            NetplayControlCodec.EncodePing(pingTimestamp, reply: true),
+                            stop.Token)
+                        .ConfigureAwait(false);
+                    payload = await control.ReceiveAsync(stop.Token).ConfigureAwait(false);
+                }
+
                 if (payload is null
                     || !NetplayControlCodec.TryDecodeJoinRequest(payload, out NetplayJoinRequest request))
                 {
@@ -276,7 +290,7 @@ internal static class NetplayCommand
                                 sessionId,
                                 contentHash,
                                 0,
-                                options.InputDelay,
+                                negotiatedDelay,
                                 2,
                                 "BIOS, disc, tuning, or player count does not match."),
                             stop.Token)
@@ -284,6 +298,11 @@ internal static class NetplayCommand
                     failure = "The joining peer does not match this BIOS, disc, and tuning.";
                     break;
                 }
+
+                negotiatedDelay = NetplayDelayNegotiation.Resolve(
+                    options.InputDelay,
+                    request.InputDelay,
+                    options.AutoDelay);
 
                 NetplayStateMessage state = NetplayStateTransfer.Capture(machine, discId);
                 if (initialStartFrame < 0)
@@ -300,7 +319,7 @@ internal static class NetplayCommand
                     sessionId,
                     contentHash,
                     state.StartFrame,
-                    options.InputDelay,
+                    negotiatedDelay,
                     2,
                     string.Empty);
                 await SendResponseAsync(control, response, stop.Token).ConfigureAwait(false);
@@ -336,7 +355,7 @@ internal static class NetplayCommand
                 new NetplayOptions
                 {
                     Role = NetplayRole.Host,
-                    InputDelayFrames = options.InputDelay,
+                    InputDelayFrames = negotiatedDelay,
                     SessionId = sessionId,
                     ContentHash = contentHash,
                     FirstFrame = lastFrame,
@@ -492,6 +511,7 @@ internal static class NetplayCommand
         var lastHash = 0u;
         var lastAudioHash = 0u;
         var transport = "direct";
+        byte negotiatedDelay = options.InputDelay;
         ulong sessionId = 0;
         string? failure = null;
         Console.Error.WriteLine(
@@ -535,13 +555,35 @@ internal static class NetplayCommand
 
             using (control)
             {
+                byte requestedDelay = negotiatedDelay;
+                if (options.AutoDelay)
+                {
+                    long pingStarted = Stopwatch.GetTimestamp();
+                    byte[] pingPayload = NetplayControlCodec.EncodePing(pingStarted, reply: false);
+                    await control.SendAsync(pingPayload, CancellationToken.None).ConfigureAwait(false);
+                    bytesSent += pingPayload.Length;
+                    byte[]? pongPayload = await control.ReceiveAsync(CancellationToken.None)
+                        .ConfigureAwait(false);
+                    bytesReceived += pongPayload?.Length ?? 0;
+                    if (pongPayload is not null
+                        && NetplayControlCodec.TryDecodePing(pongPayload, out long echoed, out bool isReply)
+                        && isReply
+                        && echoed == pingStarted)
+                    {
+                        double probeRtt = Stopwatch.GetElapsedTime(pingStarted).TotalMilliseconds;
+                        requestedDelay = Math.Max(
+                            negotiatedDelay,
+                            NetplayDelayRecommendation.RecommendFrames(probeRtt));
+                    }
+                }
+
                 var request = new NetplayJoinRequest(
                     reconnects == 0 ? NetplayJoinKind.Fresh : NetplayJoinKind.Reconnect,
                     contentHash,
                     sessionId,
                     lastFrame,
                     lastHash,
-                    options.InputDelay,
+                    requestedDelay,
                     2,
                     discId);
                 byte[] requestPayload = NetplayControlCodec.Encode(request);
@@ -568,6 +610,7 @@ internal static class NetplayCommand
                 }
 
                 sessionId = response.SessionId;
+                negotiatedDelay = response.InputDelay;
                 byte[]? statePayload = await control.ReceiveAsync(CancellationToken.None)
                     .ConfigureAwait(false);
                 bytesReceived += statePayload?.Length ?? 0;
@@ -620,7 +663,7 @@ internal static class NetplayCommand
                 new NetplayOptions
                 {
                     Role = NetplayRole.Join,
-                    InputDelayFrames = options.InputDelay,
+                    InputDelayFrames = negotiatedDelay,
                     SessionId = sessionId,
                     ContentHash = contentHash,
                     FirstFrame = lastFrame,
@@ -936,6 +979,8 @@ internal static class NetplayCommand
 
         public bool NoAudioHash { get; init; }
 
+        public bool AutoDelay { get; init; }
+
         public string? LobbyUrl { get; init; }
 
         public string? LobbyName { get; init; }
@@ -970,6 +1015,7 @@ internal static class NetplayCommand
             var highResolution = false;
             var trueHighResolution = false;
             var noAudioHash = false;
+            var autoDelay = false;
             string? lobbyUrl = null;
             string? lobbyName = null;
             var lobbyMode = LobbyTransportMode.Auto;
@@ -1018,6 +1064,9 @@ internal static class NetplayCommand
                         break;
                     case "--no-audio-hash":
                         noAudioHash = true;
+                        break;
+                    case "--auto-delay":
+                        autoDelay = true;
                         break;
                     case "--lobby":
                         lobbyUrl = Next(args, ref i);
@@ -1152,6 +1201,7 @@ internal static class NetplayCommand
                 HighResolution = highResolution,
                 TrueHighResolution = trueHighResolution,
                 NoAudioHash = noAudioHash,
+                AutoDelay = autoDelay,
                 LobbyUrl = lobbyUrl,
                 LobbyName = lobbyName,
                 LobbyMode = lobbyMode,

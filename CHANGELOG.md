@@ -17,8 +17,13 @@ interpolation, void-bar, and live-clock features.
   hardcore approval remains external.
 - **Reconnect-time automatic delay tuning.** The reconnect dialog offers **Auto-tune delay
   on reconnect**. The join requests the latency-derived recommendation, and the host
-  accepts a higher request up to 30 frames. Fresh sessions still use the host's chosen
-  delay because the RTT is not known before the first handshake.
+  accepts a higher request up to 30 frames. Fresh sessions use the host's chosen delay
+  unless the join enables auto-tune.
+- **Fresh-session automatic delay selection.** With auto-tune enabled, the join probes the
+  control channel before sending the join request, computes the latency-derived input lead,
+  and asks for it. The host accepts a higher value up to 30 frames when its own auto-tune
+  option is enabled; both peers use the response delay. The CLI exposes `--auto-delay` on
+  host and join.
 - **Latency-aware netplay delay recommendation.** The join handshake RTT now produces
   an advisory input-delay value (`ceil(one-way / field time) + 2`, clamped to 2–30
   frames). The status line shows the negotiated delay and the recommendation, so a

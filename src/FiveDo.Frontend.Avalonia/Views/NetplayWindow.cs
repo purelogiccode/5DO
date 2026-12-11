@@ -745,6 +745,16 @@ internal sealed class NetplayWindow : Window
         CancellationToken cancellationToken)
     {
         byte[]? payload = await channel.ReceiveAsync(cancellationToken).ConfigureAwait(true);
+        while (payload is not null
+            && NetplayControlCodec.TryDecodePing(payload, out long pingTimestamp, out bool pingReply)
+            && !pingReply)
+        {
+            await channel.SendAsync(
+                NetplayControlCodec.EncodePing(pingTimestamp, reply: true),
+                cancellationToken).ConfigureAwait(true);
+            payload = await channel.ReceiveAsync(cancellationToken).ConfigureAwait(true);
+        }
+
         if (payload is null
             || !NetplayControlCodec.TryDecodeJoinRequest(payload, out NetplayJoinRequest request))
         {
@@ -849,8 +859,27 @@ internal sealed class NetplayWindow : Window
         int port,
         CancellationToken cancellationToken)
     {
-        long requestStarted = Stopwatch.GetTimestamp();
         byte requestedDelay = (byte)(_delay.Value ?? _options.InputDelay);
+        if (_options.Mode == NetplayDialogMode.Join
+            && _autoDelay.IsChecked == true)
+        {
+            long pingStarted = Stopwatch.GetTimestamp();
+            await channel.SendAsync(
+                NetplayControlCodec.EncodePing(pingStarted, reply: false),
+                cancellationToken).ConfigureAwait(true);
+            byte[]? pongPayload = await channel.ReceiveAsync(cancellationToken).ConfigureAwait(true);
+            if (pongPayload is not null
+                && NetplayControlCodec.TryDecodePing(pongPayload, out long echoed, out bool isReply)
+                && isReply
+                && echoed == pingStarted)
+            {
+                double probeRtt = Stopwatch.GetElapsedTime(pingStarted).TotalMilliseconds;
+                requestedDelay = Math.Max(
+                    requestedDelay,
+                    NetplayDelayRecommendation.RecommendFrames(probeRtt));
+            }
+        }
+
         if (_options.Mode == NetplayDialogMode.ReconnectJoin
             && _autoDelay.IsChecked == true
             && _options.LastHandshakeRttMilliseconds > 0)
@@ -871,6 +900,7 @@ internal sealed class NetplayWindow : Window
             requestedDelay,
             2,
             _options.DiscId);
+        long requestStarted = Stopwatch.GetTimestamp();
         await channel.SendAsync(NetplayControlCodec.Encode(request), cancellationToken).ConfigureAwait(true);
         byte[]? responsePayload = await channel.ReceiveAsync(cancellationToken).ConfigureAwait(true);
         double handshakeRtt = Stopwatch.GetElapsedTime(requestStarted).TotalMilliseconds;

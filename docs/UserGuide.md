@@ -459,8 +459,8 @@ or a flat CHD and verifies the game ID; see
 
 > **Status:** the desktop direct-IP and online-lobby host/join flows, the CLI, and the
 > public lobby service are implemented and validated. XGrid has its own netplay client in
-> its repository; recorded cross-emulator sessions, matchmaking, and the reconnect finish
-> race remain.
+> its repository; recorded cross-emulator sessions and matchmaking remain. The reconnect
+> finish race and hard-cut transport handling are fixed; in-session chat remains.
 
 Netplay connects two 5DO instances directly or through the public lobby. The host is
 player 1; the join is player 2. Both players must use the same 5DO build, BIOS, disc, and
@@ -501,8 +501,10 @@ the session and restores local input. While it runs, the status bar shows a
 peer also sees its measured join handshake RTT; hosts do not send a join request, so they
 show no RTT value. The status line also shows the host-owned input delay and an advisory
 delay recommendation derived from the RTT; the recommendation does not change the
-negotiated delay by itself. The reconnect dialog's **Auto-tune delay on reconnect** does
-request a higher recommended delay, and the host accepts it up to 30 frames. If the link
+negotiated delay by itself. With **Auto-tune delay on reconnect** checked, a fresh join
+probes the control channel before requesting the session and asks for the recommended
+delay; the host accepts it up to 30 frames when its own option is enabled. The reconnect
+dialog uses the same setting. If the link
 drops, 5DO offers a reconnect: the host
 sends its current state, and the join resumes from that state (the join's last confirmed
 frame is included in the request).
@@ -529,7 +531,7 @@ The CLI exposes the same core for automation and evidence:
 ```
 
 Both commands accept `--input-script <path>` for the local player, `--delay <frames>`,
-`--reconnect-timeout <seconds>`, and `--json`. See
+`--reconnect-timeout <seconds>`, `--auto-delay`, and `--json`. See
 [CliReference.md](CliReference.md#12c-netplay) and [NetplayProbe.md](NetplayProbe.md) for the
 protocol and measured evidence.
 
