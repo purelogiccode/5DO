@@ -10,11 +10,6 @@ interpolation, void-bar, and live-clock features.
 
 ### Added
 
-- **Trimmed frontend startup fixed.** Release bundles use statically referenced dark, light,
-  and high-contrast palette dictionaries; `ThemeManager` reorders those existing includes
-  instead of creating `ResourceInclude` objects at runtime. The trimmed single-file
-  frontend now starts and the smoke marker passes for dark, light, and high-contrast
-  settings.
 - **RetroAchievements 2.0 complete.** The desktop client now covers badges, the in-game
   unlock overlay, remote leaderboard entries and official page links, opt-in unofficial
   achievements, screenshot-on-unlock, and durable offline unlock/leaderboard queues.
@@ -215,6 +210,18 @@ interpolation, void-bar, and live-clock features.
   confirmation, and import/export the same JSON format. Profiles live in
   `<data>/input-profiles`, and names are normalized so a profile cannot escape that
   folder.
+
+### Fixed
+
+- **Trimmed frontend startup.** Release bundles use statically referenced dark, light,
+  and high-contrast palette dictionaries; `ThemeManager` reorders those existing includes
+  instead of creating `ResourceInclude` objects at runtime. The trimmed single-file
+  frontend now starts and the smoke marker passes for dark, light, and high-contrast
+  settings.
+- **Locked CI restores match the pinned SDK.** `global.json` now pins SDK 11.0.100 exactly
+  (`rollForward: disable`), and the lock files no longer contain the host-RID or
+  `Microsoft.NET.ILLink.Tasks` entries left by local trimmed publishes. Locked restores
+  on Windows, Linux, and macOS use the same ILLink version as the build.
 
 ## [1.22.0] - 2026-12-05
 

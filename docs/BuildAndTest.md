@@ -11,7 +11,7 @@ NativeAOT details, see [`Trimming.md`](Trimming.md). For packaging contents, see
 
 | Requirement | Version / notes |
 |---|---|
-| .NET SDK | **11.0.100** (pinned by `global.json` with `rollForward: latestFeature`). |
+| .NET SDK | **11.0.100** (pinned exactly by `global.json` with `rollForward: disable`, so restore and trimming use the same `Microsoft.NET.ILLink.Tasks` version as CI). |
 | .NET runtime | **.NET 8 is optional.** `XenoAtom.ShaderCompiler.Build` ships its `dotnet-shaderc` tool as a net8.0 app; `Directory.Build.targets` sets `DOTNET_ROLL_FORWARD=Major` for the shader target, so the tool runs on the installed .NET 9/10/11 runtime when .NET 8 is absent and still prefers .NET 8 when present. |
 | OS | Windows 10+ (validated), a current Linux desktop, or macOS 12+ on Apple Silicon. Five bundles (Windows/Linux x64+arm64 and macOS arm64) are built and architecture-validated. macOS arm64 is validated with the Vulkan/MoltenVK presenter (2026-11-17); Linux arm64 and Windows arm64 also pass the native runtime smoke. Intel macOS is unsupported as of 1.12.0. |
 | GPU | Windows/Linux: OpenGL 3.3 desktop or OpenGL ES 3.0/3.1 for the GPU presenter. macOS: Avalonia has no OpenGL control, so the shell uses the offscreen Vulkan renderer through MoltenVK/Metal. Release bundles include MoltenVK and the Vulkan loader; development builds can install `molten-vk` + `vulkan-loader` with Homebrew. The CPU fallback runs without a GPU backend. |
@@ -88,8 +88,13 @@ dotnet build 5DO.sln -c Release
 dotnet test 5DO.sln -c Release
 ```
 
-The current suite is **2,394 tests** (verified 2026-11-17) and completes in a few seconds
-on the development machine. The build treats warnings as errors and runs the .NET
+CI restores with `--locked-mode` and then verifies that no `packages.lock.json`
+changed. Publish from a clean checkout and restore those files afterwards if you pass
+`-p:PublishTrimmed=true` on the command line: the property propagates to every project
+reference and can add RID-specific `ILLink` entries to their lock files.
+
+The current suite is **2,997 tests** (verified 2026-12-10) and completes in about 35
+seconds on the development machine. The build treats warnings as errors and runs the .NET
 analyzers plus Meziantou and Roslynator analyzers.
 
 Debug builds compile the emulator core projects (`FiveDo.Core`, `Cpu`, `Memory`,
@@ -598,10 +603,9 @@ Key properties in `Directory.Build.props`:
 | `FiveDoOpenAlSoftVersion` | `1.23.1` |
 
 Central package versions live in `Directory.Packages.props`. The notable dependencies
-are Avalonia 12.2.0, CommunityToolkit.Mvvm,
-System.CommandLine 3.0.0, Silk.NET.OpenGL/OpenAL, CHDSharp 1.7.2,
-Microsoft.NET.Test.Sdk 18.11.1, xUnit, and BenchmarkDotNet (present but the current
-benchmark harness is custom).
+are Avalonia 12.2.1, CommunityToolkit.Mvvm 8.4.2, System.CommandLine 3.0.1,
+Silk.NET.OpenGL/OpenAL 2.23.0, CHDSharp 1.7.4, Microsoft.NET.Test.Sdk 18.13.0, xUnit,
+and BenchmarkDotNet (present but the current benchmark harness is custom).
 The 3DO Opera file-system reader used by `5do fs` is first-party
 (`FiveDo.Storage.OperaFileSystem`).
 
@@ -611,7 +615,7 @@ The 3DO Opera file-system reader used by `5do fs` is first-party
 
 | Symptom | Cause / fix |
 |---|---|
-| `dotnet` not found or wrong SDK | Install .NET 11 SDK 11.0.100; `global.json` pins that version with `rollForward: latestFeature`. |
+| `dotnet` not found or wrong SDK | Install .NET 11 SDK 11.0.100; `global.json` pins that exact version with `rollForward: disable`. |
 | `NETSDK1045` | The installed SDK is older than .NET 11. |
 | Restore fails behind a proxy | Configure NuGet proxy/credentials; CI uses the standard NuGet feed. |
 | `OpenAL32.dll` missing at runtime | Rebuild so `Directory.Build.targets` copies OpenAL Soft; or copy the package's `soft_oal.dll` as `OpenAL32.dll` beside the executable. |
