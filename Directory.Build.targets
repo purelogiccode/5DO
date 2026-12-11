@@ -17,7 +17,8 @@
                  or '$(MSBuildProjectName)' == 'FiveDo.Cli'
                  or '$(MSBuildProjectName)' == 'FiveDo.Frontend.Avalonia'
                  or '$(MSBuildProjectName)' == 'FiveDo.Tests'">true</_FiveDoNeedsOpenAlNative>
-    <_FiveDoOpenAlSoftSource>$(NuGetPackageRoot)silk.net.openal.soft.native/$(FiveDoOpenAlSoftVersion)/runtimes/$(_FiveDoOpenAlRid)/native/soft_oal.dll</_FiveDoOpenAlSoftSource>
+    <!-- NUGET_PACKAGES often omits the trailing separator; normalize it before joining. -->
+    <_FiveDoOpenAlSoftSource>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))silk.net.openal.soft.native/$(FiveDoOpenAlSoftVersion)/runtimes/$(_FiveDoOpenAlRid)/native/soft_oal.dll</_FiveDoOpenAlSoftSource>
     <_FiveDoNeedsOpenAlWindowsNative
       Condition="'$(_FiveDoNeedsOpenAlNative)' == 'true' and ('$(_FiveDoOpenAlRid)' == 'win-x64' or '$(_FiveDoOpenAlRid)' == 'win-arm64' or '$(_FiveDoOpenAlRid)' == 'win-x86')">true</_FiveDoNeedsOpenAlWindowsNative>
   </PropertyGroup>
