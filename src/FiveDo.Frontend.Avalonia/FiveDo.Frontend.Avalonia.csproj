@@ -50,6 +50,7 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" />
     <!-- Keep managed SkiaSharp and every native libSkiaSharp on the same
          4.159.0 version. Avalonia.Skia still brings 3.119.4 Linux assets
          transitively, so the direct reference below upgrades them. -->

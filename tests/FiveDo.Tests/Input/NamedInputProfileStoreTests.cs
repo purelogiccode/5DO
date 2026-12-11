@@ -24,6 +24,8 @@ public sealed class NamedInputProfileStoreTests
         InputProfile loaded = NamedInputProfileStore.Load("arcade", temp.Path);
         Assert.Equal("F14", loaded.Hotkeys["Screenshot"]);
         Assert.Equal(1.4f, loaded.GamepadStickCurve);
+        Assert.Equal("Arcade", NamedInputProfileStore.Save("arcade", profile, temp.Path));
+        Assert.Equal(["Arcade", "Desktop"], NamedInputProfileStore.List(temp.Path));
         Assert.True(NamedInputProfileStore.Delete("Arcade", temp.Path));
         Assert.False(NamedInputProfileStore.Delete("Arcade", temp.Path));
         Assert.Equal(["Desktop"], NamedInputProfileStore.List(temp.Path));

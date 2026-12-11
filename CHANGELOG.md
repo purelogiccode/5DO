@@ -229,6 +229,9 @@ interpolation, void-bar, and live-clock features.
 - **Compatibility catalog accepts Windows paths on Unix.** Disc paths are split on both
   slash styles before the file name is normalized, so compatibility recommendations
   resolve when a Windows-style path is used on Linux or macOS.
+- **Named input profiles are case-insensitive on Linux.** Loading, saving, or deleting
+  `arcade` now resolves the existing `Arcade.json` instead of reporting it missing or
+  creating a duplicate. Save returns the on-disk profile name.
 
 ## [1.22.0] - 2026-12-05
 

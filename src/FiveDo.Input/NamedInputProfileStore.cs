@@ -62,6 +62,27 @@ public static class NamedInputProfileStore
         return Path.Combine(ResolveDirectory(directory), normalized + Extension);
     }
 
+    private static string ResolveExistingPath(string name, string? directory)
+    {
+        var path = GetPath(name, directory);
+        var resolved = ResolveDirectory(directory);
+        if (!Directory.Exists(resolved))
+        {
+            return path;
+        }
+
+        var fileName = Path.GetFileName(path);
+        var files = Directory.EnumerateFiles(resolved, "*" + Extension).ToArray();
+        var exact = files.FirstOrDefault(candidate => string.Equals(
+            Path.GetFileName(candidate),
+            fileName,
+            StringComparison.Ordinal));
+        return exact ?? files.FirstOrDefault(candidate => string.Equals(
+            Path.GetFileName(candidate),
+            fileName,
+            StringComparison.OrdinalIgnoreCase)) ?? path;
+    }
+
     /// <summary>Loads a named profile.</summary>
     /// <param name="name">Profile name.</param>
     /// <param name="directory">Directory override, or <see langword="null"/> for the default.</param>
@@ -70,7 +91,7 @@ public static class NamedInputProfileStore
     /// <exception cref="InvalidDataException">Thrown when the file is not a valid input profile.</exception>
     public static InputProfile Load(string name, string? directory = null)
     {
-        var path = GetPath(name, directory);
+        var path = ResolveExistingPath(name, directory);
         if (!File.Exists(path))
         {
             throw new FileNotFoundException($"Input profile '{name}' does not exist.", path);
@@ -89,8 +110,9 @@ public static class NamedInputProfileStore
     {
         ArgumentNullException.ThrowIfNull(profile);
         var normalized = PortablePaths.NormalizeProfileName(name);
-        InputProfileStore.Save(GetPath(normalized, directory), profile);
-        return normalized;
+        var path = ResolveExistingPath(normalized, directory);
+        InputProfileStore.Save(path, profile);
+        return Path.GetFileNameWithoutExtension(path);
     }
 
     /// <summary>Deletes a named profile.</summary>
@@ -99,7 +121,7 @@ public static class NamedInputProfileStore
     /// <returns><see langword="true"/> when the file was deleted; <see langword="false"/> when it was absent.</returns>
     public static bool Delete(string name, string? directory = null)
     {
-        var path = GetPath(name, directory);
+        var path = ResolveExistingPath(name, directory);
         if (!File.Exists(path))
         {
             return false;
