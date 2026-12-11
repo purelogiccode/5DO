@@ -4,7 +4,6 @@ using System.IO;
 using System.Text;
 using FiveDo.Cdrom;
 using FiveDo.Core;
-using Xunit;
 
 namespace FiveDo.Tests.Cdrom;
 
@@ -54,11 +53,11 @@ public sealed class CdromOdeTests
     public void ReadTocList_ListsDirectoriesBeforeDiscImages()
     {
         using var root = new TempDirectory();
-        File.WriteAllBytes(System.IO.Path.Combine(root.Path, "b.iso"), [0]);
-        File.WriteAllBytes(System.IO.Path.Combine(root.Path, "a.cue"), [0]);
-        File.WriteAllText(System.IO.Path.Combine(root.Path, "notes.txt"), "x");
-        File.WriteAllBytes(System.IO.Path.Combine(root.Path, ".hidden.iso"), [0]);
-        Directory.CreateDirectory(System.IO.Path.Combine(root.Path, "sub"));
+        File.WriteAllBytes(Path.Combine(root.Path, "b.iso"), [0]);
+        File.WriteAllBytes(Path.Combine(root.Path, "a.cue"), [0]);
+        File.WriteAllText(Path.Combine(root.Path, "notes.txt"), "x");
+        File.WriteAllBytes(Path.Combine(root.Path, ".hidden.iso"), [0]);
+        Directory.CreateDirectory(Path.Combine(root.Path, "sub"));
 
         var cd = new CdromDevice { OdeRoot = root.Path };
         Send(cd, 0xD1, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00);
@@ -84,10 +83,10 @@ public sealed class CdromOdeTests
     public void ChangeToc_EntersAChildDirectoryAndReturnsToTheRoot()
     {
         using var root = new TempDirectory();
-        string child = System.IO.Path.Combine(root.Path, "sub");
+        string child = Path.Combine(root.Path, "sub");
         Directory.CreateDirectory(child);
-        File.WriteAllBytes(System.IO.Path.Combine(child, "disc.iso"), [0]);
-        File.WriteAllBytes(System.IO.Path.Combine(root.Path, "root.iso"), [0]);
+        File.WriteAllBytes(Path.Combine(child, "disc.iso"), [0]);
+        File.WriteAllBytes(Path.Combine(root.Path, "root.iso"), [0]);
 
         var cd = new CdromDevice { OdeRoot = root.Path };
 
@@ -116,8 +115,8 @@ public sealed class CdromOdeTests
     public void ReadTocWindow_ReturnsSixteenBytesOfTheCurrentToc()
     {
         using var root = new TempDirectory();
-        Directory.CreateDirectory(System.IO.Path.Combine(root.Path, "alpha"));
-        File.WriteAllBytes(System.IO.Path.Combine(root.Path, "beta.iso"), [0]);
+        Directory.CreateDirectory(Path.Combine(root.Path, "alpha"));
+        File.WriteAllBytes(Path.Combine(root.Path, "beta.iso"), [0]);
 
         var cd = new CdromDevice { OdeRoot = root.Path };
         Send(cd, 0xC1, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00);
@@ -140,7 +139,7 @@ public sealed class CdromOdeTests
     public void AddPlaylist_ThenLaunch_ArmsRestartOnlyAfterTheStatusDrains()
     {
         using var root = new TempDirectory();
-        string disc = System.IO.Path.Combine(root.Path, "disc.iso");
+        string disc = Path.Combine(root.Path, "disc.iso");
         File.WriteAllBytes(disc, [0]);
 
         var cd = new CdromDevice { OdeRoot = root.Path };
@@ -204,7 +203,7 @@ public sealed class CdromOdeTests
 
         Send(cd, 0xE5);
         _ = ReadStatus(cd, 2);
-        Assert.Equal([0x35, 0x44, 0x4F, 0x21], File.ReadAllBytes(System.IO.Path.Combine(root.Path, "save.dat")));
+        Assert.Equal([0x35, 0x44, 0x4F, 0x21], File.ReadAllBytes(Path.Combine(root.Path, "save.dat")));
     }
 
     [Fact]
@@ -212,7 +211,7 @@ public sealed class CdromOdeTests
     {
         using var root = new TempDirectory();
         using var outside = new TempDirectory();
-        string escaped = System.IO.Path.Combine(outside.Path, "escaped.dat");
+        string escaped = Path.Combine(outside.Path, "escaped.dat");
         var cd = new CdromDevice { OdeRoot = root.Path };
 
         WriteFileName(cd, "../escaped.dat");
@@ -225,7 +224,7 @@ public sealed class CdromOdeTests
         Assert.Equal(0, ReadStatus(cd, 3)[1]);
 
         Assert.False(File.Exists(escaped));
-        Assert.False(File.Exists(System.IO.Path.Combine(root.Path, "escaped.dat")));
+        Assert.False(File.Exists(Path.Combine(root.Path, "escaped.dat")));
     }
 
     [Fact]
