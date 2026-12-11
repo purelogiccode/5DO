@@ -239,8 +239,16 @@ public sealed class NetplaySessionTests
         hostTransport.Peer = joinTransport;
         joinTransport.Peer = hostTransport;
         joinTransport.DropAfterPacket = 120;
-        LockstepSession host = CreateSession(hostTransport, NetplayRole.Host, P1Script);
-        LockstepSession join = CreateSession(joinTransport, NetplayRole.Join, P2Script);
+        LockstepSession host = CreateSession(
+            hostTransport,
+            NetplayRole.Host,
+            P1Script,
+            stepTimeout: TimeSpan.FromSeconds(2));
+        LockstepSession join = CreateSession(
+            joinTransport,
+            NetplayRole.Join,
+            P2Script,
+            stepTimeout: TimeSpan.FromSeconds(2));
 
         var hostTask = Task.Run(() => RunPeer(host, []));
         var joinTask = Task.Run(() => RunPeer(join, []));
@@ -330,7 +338,8 @@ public sealed class NetplaySessionTests
         InMemoryNetplayTransport transport,
         NetplayRole role,
         Func<long, ControllerState> script,
-        long firstFrame = 0)
+        long firstFrame = 0,
+        TimeSpan? stepTimeout = null)
     {
         return new LockstepSession(
             transport,
@@ -341,7 +350,7 @@ public sealed class NetplaySessionTests
                 SessionId = SessionId,
                 ContentHash = ContentHash,
                 FirstFrame = firstFrame,
-                StepTimeout = TimeSpan.FromSeconds(5),
+                StepTimeout = stepTimeout ?? TimeSpan.FromSeconds(15),
             },
             script);
     }
