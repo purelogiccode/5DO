@@ -980,7 +980,7 @@ no GPU) from a `git archive` of the UX-61 branch, built with .NET 11.0.100 in
 
 This acceptance ran on the UX-61 branch before integration with `SYS-31`, `UX-63`,
 `VID-20`, and the theme fix. The post-integration suite passed **3,132/3,132**; the
-current `master` suite is **3,169/3,169** after `UX-62`.
+current `master` suite is **3,177/3,177** after `UX-55`.
 
 The acceptance run also found and fixed a pre-existing decoration bug: cover
 resolution ran on raw scanner entries and then called `LibraryItem.Update(entry)`, which
@@ -1004,6 +1004,20 @@ unaffected.
 | Orphan dry run | `library clean --dry-run` reports the orphaned state, screenshot, recording, cheat, metadata, and library-state records while leaving every file in place; `--confirm` removes only those items and keeps the library game's data |
 | CLI JSON | `library data --json` reports all seven categories and their byte totals; `library clean --dry-run/--confirm --json` reports `dryRun`, `orphans`, `deleted`, `freedBytes`, `entries`, `refused`, and `errors` |
 | Frontend smoke | `FRONTEND SMOKE OK 1.22.0`; `locale=en`, `firstMenuHeader=File`, `windowState=Normal` |
+
+### 10.5C UX-55 per-game notes (2026-12-12)
+
+Validated on Windows x64 with synthetic ISO fixtures. No emulation code changed, so
+frame hashes, PC, audio, and save-state formats are unaffected.
+
+| Check | Result |
+|---|---|
+| Schema migration | version 1 and 2 `library-state.json` files load in place and become version 3; existing favorites, play time, launch history, collections, and completion state survive |
+| Persistence and clearing | setting a note round-trips through `LibraryStateStore`; whitespace is trimmed; clearing removes the note text and keeps the other user data; clearing a game with no state record does not create one |
+| Search and presentation | note text matches `LibraryQuery`; the decorated library entry exposes the note in `DetailText` and `LibraryItem.Tip`; the metadata overlay never overwrites it |
+| CLI | `library note --game --set`, `--game`, `--folder`, `--query`, `--all`, and `--clear` report the expected note and counts in text and JSON; `--set` without a value, a missing game path, and `--set`/`--clear` together are rejected |
+| Tests | `LibraryNotesTests`, `CliLibraryNoteTests`, and the extended `LibraryItemTests` pass in the full **3,177/3,177** suite |
+| Frontend smoke | `FRONTEND SMOKE OK 1.22.0` after constructing the updated Game Details and Game Metadata windows |
 
 ### 10.6 Windows arm64 validation (2026-11-19)
 

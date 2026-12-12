@@ -81,6 +81,27 @@ public sealed class LibraryItemTests
         Assert.Empty(item.CompatibilityTip);
     }
 
+    [Fact]
+    public void Notes_AreExposedInTheTooltipAndNotifiedOnUpdate()
+    {
+        var item = new LibraryItem(CreateEntry() with { Notes = "Remember the east exit." });
+
+        Assert.True(item.HasNotes);
+        Assert.Equal("Remember the east exit.", item.Notes);
+        Assert.Contains("Remember the east exit.", item.Tip, StringComparison.Ordinal);
+        Assert.Contains("Remember the east exit.", item.DetailText, StringComparison.Ordinal);
+
+        var notifications = new List<string?>();
+        item.PropertyChanged += (_, args) => notifications.Add(args.PropertyName);
+        item.Update(CreateEntry());
+
+        Assert.False(item.HasNotes);
+        Assert.Empty(item.Notes);
+        Assert.DoesNotContain("Remember the east exit.", item.Tip, StringComparison.Ordinal);
+        Assert.Contains(nameof(LibraryItem.Notes), notifications, StringComparer.Ordinal);
+        Assert.Contains(nameof(LibraryItem.HasNotes), notifications, StringComparer.Ordinal);
+    }
+
     private static GameLibraryEntry CreateEntry()
     {
         return new GameLibraryEntry(

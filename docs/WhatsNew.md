@@ -10,6 +10,11 @@ version yet.
   with scoped deletion, open-folder actions, and a dry-run-first orphan scan. The CLI adds
   `library data --game` and `library clean --dry-run/--confirm`; user-owned files outside
   the managed folders and the shared cover cache are refused.
+- **Private per-game notes.** Game Details and Game Metadata add a private `Notes` field
+  stored in `library-state.json` version 3, with an in-place upgrade from versions 1 and 2.
+  Notes appear in the library tooltip, are matched by library search, and are editable
+  from the CLI with `library note --set/--clear/--query`. Provider/offline metadata and
+  user notes stay separate.
 - **Library completion and the Continue shelf.** A per-game completion state
   (`Unset`, `Playing`, `Completed`, `Abandoned`) and completion date live in
   `library-state.json` version 2, with an in-place version 1 upgrade. The library adds
@@ -58,7 +63,7 @@ version yet.
   tails, focus-loss turbo toggles, and save-directory/Continue-shelf synchronization are
   fixed as well.
 
-Validation on the merged master: **3,169/3,169 tests**, Release build, format, and
+Validation on the merged master: **3,177/3,177 tests**, Release build, format, and
 InspectCode clean, `mkdocs --strict`, and the desktop smoke marker.
 
 ## 1.22.0 — 2026-12-05

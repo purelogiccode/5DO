@@ -801,6 +801,15 @@
     "ui.game_data_orphaned": "Datos huérfanos",
     "ui.game_data_scan_orphans": "Buscar huérfanos",
     "ui.game_data_delete_orphans": "Eliminar huérfanos...",
-    "ui.game_data_close": "Cerrar"
+    "ui.game_data_close": "Cerrar",
+    "ui.tip.game_details_notes": "Notas privadas guardadas localmente para este juego.",
+    "ui.tip.game_details_notes_state_separate": "Las notas privadas se guardan en library-state.json. Están separadas de los metadatos del proveedor y sin conexión.",
+    "ui.game_details_notes_placeholder": "Notas privadas para este juego...",
+    "ui.save_notes": "Guardar notas",
+    "ui.clear_notes": "Borrar notas",
+    "ui.tip.game_details_save_notes": "Guarda la nota de este juego.",
+    "ui.tip.game_details_clear_notes": "Elimina la nota de este juego sin cambiar sus demás datos de biblioteca.",
+    "ui.tip.game_details_notes_metadata_separate": "Las notas privadas se guardan en library-state.json y están separadas de los metadatos del proveedor.",
+    "ui.tip.game_details_notes_library_state": "Las notas privadas se guardan en el estado de la biblioteca, no en los metadatos sin conexión."
   }
 }

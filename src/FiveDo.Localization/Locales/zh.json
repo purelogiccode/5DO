@@ -801,6 +801,15 @@
     "ui.game_data_orphaned": "孤立数据",
     "ui.game_data_scan_orphans": "扫描孤立数据",
     "ui.game_data_delete_orphans": "删除孤立数据...",
-    "ui.game_data_close": "关闭"
+    "ui.game_data_close": "关闭",
+    "ui.tip.game_details_notes": "为此游戏本地保存的私人备注。",
+    "ui.tip.game_details_notes_state_separate": "私人备注保存在 library-state.json 中，与提供商和离线元数据分开。",
+    "ui.game_details_notes_placeholder": "此游戏的私人备注...",
+    "ui.save_notes": "保存备注",
+    "ui.clear_notes": "清除备注",
+    "ui.tip.game_details_save_notes": "保存此游戏的备注。",
+    "ui.tip.game_details_clear_notes": "删除此游戏的备注，而不更改其他库数据。",
+    "ui.tip.game_details_notes_metadata_separate": "私人备注保存在 library-state.json 中，与提供商元数据分开。",
+    "ui.tip.game_details_notes_library_state": "私人备注存储在库状态中，而不是离线元数据中。"
   }
 }

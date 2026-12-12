@@ -17,6 +17,11 @@ interpolation, void-bar, and live-clock features.
   --dry-run/--confirm` expose the same inventory. Patch files, patched images, and covers
   outside the managed folders are refused, and the shared online cover cache is never
   treated as one game's orphan.
+- **Private per-game notes.** `library-state.json` version 3 stores a trimmed user note
+  per game, editable in **Game Details > Notes** and **Game Metadata > Notes**, visible in
+  the library tooltip, matched by library search, and exposed through `5do library note`
+  (`--set`, `--clear`, `--query`, `--state`). Versions 1 and 2 upgrade in place; provider
+  metadata and user notes stay separate.
 - **Completion tracking and the Continue shelf.** `library-state.json` records a
   per-game completion status (`Unset`, `Playing`, `Completed`, `Abandoned`) and the
   completion date, with an in-place upgrade from version 1 and a safe fallback for

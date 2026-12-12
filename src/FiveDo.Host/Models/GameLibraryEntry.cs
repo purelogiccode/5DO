@@ -87,6 +87,12 @@ public sealed record GameLibraryEntry(
     /// <summary>Gets the UTC completion timestamp, or <see langword="null"/>.</summary>
     public DateTime? CompletedAtUtc { get; init; }
 
+    /// <summary>Gets the user's private note for this game, or an empty string.</summary>
+    public string Notes { get; init; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the user wrote a note for this game.</summary>
+    public bool HasNotes => !string.IsNullOrWhiteSpace(Notes);
+
     /// <summary>Gets a value indicating whether the game is marked completed.</summary>
     public bool IsCompleted => CompletionStatus == LibraryCompletionStatus.Completed;
 
@@ -208,12 +214,13 @@ public sealed record GameLibraryEntry(
     {
         get
         {
-            var parts = new List<string>(6);
+            var parts = new List<string>(7);
             Add(parts, MetadataText);
             Add(parts, Players > 0 ? string.Create(CultureInfo.InvariantCulture, $"{Players} players") : string.Empty);
             Add(parts, CompletionText);
             Add(parts, PlaytimeText.Length == 0 ? string.Empty : $"Played {PlaytimeText}");
             Add(parts, LaunchCount > 0 ? string.Create(CultureInfo.InvariantCulture, $"Launched {LaunchCount} times") : string.Empty);
+            Add(parts, HasNotes ? $"Note: {Notes}" : string.Empty);
             Add(parts, Description);
             return string.Join(" · ", parts);
         }

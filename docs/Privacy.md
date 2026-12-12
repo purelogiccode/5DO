@@ -56,8 +56,8 @@ The desktop app stores its state in the local 5DO data directory:
 - `nvram.ram` and per-game NVRAM images — console save memory.
 - `states/` — save slots and thumbnails.
 - `cheats/` — per-game cheat files.
-- `library-state.json` and `library-metadata.json` — favorites, play time, and offline
-  library metadata.
+- `library-state.json` and `library-metadata.json` — favorites, play time, private game
+  notes, and offline library metadata.
 - `library-cache.json` - scanned game metadata.
 - `update-check.json` - the last successful GitHub release check.
 - `retroachievements-pending.json` - queued achievement unlocks, only when

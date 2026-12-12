@@ -801,6 +801,15 @@
     "ui.game_data_orphaned": "Dati orfani",
     "ui.game_data_scan_orphans": "Cerca orfani",
     "ui.game_data_delete_orphans": "Elimina orfani...",
-    "ui.game_data_close": "Chiudi"
+    "ui.game_data_close": "Chiudi",
+    "ui.tip.game_details_notes": "Note private salvate localmente per questo gioco.",
+    "ui.tip.game_details_notes_state_separate": "Le note private sono salvate in library-state.json. Sono separate dai metadati del provider e offline.",
+    "ui.game_details_notes_placeholder": "Note private per questo gioco...",
+    "ui.save_notes": "Salva note",
+    "ui.clear_notes": "Cancella note",
+    "ui.tip.game_details_save_notes": "Salva la nota per questo gioco.",
+    "ui.tip.game_details_clear_notes": "Rimuovi la nota di questo gioco senza modificare gli altri dati della libreria.",
+    "ui.tip.game_details_notes_metadata_separate": "Le note private sono salvate in library-state.json e sono separate dai metadati del provider.",
+    "ui.tip.game_details_notes_library_state": "Le note private sono archiviate nello stato della libreria, non nei metadati offline."
   }
 }

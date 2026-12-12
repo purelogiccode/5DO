@@ -336,7 +336,9 @@ public sealed class LibraryStateTests
             },
             metadataPath);
 
-        GameLibraryEntry entry = LibraryMetadataCatalog.Load(metadataPath).Apply(CreateEntry(path, string.Empty));
+        LibraryMetadataCatalog catalog = LibraryMetadataCatalog.Load(metadataPath);
+        Assert.Null(catalog.Find(string.Empty, string.Empty));
+        GameLibraryEntry entry = catalog.Apply(CreateEntry(path, string.Empty));
         Assert.Equal("Path Publisher", entry.Publisher);
 
         File.WriteAllText(metadataPath, "{\"version\":99,\"records\":[]}");

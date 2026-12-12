@@ -111,6 +111,7 @@ public static class LibraryQuery
                || Contains(entry.Developer, trimmed)
                || Contains(entry.Genre, trimmed)
                || Contains(entry.Description, trimmed)
+               || Contains(entry.Notes, trimmed)
                || Contains(entry.CompletionBadge, trimmed)
                || Contains(entry.CompatibilityBadge, trimmed)
                || Contains(entry.CompatibilityGradeText, trimmed);

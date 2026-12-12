@@ -914,6 +914,10 @@ same time. Mark a game **Playing**, **Completed**, or **Abandoned** in
 **Details > Library > Completion**. The library shows a completion badge, and a completed
 game keeps its completion date so the **Completion** sort can list the newest finishes
 first.
+**Details > Notes** stores a private note for the game; **Save Notes** or **Clear Notes**
+applies it. The same note can be edited under **Edit Metadata... > Notes**, appears in the
+library tooltip, and is matched by the library search box along with titles, IDs, and
+metadata.
 The library records play time while emulation is running and flushes it every minute
 to `library-state.json`, so a crash loses at most about a minute. Launch counts and
 last-played timestamps are stored in the same file.
@@ -927,10 +931,11 @@ time and works completely offline; see [`Configuration.md`](Configuration.md) fo
 schema.
 
 Select a game and choose **Details** to open its library pane. It shows the cover,
-format, game ID, size, path, offline metadata, play time, last played, launch count,
-screenshot count, compatibility grade/notes/known issues, matching save slots, and manual
-media. **Play** boots the game, **Screenshots** opens the gallery pre-filtered to this
-game, **Edit Metadata...** opens the metadata editor, **Open Folder** reveals the disc
+format, game ID, size, path, offline metadata, private notes, play time, last played,
+launch count, screenshot count, compatibility grade/notes/known issues, matching save
+slots, and manual media. **Play** boots the game, **Screenshots** opens the gallery
+pre-filtered to this game, **Edit Metadata...** opens the metadata editor, **Open Folder**
+reveals the disc
 image, and **Open** launches a selected media attachment. When sibling discs share a base
 title, a **Disc Set** selector appears; **Play Selected** boots one disc and **Play Set**
 boots the selected disc with the full set as the active playlist, so **F3** and automatic
@@ -951,8 +956,9 @@ profile, cover, offline metadata, and library-state record. Each category has **
 reveal its folder and **Delete...** to remove only this game's items after a second
 confirmation click. Files inside the managed save, screenshot, cheat, and cover folders
 are deleted directly; patch files, patched images, and covers outside those folders are
-listed but refused. Deleting **Metadata** also clears the game's favorite, play-time, and
-completion record, so use it when you want a clean slate for a removed game.
+listed but refused. Deleting **Metadata** also clears the game's favorite, play-time,
+completion, and private-note record, so use it when you want a clean slate for a removed
+game.
 
 The same window can **Scan for Orphans**: it lists save states, screenshots, recordings,
 cheats, patch profiles, metadata records, and library-state records that no longer match
@@ -1029,7 +1035,7 @@ settings, opens the profiles folder, and imports/exports settings JSON. The desk
 directory, so a second window using the same profile reports the owning process and
 exits; start it with `--config-profile` or `FIVEDO_DATA_DIR` for an isolated second
 instance. `FIVEDO_ALLOW_MULTIPLE=1` bypasses the lock for automation.
-- Library favorites/play time: `%LOCALAPPDATA%\5DO\library-state.json`.
+- Library favorites/play time/private notes: `%LOCALAPPDATA%\5DO\library-state.json`.
 - Optional offline library metadata: `%LOCALAPPDATA%\5DO\library-metadata.json`.
 
 **Settings > Emulation > Game profile** saves the current timing, CPU clock, region,

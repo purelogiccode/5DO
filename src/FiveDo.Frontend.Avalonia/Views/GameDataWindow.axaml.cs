@@ -134,7 +134,7 @@ public partial class GameDataWindow : Window
         {
             _pendingCategory = category;
             var warning = category == GameDataCategory.Metadata
-                ? " This also clears the game's favorites, play time, and completion record."
+                ? " This also clears the game's favorites, play time, completion, and note record."
                 : string.Empty;
             StatusText.Text =
                 $"Click Delete again to permanently remove {usage.FileCount} item(s) "

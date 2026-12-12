@@ -801,6 +801,15 @@
     "ui.game_data_orphaned": "孤立したデータ",
     "ui.game_data_scan_orphans": "孤立データを検索",
     "ui.game_data_delete_orphans": "孤立データを削除...",
-    "ui.game_data_close": "閉じる"
+    "ui.game_data_close": "閉じる",
+    "ui.tip.game_details_notes": "このゲームのプライベートメモはローカルに保存されます。",
+    "ui.tip.game_details_notes_state_separate": "プライベートメモは library-state.json に保存され、プロバイダーやオフラインのメタデータとは分離されています。",
+    "ui.game_details_notes_placeholder": "このゲームのプライベートメモ...",
+    "ui.save_notes": "メモを保存",
+    "ui.clear_notes": "メモを消去",
+    "ui.tip.game_details_save_notes": "このゲームのメモを保存します。",
+    "ui.tip.game_details_clear_notes": "他のライブラリデータを変更せずに、このゲームのメモを削除します。",
+    "ui.tip.game_details_notes_metadata_separate": "プライベートメモは library-state.json に保存され、プロバイダーのメタデータとは分離されています。",
+    "ui.tip.game_details_notes_library_state": "プライベートメモはオフラインメタデータではなく、ライブラリ状態に保存されます。"
   }
 }

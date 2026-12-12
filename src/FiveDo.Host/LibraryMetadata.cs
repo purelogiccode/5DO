@@ -162,7 +162,9 @@ public sealed class LibraryMetadataCatalog
             return byId;
         }
 
-        return _byPath.GetValueOrDefault(NormalizePath(path));
+        return string.IsNullOrWhiteSpace(path)
+            ? null
+            : _byPath.GetValueOrDefault(NormalizePath(path));
     }
 
     /// <summary>Applies metadata to a scanner entry.</summary>

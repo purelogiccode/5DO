@@ -1,5 +1,19 @@
 # Project Status and Next Steps
 
+**2026-12-12, private per-game notes (`UX-55`):** the library now stores a trimmed
+private `Notes` value per game in `library-state.json` (version 3). Versions 1 and 2 load
+in place and keep their records. **Game Details > Notes** and **Game Metadata > Notes**
+edit the note; library search matches note text; the library tooltip includes it; and
+notes stay separate from the offline metadata overlay and provider data. CLI
+`library note` shows, sets (`--set`), clears (`--clear`), lists, and searches
+(`--query`) notes with `--state` for portable profiles and `--json` for automation.
+Tests cover the store roundtrip and clearing, version 2 migration and whitespace
+normalization, search and tooltip exposure, metadata separation, the 4,000-character
+limit, and the CLI set/show/list/query/clear paths. The smoke pass now also constructs
+the Game Metadata window; `LibraryMetadataCatalog.Find` skips an empty path so that
+preview does not log a handled `ArgumentException`. Suite **3,177/3,177**; Debug and
+Release builds, format, InspectCode, and the frontend smoke are clean.
+
 **2026-12-12, per-game data cleanup (`UX-62`):** Game Details and
 **File > Manage Game Data...** now show the disk usage of a game's save states,
 screenshots, recordings, cheats, patch files/profile, cover, and metadata. Deletion is
