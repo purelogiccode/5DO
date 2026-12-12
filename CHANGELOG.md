@@ -10,6 +10,12 @@ interpolation, void-bar, and live-clock features.
 
 ### Added
 
+- **CEL profiling and the GPU CEL deferral.** `run --cel-profile` records CEL
+  lists, command counts, packed/literal/LR/arbitrary paths, pixels, texels, rasterizer
+  time, and the slowest command in text or JSON. The `VID-21` probe used it to measure a
+  title-dependent 0.25-34% CPU CEL share (Road Rash gameplay is the high case) and
+  deferred GPU CEL rasterization for the current architecture; the software rasterizer
+  remains the accuracy oracle. See `docs/GpuCelFeasibility.md`.
 - **Per-game data cleanup and disk usage.** **Manage Game Data...** in Game Details and
   **File** shows the size of a game's save states, screenshots, recordings, cheats, patch
   files/profile, cover, and metadata, with scoped deletion, open-folder actions, and a

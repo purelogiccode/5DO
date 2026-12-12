@@ -13,6 +13,7 @@ namespace FiveDo.Cli;
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(CliErrorResult))]
 [JsonSerializable(typeof(CliRunResult))]
+[JsonSerializable(typeof(CliCelProfileResult))]
 [JsonSerializable(typeof(CliFiqResult))]
 [JsonSerializable(typeof(CliDspResult))]
 [JsonSerializable(typeof(CliCheckpointResult))]

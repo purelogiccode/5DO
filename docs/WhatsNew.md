@@ -5,6 +5,11 @@
 This section tracks work merged after the v1.22.0 tag and is not a released
 version yet.
 
+- **CEL profiling and the GPU CEL deferral.** `run --cel-profile` reports CEL command
+  counts and rasterizer time in text or JSON. The `VID-21` probe measured a title-dependent
+  0.25-34% CPU CEL share (Road Rash gameplay is the high case) and deferred full GPU CEL
+  rasterization for the current architecture; the software rasterizer stays the accuracy
+  oracle.
 - **Per-game data cleanup and disk usage.** **Manage Game Data...** shows the size of
   save states, screenshots, recordings, cheats, patch files/profile, cover, and metadata,
   with scoped deletion, open-folder actions, and a dry-run-first orphan scan. The CLI adds
@@ -58,7 +63,7 @@ version yet.
   tails, focus-loss turbo toggles, and save-directory/Continue-shelf synchronization are
   fixed as well.
 
-Validation on the merged master: **3,169/3,169 tests**, Release build, format, and
+Validation on the merged master: **3,171/3,171 tests**, Release build, format, and
 InspectCode clean, `mkdocs --strict`, and the desktop smoke marker.
 
 ## 1.22.0 — 2026-12-05

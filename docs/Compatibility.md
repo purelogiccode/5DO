@@ -462,7 +462,9 @@ path.
   Maze and Family Feud. Bitmap/SPORT content remains line-doubled in true 2×. Output
   upscaling via OpenGL is supported separately. See
   [`HighResolutionCelResearch.md`](HighResolutionCelResearch.md).
-- No GPU CEL compositing in v1; CEL rendering is software, matching FreeDO. The OpenGL renderer accelerates presentation, palette expansion, scaling, and filters.
+- No GPU CEL compositing. CEL rendering remains software, matching FreeDO. The `VID-21`
+  probe is deferred; the OpenGL renderer accelerates presentation, palette
+  expansion, scaling, and filters. See [`GpuCelFeasibility.md`](GpuCelFeasibility.md).
 - Mouse, light gun, arcade light gun, flightstick, and Orbatak trackball devices are
   implemented on the eight PBUS ports with an active-device cap of 0-8 and a 256-byte
   chain buffer; per-device calibration and scripted gameplay validation remain.
@@ -980,7 +982,7 @@ no GPU) from a `git archive` of the UX-61 branch, built with .NET 11.0.100 in
 
 This acceptance ran on the UX-61 branch before integration with `SYS-31`, `UX-63`,
 `VID-20`, and the theme fix. The post-integration suite passed **3,132/3,132**; the
-current `master` suite is **3,169/3,169** after `UX-62`.
+current `master` suite is **3,171/3,171** after `VID-21`.
 
 The acceptance run also found and fixed a pre-existing decoration bug: cover
 resolution ran on raw scanner entries and then called `LibraryItem.Update(entry)`, which
@@ -996,7 +998,7 @@ unaffected.
 
 | Check | Result |
 |---|---|
-| Full suite | `dotnet test 5DO.sln -c Debug` and `-c Release`: **3,169/3,169 passed** |
+| Full suite | `dotnet test 5DO.sln -c Debug` and `-c Release`: **3,169/3,169 passed** at UX-62 time |
 | Category sizes | `GameDataUsageTests` creates state/autosave, screenshot/sidecar, recording, cheat, patch/profile, cover, metadata, and library-state data; every file item equals its on-disk length and every category total equals the sum of its items |
 | Scoped deletion | deleting Screenshots removes only that game's image and sidecar; another game's screenshot, the recording, and the cheat remain |
 | Refusals | a patch file, patched image, and cached/shared cover outside the managed folders report `CanDelete: false`; the patch profile is removed but the user files remain |
@@ -1004,6 +1006,31 @@ unaffected.
 | Orphan dry run | `library clean --dry-run` reports the orphaned state, screenshot, recording, cheat, metadata, and library-state records while leaving every file in place; `--confirm` removes only those items and keeps the library game's data |
 | CLI JSON | `library data --json` reports all seven categories and their byte totals; `library clean --dry-run/--confirm --json` reports `dryRun`, `orphans`, `deleted`, `freedBytes`, `entries`, `refused`, and `errors` |
 | Frontend smoke | `FRONTEND SMOKE OK 1.22.0`; `locale=en`, `firstMenuHeader=File`, `windowState=Normal` |
+
+### 10.5C VID-21 GPU CEL feasibility (2026-12-12)
+
+Validated on Windows x64 with the local `J:\Panasonic 3DO` corpus and
+`bios/panafz1.bin`. The probe added opt-in `Madam.ProfileCel`/`CelProfileStats` counters
+and `run --cel-profile`; normal runs do not change frame hashes. The CEL time is the time
+spent inside `CelRasterizer` calls, not the whole frame.
+
+| Title | Frames | Run time | CEL time | CEL share | Commands | Pixels |
+|---|---:|---:|---:|---:|---:|---:|
+| Jurassic Park Interactive | 6,000 | 19.41 s | 1,777.28 ms | 9.16% | 1,062 | 21,507,963 |
+| BladeForce (menu) | 6,000 | 19.67 s | 49.69 ms | 0.25% | 7 | 309,714 |
+| Off-world Interceptor | 8,000 | 22.87 s | 1,408.28 ms | 6.16% | 43,424 | 29,427,315 |
+| Road Rash (autopilot) | 6,000 | 47.07 s | 15,999.61 ms | 34.0% | 449,203 | 232,453,460 |
+
+A second Jurassic Park run at 3,000 frames reported 1,119.43 ms in 9.07 s (12.3%). The
+probe did not find arbitrary-quad CELs in the Jurassic Park, BladeForce, or Off-world
+captures; Road Rash recorded 315,515 arbitrary-quad commands. The same 3,000-frame
+Jurassic Park run produced hash `0x771B20AC` and PC `0x00020600` with and without
+`--cel-profile`, so the instrumentation is measurement-only. The share is title-dependent,
+and Road Rash's 34% is the strongest reason to revisit a title-specific prototype later;
+the probe is deferred for this pass with the architecture and effort analysis in
+[`GpuCelFeasibility.md`](GpuCelFeasibility.md). `CelRasterizerTests` covers the counters,
+including reset and the packed-command/pixel path. The current Debug and Release suites
+pass **3,171/3,171**.
 
 ### 10.6 Windows arm64 validation (2026-11-19)
 

@@ -20,6 +20,7 @@ using FiveDo.Host;
 using FiveDo.Input;
 using FiveDo.Localization;
 using FiveDo.Machine;
+using FiveDo.Madam;
 using FiveDo.Scripting;
 using FiveDo.Storage;
 using FiveDo.Tas;
@@ -651,6 +652,7 @@ internal static class Program
         var autopilotMode = options.Get("--autopilot");
         var progressEvery = options.GetInt("--progress", 0);
         var celTrace = options.Get("--cel-trace");
+        var celProfile = HasFlag(args, "--cel-profile");
         var clioTimerTrace = options.Get("--clio-timer-trace");
         var clioReadTrace = options.Get("--clio-read-trace");
         var clioTimerStats = HasFlag(args, "--clio-timer-stats");
@@ -876,6 +878,7 @@ internal static class Program
         machine.Cpu.CycleClassTelemetryEnabled = cycleClasses;
         machine.Cpu.SwiCommentTelemetryEnabled = HasFlag(args, "--swi-comments");
         machine.Clio.TimerTelemetryEnabled = clioTimerStats;
+        machine.Madam.ProfileCel = celProfile;
 
         using AudioOutput audio = CreateAudio(options, audioHashEnabled, HasFlag(args, "--audio-swap"));
         if (odeRoot is not null)
@@ -1860,6 +1863,7 @@ internal static class Program
             JitFallback: machine.Tuning.CpuBackend == CpuBackendKind.Jit
                 && !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported,
             JitLastFailure: machine.Cpu.JitLastFailure,
+            CelProfile: celProfile ? ToCliCelProfileResult(machine.Madam.GetCelProfile()) : null,
             BiosRsaPatched: biosLoad.Image?.RsaPatched ?? false,
             BiosRsaDisabled: biosLoad.Image?.RsaDisabled ?? false);
 
@@ -6992,6 +6996,21 @@ internal static class Program
         return FrameHasher.Hash(machine.Frame);
     }
 
+    private static CliCelProfileResult ToCliCelProfileResult(CelProfileStats profile)
+    {
+        return new CliCelProfileResult(
+            profile.Lists,
+            profile.Commands,
+            profile.PackedCommands,
+            profile.LiteralCommands,
+            profile.LrCommands,
+            profile.ArbitraryCommands,
+            profile.Pixels,
+            profile.Texels,
+            profile.ElapsedMilliseconds,
+            profile.MaxCommandMilliseconds);
+    }
+
     private static CliCheckpointResult CaptureCheckpoint(
         FiveDoMachine machine,
         AudioOutput audio,
@@ -7185,6 +7204,15 @@ internal static class Program
         Console.WriteLine($"clio timers: {result.ClioTimers}");
         Console.WriteLine($"cel timing:  {result.CelTiming}");
         Console.WriteLine($"cel busy:    {result.CelBusyCycles} cycles");
+        if (result.CelProfile is { } celProfile)
+        {
+            Console.WriteLine(
+                $"cel profile: {celProfile.Commands} command(s), "
+                + $"{celProfile.Pixels} pixel(s), {celProfile.Texels} texel(s), "
+                + $"{celProfile.ElapsedMilliseconds:F3} ms "
+                + $"(max {celProfile.MaxCommandMilliseconds:F3} ms/command)");
+        }
+
         Console.WriteLine($"cd timing:   {result.CdromTiming}");
         Console.WriteLine($"cd speed:    {result.CdSpeed}");
         Console.WriteLine($"memory:      {result.Memory}");
@@ -8042,7 +8070,7 @@ internal static class Program
         Console.WriteLine("             [--clio-trace path] [--fiq-trace path] [--kprint path] [--kprint-pc path]");
         Console.WriteLine("             [--watch-lowmem path] [--watch-from-frame N] [--watch-start N] [--watch-end N]");
         Console.WriteLine("             [--dump-ram path] [--dump-ram-offset N] [--dump-ram-length N]");
-        Console.WriteLine("             [--dump-dsp prefix] [--input-script path] [--input-lua path] [--script-base absolute|state] [--autopilot road] [--progress N] [--cel-trace path] [--clio-timer-trace path] [--clio-read-trace path] [--pbus-trace path]");
+        Console.WriteLine("             [--dump-dsp prefix] [--input-script path] [--input-lua path] [--script-base absolute|state] [--autopilot road] [--progress N] [--cel-trace path] [--cel-profile] [--clio-timer-trace path] [--clio-read-trace path] [--pbus-trace path]");
         Console.WriteLine("             [--capture-dir path] [--capture-every N] [--nvram path] [--high-res] [--true-2x] [--deinterlace auto|bob|weave|blend] [--prefetch]");
         Console.WriteLine("             [--record-gif path] [--record-fps 1..60] [--record-frames N] [--record-mp4 path] [--record-quality low|medium|high]");
         Console.WriteLine("             [--nvram-mode global|per-game] [--nvram-version 0-9] [--nvram-dir path]");
@@ -8249,6 +8277,7 @@ internal static class Program
             "--allow-unsigned-discs",
             "--audio-hash",
             "--audio-swap",
+            "--cel-profile",
             "--cheat-auto",
             "--clio-timer-stats",
             "--confirm",

@@ -98,9 +98,9 @@ chat/delay hardening plus a final-frame completion fix, Flatpak repository/sandb
 diagnostics, and the theme-switch fix; the post-tag audit also fixed the netplay
 completion/content fingerprint and stop paths, PAL2 true-2x clipping, memory-viewer
 region bounds, mixed-width CPU frame tails, focus-loss turbo toggles, save-directory
-synchronization, theme-label localization, and per-game data cleanup/disk usage. The
-suite is **3,169/3,169**; Release build, format, InspectCode, strict docs, and the desktop
-smoke are clean. No tag has been cut for
+synchronization, theme-label localization, per-game data cleanup/disk usage, and the
+`VID-21` GPU CEL deferral. The suite is **3,171/3,171**; Release build, format,
+InspectCode, strict docs, and the desktop smoke are clean. No tag has been cut for
 this snapshot.
 
 **2026-12-05, v1.22.0 VRR and paged-library release.** Adaptive sync now presents each

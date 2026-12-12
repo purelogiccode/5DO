@@ -5400,5 +5400,6 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
   native on 349/378, and the 29 differences are the guest-state residual group. The
   per-title results and native parity are in `docs/data/vid20-true2x-corpus.csv`. The
   residual list and per-title guidance are in [`KnownIssues.md`](KnownIssues.md).
-- Residuals: the mode remains opt-in; a true 4K internal CEL path and GPU CEL rasterization
-  are separate research items (`VID-01`, `VID-21`).
+- Residuals: the mode remains opt-in; a true 4K internal CEL path remains a separate
+  research item (`VID-01`). The `VID-21` GPU CEL probe is deferred; see
+  [`GpuCelFeasibility.md`](GpuCelFeasibility.md).

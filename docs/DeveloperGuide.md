@@ -260,6 +260,9 @@ lines from the current VDLP state for the optional multitask path.
 - `Madam` owns 2048+64 registers, PLUT, PBUS queue, CEL FSM, matrix results.
 - `CelEngine` walks CCBs; `CelRasterizer` draws packed/literal/LR/arbitrary CELs.
 - `CelMemory` accounts +1/+2/+4 CEL cycle costs.
+- `Madam.ProfileCel`/`GetCelProfile()` (CLI `--cel-profile`) aggregate CEL lists,
+  commands, pixels, texels, and rasterizer time without changing emulation. The probe
+  results and the deferred GPU CEL decision are in [`GpuCelFeasibility.md`](GpuCelFeasibility.md).
 - `CelRasterizer.PreparePipeline` caches the CCB's pixel source/target, modulos, PLUT,
   flags, and control words once per CEL. It must run after `PrepareGeometry` and before
   any pixel write; batched fast paths that bypass `CelMemory` must add the same
