@@ -963,9 +963,10 @@ no GPU) from a `git archive` of the UX-61 branch, built with .NET 11.0.100 in
 | `library completion --set` | `--game themepark.iso --set completed` reported `Completed` and `completedAt`; the state file kept `Favorite`, `PlaytimeSeconds 900`, and `LaunchCount 2` |
 | `library completion --status` | `--status completed --json` returned `total 2`, `completed 1`, and one matching entry with its game ID and completion timestamp |
 | Version 1 migration | a seeded `Version: 1` record loaded with favorites, play time, and launch history intact and status `Unset` |
-| Desktop badges | the Theme Park card showed the completed badge over the cover art, the filled favorite star, and `15m` play time |
-| Continue shelf | the **Continue** row listed Theme Park; one click booted the disc and loaded slot 1, the status line and OSD reported `State loaded`, and the header showed `Slot 1/10` |
+| Desktop badges | the Theme Park card showed the completed badge over the cover art, the filled favorite star, and `29m` play time |
+| Continue shelf | the **Continue** row listed Theme Park; one click booted the disc and resumed its newest state, the status line reported `Resumed autosave at frame 36601`, and the header showed `Slot 1/10`. The rolling autosave (frame 36,601) was newer than manual slot 1 (frame 300), so the documented precedence picked the autosave |
 | Continue precedence | host tests cover newest manual slot vs autosave, manual-on-tie, other-game autosave rejection, ordering, and the five-entry cap |
+| CLI set/list | `--set abandoned` reported `[Abandoned] Theme Park`; `--status abandoned --json` returned `total 2`, `abandoned 1`, and the matching entry |
 | Frontend smoke | `FRONTEND SMOKE OK 1.22.0`; `locale=en`, `firstMenuHeader=File`, `windowState=Normal` |
 
 The acceptance run also found and fixed a pre-existing decoration bug: cover
