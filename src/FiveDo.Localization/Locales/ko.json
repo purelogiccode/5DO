@@ -503,6 +503,8 @@
     "ui.create": "만들기",
     "ui.open_folder_2": "폴더 열기",
     "ui.unsigned_discs": "서명되지 않은 디스크",
+    "ui.ode_virtual_disc_root": "ODE 가상 디스크 루트",
+    "ui.reset_ode_session": "ODE 세션 재설정",
     "ui.allow_unsigned_discs_patch_the_rsa_check_in_memory": "서명되지 않은 디스크 허용(메모리에서 RSA 검사 패치)",
     "ui.covers": "표지",
     "ui.online_cover_catalog": "온라인 표지 카탈로그",

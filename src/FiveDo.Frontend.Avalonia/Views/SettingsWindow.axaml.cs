@@ -520,6 +520,7 @@ public partial class SettingsWindow : Window
         CheatsDirectoryBox.Text = settings.CheatsDirectory;
         LibraryMetadataPathBox.Text = settings.LibraryMetadataPath;
         DiscDatPathBox.Text = settings.DiscDatPath;
+        OdeRootBox.Text = settings.OdeRoot;
         ShowDuplicateLibraryEntriesCheck.IsChecked = settings.ShowDuplicateLibraryEntries;
         RefreshLibraryFoldersList();
         PopulateConfigProfiles(PortablePaths.ProfileName);
@@ -1608,6 +1609,13 @@ public partial class SettingsWindow : Window
         settings.CheatsDirectory = CheatsDirectoryBox.Text?.Trim() ?? string.Empty;
         settings.LibraryMetadataPath = LibraryMetadataPathBox.Text?.Trim() ?? string.Empty;
         settings.DiscDatPath = DiscDatPathBox.Text?.Trim() ?? string.Empty;
+        var odeRoot = OdeRootBox.Text?.Trim() ?? string.Empty;
+        if (odeRoot.Length > 0 && !Directory.Exists(odeRoot))
+        {
+            throw new FormatException("The ODE virtual disc root folder does not exist.");
+        }
+
+        settings.OdeRoot = odeRoot;
         settings.ShowDuplicateLibraryEntries = ShowDuplicateLibraryEntriesCheck.IsChecked == true;
         settings.LibraryFolders.Clear();
         foreach (var folder in _libraryFolders)
@@ -2107,6 +2115,22 @@ public partial class SettingsWindow : Window
         if (path is not null)
         {
             DiscDatPathBox.Text = path;
+        }
+    }
+
+    private void OnBrowseOdeRootAsync(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(BrowseOdeRootAsync, "selecting the ODE virtual disc root");
+    }
+
+    private async Task BrowseOdeRootAsync()
+    {
+        var path = await PickFolderAsync(
+            "Select the ODE virtual disc root",
+            OdeRootBox.Text).ConfigureAwait(true);
+        if (path is not null)
+        {
+            OdeRootBox.Text = path;
         }
     }
 

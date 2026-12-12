@@ -1,5 +1,20 @@
 # Project Status and Next Steps
 
+**2026-12-11, ODE desktop root and launch path (`SYS-31`):** **Settings > Paths > ODE
+virtual disc root** now exposes the ODE virtual disc API to the desktop shell, so
+ODE-aware homebrew can browse and launch `.iso`/`.cue` images with the same command set
+the CLI already supports. The path is persisted as `OdeRoot` (settings schema 13), the
+settings dialog rejects a missing folder, and the root applies immediately to a running
+machine. `CoreRunner` raises `OdeDiscLaunchRequested` after the frame that drains a
+`0xC5` launch; the desktop pauses, opens the selected image through the normal disc-open
+path (cold reset, NVRAM, achievements, library, and recent-list updates), and resumes.
+Netplay refuses the swap. Save states and rewind remain blocked after a guest ODE
+command, as Opera does, until **Emulation > Reset ODE session** starts a fresh session
+or a state is loaded. Remaining: a real ODE-aware homebrew acceptance run. Tests:
+`CoreRunnerTests` and `AppSettingsStoreTests` additions; suite **3,087/3,087**, format
+and build clean. The `3,044` figures in the merged 1.22.0 notes below were pre-merge
+counts; the verified current baseline is **3,084** before this change.
+
 **2026-12-11, pitch-preserving live audio (`UX-64`):** fast-forward and 0.5x slow motion
 can now keep audio intelligible instead of muting it. A streaming WSOLA stage on the live
 OpenAL branch supports 0.5x, 2x, and 4x, with a configurable mute threshold (default 4x;

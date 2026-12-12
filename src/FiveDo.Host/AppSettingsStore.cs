@@ -182,6 +182,7 @@ public static class AppSettingsStore
             settings.Language = string.IsNullOrWhiteSpace(settings.Language)
                 ? "system"
                 : settings.Language.Trim();
+            settings.OdeRoot = NormalizeText(settings.OdeRoot);
             // JSON can deserialize null despite the non-nullable annotation.
             // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
             settings.Input ??= InputProfile.CreateDefault();

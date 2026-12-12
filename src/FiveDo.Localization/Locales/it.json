@@ -503,6 +503,8 @@
     "ui.create": "Crea",
     "ui.open_folder_2": "Apri cartella",
     "ui.unsigned_discs": "Dischi non firmati",
+    "ui.ode_virtual_disc_root": "Radice del disco virtuale ODE",
+    "ui.reset_ode_session": "Reimposta sessione ODE",
     "ui.allow_unsigned_discs_patch_the_rsa_check_in_memory": "Consenti dischi non firmati (applica una patch al controllo RSA in memoria)",
     "ui.covers": "Copertine",
     "ui.online_cover_catalog": "Catalogo copertine online",

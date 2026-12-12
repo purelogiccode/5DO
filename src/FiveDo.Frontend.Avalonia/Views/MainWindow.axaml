@@ -81,6 +81,9 @@
                           ToolTip.Tip="Stop emulation and return to the game list." />
                 <MenuItem Header="Reset" Click="OnReset"
                           ToolTip.Tip="Reset the emulated console and reload the current disc." />
+                <MenuItem x:Name="ResetOdeSessionMenuItem" Header="Reset ODE session"
+                          Click="OnResetOdeSession" IsEnabled="False"
+                          ToolTip.Tip="Start a new ODE session at the configured virtual disc root. This releases guest file handles and makes save states available again." />
                 <MenuItem Header="Rewind 1 Second" Click="OnRewind"
                           ToolTip.Tip="Restore the machine one second back using the rewind history." />
                 <MenuItem Header="Rewind 1 Frame" Click="OnRewindFrame"

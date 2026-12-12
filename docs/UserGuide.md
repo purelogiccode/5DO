@@ -474,6 +474,27 @@ or a flat CHD and verifies the game ID; see
 `run --playlist game.m3u`, and test a swap with
 `run game.chd --swap-at 1200 --swap-disc disc2.chd`.
 
+### ODE virtual disc root
+
+**Settings > Paths > ODE virtual disc root** selects a host folder that ODE-aware 3DO
+homebrew sees as a virtual disc drive. 5DO implements Opera's ODE CD command set
+(`0x93`, `0xC0`-`0xC5`, `0xD1`, `0xE0`-`0xE8`, and `0xF0`), so a compatible launcher can
+list `.iso` and `.cue` images in that folder and its subfolders, read and write files
+there, and launch a selected image. The guest never receives a host path: every name is
+resolved and checked against the configured root before the host file system is touched,
+and disc images are opened read-only. Leave the field empty to disable ODE; the legacy
+`0x93` response and the standard CD commands are unchanged.
+
+When the guest launches an image, 5DO pauses, opens the image as a fresh session with a
+cold reset, and resumes emulation. The CLI exposes the same mode with
+`run --ode-root <dir>`. Once the guest issues an ODE command, save states are unavailable
+because the guest can hold host file handles and a TOC/playlist session that the machine
+snapshot does not contain. The rewind timeline is dropped for the same reason;
+**Emulation > Reset ODE session** (or loading a state) starts a fresh session, releases
+the guest file handles, and makes save states available again. The desktop setting
+applies immediately to a running machine, and the image swap keeps
+NVRAM, achievements, and the library in sync with the normal disc-open path.
+
 ## Netplay (direct IP and online lobby) {#netplay-direct-ip}
 
 > **Status:** the desktop direct-IP and online-lobby host/join flows, the CLI, in-session

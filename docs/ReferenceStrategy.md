@@ -41,8 +41,8 @@ files with the same SHA-256). Do not budget a separate r389 regression compariso
 only extra artifact is the external compatibility-list MHTML capture. `freedo-master` is
 a static core with no shell; the sibling Qt frontend is minimal and is not a feature
 reference. `opera-libretro`'s 18 core options are already covered by 5DO. The ODE
-virtual-disc guest API is now ported in `CdromDevice` (`SYS-31`); the desktop root/settings
-wiring and a real ODE-aware homebrew run remain.
+virtual-disc guest API is now ported in `CdromDevice` (`SYS-31`); the CLI and desktop
+roots are shipped, and a real ODE-aware homebrew run remains.
 
 Do not commit anything from `References/`; it is gitignored.
 

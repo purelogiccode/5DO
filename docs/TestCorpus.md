@@ -5292,6 +5292,14 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
 - No-regression evidence: Road Rash (USA) 600 frames with `panafz10.bin`, with and without
   `--ode-root D:\Samples\3DO`, produced the same PNG SHA-256
   `F716D34AC431FDBA3113177C1F379BE25AC9D92020A501DF1C8C91A2D12C0A6D`.
-- Remaining: a real ODE-aware homebrew run and desktop root/settings wiring. The CLI path
-  opens the selected image and cold-resets the machine after `0xC5`; the desktop frontend
-  does not yet surface a root setting.
+- Desktop wiring (2026-12-11): `CoreRunnerTests.OdeLaunch_RaisesTheCallbackOnceWithTheSelectedImage`
+  drives a playlist add and `0xC5` launch through `CdromDevice`, steps a frame, and checks
+  that `OdeDiscLaunchRequested` fires exactly once with the selected path and that the
+  pending request clears. `AppSettingsStoreTests` checks the `OdeRoot` round-trip, the
+  missing-folder rejection in `TryResolveOdeRoot`, and the schema-12 default. The settings
+  dialog stores the root in **Settings > Paths > ODE virtual disc root**; the desktop opens
+  the launched image through the normal disc-open path and keeps netplay from swapping
+  media mid-session.
+- Remaining: a real ODE-aware homebrew run. The CLI and desktop both open the selected
+  image and cold-reset the machine after `0xC5`; the virtual-root setting is surfaced in
+  **Settings > Paths**.

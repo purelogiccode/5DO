@@ -113,7 +113,8 @@ short version:
 - `SYS-29` representative real 3DO MDS/MDF and CloneCD CCD/IMG/SUB validation; the
   readers and synthetic data/audio tests are complete.
 - `SYS-30` user-supplied IPS/BPS disc patches for translations and bug fixes.
-- `SYS-31` Opera-style ODE virtual-disc guest API (niche; only if ODE homebrew matters).
+- `SYS-31` Opera-style ODE virtual-disc guest API (shipped in the device, CLI, and
+  desktop; a real ODE-aware homebrew run remains).
 - `SYS-32` xdelta3/VCDIFF patch support with LZMA/DJW secondary compression,
   `disc patch inspect`, and CHD extract-patch-re-encode.
 - `VID-20` true-2x CEL production completeness; `VID-21` GPU CEL rasterization as a

@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-11
 **Release:** v1.22.0
-**Suite:** 3,084/3,084
+**Suite:** 3,087/3,087
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -22,8 +22,8 @@ measurement.
 ## 1. Recommended next work
 
 1. **Code:** `VID-20` is the next rendering item in the plan. `SYS-31`'s ODE
-   device/CLI path is shipped; only desktop root wiring and a real ODE homebrew run
-   remain. Neither is blocked by external services.
+   device, CLI, and desktop paths are shipped; only a real ODE-aware homebrew run
+   remains. Neither is blocked by external services.
 2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io), `REL-10`
    (EmuDeck/RetroDeck upstream), and `NET-02` (GameLobby certificate renewal plus a fresh
    two-NAT reconnect run) need accounts, upstream acceptance, or the live lobby.
@@ -169,10 +169,12 @@ measurement.
   - Shipped: Opera's ODE CD commands (`0x93`, `0xC0`-`0xC5`, `0xD1`,
     `0xE0`-`0xE8`, `0xF0`), the 2048-byte TOC window/list format, playlist and
     launch/restart drain, guest file create/open/seek/read/write/close,
-    buffer/FIFO commands, root path sandboxing, save-state blocking, and the CLI
-    `--ode-root` launch path. Tests: `CdromOdeTests`; 600-frame no-regression run.
-  - Remaining: expose the root in the desktop settings/frontend and record a real
-    ODE-aware title/homebrew browsing and launching a disc from the virtual root.
+    buffer/FIFO commands, root path sandboxing, save-state blocking, the CLI
+    `--ode-root` launch path, and the desktop **Settings > Paths > ODE virtual disc
+    root** field plus the post-frame launch callback. Tests: `CdromOdeTests`,
+    `CoreRunnerTests`, `AppSettingsStoreTests`; 600-frame no-regression run.
+  - Remaining: record a real ODE-aware title/homebrew browsing and launching a disc
+    from the virtual root.
   - Done when: an ODE-aware title/homebrew browses and launches a disc from the virtual
     root; path sandboxing is enforced; save-state blocking during an active ODE session is
     documented; tests/docs.
@@ -668,8 +670,8 @@ status; `REL-15` waits on `UX-16`.
 8. **Rendering:** `VID-20` true-2x completeness first, then `VID-21` GPU CEL as a bounded
    probe.
 9. **Media/preservation:** `SYS-29` real MDS/CCD evidence. `SYS-31`'s ODE
-   device/CLI path is shipped; desktop root wiring and a real ODE-aware homebrew
-   acceptance run remain. `SYS-30` and `SYS-32` disc patches are complete.
+   device, CLI, and desktop paths are shipped; only a real ODE-aware homebrew
+   acceptance run remains. `SYS-30` and `SYS-32` disc patches are complete.
 10. **Platform evidence:** `PLAT-06`, `PLAT-17`, and `PLAT-05` when the named hardware is
     reachable. `PLAT-19` stays blocked on Avalonia Wayland support.
 11. **RPCS3-benchmark UX:** `UX-51` runtime game patches is the highest-value addition
