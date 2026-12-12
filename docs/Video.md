@@ -652,11 +652,16 @@ the presented frame and a `WavAudioSink` receives the DSP/CD mix through the hos
 tee. Frames stream to an external FFmpeg raw-BGRA encoder; audio is written to a temporary
 44.1 kHz stereo WAV. On stop, a second FFmpeg muxes the encoded video with AAC audio into
 the requested MP4 through a sibling temp file (`-c:v copy`, `-aspect 4:3`,
-`-movflags +faststart`) and moves it into place only after success. The recorder prefers
-`libx264`, then a platform H.264 encoder, then FFmpeg's `mpeg4`. Quality is
-Low/Medium/High (libx264 CRF 30/23/18) through `--record-quality` or Settings > Video >
-MP4 quality. Fast-forward and rewind stop the recording before the frame/audio timelines
-diverge; pause omits the wall-clock gap, and a region/field-rate change stops it. When
+`-movflags +faststart`) and moves it into place only after success. The recorder reads
+FFmpeg's `-encoders` list at start and selects the requested codec, or prefers
+`libx264`, then a platform H.264 encoder, then FFmpeg's `mpeg4`. An explicit codec that
+the build lacks throws `RecordingCodecUnavailableException`. Quality is Low/Medium/High
+(libx264 CRF 30/23/18) through `--record-quality` or Settings > Video > Recording unless
+an average bitrate is set. The same section controls the output resolution (nearest
+scaling to 640x480, 960x720, or 1440x1080) and the capture frame rate (source or a lower
+decimated rate) plus the GIF frame rate; the values persist in `settings.json`. Fast-forward
+and rewind stop the recording before the frame/audio timelines diverge; pause omits the
+wall-clock gap, and a region/field-rate change stops it. When
 FFmpeg is missing, the desktop prompts to install a pinned, SHA-256-verified build and
 the CLI offers `5do ffmpeg install`; FFmpeg is never bundled. See
 [`KnownIssues.md`](KnownIssues.md) "MP4 video recording".

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -3534,7 +3535,10 @@ public partial class MainWindow : Window, IDisposable
         try
         {
             _gifStream = new FileStream(path, FileMode.Create, FileAccess.Write);
-            _gifRecorder = new GifRecorder(_gifStream, _machine.FramesPerSecond, targetFramesPerSecond: 30);
+            _gifRecorder = new GifRecorder(
+                _gifStream,
+                _machine.FramesPerSecond,
+                targetFramesPerSecond: _settings.ResolveGifFrameRate());
             _gifPath = path;
             _gifPreviousFrameSkip = _settings.FrameSkip;
             if (_runner is not null)
@@ -3549,8 +3553,13 @@ public partial class MainWindow : Window, IDisposable
 
             RecordGifMenuItem.Header = "Stop GIF Recording";
             ShowOsd($"Recording GIF: {Path.GetFileName(path)}", OsdSeverity.Success);
-            StatusText.Text = $"Recording GIF: {path} (30 fps).";
-            _logger.ForCategory(LogCategory.Video).Information("GIF recording started: {Path}.", path);
+            StatusText.Text = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Recording GIF: {path} ({_gifRecorder.CaptureFramesPerSecond:0.##} fps).");
+            _logger.ForCategory(LogCategory.Video).Information(
+                "GIF recording started: {Path} ({FramesPerSecond} fps).",
+                path,
+                _gifRecorder.CaptureFramesPerSecond);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -3674,7 +3683,15 @@ public partial class MainWindow : Window, IDisposable
                 _machine.FramesPerSecond,
                 _machine.RegionProfile.FieldRateNumerator,
                 _machine.RegionProfile.FieldRateDenominator,
-                quality: _settings.ResolveMp4Quality());
+                0,
+                new VideoRecordingSettings
+                {
+                    Quality = _settings.ResolveMp4Quality(),
+                    Codec = _settings.ResolveMp4Codec(),
+                    BitrateKbps = _settings.ResolveMp4BitrateKbps(),
+                    Resolution = _settings.ResolveMp4Resolution(),
+                    FrameRate = _settings.ResolveMp4FrameRate(),
+                });
             _mp4Recorder = recorder;
             _mp4Path = path;
             _mp4PreviousFrameSkip = previousFrameSkip;
@@ -3695,8 +3712,11 @@ public partial class MainWindow : Window, IDisposable
 
             RecordMp4MenuItem.Header = "Stop MP4 Recording";
             ShowOsd($"Recording MP4: {Path.GetFileName(path)}", OsdSeverity.Success);
-            StatusText.Text = $"Recording MP4: {path}.";
-            _logger.ForCategory(LogCategory.Video).Information("MP4 recording started: {Path}.", path);
+            StatusText.Text = $"Recording MP4: {path} ({recorder.DescribeSettings()}).";
+            _logger.ForCategory(LogCategory.Video).Information(
+                "MP4 recording started: {Path} ({Settings}).",
+                path,
+                recorder.DescribeSettings());
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException

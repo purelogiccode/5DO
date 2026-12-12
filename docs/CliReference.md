@@ -240,10 +240,15 @@ the BIOS file.
 | `--audio-sync -250..250` | 0 | Host audio/video offset in milliseconds. Positive delays audio; negative advances it. |
 | `--audio-swap` | off | Swap left/right on the live `openal` output. The audio hash and WAV captures keep the emulated channel order. |
 | `--record-gif <path>` | off | Record emulated frames as an animated GIF. |
-| `--record-fps 1..60` | 30 | GIF capture rate; sources above 50 fps are decimated. |
+| `--record-fps 1..60` | 30 | GIF capture rate (legacy alias of `--record-gif-fps`). The effective rate is clamped to 50 fps. |
+| `--record-gif-fps 1..60` | 30 | GIF capture rate; the effective rate is clamped to the 50 fps GIF animation limit. |
 | `--record-mp4 <path>` | off | Record the presented frames and DSP/CD audio as H.264/AAC MP4 through an external FFmpeg. |
-| `--record-quality low|medium|high` | `medium` | MP4 quality preset (libx264 CRF 30/23/18; hardware encoders use the nearest equivalent). |
-| `--record-frames N` | 0 | Stop GIF/MP4 capture after N frames (0 = unlimited). |
+| `--record-quality low|medium|high` | `medium` | MP4 quality preset used when the bitrate is automatic (libx264 CRF 30/23/18; hardware encoders use the nearest equivalent). |
+| `--record-codec auto|libx264|nvenc|qsv|amf|videotoolbox|mpeg4` | `auto` | MP4 encoder. `auto` prefers libx264, then a hardware H.264 encoder, then MPEG-4. A requested encoder that the installed FFmpeg lacks fails before the run with a typed error. |
+| `--record-bitrate <kbps>` | 0 | MP4 average video bitrate in kb/s. 0 uses the quality preset. Range 0-100000. |
+| `--record-resolution native|480p|720p|1080p` | `native` | MP4 output size. Fixed sizes are 640x480, 960x720, and 1440x1080 (4:3). |
+| `--record-mp4-fps 0..60` | 0 | MP4 capture rate. 0 records every presented frame at the emulated field rate; lower values decimate frames after presentation. |
+| `--record-frames N` | 0 | Stop GIF/MP4 capture after N captured frames (0 = unlimited). |
 | `--cd-volume 0..1` | 0.8 | CD-DA mix level. Invalid values fail. |
 | `--mute-cd` | off | Keep CD-DA playback running but remove it from the mixed output. |
 
@@ -251,12 +256,16 @@ the BIOS file.
 `--audio openal` opens the default OpenAL Soft device; if no device is available it
 prints a warning and runs silently. `--realtime` only affects pacing, not the backend.
 `--record-mp4` requires FFmpeg on `PATH`, `FIVEDO_FFMPEG`, or beside the apphost. Use
-`5do ffmpeg install` to download the pinned, verified build. It
-prefers `libx264`, then a platform H.264 encoder, then FFmpeg's `mpeg4`; audio is AAC at
-192 kb/s. `--record-quality` selects Low/Medium/High (CRF 30/23/18 for libx264). Pause
-compresses the gap, and fast-forward/rewind are not captured. A failed MP4 finalize sets
-`ok` to `false`, adds an `mp4:` warning, omits `mp4Path`/`mp4Frames`, and exits with code
-2; a missing FFmpeg is reported as an expected user error before the run starts.
+`5do ffmpeg install` to download the pinned, verified build. Encoder selection reads
+FFmpeg's `-encoders` capability list before the first frame; an explicit
+`--record-codec` that is unavailable fails before the run with a typed error. Audio is
+AAC at 192 kb/s. `--record-quality` selects Low/Medium/High (CRF 30/23/18 for libx264)
+unless `--record-bitrate` sets an average bitrate. `--record-resolution` scales the
+presented frame in the recorder, and `--record-mp4-fps` decimates frames while keeping
+emulation and audio at full speed. Pause compresses the gap, and fast-forward/rewind are
+not captured. A failed MP4 finalize sets `ok` to `false`, adds an `mp4:` warning, omits
+`mp4Path`/`mp4Frames`, and exits with code 2; a missing FFmpeg is reported as an expected
+user error before the run starts.
 
 ### Input and automation options
 
@@ -407,8 +416,9 @@ All fields are camelCase. Nullable fields are omitted or `null` when not applica
 | `cyclesPerFrame` | int | ARM cycles in the last frame. |
 | `sourceWidth`, `sourceHeight` | int | Visible source dimensions (640x480 in high-res; 320x288 or 384x288 in PAL). |
 | `region` | string | `Ntsc`, `Pal1`, or `Pal2`. |
-| `gifPath`, `gifFrames` | string?, int? | GIF output path and captured frame count when `--record-gif` is used. |
+| `gifPath`, `gifFrames`, `gifFrameRate` | string?, int?, double? | GIF output path, captured frame count, and effective capture rate when `--record-gif` is used. |
 | `mp4Path`, `mp4Frames` | string?, int? | MP4 output path and captured frame count when `--record-mp4` is used. |
+| `mp4Encoder`, `mp4FrameRate`, `mp4BitrateKbps`, `mp4Width`, `mp4Height`, `mp4Resolution` | string?, double?, int?, int?, int?, string? | Effective encoder, capture rate, requested bitrate (0 = preset), output size, and requested resolution for an MP4 recording. |
 | `fieldRate` | int | `60` for NTSC or `50` for PAL. |
 | `vdlModulo` | uint | VDLP line width. |
 | `pc` | uint | CPU program counter at the end. |

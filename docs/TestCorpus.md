@@ -5402,3 +5402,48 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
   residual list and per-title guidance are in [`KnownIssues.md`](KnownIssues.md).
 - Residuals: the mode remains opt-in; a true 4K internal CEL path and GPU CEL rasterization
   are separate research items (`VID-01`, `VID-21`).
+
+### 1.1dl Recording settings (2026-12-12, UX-54)
+
+- Settings: `AppSettings` schema 14 adds `Mp4Codec` (`Auto`, `LibX264`, `H264Nvenc`,
+  `H264Qsv`, `H264Amf`, `H264Videotoolbox`, `Mpeg4`), `Mp4BitrateKbps` (0 = preset),
+  `Mp4Resolution` (`Native`, `Sd480`, `Hd720`, `Hd1080`), `Mp4FrameRate` (0 = source),
+  and `GifFrameRate` (default 30). `AppSettingsStore` normalizes invalid codecs and
+  resolutions to `Auto`/`Native`, clamps the bitrate to 0-100000 kb/s, resets invalid
+  MP4/GIF rates to their source/default values, and keeps older files on the documented
+  defaults. Settings > Video > Recording exposes quality, codec, bitrate, resolution,
+  MP4 frame rate, and GIF frame rate.
+- Recorder: `Mp4Recorder.Start` now takes `VideoRecordingSettings`, validates the ranges,
+  reads FFmpeg `-encoders` before the first frame, and throws
+  `RecordingCodecUnavailableException` for an explicit missing encoder. Auto keeps the
+  existing libx264 -> hardware H.264 -> mpeg4 preference. A fixed bitrate emits `-b:v`
+  (plus `-maxrate`/`-bufsize` for libx264); otherwise the Low/Medium/High CRF mapping is
+  unchanged. Frames are nearest-neighbor scaled to the selected output size, and lower
+  capture rates use the same accumulator decimation as `GifRecorder`; audio and
+  emulation stay at full speed. `DescribeSettings()` reports the effective encoder,
+  bitrate, size, and rate.
+- CLI: `run` accepts `--record-codec`, `--record-bitrate`, `--record-resolution`,
+  `--record-mp4-fps`, and `--record-gif-fps` (the existing `--record-fps` remains a GIF
+  alias). Text output prints an `mp4 settings:` line; JSON adds `gifFrameRate`,
+  `mp4Encoder`, `mp4FrameRate`, `mp4BitrateKbps`, `mp4Width`, `mp4Height`, and
+  `mp4Resolution`.
+- Tests: `Mp4RecorderTests` covers encoder-list selection and the typed missing-codec
+  error, bitrate versus CRF argument construction, and a real 960x720/30 fps recording
+  (20 source frames -> 10 captured). `AppSettingsStoreTests` covers the recording
+  round-trip, invalid-value fallbacks, bitrate/frame-rate clamping, and size/rate
+  resolution. `CliRecordingTests` rejects invalid bitrate, MP4 frame rate, codec,
+  resolution, and GIF rate values. Full suite **3,184/3,184**, build 0 warnings/0
+  errors, `dotnet format --verify-no-changes` clean.
+- Windows x64 evidence (FFmpeg 8.1.1, libx264): a 120-frame Road Rash (USA) run with
+  `--record-codec libx264 --record-bitrate 4000 --record-resolution 720p
+  --record-mp4-fps 30` produced a 2.00 s H.264/AAC MP4 at 960x720, 30 fps, 60 captured
+  frames; JSON reported `mp4Encoder: libx264`, `mp4FrameRate: 30`,
+  `mp4BitrateKbps: 4000`, `mp4Width: 960`, `mp4Height: 720`, `mp4Resolution: Hd720`.
+  A 60-frame run at 480p/30 fps printed `mp4 settings: libx264, quality preset, 640x480,
+  30 fps` and captured 30 frames. `--record-codec videotoolbox` on this build failed
+  before the run with the typed missing-encoder message. A 60-frame GIF run with
+  `--record-gif-fps 20` produced 20 frames and reported `gifFrameRate: 20`.
+- Limits: the desktop recording menu and Settings dialog were validated by build,
+  localization, and smoke coverage; the codec-selection and bitrate argument paths are
+  covered by unit tests but only libx264 was exercised on this host. A listed hardware
+  encoder can still fail at runtime on a bad driver.

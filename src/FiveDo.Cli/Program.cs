@@ -159,6 +159,7 @@ internal static class Program
                 or InvalidStateException
                 or DiscImageException
                 or DiscPatchException
+                or RecordingCodecUnavailableException
                 or UnauthorizedAccessException
                 or JsonException
                 or OverflowException
@@ -618,10 +619,12 @@ internal static class Program
         var cdCommandsPath = options.Get("--cd-commands");
         var cdRegisterTrace = options.Get("--cd-register-trace");
         var recordGifPath = options.Get("--record-gif");
-        var recordGifFps = options.GetInt("--record-fps", 30);
+        var recordGifFps = options.GetInt(
+            "--record-gif-fps",
+            options.GetInt("--record-fps", AppSettings.DefaultGifFrameRate));
         if (recordGifFps is < 1 or > 60)
         {
-            throw new ArgumentException("--record-fps must be between 1 and 60.", nameof(args));
+            throw new ArgumentException("--record-fps and --record-gif-fps must be between 1 and 60.", nameof(args));
         }
         var recordMp4Path = options.Get("--record-mp4");
         if (recordMp4Path is not null && Mp4Recorder.FindFfmpeg() is null)
@@ -632,6 +635,38 @@ internal static class Program
         }
 
         var recordQuality = ParseVideoRecordingQuality(options.Get("--record-quality"));
+        var recordCodec = ParseVideoRecordingCodec(options.Get("--record-codec"));
+        var recordBitrate = options.GetInt(
+            "--record-bitrate",
+            VideoRecordingSettings.MinBitrateKbps);
+        if (recordBitrate is < VideoRecordingSettings.MinBitrateKbps
+            or > VideoRecordingSettings.MaxBitrateKbps)
+        {
+            throw new ArgumentException(
+                $"--record-bitrate must be between {VideoRecordingSettings.MinBitrateKbps} and {VideoRecordingSettings.MaxBitrateKbps} kb/s.",
+                nameof(args));
+        }
+
+        var recordResolution = ParseVideoRecordingResolution(options.Get("--record-resolution"));
+        var recordMp4Fps = options.GetInt(
+            "--record-mp4-fps",
+            VideoRecordingSettings.SourceFrameRate);
+        if (recordMp4Fps is < VideoRecordingSettings.SourceFrameRate
+            or > VideoRecordingSettings.MaxFrameRate)
+        {
+            throw new ArgumentException(
+                $"--record-mp4-fps must be between {VideoRecordingSettings.SourceFrameRate} (source) and {VideoRecordingSettings.MaxFrameRate}.",
+                nameof(args));
+        }
+
+        var recordingSettings = new VideoRecordingSettings
+        {
+            Quality = recordQuality,
+            Codec = recordCodec,
+            BitrateKbps = recordBitrate,
+            Resolution = recordResolution,
+            FrameRate = recordMp4Fps,
+        };
         var clioTrace = options.Get("--clio-trace");
         var fiqTrace = options.Get("--fiq-trace");
         var kprintPath = options.Get("--kprint");
@@ -1358,7 +1393,7 @@ internal static class Program
                 machine.RegionProfile.FieldRateNumerator,
                 machine.RegionProfile.FieldRateDenominator,
                 options.GetInt("--record-frames", 0),
-                recordQuality);
+                recordingSettings);
             machine.AudioSink = machine.AudioSink is null
                 ? mp4Recorder.AudioSink
                 : new TeeAudioSink(machine.AudioSink, mp4Recorder.AudioSink);
@@ -1583,19 +1618,32 @@ internal static class Program
             }
         }
 
+        double? completedGifFps = gifRecorder?.CaptureFramesPerSecond;
         gifRecorder?.Complete();
         gifStream?.Dispose();
 
         string? completedMp4Path = null;
         int? completedMp4Frames = null;
+        string? completedMp4Encoder = null;
+        double? completedMp4Fps = null;
+        int? completedMp4Bitrate = null;
+        int? completedMp4Width = null;
+        int? completedMp4Height = null;
+        string? completedMp4Resolution = null;
         string? mp4Error = null;
         if (mp4Recorder is not null)
         {
+            completedMp4Encoder = mp4Recorder.Encoder;
+            completedMp4Fps = mp4Recorder.EffectiveFramesPerSecond;
+            completedMp4Bitrate = mp4Recorder.Settings.BitrateKbps;
+            completedMp4Resolution = mp4Recorder.Settings.Resolution.ToString();
             try
             {
                 mp4Recorder.Complete();
                 completedMp4Path = Path.GetFullPath(recordMp4Path!);
                 completedMp4Frames = mp4Recorder.CapturedFrames;
+                completedMp4Width = mp4Recorder.Width;
+                completedMp4Height = mp4Recorder.Height;
             }
             catch (Exception exception) when (exception is IOException or InvalidOperationException)
             {
@@ -1837,8 +1885,15 @@ internal static class Program
             InputDevices: FormatInputDevices(inputDevices),
             GifPath: gifRecorder is null ? null : Path.GetFullPath(recordGifPath!),
             GifFrames: gifRecorder?.CapturedFrames,
+            GifFrameRate: completedGifFps,
             Mp4Path: completedMp4Path,
             Mp4Frames: completedMp4Frames,
+            Mp4Encoder: completedMp4Encoder,
+            Mp4FrameRate: completedMp4Fps,
+            Mp4BitrateKbps: completedMp4Bitrate,
+            Mp4Width: completedMp4Width,
+            Mp4Height: completedMp4Height,
+            Mp4Resolution: completedMp4Resolution,
             Deinterlace: machine.Deinterlace.ToString(),
             Interlaced: machine.IsWovenFrame,
             InterlaceDetected: machine.IsInterlacedFieldContent,
@@ -7767,11 +7822,25 @@ internal static class Program
         }
         if (result.GifPath is not null)
         {
-            Console.WriteLine($"gif:         {result.GifPath} ({result.GifFrames} frames)");
+            string rate = result.GifFrameRate is { } gifRate
+                ? $", {gifRate.ToString("0.##", CultureInfo.InvariantCulture)} fps"
+                : string.Empty;
+            Console.WriteLine($"gif:         {result.GifPath} ({result.GifFrames} frames{rate})");
         }
         if (result.Mp4Path is not null)
         {
             Console.WriteLine($"mp4:         {result.Mp4Path} ({result.Mp4Frames} frames)");
+            string size = result.Mp4Width is { } width && result.Mp4Height is { } height
+                ? $"{width}x{height}"
+                : result.Mp4Resolution ?? "native";
+            string bitrate = result.Mp4BitrateKbps is > 0
+                ? $"{result.Mp4BitrateKbps} kb/s"
+                : "quality preset";
+            string rate = result.Mp4FrameRate is { } mp4Rate
+                ? $"{mp4Rate.ToString("0.##", CultureInfo.InvariantCulture)} fps"
+                : "source fps";
+            Console.WriteLine(
+                $"mp4 settings: {result.Mp4Encoder}, {bitrate}, {size}, {rate}");
         }
         if (result.AudioHash is { } audioHash)
         {
@@ -8512,6 +8581,47 @@ internal static class Program
         };
     }
 
+    private static VideoRecordingCodec ParseVideoRecordingCodec(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return VideoRecordingCodec.Auto;
+        }
+
+        return value.Trim().ToLowerInvariant() switch
+        {
+            "auto" => VideoRecordingCodec.Auto,
+            "libx264" or "x264" => VideoRecordingCodec.LibX264,
+            "nvenc" or "h264_nvenc" => VideoRecordingCodec.H264Nvenc,
+            "qsv" or "h264_qsv" => VideoRecordingCodec.H264Qsv,
+            "amf" or "h264_amf" => VideoRecordingCodec.H264Amf,
+            "videotoolbox" or "h264_videotoolbox" => VideoRecordingCodec.H264Videotoolbox,
+            "mpeg4" or "mpeg-4" => VideoRecordingCodec.Mpeg4,
+            _ => throw new ArgumentException(
+                "--record-codec must be auto, libx264, nvenc, qsv, amf, videotoolbox, or mpeg4.",
+                nameof(value)),
+        };
+    }
+
+    private static VideoRecordingResolution ParseVideoRecordingResolution(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return VideoRecordingResolution.Native;
+        }
+
+        return value.Trim().ToLowerInvariant() switch
+        {
+            "native" => VideoRecordingResolution.Native,
+            "480p" or "640x480" => VideoRecordingResolution.Sd480,
+            "720p" or "960x720" => VideoRecordingResolution.Hd720,
+            "1080p" or "1440x1080" => VideoRecordingResolution.Hd1080,
+            _ => throw new ArgumentException(
+                "--record-resolution must be native, 480p, 720p, or 1080p.",
+                nameof(value)),
+        };
+    }
+
     private static uint? ParseRandomSeed(string? value, uint? fallback = null)
     {
         if (value is null)
@@ -8711,7 +8821,9 @@ internal static class Program
         Console.WriteLine("             [--dump-ram path] [--dump-ram-offset N] [--dump-ram-length N]");
         Console.WriteLine("             [--dump-dsp prefix] [--input-script path] [--input-lua path] [--script-base absolute|state] [--autopilot road] [--progress N] [--cel-trace path] [--clio-timer-trace path] [--clio-read-trace path] [--pbus-trace path]");
         Console.WriteLine("             [--capture-dir path] [--capture-every N] [--nvram path] [--high-res] [--true-2x] [--deinterlace auto|bob|weave|blend] [--prefetch]");
-        Console.WriteLine("             [--record-gif path] [--record-fps 1..60] [--record-frames N] [--record-mp4 path] [--record-quality low|medium|high]");
+        Console.WriteLine("             [--record-gif path] [--record-fps 1..60] [--record-gif-fps 1..60] [--record-frames N] [--record-mp4 path]");
+        Console.WriteLine("             [--record-quality low|medium|high] [--record-codec auto|libx264|nvenc|qsv|amf|videotoolbox|mpeg4]");
+        Console.WriteLine("             [--record-bitrate 0..100000] [--record-resolution native|480p|720p|1080p] [--record-mp4-fps 0..60]");
         Console.WriteLine("             [--nvram-mode global|per-game] [--nvram-version 0-9] [--nvram-dir path]");
         Console.WriteLine("             [--profile compatible|accuracy|performance|custom]");
         Console.WriteLine("             [--game-profile path] [--region auto|ntsc|pal1|pal2] [--arm-timing freedo|arm60] [--clio-timers freedo|opera] [--cel-timing freedo|opera]");

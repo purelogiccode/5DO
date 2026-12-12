@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using FiveDo.Core;
@@ -65,6 +66,108 @@ public sealed class Mp4RecorderTests
             1_001);
 
         Assert.Throws<InvalidOperationException>(() => recorder.Complete());
+    }
+
+    [Fact]
+    public void SelectEncoder_PrefersAutoAndRejectsMissingRequestedCodec()
+    {
+        const string Encoders = """
+            Encoders:
+             V..... = Video
+             ------
+             V....D libx264              libx264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10
+             V....D h264_nvenc           NVIDIA NVENC H.264 encoder
+             V....D mpeg4                MPEG-4 part 2
+            """;
+
+        Assert.Equal("libx264", Mp4Recorder.SelectEncoder(Encoders, VideoRecordingCodec.Auto));
+        Assert.Equal("libx264", Mp4Recorder.SelectEncoder(Encoders, VideoRecordingCodec.LibX264));
+        Assert.Equal("h264_nvenc", Mp4Recorder.SelectEncoder(Encoders, VideoRecordingCodec.H264Nvenc));
+        Assert.Equal("mpeg4", Mp4Recorder.SelectEncoder(Encoders, VideoRecordingCodec.Mpeg4));
+
+        var exception = Assert.Throws<RecordingCodecUnavailableException>(
+            () => Mp4Recorder.SelectEncoder(Encoders, VideoRecordingCodec.H264Amf));
+        Assert.Equal(VideoRecordingCodec.H264Amf, exception.Codec);
+        Assert.Contains("h264_amf", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddQualityArguments_UsesTheRequestedBitrate()
+    {
+        var startInfo = new ProcessStartInfo();
+        Mp4Recorder.AddQualityArguments(
+            startInfo,
+            new VideoRecordingSettings { BitrateKbps = 8_000 },
+            "libx264");
+
+        Assert.Contains(startInfo.ArgumentList, argument => string.Equals(argument, "-b:v", StringComparison.Ordinal));
+        Assert.Contains(startInfo.ArgumentList, argument => string.Equals(argument, "8000k", StringComparison.Ordinal));
+        Assert.Contains(startInfo.ArgumentList, argument => string.Equals(argument, "-maxrate", StringComparison.Ordinal));
+        Assert.DoesNotContain(startInfo.ArgumentList, argument => string.Equals(argument, "-crf", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AddQualityArguments_UsesThePresetWhenTheBitrateIsAutomatic()
+    {
+        var startInfo = new ProcessStartInfo();
+        Mp4Recorder.AddQualityArguments(
+            startInfo,
+            new VideoRecordingSettings
+            {
+                Quality = VideoRecordingQuality.High,
+                BitrateKbps = 0,
+            },
+            "libx264");
+
+        Assert.Contains(startInfo.ArgumentList, argument => string.Equals(argument, "-crf", StringComparison.Ordinal));
+        Assert.Contains(startInfo.ArgumentList, argument => string.Equals(argument, "18", StringComparison.Ordinal));
+        Assert.DoesNotContain(startInfo.ArgumentList, argument => string.Equals(argument, "-b:v", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Mp4Recorder_HonoursResolutionAndFrameRate()
+    {
+        if (Mp4Recorder.FindFfmpeg() is null)
+        {
+            return;
+        }
+
+        var path = Path.Combine(
+            Path.GetTempPath(),
+            "5do-mp4-settings-" + Guid.NewGuid().ToString("N") + ".mp4");
+        try
+        {
+            using var recorder = Mp4Recorder.Start(
+                path,
+                60,
+                60,
+                1,
+                0,
+                new VideoRecordingSettings
+                {
+                    Resolution = VideoRecordingResolution.Hd720,
+                    FrameRate = 30,
+                });
+
+            VdlFrame frame = MakeFrame();
+            for (var i = 0; i < 20; i++)
+            {
+                recorder.OnFrame(frame);
+            }
+
+            Assert.Equal(10, recorder.CapturedFrames);
+            Assert.Equal(960, recorder.Width);
+            Assert.Equal(720, recorder.Height);
+            Assert.Equal(30, recorder.EffectiveFramesPerSecond);
+            recorder.Complete();
+
+            Assert.True(File.Exists(path));
+            Assert.Null(recorder.Failure);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     private static VdlFrame MakeFrame()

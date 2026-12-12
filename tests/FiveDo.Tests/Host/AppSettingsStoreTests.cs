@@ -1231,6 +1231,75 @@ public sealed class AppSettingsStoreTests
     }
 
     [Fact]
+    public void RecordingSettings_RoundtripAndFallBackToDefaults()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        var settings = new AppSettings
+        {
+            Mp4Quality = "High",
+            Mp4Codec = nameof(VideoRecordingCodec.H264Nvenc),
+            Mp4BitrateKbps = 12_000,
+            Mp4Resolution = nameof(VideoRecordingResolution.Hd720),
+            Mp4FrameRate = 30,
+            GifFrameRate = 20,
+        };
+
+        AppSettingsStore.Save(settings, path);
+        AppSettings loaded = AppSettingsStore.Load(path);
+        Assert.Equal(VideoRecordingQuality.High, loaded.ResolveMp4Quality());
+        Assert.Equal(VideoRecordingCodec.H264Nvenc, loaded.ResolveMp4Codec());
+        Assert.Equal(12_000, loaded.ResolveMp4BitrateKbps());
+        Assert.Equal(VideoRecordingResolution.Hd720, loaded.ResolveMp4Resolution());
+        Assert.Equal(30, loaded.ResolveMp4FrameRate());
+        Assert.Equal(20, loaded.ResolveGifFrameRate());
+
+        settings.Mp4Codec = "bogus";
+        settings.Mp4BitrateKbps = -1;
+        settings.Mp4Resolution = "bogus";
+        settings.Mp4FrameRate = 999;
+        settings.GifFrameRate = 999;
+        AppSettingsStore.Save(settings, path);
+        loaded = AppSettingsStore.Load(path);
+        Assert.Equal(VideoRecordingCodec.Auto, loaded.ResolveMp4Codec());
+        Assert.Equal(VideoRecordingSettings.MinBitrateKbps, loaded.ResolveMp4BitrateKbps());
+        Assert.Equal(VideoRecordingResolution.Native, loaded.ResolveMp4Resolution());
+        Assert.Equal(VideoRecordingSettings.SourceFrameRate, loaded.ResolveMp4FrameRate());
+        Assert.Equal(AppSettings.DefaultGifFrameRate, loaded.ResolveGifFrameRate());
+    }
+
+    [Fact]
+    public void RecordingSettings_ClampTheBitrateAndFrameRate()
+    {
+        var settings = new AppSettings
+        {
+            Mp4BitrateKbps = VideoRecordingSettings.MaxBitrateKbps + 1,
+            Mp4FrameRate = VideoRecordingSettings.MaxFrameRate + 1,
+            GifFrameRate = 0,
+        };
+
+        Assert.Equal(VideoRecordingSettings.MaxBitrateKbps, settings.ResolveMp4BitrateKbps());
+        Assert.Equal(VideoRecordingSettings.SourceFrameRate, settings.ResolveMp4FrameRate());
+        Assert.Equal(AppSettings.DefaultGifFrameRate, settings.ResolveGifFrameRate());
+    }
+
+    [Fact]
+    public void VideoRecordingSettings_ResolvesOutputSizesAndFrameRates()
+    {
+        Assert.Equal((640, 480), VideoRecordingSettings.GetOutputSize(VideoRecordingResolution.Sd480));
+        Assert.Equal((960, 720), VideoRecordingSettings.GetOutputSize(VideoRecordingResolution.Hd720));
+        Assert.Equal((1440, 1080), VideoRecordingSettings.GetOutputSize(VideoRecordingResolution.Hd1080));
+
+        Assert.Equal(59.94, VideoRecordingSettings.Default.GetEffectiveFrameRate(59.94));
+        Assert.Equal(
+            30,
+            new VideoRecordingSettings { FrameRate = 30 }.GetEffectiveFrameRate(59.94));
+        Assert.Equal(
+            59.94,
+            new VideoRecordingSettings { FrameRate = 60 }.GetEffectiveFrameRate(59.94));
+    }
+
+    [Fact]
     public void VoidPattern_FlowsToRendererSettings()
     {
         var settings = new AppSettings { VoidAreaPattern = "Checker" };

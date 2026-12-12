@@ -837,20 +837,29 @@ side-by-side compare
 Select one capture to edit its optional **Tags** and **Notes** below the list and choose
 **Save Details**; both are stored in the sidecar. The selected capture's sidecar summary
 appears in the status line. **File > Record GIF...** records
-emulated frames to an animated GIF at 30 fps and asks for a destination; click it again
-(or stop emulation) to finish the file. **File > Record MP4...** records the presented
-frame and the DSP/CD audio mix as H.264/AAC MP4 at the native 59.94/50 Hz rate; click it
-again to stop and finalize. MP4 recording uses an external FFmpeg: when it is missing,
-5DO offers to download a pinned, SHA-256-verified FFmpeg build and save it beside
-5DO (or in the user data `tools/` folder when the app folder is read-only). You can also
-run **Configuration > Install FFmpeg**, install it on `PATH`, set `FIVEDO_FFMPEG`, or
-place `ffmpeg`/`ffmpeg.exe` beside 5DO. The
-recorder prefers `libx264`, then a platform H.264 encoder, and falls back to FFmpeg's
-`mpeg4` encoder; audio is 44.1 kHz stereo AAC. Choose **Low**, **Medium**, or **High**
-under **Settings > Video > MP4 quality** (the default is Medium); the CLI equivalent is
-`--record-quality`. Pause suspends capture (the gap is omitted), while fast-forward and
-rewind stop the recording so audio and video never desynchronize. A disc swap keeps
-recording only when the region/field rate is unchanged; a PAL/NTSC change stops it.
+emulated frames to an animated GIF and asks for a destination; click it again (or stop
+emulation) to finish the file. The GIF rate defaults to 30 fps and is chosen under
+**Settings > Video > GIF frame rate** (1-50 fps). **File > Record MP4...** records the
+presented frame and the DSP/CD audio mix as H.264/AAC MP4 at the native 59.94/50 Hz rate
+by default; click it again to stop and finalize. MP4 recording uses an external FFmpeg:
+when it is missing, 5DO offers to download a pinned, SHA-256-verified FFmpeg build and
+save it beside 5DO (or in the user data `tools/` folder when the app folder is
+read-only). You can also run **Configuration > Install FFmpeg**, install it on `PATH`,
+set `FIVEDO_FFMPEG`, or place `ffmpeg`/`ffmpeg.exe` beside 5DO. The recorder reads
+FFmpeg's encoder list and prefers `libx264`, then a platform H.264 encoder, and falls
+back to FFmpeg's `mpeg4` encoder; audio is 44.1 kHz stereo AAC at 192 kb/s. Under
+**Settings > Video > Recording** choose the quality preset (Low, Medium, or High),
+codec (Auto, libx264, NVENC, Quick Sync, AMF, VideoToolbox, or MPEG-4), an optional
+average bitrate, the output resolution (native, 640x480, 960x720, or 1440x1080), and the
+capture frame rate (source or 10-60 fps). Lower frame rates decimate captured frames
+after presentation; emulation, audio, and save states still run at full speed. A
+hardware codec that the installed FFmpeg lacks fails with a typed error instead of
+silently falling back. The CLI equivalents are `--record-quality`, `--record-codec`,
+`--record-bitrate`, `--record-resolution`, `--record-mp4-fps`, and `--record-gif-fps`,
+and `run --json` reports the effective encoder, rate, size, and bitrate. Pause suspends
+capture (the gap is omitted), while fast-forward and rewind stop the recording so audio
+and video never desynchronize. A disc swap keeps recording only when the region/field
+rate is unchanged; a PAL/NTSC change stops it.
 Saving Settings during a recording keeps frame skip off. MKV output is not exposed yet. The gallery writes from the OpenGL
 output (or the CPU frame when GL is unavailable). Enable **Also save the native CPU
 frame with screenshots** in **Settings > Video** to write a second `-native.png`

@@ -737,15 +737,20 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   folder is writable (otherwise the user data `tools/` folder). The download needs a
   network connection; `PATH`, `FIVEDO_FFMPEG`, or a manually placed executable still
   work offline. The Windows arm64 build uses the x64 FFmpeg under emulation.
-- Encoder selection is automatic: `libx264`, then a platform H.264 encoder, then FFmpeg's
-  native `mpeg4`. The available encoders depend on the FFmpeg build and the machine; a
-  hardware encoder can fail on a driver that is present but unusable.
-- The recorder captures the presented frame at its native size (320x240 or 640x480) and
-  the emulated 59.94/50 Hz rate. Odd dimensions are trimmed to even values, and a
+- Encoder selection reads FFmpeg's `-encoders` capability list. `Auto` uses `libx264`,
+  then a platform H.264 encoder, then FFmpeg's native `mpeg4`. An explicit
+  `--record-codec`/MP4 codec setting is checked against that list and fails with
+  `RecordingCodecUnavailableException` instead of silently falling back. A hardware
+  encoder that is listed but unusable can still fail at runtime on a bad driver.
+- The recorder captures the presented frame at its native size (320x240 or 640x480) by
+  default and the emulated 59.94/50 Hz rate. The recording settings can scale to
+  640x480, 960x720, or 1440x1080 and decimate to 10-60 fps while keeping audio and
+  emulation at full speed. Odd dimensions are trimmed to even values, and a
   mid-recording 240/480-line change is scaled to the initial size. Quality is
-  Low/Medium/High (`--record-quality` or Settings > Video > MP4 quality); libx264 maps
-  them to CRF 30/23/18, and hardware encoders use the nearest equivalent. The MP4 is
-  tagged 4:3, so 480/576-line weave composites display with the intended pixel aspect.
+  Low/Medium/High (`--record-quality` or Settings > Video > Recording); libx264 maps
+  them to CRF 30/23/18, hardware encoders use the nearest equivalent, and a fixed
+  bitrate overrides the preset. The MP4 is tagged 4:3, so 480/576-line weave
+  composites display with the intended pixel aspect.
 - Pause suspends capture, so the paused wall-clock gap is omitted from the MP4.
   Fast-forward and rewind stop the recording before the frame/audio timeline diverges.
   A disc swap continues recording only when the region/field rate stays the same; a

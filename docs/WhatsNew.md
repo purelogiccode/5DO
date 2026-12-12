@@ -14,6 +14,14 @@ version yet.
   movie headers, included in the netplay content fingerprint, and suspends
   RetroAchievements hardcore for the session. Current runtime sources are single-track
   ISO/IMG; other containers need conversion first.
+- **Recording settings.** Settings > Video > Recording chooses the MP4 encoder (Auto,
+  libx264, NVENC, Quick Sync, AMF, VideoToolbox, MPEG-4), an optional average bitrate,
+  the output size (native, 640x480, 960x720, or 1440x1080), and the capture frame rate
+  (source or 10-60 fps), plus the GIF frame rate. Encoder selection reads FFmpeg's
+  capability list and rejects a missing explicit codec with a typed error. Settings
+  persist in schema 14, and `5do run` adds `--record-codec`, `--record-bitrate`,
+  `--record-resolution`, `--record-mp4-fps`, and `--record-gif-fps` with effective values
+  in text and JSON.
 - **Per-game data cleanup and disk usage.** **Manage Game Data...** shows the size of
   save states, screenshots, recordings, cheats, patch files/profile, cover, and metadata,
   with scoped deletion, open-folder actions, and a dry-run-first orphan scan. The CLI adds
