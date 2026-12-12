@@ -329,9 +329,19 @@ public sealed class LockstepSession : IDisposable
         if (State == NetplaySessionState.Completed && !_remoteInputs.ContainsKey(Frame))
         {
             // The remote's completion bye can arrive before its held final input packet is
-            // drained. Give the transport one chance to deliver it so the local peer does
-            // not stop one frame short.
-            Pump();
+            // drained. Give the transport the completion grace to deliver it so the local
+            // peer does not stop one frame short.
+            var completionWait = Stopwatch.StartNew();
+            while (!_remoteInputs.ContainsKey(Frame)
+                && completionWait.Elapsed < CompletionGrace)
+            {
+                Pump();
+                if (!_remoteInputs.ContainsKey(Frame))
+                {
+                    Thread.Sleep(1);
+                }
+            }
+
             if (!_remoteInputs.ContainsKey(Frame))
             {
                 return false;
