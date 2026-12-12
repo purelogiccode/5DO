@@ -214,9 +214,7 @@ public sealed class IpcControlClient : IAsyncDisposable
                 PipeOptions.Asynchronous);
             try
             {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(5));
-                await pipe.ConnectAsync(timeout.Token).ConfigureAwait(false);
+                await pipe.ConnectAsync(5000, cancellationToken).ConfigureAwait(false);
                 return pipe;
             }
             catch
