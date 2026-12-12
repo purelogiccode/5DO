@@ -3,11 +3,30 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace FiveDo.Host;
 
+/// <summary>User completion state for one library game.</summary>
+[JsonConverter(typeof(LibraryCompletionStatusConverter))]
+public enum LibraryCompletionStatus
+{
+    /// <summary>No completion state was recorded.</summary>
+    Unset,
+
+    /// <summary>The user is currently playing the game.</summary>
+    Playing,
+
+    /// <summary>The user finished the game.</summary>
+    Completed,
+
+    /// <summary>The user set the game aside without finishing it.</summary>
+    Abandoned,
+}
+
 /// <summary>
-/// User-owned library state for one game: favorite flag, play time, and launch history.
+/// User-owned library state for one game: favorite flag, play time, launch history, and
+/// completion state.
 /// </summary>
 public sealed class LibraryGameState
 {
@@ -28,16 +47,30 @@ public sealed class LibraryGameState
 
     /// <summary>Gets or sets the user collections that contain the game.</summary>
     public IList<string> Collections { get; set; } = [];
+
+    /// <summary>Gets or sets the user completion state.</summary>
+    public LibraryCompletionStatus CompletionStatus { get; set; }
+
+    /// <summary>
+    /// Gets or sets the UTC timestamp of the completion. The value is cleared when the
+    /// status changes away from <see cref="LibraryCompletionStatus.Completed"/>.
+    /// </summary>
+    public DateTime? CompletedAtUtc { get; set; }
 }
 
 /// <summary>
 /// Persistent user data for the game library. Records are keyed by 4DO game ID when one is
 /// known and by the full disc path for unknown or unreadable images.
 /// </summary>
+/// <remarks>
+/// Version 2 adds <see cref="LibraryGameState.CompletionStatus"/> and
+/// <see cref="LibraryGameState.CompletedAtUtc"/>. Version 1 files load unchanged with the
+/// new values at their defaults; only unknown versions are rebuilt.
+/// </remarks>
 public sealed class LibraryState
 {
     /// <summary>Current library-state schema version.</summary>
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     private const string GameIdPrefix = "id:";
     private const string PathPrefix = "path:";
@@ -153,6 +186,37 @@ public sealed class LibraryState
         return [.. state.Collections];
     }
 
+    /// <summary>Sets the user completion state for a game.</summary>
+    /// <param name="gameId">4DO game ID, or empty for an unknown disc.</param>
+    /// <param name="path">Full disc path.</param>
+    /// <param name="status">New completion state.</param>
+    /// <param name="utcNow">Completion timestamp; defaults to the current UTC time.</param>
+    /// <returns>The stored completion state.</returns>
+    /// <remarks>
+    /// Marking a game completed records the timestamp once; setting it again keeps the
+    /// original timestamp. Any other status clears the timestamp, so replaying a completed
+    /// game and marking it completed again starts a new completion date.
+    /// </remarks>
+    public LibraryCompletionStatus SetCompletion(
+        string? gameId,
+        string path,
+        LibraryCompletionStatus status,
+        DateTime? utcNow = null)
+    {
+        LibraryGameState state = GetOrCreate(gameId, path);
+        state.CompletionStatus = status;
+        if (status == LibraryCompletionStatus.Completed)
+        {
+            state.CompletedAtUtc ??= utcNow ?? DateTime.UtcNow;
+        }
+        else
+        {
+            state.CompletedAtUtc = null;
+        }
+
+        return state.CompletionStatus;
+    }
+
     /// <summary>Lists every user collection present in the library state.</summary>
     /// <returns>Case-insensitively sorted collection names.</returns>
     public IReadOnlyList<string> AllCollections()
@@ -208,7 +272,10 @@ public sealed class LibraryState
 
     /// <summary>Copies user data onto a scanner entry.</summary>
     /// <param name="entry">Scanner entry to decorate.</param>
-    /// <returns>The entry with favorite, hidden, collection, play time, and launch history applied.</returns>
+    /// <returns>
+    /// The entry with favorite, hidden, collection, play time, launch history, and
+    /// completion state applied.
+    /// </returns>
     public GameLibraryEntry Apply(GameLibraryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -223,6 +290,8 @@ public sealed class LibraryState
                 PlaytimeSeconds = Math.Max(0, state.PlaytimeSeconds),
                 LastPlayedUtc = state.LastPlayedUtc,
                 LaunchCount = Math.Max(0, state.LaunchCount),
+                CompletionStatus = state.CompletionStatus,
+                CompletedAtUtc = state.CompletedAtUtc,
             };
     }
 
@@ -315,7 +384,7 @@ public static class LibraryStateStore
             LibraryState state = JsonSerializer.Deserialize(
                 File.ReadAllText(resolved),
                 LibraryStateJsonContext.Default.LibraryState) ?? new LibraryState();
-            if (state.Version != LibraryState.CurrentVersion)
+            if (state.Version is < 1 or > LibraryState.CurrentVersion)
             {
                 Serilog.Log.Debug(
                     "Library state {Path} has unsupported version {Version}; rebuilding it.",
@@ -323,6 +392,11 @@ public static class LibraryStateStore
                     state.Version);
                 return new LibraryState();
             }
+
+            // Version 1 files predate completion tracking. Their records carry every
+            // existing field, so the upgrade is a version stamp; the new values keep
+            // their defaults until the user sets them.
+            state.Version = LibraryState.CurrentVersion;
 
             // JSON can deserialize null despite the non-nullable annotation.
             // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
@@ -342,6 +416,16 @@ public static class LibraryStateStore
                 // JSON can deserialize a null collection list despite the annotation.
                 // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
                 game.Collections = LibraryState.NormalizeCollections(game.Collections ?? []);
+                // Hand-edited files can carry an unknown or inconsistent completion state.
+                if (!Enum.IsDefined(game.CompletionStatus))
+                {
+                    game.CompletionStatus = LibraryCompletionStatus.Unset;
+                }
+
+                if (game.CompletionStatus != LibraryCompletionStatus.Completed)
+                {
+                    game.CompletedAtUtc = null;
+                }
             }
 
             return state;
@@ -372,5 +456,55 @@ public static class LibraryStateStore
         {
             Serilog.Log.Debug(exception, "Library state {Path} could not be serialized.", resolved);
         }
+    }
+}
+
+/// <summary>
+/// Reads and writes <see cref="LibraryCompletionStatus"/> as a readable string.
+/// </summary>
+/// <remarks>
+/// An unknown or malformed value loads as <see cref="LibraryCompletionStatus.Unset"/>
+/// instead of failing the whole state file, so a hand-edited status cannot discard the
+/// user's favorites, play time, and launch history.
+/// </remarks>
+internal sealed class LibraryCompletionStatusConverter : JsonConverter<LibraryCompletionStatus>
+{
+    /// <inheritdoc />
+    public override LibraryCompletionStatus Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            var text = reader.GetString();
+            if (Enum.TryParse(text, ignoreCase: true, out LibraryCompletionStatus status)
+                && Enum.IsDefined(status))
+            {
+                return status;
+            }
+
+            return LibraryCompletionStatus.Unset;
+        }
+
+        if (reader.TokenType == JsonTokenType.Number
+            && reader.TryGetInt32(out var number)
+            && Enum.IsDefined((LibraryCompletionStatus)number))
+        {
+            return (LibraryCompletionStatus)number;
+        }
+
+        reader.Skip();
+        return LibraryCompletionStatus.Unset;
+    }
+
+    /// <inheritdoc />
+    public override void Write(
+        Utf8JsonWriter writer,
+        LibraryCompletionStatus value,
+        JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteStringValue(value.ToString());
     }
 }

@@ -1,5 +1,20 @@
 # Project Status and Next Steps
 
+**2026-12-11, completion tracking and Continue shelf (`UX-61`):** the library now stores
+a per-game `CompletionStatus` (`Unset`, `Playing`, `Completed`, `Abandoned`) and
+`CompletedAtUtc` in `library-state.json` (version 2). Version 1 files upgrade in place and
+keep favorites, play time, launch history, and collections; an unknown or inconsistent
+status loads as `Unset` instead of discarding the record. The library shows a completion
+badge, offers Playing/Completed/Abandoned filters, and adds a Completion sort that groups
+playing first and newest completions next. Game Details edits the status inline and shows
+the completion date. The **Continue** shelf above the library lists the five most recently
+played games with a save state and boots a game plus its newest manual slot or the rolling
+autosave in one action (an explicit manual slot wins a tie). `5do library completion` lists
+or sets the same state, with `--status`, `--game`/`--set`, `--state`, and `--json`. Tests
+cover the store roundtrip and migration, unknown-status fallback, filters and sort,
+save-slot precedence (manual vs autosave, other-game autosave ignored, ordering and cap),
+Game Details exposure, and the CLI. Suite **3,104/3,104**, format and build clean.
+
 **2026-12-11, theme switch fix:** the desktop theme selection was stuck on the
 high-contrast palette. Avalonia materializes the three `ResourceInclude` entries from
 `App.axaml` as loaded `ResourceDictionary` objects, but `ThemeManager` searched the merged

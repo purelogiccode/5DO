@@ -92,6 +92,18 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
     /// <summary>Gets the disc-health tooltip text.</summary>
     public string DumpTip => Entry.DumpTip;
 
+    /// <summary>Gets a value indicating whether the game has a completion badge.</summary>
+    public bool HasCompletionBadge => Entry.HasCompletionBadge;
+
+    /// <summary>Gets the compact completion badge text.</summary>
+    public string CompletionBadge => Entry.CompletionBadge;
+
+    /// <summary>Gets the completion tooltip text.</summary>
+    public string CompletionTip => Entry.CompletionTip;
+
+    /// <summary>Gets a value indicating whether the game is marked completed.</summary>
+    public bool IsCompleted => Entry.IsCompleted;
+
     /// <summary>Gets the decoded cover art, or <see langword="null"/> when none exists.</summary>
     /// <remarks>
     /// The first read starts a bounded background decode and returns <see langword="null"/>.
@@ -157,6 +169,11 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
             if (PlaytimeText.Length > 0)
             {
                 tip += $"{Environment.NewLine}Played {PlaytimeText}";
+            }
+
+            if (CompletionTip.Length > 0)
+            {
+                tip += $"{Environment.NewLine}{CompletionTip}";
             }
 
             if (LastPlayedText.Length > 0)
@@ -234,6 +251,10 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
         OnPropertyChanged(nameof(HasDumpBadge));
         OnPropertyChanged(nameof(DumpBadge));
         OnPropertyChanged(nameof(DumpTip));
+        OnPropertyChanged(nameof(HasCompletionBadge));
+        OnPropertyChanged(nameof(CompletionBadge));
+        OnPropertyChanged(nameof(CompletionTip));
+        OnPropertyChanged(nameof(IsCompleted));
         OnPropertyChanged(nameof(Tip));
     }
 

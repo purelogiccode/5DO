@@ -10,6 +10,14 @@ interpolation, void-bar, and live-clock features.
 
 ### Added
 
+- **Completion tracking and the Continue shelf.** `library-state.json` records a
+  per-game completion status (`Unset`, `Playing`, `Completed`, `Abandoned`) and the
+  completion date, with an in-place upgrade from version 1 and a safe fallback for
+  unknown values. The library adds completion badges, Playing/Completed/Abandoned
+  filters, and a Completion sort; **Game Details > Library > Completion** edits the
+  status. The **Continue** shelf boots the most recently played game with its newest
+  manual slot or the rolling autosave in one action. `5do library completion` lists or
+  sets the same state, including `--json`.
 - **RetroAchievements 2.0 complete.** The desktop client now covers badges, the in-game
   unlock overlay, remote leaderboard entries and official page links, opt-in unofficial
   achievements, screenshot-on-unlock, and durable offline unlock/leaderboard queues.

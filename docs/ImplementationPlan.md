@@ -35,10 +35,10 @@ measurement.
    `UX-53` CEL/VRAM inspector is the next developer-tool candidate, and `UX-59` is the
    visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, `UX-57`, and `UX-58`
    are P3 polish and should not displace the current rendering/media work.
-6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support is complete. `UX-60`
-   disc ripper, `UX-61` completion tracking, and `UX-62` per-game data cleanup are the
-   strongest product candidates; `UX-65`-`UX-71` are bounded input, audio, netplay, and
-   developer candidates.
+6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support is complete, and `UX-61`
+   completion tracking and the Continue shelf are complete. `UX-60` disc ripper and
+   `UX-62` per-game data cleanup are the strongest product candidates; `UX-65`-`UX-71`
+   are bounded input, audio, netplay, and developer candidates.
 
 `REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
 
@@ -272,13 +272,12 @@ config).
 ### 2.8 P2/P3 — Additional 5DO-native features
 
 These come from the 5DO platform and preservation review, not RPCS3 parity. `UX-60` is
-the strongest preservation candidate; `UX-61`/`UX-62` are library quality-of-life; the
-rest are bounded input, audio, netplay, and developer candidates.
+the strongest preservation candidate; `UX-62` is library quality-of-life; the rest are
+bounded input, audio, netplay, and developer candidates.
 
 | ID | Gap |
 |---|---|
 | `UX-60` | 5DO can boot and verify a physical disc, but it cannot rip one. |
-| `UX-61` | The library tracks played/unplayed and favorites, but not completion status or a Continue shelf. |
 | `UX-62` | Per-game states, screenshots, recordings, cheats, patches, and covers have no size view or scoped cleanup. |
 | `UX-65` | The CLI cannot control a running desktop session; external tools have no IPC surface. |
 | `UX-66` | Netplay is limited to two players; the 8-port PBUS model is unused online. |
@@ -300,13 +299,6 @@ rest are bounded input, audio, netplay, and developer candidates.
     reference image, DAT match/mismatch is reported, and synthetic-source tests plus
     docs cover the path.
 
-- [ ] **UX-61 — Game completion tracking and Continue shelf** — **Candidate**, S.
-  - Remaining: add `CompletionStatus` (`Unset`, `Playing`, `Completed`, `Abandoned`) and
-    `CompletedAtUtc` to `LibraryState`; show badges and filters in the library, expose
-    them in Game Details and CLI `library completion`, and add a **Continue** row that
-    boots the most recent game with its newest manual slot or autosave.
-  - Done when: status persists and migrates, badges/filters/sort work, Continue boots
-    the last game and state in one action, and roundtrip/precedence tests pass.
 
 - [ ] **UX-62 — Per-game data cleanup and disk usage** — **Candidate**, M.
   - Remaining: add **Manage Game Data...** (Game Details/context menu) showing the size
@@ -516,6 +508,19 @@ history remains in git history; the checklist below is the current record.
   allocation-free monitor, and unchanged 600-frame hash `0x76175DC5`.
   Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md),
   [Performance.md](Performance.md) §8.12.
+- [X] **UX-61** - Game completion tracking and Continue shelf: `LibraryCompletionStatus`
+  (`Unset`/`Playing`/`Completed`/`Abandoned`) and `CompletedAtUtc` in `LibraryState`
+  (version 2 with in-place version 1 migration), library badges plus
+  Playing/Completed/Abandoned filters and a Completion sort, completion editing in Game
+  Details, CLI `library completion`, and a Continue shelf that boots the most recently
+  played game with its newest manual slot or the rolling autosave (manual wins a tie).
+  Also fixed the cover-resolution in-place update that dropped user decorations from
+  visible cards.
+  Evidence: [Compatibility.md](Compatibility.md) §10.5A, [Configuration.md](Configuration.md),
+  [CliReference.md](CliReference.md), [UserGuide.md](UserGuide.md),
+  `LibraryCompletionTests`, `ContinueShelfTests`, `CliLibraryCompletionTests`,
+  `LibraryItemTests`.
+
 - [X] **UX-63** — Turbo/autofire and macro bindings: per-player/per-button turbo at
   2-30 Hz with Hold/Toggle modes, frame-aligned macro playback of recorder scripts,
   profile persistence, hardcore suppression, and an Input Bindings tab.
@@ -674,10 +679,10 @@ status; `REL-15` waits on `UX-16`.
     after the current rendering/media work; `UX-53` is the next developer tool and
     `UX-59` is the visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, `UX-57`,
     and `UX-58` are P3 polish. None changes emulation behavior.
-12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support is complete;
-    `UX-60` disc ripper, `UX-61` completion tracking, and `UX-62` per-game data cleanup
-    are the strongest product candidates; `UX-65`-`UX-71` are bounded input, audio,
-    netplay, and developer candidates.
+12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support and `UX-61` completion
+    tracking are complete; `UX-60` disc ripper and `UX-62` per-game data cleanup are the
+    strongest product candidates; `UX-65`-`UX-71` are bounded input, audio, netplay, and
+    developer candidates.
 
 **Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform
 smoke, or packaging gate is failing.

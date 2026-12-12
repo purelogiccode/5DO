@@ -950,6 +950,31 @@ The renderer, audio, and TAS findings from this host are:
   it in 1.13.2 by recording the emulated frame span and resolving the recorded
   disc and BIOS.
 
+### 10.5A UX-61 completion tracking and Continue shelf (2026-12-11)
+
+Validated on the same `linuxarm-test` VM (Ubuntu 24.04.5 aarch64, `Standard_D2ps_v6`,
+no GPU) from a `git archive` of the UX-61 branch, built with .NET 11.0.100 in
+`~/.dotnet`. The desktop ran under Xvfb 1440x900 with `--gl-backend software`.
+
+| Check | Result |
+|---|---|
+| Full test suite | `dotnet test tests/FiveDo.Tests/FiveDo.Tests.csproj -c Release`: **3,104/3,104 passed** |
+| `library completion` list | 2 discs: `[Unset] Road Rash`, `[Playing] Theme Park`; state path resolved from `FIVEDO_DATA_DIR` |
+| `library completion --set` | `--game themepark.iso --set completed` reported `Completed` and `completedAt`; the state file kept `Favorite`, `PlaytimeSeconds 900`, and `LaunchCount 2` |
+| `library completion --status` | `--status completed --json` returned `total 2`, `completed 1`, and one matching entry with its game ID and completion timestamp |
+| Version 1 migration | a seeded `Version: 1` record loaded with favorites, play time, and launch history intact and status `Unset` |
+| Desktop badges | the Theme Park card showed the completed badge over the cover art, the filled favorite star, and `29m` play time |
+| Continue shelf | the **Continue** row listed Theme Park; one click booted the disc and resumed its newest state, the status line reported `Resumed autosave at frame 36601`, and the header showed `Slot 1/10`. The rolling autosave (frame 36,601) was newer than manual slot 1 (frame 300), so the documented precedence picked the autosave |
+| Continue precedence | host tests cover newest manual slot vs autosave, manual-on-tie, other-game autosave rejection, ordering, and the five-entry cap |
+| CLI set/list | `--set abandoned` reported `[Abandoned] Theme Park`; `--status abandoned --json` returned `total 2`, `abandoned 1`, and the matching entry |
+| Frontend smoke | `FRONTEND SMOKE OK 1.22.0`; `locale=en`, `firstMenuHeader=File`, `windowState=Normal` |
+
+The acceptance run also found and fixed a pre-existing decoration bug: cover
+resolution ran on raw scanner entries and then called `LibraryItem.Update(entry)`, which
+dropped favorites, play time, collections, and completion badges from the visible cards
+after the online cover catalog resolved. The in-place update now reapplies
+`DecorateEntry`, and `LibraryItemTests` covers the completion notification surface.
+
 ### 10.6 Windows arm64 validation (2026-11-19)
 
 Validated on an Azure `Standard_D2ps_v6` (Cobalt 100, 2 vCPU / 8 GB) running Windows 11

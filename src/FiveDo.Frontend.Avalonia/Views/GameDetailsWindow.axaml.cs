@@ -33,6 +33,7 @@ public partial class GameDetailsWindow : Window
     private MultiDiscSet? _discSet;
     private Bitmap? _cover;
     private bool _organizationChanged;
+    private bool _suppressCompletionChange;
     private string? _playPath;
     private IReadOnlyList<string>? _playlistPaths;
 
@@ -57,6 +58,7 @@ public partial class GameDetailsWindow : Window
         _slotCount = 10;
         _details = new GameDetailsInfo(_item.Entry, [], [], 0, null, 0);
         DataContext = _details;
+        SyncCompletionBox();
         UpdateDiscSet();
         UpdateAchievementStatus();
         StatusText.Text = "Select a game to show its details.";
@@ -95,6 +97,7 @@ public partial class GameDetailsWindow : Window
         InitializeComponent();
         _details = BuildDetails();
         DataContext = _details;
+        SyncCompletionBox();
         UpdateDiscSet();
         UpdateAchievementStatus();
         LoadCover();
@@ -251,6 +254,48 @@ public partial class GameDetailsWindow : Window
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close(false);
 
+    private void OnCompletionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressCompletionChange || string.IsNullOrWhiteSpace(_details.Entry.Path))
+        {
+            return;
+        }
+
+        LibraryCompletionStatus status = CompletionBox.SelectedIndex switch
+        {
+            1 => LibraryCompletionStatus.Playing,
+            2 => LibraryCompletionStatus.Completed,
+            3 => LibraryCompletionStatus.Abandoned,
+            _ => LibraryCompletionStatus.Unset,
+        };
+        if (status == _details.Entry.CompletionStatus)
+        {
+            return;
+        }
+
+        _libraryState.SetCompletion(_details.Entry.GameId, _details.Entry.Path, status);
+        _organizationChanged = true;
+        _details = BuildDetails();
+        DataContext = _details;
+        SyncCompletionBox();
+        StatusText.Text = status == LibraryCompletionStatus.Unset
+            ? "Completion status cleared."
+            : $"Completion status: {_details.CompletionStatusText}.";
+    }
+
+    private void SyncCompletionBox()
+    {
+        _suppressCompletionChange = true;
+        CompletionBox.SelectedIndex = _details.Entry.CompletionStatus switch
+        {
+            LibraryCompletionStatus.Playing => 1,
+            LibraryCompletionStatus.Completed => 2,
+            LibraryCompletionStatus.Abandoned => 3,
+            _ => 0,
+        };
+        _suppressCompletionChange = false;
+    }
+
     private void OnCollections(object? sender, RoutedEventArgs e)
     {
         AsyncEvent.Run(EditCollectionsAsync, "editing game collections");
@@ -326,6 +371,7 @@ public partial class GameDetailsWindow : Window
         await window.ShowDialog(this).ConfigureAwait(true);
         _details = BuildDetails();
         DataContext = _details;
+        SyncCompletionBox();
         UpdateDiscSet();
     }
 
@@ -343,6 +389,7 @@ public partial class GameDetailsWindow : Window
         _organizationChanged = true;
         _details = BuildDetails();
         DataContext = _details;
+        SyncCompletionBox();
         UpdateDiscSet();
     }
 
@@ -366,6 +413,7 @@ public partial class GameDetailsWindow : Window
         _metadataChanged = true;
         _details = BuildDetails();
         DataContext = _details;
+        SyncCompletionBox();
         UpdateDiscSet();
         LoadCover();
         StatusText.Text = "Metadata saved.";

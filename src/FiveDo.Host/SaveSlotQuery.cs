@@ -121,6 +121,49 @@ public static class SaveSlotQuery
         return order;
     }
 
+    /// <summary>Returns whether a slot belongs to a library game.</summary>
+    /// <param name="slot">Slot to test.</param>
+    /// <param name="entry">Library entry to match.</param>
+    /// <returns>
+    /// <see langword="true"/> when the slot records the same game ID, or the same display
+    /// name for a game without an ID.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Thrown when a slot or entry is null.</exception>
+    public static bool MatchesGame(SaveStateSlotInfo slot, GameLibraryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(slot);
+        ArgumentNullException.ThrowIfNull(entry);
+        return MatchesGame(slot, entry.GameId, entry.Name);
+    }
+
+    /// <summary>Returns whether a slot belongs to a game ID or display name.</summary>
+    /// <param name="slot">Slot to test.</param>
+    /// <param name="gameId">Game ID, or empty for an unknown disc.</param>
+    /// <param name="gameName">Display name used when the game has no ID.</param>
+    /// <returns><see langword="true"/> when the slot belongs to the game.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when a slot is null.</exception>
+    public static bool MatchesGame(SaveStateSlotInfo slot, string? gameId, string? gameName)
+    {
+        ArgumentNullException.ThrowIfNull(slot);
+        var normalizedId = NormalizeGameId(gameId);
+        if (normalizedId.Length > 0)
+        {
+            return string.Equals(NormalizeGameId(slot.GameId), normalizedId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return !string.IsNullOrWhiteSpace(gameName)
+            && string.Equals(slot.GameName.Trim(), gameName.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Normalizes a 4DO game ID for comparisons.</summary>
+    /// <param name="gameId">Raw game ID.</param>
+    /// <returns>The trimmed uppercase ID, limited to eight characters.</returns>
+    public static string NormalizeGameId(string? gameId)
+    {
+        var normalized = gameId?.Trim().ToUpperInvariant() ?? string.Empty;
+        return normalized.Length > 8 ? normalized[..8] : normalized;
+    }
+
     private static int CompareNames(SaveStateSlotInfo left, SaveStateSlotInfo right)
     {
         return StringComparer.OrdinalIgnoreCase.Compare(left.DisplayName, right.DisplayName);
