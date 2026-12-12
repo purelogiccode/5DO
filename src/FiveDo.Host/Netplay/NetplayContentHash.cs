@@ -16,7 +16,7 @@ namespace FiveDo.Host.Netplay;
 /// </remarks>
 public static class NetplayContentHash
 {
-    private const string Domain = "5DO-netplay-v1";
+    private const string Domain = "5DO-netplay-v2";
 
     /// <summary>Computes the 64-bit content fingerprint.</summary>
     /// <param name="bios1">Primary BIOS image bytes.</param>
@@ -24,19 +24,44 @@ public static class NetplayContentHash
     /// <param name="discId">Stable disc identity, normally <c>GameId.Compute</c>.</param>
     /// <param name="tuning">Emulator tuning that affects execution.</param>
     /// <returns>The first eight bytes of the SHA-256 fingerprint, little-endian.</returns>
+    /// <remarks>
+    /// This overload is kept for callers that only have the game ID; production netplay
+    /// uses the disc-content overload so patched images with the same game ID are rejected.
+    /// </remarks>
     public static ulong Compute(
         ReadOnlySpan<byte> bios1,
         ReadOnlySpan<byte> bios2,
         string discId,
         EmulatorTuning tuning)
     {
+        return Compute(bios1, bios2, discId, discId, tuning);
+    }
+
+    /// <summary>Computes the 64-bit content fingerprint with the full disc fingerprint.</summary>
+    /// <param name="bios1">Primary BIOS image bytes.</param>
+    /// <param name="bios2">Optional secondary BIOS image bytes.</param>
+    /// <param name="discId">Stable disc identity, normally <c>GameId.Compute</c>.</param>
+    /// <param name="discContentHash">
+    /// Full data-sector SHA-256 from <see cref="FiveDo.Storage.DiscContentHash"/>.
+    /// </param>
+    /// <param name="tuning">Emulator tuning that affects execution.</param>
+    /// <returns>The first eight bytes of the SHA-256 fingerprint, little-endian.</returns>
+    public static ulong Compute(
+        ReadOnlySpan<byte> bios1,
+        ReadOnlySpan<byte> bios2,
+        string discId,
+        string discContentHash,
+        EmulatorTuning tuning)
+    {
         ArgumentNullException.ThrowIfNull(discId);
+        ArgumentNullException.ThrowIfNull(discContentHash);
         ArgumentNullException.ThrowIfNull(tuning);
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(Encoding.UTF8.GetBytes(Domain));
         hash.AppendData(bios1);
         hash.AppendData(bios2);
         hash.AppendData(Encoding.UTF8.GetBytes(discId));
+        hash.AppendData(Encoding.UTF8.GetBytes(discContentHash));
         hash.AppendData(Encoding.UTF8.GetBytes(FormatTuning(tuning)));
         Span<byte> digest = stackalloc byte[32];
         hash.GetHashAndReset(digest);

@@ -45,9 +45,15 @@ version yet.
   `.flatpakrepo`/`.flatpakref` descriptors, optional signing, a native display-sleep
   helper, and `doctor` sandbox permission reporting.
 - **Theme switching fixed.** The dark, light, and high-contrast palettes are selected by
-  unique marker keys, and the light theme also switches the Fluent control templates.
+  unique marker keys, the light theme also switches the Fluent control templates, and the
+  theme names refresh from the active locale when Settings opens.
+- **Post-tag stability fixes.** Netplay now fingerprints the full disc data, maps a user
+  Stop Session to a clean stop, and completes the final frame when the completion notice
+  arrives first. PAL2 true-2x clipping, memory-viewer range checks, mixed-width CPU frame
+  tails, focus-loss turbo toggles, and save-directory/Continue-shelf synchronization are
+  fixed as well.
 
-Validation on the merged master: **3,154/3,154 tests**, Release build, format, and
+Validation on the merged master: **3,159/3,159 tests**, Release build, format, and
 InspectCode clean, `mkdocs --strict`, and the desktop smoke marker.
 
 ## 1.22.0 — 2026-12-05

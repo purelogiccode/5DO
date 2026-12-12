@@ -202,6 +202,40 @@ public sealed class InputAssistEngineTests
         "ReSharper",
         "AccessToModifiedClosure",
         Justification = "The frame provider intentionally reads the current frame for each input poll.")]
+    public void InputManager_KeyboardReleasePreservesToggleTurbo()
+    {
+        var profile = InputProfile.CreateDefault();
+        profile.TurboBindings.Add(new TurboBinding
+        {
+            Player = 0,
+            Button = ControllerButton.A,
+            RateHz = 30,
+            Mode = TurboMode.Toggle,
+        });
+        var manager = new InputManager(profile);
+        long frame = 0;
+        manager.FrameProvider = () => frame;
+        manager.Keyboard.SetKey("Z", pressed: true);
+        manager.Update();
+        Assert.True(manager.Devices.Joypads[0].IsDown(ControllerButton.A));
+
+        // Focus loss releases held keys but must not switch off a toggle or abort a macro.
+        manager.Keyboard.Reset();
+        frame = 1;
+        manager.Update();
+        Assert.True(manager.Devices.Joypads[0].IsDown(ControllerButton.A));
+
+        // A full stop/state-load reset still clears the runtime assists.
+        manager.Reset();
+        manager.Update();
+        Assert.False(manager.Devices.Joypads[0].IsDown(ControllerButton.A));
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "ReSharper",
+        "AccessToModifiedClosure",
+        Justification = "The frame provider intentionally reads the current frame for each input poll.")]
     public void InputManager_AppliesTurboAndHonorsTheHardcoreDisable()
     {
         var profile = InputProfile.CreateDefault();

@@ -212,8 +212,8 @@ public sealed class MemoryViewerSnapshot
     public uint ReadValue(MemoryRegion region, uint address, int size)
     {
         if (size is not (1 or 2 or 4)
-            || !TryGetOffset(region, address, out int offset)
-            || offset + size > Size)
+            || !IsRangeValid(region, address, size)
+            || !TryGetOffset(region, address, out int offset))
         {
             return 0;
         }
@@ -225,6 +225,23 @@ public sealed class MemoryViewerSnapshot
         }
 
         return value;
+    }
+
+    /// <summary>Returns whether a value width fits entirely inside a region.</summary>
+    /// <param name="region">Region to test.</param>
+    /// <param name="address">Region-relative first byte.</param>
+    /// <param name="size">Value width in bytes: 1, 2, or 4.</param>
+    /// <returns><see langword="true"/> when the whole value is inside the region.</returns>
+    public bool IsRangeValid(MemoryRegion region, uint address, int size)
+    {
+        if (size is not (1 or 2 or 4))
+        {
+            return false;
+        }
+
+        MemoryRegionInfo info = GetRegion(region);
+        return address < (uint)info.Length
+            && (ulong)address + (uint)size <= (ulong)info.Length;
     }
 
     /// <summary>Formats a region as a readable hex and ASCII dump.</summary>

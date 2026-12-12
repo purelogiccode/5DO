@@ -92,7 +92,7 @@ public enum NetplaySessionState
     /// <summary>A required datagram did not arrive before the deadline.</summary>
     TimedOut = 5,
 
-    /// <summary>The handshake or a packet was invalid, or the remote stopped.</summary>
+    /// <summary>The handshake or a packet was invalid, or the local peer stopped.</summary>
     Failed = 6,
 }
 
@@ -328,7 +328,14 @@ public sealed class LockstepSession : IDisposable
 
         if (State == NetplaySessionState.Completed && !_remoteInputs.ContainsKey(Frame))
         {
-            return false;
+            // The remote's completion bye can arrive before its held final input packet is
+            // drained. Give the transport one chance to deliver it so the local peer does
+            // not stop one frame short.
+            Pump();
+            if (!_remoteInputs.ContainsKey(Frame))
+            {
+                return false;
+            }
         }
 
         if (State != NetplaySessionState.Running && State != NetplaySessionState.Completed)
@@ -783,6 +790,16 @@ public sealed class LockstepSession : IDisposable
                             State = NetplaySessionState.Completed;
                         }
 
+                        return;
+                    }
+
+                    if (reason == NetplayByeReason.PeerStopped)
+                    {
+                        // The other user chose Stop Session. That is a clean end, not a
+                        // failure; do not route it through the reconnect flow.
+                        _remoteCompleted = true;
+                        FailureMessage = null;
+                        State = NetplaySessionState.Completed;
                         return;
                     }
 

@@ -5259,6 +5259,10 @@ request for up to two seconds, applies the recovered final frame, and both peers
 the target frame. A peer that receives the remote bye after applying its final frame now
 sends its own normal bye, releasing any final held input instead of waiting out the grace
 at frame 19 of 20. The test passes in 20/20 repeated runs (2026-12-12 audit).
+`Session_RemotePeerStop_CompletesWithoutFailure` covers a user Stop Session mapping the
+remote to `Completed`, and the content-hash test covers a same-game-ID disc whose full
+data-sector hash differs; `DiscContentHashTests` checks that a later-sector change alters
+the streamed fingerprint.
 
 **Hard network cut.** `Session_IgnoresTransientSendFailures` and
 `Session_IgnoresTransientReceiveFailures` use a transport that throws
@@ -5307,9 +5311,10 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
 
 ### 1.1di Turbo/autofire and macros (2026-12-11, UX-63)
 
-- `InputAssistEngineTests` (15) covers Hold turbo timing at 10 Hz across the 3-on/3-off
+- `InputAssistEngineTests` (16) covers Hold turbo timing at 10 Hz across the 3-on/3-off
   frame pattern and release; Toggle start/stop on rising edges; per-frame caching across
-  multiple PBUS polls; frame rollback clearing toggles; macro start/release at exact
+  multiple PBUS polls; frame rollback clearing toggles; keyboard release on focus loss
+  preserving toggle/macro state while a full reset clears it; macro start/release at exact
   frames, trigger suppression, last-state hold, masked pass-through for unrelated
   buttons, and a macro step that explicitly re-adds its trigger; the no-binding fast path
   copying the live state; `InputManager` applying turbo with the machine frame provider
@@ -5368,10 +5373,12 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
   buffer through a 320-wide VDL remain per-title residuals.
   The CLI exposes `vdlMaxModulo`, `vdlWideLines`, `sportOperations`,
   `sportHighResolutionMirrors`, and `highResolutionVramReads`.
-- Unit tests: `VdlpTests` covers 640-wide one-to-one sampling and the legacy 2x path;
-  `CelGoldenSceneTests` covers native-width four-plane writes and wide-mode native writes;
-  `MemoryHighResolutionTests` covers mirroring, wide-mode no-mirroring, and the CPU read;
-  `SportHighResolutionTests` covers per-plane page copies and wide-mode no-mirroring.
+- Unit tests: `VdlpTests` covers 640-wide one-to-one sampling, the legacy 2x path, and
+  the PAL2 320-wide CEL clip cap; `FrameAssemblerTests` covers mixed-width line tails and
+  the pixel formats; `CelGoldenSceneTests` covers native-width four-plane writes and
+  wide-mode native writes; `MemoryHighResolutionTests` covers mirroring, wide-mode
+  no-mirroring, and the CPU read; `SportHighResolutionTests` covers per-plane page copies
+  and wide-mode no-mirroring.
 - Deep references (Windows x64, `bios/panafz1.bin`): Jurassic Park Interactive native
   `0xD5D6A993` at 63,000 and true 2x `0xF67CF55B` at the same frame, with identical PC; the
   65,000 pair is `0xC8FB9621`/`0xF75B56C7`. Family Feud at 9,000/12,000 is a 0.00% upscale in

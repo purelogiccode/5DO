@@ -216,6 +216,7 @@ public partial class MainWindow
             _biosBytes,
             _biosBytes2 ?? [],
             _netplayDiscId,
+            DiscContentHash.Compute(_disc),
             _machine.Tuning);
 
         var mode = reconnect
@@ -594,7 +595,9 @@ public partial class MainWindow
         UpdateNetplayStatus();
         if (netplay is not null)
         {
-            netplay.Session.RequestStop(NetplayByeReason.Normal);
+            // A user-initiated stop is a clean peer stop, not a crash. The remote maps
+            // PeerStopped to Completed so it does not open the reconnect flow.
+            netplay.Session.Stop(NetplayByeReason.PeerStopped);
             _runner?.ReplacePbusSource(_input);
             if (_machine is not null)
             {

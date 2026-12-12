@@ -61,12 +61,15 @@ public partial class SettingsWindow : Window
             ];
     }
 
-    private static readonly ThemeOption[] _themeOptions =
-    [
-        new(UiTheme.Dark, Localizer.Translate("ui.theme_dark")),
-        new(UiTheme.Light, Localizer.Translate("ui.theme_light")),
-        new(UiTheme.HighContrast, Localizer.Translate("ui.theme_high_contrast")),
-    ];
+    private static ThemeOption[] CreateThemeOptions()
+    {
+        return
+        [
+            new(UiTheme.Dark, Localizer.Translate("ui.theme_dark")),
+            new(UiTheme.Light, Localizer.Translate("ui.theme_light")),
+            new(UiTheme.HighContrast, Localizer.Translate("ui.theme_high_contrast")),
+        ];
+    }
 
     private static readonly UiScaleOption[] _uiScaleOptions =
     [
@@ -319,9 +322,10 @@ public partial class SettingsWindow : Window
         LanguageCombo.SelectedItem = _languageOptions.FirstOrDefault(
                 option => string.Equals(option.Code, settings.Language, StringComparison.OrdinalIgnoreCase))
             ?? _languageOptions[0];
-        ThemeCombo.ItemsSource = _themeOptions;
-        ThemeCombo.SelectedItem = _themeOptions.FirstOrDefault(option => option.Value == settings.UiTheme)
-            ?? _themeOptions[0];
+        ThemeOption[] themeOptions = CreateThemeOptions();
+        ThemeCombo.ItemsSource = themeOptions;
+        ThemeCombo.SelectedItem = themeOptions.FirstOrDefault(option => option.Value == settings.UiTheme)
+            ?? themeOptions[0];
         UiScaleCombo.ItemsSource = _uiScaleOptions;
         UiScaleCombo.SelectedItem = _uiScaleOptions.FirstOrDefault(
                 option => option.Percent == Math.Clamp(

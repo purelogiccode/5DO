@@ -78,8 +78,8 @@ public partial class MainWindow : Window, IDisposable
     private DispatcherTimer? _gamepadHotkeyTimer;
     private InputManager _input;
     private InputProfile _inputProfile;
-    private readonly SaveStateSlotManager _slots;
-    private readonly AutoSaveManager _autoSave;
+    private SaveStateSlotManager _slots;
+    private AutoSaveManager _autoSave;
     private DateTimeOffset _lastAutoSaveUtc;
     private long _lastAutoSaveFrame = -1;
     private bool _gameSessionActive;
@@ -2978,6 +2978,7 @@ public partial class MainWindow : Window, IDisposable
             _lastAutoSaveFrame = _machine.FramesExecuted;
             _lastAutoSaveUtc = DateTimeOffset.UtcNow;
             UpdateAutoSaveMenu();
+            RefreshContinueShelf();
             _logger.ForCategory(LogCategory.State).Information(
                 "Autosave written on {Reason} at frame {Frame} for {Game}.",
                 reason,
@@ -4897,8 +4898,9 @@ public partial class MainWindow : Window, IDisposable
 
         // Release held keyboard bindings so a focus switch cannot leave a
         // direction or action latched in the guest; the next PBUS poll rebuilds
-        // pad state from the live gamepad.
-        _input.Reset();
+        // pad state from the live gamepad. Turbo toggles and macros are host
+        // state and intentionally survive a focus switch.
+        _input.Keyboard.Reset();
 
         if (_netplay is null && _focusPause.OnDeactivated(_settings.PauseOnFocusLoss, _running))
         {
@@ -6396,6 +6398,7 @@ public partial class MainWindow : Window, IDisposable
         var previousBios2Path = _settings.Bios2Path;
         var previousBiosFolder = _settings.BiosFolder;
         var previousCheatsDirectory = _settings.ResolveCheatsDirectory();
+        var previousSaveDirectory = _settings.SaveDirectory;
         var previousAutoBios = _settings.AutoBios;
         var previousAllowUnsignedDiscs = _settings.AllowUnsignedDiscs;
         var previousOdeRoot = _settings.OdeRoot;
@@ -6423,6 +6426,24 @@ public partial class MainWindow : Window, IDisposable
         if (!AppSettingsStore.Save(_settings))
         {
             StatusText.Text = "Settings could not be saved; check the data folder permissions.";
+        }
+
+        if (!string.Equals(
+                previousSaveDirectory,
+                _settings.SaveDirectory,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            // The slot manager and autosave own the configured directory for the whole
+            // session. Recreate both when the path changes so quick save/load, the
+            // Continue shelf, and Game Details all read the same states.
+            _slots = new SaveStateSlotManager(_settings.SaveDirectory, _settings.SaveSlotCount);
+            _slots.Select(Math.Clamp(_settings.SaveSlot, 0, _slots.SlotCount - 1));
+            _autoSave = new AutoSaveManager(_settings.SaveDirectory);
+            _lastAutoSaveFrame = -1;
+            _lastAutoSaveUtc = DateTimeOffset.UtcNow;
+            UpdateSlotText();
+            UpdateAutoSaveMenu();
+            RefreshContinueShelf();
         }
 
         ApplyRetroAchievementsSettings(_settings.CreateRetroAchievementsSettings(), save: false);

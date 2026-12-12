@@ -427,13 +427,13 @@ public partial class MemoryViewerWindow : Window
         }
 
         MemoryRegionInfo info = _snapshot.GetRegion(_region);
-        if (!_snapshot.TryGetOffset(_region, _address, out _))
+        int width = SelectedWidth;
+        if (!_snapshot.IsRangeValid(_region, _address, width))
         {
-            StatusText.Text = "The current address is outside the region.";
+            StatusText.Text = "The selected value crosses the end of the region.";
             return;
         }
 
-        int width = SelectedWidth;
         uint value = _snapshot.ReadValue(_region, _address, width);
         uint absolute = _snapshot.ToAbsoluteAddress(_region, _address);
         string code = width switch

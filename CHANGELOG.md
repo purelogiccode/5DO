@@ -275,7 +275,27 @@ interpolation, void-bar, and live-clock features.
 - **Netplay final-frame completion.** A peer that receives the remote peer's normal
   completion after applying its final frame now sends its own normal bye. That releases
   the final input and prevents the completion-notice-first race from finishing one frame
-  short.
+  short, including when the held packet is still queued behind the bye.
+- **Netplay Stop Session.** A user stop now sends `PeerStopped`, which the remote maps to
+  a clean `Completed` state instead of a failure that opened the reconnect flow.
+- **Netplay disc fingerprint.** The handshake now includes a full data-sector SHA-256, so
+  two patched images that share the first-two-sector game ID are rejected before the
+  first differing read instead of desynchronizing mid-session.
+- **PAL2 true-2x clip.** A 320-wide field in PAL2 now caps the CEL clip at the active line
+  width instead of the 384-pixel region width, preventing writes from wrapping into the
+  next scanline pair.
+- **Memory viewer ranges.** 16/32-bit reads and freeze-as-cheat refuse a value that
+  crosses the end of DRAM into VRAM.
+- **Mixed-width CPU frames.** Frame assembly uses each line's width and fills the tail
+  with background pixel zero, matching the GPU uploader for screenshots and hashes.
+- **Turbo toggles survive focus loss.** Releasing held keys on window deactivation no
+  longer clears toggle turbo or aborts a running macro; a full stop or state load still
+  resets the runtime assists.
+- **Save-directory changes.** Changing the save-state directory recreates the slot and
+  autosave managers so quick save/load, Game Details, and the Continue shelf agree; the
+  shelf also refreshes after an autosave write.
+- **Theme labels.** Theme names are rebuilt from the active locale when Settings opens,
+  instead of being frozen at type initialization.
 - **Theme switching.** Avalonia materializes the palette `ResourceInclude` entries as
   loaded `ResourceDictionary` objects. `ThemeManager` now identifies them by unique marker
   keys and selects the Fluent Light variant for the light palette, fixing the switch being

@@ -101,6 +101,29 @@ public sealed class FrameAssemblerTests
     }
 
     [Fact]
+    public void Assemble_NarrowLineTailUsesBackgroundInsteadOfStalePixels()
+    {
+        var frame = new VdlFrame();
+        frame.SourceWidth = 4;
+        frame[0].Width = 2;
+        frame[0].Background = 0x00112233;
+        frame[0].PixelBuffer[2] = 1;
+        frame[0].ClutB[1] = 10;
+        frame[0].ClutG[1] = 20;
+        frame[0].ClutR[1] = 30;
+        var destination = new FrameBuffer(4, 1);
+
+        FrameAssembler.Assemble(frame, destination, 4, 1);
+
+        Assert.Equal(0x33, destination.PixelSpan[2 * 4]);
+        Assert.Equal(0x22, destination.PixelSpan[(2 * 4) + 1]);
+        Assert.Equal(0x11, destination.PixelSpan[(2 * 4) + 2]);
+        Assert.Equal(0x33, destination.PixelSpan[3 * 4]);
+        Assert.Equal(0x22, destination.PixelSpan[(3 * 4) + 1]);
+        Assert.Equal(0x11, destination.PixelSpan[(3 * 4) + 2]);
+    }
+
+    [Fact]
     public void Assemble1555_PacksBackgroundAndClutPixels()
     {
         var frame = CreateTwoPixelFrame();

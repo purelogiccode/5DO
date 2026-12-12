@@ -842,7 +842,10 @@ public sealed class Vdlp : IVdlp, IStateSection
     private void UpdateScreenMode()
     {
         _compatibility.WideScreen = _modulo > _region.Width;
-        _compatibility.ScreenWidth = _compatibility.WideScreen
+        // The region width includes PAL2's 384-pixel default, but a title can program a
+        // 320-pixel field in the same region. Keep the active line modulo so the true-2x
+        // CEL clip cannot exceed the bitmap row stride.
+        _compatibility.ScreenWidth = _modulo > 0
             ? (int)_modulo
             : _region.Width;
     }

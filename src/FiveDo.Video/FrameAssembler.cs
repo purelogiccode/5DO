@@ -50,10 +50,14 @@ public sealed class FrameAssembler
             VdlLine sourceLine = source.Lines[line];
             Span<ushort> sourcePixels = sourceLine.PixelBuffer;
             var lineStart = line * destination.Stride;
+            int lineWidth = Math.Min(width, sourceLine.Width);
 
             for (var x = 0; x < width; x++)
             {
-                ExpandPixel(sourceLine, sourcePixels[x], out var r, out var g, out var b);
+                // A mixed-width field can have a wider SourceWidth than this line. The
+                // GPU uploader clears the tail to pixel zero; mirror that here so CPU
+                // screenshots and frame hashes do not include stale pixels.
+                ExpandPixel(sourceLine, x < lineWidth ? sourcePixels[x] : (ushort)0, out var r, out var g, out var b);
                 var offset = lineStart + (x * 4);
                 if (destination.Format == PixelFormat.Bgra8888)
                 {
@@ -165,9 +169,15 @@ public sealed class FrameAssembler
             VdlLine sourceLine = source.Lines[line];
             Span<ushort> sourcePixels = sourceLine.PixelBuffer;
             int lineStart = line * stride;
+            int lineWidth = Math.Min(width, sourceLine.Width);
             for (var x = 0; x < width && lineStart + x < destination.Length; x++)
             {
-                ExpandPixel(sourceLine, sourcePixels[x], out var r, out var g, out var b);
+                ExpandPixel(
+                    sourceLine,
+                    x < lineWidth ? sourcePixels[x] : (ushort)0,
+                    out var r,
+                    out var g,
+                    out var b);
                 destination[lineStart + x] = (ushort)(((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3));
             }
         }
@@ -195,9 +205,15 @@ public sealed class FrameAssembler
             VdlLine sourceLine = source.Lines[line];
             Span<ushort> sourcePixels = sourceLine.PixelBuffer;
             int lineStart = line * stride;
+            int lineWidth = Math.Min(width, sourceLine.Width);
             for (var x = 0; x < width && lineStart + x < destination.Length; x++)
             {
-                ExpandPixel(sourceLine, sourcePixels[x], out var r, out var g, out var b);
+                ExpandPixel(
+                    sourceLine,
+                    x < lineWidth ? sourcePixels[x] : (ushort)0,
+                    out var r,
+                    out var g,
+                    out var b);
                 destination[lineStart + x] = (ushort)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
             }
         }
@@ -225,9 +241,15 @@ public sealed class FrameAssembler
             VdlLine sourceLine = source.Lines[line];
             Span<ushort> sourcePixels = sourceLine.PixelBuffer;
             int lineStart = line * stride;
+            int lineWidth = Math.Min(width, sourceLine.Width);
             for (var x = 0; x < width && lineStart + x < destination.Length; x++)
             {
-                ExpandPixel(sourceLine, sourcePixels[x], out var r, out var g, out var b);
+                ExpandPixel(
+                    sourceLine,
+                    x < lineWidth ? sourcePixels[x] : (ushort)0,
+                    out var r,
+                    out var g,
+                    out var b);
                 destination[lineStart + x] = 0xff000000u | ((uint)r << 16) | ((uint)g << 8) | b;
             }
         }

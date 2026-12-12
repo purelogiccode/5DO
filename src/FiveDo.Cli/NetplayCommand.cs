@@ -44,12 +44,14 @@ internal static class NetplayCommand
             TrueHighResolution = options.TrueHighResolution,
         };
         string discId;
+        string discContentHash;
         using (IDiscSource disc = DiscImageFactory.Open(options.DiscPath))
         {
             discId = GameId.Compute(disc);
+            discContentHash = DiscContentHash.Compute(disc);
         }
 
-        ulong contentHash = NetplayContentHash.Compute(bios1, bios2, discId, tuning);
+        ulong contentHash = NetplayContentHash.Compute(bios1, bios2, discId, discContentHash, tuning);
         Func<long, ControllerState> localInput = LoadInputScript(options.InputScriptPath);
         var clock = System.Diagnostics.Stopwatch.StartNew();
 

@@ -299,6 +299,25 @@ public sealed class NetplaySessionTests
     }
 
     [Fact]
+    public void Session_RemotePeerStop_CompletesWithoutFailure()
+    {
+        (LockstepSession host, LockstepSession join) = CreatePair();
+        Assert.True(host.StartNegotiated());
+        Assert.True(join.StartNegotiated());
+
+        host.Stop(NetplayByeReason.PeerStopped);
+        var stepped = true;
+        for (var i = 0; i < 5 && stepped; i++)
+        {
+            stepped = join.Step();
+        }
+
+        Assert.False(stepped);
+        Assert.Equal(NetplaySessionState.Completed, join.State);
+        Assert.Null(join.FailureMessage);
+    }
+
+    [Fact]
     public async Task Session_TimesOutWhenRemotePacketsStop()
     {
         var hostTransport = new InMemoryNetplayTransport();

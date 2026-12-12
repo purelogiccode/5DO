@@ -157,5 +157,11 @@ public sealed class NetplayCodecTests
         Assert.NotEqual(
             baseline,
             NetplayContentHash.Compute(bios, bios2, "disc-a", tuning with { ArmClock = 12_500_001 }));
+
+        var contentA = NetplayContentHash.Compute(bios, bios2, "disc-a", "content-a", tuning);
+        Assert.Equal(contentA, NetplayContentHash.Compute(bios, bios2, "disc-a", "content-a", tuning));
+        Assert.NotEqual(
+            contentA,
+            NetplayContentHash.Compute(bios, bios2, "disc-a", "content-b", tuning));
     }
 }

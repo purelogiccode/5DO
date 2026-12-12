@@ -1,17 +1,30 @@
 # Project Status and Next Steps
 
-**2026-12-12, post-tag audit and netplay completion fix:** reviewed all 47 commits after
-the v1.22.0 tag. The netplay completion-notice-first test exposed a real one-frame-short
-race: a peer that received the remote's normal bye and applied the final frame set
-`Completed` without sending its own bye, so the remote never released the final held input
-and waited out the completion grace at frame N-1. `LockstepSession.Step` now sends the
-normal bye once the final frame is applied when the remote completed first. The test
-passes 20/20 repeated runs, where it previously failed intermittently. Also fixed the
-`LibraryState.SetCompletion` XML note, added a null-completion load regression test, and
-refreshed `README.md`, `docs/WhatsNew.md`, `CHANGELOG.md`, and the landing page for the
-unreleased feature set. Suite **3,154/3,154**, build, format, InspectCode, docs, and
-desktop smoke clean. No other high-confidence functional bug was found in the post-tag
-commits.
+**2026-12-12, post-tag audit and fixes:** reviewed all 47 commits after the v1.22.0 tag.
+Fixed the confirmed regressions:
+
+- **Netplay completion:** a peer that applied the remote's final frame now sends its own
+  normal bye, releasing the held final input instead of finishing at frame N-1; the
+  completion-notice-first test passes 20/20 repeated runs.
+- **Netplay stop:** user-initiated Stop Session now sends a clean peer stop, and the
+  remote maps it to `Completed` instead of routing it through the reconnect flow.
+- **Netplay content:** the handshake now includes a full data-sector SHA-256
+  (`DiscContentHash`), so patched images that share the 4DO game ID are rejected.
+- **True 2x:** PAL2 320-wide fields use the active line modulo for the CEL clip instead
+  of the 384-pixel region width.
+- **Memory viewer:** 16/32-bit reads and freezes cannot cross the end of a region into
+  VRAM; `AddCheat` refuses the invalid range.
+- **CPU frame assembly:** mixed-width fields use each line's `Width` and fill the tail
+  with background pixel zero, matching the GPU uploader.
+- **Input:** focus loss releases keys without clearing toggle turbo or a running macro.
+- **Save paths:** changing the save-state directory recreates the slot and autosave
+  managers; the Continue shelf refreshes after an autosave write.
+- **Theme labels:** the theme names are rebuilt from the active locale when Settings
+  opens, instead of being frozen at type initialization.
+
+Also corrected the `LibraryState.SetCompletion` XML note, added a null-completion load
+test, and refreshed `README.md`, `docs/WhatsNew.md`, `CHANGELOG.md`, and the landing page.
+Suite **3,159/3,159**, build, format, InspectCode, docs, and desktop smoke clean.
 
 **2026-12-12, library compatibility badges, filters, and sort (`UX-58`):** the game
 library now shows the embedded compatibility grade without opening **File >

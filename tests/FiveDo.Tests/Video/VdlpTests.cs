@@ -208,6 +208,30 @@ public sealed class VdlpTests
     }
 
     [Fact]
+    public void ProcessVdl_Pal2NarrowFieldUsesTheLineModuloForTheCelClip()
+    {
+        var memory = new FiveDoMemory();
+        var compatibility = new CompatibilityState
+        {
+            HighResolution = true,
+            TrueHighResolution = true,
+        };
+        var vdlp = new Vdlp(memory.Ram, compatibility)
+        {
+            Region = VideoRegionProfile.Pal2,
+        };
+        const uint head = 0x7a00;
+        const uint bitmap = 0x9a00;
+        var header = 1u | (1u << 15) | (1u << 16) | (1u << 21);
+
+        WriteVdl(memory, head, header, bitmap, bitmap, 0);
+        vdlp.ProcessVdl(head);
+
+        Assert.False(compatibility.WideScreen);
+        Assert.Equal(320, compatibility.ScreenWidth);
+    }
+
+    [Fact]
     public void DoLine_HighResolutionScalesPal2ToDoubleWidth()
     {
         var memory = new FiveDoMemory();

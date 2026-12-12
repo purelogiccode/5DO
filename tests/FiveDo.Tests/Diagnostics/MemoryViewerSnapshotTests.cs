@@ -110,6 +110,12 @@ public sealed class MemoryViewerSnapshotTests
         Assert.Equal(0x12345678u, snapshot.ReadValue(MemoryRegion.Dram, 0, 4));
         Assert.Equal(0u, snapshot.ReadValue(MemoryRegion.Dram, (uint)snapshot.Size, 1));
         Assert.Equal(0u, snapshot.ReadValue(MemoryRegion.Dram, 0, 3));
+
+        uint dramEnd = (uint)snapshot.GetRegion(MemoryRegion.Dram).Length;
+        Assert.True(snapshot.IsRangeValid(MemoryRegion.Dram, dramEnd - 4, 4));
+        Assert.True(snapshot.IsRangeValid(MemoryRegion.Dram, dramEnd - 2, 2));
+        Assert.False(snapshot.IsRangeValid(MemoryRegion.Dram, dramEnd - 2, 4));
+        Assert.Equal(0u, snapshot.ReadValue(MemoryRegion.Dram, dramEnd - 2, 4));
     }
 
     [Fact]
