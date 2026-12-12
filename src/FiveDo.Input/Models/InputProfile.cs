@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace FiveDo.Input;
 
@@ -20,6 +21,12 @@ public sealed class InputProfile
     /// </remarks>
     public IDictionary<string, string> GamepadHotkeys { get; set; } =
         new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>Gets the per-button autofire bindings for all players.</summary>
+    public IList<TurboBinding> TurboBindings { get; set; } = new List<TurboBinding>();
+
+    /// <summary>Gets the recorded input macros for all players.</summary>
+    public IList<MacroBinding> Macros { get; set; } = new List<MacroBinding>();
 
     /// <summary>Gets or sets the analog stick dead zone, 0-1.</summary>
     public float GamepadDeadZone { get; set; } = GamepadMapper.DefaultDeadZone;
@@ -104,8 +111,82 @@ public sealed class InputProfile
             GamepadHotkeys = new Dictionary<string, string>(StringComparer.Ordinal);
         }
 
+        NormalizeAssists();
         AddMissingDefaultHotkeys();
         MigrateLegacyPauseKey();
+    }
+
+    private void NormalizeAssists()
+    {
+        // JSON can deserialize null lists despite the non-nullable annotations.
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (TurboBindings is null)
+        {
+            TurboBindings = new List<TurboBinding>();
+        }
+
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (Macros is null)
+        {
+            Macros = new List<MacroBinding>();
+        }
+
+        var turbo = new List<TurboBinding>(TurboBindings.Count);
+        var turboKeys = new HashSet<(int Player, ControllerButton Button)>();
+        foreach (TurboBinding? binding in TurboBindings)
+        {
+            // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+            if (binding is null)
+            {
+                continue;
+            }
+
+            binding.Normalize();
+            if (binding.Button == ControllerButton.None
+                || !turboKeys.Add((binding.Player, binding.Button)))
+            {
+                continue;
+            }
+
+            turbo.Add(binding);
+        }
+
+        turbo.Sort(static (left, right) =>
+        {
+            var playerOrder = left.Player.CompareTo(right.Player);
+            return playerOrder != 0 ? playerOrder : left.Button.CompareTo(right.Button);
+        });
+        TurboBindings = turbo;
+
+        var macros = new List<MacroBinding>(Macros.Count);
+        var macroKeys = new HashSet<(int Player, ControllerButton Trigger)>();
+        foreach (MacroBinding? macro in Macros)
+        {
+            // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+            if (macro is null)
+            {
+                continue;
+            }
+
+            macro.Normalize();
+            if (macro.Trigger == ControllerButton.None
+                || macro.Steps.Count == 0
+                || !macroKeys.Add((macro.Player, macro.Trigger)))
+            {
+                continue;
+            }
+
+            macros.Add(macro);
+        }
+
+        macros.Sort(static (left, right) =>
+        {
+            var playerOrder = left.Player.CompareTo(right.Player);
+            return playerOrder != 0
+                ? playerOrder
+                : string.Compare(left.Name, right.Name, StringComparison.OrdinalIgnoreCase);
+        });
+        Macros = macros;
     }
 
     private void MigrateLegacyPauseKey()
@@ -162,6 +243,8 @@ public sealed class InputProfile
             GamepadHotkeys = new Dictionary<string, string>(
                 GamepadHotkeys,
                 StringComparer.OrdinalIgnoreCase),
+            TurboBindings = TurboBindings.Select(binding => binding.Clone()).ToList(),
+            Macros = Macros.Select(macro => macro.Clone()).ToList(),
         };
     }
 
@@ -227,6 +310,44 @@ public sealed class InputProfile
 
                 conflicts.Add(
                     $"Gamepad hotkey '{control}' ({action}) is also bound to Player {i + 1} {button}.");
+            }
+        }
+
+        var turboKeys = new HashSet<(int Player, ControllerButton Button)>();
+        foreach (TurboBinding binding in TurboBindings)
+        {
+            if (!TurboBinding.IsSingleButton(binding.Button))
+            {
+                conflicts.Add($"Player {binding.Player + 1} has a turbo binding without a button.");
+                continue;
+            }
+
+            if (!turboKeys.Add((binding.Player, binding.Button)))
+            {
+                conflicts.Add(
+                    $"Player {binding.Player + 1} has more than one turbo binding for {binding.Button}.");
+            }
+        }
+
+        var macroKeys = new HashSet<(int Player, ControllerButton Trigger)>();
+        foreach (MacroBinding macro in Macros)
+        {
+            if (!TurboBinding.IsSingleButton(macro.Trigger))
+            {
+                conflicts.Add($"Macro '{macro.Name}' has no trigger button.");
+                continue;
+            }
+
+            if (!macroKeys.Add((macro.Player, macro.Trigger)))
+            {
+                conflicts.Add(
+                    $"Player {macro.Player + 1} has more than one macro on {macro.Trigger}.");
+            }
+
+            if (turboKeys.Contains((macro.Player, macro.Trigger)))
+            {
+                conflicts.Add(
+                    $"Player {macro.Player + 1} {macro.Trigger} is both a turbo button and a macro trigger.");
             }
         }
 

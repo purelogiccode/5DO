@@ -129,8 +129,13 @@ public sealed class InputManager : IPbusSource
 {
     private readonly KeyboardInputMapper _keyboard;
     private readonly IGamepadBackend _gamepad;
+    private readonly InputAssistEngine _assists;
     private readonly InputDeviceSet _devices = new();
+    private readonly ControllerState[] _baseStates = new ControllerState[PbusEncoder.MaxPorts];
+    private readonly ControllerState[] _effectiveStates = new ControllerState[PbusEncoder.MaxPorts];
     private int _controllerCount = 1;
+    private int _assistDisabled;
+    private long _fallbackFrame;
     private InputRecorder? _recorder;
     private Func<long>? _frameProvider;
 
@@ -142,10 +147,33 @@ public sealed class InputManager : IPbusSource
         ArgumentNullException.ThrowIfNull(profile);
         _keyboard = new KeyboardInputMapper(profile.Players);
         _gamepad = gamepad ?? NullGamepadBackend.Instance;
+        _assists = new InputAssistEngine(profile.TurboBindings, profile.Macros);
     }
 
     /// <summary>Gets the keyboard mapper for the UI layer.</summary>
     public KeyboardInputMapper Keyboard => _keyboard;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether turbo and macro bindings are suppressed.
+    /// </summary>
+    /// <remarks>
+    /// The desktop sets this in RetroAchievements hardcore mode. Disabled assists return
+    /// the live keyboard and gamepad state unchanged, so frame hashes and movies match a
+    /// profile without assist bindings. Changing the value clears any active pulse,
+    /// toggle, or macro.
+    /// </remarks>
+    public bool AssistsDisabled
+    {
+        get => Volatile.Read(ref _assistDisabled) != 0;
+        set
+        {
+            Volatile.Write(ref _assistDisabled, value ? 1 : 0);
+            _assists.Reset();
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the profile configures turbo or macros.</summary>
+    public bool HasAssistBindings => _assists.HasBindings;
 
     /// <summary>Gets the per-port device selection and peripheral state.</summary>
     public InputDeviceSet Devices => _devices;
@@ -158,6 +186,8 @@ public sealed class InputManager : IPbusSource
     public void Reset()
     {
         _keyboard.Reset();
+        _assists.Reset();
+        Interlocked.Exchange(ref _fallbackFrame, 0);
     }
 
     /// <summary>Sets the device type on a port.</summary>
@@ -220,7 +250,22 @@ public sealed class InputManager : IPbusSource
         for (var player = 0; player < PbusEncoder.MaxPorts; player++)
         {
             ControllerState pad = player < _gamepad.ControllerCount ? _gamepad.GetState(player) : ControllerState.Empty;
-            ControllerState state = new(_keyboard.GetState(player).Buttons | pad.Buttons);
+            _baseStates[player] = new ControllerState(_keyboard.GetState(player).Buttons | pad.Buttons);
+        }
+
+        if (AssistsDisabled || !_assists.HasBindings)
+        {
+            _baseStates.CopyTo(_effectiveStates, 0);
+        }
+        else
+        {
+            long frame = FrameProvider?.Invoke() ?? Interlocked.Increment(ref _fallbackFrame) - 1;
+            _assists.Apply(frame, _baseStates, _effectiveStates);
+        }
+
+        for (var player = 0; player < PbusEncoder.MaxPorts; player++)
+        {
+            ControllerState state = _effectiveStates[player];
             _devices.SetJoypad(player, state);
             if (_devices.GetDevice(player) == InputDeviceType.Flightstick)
             {

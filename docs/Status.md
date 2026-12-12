@@ -1,5 +1,23 @@
 # Project Status and Next Steps
 
+**2026-12-11, turbo/autofire and macros (`UX-63`):** **Configuration > Input Bindings...
+> Turbo & Macros** now edits per-player, per-button autofire and recorded button macros.
+Turbo runs at 2-30 Hz with a 50% duty cycle in Hold or Toggle mode; a turbo-bound button
+does not also send its normal held state. Macros import the frame-stamped `.txt` scripts
+written by **Emulation > Record Input** for the selected player, rebase them to frame
+zero, add a final release when needed, and replay them on the trigger's rising edge at
+emulated frame boundaries. The trigger is suppressed during playback unless a step uses
+it, other buttons pass through, and the last state holds to the duration. Both features
+live in the input profile, so named/per-game profiles and JSON import/export keep them
+with the key and gamepad bindings. Exported macros use the same script format. Runtime
+pulses and macro starts use the machine frame counter, so recorded input, TAS movies, and
+netplay peers capture the effective state; rewinding or loading a state clears the host
+pulse/toggle/macro state. RetroAchievements hardcore suppresses assists with a warning,
+and run-ahead is disabled while assist bindings exist. Tests: `InputAssistEngineTests`
+(15) plus the full suite; suite **3,102/3,102**, format and build clean. A desktop
+automation run opened Input Bindings, added an A/10 Hz/Hold turbo binding, chose OK, and
+confirmed the entry in `settings.json`.
+
 **2026-12-11, ODE desktop root and launch path (`SYS-31`):** **Settings > Paths > ODE
 virtual disc root** now exposes the ODE virtual disc API to the desktop shell, so
 ODE-aware homebrew can browse and launch `.iso`/`.cue` images with the same command set

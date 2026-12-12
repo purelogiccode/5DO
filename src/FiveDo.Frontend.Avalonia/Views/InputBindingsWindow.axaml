@@ -114,6 +114,73 @@
                         </ScrollViewer>
                     </Grid>
                 </TabItem>
+                <TabItem Header="Turbo &amp; Macros" ToolTip.Tip="Per-button autofire and recorded input macros for the selected player.">
+                    <Grid RowDefinitions="Auto,Auto,*,Auto,*" Margin="4">
+                        <TextBlock Grid.Row="0" TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,6"
+                                   Text="Turbo and macros apply to the selected player. They are disabled in RetroAchievements hardcore mode."
+                                   ToolTip.Tip="A turbo binding replaces the button with a 50% duty pulse. A macro starts on the trigger button's rising edge and replays recorded frames." />
+                        <TextBlock Grid.Row="1" Text="Turbo / autofire" FontWeight="SemiBold" Margin="0,0,0,4"
+                                   ToolTip.Tip="Per-button autofire for the selected player." />
+                        <Grid Grid.Row="2" ColumnDefinitions="*,300" Margin="0,0,0,8">
+                            <ListBox x:Name="TurboList" Height="104" Margin="0,0,8,0"
+                                     SelectionChanged="OnTurboSelectionChanged"
+                                     ToolTip.Tip="Turbo bindings configured for the selected player." />
+                            <Grid Grid.Column="1" ColumnDefinitions="96,*" RowDefinitions="Auto,Auto,Auto,Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Button" VerticalAlignment="Center"
+                                           ToolTip.Tip="3DO button that pulses." />
+                                <ComboBox Grid.Row="0" Grid.Column="1" x:Name="TurboButtonCombo"
+                                          ToolTip.Tip="Choose the button that autofires." />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Rate (Hz)" VerticalAlignment="Center" Margin="0,4,0,0"
+                                           ToolTip.Tip="Pulse rate from 2 to 30 hertz." />
+                                <TextBox Grid.Row="1" Grid.Column="1" x:Name="TurboRateBox" Margin="0,4,0,0"
+                                         ToolTip.Tip="2-30. The pulse uses a 50% duty cycle at 60 fields per second." />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Mode" VerticalAlignment="Center" Margin="0,4,0,0"
+                                           ToolTip.Tip="Hold pulses while the button is down; Toggle starts and stops on press." />
+                                <ComboBox Grid.Row="2" Grid.Column="1" x:Name="TurboModeCombo" Margin="0,4,0,0"
+                                          ToolTip.Tip="Hold: autofire follows the held button. Toggle: press once to start, again to stop.">
+                                    <ComboBoxItem Content="Hold" />
+                                    <ComboBoxItem Content="Toggle" />
+                                </ComboBox>
+                                <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+                                    <Button Content="Add" Click="OnAddTurbo"
+                                            ToolTip.Tip="Add or replace the selected button's turbo binding." />
+                                    <Button Content="Remove" Click="OnRemoveTurbo"
+                                            ToolTip.Tip="Remove the selected turbo binding." />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                        <TextBlock Grid.Row="3" Text="Macros" FontWeight="SemiBold" Margin="0,0,0,4"
+                                   ToolTip.Tip="Recorded button sequences for the selected player." />
+                        <Grid Grid.Row="4" ColumnDefinitions="*,300">
+                            <ListBox x:Name="MacroList" Margin="0,0,8,0"
+                                     SelectionChanged="OnMacroSelectionChanged"
+                                     ToolTip.Tip="Macros configured for the selected player." />
+                            <Grid Grid.Column="1" ColumnDefinitions="96,*" RowDefinitions="Auto,Auto,Auto,Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Name" VerticalAlignment="Center"
+                                           ToolTip.Tip="Macro name shown in the list." />
+                                <TextBox Grid.Row="0" Grid.Column="1" x:Name="MacroNameBox"
+                                         ToolTip.Tip="Used when importing or renaming the macro." />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Trigger" VerticalAlignment="Center" Margin="0,4,0,0"
+                                           ToolTip.Tip="Button whose rising edge starts the macro." />
+                                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="MacroTriggerCombo" Margin="0,4,0,0"
+                                          ToolTip.Tip="The trigger is suppressed while the macro runs unless a step uses it." />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Duration" VerticalAlignment="Center" Margin="0,4,0,0"
+                                           ToolTip.Tip="Macro length in emulated frames, including the final release." />
+                                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="MacroDurationText" Margin="0,4,0,0"
+                                           VerticalAlignment="Center" Opacity="0.8"
+                                           ToolTip.Tip="Recorded macros include a release frame; the last state holds until the duration ends." />
+                                <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+                                    <Button Content="Import..." Click="OnImportMacroAsync"
+                                            ToolTip.Tip="Import a frame-stamped input script recorded with Emulation > Record Input." />
+                                    <Button Content="Export..." Click="OnExportMacroAsync"
+                                            ToolTip.Tip="Write the selected macro as a frame-stamped input script." />
+                                    <Button Content="Remove" Click="OnRemoveMacro"
+                                            ToolTip.Tip="Remove the selected macro." />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Grid>
+                </TabItem>
             </TabControl>
 
             <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,8,0,0">

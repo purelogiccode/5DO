@@ -5303,3 +5303,29 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
 - Remaining: a real ODE-aware homebrew run. The CLI and desktop both open the selected
   image and cold-reset the machine after `0xC5`; the virtual-root setting is surfaced in
   **Settings > Paths**.
+
+### 1.1di Turbo/autofire and macros (2026-12-11, UX-63)
+
+- `InputAssistEngineTests` (15) covers Hold turbo timing at 10 Hz across the 3-on/3-off
+  frame pattern and release; Toggle start/stop on rising edges; per-frame caching across
+  multiple PBUS polls; frame rollback clearing toggles; macro start/release at exact
+  frames, trigger suppression, last-state hold, masked pass-through for unrelated
+  buttons, and a macro step that explicitly re-adds its trigger; the no-binding fast path
+  copying the live state; `InputManager` applying turbo with the machine frame provider
+  and honoring the hardcore disable; profile JSON round-trip of turbo/macro entries;
+  normalization of player/rate ranges, macro duration repair, duplicate turbo and macro
+  trigger removal; deep cloning; turbo pulses decoded from the encoded PBUS packet; and
+  `MacroCompiler` filtering the selected player, rebasing frames, appending a release
+  when the script ends on a held button, and rejecting missing players/empty presses.
+- The desktop `Input Bindings > Turbo & Macros` tab imports the `.txt` scripts written by
+  **Emulation > Record Input**, rebases the selected player's entries to frame zero,
+  appends a release when the recording ends on a held button, and exports the selected
+  macro in the same format. The `Input Bindings` tab note and the runtime hardcore policy
+  keep assists disabled in RetroAchievements hardcore mode; run-ahead is disabled while
+  assist bindings exist. Recorded input, movies, and netplay capture the effective state
+  because the engine runs before the recorder and PBUS encoder. A desktop UI automation
+  run opened Input Bindings > Turbo & Macros, added an A/10 Hz/Hold binding, clicked OK,
+  and found the `TurboBindings` entry in the saved `settings.json`.
+- Residuals: macros replay controller buttons only (no pointer/lightgun/trackball or
+  flightstick axes), a turbo-bound button replaces its normal held state, and duplicate
+  turbo/trigger entries are reduced during normalization. See `KnownIssues.md`.
