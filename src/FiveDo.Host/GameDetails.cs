@@ -70,6 +70,26 @@ public sealed record GameDetailsInfo(
     /// <summary>Gets the hidden-state label, or an empty string when visible.</summary>
     public string HiddenText => Entry.Hidden ? "Hidden" : string.Empty;
 
+    /// <summary>Gets the user completion state label ("Not set" when unset).</summary>
+    public string CompletionStatusText => Entry.CompletionStatus switch
+    {
+        LibraryCompletionStatus.Playing => "Playing",
+        LibraryCompletionStatus.Completed => "Completed",
+        LibraryCompletionStatus.Abandoned => "Abandoned",
+        _ => "Not set",
+    };
+
+    /// <summary>Gets the completion summary with the completion date, or an empty string.</summary>
+    public string CompletionText => Entry.CompletionText;
+
+    /// <summary>Gets a value indicating whether the completion date is known.</summary>
+    public bool HasCompletionDate => Entry.CompletedAtUtc is not null;
+
+    /// <summary>Gets the local completion date, or an empty string.</summary>
+    public string CompletedAtText => Entry.CompletedAtUtc is null
+        ? string.Empty
+        : Entry.CompletedAtUtc.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+
     /// <summary>
     /// Creates the details aggregate, filtering save slots to the game ID (or display name
     /// when the game has no ID) and sorting them newest first.
@@ -92,7 +112,7 @@ public sealed record GameDetailsInfo(
         ArgumentNullException.ThrowIfNull(saveSlots);
 
         SaveStateSlotInfo[] slots = saveSlots
-            .Where(slot => slot.Exists && MatchesSlot(slot, entry))
+            .Where(slot => slot.Exists && SaveSlotQuery.MatchesGame(slot, entry))
             .OrderByDescending(slot => slot.SavedAtUtc ?? DateTimeOffset.MinValue)
             .ThenBy(slot => slot.Slot)
             .ToArray();
@@ -108,24 +128,6 @@ public sealed record GameDetailsInfo(
             Math.Max(0, screenshotCount),
             compatibility,
             ReadFileSize(entry.Path));
-    }
-
-    private static bool MatchesSlot(SaveStateSlotInfo slot, GameLibraryEntry entry)
-    {
-        var gameId = NormalizeGameId(entry.GameId);
-        if (gameId.Length > 0)
-        {
-            return string.Equals(NormalizeGameId(slot.GameId), gameId, StringComparison.OrdinalIgnoreCase);
-        }
-
-        return !string.IsNullOrWhiteSpace(entry.Name)
-            && string.Equals(slot.GameName.Trim(), entry.Name.Trim(), StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string NormalizeGameId(string? gameId)
-    {
-        var normalized = gameId?.Trim().ToUpperInvariant() ?? string.Empty;
-        return normalized.Length > 8 ? normalized[..8] : normalized;
     }
 
     private static long ReadFileSize(string path)

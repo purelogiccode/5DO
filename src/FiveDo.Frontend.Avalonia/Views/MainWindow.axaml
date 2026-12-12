@@ -348,7 +348,7 @@
 
         <!-- Game library -->
         <LayoutTransformControl Grid.Row="2" x:Name="LibraryScale">
-        <Grid x:Name="LibraryView" RowDefinitions="Auto,*,Auto,Auto">
+        <Grid x:Name="LibraryView" RowDefinitions="Auto,Auto,*,Auto,Auto">
             <Border Grid.Row="0" Padding="14,8"
                     Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
@@ -375,19 +375,23 @@
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <ComboBox x:Name="LibraryFilterBox" Width="118" VerticalAlignment="Center"
                                   SelectionChanged="OnLibraryViewChanged"
-                                  ToolTip.Tip="Show all, favorites, played, unplayed, or hidden games.">
+                                  ToolTip.Tip="Show all, favorites, playing, completed, abandoned, played, unplayed, or hidden games.">
                             <ComboBoxItem Content="All games" Tag="All" />
                             <ComboBoxItem Content="Favorites" Tag="Favorites" />
+                            <ComboBoxItem Content="Playing" Tag="Playing" />
+                            <ComboBoxItem Content="Completed" Tag="Completed" />
+                            <ComboBoxItem Content="Abandoned" Tag="Abandoned" />
                             <ComboBoxItem Content="Played" Tag="Played" />
                             <ComboBoxItem Content="Unplayed" Tag="Unplayed" />
                             <ComboBoxItem Content="Hidden" Tag="Hidden" />
                         </ComboBox>
                         <ComboBox x:Name="LibrarySortBox" Width="138" VerticalAlignment="Center"
                                   SelectionChanged="OnLibraryViewChanged"
-                                  ToolTip.Tip="Sort by title, recent play, play time, release year, or publisher.">
+                                  ToolTip.Tip="Sort by title, recent play, play time, completion, release year, or publisher.">
                             <ComboBoxItem Content="Title" Tag="Title" />
                             <ComboBoxItem Content="Recently played" Tag="RecentlyPlayed" />
                             <ComboBoxItem Content="Most played" Tag="MostPlayed" />
+                            <ComboBoxItem Content="Completion" Tag="Completion" />
                             <ComboBoxItem Content="Release year" Tag="ReleaseYear" />
                             <ComboBoxItem Content="Publisher" Tag="Publisher" />
                         </ComboBox>
@@ -407,7 +411,25 @@
                 </Grid>
             </Border>
 
-            <ListBox x:Name="GridLibraryList" Grid.Row="1" Classes="library libraryGrid"
+            <!-- Continue shelf: the most recently played games that have a save state. -->
+            <Border x:Name="ContinueShelfBorder" Grid.Row="1" IsVisible="False"
+                    Padding="14,8"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                    ToolTip.Tip="Continue the most recently played games from their newest save state.">
+                <Grid ColumnDefinitions="Auto,*">
+                    <TextBlock Text="Continue" Classes="sectionTitle" VerticalAlignment="Center"
+                               Margin="0,0,14,0"
+                               ToolTip.Tip="Recently played games with a save state, most recent first." />
+                    <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Disabled"
+                                  ToolTip.Tip="Choose a game to boot it and load its newest save state.">
+                        <StackPanel x:Name="ContinueShelfPanel" Orientation="Horizontal" Spacing="8" />
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <ListBox x:Name="GridLibraryList" Grid.Row="2" Classes="library libraryGrid"
                      SelectionChanged="OnGridSelectionChanged"
                      DoubleTapped="OnGridDoubleTapped"
                      KeyDown="OnLibraryKeyDown"
@@ -447,6 +469,10 @@
                                         <TextBlock Text="{Binding PlaytimeText}" Classes="caption" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                        <Border Classes="badge" IsVisible="{Binding HasCompletionBadge}"
+                                                ToolTip.Tip="{Binding CompletionTip}">
+                                            <TextBlock Text="{Binding CompletionBadge}" />
+                                        </Border>
                                         <Border Classes="badge" IsVisible="{Binding HasDumpBadge}"
                                                 ToolTip.Tip="{Binding DumpTip}">
                                             <TextBlock Text="{Binding DumpBadge}" />
@@ -465,7 +491,7 @@
                 </ListBox.ItemTemplate>
             </ListBox>
 
-            <ListBox x:Name="ListLibraryList" Grid.Row="1" Classes="library libraryList"
+            <ListBox x:Name="ListLibraryList" Grid.Row="2" Classes="library libraryList"
                      IsVisible="False"
                      SelectionChanged="OnListSelectionChanged"
                      DoubleTapped="OnListDoubleTapped"
@@ -504,6 +530,10 @@
                                            Margin="0,0,12,0" />
                                 <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4"
                                             VerticalAlignment="Center" HorizontalAlignment="Right">
+                                    <Border Classes="badge" IsVisible="{Binding HasCompletionBadge}"
+                                            ToolTip.Tip="{Binding CompletionTip}">
+                                        <TextBlock Text="{Binding CompletionBadge}" />
+                                    </Border>
                                     <Border Classes="badge" IsVisible="{Binding HasDumpBadge}"
                                             ToolTip.Tip="{Binding DumpTip}">
                                         <TextBlock Text="{Binding DumpBadge}" />
@@ -521,7 +551,7 @@
                 </ListBox.ItemTemplate>
             </ListBox>
 
-            <StackPanel x:Name="EmptyLibraryPanel" Grid.Row="1" IsVisible="False"
+            <StackPanel x:Name="EmptyLibraryPanel" Grid.Row="2" IsVisible="False"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         MaxWidth="420" Spacing="10"
                         ToolTip.Tip="No games were found. Add a folder that contains disc images.">
@@ -542,7 +572,7 @@
 
             <!-- Pagination footer. The library only realizes the current page, so large
                  libraries open without creating every card and cover. -->
-            <Border x:Name="LibraryPagerPanel" Grid.Row="2" IsVisible="False"
+            <Border x:Name="LibraryPagerPanel" Grid.Row="3" IsVisible="False"
                     Padding="12,6"
                     Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
@@ -557,7 +587,7 @@
             </Border>
 
             <!-- Optional donation strip. It stays inside the library view so gameplay is never covered. -->
-            <Border x:Name="DonationBanner" Grid.Row="3" IsVisible="False"
+            <Border x:Name="DonationBanner" Grid.Row="4" IsVisible="False"
                     Padding="12,6"
                     Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"

@@ -877,21 +877,29 @@ collapsed, a readable image with cover art is preferred. Audio-only CD-DA discs 
 track use a stable table-of-contents-derived ID instead.
 
 The **Library** view supports grid/list modes, search by title/path/game ID/format/
-metadata, an icon-size slider, All/Favorites/Played/Unplayed filters, and
-Title/Recently played/Most played/Release year/Publisher sorts. Double-click or Enter
-boots the selected disc. Star buttons toggle favorites.
+metadata, an icon-size slider, All/Favorites/Playing/Completed/Abandoned/Played/Unplayed
+filters, and Title/Recently played/Most played/Completion/Release year/Publisher sorts.
+Double-click or Enter boots the selected disc. Star buttons toggle favorites.
+
+The **Continue** shelf above the list shows the five most recently played games that have
+a save state. Each button boots the game and loads its newest manual slot or the rolling
+autosave in one action; a manual slot wins a tie against an equally new autosave.
+**Game Details > Library > Completion** sets the completion state, and completed games
+show their completion date.
 
 User library data is stored in `<LocalApplicationData>/5DO/library-state.json`:
 
 ```json
 {
-  "Version": 1,
+  "Version": 2,
   "Games": {
     "id:F3AF1B13": {
       "Favorite": true,
       "PlaytimeSeconds": 4500,
       "LastPlayedUtc": "2026-11-01T15:00:00Z",
-      "LaunchCount": 3
+      "LaunchCount": 3,
+      "CompletionStatus": "Completed",
+      "CompletedAtUtc": "2026-11-02T20:15:00Z"
     }
   }
 }
@@ -900,7 +908,11 @@ User library data is stored in `<LocalApplicationData>/5DO/library-state.json`:
 Records are keyed by `id:<4DO game ID>` when known and `path:<full path>` for unknown
 discs. A path-keyed record migrates to the game-ID key when the disc becomes known.
 Play time is measured only while emulation is running and is flushed every 60 seconds
-and on pause/stop/close.
+and on pause/stop/close. `CompletionStatus` is `Unset`, `Playing`, `Completed`, or
+`Abandoned`; an unknown value loads as `Unset` instead of discarding the record.
+`CompletedAtUtc` is recorded when the game is marked completed and cleared when it moves
+to another status. Version 1 files upgrade in place and keep their favorites, play time,
+and launch history.
 
 The optional `<LocalApplicationData>/5DO/library-metadata.json` overlay (or the path in
 `LibraryMetadataPath`) adds facts without a network provider:

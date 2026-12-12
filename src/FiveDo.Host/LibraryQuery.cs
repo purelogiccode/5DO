@@ -22,6 +22,14 @@ public enum LibraryFilter
     /// <summary>Show games hidden from the main library.</summary>
     Hidden,
 
+    /// <summary>Show games the user marked as playing.</summary>
+    Playing,
+
+    /// <summary>Show games the user marked as completed.</summary>
+    Completed,
+
+    /// <summary>Show games the user marked as abandoned.</summary>
+    Abandoned,
 }
 
 /// <summary>Library sort orders exposed by the desktop shell.</summary>
@@ -41,6 +49,12 @@ public enum LibrarySort
 
     /// <summary>Sort by publisher, then title.</summary>
     Publisher,
+
+    /// <summary>
+    /// Sort by completion: playing, then unset, then completed (newest completion first),
+    /// then abandoned.
+    /// </summary>
+    Completion,
 }
 
 /// <summary>Search, filter, and sort rules shared by the library windows and tests.</summary>
@@ -84,7 +98,8 @@ public static class LibraryQuery
                || Contains(entry.Regions, trimmed)
                || Contains(entry.Developer, trimmed)
                || Contains(entry.Genre, trimmed)
-               || Contains(entry.Description, trimmed);
+               || Contains(entry.Description, trimmed)
+               || Contains(entry.CompletionBadge, trimmed);
     }
 
     /// <summary>Compares two entries for the requested sort order.</summary>
@@ -109,6 +124,9 @@ public static class LibraryQuery
                 : CompareTitles(left, right),
             LibrarySort.Publisher => CompareText(left.Publisher, right.Publisher) is var publisherOrder and not 0
                 ? publisherOrder
+                : CompareTitles(left, right),
+            LibrarySort.Completion => CompareCompletion(left, right) is var completionOrder and not 0
+                ? completionOrder
                 : CompareTitles(left, right),
             _ => CompareTitles(left, right),
         };
@@ -153,6 +171,12 @@ public static class LibraryQuery
                 && entry.PlaytimeSeconds <= 0
                 && entry.LastPlayedUtc is null,
             LibraryFilter.Hidden => entry.Hidden,
+            LibraryFilter.Playing => !entry.Hidden
+                && entry.CompletionStatus == LibraryCompletionStatus.Playing,
+            LibraryFilter.Completed => !entry.Hidden
+                && entry.CompletionStatus == LibraryCompletionStatus.Completed,
+            LibraryFilter.Abandoned => !entry.Hidden
+                && entry.CompletionStatus == LibraryCompletionStatus.Abandoned,
             _ => !entry.Hidden,
         };
     }
@@ -205,5 +229,45 @@ public static class LibraryQuery
         }
 
         return hasRight ? 1 : 0;
+    }
+
+    private static int CompareCompletion(GameLibraryEntry left, GameLibraryEntry right)
+    {
+        var rank = CompletionRank(left.CompletionStatus).CompareTo(CompletionRank(right.CompletionStatus));
+        if (rank != 0)
+        {
+            return rank;
+        }
+
+        if (left.CompletionStatus != LibraryCompletionStatus.Completed)
+        {
+            return 0;
+        }
+
+        // Within completed games the newest completion comes first; games without a
+        // recorded timestamp sort last.
+        if (left.CompletedAtUtc is null)
+        {
+            return right.CompletedAtUtc is null ? 0 : 1;
+        }
+
+        if (right.CompletedAtUtc is null)
+        {
+            return -1;
+        }
+
+        return right.CompletedAtUtc.Value.CompareTo(left.CompletedAtUtc.Value);
+    }
+
+    private static int CompletionRank(LibraryCompletionStatus status)
+    {
+        return status switch
+        {
+            LibraryCompletionStatus.Playing => 0,
+            LibraryCompletionStatus.Unset => 1,
+            LibraryCompletionStatus.Completed => 2,
+            LibraryCompletionStatus.Abandoned => 3,
+            _ => 4,
+        };
     }
 }

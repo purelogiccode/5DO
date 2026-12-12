@@ -81,6 +81,62 @@ public sealed record GameLibraryEntry(
     /// <summary>Gets the user collections that contain this game.</summary>
     public IReadOnlyList<string> Collections { get; init; } = [];
 
+    /// <summary>Gets the user completion state, or <see cref="LibraryCompletionStatus.Unset"/>.</summary>
+    public LibraryCompletionStatus CompletionStatus { get; init; }
+
+    /// <summary>Gets the UTC completion timestamp, or <see langword="null"/>.</summary>
+    public DateTime? CompletedAtUtc { get; init; }
+
+    /// <summary>Gets a value indicating whether the game is marked completed.</summary>
+    public bool IsCompleted => CompletionStatus == LibraryCompletionStatus.Completed;
+
+    /// <summary>Gets a value indicating whether the game is marked abandoned.</summary>
+    public bool IsAbandoned => CompletionStatus == LibraryCompletionStatus.Abandoned;
+
+    /// <summary>Gets a value indicating whether the game is marked as being played.</summary>
+    public bool IsPlaying => CompletionStatus == LibraryCompletionStatus.Playing;
+
+    /// <summary>Gets a value indicating whether a completion badge should be shown.</summary>
+    public bool HasCompletionBadge => CompletionStatus != LibraryCompletionStatus.Unset;
+
+    /// <summary>Gets the compact completion badge text.</summary>
+    public string CompletionBadge => CompletionStatus switch
+    {
+        LibraryCompletionStatus.Playing => "Playing",
+        LibraryCompletionStatus.Completed => "Completed",
+        LibraryCompletionStatus.Abandoned => "Abandoned",
+        _ => string.Empty,
+    };
+
+    /// <summary>Gets the completion summary shown by the details window and tooltips.</summary>
+    public string CompletionText
+    {
+        get
+        {
+            if (CompletionStatus == LibraryCompletionStatus.Unset)
+            {
+                return string.Empty;
+            }
+
+            return CompletedAtUtc is null
+                ? CompletionBadge
+                : string.Create(
+                    CultureInfo.CurrentCulture,
+                    $"{CompletionBadge} on {CompletedAtUtc.Value.ToLocalTime():d}");
+        }
+    }
+
+    /// <summary>Gets the completion tooltip text.</summary>
+    public string CompletionTip => CompletionStatus switch
+    {
+        LibraryCompletionStatus.Playing => "Marked as playing.",
+        LibraryCompletionStatus.Completed => CompletedAtUtc is null
+            ? "Marked completed."
+            : $"Marked completed on {CompletedAtUtc.Value.ToLocalTime():d}.",
+        LibraryCompletionStatus.Abandoned => "Marked abandoned.",
+        _ => string.Empty,
+    };
+
     /// <summary>Gets the comma-separated collection names for display.</summary>
     public string CollectionsText => Collections.Count == 0
         ? string.Empty
@@ -119,9 +175,10 @@ public sealed record GameLibraryEntry(
     {
         get
         {
-            var parts = new List<string>(5);
+            var parts = new List<string>(6);
             Add(parts, MetadataText);
             Add(parts, Players > 0 ? string.Create(CultureInfo.InvariantCulture, $"{Players} players") : string.Empty);
+            Add(parts, CompletionText);
             Add(parts, PlaytimeText.Length == 0 ? string.Empty : $"Played {PlaytimeText}");
             Add(parts, LaunchCount > 0 ? string.Create(CultureInfo.InvariantCulture, $"Launched {LaunchCount} times") : string.Empty);
             Add(parts, Description);

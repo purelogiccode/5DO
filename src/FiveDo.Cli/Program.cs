@@ -3414,9 +3414,14 @@ internal static class Program
 
     private static int LibraryCommand(string[] args)
     {
+        if (args.Length >= 2 && string.Equals(args[1], "completion", StringComparison.OrdinalIgnoreCase))
+        {
+            return LibraryCompletionCommand(args);
+        }
+
         if (args.Length < 2 || !string.Equals(args[1], "verify", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException("library needs the 'verify' subcommand.", nameof(args));
+            throw new ArgumentException("library needs the 'verify' or 'completion' subcommand.", nameof(args));
         }
 
         ParsedOptions options = Parse(args, startIndex: 2);
@@ -3540,6 +3545,209 @@ internal static class Program
         }
 
         return result.Ok ? 0 : 1;
+    }
+
+    private static int LibraryCompletionCommand(string[] args)
+    {
+        ParsedOptions options = Parse(args, startIndex: 2);
+        var statePath = options.Get("--state") ?? LibraryStateStore.DefaultPath;
+        LibraryState state = LibraryStateStore.Load(statePath);
+        var setText = options.Get("--set");
+        var game = options.Get("--game");
+        if (setText is not null)
+        {
+            if (string.IsNullOrWhiteSpace(game))
+            {
+                throw new ArgumentException(
+                    "library completion --set needs --game <disc path>.",
+                    nameof(args));
+            }
+
+            LibraryCompletionStatus status = ParseCompletionStatus(setText)
+                ?? throw new ArgumentException(
+                    $"Unknown completion status '{setText}'. Use unset, playing, completed, or abandoned.",
+                    nameof(args));
+            string path;
+            try
+            {
+                path = Path.GetFullPath(game);
+            }
+            catch (Exception exception) when (exception is ArgumentException
+                or NotSupportedException
+                or PathTooLongException)
+            {
+                throw new ArgumentException(
+                    $"library completion --game: '{game}' is not a valid path.",
+                    nameof(args),
+                    exception);
+            }
+
+            if (!File.Exists(path))
+            {
+                throw new ArgumentException($"library completion --game: '{game}' was not found.", nameof(args));
+            }
+
+            GameLibraryEntry? entry = GameLibraryScanner.Inspect(path);
+            if (entry is null)
+            {
+                throw new ArgumentException(
+                    "library completion --game needs a supported disc image.",
+                    nameof(args));
+            }
+
+            LibraryCompletionStatus stored = state.SetCompletion(entry.GameId, entry.Path, status);
+            LibraryStateStore.Save(state, statePath);
+            GameLibraryEntry decorated = state.Apply(entry);
+            var updated = new CliLibraryCompletionResult(
+                Ok: true,
+                statePath,
+                Total: 1,
+                Unset: stored == LibraryCompletionStatus.Unset ? 1 : 0,
+                Playing: stored == LibraryCompletionStatus.Playing ? 1 : 0,
+                Completed: stored == LibraryCompletionStatus.Completed ? 1 : 0,
+                Abandoned: stored == LibraryCompletionStatus.Abandoned ? 1 : 0,
+                Updated: entry.Path,
+                Games: [ToCliCompletionEntry(decorated)]);
+            WriteLibraryCompletionOutput(options, updated);
+            return 0;
+        }
+
+        AppSettings settings = AppSettingsStore.Load();
+        var folder = options.Get("--folder");
+        List<string> folders = string.IsNullOrWhiteSpace(folder)
+            ? settings.LibraryFolders.Where(candidate => !string.IsNullOrWhiteSpace(candidate)).ToList()
+            : [folder];
+        if (folders.Count == 0)
+        {
+            throw new ArgumentException(
+                "library completion needs --folder or at least one configured library folder.",
+                nameof(args));
+        }
+
+        LibraryCompletionStatus? filter = null;
+        var statusText = options.Get("--status");
+        if (!string.IsNullOrWhiteSpace(statusText)
+            && !string.Equals(statusText, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            filter = ParseCompletionStatus(statusText)
+                ?? throw new ArgumentException(
+                    $"Unknown completion status '{statusText}'. Use all, unset, playing, completed, or abandoned.",
+                    nameof(args));
+        }
+
+        IReadOnlyList<GameLibraryEntry> scanned = GameLibraryScanner.Scan(
+            folders,
+            cachePath: options.Get("--scan-cache") ?? GameLibraryScanner.DefaultCachePath,
+            deduplicate: true);
+        if (scanned.Count == 0)
+        {
+            throw new ArgumentException("No supported disc images were found in the library folders.", nameof(args));
+        }
+
+        var games = new List<CliLibraryCompletionEntry>(scanned.Count);
+        var unset = 0;
+        var playing = 0;
+        var completed = 0;
+        var abandoned = 0;
+        foreach (GameLibraryEntry source in scanned
+                     .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase))
+        {
+            GameLibraryEntry entry = state.Apply(source);
+            switch (entry.CompletionStatus)
+            {
+                case LibraryCompletionStatus.Playing:
+                    playing++;
+                    break;
+                case LibraryCompletionStatus.Completed:
+                    completed++;
+                    break;
+                case LibraryCompletionStatus.Abandoned:
+                    abandoned++;
+                    break;
+                default:
+                    unset++;
+                    break;
+            }
+
+            if (filter is null || entry.CompletionStatus == filter)
+            {
+                games.Add(ToCliCompletionEntry(entry));
+            }
+        }
+
+        var result = new CliLibraryCompletionResult(
+            Ok: true,
+            statePath,
+            scanned.Count,
+            unset,
+            playing,
+            completed,
+            abandoned,
+            Updated: null,
+            games);
+        WriteLibraryCompletionOutput(options, result, folders);
+        return 0;
+    }
+
+    private static CliLibraryCompletionEntry ToCliCompletionEntry(GameLibraryEntry entry)
+    {
+        return new CliLibraryCompletionEntry(
+            entry.Path,
+            entry.GameId,
+            entry.Name,
+            entry.CompletionStatus.ToString(),
+            entry.CompletedAtUtc?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty);
+    }
+
+    private static void WriteLibraryCompletionOutput(
+        ParsedOptions options,
+        CliLibraryCompletionResult result,
+        IReadOnlyList<string>? folders = null)
+    {
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliLibraryCompletionResult));
+            return;
+        }
+
+        if (folders is not null)
+        {
+            Console.WriteLine($"library:     {string.Join(", ", folders)}");
+        }
+
+        Console.WriteLine($"state:       {result.StatePath}");
+        Console.WriteLine($"games:       {result.Total}");
+        Console.WriteLine($"unset:       {result.Unset}");
+        Console.WriteLine($"playing:     {result.Playing}");
+        Console.WriteLine($"completed:   {result.Completed}");
+        Console.WriteLine($"abandoned:   {result.Abandoned}");
+        if (result.Updated is not null)
+        {
+            Console.WriteLine($"updated:     {result.Updated}");
+        }
+
+        foreach (CliLibraryCompletionEntry entry in result.Games)
+        {
+            var completedAt = entry.CompletedAtUtc.Length == 0 ? string.Empty : $" completedAt={entry.CompletedAtUtc}";
+            Console.WriteLine($"[{entry.Status}] {entry.GameName}{completedAt} {entry.Path}");
+        }
+    }
+
+    private static LibraryCompletionStatus? ParseCompletionStatus(string? value)
+    {
+        var normalized = value?.Trim() ?? string.Empty;
+        if (normalized.Length == 0)
+        {
+            return null;
+        }
+
+        return Enum.TryParse(normalized, ignoreCase: true, out LibraryCompletionStatus status)
+               && Enum.IsDefined(status)
+            ? status
+            : null;
     }
 
     private static int DiscPatchCommand(string[] args)
@@ -7520,6 +7728,9 @@ internal static class Program
         Console.WriteLine("                                       Write raw 2048-byte sectors for diagnostics.");
         Console.WriteLine("  library verify [--folder dir] [--dat path] [--cache path] [--json]");
         Console.WriteLine("                                       Verify every library disc and update the health cache.");
+        Console.WriteLine("  library completion [--folder dir] [--status all|unset|playing|completed|abandoned] [--json]");
+        Console.WriteLine("                     [--game path --set unset|playing|completed|abandoned] [--state path] [--scan-cache path]");
+        Console.WriteLine("                                       List or set per-game completion state in library-state.json.");
         Console.WriteLine("  metadata lookup <title> [--game-id ID] [--url URL] [--cache path] [--write [path]] [--json]");
         Console.WriteLine("                                       Match an external library-metadata catalog and cache it.");
         Console.WriteLine("  metadata media <disc> --add path|--remove path|--list [--metadata path] [--game-id ID] [--json]");

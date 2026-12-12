@@ -426,6 +426,7 @@ public partial class MainWindow : Window, IDisposable
         LibrarySortBox.SelectedIndex = 0;
         _libraryReady = true;
         ApplyLibraryFilter();
+        RefreshContinueShelf();
         UpdateRecentMenu();
         UpdateDonationBanner();
         Activated += OnDonationCheckActivated;
@@ -2543,6 +2544,7 @@ public partial class MainWindow : Window, IDisposable
             "State saved to slot {Slot} ({Game}).",
             slot + 1,
             _gameName);
+        RefreshContinueShelf();
     }
 
     private void OnLoadState(object? sender, RoutedEventArgs e)
@@ -2551,6 +2553,11 @@ public partial class MainWindow : Window, IDisposable
     }
 
     private void LoadStateFromCurrentSlot()
+    {
+        LoadSaveSlot(_slots.CurrentSlot);
+    }
+
+    private void LoadSaveSlot(int slot)
     {
         if (_netplay is not null)
         {
@@ -2565,7 +2572,6 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        var slot = _slots.CurrentSlot;
         if (_machine is null || !_slots.Exists(slot))
         {
             StatusText.Text = $"Slot {slot + 1} is empty.";
@@ -2635,6 +2641,11 @@ public partial class MainWindow : Window, IDisposable
             ShowOsd($"State loaded: slot {slot + 1}", OsdSeverity.Success);
             _logger.ForCategory(LogCategory.State).Information("State loaded from slot {Slot}.", slot + 1);
         }
+
+        // The slot manager now points at the loaded slot, so the quick-save shortcut and
+        // the slot badge stay in sync with the state the user just resumed.
+        UpdateSlotText();
+        PersistSlot();
     }
 
     private void OnResumeAutoSave(object? sender, RoutedEventArgs e)
@@ -2664,6 +2675,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         UpdateAutoSaveMenu();
+        RefreshContinueShelf();
     }
 
     /// <summary>
@@ -5511,6 +5523,72 @@ public partial class MainWindow : Window, IDisposable
         {
             ApplyLibraryFilter(resetPage: false);
         }
+
+        RefreshContinueShelf();
+    }
+
+    /// <summary>
+    /// Rebuilds the Continue shelf from the decorated library entries and the current save
+    /// directory. The first button resumes the most recently played game from its newest
+    /// manual slot or the rolling autosave.
+    /// </summary>
+    private void RefreshContinueShelf()
+    {
+        ContinueShelfPanel.Children.Clear();
+        IReadOnlyList<ContinueEntry> entries = _libraryReady
+            ? ContinueShelf.Build(
+                _allGames.Select(item => item.Entry),
+                _settings.SaveDirectory,
+                _settings.SaveSlotCount)
+            : [];
+        ContinueShelfBorder.IsVisible = entries.Count > 0;
+        foreach (ContinueEntry entry in entries)
+        {
+            var button = new Button
+            {
+                Content = entry.Entry.Name,
+                Tag = entry,
+                Padding = new Thickness(10, 5),
+                MaxWidth = 240,
+            };
+            ToolTip.SetTip(button, entry.ContinueTip);
+            button.Click += OnContinueGame;
+            ContinueShelfPanel.Children.Add(button);
+        }
+    }
+
+    private void OnContinueGame(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: ContinueEntry entry })
+        {
+            return;
+        }
+
+        if (!File.Exists(entry.Entry.Path))
+        {
+            StatusText.Text = $"{entry.Entry.Name}: the disc image is missing.";
+            ShowOsd(StatusText.Text, OsdSeverity.Warning);
+            return;
+        }
+
+        // Boot the disc first, then load the exact state the shelf advertised. Booting
+        // with the manual-slot auto-load disabled keeps one state from being replaced by
+        // another between the check and the load.
+        if (!OpenDiscPath(entry.Entry.Path, autoStart: true, loadManualSlot: false))
+        {
+            return;
+        }
+
+        if (entry.IsAutoSave)
+        {
+            TryResumeAutoSave(announce: true);
+        }
+        else
+        {
+            LoadSaveSlot(entry.Slot);
+        }
+
+        RefreshContinueShelf();
     }
 
     private static string CountLabel(int count)
@@ -6031,6 +6109,7 @@ public partial class MainWindow : Window, IDisposable
 
         long createdMs = stopwatch.ElapsedMilliseconds;
         ApplyLibraryFilter();
+        RefreshContinueShelf();
         _logger.ForCategory(LogCategory.Storage).Information(
             "Library UI replace: {Count} items created in {CreatedMs} ms, first page applied in {TotalMs} ms.",
             _allGames.Count,

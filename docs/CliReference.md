@@ -80,6 +80,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `disc playlist <m3u>` | List multi-disc playlist entries and the selected disc. |
 | `disc verify <disc> [--json] [--max-errors N] [--dat <path>]` | Read every native sector, report the first LBA errors, verified count, bytes, and content hash; with `--dat`, match the native track hashes against a Redump/No-Intro DAT. Exits 1 on a read error or DAT mismatch. |
 | `library verify [--folder <dir>] [--dat <path>] [--cache <path>] [--json]` | Verify every disc in a library folder (or the configured library folders) and update the desktop known-dump cache. Exits 1 on a read error. |
+| `library completion [--folder <dir>] [--status <all\|unset\|playing\|completed\|abandoned>] [--game <path> --set <status>] [--state <path>] [--json]` | List or set per-game completion state in `library-state.json`. |
 | `fs list <disc>` | List the 3DO file tree (ISO, BIN, CUE, CHD, CDI, NRG, MDS, CCD, ZIP, or 7z). |
 | `fs extract <disc>` | Extract files from a 3DO disc image (ISO, BIN, CUE, CHD, CDI, NRG, MDS, CCD, ZIP, or 7z). |
 | `bios info <path>` | BIOS size, MD5, region, Kanji, Anvil, and RSA-patch detection. |
@@ -738,6 +739,24 @@ and updates the same `library-health.json` cache the desktop uses for its known-
 badges. `--cache` redirects the cache for CI or a portable run. `--dat` matches each disc
 against a Redump/No-Intro DAT; when omitted, the configured `DiscDatPath` is used. The
 command exits 1 when any disc has a read error.
+
+### `library completion`
+
+```powershell
+5do library completion --folder "D:\Games\3DO"
+5do library completion --folder "D:\Games\3DO" --status completed --json
+5do library completion --game "D:\Games\3DO\Battle Chess.iso" --set completed
+5do library completion --game "D:\Games\3DO\Battle Chess.iso" --set playing --state portable-library-state.json
+```
+
+Lists or sets the per-game completion state stored in `library-state.json` (or `--state`).
+The statuses are `Unset`, `Playing`, `Completed`, and `Abandoned`. `--set` needs `--game`
+with an existing supported disc image; the command inspects the image for its game ID so
+the state key matches the desktop library. Listing scans `--folder` or the configured
+`LibraryFolders`, applies the saved state, and reports per-status counts; `--status`
+filters the printed games, and `--scan-cache` redirects the library metadata cache. The
+JSON response carries `statePath`, the counts, `updated`, and a `games` array of `path`,
+`gameId`, `gameName`, `status`, and `completedAtUtc`.
 
 ### `metadata` commands
 

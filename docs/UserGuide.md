@@ -840,14 +840,23 @@ displays the image count, for example `653 games · 1,366 images`. To list every
 instead, enable **Settings > Paths > Show duplicate disc images**.
 
 Use the star button on a card or list row to mark a favorite. The filter selector
-switches between **All games**, **Favorites**, **Played**, and **Unplayed**; the sort
-selector orders by title, recently played, most played, release year, or publisher.
+switches between **All games**, **Favorites**, **Playing**, **Completed**, **Abandoned**,
+**Played**, **Unplayed**, and **Hidden**; the sort selector orders by title, recently
+played, most played, completion, release year, or publisher.
 The grid opens with the first **30** games and a **Load more** footer; each additional
 page adds up to **100** rows without changing the search, filter, or sort order. Cached
 entries are shown before the background folder scan completes, so a large or remote
 library does not leave the window blank while it is enumerated.
 The **Icon size** slider resizes the cover cards from 128 to 384 pixels, and the chosen
 size is remembered between sessions.
+
+The **Continue** shelf above the list shows the five most recently played games that have
+a save state. Choosing one boots the disc and loads its newest manual slot or the rolling
+autosave in a single action; an explicit manual slot wins when both were written at the
+same time. Mark a game **Playing**, **Completed**, or **Abandoned** in
+**Details > Library > Completion**. The library shows a completion badge, and a completed
+game keeps its completion date so the **Completion** sort can list the newest finishes
+first.
 The library records play time while emulation is running and flushes it every minute
 to `library-state.json`, so a crash loses at most about a minute. Launch counts and
 last-played timestamps are stored in the same file.

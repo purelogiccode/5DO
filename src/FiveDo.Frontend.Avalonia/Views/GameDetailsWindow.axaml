@@ -116,11 +116,11 @@
                     <Border CornerRadius="4" Padding="10"
                             Background="{DynamicResource SurfaceBrush}"
                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                            ToolTip.Tip="Play time, launch history, and screenshot count for this game.">
+                            ToolTip.Tip="Play time, launch history, completion state, and screenshot count for this game.">
                         <StackPanel Spacing="6">
                             <TextBlock Text="Library" FontWeight="SemiBold" />
                             <Grid ColumnDefinitions="110,*"
-                                  RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+                                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Play time" Classes="caption" />
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding PlaytimeText}" />
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="Last played" Classes="caption" />
@@ -131,6 +131,18 @@
                                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ScreenshotCountText}" />
                                 <TextBlock Grid.Row="4" Grid.Column="0" Text="Hidden" Classes="caption" />
                                 <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding HiddenText}" />
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="Completion" Classes="caption" />
+                                <ComboBox x:Name="CompletionBox" Grid.Row="5" Grid.Column="1"
+                                          HorizontalAlignment="Stretch"
+                                          SelectionChanged="OnCompletionChanged"
+                                          ToolTip.Tip="Mark this game as playing, completed, or abandoned.">
+                                    <ComboBoxItem Content="Unset" />
+                                    <ComboBoxItem Content="Playing" />
+                                    <ComboBoxItem Content="Completed" />
+                                    <ComboBoxItem Content="Abandoned" />
+                                </ComboBox>
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="Completed" Classes="caption" />
+                                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding CompletedAtText}" />
                             </Grid>
                         </StackPanel>
                     </Border>
