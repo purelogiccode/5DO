@@ -1724,6 +1724,18 @@ public sealed class AppSettings
             Math.Clamp((int)Math.Round(y), 0, height - 1));
     }
 
+    /// <summary>Resolves the save-state directory, defaulting to the data folder's states directory.</summary>
+    /// <returns>The absolute save-state directory.</returns>
+    public string ResolveSaveDirectory()
+    {
+        if (string.IsNullOrWhiteSpace(SaveDirectory))
+        {
+            return Path.Combine(AppSettingsStore.DefaultDirectory, "states");
+        }
+
+        return Path.GetFullPath(SaveDirectory);
+    }
+
     /// <summary>Resolves the screenshot directory, defaulting to the user's Pictures folder.</summary>
     /// <returns>The absolute screenshot directory.</returns>
     public string ResolveScreenshotDirectory()

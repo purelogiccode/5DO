@@ -235,6 +235,8 @@
                         ToolTip.Tip="Choose collections or hide this game." />
                 <Button Content="Screenshots" Click="OnScreenshots"
                         ToolTip.Tip="Browse screenshots for this game." />
+                <Button Content="Manage Game Data..." Click="OnManageData"
+                        ToolTip.Tip="Show disk usage for this game's states, screenshots, recordings, cheats, patches, covers, and metadata, and delete data by category." />
                 <Button Content="Edit Metadata..." Click="OnEditMetadata"
                         ToolTip.Tip="Edit this game's offline metadata." />
                 <Button Content="Open Folder" Click="OnOpenFolder"

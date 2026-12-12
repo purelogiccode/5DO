@@ -793,6 +793,14 @@
     "ui.show_per_stage_timing": "显示各阶段耗时",
     "ui.audio_time_stretch": "对快进和慢动作音频进行时间拉伸",
     "ui.audio_time_stretch_mute_above": "高于此速度时静音",
-    "ui.audio_time_stretch_explain": "时间拉伸可在 0.5 倍、2 倍和 4 倍速下保持音高和节奏清晰。0.25 倍慢动作以及高于阈值的速度仍会静音。只有实时输出会被拉伸。"
+    "ui.audio_time_stretch_explain": "时间拉伸可在 0.5 倍、2 倍和 4 倍速下保持音高和节奏清晰。0.25 倍慢动作以及高于阈值的速度仍会静音。只有实时输出会被拉伸。",
+    "ui.game_data_title": "游戏数据",
+    "ui.game_data_manage": "管理游戏数据...",
+    "ui.game_data_open": "打开",
+    "ui.game_data_delete": "删除...",
+    "ui.game_data_orphaned": "孤立数据",
+    "ui.game_data_scan_orphans": "扫描孤立数据",
+    "ui.game_data_delete_orphans": "删除孤立数据...",
+    "ui.game_data_close": "关闭"
   }
 }

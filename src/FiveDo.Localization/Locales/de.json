@@ -793,6 +793,14 @@
     "ui.show_per_stage_timing": "Zeitmessung pro Stufe anzeigen",
     "ui.audio_time_stretch": "Fast-Forward- und Zeitlupen-Audio mit Tonhöhenkorrektur",
     "ui.audio_time_stretch_mute_above": "Stummschalten ab Geschwindigkeit",
-    "ui.audio_time_stretch_explain": "Zeitdehnung hält Tonhöhe und Tempo bei 0,5x, 2x und 4x verständlich. 0,25x Zeitlupe und Geschwindigkeiten über dem Schwellenwert bleiben stumm. Nur die Live-Ausgabe wird gedehnt."
+    "ui.audio_time_stretch_explain": "Zeitdehnung hält Tonhöhe und Tempo bei 0,5x, 2x und 4x verständlich. 0,25x Zeitlupe und Geschwindigkeiten über dem Schwellenwert bleiben stumm. Nur die Live-Ausgabe wird gedehnt.",
+    "ui.game_data_title": "Spieldaten",
+    "ui.game_data_manage": "Spieldaten verwalten...",
+    "ui.game_data_open": "Öffnen",
+    "ui.game_data_delete": "Löschen...",
+    "ui.game_data_orphaned": "Verwaiste Daten",
+    "ui.game_data_scan_orphans": "Nach Waisen suchen",
+    "ui.game_data_delete_orphans": "Waisen löschen...",
+    "ui.game_data_close": "Schließen"
   }
 }

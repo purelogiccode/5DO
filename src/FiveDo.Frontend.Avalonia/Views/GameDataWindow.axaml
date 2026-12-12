@@ -1,0 +1,97 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:host="using:FiveDo.Host"
+        x:Class="FiveDo.Frontend.Avalonia.Views.GameDataWindow"
+        Title="Game Data"
+        Width="780" Height="700"
+        MinWidth="680" MinHeight="560"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid RowDefinitions="Auto,*,Auto" Margin="16">
+        <StackPanel Grid.Row="0" Spacing="4">
+            <TextBlock x:Name="HeaderText" FontSize="20" FontWeight="Bold"
+                       TextWrapping="Wrap"
+                       ToolTip.Tip="The game whose data is shown." />
+            <TextBlock x:Name="SubheaderText" Classes="caption" TextWrapping="Wrap"
+                       ToolTip.Tip="Game ID, total size, and disc path." />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+            <StackPanel Spacing="12">
+                <ItemsControl x:Name="CategoryList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="host:GameDataCategoryUsage">
+                            <Border CornerRadius="4" Padding="10" Margin="0,0,0,8"
+                                    Background="{DynamicResource SurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                    ToolTip.Tip="{Binding PathText}">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding SummaryText}" Classes="caption" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                                VerticalAlignment="Center">
+                                        <Button Content="Open" Tag="{Binding Category}"
+                                                Click="OnOpenCategory"
+                                                IsEnabled="{Binding HasItems}"
+                                                ToolTip.Tip="Open the folder that contains this category's files." />
+                                        <Button Content="Delete..." Tag="{Binding Category}"
+                                                Click="OnDeleteCategory"
+                                                IsEnabled="{Binding CanDelete}"
+                                                ToolTip.Tip="Delete every file in this category for this game. The first click asks for confirmation." />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Border CornerRadius="4" Padding="10"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Orphaned Data" FontWeight="SemiBold"
+                                   ToolTip.Tip="Data in the managed folders that no longer belongs to a library game." />
+                        <TextBlock x:Name="OrphanStatusText" Classes="caption" TextWrapping="Wrap"
+                                   ToolTip.Tip="Orphan scan status and size." />
+                        <ListBox x:Name="OrphanList" MaxHeight="190"
+                                 ToolTip.Tip="Orphan candidates. Nothing is deleted until you confirm.">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="host:GameDataItem">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2">
+                                        <TextBlock Text="{Binding Category}" Classes="caption"
+                                                   VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Path}" Classes="caption"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="{Binding SizeText}"
+                                                   Classes="caption" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Scan for Orphans" Click="OnScanOrphans"
+                                    ToolTip.Tip="Scan the managed folders for data that no longer belongs to a library game. Nothing is deleted until you confirm." />
+                            <Button x:Name="DeleteOrphansButton" Content="Delete Orphans..."
+                                    Click="OnDeleteOrphans" IsEnabled="False"
+                                    ToolTip.Tip="Delete the orphaned items shown by the scan." />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+            <TextBlock x:Name="StatusText" VerticalAlignment="Center"
+                       TextWrapping="Wrap" Opacity="0.7" FontSize="11"
+                       ToolTip.Tip="Game-data status and action messages." />
+            <Button Grid.Column="1" Content="Close" Click="OnClose"
+                    ToolTip.Tip="Close the game-data manager." />
+        </Grid>
+    </Grid>
+</Window>

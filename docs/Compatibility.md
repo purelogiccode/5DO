@@ -980,13 +980,30 @@ no GPU) from a `git archive` of the UX-61 branch, built with .NET 11.0.100 in
 
 This acceptance ran on the UX-61 branch before integration with `SYS-31`, `UX-63`,
 `VID-20`, and the theme fix. The post-integration suite passed **3,132/3,132**; the
-current `master` suite is **3,159/3,159** after `UX-58`.
+current `master` suite is **3,169/3,169** after `UX-62`.
 
 The acceptance run also found and fixed a pre-existing decoration bug: cover
 resolution ran on raw scanner entries and then called `LibraryItem.Update(entry)`, which
 dropped favorites, play time, collections, and completion badges from the visible cards
 after the online cover catalog resolved. The in-place update now reapplies
 `DecorateEntry`, and `LibraryItemTests` covers the completion notification surface.
+
+### 10.5B UX-62 per-game data cleanup (2026-12-12)
+
+Validated on Windows x64 with the same synthetic fixture used by the host and CLI tests.
+No emulation code changed, so frame hashes, PC, audio, and save-state formats are
+unaffected.
+
+| Check | Result |
+|---|---|
+| Full suite | `dotnet test 5DO.sln -c Debug` and `-c Release`: **3,169/3,169 passed** |
+| Category sizes | `GameDataUsageTests` creates state/autosave, screenshot/sidecar, recording, cheat, patch/profile, cover, metadata, and library-state data; every file item equals its on-disk length and every category total equals the sum of its items |
+| Scoped deletion | deleting Screenshots removes only that game's image and sidecar; another game's screenshot, the recording, and the cheat remain |
+| Refusals | a patch file, patched image, and cached/shared cover outside the managed folders report `CanDelete: false`; the patch profile is removed but the user files remain |
+| Migration | a path-keyed `library-state.json` record is found for a game whose ID is now known and is removed by the metadata category |
+| Orphan dry run | `library clean --dry-run` reports the orphaned state, screenshot, recording, cheat, metadata, and library-state records while leaving every file in place; `--confirm` removes only those items and keeps the library game's data |
+| CLI JSON | `library data --json` reports all seven categories and their byte totals; `library clean --dry-run/--confirm --json` reports `dryRun`, `orphans`, `deleted`, `freedBytes`, `entries`, `refused`, and `errors` |
+| Frontend smoke | `FRONTEND SMOKE OK 1.22.0`; `locale=en`, `firstMenuHeader=File`, `windowState=Normal` |
 
 ### 10.6 Windows arm64 validation (2026-11-19)
 

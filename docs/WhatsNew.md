@@ -5,6 +5,11 @@
 This section tracks work merged after the v1.22.0 tag and is not a released
 version yet.
 
+- **Per-game data cleanup and disk usage.** **Manage Game Data...** shows the size of
+  save states, screenshots, recordings, cheats, patch files/profile, cover, and metadata,
+  with scoped deletion, open-folder actions, and a dry-run-first orphan scan. The CLI adds
+  `library data --game` and `library clean --dry-run/--confirm`; user-owned files outside
+  the managed folders and the shared cover cache are refused.
 - **Library completion and the Continue shelf.** A per-game completion state
   (`Unset`, `Playing`, `Completed`, `Abandoned`) and completion date live in
   `library-state.json` version 2, with an in-place version 1 upgrade. The library adds
@@ -53,7 +58,7 @@ version yet.
   tails, focus-loss turbo toggles, and save-directory/Continue-shelf synchronization are
   fixed as well.
 
-Validation on the merged master: **3,159/3,159 tests**, Release build, format, and
+Validation on the merged master: **3,169/3,169 tests**, Release build, format, and
 InspectCode clean, `mkdocs --strict`, and the desktop smoke marker.
 
 ## 1.22.0 — 2026-12-05

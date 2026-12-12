@@ -82,6 +82,8 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `library list [--folder <dir>] [--compat] [--scan-cache <path>] [--json]` | List every library game with its format and game ID; `--compat` adds the embedded compatibility category and grade. |
 | `library verify [--folder <dir>] [--dat <path>] [--cache <path>] [--json]` | Verify every disc in a library folder (or the configured library folders) and update the desktop known-dump cache. Exits 1 on a read error. |
 | `library completion [--folder <dir>] [--status <all\|unset\|playing\|completed\|abandoned>] [--game <path> --set <status>] [--state <path>] [--json]` | List or set per-game completion state in `library-state.json`. |
+| `library data --game <path> [--save <dir>] [--screenshots <dir>] [--cheats <dir>] [--covers <dir>] [--metadata <path>] [--state <path>] [--json]` | Show save-state, screenshot, recording, cheat, patch, cover, and metadata usage for one game. |
+| `library clean [--folder <dir>] [--dry-run\|--confirm] [--scan-cache <path>] [--save <dir>] [--screenshots <dir>] [--cheats <dir>] [--covers <dir>] [--metadata <path>] [--state <path>] [--json]` | Preview or remove data that no longer belongs to a library game. |
 | `fs list <disc>` | List the 3DO file tree (ISO, BIN, CUE, CHD, CDI, NRG, MDS, CCD, ZIP, or 7z). |
 | `fs extract <disc>` | Extract files from a 3DO disc image (ISO, BIN, CUE, CHD, CDI, NRG, MDS, CCD, ZIP, or 7z). |
 | `bios info <path>` | BIOS size, MD5, region, Kanji, Anvil, and RSA-patch detection. |
@@ -773,6 +775,52 @@ the state key matches the desktop library. Listing scans `--folder` or the confi
 filters the printed games, and `--scan-cache` redirects the library metadata cache. The
 JSON response carries `statePath`, the counts, `updated`, and a `games` array of `path`,
 `gameId`, `gameName`, `status`, and `completedAtUtc`.
+
+### `library data`
+
+```powershell
+5do library data --game "D:\Games\3DO\Battle Chess.iso"
+5do library data --game "D:\Games\3DO\Battle Chess.iso" --save "D:\5DO\states" --json
+```
+
+Measures the managed data for one game without changing anything. The seven categories
+are **SaveStates** (numbered slots and the rolling autosave, including sidecars and
+thumbnails), **Screenshots** (images and their JSON sidecars), **Recordings** (`gif`,
+`mp4`, and `wav` captures in the screenshot folder; captures saved elsewhere are not
+tracked), **Cheats** (`<gameId>.json` in the cheat folder), **Patches** (the saved patch
+profile plus its patch and patched-image files), **Covers** (the cover path resolved by
+the library, when one is available), and **Metadata** (the offline metadata record and
+the library-state record for favorites, play time, and completion).
+File sizes come from disk; record sizes are the UTF-8 byte count of the serialized record.
+
+The JSON response carries `gameId`, `gameName`, `discPath`, `totalBytes`, `totalSize`,
+and `categories`, where each category has `category`, `name`, `items`, `bytes`, `size`,
+and `entries`. Each entry carries `kind` (`File`, `MetadataRecord`, `LibraryStateRecord`,
+or `PatchProfile`), `path`, `key`, `bytes`, `size`, `description`, `canDelete`, and
+`refusalReason`. `--save`, `--screenshots`, `--cheats`, `--covers`, `--metadata`, and
+`--state` override the configured locations for a portable run or a test.
+
+### `library clean`
+
+```powershell
+5do library clean --folder "D:\Games\3DO" --dry-run
+5do library clean --folder "D:\Games\3DO" --confirm --json
+```
+
+Scans the managed folders for save states, screenshots, recordings, cheats, patch
+profiles, offline metadata records, and library-state records that do not match a game
+in `--folder` (or the configured library folders). `--dry-run` prints the list and
+deletes nothing; `--confirm` performs the deletion. A run with neither flag is rejected,
+and an empty library is rejected so a missing folder cannot turn every file into an
+orphan.
+
+Deletion is scoped to files the command discovered inside the managed folders and to
+records in the JSON stores. Patch files, patched images, and local covers outside the
+managed folders are reported with a refusal reason instead of being deleted. The shared
+content-addressed online cover cache is not treated as one game's orphan; use
+**Configuration > Cover Art > Clear Cover Cache** to clear it. The JSON response carries
+`dryRun`, `orphans`, `bytes`, `size`, `deleted`, `freedBytes`, `freedSize`, `entries`,
+`refused`, and `errors`.
 
 ### `metadata` commands
 

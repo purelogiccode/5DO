@@ -313,11 +313,7 @@ public partial class MainWindow : Window, IDisposable
         ];
         ApplyOsdSettings();
         ApplyVideoPresentationSettings();
-        if (string.IsNullOrWhiteSpace(_settings.SaveDirectory))
-        {
-            _settings.SaveDirectory = Path.Combine(AppSettingsStore.DefaultDirectory, "states");
-        }
-
+        _settings.SaveDirectory = _settings.ResolveSaveDirectory();
         _settings.SaveSlotCount = Math.Clamp(_settings.SaveSlotCount, 1, 100);
         _slots = new SaveStateSlotManager(_settings.SaveDirectory, _settings.SaveSlotCount);
         _slots.Select(Math.Clamp(_settings.SaveSlot, 0, _slots.SlotCount - 1));
@@ -376,6 +372,7 @@ public partial class MainWindow : Window, IDisposable
             _ = new InputTimelineWindow();
             _ = new CompatibilityWindow();
             _ = new GameDetailsWindow();
+            _ = new GameDataWindow();
             _ = new GameCollectionsWindow();
             _ = new LibraryFiltersWindow();
             _ = new RamSearchWindow();
@@ -3664,6 +3661,41 @@ public partial class MainWindow : Window, IDisposable
         AsyncEvent.Run(EditGameMetadataAsync, "editing game metadata");
     }
 
+    private void OnManageLibraryDataAsync(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(ManageLibraryDataAsync, "managing game data");
+    }
+
+    private async Task ManageLibraryDataAsync()
+    {
+        LibraryItem? item = SelectedLibraryItem();
+        if (item is null)
+        {
+            StatusText.Text = "Select a game first.";
+            return;
+        }
+
+        GameLibraryEntry entry = _libraryMetadata.Apply(_libraryState.Apply(item.Entry));
+        var service = new GameDataService(GameDataOptions.FromSettings(_settings));
+        var window = new GameDataWindow(
+            service,
+            GameDataGame.FromEntry(entry),
+            _allGames.Select(candidate => GameDataGame.FromEntry(candidate.Entry)));
+        await window.ShowDialog(this).ConfigureAwait(true);
+        if (service.ConsumeSettingsChanged())
+        {
+            AppSettingsStore.Save(_settings);
+        }
+
+        if (window.ConsumeChanged())
+        {
+            LibraryState fresh = LibraryStateStore.Load();
+            _libraryState.Games = fresh.Games;
+            _libraryMetadata = LibraryMetadataCatalog.Load(_settings.ResolveLibraryMetadataPath());
+            RefreshLibraryDecorations();
+        }
+    }
+
     private void OnLibraryFiltersAsync(object? sender, RoutedEventArgs e)
     {
         AsyncEvent.Run(ShowLibraryFiltersAsync, "editing library filters");
@@ -3714,7 +3746,8 @@ public partial class MainWindow : Window, IDisposable
             _settings.ResolveScreenshotDirectory(),
             _settings.SaveSlotCount,
             _allGames.Select(candidate => candidate.Entry),
-            _settings.CreateRetroAchievementsSettings());
+            _settings.CreateRetroAchievementsSettings(),
+            _settings);
         bool boot = await window.ShowDialog<bool>(this).ConfigureAwait(true);
         bool organizationChanged = window.ConsumeOrganizationChanged();
         bool metadataChanged = window.ConsumeMetadataChanged();

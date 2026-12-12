@@ -3429,10 +3429,20 @@ internal static class Program
             return LibraryListCommand(args);
         }
 
+        if (args.Length >= 2 && string.Equals(args[1], "data", StringComparison.OrdinalIgnoreCase))
+        {
+            return LibraryDataCommand(args);
+        }
+
+        if (args.Length >= 2 && string.Equals(args[1], "clean", StringComparison.OrdinalIgnoreCase))
+        {
+            return LibraryCleanCommand(args);
+        }
+
         if (args.Length < 2 || !string.Equals(args[1], "verify", StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException(
-                "library needs the 'list', 'verify', or 'completion' subcommand.",
+                "library needs the 'list', 'verify', 'completion', 'data', or 'clean' subcommand.",
                 nameof(args));
         }
 
@@ -3803,6 +3813,237 @@ internal static class Program
             games);
         WriteLibraryCompletionOutput(options, result, folders);
         return 0;
+    }
+
+    private static int LibraryDataCommand(string[] args)
+    {
+        ParsedOptions options = Parse(args, startIndex: 2);
+        var game = options.Get("--game");
+        if (string.IsNullOrWhiteSpace(game))
+        {
+            throw new ArgumentException(
+                "library data needs --game <disc path>.",
+                nameof(args));
+        }
+
+        string path;
+        try
+        {
+            path = Path.GetFullPath(game);
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or NotSupportedException
+            or PathTooLongException)
+        {
+            throw new ArgumentException(
+                $"library data --game: '{game}' is not a valid path.",
+                nameof(args),
+                exception);
+        }
+
+        if (!File.Exists(path))
+        {
+            throw new ArgumentException(
+                $"library data --game: '{game}' was not found.",
+                nameof(args));
+        }
+
+        AppSettings settings = AppSettingsStore.Load();
+        GameLibraryEntry? entry = GameLibraryScanner.Inspect(
+            path,
+            coverDirectory: options.Get("--covers") ?? settings.CoverDirectory);
+        if (entry is null)
+        {
+            throw new ArgumentException(
+                "library data --game needs a supported disc image.",
+                nameof(args));
+        }
+
+        GameDataService service = CreateGameDataService(settings, options);
+        GameDataUsage usage = service.Inspect(GameDataGame.FromEntry(entry));
+        CliLibraryDataResult result = ToCliLibraryDataResult(usage);
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliLibraryDataResult));
+            return 0;
+        }
+
+        Console.WriteLine($"game:        {usage.Game.GameName} ({usage.Game.GameId})");
+        Console.WriteLine($"disc:        {usage.Game.DiscPath}");
+        Console.WriteLine($"total:       {result.TotalSize}");
+        foreach (GameDataCategoryUsage category in usage.Categories)
+        {
+            Console.WriteLine(
+                $"{category.DisplayName,-14} {category.FileCount,3} item(s) {GameDataUsage.FormatBytes(category.TotalBytes),10}");
+        }
+
+        return 0;
+    }
+
+    private static int LibraryCleanCommand(string[] args)
+    {
+        ParsedOptions options = Parse(args, startIndex: 2);
+        bool dryRun = options.Get("--dry-run") is not null;
+        bool confirm = options.Get("--confirm") is not null;
+        if (!dryRun && !confirm)
+        {
+            throw new ArgumentException(
+                "library clean needs --dry-run for a preview or --confirm to delete.",
+                nameof(args));
+        }
+
+        AppSettings settings = AppSettingsStore.Load();
+        var folder = options.Get("--folder");
+        List<string> folders = string.IsNullOrWhiteSpace(folder)
+            ? settings.LibraryFolders.Where(candidate => !string.IsNullOrWhiteSpace(candidate)).ToList()
+            : [folder];
+        if (folders.Count == 0)
+        {
+            throw new ArgumentException(
+                "library clean needs --folder or at least one configured library folder.",
+                nameof(args));
+        }
+
+        IReadOnlyList<GameLibraryEntry> scanned = GameLibraryScanner.Scan(
+            folders,
+            cachePath: options.Get("--scan-cache") ?? GameLibraryScanner.DefaultCachePath,
+            deduplicate: true);
+        if (scanned.Count == 0)
+        {
+            throw new ArgumentException(
+                "No supported disc images were found; refusing to clean data without a library baseline.",
+                nameof(args));
+        }
+
+        GameDataService service = CreateGameDataService(settings, options);
+        GameDataOrphanScan scan = service.ScanOrphans(scanned.Select(GameDataGame.FromEntry));
+        GameDataDeleteResult deletion = dryRun
+            ? new GameDataDeleteResult(0, 0, [], [])
+            : service.CleanOrphans(scan);
+        if (service.ConsumeSettingsChanged())
+        {
+            AppSettingsStore.Save(settings);
+        }
+
+        CliLibraryCleanResult result = ToCliLibraryCleanResult(dryRun, scan, deletion);
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliLibraryCleanResult));
+            return result.Ok ? 0 : 1;
+        }
+
+        Console.WriteLine($"library:     {string.Join(", ", folders)}");
+        Console.WriteLine($"orphans:     {result.Orphans} item(s) {result.Size}");
+        foreach (CliLibraryCleanEntry entry in result.Entries)
+        {
+            var refusal = entry.CanDelete ? string.Empty : $" (refused: {entry.RefusalReason})";
+            Console.WriteLine(
+                $"[{entry.Category}] {entry.Path} {entry.Size} {entry.Description}{refusal}");
+        }
+
+        if (dryRun)
+        {
+            Console.WriteLine("dry run:     nothing was deleted.");
+        }
+        else
+        {
+            Console.WriteLine($"deleted:     {result.Deleted} item(s) {result.FreedSize}");
+        }
+
+        foreach (var error in result.Errors)
+        {
+            Console.Error.WriteLine($"error: {error}");
+        }
+
+        return result.Ok ? 0 : 1;
+    }
+
+    private static GameDataService CreateGameDataService(AppSettings settings, ParsedOptions options)
+    {
+        GameDataOptions dataOptions = GameDataOptions.FromSettings(settings);
+        dataOptions.SaveDirectory = options.Get("--save") ?? dataOptions.SaveDirectory;
+        dataOptions.ScreenshotDirectory = options.Get("--screenshots") ?? dataOptions.ScreenshotDirectory;
+        dataOptions.CheatsDirectory = options.Get("--cheats") ?? dataOptions.CheatsDirectory;
+        dataOptions.CoverDirectory = options.Get("--covers") ?? dataOptions.CoverDirectory;
+        dataOptions.CoverCacheDirectory = options.Get("--cover-cache") ?? dataOptions.CoverCacheDirectory;
+        dataOptions.MetadataPath = options.Get("--metadata") ?? dataOptions.MetadataPath;
+        dataOptions.LibraryStatePath = options.Get("--state") ?? dataOptions.LibraryStatePath;
+        return new GameDataService(dataOptions);
+    }
+
+    private static CliLibraryDataResult ToCliLibraryDataResult(GameDataUsage usage)
+    {
+        var categories = usage.Categories
+            .Select(category => new CliGameDataCategory(
+                category.Category.ToString(),
+                category.DisplayName,
+                category.FileCount,
+                category.TotalBytes,
+                GameDataUsage.FormatBytes(category.TotalBytes),
+                category.Items.Select(ToCliGameDataEntry).ToArray()))
+            .ToArray();
+        return new CliLibraryDataResult(
+            Ok: true,
+            usage.Game.GameId,
+            usage.Game.GameName,
+            usage.Game.DiscPath,
+            usage.TotalBytes,
+            usage.TotalSizeText,
+            categories);
+    }
+
+    private static CliGameDataEntry ToCliGameDataEntry(GameDataItem item)
+    {
+        return new CliGameDataEntry(
+            item.Kind.ToString(),
+            item.Path,
+            item.Key,
+            item.Size,
+            GameDataUsage.FormatBytes(item.Size),
+            item.Description,
+            item.CanDelete,
+            item.RefusalReason);
+    }
+
+    private static CliLibraryCleanResult ToCliLibraryCleanResult(
+        bool dryRun,
+        GameDataOrphanScan scan,
+        GameDataDeleteResult deletion)
+    {
+        var entries = scan.Items
+            .Select(item => new CliLibraryCleanEntry(
+                item.Category.ToString(),
+                item.Kind.ToString(),
+                item.Path,
+                item.Key,
+                item.Size,
+                GameDataUsage.FormatBytes(item.Size),
+                item.Description,
+                item.CanDelete,
+                item.RefusalReason))
+            .ToArray();
+        string[] refused = dryRun
+            ? scan.Items
+                .Where(item => !item.CanDelete)
+                .Select(item => $"{item.Path}: {item.RefusalReason}")
+                .ToArray()
+            : deletion.Refused.ToArray();
+        return new CliLibraryCleanResult(
+            deletion.Ok,
+            dryRun,
+            scan.Count,
+            scan.TotalBytes,
+            scan.TotalSizeText,
+            deletion.Deleted,
+            deletion.BytesFreed,
+            GameDataUsage.FormatBytes(deletion.BytesFreed),
+            entries,
+            refused,
+            deletion.Errors.ToArray());
     }
 
     private static CliLibraryCompletionEntry ToCliCompletionEntry(GameLibraryEntry entry)
@@ -7857,6 +8098,12 @@ internal static class Program
         Console.WriteLine("  library completion [--folder dir] [--status all|unset|playing|completed|abandoned] [--json]");
         Console.WriteLine("                     [--game path --set unset|playing|completed|abandoned] [--state path] [--scan-cache path]");
         Console.WriteLine("                                       List or set per-game completion state in library-state.json.");
+        Console.WriteLine("  library data --game path [--save dir] [--screenshots dir] [--cheats dir] [--covers dir]");
+        Console.WriteLine("                     [--metadata path] [--state path] [--json]");
+        Console.WriteLine("                                       Show save-state, screenshot, recording, cheat, patch, cover, and metadata usage.");
+        Console.WriteLine("  library clean [--folder dir] [--dry-run] [--confirm] [--save dir] [--screenshots dir]");
+        Console.WriteLine("                     [--cheats dir] [--covers dir] [--metadata path] [--state path] [--json]");
+        Console.WriteLine("                                       Preview or remove data that no longer belongs to a library game.");
         Console.WriteLine("  metadata lookup <title> [--game-id ID] [--url URL] [--cache path] [--write [path]] [--json]");
         Console.WriteLine("                                       Match an external library-metadata catalog and cache it.");
         Console.WriteLine("  metadata media <disc> --add path|--remove path|--list [--metadata path] [--game-id ID] [--json]");
@@ -8004,6 +8251,7 @@ internal static class Program
             "--audio-swap",
             "--cheat-auto",
             "--clio-timer-stats",
+            "--confirm",
             "--cycle-classes",
             "--disabled",
             "--dry-run",

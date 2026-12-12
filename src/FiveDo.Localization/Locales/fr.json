@@ -793,6 +793,14 @@
     "ui.show_per_stage_timing": "Afficher les temps par étape",
     "ui.audio_time_stretch": "Étirer l’audio de l’avance rapide et du ralenti",
     "ui.audio_time_stretch_mute_above": "Muet au-delà de la vitesse",
-    "ui.audio_time_stretch_explain": "L’étirement temporel garde le ton et le tempo intelligibles à 0,5x, 2x et 4x. Le ralenti 0,25x et les vitesses supérieures au seuil restent muets. Seule la sortie en direct est étirée."
+    "ui.audio_time_stretch_explain": "L’étirement temporel garde le ton et le tempo intelligibles à 0,5x, 2x et 4x. Le ralenti 0,25x et les vitesses supérieures au seuil restent muets. Seule la sortie en direct est étirée.",
+    "ui.game_data_title": "Données du jeu",
+    "ui.game_data_manage": "Gérer les données du jeu...",
+    "ui.game_data_open": "Ouvrir",
+    "ui.game_data_delete": "Supprimer...",
+    "ui.game_data_orphaned": "Données orphelines",
+    "ui.game_data_scan_orphans": "Rechercher les orphelines",
+    "ui.game_data_delete_orphans": "Supprimer les orphelines...",
+    "ui.game_data_close": "Fermer"
   }
 }

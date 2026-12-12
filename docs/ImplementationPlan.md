@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-12
 **Release:** v1.22.0
-**Suite:** 3,159/3,159
+**Suite:** 3,169/3,169
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -36,10 +36,10 @@ measurement.
    visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, and `UX-57` are P3 polish
    and should not displace the current rendering/media work. `UX-58` library compatibility
    badges, filters, and sort are complete.
-6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support is complete, and `UX-61`
-   completion tracking and the Continue shelf are complete. `UX-60` disc ripper and
-   `UX-62` per-game data cleanup are the strongest product candidates; `UX-65`-`UX-71`
-   are bounded input, audio, netplay, and developer candidates.
+6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
+   tracking, and `UX-62` per-game data cleanup are complete. `UX-60` disc ripper is the
+   strongest product candidate; `UX-65`-`UX-71` are bounded input, audio, netplay, and
+   developer candidates.
 
 `REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
 
@@ -258,13 +258,12 @@ config).
 ### 2.8 P2/P3 — Additional 5DO-native features
 
 These come from the 5DO platform and preservation review, not RPCS3 parity. `UX-60` is
-the strongest preservation candidate; `UX-62` is library quality-of-life; the rest are
-bounded input, audio, netplay, and developer candidates.
+the strongest preservation candidate; the rest are bounded input, audio, netplay, and
+developer candidates.
 
 | ID | Gap |
 |---|---|
 | `UX-60` | 5DO can boot and verify a physical disc, but it cannot rip one. |
-| `UX-62` | Per-game states, screenshots, recordings, cheats, patches, and covers have no size view or scoped cleanup. |
 | `UX-65` | The CLI cannot control a running desktop session; external tools have no IPC surface. |
 | `UX-66` | Netplay is limited to two players; the 8-port PBUS model is unused online. |
 | `UX-67` | Device state is visible only through CLI traces, not a live read-only inspector. |
@@ -285,15 +284,7 @@ bounded input, audio, netplay, and developer candidates.
     reference image, DAT match/mismatch is reported, and synthetic-source tests plus
     docs cover the path.
 
-- [ ] **UX-62 - Per-game data cleanup and disk usage** - **Candidate**, M.
-  - Remaining: add **Manage Game Data...** (Game Details/context menu) showing the size
-    of save states, screenshots, recordings, cheats, patches, covers, and metadata, with
-    scoped deletion, open-folder, and orphan cleanup for removed games. Add CLI
-    `library data --game` and `library clean --dry-run`.
-  - Done when: sizes match on-disk data, deletion is confirmed and scoped, orphan
-    cleanup is dry-run first, and path/refusal/migration tests pass.
-
-- [ ] **UX-65 — IPC control socket** — **Candidate**, M.
+- [ ] **UX-65 - IPC control socket** - **Candidate**, M.
   - Remaining: add an opt-in local IPC server (Windows named pipe, Unix domain socket)
     with a small JSON request/response protocol for status, game, frame, paused, FPS,
     start/stop/pause/resume, save/load slot, screenshot, cheat enable/disable, and patch
@@ -515,6 +506,16 @@ history remains in git history; the checklist below is the current record.
   `LibraryCompletionTests`, `ContinueShelfTests`, `CliLibraryCompletionTests`,
   `LibraryItemTests`.
 
+- [X] **UX-62** - Per-game data cleanup and disk usage: a host `GameDataService` that
+  measures save states, screenshots, recordings, cheats, patches, covers, and metadata
+  (including path-keyed library-state migration), scoped deletion, local cover/folder
+  actions, and a dry-run-first orphan scan. Game Details and **File > Manage Game Data...**
+  open the new manager; CLI `library data --game` and `library clean --dry-run/--confirm`
+  expose the same inventory. User-owned patch and cover files outside the managed folders
+  and the shared online cover cache are refused.
+  Evidence: [CliReference.md](CliReference.md), [UserGuide.md](UserGuide.md),
+  `GameDataUsageTests`, `CliLibraryDataTests`.
+
 - [X] **UX-63** — Turbo/autofire and macro bindings: per-player/per-button turbo at
   2-30 Hz with Hold/Toggle modes, frame-aligned macro playback of recorder scripts,
   profile persistence, hardcore suppression, and an Input Bindings tab.
@@ -680,9 +681,9 @@ status; `REL-15` waits on `UX-16`.
     after the current rendering/media work; `UX-53` is the next developer tool and
     `UX-59` is the visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, and
     `UX-57` are P3 polish; `UX-58` is complete. None changes emulation behavior.
-12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support and `UX-61` completion
-    tracking are complete; `UX-60` disc ripper and `UX-62` per-game data cleanup are the
-    strongest product candidates; `UX-65`-`UX-71` are bounded input, audio, netplay, and
+12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
+    tracking, and `UX-62` per-game data cleanup are complete; `UX-60` disc ripper is the
+    strongest product candidate; `UX-65`-`UX-71` are bounded input, audio, netplay, and
     developer candidates.
 
 **Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform

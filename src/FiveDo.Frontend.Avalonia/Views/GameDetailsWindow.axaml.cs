@@ -29,6 +29,7 @@ public partial class GameDetailsWindow : Window
     private readonly string _saveDirectory;
     private readonly string _screenshotDirectory;
     private readonly int _slotCount;
+    private readonly AppSettings? _settings;
     private GameDetailsInfo _details;
     private MultiDiscSet? _discSet;
     private Bitmap? _cover;
@@ -73,6 +74,7 @@ public partial class GameDetailsWindow : Window
     /// <param name="slotCount">Number of save slots to inspect.</param>
     /// <param name="libraryEntries">Optional full library for multi-disc detection.</param>
     /// <param name="achievementSettings">RetroAchievements account settings.</param>
+    /// <param name="settings">Optional full settings used for data management.</param>
     public GameDetailsWindow(
         LibraryItem item,
         LibraryState libraryState,
@@ -81,7 +83,8 @@ public partial class GameDetailsWindow : Window
         string screenshotDirectory,
         int slotCount = 10,
         IEnumerable<GameLibraryEntry>? libraryEntries = null,
-        RetroAchievementsSettings? achievementSettings = null)
+        RetroAchievementsSettings? achievementSettings = null,
+        AppSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(libraryState);
@@ -90,6 +93,7 @@ public partial class GameDetailsWindow : Window
         _libraryState = libraryState;
         _libraryEntries = libraryEntries?.ToArray() ?? [];
         _achievementSettings = achievementSettings ?? new RetroAchievementsSettings();
+        _settings = settings;
         _metadataPath = metadataPath;
         _saveDirectory = saveDirectory;
         _screenshotDirectory = screenshotDirectory;
@@ -304,6 +308,46 @@ public partial class GameDetailsWindow : Window
     private void OnScreenshots(object? sender, RoutedEventArgs e)
     {
         AsyncEvent.Run(ShowScreenshotsAsync, "showing game screenshots");
+    }
+
+    private void OnManageData(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(ManageDataAsync, "managing game data");
+    }
+
+    private async Task ManageDataAsync()
+    {
+        AppSettings settings = _settings ?? new AppSettings
+        {
+            SaveDirectory = _saveDirectory,
+            ScreenshotDirectory = _screenshotDirectory,
+            LibraryMetadataPath = _metadataPath,
+            SaveSlotCount = _slotCount,
+        };
+        var service = new GameDataService(GameDataOptions.FromSettings(settings));
+        var window = new GameDataWindow(
+            service,
+            GameDataGame.FromEntry(_details.Entry),
+            _libraryEntries.Select(GameDataGame.FromEntry));
+        await window.ShowDialog(this).ConfigureAwait(true);
+        if (service.ConsumeSettingsChanged())
+        {
+            AppSettingsStore.Save(settings);
+        }
+
+        if (!window.ConsumeChanged())
+        {
+            return;
+        }
+
+        _libraryState.Games = LibraryStateStore.Load().Games;
+        _metadataChanged = true;
+        _details = BuildDetails();
+        DataContext = _details;
+        SyncCompletionBox();
+        UpdateDiscSet();
+        LoadCover();
+        StatusText.Text = "Game data changed.";
     }
 
     private void OnLoadAchievements(object? sender, RoutedEventArgs e)

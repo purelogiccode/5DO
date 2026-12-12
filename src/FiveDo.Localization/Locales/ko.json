@@ -793,6 +793,14 @@
     "ui.show_per_stage_timing": "단계별 시간 표시",
     "ui.audio_time_stretch": "빨리 감기 및 슬로 모션 오디오 시간 늘리기",
     "ui.audio_time_stretch_mute_above": "이 속도 이상은 음소거",
-    "ui.audio_time_stretch_explain": "시간 늘리기는 0.5x, 2x, 4x에서도 음높이와 템포를 알아듣기 쉽게 유지합니다. 0.25x 슬로 모션과 임계값을 초과하는 속도는 음소거됩니다. 라이브 출력만 늘어납니다."
+    "ui.audio_time_stretch_explain": "시간 늘리기는 0.5x, 2x, 4x에서도 음높이와 템포를 알아듣기 쉽게 유지합니다. 0.25x 슬로 모션과 임계값을 초과하는 속도는 음소거됩니다. 라이브 출력만 늘어납니다.",
+    "ui.game_data_title": "게임 데이터",
+    "ui.game_data_manage": "게임 데이터 관리...",
+    "ui.game_data_open": "열기",
+    "ui.game_data_delete": "삭제...",
+    "ui.game_data_orphaned": "고아 데이터",
+    "ui.game_data_scan_orphans": "고아 데이터 검색",
+    "ui.game_data_delete_orphans": "고아 데이터 삭제...",
+    "ui.game_data_close": "닫기"
   }
 }
