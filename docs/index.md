@@ -95,7 +95,10 @@ the Continue shelf, compatibility badges/filter/sort, true-2x production complet
 turbo/autofire and macros, the ODE virtual-disc desktop root, xdelta3/VCDIFF and CHD disc
 patches, the memory viewer and frame-time overlay, pitch-preserving time stretch, netplay
 chat/delay hardening plus a final-frame completion fix, Flatpak repository/sandbox
-diagnostics, and the theme-switch fix. The suite is **3,154/3,154**; Release build,
+diagnostics, and the theme-switch fix; the post-tag audit also fixed the netplay
+completion/content fingerprint and stop paths, PAL2 true-2x clipping, memory-viewer
+region bounds, mixed-width CPU frame tails, focus-loss turbo toggles, save-directory
+synchronization, and theme-label localization. The suite is **3,159/3,159**; Release build,
 format, InspectCode, strict docs, and the desktop smoke are clean. No tag has been cut for
 this snapshot.
 
