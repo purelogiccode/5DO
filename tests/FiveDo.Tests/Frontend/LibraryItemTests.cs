@@ -1,0 +1,56 @@
+using System;
+using System.Collections.Generic;
+using FiveDo.Frontend.Avalonia.ViewModels;
+using FiveDo.Host;
+
+namespace FiveDo.Tests.Frontend;
+
+/// <summary>Covers the library card view model used by the grid and list templates.</summary>
+public sealed class LibraryItemTests
+{
+    [Fact]
+    public void CompletionBadge_IsExposedAndSurvivesAnEntryUpdate()
+    {
+        var completedAt = new DateTime(2026, 12, 1, 18, 30, 0, DateTimeKind.Utc);
+        GameLibraryEntry entry = CreateEntry() with
+        {
+            CompletionStatus = LibraryCompletionStatus.Completed,
+            CompletedAtUtc = completedAt,
+        };
+        var item = new LibraryItem(entry);
+
+        Assert.True(item.HasCompletionBadge);
+        Assert.True(item.IsCompleted);
+        Assert.Equal("Completed", item.CompletionBadge);
+        Assert.Contains("Marked completed", item.CompletionTip, StringComparison.Ordinal);
+        Assert.Contains("Marked completed", item.Tip, StringComparison.Ordinal);
+
+        var notifications = new List<string?>();
+        item.PropertyChanged += (_, args) => notifications.Add(args.PropertyName);
+        item.Update(CreateEntry() with { CompletionStatus = LibraryCompletionStatus.Playing });
+
+        Assert.True(item.HasCompletionBadge);
+        Assert.False(item.IsCompleted);
+        Assert.Equal("Playing", item.CompletionBadge);
+        Assert.Contains(nameof(LibraryItem.HasCompletionBadge), notifications, StringComparer.Ordinal);
+        Assert.Contains(nameof(LibraryItem.CompletionBadge), notifications, StringComparer.Ordinal);
+        Assert.Contains(nameof(LibraryItem.IsCompleted), notifications, StringComparer.Ordinal);
+
+        item.Update(CreateEntry());
+        Assert.False(item.HasCompletionBadge);
+        Assert.Empty(item.CompletionBadge);
+        Assert.Empty(item.CompletionTip);
+    }
+
+    private static GameLibraryEntry CreateEntry()
+    {
+        return new GameLibraryEntry(
+            "game.iso",
+            "ISO",
+            3,
+            "F3AF1B13",
+            "Test Game",
+            Known: true,
+            Error: string.Empty);
+    }
+}

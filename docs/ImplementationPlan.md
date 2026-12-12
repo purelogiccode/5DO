@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-11
 **Release:** v1.22.0
-**Suite:** 3,103/3,103
+**Suite:** 3,104/3,104
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -515,15 +515,18 @@ history remains in git history; the checklist below is the current record.
   allocation-free monitor, and unchanged 600-frame hash `0x76175DC5`.
   Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md),
   [Performance.md](Performance.md) §8.12.
-- [X] **UX-61** — Game completion tracking and Continue shelf: `LibraryCompletionStatus`
+- [X] **UX-61** - Game completion tracking and Continue shelf: `LibraryCompletionStatus`
   (`Unset`/`Playing`/`Completed`/`Abandoned`) and `CompletedAtUtc` in `LibraryState`
   (version 2 with in-place version 1 migration), library badges plus
   Playing/Completed/Abandoned filters and a Completion sort, completion editing in Game
   Details, CLI `library completion`, and a Continue shelf that boots the most recently
   played game with its newest manual slot or the rolling autosave (manual wins a tie).
-  Evidence: [Configuration.md](Configuration.md), [CliReference.md](CliReference.md),
-  [UserGuide.md](UserGuide.md), `LibraryCompletionTests`, `ContinueShelfTests`,
-  `CliLibraryCompletionTests`.
+  Also fixed the cover-resolution in-place update that dropped user decorations from
+  visible cards.
+  Evidence: [Compatibility.md](Compatibility.md) §10.5A, [Configuration.md](Configuration.md),
+  [CliReference.md](CliReference.md), [UserGuide.md](UserGuide.md),
+  `LibraryCompletionTests`, `ContinueShelfTests`, `CliLibraryCompletionTests`,
+  `LibraryItemTests`.
 
 ### 4.4 Video and presentation
 

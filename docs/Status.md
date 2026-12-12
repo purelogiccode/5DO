@@ -13,7 +13,7 @@ autosave in one action (an explicit manual slot wins a tie). `5do library comple
 or sets the same state, with `--status`, `--game`/`--set`, `--state`, and `--json`. Tests
 cover the store roundtrip and migration, unknown-status fallback, filters and sort,
 save-slot precedence (manual vs autosave, other-game autosave ignored, ordering and cap),
-Game Details exposure, and the CLI. Suite **3,103/3,103**, format and build clean.
+Game Details exposure, and the CLI. Suite **3,104/3,104**, format and build clean.
 
 **2026-12-11, pitch-preserving live audio (`UX-64`):** fast-forward and 0.5x slow motion
 can now keep audio intelligible instead of muting it. A streaming WSOLA stage on the live

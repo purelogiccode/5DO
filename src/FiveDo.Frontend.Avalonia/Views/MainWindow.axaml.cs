@@ -5871,7 +5871,11 @@ public partial class MainWindow : Window, IDisposable
             {
                 if (itemsByPath.TryGetValue(entry.Path, out LibraryItem? item))
                 {
-                    item.Update(entry);
+                    // Cover resolution works on raw scanner entries, so the user state,
+                    // metadata, and disc health must be reapplied before the item updates.
+                    // Without this, a cover refresh would drop favorites, play time,
+                    // collections, and completion badges from the visible cards.
+                    item.Update(DecorateEntry(entry));
                     updated++;
                 }
             }
