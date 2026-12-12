@@ -1,5 +1,13 @@
 # Project Status and Next Steps
 
+**2026-12-12, branch integration:** merged `feature/ux-61-library-completion` and
+`feature/vid-20-true-2x-completeness` into `master` after `SYS-31`, `UX-63`, and the
+theme-switch fix. The only conflicts were the shared changelog and plan/status/test
+records; both feature histories are preserved. `UX-61` added completion tracking and the
+Continue shelf; `VID-20` moved the true-2x path to production completeness with the
+377/378 Linux x64 corpus and 50/50 panel evidence. Suite **3,132/3,132**, build, format,
+InspectCode, docs, and desktop smoke clean.
+
 **2026-12-11, completion tracking and Continue shelf (`UX-61`):** the library now stores
 a per-game `CompletionStatus` (`Unset`, `Playing`, `Completed`, `Abandoned`) and
 `CompletedAtUtc` in `library-state.json` (version 2). Version 1 files upgrade in place and

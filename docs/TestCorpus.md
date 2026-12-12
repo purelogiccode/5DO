@@ -5394,4 +5394,3 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
   residual list and per-title guidance are in [`KnownIssues.md`](KnownIssues.md).
 - Residuals: the mode remains opt-in; a true 4K internal CEL path and GPU CEL rasterization
   are separate research items (`VID-01`, `VID-21`).
-

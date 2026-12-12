@@ -1,8 +1,8 @@
 # 5DO Implementation Plan
 
-**Snapshot:** 2026-12-11
+**Snapshot:** 2026-12-12
 **Release:** v1.22.0
-**Suite:** 3,107/3,107
+**Suite:** 3,132/3,132
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -291,8 +291,7 @@ bounded input, audio, netplay, and developer candidates.
     reference image, DAT match/mismatch is reported, and synthetic-source tests plus
     docs cover the path.
 
-
-- [ ] **UX-62 — Per-game data cleanup and disk usage** — **Candidate**, M.
+- [ ] **UX-62 - Per-game data cleanup and disk usage** - **Candidate**, M.
   - Remaining: add **Manage Game Data...** (Game Details/context menu) showing the size
     of save states, screenshots, recordings, cheats, patches, covers, and metadata, with
     scoped deletion, open-folder, and orphan cleanup for removed games. Add CLI
