@@ -80,6 +80,12 @@ internal static class Program
     /// </summary>
     internal static string? SmokeOutputPath { get; private set; }
 
+    /// <summary>
+    /// Gets the <c>--ipc</c>/<c>--no-ipc</c> override for the local control socket, or
+    /// <see langword="null"/> to use the saved setting.
+    /// </summary>
+    internal static bool? IpcControlOverride { get; private set; }
+
     /// <summary>Writes the host's join code for the desktop lobby automation.</summary>
     /// <param name="code">Join code to write.</param>
     internal static void ReportNetplayJoinCode(string code)
@@ -372,6 +378,11 @@ internal static class Program
 
             SmokeTest = HasFlag(args, "--smoke-test");
             SmokeOutputPath = FindOptionValue(args, "--smoke-output");
+            IpcControlOverride = HasFlag(args, "--ipc")
+                ? true
+                : HasFlag(args, "--no-ipc")
+                    ? false
+                    : null;
             if (HasFlag(args, "--gl-probe"))
             {
                 if (!GlProbeOptions.TryParse(args, out GlProbeOptions? probe, out var probeError))

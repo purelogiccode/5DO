@@ -37,9 +37,9 @@ measurement.
    and should not displace the current rendering/media work. `UX-58` library compatibility
    badges, filters, and sort are complete.
 6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
-   tracking, and `UX-62` per-game data cleanup are complete. `UX-60` disc ripper is the
-   strongest product candidate; `UX-65`-`UX-71` are bounded input, audio, netplay, and
-   developer candidates.
+   tracking, `UX-62` per-game data cleanup, and `UX-65` local IPC control are complete.
+   `UX-60` disc ripper is the strongest product candidate; `UX-66`-`UX-71` are bounded
+   input, audio, netplay, and developer candidates.
 
 `REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
 
@@ -264,7 +264,6 @@ developer candidates.
 | ID | Gap |
 |---|---|
 | `UX-60` | 5DO can boot and verify a physical disc, but it cannot rip one. |
-| `UX-65` | The CLI cannot control a running desktop session; external tools have no IPC surface. |
 | `UX-66` | Netplay is limited to two players; the 8-port PBUS model is unused online. |
 | `UX-67` | Device state is visible only through CLI traces, not a live read-only inspector. |
 | `UX-68` | There is no interactive debug transport for 3DO homebrew; CLI tracing is one-shot. |
@@ -283,15 +282,6 @@ developer candidates.
     tracks match the disc TOC, the output boots to the same 600-frame hash/PC as a
     reference image, DAT match/mismatch is reported, and synthetic-source tests plus
     docs cover the path.
-
-- [ ] **UX-65 - IPC control socket** - **Candidate**, M.
-  - Remaining: add an opt-in local IPC server (Windows named pipe, Unix domain socket)
-    with a small JSON request/response protocol for status, game, frame, paused, FPS,
-    start/stop/pause/resume, save/load slot, screenshot, cheat enable/disable, and patch
-    list/toggle. Local-only, token-authenticated, documented for Stream Deck/OBS/scripts.
-  - Done when: a sample client can query and control a running session, remote and
-    unauthenticated requests are rejected, errors are typed, and framing/auth/command
-    tests pass.
 
 - [ ] **UX-66 — Four-player netplay and spectator mode** — **Candidate**, L.
   - Remaining: extend the two-player lockstep/lobby contract to 3-4 players (and
@@ -522,6 +512,18 @@ history remains in git history; the checklist below is the current record.
   Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md),
   [KnownIssues.md](KnownIssues.md), [TestCorpus.md](TestCorpus.md).
 
+- [X] **UX-65** — Local IPC control socket: an opt-in `IpcControlServer` in the host
+  speaks newline-delimited JSON over a Windows named pipe or a Unix domain socket scoped
+  to the data directory, with a 256-bit `ipc/control.token`, constant-time comparison,
+  request/response limits, typed errors, and no TCP listener. The desktop implements
+  `IIpcSessionControl` (status, game, frame, fps, paused, start/stop/pause/resume,
+  save/load slot, screenshot, cheat list/toggle, patch list/toggle) and exposes
+  **Settings > Automation**; `5do ipc` adds the client plus `info`, `token`, and `call`.
+  Range checks, framing, authentication, concurrency, and command tests pass.
+  Evidence: [IpcControl.md](IpcControl.md), [CliReference.md](CliReference.md),
+  [Configuration.md](Configuration.md), [Privacy.md](Privacy.md),
+  `IpcControlSocketTests`, `CliIpcTests`.
+
 ### 4.4 Video and presentation
 
 - [X] **VID-16** — VDLP pixel formats 0RGB1555, RGB565, XRGB8888.
@@ -682,9 +684,9 @@ status; `REL-15` waits on `UX-16`.
     `UX-59` is the visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, and
     `UX-57` are P3 polish; `UX-58` is complete. None changes emulation behavior.
 12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
-    tracking, and `UX-62` per-game data cleanup are complete; `UX-60` disc ripper is the
-    strongest product candidate; `UX-65`-`UX-71` are bounded input, audio, netplay, and
-    developer candidates.
+    tracking, `UX-62` per-game data cleanup, and `UX-65` local IPC control are complete;
+    `UX-60` disc ripper is the strongest product candidate; `UX-66`-`UX-71` are bounded
+    input, audio, netplay, and developer candidates.
 
 **Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform
 smoke, or packaging gate is failing.
@@ -770,6 +772,7 @@ bash packaging/linux/build-flatpak-repo.sh --bundle artifacts/bundle/linux-x64 -
 - [NetplayProbe.md](NetplayProbe.md) — direct-IP netplay evidence.
 - [RetroAchievements.md](RetroAchievements.md) — achievement client, leaderboards, limits.
 - [DiscPatches.md](DiscPatches.md) — IPS/BPS/xdelta3 patch behavior and evidence.
+- [IpcControl.md](IpcControl.md) — local control-socket protocol, security, and automation recipes.
 
 Detailed pre-2026-12-11 history is retained in git history. New work belongs here; a
 completed item moves from §2 to §4 when its done-when line is satisfied and its evidence

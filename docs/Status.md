@@ -1,5 +1,18 @@
 # Project Status and Next Steps
 
+**2026-12-12, local IPC control socket (`UX-65`):** the desktop can now host an opt-in
+local control socket for Stream Deck, OBS, and scripts. `IpcControlServer` speaks
+newline-delimited JSON over a Windows named pipe or a Unix domain socket scoped to the data
+directory, requires the 256-bit token in `ipc/control.token`, compares it in constant time,
+caps request/response frames, and returns typed errors. The desktop implements
+`IIpcSessionControl` for status, game, frame, fps, paused, start/stop/pause/resume,
+save/load slot, screenshot, and cheat list/toggle; **Settings > Automation** enables the
+socket and rotates the token. `5do ipc` adds the client, `info`, `token`, and `call`.
+Runtime patch commands return `command.unsupported` until the `UX-51` patch manager lands.
+There is no TCP listener, so remote access is impossible by construction.
+Evidence: `IpcControlSocketTests` (16), `CliIpcTests` (9), `AppSettingsStoreTests`,
+[IpcControl.md](IpcControl.md), [CliReference.md](CliReference.md).
+
 **2026-12-12, per-game data cleanup (`UX-62`):** Game Details and
 **File > Manage Game Data...** now show the disk usage of a game's save states,
 screenshots, recordings, cheats, patch files/profile, cover, and metadata. Deletion is

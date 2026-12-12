@@ -676,6 +676,17 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
 
 ## Tooling and UI
 
+- The local IPC control socket is opt-in and desktop-only. The CLI is a client, not a
+  host: `5do ipc` requires a running desktop session with
+  `IpcControlEnabled` (or `--ipc`) set. Runtime game patches answer
+  `command.unsupported` until the `UX-51` patch manager lands; the rest of the protocol
+  (status, lifecycle, save/load, screenshot, cheats) is complete. Windows named pipes use
+  `PipeOptions.CurrentUserOnly`, so a second user or a remote SMB client cannot connect;
+  Unix sockets rely on the data-directory permissions plus the token. Rotating the token
+  from Settings writes it on OK and restarts a running socket; `5do ipc token --rotate`
+  rotates the file directly, and a running desktop keeps its old token until the next
+  settings save or restart. A stale Unix socket file after a crash is removed by the next
+  start when no listener answers. See [Local IPC control](IpcControl.md).
 - `fs list`/`fs extract` now parse the Opera file system directly from ISO, BIN,
   CUE+BIN, and CHD images. The parser handles multi-block directories and
   `burst`/`gap` file layouts; malformed or non-3DO images fail with a clear parse

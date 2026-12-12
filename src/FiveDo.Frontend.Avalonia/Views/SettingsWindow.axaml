@@ -848,6 +848,43 @@
                     </Grid>
                 </ScrollViewer>
             </TabItem>
+
+            <TabItem Header="Automation" ToolTip.Tip="Local IPC control socket for Stream Deck, OBS, and scripts.">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <Grid ColumnDefinitions="190,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="8">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Text="Automation"
+                                   FontWeight="SemiBold" Margin="0,0,0,8"
+                                   ToolTip.Tip="Let local scripts and streaming tools query and control a running session." />
+                        <CheckBox x:Name="IpcControlCheck" Grid.Row="1" Grid.Column="1"
+                                  Content="Enable local IPC control socket"
+                                  Click="OnIpcEnabledChanged"
+                                  ToolTip.Tip="Listens on a Windows named pipe or Unix domain socket, never a TCP port. Every request must present the token stored in the token file. Takes effect when you choose OK." />
+                        <TextBlock Grid.Row="2" Grid.Column="1"
+                                   Text="Local only: the socket has no network address, and every request needs the token below."
+                                   Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,12"
+                                   ToolTip.Tip="Use 5do ipc from scripts, or any client that speaks the JSON protocol in docs/IpcControl.md." />
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Endpoint" VerticalAlignment="Center"
+                                   ToolTip.Tip="Named pipe or Unix domain socket used by 5do ipc." />
+                        <TextBox x:Name="IpcEndpointBox" Grid.Row="3" Grid.Column="1" IsReadOnly="True"
+                                 ToolTip.Tip="Read-only. The endpoint is derived from the active data directory or profile." />
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Token file" VerticalAlignment="Center"
+                                   ToolTip.Tip="Clients running as the current user read this file. Keep it private." />
+                        <TextBox x:Name="IpcTokenFileBox" Grid.Row="4" Grid.Column="1" IsReadOnly="True"
+                                 ToolTip.Tip="Owner-only file permissions on Unix; %LOCALAPPDATA% permissions on Windows." />
+                        <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2"
+                                    Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                            <Button x:Name="RotateIpcTokenButton" Content="Rotate token"
+                                    Click="OnRotateIpcToken"
+                                    ToolTip.Tip="Create a new token and restart the socket when you choose OK. Existing clients must read the new token." />
+                            <TextBlock x:Name="IpcStatusText" VerticalAlignment="Center" Opacity="0.75"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2"
+                                   Text="The CLI mirrors every command: 5do ipc status, pause, save --slot 4, screenshot, cheat &lt;name&gt; --enable. See docs/IpcControl.md."
+                                   Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,12,0,0" />
+                    </Grid>
+                </ScrollViewer>
+            </TabItem>
         </TabControl>
 
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,12,0,0">

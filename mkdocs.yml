@@ -128,6 +128,7 @@ nav:
       - Render capabilities: RenderCapabilities.md
       - Cheats: Cheats.md
       - Disc patches: DiscPatches.md
+      - Local IPC control: IpcControl.md
       - RetroAchievements: RetroAchievements.md
       - RetroAchievements hardcore compliance: RetroAchievementsCompliance.md
       - TAS movies: Tas.md

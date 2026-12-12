@@ -10,6 +10,18 @@ interpolation, void-bar, and live-clock features.
 
 ### Added
 
+- **Local IPC control socket.** The desktop hosts an opt-in newline-delimited JSON control
+  server over a Windows named pipe or a Unix domain socket scoped to the data directory.
+  `status`, `game`, `frame`, `fps`, `paused`, `start`/`stop`/`pause`/`resume`,
+  `save`/`load`, `screenshot`, `cheats`/`cheat`, and `patches`/`patch` are authenticated
+  with a 256-bit `ipc/control.token` compared in constant time. Frames are capped at
+  64 KiB in and 1 MiB out, connections close after three failed tokens, and no TCP port is
+  opened. **Settings > Automation** enables the socket and rotates the token; desktop
+  `--ipc`/`--no-ipc` override the setting for one launch; `5do ipc` provides the client
+  plus `info`, `token`, and `call`. Runtime patch commands answer `command.unsupported`
+  until the UX-51 patch manager lands. Settings schema 14 adds `IpcControlEnabled`.
+  Framing, authentication, concurrency, typed-error, and CLI tests pass, and the protocol
+  is documented in `docs/IpcControl.md` for Stream Deck/OBS/scripts.
 - **Per-game data cleanup and disk usage.** **Manage Game Data...** in Game Details and
   **File** shows the size of a game's save states, screenshots, recordings, cheats, patch
   files/profile, cover, and metadata, with scoped deletion, open-folder actions, and a

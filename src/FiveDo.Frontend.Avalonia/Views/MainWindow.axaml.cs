@@ -457,6 +457,7 @@ public partial class MainWindow : Window, IDisposable
         Opened += OnOpened;
         UpdateSlotText();
         UpdateAutoSaveMenu();
+        ApplyIpcControlSettings();
         Serilog.Log.Information("Startup timing: MainWindow constructor completed at {ElapsedMs} ms.", _startupClock.ElapsedMilliseconds);
     }
 
@@ -2177,6 +2178,7 @@ public partial class MainWindow : Window, IDisposable
 
         SyncInputAssists(showNotice: true);
         _gameSessionActive = true;
+        _ipcFaulted = false;
         _gamepad?.ResetHotkeyState();
         if (!_running)
         {
@@ -2294,6 +2296,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _gameSessionActive = false;
+        _ipcLastStatus = null;
 
         _playtime.Stop();
         RefreshLibraryDecorations();
@@ -3864,7 +3867,14 @@ public partial class MainWindow : Window, IDisposable
         CaptureScreenshot(label: null, quiet: false);
     }
 
-    private void CaptureScreenshot(string? label, bool quiet)
+    /// <summary>
+    /// Captures a screenshot through the active presenter.
+    /// </summary>
+    /// <param name="label">Optional file-name label.</param>
+    /// <param name="quiet">Suppresses the OSD and status line.</param>
+    /// <param name="captured">Receives the written path; the OpenGL path calls it asynchronously.</param>
+    /// <returns><see langword="true"/> when a capture was started or written.</returns>
+    private bool CaptureScreenshot(string? label, bool quiet, Action<string>? captured = null)
     {
         if (_machine is null)
         {
@@ -3873,7 +3883,7 @@ public partial class MainWindow : Window, IDisposable
                 ShowOsd("Boot a disc before taking a screenshot.", OsdSeverity.Warning);
             }
 
-            return;
+            return false;
         }
 
         var directory = _settings.ResolveScreenshotDirectory();
@@ -3893,7 +3903,7 @@ public partial class MainWindow : Window, IDisposable
         {
             if (!TryWriteScreenshot(path, () => ScreenshotEncoder.WriteBgra(direct3DPixels, direct3DWidth, direct3DHeight, path, format)))
             {
-                return;
+                return false;
             }
 
             if (_settings.SaveNativeScreenshot)
@@ -3902,7 +3912,8 @@ public partial class MainWindow : Window, IDisposable
             }
 
             ReportScreenshot(path, quiet: quiet);
-            return;
+            captured?.Invoke(path);
+            return true;
         }
 
         if (_rendererKind == VideoRendererKind.OpenGl && Video.IsOpenGlAvailable && !_openGlDisabled)
@@ -3914,7 +3925,7 @@ public partial class MainWindow : Window, IDisposable
                 StatusText.Text = "Capturing screenshot...";
             }
 
-            return;
+            return true;
 
             void OnCaptured(object? sender, CaptureCompletedEventArgs e)
             {
@@ -3930,13 +3941,18 @@ public partial class MainWindow : Window, IDisposable
                 }
 
                 ReportScreenshot(path, quiet: quiet);
+                captured?.Invoke(path);
             }
         }
 
         if (SaveNativeScreenshot(path, format))
         {
             ReportScreenshot(path, fromCpuFrame: true, quiet: quiet);
+            captured?.Invoke(path);
+            return true;
         }
+
+        return false;
     }
 
     /// <summary>
@@ -6461,6 +6477,8 @@ public partial class MainWindow : Window, IDisposable
             StatusText.Text = "Settings could not be saved; check the data folder permissions.";
         }
 
+        ApplyIpcControlSettings();
+
         if (!string.Equals(
                 previousSaveDirectory,
                 _settings.SaveDirectory,
@@ -7858,6 +7876,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnCoreStatus(CoreStatus status)
     {
+        _ipcLastStatus = status;
         if (_gamepad?.ConsumeQuickMenuToggle() == true && _settings.QuickMenuEnabled)
         {
             ToggleQuickMenu();
@@ -9137,6 +9156,7 @@ public partial class MainWindow : Window, IDisposable
             {
                 var exception = args.Exception;
                 _running = false;
+                _ipcFaulted = true;
                 SetPlayState(running: false);
                 StatusText.Text = $"Emulation error: {exception.Message}";
                 _logger.ForCategory(LogCategory.Machine).Error(exception, "Emulation fault.");
@@ -9744,6 +9764,8 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _shuttingDown = true;
+        _ipcServer?.Stop();
+        _ipcServer = null;
         _displaySleep.Release();
         StopDisplayRefresh();
         StopOpenGlRecoveryWatchdog();

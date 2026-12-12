@@ -5,6 +5,13 @@
 This section tracks work merged after the v1.22.0 tag and is not a released
 version yet.
 
+- **Local IPC control socket.** An opt-in named-pipe/Unix-socket server lets Stream Deck,
+  OBS, and scripts query status, game, frame, fps, and paused state, and control
+  start/stop/pause/resume, save/load slots, screenshots, and cheat toggles. Requests use
+  newline-delimited JSON and a 256-bit token in `ipc/control.token`; there is no TCP
+  listener. **Settings > Automation** enables the socket and rotates the token, and
+  `5do ipc` adds the client plus `info`, `token`, and `call`. Runtime patches answer
+  `command.unsupported` until the `UX-51` patch manager ships.
 - **Per-game data cleanup and disk usage.** **Manage Game Data...** shows the size of
   save states, screenshots, recordings, cheats, patch files/profile, cover, and metadata,
   with scoped deletion, open-folder actions, and a dry-run-first orphan scan. The CLI adds

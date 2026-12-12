@@ -1561,6 +1561,35 @@ PDB/XML files and ships `whatsnew.md` plus `docs/ReleaseNotes-1.22.0.md`. AUR ch
 the published Linux tarballs are recorded in `packaging/linux/aur/PKGBUILD`. Local bundle
 copy: `src/FiveDo.Frontend.Avalonia/bin/Release/5do-1.22.0-win-x64.zip`.
 
+### 10.26 UX-65 local IPC control (2026-12-12)
+
+**Windows x64:** the full Debug suite passes **3,195/3,195**. A real desktop acceptance run
+used a temporary `FIVEDO_DATA_DIR`, `FiveDo.exe "3D Atlas (USA).chd" --bios panafz1.bin
+--ipc`, and the built `FiveDo.Cli.exe`:
+
+| Check | Result |
+|---|---|
+| `5do ipc hello` | Connected to `\\.\pipe\5do-control-e1bffa9e2a5d3acf`; `5DO 1.22.0`, game `3D Atlas` |
+| `5do ipc status` | Running, frame 283, 53.3 fps / 59.94 target, slot 0/10 |
+| `5do ipc pause` / `resume` | `paused: true`, then `running: true` |
+| `5do ipc save --slot 3` / `load` | `states\slot-03.tdos`, saved at frame 612, loaded at frame 611 |
+| `5do ipc screenshot` | `1590x697` PNG, 5,854 bytes, path returned |
+| `5do ipc cheats` | Two entries listed; `--enable`/`--disable` persisted to the cheat file; missing name returned `target.not_found` |
+| `5do ipc patches` | Typed `command.unsupported` until UX-51; exit code 1 |
+| Wrong token | Typed `unauthorized`; exit code 1 |
+
+**Linux x64 (WSL Ubuntu, x86_64, .NET SDK 11.0.100, source build):** the 16
+`IpcControlSocketTests` and 9 `CliIpcTests` pass **25/25** on Unix domain sockets,
+including an owner-only socket/permission check. The full suite reports
+**3,193/3,195**: `LoggingInfrastructureTests.LoggingSetup_WritesTheRollingFileSink` did
+not observe the flushed log file (unchanged logging code), and
+`LatencyTests.RunAhead_PresentsTheNextFramesAndAdvancesOneLogicalFramePerDisplay` failed
+under load and passed on a filtered rerun. The Linux run found a real portability bug:
+`Socket.NoDelay` fails with `EOPNOTSUPP` on `AF_UNIX`, so accepted connections were never
+served; the accept path now skips it, and the IPC tests pass. This is a source-build
+socket test, not a GPU or release-bundle validation; hardware Linux presentation evidence
+remains in §10.3.
+
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
 The data track of each CHD was extracted to ISO with `5do disc dump`, then run with

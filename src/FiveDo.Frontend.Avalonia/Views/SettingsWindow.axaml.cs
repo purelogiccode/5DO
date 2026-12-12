@@ -15,6 +15,7 @@ using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Diagnostics.Statistics;
 using FiveDo.Host;
+using FiveDo.Host.Ipc;
 using FiveDo.Host.Osd;
 using FiveDo.Host.Rewind;
 using FiveDo.Input;
@@ -39,6 +40,7 @@ public partial class SettingsWindow : Window
     private bool _coverBusy;
     private bool _coverCacheClearPending;
     private bool _clearRetroAchievementsToken;
+    private bool _rotateIpcToken;
 
     /// <summary>Gets a value indicating whether a cover action changed the shared cache.</summary>
     internal bool CoversChanged { get; private set; }
@@ -506,6 +508,10 @@ public partial class SettingsWindow : Window
         PopulateFullscreenMonitors(settings.FullscreenMonitor);
         EnableBugReportsCheck.IsChecked = settings.EnableBugReports;
         EnableLaunchStatisticsCheck.IsChecked = settings.EnableLaunchStatistics;
+        IpcControlCheck.IsChecked = settings.IpcControlEnabled;
+        IpcEndpointBox.Text = IpcEndpoint.Resolve().DisplayPath;
+        IpcTokenFileBox.Text = IpcTokenStore.GetTokenPath();
+        UpdateIpcStatus(settings.IpcControlEnabled);
         RewindCheck.IsChecked = settings.RewindEnabled;
         RewindSecondsBox.Text = settings.RewindSeconds.ToString(CultureInfo.InvariantCulture);
         FastForwardBox.Text = settings.FastForwardMultiplier.ToString(CultureInfo.InvariantCulture);
@@ -1480,6 +1486,20 @@ public partial class SettingsWindow : Window
 
         settings.EnableBugReports = EnableBugReportsCheck.IsChecked == true;
         settings.EnableLaunchStatistics = EnableLaunchStatisticsCheck.IsChecked == true;
+        settings.IpcControlEnabled = IpcControlCheck.IsChecked == true;
+        if (_rotateIpcToken)
+        {
+            try
+            {
+                _ = IpcTokenStore.RotateToken();
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                throw new FormatException(
+                    $"The IPC control token could not be rotated: {exception.Message}",
+                    exception);
+            }
+        }
         if (_clearRetroAchievementsToken)
         {
             settings.RetroAchievementsToken = string.Empty;
@@ -1692,6 +1712,29 @@ public partial class SettingsWindow : Window
         _clearRetroAchievementsToken = true;
         ClearTokenButton.IsEnabled = false;
         PrivacyStatusText.Text = "The saved token will be cleared when you choose OK.";
+    }
+
+    private void OnIpcEnabledChanged(object? sender, RoutedEventArgs e)
+    {
+        UpdateIpcStatus(IpcControlCheck.IsChecked == true);
+    }
+
+    private void UpdateIpcStatus(bool enabled)
+    {
+        if (IpcStatusText is null)
+        {
+            return;
+        }
+
+        IpcStatusText.Text = enabled
+            ? Localizer.Translate("ui.ipc_enabled_hint")
+            : Localizer.Translate("ui.ipc_disabled_hint");
+    }
+
+    private void OnRotateIpcToken(object? sender, RoutedEventArgs e)
+    {
+        _rotateIpcToken = true;
+        IpcStatusText.Text = Localizer.Translate("ui.ipc_rotate_pending");
     }
 
     private void UpdatePrivacyPayloadPreview()

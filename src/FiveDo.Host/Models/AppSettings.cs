@@ -36,10 +36,11 @@ public sealed class AppSettings
     /// records the new default hotkeys. Version 11 adds the rolling autosave and startup
     /// resume options. Version 12 adds the performance-overlay graph, stage, position,
     /// opacity, and scale options, plus live pitch-preserving time stretching for
-    /// fast-forward and slow motion. Version 13 adds the ODE virtual-disc root. Older
-    /// files load with the documented defaults for new properties.
+    /// fast-forward and slow motion. Version 13 adds the ODE virtual-disc root. Version 14
+    /// adds the opt-in local IPC control socket. Older files load with the documented
+    /// defaults for new properties.
     /// </remarks>
-    public const int CurrentVersion = 13;
+    public const int CurrentVersion = 14;
 
     /// <summary>The smallest supported desktop interface scale, in percent.</summary>
     public const int MinUiScale = 100;
@@ -115,6 +116,17 @@ public sealed class AppSettings
     /// <c>FIVEDO_STATS=0</c> still overrides it.
     /// </remarks>
     public bool EnableLaunchStatistics { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the desktop hosts the local IPC control
+    /// socket that scripts, Stream Deck, and OBS can drive.
+    /// </summary>
+    /// <remarks>
+    /// The socket is a Windows named pipe or a Unix domain socket scoped to the current
+    /// data directory, and every request must present the token stored in
+    /// <c>ipc/control.token</c>. It never opens a TCP port. The setting defaults to off.
+    /// </remarks>
+    public bool IpcControlEnabled { get; set; }
 
     /// <summary>Gets or sets the last primary BIOS path.</summary>
     public string BiosPath { get; set; } = string.Empty;

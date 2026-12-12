@@ -279,6 +279,7 @@ public sealed class AppSettingsStoreTests
             AudioTimeStretchEnabled = true,
             AudioTimeStretchMaxSpeed = 3,
             AutoCrop = true,
+            IpcControlEnabled = true,
         };
 
         AppSettingsStore.Save(settings, path);
@@ -303,6 +304,18 @@ public sealed class AppSettingsStoreTests
         Assert.True(loaded.AudioTimeStretchEnabled);
         Assert.Equal(3, loaded.AudioTimeStretchMaxSpeed);
         Assert.True(loaded.AutoCrop);
+        Assert.True(loaded.IpcControlEnabled);
+    }
+
+    [Fact]
+    public void IpcControlEnabled_DefaultsToOff()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+
+        AppSettings loaded = AppSettingsStore.Load(path);
+
+        Assert.False(loaded.IpcControlEnabled);
     }
 
     [Fact]

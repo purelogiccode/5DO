@@ -116,6 +116,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `update` | Check GitHub for a newer 5DO release. |
 | `ffmpeg` | Install or inspect the pinned FFmpeg used for MP4 recording. |
 | `netplay host\|join` | Run a direct-IP two-player session over TCP control and UDP input. |
+| `ipc <command>` | Query or control a running desktop session through the local control socket. |
 | `--version`, `--help` | Identity/help. |
 
 ---
@@ -1396,6 +1397,51 @@ secrets and should be carried over HTTPS. Neither mode supports more than two pl
 Pause,
 rewind, fast-forward, state load, and frame skip are disabled while a desktop session is
 active.
+
+## 12d. `ipc`
+
+`5do ipc` is the built-in client for the desktop's opt-in local control socket. It never
+runs the emulator itself: it connects to a running desktop session over a Windows named
+pipe or a Unix domain socket and prints the response. The full protocol, security model,
+and automation examples are in [Local IPC control](IpcControl.md).
+
+```powershell
+5do ipc info
+5do ipc status
+5do ipc pause
+5do ipc save --slot 4
+5do ipc screenshot --json
+5do ipc cheat "Infinite Cash" --enable
+```
+
+Commands: `hello`, `ping`, `status`, `game`, `frame`, `paused`, `fps`, `start`, `stop`,
+`pause`, `resume`, `save`, `load`, `screenshot`, `cheats`, `cheat`, `patches`, `patch`,
+`call`, `info`, and `token`.
+
+Options:
+
+- `--slot <n>`: zero-based slot for `save` and `load`.
+- `--disc <path>`: absolute or relative disc image for `start`; the client resolves it.
+- `--enable` / `--disable`: required for `cheat` and `patch`.
+- `--json`: print the response envelope (`id`, `ok`, `protocol`, `result`/`error`).
+- `--token <token>`: override the token file.
+- `--timeout <seconds>`: response timeout, 1-600 (default 30).
+- `--rotate`: rotate the token with `ipc token`.
+
+`ipc info` prints the resolved endpoint, transport, token path, token presence, and the
+saved `IpcControlEnabled` value. `ipc token` prints the current bearer token; treat it as a
+secret. `ipc call <json>` sends a raw request object for forward compatibility.
+
+Exit codes are `0` on success, `1` for a typed error or connection failure, and `2` for an
+unknown `ipc` subcommand. Typed errors include `unauthorized`, `session.not_running`,
+`slot.unavailable`, and `command.unsupported`. Runtime patch commands answer
+`command.unsupported` until the UX-51 patch manager ships.
+
+The socket is disabled by default. Enable **Settings > Automation > Enable local IPC
+control socket**, or pass `--ipc` to the desktop executable for one launch. `--no-ipc`
+forces it off. The endpoint is scoped to the active data directory, so
+`FIVEDO_DATA_DIR`, `FIVEDO_PROFILE`, and `FIVEDO_PORTABLE` select the same socket for the
+CLI and the desktop.
 
 ---
 

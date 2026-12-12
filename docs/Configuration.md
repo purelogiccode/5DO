@@ -83,12 +83,13 @@ every serialized property in `AppSettings`.
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
-| `SettingsVersion` | int | `13` | Settings schema version. Unversioned files are migrated on load. |
+| `SettingsVersion` | int | `14` | Settings schema version. Unversioned files are migrated on load. |
 | `Language` | string | `"system"` | UI locale code (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-br`, `zh`) or `system`. Presentation-only; `--locale` overrides it for one launch. |
 | `UiTheme` | enum | `"Dark"` | Desktop palette: `Dark`, `Light`, or `HighContrast`. Presentation-only and applied without restart. |
 | `UiScale` | int | `100` | Desktop interface scale in percent (`100`–`200`). Applies on the next launch; emulation, input, audio, save states, and frame hashes are unchanged. |
 | `EnableBugReports` | bool | `true` | Allow warning-or-higher events to be submitted to the bug-report service. Read at startup; `FIVEDO_BUG_REPORTS=0` and automated runs still override it. |
 | `EnableLaunchStatistics` | bool | `true` | Send the application id and version to the launch-statistics service. Read at startup; `FIVEDO_STATS=0` and automated runs still override it. |
+| `IpcControlEnabled` | bool | `false` | Host the opt-in local IPC control socket for Stream Deck, OBS, and scripts. The endpoint is a named pipe or Unix domain socket scoped to the data directory; every request needs the token in `ipc/control.token`. Never opens a TCP port. See [Local IPC control](IpcControl.md). |
 | `FirstRunCompleted` | bool | `false` | Whether the first-run guide has been shown. |
 | `BiosPath` | string | `""` | Last primary BIOS path; fallback when auto-selection is off or unavailable. |
 | `Bios2Path` | string | `""` | Optional BIOS2/Kanji font path. |
@@ -313,6 +314,7 @@ player-1 defaults. See section 3 for the full input structure.
   "DonationLastCheckedUtc": null,
   "EnableBugReports": true,
   "EnableLaunchStatistics": true,
+  "IpcControlEnabled": false,
   "DiscPath": "C:\\3DO\\Road Rash (USA).chd",
   "RecentDiscs": [
     "C:\\3DO\\Road Rash (USA).chd"
@@ -842,6 +844,7 @@ written after the run when supplied.
 | `LibraryMetadataPath` | Optional offline metadata overlay; empty means `.../5DO/library-metadata.json`. |
 | `DiscDatPath` | Optional Redump/No-Intro DAT for the library disc-health badge; empty asks on first verification. |
 | `OdeRoot` | Folder exposed to ODE-aware homebrew as a virtual disc drive; empty disables the ODE API. The desktop edits it in **Settings > Paths > ODE virtual disc root**. |
+| `IpcControlEnabled` | Hosts the local control socket. Endpoint and token live in `.../5DO/ipc/`; the endpoint has no network address and never opens a TCP port. See [Local IPC control](IpcControl.md). |
 
 **Physical optical drives.** **File > Boot Optical Drive...** lists attached CD/DVD
 drives that currently contain media. A drive root can also be passed directly:
@@ -1015,6 +1018,8 @@ Autosave:
 - RetroAchievements hardcore mode suppresses autosave writes and restores.
 - Settings schema version 11 adds `AutoSaveEnabled`, `AutoSaveIntervalSeconds`, and
   `AutoResumeEnabled`; older files load with the defaults shown above.
+- Settings schema version 14 adds `IpcControlEnabled` (default off). Version 13 added
+  `OdeRoot`, and version 12 added the performance-overlay and audio time-stretch options.
 
 **Manage Game Data...** (`UX-62`) measures the states, screenshots, recordings, cheats,
 patch files/profile, cover, offline metadata, and library-state record for one game. The
