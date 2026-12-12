@@ -220,4 +220,3 @@ public sealed class MemoryViewerSnapshotTests
             limit: 0));
     }
 }
-

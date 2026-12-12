@@ -23,7 +23,12 @@
     release also fixes the welcome-guide BIOS folder crash (#70891) and the cover-cache
     clear warning during an active download (#70885), and keeps expected non-3DO disc
     errors out of bug reports (#70847). The 1.21.3 disc-browser fixes and earlier
-    archive-scan/desktop changes remain. **Windows x64, Linux x64, and macOS arm64** are
+    archive-scan/desktop changes remain. **Unreleased on `master`:** library completion
+    tracking and the Continue shelf, compatibility badges/filter/sort, true-2x production
+    completeness, turbo/autofire and macros, the ODE virtual-disc desktop root,
+    xdelta3/VCDIFF and CHD disc patches, the memory viewer and performance overlay,
+    pitch-preserving time stretch, netplay chat/delay hardening, Flatpak repository
+    diagnostics, and the theme-switch fix. **Windows x64, Linux x64, and macOS arm64** are
     validated targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No
     BIOS ROMs, game images, or extracted game assets are distributed here; supply legally
     obtained files.
@@ -84,6 +89,15 @@
 | Read the license and attribution rules | [Licensing](Licensing.md), [project license](https://github.com/purelogiccode/5DO/blob/master/LICENSE), [third-party notices](https://github.com/purelogiccode/5DO/blob/master/THIRD-PARTY-NOTICES.md) |
 
 ## Current snapshot
+
+**2026-12-12, unreleased `master` after v1.22.0.** The tree adds library completion and
+the Continue shelf, compatibility badges/filter/sort, true-2x production completeness,
+turbo/autofire and macros, the ODE virtual-disc desktop root, xdelta3/VCDIFF and CHD disc
+patches, the memory viewer and frame-time overlay, pitch-preserving time stretch, netplay
+chat/delay hardening plus a final-frame completion fix, Flatpak repository/sandbox
+diagnostics, and the theme-switch fix. The suite is **3,154/3,154**; Release build,
+format, InspectCode, strict docs, and the desktop smoke are clean. No tag has been cut for
+this snapshot.
 
 **2026-12-05, v1.22.0 VRR and paged-library release.** Adaptive sync now presents each
 emulated field instead of re-presenting at the monitor's maximum refresh; the game

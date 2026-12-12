@@ -93,6 +93,29 @@ public sealed class LibraryCompletionTests
     }
 
     [Fact]
+    public void Load_TreatsNullCompletionStatusAsUnset()
+    {
+        using var directory = new TempDirectory();
+        string statePath = Path.Combine(directory.Path, "library-state.json");
+        File.WriteAllText(
+            statePath,
+            """
+            {
+              "Version": 2,
+              "Games": {
+                "id:DDDDDDDD": { "CompletionStatus": null, "Favorite": true }
+              }
+            }
+            """);
+
+        LibraryState loaded = LibraryStateStore.Load(statePath);
+
+        LibraryGameState state = Assert.IsType<LibraryGameState>(loaded.Games["id:DDDDDDDD"]);
+        Assert.Equal(LibraryCompletionStatus.Unset, state.CompletionStatus);
+        Assert.True(state.Favorite);
+    }
+
+    [Fact]
     public void Load_NormalizesUnknownAndInconsistentCompletionValues()
     {
         using var directory = new TempDirectory();

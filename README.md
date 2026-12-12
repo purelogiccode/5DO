@@ -65,6 +65,15 @@
 > modified GNU LGPL as non-commercial donationware; the 4DO game database is a separate
 > GPL-2.0 data component.
 
+> [!NOTE]
+> The `master` branch contains unreleased work merged after v1.22.0: library completion
+> and the Continue shelf, compatibility badges/filter/sort, true-2x production
+> completeness, turbo/autofire and macros, the ODE virtual-disc desktop root,
+> xdelta3/VCDIFF and CHD disc patches, the memory viewer and frame-time overlay,
+> pitch-preserving time stretch, netplay chat/delay hardening, Flatpak repository and
+> sandbox diagnostics, and the theme-switch fix. Download links below still point at the
+> v1.22.0 release until the next version is tagged.
+
 **5DO** is an accuracy-focused C# port of the FreeDO 3DO emulation core, with
 [Opera/libopera](https://github.com/libretro/opera-libretro) as the primary behavioral
 reference for new compatibility work. It combines a deterministic managed emulation
@@ -121,7 +130,7 @@ test harness designed for reproducible compatibility evidence.
 | Version | `1.22.0` release (GitHub Releases) |
 | Validated platform | **Windows x64, Linux x64, and macOS arm64 GPU**; Linux arm64 and Windows arm64 pass runtime smoke |
 | Build/publish targets | Windows/Linux x64+arm64 and macOS arm64 (DMG); Intel macOS is unsupported |
-| Automated tests | **2,740 tests** in the current test assembly |
+| Automated tests | **3,154 tests** in the current test assembly |
 | Optical media | 1,366 local CHDs opened and track-probed; **496 unique titles fully sector-verified**; 26-case BIOS matrix; 3 audio-only CHDs; `disc audio` exports CD-DA to WAV; physical Red Book CD-DA verified on a real drive |
 | Disc containers | ISO, BIN, CUE+BIN, CHD (parent/child), CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, and ISO/BIN/CUE+BIN inside ZIP/7z |
 | Save states | Ten numbered slots plus a rolling autosave with validated startup resume; manual slots are never overwritten |
@@ -194,10 +203,16 @@ app; it now reports the missing files by name instead of crashing inside Skia.
 - SPORT VRAM fill/copy, VDLP display-list parsing, and CPU frame assembly.
 - Mitsumi/MEI CD-ROM state machine with TOC, Sub-Q, CD-DA, READ_DATA subcode/Q
   packing, multi-track CUE/CHD, M3U playlists, and ODE-style disc swapping.
+- Optional true-2x CEL fields and native-width bitmap/SPORT sampling for 384-1024-wide
+  VDL modes, with CPU-even-column reads and deterministic native hashes.
+- ODE virtual-disc guest API with a sandboxed host root, playlist launch, guest file
+  commands, and desktop/CLI launch and reset flows.
 - ISO, BIN, CUE+BIN, CHD, DiscJuggler CDI, Nero NRG, Alcohol MDS/MDX, and CloneCD
   CCD/IMG/SUB images, plus ISO/BIN/CUE+BIN inside ZIP and 7z containers, including
   parent/child CHDs, bounded read-ahead prefetch, and `disc convert` between
   ISO/BIN/CUE/flat CHD.
+- IPS, BPS, and xdelta3/VCDIFF disc patches with CRC/SHA-256 checks, atomic output,
+  `disc patch inspect`, and CHD extract-patch-re-encode.
 
 ### Desktop experience
 
@@ -214,8 +229,17 @@ app; it now reports the missing files by name instead of crashing inside Skia.
   overrides.
 - Shared and per-game NVRAM with backup, import, reset, and delete.
 - Ten save slots with PNG thumbnails, state inspection, state diffing, and format v3.
+- Library completion state with badges, filters, a Completion sort, and a **Continue**
+  shelf that resumes the latest game from its newest manual slot or autosave; the
+  embedded compatibility grade is also available as a badge, filter, and sort.
+- Turbo/autofire and recorded input macros in Input Bindings, persisted with global,
+  named, and per-game profiles.
+- Read-only DRAM/VRAM memory viewer with search/freeze-as-cheat and a rolling
+  frame-time performance overlay.
 - Compressed rewind history (30–300 seconds), 2×–10× fast-forward, and 0.5×/0.25× slow
   motion; hold `Tab`, toggle with `Space`, or cycle slow motion with `T`.
+- Pitch-preserving audio time stretch for fast-forward and 0.5x slow motion, with a
+  configurable mute threshold; WAV/MP4 capture and hashes keep the emulated samples.
 - Latency controls: 0-2 frame run-ahead, 0-8 frame presentation delay, VRR/adaptive-sync
   presentation, a -250..250 ms audio sync offset, and software input-to-present telemetry.
 - Per-game cheats with raw/typed/conditional/button codes and a desktop manager.

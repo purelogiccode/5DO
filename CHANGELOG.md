@@ -233,11 +233,27 @@ interpolation, void-bar, and live-clock features.
   enabled `write8`/`write16`/`write32` entry. Scan results can be saved with `--out` and
   resumed with `--scan`, and the engine is documented in `docs/Cheats.md`.
 - **Disc patch manager.** `disc patch` and **File > Apply Disc Patch...** apply
-  user-supplied IPS or BPS patches to a new ISO/BIN/IMG image. The source is never
-  modified, BPS source/target/patch CRC-32 values are always checked, optional SHA-256
-  source/target checks are available, and the last patch settings are remembered per
-  game. CRCs, hashes, format limits, and the desktop/CLI flows are documented in
-  `docs/DiscPatches.md`.
+  user-supplied IPS, BPS, or xdelta3/VCDIFF patches to a new ISO/BIN/IMG image. The source
+  is never modified, BPS source/target/patch CRC-32 values are always checked, optional
+  SHA-256 source/target checks are available, and the last patch settings are remembered
+  per game. xdelta3 supports LZMA/DJW secondary compression and per-window Adler-32;
+  `disc patch inspect` reports the format and match status, and CHD sources/outputs use
+  extract-patch-re-encode. CRCs, hashes, format limits, and the desktop/CLI flows are
+  documented in `docs/DiscPatches.md`.
+- **Memory viewer and performance overlay.** **Emulation > Memory Viewer...** adds a
+  read-only DRAM/VRAM hex/ASCII viewer with paging, follow-PC, region-relative addresses,
+  text/hex/8/16/32-bit search, copy, and add/freeze-as-cheat, plus CLI `memory
+  read|search`. The FPS overlay adds a rolling frame-time graph and p50/p95/p99/max/dropped
+  statistics, with optional core/GPU/present/audio lines and a zero-allocation steady
+  path.
+- **Pitch-preserving time stretch.** Fast-forward and 0.5x slow motion keep audio
+  intelligible through a live WSOLA stage with a configurable mute threshold. WAV/MP4
+  capture, emulated PCM, audio hashes, frame hashes, and save states keep the original
+  samples.
+- **Library compatibility badges.** The embedded compatibility grade is projected into
+  the library as Playable, Unplayable, or ungraded, with a badge, filter, sort, search
+  match, and `5do library list --compat`. It is display-only and never changes the game
+  database, fixes, or boot behavior.
 - **Slow motion.** `T`, **Emulation > Slow Motion**, or the quick menu cycles 0.5x and
   0.25x playback. The core holds each emulated frame across two or four pacer ticks, so
   frames, input packets, save states, and hashes are unchanged. Audio is muted, fast
@@ -256,6 +272,10 @@ interpolation, void-bar, and live-clock features.
 
 ### Fixed
 
+- **Netplay final-frame completion.** A peer that receives the remote peer's normal
+  completion after applying its final frame now sends its own normal bye. That releases
+  the final input and prevents the completion-notice-first race from finishing one frame
+  short.
 - **Theme switching.** Avalonia materializes the palette `ResourceInclude` entries as
   loaded `ResourceDictionary` objects. `ThemeManager` now identifies them by unique marker
   keys and selects the Fluent Light variant for the light palette, fixing the switch being

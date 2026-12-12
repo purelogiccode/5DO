@@ -979,7 +979,8 @@ no GPU) from a `git archive` of the UX-61 branch, built with .NET 11.0.100 in
 | Frontend smoke | `FRONTEND SMOKE OK 1.22.0`; `locale=en`, `firstMenuHeader=File`, `windowState=Normal` |
 
 This acceptance ran on the UX-61 branch before integration with `SYS-31`, `UX-63`,
-`VID-20`, and the theme fix; the merged `master` suite passes **3,132/3,132**.
+`VID-20`, and the theme fix. The post-integration suite passed **3,132/3,132**; the
+current `master` suite is **3,154/3,154** after `UX-58`.
 
 The acceptance run also found and fixed a pre-existing decoration bug: cover
 resolution ran on raw scanner entries and then called `LibraryItem.Update(entry)`, which

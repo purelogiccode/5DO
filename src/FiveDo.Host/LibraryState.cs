@@ -193,9 +193,9 @@ public sealed class LibraryState
     /// <param name="utcNow">Completion timestamp; defaults to the current UTC time.</param>
     /// <returns>The stored completion state.</returns>
     /// <remarks>
-    /// Marking a game completed records the timestamp once; setting it again keeps the
-    /// original timestamp. Any other status clears the timestamp, so replaying a completed
-    /// game and marking it completed again starts a new completion date.
+    /// Marking a completed game again keeps the first timestamp. Setting another status
+    /// clears the timestamp, so completing the game again later starts a new completion
+    /// date.
     /// </remarks>
     public LibraryCompletionStatus SetCompletion(
         string? gameId,

@@ -1,4 +1,56 @@
-# What's new in 5DO 1.22.0
+# What's new in 5DO
+
+## Unreleased on master — 2026-12-12
+
+This section tracks work merged after the v1.22.0 tag and is not a released
+version yet.
+
+- **Library completion and the Continue shelf.** A per-game completion state
+  (`Unset`, `Playing`, `Completed`, `Abandoned`) and completion date live in
+  `library-state.json` version 2, with an in-place version 1 upgrade. The library adds
+  completion badges, filters, and a Completion sort; Game Details edits the state; and
+  the **Continue** shelf boots the most recently played game with its newest manual slot
+  or the rolling autosave. `5do library completion` lists and sets the same state.
+- **Library compatibility badges.** The embedded catalog grade is projected into the
+  library as Playable, Unplayable, or ungraded, with a badge, filter, sort, search match,
+  and `5do library list --compat`. It is display-only and never changes fixes or boot
+  behavior.
+- **True 2x production completeness.** `--true-2x` samples native-width bitmap/SPORT
+  content as an exact 2x view and treats 384/512/640/1024-wide VDL modes as native wide
+  fields with vertical line doubling. CPU framebuffer reads return the even-column native
+  view. The 377/378 Linux x64 corpus and 50/50 panel preserve native hashes, PC, and
+  audio; residual per-title guidance is in `KnownIssues.md`.
+- **Turbo/autofire and macros.** Input Bindings gains per-player, per-button turbo
+  (2-30 Hz, Hold/Toggle) and macros compiled from frame-stamped recorder scripts. Assists
+  persist in global, named, and per-game profiles, are captured by recorded input and
+  netplay, and are suppressed in RetroAchievements hardcore mode.
+- **ODE virtual-disc desktop root.** Settings > Paths exposes the Opera ODE CD command
+  set to the desktop and stores the sandboxed root as `OdeRoot`. A guest `0xC5` launch
+  opens the selected ISO/CUE through the normal disc-open path and cold-resets;
+  Emulation > Reset ODE session clears the save-state block.
+- **xdelta3/VCDIFF and CHD disc patches.** `disc patch` applies IPS, BPS, and xdelta3
+  patches with source/target checks and supports CHD sources and outputs through
+  extract-patch-re-encode.
+- **Pitch-preserving time stretch.** Fast-forward and 0.5x slow motion keep audio
+  intelligible through a live WSOLA stage, with a configurable mute threshold; capture,
+  emulated PCM, and hashes keep their original samples.
+- **Memory viewer and performance overlay.** Emulation > Memory Viewer adds a read-only
+  DRAM/VRAM viewer with paging, follow-PC, search, copy, and freeze-as-cheat; the FPS
+  overlay adds a rolling frame-time graph and p50/p95/p99/max/dropped statistics. The CLI
+  adds `memory read|search`.
+- **Netplay QoL and hardening.** In-session chat, fresh-session and reconnect automatic
+  delay tuning, a completion handshake that fixes the reconnect finish race, and
+  best-effort handling of hard UDP cuts.
+- **Flatpak distribution and diagnostics.** Self-hosted OSTree repository export,
+  `.flatpakrepo`/`.flatpakref` descriptors, optional signing, a native display-sleep
+  helper, and `doctor` sandbox permission reporting.
+- **Theme switching fixed.** The dark, light, and high-contrast palettes are selected by
+  unique marker keys, and the light theme also switches the Fluent control templates.
+
+Validation on the merged master: **3,154/3,154 tests**, Release build, format, and
+InspectCode clean, `mkdocs --strict`, and the desktop smoke marker.
+
+## 1.22.0 — 2026-12-05
 
 **Released:** 2026-12-05
 

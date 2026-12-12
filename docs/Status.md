@@ -1,5 +1,18 @@
 # Project Status and Next Steps
 
+**2026-12-12, post-tag audit and netplay completion fix:** reviewed all 47 commits after
+the v1.22.0 tag. The netplay completion-notice-first test exposed a real one-frame-short
+race: a peer that received the remote's normal bye and applied the final frame set
+`Completed` without sending its own bye, so the remote never released the final held input
+and waited out the completion grace at frame N-1. `LockstepSession.Step` now sends the
+normal bye once the final frame is applied when the remote completed first. The test
+passes 20/20 repeated runs, where it previously failed intermittently. Also fixed the
+`LibraryState.SetCompletion` XML note, added a null-completion load regression test, and
+refreshed `README.md`, `docs/WhatsNew.md`, `CHANGELOG.md`, and the landing page for the
+unreleased feature set. Suite **3,154/3,154**, build, format, InspectCode, docs, and
+desktop smoke clean. No other high-confidence functional bug was found in the post-tag
+commits.
+
 **2026-12-12, library compatibility badges, filters, and sort (`UX-58`):** the game
 library now shows the embedded compatibility grade without opening **File >
 Compatibility...**. A new `CompatibilityGrade` (`Unknown`, `Playable`, `Unplayable`)

@@ -5256,8 +5256,9 @@ every input packet that carries the final frame until the joining peer has sent 
 bye, so the host sees the completion notice before the last input. A normal bye now marks
 the remote as completed instead of ending the session: the host keeps resending an input
 request for up to two seconds, applies the recovered final frame, and both peers finish at
-the target frame. Reverting the bye handler to its old immediate-completion behavior makes
-the test fail at frame 19 of 20, which pins the regression.
+the target frame. A peer that receives the remote bye after applying its final frame now
+sends its own normal bye, releasing any final held input instead of waiting out the grace
+at frame 19 of 20. The test passes in 20/20 repeated runs (2026-12-12 audit).
 
 **Hard network cut.** `Session_IgnoresTransientSendFailures` and
 `Session_IgnoresTransientReceiveFailures` use a transport that throws

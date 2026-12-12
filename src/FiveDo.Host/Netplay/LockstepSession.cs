@@ -407,6 +407,15 @@ public sealed class LockstepSession : IDisposable
         Prune(frame);
         if (_remoteCompleted)
         {
+            // The peer announced completion first; acknowledge it once we have applied its
+            // final frame. This releases any final input the transport is still holding and
+            // lets the peer leave its completion grace instead of timing out without it.
+            if (!_localCompleted)
+            {
+                _localCompleted = true;
+                SendBye(NetplayByeReason.Normal);
+            }
+
             State = NetplaySessionState.Completed;
         }
 

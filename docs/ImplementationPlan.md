@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-12
 **Release:** v1.22.0
-**Suite:** 3,153/3,153
+**Suite:** 3,154/3,154
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
