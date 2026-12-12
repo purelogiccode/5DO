@@ -24,6 +24,17 @@ interpolation, void-bar, and live-clock features.
   framebuffer reads return the even-column native view, and the CLI reports VDL/Sport/VRAM
   diagnostics. Paired native/true-2x evidence covers the 378-title corpus and 50-title
   panel; native hashes/PC/audio are unchanged.
+- **ODE virtual-disc desktop root.** **Settings > Paths > ODE virtual disc root** exposes
+  the Opera ODE CD command set to the desktop and stores the folder as `OdeRoot` (settings
+  schema 13). A guest `0xC5` launch pauses, opens the selected ISO/CUE through the normal
+  disc-open path with a cold reset, and resumes; **Emulation > Reset ODE session** clears
+  the Opera-style save-state block. Paths are sandboxed to the configured tree.
+- **Turbo/autofire and macros.** Input Bindings gains per-player, per-button turbo
+  (2-30 Hz, Hold/Toggle) and macros compiled from frame-stamped recorder scripts and
+  replayed on the trigger's rising edge at frame boundaries. Bindings persist in global,
+  named, and per-game profiles; rewinding or loading a state clears host pulse/toggle/macro
+  state, RetroAchievements hardcore suppresses assists, and run-ahead is disabled while
+  assist bindings exist.
 - **RetroAchievements 2.0 complete.** The desktop client now covers badges, the in-game
   unlock overlay, remote leaderboard entries and official page links, opt-in unofficial
   achievements, screenshot-on-unlock, and durable offline unlock/leaderboard queues.
@@ -245,6 +256,10 @@ interpolation, void-bar, and live-clock features.
 
 ### Fixed
 
+- **Theme switching.** Avalonia materializes the palette `ResourceInclude` entries as
+  loaded `ResourceDictionary` objects. `ThemeManager` now identifies them by unique marker
+  keys and selects the Fluent Light variant for the light palette, fixing the switch being
+  stuck on high contrast.
 - **Trimmed frontend startup.** Release bundles use statically referenced dark, light,
   and high-contrast palette dictionaries; `ThemeManager` reorders those existing includes
   instead of creating `ResourceInclude` objects at runtime. The trimmed single-file

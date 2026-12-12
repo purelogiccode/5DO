@@ -117,10 +117,11 @@ TOC list (`0xD1`), guest file create/open/seek/read/write/close and buffer comma
 directory (`.iso`/`.cue` and subdirectories only); a `0xC5` launch opens the selected
 image and cold-resets the machine, and any ODE command blocks save states until the
 session resets. The CLI enables it with `run --ode-root <dir>`. The legacy `0x93`
-response is unchanged when no root is configured. Remaining: desktop root/settings
-wiring and a real ODE-aware homebrew acceptance run. Tests: `CdromOdeTests` (11) plus a
-600-frame Road Rash no-regression run, pixel-identical with and without the root; suite
-**3,024/3,024**, format and build clean.
+response is unchanged when no root is configured. Remaining at that point: desktop
+root/settings wiring and a real ODE-aware homebrew acceptance run; the desktop root
+shipped in the entry above, and the homebrew acceptance run remains. Tests:
+`CdromOdeTests` (11) plus a 600-frame Road Rash no-regression run, pixel-identical with
+and without the root; suite **3,024/3,024**, format and build clean.
 
 **2026-12-10, netplay completion, chat, and auto delay (unreleased):** the reconnect
 finish race is fixed with a two-second completion handshake: the finishing peer keeps

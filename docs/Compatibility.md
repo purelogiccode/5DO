@@ -968,6 +968,9 @@ no GPU) from a `git archive` of the UX-61 branch, built with .NET 11.0.100 in
 | CLI set/list | `--set abandoned` reported `[Abandoned] Theme Park`; `--status abandoned --json` returned `total 2`, `abandoned 1`, and the matching entry |
 | Frontend smoke | `FRONTEND SMOKE OK 1.22.0`; `locale=en`, `firstMenuHeader=File`, `windowState=Normal` |
 
+This acceptance ran on the UX-61 branch before integration with `SYS-31`, `UX-63`,
+`VID-20`, and the theme fix; the merged `master` suite passes **3,132/3,132**.
+
 The acceptance run also found and fixed a pre-existing decoration bug: cover
 resolution ran on raw scanner entries and then called `LibraryItem.Update(entry)`, which
 dropped favorites, play time, collections, and completion badges from the visible cards
