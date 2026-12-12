@@ -5329,3 +5329,25 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
 - Residuals: macros replay controller buttons only (no pointer/lightgun/trackball or
   flightstick axes), a turbo-bound button replaces its normal held state, and duplicate
   turbo/trigger entries are reduced during normalization. See `KnownIssues.md`.
+
+### 1.1dj Theme switch fix (2026-12-11)
+
+- Root cause: `App.axaml` merges `Palette.axaml`, `ThemeLight.axaml`, and
+  `ThemeHighContrast.axaml`. Avalonia's loader materializes each `ResourceInclude` as a
+  loaded `ResourceDictionary`; `ThemeManager.FindStatics` only recognized
+  `ResourceInclude` providers, so `_dark`, `_light`, and `_highContrast` stayed null.
+  `Apply` returned early, the three original dictionaries remained merged, and the last
+  (high contrast) won every resource lookup, leaving the theme switch stuck.
+- Fix: each palette carries a unique marker key (`ThemeMarkerDark`, `ThemeMarkerLight`,
+  `ThemeMarkerHighContrast`). `ThemeManager.ResolvePalettes` identifies the loaded
+  dictionaries by those keys (with the old `ResourceInclude` URI path retained as a
+  fallback), and `Apply` removes the two unselected palettes and inserts the selected one.
+  `Apply` also maps Light to `ThemeVariant.Light` and Dark/HighContrast to
+  `ThemeVariant.Dark`, so Fluent control templates (combo boxes, scroll bars, menus,
+  tooltips) follow the palette.
+- `ThemeManagerTests` checks the marker key on each palette file, resolves three
+  constructed `ResourceDictionary` instances by marker (the failing runtime shape), and
+  verifies the variant mapping. A desktop UI automation run switched Dark -> Light ->
+  High contrast -> Dark -> Light and sampled the toolbar as `32,34,38` -> `228,232,237`
+  -> `0,0,0` -> `32,34,38` -> `228,232,237`; the repeated light screenshot hash was
+  identical.

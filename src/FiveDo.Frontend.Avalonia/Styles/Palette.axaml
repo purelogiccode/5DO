@@ -2,6 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- RPCS3-inspired dark palette. -->
+    <x:String x:Key="ThemeMarkerDark">Dark</x:String>
     <SolidColorBrush x:Key="AppBackgroundBrush" Color="#17181B" />
     <SolidColorBrush x:Key="MenuBarBrush" Color="#1B1D20" />
     <SolidColorBrush x:Key="ToolbarBrush" Color="#202226" />
