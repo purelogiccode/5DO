@@ -39,6 +39,32 @@ public sealed class SportHighResolutionTests
     }
 
     [Fact]
+    public void WideMode_DoesNotMirrorSportPages()
+    {
+        var memory = new FiveDoMemory();
+        var sport = new SportChip(
+            memory.Ram,
+            new CompatibilityState
+            {
+                HighResolution = true,
+                TrueHighResolution = true,
+                WideScreen = true,
+            });
+
+        sport.WriteAccess(0x2000, 0x11223344);
+        sport.WriteAccess(0x4000, 0xffffffff);
+
+        Assert.Equal(0x11223344u, memory.Ram.Read32(VramOffset));
+        for (var plane = 1u; plane < EmulatorConstants.HighResolutionVramPlanes; plane++)
+        {
+            Assert.Equal(0u, memory.Ram.Read32(VramOffset + (plane * PlaneSize)));
+        }
+
+        Assert.Equal(1, sport.Operations);
+        Assert.Equal(0, sport.HighResolutionMirrorOperations);
+    }
+
+    [Fact]
     public void FlashFill_MirrorsTheFilledPageIntoEveryPlane()
     {
         var memory = new FiveDoMemory();

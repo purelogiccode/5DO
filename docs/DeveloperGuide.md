@@ -295,7 +295,7 @@ lines from the current VDLP state for the optional multitask path.
 
 - Parses display lists at `(addr & 0xFFFFF) + 2 MB`.
 - Line widths 320/384/512/640/1024; `VdlLine.MaxPixels = 1280`.
-- The legacy `--high-res` path samples each native line into a 640-wide line and emits it twice (presentation-only). The opt-in `--true-2x` path writes independent even/odd CEL fields into plane pairs 0/1 and 2/3.
+- The legacy `--high-res` path samples each native line into a 640-wide line and emits it twice (presentation-only). The opt-in `--true-2x` path writes independent even/odd CEL fields into plane pairs 0/1 and 2/3 for native-width modes; wide VDL modes keep native coordinates and are line-doubled by `Vdlp`.
 - The CPU `FrameAssembler` is the oracle; the GPU `Accurate` mode must match.
 
 ### XBUS/CD-ROM

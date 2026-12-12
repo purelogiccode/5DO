@@ -838,8 +838,8 @@ internal static class Program
         if (trueHighResolution && !TrueHighResolutionCompatibility.IsValidated(gameId))
         {
             Console.Error.WriteLine(
-                "warning: true 2x CEL mode is experimental for this title; "
-                + "bitmap/SPORT content and framebuffer reads may render incorrectly.");
+                "warning: true 2x is not validated for this title; "
+                + "use native if the game reads back VRAM or mixes 2D layers.");
         }
 
         var machine = new FiveDoMachine(new EmulatorTuning
@@ -1702,6 +1702,11 @@ internal static class Program
             Region: machine.RegionProfile.Region.ToString(),
             FieldRate: machine.RegionProfile.FieldRate,
             VdlModulo: machine.Vdlp.Modulo,
+            VdlMaxModulo: machine.Vdlp.MaxModulo,
+            VdlWideLines: machine.Vdlp.WideLineCount,
+            SportOperations: machine.Sport.Operations,
+            SportHighResolutionMirrors: machine.Sport.HighResolutionMirrorOperations,
+            HighResolutionVramReads: machine.Memory.HighResolutionVramReads,
             Pc: machine.Cpu.ProgramCounter,
             Instructions: machine.Cpu.InstructionsExecuted,
             FrameHash: FrameHash(machine),
@@ -1964,8 +1969,8 @@ internal static class Program
         if (trueHighResolution && !TrueHighResolutionCompatibility.IsValidated(gameId))
         {
             Console.Error.WriteLine(
-                "warning: true 2x CEL mode is experimental for this title; "
-                + "bitmap/SPORT content and framebuffer reads may render incorrectly.");
+                "warning: true 2x is not validated for this title; "
+                + "use native if the game reads back VRAM or mixes 2D layers.");
         }
 
         var machine = new FiveDoMachine(new EmulatorTuning
@@ -6719,6 +6724,15 @@ internal static class Program
         Console.WriteLine($"source:      {result.SourceWidth}x{result.SourceHeight}");
         Console.WriteLine($"region:      {result.Region} ({result.FieldRate} Hz)");
         Console.WriteLine($"vdl modulo:  {result.VdlModulo}");
+        if (result.TrueHighResolution)
+        {
+            Console.WriteLine($"vdl max:     {result.VdlMaxModulo}");
+            Console.WriteLine($"wide lines:  {result.VdlWideLines}");
+            Console.WriteLine(
+                $"sport ops:   {result.SportOperations} "
+                + $"({result.SportHighResolutionMirrors} mirrored)");
+            Console.WriteLine($"vram reads:  {result.HighResolutionVramReads}");
+        }
         Console.WriteLine($"pc:          0x{result.Pc:x8}");
         Console.WriteLine($"frame hash:  0x{result.FrameHash:x8}");
         Console.WriteLine($"samples:     {result.Samples}");

@@ -91,8 +91,19 @@ public sealed class Vdlp : IVdlp, IStateSection
         {
             ArgumentNullException.ThrowIfNull(value);
             _region = value;
+            UpdateScreenMode();
         }
     }
+
+    /// <summary>Gets the widest VDL pixel count observed since reset.</summary>
+    /// <remarks>
+    /// This is a diagnostic for high-resolution validation: 384/512/640/1024-pixel
+    /// modes select the native wide layout instead of the four-plane 2x layout.
+    /// </remarks>
+    public uint MaxModulo { get; private set; } = EmulatorConstants.VideoWidth;
+
+    /// <summary>Gets the number of visible scanlines rendered from a wide VDL mode.</summary>
+    public long WideLineCount { get; private set; }
 
     /// <summary>Gets the retained display-list head. FreeDO: <c>HEADVDL</c>; Opera: <c>head_vdl</c>.</summary>
     public uint HeadVdl => _headVdl;
@@ -153,6 +164,9 @@ public sealed class Vdlp : IVdlp, IStateSection
         _lineDelay = 0;
         _persistLength = 0;
         _forceLine = 0;
+        MaxModulo = EmulatorConstants.VideoWidth;
+        WideLineCount = 0;
+        UpdateScreenMode();
 
         for (var i = 0u; i < (uint)StartupVdl.Length; i++)
         {
@@ -222,7 +236,15 @@ public sealed class Vdlp : IVdlp, IStateSection
         {
             if (_compatibility.TrueHighResolution)
             {
-                RenderHighResolutionLine(frame, y);
+                if (_compatibility.WideScreen)
+                {
+                    WideLineCount++;
+                    RenderWideHighResolutionLine(frame, y);
+                }
+                else
+                {
+                    RenderHighResolutionLine(frame, y);
+                }
             }
             else if (_compatibility.HighResolution)
             {
@@ -421,6 +443,8 @@ public sealed class Vdlp : IVdlp, IStateSection
                 lineWidth = EmulatorConstants.VideoWidth;
             }
 
+            var outputWidth = Math.Min(_region.Width * 2, VdlLine.MaxPixels);
+            var highWidth = lineWidth * 2;
             Span<ushort> destination0 = target0.PixelBuffer;
             Span<ushort> destination1 = target1.PixelBuffer;
             var source = ((_previousBitmap ^ 2) & VramMask) + VramOffset;
@@ -431,32 +455,133 @@ public sealed class Vdlp : IVdlp, IStateSection
                 var wordIndex = (int)(source >> 2);
                 var shift = lane * 8;
                 var planeWords = (int)(VramPlaneSize >> 2);
-                for (var i = 0; i < lineWidth; i++)
+                if (outputWidth == highWidth)
                 {
-                    var x = i * 2;
-                    destination0[x] = (ushort)(words[wordIndex] >> shift);
-                    destination0[x + 1] = (ushort)(words[wordIndex + planeWords] >> shift);
-                    destination1[x] = (ushort)(words[wordIndex + (2 * planeWords)] >> shift);
-                    destination1[x + 1] = (ushort)(words[wordIndex + (3 * planeWords)] >> shift);
-                    wordIndex++;
+                    for (var i = 0; i < lineWidth; i++)
+                    {
+                        var x = i * 2;
+                        destination0[x] = (ushort)(words[wordIndex] >> shift);
+                        destination0[x + 1] = (ushort)(words[wordIndex + planeWords] >> shift);
+                        destination1[x] = (ushort)(words[wordIndex + (2 * planeWords)] >> shift);
+                        destination1[x + 1] = (ushort)(words[wordIndex + (3 * planeWords)] >> shift);
+                        wordIndex++;
+                    }
+                }
+                else
+                {
+                    for (var x = 0; x < outputWidth; x++)
+                    {
+                        var highX = (int)(((long)x * highWidth) / outputWidth);
+                        var word = wordIndex + (highX >> 1);
+                        var plane = highX & 1;
+                        destination0[x] = (ushort)(words[word + (plane * planeWords)] >> shift);
+                        destination1[x] = (ushort)(words[word + ((plane + 2) * planeWords)] >> shift);
+                    }
                 }
             }
             else
             {
-                for (var i = 0; i < lineWidth; i++)
+                if (outputWidth == highWidth)
                 {
-                    var x = i * 2;
-                    destination0[x] = _ram.Read16(source);
-                    destination0[x + 1] = _ram.Read16(source + VramPlaneSize);
-                    destination1[x] = _ram.Read16(source + (2 * VramPlaneSize));
-                    destination1[x + 1] = _ram.Read16(source + (3 * VramPlaneSize));
-                    source += 4;
+                    for (var i = 0; i < lineWidth; i++)
+                    {
+                        var x = i * 2;
+                        destination0[x] = _ram.Read16(source);
+                        destination0[x + 1] = _ram.Read16(source + VramPlaneSize);
+                        destination1[x] = _ram.Read16(source + (2 * VramPlaneSize));
+                        destination1[x + 1] = _ram.Read16(source + (3 * VramPlaneSize));
+                        source += 4;
+                    }
+                }
+                else
+                {
+                    for (var x = 0; x < outputWidth; x++)
+                    {
+                        var highX = (int)(((long)x * highWidth) / outputWidth);
+                        var highSource = source + ((uint)(highX >> 1) * 4);
+                        var plane = (uint)(highX & 1);
+                        destination0[x] = _ram.Read16(
+                            highSource + (plane * VramPlaneSize));
+                        destination1[x] = _ram.Read16(
+                            highSource + ((plane + 2) * VramPlaneSize));
+                    }
                 }
             }
 
-            var width = lineWidth * 2;
-            target0.Width = width;
-            target1.Width = width;
+            target0.Width = outputWidth;
+            target1.Width = outputWidth;
+            _clutB.AsSpan().CopyTo(target0.ClutB);
+            _clutG.AsSpan().CopyTo(target0.ClutG);
+            _clutR.AsSpan().CopyTo(target0.ClutR);
+            _clutB.AsSpan().CopyTo(target1.ClutB);
+            _clutG.AsSpan().CopyTo(target1.ClutG);
+            _clutR.AsSpan().CopyTo(target1.ClutR);
+        }
+
+        target0.OutControl = _outControl;
+        target0.ClutDma = _clutDma;
+        target0.Background = _background;
+        target1.OutControl = _outControl;
+        target1.ClutDma = _clutDma;
+        target1.Background = _background;
+
+        if (!videoDmaEnabled)
+        {
+            target0.PixelBuffer.Clear();
+            target1.PixelBuffer.Clear();
+            target0.Background = 0;
+            target1.Background = 0;
+        }
+    }
+
+    private void RenderWideHighResolutionLine(VdlFrame frame, int y)
+    {
+        VdlLine target0 = frame.Lines[y * 2];
+        VdlLine target1 = frame.Lines[(y * 2) + 1];
+
+        var videoDmaEnabled = (_clutDma & (1u << 21)) != 0
+            && (VideoDmaEnabled?.Invoke() ?? true);
+        if (videoDmaEnabled)
+        {
+            var sourceWidth = (int)Math.Min(_modulo, VdlLine.MaxPixels);
+            if (sourceWidth <= 0)
+            {
+                sourceWidth = EmulatorConstants.VideoWidth;
+            }
+
+            var outputWidth = Math.Min(
+                Math.Max(_region.Width * 2, sourceWidth),
+                VdlLine.MaxPixels);
+            Span<ushort> destination0 = target0.PixelBuffer;
+            Span<ushort> destination1 = target1.PixelBuffer;
+            var source = ((_previousBitmap ^ 2) & VramMask) + VramOffset;
+            ReadOnlySpan<uint> words = _ram.Words;
+            var lane = (int)(source & 3);
+            if (!words.IsEmpty && lane <= 2)
+            {
+                var wordIndex = (int)(source >> 2);
+                var shift = lane * 8;
+                for (var x = 0; x < outputWidth; x++)
+                {
+                    var sample = (int)(((long)x * sourceWidth) / outputWidth);
+                    var pixel = (ushort)(words[wordIndex + sample] >> shift);
+                    destination0[x] = pixel;
+                    destination1[x] = pixel;
+                }
+            }
+            else
+            {
+                for (var x = 0; x < outputWidth; x++)
+                {
+                    var sample = (int)(((long)x * sourceWidth) / outputWidth);
+                    var pixel = _ram.Read16(source + ((uint)sample * 4));
+                    destination0[x] = pixel;
+                    destination1[x] = pixel;
+                }
+            }
+
+            target0.Width = outputWidth;
+            target1.Width = outputWidth;
             _clutB.AsSpan().CopyTo(target0.ClutB);
             _clutG.AsSpan().CopyTo(target0.ClutG);
             _clutR.AsSpan().CopyTo(target0.ClutR);
@@ -531,6 +656,7 @@ public sealed class Vdlp : IVdlp, IStateSection
             _nextVdl = _currentVdl;
             _forceLine = 0;
             _persistLength = _lineDelay > 0 ? _lineDelay : 0;
+            UpdateScreenMode();
             return;
         }
 
@@ -552,6 +678,7 @@ public sealed class Vdlp : IVdlp, IStateSection
             _headVdl = nextVdl;
             _nextVdl = nextVdl;
             _forceLine = 0;
+            UpdateScreenMode();
             return;
         }
 
@@ -568,6 +695,7 @@ public sealed class Vdlp : IVdlp, IStateSection
         _clutDma = reader.ReadUInt32();
         _lineDelay = reader.ReadInt32();
         _persistLength = reader.ReadInt32();
+        UpdateScreenMode();
     }
 
     private static uint ConvertBackground(uint background, int version)
@@ -701,7 +829,21 @@ public sealed class Vdlp : IVdlp, IStateSection
 
         _nextVdl = nextVdl;
         _modulo = PixelsPerLine[(entry >> 23) & 7];
+        if (_modulo > MaxModulo)
+        {
+            MaxModulo = _modulo;
+        }
+
+        UpdateScreenMode();
         _persistLength = (int)(entry & 0x1ff);
         _lineDelay = _persistLength;
+    }
+
+    private void UpdateScreenMode()
+    {
+        _compatibility.WideScreen = _modulo > _region.Width;
+        _compatibility.ScreenWidth = _compatibility.WideScreen
+            ? (int)_modulo
+            : _region.Width;
     }
 }

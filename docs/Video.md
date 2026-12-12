@@ -74,21 +74,39 @@ cannot crop content or corrupt video planes, so it is safe for every title.
 
 The opt-in **true 2×** mode (`--true-2x`, Settings > Emulation > True 2x CEL fields,
 `EmulatorTuning.TrueHighResolution`, or the per-game **TrueHighResolution** setting)
-is the experimental guest-visible path. It uses four 1 MB VRAM planes: CEL writes
-select planes 0/1 for even output lines and planes 2/3 for odd output lines. Arbitrary
-(3D) CEL geometry is evaluated in 640x480 space, while packed and scaled 2D CELs expand
-each source pixel to a 2x2 block. VDLP reads the independent fields without changes.
-Bitmap and SPORT-drawn content remains line-doubled, and titles that read the
-framebuffer may still need the native path. The mode is available for every title;
-Jurassic Park Interactive's Raptor Maze and Family Feud are the visually validated
-references, and unvalidated titles are experimental. Default 320x240 output and the
-legacy presentation mode are unchanged.
+is the guest-visible path. For a native-width VDL mode it uses four 1 MB VRAM planes:
+CEL writes select planes 0/1 for even output lines and planes 2/3 for odd output lines.
+Arbitrary (3D) CEL geometry is evaluated in 640x480 space, while packed and scaled 2D
+CELs expand each source pixel to a 2x2 block. Bitmap and SPORT content is mirrored into
+all four planes, so it is an exact 2x nearest-neighbor view of the native line. CPU
+framebuffer reads at a native address return plane 0, which is the even-column native
+image; the high-resolution planes keep the odd columns for presentation.
+
+A title that programs a **wide VDL mode** (384/512/640/1024 pixels) already addresses a
+wider native bitmap. In that field the CEL rasterizer stays at native coordinates, SPORT
+and CPU writes use the visible plane only, and `Vdlp` samples the native line 1:1,
+resamples it to the region's 4:3 output width, and emits two output lines. This fixes the
+old wide-mode behavior, which treated a 512/640-wide bitmap as four 320-wide planes and
+produced a 1280-wide frame containing only the left half of each line. Road Rash's
+512-wide menu/transition field exercises this path.
+
+The four-plane CEL path also caps its source clip to the visible region width. Titles that
+program the hardware clip register to 639 with a 320-pixel display no longer wrap scaled
+writes into the next scanline; the native path keeps the register value. This fixed the
+striped DinoPark Tycoon menu, Dragon Tycoon Edge's oversized block, and the title/native
+divergence in Adventures of Captain J in the no-input captures. Titles that display a
+separate 640-wide offscreen buffer through a 320-wide VDL can still diverge and are
+recorded individually.
+
+The mode is available for every title. Jurassic Park Interactive's Raptor Maze, Family
+Feud, and Road Rash are the visually validated references; the 378-title corpus and the
+50-title panel have paired native/true-2x evidence. Default 320x240 output and the legacy
+presentation mode are unchanged.
 
 The legacy mode is an output enlargement, not true internal 640x480 rendering. The true 2×
-prototype adds vertical detail for CEL geometry but is not the full production
-feature: bitmap/SPORT planes, framebuffer-read semantics, and a full-collection
-visual sweep remain in [`HighResolutionCelResearch.md`](HighResolutionCelResearch.md).
-The compatibility-safe default remains 320x240 plus output filtering.
+path is production-complete for bitmap, SPORT, wide-mode, and framebuffer-read sampling;
+the remaining research items (4K internal rendering, GPU CEL rasterization) are tracked
+separately. The compatibility-safe default remains 320x240 plus output filtering.
 
 ### 480i/240p field handling
 

@@ -84,6 +84,43 @@ public sealed class MemoryHighResolutionTests
     }
 
     [Fact]
+    public void CpuWrite_WideModeDoesNotTouchExtraPlanes()
+    {
+        var compatibility = new CompatibilityState
+        {
+            HighResolution = true,
+            TrueHighResolution = true,
+            WideScreen = true,
+        };
+        var memory = new FiveDoMemory(compatibility: compatibility);
+
+        memory.Write16(VramOffset + 0x100, 0x1234);
+
+        Assert.Equal(0x1234, memory.Ram.Read16(VramOffset + (0x100 ^ 2)));
+        for (var plane = 1u; plane < EmulatorConstants.HighResolutionVramPlanes; plane++)
+        {
+            Assert.Equal(
+                0,
+                memory.Ram.Read16(VramOffset + (0x100 ^ 2) + (plane * PlaneSize)));
+        }
+    }
+
+    [Fact]
+    public void CpuRead_TrueHighResolutionReturnsThePlane0NativeView()
+    {
+        var compatibility = new CompatibilityState
+        {
+            HighResolution = true,
+            TrueHighResolution = true,
+        };
+        var memory = new FiveDoMemory(compatibility: compatibility);
+        memory.Ram.Write16(VramOffset + (0x100 ^ 2), 0x1234);
+
+        Assert.Equal(0x1234, memory.Read16(VramOffset + 0x100));
+        Assert.Equal(1, memory.HighResolutionVramReads);
+    }
+
+    [Fact]
     public void InternalRamWrite_IsNotMirrored()
     {
         var compatibility = new CompatibilityState

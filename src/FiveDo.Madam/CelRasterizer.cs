@@ -15,10 +15,11 @@ namespace FiveDo.Madam;
 /// and are applied exactly as the reference applies them.
 /// </para>
 /// <para>
-/// <c>RESSCALE</c> is the experimental true 2× mode flag (0 or 1). When it is set,
-/// the CEL engine addresses four VRAM planes (each <c>VramSize</c> bytes) that make up a
-/// 640x480 frame. The legacy <c>--high-res</c> option does not set it; that mode only
-/// enlarges the assembled frame.
+/// <c>RESSCALE</c> is the true 2× mode flag for a native-width field (0 or 1). When it is
+/// set, the CEL engine addresses four VRAM planes (each <c>VramSize</c> bytes) that make
+/// up a 640x480 frame. A wide VDL field (384/512/640/1024 pixels) keeps the CEL engine at
+/// native coordinates and is line-doubled by VDLP. The legacy <c>--high-res</c> option
+/// does not set <c>RESSCALE</c>; that mode only enlarges the assembled frame.
 /// </para>
 /// </remarks>
 internal sealed class CelRasterizer
@@ -61,9 +62,31 @@ internal sealed class CelRasterizer
     /// The presentation-only <c>--high-res</c> mode deliberately leaves the CEL engine at
     /// native coordinates; its 640x480 frame is produced by <c>Vdlp</c> when the frame is
     /// assembled. Only <see cref="CompatibilityState.TrueHighResolution"/> changes the
-    /// guest-visible CEL layout.
+    /// guest-visible CEL layout. A title that programs a wide VDL mode already addresses a
+    /// wider native bitmap, so the four-plane 2x layout is disabled for that field.
     /// </remarks>
-    private int ResScale => _engine.Compatibility.TrueHighResolution ? 1 : 0;
+    private int ResScale =>
+        _engine.Compatibility.TrueHighResolution && !_engine.Compatibility.WideScreen ? 1 : 0;
+
+    /// <summary>
+    /// Gets the effective CEL clip X for the active display.
+    /// </summary>
+    /// <remarks>
+    /// The hardware clip register is often programmed to 639 even when the display only
+    /// shows 320 pixels. The true 2x path doubles source coordinates, so an unclipped
+    /// 639 would let writes reach 1278 and wrap into the next scanline. Cap the source
+    /// clip to the visible width; the native path keeps the register value.
+    /// </remarks>
+    private int EffectiveClipX
+    {
+        get
+        {
+            var clip = _engine.ClipX;
+            return ResScale != 0
+                ? Math.Min(clip, Math.Max(0, _engine.Compatibility.ScreenWidth - 1))
+                : clip;
+        }
+    }
 
     private void PreparePipeline()
     {
@@ -996,7 +1019,7 @@ internal sealed class CelRasterizer
             return -1;
         }
 
-        var maxX = _resScale ? ((_engine.ClipX + 1) << 1) - 1 : _engine.ClipX;
+        var maxX = _resScale ? ((EffectiveClipX + 1) << 1) - 1 : _engine.ClipX;
         var maxY = _resScale ? ((_engine.ClipY + 1) << 1) - 1 : _engine.ClipY;
 
         if (geometry.Hdx1616 > 0 && deltax > maxX && xcur > maxX)
@@ -1126,7 +1149,7 @@ internal sealed class CelRasterizer
             return 0;
         }
 
-        var maxXt = _resScale ? (_engine.ClipX + 1) << 1 : _engine.ClipX + 1;
+        var maxXt = _resScale ? (EffectiveClipX + 1) << 1 : _engine.ClipX + 1;
         var maxYt = _resScale ? (_engine.ClipY + 1) << 1 : _engine.ClipY + 1;
 
         if (geometry.Hdx1616 < 0 && geometry.Hddx1616 < 0
@@ -1465,7 +1488,7 @@ internal sealed class CelRasterizer
     {
         CelGeometry geometry = _engine.Geometry;
         geometry.Flags = _engine.Flags;
-        geometry.ClipX = _engine.ClipX;
+        geometry.ClipX = EffectiveClipX;
         geometry.ClipY = _engine.ClipY;
         return geometry.TryInitVisual(packed);
     }
@@ -1615,7 +1638,7 @@ internal sealed class CelRasterizer
 
     private bool TestClip(int clipX, int clipY)
     {
-        var maxX = _resScale ? ((_engine.ClipX + 1) << 1) - 1 : _engine.ClipX;
+        var maxX = _resScale ? ((EffectiveClipX + 1) << 1) - 1 : _engine.ClipX;
         var maxY = _resScale ? ((_engine.ClipY + 1) << 1) - 1 : _engine.ClipY;
         return clipX >= 0
             && clipX <= (maxX << 16)

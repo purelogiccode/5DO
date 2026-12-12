@@ -32,6 +32,7 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
     private int _romBank;
     private bool _pcAdjustPending;
     private bool _romOverlay;
+    private long _highResolutionVramReads;
 
     /// <summary>Initializes a new instance of the <see cref="FiveDoMemory"/> class.</summary>
     /// <param name="tuning">Machine tuning. Defaults to <see cref="EmulatorTuning.Default"/>.</param>
@@ -93,6 +94,17 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
 
     /// <summary>Gets a value indicating whether a CLIO write requested a four-byte PC advance.</summary>
     public bool PcAdjustPending => _pcAdjustPending;
+
+    /// <summary>
+    /// Gets the number of CPU reads served from visible VRAM while true 2x is active.
+    /// </summary>
+    /// <remarks>
+    /// This is a validation counter. In the native-width four-plane layout, plane 0 at a
+    /// native address is the even-column native view, so a CPU framebuffer read sees a
+    /// coherent 320x240 image. Titles with a non-zero count are the ones to inspect for
+    /// framebuffer-read behavior; the default 320x240 path never increments it.
+    /// </remarks>
+    public long HighResolutionVramReads => _highResolutionVramReads;
 
     /// <summary>Gets the save-state section identifier.</summary>
     public uint Id => StateSectionIds.Memory;
@@ -627,7 +639,8 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
         }
     }
 
-    private bool TrueHighResolutionWrites => _compatibility?.TrueHighResolution == true;
+    private bool TrueHighResolutionWrites =>
+        _compatibility is { TrueHighResolution: true, WideScreen: false };
 
     private bool IsVisibleVramWrite(uint offset, int size)
     {
@@ -646,6 +659,11 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
 
         if (address < _layout.RamSize)
         {
+            if (TrueHighResolutionWrites && address >= (uint)_layout.VramBase)
+            {
+                _highResolutionVramReads++;
+            }
+
             return ReadRam8(address ^ 3);
         }
 
@@ -674,6 +692,11 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
 
         if (address < _layout.RamSize)
         {
+            if (TrueHighResolutionWrites && address >= (uint)_layout.VramBase)
+            {
+                _highResolutionVramReads++;
+            }
+
             return ReadRam16(address ^ 2);
         }
 
@@ -702,6 +725,11 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
 
         if (address < _layout.RamSize)
         {
+            if (TrueHighResolutionWrites && address >= (uint)_layout.VramBase)
+            {
+                _highResolutionVramReads++;
+            }
+
             return ReadRam32(address);
         }
 

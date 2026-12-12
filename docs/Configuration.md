@@ -726,10 +726,11 @@ The Settings dialog's **Emulation** page edits:
 - `HighResolution` checkbox: presentation-only 640x480 output (2x nearest upscale),
   enabled by default for new settings; it restarts the machine when changed but does not
   alter guest CEL/VRAM behavior.
-- `TrueHighResolution` checkbox: the experimental true 2× CEL path. It requires
-  high-resolution mode, leaves bitmap/SPORT content line-doubled, and restarts the machine
-  when changed. It is available for every title; Jurassic Park Interactive and Family
-  Feud are the visually validated references, and unvalidated titles may misrender.
+- `TrueHighResolution` checkbox: the true 2× CEL path. It requires high-resolution
+  mode and restarts the machine when changed. Native-width modes use four CEL planes and
+  exact 2x bitmap/SPORT sampling; wide VDL modes use native coordinates with vertical line
+  doubling. It is available for every title, with paired corpus/panel evidence; Jurassic
+  Park Interactive, Family Feud, and Road Rash are the visual references.
 - `Region` combo: NTSC, PAL1, or PAL2. PAL runs at 50 Hz with 288 visible lines and
   needs a PAL BIOS. **Choose PAL/NTSC automatically from the BIOS** is enabled by
   default and switches the running machine between frames when a newly resolved BIOS

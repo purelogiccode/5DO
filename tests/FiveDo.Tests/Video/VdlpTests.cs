@@ -123,6 +123,51 @@ public sealed class VdlpTests
         Assert.Equal(2, frame[0].Pixels[1]);
         Assert.Equal(3, frame[1].Pixels[0]);
         Assert.Equal(4, frame[1].Pixels[1]);
+        Assert.Equal(320, compatibility.ScreenWidth);
+    }
+
+    [Fact]
+    public void DoLine_TrueHighResolutionWideModeSamplesTheNativeLineOneToOne()
+    {
+        var memory = new FiveDoMemory();
+        var compatibility = new CompatibilityState
+        {
+            HighResolution = true,
+            TrueHighResolution = true,
+        };
+        var vdlp = new Vdlp(memory.Ram, compatibility);
+        var frame = new VdlFrame();
+        const uint head = 0x6000;
+        const uint bitmap = 0xa000;
+        var header = 1u | (1u << 15) | (1u << 16) | (1u << 21) | (3u << 23);
+
+        WriteVdl(memory, head, header, bitmap, bitmap, 0);
+        for (var i = 0u; i < 640; i++)
+        {
+            memory.Ram.Write16(VramOffset + bitmap + (i * 4), (ushort)(i + 1));
+            // The extra planes are not part of a wide native bitmap; sampling them
+            // would stretch the left half of the line across the output.
+            for (var plane = 1u; plane < EmulatorConstants.HighResolutionVramPlanes; plane++)
+            {
+                memory.Ram.Write16(
+                    VramOffset + (plane * EmulatorConstants.VramSize) + bitmap + (i * 4),
+                    0xffff);
+            }
+        }
+
+        vdlp.ProcessVdl(head);
+        vdlp.DoLine(0, frame);
+        vdlp.DoLine(16, frame);
+
+        Assert.True(compatibility.WideScreen);
+        Assert.Equal(640, compatibility.ScreenWidth);
+        Assert.Equal(640u, vdlp.MaxModulo);
+        Assert.Equal(1, vdlp.WideLineCount);
+        Assert.Equal(640, frame[0].Width);
+        Assert.Equal(640, frame[1].Width);
+        Assert.Equal(1, frame[0].Pixels[0]);
+        Assert.Equal(640, frame[0].Pixels[639]);
+        Assert.Equal(frame[0].Pixels[0], frame[1].Pixels[0]);
     }
 
     [Fact]

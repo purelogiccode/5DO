@@ -143,7 +143,17 @@ internal sealed record CliRunResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     bool BiosRsaPatched = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    bool BiosRsaDisabled = false);
+    bool BiosRsaDisabled = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    uint VdlMaxModulo = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    long VdlWideLines = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    long SportOperations = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    long SportHighResolutionMirrors = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    long HighResolutionVramReads = 0);
 
 /// <summary>One SWI comment observed during a diagnostic run.</summary>
 /// <param name="Comment">The 24-bit SWI comment.</param>

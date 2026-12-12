@@ -839,6 +839,12 @@ change.
   `--no-opera` because the reference bridge outputs 320x240. The 5DO-only result is
   **PASS** with `FiveDoOnly` rows; the PNGs under each `images/` directory are the
   comparison evidence. See `TestCorpus.md` 1.1cl.
+- `benchmarks/diff/vid20-true2x.json`: the VID-20 production captures for Jurassic Park
+  (63,000/65,000), Family Feud (9,000/12,000), and Road Rash gameplay
+  (6,000/12,000/20,000). Run it with `--no-opera`. The corpus/panel classification and
+  native-hash parity are produced by `tools/true2x-sweep.py`, which runs paired
+  native/true-2x CLI processes and compares the captures with a nearest-neighbor and
+  box-filtered downsample. See `TestCorpus.md` 1.1di.
 
 The early boot frames already exposed a real timing divergence: Opera reaches
 the Lemmings boot screen earlier than 5DO. The frame at 300 matches exactly, so

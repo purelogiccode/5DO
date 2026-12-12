@@ -5351,3 +5351,47 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
   High contrast -> Dark -> Light and sampled the toolbar as `32,34,38` -> `228,232,237`
   -> `0,0,0` -> `32,34,38` -> `228,232,237`; the repeated light screenshot hash was
   identical.
+
+### 1.1dk VID-20 true 2x production completeness (2026-12-12)
+
+- Implementation: native-width VDL modes keep the four-plane 2x CEL layout and exact 2x
+  bitmap/SPORT mirroring. `CompatibilityState.WideScreen` is derived from the active VDLP
+  modulo; 384/512/640/1024-wide modes keep the CEL rasterizer at native coordinates, write
+  the visible plane only, and are line-doubled by `Vdlp`. The old wide path produced a
+  1280-wide frame containing only the left half of each line. CPU reads at a native address
+  return plane 0 (the even-column native view), so read-modify-write sequences stay coherent.
+  The true 2x CEL path caps its source clip at the active visible width, so a title that
+  programs the hardware clip to 639 on a 320-pixel display cannot wrap scaled writes into
+  the next scanline; this fixed DinoPark Tycoon, Dragon Tycoon Edge, and Adventures of
+  Captain J in the no-input captures. Titles that display a separate 640-wide offscreen
+  buffer through a 320-wide VDL remain per-title residuals.
+  The CLI exposes `vdlMaxModulo`, `vdlWideLines`, `sportOperations`,
+  `sportHighResolutionMirrors`, and `highResolutionVramReads`.
+- Unit tests: `VdlpTests` covers 640-wide one-to-one sampling and the legacy 2x path;
+  `CelGoldenSceneTests` covers native-width four-plane writes and wide-mode native writes;
+  `MemoryHighResolutionTests` covers mirroring, wide-mode no-mirroring, and the CPU read;
+  `SportHighResolutionTests` covers per-plane page copies and wide-mode no-mirroring.
+- Deep references (Windows x64, `bios/panafz1.bin`): Jurassic Park Interactive native
+  `0xD5D6A993` at 63,000 and true 2x `0xF67CF55B` at the same frame, with identical PC; the
+  65,000 pair is `0xC8FB9621`/`0xF75B56C7`. Family Feud at 9,000/12,000 is a 0.00% upscale in
+  both directions. Road Rash at 6,000 shows edge-only high-res CEL detail (17.89% of pixels
+  differ from a 2x upscale; the box-filtered downsample MAE is 3.05, and the HUD and geometry
+  align) with no stale bottom rows. The native Road Rash autopilot gate remains
+  `0x898FAD6E` at 20,000.
+- Panel: the 50-title accuracy panel ran paired at 300 frames with the accuracy profile.
+  All 50 pairs completed, 50/50 native hashes/PC/audio match the pre-change build, and the
+  true-2x captures are 18 exact upscales and 32 black boot frames with 0 review rows. The
+  panel's MAME `espnfit` image is replaced by the J: `ESPN Step Aerobics (1994)(IntelliPlay)(US)[!].chd`
+  on the Linux host; the base and new runs use the same substitute.
+- Corpus: the final Linux x64 run completed 377/378 pairs at 3,000 frames (Olympic
+  Soccer's true-2x run exceeded the 900 s timeout; native completes, and the Windows x64
+  run finished it in 901 s). All 378 native hashes/PC/audio match the pre-change build.
+  Classification: 269 exact 2x upscales, 67 high-res CEL-detail frames, 3 shifted-detail
+  frames, 5 black boot frames, 20 review rows, and 14 black-mismatch rows. True-2x frame
+  hashes are identical on 377/378 titles between Linux and Windows x64; audio matches
+  native on 349/378, and the 29 differences are the guest-state residual group. The
+  per-title results and native parity are in `docs/data/vid20-true2x-corpus.csv`. The
+  residual list and per-title guidance are in [`KnownIssues.md`](KnownIssues.md).
+- Residuals: the mode remains opt-in; a true 4K internal CEL path and GPU CEL rasterization
+  are separate research items (`VID-01`, `VID-21`).
+
