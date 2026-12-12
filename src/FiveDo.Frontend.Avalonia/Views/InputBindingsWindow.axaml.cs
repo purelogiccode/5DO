@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -46,6 +48,9 @@ public partial class InputBindingsWindow : Window
     private HotkeyBindingEditor _hotkeyEditor;
     private DispatcherTimer? _gamepadTimer;
     private int _playerIndex;
+    private List<TurboBinding> _turboView = [];
+    private List<MacroBinding> _macroView = [];
+    private bool _refreshingAssists;
     private ControllerButton? _pendingButton;
     private HotkeyAction? _pendingHotkey;
     private ControllerButton _selectedButton;
@@ -117,6 +122,15 @@ public partial class InputBindingsWindow : Window
         UpdateThresholdText();
         PlayerCombo.ItemsSource = Enumerable.Range(1, _profile.Players.Length).ToArray();
         PlayerCombo.SelectedIndex = 0;
+        ControllerButton[] assistButtons = GamepadChoices
+            .Where(button => button != ControllerButton.None)
+            .ToArray();
+        TurboButtonCombo.ItemsSource = assistButtons;
+        TurboButtonCombo.SelectedIndex = 0;
+        TurboModeCombo.SelectedIndex = 0;
+        TurboRateBox.Text = TurboBinding.DefaultRateHz.ToString(CultureInfo.InvariantCulture);
+        MacroTriggerCombo.ItemsSource = assistButtons;
+        MacroTriggerCombo.SelectedIndex = 0;
         PopulateNamedProfiles(null);
         _initializing = false;
         RefreshRows();
@@ -570,7 +584,67 @@ public partial class InputBindingsWindow : Window
 
         RefreshGamepadRows();
         RefreshHotkeyRows();
+        RefreshTurboMacroRows();
         UpdatePreview();
+    }
+
+    private void RefreshTurboMacroRows()
+    {
+        _refreshingAssists = true;
+        try
+        {
+            int turboSelection = TurboList.SelectedIndex;
+            _turboView = _profile.TurboBindings
+                .Where(binding => binding.Player == _playerIndex)
+                .OrderBy(binding => binding.Button)
+                .ToList();
+            TurboList.ItemsSource = _turboView.Select(FormatTurbo).ToArray();
+            TurboList.SelectedIndex = turboSelection >= 0 && turboSelection < _turboView.Count
+                ? turboSelection
+                : -1;
+
+            int macroSelection = MacroList.SelectedIndex;
+            _macroView = _profile.Macros
+                .Where(macro => macro.Player == _playerIndex)
+                .OrderBy(macro => macro.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            MacroList.ItemsSource = _macroView.Select(FormatMacro).ToArray();
+            MacroList.SelectedIndex = macroSelection >= 0 && macroSelection < _macroView.Count
+                ? macroSelection
+                : -1;
+            MacroBinding? selectedMacro = MacroList.SelectedIndex >= 0
+                ? _macroView[MacroList.SelectedIndex]
+                : null;
+            MacroNameBox.Text = selectedMacro?.Name ?? string.Empty;
+            if (selectedMacro is not null)
+            {
+                MacroTriggerCombo.SelectedItem = selectedMacro.Trigger;
+            }
+
+            MacroDurationText.Text = selectedMacro is null
+                ? string.Empty
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{selectedMacro.DurationFrames} frames");
+        }
+        finally
+        {
+            _refreshingAssists = false;
+        }
+    }
+
+    private string FormatTurbo(TurboBinding binding)
+    {
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{binding.Button} · {binding.RateHz} Hz · {binding.Mode}");
+    }
+
+    private static string FormatMacro(MacroBinding macro)
+    {
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{macro.Name} · {macro.Trigger} · {macro.DurationFrames} frames · {macro.Steps.Count} steps");
     }
 
     private void RefreshHotkeyRows()
@@ -812,9 +886,9 @@ public partial class InputBindingsWindow : Window
             return;
         }
 
-        DeadZoneText.Text = CurrentDeadZone().ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
-        TriggerThresholdText.Text = CurrentTriggerThreshold().ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
-        StickCurveText.Text = CurrentStickCurve().ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        DeadZoneText.Text = CurrentDeadZone().ToString("0.00", CultureInfo.InvariantCulture);
+        TriggerThresholdText.Text = CurrentTriggerThreshold().ToString("0.00", CultureInfo.InvariantCulture);
+        StickCurveText.Text = CurrentStickCurve().ToString("0.00", CultureInfo.InvariantCulture);
     }
 
     private float CurrentDeadZone()
@@ -1007,6 +1081,241 @@ public partial class InputBindingsWindow : Window
         _gamepadPressed = ControllerButton.None;
         StatusText.Text = $"Restored the default keyboard and gamepad bindings for player {_playerIndex + 1}.";
         RefreshRows();
+    }
+
+    private void OnTurboSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_refreshingAssists
+            || TurboList.SelectedIndex < 0
+            || TurboList.SelectedIndex >= _turboView.Count)
+        {
+            return;
+        }
+
+        TurboBinding binding = _turboView[TurboList.SelectedIndex];
+        TurboButtonCombo.SelectedItem = binding.Button;
+        TurboRateBox.Text = binding.RateHz.ToString(CultureInfo.InvariantCulture);
+        TurboModeCombo.SelectedIndex = binding.Mode == TurboMode.Toggle ? 1 : 0;
+    }
+
+    private void OnAddTurbo(object? sender, RoutedEventArgs e)
+    {
+        if (TurboButtonCombo.SelectedItem is not ControllerButton button
+            || button == ControllerButton.None)
+        {
+            StatusText.Text = "Choose a 3DO button for the turbo binding.";
+            return;
+        }
+
+        if (!int.TryParse(
+                TurboRateBox.Text?.Trim(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var rate)
+            || rate is < TurboBinding.MinRateHz or > TurboBinding.MaxRateHz)
+        {
+            StatusText.Text = $"The turbo rate must be {TurboBinding.MinRateHz}-{TurboBinding.MaxRateHz} Hz.";
+            return;
+        }
+
+        TurboMode mode = TurboModeCombo.SelectedIndex == 1
+            ? TurboMode.Toggle
+            : TurboMode.Hold;
+        TurboBinding? existing = _profile.TurboBindings.FirstOrDefault(
+            binding => binding.Player == _playerIndex && binding.Button == button);
+        if (existing is null)
+        {
+            _profile.TurboBindings.Add(new TurboBinding
+            {
+                Player = _playerIndex,
+                Button = button,
+                RateHz = rate,
+                Mode = mode,
+            });
+            StatusText.Text = $"Added turbo for player {_playerIndex + 1} {button}.";
+        }
+        else
+        {
+            existing.RateHz = rate;
+            existing.Mode = mode;
+            StatusText.Text = $"Updated turbo for player {_playerIndex + 1} {button}.";
+        }
+
+        RefreshTurboMacroRows();
+        TurboList.SelectedIndex = _turboView.FindIndex(
+            binding => binding.Player == _playerIndex && binding.Button == button);
+    }
+
+    private void OnRemoveTurbo(object? sender, RoutedEventArgs e)
+    {
+        if (TurboList.SelectedIndex < 0 || TurboList.SelectedIndex >= _turboView.Count)
+        {
+            StatusText.Text = "Select a turbo binding to remove.";
+            return;
+        }
+
+        TurboBinding binding = _turboView[TurboList.SelectedIndex];
+        _profile.TurboBindings.Remove(binding);
+        RefreshTurboMacroRows();
+        StatusText.Text = $"Removed turbo for {binding.Button}.";
+    }
+
+    private void OnMacroSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_refreshingAssists
+            || MacroList.SelectedIndex < 0
+            || MacroList.SelectedIndex >= _macroView.Count)
+        {
+            return;
+        }
+
+        MacroBinding macro = _macroView[MacroList.SelectedIndex];
+        MacroNameBox.Text = macro.Name;
+        MacroTriggerCombo.SelectedItem = macro.Trigger;
+        MacroDurationText.Text = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{macro.DurationFrames} frames");
+    }
+
+    private async void OnImportMacroAsync(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(
+                new FilePickerOpenOptions
+                {
+                    Title = "Import input macro",
+                    AllowMultiple = false,
+                    FileTypeFilter =
+                    [
+                        new FilePickerFileType("Input script") { Patterns = ["*.txt"] },
+                    ],
+                }).ConfigureAwait(true);
+            var path = (files.Count > 0 ? files[0] : null)?.TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            IReadOnlyList<InputScriptEntry> entries = InputScript.Load(path);
+            if (MacroTriggerCombo.SelectedItem is not ControllerButton trigger
+                || trigger == ControllerButton.None)
+            {
+                StatusText.Text = "Choose a trigger button for the macro.";
+                return;
+            }
+
+            var name = MacroNameBox.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                name = Path.GetFileNameWithoutExtension(path);
+            }
+
+            MacroBinding macro = MacroCompiler.CreateFromScript(
+                name,
+                _playerIndex,
+                trigger,
+                entries);
+
+            for (var i = _profile.Macros.Count - 1; i >= 0; i--)
+            {
+                MacroBinding existing = _profile.Macros[i];
+                if (existing.Player == _playerIndex && existing.Trigger == trigger)
+                {
+                    _profile.Macros.RemoveAt(i);
+                }
+            }
+
+            _profile.Macros.Add(macro);
+            RefreshTurboMacroRows();
+            MacroList.SelectedIndex = _macroView.FindIndex(item => ReferenceEquals(item, macro));
+            StatusText.Text = $"Imported macro '{macro.Name}' ({macro.DurationFrames} frames) "
+                + $"for player {_playerIndex + 1} {trigger}.";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException
+            or FormatException
+            or ArgumentException
+            or NotSupportedException)
+        {
+            Serilog.Log.Debug(exception, "Input macro import failed.");
+            StatusText.Text = $"Could not import the input macro: {exception.Message}";
+        }
+    }
+
+    private async void OnExportMacroAsync(object? sender, RoutedEventArgs e)
+    {
+        if (MacroList.SelectedIndex < 0 || MacroList.SelectedIndex >= _macroView.Count)
+        {
+            StatusText.Text = "Select a macro to export.";
+            return;
+        }
+
+        MacroBinding macro = _macroView[MacroList.SelectedIndex];
+        try
+        {
+            var suggested = string.IsNullOrWhiteSpace(macro.Name)
+                ? "macro"
+                : string.Join(
+                    '_',
+                    macro.Name.Split(
+                        Path.GetInvalidFileNameChars(),
+                        StringSplitOptions.RemoveEmptyEntries));
+            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(
+                new FilePickerSaveOptions
+                {
+                    Title = "Export input macro",
+                    SuggestedFileName = $"{suggested}-macro.txt",
+                    DefaultExtension = "txt",
+                    FileTypeChoices =
+                    [
+                        new FilePickerFileType("Input script") { Patterns = ["*.txt"] },
+                    ],
+                }).ConfigureAwait(true);
+            var path = file?.TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            var text = new StringBuilder();
+            text.AppendLine("# 5DO input macro");
+            text.AppendLine("# frame buttons");
+            foreach (MacroStep step in macro.Steps)
+            {
+                text.Append(step.Frame.ToString(CultureInfo.InvariantCulture));
+                text.Append(' ');
+                text.AppendLine(InputRecorder.FormatButtons(step.Buttons));
+            }
+
+            File.WriteAllText(path, text.ToString());
+            StatusText.Text = $"Exported macro '{macro.Name}' to {path}.";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException)
+        {
+            Serilog.Log.Debug(exception, "Input macro export failed.");
+            StatusText.Text = $"Could not export the input macro: {exception.Message}";
+        }
+    }
+
+    private void OnRemoveMacro(object? sender, RoutedEventArgs e)
+    {
+        if (MacroList.SelectedIndex < 0 || MacroList.SelectedIndex >= _macroView.Count)
+        {
+            StatusText.Text = "Select a macro to remove.";
+            return;
+        }
+
+        MacroBinding macro = _macroView[MacroList.SelectedIndex];
+        _profile.Macros.Remove(macro);
+        MacroNameBox.Text = string.Empty;
+        MacroDurationText.Text = string.Empty;
+        RefreshTurboMacroRows();
+        StatusText.Text = $"Removed macro '{macro.Name}'.";
     }
 
     private void OnOk(object? sender, RoutedEventArgs e)

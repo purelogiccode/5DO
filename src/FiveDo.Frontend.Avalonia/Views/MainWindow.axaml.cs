@@ -325,7 +325,7 @@ public partial class MainWindow : Window, IDisposable
         _lastAutoSaveUtc = DateTimeOffset.UtcNow;
         _inputProfile = _settings.Input;
         _gamepad = PlatformGamepadBackend.TryCreate(_inputProfile);
-        _input = new InputManager(_inputProfile, _gamepad);
+        _input = CreateInputManager();
         _settings.ApplyInputDevices(_input);
         _audioDevice = _settings.AudioDevice;
         _audioBufferMilliseconds = _settings.AudioBufferMilliseconds;
@@ -1974,7 +1974,7 @@ public partial class MainWindow : Window, IDisposable
             _gameId = gameId;
             _inputProfile = _settings.ResolveInputProfile(gameId);
             _gamepad?.UpdateProfile(_inputProfile);
-            _input = new InputManager(_inputProfile, _gamepad);
+            _input = CreateInputManager();
             _settings.ApplyInputDevices(_input, gameId);
             if (_machine is not null)
             {
@@ -2177,6 +2177,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
+        SyncInputAssists(showNotice: true);
         _gameSessionActive = true;
         _gamepad?.ResetHotkeyState();
         if (!_running)
@@ -2546,6 +2547,24 @@ public partial class MainWindow : Window, IDisposable
     private bool IsRetroAchievementsHardcore =>
         _achievements is { } service && service.State.Enabled && service.State.Hardcore;
 
+    private void SyncInputAssists(bool showNotice)
+    {
+        bool disabled = IsRetroAchievementsHardcore;
+        if (_input.AssistsDisabled == disabled)
+        {
+            return;
+        }
+
+        if (disabled && showNotice && _input.HasAssistBindings)
+        {
+            ShowOsd(
+                "Turbo and macros are disabled in RetroAchievements hardcore mode.",
+                OsdSeverity.Warning);
+        }
+
+        _input.AssistsDisabled = disabled;
+    }
+
     private bool IsHardcoreBlocked(string feature)
     {
         if (!IsRetroAchievementsHardcore)
@@ -2643,6 +2662,7 @@ public partial class MainWindow : Window, IDisposable
             {
                 _slots.LoadWithProgress(_machine, slot, _gameId, out byte[]? achievementsProgress);
                 _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                _input.Reset();
                 if (achievementsProgress is null
                     || _achievements?.ImportProgress(achievementsProgress) != true)
                 {
@@ -2856,6 +2876,7 @@ public partial class MainWindow : Window, IDisposable
             {
                 loaded = _slots.LoadWithProgress(_machine, newest.Slot, _gameId, out byte[]? progress);
                 _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                _input.Reset();
                 if (progress is null || _achievements?.ImportProgress(progress) != true)
                 {
                     _achievements?.ResetRuntime();
@@ -4135,6 +4156,7 @@ public partial class MainWindow : Window, IDisposable
                     using var state = new MemoryStream(movie.State);
                     _machine.LoadState(state);
                     _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                    _input.Reset();
                     _achievements?.ResetRuntime();
                 }
                 catch (Exception exception) when (exception is InvalidStateException
@@ -6633,6 +6655,7 @@ public partial class MainWindow : Window, IDisposable
                     {
                         _slots.LoadWithProgress(_machine, slot, _gameId, out byte[]? achievementsProgress);
                         _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                        _input.Reset();
                         if (achievementsProgress is null
                             || _achievements?.ImportProgress(achievementsProgress) != true)
                         {
@@ -6686,13 +6709,14 @@ public partial class MainWindow : Window, IDisposable
         StopMovie(save: true);
         _inputProfile = _settings.ResolveInputProfile(_gameId);
         _gamepad?.UpdateProfile(_inputProfile);
-        _input = new InputManager(_inputProfile, _gamepad);
+        _input = CreateInputManager();
         _settings.ApplyInputDevices(_input, _gameId);
         if (_machine is not null)
         {
             _machine.PbusSource = _input;
         }
 
+        ApplyLatencySettings(_settings.CreateEffectiveForGame(_gameId));
         var conflicts = _inputProfile.FindConflicts();
         StatusText.Text = conflicts.Count == 0
             ? window.UseForGame
@@ -7216,6 +7240,7 @@ public partial class MainWindow : Window, IDisposable
 
         _settings.ApplyRetroAchievementsSettings(settings);
         _achievements?.ApplySettings(settings);
+        SyncInputAssists(showNotice: true);
         UpdateAutoSaveMenu();
 
         if (save && !AppSettingsStore.Save(_settings))
@@ -7383,6 +7408,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnRetroAchievementsStateChanged(RetroAchievementsState state)
     {
+        SyncInputAssists(showNotice: true);
         if (RetroAchievementsText is null)
         {
             return;
@@ -8896,6 +8922,17 @@ public partial class MainWindow : Window, IDisposable
         return _settings.ResolveRegionForGame(gameId, detected);
     }
 
+    private InputManager CreateInputManager()
+    {
+        // Turbo and macro pulses are computed from the machine frame, so every rebuilt
+        // input manager shares the same provider and hardcore policy.
+        return new InputManager(_inputProfile, _gamepad)
+        {
+            FrameProvider = () => _machine?.FramesExecuted ?? 0,
+            AssistsDisabled = IsRetroAchievementsHardcore,
+        };
+    }
+
     private FiveDoMachine CreateMachine(string? gameId = null)
     {
         if (_machine is null)
@@ -9004,6 +9041,15 @@ public partial class MainWindow : Window, IDisposable
         {
             runAhead = 0;
             ShowOsd("Run-ahead is disabled while a movie is recording or playing.", OsdSeverity.Warning);
+        }
+        else if (runAhead > 0 && _input.HasAssistBindings)
+        {
+            // Speculative frames restore the machine but not the host pulse/toggle/macro
+            // state, so run-ahead would change which frame an assist fires on.
+            runAhead = 0;
+            ShowOsd(
+                "Run-ahead is disabled while turbo or macros are configured.",
+                OsdSeverity.Warning);
         }
 
         bool runAheadChanged = _runner.RunAhead != runAhead;

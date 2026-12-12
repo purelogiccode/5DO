@@ -294,6 +294,34 @@ resolved case-insensitively; an unbound key falls through to the emulated pad. *
 the default Pause binding. **Escape** remains a system shortcut: it pauses and arms the
 second-press quit, independent of the configured Pause key.
 
+**Turbo and macros.** **Configuration > Input Bindings... > Turbo & Macros** adds
+per-button autofire and recorded button macros for the player selected at the top of the
+dialog. A turbo binding pulses one 3DO button at 2-30 Hz using a 50% duty cycle.
+**Hold** pulses while the button is down; **Toggle** starts on the first press and stops
+on the next. A turbo-bound button does not also send its normal held state. The pulse is
+computed from the emulated frame number, so it is identical across runs and is what
+recorded input, movies, and netplay peers see.
+
+A macro is created by importing a frame-stamped input script recorded with
+**Emulation > Record Input** (for example `Road Rash-20261211-120000-input.txt`). Choose
+the player, trigger button, and optional name, then **Import...**: the script's entries
+for that player are rebased to frame zero and a final release is added when the recording
+ends while a button is still held. Playback starts on the trigger's rising edge and runs
+at frame boundaries; the steps own only the buttons they name, so movement and other
+buttons keep working, and the trigger itself is suppressed unless a step uses it. The
+duration is the recorded frame count, and the last state holds until it ends.
+**Export...** writes the selected macro back to the same script format. Macros are one
+shot; press the trigger again after the sequence finishes to replay it.
+
+Both features are stored in the currently edited input profile, so named profiles,
+per-game profiles, import/export, and settings JSON keep them together with the key and
+gamepad bindings. Turbo/macro runtime state is host input, not save-state data: rewinding
+or loading a state restarts pulses and aborts a running macro at the new frame. Because
+assisted input could give an advantage, **RetroAchievements hardcore mode disables turbo
+and macros** and shows a warning; recorded movies replay the effective input captured
+when they were made. Run-ahead is disabled while any turbo or macro binding exists,
+because a speculative frame cannot restore the host pulse/toggle/macro state.
+
 ### Rewind, fast-forward, and slow motion
 
 Rewind is on by default. 5DO keeps compressed keyframes and the exact per-frame

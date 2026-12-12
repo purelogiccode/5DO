@@ -498,6 +498,11 @@ warn when the loaded BIOS hash differs from the state header.
 - `Hotkeys`: action-name to key-name map.
 - `GamepadHotkeys`: optional action-name to physical-control map. It is empty by default
   so a pad button is never consumed by both a console action and the emulated pad.
+- `TurboBindings`: array of per-button autofire entries. Each has a zero-based `Player`,
+  a single `Button`, `RateHz` (2-30), and `Mode` (`Hold` or `Toggle`).
+- `Macros`: array of recorded button sequences. Each has `Name`, a zero-based `Player`,
+  a single `Trigger` button, `DurationFrames` (1-6000), and `Steps` (frame offset plus
+  `Buttons`).
 - `GamepadDeadZone`: analog stick dead zone, 0-1, default 0.5.
 - `GamepadTriggerThreshold`: analog trigger press threshold, 0-1, default 0.5.
 - `GamepadRumbleEnabled`: opt-in XInput rumble pulse when a gamepad hotkey fires,
@@ -596,6 +601,27 @@ mapped to a player button. The **Hotkeys** tab edits the global console hotkey m
 cleared actions are stored as empty keys so the default binding is not re-added on the
 next launch. Gamepad hotkeys are edge-triggered; a hold-style `FastForward` binding starts
 on press and stops on release.
+
+The **Turbo & Macros** tab edits `TurboBindings` and `Macros` for the selected player.
+A turbo binding pulses its button at `RateHz` with a 50% duty cycle; `Hold` follows the
+live button, `Toggle` starts on a rising edge and stops on the next one. A macro starts on
+its trigger's rising edge and replays `Steps` at emulated frame boundaries; the steps own
+only the buttons they name, the trigger is suppressed unless a step uses it, and the last
+state holds until `DurationFrames` ends. Pulses and macro start frames use the machine
+frame counter, so recorded input, TAS movies, and netplay peers capture the effective
+state. Rewinding or loading a state clears the runtime pulse/toggle/macro state.
+**Import...** accepts the frame-stamped `.txt` scripts written by **Emulation > Record
+Input**, keeps the selected player's entries, rebases them to frame zero, and adds a final
+release when needed; **Export...** writes the macro back in the same format. The editor
+drops duplicate turbo buttons and duplicate macro triggers during normalization and
+reports a conflict when the same button is both a turbo binding and a macro trigger.
+
+RetroAchievements hardcore mode suppresses turbo and macro output at runtime and shows a
+warning; the bindings stay in the profile. Run-ahead, rewind, save-state hashes, and
+frame determinism are unchanged when no turbo/macro bindings are configured, because the
+engine then copies the live keyboard and gamepad state byte-for-byte. Run-ahead is
+disabled while assist bindings exist, since speculative frames do not restore host
+pulse/toggle/macro state.
 
 `InputProfileStore` can load/save a standalone input JSON file, but the desktop shell
 uses the embedded `AppSettings.Input` object. There is no separate `input.json` by

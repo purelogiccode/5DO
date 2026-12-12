@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-11
 **Release:** v1.22.0
-**Suite:** 3,087/3,087
+**Suite:** 3,102/3,102
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -37,7 +37,7 @@ measurement.
    are P3 polish and should not displace the current rendering/media work.
 6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support is complete. `UX-60`
    disc ripper, `UX-61` completion tracking, and `UX-62` per-game data cleanup are the
-   strongest product candidates; `UX-63`-`UX-71` are bounded input, audio, netplay, and
+   strongest product candidates; `UX-65`-`UX-71` are bounded input, audio, netplay, and
    developer candidates.
 
 `REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
@@ -280,7 +280,6 @@ rest are bounded input, audio, netplay, and developer candidates.
 | `UX-60` | 5DO can boot and verify a physical disc, but it cannot rip one. |
 | `UX-61` | The library tracks played/unplayed and favorites, but not completion status or a Continue shelf. |
 | `UX-62` | Per-game states, screenshots, recordings, cheats, patches, and covers have no size view or scoped cleanup. |
-| `UX-63` | Lua scripts and the input recorder exist, but there is no live per-button turbo or macro binding. |
 | `UX-65` | The CLI cannot control a running desktop session; external tools have no IPC surface. |
 | `UX-66` | Netplay is limited to two players; the 8-port PBUS model is unused online. |
 | `UX-67` | Device state is visible only through CLI traces, not a live read-only inspector. |
@@ -316,14 +315,6 @@ rest are bounded input, audio, netplay, and developer candidates.
     `library data --game` and `library clean --dry-run`.
   - Done when: sizes match on-disk data, deletion is confirmed and scoped, orphan
     cleanup is dry-run first, and path/refusal/migration tests pass.
-
-- [ ] **UX-63 — Turbo/autofire and macro bindings** — **Candidate**, M.
-  - Remaining: add per-player/per-button turbo (2-30 Hz, hold/toggle), macro sequences
-    recorded from the input recorder/timeline and replayed at frame boundaries, profile
-    persistence, and Input Bindings UI. Define the RetroAchievements hardcore policy
-    (disable or warn) and do not change frame determinism when disabled.
-  - Done when: turbo and macros work in-game and survive profile roundtrip/state
-    load/netplay rules, hardcore conflicts are enforced, and rate/edge-case tests pass.
 
 - [ ] **UX-65 — IPC control socket** — **Candidate**, M.
   - Remaining: add an opt-in local IPC server (Windows named pipe, Unix domain socket)
@@ -525,6 +516,11 @@ history remains in git history; the checklist below is the current record.
   allocation-free monitor, and unchanged 600-frame hash `0x76175DC5`.
   Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md),
   [Performance.md](Performance.md) §8.12.
+- [X] **UX-63** — Turbo/autofire and macro bindings: per-player/per-button turbo at
+  2-30 Hz with Hold/Toggle modes, frame-aligned macro playback of recorder scripts,
+  profile persistence, hardcore suppression, and an Input Bindings tab.
+  Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md),
+  [KnownIssues.md](KnownIssues.md), [TestCorpus.md](TestCorpus.md).
 
 ### 4.4 Video and presentation
 
@@ -680,7 +676,7 @@ status; `REL-15` waits on `UX-16`.
     and `UX-58` are P3 polish. None changes emulation behavior.
 12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support is complete;
     `UX-60` disc ripper, `UX-61` completion tracking, and `UX-62` per-game data cleanup
-    are the strongest product candidates; `UX-63`-`UX-71` are bounded input, audio,
+    are the strongest product candidates; `UX-65`-`UX-71` are bounded input, audio,
     netplay, and developer candidates.
 
 **Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform

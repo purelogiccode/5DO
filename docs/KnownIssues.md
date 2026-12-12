@@ -302,6 +302,21 @@ checksums are attached, and legal/attribution sign-off is recorded.
 - `FiveDo --gamepad-probe` prints the source, connected count, detected layout, and raw
   button/axis samples for the hardware check.
 
+## Input assistance (2026-12-11)
+
+- Turbo and macro state is host input, not part of the save-state or movie document.
+  Rewinding or loading a state clears pulses, toggles, and an active macro at the restored
+  frame; recorded input and TAS movies capture the effective state produced at the time.
+- RetroAchievements hardcore mode suppresses turbo and macro output at runtime; the
+  bindings remain in the profile and resume when hardcore is turned off.
+- Macros replay 3DO controller buttons only. The input recorder and macro format do not
+  contain pointer/lightgun/trackball state or flightstick axes.
+- A turbo-bound button does not send its normal held state while the binding is active.
+  Multiple turbo bindings for one player/button are reduced to the first entry, and a
+  button cannot be both a turbo binding and a macro trigger in the same profile.
+- Run-ahead is disabled while any turbo or macro binding exists; speculative frames do
+  not restore host pulse, toggle, or macro state.
+
 ## External metadata and media (2026-11-13)
 
 - UX-28 does not bundle a third-party metadata service or API key. `metadata lookup`
