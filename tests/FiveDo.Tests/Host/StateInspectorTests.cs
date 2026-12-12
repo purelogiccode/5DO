@@ -53,6 +53,7 @@ public sealed class StateInspectorTests
         Assert.Equal(full.FixMode, header.FixMode);
         Assert.Equal(full.BiosHash, header.BiosHash);
         Assert.Equal(full.DiscHash, header.DiscHash);
+        Assert.Equal(full.PatchSetHash, header.PatchSetHash);
         Assert.Equal(full.FramesExecuted, header.FramesExecuted);
         Assert.Equal(full.Sections, header.Sections);
     }

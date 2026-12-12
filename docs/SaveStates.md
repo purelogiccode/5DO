@@ -38,13 +38,14 @@ ROM, NVRAM, device state, and the derived VDL frame, plus hashes for diagnostics
 +---------------------------------------------------------------+
 | Header                                                        |
 |   magic           u32   "TDO1" (0x314F4454 little-endian)      |
-|   version         u16   3 (v1/v2 are still readable)          |
+|   version         u16   4 (v1/v2/v3 are still readable)      |
 |   headerFlags     u16   featureFlags and sectionTable bits    |
 |   emulatorVersion string (i32 byte count + UTF-8 bytes)       |
 |   armClock        i32   12,500,000                            |
 |   fixMode         u32   FixMode flags                         |
 |   biosHash        string (lowercase MD5 hex)                  |
 |   discHash        string (game ID, lowercase MD5 hex)         |
+|   patchSetHash    string (v4; active game patch set, or empty) |
 |   framesExecuted  i64                                         |
 |   featureFlags    u32   (v3; feature bits)                    |
 |   sectionCount    u32   (v3; number of table entries)         |
@@ -66,9 +67,9 @@ ROM, NVRAM, device state, and the derived VDL frame, plus hashes for diagnostics
 - Strings are a signed 32-bit UTF-8 byte count followed by exactly that many bytes.
   Invalid UTF-8 is rejected.
 - `magic` is `TDO1` as ASCII; the little-endian `u32` is `0x314F4454`.
-- `version` is `3` for new states. The reader also accepts versions `1` and `2` for
-  backward compatibility; those headers have a zero `headerFlags` word and no feature
-  word or section table.
+- `version` is `4` for new states. The reader also accepts versions `1`, `2`, and `3`
+  for backward compatibility; v1/v2 headers have a zero `headerFlags` word and no
+  feature word or section table, and v4 adds the patch-set hash.
 - `armClock` is the tuning clock used when the state was written.
 - `fixMode` is the applied compatibility mask.
 - `biosHash` is the MD5 of BIOS bank 0 as restored from memory. When
@@ -76,6 +77,9 @@ ROM, NVRAM, device state, and the derived VDL frame, plus hashes for diagnostics
   hash; loading the state with an unpatched BIOS reports the normal BIOS-hash warning.
 - `discHash` is the host-supplied game ID (MD5 of the first two disc sectors) or empty.
   It is **recorded**, not used to reject a load.
+- `patchSetHash` is the stable hash of the enabled in-memory game patch set, or empty.
+  A mismatch adds `State patch set differs from the active game patch set.` to
+  `StateWarnings`; autosave restore refuses it. See [`GamePatches.md`](GamePatches.md).
 - `framesExecuted` is the machine's frame counter at save time.
 - `headerFlags` bit 0 declares the feature word; bit 1 declares the section table.
   Unknown header bits produce a warning instead of rejecting a newer state.
@@ -205,9 +209,9 @@ Loading a state written by a newer format version is rejected with
 - All eleven core sections are required. The Options section is optional for
   backward compatibility. A missing required section throws
   `The save state is missing sections: ...`.
-- The outer state version is 3. Versions 1 and 2 are accepted; version 2 adds Brotli
-  section flags; version 3 adds feature flags and the section table. A future outer
-  version is rejected.
+- The outer state version is 4. Versions 1-3 are accepted; version 2 adds Brotli
+  section flags; version 3 adds feature flags and the section table; version 4 adds the
+  active game patch-set hash. A future outer version is rejected.
 
 ---
 
@@ -408,11 +412,12 @@ Not included:
   its pair on the next two fields.
 - Host settings (`settings.json`).
 
-A state written by a future format version (header version other than 1, 2, or 3) is
-rejected. A state written by a future section version (other than the supported set)
-is rejected. Version-1 states load unchanged; version-2 states use Brotli section
-compression; version-3 states add feature flags and a section table. Keep states with
-the emulator version that wrote them; the version warning exists to make
+A state written by a future format version (header version other than 1, 2, 3, or 4) is
+rejected. A state written by a future section version (other than the supported set) is
+rejected. Version-1 states load unchanged; version-2 states use Brotli section
+compression; version-3 states add feature flags and a section table; version-4 states add
+the active game patch-set hash. Keep states with the emulator version that wrote them;
+the version warning exists to make
 cross-version loads visible, not to guarantee compatibility.
 
 ---
@@ -557,10 +562,10 @@ The desktop shell keeps one rolling autosave in its own directory:
   controls whether the autosave is restored when the last disc reopens at startup.
 - `AutoSaveIntervalSeconds` defaults to **300** (5 minutes) and is clamped to
   **60-3600** (1-60 minutes). The Settings dialog edits it in minutes.
-- A restore is refused when the state header records a different disc game ID or a
-  different effective BIOS MD5. The status line and OSD explain which value differs;
-  the machine is not touched. This prevents a renamed or re-burned disc from silently
-  loading the wrong save.
+- A restore is refused when the state header records a different disc game ID, a
+  different effective BIOS MD5, or a different enabled game patch set. The status line
+  and OSD explain which value differs; the machine is not touched. This prevents a
+  renamed or re-burned disc from silently loading the wrong save.
 - RetroAchievements hardcore mode suppresses both autosave writes and autosave loads,
   matching the manual save-state restriction.
 - **Emulation > Resume Autosave** loads the autosave on demand (the startup prompt path

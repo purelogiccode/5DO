@@ -74,6 +74,39 @@ public sealed class MovieVerifierTests
     }
 
     [Fact]
+    public void Verify_ReportsAPatchSetMismatch()
+    {
+        var header = new MovieHeader
+        {
+            FrameCount = 1,
+            FinalFrameHash = 1,
+            FinalProgramCounter = 2,
+            PatchSetHash = "set-a",
+        };
+
+        Assert.True(MovieVerifier.Verify(header, 1, 1, 2, null, "set-a").Ok);
+
+        MovieVerification mismatch = MovieVerifier.Verify(header, 1, 1, 2, null, "set-b");
+        Assert.False(mismatch.Ok);
+        Assert.Contains(
+            mismatch.Failures,
+            failure => failure.Contains("patch set", System.StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Verify_WithoutARecordedPatchSetDoesNotRequireOne()
+    {
+        var header = new MovieHeader
+        {
+            FrameCount = 1,
+            FinalFrameHash = 1,
+            FinalProgramCounter = 2,
+        };
+
+        Assert.True(MovieVerifier.Verify(header, 1, 1, 2, null, "set-a").Ok);
+    }
+
+    [Fact]
     public void Verify_UsesEmulatedFrameCountWhenPacketCountDiffers()
     {
         var header = new MovieHeader

@@ -10,10 +10,11 @@ public static class StateFormat
 
     /// <summary>Current save-state format version.</summary>
     /// <remarks>
-    /// Version 3 adds header feature flags and an up-front section table. Versions 1 and 2
-    /// remain readable; their reserved header word is zero and they have no table.
+    /// Version 3 adds header feature flags and an up-front section table. Version 4 adds the
+    /// active game patch-set hash after the disc hash. Versions 1-3 remain readable; a
+    /// version 4 state reports an empty patch-set hash when it was written without patches.
     /// </remarks>
-    public const ushort Version = 3;
+    public const ushort Version = 4;
 
     /// <summary>Oldest save-state format version this build can read.</summary>
     public const ushort MinSupportedVersion = 1;

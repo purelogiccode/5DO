@@ -119,6 +119,15 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
     /// <summary>Gets a value indicating whether the catalog grades the game unplayable.</summary>
     public bool IsCompatibilityUnplayable => Entry.IsCompatibilityUnplayable;
 
+    /// <summary>Gets a value indicating whether enabled in-memory patches exist for the game.</summary>
+    public bool HasGamePatches => Entry.HasGamePatches;
+
+    /// <summary>Gets the compact game-patch badge text.</summary>
+    public string GamePatchBadge => Entry.GamePatchBadge;
+
+    /// <summary>Gets the game-patch tooltip text.</summary>
+    public string GamePatchTip => Entry.GamePatchTip;
+
     /// <summary>Gets the decoded cover art, or <see langword="null"/> when none exists.</summary>
     /// <remarks>
     /// The first read starts a bounded background decode and returns <see langword="null"/>.
@@ -194,6 +203,11 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
             if (CompatibilityTip.Length > 0)
             {
                 tip += $"{Environment.NewLine}{CompatibilityTip}";
+            }
+
+            if (GamePatchTip.Length > 0)
+            {
+                tip += $"{Environment.NewLine}{GamePatchTip}";
             }
 
             if (LastPlayedText.Length > 0)
@@ -280,6 +294,9 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
         OnPropertyChanged(nameof(CompatibilityTip));
         OnPropertyChanged(nameof(IsCompatibilityPlayable));
         OnPropertyChanged(nameof(IsCompatibilityUnplayable));
+        OnPropertyChanged(nameof(HasGamePatches));
+        OnPropertyChanged(nameof(GamePatchBadge));
+        OnPropertyChanged(nameof(GamePatchTip));
         OnPropertyChanged(nameof(Tip));
     }
 

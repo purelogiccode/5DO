@@ -73,6 +73,11 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `gamedb merge <file> --out <file>` | Merge a fragment into the embedded database for review. |
 | `disc patch <iso\|bin\|img\|chd> --patch <ips\|bps\|xdelta3> --out <iso\|bin\|img\|chd> [--chd-parent <parent>]` | Apply a user-supplied patch to a new image; verifies BPS CRC-32, xdelta3 Adler-32/application hashes, and optional SHA-256 values. A CHD source is patched through its extracted 2048-byte data track. |
 | `disc patch inspect <patch> [--source <iso\|bin\|img\|chd>] [--chd-parent <parent>]` | Read patch format, sizes, CRCs/SHA-256, secondary compressor, and window count without applying it. |
+| `patch list --game <gameId\|disc>` | List resolved in-memory patch entries, origin, order, file hash, and the stable patch-set hash. |
+| `patch import <patch> --game <gameId\|disc>` | Import an IPS/BPS/xdelta3 file into the game patch document and optionally enable it. |
+| `patch enable\|disable\|remove <id> --game <gameId\|disc>` | Toggle or remove a patch entry. |
+| `patch verify --game <gameId\|disc> [--source <image>]` | Verify patch files and, when a source is supplied, apply the set in memory and report the target hash. |
+| `patch scan [dir] [--import]` | Detect IPS/BPS/xdelta3 files and optionally import them. |
 | `disc convert <disc> --out <path> [--format iso\|bin\|cue\|chd]` | Convert a data-only image and verify the game ID. |
 | `disc audio <disc> --track N --out path.wav` | Extract a CD-DA track to WAV (images or a physical drive). |
 | `disc dump <disc>` | Write raw 2048-byte sectors. |
@@ -214,6 +219,9 @@ the BIOS file.
 | `--cheat-code <code>` | none | Add a one-off enabled cheat. Can be combined with `--cheat` or `--cheat-auto`. |
 | `--cheat-auto` | off | Load `<gameId>.json` (or `global.json`) from `--cheats-dir`. A missing file is an empty set. |
 | `--cheats-dir <path>` | default cheat directory | Directory used by `--cheat-auto`. Requires `--cheat-auto`. |
+| `--patch <file>` | none | Apply an ad-hoc IPS/BPS/xdelta3 file in memory at boot. Repeatable; applied after enabled document entries. |
+| `--patch-dir <path>` | default patch directory | Directory that owns `patches/<gameId>.json` and imported patch files. |
+| `--no-game-patches` | off | Skip the resolved per-game patch document; explicit `--patch` files still apply. |
 | `--movie-record <path>` | none | Record one PBUS packet per frame to a `.5domovie` file. Cannot be combined with `--movie-play`. |
 | `--movie-play <path>` | none | Play a movie. The embedded state is loaded unless `--state-in` is supplied. Cannot be combined with `--input-script` or `--autopilot`. |
 | `--movie-verify` | off | With `--movie-play`, replay every frame and compare the recorded frame/PC/state evidence. Exit code 2 on mismatch. |
@@ -409,6 +417,7 @@ All fields are camelCase. Nullable fields are omitted or `null` when not applica
 | `samples` | long | WAV stereo frames or OpenAL pushed+dropped samples. |
 | `discHash` | string | Game ID (MD5 of first two sectors), or empty. |
 | `gameId` | string? | Same game ID, or null when no disc. |
+| `patchSetHash` | string? | Stable hash of the applied in-memory patch set, or omitted when unpatched. |
 | `profile` | string | Timing profile derived from the actual options: `Compatible`, `Accuracy`, `Performance`, or `Custom`. |
 | `armTiming` | string | `FreeDoCompatible` or `Arm60Datasheet`. |
 | `clioTimers` | string | `FreeDoCompatible` or `OperaScheduler`. |
@@ -623,6 +632,35 @@ records that. JSON fields: `ok`, `patch`, `source`, `format`, `patchBytes`, `sou
 `targetBytes`, `sourceCrc32`, `targetCrc32`, `patchCrc32`, `secondaryCompressor`,
 `applicationHeader`, `sourceName`, `targetName`, `sourceSha256`, `targetSha256`,
 `windowCount`, `sourceSizeMatches`, and `note`.
+
+### `patch`
+
+```powershell
+5do patch import translation.xdelta3 --game game.chd --enable --name "Translation"
+5do patch list --game game.chd --verify --json
+5do patch verify --game game.chd --source game.iso --json
+5do patch disable 39ff6cc2e44b --game game.chd
+5do patch scan D:\patches --import --game game.chd --enable
+5do run game.iso --bios bios.bin --frames 600 --patch extra.ips --patch-dir D:\patches
+```
+
+`patch` manages per-game in-memory patch documents under `patches/`. The source image is
+never modified and no patched image is written. `--game` accepts a game ID or a disc
+path; the path is opened only to compute the 3DO game ID. `--global` writes
+`global.json`; `--games ID1,ID2` restricts a global entry to those games. Imported files
+are copied to `patches/files/<sha256>.<ext>` and are verified against the recorded
+SHA-256 before every apply. `--sha256` verifies a downloaded patch before import.
+
+`patch list` reports each entry's ID, name, origin, order, enabled state, format, and
+hashes. `--verify` also checks the files. `patch verify` reports the stable patch-set
+hash; with `--source` it applies the enabled set to that clean ISO/IMG in memory and
+reports the source and target SHA-256. Errors (missing file, hash mismatch, duplicate
+entry, or broken source/target chain) cause exit code 1.
+
+`run --patch` is repeatable. Ad-hoc patches are applied after the enabled document
+entries and are included in the patch-set hash. `--no-game-patches` skips the document.
+Runtime patches currently require a single-track 2048-byte ISO/IMG; other containers
+boot unpatched with a warning. See [`GamePatches.md`](GamePatches.md).
 
 ### `disc convert`
 

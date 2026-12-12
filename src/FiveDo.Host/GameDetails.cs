@@ -55,6 +55,15 @@ public sealed record GameDetailsInfo(
     /// <summary>Gets a value indicating whether a compatibility entry exists.</summary>
     public bool HasCompatibility => Compatibility is not null;
 
+    /// <summary>Gets a value indicating whether enabled in-memory patches exist.</summary>
+    public bool HasGamePatches => Entry.HasGamePatches;
+
+    /// <summary>Gets the game-patch status text.</summary>
+    public string GamePatchText => Entry.HasGamePatches ? Entry.GamePatchBadge : "None";
+
+    /// <summary>Gets the game-patch tooltip text.</summary>
+    public string GamePatchTip => Entry.GamePatchTip;
+
     /// <summary>Gets a value indicating whether this game has save slots.</summary>
     public bool HasSaveSlots => SaveSlots.Count > 0;
 

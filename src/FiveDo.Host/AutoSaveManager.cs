@@ -59,14 +59,22 @@ public sealed class AutoSaveManager
     /// <param name="gameId">Disc game ID recorded in the state header.</param>
     /// <param name="gameName">Display name recorded in the sidecar.</param>
     /// <param name="achievementsProgress">Optional RetroAchievements progress section.</param>
+    /// <param name="patchSetHash">Optional active game patch-set hash stored in the header.</param>
     /// <returns>The written slot information.</returns>
     public SaveStateSlotInfo Save(
         FiveDoMachine machine,
         string? gameId = null,
         string? gameName = null,
-        byte[]? achievementsProgress = null)
+        byte[]? achievementsProgress = null,
+        string? patchSetHash = null)
     {
-        return _slots.Save(machine, gameId, gameName, AutoSaveSlot, achievementsProgress);
+        return _slots.Save(
+            machine,
+            gameId,
+            gameName,
+            AutoSaveSlot,
+            achievementsProgress,
+            patchSetHash: patchSetHash);
     }
 
     /// <summary>
@@ -78,12 +86,16 @@ public sealed class AutoSaveManager
     /// <param name="achievementsProgress">
     /// Receives the RetroAchievements section, or <see langword="null"/> when absent.
     /// </param>
+    /// <param name="expectedPatchSetHash">
+    /// Optional active game patch-set hash. A mismatch is refused.
+    /// </param>
     /// <returns>The restore result. A hash or format mismatch is reported, not thrown.</returns>
     public AutoSaveLoadResult TryLoad(
         FiveDoMachine machine,
         string? expectedGameId,
         string? expectedBiosHash,
-        out byte[]? achievementsProgress)
+        out byte[]? achievementsProgress,
+        string? expectedPatchSetHash = null)
     {
         ArgumentNullException.ThrowIfNull(machine);
         achievementsProgress = null;
@@ -126,13 +138,27 @@ public sealed class AutoSaveManager
                 + "Load that BIOS or delete the autosave.");
         }
 
+        if (!string.Equals(
+                header.PatchSetHash,
+                expectedPatchSetHash ?? string.Empty,
+                StringComparison.OrdinalIgnoreCase)
+            && (!string.IsNullOrWhiteSpace(header.PatchSetHash)
+                || !string.IsNullOrWhiteSpace(expectedPatchSetHash)))
+        {
+            return new AutoSaveLoadResult(
+                false,
+                "The autosave was written with a different game patch set. "
+                + "Enable the same patches or delete the autosave.");
+        }
+
         try
         {
             SaveStateSlotInfo info = _slots.LoadWithProgress(
                 machine,
                 AutoSaveSlot,
                 expectedGameId,
-                out achievementsProgress);
+                out achievementsProgress,
+                expectedPatchSetHash);
             return new AutoSaveLoadResult(
                 true,
                 $"Resumed autosave at frame {info.FramesExecuted}.");

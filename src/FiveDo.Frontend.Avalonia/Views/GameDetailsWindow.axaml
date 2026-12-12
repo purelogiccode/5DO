@@ -171,6 +171,20 @@
                     <Border CornerRadius="4" Padding="10"
                             Background="{DynamicResource SurfaceBrush}"
                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                            ToolTip.Tip="In-memory IPS, BPS, or xdelta3 patches enabled for this game.">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Game patches" FontWeight="SemiBold" />
+                            <Grid ColumnDefinitions="110,*">
+                                <TextBlock Grid.Column="0" Text="Status" Classes="caption" />
+                                <TextBlock Grid.Column="1" Text="{Binding GamePatchText}"
+                                           ToolTip.Tip="{Binding GamePatchTip}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border CornerRadius="4" Padding="10"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                             IsVisible="{Binding HasSaveSlots}"
                             ToolTip.Tip="Save slots that belong to this game.">
                         <StackPanel Spacing="6">

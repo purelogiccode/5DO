@@ -1,5 +1,21 @@
 # Project Status and Next Steps
 
+**2026-12-12, runtime game patches (`UX-51`):** **File > Game Patches...** now imports
+IPS, BPS, and xdelta3 files into `patches/<gameId>.json` (plus `global.json`) and applies
+them in memory at boot through a sparse overlay, leaving the clean ISO/IMG untouched.
+Entries support groups, authors, notes, ordering, SHA-256 verification, and source/target
+chain checks; the library and Game Details show a **Patched** state. CLI `patch
+list|enable|disable|remove|import|inspect|scan|verify` and repeatable `run --patch`
+expose the same documents. Save-state format v4 and movie headers record the stable
+patch-set hash, which is also part of the netplay content fingerprint; a mismatch warns
+on state load, fails movie verification, and rejects netplay. RetroAchievements hardcore
+is suspended for patched sessions. A real 600-frame boot of a patched ISO left the source
+SHA-256 unchanged and produced identical patched frame/PC/patch-set results across runs.
+Tests: `GamePatchTests`, `CliGamePatchTests`, `LibraryPatchesTests`, the save-state,
+movie, netplay, and localization suites. Suite **3,190/3,190**, build, format, and
+InspectCode clean. Runtime patches currently require single-track ISO/IMG; BIN/CUE, CHD,
+CDI, NRG, MDS, and CCD sources boot unpatched with a warning.
+
 **2026-12-12, per-game data cleanup (`UX-62`):** Game Details and
 **File > Manage Game Data...** now show the disk usage of a game's save states,
 screenshots, recordings, cheats, patch files/profile, cover, and metadata. Deletion is

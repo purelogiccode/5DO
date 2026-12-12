@@ -16,6 +16,7 @@ public sealed class MovieFileTests
             GameId = "ABCD1234",
             DiscHash = "disc-hash",
             DiscFile = "test.chd",
+            PatchSetHash = "patch-set-hash",
             BiosMd5 = "0123456789abcdef0123456789abcdef",
             BiosName = "Test BIOS",
             StartFrame = 120,
@@ -45,6 +46,7 @@ public sealed class MovieFileTests
             Assert.Equal("ABCD1234", loaded.Header.GameId);
             Assert.Equal("disc-hash", loaded.Header.DiscHash);
             Assert.Equal("test.chd", loaded.Header.DiscFile);
+            Assert.Equal("patch-set-hash", loaded.Header.PatchSetHash);
             Assert.Equal(120, loaded.Header.StartFrame);
             Assert.Equal("roundtrip", loaded.Header.Notes);
             Assert.Equal("Arm60Datasheet", loaded.Header.Options!["armTiming"]);

@@ -163,5 +163,20 @@ public sealed class NetplayCodecTests
         Assert.NotEqual(
             contentA,
             NetplayContentHash.Compute(bios, bios2, "disc-a", "content-b", tuning));
+
+        var patched = NetplayContentHash.Compute(
+            bios,
+            bios2,
+            "disc-a",
+            "content-a",
+            tuning,
+            "patch-set-a");
+        Assert.Equal(
+            patched,
+            NetplayContentHash.Compute(bios, bios2, "disc-a", "content-a", tuning, "patch-set-a"));
+        Assert.NotEqual(contentA, patched);
+        Assert.NotEqual(
+            patched,
+            NetplayContentHash.Compute(bios, bios2, "disc-a", "content-a", tuning, "patch-set-b"));
     }
 }

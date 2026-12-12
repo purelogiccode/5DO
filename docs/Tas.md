@@ -55,7 +55,7 @@ repeat frame count times:
 The JSON header records:
 
 - `formatVersion`, `emulatorVersion`, and `createdUtc`
-- `gameName`, `gameId`, `discHash`, and the disc file name only
+- `gameName`, `gameId`, `discHash`, `patchSetHash`, and the disc file name only
 - primary BIOS MD5 and display name
 - `startFrame`, `frameCount`, and `endFrame`
 - final frame hash, final ARM program counter, and final state hash
@@ -68,7 +68,8 @@ versions remain readable through `MovieFormat.MinSupportedVersion`.
 The embedded state is optional. A movie with a state can be replayed without a BIOS
 as long as the game's CD data is not required. A movie without a state needs the
 same BIOS and disc used for recording. The header's `discHash`/`biosMd5` are
-compared and reported when they differ, but verification ultimately relies on the
+compared and reported when they differ, and a recorded `patchSetHash` must match the
+active in-memory patch set in `movie verify`; verification ultimately relies on the
 recorded frame/PC/state evidence.
 
 ## 3. Determinism contract

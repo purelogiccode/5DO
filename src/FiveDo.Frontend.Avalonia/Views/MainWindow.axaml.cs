@@ -139,6 +139,8 @@ public partial class MainWindow : Window, IDisposable
     private DiscPlaylist? _playlist;
     private string? _playlistPath;
     private string _gameId = string.Empty;
+    private string _patchSetHash = string.Empty;
+    private bool _hardcoreSuspendedForPatches;
     private int _gamegunPort = 1;
     private InputDeviceType _gamegunDevice = InputDeviceType.Lightgun;
     private string _gameName = string.Empty;
@@ -368,6 +370,7 @@ public partial class MainWindow : Window, IDisposable
             _ = new SettingsWindow(_settings, _gameId, _gameName);
             _ = new RetroAchievementsWindow();
             _ = new CheatsWindow();
+            _ = new GamePatchesWindow();
             _ = new InputBindingsWindow(_settings.Input);
             _ = new InputTimelineWindow();
             _ = new CompatibilityWindow();
@@ -1190,6 +1193,41 @@ public partial class MainWindow : Window, IDisposable
         AsyncEvent.Run(ApplyDiscPatchAsync, "applying a disc patch");
     }
 
+    private void OnGamePatchesAsync(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(ShowGamePatchesAsync, "managing game patches");
+    }
+
+    private async Task ShowGamePatchesAsync()
+    {
+        var path = _playlist?.Current.Path ?? _settings.DiscPath;
+        if (_gameId.Length == 0 || string.IsNullOrWhiteSpace(path))
+        {
+            ShowError("Game Patches", "Open a game before managing its patches.");
+            return;
+        }
+
+        var window = new GamePatchesWindow(
+            _gameId,
+            _gameName,
+            _settings.ResolvePatchesDirectory(),
+            changed: null);
+        bool changed = await window.ShowDialog<bool>(this).ConfigureAwait(true);
+        if (!changed)
+        {
+            return;
+        }
+
+        RefreshLibraryDecorations();
+        if (_disc is not null)
+        {
+            StatusText.Text = "Game patches changed. Restart the disc to apply them.";
+            ShowOsd(
+                "Game patches changed. Restart the disc to apply them.",
+                OsdSeverity.Warning);
+        }
+    }
+
     private async Task ApplyDiscPatchAsync()
     {
         var sourcePath = _playlist?.Current.Path ?? _settings.DiscPath;
@@ -1762,6 +1800,26 @@ public partial class MainWindow : Window, IDisposable
             var disc = DiscImageFactory.Open(path, prefetch: true);
             var gameId = disc.SectorCount >= 2 ? GameId.Compute(disc) : string.Empty;
             var record = gameId.Length == 0 ? null : GameDatabase.Default.FindByChecksum(gameId);
+            GamePatchApplyResult? patches;
+            try
+            {
+                patches = ApplyGamePatchesForDisc(disc, gameId);
+            }
+            catch
+            {
+                disc.Dispose();
+                throw;
+            }
+
+            if (patches is not null)
+            {
+                disc = patches.Disc;
+                _patchSetHash = patches.PatchSetHash;
+            }
+            else
+            {
+                _patchSetHash = string.Empty;
+            }
             var autoDevices = gameId.Length > 0
                 && _settings.EnsureAutoInputDeviceOverride(
                     gameId,
@@ -1983,6 +2041,7 @@ public partial class MainWindow : Window, IDisposable
                 path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             _gameName = record?.Name ?? (displayName.Length > 0 ? displayName : path);
             _retroAchievementsGameNotified = false;
+            UpdatePatchSessionRetroAchievementsMode();
             _achievements?.BeginGame(disc, _gameName);
             RefreshOverscanSettings();
             _autoCrop.Reset();
@@ -2080,6 +2139,100 @@ public partial class MainWindow : Window, IDisposable
                 "Disc open failed.");
             ShowError("Disc error", exception.Message);
             return false;
+        }
+    }
+
+    private GamePatchApplyResult? ApplyGamePatchesForDisc(IDiscSource disc, string gameId)
+    {
+        if (gameId.Length == 0)
+        {
+            return null;
+        }
+
+        string patchDirectory = _settings.ResolvePatchesDirectory();
+        GamePatchResolution resolution = GamePatchStore.Resolve(
+            patchDirectory,
+            gameId,
+            verifyFiles: true);
+        foreach (var warning in resolution.Warnings)
+        {
+            _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
+                "Game patch: {Warning}",
+                warning);
+        }
+
+        if (!resolution.IsValid)
+        {
+            var message = "Game patches were skipped: " + string.Join(" ", resolution.Errors);
+            _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
+                "Game patch set rejected for {Game}: {Errors}",
+                gameId,
+                string.Join(" ", resolution.Errors));
+            ShowOsd(message, OsdSeverity.Warning);
+            return null;
+        }
+
+        if (resolution.EnabledEntries.Count == 0)
+        {
+            return null;
+        }
+
+        if (!DiscPatch.SupportsInMemoryPatch(disc))
+        {
+            ShowOsd(
+                "Game patches need a 2048-byte ISO/IMG source; this container was opened unpatched.",
+                OsdSeverity.Warning);
+            return null;
+        }
+
+        GamePatchApplyResult? applied = GamePatchSet.Apply(
+            disc,
+            patchDirectory,
+            resolution.Entries,
+            verifyFiles: true);
+        if (applied is not null)
+        {
+            _logger.ForCategory(LogCategory.Storage).Information(
+                "Game patches applied to {Game}: {Count} patch(es), set {PatchSet}.",
+                gameId,
+                applied.Applied.Count,
+                applied.PatchSetHash);
+            ShowOsd(
+                $"Game patches: {applied.Applied.Count} applied, set {ShortPatchSet(applied.PatchSetHash)}.");
+        }
+
+        return applied;
+    }
+
+    private static string ShortPatchSet(string hash)
+    {
+        return hash.Length <= 12 ? hash : hash[..12];
+    }
+
+    private void UpdatePatchSessionRetroAchievementsMode()
+    {
+        if (_achievements is null)
+        {
+            return;
+        }
+
+        if (_patchSetHash.Length > 0
+            && !_hardcoreSuspendedForPatches
+            && _achievements.State is { Enabled: true, Hardcore: true })
+        {
+            _hardcoreSuspendedForPatches = true;
+            RetroAchievementsSettings settings = _settings.CreateRetroAchievementsSettings();
+            settings.Hardcore = false;
+            _achievements.ApplySettings(settings, restartGame: false);
+            ShowOsd(
+                "Game patches are active: RetroAchievements hardcore is disabled for this session.",
+                OsdSeverity.Warning);
+            StatusText.Text = "Game patches are active; RetroAchievements hardcore is disabled.";
+        }
+        else if (_patchSetHash.Length == 0 && _hardcoreSuspendedForPatches)
+        {
+            _hardcoreSuspendedForPatches = false;
+            _achievements.ApplySettings(_settings.CreateRetroAchievementsSettings(), restartGame: false);
         }
     }
 
@@ -2543,7 +2696,10 @@ public partial class MainWindow : Window, IDisposable
     }
 
     private bool IsRetroAchievementsHardcore =>
-        _achievements is { } service && service.State.Enabled && service.State.Hardcore;
+        string.IsNullOrEmpty(_patchSetHash)
+        && _achievements is { } service
+        && service.State.Enabled
+        && service.State.Hardcore;
 
     private void SyncInputAssists(bool showNotice)
     {
@@ -2590,13 +2746,14 @@ public partial class MainWindow : Window, IDisposable
         {
             _runner!.Invoke(() =>
             {
-                var discHash = _disc is null ? string.Empty : GameId.Compute(_disc);
+                var discHash = _gameId;
                 _slots.Save(
                     _machine,
                     discHash,
                     _gameName,
                     slot,
-                    retroAchievementsState: _achievements?.ExportProgress());
+                    retroAchievementsState: _achievements?.ExportProgress(),
+                    patchSetHash: _patchSetHash);
             });
         }
         catch (Exception exception) when (exception is InvalidStateException
@@ -2801,7 +2958,12 @@ public partial class MainWindow : Window, IDisposable
         {
             _runner.Invoke(() =>
             {
-                result = _autoSave.TryLoad(_machine, _gameId, _biosMd5, out byte[]? progress);
+                result = _autoSave.TryLoad(
+                    _machine,
+                    _gameId,
+                    _biosMd5,
+                    out byte[]? progress,
+                    _patchSetHash);
                 if (result.Loaded)
                 {
                     _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
@@ -2971,7 +3133,12 @@ public partial class MainWindow : Window, IDisposable
         try
         {
             byte[]? progress = _achievements?.ExportProgress();
-            _runner.Invoke(() => _autoSave.Save(_machine, _gameId, _gameName, progress));
+            _runner.Invoke(() => _autoSave.Save(
+                _machine,
+                _gameId,
+                _gameName,
+                progress,
+                _patchSetHash));
             _lastAutoSaveFrame = _machine.FramesExecuted;
             _lastAutoSaveUtc = DateTimeOffset.UtcNow;
             UpdateAutoSaveMenu();
@@ -3079,7 +3246,10 @@ public partial class MainWindow : Window, IDisposable
                 var prefix = Path.Combine(Path.GetTempPath(), $"5do-diagnostics-{Guid.NewGuid():N}");
                 statePath = prefix + ".state";
                 framePath = prefix + ".png";
-                _runner?.Invoke(() => _machine.SaveStateToFile(statePath, _gameId));
+                _runner?.Invoke(() => _machine.SaveStateToFile(
+                    statePath,
+                    _gameId,
+                    patchSetHash: _patchSetHash));
                 SaveNativeScreenshot(framePath, ScreenshotFormat.Png);
             }
 
@@ -4131,7 +4301,7 @@ public partial class MainWindow : Window, IDisposable
         {
             _movieStartFrame = _machine.FramesExecuted;
             using var state = new MemoryStream();
-            _machine.SaveState(state, _gameId);
+            _machine.SaveState(state, _gameId, patchSetHash: _patchSetHash);
             _movieStartState = state.ToArray();
             _movieRecordingSource = new MovieRecordingPbusSource(_input, recorder);
             _machine.PbusSource = _movieRecordingSource;
@@ -4192,6 +4362,16 @@ public partial class MainWindow : Window, IDisposable
         }
 
         StopMovie(save: true);
+        if (!string.Equals(
+                movie.Header.PatchSetHash ?? string.Empty,
+                _patchSetHash,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            ShowOsd(
+                "This movie was recorded with a different game patch set.",
+                OsdSeverity.Warning);
+        }
+
         Exception? movieStateError = null;
         _runner.Invoke(() =>
         {
@@ -4200,7 +4380,7 @@ public partial class MainWindow : Window, IDisposable
                 try
                 {
                     using var state = new MemoryStream(movie.State);
-                    _machine.LoadState(state);
+                    _machine.LoadState(state, _gameId, _patchSetHash);
                     _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
                     _input.Reset();
                     _achievements?.ResetRuntime();
@@ -4288,6 +4468,7 @@ public partial class MainWindow : Window, IDisposable
                 DiscFile = string.IsNullOrWhiteSpace(_settings.DiscPath)
                     ? null
                     : Path.GetFileName(_settings.DiscPath),
+                PatchSetHash = _patchSetHash.Length > 0 ? _patchSetHash : null,
                 BiosMd5 = _biosMd5.Length > 0 ? _biosMd5 : null,
                 BiosName = string.IsNullOrWhiteSpace(_settings.BiosPath)
                     ? null
@@ -5636,8 +5817,10 @@ public partial class MainWindow : Window, IDisposable
 
     private GameLibraryEntry DecorateEntry(GameLibraryEntry entry)
     {
-        return LibraryCompatibility.Apply(
-            _discHealth.Apply(_libraryMetadata.Apply(_libraryState.Apply(entry))));
+        return LibraryPatches.Apply(
+            LibraryCompatibility.Apply(
+                _discHealth.Apply(_libraryMetadata.Apply(_libraryState.Apply(entry)))),
+            _settings);
     }
 
     private void RefreshLibraryDecorations()
@@ -6788,7 +6971,8 @@ public partial class MainWindow : Window, IDisposable
                     _gameId,
                     _gameName,
                     slot,
-                    retroAchievementsState: _achievements?.ExportProgress()));
+                    retroAchievementsState: _achievements?.ExportProgress(),
+                    patchSetHash: _patchSetHash));
                 return result;
             },
             slot =>
@@ -6797,7 +6981,12 @@ public partial class MainWindow : Window, IDisposable
                 {
                     _runner!.Invoke(() =>
                     {
-                        _slots.LoadWithProgress(_machine, slot, _gameId, out byte[]? achievementsProgress);
+                        _slots.LoadWithProgress(
+                            _machine,
+                            slot,
+                            _gameId,
+                            out byte[]? achievementsProgress,
+                            _patchSetHash);
                         _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
                         _input.Reset();
                         if (achievementsProgress is null
@@ -7373,6 +7562,14 @@ public partial class MainWindow : Window, IDisposable
             && service.State.Enabled
             && service.State.Hardcore;
         bool enteringHardcore = !wasEffectiveHardcore && settings.Enabled && settings.Hardcore;
+        if (enteringHardcore && !string.IsNullOrEmpty(_patchSetHash))
+        {
+            settings.Hardcore = false;
+            enteringHardcore = false;
+            ShowOsd(
+                "Hardcore is unavailable while game patches are active; staying casual.",
+                OsdSeverity.Warning);
+        }
 
         // Switching casual -> hardcore must reset the game before the hardcore
         // session starts. Doing it after ApplySettings would briefly evaluate the

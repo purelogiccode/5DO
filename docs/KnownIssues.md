@@ -705,6 +705,14 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   tables, or `VCD_TARGET` windows are rejected (re-encode FGK with `-S lzma` or `-S djw`).
   xdelta3 source sizes are a minimum, and the source/target SHA-256 values in the
   application header are enforced when present.
+- Runtime game patches (`File > Game Patches...` and `patch ...`) support single-track
+  2048-byte **ISO/IMG** sources only. BIN/CUE, CHD, CDI, NRG, MDS, and CCD sources boot
+  unpatched with a warning; use `disc convert` first. A sparse overlay keeps only the
+  changed ranges, so a patch that rewrites most of a very large image can still use
+  significant memory. CLI netplay does not accept `--patch`; patched netplay is
+  desktop-only, and an unpatched peer is rejected by the content fingerprint. The patch
+  document is separate from the offline `DiscPatchProfile` used by **Apply Disc
+  Patch...**; both are kept for their respective flows.
 - CLI JSON casing is split: `state inspect`/`state slots` are PascalCase for historical
   compatibility; other commands are camelCase.
 - Save states Brotli-compress large sections, so a state is typically 0.6-2.0 MB instead

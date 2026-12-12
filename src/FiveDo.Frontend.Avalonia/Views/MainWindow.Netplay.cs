@@ -217,7 +217,8 @@ public partial class MainWindow
             _biosBytes2 ?? [],
             _netplayDiscId,
             DiscContentHash.Compute(_disc),
-            _machine.Tuning);
+            _machine.Tuning,
+            _patchSetHash);
 
         var mode = reconnect
             ? host ? NetplayDialogMode.ReconnectHost : NetplayDialogMode.ReconnectJoin

@@ -117,6 +117,7 @@ public sealed class SaveStateSlotManager
     /// </param>
     /// <param name="name">Optional user name; <see langword="null"/> keeps the previous name.</param>
     /// <param name="notes">Optional user notes; <see langword="null"/> keeps the previous notes.</param>
+    /// <param name="patchSetHash">Optional active game patch-set hash stored in the header.</param>
     /// <returns>The written slot information.</returns>
     public SaveStateSlotInfo Save(
         FiveDoMachine machine,
@@ -125,7 +126,8 @@ public sealed class SaveStateSlotManager
         int? slot = null,
         byte[]? retroAchievementsState = null,
         string? name = null,
-        string? notes = null)
+        string? notes = null,
+        string? patchSetHash = null)
     {
         ArgumentNullException.ThrowIfNull(machine);
         var target = slot ?? CurrentSlot;
@@ -137,14 +139,14 @@ public sealed class SaveStateSlotManager
         if (retroAchievementsState is { Length: > 0 })
         {
             using var buffer = new MemoryStream();
-            machine.SaveState(buffer, gameId);
+            machine.SaveState(buffer, gameId, patchSetHash: patchSetHash);
             FiveDoStateDocument document = FiveDoStateDocument.Parse(buffer.ToArray());
             document.Replace(StateSectionIds.RetroAchievements, 1, retroAchievementsState);
             WriteStateFile(statePath, document.Write());
         }
         else
         {
-            machine.SaveStateToFile(statePath, gameId);
+            machine.SaveStateToFile(statePath, gameId, patchSetHash: patchSetHash);
         }
 
         WriteThumbnail(machine, target);
@@ -178,11 +180,19 @@ public sealed class SaveStateSlotManager
     /// Optional game ID of the disc currently inserted. A mismatch is reported through
     /// <see cref="FiveDoMachine.StateWarnings"/> rather than rejected.
     /// </param>
+    /// <param name="expectedPatchSetHash">
+    /// Optional active game patch-set hash. A mismatch is reported through
+    /// <see cref="FiveDoMachine.StateWarnings"/> rather than rejected.
+    /// </param>
     /// <returns>The loaded slot information.</returns>
     /// <exception cref="FileNotFoundException">Thrown when the slot has no state file.</exception>
-    public SaveStateSlotInfo Load(FiveDoMachine machine, int? slot = null, string? expectedGameId = null)
+    public SaveStateSlotInfo Load(
+        FiveDoMachine machine,
+        int? slot = null,
+        string? expectedGameId = null,
+        string? expectedPatchSetHash = null)
     {
-        return LoadWithProgress(machine, slot, expectedGameId, out _);
+        return LoadWithProgress(machine, slot, expectedGameId, out _, expectedPatchSetHash);
     }
 
     /// <summary>Loads a slot and returns its optional RetroAchievements progress section.</summary>
@@ -196,13 +206,18 @@ public sealed class SaveStateSlotManager
     /// Receives the RetroAchievements section payload, or <see langword="null"/> when the
     /// state was written without one.
     /// </param>
+    /// <param name="expectedPatchSetHash">
+    /// Optional active game patch-set hash. A mismatch is reported through
+    /// <see cref="FiveDoMachine.StateWarnings"/> rather than rejected.
+    /// </param>
     /// <returns>The loaded slot information.</returns>
     /// <exception cref="FileNotFoundException">Thrown when the slot has no state file.</exception>
     public SaveStateSlotInfo LoadWithProgress(
         FiveDoMachine machine,
         int? slot,
         string? expectedGameId,
-        out byte[]? retroAchievementsState)
+        out byte[]? retroAchievementsState,
+        string? expectedPatchSetHash = null)
     {
         ArgumentNullException.ThrowIfNull(machine);
         var target = slot ?? CurrentSlot;
@@ -231,7 +246,7 @@ public sealed class SaveStateSlotManager
             // Let the machine loader report the malformed state with its normal error.
         }
 
-        machine.LoadState(new MemoryStream(stateData), expectedGameId);
+        machine.LoadState(new MemoryStream(stateData), expectedGameId, expectedPatchSetHash);
         CurrentSlot = target;
         return Inspect(target);
     }

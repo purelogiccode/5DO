@@ -21,6 +21,7 @@ internal sealed class FiveDoStateDocument
         uint fixMode,
         string biosHash,
         string discHash,
+        string patchSetHash,
         long frames,
         uint features,
         List<FiveDoStateSection> sections)
@@ -30,6 +31,7 @@ internal sealed class FiveDoStateDocument
         FixMode = fixMode;
         BiosHash = biosHash;
         DiscHash = discHash;
+        PatchSetHash = patchSetHash;
         Frames = frames;
         Features = features;
         Sections = sections;
@@ -44,6 +46,8 @@ internal sealed class FiveDoStateDocument
     public string BiosHash { get; }
 
     public string DiscHash { get; }
+
+    public string PatchSetHash { get; }
 
     public long Frames { get; }
 
@@ -76,6 +80,7 @@ internal sealed class FiveDoStateDocument
         var fixMode = reader.ReadUInt32();
         var biosHash = reader.ReadString();
         var discHash = reader.ReadString();
+        var patchSetHash = version >= 4 ? reader.ReadString() : string.Empty;
         var frames = reader.ReadInt64();
         var features = 0u;
         if (version >= 3)
@@ -143,6 +148,7 @@ internal sealed class FiveDoStateDocument
             fixMode,
             biosHash,
             discHash,
+            patchSetHash,
             frames,
             features,
             sections);
@@ -160,6 +166,7 @@ internal sealed class FiveDoStateDocument
         writer.WriteUInt32(FixMode);
         writer.WriteString(BiosHash);
         writer.WriteString(DiscHash);
+        writer.WriteString(PatchSetHash);
         writer.WriteInt64(Frames);
         Features &= ~(StateFormat.FeatureSectionTable
             | StateFormat.FeatureCompressedSections

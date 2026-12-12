@@ -302,6 +302,14 @@
         <Setter Property="BorderBrush" Value="#2D6A8C" />
     </Style>
 
+    <Style Selector="Border.badge.patched">
+        <Setter Property="BorderBrush" Value="#B98ADF" />
+    </Style>
+
+    <Style Selector="Border.badge.patched TextBlock">
+        <Setter Property="Foreground" Value="#D9B8F5" />
+    </Style>
+
     <Style Selector="Border.badge.known TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>

@@ -1,0 +1,93 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:FiveDo.Frontend.Avalonia.Views"
+        x:Class="FiveDo.Frontend.Avalonia.Views.GamePatchesWindow"
+        Title="Game Patches"
+        Width="960" Height="640"
+        MinWidth="760" MinHeight="500"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid RowDefinitions="Auto,*,Auto" Margin="12">
+        <StackPanel Grid.Row="0" Spacing="2">
+            <TextBlock x:Name="HeaderText" Classes="sectionTitle" Text="Game Patches"
+                       ToolTip.Tip="In-memory IPS, BPS, and xdelta3 patches applied when this game boots." />
+            <TextBlock x:Name="PathText" Opacity="0.7" TextWrapping="Wrap"
+                       ToolTip.Tip="Directory that stores this game's patch document and imported patch files." />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="2*,*" Margin="0,8">
+            <ListBox x:Name="PatchList" Grid.Column="0" SelectionChanged="OnSelectionChanged"
+                     ToolTip.Tip="Select a patch to inspect it. The checkbox enables or disables it.">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="views:GamePatchRow">
+                        <Grid ColumnDefinitions="Auto,*" Margin="4">
+                            <CheckBox Grid.Column="0" IsChecked="{Binding Enabled}"
+                                      Click="OnPatchToggled" VerticalAlignment="Top"
+                                      ToolTip.Tip="Apply this patch when the game boots." />
+                            <StackPanel Grid.Column="1" Spacing="1">
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Subtitle}" Opacity="0.75"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding Subtitle}" />
+                                <TextBlock Text="{Binding Status}" Foreground="#FFB060"
+                                           TextWrapping="Wrap" IsVisible="{Binding HasStatus}"
+                                           ToolTip.Tip="Result of the most recent verification." />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <Border Grid.Column="1" Margin="8,0,0,0" Padding="10"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                    CornerRadius="4">
+                <ScrollViewer>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Patch Details" FontWeight="SemiBold"
+                                   ToolTip.Tip="Metadata and verification information for the selected patch." />
+                        <TextBlock x:Name="DetailNameText" TextWrapping="Wrap"
+                                   ToolTip.Tip="Display name of the selected patch." />
+                        <TextBlock x:Name="DetailGroupText" Opacity="0.8" TextWrapping="Wrap"
+                                   ToolTip.Tip="Optional group shown by the patch manager." />
+                        <TextBlock x:Name="DetailAuthorText" Opacity="0.8" TextWrapping="Wrap"
+                                   ToolTip.Tip="Patch author, when recorded." />
+                        <TextBlock x:Name="DetailNotesText" Opacity="0.8" TextWrapping="Wrap"
+                                   ToolTip.Tip="User notes for the selected patch." />
+                        <TextBlock x:Name="DetailFileText" Opacity="0.8" TextWrapping="Wrap"
+                                   ToolTip.Tip="Patch file path relative to the patch directory." />
+                        <TextBlock x:Name="DetailHashText" Opacity="0.8" TextWrapping="Wrap"
+                                   ToolTip.Tip="SHA-256 of the imported patch file." />
+                        <TextBlock Opacity="0.65" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   ToolTip.Tip="Patches are applied in the listed order. The source image is never modified."
+                                   Text="Patches apply top to bottom when the disc boots. The clean image is never modified. Disable the entry to boot unpatched." />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                <Button Content="Add Patch..." Click="OnAdd" IsDefault="True"
+                        ToolTip.Tip="Import an IPS, BPS, or xdelta3 patch for this game." />
+                <Button Content="Enable" Click="OnEnable"
+                        ToolTip.Tip="Apply the selected patch at boot." />
+                <Button Content="Disable" Click="OnDisable"
+                        ToolTip.Tip="Keep the selected patch but do not apply it." />
+                <Button Content="Remove" Click="OnRemove"
+                        ToolTip.Tip="Remove the selected patch entry. The imported file stays on disk." />
+                <Button Content="Up" Click="OnMoveUp"
+                        ToolTip.Tip="Apply the selected patch earlier." />
+                <Button Content="Down" Click="OnMoveDown"
+                        ToolTip.Tip="Apply the selected patch later." />
+                <Button Content="Verify" Click="OnVerify"
+                        ToolTip.Tip="Check every patch file against its recorded SHA-256." />
+            </StackPanel>
+            <TextBlock x:Name="StatusText" Grid.Column="1" Margin="12,0" VerticalAlignment="Center"
+                       TextWrapping="Wrap"
+                       ToolTip.Tip="Result of the most recent patch operation." />
+            <Button Grid.Column="2" Content="Close" Click="OnClose"
+                    ToolTip.Tip="Close the game patch manager." />
+        </Grid>
+    </Grid>
+</Window>

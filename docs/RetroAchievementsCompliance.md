@@ -72,6 +72,7 @@ scripting tools do not load RetroAchievements, so they cannot earn achievements.
 | Rule | Enforcement |
 |---|---|
 | Cheats disabled | Cheat application and the cheats window are blocked; an already-loaded set stops being applied |
+| Runtime game patches force casual | An enabled in-memory patch set suspends hardcore for the session; entering hardcore while patches are active is blocked. The configured hardcore setting is restored on the next clean disc. |
 | Loading save states always blocked | Quick-menu load and the save-slot manager load action are blocked. Creating states, deleting states, and the save-slot manager remain available for debugging, as RA permits. |
 | Rewind disabled | Menu, hotkey, and quick-menu rewind are blocked |
 | Slow motion disabled in hardcore | Casual slow motion (0.5x/0.25x) is presentation-only: it holds emulated frames, mutes audio, and leaves emulated state, input frames, and hashes unchanged. Hardcore blocks it and clears any active slow motion when hardcore starts |

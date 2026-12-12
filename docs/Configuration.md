@@ -60,7 +60,7 @@ shows the owner and exits. `FIVEDO_ALLOW_MULTIPLE=1` disables that guard. Differ
 profiles or data directories use different lock files and may run together.
 
 Settings are written through a temporary file and an atomic replace by default and carry
-`"SettingsVersion": 13`. An older file is loaded with defaults for new properties and
+`"SettingsVersion": 14`. An older file is loaded with defaults for new properties and
 rewritten at the current version on the next save. If a cloud-sync provider, read-only
 file, or another process denies the atomic replace, the store copies the completed
 temporary file over the destination; if even that write is denied, the application keeps
@@ -83,7 +83,7 @@ every serialized property in `AppSettings`.
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
-| `SettingsVersion` | int | `13` | Settings schema version. Unversioned files are migrated on load. |
+| `SettingsVersion` | int | `14` | Settings schema version. Unversioned files are migrated on load. |
 | `Language` | string | `"system"` | UI locale code (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-br`, `zh`) or `system`. Presentation-only; `--locale` overrides it for one launch. |
 | `UiTheme` | enum | `"Dark"` | Desktop palette: `Dark`, `Light`, or `HighContrast`. Presentation-only and applied without restart. |
 | `UiScale` | int | `100` | Desktop interface scale in percent (`100`–`200`). Applies on the next launch; emulation, input, audio, save states, and frame hashes are unchanged. |
@@ -104,6 +104,7 @@ every serialized property in `AppSettings`.
 | `SaveDirectory` | string | `""` | Save-state directory; empty means `<LocalApplicationData>/5DO/states`. |
 | `ScreenshotDirectory` | string | `""` | Screenshot directory; empty means the user's Pictures folder. |
 | `CheatsDirectory` | string | `""` | Per-game cheat JSON directory; empty means `<LocalApplicationData>/5DO/cheats`. |
+| `PatchesDirectory` | string | `""` | Per-game in-memory patch directory; empty means `<LocalApplicationData>/5DO/patches`. |
 | `SaveSlot` | int | `0` | Selected zero-based slot. Clamped to the slot count on load. |
 | `SaveSlotCount` | int | `10` | Number of slots. Clamped to 1..100 on load. |
 | `AutoSaveEnabled` | bool | `true` | Write the rolling autosave on pause, clean exit, and the configured interval. It never overwrites a manual slot and is suppressed in RetroAchievements hardcore mode. |
@@ -298,7 +299,7 @@ player-1 defaults. See section 3 for the full input structure.
 
 ```json
 {
-  "SettingsVersion": 13,
+  "SettingsVersion": 14,
   "FirstRunCompleted": true,
   "BiosPath": "C:\\3DO\\panafz1.bin",
   "Bios2Path": "",
@@ -320,6 +321,7 @@ player-1 defaults. See section 3 for the full input structure.
   "SaveDirectory": "C:\\Users\\me\\AppData\\Local\\5DO\\states",
   "ScreenshotDirectory": "",
   "CheatsDirectory": "",
+  "PatchesDirectory": "",
   "SaveSlot": 0,
   "SaveSlotCount": 10,
   "AutoSaveEnabled": true,
@@ -837,6 +839,7 @@ written after the run when supplied.
 | `CoverAnnotationStripping` | Ignores region/language/version tags before matching (default `true`). |
 | `CoverFuzzyThreshold` | Fuzzy-match threshold, `0.70`–`0.95` (default `0.85`). |
 | `CheatsDirectory` | Per-game cheat JSON folder; empty means `.../5DO/cheats`. |
+| `PatchesDirectory` | Per-game in-memory patch folder; empty means `.../5DO/patches`. |
 | `LibraryFolders` | Scanned recursively to depth 4 for `.iso`, `.bin`, `.cue`, `.chd`; edited in **Settings > Paths > Game folders** or **File > Add Game Folder...**. |
 | `ShowDuplicateLibraryEntries` | When false (default), disc images that share a 3DO game ID are listed once. When true, every image file is listed. |
 | `LibraryMetadataPath` | Optional offline metadata overlay; empty means `.../5DO/library-metadata.json`. |

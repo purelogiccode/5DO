@@ -170,6 +170,15 @@ public sealed record GameLibraryEntry(
         _ => string.Empty,
     };
 
+    /// <summary>Gets a value indicating whether the game has enabled in-memory patches.</summary>
+    public bool HasGamePatches { get; init; }
+
+    /// <summary>Gets the compact game-patch badge text.</summary>
+    public string GamePatchBadge { get; init; } = string.Empty;
+
+    /// <summary>Gets the game-patch tooltip text.</summary>
+    public string GamePatchTip { get; init; } = string.Empty;
+
     /// <summary>Gets the comma-separated collection names for display.</summary>
     public string CollectionsText => Collections.Count == 0
         ? string.Empty
