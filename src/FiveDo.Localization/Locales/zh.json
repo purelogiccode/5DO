@@ -503,6 +503,8 @@
     "ui.create": "创建",
     "ui.open_folder_2": "打开文件夹",
     "ui.unsigned_discs": "未签名光盘",
+    "ui.ode_virtual_disc_root": "ODE 虚拟光盘根目录",
+    "ui.reset_ode_session": "重置 ODE 会话",
     "ui.allow_unsigned_discs_patch_the_rsa_check_in_memory": "允许未签名光盘（在内存中修补 RSA 校验）",
     "ui.covers": "封面",
     "ui.online_cover_catalog": "在线封面目录",

@@ -503,6 +503,8 @@
     "ui.create": "Criar",
     "ui.open_folder_2": "Abrir pasta",
     "ui.unsigned_discs": "Discos não assinados",
+    "ui.ode_virtual_disc_root": "Raiz de disco virtual ODE",
+    "ui.reset_ode_session": "Redefinir sessão ODE",
     "ui.allow_unsigned_discs_patch_the_rsa_check_in_memory": "Permitir discos não assinados (aplicar patch na verificação RSA em memória)",
     "ui.covers": "Capas",
     "ui.online_cover_catalog": "Catálogo de capas online",

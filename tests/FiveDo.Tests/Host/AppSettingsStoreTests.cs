@@ -306,6 +306,39 @@ public sealed class AppSettingsStoreTests
     }
 
     [Fact]
+    public void OdeRoot_RoundtripsAndResolvesOnlyExistingFolders()
+    {
+        using var temp = new TemporaryDirectory();
+        var settingsPath = Path.Combine(temp.Path, "settings.json");
+        var odeRoot = Path.Combine(temp.Path, "ode");
+        Directory.CreateDirectory(odeRoot);
+        var settings = new AppSettings { OdeRoot = odeRoot };
+
+        Assert.True(settings.TryResolveOdeRoot(out string resolved));
+        Assert.Equal(Path.GetFullPath(odeRoot), resolved);
+        Assert.True(AppSettingsStore.Save(settings, settingsPath));
+        Assert.Equal(odeRoot, AppSettingsStore.Load(settingsPath).OdeRoot);
+
+        settings.OdeRoot = Path.Combine(temp.Path, "missing");
+        Assert.False(settings.TryResolveOdeRoot(out _));
+        settings.OdeRoot = "   ";
+        Assert.False(settings.TryResolveOdeRoot(out _));
+        Assert.Equal(string.Empty, new AppSettings().OdeRoot);
+    }
+
+    [Fact]
+    public void Load_DefaultsTheOdeRootWhenAnOlderFileDoesNotHaveIt()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        File.WriteAllText(path, """{"SettingsVersion":12,"BiosPath":"old.bin"}""");
+
+        AppSettings loaded = AppSettingsStore.Load(path);
+
+        Assert.Equal(string.Empty, loaded.OdeRoot);
+    }
+
+    [Fact]
     public void Load_ClampsAudioTimeStretchThreshold()
     {
         using var temp = new TemporaryDirectory();

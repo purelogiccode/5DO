@@ -1,6 +1,8 @@
 using System;
+using System.IO;
 using System.Threading;
 using FiveDo.Audio;
+using FiveDo.Cdrom;
 using FiveDo.Core;
 using FiveDo.Host;
 using FiveDo.Host.Rewind;
@@ -419,6 +421,78 @@ public sealed class CoreRunnerTests
         {
             machine.Cdrom.SetCommand(0);
         }
+    }
+
+    [Fact]
+    public void OdeLaunch_RaisesTheCallbackOnceWithTheSelectedImage()
+    {
+        var root = Directory.CreateTempSubdirectory("5do-ode-runner-").FullName;
+        try
+        {
+            string disc = Path.Combine(root, "disc.iso");
+            File.WriteAllBytes(disc, [0]);
+            FiveDoMachine machine = CreateMachine();
+            machine.Cdrom.OdeRoot = root;
+            using var runner = new CoreRunner(machine);
+            string? launched = null;
+            var launches = 0;
+            runner.OdeDiscLaunchRequested += (_, args) =>
+            {
+                launched = args.Path;
+                launches++;
+            };
+
+            SendOde(machine.Cdrom, 0xC4, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00);
+            Assert.Equal(1, ReadOdeStatus(machine.Cdrom, 4)[2]);
+            SendOde(machine.Cdrom, 0xC5);
+            _ = ReadOdeStatus(machine.Cdrom, 2);
+            Assert.True(machine.Cdrom.OdeRestartPending);
+
+            runner.StepFrame();
+            Assert.Equal(1, launches);
+            Assert.Equal(disc, launched, StringComparer.OrdinalIgnoreCase);
+            Assert.False(machine.Cdrom.OdeRestartPending);
+
+            runner.StepFrame();
+            Assert.Equal(1, launches);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(root, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    private static void SendOde(CdromDevice cdrom, params byte[] command)
+    {
+        foreach (byte value in command)
+        {
+            cdrom.SetCommand(value);
+        }
+
+        for (var i = command.Length; i < 7; i++)
+        {
+            cdrom.SetCommand(0);
+        }
+    }
+
+    private static byte[] ReadOdeStatus(CdromDevice cdrom, int count)
+    {
+        var status = new byte[count];
+        for (var i = 0; i < count; i++)
+        {
+            status[i] = (byte)cdrom.GetStatus();
+        }
+
+        return status;
     }
 
     private sealed class StretchProbeSink : IAudioSink

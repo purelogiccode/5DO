@@ -503,6 +503,8 @@
     "ui.create": "Créer",
     "ui.open_folder_2": "Ouvrir le dossier",
     "ui.unsigned_discs": "Disques non signés",
+    "ui.ode_virtual_disc_root": "Racine de disque virtuel ODE",
+    "ui.reset_ode_session": "Réinitialiser la session ODE",
     "ui.allow_unsigned_discs_patch_the_rsa_check_in_memory": "Autoriser les disques non signés (patcher la vérification RSA en mémoire)",
     "ui.covers": "Jaquettes",
     "ui.online_cover_catalog": "Catalogue de jaquettes en ligne",

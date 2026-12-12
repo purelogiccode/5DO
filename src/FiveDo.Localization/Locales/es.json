@@ -503,6 +503,8 @@
     "ui.create": "Crear",
     "ui.open_folder_2": "Abrir carpeta",
     "ui.unsigned_discs": "Discos sin firmar",
+    "ui.ode_virtual_disc_root": "Raíz de disco virtual ODE",
+    "ui.reset_ode_session": "Restablecer sesión ODE",
     "ui.allow_unsigned_discs_patch_the_rsa_check_in_memory": "Permitir discos sin firmar (parchear la comprobación RSA en memoria)",
     "ui.covers": "Carátulas",
     "ui.online_cover_catalog": "Catálogo de carátulas en línea",

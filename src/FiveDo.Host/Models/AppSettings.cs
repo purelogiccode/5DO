@@ -36,10 +36,10 @@ public sealed class AppSettings
     /// records the new default hotkeys. Version 11 adds the rolling autosave and startup
     /// resume options. Version 12 adds the performance-overlay graph, stage, position,
     /// opacity, and scale options, plus live pitch-preserving time stretching for
-    /// fast-forward and slow motion. Older files load with the documented defaults for
-    /// new properties.
+    /// fast-forward and slow motion. Version 13 adds the ODE virtual-disc root. Older
+    /// files load with the documented defaults for new properties.
     /// </remarks>
-    public const int CurrentVersion = 12;
+    public const int CurrentVersion = 13;
 
     /// <summary>The smallest supported desktop interface scale, in percent.</summary>
     public const int MinUiScale = 100;
@@ -341,6 +341,55 @@ public sealed class AppSettings
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
             return string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the host folder exposed to ODE-aware homebrew as the virtual disc
+    /// root. An empty value disables the ODE CD command set.
+    /// </summary>
+    /// <remarks>
+    /// The guest never learns host paths: the ODE TOC lists file and directory names
+    /// below this folder, and every guest file command is resolved and checked against
+    /// it before the host file system is touched. Images are opened read-only; only
+    /// guest-created files are written, and only inside the same tree.
+    /// </remarks>
+    public string OdeRoot { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Resolves and validates the configured ODE virtual disc root.
+    /// </summary>
+    /// <param name="path">The absolute root path when one is configured and exists.</param>
+    /// <returns>
+    /// <see langword="true"/> when a usable root is configured; otherwise
+    /// <see langword="false"/>.
+    /// </returns>
+    public bool TryResolveOdeRoot(out string path)
+    {
+        path = string.Empty;
+        if (string.IsNullOrWhiteSpace(OdeRoot))
+        {
+            return false;
+        }
+
+        try
+        {
+            var resolved = Path.GetFullPath(OdeRoot.Trim());
+            if (!Directory.Exists(resolved))
+            {
+                return false;
+            }
+
+            path = resolved;
+            return true;
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or NotSupportedException
+            or PathTooLongException
+            or IOException
+            or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

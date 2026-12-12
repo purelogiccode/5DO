@@ -1697,6 +1697,37 @@ public partial class MainWindow : Window, IDisposable
         }
     }
 
+    /// <summary>
+    /// Handles a disc image selected by an ODE-aware guest. The core runner consumes the
+    /// pending launch on the emulation thread and this callback owns the media swap:
+    /// pause, open the image as a fresh session, and let the normal open path reset the
+    /// machine and restore the library, achievements, and NVRAM state.
+    /// </summary>
+    /// <param name="path">Absolute host path selected through the ODE playlist.</param>
+    private void HandleOdeDiscLaunch(string path)
+    {
+        if (!_running || _machine is null)
+        {
+            _logger.ForCategory(LogCategory.Storage).Warning(
+                "Ignored an ODE disc launch while emulation was not running: {Path}.",
+                path);
+            return;
+        }
+
+        if (_netplay is not null)
+        {
+            ShowOsd("ODE disc launch is disabled during netplay.", OsdSeverity.Warning);
+            return;
+        }
+
+        PauseEmulation(showLibrary: false);
+        _logger.ForCategory(LogCategory.Storage).Information(
+            "ODE guest launched disc: {Path}.",
+            path);
+        ShowOsd($"ODE launched disc: {Path.GetFileName(path)}", OsdSeverity.Success);
+        OpenDiscPath(path, autoStart: true);
+    }
+
     private bool OpenDiscPath(
         string path,
         bool autoStart = false,
@@ -2307,6 +2338,38 @@ public partial class MainWindow : Window, IDisposable
         ResetMachine();
     }
 
+    private void OnResetOdeSession(object? sender, RoutedEventArgs e)
+    {
+        if (_machine is null || !_machine.Cdrom.OdeEnabled)
+        {
+            ShowOsd("ODE is not configured.", OsdSeverity.Warning);
+            return;
+        }
+
+        FiveDoMachine machine = _machine;
+        string? root = machine.Cdrom.OdeRoot;
+        if (_runner is not null)
+        {
+            _runner.Invoke(() => machine.Cdrom.OdeRoot = root);
+        }
+        else
+        {
+            machine.Cdrom.OdeRoot = root;
+        }
+
+        UpdateOdeMenu();
+        StatusText.Text = "ODE session reset.";
+        ShowOsd("ODE session reset; save states are available.", OsdSeverity.Success);
+        _logger.ForCategory(LogCategory.Storage).Information(
+            "ODE session reset at {Root}.",
+            root);
+    }
+
+    private void UpdateOdeMenu()
+    {
+        ResetOdeSessionMenuItem.IsEnabled = _machine?.Cdrom.OdeEnabled == true;
+    }
+
     private void OnRewind(object? sender, RoutedEventArgs e)
     {
         if (_netplay is not null)
@@ -2862,6 +2925,7 @@ public partial class MainWindow : Window, IDisposable
             || _machine is null
             || _disc is null
             || _runner is null
+            || _machine.Cdrom.OdeSaveStateBlocked
             || IsRetroAchievementsHardcore
             || _movieRecorder is not null
             || _moviePlaybackSource is not null)
@@ -6222,6 +6286,7 @@ public partial class MainWindow : Window, IDisposable
         var previousCheatsDirectory = _settings.ResolveCheatsDirectory();
         var previousAutoBios = _settings.AutoBios;
         var previousAllowUnsignedDiscs = _settings.AllowUnsignedDiscs;
+        var previousOdeRoot = _settings.OdeRoot;
         var previousLocale = Localizer.Locale;
         AppSettings previousEffective = _settings.CreateEffectiveForGame(_gameId);
         var previousInputDevices = string.Join(",", previousEffective.ResolveInputDevices(_gameId));
@@ -6292,6 +6357,33 @@ public partial class MainWindow : Window, IDisposable
         }
 
         AppSettings effective = _settings.CreateEffectiveForGame(_gameId);
+        var odeRootChanged = !string.Equals(
+            previousOdeRoot,
+            _settings.OdeRoot,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        if (_machine is not null && odeRootChanged)
+        {
+            FiveDoMachine machineForOde = _machine;
+            string? odeRoot = _settings.TryResolveOdeRoot(out string resolvedOdeRoot)
+                ? resolvedOdeRoot
+                : null;
+            _runner?.Invoke(() => machineForOde.Cdrom.OdeRoot = odeRoot);
+            if (odeRoot is null && !string.IsNullOrWhiteSpace(_settings.OdeRoot))
+            {
+                _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
+                    "The configured ODE virtual disc root is not available: {Root}.",
+                    _settings.OdeRoot);
+                ShowOsd("ODE root is unavailable; ODE is disabled.", OsdSeverity.Warning);
+            }
+            else
+            {
+                ShowOsd(
+                    odeRoot is null ? "ODE virtual disc root disabled." : "ODE virtual disc root updated.",
+                    OsdSeverity.Success);
+            }
+        }
+
+        UpdateOdeMenu();
         if (_runner is not null)
         {
             _runner.InputPlayer = _settings.InputDisplayPlayer;
@@ -8832,6 +8924,23 @@ public partial class MainWindow : Window, IDisposable
                 CdAudioMuted = effective.CdAudioMuted,
                 Deinterlace = effective.Deinterlace,
             };
+            if (effective.TryResolveOdeRoot(out string odeRoot))
+            {
+                _machine.Cdrom.OdeRoot = odeRoot;
+                _logger.ForCategory(LogCategory.Storage).Information(
+                    "ODE virtual disc root: {Root}.",
+                    odeRoot);
+            }
+            else if (!string.IsNullOrWhiteSpace(effective.OdeRoot))
+            {
+                // The saved folder can disappear (removable media, a renamed library).
+                // The next settings change or disc open retries the same path.
+                _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
+                    "The configured ODE virtual disc root is not available: {Root}.",
+                    effective.OdeRoot);
+            }
+
+            UpdateOdeMenu();
             _runner = new CoreRunner(
                 _machine,
                 frame => SubmitFrameToActiveRenderer(frame),
@@ -8857,6 +8966,8 @@ public partial class MainWindow : Window, IDisposable
                 ShowError("Emulation error", exception.Message);
             });
             _runner.GuestDiscEjected += (_, _) => Dispatcher.UIThread.Post(HandleGuestDiscEjection);
+            _runner.OdeDiscLaunchRequested += (_, args) => Dispatcher.UIThread.Post(
+                () => HandleOdeDiscLaunch(args.Path));
             _runner.FrameCompleted += OnFrameCompleted;
 
             _achievements?.Dispose();

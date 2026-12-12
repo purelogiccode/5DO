@@ -123,6 +123,18 @@ public sealed class CoreRunner : IDisposable
     /// </remarks>
     public event EventHandler? GuestDiscEjected;
 
+    /// <summary>
+    /// Raised on the core thread when an ODE-aware guest launches a disc image from the
+    /// configured virtual root.
+    /// </summary>
+    /// <remarks>
+    /// The request is consumed here so it fires once. Frontends must open
+    /// <see cref="OdeDiscLaunchEventArgs.Path"/>, insert it as the new media, and reset
+    /// the machine before the emulation resumes. Handlers must not block: marshal the
+    /// media load to the UI thread and return promptly.
+    /// </remarks>
+    public event EventHandler<OdeDiscLaunchEventArgs>? OdeDiscLaunchRequested;
+
     /// <summary>Gets the number of frames whose guest did not poll the controller.</summary>
     public long LagFrames => Interlocked.Read(ref _lagFrames);
 
@@ -1207,6 +1219,14 @@ public sealed class CoreRunner : IDisposable
             {
                 GuestDiscEjected?.Invoke(this, EventArgs.Empty);
             }
+        }
+
+        // The ODE launch response drains inside the CD device, so the host sees the
+        // selected image only after the guest's command completed. Consume it once and
+        // let the frontend own the media swap and the cold reset.
+        if (_machine.Cdrom.TryConsumeOdeRestartRequest(out string odeLaunchPath))
+        {
+            OdeDiscLaunchRequested?.Invoke(this, new OdeDiscLaunchEventArgs(odeLaunchPath));
         }
     }
 

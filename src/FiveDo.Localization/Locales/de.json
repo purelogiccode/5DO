@@ -503,6 +503,8 @@
     "ui.create": "Erstellen",
     "ui.open_folder_2": "Ordner öffnen",
     "ui.unsigned_discs": "Unsignierte Discs",
+    "ui.ode_virtual_disc_root": "ODE-Stammordner für virtuelle Discs",
+    "ui.reset_ode_session": "ODE-Sitzung zurücksetzen",
     "ui.allow_unsigned_discs_patch_the_rsa_check_in_memory": "Unsignierte Discs erlauben (RSA-Prüfung im Arbeitsspeicher patchen)",
     "ui.covers": "Cover",
     "ui.online_cover_catalog": "Online-Cover-Katalog",

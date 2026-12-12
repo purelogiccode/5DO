@@ -1381,18 +1381,23 @@ M1 implements the section primitive used by all later chips:
   insert/restart latch completes only when that status response drains, matching
   `ode_complete_restart_if_armed`. `CdromDevice.TryConsumeOdeRestartRequest`
   returns the selected absolute path to the host, which opens the image and
-  cold-resets the machine. The CLI `run` command does this after each frame.
+  cold-resets the machine. The CLI `run` command and the desktop `CoreRunner`
+  event path do this after the frame.
 - Any ODE command blocks CD-ROM save-state serialization, exactly like Opera's
   `savestate_blocked`: the guest may hold host file handles and an in-memory
   TOC/playlist session that the machine snapshot does not contain. Setting
-  `OdeRoot` or loading a state clears the block. Rewind and run-ahead snapshots
+  `OdeRoot` or loading a state clears the block (the desktop exposes the former as
+  **Emulation > Reset ODE session**). Rewind and run-ahead snapshots
   skip capture while it is set; `FiveDoMachine.SaveState` rejects the save.
 - The legacy 4-byte `0x93` stub is unchanged when no ODE root is configured, so
   existing titles and save states keep their command transcript. ODE is opt-in
   through `--ode-root` or `CdromDevice.OdeRoot`.
 - Tests: `CdromOdeTests` covers the extended id, TOC listing/window, directory
   navigation, playlist launch/restart drain, file round-trip, traversal/absolute
-  path rejection, fast-buffer FIFO input, and save-state blocking. A 600-frame
-  Road Rash boot with `--ode-root` is pixel-identical to the same boot without it
-  (SHA-256 `F716D34A...`). A real ODE-aware 3DO homebrew title is still needed for
-  end-to-end evidence, and the desktop root/settings wiring is not implemented.
+  path rejection, fast-buffer FIFO input, and save-state blocking. `CoreRunnerTests`
+  covers the post-frame launch callback, and `AppSettingsStoreTests` covers the
+  `OdeRoot` schema. The desktop edits the root in **Settings > Paths > ODE virtual
+  disc root** and applies it to the running machine. A 600-frame Road Rash boot with
+  `--ode-root` is pixel-identical to the same boot without it (SHA-256
+  `F716D34A...`). A real ODE-aware 3DO homebrew title is still needed for end-to-end
+  evidence.
