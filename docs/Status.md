@@ -1,5 +1,14 @@
 # Project Status and Next Steps
 
+**2026-12-12, GPU CEL feasibility (`VID-21`):** deferred. Added opt-in
+`Madam.ProfileCel`/`CelProfileStats` counters and `5do run --cel-profile`. Four 3D
+captures measured a **0.25-34%** CPU CEL share (Road Rash gameplay 34%, Jurassic Park
+9.16%, Off-world Interceptor 6.16%, BladeForce menu 0.25%). The probe documented the
+command-stream capture, fixed-point fill-rule, guest-VRAM readback, SPORT, and
+three-backend parity blockers; the full path is a 3-9 engineer-month renderer project,
+not a bounded optimization. The CPU
+rasterizer remains the accuracy oracle. See [`GpuCelFeasibility.md`](GpuCelFeasibility.md).
+
 **2026-12-12, local IPC control socket (`UX-65`):** the desktop can now host an opt-in
 local control socket for Stream Deck, OBS, and scripts. `IpcControlServer` speaks
 newline-delimited JSON over a Windows named pipe or a Unix domain socket scoped to the data
@@ -93,7 +102,7 @@ Fixed the confirmed regressions:
 
 Also corrected the `LibraryState.SetCompletion` XML note, added a null-completion load
 test, and refreshed `README.md`, `docs/WhatsNew.md`, `CHANGELOG.md`, and the landing page.
-Suite **3,169/3,169**, build, format, InspectCode, docs, and desktop smoke clean.
+Suite **3,171/3,171**, build, format, InspectCode, docs, and desktop smoke clean.
 
 **2026-12-12, library compatibility badges, filters, and sort (`UX-58`):** the game
 library now shows the embedded compatibility grade without opening **File >

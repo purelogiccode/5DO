@@ -169,6 +169,8 @@ internal sealed record CliRunResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     long HighResolutionVramReads = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    CliCelProfileResult? CelProfile = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? PatchSetHash = null);
 
 /// <summary>One SWI comment observed during a diagnostic run.</summary>

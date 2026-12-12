@@ -5,6 +5,11 @@
 This section tracks work merged after the v1.22.0 tag and is not a released
 version yet.
 
+- **CEL profiling and the GPU CEL deferral.** `run --cel-profile` reports CEL command
+  counts and rasterizer time in text or JSON. The `VID-21` probe measured a title-dependent
+  0.25-34% CPU CEL share (Road Rash gameplay is the high case) and deferred full GPU CEL
+  rasterization for the current architecture; the software rasterizer stays the accuracy
+  oracle.
 - **Local IPC control socket.** An opt-in named-pipe/Unix-socket server lets Stream Deck,
   OBS, and scripts query status, game, frame, fps, and paused state, and control
   start/stop/pause/resume, save/load slots, screenshots, and cheat toggles. Requests use

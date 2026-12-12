@@ -21,9 +21,10 @@ measurement.
 
 ## 1. Recommended next work
 
-1. **Code:** `VID-20` true-2x completeness is shipped; `VID-21` GPU CEL is the next
-   bounded rendering probe. `SYS-31`'s ODE device, CLI, and desktop paths are shipped;
-   only a real ODE-aware homebrew run remains. Neither is blocked by external services.
+1. **Code:** `VID-20` true-2x completeness is shipped. The `VID-21` GPU CEL probe is
+   explicitly deferred; it is not current release work. `SYS-31`'s ODE device, CLI, and
+   desktop paths are shipped; only a real ODE-aware homebrew run remains. Neither is
+   blocked by external services.
 2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io), `REL-10`
    (EmuDeck/RetroDeck upstream), and `NET-02` (GameLobby certificate renewal plus a fresh
    two-NAT reconnect run) need accounts, upstream acceptance, or the live lobby.
@@ -135,18 +136,7 @@ measurement.
     direct and relay evidence; both peers finish after a mid-session reconnect; the
     probe/lobby tests pass; an XGrid session joins the same room contract.
 
-### 2.5 P2/P3 — Rendering completeness
-
-- [ ] **VID-21 — GPU 3D CEL rasterization** — **Candidate**, XL.
-  - Remaining: move packed, scaled, and arbitrary CEL rasterization to the GPU with
-    palette/CLUT-correct output, texture sampling/filtering, SPORT fill/copy interaction,
-    and a CPU fallback. Keep the CPU rasterizer as the accuracy oracle.
-  - Done when: a GPU path matches the CPU reference on at least the 50-title panel at
-    frame 300 with zero pixel differences; the default path is unchanged; all three
-    backends agree; the CPU fallback remains; a named title measures faster; otherwise the
-    probe is closed with evidence.
-
-### 2.6 P3 — Media, hardware, and preservation
+### 2.5 P2/P3 - Media, hardware, and preservation
 
 - [ ] **SYS-29 — Representative real-image validation** — **Partial / needs images**, M.
   - Shipped: read-only Alcohol MDS/MDX and CloneCD CCD/IMG/SUB readers, factory/scanner/
@@ -190,8 +180,8 @@ config).
   - Remaining: add an interactive frame inspector that captures the CEL list/CCB chain,
     flags, PRE0/PRE1, data address, bpp, size, positions, clip, source/destination, and
     a VRAM/CLUT preview; support pause/frame-step and JSON/PNG export. Feed the same
-    parser from `--cel-trace` so both paths agree. This helps `VID-21`; keep it
-    a developer tool.
+    parser from `--cel-trace` so both paths agree. This remains the bounded CEL
+    inspection path after the `VID-21` GPU deferral; keep it a developer tool.
   - Done when: a captured frame shows the same CEL list and geometry as `--cel-trace`,
     the VRAM/CLUT preview matches the frame, a capture can be attached to the
     diagnostics bundle, and capture determinism is tested.
@@ -281,10 +271,10 @@ developer candidates.
 - [ ] **UX-70 — CEL frame capture and replay** — **Candidate**, L.
   - Remaining: extend `UX-53` from inspection to deterministic replay: record the CEL
     command stream plus VRAM/CLUT/SPORT snapshot and replay it without the CPU for
-    GPU-parity and regression tests; reuse the `UX-53` parser and the `VID-21` comparison
-    harness. Capture files should attach to diagnostics bundles and the CLI.
-  - Done when: a captured frame replays to the same CPU reference at frame N, CPU/GPU
-    outputs match within the `VID-21` threshold, captures are stable across runs, and the
+    GPU-parity and regression tests; reuse the `UX-53` parser and the `VID-21` profiler
+    counters. Capture files should attach to diagnostics bundles and the CLI.
+  - Done when: a captured frame replays to the same CPU reference at frame N, a documented
+    pixel-difference threshold is met, captures are stable across runs, and the
     CLI/desktop/docs path is covered.
 
 - [ ] **UX-71 — Per-device controller mapping** — **Candidate**, M.
@@ -611,7 +601,16 @@ status; `REL-15` waits on `UX-16`.
   cost exceeds the work.
 - [ ] **PERF-08 managed JIT** — **Closed.** The interpreter remains faster on real titles
   and is the accuracy oracle.
-- [ ] **VID-01 true 640x480 / 4K internal CEL** — **Out of scope.** Open-ended 4K research;
+- [ ] **VID-21 GPU CEL rasterization** - **Deferred (current-pass no-go).** The feasibility
+  probe added `Madam.ProfileCel`, `CelProfileStats`, and `run --cel-profile`, and measured a
+  title-dependent 0.25–34% CPU CEL share (Road Rash gameplay is the high case). Full GPU
+  CEL is deferred because it requires a command-stream capture, exact fixed-point
+  fill-rule and pixel-processor parity, guest-visible VRAM readback, SPORT interaction,
+  and OpenGL/Vulkan/Direct3D 11 agreement. The software rasterizer remains the accuracy
+  oracle and the default. Revisit only for a title-specific prototype, starting with Road
+  Rash; see [GpuCelFeasibility.md](GpuCelFeasibility.md), [CliReference.md](CliReference.md),
+  [Compatibility.md](Compatibility.md) §10.5C.
+- [ ] **VID-01 true 640x480 / 4K internal CEL** - **Out of scope.** Open-ended 4K research;
   `VID-20` completed the bounded 2x slice.
 - [ ] **VID-19 true 2x residual** — **Closed by `VID-20`.** Wide-mode sampling, bitmap/
   SPORT views, and the CPU framebuffer-read contract are shipped; per-title evidence is
@@ -668,8 +667,8 @@ status; `REL-15` waits on `UX-16`.
 5. **Accessibility and couch play:** complete — `UX-44`.
 6. **RetroAchievements 2.0:** complete — `UX-42`; bonus subsets blocked by API.
 7. **Netplay:** `NET-02` certificate renewal and fresh two-NAT acceptance. `NET-03` complete.
-8. **Rendering:** `VID-20` true-2x completeness is complete; `VID-21` GPU CEL is the next
-   bounded probe.
+8. **Rendering:** `VID-20` true-2x completeness is complete; the `VID-21` GPU CEL probe
+   is explicitly deferred.
 9. **Media/preservation:** `SYS-29` real MDS/CCD evidence. `SYS-31`'s ODE
    device, CLI, and desktop paths are shipped; only a real ODE-aware homebrew
    acceptance run remains. `SYS-30` and `SYS-32` disc patches are complete.

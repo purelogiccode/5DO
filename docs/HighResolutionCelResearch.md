@@ -365,6 +365,15 @@ on 2026-11-19).
 
 **Deliverable:** a go/no-go recommendation with a rough effort estimate.
 
+**Result (2026-12-12):** deferred as a current-pass no-go. The probe added
+`Madam.ProfileCel` and `run --cel-profile` and measured a title-dependent 0.25-34% CPU
+CEL share; Road Rash gameplay is the 34% high case. The full
+path would need a CEL command-stream capture, exact fixed-point fill-rule and
+pixel-processor parity, guest-visible VRAM readback, SPORT interaction, and zero-pixel
+agreement across OpenGL, Vulkan, and Direct3D 11. The effort estimate is 3-4
+engineer-months for a packed-only prototype and 6-9 months for full parity. See
+[`GpuCelFeasibility.md`](GpuCelFeasibility.md) for the measurements and decision.
+
 ---
 
 ## 5. Measurement template

@@ -64,7 +64,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 
 | Command | Purpose |
 |---|---|
-| `run [disc]` | Boot a BIOS/disc or load a state, run frames, capture output. |
+| `run [disc] [--cel-profile]` | Boot a BIOS/disc or load a state, run frames, capture output. `--cel-profile` adds aggregate CEL rasterizer counters and timing to the text/JSON result. |
 | `trace [disc]` | Run with a diagnostic instruction ring and stop conditions. |
 | `info <disc>` | Disc geometry, volume header, game ID, database metadata, fixes. |
 | `gamedb stats [folder]` | Embedded game-database count and, with a folder, image/unique/match coverage. |
@@ -189,6 +189,7 @@ the BIOS file.
 | `--nvram-dir <path>` | settings directory | Root directory for the resolved NVRAM layout. |
 | `--high-res` | off | Enable the opt-in 640x480 presentation mode. The guest machine stays native; the frame is a 2x nearest upscale for 320-wide modes. |
 | `--true-2x` | off | Enable the opt-in true 2× CEL path. Implies `--high-res`; arbitrary CELs render independent 480-line fields and packed/scaled 2D CELs expand to 2x2 blocks. Native-width bitmap/SPORT content is an exact 2x view; wide VDL modes use native coordinates and vertical line doubling. It is available for every title, with paired corpus/panel evidence; Jurassic Park Interactive, Family Feud, and Road Rash are the visual references. |
+| `--cel-profile` | off | Collect aggregate CEL rasterizer data: lists, commands, packed/literal/LR/arbitrary counts, pixels, texels, elapsed milliseconds, and the slowest command. Adds a `celProfile` object to `--json` and a `cel profile` line to text output. It is a measurement option; frame hashes are unchanged. |
 | `--deinterlace auto\|bob\|weave\|blend` | `bob` | Presentation-side field handling. `auto` detects 480i fields and weaves them; `bob` keeps each 240-line field (reference-compatible hashes); `weave` always doubles to 480 lines; `blend` averages two fields into one frame. |
 | `--game-profile <json>` | none | Load a per-game profile as the timing/region baseline before explicit flags. |
 | `--region auto\|ntsc\|pal1\|pal2` | `auto` | Video region. `auto` chooses PAL1 when the selected BIOS is a PAL image, otherwise NTSC; `pal2` is the 384-wide PAL mode. |

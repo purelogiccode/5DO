@@ -105,8 +105,18 @@ presentation mode are unchanged.
 
 The legacy mode is an output enlargement, not true internal 640x480 rendering. The true 2×
 path is production-complete for bitmap, SPORT, wide-mode, and framebuffer-read sampling;
-the remaining research items (4K internal rendering, GPU CEL rasterization) are tracked
-separately. The compatibility-safe default remains 320x240 plus output filtering.
+the remaining research item (4K internal rendering) is tracked separately. The
+compatibility-safe default remains 320x240 plus output filtering.
+
+### GPU CEL feasibility
+
+The `VID-21` GPU CEL probe is deferred. CEL rasterization remains
+software at native resolution, and the CPU rasterizer stays the accuracy oracle. The
+probe added `Madam.ProfileCel`/`CelProfileStats` and `run --cel-profile`, measured a
+title-dependent 0.25-34% CPU CEL share (Road Rash gameplay is the high case), and
+documented why command capture, fixed-point fill rules, guest VRAM readback, and
+three-backend parity make the full path an XL renderer project. See
+[`GpuCelFeasibility.md`](GpuCelFeasibility.md).
 
 ### 480i/240p field handling
 
@@ -819,7 +829,8 @@ See [`Performance.md`](Performance.md) for the full budget and methodology.
 - The Direct3D 11 backend is Windows-only for desktop presentation. It is optional and
   OpenGL remains the default; non-Windows settings normalize to OpenGL. Device removal
   falls back through OpenGL to the CPU presenter.
-- No GPU CEL compositing; CEL rendering remains software at native resolution.
+- No GPU CEL compositing. The `VID-21` probe is deferred; CEL rendering remains
+  software at native resolution. See [`GpuCelFeasibility.md`](GpuCelFeasibility.md).
 - No PAL video modes; high-resolution is the opt-in 640x480 mode, not a general 4K
   internal renderer.
 - Custom aspect ratio is represented in `RendererSettings` but not edited by the

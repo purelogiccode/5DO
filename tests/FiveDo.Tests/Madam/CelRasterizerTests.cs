@@ -1,3 +1,4 @@
+using System;
 using FiveDo.Core;
 using FiveDo.Madam;
 using FiveDo.Memory;
@@ -100,6 +101,42 @@ public sealed class CelRasterizerTests
         Assert.True(madam.TickCel(0));
         Assert.Equal(1, madam.CelPixelsDrawn);
         Assert.Equal(65UL, madam.CelBusyCyclesRemaining);
+    }
+
+    [Fact]
+    public void PackedLine_ProfileCountsCommandPixelsAndRasterizerTime()
+    {
+        (FiveDoMemory memory, MadamChip madam) = CreateScene();
+        madam.ProfileCel = true;
+        WritePackedCcb(
+            memory,
+            loadPlut: true,
+            hdx: 0x10000,
+            hdy: 0,
+            vdx: 0,
+            vdy: 0x10000,
+            flags: CcbControl.Clockwise);
+        WritePlut(memory, 0, 0x7fff);
+        WriteBytes(memory, SourceData + 4, 0x00, 0x40, 0x80);
+
+        _ = RunCel(madam);
+
+        CelProfileStats profile = madam.GetCelProfile();
+        Assert.True(profile.HasWork);
+        Assert.Equal(1, profile.Lists);
+        Assert.Equal(1, profile.Commands);
+        Assert.Equal(1, profile.PackedCommands);
+        Assert.Equal(0, profile.LiteralCommands);
+        Assert.Equal(0, profile.LrCommands);
+        Assert.Equal(0, profile.ArbitraryCommands);
+        Assert.Equal(1, profile.Pixels);
+        Assert.True(profile.ElapsedMilliseconds >= 0);
+        Assert.True(profile.MaxCommandMilliseconds >= 0);
+        Assert.Contains("commands=1", profile.Summary, StringComparison.Ordinal);
+
+        madam.ResetCelProfile();
+
+        Assert.False(madam.GetCelProfile().HasWork);
     }
 
     [Fact]

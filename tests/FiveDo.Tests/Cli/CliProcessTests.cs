@@ -91,6 +91,32 @@ public sealed class CliProcessTests
     }
 
     [Fact]
+    public void Run_CelProfile_IsReportedInJson()
+    {
+        var biosPath = Path.Combine(Path.GetTempPath(), $"fivedo-cli-bios-{Guid.NewGuid():N}.bin");
+        try
+        {
+            File.WriteAllBytes(biosPath, new byte[1_048_576]);
+            CliResult result = Invoke(
+                "run",
+                "--bios",
+                biosPath,
+                "--frames",
+                "0",
+                "--cel-profile",
+                "--json");
+
+            Assert.Equal(0, result.Code);
+            Assert.Contains("\"celProfile\"", result.Output, StringComparison.Ordinal);
+            Assert.Contains("\"commands\": 0", result.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(biosPath);
+        }
+    }
+
+    [Fact]
     public void Run_MemoryOption_IsReportedInJson()
     {
         var biosPath = Path.Combine(Path.GetTempPath(), $"fivedo-cli-bios-{Guid.NewGuid():N}.bin");

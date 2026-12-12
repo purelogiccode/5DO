@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading;
@@ -61,6 +62,17 @@ public sealed class Madam : IMadamBus, IStateSection
     private long _celPixelsDrawn;
     private long _celTexelsWalked;
     private int _celCelsProcessed;
+    private bool _profileCel;
+    private long _celProfileLists;
+    private long _celProfileCommands;
+    private long _celProfilePackedCommands;
+    private long _celProfileLiteralCommands;
+    private long _celProfileLrCommands;
+    private long _celProfileArbitraryCommands;
+    private long _celProfilePixels;
+    private long _celProfileTexels;
+    private long _celProfileElapsedTicks;
+    private long _celProfileMaxCommandTicks;
     private int _readModulo;
     private int _writeModulo;
     private CelFsmState _fsm;
@@ -174,6 +186,49 @@ public sealed class Madam : IMadamBus, IStateSection
     public int CelCelsProcessed => _celCelsProcessed;
 
     /// <summary>
+    /// Gets or sets a value indicating whether aggregate CEL rasterizer time and command
+    /// counts are collected. Intended for the GPU-CEL feasibility probe; disabled by
+    /// default so the normal hot path is unchanged.
+    /// </summary>
+    public bool ProfileCel
+    {
+        get => _profileCel;
+        set => _profileCel = value;
+    }
+
+    /// <summary>Gets the aggregate CEL profile collected since the last reset.</summary>
+    /// <returns>The profile snapshot.</returns>
+    public CelProfileStats GetCelProfile()
+    {
+        return new CelProfileStats(
+            _celProfileLists,
+            _celProfileCommands,
+            _celProfilePackedCommands,
+            _celProfileLiteralCommands,
+            _celProfileLrCommands,
+            _celProfileArbitraryCommands,
+            _celProfilePixels,
+            _celProfileTexels,
+            TicksToMilliseconds(_celProfileElapsedTicks),
+            TicksToMilliseconds(_celProfileMaxCommandTicks));
+    }
+
+    /// <summary>Clears the aggregate CEL profile counters.</summary>
+    public void ResetCelProfile()
+    {
+        _celProfileLists = 0;
+        _celProfileCommands = 0;
+        _celProfilePackedCommands = 0;
+        _celProfileLiteralCommands = 0;
+        _celProfileLrCommands = 0;
+        _celProfileArbitraryCommands = 0;
+        _celProfilePixels = 0;
+        _celProfileTexels = 0;
+        _celProfileElapsedTicks = 0;
+        _celProfileMaxCommandTicks = 0;
+    }
+
+    /// <summary>
     /// Gets or sets the shared compatibility state used by the CEL timing heuristics.
     /// FreeDO: <c>fixmode</c>, <c>speedfixes</c>, <c>unknownflag11</c>, <c>sdf</c>.
     /// </summary>
@@ -236,6 +291,7 @@ public sealed class Madam : IMadamBus, IStateSection
         _celPixelsDrawn = 0;
         _celTexelsWalked = 0;
         _celCelsProcessed = 0;
+        ResetCelProfile();
         _result0Temp = 0;
         _result1Temp = 0;
         _result2Temp = 0;
@@ -416,11 +472,26 @@ public sealed class Madam : IMadamBus, IStateSection
         }
 
         _cel.TraceWriter = CelTraceWriter;
-        _cel.TrackWork = _celTiming == CelTimingMode.OperaBusy;
+        _cel.TrackWork = _celTiming == CelTimingMode.OperaBusy || ProfileCel;
         var cycles = _cel.HandleCel();
         _celPixelsDrawn = _cel.PixelsDrawn;
         _celTexelsWalked = _cel.TexelsWalked;
         _celCelsProcessed = _cel.CelsProcessed;
+        if (ProfileCel)
+        {
+            _celProfileLists++;
+            _celProfileCommands += _cel.DrawnCelCount;
+            _celProfilePackedCommands += _cel.PackedCelCount;
+            _celProfileLiteralCommands += _cel.LiteralCelCount;
+            _celProfileLrCommands += _cel.LrCelCount;
+            _celProfileArbitraryCommands += _cel.ArbitraryCelCount;
+            _celProfilePixels += _cel.PixelsDrawn;
+            _celProfileTexels += _cel.TexelsWalked;
+            _celProfileElapsedTicks += _cel.ProfileElapsedTicks;
+            _celProfileMaxCommandTicks = Math.Max(
+                _celProfileMaxCommandTicks,
+                _cel.ProfileMaxCommandTicks);
+        }
 
         if (_celTiming == CelTimingMode.FreeDoCompatible)
         {
@@ -796,6 +867,11 @@ public sealed class Madam : IMadamBus, IStateSection
     private long Nfrac16()
     {
         return unchecked(((long)_registers[0x680] << 32) | _registers[0x684]);
+    }
+
+    private static double TicksToMilliseconds(long ticks)
+    {
+        return ticks <= 0 ? 0 : ticks * 1000.0 / Stopwatch.Frequency;
     }
 
     /// <summary>

@@ -117,8 +117,9 @@ short version:
   desktop; a real ODE-aware homebrew run remains).
 - `SYS-32` xdelta3/VCDIFF patch support with LZMA/DJW secondary compression,
   `disc patch inspect`, and CHD extract-patch-re-encode.
-- `VID-20` true-2x production completeness is shipped; `VID-21` GPU CEL rasterization is the
-  next bounded probe.
+- `VID-20` true-2x production completeness is shipped; the `VID-21` GPU CEL probe is
+  deferred. `UX-53` CEL/VRAM inspection and `UX-70` capture/replay remain the
+  bounded CEL research path.
 - `REL-15` in-app updater after `UX-16` signing.
 
 **Accuracy residuals (not release blockers)**

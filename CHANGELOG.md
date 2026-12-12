@@ -10,6 +10,12 @@ interpolation, void-bar, and live-clock features.
 
 ### Added
 
+- **CEL profiling and the GPU CEL deferral.** `run --cel-profile` records CEL
+  lists, command counts, packed/literal/LR/arbitrary paths, pixels, texels, rasterizer
+  time, and the slowest command in text or JSON. The `VID-21` probe used it to measure a
+  title-dependent 0.25-34% CPU CEL share (Road Rash gameplay is the high case) and
+  deferred GPU CEL rasterization for the current architecture; the software rasterizer
+  remains the accuracy oracle. See `docs/GpuCelFeasibility.md`.
 - **Runtime game patches.** **File > Game Patches...** imports IPS, BPS, and xdelta3
   files into `patches/<gameId>.json` (plus `global.json`) and applies them in memory at
   boot through a sparse overlay, leaving the clean image untouched. Entries support

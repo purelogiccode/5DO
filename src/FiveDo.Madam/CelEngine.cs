@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using FiveDo.Core;
 
@@ -151,6 +152,27 @@ internal sealed class CelEngine
     /// <summary>Gets the list entries processed by the most recent list. Opera: <c>g_CEL_LIST_CELS</c>.</summary>
     internal int CelsProcessed { get; private set; }
 
+    /// <summary>Gets the CELs actually dispatched to a rasterizer in the most recent list.</summary>
+    internal long DrawnCelCount { get; private set; }
+
+    /// <summary>Gets the packed CELs dispatched in the most recent list while profiling.</summary>
+    internal long PackedCelCount { get; private set; }
+
+    /// <summary>Gets the literal CELs dispatched in the most recent list while profiling.</summary>
+    internal long LiteralCelCount { get; private set; }
+
+    /// <summary>Gets the LR-format CELs dispatched in the most recent list while profiling.</summary>
+    internal long LrCelCount { get; private set; }
+
+    /// <summary>Gets the CELs using arbitrary-quad mapping in the most recent list while profiling.</summary>
+    internal long ArbitraryCelCount { get; private set; }
+
+    /// <summary>Gets the rasterizer time for the most recent list while profiling, in timestamp ticks.</summary>
+    internal long ProfileElapsedTicks { get; private set; }
+
+    /// <summary>Gets the longest single-command rasterizer time in the most recent list while profiling.</summary>
+    internal long ProfileMaxCommandTicks { get; private set; }
+
     /// <summary>
     /// Gets or sets a value indicating whether the rasterizer should count work for the
     /// CEL busy estimate. The default FreeDO path leaves this off to keep its hot loops
@@ -242,6 +264,14 @@ internal sealed class CelEngine
         PixelsDrawn = 0;
         TexelsWalked = 0;
         CelsProcessed = 0;
+        DrawnCelCount = 0;
+        PackedCelCount = 0;
+        LiteralCelCount = 0;
+        LrCelCount = 0;
+        ArbitraryCelCount = 0;
+        ProfileElapsedTicks = 0;
+        ProfileMaxCommandTicks = 0;
+        var profile = _madam.ProfileCel;
 
         _nextCcb = _madam.ReadRegister(NextCcbRegister);
         uint maximumVramAddress = (uint)(_ram.Layout.RamSize - 1);
@@ -349,13 +379,17 @@ internal sealed class CelEngine
             _geometry.ClipX = ClipX;
             _geometry.ClipY = ClipY;
 
-            var started = TraceWriter is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
-            if ((_flags & CcbControl.Packed) != CcbControl.None)
+            var timed = profile || TraceWriter is not null;
+            var started = timed ? Stopwatch.GetTimestamp() : 0;
+            var packed = (_flags & CcbControl.Packed) != CcbControl.None;
+            var lr = !packed
+                && (_pre1 & (uint)CcbPreamble1.LrForm) != 0
+                && BppTable[bppIndex] == 16;
+            if (packed)
             {
                 _rasterizer.DrawPackedCel();
             }
-            else if ((_pre1 & (uint)CcbPreamble1.LrForm) != 0
-                && BppTable[bppIndex] == 16)
+            else if (lr)
             {
                 _rasterizer.DrawLrCel();
             }
@@ -364,9 +398,34 @@ internal sealed class CelEngine
                 _rasterizer.DrawLiteralCel();
             }
 
+            DrawnCelCount++;
+            if (profile)
+            {
+                long elapsedTicks = Stopwatch.GetTimestamp() - started;
+                ProfileElapsedTicks += elapsedTicks;
+                ProfileMaxCommandTicks = Math.Max(ProfileMaxCommandTicks, elapsedTicks);
+                if (packed)
+                {
+                    PackedCelCount++;
+                }
+                else if (lr)
+                {
+                    LrCelCount++;
+                }
+                else
+                {
+                    LiteralCelCount++;
+                }
+
+                if (_geometry.TexelFunction == TexelFunction.Arbitrary)
+                {
+                    ArbitraryCelCount++;
+                }
+            }
+
             if (TraceWriter is not null)
             {
-                TimeSpan elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+                TimeSpan elapsed = Stopwatch.GetElapsedTime(started);
                 TraceWriter.WriteLine(
                     $"cel {_celNumber - 1} done ms={elapsed.TotalMilliseconds:F3}");
             }
