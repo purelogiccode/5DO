@@ -56,6 +56,13 @@ public sealed class LibraryGameState
     /// status changes away from <see cref="LibraryCompletionStatus.Completed"/>.
     /// </summary>
     public DateTime? CompletedAtUtc { get; set; }
+
+    /// <summary>Gets or sets the user's private note for the game.</summary>
+    /// <remarks>
+    /// Notes are user data stored only in the library state. They are separate from the
+    /// offline metadata overlay and are never sent to a metadata provider.
+    /// </remarks>
+    public string Notes { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -64,13 +71,17 @@ public sealed class LibraryGameState
 /// </summary>
 /// <remarks>
 /// Version 2 adds <see cref="LibraryGameState.CompletionStatus"/> and
-/// <see cref="LibraryGameState.CompletedAtUtc"/>. Version 1 files load unchanged with the
-/// new values at their defaults; only unknown versions are rebuilt.
+/// <see cref="LibraryGameState.CompletedAtUtc"/>. Version 3 adds
+/// <see cref="LibraryGameState.Notes"/>. Older files load unchanged with the new values at
+/// their defaults; only unknown versions are rebuilt.
 /// </remarks>
 public sealed class LibraryState
 {
     /// <summary>Current library-state schema version.</summary>
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
+
+    /// <summary>Maximum length of a private per-game note.</summary>
+    public const int MaxNotesLength = 4000;
 
     private const string GameIdPrefix = "id:";
     private const string PathPrefix = "path:";
@@ -217,6 +228,47 @@ public sealed class LibraryState
         return state.CompletionStatus;
     }
 
+    /// <summary>Sets the user's private note for a game.</summary>
+    /// <param name="gameId">4DO game ID, or empty for an unknown disc.</param>
+    /// <param name="path">Full disc path.</param>
+    /// <param name="notes">Note text; empty clears the note.</param>
+    /// <returns>The normalized note text.</returns>
+    /// <remarks>
+    /// Clearing a note keeps the other user data for the game. A clear on a game with no
+    /// state record does not create one.
+    /// </remarks>
+    public string SetNotes(string? gameId, string path, string? notes)
+    {
+        var normalized = NormalizeNotes(notes);
+        LibraryGameState? existing = Find(gameId, path);
+        if (normalized.Length == 0)
+        {
+            if (existing is not null)
+            {
+                existing.Notes = string.Empty;
+            }
+
+            return string.Empty;
+        }
+
+        GetOrCreate(gameId, path).Notes = normalized;
+        return normalized;
+    }
+
+    /// <summary>Normalizes a private per-game note.</summary>
+    /// <param name="notes">Raw note text.</param>
+    /// <returns>
+    /// Trimmed text limited to <see cref="MaxNotesLength"/> characters. An empty result
+    /// clears the note.
+    /// </returns>
+    public static string NormalizeNotes(string? notes)
+    {
+        var trimmed = notes?.Trim() ?? string.Empty;
+        return trimmed.Length <= MaxNotesLength
+            ? trimmed
+            : trimmed[..MaxNotesLength].TrimEnd();
+    }
+
     /// <summary>Lists every user collection present in the library state.</summary>
     /// <returns>Case-insensitively sorted collection names.</returns>
     public IReadOnlyList<string> AllCollections()
@@ -273,8 +325,8 @@ public sealed class LibraryState
     /// <summary>Copies user data onto a scanner entry.</summary>
     /// <param name="entry">Scanner entry to decorate.</param>
     /// <returns>
-    /// The entry with favorite, hidden, collection, play time, launch history, and
-    /// completion state applied.
+    /// The entry with favorite, hidden, collection, play time, launch history, completion
+    /// state, and private notes applied.
     /// </returns>
     public GameLibraryEntry Apply(GameLibraryEntry entry)
     {
@@ -292,6 +344,7 @@ public sealed class LibraryState
                 LaunchCount = Math.Max(0, state.LaunchCount),
                 CompletionStatus = state.CompletionStatus,
                 CompletedAtUtc = state.CompletedAtUtc,
+                Notes = state.Notes,
             };
     }
 
@@ -393,9 +446,9 @@ public static class LibraryStateStore
                 return new LibraryState();
             }
 
-            // Version 1 files predate completion tracking. Their records carry every
-            // existing field, so the upgrade is a version stamp; the new values keep
-            // their defaults until the user sets them.
+            // Version 1 files predate completion tracking and version 2 predates notes.
+            // Existing records carry every other field, so the upgrade is a version stamp;
+            // the new values keep their defaults until the user sets them.
             state.Version = LibraryState.CurrentVersion;
 
             // JSON can deserialize null despite the non-nullable annotation.
@@ -416,6 +469,8 @@ public static class LibraryStateStore
                 // JSON can deserialize a null collection list despite the annotation.
                 // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
                 game.Collections = LibraryState.NormalizeCollections(game.Collections ?? []);
+                // JSON can deserialize a null note despite the non-nullable annotation.
+                game.Notes = LibraryState.NormalizeNotes(game.Notes);
                 // Hand-edited files can carry an unknown or inconsistent completion state.
                 if (!Enum.IsDefined(game.CompletionStatus))
                 {
@@ -465,7 +520,7 @@ public static class LibraryStateStore
 /// <remarks>
 /// An unknown or malformed value loads as <see cref="LibraryCompletionStatus.Unset"/>
 /// instead of failing the whole state file, so a hand-edited status cannot discard the
-/// user's favorites, play time, and launch history.
+/// user's favorites, play time, launch history, collections, and notes.
 /// </remarks>
 internal sealed class LibraryCompletionStatusConverter : JsonConverter<LibraryCompletionStatus>
 {

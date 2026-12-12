@@ -744,7 +744,7 @@ public sealed class GameDataService
                 LibraryStatePath,
                 stateKey,
                 EstimateStateSize(stateKey, gameState),
-                "Library state record (favorite, play time, completion)");
+                "Library state record (favorite, play time, completion, notes)");
         }
     }
 

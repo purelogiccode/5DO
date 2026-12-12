@@ -12,7 +12,7 @@
                    ToolTip.Tip="Values entered here are stored per game and take precedence over the game database and file names." />
 
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Title" VerticalAlignment="Center"
                            ToolTip.Tip="Display title shown in the game library." />
                 <TextBox Grid.Row="0" Grid.Column="1" x:Name="TitleBox" ToolTip.Tip="Display title. Empty keeps the database title." />
@@ -51,9 +51,16 @@
                          TextWrapping="Wrap" MinHeight="120" MaxHeight="200"
                          ToolTip.Tip="Free-form description shown in the library details." />
 
-                <TextBlock Grid.Row="8" Grid.Column="0" Text="Media" VerticalAlignment="Top" Margin="0,6,0,0"
+                <TextBlock Grid.Row="8" Grid.Column="0" Text="Notes" VerticalAlignment="Top" Margin="0,6,0,0"
+                           ToolTip.Tip="Private notes stored in the library state, not in offline metadata." />
+                <TextBox Grid.Row="8" Grid.Column="1" x:Name="NotesBox" AcceptsReturn="True"
+                         TextWrapping="Wrap" MinHeight="90" MaxHeight="180"
+                         PlaceholderText="Private notes for this game..."
+                         ToolTip.Tip="Private notes are stored in library-state.json and are separate from provider metadata." />
+
+                <TextBlock Grid.Row="9" Grid.Column="0" Text="Media" VerticalAlignment="Top" Margin="0,6,0,0"
                            ToolTip.Tip="Manual media attachments stored with this game." />
-                <Grid Grid.Row="8" Grid.Column="1" RowDefinitions="Auto,Auto" RowSpacing="4">
+                <Grid Grid.Row="9" Grid.Column="1" RowDefinitions="Auto,Auto" RowSpacing="4">
                     <ListBox x:Name="MediaList" Height="76"
                              ToolTip.Tip="Attached media paths. Select one to remove or open." />
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
@@ -66,9 +73,9 @@
                     </StackPanel>
                 </Grid>
 
-                <TextBlock Grid.Row="9" Grid.Column="0" Text="Catalog" VerticalAlignment="Center"
+                <TextBlock Grid.Row="10" Grid.Column="0" Text="Catalog" VerticalAlignment="Center"
                            ToolTip.Tip="External library-metadata catalog." />
-                <Grid Grid.Row="9" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                <Grid Grid.Row="10" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                     <TextBox x:Name="CatalogLocationBox" PlaceholderText="Catalog URL or path"
                              ToolTip.Tip="HTTP(S) URL or a local catalog JSON file." />
                     <Button Grid.Column="1" Content="Browse..." Click="OnBrowseCatalogAsync"
@@ -77,7 +84,7 @@
                             ToolTip.Tip="Search the catalog and fill the fields from the best match." />
                 </Grid>
 
-                <TextBlock Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2" x:Name="StatusText"
+                <TextBlock Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2" x:Name="StatusText"
                            Opacity="0.75" FontSize="11" TextWrapping="Wrap"
                            ToolTip.Tip="Metadata file and save status." />
             </Grid>
@@ -93,7 +100,7 @@
                 <Button Content="Cancel" Click="OnCancelClick"
                         ToolTip.Tip="Discard changes." />
                 <Button x:Name="SaveButton" Content="Save" Click="OnSaveClick"
-                        ToolTip.Tip="Write this record to the offline metadata file." />
+                        ToolTip.Tip="Write this metadata record and save the private note." />
             </StackPanel>
         </Grid>
     </Grid>

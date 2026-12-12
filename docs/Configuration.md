@@ -923,22 +923,25 @@ count (for example `653 games · 1,366 images`). Enable
 collapsed, a readable image with cover art is preferred. Audio-only CD-DA discs with no data
 track use a stable table-of-contents-derived ID instead.
 
-The **Library** view supports grid/list modes, search by title/path/game ID/format/
-metadata, an icon-size slider, All/Favorites/Playing/Completed/Abandoned/Played/Unplayed
-filters, and Title/Recently played/Most played/Completion/Release year/Publisher sorts.
-Double-click or Enter boots the selected disc. Star buttons toggle favorites.
+The **Library** view supports grid/list modes, search by title, path, game ID, format,
+metadata, or private note, an icon-size slider, All/Favorites/Playing/Completed/Abandoned/
+Played/Unplayed filters, and Title/Recently played/Most played/Completion/Release year/
+Publisher sorts. Double-click or Enter boots the selected disc. Star buttons toggle
+favorites.
 
 The **Continue** shelf above the list shows the five most recently played games that have
 a save state. Each button boots the game and loads its newest manual slot or the rolling
 autosave in one action; a manual slot wins a tie against an equally new autosave.
 **Game Details > Library > Completion** sets the completion state, and completed games
-show their completion date.
+show their completion date. **Game Details > Notes** and **Game Metadata > Notes** edit a
+private note for the game; the note also appears in the library tooltip and is matched by
+library search.
 
 User library data is stored in `<LocalApplicationData>/5DO/library-state.json`:
 
 ```json
 {
-  "Version": 2,
+  "Version": 3,
   "Games": {
     "id:F3AF1B13": {
       "Favorite": true,
@@ -946,7 +949,8 @@ User library data is stored in `<LocalApplicationData>/5DO/library-state.json`:
       "LastPlayedUtc": "2026-11-01T15:00:00Z",
       "LaunchCount": 3,
       "CompletionStatus": "Completed",
-      "CompletedAtUtc": "2026-11-02T20:15:00Z"
+      "CompletedAtUtc": "2026-11-02T20:15:00Z",
+      "Notes": "Use the east entrance; the west door needs the blue key."
     }
   }
 }
@@ -958,8 +962,11 @@ Play time is measured only while emulation is running and is flushed every 60 se
 and on pause/stop/close. `CompletionStatus` is `Unset`, `Playing`, `Completed`, or
 `Abandoned`; an unknown value loads as `Unset` instead of discarding the record.
 `CompletedAtUtc` is recorded when the game is marked completed and cleared when it moves
-to another status. Version 1 files upgrade in place and keep their favorites, play time,
-and launch history.
+to another status. `Notes` is trimmed private user text (up to 4,000 characters) stored
+separately from the offline metadata overlay; it stays local and is never sent to a
+metadata provider. Clearing it removes the text without touching the game's favorites,
+play time, collections, or completion state. Version 1 and 2 files upgrade in place and
+keep their existing records.
 
 The optional `<LocalApplicationData>/5DO/library-metadata.json` overlay (or the path in
 `LibraryMetadataPath`) adds facts without a network provider:

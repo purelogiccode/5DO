@@ -936,7 +936,7 @@
     "ui.tip.metadata_json_path": "Metadata JSON path.",
     "ui.tip.remove_this_game_s_metadata_record": "Remove this game's metadata record.",
     "ui.tip.discard_changes": "Discard changes.",
-    "ui.tip.write_this_record_to_the_offline_metadata_file": "Write this record to the offline metadata file.",
+    "ui.tip.write_this_record_to_the_offline_metadata_file": "Write this metadata record and save the private note.",
     "ui.tip.choose_which_player_s_bindings_to_edit": "Choose which player's bindings to edit.",
     "ui.tip.players_1_6_each_player_has_an_independent_keyboard_and": "Players 1-6. Each player has an independent keyboard and gamepad profile.",
     "ui.tip.keyboard_rows_capture_the_next_key_gamepad_rows_map_a_ph": "Keyboard rows capture the next key. Gamepad rows map a physical control to a 3DO button.",
@@ -1068,7 +1068,7 @@
     "ui.tip.switch_the_game_list_to_grid_mode": "Switch the game list to grid mode",
     "ui.tip.games_found_in_the_configured_library_folders": "Games found in the configured library folders.",
     "ui.tip.number_of_games_found_in_the_configured_folders": "Number of games found in the configured folders.",
-    "ui.tip.filter_the_game_list_by_name_game_id_or_path": "Filter the game list by name, game ID, or path.",
+    "ui.tip.filter_the_game_list_by_name_game_id_or_path": "Filter the game list by name, game ID, path, metadata, or note.",
     "ui.tip.show_all_games_favorites_played_games_or_unplayed_games": "Show all games, favorites, played games, or unplayed games.",
     "ui.tip.sort_by_title_recent_play_play_time_release_year_or_publ": "Sort by title, recent play, play time, release year, or publisher.",
     "ui.tip.thumbnail_size_used_by_the_game_library_grid": "Thumbnail size used by the game library grid.",
@@ -1651,6 +1651,15 @@
     "ui.tip.game_patches_status": "Result of the most recent patch operation.",
     "ui.tip.game_patches_close": "Close the game patch manager.",
     "ui.tip.game_details_patches": "In-memory IPS, BPS, or xdelta3 patches enabled for this game.",
-    "ui.game_details_patches": "Game patches"
+    "ui.game_details_patches": "Game patches",
+    "ui.tip.game_details_notes": "Private notes stored locally for this game.",
+    "ui.tip.game_details_notes_state_separate": "Private notes are stored in library-state.json. They are separate from provider and offline metadata.",
+    "ui.game_details_notes_placeholder": "Private notes for this game...",
+    "ui.save_notes": "Save Notes",
+    "ui.clear_notes": "Clear Notes",
+    "ui.tip.game_details_save_notes": "Save the note for this game.",
+    "ui.tip.game_details_clear_notes": "Remove this game's note without changing its other library data.",
+    "ui.tip.game_details_notes_metadata_separate": "Private notes are stored in library-state.json and are separate from provider metadata.",
+    "ui.tip.game_details_notes_library_state": "Private notes stored in the library state, not in offline metadata."
   }
 }

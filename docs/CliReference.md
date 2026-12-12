@@ -87,6 +87,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `library list [--folder <dir>] [--compat] [--scan-cache <path>] [--json]` | List every library game with its format and game ID; `--compat` adds the embedded compatibility category and grade. |
 | `library verify [--folder <dir>] [--dat <path>] [--cache <path>] [--json]` | Verify every disc in a library folder (or the configured library folders) and update the desktop known-dump cache. Exits 1 on a read error. |
 | `library completion [--folder <dir>] [--status <all\|unset\|playing\|completed\|abandoned>] [--game <path> --set <status>] [--state <path>] [--json]` | List or set per-game completion state in `library-state.json`. |
+| `library note --game <path> [--set <note>\|--clear] [--state <path>] [--folder <dir> [--query <text>] [--all]] [--scan-cache <path>] [--json]` | Show, set, clear, list, or search private per-game notes in `library-state.json`. |
 | `library data --game <path> [--save <dir>] [--screenshots <dir>] [--cheats <dir>] [--covers <dir>] [--metadata <path>] [--state <path>] [--json]` | Show save-state, screenshot, recording, cheat, patch, cover, and metadata usage for one game. |
 | `library clean [--folder <dir>] [--dry-run\|--confirm] [--scan-cache <path>] [--save <dir>] [--screenshots <dir>] [--cheats <dir>] [--covers <dir>] [--metadata <path>] [--state <path>] [--json]` | Preview or remove data that no longer belongs to a library game. |
 | `fs list <disc>` | List the 3DO file tree (ISO, BIN, CUE, CHD, CDI, NRG, MDS, CCD, ZIP, or 7z). |
@@ -824,6 +825,27 @@ filters the printed games, and `--scan-cache` redirects the library metadata cac
 JSON response carries `statePath`, the counts, `updated`, and a `games` array of `path`,
 `gameId`, `gameName`, `status`, and `completedAtUtc`.
 
+### `library note`
+
+```powershell
+5do library note --game "D:\Games\3DO\Battle Chess.iso"
+5do library note --game "D:\Games\3DO\Battle Chess.iso" --set "Use the east entrance."
+5do library note --game "D:\Games\3DO\Battle Chess.iso" --clear
+5do library note --folder "D:\Games\3DO" --query "east entrance" --json
+5do library note --folder "D:\Games\3DO" --all --state portable-library-state.json
+```
+
+Shows, sets, or clears the private note stored for one game in `library-state.json`
+(or `--state`). `--set` needs `--game` with an existing supported disc image; the command
+inspects the image for its game ID so the state key matches the desktop library.
+`--clear` removes the note text but keeps the game's favorites, play time, collections,
+and completion state. Without `--set`/`--clear`, `--game` prints that game's note; using
+`--folder` (or the configured `LibraryFolders`) lists games that have notes.
+`--query` matches note text case-insensitively, and `--all` includes games without notes.
+`--scan-cache` redirects the library metadata cache. The JSON response carries
+`statePath`, `total`, `withNotes`, `updated`, and a `games` array of `path`, `gameId`,
+`gameName`, and `notes`. Notes are trimmed and limited to 4,000 characters.
+
 ### `library data`
 
 ```powershell
@@ -838,7 +860,7 @@ thumbnails), **Screenshots** (images and their JSON sidecars), **Recordings** (`
 tracked), **Cheats** (`<gameId>.json` in the cheat folder), **Patches** (the saved patch
 profile plus its patch and patched-image files), **Covers** (the cover path resolved by
 the library, when one is available), and **Metadata** (the offline metadata record and
-the library-state record for favorites, play time, and completion).
+the library-state record for favorites, play time, completion, and private notes).
 File sizes come from disk; record sizes are the UTF-8 byte count of the serialized record.
 
 The JSON response carries `gameId`, `gameName`, `discPath`, `totalBytes`, `totalSize`,

@@ -376,6 +376,7 @@ public partial class MainWindow : Window, IDisposable
             _ = new InputTimelineWindow();
             _ = new CompatibilityWindow();
             _ = new GameDetailsWindow();
+            _ = new GameMetadataWindow();
             _ = new GameDataWindow();
             _ = new GameCollectionsWindow();
             _ = new LibraryFiltersWindow();
@@ -4017,10 +4018,16 @@ public partial class MainWindow : Window, IDisposable
             _gameId,
             _settings.DiscPath,
             _settings.ResolveLibraryMetadataPath(),
-            _gameName);
+            _gameName,
+            _libraryState);
         if (!await window.ShowDialog<bool>(this).ConfigureAwait(true))
         {
             return;
+        }
+
+        if (window.ConsumeNotesChanged())
+        {
+            LibraryStateStore.Save(_libraryState);
         }
 
         _libraryMetadata = LibraryMetadataCatalog.Load(_settings.ResolveLibraryMetadataPath());

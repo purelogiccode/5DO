@@ -376,7 +376,7 @@
                                   Data="{StaticResource IconSearch}" />
                         <TextBox x:Name="SearchBox" Classes="search" PlaceholderText="Search games..."
                                  TextChanged="OnSearchChanged"
-                                 ToolTip.Tip="Filter the game list by name, game ID, or path." />
+                                 ToolTip.Tip="Filter the game list by name, game ID, path, metadata, or note." />
                     </Grid>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">

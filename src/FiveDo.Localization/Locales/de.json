@@ -843,6 +843,15 @@
     "ui.tip.game_patches_status": "Result of the most recent patch operation.",
     "ui.tip.game_patches_close": "Close the game patch manager.",
     "ui.tip.game_details_patches": "In-memory IPS, BPS, or xdelta3 patches enabled for this game.",
-    "ui.game_details_patches": "Game patches"
+    "ui.game_details_patches": "Game patches",
+    "ui.tip.game_details_notes": "Private Notizen, die lokal für dieses Spiel gespeichert werden.",
+    "ui.tip.game_details_notes_state_separate": "Private Notizen werden in library-state.json gespeichert. Sie sind von Anbieter- und Offline-Metadaten getrennt.",
+    "ui.game_details_notes_placeholder": "Private Notizen für dieses Spiel...",
+    "ui.save_notes": "Notizen speichern",
+    "ui.clear_notes": "Notizen löschen",
+    "ui.tip.game_details_save_notes": "Die Notiz für dieses Spiel speichern.",
+    "ui.tip.game_details_clear_notes": "Die Notiz dieses Spiels entfernen, ohne die übrigen Bibliotheksdaten zu ändern.",
+    "ui.tip.game_details_notes_metadata_separate": "Private Notizen werden in library-state.json gespeichert und sind von Anbieter-Metadaten getrennt.",
+    "ui.tip.game_details_notes_library_state": "Private Notizen werden im Bibliotheksstatus gespeichert, nicht in Offline-Metadaten."
   }
 }

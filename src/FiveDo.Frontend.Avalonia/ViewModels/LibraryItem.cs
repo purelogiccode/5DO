@@ -83,6 +83,12 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
     /// <summary>Gets the detailed tooltip text.</summary>
     public string DetailText => Entry.DetailText;
 
+    /// <summary>Gets the user's private note, or an empty string.</summary>
+    public string Notes => Entry.Notes;
+
+    /// <summary>Gets a value indicating whether the game has a private note.</summary>
+    public bool HasNotes => Entry.HasNotes;
+
     /// <summary>Gets a value indicating whether the disc has a current health result.</summary>
     public bool HasDumpBadge => Entry.HasDumpBadge;
 
@@ -195,6 +201,11 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
                 tip += $"{Environment.NewLine}Played {PlaytimeText}";
             }
 
+            if (HasNotes)
+            {
+                tip += $"{Environment.NewLine}Note: {Notes}";
+            }
+
             if (CompletionTip.Length > 0)
             {
                 tip += $"{Environment.NewLine}{CompletionTip}";
@@ -282,6 +293,8 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
         OnPropertyChanged(nameof(PlaytimeText));
         OnPropertyChanged(nameof(LastPlayedText));
         OnPropertyChanged(nameof(DetailText));
+        OnPropertyChanged(nameof(Notes));
+        OnPropertyChanged(nameof(HasNotes));
         OnPropertyChanged(nameof(HasDumpBadge));
         OnPropertyChanged(nameof(DumpBadge));
         OnPropertyChanged(nameof(DumpTip));

@@ -843,6 +843,15 @@
     "ui.tip.game_patches_status": "Result of the most recent patch operation.",
     "ui.tip.game_patches_close": "Close the game patch manager.",
     "ui.tip.game_details_patches": "In-memory IPS, BPS, or xdelta3 patches enabled for this game.",
-    "ui.game_details_patches": "Game patches"
+    "ui.game_details_patches": "Game patches",
+    "ui.tip.game_details_notes": "このゲームのプライベートメモはローカルに保存されます。",
+    "ui.tip.game_details_notes_state_separate": "プライベートメモは library-state.json に保存され、プロバイダーやオフラインのメタデータとは分離されています。",
+    "ui.game_details_notes_placeholder": "このゲームのプライベートメモ...",
+    "ui.save_notes": "メモを保存",
+    "ui.clear_notes": "メモを消去",
+    "ui.tip.game_details_save_notes": "このゲームのメモを保存します。",
+    "ui.tip.game_details_clear_notes": "他のライブラリデータを変更せずに、このゲームのメモを削除します。",
+    "ui.tip.game_details_notes_metadata_separate": "プライベートメモは library-state.json に保存され、プロバイダーのメタデータとは分離されています。",
+    "ui.tip.game_details_notes_library_state": "プライベートメモはオフラインメタデータではなく、ライブラリ状態に保存されます。"
   }
 }

@@ -31,11 +31,11 @@ measurement.
    `PLAT-05`/`PLAT-06`/`PLAT-17` when the named macOS/GLES hardware is available;
    `SYS-29` when representative real MDS/CCD images are available.
 4. **After signing:** `REL-15` download/verify/apply/rollback needs `UX-16` signing.
-5. **RPCS3-benchmark UX:** `UX-51` runtime game patches and `UX-54` recording
-   settings are complete; `UX-53` CEL/VRAM inspector is the next developer-tool
-   candidate, and `UX-59` is the visual patch creator that follows `UX-51`. `UX-55` and
-   `UX-57` are P3 polish and should not displace the current rendering/media work.
-   `UX-58` library compatibility badges, filters, and sort are complete.
+5. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
+   settings, and `UX-55` per-game notes are complete; `UX-53` CEL/VRAM inspector is the
+   next developer-tool candidate, and `UX-59` is the visual patch creator that follows
+   `UX-51`. `UX-57` is P3 polish. `UX-58` library compatibility badges, filters, and sort
+   are complete.
 6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
    tracking, and `UX-62` per-game data cleanup are complete. `UX-60` disc ripper is the
    strongest product candidate; `UX-65`-`UX-71` are bounded input, audio, netplay, and
@@ -195,13 +195,6 @@ config).
   - Done when: a captured frame shows the same CEL list and geometry as `--cel-trace`,
     the VRAM/CLUT preview matches the frame, a capture can be attached to the
     diagnostics bundle, and capture determinism is tested.
-
-- [ ] **UX-55 — Per-game user notes** — **Candidate**, S.
-  - Remaining: add a private `Notes` field to `LibraryState`, editable in Game Details
-    and Game Metadata, visible in the details pane and tooltip, searchable, and exposed
-    as `library note` in the CLI. Keep provider metadata and user notes separate.
-  - Done when: notes survive library refreshes and portable profiles, search by note
-    text works, clearing a note removes it, and migration/roundtrip tests pass.
 
 - [ ] **UX-57 — Per-game all-settings page** — **Candidate**, M.
   - Remaining: add a per-game properties page that shows global values and allows
@@ -473,6 +466,15 @@ history remains in git history; the checklist below is the current record.
   Evidence: [UserGuide.md](UserGuide.md), [CliReference.md](CliReference.md),
   [Video.md](Video.md), [KnownIssues.md](KnownIssues.md), [TestCorpus.md](TestCorpus.md),
   `Mp4RecorderTests`, `AppSettingsStoreTests`, `CliRecordingTests`.
+- [X] **UX-55** — Per-game user notes: a private `Notes` field in `LibraryState`
+  (version 3 with in-place version 1/2 migration), editable in Game Details and Game
+  Metadata, visible in the details pane and library tooltip, matched by library search,
+  and exposed through CLI `library note` (`--set`, `--clear`, `--query`, `--state`).
+  Provider metadata and user notes stay separate.
+  Evidence: [Compatibility.md](Compatibility.md) §10.5C,
+  [Configuration.md](Configuration.md), [CliReference.md](CliReference.md),
+  [UserGuide.md](UserGuide.md), `LibraryNotesTests`, `CliLibraryNoteTests`,
+  `LibraryItemTests`.
 - [X] **UX-56** — Performance overlay: rolling frame-time graph, p50/p95/p99/max/dropped
   statistics, optional core/GPU/present/audio lines, persisted position/opacity/scale,
   allocation-free monitor, and unchanged 600-frame hash `0x76175DC5`.
@@ -671,10 +673,10 @@ status; `REL-15` waits on `UX-16`.
    acceptance run remains. `SYS-30` and `SYS-32` disc patches are complete.
 10. **Platform evidence:** `PLAT-06`, `PLAT-17`, and `PLAT-05` when the named hardware is
     reachable. `PLAT-19` stays blocked on Avalonia Wayland support.
-11. **RPCS3-benchmark UX:** `UX-51` runtime game patches and `UX-54` recording
-    settings are complete; `UX-53` is the next developer tool and `UX-59` is the visual
-    patch creator that follows `UX-51`. `UX-55` and `UX-57` are P3 polish; `UX-58` is
-    complete. None changes emulation behavior.
+11. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
+    settings, and `UX-55` per-game notes are complete; `UX-53` is the next developer tool
+    and `UX-59` is the visual patch creator that follows `UX-51`. `UX-57` is P3 polish;
+    `UX-58` is complete. None changes emulation behavior.
 12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
     tracking, and `UX-62` per-game data cleanup are complete; `UX-60` disc ripper is the
     strongest product candidate; `UX-65`-`UX-71` are bounded input, audio, netplay, and

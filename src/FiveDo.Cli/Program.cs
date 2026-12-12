@@ -3520,6 +3520,11 @@ internal static class Program
             return LibraryListCommand(args);
         }
 
+        if (args.Length >= 2 && string.Equals(args[1], "note", StringComparison.OrdinalIgnoreCase))
+        {
+            return LibraryNoteCommand(args);
+        }
+
         if (args.Length >= 2 && string.Equals(args[1], "data", StringComparison.OrdinalIgnoreCase))
         {
             return LibraryDataCommand(args);
@@ -3533,7 +3538,7 @@ internal static class Program
         if (args.Length < 2 || !string.Equals(args[1], "verify", StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException(
-                "library needs the 'list', 'verify', 'completion', 'data', or 'clean' subcommand.",
+                "library needs the 'list', 'verify', 'completion', 'note', 'data', or 'clean' subcommand.",
                 nameof(args));
         }
 
@@ -3904,6 +3909,217 @@ internal static class Program
             games);
         WriteLibraryCompletionOutput(options, result, folders);
         return 0;
+    }
+
+    private static int LibraryNoteCommand(string[] args)
+    {
+        ParsedOptions options = Parse(args, startIndex: 2);
+        var statePath = options.Get("--state") ?? LibraryStateStore.DefaultPath;
+        LibraryState state = LibraryStateStore.Load(statePath);
+        var setText = options.Get("--set");
+        var clear = HasFlag(args, "--clear");
+        var game = options.Get("--game");
+        if (setText is not null && clear)
+        {
+            throw new ArgumentException(
+                "library note accepts either --set or --clear, not both.",
+                nameof(args));
+        }
+
+        if (setText is not null)
+        {
+            int setIndex = Array.FindIndex(
+                args,
+                arg => string.Equals(arg, "--set", StringComparison.OrdinalIgnoreCase));
+            if (setIndex < 0
+                || setIndex + 1 >= args.Length
+                || args[setIndex + 1].StartsWith("--", StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    "library note --set needs a note value. Use --clear to remove a note.",
+                    nameof(args));
+            }
+        }
+
+        if (setText is not null || clear)
+        {
+            if (string.IsNullOrWhiteSpace(game))
+            {
+                throw new ArgumentException(
+                    "library note --set/--clear needs --game <disc path>.",
+                    nameof(args));
+            }
+
+            string path = ResolveExistingLibraryPath(game, "library note");
+            GameLibraryEntry? inspected = GameLibraryScanner.Inspect(path);
+            if (inspected is null)
+            {
+                throw new ArgumentException(
+                    "library note --game needs a supported disc image.",
+                    nameof(args));
+            }
+
+            string stored = state.SetNotes(
+                inspected.GameId,
+                inspected.Path,
+                clear ? string.Empty : setText);
+            LibraryStateStore.Save(state, statePath);
+            GameLibraryEntry decorated = state.Apply(inspected);
+            var updated = new CliLibraryNoteResult(
+                Ok: true,
+                statePath,
+                Total: 1,
+                WithNotes: stored.Length == 0 ? 0 : 1,
+                Updated: inspected.Path,
+                Games: [ToCliNoteEntry(decorated)]);
+            WriteLibraryNoteOutput(options, updated);
+            return 0;
+        }
+
+        if (!string.IsNullOrWhiteSpace(game))
+        {
+            string path = ResolveExistingLibraryPath(game, "library note");
+            GameLibraryEntry? inspected = GameLibraryScanner.Inspect(path);
+            if (inspected is null)
+            {
+                throw new ArgumentException(
+                    "library note --game needs a supported disc image.",
+                    nameof(args));
+            }
+
+            GameLibraryEntry decorated = state.Apply(inspected);
+            var result = new CliLibraryNoteResult(
+                Ok: true,
+                statePath,
+                Total: 1,
+                WithNotes: decorated.HasNotes ? 1 : 0,
+                Updated: null,
+                Games: [ToCliNoteEntry(decorated)]);
+            WriteLibraryNoteOutput(options, result);
+            return 0;
+        }
+
+        AppSettings settings = AppSettingsStore.Load();
+        var folder = options.Get("--folder");
+        List<string> folders = string.IsNullOrWhiteSpace(folder)
+            ? settings.LibraryFolders.Where(candidate => !string.IsNullOrWhiteSpace(candidate)).ToList()
+            : [folder];
+        if (folders.Count == 0)
+        {
+            throw new ArgumentException(
+                "library note needs --game, --folder, or at least one configured library folder.",
+                nameof(args));
+        }
+
+        IReadOnlyList<GameLibraryEntry> scanned = GameLibraryScanner.Scan(
+            folders,
+            cachePath: options.Get("--scan-cache") ?? GameLibraryScanner.DefaultCachePath,
+            deduplicate: true);
+        if (scanned.Count == 0)
+        {
+            throw new ArgumentException("No supported disc images were found in the library folders.", nameof(args));
+        }
+
+        var query = options.Get("--query")?.Trim() ?? string.Empty;
+        var includeAll = HasFlag(args, "--all");
+        var withNotes = 0;
+        var games = new List<CliLibraryNoteEntry>(scanned.Count);
+        foreach (GameLibraryEntry source in scanned
+                     .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase))
+        {
+            GameLibraryEntry entry = state.Apply(source);
+            if (entry.HasNotes)
+            {
+                withNotes++;
+            }
+
+            if ((!includeAll && !entry.HasNotes)
+                || (query.Length > 0 && !entry.Notes.Contains(query, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            games.Add(ToCliNoteEntry(entry));
+        }
+
+        var listed = new CliLibraryNoteResult(
+            Ok: true,
+            statePath,
+            scanned.Count,
+            withNotes,
+            Updated: null,
+            games);
+        WriteLibraryNoteOutput(options, listed, folders);
+        return 0;
+    }
+
+    private static string ResolveExistingLibraryPath(string game, string command)
+    {
+        string path;
+        try
+        {
+            path = Path.GetFullPath(game);
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or NotSupportedException
+            or PathTooLongException)
+        {
+            throw new ArgumentException(
+                $"{command} --game: '{game}' is not a valid path.",
+                nameof(command),
+                exception);
+        }
+
+        if (!File.Exists(path))
+        {
+            throw new ArgumentException($"{command} --game: '{game}' was not found.", nameof(command));
+        }
+
+        return path;
+    }
+
+    private static CliLibraryNoteEntry ToCliNoteEntry(GameLibraryEntry entry)
+    {
+        return new CliLibraryNoteEntry(
+            entry.Path,
+            entry.GameId,
+            entry.Name,
+            entry.Notes);
+    }
+
+    private static void WriteLibraryNoteOutput(
+        ParsedOptions options,
+        CliLibraryNoteResult result,
+        IReadOnlyList<string>? folders = null)
+    {
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliLibraryNoteResult));
+            return;
+        }
+
+        if (folders is not null)
+        {
+            Console.WriteLine($"library:     {string.Join(", ", folders)}");
+        }
+
+        Console.WriteLine($"state:       {result.StatePath}");
+        Console.WriteLine($"games:       {result.Total}");
+        Console.WriteLine($"notes:       {result.WithNotes}");
+        if (result.Updated is not null)
+        {
+            Console.WriteLine($"updated:     {result.Updated}");
+        }
+
+        foreach (CliLibraryNoteEntry entry in result.Games)
+        {
+            Console.WriteLine(entry.Notes.Length == 0
+                ? $"{entry.GameName}: (no note) {entry.Path}"
+                : $"{entry.GameName}: {entry.Notes}");
+        }
     }
 
     private static int LibraryDataCommand(string[] args)
@@ -8886,6 +9102,9 @@ internal static class Program
         Console.WriteLine("  library completion [--folder dir] [--status all|unset|playing|completed|abandoned] [--json]");
         Console.WriteLine("                     [--game path --set unset|playing|completed|abandoned] [--state path] [--scan-cache path]");
         Console.WriteLine("                                       List or set per-game completion state in library-state.json.");
+        Console.WriteLine("  library note --game path [--set note | --clear] [--state path] [--json]");
+        Console.WriteLine("               [--folder dir [--query text] [--all]] [--scan-cache path]");
+        Console.WriteLine("                                       Show or edit private per-game notes in library-state.json.");
         Console.WriteLine("  library data --game path [--save dir] [--screenshots dir] [--cheats dir] [--covers dir]");
         Console.WriteLine("                     [--metadata path] [--state path] [--json]");
         Console.WriteLine("                                       Show save-state, screenshot, recording, cheat, patch, cover, and metadata usage.");
@@ -9038,6 +9257,7 @@ internal static class Program
             "--audio-hash",
             "--audio-swap",
             "--cheat-auto",
+            "--clear",
             "--clio-timer-stats",
             "--confirm",
             "--cycle-classes",

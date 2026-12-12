@@ -23,11 +23,11 @@
     release also fixes the welcome-guide BIOS folder crash (#70891) and the cover-cache
     clear warning during an active download (#70885), and keeps expected non-3DO disc
     errors out of bug reports (#70847). The 1.21.3 disc-browser fixes and earlier
-    archive-scan/desktop changes remain. **Unreleased on `master`:** library completion
-    tracking and the Continue shelf, compatibility badges/filter/sort, true-2x production
-    completeness, turbo/autofire and macros, the ODE virtual-disc desktop root,
-    xdelta3/VCDIFF and CHD disc patches, the memory viewer and performance overlay,
-    pitch-preserving time stretch, netplay chat/delay hardening, Flatpak repository
+    archive-scan/desktop changes remain. **Unreleased on `master`:** private per-game notes,
+    library completion tracking and the Continue shelf, compatibility badges/filter/sort,
+    true-2x production completeness, turbo/autofire and macros, the ODE virtual-disc
+    desktop root, xdelta3/VCDIFF and CHD disc patches, the memory viewer and performance
+    overlay, pitch-preserving time stretch, netplay chat/delay hardening, Flatpak repository
     diagnostics, and the theme-switch fix. **Windows x64, Linux x64, and macOS arm64** are
     validated targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No
     BIOS ROMs, game images, or extracted game assets are distributed here; supply legally
@@ -98,8 +98,9 @@ chat/delay hardening plus a final-frame completion fix, Flatpak repository/sandb
 diagnostics, and the theme-switch fix; the post-tag audit also fixed the netplay
 completion/content fingerprint and stop paths, PAL2 true-2x clipping, memory-viewer
 region bounds, mixed-width CPU frame tails, focus-loss turbo toggles, save-directory
-synchronization, theme-label localization, per-game data cleanup/disk usage, and runtime
-game patches. The suite is **3,190/3,190**; Release build, format, InspectCode, strict
+synchronization, theme-label localization, per-game data cleanup/disk usage, private
+per-game notes, and runtime game patches. The suite is **3,190/3,190**; Release build,
+format, InspectCode, strict
 docs, and the desktop smoke are clean. No tag has been cut for
 this snapshot.
 

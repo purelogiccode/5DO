@@ -41,6 +41,11 @@ The metadata is presentation-only; it never changes the emulated machine.
 paths and never copies, rewrites, or deletes the referenced files. A missing media file
 is ignored at display time.
 
+Private per-game notes are deliberately not part of this schema. They live in
+`library-state.json` (`LibraryGameState.Notes`) and are never overwritten by a metadata
+lookup, catalog import, or offline metadata save. Catalog providers only supply the
+facts above.
+
 ## 2. Lookup and cache
 
 `5do metadata lookup` downloads a catalog from an HTTP(S) or `file:` URL, validates the

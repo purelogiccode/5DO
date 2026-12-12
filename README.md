@@ -130,7 +130,7 @@ test harness designed for reproducible compatibility evidence.
 | Version | `1.22.0` release (GitHub Releases) |
 | Validated platform | **Windows x64, Linux x64, and macOS arm64 GPU**; Linux arm64 and Windows arm64 pass runtime smoke |
 | Build/publish targets | Windows/Linux x64+arm64 and macOS arm64 (DMG); Intel macOS is unsupported |
-| Automated tests | **3,169 tests** in the current test assembly |
+| Automated tests | **3,177 tests** in the current test assembly |
 | Optical media | 1,366 local CHDs opened and track-probed; **496 unique titles fully sector-verified**; 26-case BIOS matrix; 3 audio-only CHDs; `disc audio` exports CD-DA to WAV; physical Red Book CD-DA verified on a real drive |
 | Disc containers | ISO, BIN, CUE+BIN, CHD (parent/child), CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, and ISO/BIN/CUE+BIN inside ZIP/7z |
 | Save states | Ten numbered slots plus a rolling autosave with validated startup resume; manual slots are never overwritten |
@@ -216,9 +216,10 @@ app; it now reports the missing files by name instead of crashing inside Skia.
 
 ### Desktop experience
 
-- Avalonia game library with local and online covers, favorites, play time, metadata
-  filters, and sorts. The online catalog uses precomputed 4DO game IDs plus annotation-
-  stripped Jaro-Winkler fallback and an optional bulk pack for offline use.
+- Avalonia game library with local and online covers, favorites, play time, private
+  per-game notes, metadata filters, and sorts. The online catalog uses precomputed 4DO
+  game IDs plus annotation-stripped Jaro-Winkler fallback and an optional bulk pack for
+  offline use.
 - External library-metadata lookup with a deterministic offline cache and manual media
   attachments, plus nine embedded UI catalogs (`--locale`, Settings > General) that
   switch back to English without a restart.

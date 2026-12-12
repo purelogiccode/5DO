@@ -843,6 +843,15 @@
     "ui.tip.game_patches_status": "Result of the most recent patch operation.",
     "ui.tip.game_patches_close": "Close the game patch manager.",
     "ui.tip.game_details_patches": "In-memory IPS, BPS, or xdelta3 patches enabled for this game.",
-    "ui.game_details_patches": "Game patches"
+    "ui.game_details_patches": "Game patches",
+    "ui.tip.game_details_notes": "Notas privadas salvas localmente para este jogo.",
+    "ui.tip.game_details_notes_state_separate": "As notas privadas são salvas em library-state.json. Elas ficam separadas dos metadados do provedor e offline.",
+    "ui.game_details_notes_placeholder": "Notas privadas para este jogo...",
+    "ui.save_notes": "Salvar notas",
+    "ui.clear_notes": "Limpar notas",
+    "ui.tip.game_details_save_notes": "Salva a nota deste jogo.",
+    "ui.tip.game_details_clear_notes": "Remove a nota deste jogo sem alterar os demais dados da biblioteca.",
+    "ui.tip.game_details_notes_metadata_separate": "As notas privadas são salvas em library-state.json e ficam separadas dos metadados do provedor.",
+    "ui.tip.game_details_notes_library_state": "As notas privadas são armazenadas no estado da biblioteca, não nos metadados offline."
   }
 }

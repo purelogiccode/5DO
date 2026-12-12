@@ -150,6 +150,25 @@
                     <Border CornerRadius="4" Padding="10"
                             Background="{DynamicResource SurfaceBrush}"
                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                            ToolTip.Tip="Private notes stored locally for this game.">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Notes" FontWeight="SemiBold" />
+                            <TextBox x:Name="NotesBox" AcceptsReturn="True" TextWrapping="Wrap"
+                                     MinHeight="80" MaxHeight="180"
+                                     PlaceholderText="Private notes for this game..."
+                                     ToolTip.Tip="Private notes are stored in library-state.json. They are separate from provider and offline metadata." />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Content="Save Notes" Click="OnSaveNotes"
+                                        ToolTip.Tip="Save the note for this game." />
+                                <Button Content="Clear Notes" Click="OnClearNotes"
+                                        ToolTip.Tip="Remove this game's note without changing its other library data." />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border CornerRadius="4" Padding="10"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                             IsVisible="{Binding HasCompatibility}"
                             ToolTip.Tip="Compatibility grade, notes, and known issues for this game.">
                         <StackPanel Spacing="6">

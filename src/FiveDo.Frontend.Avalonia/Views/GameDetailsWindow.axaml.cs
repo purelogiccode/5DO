@@ -60,6 +60,7 @@ public partial class GameDetailsWindow : Window
         _details = new GameDetailsInfo(_item.Entry, [], [], 0, null, 0);
         DataContext = _details;
         SyncCompletionBox();
+        SyncNotesBox();
         UpdateDiscSet();
         UpdateAchievementStatus();
         StatusText.Text = "Select a game to show its details.";
@@ -102,6 +103,7 @@ public partial class GameDetailsWindow : Window
         _details = BuildDetails();
         DataContext = _details;
         SyncCompletionBox();
+        SyncNotesBox();
         UpdateDiscSet();
         UpdateAchievementStatus();
         LoadCover();
@@ -286,6 +288,7 @@ public partial class GameDetailsWindow : Window
         _details = BuildDetails();
         DataContext = _details;
         SyncCompletionBox();
+        SyncNotesBox();
         StatusText.Text = status == LibraryCompletionStatus.Unset
             ? "Completion status cleared."
             : $"Completion status: {_details.CompletionStatusText}.";
@@ -302,6 +305,40 @@ public partial class GameDetailsWindow : Window
             _ => 0,
         };
         _suppressCompletionChange = false;
+    }
+
+    private void SyncNotesBox()
+    {
+        NotesBox.Text = _details.Entry.Notes;
+    }
+
+    private void OnSaveNotes(object? sender, RoutedEventArgs e)
+    {
+        SaveNotes(NotesBox.Text);
+    }
+
+    private void OnClearNotes(object? sender, RoutedEventArgs e)
+    {
+        NotesBox.Text = string.Empty;
+        SaveNotes(string.Empty);
+    }
+
+    private void SaveNotes(string? notes)
+    {
+        if (string.IsNullOrWhiteSpace(_details.Entry.Path))
+        {
+            StatusText.Text = "This game has no disc path.";
+            return;
+        }
+
+        string stored = _libraryState.SetNotes(_details.Entry.GameId, _details.Entry.Path, notes);
+        LibraryStateStore.Save(_libraryState);
+        _organizationChanged = true;
+        _details = BuildDetails();
+        DataContext = _details;
+        SyncCompletionBox();
+        SyncNotesBox();
+        StatusText.Text = stored.Length == 0 ? "Note cleared." : "Note saved.";
     }
 
     private void OnCollections(object? sender, RoutedEventArgs e)
@@ -349,6 +386,7 @@ public partial class GameDetailsWindow : Window
         _details = BuildDetails();
         DataContext = _details;
         SyncCompletionBox();
+        SyncNotesBox();
         UpdateDiscSet();
         LoadCover();
         StatusText.Text = "Game data changed.";
@@ -420,6 +458,7 @@ public partial class GameDetailsWindow : Window
         _details = BuildDetails();
         DataContext = _details;
         SyncCompletionBox();
+        SyncNotesBox();
         UpdateDiscSet();
     }
 
@@ -438,6 +477,7 @@ public partial class GameDetailsWindow : Window
         _details = BuildDetails();
         DataContext = _details;
         SyncCompletionBox();
+        SyncNotesBox();
         UpdateDiscSet();
     }
 
@@ -452,16 +492,23 @@ public partial class GameDetailsWindow : Window
             _details.Entry.GameId,
             _details.Entry.Path,
             _metadataPath,
-            _details.Entry.Name);
+            _details.Entry.Name,
+            _libraryState);
         if (!await window.ShowDialog<bool>(this).ConfigureAwait(true))
         {
             return;
         }
 
         _metadataChanged = true;
+        if (window.ConsumeNotesChanged())
+        {
+            _organizationChanged = true;
+        }
+
         _details = BuildDetails();
         DataContext = _details;
         SyncCompletionBox();
+        SyncNotesBox();
         UpdateDiscSet();
         LoadCover();
         StatusText.Text = "Metadata saved.";

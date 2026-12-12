@@ -18,7 +18,10 @@ public partial class GameMetadataWindow : Window
     private readonly string _discPath;
     private readonly string _metadataPath;
     private readonly string _fallbackTitle;
+    private readonly LibraryState? _libraryState;
+    private readonly string _originalNotes;
     private readonly List<string> _media = [];
+    private bool _notesChanged;
 
     /// <summary>Creates an empty editor for XAML preview and smoke tests.</summary>
     public GameMetadataWindow()
@@ -31,7 +34,13 @@ public partial class GameMetadataWindow : Window
     /// <param name="discPath">Disc path, or empty.</param>
     /// <param name="metadataPath">Metadata JSON path.</param>
     /// <param name="fallbackTitle">Title to show when no record exists.</param>
-    public GameMetadataWindow(string gameId, string discPath, string metadataPath, string fallbackTitle)
+    /// <param name="libraryState">Optional library state for editing the private note.</param>
+    public GameMetadataWindow(
+        string gameId,
+        string discPath,
+        string metadataPath,
+        string fallbackTitle,
+        LibraryState? libraryState = null)
     {
         ArgumentNullException.ThrowIfNull(metadataPath);
         InitializeComponent();
@@ -39,6 +48,7 @@ public partial class GameMetadataWindow : Window
         _discPath = discPath;
         _metadataPath = metadataPath;
         _fallbackTitle = fallbackTitle;
+        _libraryState = libraryState;
         PathText.Text = metadataPath;
         LibraryMetadataRecord? record = LibraryMetadataCatalog.Load(metadataPath).Find(gameId, discPath);
         TitleBox.Text = record?.Title ?? fallbackTitle;
@@ -49,6 +59,11 @@ public partial class GameMetadataWindow : Window
         RegionsBox.Text = record?.Regions ?? string.Empty;
         PlayersBox.Text = (record?.Players ?? 0).ToString(CultureInfo.InvariantCulture);
         DescriptionBox.Text = record?.Description ?? string.Empty;
+        _originalNotes = libraryState is not null && !string.IsNullOrWhiteSpace(discPath)
+            ? libraryState.Find(gameId, discPath)?.Notes ?? string.Empty
+            : string.Empty;
+        NotesBox.Text = _originalNotes;
+        NotesBox.IsEnabled = libraryState is not null && !string.IsNullOrWhiteSpace(discPath);
         _media.AddRange(record?.Media ?? []);
         MediaList.ItemsSource = _media;
         StatusText.Text = record is null
@@ -56,6 +71,15 @@ public partial class GameMetadataWindow : Window
             : "Editing an existing metadata record.";
         SaveButton.IsEnabled = !string.IsNullOrWhiteSpace(gameId) || !string.IsNullOrWhiteSpace(discPath);
         ClearButton.IsEnabled = record is not null;
+    }
+
+    /// <summary>Consumes the note-changed flag after the dialog closes.</summary>
+    /// <returns><see langword="true"/> when the private note was changed.</returns>
+    public bool ConsumeNotesChanged()
+    {
+        bool changed = _notesChanged;
+        _notesChanged = false;
+        return changed;
     }
 
     private void OnSaveClick(object? sender, RoutedEventArgs e)
@@ -88,6 +112,16 @@ public partial class GameMetadataWindow : Window
                 Media = [.. _media],
             };
             LibraryMetadataStore.Upsert(record, _metadataPath);
+            if (_libraryState is not null && !string.IsNullOrWhiteSpace(_discPath))
+            {
+                string stored = _libraryState.SetNotes(_gameId, _discPath, NotesBox.Text);
+                _notesChanged = !string.Equals(stored, _originalNotes, StringComparison.Ordinal);
+                if (_notesChanged)
+                {
+                    LibraryStateStore.Save(_libraryState);
+                }
+            }
+
             Close(true);
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
