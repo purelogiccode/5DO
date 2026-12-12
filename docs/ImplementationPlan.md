@@ -33,9 +33,9 @@ measurement.
 4. **After signing:** `REL-15` download/verify/apply/rollback needs `UX-16` signing.
 5. **RPCS3-benchmark UX:** `UX-51` runtime game patches is the highest-value gap;
    `UX-53` CEL/VRAM inspector is the next developer-tool candidate, and `UX-59` is the
-   visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, and `UX-57` are P3 polish
-   and should not displace the current rendering/media work. `UX-58` library compatibility
-   badges, filters, and sort are complete.
+   visual patch creator that follows `UX-51`. `UX-54` recording settings are complete;
+   `UX-55` and `UX-57` are P3 polish and should not displace the current rendering/media
+   work. `UX-58` library compatibility badges, filters, and sort are complete.
 6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
    tracking, and `UX-62` per-game data cleanup are complete. `UX-60` disc ripper is the
    strongest product candidate; `UX-65`-`UX-71` are bounded input, audio, netplay, and
@@ -219,15 +219,6 @@ config).
   - Done when: a captured frame shows the same CEL list and geometry as `--cel-trace`,
     the VRAM/CLUT preview matches the frame, a capture can be attached to the
     diagnostics bundle, and capture determinism is tested.
-
-- [ ] **UX-54 — Recording settings** — **Candidate**, S.
-  - Remaining: extend the existing Low/Medium/High presets with codec, bitrate,
-    resolution, and frame-rate controls for MP4, plus GIF frame rate; persist the values
-    and expose them from the CLI. Read FFmpeg capabilities and fail with a typed error
-    when a requested codec is unavailable.
-  - Done when: desktop and CLI recordings honour the selected bitrate/resolution/FPS,
-    the effective settings are reported, and parsing/persistence/FFmpeg argument tests
-    pass.
 
 - [ ] **UX-55 — Per-game user notes** — **Candidate**, S.
   - Remaining: add a private `Notes` field to `LibraryState`, editable in Game Details
@@ -479,6 +470,18 @@ history remains in git history; the checklist below is the current record.
   snapshots, and CLI `memory read|search`.
   Evidence: [Cheats.md](Cheats.md), [CliReference.md](CliReference.md),
   [UserGuide.md](UserGuide.md), [Performance.md](Performance.md) §8.12.
+- [X] **UX-54** — Recording settings: the MP4 recorder reads FFmpeg's encoder list at
+  start, selects an explicit codec or Auto, and honours quality preset, average bitrate,
+  native or 640x480/960x720/1440x1080 resolution, and source or decimated 10-60 fps
+  capture. GIF frame rate is configurable, all values persist in `settings.json`
+  (schema 14), Settings > Video > Recording exposes them, and `run` adds
+  `--record-codec`, `--record-bitrate`, `--record-resolution`, `--record-mp4-fps`, and
+  `--record-gif-fps` while reporting the effective encoder/rate/size/bitrate in text and
+  JSON. A requested codec that FFmpeg lacks throws
+  `RecordingCodecUnavailableException`.
+  Evidence: [UserGuide.md](UserGuide.md), [CliReference.md](CliReference.md),
+  [Video.md](Video.md), [KnownIssues.md](KnownIssues.md), [TestCorpus.md](TestCorpus.md),
+  `Mp4RecorderTests`, `AppSettingsStoreTests`, `CliRecordingTests`.
 - [X] **UX-56** — Performance overlay: rolling frame-time graph, p50/p95/p99/max/dropped
   statistics, optional core/GPU/present/audio lines, persisted position/opacity/scale,
   allocation-free monitor, and unchanged 600-frame hash `0x76175DC5`.
@@ -679,8 +682,8 @@ status; `REL-15` waits on `UX-16`.
     reachable. `PLAT-19` stays blocked on Avalonia Wayland support.
 11. **RPCS3-benchmark UX:** `UX-51` runtime game patches is the highest-value addition
     after the current rendering/media work; `UX-53` is the next developer tool and
-    `UX-59` is the visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, and
-    `UX-57` are P3 polish; `UX-58` is complete. None changes emulation behavior.
+    `UX-59` is the visual patch creator that follows `UX-51`. `UX-55` and `UX-57` are
+    P3 polish; `UX-54` and `UX-58` are complete. None changes emulation behavior.
 12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
     tracking, and `UX-62` per-game data cleanup are complete; `UX-60` disc ripper is the
     strongest product candidate; `UX-65`-`UX-71` are bounded input, audio, netplay, and

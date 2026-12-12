@@ -483,6 +483,17 @@ public static class AppSettingsStore
             // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
             settings.Mp4Quality ??= AppSettings.DefaultMp4Quality;
             settings.Mp4Quality = settings.ResolveMp4Quality().ToString();
+            // JSON can deserialize null despite the non-nullable annotation.
+            // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
+            settings.Mp4Codec ??= AppSettings.DefaultMp4Codec;
+            settings.Mp4Codec = settings.ResolveMp4Codec().ToString();
+            settings.Mp4BitrateKbps = settings.ResolveMp4BitrateKbps();
+            // JSON can deserialize null despite the non-nullable annotation.
+            // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
+            settings.Mp4Resolution ??= AppSettings.DefaultMp4Resolution;
+            settings.Mp4Resolution = settings.ResolveMp4Resolution().ToString();
+            settings.Mp4FrameRate = settings.ResolveMp4FrameRate();
+            settings.GifFrameRate = settings.ResolveGifFrameRate();
 
             // JSON can deserialize null despite the non-nullable annotation.
             // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract

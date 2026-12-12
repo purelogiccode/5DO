@@ -258,7 +258,8 @@ app; it now reports the missing files by name instead of crashing inside Skia.
   verification. Data discs can boot from a host CD/DVD drive (no image file required).
 - Best-effort 4DO `.4dosav` import/export (`state import-4do` / `state export-4do`).
 - Screenshots (PNG/JPEG/WebP with tags and notes), screenshot gallery, GIF recording,
-  WAV recording, and a live FPS/input overlay.
+  MP4 recording with codec/bitrate/resolution/frame-rate controls, WAV recording, and a
+  live FPS/input overlay.
 - Eight-player keyboard and gamepad mapping; DirectInput/HID plus XInput on Windows,
   evdev on Linux, and IOKit HID on macOS; joypad, flightstick, mouse, lightgun, arcade
   lightgun, and Orbatak trackball devices. Console hotkeys are remappable on keyboard or

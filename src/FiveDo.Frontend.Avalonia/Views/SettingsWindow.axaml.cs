@@ -134,6 +134,62 @@ public partial class SettingsWindow : Window
         new(VideoRecordingQuality.High, "High"),
     ];
 
+    private static readonly RecordingCodecOption[] _recordingCodecOptions =
+    [
+        new(VideoRecordingCodec.Auto, "Auto (recommended)"),
+        new(VideoRecordingCodec.LibX264, "libx264 (software H.264)"),
+        new(VideoRecordingCodec.H264Nvenc, "NVIDIA NVENC (h264_nvenc)"),
+        new(VideoRecordingCodec.H264Qsv, "Intel Quick Sync (h264_qsv)"),
+        new(VideoRecordingCodec.H264Amf, "AMD AMF (h264_amf)"),
+        new(VideoRecordingCodec.H264Videotoolbox, "Apple VideoToolbox (h264_videotoolbox)"),
+        new(VideoRecordingCodec.Mpeg4, "MPEG-4 (compatibility fallback)"),
+    ];
+
+    private static readonly RecordingBitrateOption[] _recordingBitrateOptions =
+    [
+        new(0, "Automatic (quality preset)"),
+        new(2000, "2 Mb/s"),
+        new(4000, "4 Mb/s"),
+        new(6000, "6 Mb/s"),
+        new(8000, "8 Mb/s"),
+        new(12000, "12 Mb/s"),
+        new(16000, "16 Mb/s"),
+        new(24000, "24 Mb/s"),
+        new(32000, "32 Mb/s"),
+        new(50000, "50 Mb/s"),
+    ];
+
+    private static readonly RecordingResolutionOption[] _recordingResolutionOptions =
+    [
+        new(VideoRecordingResolution.Native, "Native (emulated size)"),
+        new(VideoRecordingResolution.Sd480, "640 x 480 (480p)"),
+        new(VideoRecordingResolution.Hd720, "960 x 720 (720p)"),
+        new(VideoRecordingResolution.Hd1080, "1440 x 1080 (1080p)"),
+    ];
+
+    private static readonly RecordingFrameRateOption[] _recordingFrameRateOptions =
+    [
+        new(0, "Source (emulated rate)"),
+        new(60, "60 fps"),
+        new(50, "50 fps"),
+        new(30, "30 fps"),
+        new(25, "25 fps"),
+        new(20, "20 fps"),
+        new(15, "15 fps"),
+        new(10, "10 fps"),
+    ];
+
+    private static readonly RecordingFrameRateOption[] _gifFrameRateOptions =
+    [
+        new(50, "50 fps"),
+        new(40, "40 fps"),
+        new(30, "30 fps (default)"),
+        new(25, "25 fps"),
+        new(20, "20 fps"),
+        new(15, "15 fps"),
+        new(10, "10 fps"),
+    ];
+
     private static readonly PointerPortOption[] _pointerPortOptions =
     [
         new(0, "All pointer devices"),
@@ -374,6 +430,38 @@ public partial class SettingsWindow : Window
         RecordingQualityCombo.SelectedItem = _recordingQualityOptions.FirstOrDefault(
                 option => option.Value == settings.ResolveMp4Quality())
             ?? _recordingQualityOptions[1];
+        RecordingCodecCombo.ItemsSource = _recordingCodecOptions;
+        RecordingCodecCombo.SelectedItem = _recordingCodecOptions.FirstOrDefault(
+                option => option.Value == settings.ResolveMp4Codec())
+            ?? _recordingCodecOptions[0];
+        int bitrate = settings.ResolveMp4BitrateKbps();
+        RecordingBitrateOption[] bitrateOptions = AddCustomOption(
+            _recordingBitrateOptions,
+            option => option.Value == bitrate,
+            () => new RecordingBitrateOption(bitrate, FormatBitrate(bitrate)));
+        RecordingBitrateCombo.ItemsSource = bitrateOptions;
+        RecordingBitrateCombo.SelectedItem = bitrateOptions.First(
+            option => option.Value == bitrate);
+        RecordingResolutionCombo.ItemsSource = _recordingResolutionOptions;
+        RecordingResolutionCombo.SelectedItem = _recordingResolutionOptions.FirstOrDefault(
+                option => option.Value == settings.ResolveMp4Resolution())
+            ?? _recordingResolutionOptions[0];
+        int mp4FrameRate = settings.ResolveMp4FrameRate();
+        RecordingFrameRateOption[] mp4FrameRateOptions = AddCustomOption(
+            _recordingFrameRateOptions,
+            option => option.Value == mp4FrameRate,
+            () => new RecordingFrameRateOption(mp4FrameRate, FormatFrameRate(mp4FrameRate)));
+        RecordingFrameRateCombo.ItemsSource = mp4FrameRateOptions;
+        RecordingFrameRateCombo.SelectedItem = mp4FrameRateOptions.First(
+            option => option.Value == mp4FrameRate);
+        int gifFrameRate = settings.ResolveGifFrameRate();
+        RecordingFrameRateOption[] gifFrameRateOptions = AddCustomOption(
+            _gifFrameRateOptions,
+            option => option.Value == gifFrameRate,
+            () => new RecordingFrameRateOption(gifFrameRate, FormatFrameRate(gifFrameRate)));
+        GifFrameRateCombo.ItemsSource = gifFrameRateOptions;
+        GifFrameRateCombo.SelectedItem = gifFrameRateOptions.First(
+            option => option.Value == gifFrameRate);
         CropInsets overscan = settings.ResolveOverscan();
         OverscanLeftBox.Text = overscan.Left.ToString(CultureInfo.InvariantCulture);
         OverscanTopBox.Text = overscan.Top.ToString(CultureInfo.InvariantCulture);
@@ -1300,6 +1388,21 @@ public partial class SettingsWindow : Window
         settings.Mp4Quality = RecordingQualityCombo.SelectedItem is RecordingQualityOption quality
             ? quality.Value.ToString()
             : AppSettings.DefaultMp4Quality;
+        settings.Mp4Codec = RecordingCodecCombo.SelectedItem is RecordingCodecOption codec
+            ? codec.Value.ToString()
+            : AppSettings.DefaultMp4Codec;
+        settings.Mp4BitrateKbps = RecordingBitrateCombo.SelectedItem is RecordingBitrateOption bitrate
+            ? bitrate.Value
+            : AppSettings.DefaultMp4BitrateKbps;
+        settings.Mp4Resolution = RecordingResolutionCombo.SelectedItem is RecordingResolutionOption mp4Resolution
+            ? mp4Resolution.Value.ToString()
+            : AppSettings.DefaultMp4Resolution;
+        settings.Mp4FrameRate = RecordingFrameRateCombo.SelectedItem is RecordingFrameRateOption mp4FrameRate
+            ? mp4FrameRate.Value
+            : AppSettings.DefaultMp4FrameRate;
+        settings.GifFrameRate = GifFrameRateCombo.SelectedItem is RecordingFrameRateOption gifFrameRate
+            ? gifFrameRate.Value
+            : AppSettings.DefaultGifFrameRate;
         settings.SetOverscan(new CropInsets(
             ParseCrop(OverscanLeftBox, "Left overscan"),
             ParseCrop(OverscanTopBox, "Top overscan"),
@@ -2554,7 +2657,61 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private static T[] AddCustomOption<T>(
+        IReadOnlyList<T> options,
+        Func<T, bool> exists,
+        Func<T> create)
+    {
+        return options.Any(exists) ? [.. options] : [.. options, create()];
+    }
+
+    private static string FormatBitrate(int bitrateKbps)
+    {
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{bitrateKbps} kb/s (custom)");
+    }
+
+    private static string FormatFrameRate(int framesPerSecond)
+    {
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{framesPerSecond} fps (custom)");
+    }
+
     private sealed record RecordingQualityOption(VideoRecordingQuality Value, string Label)
+    {
+        public override string ToString()
+        {
+            return Label;
+        }
+    }
+
+    private sealed record RecordingCodecOption(VideoRecordingCodec Value, string Label)
+    {
+        public override string ToString()
+        {
+            return Label;
+        }
+    }
+
+    private sealed record RecordingBitrateOption(int Value, string Label)
+    {
+        public override string ToString()
+        {
+            return Label;
+        }
+    }
+
+    private sealed record RecordingResolutionOption(VideoRecordingResolution Value, string Label)
+    {
+        public override string ToString()
+        {
+            return Label;
+        }
+    }
+
+    private sealed record RecordingFrameRateOption(int Value, string Label)
     {
         public override string ToString()
         {

@@ -25,10 +25,13 @@ namespace FiveDo.Host;
 /// </para>
 /// <para>
 /// FFmpeg is not bundled. The recorder looks for <c>FIVEDO_FFMPEG</c>, then an
-/// <c>ffmpeg</c>/<c>ffmpeg.exe</c> beside the apphost, then <c>PATH</c>. It prefers
-/// <c>libx264</c>, then a platform H.264 encoder, and falls back to FFmpeg's native
-/// <c>mpeg4</c> encoder. The host owns the live audio sink; this class only records the
-/// samples it receives.
+/// <c>ffmpeg</c>/<c>ffmpeg.exe</c> beside the apphost, then <c>PATH</c>. Encoder
+/// selection reads the FFmpeg <c>-encoders</c> list: an explicit
+/// <see cref="VideoRecordingSettings.Codec"/> must be available or the start throws
+/// <see cref="RecordingCodecUnavailableException"/>, while <see cref="VideoRecordingCodec.Auto"/>
+/// prefers <c>libx264</c>, then a platform H.264 encoder, then FFmpeg's native
+/// <c>mpeg4</c>. The host owns the live audio sink; this class only records the samples
+/// it receives.
 /// </para>
 /// </remarks>
 public sealed class Mp4Recorder : IFrameSink, IDisposable
@@ -52,8 +55,12 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
     private readonly int _frameRateNumerator;
     private readonly int _frameRateDenominator;
     private readonly int _maxFrames;
-    private readonly VideoRecordingQuality _quality;
+    private readonly VideoRecordingSettings _settings;
+    private readonly string _encoder;
+    private readonly double _sourceFramesPerSecond;
+    private readonly bool _decimateFrames;
     private readonly WavAudioSink _audio;
+    private double _frameAccumulator;
     private readonly ConcurrentQueue<string> _videoErrors = new();
     private readonly ConcurrentQueue<string> _muxErrors = new();
     private Process? _videoProcess;
@@ -70,26 +77,41 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         string outputPath,
         string ffmpegPath,
         string tempDirectory,
+        double sourceFramesPerSecond,
         int frameRateNumerator,
         int frameRateDenominator,
         int maxFrames,
-        VideoRecordingQuality quality)
+        VideoRecordingSettings settings,
+        string encoder)
     {
         _outputPath = outputPath;
         _ffmpegPath = ffmpegPath;
         _tempDirectory = tempDirectory;
         _videoPath = Path.Combine(tempDirectory, "video.mp4");
         _audioPath = Path.Combine(tempDirectory, "audio.wav");
-        _frameRateNumerator = frameRateNumerator;
-        _frameRateDenominator = frameRateDenominator;
+        _sourceFramesPerSecond = sourceFramesPerSecond;
+        _decimateFrames = settings.FrameRate > VideoRecordingSettings.SourceFrameRate
+            && settings.FrameRate < sourceFramesPerSecond;
+        if (_decimateFrames)
+        {
+            _frameRateNumerator = settings.FrameRate;
+            _frameRateDenominator = 1;
+        }
+        else
+        {
+            _frameRateNumerator = frameRateNumerator;
+            _frameRateDenominator = frameRateDenominator;
+        }
+
         _maxFrames = maxFrames;
-        _quality = quality;
+        _settings = settings;
+        _encoder = encoder;
         long maxSamples = maxFrames > 0
             ? (long)Math.Ceiling(
                 maxFrames
                 * (double)EmulatorConstants.SoundClock
-                * frameRateDenominator
-                / frameRateNumerator)
+                * _frameRateDenominator
+                / _frameRateNumerator)
             : 0;
         _audio = new WavAudioSink(_audioPath, maxSamples);
     }
@@ -112,6 +134,34 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
     /// <summary>Gets the first recorder failure, or <see langword="null"/> when none occurred.</summary>
     public string? Failure { get; private set; }
 
+    /// <summary>Gets the effective recording settings.</summary>
+    public VideoRecordingSettings Settings => _settings;
+
+    /// <summary>Gets the FFmpeg encoder selected for this recording.</summary>
+    public string Encoder => _encoder;
+
+    /// <summary>Gets the effective video frame rate.</summary>
+    public double EffectiveFramesPerSecond => _frameRateNumerator / (double)_frameRateDenominator;
+
+    /// <summary>Gets a short description of the effective encoder, bitrate, size, and rate.</summary>
+    /// <returns>A human-readable settings summary.</returns>
+    public string DescribeSettings()
+    {
+        string bitrate = _settings.BitrateKbps > 0
+            ? _settings.BitrateKbps.ToString(CultureInfo.InvariantCulture) + " kb/s"
+            : _settings.Quality + " preset";
+        string size = "native size";
+        if (_settings.Resolution != VideoRecordingResolution.Native)
+        {
+            (int width, int height) = VideoRecordingSettings.GetOutputSize(_settings.Resolution);
+            size = string.Create(CultureInfo.InvariantCulture, $"{width}x{height}");
+        }
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{_encoder}, {bitrate}, {size}, {EffectiveFramesPerSecond:0.##} fps");
+    }
+
     /// <summary>
     /// Finds an FFmpeg executable without starting a process.
     /// </summary>
@@ -122,7 +172,8 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
     }
 
     /// <summary>
-    /// Starts an MP4 recording.
+    /// Starts an MP4 recording with a quality preset and the default encoder, bitrate,
+    /// resolution, and frame rate.
     /// </summary>
     /// <param name="outputPath">Destination <c>.mp4</c> path.</param>
     /// <param name="sourceFramesPerSecond">Emulated frame rate, used for validation.</param>
@@ -144,11 +195,50 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         VideoRecordingQuality quality = VideoRecordingQuality.Medium,
         string? ffmpegPath = null)
     {
+        return Start(
+            outputPath,
+            sourceFramesPerSecond,
+            frameRateNumerator,
+            frameRateDenominator,
+            maxFrames,
+            new VideoRecordingSettings { Quality = quality },
+            ffmpegPath);
+    }
+
+    /// <summary>
+    /// Starts an MP4 recording with explicit encoder, bitrate, resolution, and frame-rate
+    /// settings.
+    /// </summary>
+    /// <param name="outputPath">Destination <c>.mp4</c> path.</param>
+    /// <param name="sourceFramesPerSecond">Emulated frame rate.</param>
+    /// <param name="frameRateNumerator">Exact frame-rate numerator (for example 60000).</param>
+    /// <param name="frameRateDenominator">Exact frame-rate denominator (for example 1001).</param>
+    /// <param name="maxFrames">Maximum frames to capture, or zero for unlimited.</param>
+    /// <param name="settings">Encoder, bitrate, resolution, and frame-rate settings.</param>
+    /// <param name="ffmpegPath">Optional explicit FFmpeg path; otherwise auto-detected.</param>
+    /// <returns>A recorder ready to receive frames and audio.</returns>
+    /// <exception cref="ArgumentException">The output path is missing.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A setting is invalid.</exception>
+    /// <exception cref="RecordingCodecUnavailableException">
+    /// The installed FFmpeg does not provide the requested encoder.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">FFmpeg is not available.</exception>
+    public static Mp4Recorder Start(
+        string outputPath,
+        double sourceFramesPerSecond,
+        int frameRateNumerator,
+        int frameRateDenominator,
+        int maxFrames,
+        VideoRecordingSettings settings,
+        string? ffmpegPath = null)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+        ArgumentNullException.ThrowIfNull(settings);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(sourceFramesPerSecond, 0);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(frameRateNumerator, 0);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(frameRateDenominator, 0);
         ArgumentOutOfRangeException.ThrowIfNegative(maxFrames);
+        settings.Validate();
 
         var ffmpeg = ffmpegPath ?? FindFfmpeg();
         if (string.IsNullOrWhiteSpace(ffmpeg) || !File.Exists(ffmpeg))
@@ -158,6 +248,9 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
                 + "run '5do ffmpeg install', place ffmpeg beside 5DO, or set FIVEDO_FFMPEG to its executable path.");
         }
 
+        string encoder = SelectEncoder(
+            RunFfmpegCapture(ffmpeg, ["-hide_banner", "-encoders"]),
+            settings.Codec);
         var fullOutput = Path.GetFullPath(outputPath);
         var directory = Path.GetDirectoryName(fullOutput);
         if (!string.IsNullOrEmpty(directory))
@@ -175,10 +268,12 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
                 fullOutput,
                 Path.GetFullPath(ffmpeg),
                 tempDirectory,
+                sourceFramesPerSecond,
                 frameRateNumerator,
                 frameRateDenominator,
                 maxFrames,
-                quality);
+                settings,
+                encoder);
         }
         catch
         {
@@ -206,6 +301,17 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         if (_completed || _failed || (_maxFrames > 0 && _capturedFrames >= _maxFrames))
         {
             return;
+        }
+
+        if (_decimateFrames)
+        {
+            _frameAccumulator += _settings.FrameRate;
+            if (_frameAccumulator + 1e-9 < _sourceFramesPerSecond)
+            {
+                return;
+            }
+
+            _frameAccumulator -= _sourceFramesPerSecond;
         }
 
         if (_videoProcess is null && !StartVideo(frame))
@@ -309,8 +415,16 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
 
     private bool StartVideo(VdlFrame frame)
     {
-        _width = Math.Max(2, frame.SourceWidth & ~1);
-        _height = Math.Max(2, frame.SourceHeight & ~1);
+        if (_settings.Resolution == VideoRecordingResolution.Native)
+        {
+            _width = Math.Max(2, frame.SourceWidth & ~1);
+            _height = Math.Max(2, frame.SourceHeight & ~1);
+        }
+        else
+        {
+            (_width, _height) = VideoRecordingSettings.GetOutputSize(_settings.Resolution);
+        }
+
         _frameBuffer = new FrameBuffer(_width, _height);
         var startInfo = new ProcessStartInfo
         {
@@ -324,7 +438,6 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
 
         try
         {
-            var encoder = SelectEncoder(_ffmpegPath);
             AddArguments(startInfo, "-hide_banner", "-loglevel", "error", "-y");
             AddArguments(
                 startInfo,
@@ -336,8 +449,8 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
                     $"{_frameRateNumerator}/{_frameRateDenominator}"),
                 "-i", "pipe:0",
                 "-an",
-                "-c:v", encoder);
-            AddQualityArguments(startInfo, encoder);
+                "-c:v", _encoder);
+            AddQualityArguments(startInfo, _settings, _encoder);
             AddArguments(startInfo, "-pix_fmt", "yuv420p", _videoPath);
 
             var process = new Process { StartInfo = startInfo };
@@ -501,18 +614,54 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         }
     }
 
-    private string SelectEncoder(string ffmpeg)
+    internal static string SelectEncoder(string encoderList, VideoRecordingCodec codec)
     {
-        var output = RunFfmpegCapture(ffmpeg, ["-hide_banner", "-encoders"]);
-        foreach (var encoder in EncoderPreference)
+        if (codec == VideoRecordingCodec.Auto)
         {
-            if (output.Contains(encoder, StringComparison.Ordinal))
+            foreach (var encoder in EncoderPreference)
             {
-                return encoder;
+                if (HasEncoder(encoderList, encoder))
+                {
+                    return encoder;
+                }
+            }
+
+            return "mpeg4";
+        }
+
+        string requested = VideoRecordingSettings.GetEncoderName(codec);
+        if (!HasEncoder(encoderList, requested))
+        {
+            throw new RecordingCodecUnavailableException(
+                codec,
+                $"The installed FFmpeg does not provide the '{requested}' encoder. "
+                + "Choose Auto, install an FFmpeg build with that encoder, or select another codec.");
+        }
+
+        return requested;
+    }
+
+    private static bool HasEncoder(string encoderList, string encoder)
+    {
+        foreach (string line in encoderList.Split('\n'))
+        {
+            string trimmed = line.Trim();
+            int flagsEnd = trimmed.IndexOf(' ', StringComparison.Ordinal);
+            if (flagsEnd < 0)
+            {
+                continue;
+            }
+
+            string remainder = trimmed[(flagsEnd + 1)..].TrimStart();
+            int nameEnd = remainder.IndexOf(' ', StringComparison.Ordinal);
+            string name = nameEnd < 0 ? remainder : remainder[..nameEnd];
+            if (string.Equals(name, encoder, StringComparison.Ordinal))
+            {
+                return true;
             }
         }
 
-        return "mpeg4";
+        return false;
     }
 
     private static string RunFfmpegCapture(string ffmpeg, IReadOnlyList<string> arguments)
@@ -558,9 +707,39 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         return outputTask.Result + errorTask.Result;
     }
 
-    private void AddQualityArguments(ProcessStartInfo startInfo, string encoder)
+    internal static void AddQualityArguments(
+        ProcessStartInfo startInfo,
+        VideoRecordingSettings settings,
+        string encoder)
     {
-        var crf = _quality switch
+        if (settings.BitrateKbps > 0)
+        {
+            string bitrate = settings.BitrateKbps.ToString(CultureInfo.InvariantCulture) + "k";
+            switch (encoder)
+            {
+                case "libx264":
+                    AddArguments(
+                        startInfo,
+                        "-preset", "veryfast",
+                        "-b:v", bitrate,
+                        "-maxrate", bitrate,
+                        "-bufsize", (settings.BitrateKbps * 2).ToString(CultureInfo.InvariantCulture) + "k");
+                    break;
+                case "h264_nvenc":
+                    AddArguments(startInfo, "-preset", "p4", "-b:v", bitrate);
+                    break;
+                case "h264_amf":
+                    AddArguments(startInfo, "-quality", "balanced", "-b:v", bitrate);
+                    break;
+                default:
+                    AddArguments(startInfo, "-b:v", bitrate);
+                    break;
+            }
+
+            return;
+        }
+
+        var crf = settings.Quality switch
         {
             VideoRecordingQuality.Low => 30,
             VideoRecordingQuality.High => 18,
@@ -585,7 +764,7 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
                 AddArguments(
                     startInfo,
                     "-b:v",
-                    _quality switch
+                    settings.Quality switch
                     {
                         VideoRecordingQuality.Low => "4M",
                         VideoRecordingQuality.High => "16M",
@@ -596,7 +775,7 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
                 AddArguments(
                     startInfo,
                     "-q:v",
-                    _quality switch
+                    settings.Quality switch
                     {
                         VideoRecordingQuality.Low => "6",
                         VideoRecordingQuality.High => "2",

@@ -42,6 +42,15 @@ interpolation, void-bar, and live-clock features.
   named, and per-game profiles; rewinding or loading a state clears host pulse/toggle/macro
   state, RetroAchievements hardcore suppresses assists, and run-ahead is disabled while
   assist bindings exist.
+- **Recording settings.** Settings > Video > Recording now selects the MP4 encoder
+  (Auto, libx264, NVENC, Quick Sync, AMF, VideoToolbox, or MPEG-4), an optional average
+  bitrate, the output size (native, 640x480, 960x720, or 1440x1080), and the capture frame
+  rate (source or 10-60 fps), plus the GIF frame rate. The recorder reads FFmpeg's
+  `-encoders` list at start and fails with a typed error when an explicitly requested
+  codec is unavailable. Values persist in settings schema 14. `5do run` adds
+  `--record-codec`, `--record-bitrate`, `--record-resolution`, `--record-mp4-fps`, and
+  `--record-gif-fps`, and both text and JSON report the effective encoder, rate, size, and
+  bitrate.
 - **RetroAchievements 2.0 complete.** The desktop client now covers badges, the in-game
   unlock overlay, remote leaderboard entries and official page links, opt-in unofficial
   achievements, screenshot-on-unlock, and durable offline unlock/leaderboard queues.

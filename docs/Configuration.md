@@ -60,7 +60,7 @@ shows the owner and exits. `FIVEDO_ALLOW_MULTIPLE=1` disables that guard. Differ
 profiles or data directories use different lock files and may run together.
 
 Settings are written through a temporary file and an atomic replace by default and carry
-`"SettingsVersion": 13`. An older file is loaded with defaults for new properties and
+`"SettingsVersion": 14`. An older file is loaded with defaults for new properties and
 rewritten at the current version on the next save. If a cloud-sync provider, read-only
 file, or another process denies the atomic replace, the store copies the completed
 temporary file over the destination; if even that write is denied, the application keeps
@@ -83,7 +83,7 @@ every serialized property in `AppSettings`.
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
-| `SettingsVersion` | int | `13` | Settings schema version. Unversioned files are migrated on load. |
+| `SettingsVersion` | int | `14` | Settings schema version. Unversioned files are migrated on load. |
 | `Language` | string | `"system"` | UI locale code (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-br`, `zh`) or `system`. Presentation-only; `--locale` overrides it for one launch. |
 | `UiTheme` | enum | `"Dark"` | Desktop palette: `Dark`, `Light`, or `HighContrast`. Presentation-only and applied without restart. |
 | `UiScale` | int | `100` | Desktop interface scale in percent (`100`–`200`). Applies on the next launch; emulation, input, audio, save states, and frame hashes are unchanged. |
@@ -130,6 +130,12 @@ every serialized property in `AppSettings`.
 | `FrameDelayFrames` | int | `0` | Hold the presented image this many frames behind the core, 0-8. Intentionally increases latency; zero is the default. |
 | `IntegerScale` | bool | `true` | Prefer integer scaling for 4:3/integer modes. |
 | `DisplayRefreshRate` | int | `60` | Presentation refresh rate in hertz. `60` keeps render-on-demand, `30`-`480` re-present the latest frame at that rate, and `0` follows the compositor. The 3DO still produces 60 fields per second (50 for PAL). |
+| `Mp4Quality` | enum string | `"Medium"` | MP4 quality preset used when the bitrate is automatic: `Low`, `Medium`, or `High`. |
+| `Mp4Codec` | enum string | `"Auto"` | MP4 encoder: `Auto`, `LibX264`, `H264Nvenc`, `H264Qsv`, `H264Amf`, `H264Videotoolbox`, or `Mpeg4`. An explicit encoder missing from the installed FFmpeg fails with a typed error. |
+| `Mp4BitrateKbps` | int | `0` | Average MP4 video bitrate in kb/s (0-100000). Zero keeps the quality preset; a positive value emits `-b:v` and overrides the CRF. |
+| `Mp4Resolution` | enum string | `"Native"` | MP4 output size: `Native`, `Sd480` (640x480), `Hd720` (960x720), or `Hd1080` (1440x1080). Fixed sizes are nearest-neighbor scaled and tagged 4:3. |
+| `Mp4FrameRate` | int | `0` | MP4 capture rate. Zero records every presented frame; a lower value (10-60) decimates after presentation while emulation and audio keep full speed. |
+| `GifFrameRate` | int | `30` | Animated GIF capture rate, 1-50 fps. Sources above 50 fps are decimated. |
 | `RememberWindowGeometry` | bool | `true` | Restore the last normal window size and position. Off-screen saved positions are ignored and the window is centered. |
 | `WindowWidth`, `WindowHeight` | int | `1060`, `620` | Last normal window size, clamped to 640×480..10000×10000. |
 | `WindowX`, `WindowY` | int? | `null` | Last normal window position; null centers the window. |
@@ -225,6 +231,14 @@ RetroAchievements window.
 The legacy `PreferOpenGl` boolean is still read when loading older files; `false` maps to
 `Renderer: "Software"`. New files write `Renderer` instead.
 
+Settings schema version 14 adds `Mp4Codec`, `Mp4BitrateKbps`, `Mp4Resolution`,
+`Mp4FrameRate`, and `GifFrameRate` (and documents the existing `Mp4Quality`). Older files
+load with the defaults in the table: Auto/libx264 preference, preset quality, native
+size, source frame rate, and a 30 fps GIF. Invalid codec or resolution names fall back to
+`Auto`/`Native`; the bitrate is clamped to 0-100000 kb/s, and out-of-range MP4/GIF rates
+reset to the source/default values. FFmpeg-capability validation happens when a recording
+starts, not on settings load, so a settings file remains portable between machines.
+
 ### Enum values
 
 `Filter` (string): `Accurate`, `Nearest`, `SharpBilinear`, `Bicubic`, `Crt`, `ArcadeCrt`,
@@ -298,7 +312,7 @@ player-1 defaults. See section 3 for the full input structure.
 
 ```json
 {
-  "SettingsVersion": 13,
+  "SettingsVersion": 14,
   "FirstRunCompleted": true,
   "BiosPath": "C:\\3DO\\panafz1.bin",
   "Bios2Path": "",

@@ -1,5 +1,21 @@
 # Project Status and Next Steps
 
+**2026-12-12, recording settings (`UX-54`):** Settings > Video > Recording now controls
+the MP4 quality preset, encoder (Auto, libx264, NVENC, Quick Sync, AMF, VideoToolbox, or
+MPEG-4), average bitrate, output size (native, 640x480, 960x720, or 1440x1080), and
+capture frame rate (source or 10-60 fps), plus the GIF frame rate. The recorder reads
+FFmpeg's `-encoders` list at start and fails with `RecordingCodecUnavailableException`
+when an explicit codec is missing; Auto keeps the libx264 -> hardware H.264 -> mpeg4
+preference. A fixed bitrate emits `-b:v` (with `-maxrate`/`-bufsize` for libx264) instead
+of the CRF preset, lower MP4 rates decimate captured frames without slowing emulation or
+audio, and fixed sizes are nearest-neighbor scaled. Values persist in settings schema 14
+with normalization for invalid codecs, resolutions, bitrates, and rates. CLI `run` adds
+`--record-codec`, `--record-bitrate`, `--record-resolution`, `--record-mp4-fps`, and
+`--record-gif-fps`; text and JSON report the effective encoder, frame rate, bitrate, and
+size. Tests cover persistence/fallbacks, capture/output resolution and decimation, encoder
+selection and argument construction, and CLI validation. Suite **3,184/3,184**, build,
+`dotnet format`, and desktop smoke clean.
+
 **2026-12-12, per-game data cleanup (`UX-62`):** Game Details and
 **File > Manage Game Data...** now show the disk usage of a game's save states,
 screenshots, recordings, cheats, patch files/profile, cover, and metadata. Deletion is

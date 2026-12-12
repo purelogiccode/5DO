@@ -36,10 +36,11 @@ public sealed class AppSettings
     /// records the new default hotkeys. Version 11 adds the rolling autosave and startup
     /// resume options. Version 12 adds the performance-overlay graph, stage, position,
     /// opacity, and scale options, plus live pitch-preserving time stretching for
-    /// fast-forward and slow motion. Version 13 adds the ODE virtual-disc root. Older
-    /// files load with the documented defaults for new properties.
+    /// fast-forward and slow motion. Version 13 adds the ODE virtual-disc root. Version 14
+    /// adds the MP4 encoder, bitrate, resolution, and frame-rate options plus the GIF frame
+    /// rate. Older files load with the documented defaults for new properties.
     /// </remarks>
-    public const int CurrentVersion = 13;
+    public const int CurrentVersion = 14;
 
     /// <summary>The smallest supported desktop interface scale, in percent.</summary>
     public const int MinUiScale = 100;
@@ -524,6 +525,102 @@ public sealed class AppSettings
             && Enum.IsDefined(quality)
             ? quality
             : VideoRecordingQuality.Medium;
+    }
+
+    /// <summary>
+    /// Gets or sets the MP4 encoder: <c>Auto</c>, <c>LibX264</c>, <c>H264Nvenc</c>,
+    /// <c>H264Qsv</c>, <c>H264Amf</c>, <c>H264Videotoolbox</c>, or <c>Mpeg4</c>.
+    /// </summary>
+    public string Mp4Codec { get; set; } = DefaultMp4Codec;
+
+    /// <summary>Gets the default MP4 encoder choice.</summary>
+    public const string DefaultMp4Codec = nameof(VideoRecordingCodec.Auto);
+
+    /// <summary>Gets the validated MP4 encoder choice.</summary>
+    /// <returns>The parsed codec, or <see cref="VideoRecordingCodec.Auto"/> when invalid.</returns>
+    public VideoRecordingCodec ResolveMp4Codec()
+    {
+        return Enum.TryParse(Mp4Codec, ignoreCase: true, out VideoRecordingCodec codec)
+            && Enum.IsDefined(codec)
+            ? codec
+            : VideoRecordingCodec.Auto;
+    }
+
+    /// <summary>
+    /// Gets or sets the MP4 average bitrate in kb/s. Zero keeps the quality preset.
+    /// </summary>
+    public int Mp4BitrateKbps { get; set; } = DefaultMp4BitrateKbps;
+
+    /// <summary>Gets the default MP4 bitrate; zero uses the quality preset.</summary>
+    public const int DefaultMp4BitrateKbps = 0;
+
+    /// <summary>Gets the validated MP4 bitrate.</summary>
+    /// <returns>The bitrate clamped to the supported range.</returns>
+    public int ResolveMp4BitrateKbps()
+    {
+        return Math.Clamp(
+            Mp4BitrateKbps,
+            VideoRecordingSettings.MinBitrateKbps,
+            VideoRecordingSettings.MaxBitrateKbps);
+    }
+
+    /// <summary>
+    /// Gets or sets the MP4 output size: <c>Native</c>, <c>Sd480</c>, <c>Hd720</c>, or
+    /// <c>Hd1080</c>.
+    /// </summary>
+    public string Mp4Resolution { get; set; } = DefaultMp4Resolution;
+
+    /// <summary>Gets the default MP4 output size.</summary>
+    public const string DefaultMp4Resolution = nameof(VideoRecordingResolution.Native);
+
+    /// <summary>Gets the validated MP4 output size.</summary>
+    /// <returns>The parsed resolution, or <see cref="VideoRecordingResolution.Native"/> when invalid.</returns>
+    public VideoRecordingResolution ResolveMp4Resolution()
+    {
+        return Enum.TryParse(Mp4Resolution, ignoreCase: true, out VideoRecordingResolution resolution)
+            && Enum.IsDefined(resolution)
+            ? resolution
+            : VideoRecordingResolution.Native;
+    }
+
+    /// <summary>
+    /// Gets or sets the MP4 capture frame rate. Zero records every presented frame at the
+    /// emulated field rate.
+    /// </summary>
+    public int Mp4FrameRate { get; set; } = DefaultMp4FrameRate;
+
+    /// <summary>Gets the default MP4 capture rate; zero follows the emulated field rate.</summary>
+    public const int DefaultMp4FrameRate = VideoRecordingSettings.SourceFrameRate;
+
+    /// <summary>Gets the validated MP4 capture rate.</summary>
+    /// <returns>The requested rate, or zero to follow the emulated field rate.</returns>
+    public int ResolveMp4FrameRate()
+    {
+        return Mp4FrameRate is > VideoRecordingSettings.SourceFrameRate
+            and <= VideoRecordingSettings.MaxFrameRate
+            ? Mp4FrameRate
+            : VideoRecordingSettings.SourceFrameRate;
+    }
+
+    /// <summary>Gets or sets the GIF capture frame rate.</summary>
+    public int GifFrameRate { get; set; } = DefaultGifFrameRate;
+
+    /// <summary>Gets the default GIF capture frame rate.</summary>
+    public const int DefaultGifFrameRate = 30;
+
+    /// <summary>Gets the smallest supported GIF capture frame rate.</summary>
+    public const int MinGifFrameRate = 1;
+
+    /// <summary>Gets the largest supported GIF capture frame rate.</summary>
+    public const int MaxGifFrameRate = 50;
+
+    /// <summary>Gets the validated GIF capture frame rate.</summary>
+    /// <returns>The parsed rate, or <see cref="DefaultGifFrameRate"/> when invalid.</returns>
+    public int ResolveGifFrameRate()
+    {
+        return GifFrameRate is >= MinGifFrameRate and <= MaxGifFrameRate
+            ? GifFrameRate
+            : DefaultGifFrameRate;
     }
 
     /// <summary>Gets the effective per-edge crop, honoring the legacy uniform value.</summary>
