@@ -2,6 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- Light theme overrides. Common icons, sizes, and default resources come from Palette.axaml. -->
+    <x:String x:Key="ThemeMarkerLight">Light</x:String>
     <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="avares://FiveDo/Styles/Palette.axaml" />
     </ResourceDictionary.MergedDictionaries>

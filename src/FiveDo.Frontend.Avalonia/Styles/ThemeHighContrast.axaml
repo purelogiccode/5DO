@@ -2,6 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- High-contrast theme overrides. Common icons, sizes, and default resources come from Palette.axaml. -->
+    <x:String x:Key="ThemeMarkerHighContrast">HighContrast</x:String>
     <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="avares://FiveDo/Styles/Palette.axaml" />
     </ResourceDictionary.MergedDictionaries>

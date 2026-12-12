@@ -743,7 +743,9 @@ accepts the same two options; JSON output stays in English.
 **Settings > General > UI theme** switches between **Dark**, **Light**, and **High
 contrast**. The change applies immediately, is stored in `settings.json`, and only
 changes presentation colors; emulation, input, audio, save states, and frame hashes are
-unchanged.
+unchanged. The light theme also switches the Fluent control templates, so combo boxes,
+scroll bars, menus, and tooltips match the light palette; high contrast keeps the dark
+templates and uses the high-contrast palette.
 
 **Screen readers.** Each desktop window fills missing automation names from its visible
 labels and tooltips after localization, so icon-only buttons, search, sliders, and

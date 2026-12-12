@@ -1,5 +1,21 @@
 # Project Status and Next Steps
 
+**2026-12-11, theme switch fix:** the desktop theme selection was stuck on the
+high-contrast palette. Avalonia materializes the three `ResourceInclude` entries from
+`App.axaml` as loaded `ResourceDictionary` objects, but `ThemeManager` searched the merged
+list for `ResourceInclude` providers, found none, and returned before removing the other
+palettes; high contrast was last in the list and won every lookup. Each palette now
+carries a unique marker key (`ThemeMarkerDark`, `ThemeMarkerLight`,
+`ThemeMarkerHighContrast`), `ResolvePalettes` identifies the loaded dictionaries by those
+keys, and `Apply` removes/inserts the selected palette as intended. `Apply` also sets
+`Application.RequestedThemeVariant` to `Light` for the light palette so Fluent combo
+boxes, scroll bars, menus, and tooltips match; dark and high contrast keep the dark
+templates. UI automation switched Dark -> Light -> High contrast -> Dark -> Light and
+sampled the toolbar as `32,34,38` -> `228,232,237` -> `0,0,0` -> `32,34,38` ->
+`228,232,237`; the two light captures are byte-identical. Tests:
+`ThemeManagerTests` marker resolution and variant mapping. Suite **3,107/3,107**, build,
+format, and InspectCode clean.
+
 **2026-12-11, turbo/autofire and macros (`UX-63`):** **Configuration > Input Bindings...
 > Turbo & Macros** now edits per-player, per-button autofire and recorded button macros.
 Turbo runs at 2-30 Hz with a 50% duty cycle in Hold or Toggle mode; a turbo-bound button
