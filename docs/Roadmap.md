@@ -116,8 +116,8 @@ short version:
 - `SYS-31` Opera-style ODE virtual-disc guest API (niche; only if ODE homebrew matters).
 - `SYS-32` xdelta3/VCDIFF patch support with LZMA/DJW secondary compression,
   `disc patch inspect`, and CHD extract-patch-re-encode.
-- `VID-20` true-2x CEL production completeness; `VID-21` GPU CEL rasterization as a
-  bounded probe.
+- `VID-20` true-2x production completeness is shipped; `VID-21` GPU CEL rasterization is the
+  next bounded probe.
 - `REL-15` in-app updater after `UX-16` signing.
 
 **Accuracy residuals (not release blockers)**

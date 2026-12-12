@@ -35,10 +35,17 @@ public sealed class Sport : ISportBus, IStateSection
         _compatibility = compatibility;
     }
 
-    private bool TrueHighResolutionMode => _compatibility?.TrueHighResolution == true;
+    private bool TrueHighResolutionMode =>
+        _compatibility is { TrueHighResolution: true, WideScreen: false };
 
     /// <summary>Gets the current fill color. FreeDO: <c>gSPORTCOLOR</c>.</summary>
     public uint Color => _color;
+
+    /// <summary>Gets the number of fill and copy operations since reset.</summary>
+    public long Operations { get; private set; }
+
+    /// <summary>Gets the number of fill and copy operations mirrored into the extra VRAM planes.</summary>
+    public long HighResolutionMirrorOperations { get; private set; }
 
     /// <summary>Gets the current source page word index. FreeDO: <c>gSPORTSOURCE</c>.</summary>
     public uint Source => _source;
@@ -58,6 +65,8 @@ public sealed class Sport : ISportBus, IStateSection
         _color = 0;
         _source = 0;
         _destination = 0;
+        Operations = 0;
+        HighResolutionMirrorOperations = 0;
     }
 
     /// <summary>Selects the source page. FreeDO: <c>_sport_SetSource</c>.</summary>
@@ -76,6 +85,7 @@ public sealed class Sport : ISportBus, IStateSection
     {
         if ((offset & ~0x1fffu) == 0x4000)
         {
+            Operations++;
             var page = ((offset & 0x7ffu) << 7) & VramWordsMask;
             if (value == 0xffffffff)
             {
@@ -86,6 +96,7 @@ public sealed class Sport : ISportBus, IStateSection
 
                 if (TrueHighResolutionMode)
                 {
+                    HighResolutionMirrorOperations++;
                     for (var plane = 1; plane < EmulatorConstants.HighResolutionVramPlanes; plane++)
                     {
                         CopyPage(page, page, plane * VramPlaneSize);
@@ -103,6 +114,7 @@ public sealed class Sport : ISportBus, IStateSection
 
                 if (TrueHighResolutionMode)
                 {
+                    HighResolutionMirrorOperations++;
                     for (var plane = 1; plane < EmulatorConstants.HighResolutionVramPlanes; plane++)
                     {
                         for (var i = 0u; i < 512; i++)
@@ -120,12 +132,14 @@ public sealed class Sport : ISportBus, IStateSection
 
         if ((offset & ~0x1fffu) == 0)
         {
+            Operations++;
             _destination = ((offset & 0x7ffu) << 7) & VramWordsMask;
             if (value == 0xffffffff)
             {
                 CopyPage(_destination, _source, 0);
                 if (TrueHighResolutionMode)
                 {
+                    HighResolutionMirrorOperations++;
                     // FreeDO/Opera copy each source plane into the matching destination
                     // plane; duplicating plane 0 would overwrite independent high-res
                     // even/odd columns with the first plane's content.
@@ -147,6 +161,7 @@ public sealed class Sport : ISportBus, IStateSection
 
                 if (TrueHighResolutionMode)
                 {
+                    HighResolutionMirrorOperations++;
                     for (var plane = 1; plane < EmulatorConstants.HighResolutionVramPlanes; plane++)
                     {
                         for (var i = 0u; i < 512; i++)

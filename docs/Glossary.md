@@ -159,8 +159,9 @@ default for new desktop settings and opt-in for the CLI. The
 legacy path keeps the guest machine native and samples each native line into a 640-wide
 line emitted twice, so 320-wide modes are an exact 2x nearest upscale. The opt-in
 `--true-2x` path (`TrueHighResolution`) uses four 1 MB VRAM planes and writes independent
-480-line CEL fields while bitmap/SPORT content remains line-doubled. It is not the default
-and not 4K internal rendering.
+480-line CEL fields; native-width bitmap/SPORT content is an exact 2x view and wide VDL
+modes are line-doubled at native coordinates. It is not the default and not 4K internal
+rendering.
 
 **HQx** - hq2x/hq3x/hq4x pixel-art smoothing (Maxim Stepin/Cameron Zemek), implemented
 as an opt-in GPU rule-table pass before sharp-bilinear finishing. The CPU `HqxFilter`

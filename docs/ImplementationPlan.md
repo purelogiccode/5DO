@@ -21,7 +21,8 @@ measurement.
 
 ## 1. Recommended next work
 
-1. **Code:** `VID-20` is the next rendering item in the plan. `SYS-31`'s ODE
+1. **Code:** `VID-20` true-2x completeness is shipped; `VID-21` GPU CEL is the next
+   bounded rendering probe. `SYS-31`'s ODE
    device/CLI path is shipped; only desktop root wiring and a real ODE homebrew run
    remain. Neither is blocked by external services.
 2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io), `REL-10`
@@ -136,14 +137,6 @@ measurement.
 
 ### 2.5 P2/P3 — Rendering completeness
 
-- [ ] **VID-20 — True 2x production completeness** — **Candidate**, L.
-  - Remaining: bitmap/SPORT high-resolution sampling and framebuffer-read semantics,
-    validated per title across the 378-title corpus. The `--true-2x` base path, gate removal,
-    OpenGL upload fix, and two validated references are complete.
-  - Done when: the 50-title panel and 378-title corpus run with true 2x where validated;
-    native frame/state/audio hashes stay unchanged; Road Rash transitions show no stale
-    rows; the mode is available or documented per title; results are recorded.
-
 - [ ] **VID-21 — GPU 3D CEL rasterization** — **Candidate**, XL.
   - Remaining: move packed, scaled, and arbitrary CEL rasterization to the GPU with
     palette/CLUT-correct output, texture sampling/filtering, SPORT fill/copy interaction,
@@ -219,7 +212,7 @@ config).
   - Remaining: add an interactive frame inspector that captures the CEL list/CCB chain,
     flags, PRE0/PRE1, data address, bpp, size, positions, clip, source/destination, and
     a VRAM/CLUT preview; support pause/frame-step and JSON/PNG export. Feed the same
-    parser from `--cel-trace` so both paths agree. This helps `VID-20`/`VID-21`; keep it
+    parser from `--cel-trace` so both paths agree. This helps `VID-21`; keep it
     a developer tool.
   - Done when: a captured frame shows the same CEL list and geometry as `--cel-trace`,
     the VRAM/CLUT preview matches the frame, a capture can be attached to the
@@ -534,6 +527,12 @@ history remains in git history; the checklist below is the current record.
   Evidence: [Video.md](Video.md).
 - [X] **VID-19** — Opt-in true-2x CEL high-resolution spike; residual tracked by `VID-20`.
   Evidence: [HighResolutionCelResearch.md](HighResolutionCelResearch.md).
+- [X] **VID-20** — True 2x production completeness: mode-aware native/wide sampling, CEL
+  clip cap, exact bitmap/SPORT views, CPU framebuffer-read contract, VDL/Sport/VRAM
+  diagnostics, 378-title/50-title paired evidence, and per-title residuals.
+  Evidence: [TestCorpus.md](TestCorpus.md) 1.1di,
+  [HighResolutionCelResearch.md](HighResolutionCelResearch.md) §1, [Video.md](Video.md),
+  [KnownIssues.md](KnownIssues.md), `docs/data/vid20-true2x-corpus.csv`.
 - [X] **VID-22** — High-refresh frame interpolation.
   Evidence: [Video.md](Video.md), [Performance.md](Performance.md).
 
@@ -610,9 +609,10 @@ status; `REL-15` waits on `UX-16`.
 - [ ] **PERF-08 managed JIT** — **Closed.** The interpreter remains faster on real titles
   and is the accuracy oracle.
 - [ ] **VID-01 true 640x480 / 4K internal CEL** — **Out of scope.** Open-ended 4K research;
-  `VID-20` tracks the bounded 2x slice.
-- [ ] **VID-19 true 2x residual** — **Residual.** Unvalidated titles may misrender bitmap/
-  SPORT or framebuffer-read content; `VID-20` tracks the correction.
+  `VID-20` completed the bounded 2x slice.
+- [ ] **VID-19 true 2x residual** — **Closed by `VID-20`.** Wide-mode sampling, bitmap/
+  SPORT views, and the CPU framebuffer-read contract are shipped; per-title evidence is
+  recorded in [TestCorpus.md](TestCorpus.md) 1.1di.
 - [ ] **ACC-01 Road Rash long-run divergence** — **Residual.** First behavioral divergence
   at frame 600 (guest read-request ordering); no game-visible impact shown.
 - [ ] **ACC-04 Jurassic Park default CEL pacing** — **Residual.** The default FreeDO CEL
@@ -665,8 +665,8 @@ status; `REL-15` waits on `UX-16`.
 5. **Accessibility and couch play:** complete — `UX-44`.
 6. **RetroAchievements 2.0:** complete — `UX-42`; bonus subsets blocked by API.
 7. **Netplay:** `NET-02` certificate renewal and fresh two-NAT acceptance. `NET-03` complete.
-8. **Rendering:** `VID-20` true-2x completeness first, then `VID-21` GPU CEL as a bounded
-   probe.
+8. **Rendering:** `VID-20` true-2x completeness is complete; `VID-21` GPU CEL is the next
+   bounded probe.
 9. **Media/preservation:** `SYS-29` real MDS/CCD evidence. `SYS-31`'s ODE
    device/CLI path is shipped; desktop root wiring and a real ODE-aware homebrew
    acceptance run remain. `SYS-30` and `SYS-32` disc patches are complete.

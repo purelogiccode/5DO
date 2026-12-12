@@ -836,6 +836,21 @@ sweep under VID-01. Evidence: `benchmarks/diff/vid19-true2x.json`, `artifacts/vi
 [TestCorpus.md](TestCorpus.md) 1.1cl, and
 [HighResolutionCelResearch.md](HighResolutionCelResearch.md) §1.
 
+**2026-12-12, VID-20:** **True 2× is production-complete for bitmap, SPORT, wide-mode, and
+framebuffer-read sampling.** A 384/512/640/1024-pixel VDL mode is now treated as a native
+wide field: the CEL rasterizer stays at native coordinates, SPORT and CPU writes touch the
+visible plane, and VDLP line-doubles the native line instead of producing a 1280-wide
+left-half crop. Native-width modes keep the four-plane 2x path; plane 0 at a native address
+is the even-column native view for CPU reads. The CLI reports `vdlMaxModulo`,
+`vdlWideLines`, `sportOperations`, and `highResolutionVramReads` for true 2× runs. The
+378-title corpus and 50-title panel were run paired native/true-2x; 378/378 native
+frame/PC/audio hashes match the pre-change build, 336/378 titles are exact upscales or
+high-res CEL detail, the 37 review rows are documented per title, and Jurassic Park's
+63,000 hash `0xF67CF55B` is unchanged. True-2x frame hashes are identical on 377/378
+titles between Linux and Windows x64; Olympic Soccer is the only timeout (native
+completes). The mode remains opt-in. Evidence:
+[TestCorpus.md](TestCorpus.md) 1.1di and [HighResolutionCelResearch.md](HighResolutionCelResearch.md) §1.
+
 **2026-11-16, ACC-04:** **Jurassic Park Interactive now reaches in-park gameplay.**
 The earlier stop on the Security Tracking map was input scripting, not CEL accounting or
 rendering: the Operations console is a pointer interface, and the old script never moved

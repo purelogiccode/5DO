@@ -153,6 +153,7 @@ public sealed class CoreTypesTests
             Cnbfix = true,
             HighResolution = true,
             TrueHighResolution = true,
+            WideScreen = true,
         };
 
         state.Reset();
@@ -168,6 +169,8 @@ public sealed class CoreTypesTests
         Assert.False(state.Cnbfix);
         Assert.False(state.HighResolution);
         Assert.False(state.TrueHighResolution);
+        Assert.False(state.WideScreen);
+        Assert.Equal(320, state.ScreenWidth);
     }
 
     [Fact]

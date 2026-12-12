@@ -1,7 +1,8 @@
 # High-Resolution CEL Rendering Research
 
 **Status:** post-1.0 research plan (2026-10-30; release scope updated 2026-11-02;
-**VID-19 true 2× prototype implemented 2026-11-16**)
+**VID-19 true 2× prototype implemented 2026-11-16**; **VID-20 production completeness
+2026-12-12**)
 **Release status:** M14 is **not a v1.0 release blocker**. v1.0 ships the existing
 opt-in `--high-res` mode and 320x240 + output filtering as the default. This document
 tracks future research.
@@ -128,6 +129,8 @@ mode remains experimental.
 **Remaining production work (VID-01).** The prototype does not make high-resolution the
 default and does not solve bitmap/SPORT detail, framebuffer-read semantics, per-title
 validation, or a full-collection sweep. Those remain the production research items.
+**Update (2026-12-12):** VID-20 addressed the bitmap/SPORT/wide-mode sampling and the CPU
+read contract; see the next section.
 
 **Legacy mode correction (2026-11-19).** The older `--high-res` implementation used the
 FreeDO `RESSCALE` four-plane layout for every title. That cropped 2D CEL content to the
@@ -136,7 +139,73 @@ such as Road Rash when gameplay started. The legacy option is now presentation-o
 the guest machine stays native and the 640x480 frame is an exact 2x nearest upscale.
 Only `--true-2x` keeps the guest-visible four-plane layout.
 
+### VID-20 production completeness (2026-12-12)
+
+**Wide VDL modes.** The prototype treated every line as a 320-word four-plane field. A
+384/512/640/1024-pixel VDL mode is already a native wide bitmap; sampling it through four
+320-word planes produced a 1280-wide output that contained only the left half of the line.
+`CompatibilityState.WideScreen` is now derived from the active VDLP modulo on every field
+and selects two layouts:
+
+- Native-width modes keep the four-plane 2x path: CEL writes select even/odd output-line
+  planes, packed/scaled CELs expand to 2x2 blocks, SPORT and CPU writes mirror into all
+  four planes, and VDLP interleaves the planes into 640x480.
+- Wide modes use the native wide layout: the CEL rasterizer stays at native coordinates,
+  SPORT and CPU writes touch the visible plane only, and VDLP samples the native line 1:1,
+  resamples it to the region's 4:3 output width, and emits two output lines. This is the
+  hardware's native wide resolution plus vertical line doubling, not a four-plane
+  expansion.
+
+The mode is per field, so a title can switch between 320-wide and wide VDL lists. The
+flag is runtime-only and is not serialized; a save-state load re-derives it from the
+loaded VDLP modulo. The 3,000-frame corpus did not reach a wide VDL mode; the wide reader
+is covered by the 640-wide `VdlpTests` case and the Road Rash autopilot run, which recorded
+a 512-wide menu field (3.4M wide lines).
+
+**CEL clip cap.** The hardware clip register is commonly programmed to 639 even when the
+display only shows 320 pixels. The true 2x CEL path doubles source coordinates, so an
+unclipped 639 would let writes reach 1278 and wrap into the next scanline. The rasterizer
+caps the source clip to `CompatibilityState.ScreenWidth` (the region width for a
+native-width field, the modulo for a wide field) whenever the four-plane path is active.
+The native path keeps the register value. This fixed the striped DinoPark Tycoon menu,
+Dragon Tycoon Edge's oversized block, and the title/native divergence in Adventures of
+Captain J in the no-input captures. A title that displays a separate 640-wide offscreen
+buffer through a 320-wide VDL can still diverge; those titles are recorded individually.
+
+**Bitmap and SPORT sampling.** In a native-width field, CPU writes mirror the 16-bit
+native value into every plane, so plane 0/1 at a native address are the even/odd columns
+of the native bitmap and the four-plane view is an exact 2x2 enlargement. SPORT fills and
+copies operate on each plane independently, so high-res CEL content survives a page copy.
+In a wide field, the visible plane is the native bitmap and the wide reader samples it
+once; the old left-half crop and 1280-wide frame are gone. Road Rash's 512-wide menu
+field exercises this path.
+
+**Framebuffer-read semantics.** A CPU 16-bit read at a native address returns plane 0 at
+that address. The four-plane layout stores the even-column native image there: plane 0
+high/low at a native word row holds the even-column pixels for the two native lines, and
+plane 2 holds the odd output lines for the CEL path. A 16-bit read cannot carry both the
+even and odd columns, so the documented contract is the even-column native view; CPU
+writes still mirror, so read-modify-write sequences are coherent. `MemoryHighResolutionTests`
+locks the read and write contracts, and the CLI reports a CPU-VRAM-read count.
+
+**Diagnostics and tests.** The CLI JSON and text output now expose `vdlMaxModulo`,
+`vdlWideLines`, `sportOperations`, `sportHighResolutionMirrors`, and
+`highResolutionVramReads` for true 2x runs. Unit coverage adds the wide VDLP sampling
+path, wide-mode CEL/SPORT/memory layouts, and the compatibility reset. The default
+320x240 and legacy presentation paths are untouched: native hashes, PC, and audio hashes
+are identical to the pre-change build.
+
+**Validation (2026-12-12).** The final Linux x64 corpus completed 377/378 pairs at
+3,000 frames (Olympic Soccer's true-2x run exceeded the 900 s timeout; native completes,
+and the Windows x64 run finished it in 901 s). All 378 native hashes/PC/audio matched the
+pre-change build; 336/378 were exact upscales or high-res CEL detail, and 37 rows are
+documented review/black-mismatch titles (5 more are black in both modes). True-2x frame
+hashes are identical on 377/378 titles between Linux and Windows x64. The 50-title panel
+was 50/50 paired with 50/50 native parity. The residual groups are recorded in
+[`KnownIssues.md`](KnownIssues.md).
+
 ---
+
 
 ## 2. Why the native resolution feels low
 

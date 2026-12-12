@@ -94,8 +94,8 @@ with documented root causes. Against the peer lists, 5DO has **0 `Behind` and 0
 Phoenix **233**). The separate 594-image loadability sweep covers **593 render**, **1
 known boot failure** (`Crash 'n Burn` Japan), and **0 not-loadable rows**. This is a
 **documented-compatibility** project, not a claim of full 3DO library compatibility;
-longer full-library soak testing is planned as `TEST-09`, and true 2x/GPU CEL work
-remains tracked as `VID-20`/`VID-21`.
+longer full-library soak testing is planned as `TEST-09`, and GPU CEL work remains tracked
+as `VID-21`; the true-2x completeness work is `VID-20` (complete, with per-title residuals).
 
 See [Compatibility](Compatibility.md), [Game compatibility list](GameCompatibilityList.md),
 and [Known issues](KnownIssues.md).

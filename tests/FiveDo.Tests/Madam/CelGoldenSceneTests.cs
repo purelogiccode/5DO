@@ -77,6 +77,38 @@ public sealed class CelGoldenSceneTests
     }
 
     [Fact]
+    public void LiteralScale_WideModeKeepsNativeVramLayout()
+    {
+        (FiveDoMemory memory, MadamChip madam) = CreateScene(clipX: 319, clipY: 239);
+        madam.Compatibility.HighResolution = true;
+        madam.Compatibility.TrueHighResolution = true;
+        madam.Compatibility.WideScreen = true;
+        WriteLiteralCcb(
+            memory,
+            Ccb3,
+            Source3,
+            position: (0, 0),
+            hdx: 0x20000,
+            vdy: 0x20000,
+            pre0: 6 | 0x10,
+            pre1: 0,
+            last: true);
+        WriteBytes(memory, Source3 + 8, 0x7f, 0xfe);
+
+        _ = RunCel(madam, Ccb3);
+
+        // A wide VDL mode already addresses a native wide bitmap, so the CEL engine
+        // must not expand coordinates into the four-plane 2x layout.
+        Assert.Equal(0x7ffe, ReadPixel(memory, 0, 0));
+        for (var plane = 1; plane < EmulatorConstants.HighResolutionVramPlanes; plane++)
+        {
+            Assert.Equal(
+                0,
+                memory.Ram.Read16((FrameBuffer ^ 2) + (uint)(plane * EmulatorConstants.VramSize)));
+        }
+    }
+
+    [Fact]
     public void LiteralScale_PresentationHighResolutionKeepsNativeVramLayout()
     {
         (FiveDoMemory memory, MadamChip madam) = CreateScene(clipX: 319, clipY: 239);

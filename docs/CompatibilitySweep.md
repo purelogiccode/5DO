@@ -460,11 +460,12 @@ see [`KnownIssues.md`](KnownIssues.md) and [`TestCorpus.md`](TestCorpus.md) 1.1c
 since 2026-11-19). Jurassic Park's Raptor Maze now shows the full corridor and raptor at
 640x480; 38.41% of its pixels differ from a 2x nearest upscale, while Family Feud matches
 a clean 2x scale exactly (0.00%). Native hashes are unchanged and the mode costs about 30%
-more emulation time (177 fps versus 232 fps, two-run average). Bitmap/SPORT content stays
-line-doubled. The OpenGL 480-line line-parameter upload bug caused the Road Rash
-bottom rainbow and was fixed on 2026-11-19. The true 2× option is now available for every
-title; Jurassic Park Interactive and Family Feud remain the validated references, and
-unvalidated titles are experimental. See [`TestCorpus.md`](TestCorpus.md) 1.1cl and
+more emulation time (177 fps versus 232 fps, two-run average). Native-width bitmap/SPORT
+content is an exact 2x view; wide VDL modes use native coordinates and line doubling. The
+OpenGL 480-line line-parameter upload bug caused the Road Rash
+bottom rainbow and was fixed on 2026-11-19. The true 2× option is available for every
+title, with paired corpus/panel evidence; Jurassic Park Interactive, Family Feud, and
+Road Rash remain the visual references. See [`TestCorpus.md`](TestCorpus.md) 1.1cl and
 [`HighResolutionCelResearch.md`](HighResolutionCelResearch.md).
 
 The suspected core-defect triage is closed: DeathKeep's Start Game black screen also
@@ -522,9 +523,10 @@ modes are an exact 2x nearest upscale. It no longer changes CEL/VRAM/SPORT layou
 
 The opt-in `--true-2x` mode keeps the four planes but writes independent 480-line CEL
 fields (even lines to planes 0/1, odd lines to planes 2/3); packed/scaled 2D CELs expand
-to 2x2 blocks, while bitmap/SPORT content remains line-doubled. It is validated on
-Jurassic Park's Raptor Maze and Family Feud. See
-[`HighResolutionCelResearch.md`](HighResolutionCelResearch.md) and
+to 2x2 blocks, and native-width bitmap/SPORT content is an exact 2x view. Wide VDL modes
+switch to native coordinates and vertical line doubling. It is validated on Jurassic
+Park's Raptor Maze, Family Feud, and Road Rash gameplay, with paired corpus/panel
+evidence. See [`HighResolutionCelResearch.md`](HighResolutionCelResearch.md) and
 [`TestCorpus.md`](TestCorpus.md) 1.1cl.
 
 Run the high-resolution pass separately so low-resolution results remain comparable:

@@ -10,6 +10,12 @@ interpolation, void-bar, and live-clock features.
 
 ### Added
 
+- **True 2x production completeness.** `--true-2x` now samples native-width bitmap/SPORT
+  content as an exact 2x view and treats 384/512/640/1024-wide VDL modes as native wide
+  fields with vertical line doubling, removing the old 1280-wide left-half crop. CPU
+  framebuffer reads return the even-column native view, and the CLI reports VDL/Sport/VRAM
+  diagnostics. Paired native/true-2x evidence covers the 378-title corpus and 50-title
+  panel; native hashes/PC/audio are unchanged.
 - **RetroAchievements 2.0 complete.** The desktop client now covers badges, the in-game
   unlock overlay, remote leaderboard entries and official page links, opt-in unofficial
   achievements, screenshot-on-unlock, and durable offline unlock/leaderboard queues.

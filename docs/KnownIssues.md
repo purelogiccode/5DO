@@ -500,9 +500,10 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
 - `--high-res` is a presentation-only 640x480 enlargement: the guest machine stays
   native and the frame is a clean 2x nearest upscale for 320-wide modes, so it does not
   crop 2D CELs, corrupt video planes, or hang gameplay. It is not true internal 640x480
-  rendering. The opt-in `--true-2x` path renders independent 480-line CEL fields and is
-  validated on Jurassic Park Interactive's Raptor Maze and Family Feud, but bitmap/SPORT
-  content remains line-doubled and the mode is not enabled by default. See
+  rendering. The opt-in `--true-2x` path renders independent 480-line CEL fields for
+  native-width modes and keeps wide VDL modes at native coordinates with vertical line
+  doubling; the 378-title corpus and 50-title panel have paired native/true-2x evidence
+  (see [`TestCorpus.md`](TestCorpus.md)). The mode is not enabled by default. See
   [`HighResolutionCelResearch.md`](HighResolutionCelResearch.md). M14 is post-1.0.
 - Linux x64 validation (2026-11-02): the full test suite (**1,473/1,473**), CLI
   `selftest`, `bench`, `info`, `bios info`, a 3,000-frame Wolfenstein boot, non-silent
@@ -901,15 +902,35 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   value. The legacy path is presentation-only: the guest machine stays at native 320x240
   and the 640x480 frame is a clean 2x nearest
   upscale (0-pixel difference on the tested 2D, video, and 3D titles). The newer
-  `--true-2x` path renders independent 480-line CEL fields but leaves bitmap/SPORT
-  content line-doubled. It is validated on Jurassic Park Interactive's Raptor Maze (3D)
-  and Family Feud (2D), not the full collection. **The OpenGL 480-line line-parameter
-  upload bug that produced rainbow rows at the bottom of high-resolution frames was
-  fixed on 2026-11-19.** The true 2× option is now available for every title; Jurassic
-  Park Interactive and Family Feud remain the visually validated references, and
-  unvalidated titles may still misrender bitmap/SPORT or framebuffer-read content. A
-  true 640x240 non-interlaced mode has not been identified; research options are in
+  `--true-2x` path renders independent 480-line CEL fields for native-width modes and
+  switches wide VDL modes to native coordinates with vertical line doubling. It is
+  validated on Jurassic Park Interactive's Raptor Maze (3D), Family Feud (2D), and Road
+  Rash gameplay, and has paired corpus/panel evidence. **The OpenGL 480-line
+  line-parameter upload bug that produced rainbow rows at the bottom of high-resolution
+  frames was fixed on 2026-11-19.** The option remains opt-in; the default path and the
+  legacy presentation mode are unchanged. See
   [`HighResolutionCelResearch.md`](HighResolutionCelResearch.md).
+- **True 2x residual set (2026-12-12, 378-title paired sweep).** The fixed build produced
+  336/378 exact upscales or high-res CEL detail while all 378 native frame/PC/audio hashes
+  matched the pre-change build. Five more titles are black in both modes (boot/BIOS), and
+  37 true-2x rows need review. Use native for any review title; the per-title evidence is
+  `docs/data/vid20-true2x-corpus.csv`. The groups are:
+  - Guest-state/page-flip divergence (`PC`/audio differ): Bust-A-Move, Puzzle Bobble,
+    ESPN Golf (both), ESPN Let's Go Skiing, ESPN Let's Play Beach Volleyball, ESPN
+    Let's Play Soccer, ESPN Let's Play Tennis, Eye of Typhoon, Gex, Idol Janshi
+    Suchie-Pai Special, Immercenary, Insect War, Olympic Soccer, OverDrivin', Panasonic
+    Special CD-ROM, PaTaank, Perfect World, Putt-Putt to Parade ni Ikou!, Samurai
+    Shodown, Shadow - War of Succession, Slam 'N Jam '95, Super Street Fighter II Turbo,
+    and V Goal Soccer '96. Olympic Soccer is also the slowest case: its true-2x run took
+    901 s on Windows x64 and exceeded the 900 s Linux timeout; native completes normally.
+  - 640-wide offscreen buffers displayed through a 320-wide VDL (`PC`/audio match):
+    DinoPark Tycoon, Dragon Tycoon Edge, Cyberia, and Armageddon.
+  - Large 3D review diffs (`PC`/audio match): Off-world Interceptor, Olympic Summer Games,
+    OpenLara, Powerslide, Super Wing Commander, Mazer, Guardian War, Return Fire, and
+    Quarantine. The difference is concentrated on 3D edges/textures; these are not counted
+    as validated.
+  The native 320x240 path, save states, and audio hashes are unchanged. True 2x remains
+  opt-in; the option is available per title and the residual list is advisory.
 - 480i field handling is a presentation feature, not a new VDLP field model. `auto`
   detects complementary fields by content (12-field confirm, 30-field release) and can
   be overridden with `weave`/`blend`; no local title is confirmed 480i, so the synthetic

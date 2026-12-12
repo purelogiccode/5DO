@@ -9,14 +9,14 @@ public sealed class TrueHighResolutionCompatibilityTests
     [InlineData("18036597")]
     [InlineData("55f8ccf1c26d3301bce9fc90967311e2")]
     [InlineData("55F8CCF1")]
+    [InlineData("d76725503d3ae78eddfa76704ef69926")]
+    [InlineData("D7672550")]
     public void ValidatedTitles_AreAccepted(string gameId)
     {
         Assert.True(TrueHighResolutionCompatibility.IsValidated(gameId));
     }
 
     [Theory]
-    [InlineData("d76725503d3ae78eddfa76704ef69926")]
-    [InlineData("d7672550")]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("1234567")]
