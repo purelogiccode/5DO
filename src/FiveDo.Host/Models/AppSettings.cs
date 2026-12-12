@@ -36,10 +36,11 @@ public sealed class AppSettings
     /// records the new default hotkeys. Version 11 adds the rolling autosave and startup
     /// resume options. Version 12 adds the performance-overlay graph, stage, position,
     /// opacity, and scale options, plus live pitch-preserving time stretching for
-    /// fast-forward and slow motion. Version 13 adds the ODE virtual-disc root. Older
-    /// files load with the documented defaults for new properties.
+    /// fast-forward and slow motion. Version 13 adds the ODE virtual-disc root. Version 14
+    /// adds the runtime game-patch directory. Older files load with the documented
+    /// defaults for new properties.
     /// </remarks>
-    public const int CurrentVersion = 13;
+    public const int CurrentVersion = 14;
 
     /// <summary>The smallest supported desktop interface scale, in percent.</summary>
     public const int MinUiScale = 100;
@@ -215,6 +216,19 @@ public sealed class AppSettings
     public string ResolveCheatsDirectory()
     {
         return CheatStore.ResolveDirectory(CheatsDirectory);
+    }
+
+    /// <summary>
+    /// Gets or sets the directory containing per-game patch documents. An empty value uses
+    /// <see cref="GamePatchStore.DefaultDirectory"/>.
+    /// </summary>
+    public string PatchesDirectory { get; set; } = string.Empty;
+
+    /// <summary>Resolves the absolute directory that owns per-game patch documents.</summary>
+    /// <returns>The configured directory, or the default patch directory.</returns>
+    public string ResolvePatchesDirectory()
+    {
+        return GamePatchStore.ResolveDirectory(PatchesDirectory);
     }
 
     /// <summary>Gets or sets the currently selected save slot.</summary>

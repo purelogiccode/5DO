@@ -25,6 +25,10 @@ public static class MovieVerifier
     /// <param name="frameHash">Final assembled frame hash.</param>
     /// <param name="programCounter">Final ARM program counter.</param>
     /// <param name="stateHash">Optional final state hash.</param>
+    /// <param name="patchSetHash">
+    /// Optional active game patch-set hash. When the movie recorded one, a missing or
+    /// different active patch set is a verification failure.
+    /// </param>
     /// <returns>The verification result.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="header"/> is null.</exception>
     public static MovieVerification Verify(
@@ -32,7 +36,8 @@ public static class MovieVerifier
         int playedFrames,
         uint frameHash,
         uint programCounter,
-        uint? stateHash = null)
+        uint? stateHash = null,
+        string? patchSetHash = null)
     {
         ArgumentNullException.ThrowIfNull(header);
         var failures = new List<string>();
@@ -64,7 +69,19 @@ public static class MovieVerifier
             }
         }
 
+        if (!string.IsNullOrWhiteSpace(header.PatchSetHash)
+            && !string.Equals(header.PatchSetHash, patchSetHash, StringComparison.OrdinalIgnoreCase))
+        {
+            failures.Add(
+                $"patch set {Describe(header.PatchSetHash)} != {Describe(patchSetHash)}");
+        }
+
         return new MovieVerification(failures.Count == 0, failures);
+    }
+
+    private static string Describe(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "(none)" : value;
     }
 
     /// <summary>Compares the options recorded in a header with a live option dictionary.</summary>

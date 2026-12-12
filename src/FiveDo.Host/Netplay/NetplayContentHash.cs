@@ -45,23 +45,33 @@ public static class NetplayContentHash
     /// Full data-sector SHA-256 from <see cref="FiveDo.Storage.DiscContentHash"/>.
     /// </param>
     /// <param name="tuning">Emulator tuning that affects execution.</param>
+    /// <param name="patchSetHash">
+    /// Optional active game patch-set hash. An empty value preserves the original
+    /// unpatched fingerprint; a non-empty value changes the protocol domain so a patched
+    /// peer cannot silently join an unpatched session.
+    /// </param>
     /// <returns>The first eight bytes of the SHA-256 fingerprint, little-endian.</returns>
     public static ulong Compute(
         ReadOnlySpan<byte> bios1,
         ReadOnlySpan<byte> bios2,
         string discId,
         string discContentHash,
-        EmulatorTuning tuning)
+        EmulatorTuning tuning,
+        string? patchSetHash = null)
     {
         ArgumentNullException.ThrowIfNull(discId);
         ArgumentNullException.ThrowIfNull(discContentHash);
         ArgumentNullException.ThrowIfNull(tuning);
+        string domain = string.IsNullOrWhiteSpace(patchSetHash)
+            ? Domain
+            : Domain + "+patch";
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        hash.AppendData(Encoding.UTF8.GetBytes(Domain));
+        hash.AppendData(Encoding.UTF8.GetBytes(domain));
         hash.AppendData(bios1);
         hash.AppendData(bios2);
         hash.AppendData(Encoding.UTF8.GetBytes(discId));
         hash.AppendData(Encoding.UTF8.GetBytes(discContentHash));
+        hash.AppendData(Encoding.UTF8.GetBytes(patchSetHash ?? string.Empty));
         hash.AppendData(Encoding.UTF8.GetBytes(FormatTuning(tuning)));
         Span<byte> digest = stackalloc byte[32];
         hash.GetHashAndReset(digest);

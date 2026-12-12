@@ -81,7 +81,7 @@
 | Play games on the desktop app | [Installation](Installation.md), [User guide](UserGuide.md), [FAQ](FAQ.md) |
 | Use the headless emulator or automate tests | [CLI reference](CliReference.md), [Diagnostics](Diagnostics.md) |
 | Configure settings, profiles, or controllers | [Configuration](Configuration.md), [User guide](UserGuide.md) |
-| Understand save states, cheats, disc patches, or TAS movies | [Save states](SaveStates.md), [Cheats](Cheats.md), [Disc patches](DiscPatches.md), [TAS movies](Tas.md) |
+| Understand save states, cheats, disc patches, or TAS movies | [Save states](SaveStates.md), [Cheats](Cheats.md), [Disc patches](DiscPatches.md), [Runtime game patches](GamePatches.md), [TAS movies](Tas.md) |
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
@@ -98,9 +98,9 @@ chat/delay hardening plus a final-frame completion fix, Flatpak repository/sandb
 diagnostics, and the theme-switch fix; the post-tag audit also fixed the netplay
 completion/content fingerprint and stop paths, PAL2 true-2x clipping, memory-viewer
 region bounds, mixed-width CPU frame tails, focus-loss turbo toggles, save-directory
-synchronization, theme-label localization, and per-game data cleanup/disk usage. The
-suite is **3,169/3,169**; Release build, format, InspectCode, strict docs, and the desktop
-smoke are clean. No tag has been cut for
+synchronization, theme-label localization, per-game data cleanup/disk usage, and runtime
+game patches. The suite is **3,190/3,190**; Release build, format, InspectCode, strict
+docs, and the desktop smoke are clean. No tag has been cut for
 this snapshot.
 
 **2026-12-05, v1.22.0 VRR and paged-library release.** Adaptive sync now presents each
@@ -261,9 +261,10 @@ the remaining work.
 - [CLI reference](CliReference.md) — commands, options, exit codes, JSON, and file formats.
 - [Configuration](Configuration.md) — `settings.json`, profiles, paths, input, NVRAM, environment.
 - [Cover art](CoverArt.md) — online catalog, WebP pack, matching, R2 hosting, and takedown.
-- [Save states](SaveStates.md) — `.tdos` v3 layout, validation, slots, and diffing.
+- [Save states](SaveStates.md) — `.tdos` v4 layout, validation, slots, and diffing.
 - [Cheats](Cheats.md) - per-game code syntax, RAM search, desktop manager, and CLI.
 - [Disc patches](DiscPatches.md) - IPS/BPS/xdelta3 application, verification, desktop/CLI flows, and per-game profiles.
+- [Runtime game patches](GamePatches.md) - in-memory patch documents, the Game Patches window, patch-set hashes, and CLI flows.
 - [TAS movies](Tas.md) — `.5domovie` recording, replay, verification, branching, and editing.
 - [Audio](Audio.md) — DSP clock, OpenAL output, WAV capture, tap, analysis, and pacing.
 - [Video](Video.md) — VDLP, frame assembly, OpenGL/GLES pipeline, filters, and probes.

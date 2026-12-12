@@ -13,6 +13,7 @@ internal sealed record CliMovieInfoResult(
     string? GameId,
     string? DiscHash,
     string? DiscFile,
+    string? PatchSetHash,
     string? BiosMd5,
     string? BiosName,
     long StartFrame,

@@ -14,6 +14,7 @@ namespace FiveDo.Host;
 /// <param name="Sections">Section table.</param>
 /// <param name="Compressed">Whether at least one section payload is compressed.</param>
 /// <param name="StoredLength">State length on disk in bytes.</param>
+/// <param name="PatchSetHash">Recorded active game patch-set hash, or empty.</param>
 public sealed record StateInfo(
     ushort Version,
     string EmulatorVersion,
@@ -24,4 +25,5 @@ public sealed record StateInfo(
     long FramesExecuted,
     IReadOnlyList<StateSectionInfo> Sections,
     bool Compressed = false,
-    long StoredLength = 0);
+    long StoredLength = 0,
+    string PatchSetHash = "");

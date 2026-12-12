@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-12
 **Release:** v1.22.0
-**Suite:** 3,169/3,169
+**Suite:** 3,190/3,190
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -31,10 +31,10 @@ measurement.
    `PLAT-05`/`PLAT-06`/`PLAT-17` when the named macOS/GLES hardware is available;
    `SYS-29` when representative real MDS/CCD images are available.
 4. **After signing:** `REL-15` download/verify/apply/rollback needs `UX-16` signing.
-5. **RPCS3-benchmark UX:** `UX-51` runtime game patches is the highest-value gap;
-   `UX-53` CEL/VRAM inspector is the next developer-tool candidate, and `UX-59` is the
-   visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, and `UX-57` are P3 polish
-   and should not displace the current rendering/media work. `UX-58` library compatibility
+5. **RPCS3-benchmark UX:** `UX-53` CEL/VRAM inspector is the next developer-tool
+   candidate, and `UX-59` is the visual patch creator that follows the completed `UX-51`.
+   `UX-54`, `UX-55`, and `UX-57` are P3 polish and should not displace the current
+   rendering/media work. `UX-51` runtime game patches and `UX-58` library compatibility
    badges, filters, and sort are complete.
 6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
    tracking, and `UX-62` per-game data cleanup are complete. `UX-60` disc ripper is the
@@ -185,30 +185,6 @@ references: `rpcs3/rpcs3qt/patch_manager_dialog.*`,
 `Emu/RSX/Overlays/overlay_perf_metrics.*` (performance overlay); and
 `rpcs3/rpcs3qt/game_list_frame.*` plus `settings_dialog.*` (library notes and per-game
 config).
-
-- [ ] **UX-51 — Runtime game-patch manager** — **Candidate**, L.
-  - Remaining: add `GamePatchDocument` (`patches/<gameId>.json` plus `global.json`) and
-    a sparse `DiscPatchOverlay` that applies IPS/BPS/xdelta3 patches in memory at boot
-    through a `PatchedDiscSource`, instead of writing a new image. This keeps one clean
-    image per game and lets translation, bug-fix, and widescreen patch packs update
-    without a new 5DO release. Support enable/disable, groups, author/notes, order and
-    conflict validation, and a stable patch-set hash. Reuse `DiscPatch`, `SYS-32`,
-    `CheatStore`, and `DiscPatchProfile`. Add CLI
-    `patch list|enable|disable|import|inspect|scan|verify` and `run --patch`, a
-    **File > Game Patches...** desktop window, and a library/details badge. Record the
-    patch-set hash in save-state and movie headers; require a match for netplay and
-    disable or warn in RetroAchievements hardcore mode. Start with 2048-byte ISO/IMG;
-    BIN/CUE/CHD raw-offset mapping is a documented residual unless the MVP covers it or
-    caches a patched copy for raw containers.
-    Document the IPS 16 MB offset limit; BPS covers larger patches. User-supplied patch
-    packs only: do not bundle copyrighted patches, and verify any downloaded catalog
-    entry with SHA-256 before import.
-  - Done when: a clean ISO/IMG boots with an enabled IPS/BPS/xdelta3 patch without
-    modifying the source, the source image hash is unchanged, the patched frame/state
-    hash is deterministic, the CLI and desktop can list/enable/disable/import, mismatch
-    handling is tested for save states/netplay/TAS, and `docs/GamePatches.md`,
-    `DiscPatches.md`, `CliReference.md`, `UserGuide.md`, and `Configuration.md` are
-    updated.
 
 - [ ] **UX-53 — CEL/VRAM inspector** — **Candidate**, L.
   - Remaining: add an interactive frame inspector that captures the CEL list/CCB chain,
@@ -474,6 +450,21 @@ history remains in git history; the checklist below is the current record.
   compare/delete, GIF/WAV/MP4. Evidence: [UserGuide.md](UserGuide.md).
 - [X] **UX-50** — TAS multi-player movie editor, input recorder/timeline for players 1-6.
   Evidence: [UserGuide.md](UserGuide.md), [CliReference.md](CliReference.md).
+- [X] **UX-51** — Runtime game-patch manager: `GamePatchDocument` at
+  `patches/<gameId>.json` plus `global.json`, imported files deduplicated by SHA-256, a
+  sparse `PatchOverlay`/`PatchedDiscSource` that applies IPS/BPS/xdelta3 in memory at
+  boot, groups/authors/notes, ordering and source/target-chain conflict validation, and a
+  stable patch-set hash. CLI `patch list|enable|disable|remove|import|inspect|scan|verify`
+  and repeatable `run --patch`; **File > Game Patches...** desktop window, library
+  **Patched** badge, and Game Details row. The hash is stored in save-state format v4 and
+  movie headers, included in the netplay content fingerprint, and suspends
+  RetroAchievements hardcore for patched sessions. A real 600-frame ISO boot confirmed
+  an unchanged source image and deterministic patched frame/PC/patch-set results.
+  Evidence: [GamePatches.md](GamePatches.md), [CliReference.md](CliReference.md),
+  [UserGuide.md](UserGuide.md), [SaveStates.md](SaveStates.md), [Tas.md](Tas.md),
+  [Configuration.md](Configuration.md), `GamePatchTests`, `CliGamePatchTests`,
+  `LibraryPatchesTests`, `SaveStateTests`, `MovieVerifierTests`, `NetplayCodecTests`.
+
 - [X] **UX-52** — Read-only DRAM/VRAM memory viewer with paging, follow-PC, region labels,
   text/hex/8/16/32-bit search, copy, add/freeze-as-cheat, frame-end emulation-thread
   snapshots, and CLI `memory read|search`.
@@ -677,10 +668,10 @@ status; `REL-15` waits on `UX-16`.
    acceptance run remains. `SYS-30` and `SYS-32` disc patches are complete.
 10. **Platform evidence:** `PLAT-06`, `PLAT-17`, and `PLAT-05` when the named hardware is
     reachable. `PLAT-19` stays blocked on Avalonia Wayland support.
-11. **RPCS3-benchmark UX:** `UX-51` runtime game patches is the highest-value addition
-    after the current rendering/media work; `UX-53` is the next developer tool and
-    `UX-59` is the visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, and
-    `UX-57` are P3 polish; `UX-58` is complete. None changes emulation behavior.
+11. **RPCS3-benchmark UX:** `UX-51` runtime game patches is complete; `UX-53` is the
+    next developer tool and `UX-59` is the visual patch creator that follows `UX-51`.
+    `UX-54`, `UX-55`, and `UX-57` are P3 polish; `UX-58` is complete. None changes
+    emulation behavior.
 12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
     tracking, and `UX-62` per-game data cleanup are complete; `UX-60` disc ripper is the
     strongest product candidate; `UX-65`-`UX-71` are bounded input, audio, netplay, and
@@ -770,6 +761,8 @@ bash packaging/linux/build-flatpak-repo.sh --bundle artifacts/bundle/linux-x64 -
 - [NetplayProbe.md](NetplayProbe.md) — direct-IP netplay evidence.
 - [RetroAchievements.md](RetroAchievements.md) — achievement client, leaderboards, limits.
 - [DiscPatches.md](DiscPatches.md) — IPS/BPS/xdelta3 patch behavior and evidence.
+- [GamePatches.md](GamePatches.md) — in-memory game patch documents, overlay, hashes,
+  CLI/desktop flows, and evidence.
 
 Detailed pre-2026-12-11 history is retained in git history. New work belongs here; a
 completed item moves from §2 to §4 when its done-when line is satisfied and its evidence

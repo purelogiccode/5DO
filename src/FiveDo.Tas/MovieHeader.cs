@@ -31,6 +31,9 @@ public sealed record MovieHeader
     /// <summary>Gets the disc file name only, never a full local path.</summary>
     public string? DiscFile { get; init; }
 
+    /// <summary>Gets the active game patch-set hash, or <see langword="null"/> when unpatched.</summary>
+    public string? PatchSetHash { get; init; }
+
     /// <summary>Gets the MD5 of the primary BIOS used for the recording.</summary>
     public string? BiosMd5 { get; init; }
 

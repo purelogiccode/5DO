@@ -5,6 +5,9 @@ single-file disc image and write a new patched image. Patches are never bundled 
 the user supplies a patch they are allowed to use and is responsible for its source and
 licensing.
 
+For the in-memory runtime manager that keeps the clean image and applies patches at boot,
+see [GamePatches.md](GamePatches.md).
+
 ## Scope
 
 - Supported sources: **ISO**, **BIN**, and **IMG** with one data track, plus **CHD**.

@@ -15,7 +15,7 @@ public sealed class FiveDoStateDocumentTests
     [Fact]
     public void Parse_ReadsTheHeaderAndSections()
     {
-        byte[] state = CreateState(("1.0.0", 60, 0x1234, "bios-hash", "disc-hash", 100L));
+        byte[] state = CreateState(("1.0.0", 60, 0x1234, "bios-hash", "disc-hash", 100L, "patch-set-hash"));
 
         FiveDoStateDocument document = FiveDoStateDocument.Parse(state);
 
@@ -24,6 +24,7 @@ public sealed class FiveDoStateDocumentTests
         Assert.Equal(0x1234u, document.FixMode);
         Assert.Equal("bios-hash", document.BiosHash);
         Assert.Equal("disc-hash", document.DiscHash);
+        Assert.Equal("patch-set-hash", document.PatchSetHash);
         Assert.Equal(100L, document.Frames);
         Assert.Equal(2, document.Sections.Count);
         Assert.Equal(FirstSectionId, document.Sections[0].Id);
@@ -93,6 +94,7 @@ public sealed class FiveDoStateDocumentTests
         Assert.Equal(document.FixMode, reparsed.FixMode);
         Assert.Equal(document.BiosHash, reparsed.BiosHash);
         Assert.Equal(document.DiscHash, reparsed.DiscHash);
+        Assert.Equal(document.PatchSetHash, reparsed.PatchSetHash);
         Assert.Equal(document.Frames, reparsed.Frames);
         Assert.Single(reparsed.Sections);
         Assert.Equal([7, 7, 7], reparsed.Sections[0].Payload);
@@ -126,10 +128,10 @@ public sealed class FiveDoStateDocumentTests
     }
 
     private static byte[] CreateState(
-        (string EmulatorVersion, int ArmClock, uint FixMode, string BiosHash, string DiscHash, long Frames)? header = null)
+        (string EmulatorVersion, int ArmClock, uint FixMode, string BiosHash, string DiscHash, long Frames, string PatchSetHash)? header = null)
     {
-        (string emulatorVersion, int armClock, uint fixMode, string biosHash, string discHash, long frames) =
-            header ?? ("1.0.0", 60, 0x1234, "bios-hash", "disc-hash", 100L);
+        (string emulatorVersion, int armClock, uint fixMode, string biosHash, string discHash, long frames, string patchSetHash) =
+            header ?? ("1.0.0", 60, 0x1234, "bios-hash", "disc-hash", 100L, "patch-set-hash");
 
         var writer = new StateWriter();
         writer.WriteUInt32(StateFormat.Magic);
@@ -140,6 +142,7 @@ public sealed class FiveDoStateDocumentTests
         writer.WriteUInt32(fixMode);
         writer.WriteString(biosHash);
         writer.WriteString(discHash);
+        writer.WriteString(patchSetHash);
         writer.WriteInt64(frames);
         writer.WriteUInt32(StateFormat.FeatureSectionTable);
         writer.WriteUInt32(2);

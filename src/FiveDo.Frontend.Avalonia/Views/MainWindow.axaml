@@ -43,6 +43,8 @@
                           ToolTip.Tip="Show the current disc's volume, game ID, metadata, and fixes." />
                 <MenuItem Header="Apply Disc Patch..." Click="OnApplyDiscPatchAsync"
                           ToolTip.Tip="Apply a user-supplied IPS, BPS, or xdelta3 patch to the current ISO/BIN/IMG image and write a new patched image." />
+                <MenuItem Header="Game Patches..." Click="OnGamePatchesAsync"
+                          ToolTip.Tip="Manage in-memory IPS, BPS, and xdelta3 patches applied when the current game boots." />
                 <MenuItem Header="Compatibility..." Click="OnCompatibilityAsync"
                           ToolTip.Tip="Show the compatibility grade, notes, known issues, and recommended settings for the current game." />
                 <MenuItem Header="Game Metadata..." Click="OnGameMetadataAsync"
@@ -477,6 +479,11 @@
                                                 Margin="4" ToolTip.Tip="{Binding CompatibilityTip}">
                                             <TextBlock Text="Unplayable" />
                                         </Border>
+                                        <Border Classes="badge" IsVisible="{Binding HasGamePatches}"
+                                                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                Margin="4" ToolTip.Tip="{Binding GamePatchTip}">
+                                            <TextBlock Text="{Binding GamePatchBadge}" />
+                                        </Border>
                                         <Button Classes="favorite" Content="{Binding FavoriteGlyph}"
                                                 Tag="{Binding Path}" Click="OnToggleFavorite"
                                                 HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -569,6 +576,10 @@
                                     </Border>
                                     <Border Classes="badge" IsVisible="{Binding IsUnknown}">
                                         <TextBlock Text="Unknown" />
+                                    </Border>
+                                    <Border Classes="badge patched" IsVisible="{Binding HasGamePatches}"
+                                            ToolTip.Tip="{Binding GamePatchTip}">
+                                        <TextBlock Text="{Binding GamePatchBadge}" />
                                     </Border>
                                 </StackPanel>
                             </Grid>

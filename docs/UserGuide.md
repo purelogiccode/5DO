@@ -1004,6 +1004,18 @@ The last patch settings are remembered per game. The CLI equivalent is `disc pat
 applying it. CUE/CDI/NRG/MDS/CCD images must be converted or extracted first. See
 [`DiscPatches.md`](DiscPatches.md).
 
+**File > Game Patches...** manages in-memory patches for the current game. The clean image
+is never modified: enabled IPS, BPS, and xdelta3 entries are applied in order when the disc
+boots and the patch files stay in `patches/files/`. The window imports patches, enables or
+disables entries, changes the order, removes entries, and verifies every file's SHA-256.
+The library shows a **Patched** badge and Game Details shows the active status. The patch
+set is recorded in save states, movies, and the netplay content fingerprint; a different
+set warns on state load, fails movie verification, and rejects a netplay join. Hardcore
+RetroAchievements is suspended for a patched session. Runtime patches currently require a
+single-track ISO/IMG; convert BIN/CUE, CHD, CDI, NRG, MDS, or CCD first. CLI:
+`patch import|list|enable|disable|remove|verify|scan|inspect` and `run --patch`. See
+[`GamePatches.md`](GamePatches.md).
+
 **File > Compatibility...** shows the embedded compatibility grade, playability notes,
 known issues, and recommended BIOS, region, input devices, CEL timing, and fix mode for
 the current game. **Apply Recommended Settings** writes only per-game overrides and keeps

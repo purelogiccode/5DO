@@ -5,6 +5,15 @@
 This section tracks work merged after the v1.22.0 tag and is not a released
 version yet.
 
+- **Runtime game patches.** **File > Game Patches...** imports IPS, BPS, and xdelta3
+  files into a per-game `patches/<gameId>.json` document and applies them in memory at
+  boot, keeping one clean image. Entries support groups, authors, notes, ordering, and
+  SHA-256 verification; a **Patched** library badge and Game Details row show the state.
+  The CLI adds `patch list|enable|disable|remove|import|inspect|scan|verify` and
+  `run --patch`. The stable patch-set hash is recorded in save states (format v4) and
+  movie headers, included in the netplay content fingerprint, and suspends
+  RetroAchievements hardcore for the session. Current runtime sources are single-track
+  ISO/IMG; other containers need conversion first.
 - **Per-game data cleanup and disk usage.** **Manage Game Data...** shows the size of
   save states, screenshots, recordings, cheats, patch files/profile, cover, and metadata,
   with scoped deletion, open-folder actions, and a dry-run-first orphan scan. The CLI adds
@@ -58,7 +67,7 @@ version yet.
   tails, focus-loss turbo toggles, and save-directory/Continue-shelf synchronization are
   fixed as well.
 
-Validation on the merged master: **3,169/3,169 tests**, Release build, format, and
+Validation on the merged master: **3,190/3,190 tests**, Release build, format, and
 InspectCode clean, `mkdocs --strict`, and the desktop smoke marker.
 
 ## 1.22.0 — 2026-12-05

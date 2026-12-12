@@ -980,7 +980,7 @@ no GPU) from a `git archive` of the UX-61 branch, built with .NET 11.0.100 in
 
 This acceptance ran on the UX-61 branch before integration with `SYS-31`, `UX-63`,
 `VID-20`, and the theme fix. The post-integration suite passed **3,132/3,132**; the
-current `master` suite is **3,169/3,169** after `UX-62`.
+current `master` suite is **3,190/3,190** after `UX-51` and `UX-62`.
 
 The acceptance run also found and fixed a pre-existing decoration bug: cover
 resolution ran on raw scanner entries and then called `LibraryItem.Update(entry)`, which

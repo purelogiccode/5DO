@@ -42,6 +42,7 @@ public sealed class FrameSkipStateTests
         _ = reader.ReadUInt32();
         _ = reader.ReadString();
         _ = reader.ReadString();
+        _ = reader.ReadString();
         _ = reader.ReadInt64();
         if ((headerFlags & StateFormat.HeaderFlagFeatureFlags) != 0)
         {

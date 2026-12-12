@@ -130,6 +130,7 @@ internal static class Program
                     "info" => Info(args),
                     "gamedb" => GameDbCommand(args),
                     "disc" => DiscCommand(args),
+                    "patch" => PatchCommand(args),
                     "library" => LibraryCommand(args),
                     "covers" => CoverCommand(args),
                     "metadata" => MetadataCommand(args),
@@ -235,7 +236,7 @@ internal static class Program
 
     private static bool IsDiagnosticCommand(string command)
     {
-        return command is "--version" or "-v" or "--help" or "-h" or "help" or "bench" or "selftest" or "update" or "ffmpeg" or "gamedb" or "metadata" or "doctor";
+        return command is "--version" or "-v" or "--help" or "-h" or "help" or "bench" or "selftest" or "update" or "ffmpeg" or "gamedb" or "metadata" or "doctor" or "patch";
     }
 
     private sealed record BiosLoadResult(
@@ -672,6 +673,10 @@ internal static class Program
         var cheatsDirectory = options.Get("--cheats-dir");
         var cheatAuto = HasFlag(args, "--cheat-auto");
         var realtime = HasFlag(args, "--realtime");
+        var patchDirectory = GamePatchStore.ResolveDirectory(options.Get("--patch-dir"));
+        var adHocPatches = GetOptionValues(args, "--patch");
+        var gamePatchesDisabled = HasFlag(args, "--no-game-patches");
+        var patchSetHash = string.Empty;
         var discPath = options.Positional;
         var playlistOption = options.Get("--playlist");
         if (playlistOption is not null && discPath is not null)
@@ -804,9 +809,26 @@ internal static class Program
             {
                 inputDevices = ParseInputDevices(gameRecord.InputDevices);
             }
+
+            GamePatchApplyResult? patches = ApplyGamePatchesForRun(
+                disc,
+                gameId,
+                patchDirectory,
+                gamePatchesDisabled,
+                adHocPatches);
+            if (patches is not null)
+            {
+                disc = patches.Disc;
+                patchSetHash = patches.PatchSetHash;
+                if (!options.Json)
+                {
+                    Console.Error.WriteLine(
+                        $"game patches: applied {patches.Applied.Count}, set {patchSetHash}");
+                }
+            }
         }
 
-        var discHash = disc is null ? string.Empty : GameId.Compute(disc);
+        var discHash = disc is null ? string.Empty : gameId ?? string.Empty;
         if (movie is not null
             && !string.IsNullOrEmpty(movie.Header.DiscHash)
             && !string.IsNullOrEmpty(discHash)
@@ -814,6 +836,17 @@ internal static class Program
         {
             Console.Error.WriteLine(
                 $"warning: movie was recorded with disc {movie.Header.DiscHash}, current disc is {discHash}.");
+        }
+
+        if (movie is not null
+            && !string.Equals(
+                movie.Header.PatchSetHash ?? string.Empty,
+                patchSetHash,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine(
+                $"warning: movie patch set {DescribePatchSet(movie.Header.PatchSetHash)} differs "
+                + $"from the active patch set {DescribePatchSet(patchSetHash)}.");
         }
 
         NvramSelection nvramSelection = ResolveNvramSelection(
@@ -1194,7 +1227,7 @@ internal static class Program
 
         if (stateIn is not null)
         {
-            machine.LoadStateFromFile(stateIn, gameId);
+            machine.LoadStateFromFile(stateIn, gameId, patchSetHash);
             if (scriptEntries is not null
                 && string.Equals(inputScriptBase, "state", StringComparison.OrdinalIgnoreCase))
             {
@@ -1206,7 +1239,7 @@ internal static class Program
         else if (movie?.State is not null)
         {
             using var stateStream = new MemoryStream(movie.State);
-            machine.LoadState(stateStream);
+            machine.LoadState(stateStream, gameId, patchSetHash);
         }
 
         if (ParseOptionalUnitInterval(options.Get("--cd-volume"), "--cd-volume") is { } cdVolume)
@@ -1288,7 +1321,7 @@ internal static class Program
             if (movieIncludeState)
             {
                 using var stateStream = new MemoryStream();
-                machine.SaveState(stateStream, discHash);
+                machine.SaveState(stateStream, discHash, patchSetHash: patchSetHash);
                 movieState = stateStream.ToArray();
             }
 
@@ -1642,7 +1675,7 @@ internal static class Program
 
         if (stateOut is not null)
         {
-            machine.SaveStateToFile(stateOut, discHash);
+            machine.SaveStateToFile(stateOut, discHash, patchSetHash: patchSetHash);
         }
 
         MovieVerification? movieVerification = null;
@@ -1655,6 +1688,7 @@ internal static class Program
                 GameId = gameId,
                 DiscHash = string.IsNullOrEmpty(discHash) ? null : discHash,
                 DiscFile = discPath is null ? null : Path.GetFileName(discPath),
+                PatchSetHash = string.IsNullOrEmpty(patchSetHash) ? null : patchSetHash,
                 BiosMd5 = biosLoad.Image?.Md5,
                 BiosName = biosLoad.Selection?.Primary?.Name
                     ?? (biosLoad.PrimaryPath is null
@@ -1683,7 +1717,8 @@ internal static class Program
                 (int)(machine.FramesExecuted - movieStartFrame),
                 FrameHash(machine),
                 machine.Cpu.ProgramCounter,
-                finalStateHash);
+                finalStateHash,
+                patchSetHash);
             foreach (var difference in MovieVerifier.CompareOptions(movieHeader, BuildMovieOptions(machine)))
             {
                 Console.Error.WriteLine($"movie option: {difference}");
@@ -1861,7 +1896,8 @@ internal static class Program
                 && !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported,
             JitLastFailure: machine.Cpu.JitLastFailure,
             BiosRsaPatched: biosLoad.Image?.RsaPatched ?? false,
-            BiosRsaDisabled: biosLoad.Image?.RsaDisabled ?? false);
+            BiosRsaDisabled: biosLoad.Image?.RsaDisabled ?? false,
+            PatchSetHash: string.IsNullOrEmpty(patchSetHash) ? null : patchSetHash);
 
         if (mp4Error is not null)
         {
@@ -4106,6 +4142,608 @@ internal static class Program
             : null;
     }
 
+    private static int PatchCommand(string[] args)
+    {
+        if (args.Length < 2)
+        {
+            throw new ArgumentException(
+                "patch needs a subcommand: list, enable, disable, import, inspect, scan, or verify.",
+                nameof(args));
+        }
+
+        if (string.Equals(args[1], "inspect", StringComparison.OrdinalIgnoreCase))
+        {
+            var rewritten = new string[args.Length + 1];
+            rewritten[0] = "disc";
+            rewritten[1] = "patch";
+            rewritten[2] = "inspect";
+            Array.Copy(args, 2, rewritten, 3, args.Length - 2);
+            return DiscPatchInspectCommand(rewritten);
+        }
+
+        ParsedOptions options = Parse(args, startIndex: 2);
+        string patchDirectory = GamePatchStore.ResolveDirectory(options.Get("--patch-dir"));
+        var json = options.Json;
+        if (string.Equals(args[1], "list", StringComparison.OrdinalIgnoreCase))
+        {
+            return PatchListCommand(args, options, patchDirectory, json);
+        }
+
+        if (string.Equals(args[1], "enable", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(args[1], "disable", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(args[1], "remove", StringComparison.OrdinalIgnoreCase))
+        {
+            return PatchToggleCommand(args, options, patchDirectory, json, args[1]);
+        }
+
+        if (string.Equals(args[1], "import", StringComparison.OrdinalIgnoreCase))
+        {
+            return PatchImportCommand(args, options, patchDirectory, json);
+        }
+
+        if (string.Equals(args[1], "scan", StringComparison.OrdinalIgnoreCase))
+        {
+            return PatchScanCommand(args, options, patchDirectory, json);
+        }
+
+        if (string.Equals(args[1], "verify", StringComparison.OrdinalIgnoreCase))
+        {
+            return PatchVerifyCommand(args, options, patchDirectory, json);
+        }
+
+        throw new ArgumentException($"Unknown patch subcommand '{args[1]}'.", nameof(args));
+    }
+
+    private static int PatchListCommand(
+        string[] args,
+        ParsedOptions options,
+        string patchDirectory,
+        bool json)
+    {
+        string? gameId = ResolveGameIdValue(options.Get("--game"));
+        var entries = new List<CliGamePatchEntry>();
+        var warnings = new List<string>();
+        var errors = new List<string>();
+        var setHash = string.Empty;
+        if (gameId is not null)
+        {
+            GamePatchResolution resolution = GamePatchStore.Resolve(
+                patchDirectory,
+                gameId,
+                verifyFiles: HasFlag(args, "--verify"));
+            warnings.AddRange(resolution.Warnings);
+            errors.AddRange(resolution.Errors);
+            setHash = GamePatchStore.ComputeSetHash(resolution.Entries);
+            entries.AddRange(resolution.Entries.Select(ToCliGamePatchEntry));
+        }
+        else
+        {
+            IEnumerable<string> documents = Directory.Exists(patchDirectory)
+                ? Directory
+                    .EnumerateFiles(patchDirectory, "*.json", SearchOption.TopDirectoryOnly)
+                    .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                : [];
+            foreach (string documentPath in documents)
+            {
+                var documentGame = Path.GetFileNameWithoutExtension(documentPath);
+                GamePatchDocument document = GamePatchStore.Load(patchDirectory, documentGame);
+                foreach (GamePatchEntry entry in document.Patches)
+                {
+                    GamePatchEntry copy = entry.Clone();
+                    copy.Origin = string.Equals(
+                        GamePatchStore.NormalizeGameId(documentGame),
+                        "global",
+                        StringComparison.Ordinal)
+                        ? "global"
+                        : "game";
+                    entries.Add(ToCliGamePatchEntry(copy));
+                }
+            }
+        }
+
+        var result = new CliGamePatchListResult(
+            Ok: errors.Count == 0,
+            GameId: gameId,
+            PatchDirectory: patchDirectory,
+            PatchSetHash: setHash,
+            Patches: entries,
+            Warnings: warnings,
+            Errors: errors);
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliGamePatchListResult));
+            return result.Ok ? 0 : 1;
+        }
+
+        Console.WriteLine($"patch directory: {patchDirectory}");
+        if (gameId is not null)
+        {
+            Console.WriteLine($"game:            {gameId}");
+            Console.WriteLine($"patch set:       {(setHash.Length == 0 ? "(none)" : setHash)}");
+        }
+
+        if (entries.Count == 0)
+        {
+            Console.WriteLine("No patch entries.");
+        }
+        else
+        {
+            Console.WriteLine($"{"enabled",-7} {"order",5} {"format",-8} {"origin",-6} id           name");
+            foreach (CliGamePatchEntry entry in entries)
+            {
+                Console.WriteLine(
+                    $"{(entry.Enabled ? "yes" : "no"),-7} {entry.Order,5} "
+                    + $"{entry.Format,-8} {entry.Origin,-6} {entry.Id,-12} {entry.Name}");
+            }
+        }
+
+        foreach (var warning in warnings)
+        {
+            Console.WriteLine($"warning: {warning}");
+        }
+
+        foreach (var error in errors)
+        {
+            Console.WriteLine($"error: {error}");
+        }
+
+        return result.Ok ? 0 : 1;
+    }
+
+    private static int PatchToggleCommand(
+        string[] args,
+        ParsedOptions options,
+        string patchDirectory,
+        bool json,
+        string subcommand)
+    {
+        var entryId = options.Positional
+            ?? throw new ArgumentException($"patch {subcommand} needs an entry ID.", nameof(args));
+        var global = HasFlag(args, "--global");
+        string? gameId = ResolveGameIdValue(options.Get("--game"));
+        if (!global && gameId is null)
+        {
+            throw new ArgumentException(
+                $"patch {subcommand} needs --game <gameId|disc> or --global.",
+                nameof(args));
+        }
+
+        var removed = string.Equals(subcommand, "remove", StringComparison.OrdinalIgnoreCase);
+        var enabled = string.Equals(subcommand, "enable", StringComparison.OrdinalIgnoreCase);
+        bool updated;
+        if (removed)
+        {
+            updated = GamePatchStore.Remove(
+                patchDirectory,
+                global ? string.Empty : gameId!,
+                entryId,
+                global);
+        }
+        else
+        {
+            updated = GamePatchStore.SetEnabled(
+                patchDirectory,
+                global ? string.Empty : gameId!,
+                entryId,
+                enabled,
+                global);
+        }
+
+        if (!updated)
+        {
+            throw new InvalidDataException($"Patch entry '{entryId}' was not found.");
+        }
+
+        var documentGame = global ? string.Empty : gameId!;
+        string setHash = global
+            ? GamePatchStore.ComputeSetHash([.. GamePatchStore.Load(patchDirectory, null).Patches])
+            : GamePatchStore.ComputeSetHash(
+                GamePatchStore.Resolve(patchDirectory, documentGame).Entries);
+        var result = new CliGamePatchActionResult(
+            Ok: true,
+            GameId: global ? "global" : documentGame,
+            EntryId: entryId,
+            Enabled: enabled && !removed,
+            Removed: removed,
+            PatchSetHash: setHash);
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliGamePatchActionResult));
+            return 0;
+        }
+
+        var action = removed ? "removed" : enabled ? "enabled" : "disabled";
+        Console.WriteLine($"patch {entryId} {action} for {result.GameId}.");
+        if (setHash.Length > 0)
+        {
+            Console.WriteLine($"patch set: {setHash}");
+        }
+
+        return 0;
+    }
+
+    private static int PatchImportCommand(
+        string[] args,
+        ParsedOptions options,
+        string patchDirectory,
+        bool json)
+    {
+        var patchPath = options.Positional
+            ?? throw new ArgumentException("patch import needs a patch file path.", nameof(args));
+        var global = HasFlag(args, "--global");
+        string? gameId = ResolveGameIdValue(options.Get("--game"));
+        if (!global && gameId is null)
+        {
+            throw new ArgumentException(
+                "patch import needs --game <gameId|disc> or --global.",
+                nameof(options));
+        }
+
+        var games = new List<string>();
+        var gamesOption = options.Get("--games");
+        if (!string.IsNullOrWhiteSpace(gamesOption))
+        {
+            foreach (var value in gamesOption.Split(
+                         [',', ';'],
+                         StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                games.Add(value);
+            }
+        }
+
+        int? order = options.Get("--order") is null ? null : options.GetInt("--order", 0);
+        GamePatchEntry entry = GamePatchStore.Import(
+            patchDirectory,
+            patchPath,
+            global ? null : gameId,
+            new GamePatchImportOptions
+            {
+                Name = options.Get("--name"),
+                Group = options.Get("--group"),
+                Author = options.Get("--author"),
+                Notes = options.Get("--notes"),
+                Enabled = HasFlag(args, "--enable"),
+                Order = order,
+                Games = games,
+                ExpectedSha256 = options.Get("--sha256"),
+            });
+        entry.Origin = global ? "global" : "game";
+        var detail = ToCliGamePatchEntry(entry);
+        var result = new CliGamePatchImportResult(
+            Ok: true,
+            GameId: global ? "global" : gameId!,
+            Entry: detail,
+            Document: GamePatchStore.ResolveDocumentPath(patchDirectory, global ? null : gameId),
+            PatchDirectory: patchDirectory);
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliGamePatchImportResult));
+            return 0;
+        }
+
+        Console.WriteLine($"imported {detail.Name} as {detail.Id}.");
+        Console.WriteLine($"file:     {detail.File}");
+        Console.WriteLine($"sha256:   {detail.Sha256}");
+        Console.WriteLine($"document: {result.Document}");
+        Console.WriteLine(detail.Enabled ? "The patch is enabled." : "The patch is disabled.");
+        return 0;
+    }
+
+    private static int PatchScanCommand(
+        string[] args,
+        ParsedOptions options,
+        string patchDirectory,
+        bool json)
+    {
+        string directory = options.Positional is null
+            ? patchDirectory
+            : GamePatchStore.ResolveDirectory(options.Positional);
+        IReadOnlyList<GamePatchScanItem> items = GamePatchStore.Scan(
+            directory,
+            recursive: !HasFlag(args, "--no-recursive"));
+        if (HasFlag(args, "--import"))
+        {
+            var global = HasFlag(args, "--global");
+            string? gameId = ResolveGameIdValue(options.Get("--game"));
+            if (!global && gameId is null)
+            {
+                throw new ArgumentException(
+                    "patch scan --import needs --game <gameId|disc> or --global.",
+                    nameof(args));
+            }
+
+            foreach (GamePatchScanItem item in items)
+            {
+                _ = GamePatchStore.Import(
+                    patchDirectory,
+                    item.Path,
+                    global ? null : gameId,
+                    new GamePatchImportOptions
+                    {
+                        Enabled = HasFlag(args, "--enable"),
+                    });
+            }
+
+            if (!json)
+            {
+                Console.WriteLine($"Imported {items.Count} patch file(s).");
+            }
+        }
+
+        var result = new CliGamePatchScanResult(
+            Ok: true,
+            Directory: Path.GetFullPath(directory),
+            Patches: items
+                .Select(item => new CliGamePatchScanItem(
+                    item.Path,
+                    item.Format.ToString().ToLowerInvariant(),
+                    item.Bytes,
+                    item.Sha256))
+                .ToArray());
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliGamePatchScanResult));
+            return 0;
+        }
+
+        Console.WriteLine($"directory: {result.Directory}");
+        Console.WriteLine($"patches:   {result.Patches.Count}");
+        foreach (CliGamePatchScanItem item in result.Patches)
+        {
+            Console.WriteLine(
+                $"{item.Format,-8} {item.Bytes,12} {item.Sha256} {item.Path}");
+        }
+
+        return 0;
+    }
+
+    private static int PatchVerifyCommand(
+        string[] args,
+        ParsedOptions options,
+        string patchDirectory,
+        bool json)
+    {
+        string? gameId = ResolveGameIdValue(options.Get("--game"));
+        if (gameId is null)
+        {
+            throw new ArgumentException(
+                "patch verify needs --game <gameId|disc>.",
+                nameof(args));
+        }
+
+        var verifyFiles = !HasFlag(args, "--no-files");
+        GamePatchResolution resolution = GamePatchStore.Resolve(patchDirectory, gameId, verifyFiles);
+        var errors = new List<string>(resolution.Errors);
+        var warnings = new List<string>(resolution.Warnings);
+        var sourcePath = options.Get("--source");
+        string? sourceSha = null;
+        string? targetSha = null;
+        long? sourceBytes = null;
+        long? targetBytes = null;
+        var setHash = GamePatchStore.ComputeSetHash(resolution.Entries);
+        if (!string.IsNullOrWhiteSpace(sourcePath))
+        {
+            using IDiscSource disc = DiscImageFactory.Open(sourcePath);
+            sourceSha = DiscContentHash.Compute(disc);
+            sourceBytes = (long)disc.SectorCount * disc.SectorSize;
+            if (errors.Count == 0)
+            {
+                try
+                {
+                    GamePatchApplyResult? applied = GamePatchSet.Apply(
+                        disc,
+                        patchDirectory,
+                        resolution.Entries,
+                        verifyFiles);
+                    if (applied is null)
+                    {
+                        targetSha = sourceSha;
+                        targetBytes = sourceBytes;
+                    }
+                    else
+                    {
+                        setHash = applied.PatchSetHash;
+                        targetSha = DiscContentHash.Compute(applied.Disc);
+                        targetBytes = (long)applied.Disc.SectorCount * applied.Disc.SectorSize;
+                        applied.Disc.Dispose();
+                    }
+                }
+                catch (DiscPatchException exception)
+                {
+                    errors.Add(exception.Message);
+                }
+            }
+        }
+
+        var entryResults = resolution.Entries
+            .Select(entry =>
+            {
+                GamePatchVerification verification = GamePatchStore.Verify(patchDirectory, entry);
+                return new CliGamePatchVerificationItem(
+                    verification.Entry.Id,
+                    verification.Entry.Name,
+                    verification.Exists,
+                    verification.HashMatches,
+                    verification.Path,
+                    verification.Message);
+            })
+            .ToArray();
+        var result = new CliGamePatchVerifyResult(
+            Ok: errors.Count == 0,
+            GameId: gameId,
+            PatchDirectory: patchDirectory,
+            PatchSetHash: setHash,
+            Source: string.IsNullOrWhiteSpace(sourcePath) ? null : Path.GetFullPath(sourcePath),
+            SourceBytes: sourceBytes,
+            TargetBytes: targetBytes,
+            SourceSha256: sourceSha,
+            TargetSha256: targetSha,
+            Entries: entryResults,
+            Warnings: warnings,
+            Errors: errors);
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliGamePatchVerifyResult));
+            return result.Ok ? 0 : 1;
+        }
+
+        Console.WriteLine($"game:      {gameId}");
+        Console.WriteLine($"patches:   {resolution.EnabledEntries.Count} enabled / {resolution.Entries.Count} total");
+        Console.WriteLine($"patch set: {(setHash.Length == 0 ? "(none)" : setHash)}");
+        foreach (CliGamePatchVerificationItem entry in entryResults)
+        {
+            Console.WriteLine(
+                $"{(entry.HashMatches ? "ok" : "FAIL"),-4} {entry.Id,-12} {entry.Name}");
+        }
+
+        if (sourceSha is not null)
+        {
+            Console.WriteLine($"source:    {sourceSha}");
+        }
+
+        if (targetSha is not null)
+        {
+            Console.WriteLine($"target:    {targetSha}");
+        }
+
+        foreach (var warning in warnings)
+        {
+            Console.WriteLine($"warning: {warning}");
+        }
+
+        foreach (var error in errors)
+        {
+            Console.WriteLine($"error: {error}");
+        }
+
+        return result.Ok ? 0 : 1;
+    }
+
+    private static GamePatchApplyResult? ApplyGamePatchesForRun(
+        IDiscSource disc,
+        string gameId,
+        string patchDirectory,
+        bool gamePatchesDisabled,
+        List<string> adHocPatches)
+    {
+        if (gamePatchesDisabled)
+        {
+            if (adHocPatches.Count == 0)
+            {
+                return null;
+            }
+
+            if (!DiscPatch.SupportsInMemoryPatch(disc))
+            {
+                Console.Error.WriteLine(
+                    "warning: runtime game patches need a single-track ISO/IMG source; "
+                    + "this container was opened unpatched.");
+                return null;
+            }
+
+            return GamePatchSet.Apply(
+                disc,
+                patchDirectory,
+                [],
+                verifyFiles: false,
+                adHocPatches);
+        }
+
+        GamePatchResolution resolution = GamePatchStore.Resolve(
+            patchDirectory,
+            gameId,
+            verifyFiles: true);
+        foreach (var warning in resolution.Warnings)
+        {
+            Console.Error.WriteLine($"warning: {warning}");
+        }
+
+        if (!resolution.IsValid)
+        {
+            Console.Error.WriteLine(
+                "warning: game patches were skipped: " + string.Join(" ", resolution.Errors));
+            return null;
+        }
+
+        if (resolution.EnabledEntries.Count == 0 && adHocPatches.Count == 0)
+        {
+            return null;
+        }
+
+        if (!DiscPatch.SupportsInMemoryPatch(disc))
+        {
+            Console.Error.WriteLine(
+                "warning: runtime game patches need a single-track ISO/IMG source; "
+                + "this container was opened unpatched.");
+            return null;
+        }
+
+        return GamePatchSet.Apply(
+            disc,
+            patchDirectory,
+            resolution.Entries,
+            verifyFiles: true,
+            adHocPatches);
+    }
+
+    private static string DescribePatchSet(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "(none)" : value;
+    }
+
+    private static string? ResolveGameIdValue(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var text = value.Trim();
+        if (File.Exists(text))
+        {
+            using IDiscSource disc = DiscImageFactory.Open(text);
+            if (disc.SectorCount < 2)
+            {
+                throw new ArgumentException(
+                    $"The disc '{text}' is too small for a game ID.",
+                    nameof(value));
+            }
+
+            return GameId.Compute(disc);
+        }
+
+        return GamePatchStore.NormalizeGameId(text);
+    }
+
+    private static CliGamePatchEntry ToCliGamePatchEntry(GamePatchEntry entry)
+    {
+        return new CliGamePatchEntry(
+            Id: entry.Id,
+            Name: entry.Name,
+            Group: entry.Group,
+            Author: entry.Author,
+            Notes: entry.Notes,
+            File: entry.File,
+            Format: entry.Format.ToString().ToLowerInvariant(),
+            Sha256: entry.Sha256,
+            SourceSha256: string.IsNullOrEmpty(entry.SourceSha256) ? null : entry.SourceSha256,
+            TargetSha256: string.IsNullOrEmpty(entry.TargetSha256) ? null : entry.TargetSha256,
+            Enabled: entry.Enabled,
+            Order: entry.Order,
+            Games: [.. entry.Games],
+            Origin: entry.Origin);
+    }
+
     private static int DiscPatchCommand(string[] args)
     {
         if (args.Length >= 3
@@ -6177,6 +6815,7 @@ internal static class Program
             GameId: movie.Header.GameId,
             DiscHash: movie.Header.DiscHash,
             DiscFile: movie.Header.DiscFile,
+            PatchSetHash: movie.Header.PatchSetHash,
             BiosMd5: movie.Header.BiosMd5,
             BiosName: movie.Header.BiosName,
             StartFrame: movie.Header.StartFrame,
@@ -6203,6 +6842,10 @@ internal static class Program
         Console.WriteLine($"game:        {info.GameName ?? "(unknown)"}");
         Console.WriteLine($"game id:     {info.GameId ?? "(unknown)"}");
         Console.WriteLine($"disc:        {info.DiscFile ?? "(none)"} {info.DiscHash}");
+        if (!string.IsNullOrEmpty(info.PatchSetHash))
+        {
+            Console.WriteLine($"patch set:   {info.PatchSetHash}");
+        }
         Console.WriteLine($"bios:        {info.BiosName ?? "(none)"} {info.BiosMd5}");
         Console.WriteLine($"frames:      {info.FrameCount} input{(info.EmulatedFrames is { } emulated && emulated != info.FrameCount ? $", {emulated} emulated" : string.Empty)} (start {info.StartFrame}, end {info.EndFrame})");
         Console.WriteLine($"state:       {(info.HasState ? $"{info.StateBytes} bytes" : "none")}");
@@ -7165,6 +7808,10 @@ internal static class Program
 
         Console.WriteLine($"disc hash:   {result.DiscHash}");
         Console.WriteLine($"game id:     {result.GameId}");
+        if (!string.IsNullOrEmpty(result.PatchSetHash))
+        {
+            Console.WriteLine($"patch set:   {result.PatchSetHash}");
+        }
         Console.WriteLine($"profile:     {result.Profile}");
         Console.WriteLine($"cpu backend: {result.CpuBackend}");
         if (string.Equals(result.CpuBackend, "Jit", StringComparison.Ordinal))
@@ -7967,6 +8614,26 @@ internal static class Program
         return false;
     }
 
+    private static List<string> GetOptionValues(string[] args, string option)
+    {
+        var values = new List<string>();
+        for (var i = 0; i + 1 < args.Length; i++)
+        {
+            if (!string.Equals(args[i], option, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!args[i + 1].StartsWith("--", StringComparison.Ordinal))
+            {
+                values.Add(args[i + 1]);
+                i++;
+            }
+        }
+
+        return values;
+    }
+
     private static int[] ParseCheckpoints(string? specification)
     {
         if (string.IsNullOrWhiteSpace(specification))
@@ -8055,6 +8722,7 @@ internal static class Program
         Console.WriteLine("             [--opera-dipir] [--opera-soft-reset] [--swi-hle] [--swi-comments]");
         Console.WriteLine("             [--random-seed default|random|SEED] [--poke ADDR=HEX] [--fix-mode 0xMASK] [--no-game-fixes] [--realtime] [--json]");
         Console.WriteLine("             [--cheat path] [--cheat-code code] [--cheat-auto] [--cheats-dir path]");
+        Console.WriteLine("             [--patch file] [--patch-dir path] [--no-game-patches]");
         Console.WriteLine("             [--checkpoints 3000,6000,12000] [--audio-hash] [--state-hash] [--cycle-classes] [--clio-timer-stats]");
         Console.WriteLine("             [--capture-frames 3000,6000] [--capture-dir path]");
         Console.WriteLine("             [--movie-record path] [--movie-play path] [--movie-verify] [--movie-no-state]");
@@ -8083,6 +8751,14 @@ internal static class Program
         Console.WriteLine("  gamedb merge <path> --out path       Merge a fragment into the embedded database.");
         Console.WriteLine("  disc patch <iso|bin|img|chd> --patch patch.ips|patch.bps|patch.xdelta --out patched.iso|patched.chd [--source-sha256 HEX] [--target-sha256 HEX] [--chd-parent PARENT]");
         Console.WriteLine("  disc patch inspect <patch> [--source iso|bin|img|chd] [--chd-parent PARENT] [--json]");
+        Console.WriteLine("  patch list --game <gameId|disc> [--verify] [--patch-dir path] [--json]");
+        Console.WriteLine("  patch import <patch> --game <gameId|disc>|--global [--name NAME] [--enable]");
+        Console.WriteLine("                     [--group GROUP] [--author AUTHOR] [--notes TEXT] [--order N] [--games IDS]");
+        Console.WriteLine("                     [--sha256 HEX] [--patch-dir path] [--json]");
+        Console.WriteLine("  patch enable|disable|remove <id> --game <gameId|disc> [--global] [--patch-dir path] [--json]");
+        Console.WriteLine("  patch scan [dir] [--import --game <gameId|disc>|--global] [--enable] [--no-recursive] [--json]");
+        Console.WriteLine("  patch verify --game <gameId|disc> [--source image] [--no-files] [--patch-dir path] [--json]");
+        Console.WriteLine("                                       Apply IPS/BPS/xdelta3 patches in memory without writing a new image.");
         Console.WriteLine("  disc convert <disc> --out path [--format iso|bin|cue|chd]");
         Console.WriteLine("                                       Convert a data-only image and verify the game ID.");
         Console.WriteLine("  disc tracks <disc> [--json]          List every ISO/BIN/CUE/CHD/CDI/NRG/MDS/CCD/ZIP/7z track.");
@@ -8255,18 +8931,23 @@ internal static class Program
             "--cycle-classes",
             "--disabled",
             "--dry-run",
+            "--enable",
             "--fix",
             "--force",
+            "--global",
             "--high-res",
             "--ignore-case",
             "--include-known",
+            "--import",
             "--json",
             "--latency",
             "--list-locales",
             "--movie-no-state",
             "--movie-verify",
             "--mute-cd",
+            "--no-files",
             "--no-game-fixes",
+            "--no-game-patches",
             "--no-recursive",
             "--no-update-check",
             "--opera-dipir",
@@ -8282,6 +8963,7 @@ internal static class Program
             "--swi-comments",
             "--swi-hle",
             "--true-2x",
+            "--verify",
         };
 
         internal Dictionary<string, string> Values { get; } = new(StringComparer.OrdinalIgnoreCase);

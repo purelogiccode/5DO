@@ -146,6 +146,10 @@ public partial class GameDetailsWindow : Window
             && string.IsNullOrWhiteSpace(organized.Path)
                 ? organized
                 : catalog.Apply(organized);
+        if (_settings is not null)
+        {
+            entry = LibraryPatches.Apply(entry, _settings);
+        }
         IReadOnlyList<SaveStateSlotInfo> slots = [];
         if (!string.IsNullOrWhiteSpace(_saveDirectory))
         {

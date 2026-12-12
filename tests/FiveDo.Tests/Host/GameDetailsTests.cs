@@ -98,6 +98,30 @@ public sealed class GameDetailsTests
     }
 
     [Fact]
+    public void Create_ExposesGamePatchStatus()
+    {
+        var entry = new GameLibraryEntry(
+            "game.iso",
+            "ISO",
+            100,
+            "ABCD1234",
+            "Test Game",
+            Known: true,
+            Error: string.Empty)
+        {
+            HasGamePatches = true,
+            GamePatchBadge = "Patched",
+            GamePatchTip = "1 in-memory patch enabled.",
+        };
+
+        GameDetailsInfo details = GameDetailsInfo.Create(entry, null, [], 0, null);
+
+        Assert.True(details.HasGamePatches);
+        Assert.Equal("Patched", details.GamePatchText);
+        Assert.Equal("1 in-memory patch enabled.", details.GamePatchTip);
+    }
+
+    [Fact]
     public void Create_UsesNameForSlotsWhenUnknownAndToleratesMissingFiles()
     {
         string missingPath = Path.Combine(

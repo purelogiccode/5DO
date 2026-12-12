@@ -155,6 +155,11 @@ public static class StateDiff
         _ = reader.ReadUInt32();
         _ = reader.ReadString();
         var discHash = reader.ReadString();
+        if (version >= 4)
+        {
+            _ = reader.ReadString();
+        }
+
         var frames = reader.ReadInt64();
         if (version >= 3)
         {

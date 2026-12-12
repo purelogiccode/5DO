@@ -10,6 +10,18 @@ interpolation, void-bar, and live-clock features.
 
 ### Added
 
+- **Runtime game patches.** **File > Game Patches...** imports IPS, BPS, and xdelta3
+  files into `patches/<gameId>.json` (plus `global.json`) and applies them in memory at
+  boot through a sparse overlay, leaving the clean image untouched. Entries support
+  groups, authors, notes, ordering, SHA-256 verification, and source/target chain checks;
+  the library and Game Details show a **Patched** badge. CLI `patch
+  list|enable|disable|remove|import|inspect|scan|verify` and repeatable `run --patch`
+  expose the same documents. Save-state format v4 and movie headers record the stable
+  patch-set hash, which is also part of the netplay content fingerprint; a mismatch
+  warns on state load, fails movie verification, and rejects netplay. RetroAchievements
+  hardcore is suspended for patched sessions. Runtime sources are currently single-track
+  ISO/IMG; other containers boot unpatched with a warning. Settings schema 14 adds
+  `PatchesDirectory`.
 - **Per-game data cleanup and disk usage.** **Manage Game Data...** in Game Details and
   **File** shows the size of a game's save states, screenshots, recordings, cheats, patch
   files/profile, cover, and metadata, with scoped deletion, open-folder actions, and a

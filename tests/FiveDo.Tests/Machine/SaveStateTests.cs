@@ -224,6 +224,53 @@ public sealed class SaveStateTests
     }
 
     [Fact]
+    public void LoadState_WarnsOnPatchSetMismatch()
+    {
+        FiveDoMachine writer = CreateMachine();
+        writer.RunFrames(2);
+        using var state = new MemoryStream();
+        writer.SaveState(state, "disc-a", patchSetHash: "set-a");
+
+        FiveDoMachine reader = CreateMachine();
+        state.Position = 0;
+        reader.LoadState(state, "disc-a", "set-b");
+
+        Assert.Contains(
+            reader.StateWarnings,
+            warning => warning.Contains("patch set", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void LoadState_DoesNotWarnOnMatchingPatchSet()
+    {
+        FiveDoMachine writer = CreateMachine();
+        writer.RunFrames(2);
+        using var state = new MemoryStream();
+        writer.SaveState(state, "disc-a", patchSetHash: "set-a");
+
+        FiveDoMachine reader = CreateMachine();
+        state.Position = 0;
+        reader.LoadState(state, "disc-a", "set-a");
+
+        Assert.Empty(reader.StateWarnings);
+    }
+
+    [Fact]
+    public void SaveState_WritesTheActivePatchSetHash()
+    {
+        FiveDoMachine machine = CreateMachine();
+        machine.RunFrames(2);
+        using var state = new MemoryStream();
+        machine.SaveState(state, "disc-a", patchSetHash: "set-a");
+
+        state.Position = 0;
+        StateInfo info = StateInspector.ReadHeader(state);
+
+        Assert.Equal(StateFormat.Version, info.Version);
+        Assert.Equal("set-a", info.PatchSetHash);
+    }
+
+    [Fact]
     public void SaveStateToFile_IsAtomicAndRoundtrips()
     {
         var path = Path.Combine(Path.GetTempPath(), $"fivedo-state-{Guid.NewGuid():N}.tdos");
@@ -547,14 +594,14 @@ public sealed class SaveStateTests
         using var state = new MemoryStream();
         machine.SaveState(state);
         var bytes = state.ToArray();
-        bytes[4] = 4;
+        bytes[4] = 5;
         bytes[5] = 0;
 
         Assert.Throws<InvalidStateException>(() => machine.LoadState(new MemoryStream(bytes)));
     }
 
     [Fact]
-    public void SaveState_WritesVersionThreeFeatureFlagsAndSectionTable()
+    public void SaveState_WritesVersionFourFeatureFlagsAndSectionTable()
     {
         FiveDoMachine machine = CreateMachine();
         machine.RunFrames(2);

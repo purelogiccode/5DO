@@ -515,16 +515,22 @@ public sealed class FiveDoMachine
     /// <param name="destination">Destination stream.</param>
     /// <param name="discHash">Optional game/disc hash stored in the state header.</param>
     /// <param name="compress">When true, large section payloads are Brotli-compressed.</param>
+    /// <param name="patchSetHash">Optional active game patch-set hash stored in the header.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Security",
         "CA5351:Do Not Use Broken Cryptographic Algorithms",
         Justification = "MD5 is the 3DO BIOS/game identifier used by 4DO.")]
-    public void SaveState(Stream destination, string? discHash = null, bool compress = true)
+    public void SaveState(
+        Stream destination,
+        string? discHash = null,
+        bool compress = true,
+        string? patchSetHash = null)
     {
         SaveState(
             destination,
             new StateSaveOptions { CompressionEnabled = compress },
-            discHash);
+            discHash,
+            patchSetHash: patchSetHash);
     }
 
     /// <summary>Saves the complete machine state with explicit serialization options.</summary>
@@ -536,6 +542,7 @@ public sealed class FiveDoMachine
     /// long-lived writer so a multi-megabyte snapshot does not allocate large buffers every
     /// time.
     /// </param>
+    /// <param name="patchSetHash">Optional active game patch-set hash stored in the header.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Security",
         "CA5351:Do Not Use Broken Cryptographic Algorithms",
@@ -544,7 +551,8 @@ public sealed class FiveDoMachine
         Stream destination,
         StateSaveOptions options,
         string? discHash = null,
-        StateWriter? reusableWriter = null)
+        StateWriter? reusableWriter = null,
+        string? patchSetHash = null)
     {
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(options);
@@ -592,6 +600,7 @@ public sealed class FiveDoMachine
         writer.WriteUInt32((uint)Compatibility.FixMode);
         writer.WriteString(ComputeBiosHash());
         writer.WriteString(discHash ?? string.Empty);
+        writer.WriteString(patchSetHash ?? string.Empty);
         writer.WriteInt64(_framesExecuted);
         writer.WriteUInt32(features);
         writer.WriteUInt32((uint)sections.Length);
@@ -614,7 +623,12 @@ public sealed class FiveDoMachine
     /// <param name="path">Destination path.</param>
     /// <param name="discHash">Optional game/disc hash.</param>
     /// <param name="compress">When true, large section payloads are Brotli-compressed.</param>
-    public void SaveStateToFile(string path, string? discHash = null, bool compress = true)
+    /// <param name="patchSetHash">Optional active game patch-set hash.</param>
+    public void SaveStateToFile(
+        string path,
+        string? discHash = null,
+        bool compress = true,
+        string? patchSetHash = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var temporary = path + "." + Path.GetRandomFileName() + ".tmp";
@@ -622,7 +636,7 @@ public sealed class FiveDoMachine
         {
             using (FileStream stream = File.Create(temporary))
             {
-                SaveState(stream, discHash, compress);
+                SaveState(stream, discHash, compress, patchSetHash);
             }
 
             File.Move(temporary, path, overwrite: true);
@@ -654,13 +668,23 @@ public sealed class FiveDoMachine
     /// state header's disc hash are present and differ, a warning is added to
     /// <see cref="StateWarnings"/> instead of rejecting the state.
     /// </param>
+    /// <param name="expectedPatchSetHash">
+    /// Optional active game patch-set hash. When it differs from the state header value, a
+    /// warning is added to <see cref="StateWarnings"/>.
+    /// </param>
     /// <exception cref="InvalidStateException">Thrown when the state is invalid or incomplete.</exception>
-    public void LoadState(Stream source, string? expectedDiscHash = null)
+    public void LoadState(
+        Stream source,
+        string? expectedDiscHash = null,
+        string? expectedPatchSetHash = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         using var buffer = new MemoryStream();
         source.CopyTo(buffer);
-        LoadState(buffer.GetBuffer().AsMemory(0, checked((int)buffer.Length)), expectedDiscHash);
+        LoadState(
+            buffer.GetBuffer().AsMemory(0, checked((int)buffer.Length)),
+            expectedDiscHash,
+            expectedPatchSetHash);
     }
 
     /// <summary>Loads a complete machine state from memory.</summary>
@@ -670,12 +694,19 @@ public sealed class FiveDoMachine
     /// state header's disc hash are present and differ, a warning is added to
     /// <see cref="StateWarnings"/> instead of rejecting the state.
     /// </param>
+    /// <param name="expectedPatchSetHash">
+    /// Optional active game patch-set hash. When it differs from the state header value, a
+    /// warning is added to <see cref="StateWarnings"/>.
+    /// </param>
     /// <exception cref="InvalidStateException">Thrown when the state is invalid or incomplete.</exception>
     /// <remarks>
     /// This overload avoids copying the state again when the caller already owns an
     /// in-memory snapshot (for example the latency run-ahead cache).
     /// </remarks>
-    public void LoadState(ReadOnlyMemory<byte> data, string? expectedDiscHash = null)
+    public void LoadState(
+        ReadOnlyMemory<byte> data,
+        string? expectedDiscHash = null,
+        string? expectedPatchSetHash = null)
     {
         var reader = new StateReader(data);
         _stateWarnings.Clear();
@@ -704,6 +735,7 @@ public sealed class FiveDoMachine
         var fixMode = reader.ReadUInt32();
         var biosHash = reader.ReadString();
         var discHash = reader.ReadString();
+        var patchSetHash = version >= 4 ? reader.ReadString() : string.Empty;
         var frames = reader.ReadInt64();
 
         Dictionary<uint, (ushort Version, ushort Flags)>? declaredSections = null;
@@ -780,6 +812,12 @@ public sealed class FiveDoMachine
             && !string.Equals(discHash, expectedDiscHash, StringComparison.OrdinalIgnoreCase))
         {
             _stateWarnings.Add("State disc hash differs from the loaded disc.");
+        }
+
+        if (!string.Equals(patchSetHash, expectedPatchSetHash ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+            && (!string.IsNullOrEmpty(patchSetHash) || !string.IsNullOrEmpty(expectedPatchSetHash)))
+        {
+            _stateWarnings.Add("State patch set differs from the active game patch set.");
         }
 
         var required = new HashSet<uint>
@@ -980,11 +1018,18 @@ public sealed class FiveDoMachine
     /// Optional game/disc hash of the disc currently inserted. A mismatch is reported through
     /// <see cref="StateWarnings"/> rather than rejected.
     /// </param>
-    public void LoadStateFromFile(string path, string? expectedDiscHash = null)
+    /// <param name="expectedPatchSetHash">
+    /// Optional active game patch-set hash. A mismatch is reported through
+    /// <see cref="StateWarnings"/> rather than rejected.
+    /// </param>
+    public void LoadStateFromFile(
+        string path,
+        string? expectedDiscHash = null,
+        string? expectedPatchSetHash = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         using FileStream stream = File.OpenRead(path);
-        LoadState(stream, expectedDiscHash);
+        LoadState(stream, expectedDiscHash, expectedPatchSetHash);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(

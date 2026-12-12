@@ -10,9 +10,9 @@ namespace FiveDo.Tests.TestUtilities;
 internal static class StateTestHelper
 {
     /// <summary>
-    /// Rewrites a v3 state as a v2 or v1 state with the same header fields and sections.
+    /// Rewrites a current-version state as a v2 or v1 state with the same header fields and sections.
     /// </summary>
-    /// <param name="state">A v3 state written by the current build.</param>
+    /// <param name="state">A current-version state written by this build.</param>
     /// <param name="version">Target version (1 or 2).</param>
     /// <returns>The downgraded state bytes.</returns>
     internal static byte[] DowngradeToVersion(byte[] state, ushort version)
@@ -38,6 +38,7 @@ internal static class StateTestHelper
         uint fixMode = reader.ReadUInt32();
         var biosHash = ReadString(reader);
         var discHash = ReadString(reader);
+        _ = ReadString(reader);
         long frames = reader.ReadInt64();
         if ((headerFlags & StateFormat.HeaderFlagFeatureFlags) != 0)
         {
@@ -71,9 +72,10 @@ internal static class StateTestHelper
     }
 
     /// <summary>
-    /// Declares and appends an extra section to a v3 state so unknown-section policy can be tested.
+    /// Declares and appends an extra section to a current-version state so unknown-section
+    /// policy can be tested.
     /// </summary>
-    /// <param name="state">A v3 state written by the current build.</param>
+    /// <param name="state">A current-version state written by this build.</param>
     /// <param name="section">Section to append.</param>
     /// <returns>A state whose table declares the section and whose payload follows the known sections.</returns>
     internal static byte[] AppendDeclaredSection(byte[] state, IStateSection section)
@@ -88,12 +90,13 @@ internal static class StateTestHelper
         if (version != StateFormat.Version
             || (headerFlags & StateFormat.HeaderFlagSectionTable) == 0)
         {
-            throw new InvalidDataException("Expected a v3 state with a section table.");
+            throw new InvalidDataException("Expected a current-version state with a section table.");
         }
 
         _ = ReadString(reader);
         _ = reader.ReadInt32();
         _ = reader.ReadUInt32();
+        _ = ReadString(reader);
         _ = ReadString(reader);
         _ = ReadString(reader);
         _ = reader.ReadInt64();

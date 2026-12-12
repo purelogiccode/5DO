@@ -54,6 +54,7 @@ public static class StateInspector
         var fixMode = reader.ReadUInt32();
         var biosHash = reader.ReadString();
         var discHash = reader.ReadString();
+        var patchSetHash = version >= 4 ? reader.ReadString() : string.Empty;
         var frames = reader.ReadInt64();
         if (version >= 3)
         {
@@ -102,7 +103,8 @@ public static class StateInspector
             frames,
             sections,
             compressed,
-            bytes.Length);
+            bytes.Length,
+            patchSetHash);
     }
 
     /// <summary>
@@ -158,6 +160,7 @@ public static class StateInspector
         var fixMode = reader.ReadUInt32();
         var biosHash = ReadString(reader);
         var discHash = ReadString(reader);
+        var patchSetHash = version >= 4 ? ReadString(reader) : string.Empty;
         var frames = reader.ReadInt64();
         if (version >= 3)
         {
@@ -251,7 +254,8 @@ public static class StateInspector
             frames,
             sections,
             compressed,
-            stream.Length - startPosition);
+            stream.Length - startPosition,
+            patchSetHash);
     }
 
     private static string ReadString(BinaryReader reader)
