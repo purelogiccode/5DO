@@ -5480,7 +5480,13 @@ public partial class MainWindow : Window, IDisposable
                         ? "No hidden games."
                         : filter == LibraryFilter.Favorites
                             ? "No favorites yet. Select a game and click the star."
-                            : "No game matches the selected collection.";
+                            : filter == LibraryFilter.CompatibilityPlayable
+                                ? "No game carries a playable compatibility grade."
+                                : filter == LibraryFilter.CompatibilityUnplayable
+                                    ? "No game carries an unplayable compatibility grade."
+                                    : filter == LibraryFilter.CompatibilityUnknown
+                                        ? "Every game has a compatibility grade."
+                                        : "No game matches the selected collection.";
         }
 
         UpdateLibraryCountText(query, filter);
@@ -5595,7 +5601,8 @@ public partial class MainWindow : Window, IDisposable
 
     private GameLibraryEntry DecorateEntry(GameLibraryEntry entry)
     {
-        return _discHealth.Apply(_libraryMetadata.Apply(_libraryState.Apply(entry)));
+        return LibraryCompatibility.Apply(
+            _discHealth.Apply(_libraryMetadata.Apply(_libraryState.Apply(entry))));
     }
 
     private void RefreshLibraryDecorations()

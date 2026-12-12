@@ -1,5 +1,23 @@
 # Project Status and Next Steps
 
+**2026-12-12, library compatibility badges, filters, and sort (`UX-58`):** the game
+library now shows the embedded compatibility grade without opening **File >
+Compatibility...**. A new `CompatibilityGrade` (`Unknown`, `Playable`, `Unplayable`)
+projects the catalog grade: `Playable`/`Good` are playable, `Unplayable`/`Not Loadable`
+are unplayable, and `No data`, `Untested`, or an absent catalog entry stays ungraded.
+Grid cards show a **Playable** or **Unplayable** badge over the cover, list mode adds a
+grade column, the filter selector adds **Playable**, **Unplayable**, and **No grade**, and
+the **Compatibility** sort orders playable, ungraded, then unplayable with a title
+tie-break. Search text matches the badge and raw grade, the view model notifies the new
+bindings on entry updates, and the three new labels are translated in all nine catalogs.
+`5do library list --compat` prints the same category, raw grade, and
+`playable`/`unplayable`/`ungraded` counts. The projection is display-only: the embedded
+catalog, the 4DO known/unknown badge, and the `GameCompatibility` fix mapping are
+unchanged. Tests: `LibraryCompatibilityTests`, `LibraryItemTests`, `CliLibraryListTests`,
+and the localization coverage guard. A manual run over three synthetic ISO images reported
+`Playable`/`Good` for `Battle Chess (Europe)` and `Crash 'n Burn (USA)` and `Unknown` for
+an unmatched image. Suite **3,153/3,153**, build, format, and InspectCode clean.
+
 **2026-12-12, branch integration:** merged `feature/ux-61-library-completion` and
 `feature/vid-20-true-2x-completeness` into `master` after `SYS-31`, `UX-63`, and the
 theme-switch fix. The only conflicts were the shared changelog and plan/status/test

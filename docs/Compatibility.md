@@ -290,6 +290,16 @@ devices, CEL timing, and automatic fix mask. Matching is by normalized database
 title or by a variant disc name, so titles such as `Crash 'n Burn (USA) (Not for Resale)`
 resolve to the same entry.
 
+The same catalog grade is available in the game library without opening the panel. A
+card shows a **Playable** or **Unplayable** badge when the grade is definite, list mode
+adds a grade column, the filter selector gains **Playable**, **Unplayable**, and
+**No grade** entries, and the **Compatibility** sort orders playable titles first, then
+ungraded, then unplayable. The mapping is a display projection only: `No data`,
+`Untested`, and titles absent from the catalog are ungraded, `Playable`/`Good` are
+playable, and `Unplayable`/`Not Loadable` are unplayable. It never edits the embedded
+data, the 4DO known/unknown badge, or the game-fix mapping. `5do library list --compat`
+prints the same category and grade from the CLI.
+
 The recommendation is deliberately conservative:
 
 - **BIOS** is applied only when every evidence variant names the same image. Titles with

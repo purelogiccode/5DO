@@ -79,6 +79,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `disc tracks <disc>` | List the CUE/CHD/CDI/NRG/MDS/CCD/ZIP/7z track table (data and audio), or one data track for ISO/BIN. |
 | `disc playlist <m3u>` | List multi-disc playlist entries and the selected disc. |
 | `disc verify <disc> [--json] [--max-errors N] [--dat <path>]` | Read every native sector, report the first LBA errors, verified count, bytes, and content hash; with `--dat`, match the native track hashes against a Redump/No-Intro DAT. Exits 1 on a read error or DAT mismatch. |
+| `library list [--folder <dir>] [--compat] [--scan-cache <path>] [--json]` | List every library game with its format and game ID; `--compat` adds the embedded compatibility category and grade. |
 | `library verify [--folder <dir>] [--dat <path>] [--cache <path>] [--json]` | Verify every disc in a library folder (or the configured library folders) and update the desktop known-dump cache. Exits 1 on a read error. |
 | `library completion [--folder <dir>] [--status <all\|unset\|playing\|completed\|abandoned>] [--game <path> --set <status>] [--state <path>] [--json]` | List or set per-game completion state in `library-state.json`. |
 | `fs list <disc>` | List the 3DO file tree (ISO, BIN, CUE, CHD, CDI, NRG, MDS, CCD, ZIP, or 7z). |
@@ -725,6 +726,21 @@ Loads an M3U/M3U8 playlist and lists each entry with its title (from `#EXTINF`),
 path, and one-based position. Relative paths resolve against the playlist directory. The
 text output marks the selected entry with `*`; `--json` returns `path`, `current`,
 `count`, and an `entries` array of `index`, `path`, `title`, and `displayName`.
+
+### `library list`
+
+```powershell
+5do library list --folder "D:\Games\3DO"
+5do library list --folder "D:\Games\3DO" --compat --json
+```
+
+Lists every supported image in `--folder` or the configured `LibraryFolders`, sorted by
+title. `--compat` adds the coarse compatibility category (`Playable`, `Unplayable`, or
+`Unknown`) and the raw grade from the embedded catalog that **File > Compatibility...**
+shows, plus `playable`, `unplayable`, and `ungraded` counts. Grades never change game
+fixes or boot behavior. `--scan-cache` redirects the library metadata cache. The JSON
+response carries `folders`, `total`, the three counts, `showCompatibility`, and a `games`
+array of `path`, `gameId`, `gameName`, `format`, `compatibility`, and `grade`.
 
 ### `library verify`
 

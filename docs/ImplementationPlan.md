@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-12
 **Release:** v1.22.0
-**Suite:** 3,132/3,132
+**Suite:** 3,153/3,153
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -33,8 +33,9 @@ measurement.
 4. **After signing:** `REL-15` download/verify/apply/rollback needs `UX-16` signing.
 5. **RPCS3-benchmark UX:** `UX-51` runtime game patches is the highest-value gap;
    `UX-53` CEL/VRAM inspector is the next developer-tool candidate, and `UX-59` is the
-   visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, `UX-57`, and `UX-58`
-   are P3 polish and should not displace the current rendering/media work.
+   visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, and `UX-57` are P3 polish
+   and should not displace the current rendering/media work. `UX-58` library compatibility
+   badges, filters, and sort are complete.
 6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support is complete, and `UX-61`
    completion tracking and the Continue shelf are complete. `UX-60` disc ripper and
    `UX-62` per-game data cleanup are the strongest product candidates; `UX-65`-`UX-71`
@@ -244,13 +245,6 @@ config).
   - Done when: a game can override the named settings without changing global settings,
     clearing restores the global value, precedence is tested, and the library/details
     page reports active overrides.
-
-- [ ] **UX-58 — Library compatibility column and filter** — **Candidate**, S.
-  - Remaining: surface the existing compatibility grade/status in the library as an
-    optional column/card badge, filter, and sort; keep unknown/peer status and the
-    existing `GameCompatibility` mapping unchanged. Add CLI `library list --compat`.
-  - Done when: the library shows and filters playable/unplayable/unknown grades, the
-    catalog and boot behavior are unchanged, and mapping/filter/sort tests pass.
 
 - [ ] **UX-59 — Visual patch creator** — **Candidate**, M.
   - Remaining: add a small editor for the per-game patch document covering type
@@ -499,6 +493,15 @@ history remains in git history; the checklist below is the current record.
   allocation-free monitor, and unchanged 600-frame hash `0x76175DC5`.
   Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md),
   [Performance.md](Performance.md) §8.12.
+- [X] **UX-58** — Library compatibility badge, filter, and sort: a coarse
+  `CompatibilityGrade` (`Unknown`/`Playable`/`Unplayable`) mapped from the embedded catalog
+  grade, a **Playable**/**Unplayable** card badge and list column, header filters, a
+  **Compatibility** sort, and CLI `library list --compat`. The 4DO known/unknown badge and
+  the `GameCompatibility` fix mapping are unchanged.
+  Evidence: [Compatibility.md](Compatibility.md) §5.1, [CliReference.md](CliReference.md),
+  [UserGuide.md](UserGuide.md), `LibraryCompatibilityTests`, `LibraryItemTests`,
+  `CliLibraryListTests`.
+
 - [X] **UX-61** - Game completion tracking and Continue shelf: `LibraryCompletionStatus`
   (`Unset`/`Playing`/`Completed`/`Abandoned`) and `CompletedAtUtc` in `LibraryState`
   (version 2 with in-place version 1 migration), library badges plus
@@ -675,8 +678,8 @@ status; `REL-15` waits on `UX-16`.
     reachable. `PLAT-19` stays blocked on Avalonia Wayland support.
 11. **RPCS3-benchmark UX:** `UX-51` runtime game patches is the highest-value addition
     after the current rendering/media work; `UX-53` is the next developer tool and
-    `UX-59` is the visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, `UX-57`,
-    and `UX-58` are P3 polish. None changes emulation behavior.
+    `UX-59` is the visual patch creator that follows `UX-51`. `UX-54`, `UX-55`, and
+    `UX-57` are P3 polish; `UX-58` is complete. None changes emulation behavior.
 12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support and `UX-61` completion
     tracking are complete; `UX-60` disc ripper and `UX-62` per-game data cleanup are the
     strongest product candidates; `UX-65`-`UX-71` are bounded input, audio, netplay, and

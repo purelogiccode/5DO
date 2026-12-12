@@ -42,6 +42,45 @@ public sealed class LibraryItemTests
         Assert.Empty(item.CompletionTip);
     }
 
+    [Fact]
+    public void CompatibilityBadge_IsExposedAndNotifiedOnUpdate()
+    {
+        var item = new LibraryItem(CreateEntry() with
+        {
+            Compatibility = CompatibilityGrade.Playable,
+            CompatibilityGradeText = "Good",
+        });
+
+        Assert.True(item.HasCompatibilityBadge);
+        Assert.True(item.IsCompatibilityPlayable);
+        Assert.False(item.IsCompatibilityUnplayable);
+        Assert.Equal("Playable", item.CompatibilityBadge);
+        Assert.Contains("compatibility: playable", item.CompatibilityTip, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("compatibility: playable", item.Tip, StringComparison.OrdinalIgnoreCase);
+
+        var notifications = new List<string?>();
+        item.PropertyChanged += (_, args) => notifications.Add(args.PropertyName);
+        item.Update(CreateEntry() with
+        {
+            Compatibility = CompatibilityGrade.Unplayable,
+            CompatibilityGradeText = "Unplayable",
+        });
+
+        Assert.True(item.HasCompatibilityBadge);
+        Assert.False(item.IsCompatibilityPlayable);
+        Assert.True(item.IsCompatibilityUnplayable);
+        Assert.Equal("Unplayable", item.CompatibilityBadge);
+        Assert.Contains(nameof(LibraryItem.HasCompatibilityBadge), notifications, StringComparer.Ordinal);
+        Assert.Contains(nameof(LibraryItem.CompatibilityBadge), notifications, StringComparer.Ordinal);
+        Assert.Contains(nameof(LibraryItem.IsCompatibilityPlayable), notifications, StringComparer.Ordinal);
+        Assert.Contains(nameof(LibraryItem.IsCompatibilityUnplayable), notifications, StringComparer.Ordinal);
+
+        item.Update(CreateEntry());
+        Assert.False(item.HasCompatibilityBadge);
+        Assert.Empty(item.CompatibilityBadge);
+        Assert.Empty(item.CompatibilityTip);
+    }
+
     private static GameLibraryEntry CreateEntry()
     {
         return new GameLibraryEntry(

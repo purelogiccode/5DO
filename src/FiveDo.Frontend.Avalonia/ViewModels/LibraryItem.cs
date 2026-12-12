@@ -104,6 +104,21 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
     /// <summary>Gets a value indicating whether the game is marked completed.</summary>
     public bool IsCompleted => Entry.IsCompleted;
 
+    /// <summary>Gets a value indicating whether the game has a compatibility badge.</summary>
+    public bool HasCompatibilityBadge => Entry.HasCompatibilityBadge;
+
+    /// <summary>Gets the compact compatibility badge text.</summary>
+    public string CompatibilityBadge => Entry.CompatibilityBadge;
+
+    /// <summary>Gets the compatibility tooltip text.</summary>
+    public string CompatibilityTip => Entry.CompatibilityTip;
+
+    /// <summary>Gets a value indicating whether the catalog grades the game playable.</summary>
+    public bool IsCompatibilityPlayable => Entry.IsCompatibilityPlayable;
+
+    /// <summary>Gets a value indicating whether the catalog grades the game unplayable.</summary>
+    public bool IsCompatibilityUnplayable => Entry.IsCompatibilityUnplayable;
+
     /// <summary>Gets the decoded cover art, or <see langword="null"/> when none exists.</summary>
     /// <remarks>
     /// The first read starts a bounded background decode and returns <see langword="null"/>.
@@ -174,6 +189,11 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
             if (CompletionTip.Length > 0)
             {
                 tip += $"{Environment.NewLine}{CompletionTip}";
+            }
+
+            if (CompatibilityTip.Length > 0)
+            {
+                tip += $"{Environment.NewLine}{CompatibilityTip}";
             }
 
             if (LastPlayedText.Length > 0)
@@ -255,6 +275,11 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
         OnPropertyChanged(nameof(CompletionBadge));
         OnPropertyChanged(nameof(CompletionTip));
         OnPropertyChanged(nameof(IsCompleted));
+        OnPropertyChanged(nameof(HasCompatibilityBadge));
+        OnPropertyChanged(nameof(CompatibilityBadge));
+        OnPropertyChanged(nameof(CompatibilityTip));
+        OnPropertyChanged(nameof(IsCompatibilityPlayable));
+        OnPropertyChanged(nameof(IsCompatibilityUnplayable));
         OnPropertyChanged(nameof(Tip));
     }
 

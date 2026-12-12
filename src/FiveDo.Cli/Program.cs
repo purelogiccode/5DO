@@ -3424,9 +3424,16 @@ internal static class Program
             return LibraryCompletionCommand(args);
         }
 
+        if (args.Length >= 2 && string.Equals(args[1], "list", StringComparison.OrdinalIgnoreCase))
+        {
+            return LibraryListCommand(args);
+        }
+
         if (args.Length < 2 || !string.Equals(args[1], "verify", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException("library needs the 'verify' or 'completion' subcommand.", nameof(args));
+            throw new ArgumentException(
+                "library needs the 'list', 'verify', or 'completion' subcommand.",
+                nameof(args));
         }
 
         ParsedOptions options = Parse(args, startIndex: 2);
@@ -3550,6 +3557,109 @@ internal static class Program
         }
 
         return result.Ok ? 0 : 1;
+    }
+
+    private static int LibraryListCommand(string[] args)
+    {
+        ParsedOptions options = Parse(args, startIndex: 2);
+        AppSettings settings = AppSettingsStore.Load();
+        var folder = options.Get("--folder");
+        List<string> folders = string.IsNullOrWhiteSpace(folder)
+            ? settings.LibraryFolders.Where(path => !string.IsNullOrWhiteSpace(path)).ToList()
+            : [folder];
+        if (folders.Count == 0)
+        {
+            throw new ArgumentException(
+                "library list needs --folder or at least one configured library folder.",
+                nameof(args));
+        }
+
+        IReadOnlyList<GameLibraryEntry> scanned = GameLibraryScanner.Scan(
+            folders,
+            cachePath: options.Get("--scan-cache") ?? GameLibraryScanner.DefaultCachePath,
+            deduplicate: true);
+        if (scanned.Count == 0)
+        {
+            throw new ArgumentException("No supported disc images were found in the library folders.", nameof(args));
+        }
+
+        var showCompatibility = HasFlag(args, "--compat");
+        var playable = 0;
+        var unplayable = 0;
+        var ungraded = 0;
+        var games = new List<CliLibraryListEntry>(scanned.Count);
+        foreach (GameLibraryEntry source in scanned
+                     .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase))
+        {
+            GameLibraryEntry entry = LibraryCompatibility.Apply(source);
+            switch (entry.Compatibility)
+            {
+                case CompatibilityGrade.Playable:
+                    playable++;
+                    break;
+                case CompatibilityGrade.Unplayable:
+                    unplayable++;
+                    break;
+                default:
+                    ungraded++;
+                    break;
+            }
+
+            games.Add(new CliLibraryListEntry(
+                entry.Path,
+                entry.GameId,
+                entry.Name,
+                entry.Format,
+                LibraryCompatibility.Label(entry.Compatibility),
+                entry.CompatibilityGradeText));
+        }
+
+        var result = new CliLibraryListResult(
+            Ok: true,
+            folders.ToArray(),
+            games.Count,
+            playable,
+            unplayable,
+            ungraded,
+            showCompatibility,
+            games);
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliLibraryListResult));
+            return 0;
+        }
+
+        Console.WriteLine($"library:     {string.Join(", ", folders)}");
+        Console.WriteLine($"games:       {result.Total}");
+        if (showCompatibility)
+        {
+            Console.WriteLine($"{"compat",-10} {"grade",-13} {"name",-40} format  game id");
+        }
+
+        foreach (CliLibraryListEntry entry in result.Games)
+        {
+            if (showCompatibility)
+            {
+                Console.WriteLine(
+                    $"{entry.Compatibility,-10} {entry.Grade,-13} {entry.GameName,-40} {entry.Format,-7} {entry.GameId}");
+            }
+            else
+            {
+                Console.WriteLine($"{entry.GameName,-40} {entry.Format,-7} {entry.GameId}");
+            }
+        }
+
+        if (showCompatibility)
+        {
+            Console.WriteLine($"playable:    {result.Playable}");
+            Console.WriteLine($"unplayable:  {result.Unplayable}");
+            Console.WriteLine($"ungraded:    {result.Ungraded}");
+        }
+
+        return 0;
     }
 
     private static int LibraryCompletionCommand(string[] args)
@@ -7740,6 +7850,8 @@ internal static class Program
         Console.WriteLine("                                       Extract a CD-DA track to a 44.1 kHz stereo WAV.");
         Console.WriteLine("  disc dump <disc> --out path [--sector N] [--count N]");
         Console.WriteLine("                                       Write raw 2048-byte sectors for diagnostics.");
+        Console.WriteLine("  library list [--folder dir] [--compat] [--scan-cache path] [--json]");
+        Console.WriteLine("                                       List every library game, optionally with its compatibility grade.");
         Console.WriteLine("  library verify [--folder dir] [--dat path] [--cache path] [--json]");
         Console.WriteLine("                                       Verify every library disc and update the health cache.");
         Console.WriteLine("  library completion [--folder dir] [--status all|unset|playing|completed|abandoned] [--json]");

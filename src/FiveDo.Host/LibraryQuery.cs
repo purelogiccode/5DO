@@ -30,6 +30,15 @@ public enum LibraryFilter
 
     /// <summary>Show games the user marked as abandoned.</summary>
     Abandoned,
+
+    /// <summary>Show games the compatibility catalog grades playable.</summary>
+    CompatibilityPlayable,
+
+    /// <summary>Show games the compatibility catalog grades unplayable.</summary>
+    CompatibilityUnplayable,
+
+    /// <summary>Show games without a definite compatibility grade.</summary>
+    CompatibilityUnknown,
 }
 
 /// <summary>Library sort orders exposed by the desktop shell.</summary>
@@ -55,6 +64,9 @@ public enum LibrarySort
     /// then abandoned.
     /// </summary>
     Completion,
+
+    /// <summary>Sort by compatibility: playable, unknown, then unplayable.</summary>
+    Compatibility,
 }
 
 /// <summary>Search, filter, and sort rules shared by the library windows and tests.</summary>
@@ -99,7 +111,9 @@ public static class LibraryQuery
                || Contains(entry.Developer, trimmed)
                || Contains(entry.Genre, trimmed)
                || Contains(entry.Description, trimmed)
-               || Contains(entry.CompletionBadge, trimmed);
+               || Contains(entry.CompletionBadge, trimmed)
+               || Contains(entry.CompatibilityBadge, trimmed)
+               || Contains(entry.CompatibilityGradeText, trimmed);
     }
 
     /// <summary>Compares two entries for the requested sort order.</summary>
@@ -127,6 +141,9 @@ public static class LibraryQuery
                 : CompareTitles(left, right),
             LibrarySort.Completion => CompareCompletion(left, right) is var completionOrder and not 0
                 ? completionOrder
+                : CompareTitles(left, right),
+            LibrarySort.Compatibility => CompareCompatibility(left, right) is var compatibilityOrder and not 0
+                ? compatibilityOrder
                 : CompareTitles(left, right),
             _ => CompareTitles(left, right),
         };
@@ -177,6 +194,12 @@ public static class LibraryQuery
                 && entry.CompletionStatus == LibraryCompletionStatus.Completed,
             LibraryFilter.Abandoned => !entry.Hidden
                 && entry.CompletionStatus == LibraryCompletionStatus.Abandoned,
+            LibraryFilter.CompatibilityPlayable => !entry.Hidden
+                && entry.Compatibility == CompatibilityGrade.Playable,
+            LibraryFilter.CompatibilityUnplayable => !entry.Hidden
+                && entry.Compatibility == CompatibilityGrade.Unplayable,
+            LibraryFilter.CompatibilityUnknown => !entry.Hidden
+                && entry.Compatibility == CompatibilityGrade.Unknown,
             _ => !entry.Hidden,
         };
     }
@@ -268,6 +291,22 @@ public static class LibraryQuery
             LibraryCompletionStatus.Completed => 2,
             LibraryCompletionStatus.Abandoned => 3,
             _ => 4,
+        };
+    }
+
+    private static int CompareCompatibility(GameLibraryEntry left, GameLibraryEntry right)
+    {
+        return CompatibilityRank(left.Compatibility).CompareTo(CompatibilityRank(right.Compatibility));
+    }
+
+    private static int CompatibilityRank(CompatibilityGrade grade)
+    {
+        return grade switch
+        {
+            CompatibilityGrade.Playable => 0,
+            CompatibilityGrade.Unknown => 1,
+            CompatibilityGrade.Unplayable => 2,
+            _ => 3,
         };
     }
 }

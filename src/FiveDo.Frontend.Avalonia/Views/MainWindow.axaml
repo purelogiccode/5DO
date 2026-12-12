@@ -376,9 +376,9 @@
                     </Grid>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <ComboBox x:Name="LibraryFilterBox" Width="118" VerticalAlignment="Center"
+                        <ComboBox x:Name="LibraryFilterBox" Width="132" VerticalAlignment="Center"
                                   SelectionChanged="OnLibraryViewChanged"
-                                  ToolTip.Tip="Show all, favorites, playing, completed, abandoned, played, unplayed, or hidden games.">
+                                  ToolTip.Tip="Show all, favorites, playing, completed, abandoned, played, unplayed, hidden, or compatibility-graded games.">
                             <ComboBoxItem Content="All games" Tag="All" />
                             <ComboBoxItem Content="Favorites" Tag="Favorites" />
                             <ComboBoxItem Content="Playing" Tag="Playing" />
@@ -387,14 +387,21 @@
                             <ComboBoxItem Content="Played" Tag="Played" />
                             <ComboBoxItem Content="Unplayed" Tag="Unplayed" />
                             <ComboBoxItem Content="Hidden" Tag="Hidden" />
+                            <ComboBoxItem Content="Playable" Tag="CompatibilityPlayable"
+                                          ToolTip.Tip="Games the embedded compatibility catalog grades playable." />
+                            <ComboBoxItem Content="Unplayable" Tag="CompatibilityUnplayable"
+                                          ToolTip.Tip="Games the embedded compatibility catalog grades unplayable or not loadable." />
+                            <ComboBoxItem Content="No grade" Tag="CompatibilityUnknown"
+                                          ToolTip.Tip="Games without a definite compatibility grade." />
                         </ComboBox>
-                        <ComboBox x:Name="LibrarySortBox" Width="138" VerticalAlignment="Center"
+                        <ComboBox x:Name="LibrarySortBox" Width="148" VerticalAlignment="Center"
                                   SelectionChanged="OnLibraryViewChanged"
-                                  ToolTip.Tip="Sort by title, recent play, play time, completion, release year, or publisher.">
+                                  ToolTip.Tip="Sort by title, recent play, play time, completion, compatibility, release year, or publisher.">
                             <ComboBoxItem Content="Title" Tag="Title" />
                             <ComboBoxItem Content="Recently played" Tag="RecentlyPlayed" />
                             <ComboBoxItem Content="Most played" Tag="MostPlayed" />
                             <ComboBoxItem Content="Completion" Tag="Completion" />
+                            <ComboBoxItem Content="Compatibility" Tag="Compatibility" />
                             <ComboBoxItem Content="Release year" Tag="ReleaseYear" />
                             <ComboBoxItem Content="Publisher" Tag="Publisher" />
                         </ComboBox>
@@ -458,6 +465,16 @@
                                                 Margin="4" ToolTip.Tip="{Binding CompletionTip}">
                                             <TextBlock Text="{Binding CompletionBadge}" />
                                         </Border>
+                                        <Border Classes="badge playable" IsVisible="{Binding IsCompatibilityPlayable}"
+                                                HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                                Margin="4" ToolTip.Tip="{Binding CompatibilityTip}">
+                                            <TextBlock Text="Playable" />
+                                        </Border>
+                                        <Border Classes="badge unplayable" IsVisible="{Binding IsCompatibilityUnplayable}"
+                                                HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                                Margin="4" ToolTip.Tip="{Binding CompatibilityTip}">
+                                            <TextBlock Text="Unplayable" />
+                                        </Border>
                                         <Button Classes="favorite" Content="{Binding FavoriteGlyph}"
                                                 Tag="{Binding Path}" Click="OnToggleFavorite"
                                                 HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -504,7 +521,7 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:LibraryItem">
                         <Border Classes="card" Padding="4" ToolTip.Tip="{Binding Tip}">
-                            <Grid ColumnDefinitions="54,*,80,110,90,Auto">
+                            <Grid ColumnDefinitions="54,*,80,110,90,86,Auto">
                                 <Border Classes="coverFrame" Width="48" Height="48">
                                     <Panel>
                                         <TextBlock Text="5DO" FontSize="9" FontWeight="Bold" Opacity="0.15"
@@ -532,7 +549,10 @@
                                 <TextBlock Grid.Column="4" Text="{Binding PlaytimeText}" Classes="caption"
                                            VerticalAlignment="Center" HorizontalAlignment="Right"
                                            Margin="0,0,12,0" />
-                                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4"
+                                <TextBlock Grid.Column="5" Text="{Binding CompatibilityBadge}" Classes="caption"
+                                           VerticalAlignment="Center" HorizontalAlignment="Right"
+                                           Margin="0,0,12,0" ToolTip.Tip="{Binding CompatibilityTip}" />
+                                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4"
                                             VerticalAlignment="Center" HorizontalAlignment="Right">
                                     <Border Classes="badge" IsVisible="{Binding HasCompletionBadge}"
                                             ToolTip.Tip="{Binding CompletionTip}">

@@ -137,6 +137,39 @@ public sealed record GameLibraryEntry(
         _ => string.Empty,
     };
 
+    /// <summary>Gets the coarse compatibility grade from the embedded catalog.</summary>
+    public CompatibilityGrade Compatibility { get; init; }
+
+    /// <summary>Gets the raw catalog grade text, or an empty string when the title is not graded.</summary>
+    public string CompatibilityGradeText { get; init; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the catalog has a definite compatibility grade.</summary>
+    public bool HasCompatibilityBadge => Compatibility != CompatibilityGrade.Unknown;
+
+    /// <summary>Gets the compact compatibility badge text.</summary>
+    public string CompatibilityBadge => Compatibility switch
+    {
+        CompatibilityGrade.Playable => "Playable",
+        CompatibilityGrade.Unplayable => "Unplayable",
+        _ => string.Empty,
+    };
+
+    /// <summary>Gets a value indicating whether the catalog grades the game playable.</summary>
+    public bool IsCompatibilityPlayable => Compatibility == CompatibilityGrade.Playable;
+
+    /// <summary>Gets a value indicating whether the catalog grades the game unplayable.</summary>
+    public bool IsCompatibilityUnplayable => Compatibility == CompatibilityGrade.Unplayable;
+
+    /// <summary>Gets the compatibility tooltip text.</summary>
+    public string CompatibilityTip => Compatibility switch
+    {
+        CompatibilityGrade.Playable =>
+            "Compatibility: playable. Open File > Compatibility... for notes and recommendations.",
+        CompatibilityGrade.Unplayable =>
+            "Compatibility: unplayable. Open File > Compatibility... for known issues.",
+        _ => string.Empty,
+    };
+
     /// <summary>Gets the comma-separated collection names for display.</summary>
     public string CollectionsText => Collections.Count == 0
         ? string.Empty

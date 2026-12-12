@@ -892,8 +892,14 @@ instead, enable **Settings > Paths > Show duplicate disc images**.
 
 Use the star button on a card or list row to mark a favorite. The filter selector
 switches between **All games**, **Favorites**, **Playing**, **Completed**, **Abandoned**,
-**Played**, **Unplayed**, and **Hidden**; the sort selector orders by title, recently
-played, most played, completion, release year, or publisher.
+**Played**, **Unplayed**, **Hidden**, **Playable**, **Unplayable**, and **No grade**; the
+sort selector orders by title, recently played, most played, completion, compatibility,
+release year, or publisher.
+The grid card shows a **Playable** or **Unplayable** badge when the embedded compatibility
+catalog has a definite grade for the title; ungraded titles show no badge. List mode adds
+the same grade as a column. The **Playable**/**Unplayable**/**No grade** filters and the
+**Compatibility** sort (playable first, then ungraded, then unplayable) use the same grade
+that **File > Compatibility...** displays; they never change game fixes or boot behavior.
 The grid opens with the first **30** games and a **Load more** footer; each additional
 page adds up to **100** rows without changing the search, filter, or sort order. Cached
 entries are shown before the background folder scan completes, so a large or remote
