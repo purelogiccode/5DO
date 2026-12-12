@@ -147,6 +147,7 @@ internal static class Program
                     "state" => State(args),
                     "bench" => Bench(args),
                     "netplay" => NetplayCommand.Run(args),
+                    "ipc" => IpcCommand.Run(args),
                     "selftest" => SelfTest(args),
                     "disasm" => Disassemble(args),
                     "update" => UpdateCommand(args),
@@ -9192,6 +9193,19 @@ internal static class Program
         Console.WriteLine("  netplay host <disc> --bios <path> --lobby <url> [--lobby-name N] [--auto-delay]");
         Console.WriteLine("  netplay join <code> <disc> --bios <path> --lobby <url> [--lobby-name N] [--auto-delay]");
         Console.WriteLine("                                       Lobby-assisted netplay with UDP punch and relay fallback.");
+        Console.WriteLine("  ipc info [--json]                    Show the local control-socket endpoint and token file.");
+        Console.WriteLine("  ipc token [--rotate] [--json]        Print the control token, optionally rotating it.");
+        Console.WriteLine("  ipc status|game|frame|paused|fps [--json]");
+        Console.WriteLine("                                       Query a running 5DO desktop session.");
+        Console.WriteLine("  ipc start [--disc path]|stop|pause|resume [--json]");
+        Console.WriteLine("                                       Control a running 5DO desktop session.");
+        Console.WriteLine("  ipc save|load [--slot N] [--json]    Save or load a numbered state slot.");
+        Console.WriteLine("  ipc screenshot|cheats|patches [--json]");
+        Console.WriteLine("  ipc cheat <name> --enable|--disable [--json]");
+        Console.WriteLine("  ipc patch <id> --enable|--disable [--json]");
+        Console.WriteLine("  ipc call <json> [--json]             Send a raw protocol request object.");
+        Console.WriteLine("                                       Local-only control socket for Stream Deck, OBS, and scripts.");
+        Console.WriteLine("                                       See docs/IpcControl.md.");
         Console.WriteLine("  update [--force] [--json]            Check GitHub for a newer 5DO release.");
         Console.WriteLine("  ffmpeg status|install [--force] [--json]");
         Console.WriteLine("                                       Download and verify FFmpeg for MP4 recording.");

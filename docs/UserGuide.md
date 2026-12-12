@@ -122,6 +122,7 @@ FiveDo.exe "D:\Games\Road Rash (USA).chd" `
 | `--gl-backend <mode>` | `auto` (default), `wgl`, `angle`, `software`, `vulkan`, or `d3d11`. Direct3D is Windows-only. |
 | `--gl-probe-backend <mode>` | Alias for `--gl-backend` retained for the GPU probe. |
 | `--no-update-check` | Skip the startup GitHub release check for this launch. |
+| `--ipc` / `--no-ipc` | Force the local IPC control socket on or off for this launch, overriding `IpcControlEnabled` in `settings.json`. See [Local IPC control](IpcControl.md). |
 | `--version` | Print the version and exit. |
 | `-h`, `--help` | Print frontend usage and exit. |
 
@@ -130,6 +131,25 @@ Launcher command template:
 ```text
 FiveDo.exe "{rom}" --bios "{bios}" --fullscreen
 ```
+
+## Automation with the local control socket
+
+The desktop can expose an opt-in control socket for Stream Deck, OBS, and scripts. Turn on
+**Settings > Automation > Enable local IPC control socket** (or launch with `--ipc`), then
+use the built-in client:
+
+```powershell
+5do ipc status
+5do ipc pause
+5do ipc save --slot 2
+5do ipc screenshot --json
+```
+
+The socket is a Windows named pipe or a Unix domain socket. It has no network address, and
+every request needs the 256-bit token stored in `ipc/control.token` inside the 5DO data
+folder, so a remote machine cannot connect. `5do ipc info` prints the exact endpoint and
+token path, and **Rotate token** invalidates existing clients. The complete protocol and
+integration recipes are in [Local IPC control](IpcControl.md).
 
 Developer/CI options already supported by the frontend:
 

@@ -82,6 +82,7 @@
 | Use the headless emulator or automate tests | [CLI reference](CliReference.md), [Diagnostics](Diagnostics.md) |
 | Configure settings, profiles, or controllers | [Configuration](Configuration.md), [User guide](UserGuide.md) |
 | Understand save states, cheats, disc patches, or TAS movies | [Save states](SaveStates.md), [Cheats](Cheats.md), [Disc patches](DiscPatches.md), [Runtime game patches](GamePatches.md), [TAS movies](Tas.md) |
+| Control a running desktop session from a script | [Local IPC control](IpcControl.md) |
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
@@ -266,6 +267,7 @@ the remaining work.
 - [Cheats](Cheats.md) - per-game code syntax, RAM search, desktop manager, and CLI.
 - [Disc patches](DiscPatches.md) - IPS/BPS/xdelta3 application, verification, desktop/CLI flows, and per-game profiles.
 - [Runtime game patches](GamePatches.md) - in-memory patch documents, the Game Patches window, patch-set hashes, and CLI flows.
+- [Local IPC control](IpcControl.md) - opt-in named-pipe/Unix-socket protocol for Stream Deck, OBS, and scripts.
 - [TAS movies](Tas.md) — `.5domovie` recording, replay, verification, branching, and editing.
 - [Audio](Audio.md) — DSP clock, OpenAL output, WAV capture, tap, analysis, and pacing.
 - [Video](Video.md) — VDLP, frame assembly, OpenGL/GLES pipeline, filters, and probes.

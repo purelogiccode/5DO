@@ -59,6 +59,9 @@ The desktop app stores its state in the local 5DO data directory:
 - `library-state.json` and `library-metadata.json` — favorites, play time, private game
   notes, and offline library metadata.
 - `library-cache.json` - scanned game metadata.
+- `ipc/control.token` - the local control-socket token, only when the opt-in socket is in
+  use. It never leaves the machine; scripts running as the same user can read it.
+- `ipc/control.sock` - the Unix domain socket on Linux and macOS while the desktop runs.
 - `update-check.json` - the last successful GitHub release check.
 - `retroachievements-pending.json` - queued achievement unlocks, only when
   RetroAchievements is enabled (no API token).
@@ -152,6 +155,10 @@ web fonts from Google Fonts; the emulator does not.
 
 Bug reports, discussions, and pull requests are hosted by GitHub and are subject to
 GitHub's terms and privacy policy.
+
+The opt-in local control socket is not a network service. It uses a Windows named pipe or
+a Unix domain socket with no TCP listener, and it is authenticated with a per-user token.
+Nothing is sent off the machine. See [Local IPC control](IpcControl.md).
 
 ## Copyrighted content
 

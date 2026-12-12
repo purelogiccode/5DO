@@ -108,8 +108,10 @@ test harness designed for reproducible compatibility evidence.
 - **Powerful automation.** Headless `run`, `trace`, `bench`, `selftest`, disc/BIOS/
   NVRAM/cheat/movie/state commands, JSON output, watchpoints, dumps, and differential
   harnesses. `5do-cli doctor` reports the host, session, native libraries, input devices,
-  and BIOS discovery in one read-only pass. Startup and `5do update` check the public
-  GitHub release feed.
+  and BIOS discovery in one read-only pass. The opt-in **Settings > Automation** socket
+  lets Stream Deck, OBS, and scripts drive a running desktop session through `5do ipc`
+  (named pipe or Unix domain socket, token-authenticated, no TCP port). Startup and
+  `5do update` check the public GitHub release feed.
 - **One bundle per supported system and architecture.** Windows and Linux x64/arm64 and
   macOS arm64 contain both the self-contained single-file CLI and desktop app, plus
   the docs/notices. macOS ships as a drag-to-Applications `.dmg`. The .NET 11 runtime is
@@ -390,6 +392,7 @@ configurable for eight players in **Input**.
 | [Installation](https://purelogiccode.github.io/5DO/Installation.html) | Platform setup, BIOS/disc placement, data folders, portable mode |
 | [FAQ](https://purelogiccode.github.io/5DO/FAQ.html) | BIOS, discs, releases, performance, platforms, saves, and licensing |
 | [CLI reference](https://purelogiccode.github.io/5DO/CliReference.html) | Every command, option, exit code, and JSON response |
+| [Local IPC control](https://purelogiccode.github.io/5DO/IpcControl.html) | Named-pipe/Unix-socket protocol for Stream Deck, OBS, and scripts |
 | [Configuration](https://purelogiccode.github.io/5DO/Configuration.html) | `settings.json`, profiles, paths, input, NVRAM, environment variables |
 | [RetroAchievements](https://purelogiccode.github.io/5DO/RetroAchievements.html) | Sign-in, 3DO hashing, achievements, hardcore, leaderboards, rich presence |
 | [Localization](https://purelogiccode.github.io/5DO/Localization.html) | UI catalogs, `--locale`, translated smoke evidence, adding a locale |

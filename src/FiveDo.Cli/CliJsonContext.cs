@@ -93,6 +93,8 @@ namespace FiveDo.Cli;
 [JsonSerializable(typeof(CliMetadataLookupResult))]
 [JsonSerializable(typeof(CliMetadataRecord))]
 [JsonSerializable(typeof(CliMetadataMediaResult))]
+[JsonSerializable(typeof(CliIpcInfoResult))]
+[JsonSerializable(typeof(CliIpcTokenResult))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;
 
 /// <summary>

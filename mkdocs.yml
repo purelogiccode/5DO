@@ -129,6 +129,7 @@ nav:
       - Cheats: Cheats.md
       - Disc patches: DiscPatches.md
       - Runtime game patches: GamePatches.md
+      - Local IPC control: IpcControl.md
       - RetroAchievements: RetroAchievements.md
       - RetroAchievements hardcore compliance: RetroAchievementsCompliance.md
       - TAS movies: Tas.md
