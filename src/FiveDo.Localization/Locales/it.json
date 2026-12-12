@@ -793,6 +793,14 @@
     "ui.show_per_stage_timing": "Mostra tempi per fase",
     "ui.audio_time_stretch": "Allunga l’audio di avanzamento rapido e rallentatore",
     "ui.audio_time_stretch_mute_above": "Muto oltre la velocità",
-    "ui.audio_time_stretch_explain": "L’allungamento temporale mantiene intonazione e tempo intelligibili a 0,5x, 2x e 4x. Il rallentatore 0,25x e le velocità oltre la soglia restano muti. Viene allungata solo l’uscita dal vivo."
+    "ui.audio_time_stretch_explain": "L’allungamento temporale mantiene intonazione e tempo intelligibili a 0,5x, 2x e 4x. Il rallentatore 0,25x e le velocità oltre la soglia restano muti. Viene allungata solo l’uscita dal vivo.",
+    "ui.game_data_title": "Dati del gioco",
+    "ui.game_data_manage": "Gestisci dati del gioco...",
+    "ui.game_data_open": "Apri",
+    "ui.game_data_delete": "Elimina...",
+    "ui.game_data_orphaned": "Dati orfani",
+    "ui.game_data_scan_orphans": "Cerca orfani",
+    "ui.game_data_delete_orphans": "Elimina orfani...",
+    "ui.game_data_close": "Chiudi"
   }
 }

@@ -10,6 +10,13 @@ interpolation, void-bar, and live-clock features.
 
 ### Added
 
+- **Per-game data cleanup and disk usage.** **Manage Game Data...** in Game Details and
+  **File** shows the size of a game's save states, screenshots, recordings, cheats, patch
+  files/profile, cover, and metadata, with scoped deletion, open-folder actions, and a
+  dry-run-first orphan scan. `5do library data --game` and `5do library clean
+  --dry-run/--confirm` expose the same inventory. Patch files, patched images, and covers
+  outside the managed folders are refused, and the shared online cover cache is never
+  treated as one game's orphan.
 - **Completion tracking and the Continue shelf.** `library-state.json` records a
   per-game completion status (`Unset`, `Playing`, `Completed`, `Abandoned`) and the
   completion date, with an in-place upgrade from version 1 and a safe fallback for

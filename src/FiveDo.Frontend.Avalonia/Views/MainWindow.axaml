@@ -47,6 +47,8 @@
                           ToolTip.Tip="Show the compatibility grade, notes, known issues, and recommended settings for the current game." />
                 <MenuItem Header="Game Metadata..." Click="OnGameMetadataAsync"
                           ToolTip.Tip="Edit offline library metadata (title, developer, publisher, year, genre, regions, players, description) for the current disc." />
+                <MenuItem Header="Manage Game Data..." Click="OnManageLibraryDataAsync"
+                          ToolTip.Tip="Show disk usage for the selected game's states, screenshots, recordings, cheats, patches, covers, and metadata." />
                 <MenuItem Header="Screenshot Gallery..." Click="OnScreenshotGalleryAsync"
                           ToolTip.Tip="Browse, open, copy, and delete captured screenshots." />
                 <MenuItem x:Name="RecordGifMenuItem" Header="Record GIF..." Click="OnRecordGifAsync"

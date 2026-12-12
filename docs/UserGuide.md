@@ -945,6 +945,24 @@ badge, and an unlock also shows a larger four-second in-game overlay with the ba
 title, and points. The **Include unofficial** option activates unofficial achievements
 locally without adding them to official totals or awards.
 
+**Manage Game Data...** (in Game Details or **File > Manage Game Data...**) shows the
+disk usage of this game's save states, screenshots, recordings, cheats, patch files and
+profile, cover, offline metadata, and library-state record. Each category has **Open** to
+reveal its folder and **Delete...** to remove only this game's items after a second
+confirmation click. Files inside the managed save, screenshot, cheat, and cover folders
+are deleted directly; patch files, patched images, and covers outside those folders are
+listed but refused. Deleting **Metadata** also clears the game's favorite, play-time, and
+completion record, so use it when you want a clean slate for a removed game.
+
+The same window can **Scan for Orphans**: it lists save states, screenshots, recordings,
+cheats, patch profiles, metadata records, and library-state records that no longer match
+a game in the library. The scan is always a dry run; **Delete Orphans...** asks for a
+second confirmation before removing the listed items. The shared online cover cache is
+not touched by orphan cleanup; clear it separately under **Configuration > Cover Art**.
+Recordings are the GIF, MP4, and WAV files in the configured screenshot folder; a
+recording saved to another folder is not counted. Pause or stop the game before deleting
+save states, and keep backups of user-supplied patch files.
+
 **Filters** opens a dialog for genre, publisher, release year, region, player count, and
 custom collection. The selected facets combine with the search text, collection filter,
 and sort order; the button shows the active count, and **Clear** removes every facet.

@@ -1,5 +1,15 @@
 # Project Status and Next Steps
 
+**2026-12-12, per-game data cleanup (`UX-62`):** Game Details and
+**File > Manage Game Data...** now show the disk usage of a game's save states,
+screenshots, recordings, cheats, patch files/profile, cover, and metadata. Deletion is
+scoped to the game and confirmed twice; patch files, patched images, and covers outside
+the managed save/screenshot/cheat/cover folders are refused. The same window scans for
+orphans as a dry run and only deletes after a second confirmation. CLI `library data
+--game` and `library clean --dry-run/--confirm` expose the inventory and cleanup. Path,
+refusal, and path-keyed library-state migration cases are covered by
+`GameDataUsageTests` and `CliLibraryDataTests`.
+
 **2026-12-12, post-tag audit and fixes:** reviewed all 47 commits after the v1.22.0 tag.
 Fixed the confirmed regressions:
 
@@ -24,7 +34,7 @@ Fixed the confirmed regressions:
 
 Also corrected the `LibraryState.SetCompletion` XML note, added a null-completion load
 test, and refreshed `README.md`, `docs/WhatsNew.md`, `CHANGELOG.md`, and the landing page.
-Suite **3,159/3,159**, build, format, InspectCode, docs, and desktop smoke clean.
+Suite **3,169/3,169**, build, format, InspectCode, docs, and desktop smoke clean.
 
 **2026-12-12, library compatibility badges, filters, and sort (`UX-58`):** the game
 library now shows the embedded compatibility grade without opening **File >

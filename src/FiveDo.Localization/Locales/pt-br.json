@@ -793,6 +793,14 @@
     "ui.show_per_stage_timing": "Mostrar tempos por estágio",
     "ui.audio_time_stretch": "Esticar o áudio de avanço rápido e câmera lenta",
     "ui.audio_time_stretch_mute_above": "Silenciar acima da velocidade",
-    "ui.audio_time_stretch_explain": "O estiramento de tempo mantém o tom e o andamento inteligíveis em 0,5x, 2x e 4x. A câmera lenta de 0,25x e as velocidades acima do limite permanecem silenciadas. Apenas a saída ao vivo é esticada."
+    "ui.audio_time_stretch_explain": "O estiramento de tempo mantém o tom e o andamento inteligíveis em 0,5x, 2x e 4x. A câmera lenta de 0,25x e as velocidades acima do limite permanecem silenciadas. Apenas a saída ao vivo é esticada.",
+    "ui.game_data_title": "Dados do jogo",
+    "ui.game_data_manage": "Gerenciar dados do jogo...",
+    "ui.game_data_open": "Abrir",
+    "ui.game_data_delete": "Excluir...",
+    "ui.game_data_orphaned": "Dados órfãos",
+    "ui.game_data_scan_orphans": "Procurar órfãos",
+    "ui.game_data_delete_orphans": "Excluir órfãos...",
+    "ui.game_data_close": "Fechar"
   }
 }

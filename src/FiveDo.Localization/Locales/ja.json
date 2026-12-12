@@ -793,6 +793,14 @@
     "ui.show_per_stage_timing": "ステージ別タイミングを表示",
     "ui.audio_time_stretch": "早送りとスローモーションの音声をタイムストレッチ",
     "ui.audio_time_stretch_mute_above": "この速度を超えたらミュート",
-    "ui.audio_time_stretch_explain": "タイムストレッチにより、0.5x、2x、4x でも音程とテンポが聞き取りやすく保たれます。0.25x のスローモーションとしきい値を超える速度はミュートされます。ライブ出力のみが伸縮されます。"
+    "ui.audio_time_stretch_explain": "タイムストレッチにより、0.5x、2x、4x でも音程とテンポが聞き取りやすく保たれます。0.25x のスローモーションとしきい値を超える速度はミュートされます。ライブ出力のみが伸縮されます。",
+    "ui.game_data_title": "ゲームデータ",
+    "ui.game_data_manage": "ゲームデータを管理...",
+    "ui.game_data_open": "開く",
+    "ui.game_data_delete": "削除...",
+    "ui.game_data_orphaned": "孤立したデータ",
+    "ui.game_data_scan_orphans": "孤立データを検索",
+    "ui.game_data_delete_orphans": "孤立データを削除...",
+    "ui.game_data_close": "閉じる"
   }
 }

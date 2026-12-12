@@ -1016,6 +1016,15 @@ Autosave:
 - Settings schema version 11 adds `AutoSaveEnabled`, `AutoSaveIntervalSeconds`, and
   `AutoResumeEnabled`; older files load with the defaults shown above.
 
+**Manage Game Data...** (`UX-62`) measures the states, screenshots, recordings, cheats,
+patch files/profile, cover, offline metadata, and library-state record for one game. The
+same inventory is available from `5do library data --game <path>`; `5do library clean
+--dry-run` lists orphan candidates and `--confirm` removes them. Deletion is scoped to
+the configured save, screenshot, cheat, and cover folders and to records in the JSON
+stores. Patch files, patched images, and local covers outside those folders are refused,
+and the shared content-addressed cover cache is cleared only through **Configuration >
+Cover Art > Clear Cover Cache**.
+
 ---
 
 ## 8. Audio settings
