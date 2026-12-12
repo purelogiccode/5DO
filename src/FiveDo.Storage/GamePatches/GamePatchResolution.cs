@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 
 namespace FiveDo.Storage;
@@ -8,6 +7,10 @@ namespace FiveDo.Storage;
 /// <param name="Entries">All entries, including disabled ones, in apply order.</param>
 /// <param name="Warnings">Non-fatal ordering or duplicate warnings.</param>
 /// <param name="Errors">Fatal validation failures.</param>
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "The CLI, desktop, and tests consume the resolved patch set.")]
 public sealed record GamePatchResolution(
     string GameId,
     IReadOnlyList<GamePatchEntry> Entries,
@@ -41,6 +44,10 @@ public sealed record GamePatchResolution(
 /// <param name="Format">Detected format.</param>
 /// <param name="Bytes">Patch file size.</param>
 /// <param name="Sha256">Lowercase patch SHA-256.</param>
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "The CLI and desktop scan results expose the file metadata.")]
 public sealed record GamePatchScanItem(
     string Path,
     DiscPatchFormat Format,
@@ -54,6 +61,10 @@ public sealed record GamePatchScanItem(
 /// <param name="HashMatches">Whether the recorded SHA-256 matches the file.</param>
 /// <param name="ActualSha256">Actual file SHA-256, or an empty string when missing.</param>
 /// <param name="Message">Human-readable result.</param>
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "ReSharper",
+    "NotAccessedPositionalProperty.Global",
+    Justification = "The CLI and desktop verification views consume the entry and hash.")]
 public sealed record GamePatchVerification(
     GamePatchEntry Entry,
     string Path,

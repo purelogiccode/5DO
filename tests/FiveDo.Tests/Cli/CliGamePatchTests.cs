@@ -1,8 +1,6 @@
 using System;
 using System.IO;
-using System.Text;
 using System.Text.Json;
-using Xunit;
 
 namespace FiveDo.Tests.Cli;
 
@@ -43,8 +41,9 @@ public sealed class CliGamePatchTests
                 using JsonDocument importJson = JsonDocument.Parse(imported.Output);
                 JsonElement importRoot = importJson.RootElement;
                 Assert.True(importRoot.GetProperty("ok").GetBoolean());
-                var entryId = importRoot.GetProperty("entry").GetProperty("id").GetString();
-                Assert.False(string.IsNullOrEmpty(entryId));
+                var entryId = importRoot.GetProperty("entry").GetProperty("id").GetString()
+                    ?? string.Empty;
+                Assert.NotEmpty(entryId);
                 Assert.True(importRoot.GetProperty("entry").GetProperty("enabled").GetBoolean());
 
                 CliResult listed = Invoke(
@@ -85,7 +84,7 @@ public sealed class CliGamePatchTests
                 CliResult disabled = Invoke(
                     "patch",
                     "disable",
-                    entryId!,
+                    entryId,
                     "--game",
                     "TESTGAME",
                     "--patch-dir",
@@ -183,7 +182,7 @@ public sealed class CliGamePatchTests
             Console.SetOut(output);
             Console.SetError(error);
             var code = global::FiveDo.Cli.Program.Main(args);
-            return new CliResult(code, output.ToString(), error.ToString());
+            return new CliResult(code, output.ToString());
         }
         finally
         {
@@ -192,5 +191,5 @@ public sealed class CliGamePatchTests
         }
     }
 
-    private readonly record struct CliResult(int Code, string Output, string Error);
+    private readonly record struct CliResult(int Code, string Output);
 }

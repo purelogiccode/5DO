@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using FiveDo.Core;
 using FiveDo.Storage;
 
 namespace FiveDo.Tests.Storage;
@@ -228,7 +227,6 @@ public sealed class GamePatchTests
         string directory = CreateDirectory();
         try
         {
-            byte[] sourceBytes = BuildSource();
             string patchRoot = Path.Combine(directory, "patches");
             Directory.CreateDirectory(patchRoot);
             string first = Path.Combine(directory, "first.ips");

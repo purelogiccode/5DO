@@ -162,7 +162,7 @@ public static class GamePatchSet
         var patched = (PatchedDiscSource)current;
         string setHash = GamePatchStore.ComputeSetHash(plan.ConvertAll(static item => item.Entry));
         patched.PatchSetHash = setHash;
-        return new GamePatchApplyResult(patched, setHash, applied);
+        return new GamePatchApplyResult(patched, patched.PatchSetHash, applied);
     }
 
     private static PlannedPatch PlanAdHocPatch(string patchPath, int order)

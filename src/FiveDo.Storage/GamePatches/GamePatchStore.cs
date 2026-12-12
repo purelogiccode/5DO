@@ -10,6 +10,10 @@ using FiveDo.Core;
 namespace FiveDo.Storage;
 
 /// <summary>Options for importing a patch into a game patch document.</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "The CLI and desktop set these options; Import consumes them.")]
 public sealed record GamePatchImportOptions
 {
     /// <summary>Gets or sets the display name. Defaults to the patch file name.</summary>
@@ -712,16 +716,16 @@ public static class GamePatchStore
 
     private static void NormalizeEntry(GamePatchEntry entry)
     {
-        entry.Id = entry.Id?.Trim() ?? string.Empty;
-        entry.Name = entry.Name?.Trim() ?? string.Empty;
-        entry.Group = entry.Group?.Trim() ?? string.Empty;
-        entry.Author = entry.Author?.Trim() ?? string.Empty;
-        entry.Notes = entry.Notes?.Trim() ?? string.Empty;
-        entry.File = entry.File?.Replace('\\', '/').Trim() ?? string.Empty;
+        entry.Id = NormalizeText(entry.Id);
+        entry.Name = NormalizeText(entry.Name);
+        entry.Group = NormalizeText(entry.Group);
+        entry.Author = NormalizeText(entry.Author);
+        entry.Notes = NormalizeText(entry.Notes);
+        entry.File = NormalizeFile(entry.File);
         entry.Sha256 = NormalizeHash(entry.Sha256) ?? string.Empty;
         entry.SourceSha256 = NormalizeHash(entry.SourceSha256) ?? string.Empty;
         entry.TargetSha256 = NormalizeHash(entry.TargetSha256) ?? string.Empty;
-        entry.Games ??= [];
+        entry.Games = NormalizeGames(entry.Games);
         if (entry.Games.Count > 0)
         {
             var normalized = new List<string>(entry.Games.Count);
@@ -736,6 +740,21 @@ public static class GamePatchStore
 
             entry.Games = normalized;
         }
+    }
+
+    private static string NormalizeText(string? value)
+    {
+        return value?.Trim() ?? string.Empty;
+    }
+
+    private static string NormalizeFile(string? value)
+    {
+        return value?.Replace('\\', '/').Trim() ?? string.Empty;
+    }
+
+    private static IList<string> NormalizeGames(IList<string>? games)
+    {
+        return games ?? [];
     }
 
     private static string? NormalizeHash(string? hash)

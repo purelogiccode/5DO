@@ -13,6 +13,10 @@ namespace FiveDo.Storage;
 /// when a BPS or xdelta3 patch declares a larger target image. Patches that shrink an
 /// image are supported through <see cref="PatchOverlayStream.SetLength"/>.
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "ChangedBytes is diagnostic metadata for tests and tooling.")]
 public sealed class PatchOverlay
 {
     private readonly OverlayRange[] _ranges;
