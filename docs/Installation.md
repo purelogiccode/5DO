@@ -128,7 +128,7 @@ requirement visible because DRM-free BIOS files cannot be bundled.
 
 ## BIOS management
 
-The desktop **Configuration > BIOS / NVRAM Manager...** dialog scans a folder, validates images,
+The desktop **Settings > System > BIOS / NVRAM Manager...** dialog scans a folder, validates images,
 shows region/Kanji/Anvil/patch metadata, imports without overwriting a different image,
 and assigns BIOS1/BIOS2. With auto-selection enabled, 5DO chooses a BIOS from the disc's
 game database region, known title requirements, or a per-game override, then falls back

@@ -3,11 +3,11 @@
 ## Unreleased
 
 - **Desktop menus reorganized.** The menu bar is now **File**, **Disc**, **Emulation**,
-  **Netplay**, **Tools**, **View**, **Configuration**, and **Help**. File keeps the boot,
-  BIOS, folder, and exit actions; disc inspection and patching live under **Disc**; cheat,
-  memory, screenshot, recording, and movie tools live under **Tools**; BIOS/NVRAM management
-  lives under **Configuration**; and display options live under **View**. Existing actions
-  and shortcuts are unchanged.
+  **Netplay**, **Tools**, **View**, **Settings**, and **Help**. File keeps the boot, BIOS,
+  folder, and exit actions; disc inspection and patching live under **Disc**; cheat,
+  memory, screenshot, recording, and movie tools live under **Tools**; BIOS/NVRAM
+  management lives under **Settings > System**; and display options live under **View**.
+  Existing actions and shortcuts are unchanged.
 
 ## 1.23.0 — 2026-12-12
 

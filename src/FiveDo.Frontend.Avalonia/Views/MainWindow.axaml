@@ -180,8 +180,8 @@
                           ToolTip.Tip="Toggle fullscreen presentation." />
             </MenuItem>
 
-            <MenuItem Header="Configuration" ToolTip.Tip="Video, audio, emulation, path, input, BIOS, and cover settings.">
-                <MenuItem Header="Settings..." Click="OnSettingsAsync"
+            <MenuItem Header="Settings" ToolTip.Tip="Configure the emulator, input, achievements, covers, system, and FFmpeg.">
+                <MenuItem Header="General" Click="OnSettingsAsync"
                           ToolTip.Tip="Open video, audio, emulation, and path settings." />
                 <MenuItem Header="Input Bindings..." Click="OnInputBindingsAsync"
                           ToolTip.Tip="Configure keyboard and gamepad bindings for all eight players and console hotkeys." />
@@ -199,18 +199,20 @@
                               ToolTip.Tip="Delete the online catalog and downloaded cover images." />
                 </MenuItem>
                 <Separator />
-                <MenuItem Header="BIOS / NVRAM Manager..." Click="OnBiosNvramManagerAsync"
-                          ToolTip.Tip="Browse BIOS images, assign a per-game BIOS, and back up or restore NVRAM images." />
-                <MenuItem Header="Assign BIOS to Current Game..." Click="OnAssignBiosToGameAsync"
-                          ToolTip.Tip="Pin the current game to a specific BIOS MD5. Restart the game to apply it." />
-                <MenuItem Header="Clear Game BIOS Assignment" Click="OnClearBiosAssignment"
-                          ToolTip.Tip="Return the current game to automatic BIOS selection." />
-                <MenuItem Header="Export NVRAM..." Click="OnExportNvramAsync"
-                          ToolTip.Tip="Write the current game's 32 KB NVRAM image to a file." />
-                <MenuItem Header="Import NVRAM..." Click="OnImportNvramAsync"
-                          ToolTip.Tip="Replace the current game's NVRAM with a 32 KB image." />
-                <MenuItem Header="Reset NVRAM" Click="OnResetNvram"
-                          ToolTip.Tip="Clear the current game's NVRAM back to a fresh volume." />
+                <MenuItem Header="System" ToolTip.Tip="Manage BIOS images, per-game BIOS assignments, and NVRAM.">
+                    <MenuItem Header="BIOS / NVRAM Manager..." Click="OnBiosNvramManagerAsync"
+                              ToolTip.Tip="Browse BIOS images, assign a per-game BIOS, and back up or restore NVRAM images." />
+                    <MenuItem Header="Assign BIOS to Current Game..." Click="OnAssignBiosToGameAsync"
+                              ToolTip.Tip="Pin the current game to a specific BIOS MD5. Restart the game to apply it." />
+                    <MenuItem Header="Clear Game BIOS Assignment" Click="OnClearBiosAssignment"
+                              ToolTip.Tip="Return the current game to automatic BIOS selection." />
+                    <MenuItem Header="Export NVRAM..." Click="OnExportNvramAsync"
+                              ToolTip.Tip="Write the current game's 32 KB NVRAM image to a file." />
+                    <MenuItem Header="Import NVRAM..." Click="OnImportNvramAsync"
+                              ToolTip.Tip="Replace the current game's NVRAM with a 32 KB image." />
+                    <MenuItem Header="Reset NVRAM" Click="OnResetNvram"
+                              ToolTip.Tip="Clear the current game's NVRAM back to a fresh volume." />
+                </MenuItem>
                 <Separator />
                 <MenuItem Header="Install FFmpeg..." Click="OnInstallFfmpegAsync"
                           ToolTip.Tip="Download and verify FFmpeg for MP4 recording." />

@@ -12,7 +12,7 @@ and an internet connection while playing.
 
 ## 1. Setup
 
-1. Open **Configuration > RetroAchievements...**.
+1. Open **Settings > RetroAchievements...**.
 2. Enter your RetroAchievements username and password (or an existing API token).
 3. Select **Sign in**. The returned API token is stored in the operating-system secure
    store (Windows DPAPI, macOS Keychain, or libsecret) so later launches do not need the

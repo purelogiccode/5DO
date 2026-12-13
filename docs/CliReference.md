@@ -890,7 +890,7 @@ Deletion is scoped to files the command discovered inside the managed folders an
 records in the JSON stores. Patch files, patched images, and local covers outside the
 managed folders are reported with a refusal reason instead of being deleted. The shared
 content-addressed online cover cache is not treated as one game's orphan; use
-**Configuration > Cover Art > Clear Cover Cache** to clear it. The JSON response carries
+**Settings > Cover Art > Clear Cover Cache** to clear it. The JSON response carries
 `dryRun`, `orphans`, `bytes`, `size`, `deleted`, `freedBytes`, `freedSize`, `entries`,
 `refused`, and `errors`.
 

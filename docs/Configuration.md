@@ -502,7 +502,7 @@ continues to use that exact BIOS. Selection order is:
 
 `bios list`/`bios scan` and the Settings > Paths scan button validate the folder.
 Per-game overrides can be assigned in Settings > Emulation > BIOS override, with
-**Configuration > Assign BIOS to Current Game...**, or in **Configuration > BIOS / NVRAM Manager...**.
+**Settings > System > Assign BIOS to Current Game...**, or in **Settings > System > BIOS / NVRAM Manager...**.
 The manager also imports validated images and sets BIOS1/BIOS2. Save states already
 warn when the loaded BIOS hash differs from the state header.
 
@@ -824,7 +824,7 @@ The CLI supports both explicit and layout-based NVRAM:
 - `nvram path|list|export|import|reset` resolves, lists, backs up, restores, or clears
   images without running the machine.
 
-**Configuration > BIOS / NVRAM Manager...** lists the shared and per-game images with validation
+**Settings > System > BIOS / NVRAM Manager...** lists the shared and per-game images with validation
 state and game metadata, and adds per-image backup, import, reset, delete, and a
 layout-preserving **Backup All...** action. Reset, delete, and import-overwrite require
 a second click on the same button.
@@ -842,7 +842,7 @@ written after the run when supplied.
 | `Bios2Path` | Optional BIOS2/Kanji font loaded with the primary BIOS. |
 | `BiosFolder` | Folder scanned for automatic selection; required for auto BIOS. |
 | `AutoBios` | Enables region/known-title selection when `BiosFolder` is set. |
-| `BiosOverrides` | Per-game MD5 pins, assigned in Settings or **Configuration > Assign BIOS to Current Game...**. |
+| `BiosOverrides` | Per-game MD5 pins, assigned in the Settings window or **Settings > System > Assign BIOS to Current Game...**. |
 | `DiscPath` | Last disc; used by optional startup auto-open. |
 | `RecentDiscs` | Newest first, deduplicated case-insensitively, capped at 10. |
 | `SaveDirectory` | Default `.../5DO/states`; used by `SaveStateSlotManager`. |
@@ -887,7 +887,7 @@ Library entries are sorted by title then path. Cover art is matched by file name
 sibling image with the same base name and an extension of `.png`, `.jpg`, `.jpeg`, or
 `.webp` (for example `game.png` beside `game.chd`) takes precedence. If no sibling
 exists, `CoverDirectory` is searched for `<disc base name>.<ext>`; the folder is set
-under **Configuration > Settings > Paths > Game covers**. Unknown discs use the file
+under **Settings > General > Paths > Game covers**. Unknown discs use the file
 name as the title and show `Unknown`; known discs use the embedded 4DO database
 metadata. Covers are decoded once per file at a bounded height on background threads and
 shared by path, so the game list appears before cover art finishes loading and duplicate
@@ -1051,7 +1051,7 @@ same inventory is available from `5do library data --game <path>`; `5do library 
 --dry-run` lists orphan candidates and `--confirm` removes them. Deletion is scoped to
 the configured save, screenshot, cheat, and cover folders and to records in the JSON
 stores. Patch files, patched images, and local covers outside those folders are refused,
-and the shared content-addressed cover cache is cleared only through **Configuration >
+and the shared content-addressed cover cache is cleared only through **Settings >
 Cover Art > Clear Cover Cache**.
 
 ---

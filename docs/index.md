@@ -176,7 +176,7 @@ checksum manifests verify with 0 mismatches, and the published win-x64 bundle re
 `0x110E7DC5` / PC `0x00059960` with `FRONTEND SMOKE OK 1.19.0`.
 
 **2026-11-26, v1.18.1 patch release (GitHub Releases).** MP4 recording no longer requires
-a manual FFmpeg setup. **Configuration > Install FFmpeg**, the missing-FFmpeg MP4 prompt,
+a manual FFmpeg setup. **Settings > Install FFmpeg**, the missing-FFmpeg MP4 prompt,
 and `5do ffmpeg install` download a pinned FFmpeg build (6.1.1 Windows, 7.0.2 Linux, 6.0
 macOS), verify its SHA-256, test H.264/AAC support, and install it beside 5DO when
 writable (otherwise in the user data `tools/` folder). FFmpeg is still not bundled. The

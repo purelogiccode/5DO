@@ -388,6 +388,7 @@
     "ui.copy_path": "パスをコピー",
     "ui.copy_file": "ファイルをコピー",
     "ui.settings_2": "設定",
+    "ui.system": "システム",
     "ui.video": "ビデオ",
     "ui.renderer": "レンダラー",
     "ui.graphics_api": "グラフィックス API",

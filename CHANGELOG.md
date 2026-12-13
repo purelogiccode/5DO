@@ -12,11 +12,11 @@ interpolation, void-bar, and live-clock features.
 ### Changed
 
 - Reorganized the desktop menus into **File**, **Disc**, **Emulation**, **Netplay**,
-  **Tools**, **View**, **Configuration**, and **Help**. File now holds only boot, BIOS,
+  **Tools**, **View**, **Settings**, and **Help**. File now holds only boot, BIOS,
   folder, and exit actions; disc inspection/patching moved to **Disc**; cheat, memory,
   screenshot, recording, and movie tools moved to **Tools**; BIOS/NVRAM management moved
-  to **Configuration**; and high-resolution/fullscreen display options moved to **View**.
-  Every action and shortcut is unchanged.
+  under **Settings > System**; and high-resolution/fullscreen display options moved to
+  **View**. Every action and shortcut is unchanged.
 
 ## [1.23.0] - 2026-12-12
 

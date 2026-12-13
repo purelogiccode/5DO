@@ -39,7 +39,7 @@ Rules that apply to the application:
 
 | Requirement | 5DO implementation | Evidence |
 |---|---|---|
-| Achievement list in the UI | **Configuration > RetroAchievements...** lists title, description, points, measured progress, unlock state, unsupported state, and rarity | `RetroAchievementsWindow.axaml` |
+| Achievement list in the UI | **Settings > RetroAchievements...** lists title, description, points, measured progress, unlock state, unsupported state, and rarity | `RetroAchievementsWindow.axaml` |
 | Triggers evaluate correctly | Managed rcheevos condition/trigger/value/leaderboard/rich-presence port | `FiveDo.Achievements/Rcheevos`, focused engine vectors |
 | Measured and trigger flags | Measured values are evaluated and shown as `n/m`; Trigger conditions, pause/reset, hit targets, and primed state use the upstream state machine | `RcTrigger`, `RcCondSet`, `AchievementProgress.ProgressText` |
 | Rich Presence | Served from the game script every 30 frames and sent by the periodic ping even when local display is off | `RetroAchievementsService.Tick`, `PingAsync` |

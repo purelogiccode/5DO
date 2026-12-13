@@ -59,7 +59,7 @@ prefers a No-RSA image.
 When a BIOS folder is set and auto-selection is enabled, 5DO chooses a BIOS from the
 disc's game database region, known title requirements, and the image's Kanji/Anvil/patch
 metadata. The configured primary BIOS remains the fallback. Use
-**Configuration > Assign BIOS to Current Game...** to pin a specific image to the current
+**Settings > System > Assign BIOS to Current Game...** to pin a specific image to the current
 game, or **Clear Game BIOS Assignment** to return it to automatic selection. The status
 line and log show which BIOS was selected and why.
 
@@ -73,7 +73,7 @@ From the CLI, `--bios-auto <folder>` performs the same selection for `run`/`trac
 `bios list`, `bios scan`, and `bios select` expose the catalog directly. `--bios2` loads
 an explicit secondary ROM.
 
-**Configuration > BIOS / NVRAM Manager...** opens a two-tab manager for the same data. The
+**Settings > System > BIOS / NVRAM Manager...** opens a two-tab manager for the same data. The
 **BIOS images** tab scans a folder, shows each image's kind, region, MD5, size, and
 Kanji/Anvil/patch flags, and imports a validated `.bin`/`.rom` without overwriting a
 different image. **Use as BIOS1** and **Use as BIOS2 / font** set the primary and
@@ -302,7 +302,7 @@ is widened.
 - **Save State**, **Load State**, **Screenshot**, **Reset**, **Slow Motion**, slot
   changes, and fullscreen are also available from the toolbar and the **Emulation** menu.
 
-The hotkey map is part of the input profile. Open **Configuration > Input Bindings...**
+The hotkey map is part of the input profile. Open **Settings > Input Bindings...**
 and select the **Hotkeys** tab to rebind, clear, or reset console hotkeys; the dialog
 reports duplicate hotkeys, keys that collide with a player binding, and gamepad controls
 that are also mapped to a 3DO button. Each action can also have an optional gamepad
@@ -314,7 +314,7 @@ resolved case-insensitively; an unbound key falls through to the emulated pad. *
 the default Pause binding. **Escape** remains a system shortcut: it pauses and arms the
 second-press quit, independent of the configured Pause key.
 
-**Turbo and macros.** **Configuration > Input Bindings... > Turbo & Macros** adds
+**Turbo and macros.** **Settings > Input Bindings... > Turbo & Macros** adds
 per-button autofire and recorded button macros for the player selected at the top of the
 dialog. A turbo binding pulses one 3DO button at 2-30 Hz using a 50% duty cycle.
 **Hold** pulses while the button is down; **Toggle** starts on the first press and stops
@@ -864,7 +864,7 @@ presented frame and the DSP/CD audio mix as H.264/AAC MP4 at the native 59.94/50
 by default; click it again to stop and finalize. MP4 recording uses an external FFmpeg:
 when it is missing, 5DO offers to download a pinned, SHA-256-verified FFmpeg build and
 save it beside 5DO (or in the user data `tools/` folder when the app folder is
-read-only). You can also run **Configuration > Install FFmpeg**, install it on `PATH`,
+read-only). You can also run **Settings > Install FFmpeg**, install it on `PATH`,
 set `FIVEDO_FFMPEG`, or place `ffmpeg`/`ffmpeg.exe` beside 5DO. The recorder reads
 FFmpeg's encoder list and prefers `libx264`, then a platform H.264 encoder, and falls
 back to FFmpeg's `mpeg4` encoder; audio is 44.1 kHz stereo AAC at 192 kb/s. Under
@@ -907,7 +907,7 @@ every disc, so the list appears quickly even with a large cover collection.
 precomputed 4DO game-ID lookup; other titles use exact, annotation-stripped, token,
 subtitle, and Jaro-Winkler matching. The default threshold is 0.85. Covers download in
 the background after a scan and are cached under `%LOCALAPPDATA%\5DO\covers` (or beside
-the executable in portable mode). **Configuration > Cover Art** can refresh the catalog,
+the executable in portable mode). **Settings > Cover Art** can refresh the catalog,
 download missing covers, download the full ~27 MB pack, or clear the cache. Local covers
 still take precedence when they match, and the library works offline with cached covers.
 See [`CoverArt.md`](CoverArt.md) for hosting, the catalog format, and the takedown policy.
@@ -970,7 +970,7 @@ title, a **Disc Set** selector appears; **Play Selected** boots one disc and **P
 boots the selected disc with the full set as the active playlist, so **F3** and automatic
 eject swapping work without writing an M3U file. The **RetroAchievements** section can
 fetch achievement and point totals for the selected disc without starting it; sign in
-under **Configuration > RetroAchievements** first. The achievements window shows each
+under **Settings > RetroAchievements** first. The achievements window shows each
 achievement's locked or unlocked badge beside its title, and its **Leaderboards** tab
 lists the current disc's boards with format, direction, local value, and status.
 **View entries** loads the official top entries when a web API key is saved, and
@@ -993,7 +993,7 @@ The same window can **Scan for Orphans**: it lists save states, screenshots, rec
 cheats, patch profiles, metadata records, and library-state records that no longer match
 a game in the library. The scan is always a dry run; **Delete Orphans...** asks for a
 second confirmation before removing the listed items. The shared online cover cache is
-not touched by orphan cleanup; clear it separately under **Configuration > Cover Art**.
+not touched by orphan cleanup; clear it separately under **Settings > Cover Art**.
 Recordings are the GIF, MP4, and WAV files in the configured screenshot folder; a
 recording saved to another folder is not counted. Pause or stop the game before deleting
 save states, and keep backups of user-supplied patch files.
@@ -1093,8 +1093,8 @@ NVRAM defaults to `nvram.ram` in the same directory. Choose **Settings > Emulati
 NVRAM storage > Per game** to keep each title's save data in
 `nvram/per-game/<gameId>.<version>.ram`, or pick a version 0-9 for independent save
 slots. The first per-game save copies the shared image so existing data is not lost.
-**Configuration > Export NVRAM...**, **Import NVRAM...**, and **Reset NVRAM** manage the current
-image from the desktop shell; **Configuration > BIOS / NVRAM Manager...** adds a layout-wide
+**Settings > System > Export NVRAM...**, **Import NVRAM...**, and **Reset NVRAM** manage the current
+image from the desktop shell; **Settings > System > BIOS / NVRAM Manager...** adds a layout-wide
 list, per-image backup, import, reset, and delete, and a **Backup All...** action that
 preserves the shared/per-game folder structure. The CLI can list, export, import, and
 reset images with `nvram path|list|export|import|reset`.

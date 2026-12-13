@@ -48,7 +48,7 @@
 > legally obtained files.
 > **Netplay > Host/Join Session** offers the online lobby with room codes, automatic
 > punching/relay fallback, forced relay or direct-only transport, and reconnect.
-> **Configuration > Install FFmpeg** downloads a pinned, SHA-256-verified build when
+> **Settings > Install FFmpeg** downloads a pinned, SHA-256-verified build when
 > FFmpeg is missing; the CLI equivalent is `5do ffmpeg install`. The desktop keeps a
 > rolling autosave written on pause, clean exit, and a configurable interval, and restores
 > it at startup only when the disc game ID and effective BIOS MD5 match. ISO, BIN, and

@@ -388,6 +388,7 @@
     "ui.copy_path": "Copier le chemin",
     "ui.copy_file": "Copier le fichier",
     "ui.settings_2": "Paramètres",
+    "ui.system": "Système",
     "ui.video": "Vidéo",
     "ui.renderer": "Moteur de rendu",
     "ui.graphics_api": "API graphique",

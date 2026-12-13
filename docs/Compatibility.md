@@ -1336,7 +1336,7 @@ the Linux packages and published 17 assets. Both `SHA256SUMS.txt` and
 
 `FfmpegProvisioner` pins FFmpeg 6.1.1 Windows, 7.0.2 Linux, and 6.0 macOS builds for
 Windows x64/arm64, Linux x64/arm64, and macOS arm64. A download is explicit
-(**Configuration > Install FFmpeg**, the MP4 prompt,
+(**Settings > Install FFmpeg**, the MP4 prompt,
 or `5do ffmpeg install`), HTTPS-only, size-limited, streamed to a temporary file, and
 verified against the pinned SHA-256 before it is moved into place. The installer then
 runs `-version` and `-encoders` and requires libx264 (or a platform H.264 encoder) plus

@@ -388,6 +388,7 @@
     "ui.copy_path": "경로 복사",
     "ui.copy_file": "파일 복사",
     "ui.settings_2": "설정",
+    "ui.system": "시스템",
     "ui.video": "비디오",
     "ui.renderer": "렌더러",
     "ui.graphics_api": "그래픽 API",

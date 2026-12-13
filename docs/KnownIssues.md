@@ -744,7 +744,7 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
 
 - MP4 recording uses an **external FFmpeg**. 5DO does not bundle or redistribute FFmpeg
   or its codecs. When FFmpeg is missing, the desktop offers to download a pinned FFmpeg
-  build (6.1.1 Windows, 7.0.2 Linux, 6.0 macOS) and **Configuration > Install FFmpeg**
+  build (6.1.1 Windows, 7.0.2 Linux, 6.0 macOS) and **Settings > Install FFmpeg**
   does the same; the CLI uses
   `5do ffmpeg install`. Downloads are SHA-256-verified and saved beside 5DO when that
   folder is writable (otherwise the user data `tools/` folder). The download needs a

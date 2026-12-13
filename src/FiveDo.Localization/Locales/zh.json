@@ -388,6 +388,7 @@
     "ui.copy_path": "复制路径",
     "ui.copy_file": "复制文件",
     "ui.settings_2": "设置",
+    "ui.system": "系统",
     "ui.video": "视频",
     "ui.renderer": "渲染器",
     "ui.graphics_api": "图形 API",
