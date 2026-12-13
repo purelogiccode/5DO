@@ -7,6 +7,17 @@ archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
 
+## [Unreleased]
+
+### Changed
+
+- Reorganized the desktop menus into **File**, **Disc**, **Emulation**, **Netplay**,
+  **Tools**, **View**, **Configuration**, and **Help**. File now holds only boot, BIOS,
+  folder, and exit actions; disc inspection/patching moved to **Disc**; cheat, memory,
+  screenshot, recording, and movie tools moved to **Tools**; BIOS/NVRAM management moved
+  to **Configuration**; and high-resolution/fullscreen display options moved to **View**.
+  Every action and shortcut is unchanged.
+
 ## [1.23.0] - 2026-12-12
 
 ### Added

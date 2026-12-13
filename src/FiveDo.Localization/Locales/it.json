@@ -222,6 +222,8 @@
     "ui.auto_refresh": "Aggiornamento automatico",
     "ui.clear": "Svuota",
     "ui.file": "File",
+    "ui.disc": "Disco",
+    "ui.tools": "Strumenti",
     "ui.open_bios": "Apri BIOS...",
     "ui.assign_bios_to_current_game": "Assegna BIOS al gioco corrente...",
     "ui.clear_game_bios_assignment": "Rimuovi assegnazione BIOS del gioco",

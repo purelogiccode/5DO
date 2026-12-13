@@ -222,6 +222,8 @@
     "ui.auto_refresh": "자동 새로 고침",
     "ui.clear": "지우기",
     "ui.file": "파일",
+    "ui.disc": "디스크",
+    "ui.tools": "도구",
     "ui.open_bios": "BIOS 열기...",
     "ui.assign_bios_to_current_game": "현재 게임에 BIOS 지정...",
     "ui.clear_game_bios_assignment": "게임 BIOS 지정 해제",

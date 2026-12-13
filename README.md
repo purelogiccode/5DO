@@ -36,7 +36,7 @@
 
 > [!IMPORTANT]
 > 5DO is at **v1.23.0**, the runtime-patch, recording, notes, IPC, and CEL-profiling
-> release on top of 1.22.0. **File > Game Patches...** imports IPS/BPS/xdelta3 files into
+> release on top of 1.22.0. **Disc > Game Patches...** imports IPS/BPS/xdelta3 files into
 > per-game documents and applies them in memory, leaving the clean image untouched.
 > Settings > Video > Recording chooses the MP4 encoder, bitrate, resolution, and frame
 > rate plus the GIF rate. Game Details/Metadata store private per-game notes, and

@@ -1,5 +1,14 @@
 # Project Status and Next Steps
 
+**2026-12-12, desktop menu organization:** the menu bar is now **File**, **Disc**,
+**Emulation**, **Netplay**, **Tools**, **View**, **Configuration**, and **Help**. File
+keeps boot/BIOS/folder/exit actions; disc inspection, patching, metadata, and game-data
+management moved to Disc; cheat, memory, screenshot, recording, and movie tools moved to
+Tools; BIOS/NVRAM management moved to Configuration; and high-resolution/fullscreen display
+options moved to View. No handlers or shortcuts changed. `Disc` and `Tools` are translated
+in all nine catalogs. Suite **3,247/3,247**, build, localization coverage, and the desktop
+smoke pass.
+
 **2026-12-12, v1.23.0 release:** runtime game patches, configurable MP4/GIF recording,
 private per-game notes, the local IPC control socket (including patch list/toggle), and
 CEL profiling with the GPU CEL deferral. The release also includes the post-1.22.0

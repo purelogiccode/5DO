@@ -58,10 +58,10 @@ prefers a No-RSA image.
 
 When a BIOS folder is set and auto-selection is enabled, 5DO chooses a BIOS from the
 disc's game database region, known title requirements, and the image's Kanji/Anvil/patch
-metadata. The configured primary BIOS remains the fallback. Use **File > Assign BIOS to
-Current Game...** to pin a specific image to the current game, or **Clear Game BIOS
-Assignment** to return it to automatic selection. The status line and log show which BIOS
-was selected and why.
+metadata. The configured primary BIOS remains the fallback. Use
+**Configuration > Assign BIOS to Current Game...** to pin a specific image to the current
+game, or **Clear Game BIOS Assignment** to return it to automatic selection. The status
+line and log show which BIOS was selected and why.
 
 Japanese font ROMs are BIOS2 images, not bootable BIOSes. The scanner detects the 3DO
 volume-header signature and classifies 1 MB Kanji fonts as secondary, so a font can no
@@ -73,7 +73,7 @@ From the CLI, `--bios-auto <folder>` performs the same selection for `run`/`trac
 `bios list`, `bios scan`, and `bios select` expose the catalog directly. `--bios2` loads
 an explicit secondary ROM.
 
-**File > BIOS / NVRAM Manager...** opens a two-tab manager for the same data. The
+**Configuration > BIOS / NVRAM Manager...** opens a two-tab manager for the same data. The
 **BIOS images** tab scans a folder, shows each image's kind, region, MD5, size, and
 Kanji/Anvil/patch flags, and imports a validated `.bin`/`.rom` without overwriting a
 different image. **Use as BIOS1** and **Use as BIOS2 / font** set the primary and
@@ -291,7 +291,7 @@ is widened.
 - **Alt+Enter** also toggles fullscreen, including from the library and the quick menu.
 - **F12** captures a screenshot.
 - **F3** swaps to the next disc in an M3U playlist or opens a disc picker; see
-  **File > Swap Disc**.
+  **Disc > Swap Disc**.
 - **F2** toggles the input display (frame, lag, skip counters, and the selected
   controller's buttons) or use **View > Input Display**. Choose the controller port in
   **Settings > Video > Input display player**.
@@ -323,7 +323,7 @@ computed from the emulated frame number, so it is identical across runs and is w
 recorded input, movies, and netplay peers see.
 
 A macro is created by importing a frame-stamped input script recorded with
-**Emulation > Record Input** (for example `Road Rash-20261211-120000-input.txt`). Choose
+**Tools > Record Input** (for example `Road Rash-20261211-120000-input.txt`). Choose
 the player, trigger button, and optional name, then **Import...**: the script's entries
 for that player are rebased to frame zero and a final release is added when the recording
 ends while a button is still held. Playback starts on the trigger's rising edge and runs
@@ -384,7 +384,7 @@ or stop clears that state, so the setting never overrides a deliberate choice.
 
 ### Cheats
 
-**Emulation > Cheats...** opens the per-game cheat manager. Each game has a JSON file
+**Tools > Cheats...** opens the per-game cheat manager. Each game has a JSON file
 named after its 4DO ID in the cheat directory (**Settings > Paths > Cheats**). The
 manager lists every entry with an enable checkbox; select one to edit its name,
 description, or code, or use **Add**, **Update**, and **Delete**. Changes are saved
@@ -405,7 +405,7 @@ CLI commands.
 
 ### Memory viewer
 
-**Emulation > Memory Viewer...** opens a read-only hex/ASCII view of captured DRAM and
+**Tools > Memory Viewer...** opens a read-only hex/ASCII view of captured DRAM and
 VRAM. The snapshot is taken between frames on the emulation thread, so the game keeps
 running without a pause or a torn read. Choose **DRAM**, **VRAM**, or **CPU RAM**, type
 an address (decimal, `0x` hex, or `dram:`/`vram:`/`ram:`), and use **Page Up**/**Page
@@ -421,7 +421,7 @@ CLI exposes the same view from a save state with `memory read` and `memory searc
 
 ### Recording input
 
-**Emulation > Record Input** starts capturing every active controller port while the
+**Tools > Record Input** starts capturing every active controller port while the
 game runs. Selecting it again stops recording and writes
 `<game>-<timestamp>-input.txt` to the configured save-state directory (or the default
 5DO directory). Player 1 uses the normal `frame buttons` lines; players 2-6 use the
@@ -457,22 +457,22 @@ lightgun, or Orbatak trackball in a script, add a pointer token to a line manual
 
 ### TAS movies
 
-**Emulation > Record Movie...** captures a deterministic `.5domovie` file: the exact
+**Tools > Record Movie...** captures a deterministic `.5domovie` file: the exact
 PBUS packet for every frame, a starting save state, and a metadata header with the
-game, BIOS, disc, timing options, and final evidence. **Emulation > Play Movie...**
+game, BIOS, disc, timing options, and final evidence. **Tools > Play Movie...**
 restores the embedded state and replays the movie; the status bar shows the current
-frame and player-1 buttons, and playback pauses at the end. **Emulation > Stop Movie**
+frame and player-1 buttons, and playback pauses at the end. **Tools > Stop Movie**
 finishes a recording or detaches playback. Stopping emulation or closing the window
 also saves an active recording.
 
-**File > Game Metadata...** edits the current disc's offline library metadata
+**Disc > Game Metadata...** edits the current disc's offline library metadata
 (title, developer, publisher, year, genre, regions, players, description) and its
 manual media attachments. Saving upserts the record in `library-metadata.json`;
 **Clear Metadata** removes it. The editor's **Catalog URL or path** field accepts an
 HTTP(S) URL or local catalog JSON; **Browse...** picks a file and **Look up** fills the
 fields from the best match, preserving media attachments and reporting cache/offline
 warnings.
-**File > Movie Editor...** opens a `.5domovie` and lists every frame with the selected
+**Tools > Movie Editor...** opens a `.5domovie` and lists every frame with the selected
 player's buttons (players 1-6). Select a frame, toggle buttons, and Apply; Insert copy
 after, Delete frame, and Trim after frame edit the timeline, then Save As writes a new
 movie. The CLI equivalents
@@ -500,12 +500,12 @@ states; unsupported fields are reported as warnings.
 Open an `.m3u`/`.m3u8` playlist from **File > Boot Disc...** (or pass it on the command
 line) to start its first entry. Blank lines and `#` comments are ignored;
 `#EXTINF:duration,title` sets the display title, and relative paths resolve against the
-playlist. **File > Swap Disc** or **F3** advances to the next entry without resetting the
+playlist. **Disc > Swap Disc** or **F3** advances to the next entry without resetting the
 machine, wrapping at the end. Without a playlist, the same action opens a file picker.
 The current disc's hash is used for save-state metadata while BIOS, NVRAM, fixes, and
 cheats stay keyed to the session's original game ID.
 
-**File > Playlist Editor...** adds, removes, and reorders entries and saves an extended
+**Disc > Playlist Editor...** adds, removes, and reorders entries and saves an extended
 M3U file. Drag one or more disc images or playlists onto the window to import them. When
 a game ejects the disc, 5DO advances to the next playlist entry automatically by default
 (ODE-style), or shows an on-screen prompt when no playlist is loaded. Change this with
@@ -849,17 +849,17 @@ RetroAchievements hardcore mode suppresses both autosave writes and restores.
 `<image>.json` sidecar with the renderer, filter, region, crop, border, field handling,
 and timing profile used for the capture. **Settings > Video > Screenshot format** chooses
 lossless PNG or smaller JPEG/WebP; **Also save the native CPU frame** writes a matching
-`-native` image. **File > Screenshot Gallery...** lists
+`-native` image. **Tools > Screenshot Gallery...** lists
 captures with thumbnails,
 filters by game text and date, and supports open, copy path, copy file, export,
 side-by-side compare
 (select exactly two), refresh, and delete (the first Delete click asks for confirmation).
 Select one capture to edit its optional **Tags** and **Notes** below the list and choose
 **Save Details**; both are stored in the sidecar. The selected capture's sidecar summary
-appears in the status line. **File > Record GIF...** records
+appears in the status line. **Tools > Record GIF...** records
 emulated frames to an animated GIF and asks for a destination; click it again (or stop
 emulation) to finish the file. The GIF rate defaults to 30 fps and is chosen under
-**Settings > Video > GIF frame rate** (1-50 fps). **File > Record MP4...** records the
+**Settings > Video > GIF frame rate** (1-50 fps). **Tools > Record MP4...** records the
 presented frame and the DSP/CD audio mix as H.264/AAC MP4 at the native 59.94/50 Hz rate
 by default; click it again to stop and finalize. MP4 recording uses an external FFmpeg:
 when it is missing, 5DO offers to download a pinned, SHA-256-verified FFmpeg build and
@@ -928,7 +928,7 @@ The grid card shows a **Playable** or **Unplayable** badge when the embedded com
 catalog has a definite grade for the title; ungraded titles show no badge. List mode adds
 the same grade as a column. The **Playable**/**Unplayable**/**No grade** filters and the
 **Compatibility** sort (playable first, then ungraded, then unplayable) use the same grade
-that **File > Compatibility...** displays; they never change game fixes or boot behavior.
+that **Disc > Compatibility...** displays; they never change game fixes or boot behavior.
 The grid opens with the first **30** games and a **Load more** footer; each additional
 page adds up to **100** rows without changing the search, filter, or sort order. Cached
 entries are shown before the background folder scan completes, so a large or remote
@@ -979,7 +979,7 @@ badge, and an unlock also shows a larger four-second in-game overlay with the ba
 title, and points. The **Include unofficial** option activates unofficial achievements
 locally without adding them to official totals or awards.
 
-**Manage Game Data...** (in Game Details or **File > Manage Game Data...**) shows the
+**Manage Game Data...** (in Game Details or **Disc > Manage Game Data...**) shows the
 disk usage of this game's save states, screenshots, recordings, cheats, patch files and
 profile, cover, offline metadata, and library-state record. Each category has **Open** to
 reveal its folder and **Delete...** to remove only this game's items after a second
@@ -1016,7 +1016,7 @@ track could not be read. Results are cached in `library-health.json` and invalid
 automatically when an image's size or timestamp changes. The Game Library window exposes
 the same check as **Verify Health** and **DAT...**.
 
-**File > Disc Browser...** mounts the current disc's Opera file system without
+**Disc > Disc Browser...** mounts the current disc's Opera file system without
 stopping emulation. The list is sorted directories-first and shows each entry's
 depth, size, and LBA. **Extract Selected...** writes a file or directory,
 **Extract All...** writes the whole disc, and **Open Folder** opens the last
@@ -1024,12 +1024,12 @@ destination. Names with a grouping slash (`hot/cold.cel`) are shown as recorded 
 become `hot_cold.cel` on disk; a name repeated in one directory gets a ` (2)`, ` (3)`
 suffix before the extension so both entries are kept. Extraction sanitizes names for
 Windows/Linux/macOS and refuses to
-write outside the chosen folder. **File > Disc Info...** shows the volume label
+write outside the chosen folder. **Disc > Disc Info...** shows the volume label
 and comment, full two-sector MD5, sector count, file/directory totals, the 4DO
 database title/region/publisher/year, and the automatic fix mask. The browser
 is read-only; it never modifies the image.
 
-**File > Apply Disc Patch...** applies a user-supplied IPS, BPS, or xdelta3 patch to the
+**Disc > Apply Disc Patch...** applies a user-supplied IPS, BPS, or xdelta3 patch to the
 current ISO/BIN/IMG/CHD image and writes a new patched image. The source stays untouched;
 BPS patches verify their embedded CRCs, and xdelta3 patches verify each window's Adler-32
 plus any source/target SHA-256 embedded in the application header. A CHD source is patched
@@ -1039,7 +1039,7 @@ The last patch settings are remembered per game. The CLI equivalent is `disc pat
 applying it. CUE/CDI/NRG/MDS/CCD images must be converted or extracted first. See
 [`DiscPatches.md`](DiscPatches.md).
 
-**File > Game Patches...** manages in-memory patches for the current game. The clean image
+**Disc > Game Patches...** manages in-memory patches for the current game. The clean image
 is never modified: enabled IPS, BPS, and xdelta3 entries are applied in order when the disc
 boots and the patch files stay in `patches/files/`. The window imports patches, enables or
 disables entries, changes the order, removes entries, and verifies every file's SHA-256.
@@ -1051,7 +1051,7 @@ single-track ISO/IMG; convert BIN/CUE, CHD, CDI, NRG, MDS, or CCD first. CLI:
 `patch import|list|enable|disable|remove|verify|scan|inspect` and `run --patch`. See
 [`GamePatches.md`](GamePatches.md).
 
-**File > Compatibility...** shows the embedded compatibility grade, playability notes,
+**Disc > Compatibility...** shows the embedded compatibility grade, playability notes,
 known issues, and recommended BIOS, region, input devices, CEL timing, and fix mode for
 the current game. **Apply Recommended Settings** writes only per-game overrides and keeps
 any explicit region, BIOS, input, fix, or CEL override you already set. Restart the game
@@ -1093,8 +1093,8 @@ NVRAM defaults to `nvram.ram` in the same directory. Choose **Settings > Emulati
 NVRAM storage > Per game** to keep each title's save data in
 `nvram/per-game/<gameId>.<version>.ram`, or pick a version 0-9 for independent save
 slots. The first per-game save copies the shared image so existing data is not lost.
-**File > Export NVRAM...**, **Import NVRAM...**, and **Reset NVRAM** manage the current
-image from the desktop shell; **File > BIOS / NVRAM Manager...** adds a layout-wide
+**Configuration > Export NVRAM...**, **Import NVRAM...**, and **Reset NVRAM** manage the current
+image from the desktop shell; **Configuration > BIOS / NVRAM Manager...** adds a layout-wide
 list, per-image backup, import, reset, and delete, and a **Backup All...** action that
 preserves the shared/per-game folder structure. The CLI can list, export, import, and
 reset images with `nvram path|list|export|import|reset`.
@@ -1138,7 +1138,7 @@ The core produces exactly 44,100 stereo samples per emulated second, and the
 dedicated core thread paces frames against that clock (falling back to 60 Hz when
 no samples are available). The optional FPS overlay shows measured/target fps.
 
-**File > Record Audio...** records the same 44.1 kHz DSP and CD-DA mix to a WAV file
+**Tools > Record Audio...** records the same 44.1 kHz DSP and CD-DA mix to a WAV file
 while live output continues; click it again (or stop emulation) to finalize the file.
 The CLI can write WAV files with `--audio wav --wav-out <path>` or play live with
 `--audio openal --volume 0.5 --audio-device "<name>" --audio-buffer 50`.

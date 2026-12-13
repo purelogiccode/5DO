@@ -789,7 +789,7 @@ text output marks the selected entry with `*`; `--json` returns `path`, `current
 
 Lists every supported image in `--folder` or the configured `LibraryFolders`, sorted by
 title. `--compat` adds the coarse compatibility category (`Playable`, `Unplayable`, or
-`Unknown`) and the raw grade from the embedded catalog that **File > Compatibility...**
+`Unknown`) and the raw grade from the embedded catalog that **Disc > Compatibility...**
 shows, plus `playable`, `unplayable`, and `ungraded` counts. Grades never change game
 fixes or boot behavior. `--scan-cache` redirects the library metadata cache. The JSON
 response carries `folders`, `total`, the three counts, `showCompatibility`, and a `games`

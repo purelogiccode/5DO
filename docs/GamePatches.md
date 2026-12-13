@@ -164,13 +164,13 @@ but still applies explicit `--patch` files.
 
 ## Desktop
 
-- **File > Game Patches...** lists the resolved entries for the current game, with
+- **Disc > Game Patches...** lists the resolved entries for the current game, with
   checkboxes, order controls, file verification, and the **Add Patch...** importer.
   Changes take effect on the next disc boot; the status bar and OSD remind you to
   restart.
 - The library card and list show a **Patched** badge when at least one document entry is
   enabled. Game Details shows the patch status.
-- **File > Apply Disc Patch...** remains the offline writer and is unchanged.
+- **Disc > Apply Disc Patch...** remains the offline writer and is unchanged.
 
 ## Evidence (2026-12-12)
 

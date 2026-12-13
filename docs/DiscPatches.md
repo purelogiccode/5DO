@@ -119,7 +119,7 @@ track and the `note` field says so.
 
 ## Desktop
 
-**File > Apply Disc Patch...** selects an IPS, BPS, or xdelta3 patch and a new output path
+**Disc > Apply Disc Patch...** selects an IPS, BPS, or xdelta3 patch and a new output path
 for the current disc. The same checks run, and the result is shown in the status bar and
 OSD. The action is available for the mounted ISO/BIN/IMG/CHD image; it reads the source
 without modifying it, and the running disc keeps using the original file.

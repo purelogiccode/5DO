@@ -419,7 +419,7 @@ history remains in git history; the checklist below is the current record.
   sparse `PatchOverlay`/`PatchedDiscSource` that applies IPS/BPS/xdelta3 in memory at
   boot, groups/authors/notes, ordering and source/target-chain conflict validation, and a
   stable patch-set hash. CLI `patch list|enable|disable|remove|import|inspect|scan|verify`
-  and repeatable `run --patch`; **File > Game Patches...** desktop window, library
+  and repeatable `run --patch`; **Disc > Game Patches...** desktop window, library
   **Patched** badge, and Game Details row. The hash is stored in save-state format v4 and
   movie headers, included in the netplay content fingerprint, and suspends
   RetroAchievements hardcore for patched sessions. A real 600-frame ISO boot confirmed
@@ -485,7 +485,7 @@ history remains in git history; the checklist below is the current record.
 - [X] **UX-62** - Per-game data cleanup and disk usage: a host `GameDataService` that
   measures save states, screenshots, recordings, cheats, patches, covers, and metadata
   (including path-keyed library-state migration), scoped deletion, local cover/folder
-  actions, and a dry-run-first orphan scan. Game Details and **File > Manage Game Data...**
+  actions, and a dry-run-first orphan scan. Game Details and **Disc > Manage Game Data...**
   open the new manager; CLI `library data --game` and `library clean --dry-run/--confirm`
   expose the same inventory. User-owned patch and cover files outside the managed folders
   and the shared online cover cache are refused.

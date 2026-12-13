@@ -222,6 +222,8 @@
     "ui.auto_refresh": "自动刷新",
     "ui.clear": "清空",
     "ui.file": "文件",
+    "ui.disc": "光盘",
+    "ui.tools": "工具",
     "ui.open_bios": "打开 BIOS...",
     "ui.assign_bios_to_current_game": "为当前游戏分配 BIOS...",
     "ui.clear_game_bios_assignment": "清除游戏的 BIOS 分配",

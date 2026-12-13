@@ -279,7 +279,7 @@ workflow.
 
 ### 5.1 In-app compatibility panel (UX-40)
 
-**File > Compatibility...** opens the panel for the current game. The data comes from the
+**Disc > Compatibility...** opens the panel for the current game. The data comes from the
 embedded copy of `docs/data/compatibility.json`, which carries the playability-ledger
 grade/notes and the sweep evidence; the panel shows the manual grade, sweep status,
 playability notes, reference known issues, and the recommended BIOS, region, input

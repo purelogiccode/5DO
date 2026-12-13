@@ -175,10 +175,10 @@ The same features are available on `run` for scripted experiments:
 
 ## 5. Desktop shell
 
-**Emulation > Record Movie...** asks for a destination, captures the current
-machine state, and records from the next frame. **Emulation > Play Movie...** loads
+**Tools > Record Movie...** asks for a destination, captures the current
+machine state, and records from the next frame. **Tools > Play Movie...** loads
 a movie, restores its embedded state when present, and starts playback.
-**Emulation > Stop Movie** finishes a recording or detaches playback. Stopping
+**Tools > Stop Movie** finishes a recording or detaches playback. Stopping
 emulation or closing the window also finalizes an active recording.
 
 While a movie plays, the status bar shows `Movie <position>/<frameCount>` and the
@@ -277,7 +277,7 @@ The `@pN` token selects a port on one line (`@p1` through `@p6`; omitted means p
 and the state persists per port. The input recorder writes this syntax automatically
 when more than one controller port is active.
 
-The desktop shell exposes the same model through **Emulation > Input Timeline...**.
+The desktop shell exposes the same model through **Tools > Input Timeline...**.
 The window draws one row per 3DO button, a one-second grid, and a playhead. A player
 selector switches the strip and button grid between players 1-6. Clicking the strip or
 dragging the frame slider selects a frame; the checkboxes edit the selected player's

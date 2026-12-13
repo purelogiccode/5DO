@@ -502,7 +502,7 @@ continues to use that exact BIOS. Selection order is:
 
 `bios list`/`bios scan` and the Settings > Paths scan button validate the folder.
 Per-game overrides can be assigned in Settings > Emulation > BIOS override, with
-**File > Assign BIOS to Current Game...**, or in **File > BIOS / NVRAM Manager...**.
+**Configuration > Assign BIOS to Current Game...**, or in **Configuration > BIOS / NVRAM Manager...**.
 The manager also imports validated images and sets BIOS1/BIOS2. Save states already
 warn when the loaded BIOS hash differs from the state header.
 
@@ -628,7 +628,7 @@ only the buttons they name, the trigger is suppressed unless a step uses it, and
 state holds until `DurationFrames` ends. Pulses and macro start frames use the machine
 frame counter, so recorded input, TAS movies, and netplay peers capture the effective
 state. Rewinding or loading a state clears the runtime pulse/toggle/macro state.
-**Import...** accepts the frame-stamped `.txt` scripts written by **Emulation > Record
+**Import...** accepts the frame-stamped `.txt` scripts written by **Tools > Record
 Input**, keeps the selected player's entries, rebases them to frame zero, and adds a final
 release when needed; **Export...** writes the macro back in the same format. The editor
 drops duplicate turbo buttons and duplicate macro triggers during normalization and
@@ -824,7 +824,7 @@ The CLI supports both explicit and layout-based NVRAM:
 - `nvram path|list|export|import|reset` resolves, lists, backs up, restores, or clears
   images without running the machine.
 
-**File > BIOS / NVRAM Manager...** lists the shared and per-game images with validation
+**Configuration > BIOS / NVRAM Manager...** lists the shared and per-game images with validation
 state and game metadata, and adds per-image backup, import, reset, delete, and a
 layout-preserving **Backup All...** action. Reset, delete, and import-overwrite require
 a second click on the same button.
@@ -842,7 +842,7 @@ written after the run when supplied.
 | `Bios2Path` | Optional BIOS2/Kanji font loaded with the primary BIOS. |
 | `BiosFolder` | Folder scanned for automatic selection; required for auto BIOS. |
 | `AutoBios` | Enables region/known-title selection when `BiosFolder` is set. |
-| `BiosOverrides` | Per-game MD5 pins, assigned in Settings or **File > Assign BIOS to Current Game...**. |
+| `BiosOverrides` | Per-game MD5 pins, assigned in Settings or **Configuration > Assign BIOS to Current Game...**. |
 | `DiscPath` | Last disc; used by optional startup auto-open. |
 | `RecentDiscs` | Newest first, deduplicated case-insensitively, capped at 10. |
 | `SaveDirectory` | Default `.../5DO/states`; used by `SaveStateSlotManager`. |

@@ -157,7 +157,7 @@ alignment. `--compare` accepts `equal`, `not-equal`, `less`, `less-or-equal`, `g
 
 ## Memory viewer
 
-**Emulation > Memory Viewer...** opens a read-only hex/ASCII view of captured DRAM and
+**Tools > Memory Viewer...** opens a read-only hex/ASCII view of captured DRAM and
 VRAM while the game keeps running. The snapshot is taken on the emulation thread at the
 end of a frame; the window never reads the live machine and never pauses or tears
 emulation. Use **Refresh** to request another snapshot.
@@ -220,7 +220,7 @@ exist. `--cheat` and `--cheat-auto` cannot be combined.
 
 ## Desktop shell
 
-**Emulation > Cheats...** opens the per-game manager:
+**Tools > Cheats...** opens the per-game manager:
 
 - Check a cheat to enable it.
 - Select an entry to edit its name, description, or code.

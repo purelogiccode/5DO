@@ -21,26 +21,31 @@
             <MenuItem Header="File" ToolTip.Tip="Open a BIOS or disc, add game folders, boot recent discs, or exit.">
                 <MenuItem Header="Open BIOS..." Click="OnOpenBiosAsync"
                           ToolTip.Tip="Choose a 3DO BIOS ROM (for example panafz1.bin)." />
-                <MenuItem Header="Assign BIOS to Current Game..." Click="OnAssignBiosToGameAsync"
-                          ToolTip.Tip="Pin the current game to a specific BIOS MD5. Restart the game to apply it." />
-                <MenuItem Header="Clear Game BIOS Assignment" Click="OnClearBiosAssignment"
-                          ToolTip.Tip="Return the current game to automatic BIOS selection." />
-                <MenuItem Header="BIOS / NVRAM Manager..." Click="OnBiosNvramManagerAsync"
-                          ToolTip.Tip="Browse BIOS images, assign a per-game BIOS, and back up or restore NVRAM images." />
-                <MenuItem Header="Export NVRAM..." Click="OnExportNvramAsync"
-                          ToolTip.Tip="Write the current game's 32 KB NVRAM image to a file." />
-                <MenuItem Header="Import NVRAM..." Click="OnImportNvramAsync"
-                          ToolTip.Tip="Replace the current game's NVRAM with a 32 KB image." />
-                <MenuItem Header="Reset NVRAM" Click="OnResetNvram"
-                          ToolTip.Tip="Clear the current game's NVRAM back to a fresh volume." />
                 <MenuItem Header="Boot Disc..." Click="OnOpenDiscAsync"
                           ToolTip.Tip="Choose an ISO, BIN, CUE, CHD, CDI, NRG, MDS, CCD, ZIP, or 7z disc image and boot it." />
                 <MenuItem Header="Boot Optical Drive..." Click="OnOpenOpticalDriveAsync"
                           ToolTip.Tip="Boot a 3DO disc from an attached CD/DVD drive." />
+                <MenuItem x:Name="RecentMenu" Header="Boot Recent"
+                          ToolTip.Tip="Boot a disc that was opened recently." />
+                <MenuItem Header="Add Game Folder..." Click="OnAddFolderAsync"
+                          ToolTip.Tip="Add a folder that the library scans for disc images." />
+                <MenuItem Header="Verify Library Discs..." Click="OnVerifyLibraryHealthAsync"
+                          ToolTip.Tip="Read every library disc and check it against a Redump/No-Intro DAT. Results appear as badges." />
+                <Separator />
+                <MenuItem Header="Exit" Click="OnExit"
+                          ToolTip.Tip="Close 5DO and return to the desktop." />
+            </MenuItem>
+
+            <MenuItem Header="Disc" ToolTip.Tip="Inspect, patch, swap, and manage the current disc.">
                 <MenuItem Header="Disc Browser..." Click="OnDiscBrowserAsync"
                           ToolTip.Tip="Browse and extract files from the current disc image." />
                 <MenuItem Header="Disc Info..." Click="OnDiscInfoAsync"
                           ToolTip.Tip="Show the current disc's volume, game ID, metadata, and fixes." />
+                <MenuItem Header="Swap Disc..." Click="OnSwapDiscAsync"
+                          ToolTip.Tip="Advance to the next disc in the loaded playlist, or choose another disc without resetting the console. F3." />
+                <MenuItem Header="Playlist Editor..." Click="OnPlaylistEditorAsync"
+                          ToolTip.Tip="Add, remove, reorder, and save multi-disc M3U playlists. Drop M3U or disc files on the window to import them." />
+                <Separator />
                 <MenuItem Header="Apply Disc Patch..." Click="OnApplyDiscPatchAsync"
                           ToolTip.Tip="Apply a user-supplied IPS, BPS, or xdelta3 patch to the current ISO/BIN/IMG image and write a new patched image." />
                 <MenuItem Header="Game Patches..." Click="OnGamePatchesAsync"
@@ -51,34 +56,9 @@
                           ToolTip.Tip="Edit offline library metadata (title, developer, publisher, year, genre, regions, players, description) for the current disc." />
                 <MenuItem Header="Manage Game Data..." Click="OnManageLibraryDataAsync"
                           ToolTip.Tip="Show disk usage for the selected game's states, screenshots, recordings, cheats, patches, covers, and metadata." />
-                <MenuItem Header="Screenshot Gallery..." Click="OnScreenshotGalleryAsync"
-                          ToolTip.Tip="Browse, open, copy, and delete captured screenshots." />
-                <MenuItem x:Name="RecordGifMenuItem" Header="Record GIF..." Click="OnRecordGifAsync"
-                          ToolTip.Tip="Record emulated frames as an animated GIF. Click again to stop and save." />
-                <MenuItem x:Name="RecordMp4MenuItem" Header="Record MP4..." Click="OnRecordMp4Async"
-                          ToolTip.Tip="Record H.264/AAC MP4 video with synchronized emulated audio. Requires FFmpeg on PATH or FIVEDO_FFMPEG. Click again to stop and save." />
-                <MenuItem x:Name="RecordAudioMenuItem" Header="Record Audio..." Click="OnRecordAudioAsync"
-                          ToolTip.Tip="Record the 44.1 kHz DSP and CD-DA mix to a WAV file. Click again to stop and save." />
-                <MenuItem Header="Movie Editor..." Click="OnMovieEditorAsync"
-                          ToolTip.Tip="Open a 5DO TAS movie and edit player-1 buttons frame by frame." />
-                <MenuItem Header="Input Timeline..." Click="OnInputTimelineAsync"
-                          ToolTip.Tip="Show a movie's input as a per-button timeline, edit segments, and save or apply them." />
-                <MenuItem Header="Swap Disc..." Click="OnSwapDiscAsync"
-                          ToolTip.Tip="Advance to the next disc in the loaded playlist, or choose another disc without resetting the console. F3." />
-                <MenuItem Header="Playlist Editor..." Click="OnPlaylistEditorAsync"
-                          ToolTip.Tip="Add, remove, reorder, and save multi-disc M3U playlists. Drop M3U or disc files on the window to import them." />
-                <MenuItem Header="Add Game Folder..." Click="OnAddFolderAsync"
-                          ToolTip.Tip="Add a folder that the library scans for disc images." />
-                <MenuItem Header="Verify Library Discs..." Click="OnVerifyLibraryHealthAsync"
-                          ToolTip.Tip="Read every library disc and check it against a Redump/No-Intro DAT. Results appear as badges." />
-                <MenuItem x:Name="RecentMenu" Header="Boot Recent"
-                          ToolTip.Tip="Boot a disc that was opened recently." />
-                <Separator />
-                <MenuItem Header="Exit" Click="OnExit"
-                          ToolTip.Tip="Close 5DO and return to the desktop." />
             </MenuItem>
 
-            <MenuItem Header="Emulation" ToolTip.Tip="Start, pause, reset, save/load, record input, capture screenshots, and toggle fullscreen.">
+            <MenuItem Header="Emulation" ToolTip.Tip="Start, pause, reset, save/load, rewind, and control emulation speed.">
                 <MenuItem x:Name="PlayPauseMenuItem" Header="Start" Click="OnPlayPause"
                           ToolTip.Tip="Start or pause the emulated console." />
                 <MenuItem x:Name="StopMenuItem" Header="Stop" Click="OnStop"
@@ -88,6 +68,7 @@
                 <MenuItem x:Name="ResetOdeSessionMenuItem" Header="Reset ODE session"
                           Click="OnResetOdeSession" IsEnabled="False"
                           ToolTip.Tip="Start a new ODE session at the configured virtual disc root. This releases guest file handles and makes save states available again." />
+                <Separator />
                 <MenuItem Header="Rewind 1 Second" Click="OnRewind"
                           ToolTip.Tip="Restore the machine one second back using the rewind history." />
                 <MenuItem Header="Rewind 1 Frame" Click="OnRewindFrame"
@@ -120,25 +101,6 @@
                 <MenuItem x:Name="DeleteAutoSaveMenuItem" Header="Delete Autosave"
                           Click="OnDeleteAutoSave" IsEnabled="False"
                           ToolTip.Tip="Remove the rolling autosave without touching numbered slots." />
-                <MenuItem Header="Cheats..." Click="OnCheatsAsync"
-                          ToolTip.Tip="Enable, add, or edit per-game RAM cheats." />
-                <MenuItem Header="Memory Viewer..." Click="OnMemoryViewerAsync"
-                          ToolTip.Tip="Inspect DRAM and VRAM, follow the program counter, search the snapshot, copy a dump, and freeze a value as a cheat." />
-                <Separator />
-                <MenuItem Header="Screenshot" Click="OnScreenshot"
-                          ToolTip.Tip="Save a screenshot of the current frame." />
-                <MenuItem x:Name="RecordInputMenuItem" Header="Record Input" ToggleType="CheckBox"
-                          Click="OnRecordInput"
-                          ToolTip.Tip="Record player-1 input to a replay script that the CLI can run with --input-script." />
-                <MenuItem x:Name="RecordMovieMenuItem" Header="Record Movie..." Click="OnRecordMovieAsync"
-                          ToolTip.Tip="Record deterministic per-frame input and a starting state to a .5domovie file." />
-                <MenuItem x:Name="PlayMovieMenuItem" Header="Play Movie..." Click="OnPlayMovieAsync"
-                          ToolTip.Tip="Replay a .5domovie file from its embedded state." />
-                <MenuItem x:Name="StopMovieMenuItem" Header="Stop Movie" Click="OnStopMovie" IsEnabled="False"
-                          ToolTip.Tip="Stop movie recording or playback." />
-                <Separator />
-                <MenuItem Header="Fullscreen" Click="OnFullscreen"
-                          ToolTip.Tip="Toggle fullscreen presentation." />
             </MenuItem>
 
             <MenuItem Header="Netplay" ToolTip.Tip="Host or join a direct-IP two-player session.">
@@ -152,33 +114,40 @@
                           ToolTip.Tip="End the direct-IP netplay session." />
             </MenuItem>
 
-            <MenuItem Header="Configuration" ToolTip.Tip="Video, audio, emulation, path, and input settings.">
-                <MenuItem Header="Settings..." Click="OnSettingsAsync"
-                          ToolTip.Tip="Open video, audio, emulation, and path settings." />
-                <MenuItem Header="Install FFmpeg..." Click="OnInstallFfmpegAsync"
-                          ToolTip.Tip="Download and verify FFmpeg for MP4 recording." />
-                <MenuItem Header="RetroAchievements..." Click="OnRetroAchievementsAsync"
-                          ToolTip.Tip="Sign in, choose hardcore mode, and view achievements for the current disc." />
-                <MenuItem Header="Input Bindings..." Click="OnInputBindingsAsync"
-                          ToolTip.Tip="Configure keyboard and gamepad bindings for all eight players and console hotkeys." />
-                <MenuItem Header="Cover Art"
-                          ToolTip.Tip="Refresh the online cover catalog, download missing covers, or clear the cover cache.">
-                    <MenuItem Header="Refresh Catalog" Click="OnRefreshCoverCatalogAsync"
-                              ToolTip.Tip="Download or revalidate the cover catalog from the configured server." />
-                    <MenuItem Header="Download Missing Covers" Click="OnDownloadMissingCoversAsync"
-                              ToolTip.Tip="Resolve and download covers that are not in the local cache." />
-                    <MenuItem Header="Download All Covers..." Click="OnDownloadAllCoversAsync"
-                              ToolTip.Tip="Download the bulk pack (about 27 MB) for offline use." />
-                    <MenuItem Header="Clear Cover Cache" Click="OnClearCoverCacheAsync"
-                              ToolTip.Tip="Delete the online catalog and downloaded cover images." />
-                </MenuItem>
+            <MenuItem Header="Tools" ToolTip.Tip="Open cheat, memory, screenshot, recording, and movie tools.">
+                <MenuItem Header="Cheats..." Click="OnCheatsAsync"
+                          ToolTip.Tip="Enable, add, or edit per-game RAM cheats." />
+                <MenuItem Header="Memory Viewer..." Click="OnMemoryViewerAsync"
+                          ToolTip.Tip="Inspect DRAM and VRAM, follow the program counter, search the snapshot, copy a dump, and freeze a value as a cheat." />
                 <Separator />
-                <MenuItem x:Name="HighResMenuItem" Header="High-Resolution Display (640x480)"
-                          ToggleType="CheckBox" Click="OnHighResChanged"
-                          ToolTip.Tip="Present the native frame at 640x480 with a 2x nearest-neighbor scale. Guest emulation is unchanged." />
+                <MenuItem Header="Screenshot" Click="OnScreenshot"
+                          ToolTip.Tip="Save a screenshot of the current frame." />
+                <MenuItem Header="Screenshot Gallery..." Click="OnScreenshotGalleryAsync"
+                          ToolTip.Tip="Browse, open, copy, and delete captured screenshots." />
+                <Separator />
+                <MenuItem x:Name="RecordGifMenuItem" Header="Record GIF..." Click="OnRecordGifAsync"
+                          ToolTip.Tip="Record emulated frames as an animated GIF. Click again to stop and save." />
+                <MenuItem x:Name="RecordMp4MenuItem" Header="Record MP4..." Click="OnRecordMp4Async"
+                          ToolTip.Tip="Record H.264/AAC MP4 video with synchronized emulated audio. Requires FFmpeg on PATH or FIVEDO_FFMPEG. Click again to stop and save." />
+                <MenuItem x:Name="RecordAudioMenuItem" Header="Record Audio..." Click="OnRecordAudioAsync"
+                          ToolTip.Tip="Record the 44.1 kHz DSP and CD-DA mix to a WAV file. Click again to stop and save." />
+                <Separator />
+                <MenuItem x:Name="RecordInputMenuItem" Header="Record Input" ToggleType="CheckBox"
+                          Click="OnRecordInput"
+                          ToolTip.Tip="Record player-1 input to a replay script that the CLI can run with --input-script." />
+                <MenuItem x:Name="RecordMovieMenuItem" Header="Record Movie..." Click="OnRecordMovieAsync"
+                          ToolTip.Tip="Record deterministic per-frame input and a starting state to a .5domovie file." />
+                <MenuItem x:Name="PlayMovieMenuItem" Header="Play Movie..." Click="OnPlayMovieAsync"
+                          ToolTip.Tip="Replay a .5domovie file from its embedded state." />
+                <MenuItem x:Name="StopMovieMenuItem" Header="Stop Movie" Click="OnStopMovie" IsEnabled="False"
+                          ToolTip.Tip="Stop movie recording or playback." />
+                <MenuItem Header="Movie Editor..." Click="OnMovieEditorAsync"
+                          ToolTip.Tip="Open a 5DO TAS movie and edit player-1 buttons frame by frame." />
+                <MenuItem Header="Input Timeline..." Click="OnInputTimelineAsync"
+                          ToolTip.Tip="Show a movie's input as a per-button timeline, edit segments, and save or apply them." />
             </MenuItem>
 
-            <MenuItem Header="View" ToolTip.Tip="Switch the library layout, toggle the log dock, or go fullscreen.">
+            <MenuItem Header="View" ToolTip.Tip="Switch the library layout, toggle overlays and the log dock, or go fullscreen.">
                 <MenuItem Header="Game List" Click="OnShowLibrary"
                           ToolTip.Tip="Return to the game library." />
                 <MenuItem Header="Random Game" Click="OnRandomGame"
@@ -197,6 +166,9 @@
                 <MenuItem x:Name="InputDisplayMenuItem" Header="Input Display" ToggleType="CheckBox"
                           Click="OnInputDisplayChanged"
                           ToolTip.Tip="Show the frame/skip counters and player-1 buttons over the game. F2." />
+                <MenuItem x:Name="HighResMenuItem" Header="High-Resolution Display (640x480)"
+                          ToggleType="CheckBox" Click="OnHighResChanged"
+                          ToolTip.Tip="Present the native frame at 640x480 with a 2x nearest-neighbor scale. Guest emulation is unchanged." />
                 <Separator />
                 <MenuItem x:Name="ShowLogMenuItem" Header="Show Log" ToggleType="CheckBox"
                           Click="OnToggleLog"
@@ -206,6 +178,42 @@
                 <Separator />
                 <MenuItem Header="Fullscreen" Click="OnFullscreen"
                           ToolTip.Tip="Toggle fullscreen presentation." />
+            </MenuItem>
+
+            <MenuItem Header="Configuration" ToolTip.Tip="Video, audio, emulation, path, input, BIOS, and cover settings.">
+                <MenuItem Header="Settings..." Click="OnSettingsAsync"
+                          ToolTip.Tip="Open video, audio, emulation, and path settings." />
+                <MenuItem Header="Input Bindings..." Click="OnInputBindingsAsync"
+                          ToolTip.Tip="Configure keyboard and gamepad bindings for all eight players and console hotkeys." />
+                <MenuItem Header="RetroAchievements..." Click="OnRetroAchievementsAsync"
+                          ToolTip.Tip="Sign in, choose hardcore mode, and view achievements for the current disc." />
+                <MenuItem Header="Cover Art"
+                          ToolTip.Tip="Refresh the online cover catalog, download missing covers, or clear the cover cache.">
+                    <MenuItem Header="Refresh Catalog" Click="OnRefreshCoverCatalogAsync"
+                              ToolTip.Tip="Download or revalidate the cover catalog from the configured server." />
+                    <MenuItem Header="Download Missing Covers" Click="OnDownloadMissingCoversAsync"
+                              ToolTip.Tip="Resolve and download covers that are not in the local cache." />
+                    <MenuItem Header="Download All Covers..." Click="OnDownloadAllCoversAsync"
+                              ToolTip.Tip="Download the bulk pack (about 27 MB) for offline use." />
+                    <MenuItem Header="Clear Cover Cache" Click="OnClearCoverCacheAsync"
+                              ToolTip.Tip="Delete the online catalog and downloaded cover images." />
+                </MenuItem>
+                <Separator />
+                <MenuItem Header="BIOS / NVRAM Manager..." Click="OnBiosNvramManagerAsync"
+                          ToolTip.Tip="Browse BIOS images, assign a per-game BIOS, and back up or restore NVRAM images." />
+                <MenuItem Header="Assign BIOS to Current Game..." Click="OnAssignBiosToGameAsync"
+                          ToolTip.Tip="Pin the current game to a specific BIOS MD5. Restart the game to apply it." />
+                <MenuItem Header="Clear Game BIOS Assignment" Click="OnClearBiosAssignment"
+                          ToolTip.Tip="Return the current game to automatic BIOS selection." />
+                <MenuItem Header="Export NVRAM..." Click="OnExportNvramAsync"
+                          ToolTip.Tip="Write the current game's 32 KB NVRAM image to a file." />
+                <MenuItem Header="Import NVRAM..." Click="OnImportNvramAsync"
+                          ToolTip.Tip="Replace the current game's NVRAM with a 32 KB image." />
+                <MenuItem Header="Reset NVRAM" Click="OnResetNvram"
+                          ToolTip.Tip="Clear the current game's NVRAM back to a fresh volume." />
+                <Separator />
+                <MenuItem Header="Install FFmpeg..." Click="OnInstallFfmpegAsync"
+                          ToolTip.Tip="Download and verify FFmpeg for MP4 recording." />
             </MenuItem>
 
             <MenuItem Header="Help" ToolTip.Tip="Open the welcome guide or application information.">

@@ -222,6 +222,8 @@
     "ui.auto_refresh": "自動更新",
     "ui.clear": "クリア",
     "ui.file": "ファイル",
+    "ui.disc": "ディスク",
+    "ui.tools": "ツール",
     "ui.open_bios": "BIOS を開く...",
     "ui.assign_bios_to_current_game": "現在のゲームに BIOS を割り当て...",
     "ui.clear_game_bios_assignment": "ゲームの BIOS 割り当てを解除",
