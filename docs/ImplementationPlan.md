@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-12
 **Release:** v1.23.0
-**Suite:** 3,271/3,271
+**Suite:** 3,303/3,303
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -31,11 +31,10 @@ measurement.
 3. **Hardware/evidence:** `REL-09` physical gamepad/audio inside the Flatpak;
    `PLAT-05`/`PLAT-06`/`PLAT-17` when the named macOS/GLES hardware is available;
    `SYS-29` when representative real MDS/CCD images are available.
-4. **Release automation:** `REL-15` already checks for updates and opens the release page.
-   Next is the automatic-update path: download the matching bundle over HTTPS, verify it
-   against the release `SHA256SUMS.txt`, install it with a one-click restart, and roll
-   back on failure. That phase does not need signing; unattended/silent apply and
-   signature verification wait for `UX-16`.
+4. **Release automation:** `REL-15` ships the unsigned download/verify/stage/restart path
+   for Windows ZIP, Linux AppImage/tarball, and macOS DMG, including rollback and the
+   `update download|install` CLI. Remaining: signed-manifest verification and
+   silent/background apply after `UX-16`.
 5. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
    settings, `UX-55` per-game notes, `UX-59` visual patch creator, and `UX-57` per-game
    settings are complete. `UX-53` CEL/VRAM inspector is deferred by owner decision
@@ -119,14 +118,13 @@ measurement.
     `Installation.md`.
 
 - [ ] **REL-15 — Automatic updates (in-app updater)** — **Partial / blocked on UX-16 for unattended apply**, M.
-  - Shipped: opt-in startup check, release-feed parsing, cache, update dialog, and
-    release-page browser launch.
-  - Remaining (no signing dependency): opt-in automatic download of the matching release
-    bundle, SHA-256 verification against the release `SHA256SUMS.txt`, a one-click
-    install-and-restart flow for the Windows ZIP/portable and AppImage/DMG bundles, and
-    rollback to the previous artifact when replacement fails. The updater must leave the
-    data directory and settings untouched, honor `--no-update-check`, and never download
-    or execute over plain HTTP.
+  - Shipped: opt-in startup check, release-feed parsing, cache, update dialog, release-page
+    browser launch, and the unsigned one-click path. The updater downloads the matching
+    release bundle over HTTPS, verifies it against the release `SHA256SUMS.txt`, stages it,
+    closes the app, updates the build files with a detached helper, restarts it, and rolls back if
+    the new process exits with an error. Covered paths: Windows portable ZIP, Linux
+    AppImage/tarball, and macOS DMG. CLI: `update download` and `update install --yes`.
+    Read-only folders and package-manager installs fall back to the release page.
   - Remaining (after `UX-16`): signed-manifest verification, silent/background apply, and
     installer integration that trusts the signed publisher.
   - Done when: Windows portable/installer and AppImage/DMG paths download, verify, and
@@ -575,8 +573,8 @@ history remains in git history; the checklist below is the current record.
 
 These are not actionable checklist items until the named condition changes. The blocked
 open features `REL-14`, `PLAT-05`, `PLAT-06`, and `PLAT-17` are listed in §2 with their
-status; `REL-15` is partial: the hash-verified download/install phase can proceed now, and
-unattended apply waits on `UX-16`.
+status; `REL-15` ships the unsigned download/verify/stage/restart path and
+only the signed, silent-apply phase waits on `UX-16`.
 
 - [ ] **UX-42 bonus/specialty/exclusive set selection** — **Blocked by API.** The
   RetroAchievements web API has no endpoint that lists a game's subsets; scraping is not
@@ -658,9 +656,9 @@ unattended apply waits on `UX-16`.
    completed 414-title `TEST-09` baseline current before changing emulation behavior; the
    1,371-image tier stays deferred.
 2. **Release and packaging:** publish `REL-08`/`REL-10`; `REL-09` repository/sandbox tooling
-   is shipped with physical gamepad/audio acceptance remaining. Start `REL-15`'s
-   hash-verified download/install phase now; unattended apply and signature verification
-   wait on `UX-16` signing.
+   is shipped with physical gamepad/audio acceptance remaining. `REL-15` ships the
+   unsigned download/verify/stage/restart path; signed-manifest verification and
+   silent apply wait on `UX-16` signing.
 3. **Product quick wins:** complete — `UX-40`, `UX-41`, `UX-43`, `UX-48`, `UX-50`.
 4. **Library 2.0:** complete — `UX-39`.
 5. **Accessibility and couch play:** complete — `UX-44`.

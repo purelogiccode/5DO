@@ -28,6 +28,9 @@ namespace FiveDo.Host;
 /// </remarks>
 public static class UpdateChecker
 {
+    /// <summary>Current cache format written by this build.</summary>
+    internal const int CurrentCacheVersion = 2;
+
     /// <summary>GitHub repository that publishes 5DO releases.</summary>
     public const string Repository = "purelogiccode/5DO";
 
@@ -104,9 +107,11 @@ public static class UpdateChecker
         ArgumentNullException.ThrowIfNull(currentVersion);
 
         UpdateCacheEntry? cached = TryReadCache(options.CachePath);
-        if (!options.Force && IsFresh(cached, now, options.CacheDuration))
+        if (!options.Force
+            && cached is { CacheVersion: >= CurrentCacheVersion }
+            && IsFresh(cached, now, options.CacheDuration))
         {
-            return new UpdateCheckResult(CreateInfo(cached!, currentVersion), null, FromCache: true);
+            return new UpdateCheckResult(CreateInfo(cached, currentVersion), null, FromCache: true);
         }
 
         try
@@ -172,7 +177,8 @@ public static class UpdateChecker
             entry.ReleasePageUrl,
             entry.DownloadUrl,
             entry.PublishedAtUtc,
-            entry.AssetName);
+            entry.AssetName,
+            entry.ChecksumsUrl);
     }
 
     private static bool IsFresh(UpdateCacheEntry? entry, DateTimeOffset now, TimeSpan duration)
@@ -208,7 +214,7 @@ public static class UpdateChecker
             releasePage = LatestReleaseUrl;
         }
 
-        var (assetName, downloadUrl) = SelectAsset(root);
+        var (assetName, downloadUrl, checksumsUrl) = SelectAssets(root);
         DateTimeOffset? publishedAt = null;
         if (DateTimeOffset.TryParse(
                 GetString(root, "published_at"),
@@ -221,6 +227,7 @@ public static class UpdateChecker
 
         return new UpdateCacheEntry
         {
+            CacheVersion = CurrentCacheVersion,
             CheckedAtUtc = now,
             LatestVersion = latest.ToString(),
             ReleaseName = releaseName,
@@ -228,45 +235,127 @@ public static class UpdateChecker
             DownloadUrl = string.IsNullOrWhiteSpace(downloadUrl) ? releasePage : downloadUrl,
             PublishedAtUtc = publishedAt,
             AssetName = assetName,
+            ChecksumsUrl = checksumsUrl,
         };
     }
 
-    private static (string? Name, string? Url) SelectAsset(JsonElement root)
+    private static (string? Name, string? Url, string? ChecksumsUrl) SelectAssets(JsonElement root)
     {
-        var token = PlatformAssetToken;
+        return SelectAssets(root, PlatformAssetToken, PreferredAssetExtension);
+    }
+
+    /// <summary>Selects the release bundle and checksum manifest for a platform token.</summary>
+    /// <param name="root">GitHub release JSON.</param>
+    /// <param name="token">Platform asset token, such as <c>win-x64</c>.</param>
+    /// <param name="extension">Preferred package extension, such as <c>.zip</c>.</param>
+    /// <returns>The selected asset name, URL, and checksum manifest URL.</returns>
+    internal static (string? Name, string? Url, string? ChecksumsUrl) SelectAssets(
+        JsonElement root,
+        string? token,
+        string extension)
+    {
         if (token is null || !root.TryGetProperty("assets", out JsonElement assets)
             || assets.ValueKind != JsonValueKind.Array)
         {
-            return (null, null);
+            return (null, null, null);
         }
 
+        string? assetName = null;
+        string? assetUrl = null;
+        string? exactChecksumsUrl = null;
+        string? fallbackChecksumsUrl = null;
         foreach (JsonElement asset in assets.EnumerateArray())
         {
             var name = GetString(asset, "name");
             var url = GetString(asset, "browser_download_url");
-            if (!string.IsNullOrWhiteSpace(name)
-                && IsHttpUrl(url)
-                && name.Contains(token, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(name) || !IsHttpUrl(url))
             {
-                return (name, url);
+                continue;
+            }
+
+            if (string.Equals(name, "SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
+            {
+                exactChecksumsUrl = url;
+                continue;
+            }
+
+            if (fallbackChecksumsUrl is null
+                && name.Contains("SHA256SUMS", StringComparison.OrdinalIgnoreCase)
+                && name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+            {
+                fallbackChecksumsUrl = url;
+                continue;
+            }
+
+            if (assetName is null
+                && name.Contains(token, StringComparison.OrdinalIgnoreCase)
+                && name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+            {
+                assetName = name;
+                assetUrl = url;
             }
         }
 
-        return (null, null);
+        return (assetName, assetUrl, exactChecksumsUrl ?? fallbackChecksumsUrl);
+    }
+
+    /// <summary>Gets the preferred archive extension for the running platform.</summary>
+    internal static string PreferredAssetExtension => GetPreferredAssetExtension(
+        OperatingSystem.IsWindows(),
+        OperatingSystem.IsLinux(),
+        OperatingSystem.IsMacOS(),
+        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APPIMAGE")));
+
+    /// <summary>Selects the archive extension for a platform.</summary>
+    /// <param name="isWindows">Whether the platform is Windows.</param>
+    /// <param name="isLinux">Whether the platform is Linux.</param>
+    /// <param name="isMacOs">Whether the platform is macOS.</param>
+    /// <param name="isAppImage">Whether a Linux build is running from an AppImage.</param>
+    /// <returns>The preferred extension, or an empty string when unsupported.</returns>
+    internal static string GetPreferredAssetExtension(
+        bool isWindows,
+        bool isLinux,
+        bool isMacOs,
+        bool isAppImage)
+    {
+        if (isWindows)
+        {
+            return ".zip";
+        }
+
+        if (isLinux)
+        {
+            return isAppImage ? ".AppImage" : ".tar.gz";
+        }
+
+        return isMacOs ? ".dmg" : string.Empty;
     }
 
     internal static string? PlatformAssetToken => GetPlatformAssetToken(
         OperatingSystem.IsWindows(),
         OperatingSystem.IsLinux(),
         OperatingSystem.IsMacOS(),
-        RuntimeInformation.ProcessArchitecture);
+        RuntimeInformation.ProcessArchitecture,
+        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APPIMAGE")));
 
     internal static string? GetPlatformAssetToken(
         bool isWindows,
         bool isLinux,
         bool isMacOs,
-        Architecture architecture)
+        Architecture architecture,
+        bool isAppImage = false)
     {
+        if (isLinux && isAppImage)
+        {
+            var appImageToken = architecture switch
+            {
+                Architecture.X64 => "x86_64",
+                Architecture.Arm64 => "aarch64",
+                _ => null,
+            };
+            return appImageToken is null ? null : "linux-" + appImageToken;
+        }
+
         var architectureToken = architecture switch
         {
             Architecture.X64 => "x64",
@@ -392,6 +481,9 @@ public sealed record UpdateCheckOptions
 /// <summary>Cached GitHub release data.</summary>
 public sealed record UpdateCacheEntry
 {
+    /// <summary>Gets or sets the cache format version.</summary>
+    public int CacheVersion { get; set; }
+
     /// <summary>Gets or sets the UTC timestamp of the successful check.</summary>
     public DateTimeOffset CheckedAtUtc { get; set; }
 
@@ -412,4 +504,7 @@ public sealed record UpdateCacheEntry
 
     /// <summary>Gets or sets the selected asset name.</summary>
     public string? AssetName { get; set; }
+
+    /// <summary>Gets or sets the release <c>SHA256SUMS.txt</c> URL.</summary>
+    public string? ChecksumsUrl { get; set; }
 }

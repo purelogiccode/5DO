@@ -135,6 +135,7 @@ nav:
       - TAS movies: Tas.md
       - Troubleshooting: Troubleshooting.md
       - Known issues: KnownIssues.md
+      - Updates: Updates.md
   - Reference:
       - CLI reference: CliReference.md
       - Configuration: Configuration.md

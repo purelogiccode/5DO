@@ -560,6 +560,8 @@
     "ui.you_can_disable_this_check_in_settings_or_with_no_update": "你可以在“设置”中或使用 --no-update-check 禁用此检查。",
     "ui.later": "稍后",
     "ui.open_download_page": "打开下载页面",
+    "ui.release_page": "发布页面",
+    "ui.download_and_install": "下载并安装",
     "ui.welcome_to_5do": "欢迎使用 5DO",
     "ui.this_is_a_pure_c_3do_emulator_to_start_choose_a_legally": "这是一个纯 C# 的 3DO 模拟器。开始前，请选择一个合法获得的 BIOS ROM 和光盘镜像。本应用不包含 BIOS 文件或游戏。",
     "ui.supported_discs_iso_bin_cue_bin_and_chd_you_can_change_t": "支持的碟片：ISO、BIN、CUE+BIN、CHD 和 ZIP/7z。你可以稍后在设置中更改这些路径。",

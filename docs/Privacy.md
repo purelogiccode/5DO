@@ -1,6 +1,6 @@
 # Privacy
 
-5DO is a local desktop application. It has no advertising, profiling, or automatic
+5DO is a local desktop application. It has no advertising, profiling, or vendor-hosted
 update service. Automatic bug reports and launch statistics are opt-out, described below,
 and can be disabled in **Settings > Privacy**.
 
@@ -13,8 +13,11 @@ usual HTTP metadata (IP address, user agent, and requested URL) under its privac
 
 The update check is enabled by default and can be disabled with **Settings > Video >
 Check for updates when 5DO starts**, `--no-update-check`, or `FIVEDO_UPDATE_CHECK=0`.
-Opening the download page uses the system browser. 5DO never downloads or installs an
-update automatically.
+Choosing **Download and Install** (or `5do update download|install`) fetches the release
+bundle and `SHA256SUMS.txt` from GitHub over HTTPS. No user, machine, game, or settings
+data is sent. The download is opt-in and can be declined; the release page remains
+available in the system browser. See [`Updates.md`](Updates.md) for the verification and
+rollback behavior.
 
 ## Automatic diagnostics and launch statistics
 
@@ -147,9 +150,9 @@ does not sell personal data.
 ## Network access
 
 The emulator and game rendering run locally and do not need a network connection. The
-startup update check, the optional launch-statistics request, cover/metadata downloads,
-and an enabled RetroAchievements session are the requests made by the application; each
-can be disabled. The documentation site is a static GitHub Pages site. GitHub may collect
+startup update check, optional release downloads, optional launch statistics, cover/metadata
+downloads, and an enabled RetroAchievements session are the requests made by the
+application; each can be disabled. The documentation site is a static GitHub Pages site. GitHub may collect
 standard web-server logs according to GitHub's privacy statement. The docs theme may load
 web fonts from Google Fonts; the emulator does not.
 

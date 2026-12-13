@@ -807,11 +807,16 @@ and can capture a 1:1 Accurate frame for CPU/GPU parity; see
 [`Performance.md`](Performance.md).
 
 5DO checks GitHub's public release feed once at startup (at most every few hours). If a
-newer version exists, the desktop shell opens a message box with the release page, and
-the CLI prints the download URL and asks before opening a browser. The check sends no
-personal data. Turn it off with **Settings > Video > Check for updates when 5DO starts**,
-`--no-update-check`, or `FIVEDO_UPDATE_CHECK=0`. `5do update --json` prints the same
-information for scripts.
+newer version exists, the desktop shell opens a dialog with **Download and Install**,
+**Release Page**, and **Later**. **Download and Install** downloads the platform bundle
+over HTTPS, verifies it against the release `SHA256SUMS.txt`, closes 5DO, updates the
+build files, and restarts it; a failed start restores the replaced files. Package-manager
+installs and read-only folders fall back to the release page. See
+[`Updates.md`](Updates.md) for the trust model and platform details.
+The CLI prints the download URL and asks before opening a browser; `5do update download`
+and `5do update install --yes` provide the same verified flow for scripts. The check sends
+no personal data. Turn it off with **Settings > Video > Check for updates when 5DO
+starts**, `--no-update-check`, or `FIVEDO_UPDATE_CHECK=0`.
 
 **Hi-Res** is the safe 640x480 presentation mode and is on by default for new desktop
 settings; it enlarges the presented frame without changing the emulated machine. The

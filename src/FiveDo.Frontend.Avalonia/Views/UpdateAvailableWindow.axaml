@@ -16,22 +16,31 @@
                    ToolTip.Tip="Installed and available versions." />
         <TextBlock x:Name="ReleaseText" TextWrapping="Wrap" Opacity="0.75" FontSize="12"
                    ToolTip.Tip="Release title reported by GitHub." />
-        <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="11"
+        <TextBlock x:Name="ExplanationText" TextWrapping="Wrap" Opacity="0.75" FontSize="11"
                    Text="Open the GitHub release page to download the bundle for your platform. Your current version and settings stay untouched until you replace the files."
-                   ToolTip.Tip="5DO does not install updates automatically." />
+                   ToolTip.Tip="5DO can download, verify, and install the platform bundle." />
         <TextBlock x:Name="UrlText" TextWrapping="Wrap" Opacity="0.7" FontSize="11"
                    ToolTip.Tip="Download URL." />
+        <ProgressBar x:Name="DownloadProgress" Height="6" IsVisible="False"
+                     Minimum="0" Maximum="1"
+                     ToolTip.Tip="Update download progress." />
+        <TextBlock x:Name="StatusText" TextWrapping="Wrap" Opacity="0.8" FontSize="11"
+                   IsVisible="False"
+                   ToolTip.Tip="Update status." />
 
-        <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,4,0,0">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,4,0,0">
             <TextBlock Grid.Column="0" Classes="caption" VerticalAlignment="Center"
                        Text="You can disable this check in Settings or with --no-update-check."
                        ToolTip.Tip="5DO stores the setting locally." />
-            <Button Grid.Column="1" Content="Later" Click="OnLater" IsCancel="True"
+            <Button x:Name="LaterButton" Grid.Column="1" Content="Later" Click="OnLater" IsCancel="True"
                     Margin="8,0,6,0"
                     ToolTip.Tip="Keep using this version." />
-            <Button Grid.Column="2" Classes="accent" Content="Open Download Page"
-                    Click="OnDownload" IsDefault="True"
+            <Button x:Name="ReleasePageButton" Grid.Column="2" Content="Release Page"
+                    Click="OnDownload" Margin="0,0,6,0"
                     ToolTip.Tip="Open the GitHub release page in your browser." />
+            <Button x:Name="InstallButton" Grid.Column="3" Classes="accent"
+                    Content="Download and Install" Click="OnInstall" IsDefault="True"
+                    ToolTip.Tip="Download the bundle over HTTPS, verify its SHA-256, then restart to install it." />
         </Grid>
     </StackPanel>
 </Window>

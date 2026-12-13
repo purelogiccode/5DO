@@ -9,6 +9,17 @@ interpolation, void-bar, and live-clock features.
 
 ## [Unreleased]
 
+### Added
+
+- **Automatic updates (`REL-15`, unsigned phase).** The update dialog can now download
+  the matching platform bundle over HTTPS, verify it against the release
+  `SHA256SUMS.txt`, stage it, close 5DO, update the build files with a detached helper, restart,
+  and roll back if the new process fails to start. Covered: Windows portable ZIP, Linux
+  AppImage/tarball, and macOS DMG. Read-only folders and package-manager installs fall
+  back to the release page. CLI `update download` and `update install --yes` expose the
+  same flow; `update check` remains the default. See `docs/Updates.md` for the trust model.
+  Signed manifests and silent/background apply remain behind `UX-16`.
+
 ### Fixed
 
 - **macOS native Vulkan presentation.** `VK_SUBOPTIMAL_KHR` from

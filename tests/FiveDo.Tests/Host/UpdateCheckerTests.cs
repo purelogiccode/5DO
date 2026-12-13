@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Host;
@@ -72,6 +73,142 @@ public sealed class UpdateCheckerTests
             UpdateChecker.GetPlatformAssetToken(isWindows, isLinux, isMacOs, architecture));
     }
 
+    [Theory]
+    [InlineData(Architecture.X64, "linux-x86_64")]
+    [InlineData(Architecture.Arm64, "linux-aarch64")]
+    [InlineData(Architecture.X86, null)]
+    public void PlatformAssetToken_UsesAppImageArchitectureNames(
+        Architecture architecture,
+        string? expected)
+    {
+        Assert.Equal(
+            expected,
+            UpdateChecker.GetPlatformAssetToken(
+                isWindows: false,
+                isLinux: true,
+                isMacOs: false,
+                architecture,
+                isAppImage: true));
+    }
+
+    [Fact]
+    public void SelectAssets_MatchesTheLinuxAppImageName()
+    {
+        using JsonDocument document = JsonDocument.Parse(
+            """
+            {
+              "assets": [
+                { "name": "5do-1.2.0-linux-x64.tar.gz", "browser_download_url": "https://example.test/5do-1.2.0-linux-x64.tar.gz" },
+                { "name": "5do-1.2.0-linux-x86_64.AppImage", "browser_download_url": "https://example.test/5do-1.2.0-linux-x86_64.AppImage" },
+                { "name": "5do-1.2.0-linux-x86_64.AppImage.zsync", "browser_download_url": "https://example.test/5do-1.2.0-linux-x86_64.AppImage.zsync" },
+                { "name": "SHA256SUMS-linux.txt", "browser_download_url": "https://example.test/SHA256SUMS-linux.txt" },
+                { "name": "SHA256SUMS.txt", "browser_download_url": "https://example.test/SHA256SUMS.txt" }
+              ]
+            }
+            """);
+
+        var selected = UpdateChecker.SelectAssets(
+            document.RootElement,
+            "linux-x86_64",
+            ".AppImage");
+
+        Assert.Equal("5do-1.2.0-linux-x86_64.AppImage", selected.Name);
+        Assert.Equal("https://example.test/5do-1.2.0-linux-x86_64.AppImage", selected.Url);
+        Assert.Equal("https://example.test/SHA256SUMS.txt", selected.ChecksumsUrl);
+    }
+
+    [Fact]
+    public void SelectAssets_FallsBackToThePlatformChecksumManifest()
+    {
+        using JsonDocument document = JsonDocument.Parse(
+            """
+            {
+              "assets": [
+                { "name": "5do-1.2.0-linux-arm64.tar.gz", "browser_download_url": "https://example.test/5do-1.2.0-linux-arm64.tar.gz" },
+                { "name": "SHA256SUMS-linux.txt", "browser_download_url": "https://example.test/SHA256SUMS-linux.txt" }
+              ]
+            }
+            """);
+
+        var selected = UpdateChecker.SelectAssets(
+            document.RootElement,
+            "linux-arm64",
+            ".tar.gz");
+
+        Assert.Equal("5do-1.2.0-linux-arm64.tar.gz", selected.Name);
+        Assert.Equal("https://example.test/SHA256SUMS-linux.txt", selected.ChecksumsUrl);
+    }
+
+    [Fact]
+    public void SelectAssets_RejectsAWrongExtensionEvenWhenTheTokenMatches()
+    {
+        using JsonDocument document = JsonDocument.Parse(
+            """
+            {
+              "assets": [
+                { "name": "5do-1.2.0-linux-x64.AppImage", "browser_download_url": "https://example.test/5do-1.2.0-linux-x64.AppImage" }
+              ]
+            }
+            """);
+
+        var selected = UpdateChecker.SelectAssets(
+            document.RootElement,
+            "linux-x64",
+            ".tar.gz");
+
+        Assert.Null(selected.Name);
+        Assert.Null(selected.Url);
+        Assert.Null(selected.ChecksumsUrl);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, false, ".zip")]
+    [InlineData(false, true, false, false, ".tar.gz")]
+    [InlineData(false, true, false, true, ".AppImage")]
+    [InlineData(false, false, true, false, ".dmg")]
+    [InlineData(false, false, false, false, "")]
+    public void PreferredAssetExtension_MatchesThePlatform(
+        bool isWindows,
+        bool isLinux,
+        bool isMacOs,
+        bool isAppImage,
+        string expected)
+    {
+        Assert.Equal(
+            expected,
+            UpdateChecker.GetPreferredAssetExtension(isWindows, isLinux, isMacOs, isAppImage));
+    }
+
+    [Fact]
+    public async Task CheckAsync_PrefersTheCombinedChecksumManifest()
+    {
+        using var directory = new TempDirectory();
+        using var client = new HttpClient(new StaticHandler(
+            """
+            {
+              "tag_name": "v1.2.0",
+              "name": "5DO 1.2.0",
+              "html_url": "https://example.test/releases/tag/v1.2.0",
+              "assets": [
+                { "name": "5do-1.2.0-win-x64.zip", "browser_download_url": "https://example.test/5do-1.2.0-win-x64.zip" },
+                { "name": "SHA256SUMS-linux.txt", "browser_download_url": "https://example.test/SHA256SUMS-linux.txt" },
+                { "name": "SHA256SUMS.txt", "browser_download_url": "https://example.test/SHA256SUMS.txt" }
+              ]
+            }
+            """));
+
+        UpdateCheckResult result = await UpdateChecker.CheckAsync(
+            new UpdateCheckOptions { CachePath = Path.Combine(directory.Path, "cache.json") },
+            client,
+            "1.1.0",
+            DateTimeOffset.UtcNow,
+            CancellationToken.None);
+
+        Assert.NotNull(result.Info);
+        Assert.Equal("https://example.test/SHA256SUMS.txt", result.Info.ChecksumsUrl);
+        Assert.True(result.Info.CanAutoUpdate);
+    }
+
     [Fact]
     public async Task CheckAsync_ReportsANewerReleaseAndSelectsThePlatformAsset()
     {
@@ -109,6 +246,9 @@ public sealed class UpdateCheckerTests
         Assert.NotNull(assetToken);
         Assert.Contains(assetToken, result.Info.AssetName);
         Assert.Contains($"5do-1.2.0-{assetToken}.zip", result.Info.DownloadUrl);
+        Assert.NotNull(result.Info.ChecksumsUrl);
+        Assert.Contains("SHA256SUMS.txt", result.Info.ChecksumsUrl, StringComparison.Ordinal);
+        Assert.True(result.Info.CanAutoUpdate);
         Assert.True(File.Exists(cachePath));
     }
 
@@ -308,10 +448,11 @@ public sealed class UpdateCheckerTests
     private static string ReleaseJson(string tag, string name, string url, params string[] assetTokens)
     {
         var version = tag.TrimStart('v');
-        var assets = string.Join(
-            ", ",
-            assetTokens.Select(assetToken =>
-                $$"""{ "name": "5do-{{version}}-{{assetToken}}.zip", "browser_download_url": "https://github.com/purelogiccode/5DO/releases/download/{{tag}}/5do-{{version}}-{{assetToken}}.zip" }"""));
+        var assets = assetTokens
+            .Select(assetToken =>
+                $$"""{ "name": "5do-{{version}}-{{assetToken}}.zip", "browser_download_url": "https://github.com/purelogiccode/5DO/releases/download/{{tag}}/5do-{{version}}-{{assetToken}}.zip" }""")
+            .Append(
+                $$"""{ "name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/purelogiccode/5DO/releases/download/{{tag}}/SHA256SUMS.txt" }""");
         return $$"""
             {
               "tag_name": "{{tag}}",
@@ -319,7 +460,7 @@ public sealed class UpdateCheckerTests
               "html_url": "{{url}}",
               "published_at": "2026-11-02T10:00:00Z",
               "assets": [
-                {{assets}}
+                {{string.Join(", ", assets)}}
               ]
             }
             """;

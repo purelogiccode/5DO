@@ -560,6 +560,8 @@
     "ui.you_can_disable_this_check_in_settings_or_with_no_update": "Puedes desactivar esta comprobación en Ajustes o con --no-update-check.",
     "ui.later": "Más tarde",
     "ui.open_download_page": "Abrir página de descarga",
+    "ui.release_page": "Página de la versión",
+    "ui.download_and_install": "Descargar e instalar",
     "ui.welcome_to_5do": "Bienvenido a 5DO",
     "ui.this_is_a_pure_c_3do_emulator_to_start_choose_a_legally": "Este es un emulador de 3DO en C# puro. Para empezar, elige una ROM de BIOS obtenida legalmente y una imagen de disco. La aplicación no incluye archivos de BIOS ni juegos.",
     "ui.supported_discs_iso_bin_cue_bin_and_chd_you_can_change_t": "Discos compatibles: ISO, BIN, CUE+BIN, CHD y ZIP/7z. Puedes cambiar estas rutas más tarde en Ajustes.",

@@ -59,6 +59,26 @@ public sealed class UpdateInfoTests
     }
 
     [Fact]
+    public void CanAutoUpdate_RequiresAnAssetAndChecksumManifest()
+    {
+        var available = new UpdateInfo(
+            UpdateAvailable: true,
+            CurrentVersion: "1.0.0",
+            LatestVersion: "2.0.0",
+            ReleaseName: "Release 2.0.0",
+            ReleasePageUrl: "https://example.test/releases/tag/v2.0.0",
+            DownloadUrl: "https://example.test/5do-2.0.0-win-x64.zip",
+            PublishedAtUtc: null,
+            AssetName: "5do-2.0.0-win-x64.zip",
+            ChecksumsUrl: "https://example.test/SHA256SUMS.txt");
+        Assert.True(available.CanAutoUpdate);
+
+        Assert.False((available with { ChecksumsUrl = null }).CanAutoUpdate);
+        Assert.False((available with { AssetName = null }).CanAutoUpdate);
+        Assert.False((available with { UpdateAvailable = false }).CanAutoUpdate);
+    }
+
+    [Fact]
     public void UpdateCheckResult_WithoutInfo_ReportsTheError()
     {
         var result = new UpdateCheckResult(null, "github unreachable", FromCache: false);

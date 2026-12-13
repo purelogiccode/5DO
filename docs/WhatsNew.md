@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Automatic updates.** The update dialog can download the matching platform bundle
+  over HTTPS, verify it against the release `SHA256SUMS.txt`, close and update the build files,
+  restart, and roll back if the new process fails. Windows portable ZIP, Linux
+  AppImage/tarball, and macOS DMG are covered; package-manager and read-only installs fall
+  back to the release page. CLI `update download` and `update install --yes` provide the
+  same flow. See [`Updates.md`](Updates.md).
 - **Desktop menus reorganized.** The menu bar is now **File**, **Disc**, **Emulation**,
   **Netplay**, **Tools**, **View**, **Settings**, and **Help**. File keeps the boot, BIOS,
   folder, and exit actions; disc inspection and patching live under **Disc**; cheat,

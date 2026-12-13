@@ -376,6 +376,7 @@ public partial class MainWindow : Window, IDisposable
             _ = new GamePatchesWindow();
             _ = new GamePatchEditorWindow();
             _ = new GameSettingsWindow(_settings, _gameId, _gameName);
+            _ = new UpdateAvailableWindow();
             _ = new InputBindingsWindow(_settings.Input);
             _ = new InputTimelineWindow();
             _ = new CompatibilityWindow();
@@ -581,7 +582,10 @@ public partial class MainWindow : Window, IDisposable
                 "Update available: {Latest} (running {Current}).",
                 info.LatestVersion,
                 info.CurrentVersion);
-            await UpdateAvailableWindow.ShowAsync(this, info).ConfigureAwait(true);
+            if (await UpdateAvailableWindow.ShowAsync(this, info).ConfigureAwait(true))
+            {
+                Close();
+            }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

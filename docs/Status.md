@@ -1,5 +1,14 @@
 # Project Status and Next Steps
 
+**2026-12-13, automatic updates (`REL-15`):** the unsigned update path now downloads the
+matching platform bundle over HTTPS, verifies it against the release `SHA256SUMS.txt`,
+stages it, closes 5DO, updates the build files with a detached helper, restarts, and rolls back if
+the new process exits with an error. It covers Windows portable ZIP, Linux
+AppImage/tarball, and macOS DMG; read-only folders and package-manager installs fall back
+to the release page. CLI `update download` and `update install --yes` expose the same
+flow. Signed manifests and silent/background apply remain behind `UX-16`. Suite
+**3,303/3,303**, build, format, InspectCode, strict docs, and the desktop smoke pass.
+
 **2026-12-13, 5DO bug-report cleanup:** the unresolved 5DO reports are fixed or verified.
 The macOS native Vulkan presenter now accepts `VK_SUBOPTIMAL_KHR` instead of failing to
 the offscreen fallback; the shell holds an `NSProcessInfo` activity assertion so App Nap

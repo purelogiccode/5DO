@@ -1,0 +1,77 @@
+# Updates
+
+5DO checks the public GitHub release feed for `purelogiccode/5DO` at startup (at most
+once every six hours). The check is opt-out, sends no user, machine, game, or settings
+data, and only requests the public release metadata. Turn it off with **Settings > Video >
+Check for updates when 5DO starts**, `--no-update-check`, or
+`FIVEDO_UPDATE_CHECK=0`.
+
+## What the desktop flow does
+
+When a newer release is available, the update dialog shows the current and latest
+versions. **Download and Install** performs the unsigned automatic-update flow:
+
+1. Downloads the release `SHA256SUMS.txt` over HTTPS.
+2. Selects the matching bundle for the running platform and architecture:
+   - Windows: `5do-<version>-win-x64.zip` or `win-arm64.zip`.
+   - Linux AppImage: `5do-<version>-linux-x86_64.AppImage` or `linux-aarch64.AppImage`.
+   - Linux portable: `5do-<version>-linux-x64.tar.gz` or `linux-arm64.tar.gz`.
+   - macOS: `5do-<version>-osx-arm64.dmg`.
+3. Downloads the bundle over HTTPS, hashing it while streaming.
+4. Rejects the package unless its SHA-256 exactly matches the manifest entry. Partial
+   files are deleted and a failed package is never staged.
+5. Verifies the package again before extraction.
+6. Extracts or copies the bundle into a staging directory beside the running build, and
+   copies the files that the update will replace into a timestamped backup.
+7. Starts a small detached helper, then closes 5DO. The helper waits for the process to
+   exit, copies the staged files over the installation, and starts the new version.
+   Files that are not part of the bundle, including portable-mode settings, save states,
+   NVRAM, screenshots, recordings, and game images, stay in place.
+8. If the new version exits with a non-zero status within six seconds, the helper removes
+   files added by the update, restores the replaced files from the backup, and starts the
+   previous build.
+
+Settings, save states, NVRAM, screenshots, recordings, and game files are never deleted.
+Files stored outside the application folder are untouched; files stored inside a
+portable folder are preserved by the overlay, though obsolete files from older bundles
+may remain after an update.
+
+## Platform behavior
+
+- **Windows portable ZIP:** the application files are updated in place. Files replaced by
+  the bundle are backed up; portable settings, saves, and game files are not removed. The
+  helper is a hidden PowerShell script. A read-only folder (for example an all-users
+  install under `Program Files`) falls back to the release page.
+- **Linux AppImage:** the running AppImage file is replaced after exit. The new file is
+  marked executable. The helper is a Bash script.
+- **Linux tarball:** the extracted application directory is updated in place, keeping
+  portable data and other files that are not part of the bundle.
+- **macOS DMG:** the DMG is mounted read-only, `5DO.app` is copied to staging, and the
+  installed bundle is updated in place after exit. The app bundle must be writable by the
+  user.
+- **Package-manager installs** (`.deb`, `.rpm`, Flatpak) and unsupported targets are not
+  modified. Use the distribution package manager or the release page.
+
+## Trust model
+
+The automatic-update path is currently **unsigned**. Integrity comes from the release
+`SHA256SUMS.txt` fetched over HTTPS from the same GitHub release as the bundle. This
+protects against download corruption and a modified asset served without a matching
+manifest, but it does not authenticate a publisher independent of GitHub. Code-signing
+and signed manifests are tracked by `UX-16`; silent/background apply is intentionally
+deferred until signing is available.
+
+Downloads are never taken from plain HTTP. The only exception is a loopback HTTP server
+used by tests.
+
+## CLI
+
+```powershell
+5do update                    # check only
+5do update download           # download and verify the platform bundle
+5do update install            # stage it and print the install target
+5do update install --yes      # close 5DO and apply the staged update
+5do update --force --json     # bypass the cache and print machine-readable output
+```
+
+See [`CliReference.md`](CliReference.md) for the JSON fields.

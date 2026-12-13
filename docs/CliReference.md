@@ -120,7 +120,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `disasm <file>` | Disassemble raw little-endian ARM words. |
 | `bench` | Synthetic-ROM frame benchmark (or real content with options); `--profile` selects the timing bundle. |
 | `selftest` | Determinism and state roundtrip checks for every named timing profile. |
-| `update` | Check GitHub for a newer 5DO release. |
+| `update` | Check GitHub, download and verify the platform bundle, or stage an automatic update. |
 | `ffmpeg` | Install or inspect the pinned FFmpeg used for MP4 recording. |
 | `netplay host\|join` | Run a direct-IP two-player session over TCP control and UDP input. |
 | `ipc <command>` | Query or control a running desktop session through the local control socket. |
@@ -1375,15 +1375,32 @@ Exit code is 1 if any check fails. JSON: `{ "ok": true, "checks": [{ "name", "ok
 5do update
 5do update --json
 5do update --force
+5do update download
+5do update install
+5do update install --yes
 ```
 
-Checks the public GitHub release feed for `purelogiccode/5DO`. Successful responses are
-cached under the 5DO data directory for six hours; `--force` bypasses the cache. The
-command exits 0 when the feed was read (whether or not an update exists) and 1 when the
-request failed.
+`check` (the default) prints the release notice. Successful responses are cached under
+the 5DO data directory for six hours; `--force` bypasses the cache. The command exits 0
+when the feed was read (whether or not an update exists) and 1 when the request failed.
 
-JSON fields: `ok`, `error`, `currentVersion`, `latestVersion`, `updateAvailable`,
-`releaseName`, `releasePageUrl`, `downloadUrl`, `publishedAtUtc`, `fromCache`.
+`download` selects the platform bundle, downloads it over HTTPS, verifies it against the
+release `SHA256SUMS.txt`, and prints the verified path and SHA-256. A matching cached
+package is reused.
+
+`install` downloads and verifies the bundle, extracts or copies it into a staging folder,
+and prints the install target and strategy. Without `--yes` it does not change the
+running installation. With `--yes` it starts the detached helper, which waits for 5DO to
+exit, updates the build files, restarts it, and rolls back if the new process exits with an error.
+Windows uses a hidden PowerShell helper; Linux and macOS use a Bash helper. Package-manager
+installs and read-only folders fall back to the release page. See
+[`Updates.md`](Updates.md) for the trust model and platform details.
+
+JSON fields for `check`: `ok`, `error`, `currentVersion`, `latestVersion`,
+`updateAvailable`, `releaseName`, `releasePageUrl`, `downloadUrl`, `publishedAtUtc`,
+`fromCache`, `assetName`, `checksumsUrl`, `canAutoUpdate`. JSON fields for
+`download`/`install`: `ok`, `error`, `version`, `assetName`, `packagePath`, `sha256`,
+`installKind`, `installTarget`, `installScheduled`, `releasePageUrl`.
 
 The interactive startup check prints a one-line notice, asks `Open the download page now?
 [y/N]`, and uses the system browser only after confirmation. `--json`, redirected

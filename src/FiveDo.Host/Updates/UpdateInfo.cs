@@ -15,6 +15,7 @@ namespace FiveDo.Host;
 /// <param name="DownloadUrl">Best matching downloadable asset, or the release page when no asset matches.</param>
 /// <param name="PublishedAtUtc">Publication timestamp, when GitHub supplied one.</param>
 /// <param name="AssetName">Selected asset file name, when one matched this platform.</param>
+/// <param name="ChecksumsUrl">Release <c>SHA256SUMS.txt</c> URL, when published.</param>
 [SuppressMessage(
     "ReSharper",
     "NotAccessedPositionalProperty.Global",
@@ -27,8 +28,15 @@ public sealed record UpdateInfo(
     string ReleasePageUrl,
     string DownloadUrl,
     DateTimeOffset? PublishedAtUtc,
-    string? AssetName)
+    string? AssetName,
+    string? ChecksumsUrl = null)
 {
+    /// <summary>Gets a value indicating whether the release can be downloaded and verified automatically.</summary>
+    public bool CanAutoUpdate => UpdateAvailable
+        && !string.IsNullOrWhiteSpace(AssetName)
+        && !string.IsNullOrWhiteSpace(DownloadUrl)
+        && !string.IsNullOrWhiteSpace(ChecksumsUrl);
+
     /// <summary>Gets a one-line notice suitable for a console or log message.</summary>
     public string Summary => UpdateAvailable
         ? $"{FiveDoVersion.ProductName} {LatestVersion} is available (you have {CurrentVersion})."
