@@ -364,6 +364,38 @@ internal static class Program
                 nameof(args));
         }
 
+        if (string.Equals(action, "install", StringComparison.Ordinal) && yes)
+        {
+            if (InstanceLock.IsBypassed)
+            {
+                return WritePackageFailure(
+                    json,
+                    "Automatic updates cannot run with FIVEDO_ALLOW_MULTIPLE=1. "
+                    + "Unset it, close 5DO, and retry.");
+            }
+
+            if (!InstanceLock.TryAcquire(
+                    PortablePaths.DataDirectory,
+                    out InstanceLock? updateLock,
+                    out var conflict))
+            {
+                return WritePackageFailure(
+                    json,
+                    "Close the running 5DO desktop before applying an update. "
+                    + (conflict ?? "Another 5DO instance is using this data directory."));
+            }
+
+            using (updateLock)
+            {
+                return RunUpdateCore(json, force, yes, action);
+            }
+        }
+
+        return RunUpdateCore(json, force, yes, action);
+    }
+
+    private static int RunUpdateCore(bool json, bool force, bool yes, string action)
+    {
         UpdateCheckResult result = UpdateChecker.CheckAsync(force).GetAwaiter().GetResult();
         if (result.Info is not { } info)
         {

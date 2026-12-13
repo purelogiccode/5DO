@@ -814,7 +814,9 @@ build files, and restarts it; a failed start restores the replaced files. Packag
 installs and read-only folders fall back to the release page. See
 [`Updates.md`](Updates.md) for the trust model and platform details.
 The CLI prints the download URL and asks before opening a browser; `5do update download`
-and `5do update install --yes` provide the same verified flow for scripts. The check sends
+and `5do update install --yes` provide the same verified flow for scripts. Close 5DO
+before running `update install --yes`; the command refuses while a desktop instance is
+running. The check sends
 no personal data. Turn it off with **Settings > Video > Check for updates when 5DO
 starts**, `--no-update-check`, or `FIVEDO_UPDATE_CHECK=0`.
 

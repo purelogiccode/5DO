@@ -1390,8 +1390,10 @@ package is reused.
 
 `install` downloads and verifies the bundle, extracts or copies it into a staging folder,
 and prints the install target and strategy. Without `--yes` it does not change the
-running installation. With `--yes` it starts the detached helper, which waits for 5DO to
-exit, updates the build files, restarts it, and rolls back if the new process exits with an error.
+running installation. With `--yes` it holds the data-directory instance lock and starts the
+detached helper, which waits for 5DO to exit, updates the build files, restarts it, and
+rolls back if the new process exits with an error. It refuses while a 5DO desktop is
+running, or when `FIVEDO_ALLOW_MULTIPLE=1` is set; close 5DO and rerun the command.
 Windows uses a hidden PowerShell helper; Linux and macOS use a Bash helper. Package-manager
 installs and read-only folders fall back to the release page. See
 [`Updates.md`](Updates.md) for the trust model and platform details.

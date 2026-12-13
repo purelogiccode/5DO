@@ -1,5 +1,13 @@
 # Project Status and Next Steps
 
+**2026-12-13, automatic-update hardening and acceptance:** `5do update install --yes` now
+holds the data-directory instance lock and refuses while the desktop is running or
+`FIVEDO_ALLOW_MULTIPLE=1` is set, so the helper cannot copy over a live installation. Real
+1.22.9-to-published-1.23.0 acceptance passed on Windows x64 and Linux x64 with portable
+settings, saves, and game files preserved; a forced new-process failure rolled back to
+1.22.9 on both platforms. Suite **3,305/3,305**, build, format, InspectCode, strict docs,
+and the desktop smoke pass. See [`Updates.md`](Updates.md#validation).
+
 **2026-12-13, automatic updates (`REL-15`):** the unsigned update path now downloads the
 matching platform bundle over HTTPS, verifies it against the release `SHA256SUMS.txt`,
 stages it, closes 5DO, updates the build files with a detached helper, restarts, and rolls back if

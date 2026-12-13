@@ -52,6 +52,30 @@ may remain after an update.
 - **Package-manager installs** (`.deb`, `.rpm`, Flatpak) and unsupported targets are not
   modified. Use the distribution package manager or the release page.
 
+## Validation
+
+On 2026-12-13 the unsigned path was exercised end to end with a locally built 1.22.9
+bundle updating to the published 1.23.0 release:
+
+- **Windows x64:** the portable 1.22.9 ZIP updated to 1.23.0 after downloading and
+  verifying `5do-1.23.0-win-x64.zip` against `SHA256SUMS.txt`. A portable `settings.json`,
+  save file, and game image kept their contents; the helper log recorded `Update applied.`;
+  no staging or backup directory remained.
+- **Windows rollback:** a staged apphost that exited with code 2 triggered
+  `New version exited with 2; rolling back.`. The target returned to 1.22.9 with the
+  portable data intact.
+- **Linux x64:** the 1.22.9 tarball updated to 1.23.0 on Linux Mint 22.3 with the live X11
+  session. Portable data was preserved, the helper log recorded `update applied`, and no
+  staging or backup directory remained.
+- **Linux rollback:** an unavailable display made the new 1.23.0 process exit. The helper
+  logged `new version exited; rolling back` and restored 1.22.9 with the portable data
+  intact. The rollback keeps the staged and backup directories for recovery rather than
+  deleting them.
+
+The CLI also refuses `update install --yes` while the desktop holds the instance lock (or
+when `FIVEDO_ALLOW_MULTIPLE=1` is set); close 5DO first. This prevents the helper from
+copying over a live installation.
+
 ## Trust model
 
 The automatic-update path is currently **unsigned**. Integrity comes from the release

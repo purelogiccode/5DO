@@ -56,6 +56,73 @@ public sealed class CliProcessTests
     }
 
     [Fact]
+    public void UpdateInstallYes_RefusesWhenTheDesktopHoldsTheInstanceLock()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-cli-update-lock-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string previousData = Environment.GetEnvironmentVariable("FIVEDO_DATA_DIR") ?? string.Empty;
+        string? previousMultiple = Environment.GetEnvironmentVariable(
+            InstanceLock.BypassEnvironmentVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable("FIVEDO_DATA_DIR", directory);
+            Environment.SetEnvironmentVariable(InstanceLock.BypassEnvironmentVariable, null);
+            Assert.True(InstanceLock.TryAcquire(directory, out InstanceLock? desktopLock, out _));
+            using (desktopLock)
+            {
+                CliResult result = Invoke("update", "install", "--yes", "--json");
+
+                Assert.Equal(1, result.Code);
+                Assert.Contains("Close the running 5DO desktop", result.Output, StringComparison.Ordinal);
+                Assert.Contains("\"ok\": false", result.Output, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(
+                "FIVEDO_DATA_DIR",
+                previousData.Length == 0 ? null : previousData);
+            Environment.SetEnvironmentVariable(
+                InstanceLock.BypassEnvironmentVariable,
+                previousMultiple);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void UpdateInstallYes_RefusesWhenMultipleInstancesAreAllowed()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-cli-update-lock-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string previousData = Environment.GetEnvironmentVariable("FIVEDO_DATA_DIR") ?? string.Empty;
+        string? previousMultiple = Environment.GetEnvironmentVariable(
+            InstanceLock.BypassEnvironmentVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable("FIVEDO_DATA_DIR", directory);
+            Environment.SetEnvironmentVariable(InstanceLock.BypassEnvironmentVariable, "1");
+            CliResult result = Invoke("update", "install", "--yes");
+
+            Assert.Equal(1, result.Code);
+            Assert.Contains("FIVEDO_ALLOW_MULTIPLE=1", result.Error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(
+                "FIVEDO_DATA_DIR",
+                previousData.Length == 0 ? null : previousData);
+            Environment.SetEnvironmentVariable(
+                InstanceLock.BypassEnvironmentVariable,
+                previousMultiple);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void RunWithoutBios_ReturnsOne()
     {
         CliResult result = Invoke("run");

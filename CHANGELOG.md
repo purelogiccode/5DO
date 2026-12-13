@@ -22,6 +22,10 @@ interpolation, void-bar, and live-clock features.
 
 ### Fixed
 
+- **CLI automatic-update safety.** `5do update install --yes` now holds the
+  data-directory instance lock and refuses while a 5DO desktop is running, or when
+  `FIVEDO_ALLOW_MULTIPLE=1` is set. The helper can no longer copy over a live
+  installation; close 5DO and rerun the command.
 - **macOS native Vulkan presentation.** `VK_SUBOPTIMAL_KHR` from
   `vkAcquireNextImageKHR` is now accepted as a valid acquire: the frame is presented and
   the swapchain is rebuilt on the next pass instead of failing the native surface and

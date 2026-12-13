@@ -1,8 +1,8 @@
 # 5DO Implementation Plan
 
-**Snapshot:** 2026-12-12
+**Snapshot:** 2026-12-13
 **Release:** v1.23.0
-**Suite:** 3,303/3,303
+**Suite:** 3,305/3,305
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -32,9 +32,10 @@ measurement.
    `PLAT-05`/`PLAT-06`/`PLAT-17` when the named macOS/GLES hardware is available;
    `SYS-29` when representative real MDS/CCD images are available.
 4. **Release automation:** `REL-15` ships the unsigned download/verify/stage/restart path
-   for Windows ZIP, Linux AppImage/tarball, and macOS DMG, including rollback and the
-   `update download|install` CLI. Remaining: signed-manifest verification and
-   silent/background apply after `UX-16`.
+   for Windows ZIP, Linux AppImage/tarball, and macOS DMG, including rollback, the
+   `update download|install` CLI, instance-lock refusal while the desktop is running, and
+   1.22.9-to-1.23.0 acceptance on Windows and Linux x64. Remaining: signed-manifest
+   verification and silent/background apply after `UX-16`.
 5. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
    settings, `UX-55` per-game notes, `UX-59` visual patch creator, and `UX-57` per-game
    settings are complete. `UX-53` CEL/VRAM inspector is deferred by owner decision
@@ -125,6 +126,10 @@ measurement.
     the new process exits with an error. Covered paths: Windows portable ZIP, Linux
     AppImage/tarball, and macOS DMG. CLI: `update download` and `update install --yes`.
     Read-only folders and package-manager installs fall back to the release page.
+    `update install --yes` holds the instance lock and refuses while the desktop is running.
+    Acceptance: a local 1.22.9 bundle updated to the published 1.23.0 on Windows x64 and
+    Linux x64, portable settings/saves/games were preserved, and forced new-process
+    failures rolled back to 1.22.9 on both platforms.
   - Remaining (after `UX-16`): signed-manifest verification, silent/background apply, and
     installer integration that trusts the signed publisher.
   - Done when: Windows portable/installer and AppImage/DMG paths download, verify, and
