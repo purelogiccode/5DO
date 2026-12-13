@@ -881,6 +881,19 @@
     "ui.validate": "검증",
     "ui.new_patch": "새 패치...",
     "ui.edit": "편집...",
-    "ui.per_game_settings": "게임별 설정..."
+    "ui.per_game_settings": "게임별 설정...",
+    "ui.hardware_inspector": "하드웨어 검사기...",
+    "ui.hardware_inspector_title": "하드웨어 검사기",
+    "ui.arm60": "ARM60",
+    "ui.clio": "CLIO",
+    "ui.madam": "MADAM",
+    "ui.sport": "SPORT",
+    "ui.dsp": "DSP",
+    "ui.cd_rom": "CD-ROM",
+    "ui.step_frame": "프레임 진행",
+    "ui.copy": "복사",
+    "ui.save_snapshot": "스냅샷 저장...",
+    "ui.diagnostics": "진단...",
+    "ui.hardware_snapshot_hint": "스냅샷은 읽기 전용이며 경로, 사용자 이름, 타임스탬프를 포함하지 않습니다. 프레임 진행은 먼저 일시 중지합니다."
   }
 }

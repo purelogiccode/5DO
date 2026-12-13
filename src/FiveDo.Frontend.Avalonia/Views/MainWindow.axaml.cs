@@ -209,6 +209,11 @@ public partial class MainWindow : Window, IDisposable
     private long _memorySnapshotVersion;
     private int _memorySnapshotRequested;
     private MemoryViewerWindow? _memoryViewerWindow;
+    private readonly Lock _hardwareSnapshotGate = new();
+    private HardwareInspectorSnapshot? _hardwareSnapshot;
+    private long _hardwareSnapshotVersion;
+    private int _hardwareSnapshotRequested;
+    private HardwareInspectorWindow? _hardwareInspectorWindow;
     private bool _overlayDragging;
     private Point _overlayDragStart;
     private double _overlayDragOffsetX;
@@ -387,6 +392,7 @@ public partial class MainWindow : Window, IDisposable
             _ = new LibraryFiltersWindow();
             _ = new RamSearchWindow();
             _ = new MemoryViewerWindow();
+            _ = new HardwareInspectorWindow();
             _ = new DiscBrowserWindow();
             _ = new DiscInfoWindow();
             _ = new BiosNvramManagerWindow();
@@ -2524,6 +2530,7 @@ public partial class MainWindow : Window, IDisposable
         _presentCadence.Reset();
         ResetOverlayStatistics();
         InvalidateMemorySnapshot();
+        InvalidateHardwareSnapshot();
         _cadenceLogTimestamp = 0;
         SetPlayState(running: false);
         ShowLibraryView();
@@ -3304,6 +3311,7 @@ public partial class MainWindow : Window, IDisposable
 
         string? statePath = null;
         string? framePath = null;
+        string? hardwarePath = null;
         try
         {
             if (_machine is not null)
@@ -3311,10 +3319,19 @@ public partial class MainWindow : Window, IDisposable
                 var prefix = Path.Combine(Path.GetTempPath(), $"5do-diagnostics-{Guid.NewGuid():N}");
                 statePath = prefix + ".state";
                 framePath = prefix + ".png";
-                _runner?.Invoke(() => _machine.SaveStateToFile(
-                    statePath,
-                    _gameId,
-                    patchSetHash: _patchSetHash));
+                hardwarePath = prefix + ".hardware.json";
+                FiveDoMachine machine = _machine;
+                _runner?.Invoke(() =>
+                {
+                    machine.SaveStateToFile(
+                        statePath,
+                        _gameId,
+                        patchSetHash: _patchSetHash);
+                    File.WriteAllText(
+                        hardwarePath,
+                        HardwareInspectorSnapshot.Capture(machine).ToJson(),
+                        new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                });
                 SaveNativeScreenshot(framePath, ScreenshotFormat.Png);
             }
 
@@ -3326,6 +3343,7 @@ public partial class MainWindow : Window, IDisposable
                     LogDirectory = LogPaths.GetLogDirectory(),
                     StatePath = statePath,
                     FramePath = framePath,
+                    HardwareSnapshotPath = hardwarePath,
                     Notes = $"game={_gameName}; id={_gameId}; running={_running}; "
                         + $"frames={_machine?.FramesExecuted}; version={FiveDoVersion.Version}",
                 });
@@ -3348,7 +3366,7 @@ public partial class MainWindow : Window, IDisposable
         }
         finally
         {
-            foreach (var temporary in new[] { statePath, framePath })
+            foreach (var temporary in new[] { statePath, framePath, hardwarePath })
             {
                 if (string.IsNullOrWhiteSpace(temporary))
                 {
@@ -7322,6 +7340,127 @@ public partial class MainWindow : Window, IDisposable
         {
             _memorySnapshot = null;
             _memorySnapshotVersion++;
+        }
+    }
+
+    private void OnHardwareInspector(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        if (_machine is null)
+        {
+            StatusText.Text = "Open a game before opening the hardware inspector.";
+            return;
+        }
+
+        if (_hardwareInspectorWindow is { } existing)
+        {
+            existing.Activate();
+            return;
+        }
+
+        var callbacks = new HardwareInspectorCallbacks(
+            GetHardwareSnapshot,
+            RequestHardwareSnapshot,
+            () => _machine is null || !_running,
+            ToggleHardwarePause,
+            AdvanceFrame,
+            path => SaveNativeScreenshot(path, ScreenshotFormat.Png),
+            () => AsyncEvent.Run(SaveDiagnosticsBundleAsync, "saving a diagnostics bundle"));
+        var window = new HardwareInspectorWindow(callbacks);
+        _hardwareInspectorWindow = window;
+        window.Closed += (_, _) => _hardwareInspectorWindow = null;
+        window.Show(this);
+    }
+
+    private void ToggleHardwarePause()
+    {
+        if (_machine is null)
+        {
+            return;
+        }
+
+        if (_running)
+        {
+            PauseEmulation(showLibrary: false);
+        }
+        else
+        {
+            StartEmulation(showGameView: true);
+        }
+    }
+
+    private void RequestHardwareSnapshot()
+    {
+        FiveDoMachine? machine = _machine;
+        if (machine is null)
+        {
+            return;
+        }
+
+        if (!_running || _runner is null)
+        {
+            if (_runner is not null)
+            {
+                try
+                {
+                    _runner.Invoke(() => CaptureHardwareSnapshot(machine));
+                }
+                catch (InvalidOperationException)
+                {
+                    // The core is stopping or faulted; the next tick can try again.
+                }
+            }
+            else
+            {
+                CaptureHardwareSnapshot(machine);
+            }
+
+            return;
+        }
+
+        Interlocked.Exchange(ref _hardwareSnapshotRequested, 1);
+    }
+
+    private (HardwareInspectorSnapshot? Snapshot, long Version) GetHardwareSnapshot()
+    {
+        lock (_hardwareSnapshotGate)
+        {
+            return (_hardwareSnapshot, _hardwareSnapshotVersion);
+        }
+    }
+
+    private void CaptureHardwareSnapshot(FiveDoMachine machine)
+    {
+        HardwareInspectorSnapshot snapshot = HardwareInspectorSnapshot.Capture(machine);
+        lock (_hardwareSnapshotGate)
+        {
+            _hardwareSnapshot = snapshot;
+            _hardwareSnapshotVersion++;
+        }
+    }
+
+    private void CaptureRequestedHardwareSnapshot()
+    {
+        if (Interlocked.Exchange(ref _hardwareSnapshotRequested, 0) == 0)
+        {
+            return;
+        }
+
+        FiveDoMachine? machine = _machine;
+        if (machine is not null)
+        {
+            CaptureHardwareSnapshot(machine);
+        }
+    }
+
+    private void InvalidateHardwareSnapshot()
+    {
+        Interlocked.Exchange(ref _hardwareSnapshotRequested, 0);
+        lock (_hardwareSnapshotGate)
+        {
+            _hardwareSnapshot = null;
+            _hardwareSnapshotVersion++;
         }
     }
 

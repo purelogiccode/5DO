@@ -40,6 +40,15 @@ public sealed class DiagnosticsBundleTests
                 $"INFO starting {root} for {Environment.UserName}{Environment.NewLine}");
             var frame = Path.Combine(root, "frame.png");
             File.WriteAllBytes(frame, [1, 2, 3, 4]);
+            var hardware = Path.Combine(root, "hardware.json");
+            File.WriteAllText(
+                hardware,
+                $$"""
+                {
+                  "frame": 12,
+                  "note": "{{jsonRoot}}\\hardware.json"
+                }
+                """);
 
             var output = Path.Combine(root, "bundle.zip");
             DiagnosticsBundleResult result = DiagnosticsBundle.Create(
@@ -49,6 +58,7 @@ public sealed class DiagnosticsBundleTests
                     SettingsPath = settingsPath,
                     LogDirectory = logs,
                     FramePath = frame,
+                    HardwareSnapshotPath = hardware,
                     Notes = "crash in " + root,
                 });
 
@@ -58,6 +68,7 @@ public sealed class DiagnosticsBundleTests
             Assert.Contains("settings.json", result.Entries, StringComparer.Ordinal);
             Assert.Contains("logs/5do-01.log", result.Entries, StringComparer.Ordinal);
             Assert.Contains("frame.png", result.Entries, StringComparer.Ordinal);
+            Assert.Contains("hardware.json", result.Entries, StringComparer.Ordinal);
             Assert.True(result.ScrubHits > 0);
 
             using ZipArchive archive = ZipFile.OpenRead(output);
@@ -66,6 +77,7 @@ public sealed class DiagnosticsBundleTests
             Assert.NotNull(archive.GetEntry("settings.json"));
             Assert.NotNull(archive.GetEntry("logs/5do-01.log"));
             Assert.NotNull(archive.GetEntry("frame.png"));
+            Assert.NotNull(archive.GetEntry("hardware.json"));
 
             var settings = ReadText(archive, "settings.json");
             Assert.DoesNotContain("DiscPath", settings, StringComparison.Ordinal);
@@ -101,7 +113,11 @@ public sealed class DiagnosticsBundleTests
             var manifest = ReadText(archive, "manifest.json");
             Assert.Contains("\"schemaVersion\": 1", manifest, StringComparison.Ordinal);
             Assert.Contains("\"settingsIncluded\": true", manifest, StringComparison.Ordinal);
+            Assert.Contains("\"hardware.json\"", manifest, StringComparison.Ordinal);
             Assert.DoesNotContain(root, manifest, StringComparison.OrdinalIgnoreCase);
+            var hardwareText = ReadText(archive, "hardware.json");
+            Assert.Contains("\"frame\": 12", hardwareText, StringComparison.Ordinal);
+            Assert.DoesNotContain(root, hardwareText, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

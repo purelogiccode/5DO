@@ -801,6 +801,7 @@ internal static class Program
         var stateIn = options.Get("--state-in");
         var stateOut = options.Get("--state-out");
         var frameOut = options.Get("--frame-out");
+        var hardwareDump = options.Get("--hardware-dump");
         var cdTrace = options.Get("--cd-trace");
         var cdTranscriptPath = options.Get("--cd-transcript");
         var cdCommandsPath = options.Get("--cd-commands");
@@ -1908,6 +1909,21 @@ internal static class Program
         if (frameOut is not null)
         {
             WriteFrame(machine, frameOut);
+        }
+
+        if (hardwareDump is not null)
+        {
+            var directory = Path.GetDirectoryName(Path.GetFullPath(hardwareDump));
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            File.WriteAllText(
+                hardwareDump,
+                HardwareInspectorSnapshot.Capture(machine).ToJson(),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            Console.Error.WriteLine($"hardware: wrote {hardwareDump}");
         }
 
         if (stateOut is not null)
@@ -7831,6 +7847,7 @@ internal static class Program
                 SettingsPath = options.Get("--settings") ?? AppSettingsStore.DefaultPath,
                 LogDirectory = options.Get("--logs") ?? LogPaths.GetLogDirectory(),
                 StatePath = options.Get("--state"),
+                HardwareSnapshotPath = options.Get("--hardware"),
                 FramePath = options.Get("--frame"),
                 MoviePath = options.Get("--movie"),
                 Notes = options.Get("--notes"),
@@ -9392,7 +9409,7 @@ internal static class Program
         Console.WriteLine();
         Console.WriteLine(Localizer.Translate("cli.commands"));
         Console.WriteLine("  run [disc] [--bios path] [--bios2 path] [--bios-auto folder] [--allow-unsigned-discs] [--frames N] [--state-in path] [--state-out path]");
-        Console.WriteLine("             [--frame-out path] [--audio null|wav|openal] [--audio-device name] [--audio-buffer 20..500] [--audio-sync -250..250] [--audio-swap] [--wav-out path] [--volume 0..1] [--cd-volume 0..1] [--mute-cd] [--cd-trace path] [--cd-transcript path] [--cd-commands path] [--cd-register-trace path]");
+        Console.WriteLine("             [--frame-out path] [--hardware-dump path] [--audio null|wav|openal] [--audio-device name] [--audio-buffer 20..500] [--audio-sync -250..250] [--audio-swap] [--wav-out path] [--volume 0..1] [--cd-volume 0..1] [--mute-cd] [--cd-trace path] [--cd-transcript path] [--cd-commands path] [--cd-register-trace path]");
         Console.WriteLine("             [--clio-trace path] [--fiq-trace path] [--kprint path] [--kprint-pc path]");
         Console.WriteLine("             [--watch-lowmem path] [--watch-from-frame N] [--watch-start N] [--watch-end N]");
         Console.WriteLine("             [--dump-ram path] [--dump-ram-offset N] [--dump-ram-length N]");

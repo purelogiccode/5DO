@@ -121,6 +121,8 @@
                           ToolTip.Tip="Enable, add, or edit per-game RAM cheats." />
                 <MenuItem Header="Memory Viewer..." Click="OnMemoryViewerAsync"
                           ToolTip.Tip="Inspect DRAM and VRAM, follow the program counter, search the snapshot, copy a dump, and freeze a value as a cheat." />
+                <MenuItem Header="Hardware Inspector..." Click="OnHardwareInspector"
+                          ToolTip.Tip="Inspect ARM60 registers, CLIO timers, MADAM/CEL, SPORT, DSP, CD-ROM, and the memory map. Read-only." />
                 <Separator />
                 <MenuItem Header="Screenshot" Click="OnScreenshot"
                           ToolTip.Tip="Save a screenshot of the current frame." />

@@ -881,6 +881,19 @@
     "ui.validate": "検証",
     "ui.new_patch": "新規パッチ...",
     "ui.edit": "編集...",
-    "ui.per_game_settings": "ゲーム別設定..."
+    "ui.per_game_settings": "ゲーム別設定...",
+    "ui.hardware_inspector": "ハードウェアインスペクター...",
+    "ui.hardware_inspector_title": "ハードウェアインスペクター",
+    "ui.arm60": "ARM60",
+    "ui.clio": "CLIO",
+    "ui.madam": "MADAM",
+    "ui.sport": "SPORT",
+    "ui.dsp": "DSP",
+    "ui.cd_rom": "CD-ROM",
+    "ui.step_frame": "フレームを進める",
+    "ui.copy": "コピー",
+    "ui.save_snapshot": "スナップショットを保存...",
+    "ui.diagnostics": "診断...",
+    "ui.hardware_snapshot_hint": "スナップショットは読み取り専用で、パス、ユーザー名、タイムスタンプを含みません。フレームを進めるにはまず一時停止します。"
   }
 }

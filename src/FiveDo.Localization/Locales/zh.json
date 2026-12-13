@@ -881,6 +881,19 @@
     "ui.validate": "验证",
     "ui.new_patch": "新建补丁...",
     "ui.edit": "编辑...",
-    "ui.per_game_settings": "游戏设置..."
+    "ui.per_game_settings": "游戏设置...",
+    "ui.hardware_inspector": "硬件检查器...",
+    "ui.hardware_inspector_title": "硬件检查器",
+    "ui.arm60": "ARM60",
+    "ui.clio": "CLIO",
+    "ui.madam": "MADAM",
+    "ui.sport": "SPORT",
+    "ui.dsp": "DSP",
+    "ui.cd_rom": "CD-ROM",
+    "ui.step_frame": "单步帧",
+    "ui.copy": "复制",
+    "ui.save_snapshot": "保存快照...",
+    "ui.diagnostics": "诊断...",
+    "ui.hardware_snapshot_hint": "快照为只读，不包含路径、用户名或时间戳。单步帧会先暂停。"
   }
 }

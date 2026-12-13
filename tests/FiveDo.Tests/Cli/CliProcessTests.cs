@@ -132,6 +132,46 @@ public sealed class CliProcessTests
     }
 
     [Fact]
+    public void Run_HardwareDump_WritesTheInspectorSnapshot()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-cli-hardware-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var biosPath = Path.Combine(directory, "bios.bin");
+            var hardwarePath = Path.Combine(directory, "hardware.json");
+            File.WriteAllBytes(biosPath, new byte[1_048_576]);
+
+            CliResult result = Invoke(
+                "run",
+                "--bios",
+                biosPath,
+                "--frames",
+                "0",
+                "--hardware-dump",
+                hardwarePath,
+                "--json");
+
+            Assert.Equal(0, result.Code);
+            Assert.True(File.Exists(hardwarePath));
+            var json = File.ReadAllText(hardwarePath);
+            Assert.Contains("\"arm\"", json, StringComparison.Ordinal);
+            Assert.Contains("\"clio\"", json, StringComparison.Ordinal);
+            Assert.Contains("\"madam\"", json, StringComparison.Ordinal);
+            Assert.Contains("\"sport\"", json, StringComparison.Ordinal);
+            Assert.Contains("\"dsp\"", json, StringComparison.Ordinal);
+            Assert.Contains("\"cdrom\"", json, StringComparison.Ordinal);
+            Assert.Contains("\"memory\"", json, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Run_ArmTimingOption_IsReportedInJson()
     {
         var biosPath = Path.Combine(Path.GetTempPath(), $"fivedo-cli-bios-{Guid.NewGuid():N}.bin");

@@ -250,12 +250,13 @@ states written with option combinations this build cannot boot.
 
 **Help > Save Diagnostics Bundle...** writes a privacy-scrubbed zip for bug reports. The
 zip contains `manifest.json`, `environment.txt`, sanitized `settings.json`, the most
-recent log files, and, when a game is running, `state.bin` and `frame.png`. The CLI
-produces the same archive:
+recent log files, and, when a game is running, `state.bin`, `frame.png`, and
+`hardware.json`. The hardware file is the read-only ARM60/CLIO/MADAM/SPORT/DSP/CD/memory
+snapshot from the live hardware inspector. The CLI produces the same archive:
 
 ```powershell
 dotnet run --project src/FiveDo.Cli -- diagnostics bundle --out artifacts/support.zip
-dotnet run --project src/FiveDo.Cli -- diagnostics bundle --state save.state --frame shot.png --movie input.replay
+dotnet run --project src/FiveDo.Cli -- diagnostics bundle --state save.state --frame shot.png --hardware hardware.json --movie input.replay
 ```
 
 Paths for the home folder, executable directory, and temp directory are replaced with

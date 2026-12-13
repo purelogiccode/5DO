@@ -109,7 +109,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `metadata lookup <title>` | Match and cache an external library-metadata catalog. |
 | `metadata media <disc>` | Add, remove, or list manual media attachments. |
 | `audio devices [--json]` | List OpenAL playback devices. |
-| `diagnostics bundle [--out path]` | Write a privacy-scrubbed support zip. Options: `--state`, `--frame`, `--movie`, `--settings`, `--logs`, `--notes`, `--json`. |
+| `diagnostics bundle [--out path]` | Write a privacy-scrubbed support zip. Options: `--state`, `--frame`, `--hardware`, `--movie`, `--settings`, `--logs`, `--notes`, `--json`. |
 | `doctor [--json] [--strict] [--folder <dir>] [--recursive]` | Read-only host report: OS/session, data-folder write access, disk space, OpenGL/Vulkan/OpenAL loading, evdev and optical devices, settings access, and BIOS discovery. `--strict` exits 1 on a warning. |
 | `state diff <a> <b> [--json]` | Compare two states section by section (presence, version, length, hash, first difference). |
 | `audio analyze <wav>` | WAV format, peak, RMS, clipping, silence, DC offset. |
@@ -337,6 +337,7 @@ so pointer scripts produce 5DO-only evidence until that bridge gains pointer sup
 | Option | Default | Meaning |
 |---|---:|---|
 | `--frame-out <path>` | none | Write the final frame. `.png` writes PNG; any other extension writes BMP. |
+| `--hardware-dump <path>` | none | Write the read-only hardware inspector snapshot (JSON) after the run. Includes ARM60, CLIO, MADAM, SPORT, DSP, CD-ROM, and the memory map. |
 | `--capture-dir <dir>` | none | Write periodic frame PNGs. Requires `--capture-every > 0` or `--capture-frames`. |
 | `--capture-every N` | 0 | Capture every N frames after execution. Files are `f000123.png`. |
 | `--capture-frames N,N,...` | none | Capture the listed frames as `fNNNNNN.png` in `--capture-dir`. |
@@ -1570,6 +1571,7 @@ CLI and the desktop.
 | `--dump-ram` | Raw bytes from CPU-visible RAM. |
 | `--dump-dsp` | `<prefix>.imem.bin` (1024 words) and `<prefix>.dmem.bin` (2048 words), little-endian 16-bit. |
 | `--frame-out` | PNG if the extension is `.png`, otherwise BMP. |
+| `--hardware-dump` | Hardware inspector JSON snapshot. |
 | `--capture-dir` | `f%06d.png` at frame multiples of `--capture-every`. |
 | `--wav-out` | 44.1 kHz, 16-bit, stereo RIFF/WAVE. |
 | `--state-out` | Native `.tdos` save state. |

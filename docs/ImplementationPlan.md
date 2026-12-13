@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-13
 **Release:** v1.23.0
-**Suite:** 3,305/3,305
+**Suite:** 3,313/3,313
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -37,13 +37,14 @@ measurement.
    1.22.9-to-1.23.0 acceptance on Windows and Linux x64. Remaining: signed-manifest
    verification and silent/background apply after `UX-16`.
 5. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
-   settings, `UX-55` per-game notes, `UX-59` visual patch creator, and `UX-57` per-game
-   settings are complete. `UX-53` CEL/VRAM inspector is deferred by owner decision
-   (2026-12-12). `UX-58` library compatibility badges, filters, and sort are complete.
+   settings, `UX-55` per-game notes, `UX-59` visual patch creator, `UX-57` per-game
+   settings, and `UX-67` hardware inspector are complete. `UX-53` CEL/VRAM inspector is
+   deferred by owner decision (2026-12-12). `UX-58` library compatibility badges, filters,
+   and sort are complete.
 6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
    tracking, `UX-62` per-game data cleanup, and `UX-65` local IPC control are complete.
-   `UX-60` disc ripper is deferred by owner decision (2026-12-12); `UX-66`-`UX-71` are
-   bounded input, audio, netplay, and developer candidates.
+   `UX-60` disc ripper is deferred by owner decision (2026-12-12); `UX-66`, `UX-68`, and
+   `UX-69`-`UX-71` are bounded input, audio, netplay, and developer candidates.
 
 `REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
 
@@ -206,7 +207,6 @@ developer candidates.
 |---|---|
 | `UX-60` | 5DO can boot and verify a physical disc, but it cannot rip one. |
 | `UX-66` | Netplay is limited to two players; the 8-port PBUS model is unused online. |
-| `UX-67` | Device state is visible only through CLI traces, not a live read-only inspector. |
 | `UX-68` | There is no interactive debug transport for 3DO homebrew; CLI tracing is one-shot. |
 | `UX-69` | Lobby and relay traffic, including chat, are unencrypted in the prototype. |
 | `UX-70` | CEL traces and frame dumps can be inspected but not replayed deterministically. |
@@ -228,14 +228,6 @@ developer candidates.
   - Done when: three/four peers complete a lobby session with deterministic frame
     hashes, a spectator sees the same frames without input, reconnect works, and the
     2-player path is unchanged. Document pointer-device and save-state limits.
-
-- [ ] **UX-67 — Hardware state inspector** — **Candidate**, M.
-  - Remaining: add a read-only live inspector for ARM60 registers/CPSR/mode, CLIO
-    timers/interrupts, MADAM/SPORT registers, DSP state, CD state, and the memory map
-    with pause/frame-step, JSON/PNG snapshot, and diagnostics-bundle attachment. Reuse
-    `StateInspector`/`StateDiff`; do not add breakpoints (out of scope in §5).
-  - Done when: values match `--trace`/state sections, snapshots re-open deterministically,
-    and formatting/snapshot tests pass.
 
 - [ ] **UX-68 — ARM60 GDB stub** — **Candidate**, L.
   - Remaining: add an opt-in localhost GDB remote stub for ARM60: register/memory
@@ -420,6 +412,15 @@ history remains in git history; the checklist below is the current record.
   snapshots, and CLI `memory read|search`.
   Evidence: [Cheats.md](Cheats.md), [CliReference.md](CliReference.md),
   [UserGuide.md](UserGuide.md), [Performance.md](Performance.md) §8.12.
+- [X] **UX-67** — Read-only live hardware inspector for ARM60 registers/CPSR/mode, CLIO
+  timers/interrupts/registers, MADAM CEL/DMA/PLUT/PBUS state, SPORT, DSP, CD-ROM, and the
+  memory map, with pause/resume, frame step, JSON snapshots, frame PNG capture, and
+  diagnostics-bundle attachment. CLI `run --hardware-dump` and
+  `diagnostics bundle --hardware` expose the same snapshot. Values match the live machine
+  and serialized snapshots re-open deterministically. Evidence:
+  [UserGuide.md](UserGuide.md), [CliReference.md](CliReference.md),
+  [Diagnostics.md](Diagnostics.md), `HardwareInspectorTests`,
+  `DiagnosticsBundleTests`, `CliProcessTests.Run_HardwareDump_WritesTheInspectorSnapshot`.
 - [X] **UX-54** — Recording settings: the MP4 recorder reads FFmpeg's encoder list at
   start, selects an explicit codec or Auto, and honours quality preset, average bitrate,
   native or 640x480/960x720/1440x1080 resolution, and source or decimated 10-60 fps

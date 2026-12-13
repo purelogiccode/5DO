@@ -75,6 +75,16 @@ internal sealed partial class LibraryMetadataJsonContext : JsonSerializerContext
 internal sealed partial class UpdateCacheJsonContext : JsonSerializerContext;
 
 /// <summary>
+/// Source-generated JSON metadata for the live hardware inspector snapshot.
+/// </summary>
+[JsonSourceGenerationOptions(
+    WriteIndented = true,
+    PropertyNameCaseInsensitive = true,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(HardwareInspectorSnapshot))]
+internal sealed partial class HardwareInspectorJsonContext : JsonSerializerContext;
+
+/// <summary>
 /// Source-generated JSON metadata for screenshot sidecars.
 /// </summary>
 [JsonSourceGenerationOptions(

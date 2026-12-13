@@ -419,6 +419,22 @@ RAM/VRAM offsets and little-endian order as RAM Search and the normal cheat code
 CLI exposes the same view from a save state with `memory read` and `memory search`; see
 [`Cheats.md`](Cheats.md) and [`CliReference.md`](CliReference.md#83-memory-commands).
 
+### Hardware inspector
+
+**Tools > Hardware Inspector...** opens a live, read-only view of the machine. Tabs show
+ARM60 registers, CPSR/SPSR, mode and flags; CLIO timers, FIQ reasons, and registers;
+MADAM CEL state, DMA registers, PLUT, and the PBUS queue; SPORT fill/copy registers;
+DSP execution, semaphore, and memory hashes; CD-ROM tray/disc, poll, command/status bytes,
+and read errors; and the memory geometry plus the CPU-visible address map.
+
+The snapshot is captured on the emulation thread and the window never writes registers or
+memory. **Pause**/**Resume** controls emulation, **Step Frame** pauses and advances exactly
+one frame, and **Refresh** requests a new snapshot. **Save Snapshot...** writes a
+`hardware.json` and a `frame.png` of the current frame. **Diagnostics...** saves the normal
+privacy-scrubbed support bundle with `hardware.json` attached. The same snapshot is
+available headlessly with `run --hardware-dump <path>`, and the CLI diagnostics bundle
+accepts `--hardware <path>`.
+
 ### Recording input
 
 **Tools > Record Input** starts capturing every active controller port while the

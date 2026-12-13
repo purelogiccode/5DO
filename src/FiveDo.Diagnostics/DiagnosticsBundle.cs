@@ -32,6 +32,9 @@ public sealed record DiagnosticsBundleOptions
     /// <summary>Gets the optional frame PNG to include.</summary>
     public string? FramePath { get; init; }
 
+    /// <summary>Gets the optional live hardware inspector JSON to include.</summary>
+    public string? HardwareSnapshotPath { get; init; }
+
     /// <summary>Gets the optional TAS movie/input replay to include.</summary>
     [SuppressMessage(
         "ReSharper",
@@ -170,6 +173,17 @@ public static class DiagnosticsBundle
                 AddEvidence(archive, entries, evidence, "state.bin", options.StatePath, ref scrubHits);
                 AddEvidence(archive, entries, evidence, "frame.png", options.FramePath, ref scrubHits);
                 AddEvidence(archive, entries, evidence, "input.replay", options.MoviePath, ref scrubHits);
+                if (!string.IsNullOrWhiteSpace(options.HardwareSnapshotPath)
+                    && File.Exists(options.HardwareSnapshotPath))
+                {
+                    AddTextEntry(
+                        archive,
+                        entries,
+                        "hardware.json",
+                        ScrubText(File.ReadAllText(options.HardwareSnapshotPath), ref scrubHits));
+                    evidence.Add((JsonNode?)JsonValue.Create("hardware.json"));
+                }
+
                 manifest["evidence"] = evidence;
 
                 if (!string.IsNullOrWhiteSpace(options.Notes))

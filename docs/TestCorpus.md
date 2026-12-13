@@ -5448,3 +5448,17 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
   localization, and smoke coverage; the codec-selection and bitrate argument paths are
   covered by unit tests but only libx264 was exercised on this host. A listed hardware
   encoder can still fail at runtime on a bad driver.
+
+### 1.1dm Hardware inspector (2026-12-13, UX-67)
+
+- `HardwareInspectorTests.Capture_ReadsTheLiveMachineState` sets R0/R1, PC, CPSR, CLIO
+  lines/timer delay, MADAM modulo registers, and the DSP semaphore, then checks every
+  captured value against the live machine.
+- `Capture_IsDeterministicAtTheSameFrame` proves repeated captures serialize identically;
+  `Json_RoundTripsWithoutLosingValues` checks camel-case JSON, FIQ mode, register values,
+  and the DSP semaphore after reopening.
+- `Text_FormatsEverySection` checks ARM60/CLIO/MADAM/SPORT/DSP/CD-ROM/Memory headings and
+  the address-map row. `DiagnosticsBundleTests` verifies `hardware.json` is included in
+  the bundle and manifest, with paths scrubbed.
+- `CliProcessTests.Run_HardwareDump_WritesTheInspectorSnapshot` runs `--frames 0
+  --hardware-dump` and checks all seven JSON sections.

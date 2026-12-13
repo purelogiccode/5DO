@@ -1,0 +1,100 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="FiveDo.Frontend.Avalonia.Views.HardwareInspectorWindow"
+        Title="Hardware Inspector"
+        Width="1080" Height="720"
+        MinWidth="820" MinHeight="520"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid RowDefinitions="Auto,*,Auto" Margin="12"
+          ToolTip.Tip="Read-only ARM60, CLIO, MADAM, SPORT, DSP, CD-ROM, and memory-map inspector.">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto"
+              ColumnSpacing="6">
+            <Button Grid.Column="0" x:Name="PauseButton" Content="Pause" Click="OnPause"
+                    ToolTip.Tip="Pause or resume emulation without changing machine state." />
+            <Button Grid.Column="1" Content="Step Frame" Click="OnStep"
+                    ToolTip.Tip="Advance exactly one emulated frame and refresh the snapshot." />
+            <CheckBox Grid.Column="2" x:Name="AutoRefreshCheck" Content="Auto refresh"
+                      IsChecked="True"
+                      ToolTip.Tip="Poll a fresh read-only snapshot every 500 ms." />
+            <Button Grid.Column="3" Content="Refresh" Click="OnRefresh"
+                    ToolTip.Tip="Request a fresh snapshot on the emulation thread." />
+            <TextBlock Grid.Column="4" x:Name="StatusText" VerticalAlignment="Center"
+                       Margin="8,0" TextTrimming="CharacterEllipsis"
+                       FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                       ToolTip.Tip="Current frame, program counter, and processor mode." />
+            <Button Grid.Column="5" Content="Copy" Click="OnCopy"
+                    ToolTip.Tip="Copy the current report to the clipboard." />
+            <Button Grid.Column="6" Content="Save Snapshot..." Click="OnSaveSnapshot"
+                    ToolTip.Tip="Write hardware.json and a frame.png of the current snapshot." />
+            <Button Grid.Column="7" Content="Diagnostics..." Click="OnDiagnostics"
+                    ToolTip.Tip="Save a privacy-scrubbed diagnostics bundle with hardware.json." />
+            <Button Grid.Column="8" Content="Close" Click="OnClose"
+                    ToolTip.Tip="Close the inspector without changing emulation." />
+        </Grid>
+
+        <TabControl Grid.Row="1" x:Name="Sections" Margin="0,8,0,0">
+            <TabItem Header="ARM60">
+                <TextBox x:Name="ArmText" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="NoWrap"
+                         FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                         ToolTip.Tip="Registers, CPSR/SPSR, mode, flags, and execution counters." />
+            </TabItem>
+            <TabItem Header="CLIO">
+                <TextBox x:Name="ClioText" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="NoWrap"
+                         FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                         ToolTip.Tip="Timer value and carry, FIQ reasons, video lines, and curated CLIO registers." />
+            </TabItem>
+            <TabItem Header="MADAM">
+                <TextBox x:Name="MadamText" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="NoWrap"
+                         FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                         ToolTip.Tip="CEL FSM and busy cycles, DMA enables, PLUT, PBUS queue, and curated MADAM registers." />
+            </TabItem>
+            <TabItem Header="SPORT">
+                <TextBox x:Name="SportText" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="NoWrap"
+                         FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                         ToolTip.Tip="SPORT color, source/destination page, and operation counters." />
+            </TabItem>
+            <TabItem Header="DSP">
+                <TextBox x:Name="DspText" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="NoWrap"
+                         FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                         ToolTip.Tip="DSP program counter, semaphore, audio counters, loop telemetry, and memory hashes." />
+            </TabItem>
+            <TabItem Header="CD-ROM">
+                <TextBox x:Name="CdromText" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="NoWrap"
+                         FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                         ToolTip.Tip="Tray/disc state, poll and drive status, command/status bytes, and read errors." />
+            </TabItem>
+            <TabItem Header="Memory">
+                <TextBox x:Name="MemoryText" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="NoWrap"
+                         FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                         ToolTip.Tip="Memory geometry, MADAM RED SYSBITS, and the CPU-visible address map." />
+            </TabItem>
+        </TabControl>
+
+        <TextBlock Grid.Row="2" x:Name="HintText" Margin="0,8,0,0" Opacity="0.7"
+                   FontSize="11" TextWrapping="Wrap"
+                   Text="Snapshots are read-only and contain no paths, user names, or timestamps. Step Frame pauses first."
+                   ToolTip.Tip="The inspector never writes registers or memory and adds no breakpoints." />
+    </Grid>
+</Window>

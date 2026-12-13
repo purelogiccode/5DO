@@ -881,6 +881,19 @@
     "ui.validate": "Valider",
     "ui.new_patch": "Nouveau correctif...",
     "ui.edit": "Modifier...",
-    "ui.per_game_settings": "Paramètres par jeu..."
+    "ui.per_game_settings": "Paramètres par jeu...",
+    "ui.hardware_inspector": "Inspecteur matériel...",
+    "ui.hardware_inspector_title": "Inspecteur matériel",
+    "ui.arm60": "ARM60",
+    "ui.clio": "CLIO",
+    "ui.madam": "MADAM",
+    "ui.sport": "SPORT",
+    "ui.dsp": "DSP",
+    "ui.cd_rom": "CD-ROM",
+    "ui.step_frame": "Avancer d'une image",
+    "ui.copy": "Copier",
+    "ui.save_snapshot": "Enregistrer l'instantané...",
+    "ui.diagnostics": "Diagnostics...",
+    "ui.hardware_snapshot_hint": "Les instantanés sont en lecture seule et ne contiennent ni chemins, ni noms d'utilisateur, ni horodatages. Avancer d'une image met d'abord en pause."
   }
 }

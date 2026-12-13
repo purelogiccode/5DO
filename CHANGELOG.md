@@ -11,6 +11,13 @@ interpolation, void-bar, and live-clock features.
 
 ### Added
 
+- **Live hardware inspector (`UX-67`).** **Tools > Hardware Inspector...** adds a
+  read-only view of ARM60 registers/CPSR/mode, CLIO timers/FIQ reasons/registers, MADAM
+  CEL/DMA/PLUT/PBUS state, SPORT, DSP execution and memory hashes, CD-ROM tray/poll/command
+  state, and the CPU-visible memory map. Pause/resume and frame-step are available without
+  writes or breakpoints; **Save Snapshot...** writes JSON plus a frame PNG, and the normal
+  diagnostics bundle now attaches `hardware.json`. CLI `run --hardware-dump` and
+  `diagnostics bundle --hardware` expose the same snapshot.
 - **Automatic updates (`REL-15`, unsigned phase).** The update dialog can now download
   the matching platform bundle over HTTPS, verify it against the release
   `SHA256SUMS.txt`, stage it, close 5DO, update the build files with a detached helper, restart,

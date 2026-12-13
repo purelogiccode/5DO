@@ -87,7 +87,7 @@ test harness designed for reproducible compatibility evidence.
 - **A real desktop emulator.** Avalonia shell with a game library, cover art, BIOS and
   NVRAM managers, save slots with thumbnails, rewind/fast-forward, cheats, TAS
   recording, screenshots, GIF/WAV capture, a disc browser, controller mapping, a loading overlay,
-  RetroAchievements, and a diagnostics bundle.
+  a hardware inspector, RetroAchievements, and a diagnostics bundle.
 - **Two-player netplay and lobby prototype.** **Netplay > Host Session** and **Join
   Session** transfer a compressed machine state over TCP, then exchange per-frame input
   and frame/audio hashes over UDP. The CLI exposes the same core with `5do netplay
@@ -128,7 +128,7 @@ test harness designed for reproducible compatibility evidence.
 | Version | `1.23.0` release (GitHub Releases) |
 | Validated platform | **Windows x64, Linux x64, and macOS arm64 GPU**; Linux arm64 and Windows arm64 pass runtime smoke |
 | Build/publish targets | Windows/Linux x64+arm64 and macOS arm64 (DMG); Intel macOS is unsupported |
-| Automated tests | **3,305 tests** in the current test assembly |
+| Automated tests | **3,313 tests** in the current test assembly |
 | Optical media | 1,366 local CHDs opened and track-probed; **496 unique titles fully sector-verified**; 26-case BIOS matrix; 3 audio-only CHDs; `disc audio` exports CD-DA to WAV; physical Red Book CD-DA verified on a real drive |
 | Disc containers | ISO, BIN, CUE+BIN, CHD (parent/child), CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, and ISO/BIN/CUE+BIN inside ZIP/7z |
 | Save states | Ten numbered slots plus a rolling autosave with validated startup resume; manual slots are never overwritten |
@@ -267,6 +267,8 @@ app; it now reports the missing files by name instead of crashing inside Skia.
   is running, automatic blank-border crop, and solid/checker/grid/scanline void-area
   patterns recorded in screenshot sidecars.
 - Portable mode, named configuration profiles, per-game profiles, and an instance lock.
+- Read-only live hardware inspector for ARM60, CLIO, MADAM, SPORT, DSP, CD-ROM, and the
+  memory map, with JSON/PNG snapshots and diagnostics-bundle attachment.
 - Privacy-scrubbed diagnostics bundles and an in-app log viewer.
 
 ### Presentation

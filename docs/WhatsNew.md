@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Hardware inspector.** **Tools > Hardware Inspector...** shows the live ARM60 registers,
+  CPSR/mode, CLIO timers and FIQ reasons, MADAM CEL/DMA/PLUT/PBUS, SPORT, DSP, CD-ROM, and
+  memory map without writing machine state. Pause/resume, frame-step, JSON plus frame-PNG
+  snapshots, and a diagnostics bundle that includes `hardware.json` are available.
+  `run --hardware-dump` and `diagnostics bundle --hardware` provide the headless path.
 - **Automatic updates.** The update dialog can download the matching platform bundle
   over HTTPS, verify it against the release `SHA256SUMS.txt`, close and update the build files,
   restart, and roll back if the new process fails. Windows portable ZIP, Linux

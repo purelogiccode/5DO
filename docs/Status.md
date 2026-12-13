@@ -1,5 +1,13 @@
 # Project Status and Next Steps
 
+**2026-12-13, hardware inspector (`UX-67`):** **Tools > Hardware Inspector...** adds a
+live read-only view of ARM60 registers/CPSR/mode, CLIO timers/FIQ/registers, MADAM
+CEL/DMA/PLUT/PBUS, SPORT, DSP, CD-ROM, and the memory map. Pause/resume and frame-step
+do not write machine state; Save Snapshot writes JSON plus a frame PNG, diagnostics
+bundles attach `hardware.json`, and CLI `run --hardware-dump` / `diagnostics bundle
+--hardware` expose the same snapshot. Suite **3,313/3,313**, build, format, strict docs,
+and the desktop smoke pass.
+
 **2026-12-13, automatic-update hardening and acceptance:** `5do update install --yes` now
 holds the data-directory instance lock and refuses while the desktop is running or
 `FIVEDO_ALLOW_MULTIPLE=1` is set, so the helper cannot copy over a live installation. Real

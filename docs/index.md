@@ -21,7 +21,9 @@
     in memory, Settings > Video > Recording controls the MP4/GIF output, Game Details and
     Game Metadata store private per-game notes, and **Settings > Automation** enables the
     local IPC control socket for Stream Deck, OBS, and scripts. `run --cel-profile`
-    reports CEL work, and the GPU CEL path is documented as deferred. The 1.22.0
+    reports CEL work, and the GPU CEL path is documented as deferred. **Tools > Hardware
+    Inspector...** adds a read-only live view of ARM60, CLIO, MADAM, SPORT, DSP, CD-ROM,
+    and the memory map with JSON/PNG snapshots and diagnostics attachment. The 1.22.0
     VRR/paged-library work and the 1.21.3 disc-browser fixes remain included. **Windows
     x64, Linux x64, and macOS arm64** are validated targets; Linux arm64 and Windows arm64
     pass the native runtime smoke. No BIOS ROMs, game images, or extracted game assets are
