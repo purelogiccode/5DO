@@ -68,8 +68,14 @@
 
         <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
-                <Button Content="Add Patch..." Click="OnAdd" IsDefault="True"
+                <Button Content="New Patch..." Click="OnNew"
+                        ToolTip.Tip="Create a disc-patch or RAM-code entry without editing JSON." />
+                <Button Content="Edit..." Click="OnEdit"
+                        ToolTip.Tip="Edit the selected entry's metadata, order, or RAM code." />
+                <Button Content="Add Patch..." Click="OnAdd"
                         ToolTip.Tip="Import an IPS, BPS, or xdelta3 patch for this game." />
+                <Button Content="Validate" Click="OnValidate"
+                        ToolTip.Tip="Validate the selected entry against its file and the clean disc." />
                 <Button Content="Enable" Click="OnEnable"
                         ToolTip.Tip="Apply the selected patch at boot." />
                 <Button Content="Disable" Click="OnDisable"
@@ -82,6 +88,10 @@
                         ToolTip.Tip="Apply the selected patch later." />
                 <Button Content="Verify" Click="OnVerify"
                         ToolTip.Tip="Check every patch file against its recorded SHA-256." />
+                <Button Content="Export..." Click="OnExport"
+                        ToolTip.Tip="Write this game's patch document to a standalone JSON file." />
+                <Button Content="Import..." Click="OnImport"
+                        ToolTip.Tip="Merge a standalone patch document JSON file into this game's entries." />
             </StackPanel>
             <TextBlock x:Name="StatusText" Grid.Column="1" Margin="12,0" VerticalAlignment="Center"
                        TextWrapping="Wrap"

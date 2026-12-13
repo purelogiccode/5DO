@@ -8,6 +8,15 @@
   memory, screenshot, recording, and movie tools live under **Tools**; BIOS/NVRAM
   management lives under **Settings > System**; and display options live under **View**.
   Existing actions and shortcuts are unchanged.
+- **Visual patch creator.** The Game Patches window adds **New Patch...**, **Edit...**,
+  **Validate**, **Export...**, and **Import...**. Create a disc patch from an IPS/BPS/
+  xdelta3 file or a RAM code (`address=hexbytes`); RAM entries are written once after the
+  BIOS/disc load and are included in the patch-set hash.
+- **Per-game settings page.** **Disc > Per-Game Settings...** overrides renderer, output
+  resolution, filter, aspect, vsync, audio device, volume, and input devices without
+  changing global settings. Clearing restores the global value; settings schema 15 stores
+  `GameOverrides`. The same fields are available through
+  `5do settings game show|set|clear`.
 
 ## 1.23.0 — 2026-12-12
 

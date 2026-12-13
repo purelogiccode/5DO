@@ -60,7 +60,7 @@ shows the owner and exits. `FIVEDO_ALLOW_MULTIPLE=1` disables that guard. Differ
 profiles or data directories use different lock files and may run together.
 
 Settings are written through a temporary file and an atomic replace by default and carry
-`"SettingsVersion": 14`. An older file is loaded with defaults for new properties and
+`"SettingsVersion": 15`. An older file is loaded with defaults for new properties and
 rewritten at the current version on the next save. If a cloud-sync provider, read-only
 file, or another process denies the atomic replace, the store copies the completed
 temporary file over the destination; if even that write is denied, the application keeps
@@ -83,7 +83,7 @@ every serialized property in `AppSettings`.
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
-| `SettingsVersion` | int | `14` | Settings schema version. Unversioned files are migrated on load. |
+| `SettingsVersion` | int | `15` | Settings schema version. Unversioned files are migrated on load. |
 | `Language` | string | `"system"` | UI locale code (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-br`, `zh`) or `system`. Presentation-only; `--locale` overrides it for one launch. |
 | `UiTheme` | enum | `"Dark"` | Desktop palette: `Dark`, `Light`, or `HighContrast`. Presentation-only and applied without restart. |
 | `UiScale` | int | `100` | Desktop interface scale in percent (`100`–`200`). Applies on the next launch; emulation, input, audio, save states, and frame hashes are unchanged. |
@@ -121,6 +121,7 @@ every serialized property in `AppSettings`.
 | `FixModeOverrides` | object | `{}` | Per-game fix-mode overrides, keyed by game ID. |
 | `FilterOverrides` | object | `{}` | Per-game filter overrides, keyed by game ID. |
 | `GameProfiles` | object | `{}` | Per-game profile snapshots, keyed by game ID. Each entry holds `Profile`, `Region`, `ArmTiming`, `ClioTimers`, `CelTiming`, `CdromTiming`, `CdSpeed`, `CpuClockMultiplier`, `RandomSeed`, `OperaDipir`, `OperaSoftReset`, `SwiHle`, `CpuBackend`, `CdAudioVolume`, `CdAudioMuted`, `RunAheadFrames`, `FrameDelayFrames`, `Vrr`, `AudioSyncMilliseconds`, `BiosMd5`, `FixMode`, `Filter`, `Deinterlace`, `HighResolution`, `TrueHighResolution`, `Overscan`, `InputDevices`, `NvramStorageMode`, `NvramVersion`, and `CheatBundle`. |
+| `GameOverrides` | object | `{}` | Safe per-game overrides keyed by game ID. Each entry holds optional `Renderer`, `OutputResolution`, `Filter`, `Aspect`, `CustomAspect`, `Vsync`, `AudioDevice`, `AudioVolume`, and `InputDevices`. A missing/null value uses the global setting. |
 | `Filter` | enum string | `"SharpBilinear"` | Global presentation filter. |
 | `Deinterlace` | enum string | `"Auto"` | 480i/240p field handling: `Auto` (detect and weave complementary fields), `Bob` (present every field, reference-compatible hashes), `Weave` (always combine two fields into 480/576 lines), or `Blend` (average two fields). Presentation-only. |
 | `FrameSkip` | enum string | `"Auto"` | Presentation frame-skip policy: `Off`, `Auto`, `OneInTwo`, `OneInThree`, `OneInFour`, or `OneInFive`. Only presentation is skipped; emulation and audio always run every frame. |
@@ -233,7 +234,10 @@ RetroAchievements window.
 The legacy `PreferOpenGl` boolean is still read when loading older files; `false` maps to
 `Renderer: "Software"`. New files write `Renderer` instead.
 
-Settings schema version 14 adds `Mp4Codec`, `Mp4BitrateKbps`, `Mp4Resolution`,
+Settings schema version 15 adds `GameOverrides` for the safe per-game presentation and
+audio fields (`Renderer`, `OutputResolution`, `Filter`, `Aspect`, `CustomAspect`,
+`Vsync`, `AudioDevice`, `AudioVolume`, and `InputDevices`). Settings schema version 14
+adds `Mp4Codec`, `Mp4BitrateKbps`, `Mp4Resolution`,
 `Mp4FrameRate`, and `GifFrameRate` (and documents the existing `Mp4Quality`). Older files
 load with the defaults in the table: Auto/libx264 preference, preset quality, native
 size, source frame rate, and a 30 fps GIF. Invalid codec or resolution names fall back to
@@ -314,7 +318,7 @@ player-1 defaults. See section 3 for the full input structure.
 
 ```json
 {
-  "SettingsVersion": 14,
+  "SettingsVersion": 15,
   "FirstRunCompleted": true,
   "BiosPath": "C:\\3DO\\panafz1.bin",
   "Bios2Path": "",
@@ -363,6 +367,7 @@ player-1 defaults. See section 3 for the full input structure.
   "FixModeOverrides": {},
   "FilterOverrides": {},
   "GameProfiles": {},
+  "GameOverrides": {},
   "Filter": "SharpBilinear",
   "Deinterlace": "Auto",
   "Aspect": "FourThree",
@@ -728,6 +733,13 @@ high-resolution and true 2× modes, six PBUS devices, and NVRAM mode/version. Se
 Emulation edits, saves, deletes, imports, and exports the current game's profile;
 `run/trace --game-profile` applies the machine options headlessly. `RegionOverrides` pins
 a disc to NTSC/PAL1/PAL2 and wins over the automatic/global region choice.
+
+`GameOverrides` stores the safe per-game overrides used by **Disc > Per-Game Settings...**
+and `settings game show|set|clear`: renderer, output resolution, filter, aspect/custom
+aspect, vsync, output device, volume, and PBUS devices. A missing field uses the global
+value. `CreateEffectiveForGame` applies the override after the full `GameProfiles`
+snapshot, and clearing the last field removes the map entry. Settings schema 15 adds this
+map; older files load with no overrides.
 `settings validate [path]` reports syntax and schema version; `settings migrate [path]`
 normalizes a file and rewrites it at the current version.
 
@@ -1042,7 +1054,8 @@ Autosave:
 - RetroAchievements hardcore mode suppresses autosave writes and restores.
 - Settings schema version 11 adds `AutoSaveEnabled`, `AutoSaveIntervalSeconds`, and
   `AutoResumeEnabled`; older files load with the defaults shown above.
-- Settings schema version 14 adds `IpcControlEnabled` (default off). Version 13 added
+- Settings schema version 15 adds `GameOverrides` (safe per-game presentation and audio
+  overrides). Version 14 added `IpcControlEnabled` (default off). Version 13 added
   `OdeRoot`, and version 12 added the performance-overlay and audio time-stretch options.
 
 **Manage Game Data...** (`UX-62`) measures the states, screenshots, recordings, cheats,

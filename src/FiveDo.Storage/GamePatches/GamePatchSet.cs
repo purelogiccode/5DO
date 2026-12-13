@@ -52,7 +52,7 @@ public static class GamePatchSet
         var plan = new List<PlannedPatch>();
         foreach (GamePatchEntry entry in entries)
         {
-            if (!entry.Enabled)
+            if (!entry.Enabled || entry.Kind != GamePatchKind.Disc)
             {
                 continue;
             }

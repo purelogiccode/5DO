@@ -1,0 +1,103 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="FiveDo.Frontend.Avalonia.Views.GamePatchEditorWindow"
+        Title="Patch Creator"
+        Width="680" Height="620"
+        MinWidth="600" MinHeight="520"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid RowDefinitions="Auto,*,Auto" Margin="14">
+        <TextBlock x:Name="HeaderText" Grid.Row="0" Classes="sectionTitle"
+                   Text="Patch Creator" TextWrapping="Wrap"
+                   ToolTip.Tip="Create a patch entry from a disc patch file or a RAM code." />
+
+        <ScrollViewer Grid.Row="1" Margin="0,10,0,0">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Patch kind" FontWeight="SemiBold"
+                           ToolTip.Tip="Choose whether this entry patches the disc image or writes guest RAM." />
+                <ComboBox x:Name="KindBox" SelectionChanged="OnKindChanged"
+                          ToolTip.Tip="Choose whether this entry patches the disc image or writes guest RAM.">
+                    <ComboBoxItem Content="Disc patch"
+                                  ToolTip.Tip="Patch the disc image in memory." />
+                    <ComboBoxItem Content="RAM code"
+                                  ToolTip.Tip="Write guest memory once when the game boots." />
+                </ComboBox>
+
+                <TextBlock Text="Name" FontWeight="SemiBold" Margin="0,6,0,0"
+                           ToolTip.Tip="Display name shown in the patch list." />
+                <TextBox x:Name="NameBox"
+                         ToolTip.Tip="Display name shown in the patch list." />
+
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                    <StackPanel Grid.Column="0" Spacing="4">
+                        <TextBlock Text="Group" FontWeight="SemiBold" Margin="0,6,0,0"
+                                   ToolTip.Tip="Optional group used to organize related patches." />
+                        <TextBox x:Name="GroupBox"
+                                 ToolTip.Tip="Optional group used to organize related patches." />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Text="Author" FontWeight="SemiBold" Margin="0,6,0,0"
+                                   ToolTip.Tip="Optional patch author." />
+                        <TextBox x:Name="AuthorBox"
+                                 ToolTip.Tip="Optional patch author." />
+                    </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <StackPanel Grid.Column="0" Spacing="4">
+                        <TextBlock Text="Notes" FontWeight="SemiBold" Margin="0,6,0,0"
+                                   ToolTip.Tip="Optional notes shown in the patch details." />
+                        <TextBox x:Name="NotesBox" AcceptsReturn="True" Height="70"
+                                 TextWrapping="Wrap"
+                                 ToolTip.Tip="Optional notes shown in the patch details." />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4" Width="120">
+                        <TextBlock Text="Order" FontWeight="SemiBold" Margin="0,6,0,0"
+                                   ToolTip.Tip="Lower values apply first." />
+                        <TextBox x:Name="OrderBox"
+                                 ToolTip.Tip="Lower values apply first." />
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel x:Name="DiscPanel" Spacing="4">
+                    <TextBlock Text="Patch file" FontWeight="SemiBold" Margin="0,6,0,0"
+                               ToolTip.Tip="The patch file is copied into the patch directory when saved." />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBox x:Name="FilePathBox" Grid.Column="0"
+                                 ToolTip.Tip="The patch file is copied into the patch directory when saved." />
+                        <Button x:Name="BrowseButton" Grid.Column="1" Content="Browse..."
+                                Click="OnBrowse"
+                                ToolTip.Tip="Choose an IPS, BPS, or xdelta3 patch file." />
+                    </Grid>
+                    <TextBlock x:Name="FileInfoText" Opacity="0.7" TextWrapping="Wrap"
+                               ToolTip.Tip="Detected patch format and imported file information." />
+                </StackPanel>
+
+                <StackPanel x:Name="RamPanel" Spacing="4" IsVisible="False">
+                    <TextBlock Text="Code" FontWeight="SemiBold" Margin="0,6,0,0"
+                               ToolTip.Tip="Use address=hexbytes; separate multiple writes with a semicolon." />
+                    <TextBox x:Name="CodeBox" AcceptsReturn="True" Height="130"
+                             TextWrapping="Wrap"
+                             ToolTip.Tip="Example: 0x00100000=11223344;0x00100010=AABBCCDD" />
+                </StackPanel>
+
+                <CheckBox x:Name="EnabledCheck" Content="Enabled" Margin="0,6,0,0"
+                          ToolTip.Tip="Apply this entry when the game boots." />
+            </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="0,10,0,0">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                <Button Content="Validate" Click="OnValidate"
+                        ToolTip.Tip="Check the entry and its source/target hashes." />
+                <Button Content="Save" Click="OnSave" IsDefault="True"
+                        ToolTip.Tip="Save the patch entry." />
+                <Button Content="Cancel" Click="OnCancel" IsCancel="True"
+                        ToolTip.Tip="Close without saving." />
+            </StackPanel>
+            <TextBlock x:Name="StatusText" Grid.Column="1" Margin="12,0" VerticalAlignment="Center"
+                       TextWrapping="Wrap"
+                       ToolTip.Tip="Result of the last patch action." />
+        </Grid>
+    </Grid>
+</Window>

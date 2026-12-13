@@ -1,5 +1,15 @@
 # Project Status and Next Steps
 
+**2026-12-12, visual patch creator and per-game settings:** `UX-59` adds a visual patch
+editor to the Game Patches window: create disc-file or RAM-code entries, edit metadata,
+order, kind, validate against the clean image, and import/export patch documents. RAM
+entries are validated with the `--poke` parser, written once after the BIOS/disc load,
+and included in the patch-set hash. `UX-57` adds **Disc > Per-Game Settings...** and
+`settings game show|set|clear` for renderer, output resolution, filter, aspect, vsync,
+audio device, volume, and input devices. Settings schema 15 stores the safe override map;
+clearing an override restores the global value. Suite **3,258/3,258**, build, format,
+InspectCode, strict docs, and the desktop smoke pass.
+
 **2026-12-12, desktop menu organization:** the menu bar is now **File**, **Disc**,
 **Emulation**, **Netplay**, **Tools**, **View**, **Settings**, and **Help**. File keeps
 boot/BIOS/folder/exit actions; disc inspection, patching, metadata, and game-data management

@@ -141,6 +141,7 @@ public partial class MainWindow : Window, IDisposable
     private string? _playlistPath;
     private string _gameId = string.Empty;
     private string _patchSetHash = string.Empty;
+    private IReadOnlyList<string> _pendingRamPatchCodes = [];
     private bool _hardcoreSuspendedForPatches;
     private int _gamegunPort = 1;
     private InputDeviceType _gamegunDevice = InputDeviceType.Lightgun;
@@ -372,6 +373,8 @@ public partial class MainWindow : Window, IDisposable
             _ = new RetroAchievementsWindow();
             _ = new CheatsWindow();
             _ = new GamePatchesWindow();
+            _ = new GamePatchEditorWindow();
+            _ = new GameSettingsWindow(_settings, _gameId, _gameName);
             _ = new InputBindingsWindow(_settings.Input);
             _ = new InputTimelineWindow();
             _ = new CompatibilityWindow();
@@ -1214,7 +1217,8 @@ public partial class MainWindow : Window, IDisposable
             _gameId,
             _gameName,
             _settings.ResolvePatchesDirectory(),
-            changed: null);
+            changed: null,
+            discPath: path);
         bool changed = await window.ShowDialog<bool>(this).ConfigureAwait(true);
         if (!changed)
         {
@@ -1774,6 +1778,7 @@ public partial class MainWindow : Window, IDisposable
         bool loadManualSlot = false)
     {
         _lastOpenLoadedManualSlot = false;
+        _pendingRamPatchCodes = [];
         StopMovie(save: true);
         StopInputRecording(save: true);
         if (autoStart && _running)
@@ -2010,6 +2015,7 @@ public partial class MainWindow : Window, IDisposable
                     machine.Reset();
                 }
             });
+            ApplyPendingRamPatches(machine);
             ResetFrameInterpolation();
             if (nextNvramStore is not null)
             {
@@ -2149,6 +2155,7 @@ public partial class MainWindow : Window, IDisposable
     {
         if (gameId.Length == 0)
         {
+            _pendingRamPatchCodes = [];
             return null;
         }
 
@@ -2166,6 +2173,7 @@ public partial class MainWindow : Window, IDisposable
 
         if (!resolution.IsValid)
         {
+            _pendingRamPatchCodes = [];
             var message = "Game patches were skipped: " + string.Join(" ", resolution.Errors);
             _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
                 "Game patch set rejected for {Game}: {Errors}",
@@ -2176,6 +2184,16 @@ public partial class MainWindow : Window, IDisposable
         }
 
         if (resolution.EnabledEntries.Count == 0)
+        {
+            _pendingRamPatchCodes = [];
+            return null;
+        }
+
+        _pendingRamPatchCodes = [.. resolution.EnabledEntries
+            .Where(entry => entry.Kind == GamePatchKind.Ram)
+            .Select(entry => entry.Code)];
+
+        if (!resolution.EnabledEntries.Any(entry => entry.Kind == GamePatchKind.Disc))
         {
             return null;
         }
@@ -2205,6 +2223,38 @@ public partial class MainWindow : Window, IDisposable
         }
 
         return applied;
+    }
+
+    private void ApplyPendingRamPatches(FiveDoMachine machine)
+    {
+        if (_pendingRamPatchCodes.Count == 0)
+        {
+            return;
+        }
+
+        var written = 0;
+        foreach (var code in _pendingRamPatchCodes)
+        {
+            try
+            {
+                written += MemoryPatch.Apply(machine, code);
+            }
+            catch (FormatException exception)
+            {
+                _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
+                    exception,
+                    "A RAM patch could not be applied.");
+            }
+        }
+
+        _pendingRamPatchCodes = [];
+        if (written > 0)
+        {
+            _logger.ForCategory(LogCategory.Storage).Information(
+                "Applied {Bytes} RAM patch byte(s).",
+                written);
+            ShowOsd($"RAM patches: {written} byte(s) written.");
+        }
     }
 
     private static string ShortPatchSet(string hash)
@@ -3853,6 +3903,27 @@ public partial class MainWindow : Window, IDisposable
     private void OnGameMetadataAsync(object? sender, RoutedEventArgs e)
     {
         AsyncEvent.Run(EditGameMetadataAsync, "editing game metadata");
+    }
+
+    private void OnGameSettingsAsync(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(ShowGameSettingsAsync, "editing per-game settings");
+    }
+
+    private async Task ShowGameSettingsAsync()
+    {
+        if (_gameId.Length == 0)
+        {
+            ShowError("Per-Game Settings", "Open a game before editing its settings.");
+            return;
+        }
+
+        var window = new GameSettingsWindow(_settings, _gameId, _gameName);
+        if (await window.ShowDialog<bool>(this).ConfigureAwait(true))
+        {
+            StatusText.Text = "Per-game settings saved. Restart the disc to apply them.";
+            ShowOsd("Per-game settings saved.", OsdSeverity.Success);
+        }
     }
 
     private void OnManageLibraryDataAsync(object? sender, RoutedEventArgs e)

@@ -83,6 +83,27 @@ public sealed class GameProfile
     /// <summary>Gets or sets the per-game fix mask, or <see langword="null"/> for automatic fixes.</summary>
     public FixMode? FixMode { get; set; }
 
+    /// <summary>Gets or sets the per-game presentation renderer, or <see langword="null"/> for the global renderer.</summary>
+    public VideoRendererKind? Renderer { get; set; }
+
+    /// <summary>Gets or sets the per-game output resolution, or <see langword="null"/> for the global resolution.</summary>
+    public OutputResolution? OutputResolution { get; set; }
+
+    /// <summary>Gets or sets the per-game aspect policy, or <see langword="null"/> for the global policy.</summary>
+    public AspectMode? Aspect { get; set; }
+
+    /// <summary>Gets or sets the per-game custom aspect ratio, or <see langword="null"/> for the global value.</summary>
+    public double? CustomAspect { get; set; }
+
+    /// <summary>Gets or sets the per-game vsync request, or <see langword="null"/> for the global value.</summary>
+    public bool? Vsync { get; set; }
+
+    /// <summary>Gets or sets the per-game OpenAL output device. <see langword="null"/> uses the global device.</summary>
+    public string? AudioDevice { get; set; }
+
+    /// <summary>Gets or sets the per-game master volume (0-1), or <see langword="null"/> for the global volume.</summary>
+    public float? AudioVolume { get; set; }
+
     /// <summary>Gets or sets the per-game video filter, or <see langword="null"/> for the global filter.</summary>
     public VideoFilter? Filter { get; set; }
 
@@ -113,6 +134,18 @@ public sealed class GameProfile
 
     /// <summary>Gets or sets the named cheat bundle for the game, or an empty string.</summary>
     public string CheatBundle { get; set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether any safe per-game override is set.</summary>
+    public bool HasSafeOverrides =>
+        Renderer is not null
+        || OutputResolution is not null
+        || Aspect is not null
+        || CustomAspect is not null
+        || Vsync is not null
+        || AudioDevice is not null
+        || AudioVolume is not null
+        || Filter is not null
+        || InputDevices.Count > 0;
 
     /// <summary>Creates an independent copy of the profile.</summary>
     /// <returns>A profile with its own device list.</returns>
@@ -152,6 +185,13 @@ public sealed class GameProfile
             FrameDelayFrames = settings.FrameDelayFrames,
             Vrr = settings.Vrr,
             AudioSyncMilliseconds = settings.AudioSyncMilliseconds,
+            Renderer = settings.Renderer,
+            OutputResolution = settings.OutputResolution,
+            Aspect = settings.Aspect,
+            CustomAspect = settings.CustomAspect,
+            Vsync = settings.Vsync,
+            AudioDevice = settings.AudioDevice,
+            AudioVolume = settings.Volume,
             HighResolution = settings.HighResolution,
             TrueHighResolution = settings.TrueHighResolution,
             Deinterlace = settings.Deinterlace,
@@ -206,6 +246,41 @@ public sealed class GameProfile
         if (Vrr is { } vrr)
         {
             settings.Vrr = vrr;
+        }
+
+        if (Renderer is { } renderer)
+        {
+            settings.Renderer = renderer;
+        }
+
+        if (OutputResolution is { } outputResolution)
+        {
+            settings.OutputResolution = outputResolution;
+        }
+
+        if (Aspect is { } aspect)
+        {
+            settings.Aspect = aspect;
+        }
+
+        if (CustomAspect is { } customAspect)
+        {
+            settings.CustomAspect = customAspect;
+        }
+
+        if (Vsync is { } vsync)
+        {
+            settings.Vsync = vsync;
+        }
+
+        if (AudioDevice is not null)
+        {
+            settings.AudioDevice = AudioDevice;
+        }
+
+        if (AudioVolume is { } audioVolume)
+        {
+            settings.Volume = audioVolume;
         }
 
         if (AudioSyncMilliseconds is { } audioSyncMilliseconds)

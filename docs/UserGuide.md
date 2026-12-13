@@ -989,6 +989,19 @@ listed but refused. Deleting **Metadata** also clears the game's favorite, play-
 completion, and private-note record, so use it when you want a clean slate for a removed
 game.
 
+**Disc > Per-Game Settings...** opens the safe per-game override page. Renderer, output
+resolution, filter, aspect, vsync, output device, volume, and input devices each have a
+**Use global** choice; selecting another value writes an override for this game only and
+leaves the global settings untouched. **Reset All** removes every safe override. The
+values are saved to `settings.json` (schema 15) and apply at the next disc boot. The CLI
+exposes the same page:
+
+```powershell
+5do settings game show --game game.chd
+5do settings game set --game game.chd --renderer Vulkan --output Hd720 --volume 0.4
+5do settings game clear --game game.chd --all
+```
+
 The same window can **Scan for Orphans**: it lists save states, screenshots, recordings,
 cheats, patch profiles, metadata records, and library-state records that no longer match
 a game in the library. The scan is always a dry run; **Delete Orphans...** asks for a

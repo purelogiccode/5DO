@@ -204,6 +204,20 @@
                     <Border CornerRadius="4" Padding="10"
                             Background="{DynamicResource SurfaceBrush}"
                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                            ToolTip.Tip="Safe presentation and audio overrides for this game. Select Disc &gt; Per-Game Settings to change them.">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Per-game settings" FontWeight="SemiBold" />
+                            <Grid ColumnDefinitions="110,*">
+                                <TextBlock Grid.Column="0" Text="Overrides" Classes="caption" />
+                                <TextBlock x:Name="GameSettingsStatusText" Grid.Column="1"
+                                           TextWrapping="Wrap" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border CornerRadius="4" Padding="10"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                             IsVisible="{Binding HasSaveSlots}"
                             ToolTip.Tip="Save slots that belong to this game.">
                         <StackPanel Spacing="6">

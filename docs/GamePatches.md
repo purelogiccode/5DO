@@ -62,6 +62,8 @@ never reference a file outside the patch directory.
       "Group": "Translation",
       "Author": "Example",
       "Notes": "Text only; audio remains Japanese.",
+      "Kind": "Disc",
+      "Code": "",
       "File": "files/39ff6cc2e44b....xdelta3",
       "Format": "Xdelta3",
       "Sha256": "39ff6cc2e44b...",
@@ -77,7 +79,11 @@ never reference a file outside the patch directory.
 ```
 
 - **Order** is ascending. Ties are broken by **Id**.
-- **Sha256** is always checked before a patch is applied.
+- **Kind** is `Disc` for IPS/BPS/xdelta3 entries or `Ram` for a RAM code. Existing
+  documents without the field load as `Disc`.
+- **Code** holds a RAM code such as `0x00100000=11223344;0x00100010=AABBCCDD`. RAM
+  entries are written once after the BIOS and disc load, before the first frame.
+- **Sha256** is always checked before a disc patch is applied.
 - **SourceSha256** and **TargetSha256** are optional and are checked when present.
 - **Enabled** controls application; disabled entries stay listed and verifiable.
 - **Games** is only used by `global.json`. An empty list makes the entry available to
@@ -103,12 +109,15 @@ Any error skips the whole patch set and boots the clean image. Warnings do not b
 The resolved enabled entries produce a stable hash:
 
 ```text
-sha256("5do-patch-set-v1\n" + format + ":" + patchSha256 + ":" + order + "\n" ...)
+sha256("5do-patch-set-v1\n"
+       + discFormat + ":" + patchSha256 + ":" + order + "\n"
+       + "ram:" + code + ":" + order + "\n" ...)
 ```
 
-Paths, names, notes, and authors do not affect the hash; the patch content and apply
-order do. An empty set has an empty hash, so existing unpatched save states, movies, and
-netplay sessions remain compatible.
+Paths, names, notes, and authors do not affect the hash; disc content, RAM code, and
+apply order do. A disc-only set keeps the original hash format; RAM entries append
+`ram:<code>:<order>` lines. An empty set has an empty hash, so existing unpatched save
+states, movies, and netplay sessions remain compatible.
 
 ## Save states, movies, and netplay
 
@@ -166,8 +175,14 @@ but still applies explicit `--patch` files.
 
 - **Disc > Game Patches...** lists the resolved entries for the current game, with
   checkboxes, order controls, file verification, and the **Add Patch...** importer.
-  Changes take effect on the next disc boot; the status bar and OSD remind you to
-  restart.
+  **New Patch...** creates a disc-file entry (the file is copied into `files/` on save)
+  or a RAM-code entry; **Edit...** changes metadata, order, or the RAM code; **Validate**
+  checks the selected entry against its file and the clean image. **Export.../Import...**
+  round-trip a standalone patch document JSON file. Changes take effect on the next disc
+  boot; the status bar and OSD remind you to restart.
+- RAM codes are validated with the same `address=hexbytes` parser used by `--poke` and
+  are written once after the BIOS/disc load. They are part of the patch-set hash and
+  therefore also of save-state, movie, and netplay compatibility checks.
 - The library card and list show a **Patched** badge when at least one document entry is
   enabled. Game Details shows the patch status.
 - **Disc > Apply Disc Patch...** remains the offline writer and is unchanged.
@@ -184,6 +199,9 @@ but still applies explicit `--patch` files.
   header inspector. `MovieFileTests`/`MovieVerifierTests` cover the movie header and
   mismatch failure. `NetplayCodecTests` covers the patched content fingerprint.
 - `LibraryPatchesTests` covers the library badge and shared global visibility.
+- `GamePatchRamTests` covers RAM-entry persistence, verification, validation, patch-set
+  hash changes, and that disc application ignores RAM-only entries. `GamePatchTests`
+  continues to cover the disc formats and overlay.
 - Real 600-frame runtime evidence (2026-12-12): `Space Invaders Invaders (2014)`
   was converted from CHD to a 3,407,872-byte ISO. Clean SHA-256
   `fcb7753a84b6f944b4b3d640fb1ff7ceec92077ec4cac2ee5e1790d24638316f`; source hash was

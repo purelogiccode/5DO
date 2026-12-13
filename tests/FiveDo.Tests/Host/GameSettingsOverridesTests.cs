@@ -1,0 +1,141 @@
+using System;
+using System.IO;
+using FiveDo.Host;
+using FiveDo.Input;
+using FiveDo.Video;
+
+namespace FiveDo.Tests.Host;
+
+/// <summary>Covers UX-57 safe per-game overrides and their precedence.</summary>
+public sealed class GameSettingsOverridesTests
+{
+    [Fact]
+    public void Set_AppliesOnlyTheSelectedOverridesToTheGameSnapshot()
+    {
+        var settings = new AppSettings
+        {
+            Renderer = VideoRendererKind.OpenGl,
+            OutputResolution = OutputResolution.Window,
+            Filter = VideoFilter.SharpBilinear,
+            Aspect = AspectMode.FourThree,
+            Vsync = true,
+            AudioDevice = "Speakers",
+            Volume = 0.8f,
+            InputDevices =
+            [
+                nameof(InputDeviceType.Joypad),
+                nameof(InputDeviceType.Joypad),
+                nameof(InputDeviceType.Joypad),
+                nameof(InputDeviceType.Joypad),
+                nameof(InputDeviceType.Joypad),
+                nameof(InputDeviceType.Joypad),
+                nameof(InputDeviceType.Joypad),
+                nameof(InputDeviceType.Joypad),
+            ],
+        };
+
+        GameSettingsOverrides.Set(settings, "ABC123", "renderer", "Vulkan");
+        GameSettingsOverrides.Set(settings, "ABC123", "output", "Hd720");
+        GameSettingsOverrides.Set(settings, "ABC123", "filter", "Crt");
+        GameSettingsOverrides.Set(settings, "ABC123", "aspect", "SixteenNine");
+        GameSettingsOverrides.Set(settings, "ABC123", "vsync", "false");
+        GameSettingsOverrides.Set(settings, "ABC123", "audio-device", "Headphones");
+        GameSettingsOverrides.Set(settings, "ABC123", "volume", "0.35");
+        GameSettingsOverrides.Set(
+            settings,
+            "ABC123",
+            "input-devices",
+            "Joypad,Mouse,Joypad,Joypad,Joypad,Joypad,Joypad,Joypad");
+
+        AppSettings effective = settings.CreateEffectiveForGame("ABC123");
+        Assert.Equal(VideoRendererKind.Vulkan, effective.Renderer);
+        Assert.Equal(OutputResolution.Hd720, effective.OutputResolution);
+        Assert.Equal(VideoFilter.Crt, effective.Filter);
+        Assert.Equal(AspectMode.SixteenNine, effective.Aspect);
+        Assert.False(effective.Vsync);
+        Assert.Equal("Headphones", effective.AudioDevice);
+        Assert.Equal(0.35f, effective.Volume, 2);
+        Assert.Equal(InputDeviceType.Mouse, effective.GetInputDevice(1));
+
+        Assert.Equal(VideoRendererKind.OpenGl, settings.Renderer);
+        Assert.Equal(OutputResolution.Window, settings.OutputResolution);
+        Assert.Equal(VideoFilter.SharpBilinear, settings.Filter);
+        Assert.Equal(AspectMode.FourThree, settings.Aspect);
+        Assert.True(settings.Vsync);
+
+        GameSettingState renderer = Assert.Single(
+            GameSettingsOverrides.Show(settings, "ABC123"),
+            state => string.Equals(state.Key, "renderer", StringComparison.Ordinal));
+        Assert.Equal("OpenGl", renderer.GlobalValue);
+        Assert.Equal("Vulkan", renderer.OverrideValue, StringComparer.Ordinal);
+        Assert.Equal("Vulkan", renderer.EffectiveValue);
+    }
+
+    [Fact]
+    public void Clear_RestoresGlobalValues()
+    {
+        var settings = new AppSettings
+        {
+            Renderer = VideoRendererKind.OpenGl,
+            OutputResolution = OutputResolution.Window,
+        };
+        GameSettingsOverrides.Set(settings, "ABC123", "renderer", "Vulkan");
+        GameSettingsOverrides.Set(settings, "ABC123", "output", "Hd720");
+
+        GameSettingsOverrides.Clear(settings, "ABC123", "renderer");
+        AppSettings afterOne = settings.CreateEffectiveForGame("ABC123");
+        Assert.Equal(VideoRendererKind.OpenGl, afterOne.Renderer);
+        Assert.Equal(OutputResolution.Hd720, afterOne.OutputResolution);
+
+        GameSettingsOverrides.Clear(settings, "ABC123");
+        AppSettings afterAll = settings.CreateEffectiveForGame("ABC123");
+        Assert.Equal(VideoRendererKind.OpenGl, afterAll.Renderer);
+        Assert.Equal(OutputResolution.Window, afterAll.OutputResolution);
+        Assert.Null(settings.GetGameSettingsOverride("ABC123"));
+    }
+
+    [Fact]
+    public void SaveAndLoad_PreservePerGameOverrides()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-game-settings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "settings.json");
+        try
+        {
+            var settings = new AppSettings
+            {
+                SettingsVersion = AppSettings.CurrentVersion,
+                Renderer = VideoRendererKind.OpenGl,
+            };
+            GameSettingsOverrides.Set(settings, "ABC123", "renderer", "Vulkan");
+            GameSettingsOverrides.Set(settings, "ABC123", "volume", "0.40");
+            Assert.True(AppSettingsStore.Save(settings, path));
+
+            AppSettings loaded = AppSettingsStore.Load(path);
+            GameSettingState renderer = Assert.Single(
+                GameSettingsOverrides.Show(loaded, "ABC123"),
+                state => string.Equals(state.Key, "renderer", StringComparison.Ordinal));
+            Assert.Equal("Vulkan", renderer.OverrideValue, StringComparer.Ordinal);
+            Assert.Equal(VideoRendererKind.Vulkan, loaded.CreateEffectiveForGame("ABC123").Renderer);
+            Assert.Equal(0.40f, loaded.CreateEffectiveForGame("ABC123").Volume, 2);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void InvalidValues_AreRejected()
+    {
+        var settings = new AppSettings();
+        Assert.Throws<ArgumentException>(
+            () => GameSettingsOverrides.Set(settings, "ABC123", "renderer", "bogus"));
+        Assert.Throws<ArgumentException>(
+            () => GameSettingsOverrides.Set(settings, "ABC123", "volume", "2"));
+        Assert.Throws<ArgumentException>(
+            () => GameSettingsOverrides.Set(settings, "ABC123", "input-devices", "bogus"));
+    }
+}

@@ -857,6 +857,8 @@
     "ui.tip.game_patches_close": "Close the game patch manager.",
     "ui.tip.game_details_patches": "In-memory IPS, BPS, or xdelta3 patches enabled for this game.",
     "ui.game_details_patches": "Game patches",
+    "ui.game_details_settings": "Ajustes por juego",
+    "ui.game_details_overrides": "Sobrescrituras",
     "ui.tip.game_details_notes": "Notas privadas guardadas localmente para este juego.",
     "ui.tip.game_details_notes_state_separate": "Las notas privadas se guardan en library-state.json. Están separadas de los metadatos del proveedor y sin conexión.",
     "ui.game_details_notes_placeholder": "Notas privadas para este juego...",
@@ -865,6 +867,18 @@
     "ui.tip.game_details_save_notes": "Guarda la nota de este juego.",
     "ui.tip.game_details_clear_notes": "Elimina la nota de este juego sin cambiar sus demás datos de biblioteca.",
     "ui.tip.game_details_notes_metadata_separate": "Las notas privadas se guardan en library-state.json y están separadas de los metadatos del proveedor.",
-    "ui.tip.game_details_notes_library_state": "Las notas privadas se guardan en el estado de la biblioteca, no en los metadatos sin conexión."
+    "ui.tip.game_details_notes_library_state": "Las notas privadas se guardan en el estado de la biblioteca, no en los metadatos sin conexión.",
+    "ui.patch_creator": "Creador de parches",
+    "ui.patch_kind": "Tipo de parche",
+    "ui.patch_kind_disc": "Parche de disco",
+    "ui.patch_kind_ram": "Código RAM",
+    "ui.group": "Grupo",
+    "ui.author": "Autor",
+    "ui.order": "Orden",
+    "ui.patch_file": "Archivo de parche",
+    "ui.validate": "Validar",
+    "ui.new_patch": "Nuevo parche...",
+    "ui.edit": "Editar...",
+    "ui.per_game_settings": "Ajustes por juego..."
   }
 }

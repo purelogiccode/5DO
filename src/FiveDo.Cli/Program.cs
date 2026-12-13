@@ -2736,6 +2736,11 @@ internal static class Program
             return 0;
         }
 
+        if (string.Equals(args[1], "game", StringComparison.OrdinalIgnoreCase))
+        {
+            return GameSettingsCommand(options);
+        }
+
         var path = options.Positional ?? options.Get("--path") ?? AppSettingsStore.DefaultPath;
         if (string.Equals(args[1], "validate", StringComparison.OrdinalIgnoreCase))
         {
@@ -2795,6 +2800,148 @@ internal static class Program
         }
 
         throw new ArgumentException($"Unknown settings subcommand '{args[1]}'.", nameof(args));
+    }
+
+    private static int GameSettingsCommand(ParsedOptions options)
+    {
+        string subcommand = options.Positional?.ToLowerInvariant() ?? "show";
+        var gameValue = options.Get("--game");
+        if (string.IsNullOrWhiteSpace(gameValue))
+        {
+            throw new ArgumentException("settings game needs --game <gameId|disc>.", nameof(options));
+        }
+
+        string? gameId = ResolveGameIdValue(gameValue);
+        if (gameId is null)
+        {
+            throw new ArgumentException($"Could not resolve a 3DO game ID from '{gameValue}'.", nameof(options));
+        }
+
+        string path = options.Get("--path") ?? AppSettingsStore.DefaultPath;
+        AppSettings settings = AppSettingsStore.Load(path);
+        if (string.Equals(subcommand, "show", StringComparison.OrdinalIgnoreCase))
+        {
+            WriteGameSettings(settings, gameId, path, options.Json);
+            return 0;
+        }
+
+        if (string.Equals(subcommand, "set", StringComparison.OrdinalIgnoreCase))
+        {
+            var changed = 0;
+            foreach (var (option, key) in new[]
+            {
+                ("--renderer", "renderer"),
+                ("--output", "output"),
+                ("--filter", "filter"),
+                ("--aspect", "aspect"),
+                ("--custom-aspect", "custom-aspect"),
+                ("--vsync", "vsync"),
+                ("--audio-device", "audio-device"),
+                ("--volume", "volume"),
+                ("--input-devices", "input-devices"),
+            })
+            {
+                var value = options.Get(option);
+                if (value is null)
+                {
+                    continue;
+                }
+
+                GameSettingsOverrides.Set(settings, gameId, key, value);
+                changed++;
+            }
+
+            if (changed == 0)
+            {
+                throw new ArgumentException(
+                    "settings game set needs at least one override option.",
+                    nameof(options));
+            }
+
+            if (!AppSettingsStore.Save(settings, path))
+            {
+                throw new IOException($"The settings file '{path}' could not be saved.");
+            }
+
+            WriteGameSettings(settings, gameId, path, options.Json);
+            return 0;
+        }
+
+        if (string.Equals(subcommand, "clear", StringComparison.OrdinalIgnoreCase))
+        {
+            bool all = options.Get("--all") is not null;
+            var cleared = 0;
+            foreach (var (option, key) in new[]
+            {
+                ("--renderer", "renderer"),
+                ("--output", "output"),
+                ("--filter", "filter"),
+                ("--aspect", "aspect"),
+                ("--custom-aspect", "custom-aspect"),
+                ("--vsync", "vsync"),
+                ("--audio-device", "audio-device"),
+                ("--volume", "volume"),
+                ("--input-devices", "input-devices"),
+            })
+            {
+                if (all || options.Get(option) is not null)
+                {
+                    GameSettingsOverrides.Clear(settings, gameId, key);
+                    cleared++;
+                }
+            }
+
+            if (!all && cleared == 0)
+            {
+                GameSettingsOverrides.Clear(settings, gameId);
+            }
+
+            if (!AppSettingsStore.Save(settings, path))
+            {
+                throw new IOException($"The settings file '{path}' could not be saved.");
+            }
+
+            WriteGameSettings(settings, gameId, path, options.Json);
+            return 0;
+        }
+
+        throw new ArgumentException(
+            $"Unknown settings game subcommand '{subcommand}'; expected show, set, or clear.",
+            nameof(options));
+    }
+
+    private static void WriteGameSettings(
+        AppSettings settings,
+        string gameId,
+        string path,
+        bool json)
+    {
+        IReadOnlyList<GameSettingState> states = GameSettingsOverrides.Show(settings, gameId);
+        var result = new CliGameSettingsResult(
+            true,
+            GameId: gameId,
+            Path: path,
+            Settings: states.Select(state => new CliGameSettingState(
+                state.Key,
+                state.GlobalValue,
+                state.OverrideValue,
+                state.EffectiveValue)).ToArray());
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                result,
+                CliJsonContext.Default.CliGameSettingsResult));
+            return;
+        }
+
+        Console.WriteLine($"game: {gameId}");
+        Console.WriteLine($"path: {path}");
+        foreach (CliGameSettingState state in result.Settings)
+        {
+            var overrideValue = state.Override ?? "-";
+            Console.WriteLine(
+                $"{state.Key,-15} global={state.Global,-18} override={overrideValue,-18} effective={state.Effective}");
+        }
     }
 
     private static int MetadataCommand(string[] args)
@@ -9175,6 +9322,13 @@ internal static class Program
         Console.WriteLine("                                       Check settings.json syntax and schema version.");
         Console.WriteLine("  settings migrate [path] [--path path] [--json]");
         Console.WriteLine("                                       Normalize and rewrite settings at the current version.");
+        Console.WriteLine("  settings game show --game <gameId|disc> [--path path] [--json]");
+        Console.WriteLine("  settings game set --game <gameId|disc> [--renderer ...] [--output ...] [--filter ...] [--aspect ...]");
+        Console.WriteLine("                    [--custom-aspect N] [--vsync true|false] [--audio-device name|default] [--volume 0..1]");
+        Console.WriteLine("                    [--input-devices joypad,joypad,...] [--path path] [--json]");
+        Console.WriteLine("  settings game clear --game <gameId|disc> [--all] [--renderer] [--output] [--filter] [--aspect]");
+        Console.WriteLine("                      [--custom-aspect] [--vsync] [--audio-device] [--volume] [--input-devices] [--path path] [--json]");
+        Console.WriteLine("                                       Show, set, or clear safe per-game overrides.");
         Console.WriteLine("  settings profiles [--json]           List named configuration profiles under the data directory.");
         Console.WriteLine("  settings options [--format markdown|text] [--json]");
         Console.WriteLine("                                       List the validated machine-option registry.");

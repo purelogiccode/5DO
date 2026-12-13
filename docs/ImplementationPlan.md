@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-12
 **Release:** v1.23.0
-**Suite:** 3,247/3,247
+**Suite:** 3,258/3,258
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -31,16 +31,19 @@ measurement.
 3. **Hardware/evidence:** `REL-09` physical gamepad/audio inside the Flatpak;
    `PLAT-05`/`PLAT-06`/`PLAT-17` when the named macOS/GLES hardware is available;
    `SYS-29` when representative real MDS/CCD images are available.
-4. **After signing:** `REL-15` download/verify/apply/rollback needs `UX-16` signing.
+4. **Release automation:** `REL-15` already checks for updates and opens the release page.
+   Next is the automatic-update path: download the matching bundle over HTTPS, verify it
+   against the release `SHA256SUMS.txt`, install it with a one-click restart, and roll
+   back on failure. That phase does not need signing; unattended/silent apply and
+   signature verification wait for `UX-16`.
 5. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
-   settings, and `UX-55` per-game notes are complete; `UX-53` CEL/VRAM inspector is the
-   next developer-tool candidate, and `UX-59` is the visual patch creator that follows
-   `UX-51`. `UX-57` is P3 polish. `UX-58` library compatibility badges, filters, and sort
-   are complete.
+   settings, `UX-55` per-game notes, `UX-59` visual patch creator, and `UX-57` per-game
+   settings are complete. `UX-53` CEL/VRAM inspector is deferred by owner decision
+   (2026-12-12). `UX-58` library compatibility badges, filters, and sort are complete.
 6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
    tracking, `UX-62` per-game data cleanup, and `UX-65` local IPC control are complete.
-   `UX-60` disc ripper is the strongest product candidate; `UX-66`-`UX-71` are bounded
-   input, audio, netplay, and developer candidates.
+   `UX-60` disc ripper is deferred by owner decision (2026-12-12); `UX-66`-`UX-71` are
+   bounded input, audio, netplay, and developer candidates.
 
 `REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
 
@@ -50,9 +53,10 @@ measurement.
 
 ### 2.1 P0 — Compliance and evidence
 
-- [ ] **REL-14 — RetroAchievements hardcore approval** — **Blocked (external review)**, S.
-  - Remaining: obtain RetroAchievements client approval, remove the pending wording, and
-    record a live hardcore award. The client code path and rules are complete.
+- [ ] **REL-14 — RetroAchievements hardcore approval** — **Blocked (external review; six-month wait)**, S.
+  - Remaining: the client approval request was submitted; RetroAchievements instructed a
+    six-month wait before approval can be recorded. After that, remove the pending wording
+    and record a live hardcore award. The client code path and rules are complete.
   - Done when: the approval is recorded; `RetroAchievementsCompliance.IsHardcoreApproved()`
     returns `true`; KnownIssues/FAQ/README no longer say pending; a live hardcore award is
     recorded.
@@ -114,13 +118,20 @@ measurement.
     controller, and reaches gameplay without a keyboard; setup steps are in
     `Installation.md`.
 
-- [ ] **REL-15 — In-app updater** — **Partial / blocked on UX-16**, M.
-  - Shipped: startup check, release-feed parsing, cache, update dialog, and release-page
-    browser launch. Remaining: download, SHA-256/signature verification,
-    installer/portable-bundle replacement, and rollback, phased per platform after signing.
+- [ ] **REL-15 — Automatic updates (in-app updater)** — **Partial / blocked on UX-16 for unattended apply**, M.
+  - Shipped: opt-in startup check, release-feed parsing, cache, update dialog, and
+    release-page browser launch.
+  - Remaining (no signing dependency): opt-in automatic download of the matching release
+    bundle, SHA-256 verification against the release `SHA256SUMS.txt`, a one-click
+    install-and-restart flow for the Windows ZIP/portable and AppImage/DMG bundles, and
+    rollback to the previous artifact when replacement fails. The updater must leave the
+    data directory and settings untouched, honor `--no-update-check`, and never download
+    or execute over plain HTTP.
+  - Remaining (after `UX-16`): signed-manifest verification, silent/background apply, and
+    installer integration that trusts the signed publisher.
   - Done when: Windows portable/installer and AppImage/DMG paths download, verify, and
     apply an update with rollback on failure; offline/declined behavior still works; docs
-    record the trust model.
+    record the trust model and the unsigned-download limitation.
 
 ### 2.4 P2/P3 — Netplay
 
@@ -176,39 +187,16 @@ references: `rpcs3/rpcs3qt/patch_manager_dialog.*`,
 `rpcs3/rpcs3qt/game_list_frame.*` plus `settings_dialog.*` (library notes and per-game
 config).
 
-- [ ] **UX-53 — CEL/VRAM inspector** — **Candidate**, L.
-  - Remaining: add an interactive frame inspector that captures the CEL list/CCB chain,
-    flags, PRE0/PRE1, data address, bpp, size, positions, clip, source/destination, and
-    a VRAM/CLUT preview; support pause/frame-step and JSON/PNG export. Feed the same
-    parser from `--cel-trace` so both paths agree. This remains the bounded CEL
-    inspection path after the `VID-21` GPU deferral; keep it a developer tool.
-  - Done when: a captured frame shows the same CEL list and geometry as `--cel-trace`,
-    the VRAM/CLUT preview matches the frame, a capture can be attached to the
-    diagnostics bundle, and capture determinism is tested.
+- [ ] **UX-53 — CEL/VRAM inspector** — **Deferred (owner, 2026-12-12)**, L.
+  - Deferred by owner decision; not current work. The remaining scope is an interactive
+    frame inspector that captures the CEL list/CCB chain, flags, PRE0/PRE1, data address,
+    bpp, size, positions, clip, source/destination, and a VRAM/CLUT preview, with
+    pause/frame-step and JSON/PNG export. Reuse the `--cel-trace` parser so both paths agree.
 
-- [ ] **UX-57 — Per-game all-settings page** — **Candidate**, M.
-  - Remaining: add a per-game properties page that shows global values and allows
-    overrides for the safe subset (renderer, output resolution, filter, aspect, vsync,
-    audio device/volume, input devices); extend `GameProfiles` or add an override map
-    with explicit "use global" and "reset" actions. Keep theme, UI scale, and paths
-    global. Add CLI `settings game show|set|clear`.
-  - Done when: a game can override the named settings without changing global settings,
-    clearing restores the global value, precedence is tested, and the library/details
-    page reports active overrides.
-
-- [ ] **UX-59 — Visual patch creator** — **Candidate**, M.
-  - Remaining: add a small editor for the per-game patch document covering type
-    (IPS/BPS/xdelta3/RAM), path/code, name, group, author, notes, and order; validate
-    against the clean image and export/import the document. Reuse the `UX-51` parser and
-    validator so there is one source of truth.
-  - Done when: a user can create a patch entry from a selected IPS/BPS file or a RAM
-    code, validate it against the clean image, and save it without editing JSON;
-    malformed or mismatched patches are rejected with typed errors.
-
-### 2.8 P2/P3 — Additional 5DO-native features
+### 2.8 P2/P3 - Additional 5DO-native features
 
 These come from the 5DO platform and preservation review, not RPCS3 parity. `UX-60` is
-the strongest preservation candidate; the rest are bounded input, audio, netplay, and
+deferred by owner decision (2026-12-12); the rest are bounded input, audio, netplay, and
 developer candidates.
 
 | ID | Gap |
@@ -221,17 +209,12 @@ developer candidates.
 | `UX-70` | CEL traces and frame dumps can be inspected but not replayed deterministically. |
 | `UX-71` | Gamepad bindings are global; mixed devices cannot keep separate mappings. |
 
-- [ ] **UX-60 — Disc ripper and DAT verification** — **Candidate**, L.
-  - Remaining: add `disc rip <drive>` and **File > Rip Disc...** to read data and CD-DA
-    tracks from an attached optical drive with read retries, write ISO or BIN/CUE with
-    track metadata, and verify the result against the configured Redump/No-Intro DAT.
-    Reuse the physical-disc source, `DiscImageWriter`, `DiscHealthCache`, and
-    `disc verify`. Require an explicit user action for copyrighted media; never upload
-    automatically.
-  - Done when: a physical 3DO disc rips to a playable ISO or BIN/CUE, the data and audio
-    tracks match the disc TOC, the output boots to the same 600-frame hash/PC as a
-    reference image, DAT match/mismatch is reported, and synthetic-source tests plus
-    docs cover the path.
+- [ ] **UX-60 — Disc ripper and DAT verification** — **Deferred (owner, 2026-12-12)**, L.
+  - Deferred by owner decision; not current work. The remaining scope is `disc rip <drive>`
+    and **File > Rip Disc...** to read data and CD-DA tracks from an attached optical drive
+    with read retries, write ISO or BIN/CUE with track metadata, and verify the result
+    against the configured Redump/No-Intro DAT. Reuse the physical-disc source,
+    `DiscImageWriter`, `DiscHealthCache`, and `disc verify` when resumed.
 
 - [ ] **UX-66 — Four-player netplay and spectator mode** — **Candidate**, L.
   - Remaining: extend the two-player lockstep/lobby contract to 3-4 players (and
@@ -510,6 +493,20 @@ history remains in git history; the checklist below is the current record.
   [Configuration.md](Configuration.md), [Privacy.md](Privacy.md),
   `IpcControlSocketTests`, `CliIpcTests`, `IpcPatchControllerTests`.
 
+- [X] **UX-57** — Per-game all-settings page: renderer, output resolution, filter,
+  aspect, vsync, audio device, volume, and input-device overrides with explicit Use
+  global/reset actions. The page keeps theme, UI scale, and paths global; the CLI
+  `settings game show|set|clear` exposes the same fields and precedence.
+  Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md),
+  [CliReference.md](CliReference.md), `GameSettingsOverridesTests`,
+  `CliGameSettingsTests`.
+- [X] **UX-59** — Visual patch creator: the Game Patches window creates disc-file or
+  RAM-code entries, edits metadata/order/kind, validates files and codes against the
+  clean image, imports/exports patch documents, and applies RAM codes once at boot.
+  Disc-only patch-set hashes remain unchanged; RAM entries extend the hash.
+  Evidence: [GamePatches.md](GamePatches.md), [UserGuide.md](UserGuide.md),
+  [CliReference.md](CliReference.md), `GamePatchRamTests`, `GamePatchTests`.
+
 ### 4.4 Video and presentation
 
 - [X] **VID-16** — VDLP pixel formats 0RGB1555, RGB565, XRGB8888.
@@ -578,7 +575,8 @@ history remains in git history; the checklist below is the current record.
 
 These are not actionable checklist items until the named condition changes. The blocked
 open features `REL-14`, `PLAT-05`, `PLAT-06`, and `PLAT-17` are listed in §2 with their
-status; `REL-15` waits on `UX-16`.
+status; `REL-15` is partial: the hash-verified download/install phase can proceed now, and
+unattended apply waits on `UX-16`.
 
 - [ ] **UX-42 bonus/specialty/exclusive set selection** — **Blocked by API.** The
   RetroAchievements web API has no endpoint that lists a game's subsets; scraping is not
@@ -660,8 +658,9 @@ status; `REL-15` waits on `UX-16`.
    completed 414-title `TEST-09` baseline current before changing emulation behavior; the
    1,371-image tier stays deferred.
 2. **Release and packaging:** publish `REL-08`/`REL-10`; `REL-09` repository/sandbox tooling
-   is shipped with physical gamepad/audio acceptance remaining. Start `REL-15` only after
-   `UX-16` signing is available.
+   is shipped with physical gamepad/audio acceptance remaining. Start `REL-15`'s
+   hash-verified download/install phase now; unattended apply and signature verification
+   wait on `UX-16` signing.
 3. **Product quick wins:** complete — `UX-40`, `UX-41`, `UX-43`, `UX-48`, `UX-50`.
 4. **Library 2.0:** complete — `UX-39`.
 5. **Accessibility and couch play:** complete — `UX-44`.
@@ -675,13 +674,13 @@ status; `REL-15` waits on `UX-16`.
 10. **Platform evidence:** `PLAT-06`, `PLAT-17`, and `PLAT-05` when the named hardware is
     reachable. `PLAT-19` stays blocked on Avalonia Wayland support.
 11. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
-    settings, and `UX-55` per-game notes are complete; `UX-53` is the next developer tool
-    and `UX-59` is the visual patch creator that follows `UX-51`. `UX-57` is P3 polish;
-    `UX-58` is complete. None changes emulation behavior.
+    settings, `UX-55` per-game notes, `UX-59` visual patch creator, and `UX-57` per-game
+    settings are complete. `UX-53` is deferred by owner decision (2026-12-12); `UX-58` is
+    complete. None changes emulation behavior.
 12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
     tracking, `UX-62` per-game data cleanup, and `UX-65` local IPC control are complete;
-    `UX-60` disc ripper is the strongest product candidate; `UX-66`-`UX-71` are bounded
-    input, audio, netplay, and developer candidates.
+    `UX-60` disc ripper is deferred by owner decision (2026-12-12); `UX-66`-`UX-71` are
+    bounded input, audio, netplay, and developer candidates.
 
 **Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform
 smoke, or packaging gate is failing.

@@ -17,6 +17,16 @@ interpolation, void-bar, and live-clock features.
   screenshot, recording, and movie tools moved to **Tools**; BIOS/NVRAM management moved
   under **Settings > System**; and high-resolution/fullscreen display options moved to
   **View**. Every action and shortcut is unchanged.
+- **Visual patch creator.** The Game Patches window adds **New Patch...**, **Edit...**,
+  **Validate**, **Export...**, and **Import...**. Disc-file entries copy the selected
+  IPS/BPS/xdelta3 file into the patch directory; RAM-code entries use
+  `address=hexbytes` syntax and are written once after the BIOS/disc load. The patch-set
+  hash includes RAM entries while disc-only hashes stay unchanged. The editor validates
+  file hashes and source/target hashes against the clean image.
+- **Per-game settings page.** **Disc > Per-Game Settings...** and
+  `settings game show|set|clear` override renderer, output resolution, filter, aspect,
+  vsync, audio device, volume, and input devices without changing global settings.
+  Settings schema 15 stores the `GameOverrides` map; clearing restores the global values.
 
 ## [1.23.0] - 2026-12-12
 

@@ -63,6 +63,7 @@ public partial class GameDetailsWindow : Window
         SyncNotesBox();
         UpdateDiscSet();
         UpdateAchievementStatus();
+        UpdateGameSettingsStatus();
         StatusText.Text = "Select a game to show its details.";
     }
 
@@ -106,7 +107,26 @@ public partial class GameDetailsWindow : Window
         SyncNotesBox();
         UpdateDiscSet();
         UpdateAchievementStatus();
+        UpdateGameSettingsStatus();
         LoadCover();
+    }
+
+    private void UpdateGameSettingsStatus()
+    {
+        if (_settings is null || string.IsNullOrWhiteSpace(_details.Entry.GameId))
+        {
+            GameSettingsStatusText.Text = "None (using global values)";
+            return;
+        }
+
+        string[] overridden = GameSettingsOverrides
+            .Show(_settings, _details.Entry.GameId)
+            .Where(state => !string.IsNullOrWhiteSpace(state.OverrideValue))
+            .Select(state => state.Label)
+            .ToArray();
+        GameSettingsStatusText.Text = overridden.Length == 0
+            ? "None (using global values)"
+            : string.Join(", ", overridden);
     }
 
     private bool _metadataChanged;

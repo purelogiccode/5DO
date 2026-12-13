@@ -39,9 +39,10 @@ public sealed class AppSettings
     /// fast-forward and slow motion. Version 13 adds the ODE virtual-disc root. Version 14
     /// adds the runtime game-patch directory, the MP4 encoder, bitrate, resolution, and
     /// frame-rate options, the GIF frame rate, and the opt-in local IPC control socket.
-    /// Older files load with the documented defaults for new properties.
+    /// Version 15 adds the safe per-game presentation and audio overrides. Older files load
+    /// with the documented defaults for new properties.
     /// </remarks>
-    public const int CurrentVersion = 14;
+    public const int CurrentVersion = 15;
 
     /// <summary>The smallest supported desktop interface scale, in percent.</summary>
     public const int MinUiScale = 100;
@@ -443,6 +444,9 @@ public sealed class AppSettings
 
     /// <summary>Gets per-game timing and CD-DA profiles keyed by 4DO game ID.</summary>
     public IDictionary<string, GameProfile> GameProfiles { get; set; } = new Dictionary<string, GameProfile>(StringComparer.Ordinal);
+
+    /// <summary>Gets safe per-game presentation and audio overrides keyed by 4DO game ID.</summary>
+    public IDictionary<string, GameSettingsOverride> GameOverrides { get; set; } = new Dictionary<string, GameSettingsOverride>(StringComparer.Ordinal);
 
     /// <summary>Gets per-game disc-patch profiles keyed by 4DO game ID.</summary>
     public IDictionary<string, DiscPatchProfile> DiscPatchProfiles { get; set; } =
@@ -1944,9 +1948,15 @@ public sealed class AppSettings
         copy.FilterOverrides = new Dictionary<string, VideoFilter>(FilterOverrides, StringComparer.Ordinal);
         copy.RegionOverrides = new Dictionary<string, VideoRegion>(RegionOverrides, StringComparer.Ordinal);
         copy.InputDeviceOverrides = new Dictionary<string, IList<string>>(InputDeviceOverrides, StringComparer.Ordinal);
+        copy.GameOverrides = new Dictionary<string, GameSettingsOverride>(GameOverrides, StringComparer.Ordinal);
         if (GetGameProfile(gameId) is { } profile)
         {
             profile.ApplyTo(copy, gameId);
+        }
+
+        if (GetGameSettingsOverride(gameId) is { } gameOverride)
+        {
+            gameOverride.ApplyTo(copy, NormalizeGameId(gameId!));
         }
 
         return copy;
@@ -1992,6 +2002,49 @@ public sealed class AppSettings
         if (profile is not null)
         {
             GameProfiles[normalized] = profile;
+        }
+    }
+
+    /// <summary>Gets the safe per-game override, if one is configured.</summary>
+    /// <param name="gameId">4DO game ID, case-insensitive.</param>
+    /// <returns>The override, or <see langword="null"/> when the game uses global settings.</returns>
+    public GameSettingsOverride? GetGameSettingsOverride(string? gameId)
+    {
+        if (string.IsNullOrWhiteSpace(gameId))
+        {
+            return null;
+        }
+
+        var normalized = NormalizeGameId(gameId);
+        foreach ((var id, GameSettingsOverride value) in GameOverrides)
+        {
+            if (string.Equals(NormalizeGameId(id), normalized, StringComparison.Ordinal))
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Sets or removes the safe per-game override.</summary>
+    /// <param name="gameId">4DO game ID, case-insensitive.</param>
+    /// <param name="value">Override, or <see langword="null"/> to restore global settings.</param>
+    public void SetGameSettingsOverride(string gameId, GameSettingsOverride? value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(gameId);
+        var normalized = NormalizeGameId(gameId);
+        foreach (var id in GameOverrides.Keys.ToArray())
+        {
+            if (string.Equals(NormalizeGameId(id), normalized, StringComparison.Ordinal))
+            {
+                GameOverrides.Remove(id);
+            }
+        }
+
+        if (value is not null && value.HasAny)
+        {
+            GameOverrides[normalized] = value;
         }
     }
 

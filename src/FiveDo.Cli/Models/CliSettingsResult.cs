@@ -37,3 +37,15 @@ internal sealed record CliMachineOptionResult(
 internal sealed record CliMachineOptionsResult(
     bool Ok,
     IReadOnlyList<CliMachineOptionResult> Options);
+
+internal sealed record CliGameSettingState(
+    string Key,
+    string Global,
+    string? Override,
+    string Effective);
+
+internal sealed record CliGameSettingsResult(
+    bool Ok,
+    string GameId,
+    string Path,
+    IReadOnlyList<CliGameSettingState> Settings);

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using FiveDo.Host;
 using FiveDo.Storage;
 
 namespace FiveDo.Frontend.Avalonia.Views;
@@ -49,7 +50,9 @@ public sealed class GamePatchRow
         {
             var parts = new List<string>
             {
-                Entry.Format.ToString().ToLowerInvariant(),
+                Entry.Kind == GamePatchKind.Ram
+                    ? "ram code"
+                    : Entry.Format.ToString().ToLowerInvariant(),
                 $"order {Entry.Order}",
                 IsGlobal ? "global" : "game",
             };
@@ -82,6 +85,7 @@ public partial class GamePatchesWindow : Window
 {
     private readonly string _gameId;
     private readonly string _patchDirectory;
+    private readonly string? _discPath;
     private readonly Action? _changed;
     private string? _selectedId;
     private bool _modified;
@@ -101,16 +105,19 @@ public partial class GamePatchesWindow : Window
     /// <param name="gameName">Game name shown in the header.</param>
     /// <param name="patchDirectory">Directory that owns patch documents and files.</param>
     /// <param name="changed">Optional callback invoked after a successful edit.</param>
+    /// <param name="discPath">Optional clean disc used for source/target validation.</param>
     public GamePatchesWindow(
         string gameId,
         string gameName,
         string patchDirectory,
-        Action? changed)
+        Action? changed,
+        string? discPath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(patchDirectory);
         InitializeComponent();
         _gameId = GamePatchStore.NormalizeGameId(gameId);
         _patchDirectory = GamePatchStore.ResolveDirectory(patchDirectory);
+        _discPath = discPath;
         _changed = changed;
         HeaderText.Text = string.IsNullOrWhiteSpace(gameName)
             ? "Game Patches"
@@ -169,17 +176,90 @@ public partial class GamePatchesWindow : Window
 
         GamePatchEntry entry = row.Entry;
         DetailNameText.Text = row.Title;
+        var kind = entry.Kind == GamePatchKind.Ram
+            ? "RAM code"
+            : entry.Format.ToString().ToLowerInvariant();
         DetailGroupText.Text = string.IsNullOrWhiteSpace(entry.Group)
-            ? string.Empty
-            : $"Group: {entry.Group}";
+            ? $"Kind: {kind}"
+            : $"Kind: {kind} - Group: {entry.Group}";
         DetailAuthorText.Text = string.IsNullOrWhiteSpace(entry.Author)
             ? string.Empty
             : $"Author: {entry.Author}";
         DetailNotesText.Text = string.IsNullOrWhiteSpace(entry.Notes)
             ? string.Empty
             : entry.Notes;
-        DetailFileText.Text = entry.File;
-        DetailHashText.Text = $"SHA-256: {entry.Sha256}";
+        DetailFileText.Text = entry.Kind == GamePatchKind.Ram
+            ? entry.Code
+            : entry.File;
+        DetailHashText.Text = entry.Kind == GamePatchKind.Ram
+            ? string.Empty
+            : $"SHA-256: {entry.Sha256}";
+    }
+
+    private void OnNew(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        AsyncEvent.Run(NewPatchAsync, "creating a game patch");
+    }
+
+    private async Task NewPatchAsync()
+    {
+        var editor = new GamePatchEditorWindow(
+            null,
+            _gameId,
+            _patchDirectory,
+            _discPath);
+        if (await editor.ShowDialog<bool>(this).ConfigureAwait(true))
+        {
+            MarkChanged();
+            Reload($"Created '{editor.Entry?.Name ?? "patch"}'.");
+        }
+    }
+
+    private void OnEdit(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        AsyncEvent.Run(EditPatchAsync, "editing a game patch");
+    }
+
+    private async Task EditPatchAsync()
+    {
+        if (PatchList.SelectedItem is not GamePatchRow row)
+        {
+            StatusText.Text = "Select a patch first.";
+            return;
+        }
+
+        var editor = new GamePatchEditorWindow(
+            row.Entry,
+            _gameId,
+            _patchDirectory,
+            _discPath,
+            row.IsGlobal);
+        if (await editor.ShowDialog<bool>(this).ConfigureAwait(true))
+        {
+            MarkChanged();
+            Reload($"Updated '{editor.Entry?.Name ?? row.Title}'.");
+        }
+    }
+
+    private void OnValidate(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        if (PatchList.SelectedItem is not GamePatchRow row)
+        {
+            StatusText.Text = "Select a patch first.";
+            return;
+        }
+
+        GamePatchValidationResult result = GamePatchValidation.Validate(
+            _patchDirectory,
+            row.Entry,
+            _discPath);
+        StatusText.Text = result.Message;
     }
 
     private void OnPatchToggled(object? sender, RoutedEventArgs e)
@@ -417,6 +497,92 @@ public partial class GamePatchesWindow : Window
         }
 
         Reload("Verified every patch file.", statuses);
+    }
+
+    private void OnExport(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        AsyncEvent.Run(ExportDocumentAsync, "exporting a patch document");
+    }
+
+    private async Task ExportDocumentAsync()
+    {
+        IStorageFile? file = await StorageProvider.SaveFilePickerAsync(
+            new FilePickerSaveOptions
+            {
+                Title = "Export patch document",
+                SuggestedFileName = $"{_gameId}-patches.json",
+                DefaultExtension = "json",
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("Patch documents") { Patterns = ["*.json"] },
+                ],
+            }).ConfigureAwait(true);
+        string? path = file?.TryGetLocalPath();
+        if (path is null)
+        {
+            return;
+        }
+
+        try
+        {
+            GamePatchDocument document = GamePatchStore.Load(_patchDirectory, _gameId);
+            GamePatchStore.ExportDocument(path, document);
+            StatusText.Text = $"Exported {document.Patches.Count} patch entr{(document.Patches.Count == 1 ? "y" : "ies")} to {path}.";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException
+            or ArgumentException)
+        {
+            StatusText.Text = exception.Message;
+        }
+    }
+
+    private void OnImport(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        AsyncEvent.Run(ImportDocumentAsync, "importing a patch document");
+    }
+
+    private async Task ImportDocumentAsync()
+    {
+        IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(
+            new FilePickerOpenOptions
+            {
+                Title = "Import patch document",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Patch documents") { Patterns = ["*.json"] },
+                ],
+            }).ConfigureAwait(true);
+        string? path = files.Count == 0 ? null : files[0].TryGetLocalPath();
+        if (path is null)
+        {
+            return;
+        }
+
+        try
+        {
+            GamePatchDocument document = GamePatchStore.ImportDocument(path);
+            foreach (GamePatchEntry entry in document.Patches)
+            {
+                _ = GamePatchStore.SaveEntry(_patchDirectory, _gameId, entry);
+            }
+
+            MarkChanged();
+            Reload($"Imported {document.Patches.Count} patch entr{(document.Patches.Count == 1 ? "y" : "ies")}. Files must already exist in the patch directory.");
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException
+            or ArgumentException)
+        {
+            StatusText.Text = exception.Message;
+        }
     }
 
     private void OnClose(object? sender, RoutedEventArgs e)

@@ -33,6 +33,12 @@ public sealed class GamePatchEntry
     /// <summary>Gets or sets the patch path, relative to the patch directory.</summary>
     public string File { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the patch kind.</summary>
+    public GamePatchKind Kind { get; set; }
+
+    /// <summary>Gets or sets the RAM code (<c>address=hexbytes</c>) for a RAM patch.</summary>
+    public string Code { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the detected patch format.</summary>
     public DiscPatchFormat Format { get; set; }
 

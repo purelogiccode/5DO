@@ -56,6 +56,8 @@
                           ToolTip.Tip="Edit offline library metadata (title, developer, publisher, year, genre, regions, players, description) for the current disc." />
                 <MenuItem Header="Manage Game Data..." Click="OnManageLibraryDataAsync"
                           ToolTip.Tip="Show disk usage for the selected game's states, screenshots, recordings, cheats, patches, covers, and metadata." />
+                <MenuItem Header="Per-Game Settings..." Click="OnGameSettingsAsync"
+                          ToolTip.Tip="Override renderer, output, filter, aspect, vsync, audio, and input devices for this game." />
             </MenuItem>
 
             <MenuItem Header="Emulation" ToolTip.Tip="Start, pause, reset, save/load, rewind, and control emulation speed.">

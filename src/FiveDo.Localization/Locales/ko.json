@@ -857,6 +857,8 @@
     "ui.tip.game_patches_close": "Close the game patch manager.",
     "ui.tip.game_details_patches": "In-memory IPS, BPS, or xdelta3 patches enabled for this game.",
     "ui.game_details_patches": "Game patches",
+    "ui.game_details_settings": "게임별 설정",
+    "ui.game_details_overrides": "재정의",
     "ui.tip.game_details_notes": "이 게임의 개인 메모는 로컬에 저장됩니다.",
     "ui.tip.game_details_notes_state_separate": "개인 메모는 library-state.json에 저장되며 공급자 및 오프라인 메타데이터와 분리됩니다.",
     "ui.game_details_notes_placeholder": "이 게임의 개인 메모...",
@@ -865,6 +867,18 @@
     "ui.tip.game_details_save_notes": "이 게임의 메모를 저장합니다.",
     "ui.tip.game_details_clear_notes": "다른 라이브러리 데이터를 변경하지 않고 이 게임의 메모를 제거합니다.",
     "ui.tip.game_details_notes_metadata_separate": "개인 메모는 library-state.json에 저장되며 공급자 메타데이터와 분리됩니다.",
-    "ui.tip.game_details_notes_library_state": "개인 메모는 오프라인 메타데이터가 아닌 라이브러리 상태에 저장됩니다."
+    "ui.tip.game_details_notes_library_state": "개인 메모는 오프라인 메타데이터가 아닌 라이브러리 상태에 저장됩니다.",
+    "ui.patch_creator": "패치 생성기",
+    "ui.patch_kind": "패치 종류",
+    "ui.patch_kind_disc": "디스크 패치",
+    "ui.patch_kind_ram": "RAM 코드",
+    "ui.group": "그룹",
+    "ui.author": "작성자",
+    "ui.order": "순서",
+    "ui.patch_file": "패치 파일",
+    "ui.validate": "검증",
+    "ui.new_patch": "새 패치...",
+    "ui.edit": "편집...",
+    "ui.per_game_settings": "게임별 설정..."
   }
 }

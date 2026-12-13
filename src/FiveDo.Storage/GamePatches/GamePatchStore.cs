@@ -246,6 +246,58 @@ public static class GamePatchStore
         }
     }
 
+    /// <summary>Exports a patch document to a standalone JSON file.</summary>
+    /// <param name="path">Destination path.</param>
+    /// <param name="document">Document to export.</param>
+    public static void ExportDocument(string path, GamePatchDocument document)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(document);
+        foreach (GamePatchEntry entry in document.Patches)
+        {
+            NormalizeEntry(entry);
+        }
+
+        string fullPath = Path.GetFullPath(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        File.WriteAllText(
+            fullPath,
+            JsonSerializer.Serialize(document, GamePatchJsonContext.Default.GamePatchDocument));
+    }
+
+    /// <summary>Loads a standalone patch document JSON file.</summary>
+    /// <param name="path">Source path.</param>
+    /// <returns>The parsed document.</returns>
+    /// <exception cref="InvalidDataException">Thrown when the document is invalid or too new.</exception>
+    public static GamePatchDocument ImportDocument(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        GamePatchDocument? document;
+        try
+        {
+            document = JsonSerializer.Deserialize(
+                File.ReadAllText(path),
+                GamePatchJsonContext.Default.GamePatchDocument);
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException($"The patch document '{path}' is not valid JSON.", exception);
+        }
+
+        if (document is null)
+        {
+            throw new InvalidDataException($"The patch document '{path}' is empty.");
+        }
+
+        if (document.Version > GamePatchDocument.CurrentVersion)
+        {
+            throw new InvalidDataException(
+                $"The patch document '{path}' uses version {document.Version}; this build supports version {GamePatchDocument.CurrentVersion}.");
+        }
+
+        return document;
+    }
+
     /// <summary>Imports a patch file into a game document.</summary>
     /// <param name="directory">Patch directory.</param>
     /// <param name="patchPath">User-supplied IPS, BPS, or xdelta3 patch path.</param>
@@ -508,6 +560,51 @@ public static class GamePatchStore
         });
     }
 
+    /// <summary>Adds or replaces one entry in a patch document.</summary>
+    /// <param name="directory">Patch directory.</param>
+    /// <param name="gameId">Game ID that owns the per-game document.</param>
+    /// <param name="entry">Entry to save.</param>
+    /// <param name="global">Whether to update the shared global document.</param>
+    /// <returns>The normalized saved entry.</returns>
+    public static GamePatchEntry SaveEntry(
+        string directory,
+        string? gameId,
+        GamePatchEntry entry,
+        bool global = false)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        string normalized = NormalizeGameId(global ? null : gameId);
+        GamePatchDocument document = Load(directory, normalized);
+        GamePatchEntry saved = entry.Clone();
+        if (string.IsNullOrWhiteSpace(saved.Id))
+        {
+            saved.Id = CreateEntryId(saved);
+        }
+
+        if (saved.Order == 0 && document.Patches.Count > 0)
+        {
+            saved.Order = document.Patches.Max(item => item.Order) + 10;
+        }
+
+        int index = document.Patches
+            .Select((item, position) => (item, position))
+            .Where(pair => string.Equals(pair.item.Id, saved.Id, StringComparison.Ordinal))
+            .Select(pair => pair.position)
+            .DefaultIfEmpty(-1)
+            .First();
+        if (index >= 0)
+        {
+            document.Patches[index] = saved;
+        }
+        else
+        {
+            document.Patches.Add(saved);
+        }
+
+        Save(directory, document);
+        return saved.Clone();
+    }
+
     /// <summary>Removes an entry from a document.</summary>
     /// <param name="directory">Patch directory.</param>
     /// <param name="gameId">Game ID that owns the per-game document.</param>
@@ -543,6 +640,16 @@ public static class GamePatchStore
         var text = new StringBuilder("5do-patch-set-v1\n");
         foreach (GamePatchEntry entry in enabled)
         {
+            if (entry.Kind == GamePatchKind.Ram)
+            {
+                text.Append("ram:")
+                    .Append(entry.Code)
+                    .Append(':')
+                    .Append(entry.Order.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                    .Append('\n');
+                continue;
+            }
+
             text.Append(entry.Format)
                 .Append(':')
                 .Append(entry.Sha256)
@@ -561,6 +668,18 @@ public static class GamePatchStore
     public static GamePatchVerification Verify(string directory, GamePatchEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        if (entry.Kind == GamePatchKind.Ram)
+        {
+            bool valid = !string.IsNullOrWhiteSpace(entry.Code);
+            return new GamePatchVerification(
+                entry,
+                "ram",
+                Exists: true,
+                HashMatches: valid,
+                ActualSha256: string.Empty,
+                valid ? "The RAM code is recorded." : "The RAM code is empty.");
+        }
+
         string path;
         try
         {
@@ -714,6 +833,22 @@ public static class GamePatchStore
         return false;
     }
 
+    private static string CreateEntryId(GamePatchEntry entry)
+    {
+        if (entry.Kind == GamePatchKind.Ram && !string.IsNullOrWhiteSpace(entry.Code))
+        {
+            byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(entry.Code));
+            return Convert.ToHexStringLower(hash)[..12];
+        }
+
+        if (entry.Sha256.Length >= 12)
+        {
+            return entry.Sha256[..12];
+        }
+
+        return Guid.NewGuid().ToString("N")[..12];
+    }
+
     private static void NormalizeEntry(GamePatchEntry entry)
     {
         entry.Id = NormalizeText(entry.Id);
@@ -721,10 +856,24 @@ public static class GamePatchStore
         entry.Group = NormalizeText(entry.Group);
         entry.Author = NormalizeText(entry.Author);
         entry.Notes = NormalizeText(entry.Notes);
+        entry.Code = NormalizeText(entry.Code);
         entry.File = NormalizeFile(entry.File);
         entry.Sha256 = NormalizeHash(entry.Sha256) ?? string.Empty;
         entry.SourceSha256 = NormalizeHash(entry.SourceSha256) ?? string.Empty;
         entry.TargetSha256 = NormalizeHash(entry.TargetSha256) ?? string.Empty;
+        if (entry.Kind == GamePatchKind.Ram)
+        {
+            entry.Code = entry.Code.Trim();
+            entry.File = string.Empty;
+            entry.Sha256 = string.Empty;
+            entry.SourceSha256 = string.Empty;
+            entry.TargetSha256 = string.Empty;
+        }
+        else
+        {
+            entry.Code = string.Empty;
+        }
+
         entry.Games = NormalizeGames(entry.Games);
         if (entry.Games.Count > 0)
         {
