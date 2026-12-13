@@ -505,6 +505,74 @@ public static class AppSettingsStore
                     .ToList();
             }
 
+            // JSON can deserialize null dictionaries and null override values. Repair
+            // them here so a hand-edited or partially written file cannot crash the
+            // per-game settings page.
+            // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
+            settings.GameOverrides ??= new Dictionary<string, GameSettingsOverride>(StringComparer.Ordinal);
+            foreach (var key in settings.GameOverrides.Keys.ToArray())
+            {
+                GameSettingsOverride? value = settings.GameOverrides[key];
+                // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+                if (value is null)
+                {
+                    settings.GameOverrides.Remove(key);
+                    continue;
+                }
+
+                if (value.Renderer is { } renderer && !Enum.IsDefined(renderer))
+                {
+                    value.Renderer = null;
+                }
+
+                if (value.OutputResolution is { } output && !Enum.IsDefined(output))
+                {
+                    value.OutputResolution = null;
+                }
+
+                if (value.Filter is { } filter && !Enum.IsDefined(filter))
+                {
+                    value.Filter = null;
+                }
+
+                if (value.Aspect is { } aspect && !Enum.IsDefined(aspect))
+                {
+                    value.Aspect = null;
+                }
+
+                if (value.CustomAspect is { } customAspect
+                    && (!double.IsFinite(customAspect) || customAspect is < 0.1 or > 10))
+                {
+                    value.CustomAspect = null;
+                }
+
+                if (value.AudioVolume is { } volume
+                    && (!float.IsFinite(volume) || volume is < 0 or > 1))
+                {
+                    value.AudioVolume = null;
+                }
+
+                if (value.AudioDevice is not null)
+                {
+                    value.AudioDevice = value.AudioDevice.Trim();
+                }
+
+                // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+                if (value.InputDevices is null)
+                {
+                    value.InputDevices = new List<string>();
+                }
+                else if (value.InputDevices.Count > 0)
+                {
+                    value.InputDevices = AppSettings.NormalizeInputDevices(value.InputDevices).ToList();
+                }
+
+                if (!value.HasAny)
+                {
+                    settings.GameOverrides.Remove(key);
+                }
+            }
+
             if (loadedVersion < 10)
             {
                 // The old automatic gun-only seed shadowed the curated joypad-plus-gun

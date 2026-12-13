@@ -201,11 +201,7 @@ public static class GamePatchStore
                 document.Patches = [];
             }
 
-            foreach (GamePatchEntry entry in document.Patches)
-            {
-                NormalizeEntry(entry);
-            }
-
+            NormalizeEntries(document.Patches);
             return document;
         }
         catch (JsonException exception)
@@ -226,10 +222,13 @@ public static class GamePatchStore
         Directory.CreateDirectory(root);
         document.Version = GamePatchDocument.CurrentVersion;
         document.GameId = NormalizeGameId(document.GameId);
-        foreach (GamePatchEntry entry in document.Patches)
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (document.Patches is null)
         {
-            NormalizeEntry(entry);
+            document.Patches = [];
         }
+
+        NormalizeEntries(document.Patches);
 
         string path = ResolveDocumentPath(root, document.GameId);
         string temporary = path + ".tmp-" + Guid.NewGuid().ToString("N");
@@ -253,10 +252,13 @@ public static class GamePatchStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(document);
-        foreach (GamePatchEntry entry in document.Patches)
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (document.Patches is null)
         {
-            NormalizeEntry(entry);
+            document.Patches = [];
         }
+
+        NormalizeEntries(document.Patches);
 
         string fullPath = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
@@ -295,6 +297,13 @@ public static class GamePatchStore
                 $"The patch document '{path}' uses version {document.Version}; this build supports version {GamePatchDocument.CurrentVersion}.");
         }
 
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (document.Patches is null)
+        {
+            document.Patches = [];
+        }
+
+        NormalizeEntries(document.Patches);
         return document;
     }
 
@@ -581,17 +590,20 @@ public static class GamePatchStore
             saved.Id = CreateEntryId(saved);
         }
 
-        if (saved.Order == 0 && document.Patches.Count > 0)
-        {
-            saved.Order = document.Patches.Max(item => item.Order) + 10;
-        }
-
         int index = document.Patches
             .Select((item, position) => (item, position))
             .Where(pair => string.Equals(pair.item.Id, saved.Id, StringComparison.Ordinal))
             .Select(pair => pair.position)
             .DefaultIfEmpty(-1)
             .First();
+
+        // Brand-new entries keep the next free order when the editor left the default
+        // zero. Editing an existing zero-order entry must preserve its place at the front.
+        if (index < 0 && saved.Order == 0 && document.Patches.Count > 0)
+        {
+            saved.Order = document.Patches.Max(item => item.Order) + 10;
+        }
+
         if (index >= 0)
         {
             document.Patches[index] = saved;
@@ -847,6 +859,21 @@ public static class GamePatchStore
         }
 
         return Guid.NewGuid().ToString("N")[..12];
+    }
+
+    private static void NormalizeEntries(IList<GamePatchEntry> entries)
+    {
+        for (var i = entries.Count - 1; i >= 0; i--)
+        {
+            // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+            if (entries[i] is null)
+            {
+                entries.RemoveAt(i);
+                continue;
+            }
+
+            NormalizeEntry(entries[i]);
+        }
     }
 
     private static void NormalizeEntry(GamePatchEntry entry)

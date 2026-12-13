@@ -2,12 +2,18 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release (2026-12-12):** v1.23.0 adds in-memory IPS/BPS/xdelta3 runtime game
-patches, configurable MP4/GIF recording, private per-game notes, the opt-in local IPC
-control socket, and CEL profiling with a documented GPU CEL deferral. Emulation behavior
-and deterministic frame hashes are unchanged.
+**Current release (2026-12-13):** v1.24.0 adds verified automatic updates with rollback,
+a read-only live hardware inspector with JSON/PNG snapshots and diagnostics attachment,
+the visual patch creator for disc and RAM entries, safe per-game presentation/audio
+overrides, and the reorganized desktop menus. It also accepts `VK_SUBOPTIMAL_KHR` on
+macOS, holds an App Nap assertion, and hardens save-slot and startup-error handling.
+Emulation behavior and deterministic frame hashes are unchanged.
 
-**Previous release (2026-12-03):** v1.21.3 was a disc-browser and presentation maintenance
+**Previous release (2026-12-12):** v1.23.0 added in-memory IPS/BPS/xdelta3 runtime game
+patches, configurable MP4/GIF recording, private per-game notes, the opt-in local IPC
+control socket, and CEL profiling with a documented GPU CEL deferral.
+
+**Earlier release (2026-12-03):** v1.21.3 was a disc-browser and presentation maintenance
 release. The Opera file-system parser keeps the grouping slashes that 3DO mastering tools
 store inside file names (`hot/cold.cel`, `02_mainMenu/100`), accepts fully filled directory
 blocks that omit the end-of-block marker, skips deleted type-0 records, and gives repeated

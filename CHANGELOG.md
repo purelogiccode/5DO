@@ -1,13 +1,14 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.23.0, the runtime-patch,
-recording, notes, IPC, and CEL-profiling release on top of the v1.22.0 VRR and paged
-library release, the 1.21.3 disc-browser maintenance release, the 1.21.2
+All notable changes are recorded here. The project is at v1.24.0, the automatic-update,
+hardware-inspector, visual-patch-creator, and per-game-settings release on top of the
+v1.23.0 runtime-patch, recording, notes, IPC, and CEL-profiling release, the v1.22.0 VRR
+and paged library release, the 1.21.3 disc-browser maintenance release, the 1.21.2
 archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop lobby,
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
 
-## [Unreleased]
+## [1.24.0] - 2026-12-13
 
 ### Added
 
@@ -29,6 +30,14 @@ interpolation, void-bar, and live-clock features.
 
 ### Fixed
 
+- **Per-game aspect, output, and vsync overrides.** `ToRendererSettings` now builds the
+  renderer settings from the effective per-game snapshot, so a **Disc > Per-Game
+  Settings...** override of aspect, custom aspect, output resolution, or vsync reaches the
+  renderer instead of silently using the global value.
+- **Malformed per-game and patch documents.** Null `GameOverrides` maps, null override
+  values, null patch entries, and null `Games`/`InputDevices` lists are normalized on load
+  instead of throwing. Editing a patch entry that already uses order 0 keeps it at the
+  front; only new entries receive the next free order.
 - **Save Slots initialization crash.** The filter and sort combo boxes can raise
   `SelectionChanged` while `SaveSlotsWindow` is still loading its XAML, before the slot
   manager and named controls are assigned. Refresh and thumbnail updates now wait for

@@ -1,12 +1,14 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.23.0 is the current release**; five bundles (Windows/Linux
+**Release timing:** **v1.24.0 is the current release**; five bundles (Windows/Linux
 x64+arm64 and macOS arm64) are built from the same gates used for v1.0.0, v1.1.0, and
-v1.2.x. macOS is published as a DMG. v1.23.0 is the runtime-patch, recording, notes, IPC,
-and CEL-profiling release: in-memory IPS/BPS/xdelta3 game patches, configurable MP4/GIF
-recording, private per-game notes, an opt-in local IPC control socket, and CEL profiling
-with a documented GPU CEL deferral. v1.22.0 was the VRR and paged-library release:
+v1.2.x. macOS is published as a DMG. v1.24.0 is the automatic-update, hardware-inspector,
+visual-patch-creator, and per-game-settings release: unsigned download/verify/stage/restart
+with rollback, a read-only live hardware inspector with JSON/PNG snapshots and diagnostics
+attachment, disc/RAM patch creation, safe per-game presentation/audio overrides, and the
+reorganized desktop menus. v1.23.0 was the runtime-patch, recording, notes, IPC, and
+CEL-profiling release. v1.22.0 was the VRR and paged-library release:
 adaptive-sync presentation follows the emulated field rate, the game library opens with
 30 rows plus on-demand 100-row pages and a cache-first first page, and the welcome-guide
 folder/cache bug reports are fixed. v1.21.3 was the disc-browser and presentation
@@ -75,6 +77,32 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 `docs/Compatibility.md`, `docs/KnownIssues.md`, and `CHANGELOG.md` as items complete.
 
 ---
+
+## 1.24.0 automatic-update and inspector gate
+
+- [x] Add the unsigned automatic-update flow: HTTPS bundle and `SHA256SUMS.txt` download,
+      SHA-256 verification, Windows ZIP/Linux AppImage+tarball/macOS DMG staging, detached
+      helper restart, rollback, instance-lock refusal while the desktop is running, and CLI
+      `update check|download|install --yes`; update `docs/Updates.md`, privacy, CLI, and
+      user docs.
+- [x] Add the read-only hardware inspector for ARM60, CLIO, MADAM, SPORT, DSP, CD-ROM, and
+      the memory map, with pause/step, JSON/PNG snapshots, diagnostics attachment, and CLI
+      `run --hardware-dump` / `diagnostics bundle --hardware`.
+- [x] Add the visual patch creator, safe per-game settings page and schema 15, reorganized
+      menus, and the macOS Vulkan/App Nap plus save-slot/startup hardening.
+- [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, status, release notes,
+      AppStream metadata, and MkDocs navigation to 1.24.0.
+- [x] Full suite **3,322/3,322**; `dotnet build`, `dotnet format`,
+      `jb inspectcode --severity=WARNING` (**0 results**), and `mkdocs build --strict`
+      clean; desktop `--smoke-test` passes.
+- [ ] Windows x64 and Linux x64 bundles pass `--version`, `selftest` 15/15, the frontend
+      smoke, and the update acceptance path; Windows arm64/Linux arm64/macOS arm64 checks
+      follow the platform gates.
+- [ ] Push `master`, tag `v1.24.0`, and verify the release workflow publishes the five
+      bundles, Linux packages, and both checksum manifests.
+- [ ] Download the published bundles, verify every checksum entry, and record the release
+      run, hashes, and platform results in [Compatibility.md](Compatibility.md) and
+      [Status.md](Status.md).
 
 ## 1.23.0 runtime-patch and IPC gate
 

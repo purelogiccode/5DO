@@ -16,18 +16,18 @@
   <a href="https://github.com/purelogiccode/5DO/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License"></a>
 </p>
 
-!!! important "v1.23.0 runtime-patch and IPC release"
-    5DO is at v1.23.0. **File > Game Patches...** applies IPS/BPS/xdelta3 runtime patches
-    in memory, Settings > Video > Recording controls the MP4/GIF output, Game Details and
-    Game Metadata store private per-game notes, and **Settings > Automation** enables the
-    local IPC control socket for Stream Deck, OBS, and scripts. `run --cel-profile`
-    reports CEL work, and the GPU CEL path is documented as deferred. **Tools > Hardware
-    Inspector...** adds a read-only live view of ARM60, CLIO, MADAM, SPORT, DSP, CD-ROM,
-    and the memory map with JSON/PNG snapshots and diagnostics attachment. The 1.22.0
-    VRR/paged-library work and the 1.21.3 disc-browser fixes remain included. **Windows
-    x64, Linux x64, and macOS arm64** are validated targets; Linux arm64 and Windows arm64
-    pass the native runtime smoke. No BIOS ROMs, game images, or extracted game assets are
-    distributed here; supply legally obtained files.
+!!! important "v1.24.0 automatic-update, inspector, and patch-creator release"
+    5DO is at v1.24.0. The update dialog can download, verify, stage, restart, and roll
+    back an unsigned platform bundle; **Tools > Hardware Inspector...** shows read-only
+    ARM60/CLIO/MADAM/SPORT/DSP/CD and memory state with JSON/PNG snapshots and diagnostics
+    attachment. **File > Game Patches...** adds a visual disc/RAM patch creator,
+    **Disc > Per-Game Settings...** stores safe per-game overrides, and the menus are
+    reorganized into **File**, **Disc**, **Emulation**, **Netplay**, **Tools**, **View**,
+    **Settings**, and **Help**. The 1.23.0 runtime patches, recording controls, notes, IPC,
+    and CEL profiling remain included. **Windows x64, Linux x64, and macOS arm64** are
+    validated targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No BIOS
+    ROMs, game images, or extracted game assets are distributed here; supply legally
+    obtained files.
 
 ## Start here
 
@@ -82,10 +82,16 @@
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
-| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.23.0.md) |
+| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.24.0.md) |
 | Read the license and attribution rules | [Licensing](Licensing.md), [project license](https://github.com/purelogiccode/5DO/blob/master/LICENSE), [third-party notices](https://github.com/purelogiccode/5DO/blob/master/THIRD-PARTY-NOTICES.md) |
 
 ## Current snapshot
+
+**2026-12-13, v1.24.0 automatic-update, inspector, and patch-creator release.** The release
+adds verified unsigned updates with rollback, the read-only hardware inspector and
+diagnostics attachment, the visual patch creator, safe per-game settings, the reorganized
+menus, and macOS Vulkan/App Nap plus save-slot/startup hardening. The 1.23.0 runtime
+patches, recording controls, notes, IPC socket, and CEL profiling remain included.
 
 **2026-12-12, v1.23.0 runtime-patch and IPC release.** The release adds in-memory runtime
 game patches, configurable MP4/GIF recording, private per-game notes, the local IPC

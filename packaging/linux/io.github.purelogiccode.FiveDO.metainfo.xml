@@ -77,6 +77,18 @@
   </languages>
 
   <releases>
+    <release version="1.24.0" date="2026-12-13">
+       <description>
+         <p>
+           Automatic-update, hardware-inspector, patch-creator, and per-game-settings
+           release: verified unsigned bundle downloads with SHA-256 checks and rollback,
+           a read-only live ARM60/CLIO/MADAM/SPORT/DSP/CD and memory inspector with
+           diagnostics attachment, disc/RAM patch creation, safe per-game presentation
+           and audio overrides, reorganized menus, and macOS Vulkan/App Nap plus
+           save-slot and startup hardening.
+         </p>
+       </description>
+    </release>
     <release version="1.23.0" date="2026-12-12">
        <description>
          <p>

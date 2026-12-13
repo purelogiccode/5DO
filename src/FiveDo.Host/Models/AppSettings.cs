@@ -2260,16 +2260,16 @@ public sealed class AppSettings
         var settings = new RendererSettings
         {
             Filter = effective.ResolveFilter(gameId),
-            Aspect = Aspect,
-            CustomAspect = CustomAspect,
+            Aspect = effective.Aspect,
+            CustomAspect = effective.CustomAspect,
             // VRR presentation deliberately avoids a blocking swap interval; the
             // compositor loop and the display/driver own the cadence.
-            Vsync = Vsync && !effective.Vrr,
+            Vsync = effective.Vsync && !effective.Vrr,
             IntegerScale = IntegerScale,
             FrameInterpolation = effective.ResolveFrameInterpolation(),
             Bloom = Bloom,
             FsrSharpness = FsrSharpness,
-            OutputResolution = OutputResolution,
+            OutputResolution = effective.OutputResolution,
             VoidAreaColor = ParseColorArgb(ResolveVoidAreaColor()),
             VoidPattern = effective.ResolveVoidAreaPattern(),
         };

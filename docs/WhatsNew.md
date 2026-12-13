@@ -1,6 +1,14 @@
 # What's new in 5DO
 
-## Unreleased
+## 1.24.0 — 2026-12-13
+
+**Released:** 2026-12-13
+
+5DO 1.24.0 adds verified unsigned automatic updates with rollback, the read-only hardware
+inspector and diagnostics attachment, the visual patch creator, safe per-game settings,
+the reorganized desktop menus, and macOS Vulkan/App Nap plus save-slot/startup hardening.
+The 1.23.0 runtime patches, recording controls, per-game notes, IPC socket, and CEL
+profiling remain included.
 
 - **Hardware inspector.** **Tools > Hardware Inspector...** shows the live ARM60 registers,
   CPSR/mode, CLIO timers and FIQ reasons, MADAM CEL/DMA/PLUT/PBUS, SPORT, DSP, CD-ROM, and

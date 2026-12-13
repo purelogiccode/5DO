@@ -128,6 +128,115 @@ public sealed class GameSettingsOverridesTests
     }
 
     [Fact]
+    public void ToRendererSettings_AppliesPerGamePresentationOverrides()
+    {
+        var settings = new AppSettings
+        {
+            Renderer = VideoRendererKind.OpenGl,
+            OutputResolution = OutputResolution.Window,
+            Filter = VideoFilter.SharpBilinear,
+            Aspect = AspectMode.FourThree,
+            Vsync = true,
+        };
+        GameSettingsOverrides.Set(settings, "ABC123", "output", "Hd720");
+        GameSettingsOverrides.Set(settings, "ABC123", "filter", "Crt");
+        GameSettingsOverrides.Set(settings, "ABC123", "aspect", "Custom");
+        GameSettingsOverrides.Set(settings, "ABC123", "custom-aspect", "1.85");
+        GameSettingsOverrides.Set(settings, "ABC123", "vsync", "false");
+
+        RendererSettings renderer = settings.ToRendererSettings("ABC123");
+
+        Assert.Equal(OutputResolution.Hd720, renderer.OutputResolution);
+        Assert.Equal(VideoFilter.Crt, renderer.Filter);
+        Assert.Equal(AspectMode.Custom, renderer.Aspect);
+        Assert.Equal(1.85, renderer.CustomAspect, 2);
+        Assert.False(renderer.Vsync);
+        Assert.Equal(AspectMode.FourThree, settings.Aspect);
+        Assert.Equal(OutputResolution.Window, settings.OutputResolution);
+    }
+
+    [Fact]
+    public void Load_NormalizesMissingAndInvalidGameOverrides()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-game-settings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "settings.json");
+        try
+        {
+            File.WriteAllText(
+                path,
+                """
+                {
+                  "SettingsVersion": 15,
+                  "GameOverrides": {
+                    "ABC123": {
+                      "Renderer": 999,
+                      "OutputResolution": 999,
+                      "Filter": 999,
+                      "Aspect": 999,
+                      "CustomAspect": 99.0,
+                      "AudioVolume": 2.0,
+                      "InputDevices": null
+                    },
+                    "DEF456": null,
+                    "VALID1": {
+                      "Renderer": "Vulkan",
+                      "InputDevices": [ "Mouse" ]
+                    }
+                  }
+                }
+                """);
+
+            AppSettings loaded = AppSettingsStore.Load(path);
+
+            Assert.NotNull(loaded.GameOverrides);
+            Assert.Null(loaded.GetGameSettingsOverride("ABC123"));
+            Assert.Null(loaded.GetGameSettingsOverride("DEF456"));
+            GameSettingsOverride? valid = loaded.GetGameSettingsOverride("VALID1");
+            Assert.NotNull(valid);
+            Assert.Equal(VideoRendererKind.Vulkan, valid.Renderer);
+            Assert.Equal(8, valid.InputDevices.Count);
+            Assert.Equal(InputDeviceType.Mouse.ToString(), valid.InputDevices[0]);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_NormalizesANullGameOverrideDictionary()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-game-settings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "settings.json");
+        try
+        {
+            File.WriteAllText(
+                path,
+                """
+                {
+                  "SettingsVersion": 15,
+                  "GameOverrides": null
+                }
+                """);
+
+            AppSettings loaded = AppSettingsStore.Load(path);
+
+            Assert.NotNull(loaded.GameOverrides);
+            Assert.Empty(loaded.GameOverrides);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void InvalidValues_AreRejected()
     {
         var settings = new AppSettings();

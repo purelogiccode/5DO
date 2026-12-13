@@ -62,6 +62,121 @@ public sealed class GamePatchRamTests
     }
 
     [Fact]
+    public void SaveEntry_PreservesZeroOrderWhenEditingAnExistingEntry()
+    {
+        string directory = CreateDirectory();
+        try
+        {
+            GamePatchEntry first = GamePatchStore.SaveEntry(
+                directory,
+                "ABC123",
+                new GamePatchEntry
+                {
+                    Kind = GamePatchKind.Ram,
+                    Name = "First",
+                    Code = "0x00100000=11223344",
+                    Enabled = true,
+                    Order = 0,
+                });
+            _ = GamePatchStore.SaveEntry(
+                directory,
+                "ABC123",
+                new GamePatchEntry
+                {
+                    Kind = GamePatchKind.Ram,
+                    Name = "Second",
+                    Code = "0x00100010=55667788",
+                    Enabled = true,
+                    Order = 10,
+                });
+
+            GamePatchEntry edited = first.Clone();
+            edited.Name = "First edited";
+            _ = GamePatchStore.SaveEntry(directory, "ABC123", edited);
+
+            GamePatchEntry loaded = Assert.Single(
+                GamePatchStore.Load(directory, "ABC123").Patches,
+                entry => string.Equals(entry.Id, first.Id, StringComparison.Ordinal));
+            Assert.Equal(0, loaded.Order);
+            Assert.Equal("First edited", loaded.Name);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_RemovesNullEntriesAndRepairsNullGameLists()
+    {
+        string directory = CreateDirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(directory, "ABC123.json"),
+                """
+                {
+                  "Version": 1,
+                  "GameId": "ABC123",
+                  "Patches": [
+                    null,
+                    {
+                      "Id": "entry1",
+                      "Name": "Patch",
+                      "Kind": "Disc",
+                      "Format": "Ips",
+                      "File": "files/patch.ips",
+                      "Sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "Enabled": true,
+                      "Order": 0,
+                      "Games": null
+                    }
+                  ]
+                }
+                """);
+
+            GamePatchDocument document = GamePatchStore.Load(directory, "ABC123");
+
+            GamePatchEntry entry = Assert.Single(document.Patches);
+            Assert.Equal("entry1", entry.Id);
+            Assert.NotNull(entry.Games);
+            Assert.Empty(entry.Games);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ImportDocument_RepairsNullEntries()
+    {
+        string directory = CreateDirectory();
+        try
+        {
+            string path = Path.Combine(directory, "exported.json");
+            File.WriteAllText(
+                path,
+                """
+                {
+                  "Version": 1,
+                  "GameId": "ABC123",
+                  "Patches": null
+                }
+                """);
+
+            GamePatchDocument document = GamePatchStore.ImportDocument(path);
+
+            Assert.NotNull(document.Patches);
+            Assert.Empty(document.Patches);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Apply_IgnoresRamEntriesWhenThereIsNoDiscPatch()
     {
         string directory = CreateDirectory();

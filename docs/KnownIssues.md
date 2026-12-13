@@ -1,6 +1,9 @@
 # Known Issues
 
-**Snapshot:** 2026-12-12, v1.23.0. The 1.23.0 release adds in-memory runtime game
+**Snapshot:** 2026-12-13, v1.24.0. The 1.24.0 release adds verified automatic updates
+with rollback, the read-only hardware inspector, the visual patch creator, safe per-game
+settings, the reorganized menus, and macOS presentation/App Nap and save-slot/startup
+hardening. The 1.23.0 release added in-memory runtime game
 patches, configurable MP4/GIF recording, private per-game notes, the local IPC control
 socket, and CEL profiling. The 1.22.0 release added source-paced VRR
 presentation, a paged 30/100 game library with a cache-first first page, and fixes the

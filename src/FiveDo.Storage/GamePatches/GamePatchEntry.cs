@@ -72,7 +72,8 @@ public sealed class GamePatchEntry
     public GamePatchEntry Clone()
     {
         var clone = (GamePatchEntry)MemberwiseClone();
-        clone.Games = [.. Games];
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        clone.Games = Games is null ? [] : [.. Games];
         return clone;
     }
 }

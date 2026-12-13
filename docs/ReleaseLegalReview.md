@@ -1,7 +1,7 @@
 # Release Legal and Attribution Review
 
-**Date:** 2026-12-12
-**Release:** 1.23.0 (five self-contained bundles)
+**Date:** 2026-12-13
+**Release:** 1.24.0 (five self-contained bundles)
 **Status:** the 2026-11-25 `REL-13` license-compliance and relicense review is complete.
 The project **retains the FreeDO modified GNU LGPL** (non-commercial donationware) and
 resolves the 4DO game database as a separate **GPL-2.0** data component. Official Debian,
@@ -9,6 +9,14 @@ Ubuntu, Fedora, openSUSE, and Flathub channels remain **not eligible** under the
 terms.
 **Distribution model:** **donationware** - non-commercial, source-available, voluntary
 donations only (no sales). See [Licensing.md](Licensing.md).
+
+**1.24.0 scope:** automatic-update, hardware-inspector, visual-patch-creator, and
+per-game-settings release. It adds the unsigned download/verify/stage/restart path, the
+read-only hardware inspector and diagnostics attachment, disc/RAM patch creation, safe
+per-game presentation/audio overrides, and the reorganized menus. It adds no new
+third-party runtime packages; SkiaSharp and other dependency versions are unchanged. The
+FreeDO modified LGPL and the 4DO GPL-2.0 data component decisions are unchanged; the
+shared lobby server remains in the GameLobby repository.
 
 **1.23.0 scope:** runtime-patch, recording, notes, IPC, and CEL-profiling release. It
 adds in-memory IPS/BPS/xdelta3 game patches, configurable MP4/GIF recording, private
