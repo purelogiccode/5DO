@@ -8,7 +8,12 @@ library, input, netplay, and presentation work. Debug and Release suites
 The 600-frame Wolfenstein 3D reference remains hash `0x110E7DC5` at PC `0x00059960`.
 Local win-x64, linux-x64, and linux-arm64 bundles pass `--version`, `selftest`, and the
 available frontend smoke; the win-x64 bundle reproduces the 600-frame hash and its IPC
-patch toggle. Windows arm64 and macOS arm64 bundles are produced by the release workflow.
+patch toggle. Release run <https://github.com/purelogiccode/5DO/actions/runs/49046736995>
+published 17 assets. The five `SHA256SUMS.txt` bundle entries and all eight
+`SHA256SUMS-linux.txt` entries verify with 0 mismatches; the published win-x64 bundle
+repeats 1.23.0, `selftest` 15/15, `FRONTEND SMOKE OK 1.23.0`, and hash `0x110E7DC5` at PC
+`0x00059960`. The win-arm64 PE apphosts and libraries are ARM64. AUR checksums were filled
+from the published Linux tarballs.
 
 **2026-12-12, GPU CEL feasibility (`VID-21`):** deferred. Added opt-in
 `Madam.ProfileCel`/`CelProfileStats` counters and `5do run --cel-profile`. Four 3D

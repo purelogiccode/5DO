@@ -85,6 +85,12 @@ Wolfenstein 3D reference remains hash `0x110E7DC5` at PC `0x00059960`.
 - Local win-x64, linux-x64, and linux-arm64 bundles build; the win-x64 bundle repeats the
   CLI and frontend checks and the bundled IPC patch toggle. Windows arm64 and macOS arm64
   bundles are built by the release workflow.
+- The tag workflow <https://github.com/purelogiccode/5DO/actions/runs/49046736995>
+  published 17 assets. The five `SHA256SUMS.txt` bundle entries and all eight
+  `SHA256SUMS-linux.txt` entries verify with 0 mismatches; the published win-x64 bundle
+  reports 1.23.0, passes `selftest` 15/15, writes `FRONTEND SMOKE OK 1.23.0`, and
+  reproduces hash `0x110E7DC5` at PC `0x00059960`. The win-arm64 PE apphosts and native
+  libraries are ARM64.
 
 ## Known issues
 

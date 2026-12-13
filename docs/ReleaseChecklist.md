@@ -92,13 +92,18 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       `0x110E7DC5` / PC `0x00059960`, live IPC patch toggle, and
       `FRONTEND SMOKE OK 1.23.0`. Linux x64 bundle: `--version`, `selftest` 15/15, and
       Xvfb frontend smoke. Linux arm64 bundle: AArch64 ELF apphosts and clean contents.
-- [ ] Push `master`, tag `v1.23.0`, and verify the release workflow publishes the five
-      bundles, Linux packages, and both checksum manifests.
-- [ ] Download the published assets, verify both manifests (0 mismatches), and record the
-      release run and validation result in [Compatibility.md](Compatibility.md) and
-      [Status.md](Status.md).
-- [ ] Fill the AUR `PKGBUILD` `sha256sums_x86_64`/`sha256sums_aarch64` from the published
-      1.23.0 Linux tarballs and keep the local bundle copy under
+- [x] Push `master`, tag `v1.23.0`, and verify the release workflow publishes the five
+      bundles, Linux packages, and both checksum manifests. Run
+      <https://github.com/purelogiccode/5DO/actions/runs/49046736995> published 17
+      assets.
+- [x] Download the published bundles, verify the five `SHA256SUMS.txt` entries and all
+      eight `SHA256SUMS-linux.txt` entries (0 mismatches), and record the release run and
+      validation in [Compatibility.md](Compatibility.md) §10.27 and [Status.md](Status.md).
+      The published win-x64 bundle reports 1.23.0, passes `selftest` 15/15, writes
+      `FRONTEND SMOKE OK 1.23.0`, and reproduces hash `0x110E7DC5` at PC `0x00059960`;
+      the win-arm64 PE apphosts and libraries are ARM64.
+- [x] Fill the AUR `PKGBUILD` `sha256sums_x86_64`/`sha256sums_aarch64` from the published
+      1.23.0 Linux tarballs and keep local copies of the five bundles under
       `src/FiveDo.Frontend.Avalonia/bin/Release`.
 
 ## 1.17.1 bug-fix gate

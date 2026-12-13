@@ -1653,11 +1653,18 @@ patch IDs.
 | win-x64 bundle | `5DO 1.23.0`; `selftest` 15/15; 600-frame hash `0x110E7DC5` at PC `0x00059960`; `FRONTEND SMOKE OK 1.23.0`; bundled IPC patch toggle passed |
 | linux-x64 bundle (WSL) | `5DO 1.23.0`; `selftest` 15/15; `FRONTEND SMOKE OK 1.23.0` under Xvfb |
 | linux-arm64 bundle | AArch64 ELF apphosts; no PDB/XML files; release-workflow smoke pending |
-| Local bundle checksums | `SHA256SUMS.txt` written for win-x64, linux-x64, and linux-arm64 |
+| Published checksums | Five bundle entries in `SHA256SUMS.txt` and all eight Linux entries in `SHA256SUMS-linux.txt` verify with 0 mismatches |
 
-The tagged release workflow publishes all five bundles and both checksum manifests; the
-published asset and checksum results are recorded in [Status.md](Status.md) and
-[ReleaseChecklist.md](ReleaseChecklist.md).
+The tag workflow <https://github.com/purelogiccode/5DO/actions/runs/49046736995>
+published **17 assets**: the five bundles, both Linux packages, both AppImages with
+`.zsync`, both Flatpaks, and `SHA256SUMS.txt`/`SHA256SUMS-linux.txt`. The five bundle
+entries in `SHA256SUMS.txt` and all eight Linux entries in `SHA256SUMS-linux.txt` verify
+with 0 mismatches. The published `5do-1.23.0-win-x64.zip` reports 1.23.0, passes
+`selftest` 15/15, writes `FRONTEND SMOKE OK 1.23.0`, and reproduces the 600-frame hash
+`0x110E7DC5` at PC `0x00059960`. The published win-arm64 PE apphosts and native libraries
+are all ARM64 (`0xAA64`). The AUR `PKGBUILD` checksums were filled from the published
+Linux tarballs, and local copies of the five bundles are under
+`src/FiveDo.Frontend.Avalonia/bin/Release`.
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
