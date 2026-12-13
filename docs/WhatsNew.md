@@ -1,9 +1,12 @@
 # What's new in 5DO
 
-## Unreleased on master — 2026-12-12
+## 1.23.0 — 2026-12-12
 
-This section tracks work merged after the v1.22.0 tag and is not a released
-version yet.
+**Released:** 2026-12-12
+
+5DO 1.23.0 adds runtime game patches, configurable MP4/GIF recording, private per-game
+notes, the opt-in local IPC control socket, and CEL profiling with a documented GPU CEL
+deferral. The merged 1.22.0 maintenance set remains included.
 
 - **CEL profiling and the GPU CEL deferral.** `run --cel-profile` reports CEL command
   counts and rasterizer time in text or JSON. The `VID-21` probe measured a title-dependent
@@ -15,8 +18,8 @@ version yet.
   start/stop/pause/resume, save/load slots, screenshots, and cheat toggles. Requests use
   newline-delimited JSON and a 256-bit token in `ipc/control.token`; there is no TCP
   listener. **Settings > Automation** enables the socket and rotates the token, and
-  `5do ipc` adds the client plus `info`, `token`, and `call`. Runtime patch commands
-  currently answer `command.unsupported`.
+  `5do ipc` adds the client plus `info`, `token`, and `call`. Patch commands list and
+  toggle the game-patch documents; a toggle applies on the next disc boot.
 - **Runtime game patches.** **File > Game Patches...** imports IPS, BPS, and xdelta3
   files into a per-game `patches/<gameId>.json` document and applies them in memory at
   boot, keeping one clean image. Entries support groups, authors, notes, ordering, and
@@ -92,7 +95,7 @@ version yet.
   tails, focus-loss turbo toggles, and save-directory/Continue-shelf synchronization are
   fixed as well.
 
-Validation on the merged master: **3,241/3,241 tests**, Release build, format, and
+Validation on the merged master: **3,247/3,247 tests**, Release build, format, and
 InspectCode clean, `mkdocs --strict`, and the desktop smoke marker.
 
 ## 1.22.0 — 2026-12-05

@@ -77,6 +77,18 @@
   </languages>
 
   <releases>
+    <release version="1.23.0" date="2026-12-12">
+       <description>
+         <p>
+           Runtime-patch, recording, notes, IPC, and CEL-profiling release: in-memory
+           IPS/BPS/xdelta3 game patches, configurable MP4/GIF recording, private per-game
+           notes, an opt-in local IPC control socket, and CEL profiling with the GPU CEL
+           path documented as deferred. Also includes library completion, compatibility
+           badges, true-2x completeness, turbo/macros, the ODE desktop root, disc patches,
+           the memory viewer, frame-time overlay, time stretch, and netplay hardening.
+         </p>
+       </description>
+    </release>
     <release version="1.22.0" date="2026-12-05">
        <description>
          <p>

@@ -454,7 +454,7 @@ public sealed class IpcControlSocketTests
             session,
             IpcEndpoint.Resolve(dataDirectory),
             Token,
-            version: "1.22.0");
+            version: "1.23.0");
         server.Start();
         return server;
     }

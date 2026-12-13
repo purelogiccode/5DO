@@ -1,5 +1,12 @@
 # Project Status and Next Steps
 
+**2026-12-12, v1.23.0 release:** runtime game patches, configurable MP4/GIF recording,
+private per-game notes, the local IPC control socket (including patch list/toggle), and
+CEL profiling with the GPU CEL deferral. The release also includes the post-1.22.0
+library, input, netplay, and presentation work. Debug suite **3,247/3,247**, build,
+format, InspectCode, strict docs, and the desktop smoke are clean. The 600-frame
+Wolfenstein 3D reference remains hash `0x110E7DC5` at PC `0x00059960`.
+
 **2026-12-12, GPU CEL feasibility (`VID-21`):** deferred. Added opt-in
 `Madam.ProfileCel`/`CelProfileStats` counters and `5do run --cel-profile`. Four 3D
 captures measured a **0.25-34%** CPU CEL share (Road Rash gameplay 34%, Jurassic Park
@@ -15,11 +22,12 @@ newline-delimited JSON over a Windows named pipe or a Unix domain socket scoped 
 directory, requires the 256-bit token in `ipc/control.token`, compares it in constant time,
 caps request/response frames, and returns typed errors. The desktop implements
 `IIpcSessionControl` for status, game, frame, fps, paused, start/stop/pause/resume,
-save/load slot, screenshot, and cheat list/toggle; **Settings > Automation** enables the
-socket and rotates the token. `5do ipc` adds the client, `info`, `token`, and `call`.
-Runtime patch commands currently return `command.unsupported`. There is no TCP listener,
-so remote access is impossible by construction. Evidence: `IpcControlSocketTests` (16),
-`CliIpcTests` (9), `AppSettingsStoreTests`, [IpcControl.md](IpcControl.md),
+save/load slot, screenshot, cheat list/toggle, and patch list/toggle; **Settings >
+Automation** enables the socket and rotates the token. `5do ipc` adds the client, `info`,
+`token`, and `call`. Patch toggles persist to the UX-51 documents and apply on the next
+disc boot. There is no TCP listener, so remote access is impossible by construction.
+Evidence: `IpcControlSocketTests` (16), `CliIpcTests` (9),
+`IpcPatchControllerTests`, `AppSettingsStoreTests`, [IpcControl.md](IpcControl.md),
 [CliReference.md](CliReference.md).
 
 **2026-12-12, runtime game patches (`UX-51`):** **File > Game Patches...** now imports

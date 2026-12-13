@@ -16,22 +16,16 @@
   <a href="https://github.com/purelogiccode/5DO/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License"></a>
 </p>
 
-!!! important "v1.22.0 VRR and paged-library release"
-    5DO is at v1.22.0. Adaptive sync now presents each emulated field instead of
-    re-presenting at the monitor's maximum refresh, and the game library opens with the
-    first 30 games plus on-demand `Load more` pages and a cache-first first page. The
-    release also fixes the welcome-guide BIOS folder crash (#70891) and the cover-cache
-    clear warning during an active download (#70885), and keeps expected non-3DO disc
-    errors out of bug reports (#70847). The 1.21.3 disc-browser fixes and earlier
-    archive-scan/desktop changes remain. **Unreleased on `master`:** private per-game notes,
-    library completion tracking and the Continue shelf, compatibility badges/filter/sort,
-    true-2x production completeness, turbo/autofire and macros, the ODE virtual-disc
-    desktop root, xdelta3/VCDIFF and CHD disc patches, the memory viewer and performance
-    overlay, pitch-preserving time stretch, netplay chat/delay hardening, Flatpak repository
-    diagnostics, and the theme-switch fix. **Windows x64, Linux x64, and macOS arm64** are
-    validated targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No
-    BIOS ROMs, game images, or extracted game assets are distributed here; supply legally
-    obtained files.
+!!! important "v1.23.0 runtime-patch and IPC release"
+    5DO is at v1.23.0. **File > Game Patches...** applies IPS/BPS/xdelta3 runtime patches
+    in memory, Settings > Video > Recording controls the MP4/GIF output, Game Details and
+    Game Metadata store private per-game notes, and **Settings > Automation** enables the
+    local IPC control socket for Stream Deck, OBS, and scripts. `run --cel-profile`
+    reports CEL work, and the GPU CEL path is documented as deferred. The 1.22.0
+    VRR/paged-library work and the 1.21.3 disc-browser fixes remain included. **Windows
+    x64, Linux x64, and macOS arm64** are validated targets; Linux arm64 and Windows arm64
+    pass the native runtime smoke. No BIOS ROMs, game images, or extracted game assets are
+    distributed here; supply legally obtained files.
 
 ## Start here
 
@@ -86,23 +80,23 @@
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
-| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.22.0.md) |
+| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.23.0.md) |
 | Read the license and attribution rules | [Licensing](Licensing.md), [project license](https://github.com/purelogiccode/5DO/blob/master/LICENSE), [third-party notices](https://github.com/purelogiccode/5DO/blob/master/THIRD-PARTY-NOTICES.md) |
 
 ## Current snapshot
 
-**2026-12-12, unreleased `master` after v1.22.0.** The tree adds library completion and
-the Continue shelf, compatibility badges/filter/sort, true-2x production completeness,
-turbo/autofire and macros, the ODE virtual-disc desktop root, xdelta3/VCDIFF and CHD disc
-patches, the memory viewer and frame-time overlay, pitch-preserving time stretch, netplay
-chat/delay hardening plus a final-frame completion fix, Flatpak repository/sandbox
-diagnostics, and the theme-switch fix; the post-tag audit also fixed the netplay
-completion/content fingerprint and stop paths, PAL2 true-2x clipping, memory-viewer
-region bounds, mixed-width CPU frame tails, focus-loss turbo toggles, save-directory
-synchronization, theme-label localization, per-game data cleanup/disk usage, private
-per-game notes, runtime game patches, and the `VID-21` GPU CEL deferral. The suite is
-**3,241/3,241**; Release build, format, InspectCode, strict docs, and the desktop smoke
-are clean. No tag has been cut for this snapshot.
+**2026-12-12, v1.23.0 runtime-patch and IPC release.** The release adds in-memory runtime
+game patches, configurable MP4/GIF recording, private per-game notes, the local IPC
+control socket, and CEL profiling with the GPU CEL deferral. It also includes the
+post-1.22.0 work: library completion and the Continue shelf, compatibility
+badges/filter/sort, true-2x production completeness, turbo/autofire and macros, the ODE
+virtual-disc desktop root, xdelta3/VCDIFF and CHD disc patches, the memory viewer and
+frame-time overlay, pitch-preserving time stretch, netplay chat/delay hardening, Flatpak
+repository/sandbox diagnostics, and the theme-switch fix. The post-tag audit fixed the
+netplay completion/content fingerprint and stop paths, PAL2 true-2x clipping,
+memory-viewer region bounds, mixed-width CPU frame tails, focus-loss turbo toggles, and
+save-directory synchronization. The suite is **3,247/3,247**; Release build, format,
+InspectCode, strict docs, and the desktop smoke are clean.
 
 **2026-12-05, v1.22.0 VRR and paged-library release.** Adaptive sync now presents each
 emulated field instead of re-presenting at the monitor's maximum refresh; the game
@@ -113,8 +107,8 @@ errors in bug reports (#70847). The suite is **2,740/2,740**; build, format, and
 InspectCode are clean. The tag workflow
 <https://github.com/purelogiccode/5DO/actions/runs/47485015465> published 17 assets; all
 13 `SHA256SUMS.txt` and 8 `SHA256SUMS-linux.txt` entries verify with 0 mismatches, and the
-win-x64 bundle passes `selftest` 15/15, writes `FRONTEND SMOKE OK 1.22.0`, and reproduces
-hash `0x110E7DC5` at PC `0x00059960`. See [Release notes](ReleaseNotes-1.22.0.md) and
+win-x64 bundle passes `selftest` 15/15, writes `FRONTEND SMOKE OK 1.23.0`, and reproduces
+hash `0x110E7DC5` at PC `0x00059960`. See [Release notes](ReleaseNotes-1.23.0.md) and
 [Compatibility](Compatibility.md) §10.25.
 
 **2026-12-03, v1.21.3 disc-browser maintenance release.** The Opera file-system parser

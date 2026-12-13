@@ -1,6 +1,8 @@
 # Known Issues
 
-**Snapshot:** 2026-12-05, v1.22.0. The 1.22.0 release adds source-paced VRR
+**Snapshot:** 2026-12-12, v1.23.0. The 1.23.0 release adds in-memory runtime game
+patches, configurable MP4/GIF recording, private per-game notes, the local IPC control
+socket, and CEL profiling. The 1.22.0 release added source-paced VRR
 presentation, a paged 30/100 game library with a cache-first first page, and fixes the
 welcome-guide BIOS folder crash (#70891), the cover-cache clear warning during an active
 download (#70885), and expected non-3DO disc errors filing bug reports (#70847). The
@@ -678,9 +680,9 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
 
 - The local IPC control socket is opt-in and desktop-only. The CLI is a client, not a
   host: `5do ipc` requires a running desktop session with
-  `IpcControlEnabled` (or `--ipc`) set. Runtime game patch commands are not yet wired and
-  answer `command.unsupported`; the rest of the protocol
-  (status, lifecycle, save/load, screenshot, cheats) is complete. Windows named pipes use
+  `IpcControlEnabled` (or `--ipc`) set. The protocol
+  (status, lifecycle, save/load, screenshot, cheats, patches) is complete. Windows named
+  pipes use
   `PipeOptions.CurrentUserOnly`, so a second user or a remote SMB client cannot connect;
   Unix sockets rely on the data-directory permissions plus the token. Rotating the token
   from Settings writes it on OK and restarts a running socket; `5do ipc token --rotate`

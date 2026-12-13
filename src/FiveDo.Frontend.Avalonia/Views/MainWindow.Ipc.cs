@@ -159,7 +159,7 @@ public partial class MainWindow : IIpcSessionControl
     ValueTask<IpcPatchResult[]> IIpcSessionControl.ListPatchesAsync(
         CancellationToken cancellationToken)
     {
-        return InvokeIpcAsync(RuntimePatchesUnavailable<IpcPatchResult[]>, cancellationToken);
+        return InvokeIpcAsync(ListPatchesForIpc, cancellationToken);
     }
 
     ValueTask<IpcPatchResult> IIpcSessionControl.SetPatchAsync(
@@ -167,9 +167,7 @@ public partial class MainWindow : IIpcSessionControl
         bool enabled,
         CancellationToken cancellationToken)
     {
-        _ = id;
-        _ = enabled;
-        return InvokeIpcAsync(RuntimePatchesUnavailable<IpcPatchResult>, cancellationToken);
+        return InvokeIpcAsync(() => SetPatchForIpc(id, enabled), cancellationToken);
     }
 
     private async ValueTask<T> InvokeIpcAsync<T>(
@@ -617,10 +615,30 @@ public partial class MainWindow : IIpcSessionControl
             enabled);
     }
 
-    private static T RuntimePatchesUnavailable<T>()
+    private IpcPatchResult[] ListPatchesForIpc()
     {
-        throw new IpcCommandException(
-            IpcErrorCodes.Unsupported,
-            "Runtime game patches are not available in this build.");
+        return IpcPatchController.List(
+            _settings.ResolvePatchesDirectory(),
+            _gameId);
+    }
+
+    private IpcPatchResult SetPatchForIpc(string id, bool enabled)
+    {
+        IpcPatchResult result = IpcPatchController.Set(
+            _settings.ResolvePatchesDirectory(),
+            _gameId,
+            id,
+            enabled);
+        RefreshLibraryDecorations();
+        string message = $"Patch '{result.Name}' {(enabled ? "enabled" : "disabled")}. "
+            + "Restart the disc to apply it.";
+        StatusText.Text = message;
+        ShowOsd(message, OsdSeverity.Success);
+        _logger.ForCategory(LogCategory.Storage).Information(
+            "IPC patch {Action} for {Game}: {Patch}.",
+            enabled ? "enabled" : "disabled",
+            _gameId,
+            result.Id);
+        return result;
     }
 }

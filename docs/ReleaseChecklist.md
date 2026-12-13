@@ -1,9 +1,12 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.22.0 is the current release**; five bundles (Windows/Linux
+**Release timing:** **v1.23.0 is the current release**; five bundles (Windows/Linux
 x64+arm64 and macOS arm64) are built from the same gates used for v1.0.0, v1.1.0, and
-v1.2.x. macOS is published as a DMG. v1.22.0 is the VRR and paged-library release:
+v1.2.x. macOS is published as a DMG. v1.23.0 is the runtime-patch, recording, notes, IPC,
+and CEL-profiling release: in-memory IPS/BPS/xdelta3 game patches, configurable MP4/GIF
+recording, private per-game notes, an opt-in local IPC control socket, and CEL profiling
+with a documented GPU CEL deferral. v1.22.0 was the VRR and paged-library release:
 adaptive-sync presentation follows the emulated field rate, the game library opens with
 30 rows plus on-demand 100-row pages and a cache-first first page, and the welcome-guide
 folder/cache bug reports are fixed. v1.21.3 was the disc-browser and presentation
@@ -72,6 +75,28 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 `docs/Compatibility.md`, `docs/KnownIssues.md`, and `CHANGELOG.md` as items complete.
 
 ---
+
+## 1.23.0 runtime-patch and IPC gate
+
+- [x] Wire the IPC `patches`/`patch` commands to the UX-51 patch manager through
+      `IpcPatchController`, with per-game precedence and persisted toggles; add
+      `IpcPatchControllerTests` and update the protocol, CLI, compatibility, and known-issue
+      docs.
+- [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, docs status,
+      MkDocs navigation, AppStream `<release>`, AUR `PKGBUILD`, changelog, what's new,
+      and `ReleaseNotes-1.23.0.md` to 1.23.0.
+- [ ] Full Debug and Release suites; `dotnet build`, `dotnet format`,
+      `jb inspectcode --severity=WARNING`, and `mkdocs build --strict` clean.
+- [ ] Windows x64 bundle: `--version`, `selftest`, 600-frame hash/PC, IPC patch toggle,
+      and frontend smoke.
+- [ ] Push `master`, tag `v1.23.0`, and verify the release workflow publishes the five
+      bundles, Linux packages, and both checksum manifests.
+- [ ] Download the published assets, verify both manifests (0 mismatches), and record the
+      release run and validation result in [Compatibility.md](Compatibility.md) and
+      [Status.md](Status.md).
+- [ ] Fill the AUR `PKGBUILD` `sha256sums_x86_64`/`sha256sums_aarch64` from the published
+      1.23.0 Linux tarballs and keep the local bundle copy under
+      `src/FiveDo.Frontend.Avalonia/bin/Release`.
 
 ## 1.17.1 bug-fix gate
 

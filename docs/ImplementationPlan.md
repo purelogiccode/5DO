@@ -1,8 +1,8 @@
 # 5DO Implementation Plan
 
 **Snapshot:** 2026-12-12
-**Release:** v1.22.0
-**Suite:** 3,241/3,241
+**Release:** v1.23.0
+**Suite:** 3,247/3,247
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -288,7 +288,7 @@ developer candidates.
 
 ## 3. Completed baseline
 
-**v1.22.0** is the current baseline:
+**v1.23.0** is the current baseline:
 
 - **Compatibility:** 414 unique titles soaked at 30,000 frames (60,000 for known-slow
   titles), a 378-title beyond-title matrix, **375 playable**, 0 `Behind`, 0 `Regression`.
@@ -508,7 +508,7 @@ history remains in git history; the checklist below is the current record.
   Range checks, framing, authentication, concurrency, and command tests pass.
   Evidence: [IpcControl.md](IpcControl.md), [CliReference.md](CliReference.md),
   [Configuration.md](Configuration.md), [Privacy.md](Privacy.md),
-  `IpcControlSocketTests`, `CliIpcTests`.
+  `IpcControlSocketTests`, `CliIpcTests`, `IpcPatchControllerTests`.
 
 ### 4.4 Video and presentation
 

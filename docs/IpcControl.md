@@ -155,8 +155,10 @@ Notes:
   frame) and waits for the file before responding.
 - Cheat identifiers are the cheat names shown in the cheat editor. Toggling persists
   `cheats/<gameId>.json` and applies on the next frame.
-- Runtime game patches are not yet wired to the UX-51 patch manager. This build answers
-  `patches` and `patch` with `command.unsupported`; the protocol shape is already final.
+- Runtime game patch identifiers are the stable entry IDs from the patch document.
+  `patches` lists the resolved per-game and shared entries; `patch` persists the enabled
+  flag and the change applies on the next disc boot. Per-game entries take precedence when
+  an ID exists in both documents.
 - `status.saveSlot` in JSON is zero-based. The text output prints it one-based.
 
 ## CLI reference

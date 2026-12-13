@@ -1505,8 +1505,9 @@ secret. `ipc call <json>` sends a raw request object for forward compatibility.
 
 Exit codes are `0` on success, `1` for a typed error or connection failure, and `2` for an
 unknown `ipc` subcommand. Typed errors include `unauthorized`, `session.not_running`,
-`slot.unavailable`, and `command.unsupported`. Runtime patch commands are not
-yet wired to the patch manager and answer `command.unsupported`.
+`slot.unavailable`, `target.not_found`, and `command.unsupported`. Patch commands list the
+resolved game-patch entries and persist enable/disable toggles; the next disc boot applies
+the updated set.
 
 The socket is disabled by default. Enable **Settings > Automation > Enable local IPC
 control socket**, or pass `--ipc` to the desktop executable for one launch. `--no-ipc`

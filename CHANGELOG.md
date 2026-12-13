@@ -1,12 +1,13 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.22.0, the VRR and paged
-library release on top of the 1.21.3 disc-browser maintenance release, the 1.21.2
+All notable changes are recorded here. The project is at v1.23.0, the runtime-patch,
+recording, notes, IPC, and CEL-profiling release on top of the v1.22.0 VRR and paged
+library release, the 1.21.3 disc-browser maintenance release, the 1.21.2
 archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop lobby,
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
 
-## [Unreleased]
+## [1.23.0] - 2026-12-12
 
 ### Added
 
@@ -36,8 +37,9 @@ interpolation, void-bar, and live-clock features.
   64 KiB in and 1 MiB out, connections close after three failed tokens, and no TCP port is
   opened. **Settings > Automation** enables the socket and rotates the token; desktop
   `--ipc`/`--no-ipc` override the setting for one launch; `5do ipc` provides the client
-  plus `info`, `token`, and `call`. Runtime patch commands currently answer
-  `command.unsupported`. Settings schema 14 adds `IpcControlEnabled`.
+  plus `info`, `token`, and `call`. Patch commands list and toggle the UX-51 patch
+  documents; a toggle applies on the next disc boot. Settings schema 14 adds
+  `IpcControlEnabled`.
   Framing, authentication, concurrency, typed-error, and CLI tests pass, and the protocol
   is documented in `docs/IpcControl.md` for Stream Deck/OBS/scripts.
 - **Per-game data cleanup and disk usage.** **Manage Game Data...** in Game Details and

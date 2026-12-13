@@ -2,13 +2,10 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release (2026-12-05):** v1.22.0 is the VRR and paged-library release.
-Adaptive-sync presentation follows the emulated field rate instead of re-presenting at the
-monitor's maximum refresh, the game library opens with 30 rows plus 100-row `Load more`
-pages and a cache-first first page, and display-cadence/input-to-submit telemetry is
-logged every ten seconds. It fixes the welcome-guide BIOS folder crash (#70891), the
-cover-cache clear warning during an active download (#70885), and expected non-3DO disc
-errors filing bug reports (#70847). Emulation behavior and frame hashes are unchanged.
+**Current release (2026-12-12):** v1.23.0 adds in-memory IPS/BPS/xdelta3 runtime game
+patches, configurable MP4/GIF recording, private per-game notes, the opt-in local IPC
+control socket, and CEL profiling with a documented GPU CEL deferral. Emulation behavior
+and deterministic frame hashes are unchanged.
 
 **Previous release (2026-12-03):** v1.21.3 was a disc-browser and presentation maintenance
 release. The Opera file-system parser keeps the grouping slashes that 3DO mastering tools
@@ -982,7 +979,7 @@ no GPU) from a `git archive` of the UX-61 branch, built with .NET 11.0.100 in
 
 This acceptance ran on the UX-61 branch before integration with `SYS-31`, `UX-63`,
 `VID-20`, and the theme fix. The post-integration suite passed **3,132/3,132**; the
-current `master` suite is **3,241/3,241** after `UX-51`, `UX-54`, `UX-55`, `UX-62`, and `VID-21`.
+current `master` suite is **3,247/3,247** after `UX-51`, `UX-54`, `UX-55`, `UX-62`, and `VID-21`.
 
 The acceptance run also found and fixed a pre-existing decoration bug: cover
 resolution ran on raw scanner entries and then called `LibraryItem.Update(entry)`, which
@@ -1018,7 +1015,7 @@ frame hashes, PC, audio, and save-state formats are unaffected.
 | Persistence and clearing | setting a note round-trips through `LibraryStateStore`; whitespace is trimmed; clearing removes the note text and keeps the other user data; clearing a game with no state record does not create one |
 | Search and presentation | note text matches `LibraryQuery`; the decorated library entry exposes the note in `DetailText` and `LibraryItem.Tip`; the metadata overlay never overwrites it |
 | CLI | `library note --game --set`, `--game`, `--folder`, `--query`, `--all`, and `--clear` report the expected note and counts in text and JSON; `--set` without a value, a missing game path, and `--set`/`--clear` together are rejected |
-| Tests | `LibraryNotesTests`, `CliLibraryNoteTests`, and the extended `LibraryItemTests` pass in the full **3,241/3,241** suite |
+| Tests | `LibraryNotesTests`, `CliLibraryNoteTests`, and the extended `LibraryItemTests` pass in the full **3,247/3,247** suite |
 | Frontend smoke | `FRONTEND SMOKE OK 1.22.0` after constructing the updated Game Details and Game Metadata windows |
 
 ### 10.5D VID-21 GPU CEL feasibility (2026-12-12)
@@ -1044,7 +1041,7 @@ and Road Rash's 34% is the strongest reason to revisit a title-specific prototyp
 the probe is deferred for this pass with the architecture and effort analysis in
 [`GpuCelFeasibility.md`](GpuCelFeasibility.md). `CelRasterizerTests` covers the counters,
 including reset and the packed-command/pixel path. The current Debug and Release suites
-pass **3,241/3,241**.
+pass **3,247/3,247**.
 
 ### 10.6 Windows arm64 validation (2026-11-19)
 
@@ -1616,7 +1613,7 @@ used a temporary `FIVEDO_DATA_DIR`, `FiveDo.exe "3D Atlas (USA).chd" --bios pana
 | `5do ipc save --slot 3` / `load` | `states\slot-03.tdos`, saved at frame 612, loaded at frame 611 |
 | `5do ipc screenshot` | `1590x697` PNG, 5,854 bytes, path returned |
 | `5do ipc cheats` | Two entries listed; `--enable`/`--disable` persisted to the cheat file; missing name returned `target.not_found` |
-| `5do ipc patches` | Typed `command.unsupported` (patch commands not yet wired); exit code 1 |
+| `5do ipc patches` | Live 1.23.0 run listed `IPC Demo Patch`; `--disable`/`--enable` persisted and returned the updated entry |
 | Wrong token | Typed `unauthorized`; exit code 1 |
 
 **Linux x64 (WSL Ubuntu, x86_64, .NET SDK 11.0.100, source build):** the 16
@@ -1630,6 +1627,32 @@ under load and passed on a filtered rerun. The Linux run found a real portabilit
 served; the accept path now skips it, and the IPC tests pass. This is a source-build
 socket test, not a GPU or release-bundle validation; hardware Linux presentation evidence
 remains in §10.3.
+
+### 10.27 v1.23.0 runtime-patch and IPC release (2026-12-12)
+
+**Windows x64:** the merged tree adds runtime game patches, recording settings, private
+per-game notes, the local IPC control socket (including patch list/toggle), and CEL
+profiling. The full Debug suite passes **3,247/3,247**. `IpcPatchControllerTests` covers
+listing, per-game and global toggles, duplicate-ID precedence, missing games, and unknown
+patch IDs.
+
+| Check | Result |
+|---|---|
+| `dotnet build 5DO.sln -c Debug` | 0 warnings, 0 errors |
+| `dotnet format --verify-no-changes` | clean |
+| `jb inspectcode --severity=WARNING` | 0 results |
+| `mkdocs build --strict` | success |
+| Desktop `--smoke-test` | `FRONTEND SMOKE OK 1.23.0`; `locale=en`, `firstMenuHeader=File`, `windowState=Normal` |
+| CLI `--version` / `selftest --json` | `5DO 1.23.0`; 15/15 checks pass |
+| CLI `bios info bios/panafz1.bin` | Panasonic FZ-1, MD5 `f47264dd47fe30f73ab3c010015c155b` |
+| CLI `info` on Wolfenstein 3D (USA) | 56,702 sectors, game ID `3dfcdbbff14ffb59e157e27f18d9df7b` |
+| 60-frame boot | hash `0x110E7DC5`, PC `0x00005954` |
+| 600-frame boot | hash `0x110E7DC5`, PC `0x00059960` |
+| Live IPC patch toggle | `5do ipc patches` listed `IPC Demo Patch`; `ipc patch 50f16c2cddd8 --disable/--enable` persisted and returned the updated entry |
+
+The tagged release workflow publishes the five bundles and both checksum manifests; the
+published asset and checksum results are recorded in [Status.md](Status.md) and
+[ReleaseChecklist.md](ReleaseChecklist.md).
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
