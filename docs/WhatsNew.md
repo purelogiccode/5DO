@@ -92,7 +92,7 @@ version yet.
   tails, focus-loss turbo toggles, and save-directory/Continue-shelf synchronization are
   fixed as well.
 
-Validation on the merged master: **3,190/3,190 tests**, Release build, format, and
+Validation on the merged master: **3,241/3,241 tests**, Release build, format, and
 InspectCode clean, `mkdocs --strict`, and the desktop smoke marker.
 
 ## 1.22.0 — 2026-12-05

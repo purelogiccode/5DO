@@ -101,7 +101,7 @@ completion/content fingerprint and stop paths, PAL2 true-2x clipping, memory-vie
 region bounds, mixed-width CPU frame tails, focus-loss turbo toggles, save-directory
 synchronization, theme-label localization, per-game data cleanup/disk usage, private
 per-game notes, runtime game patches, and the `VID-21` GPU CEL deferral. The suite is
-**3,190/3,190**; Release build, format, InspectCode, strict docs, and the desktop smoke
+**3,241/3,241**; Release build, format, InspectCode, strict docs, and the desktop smoke
 are clean. No tag has been cut for this snapshot.
 
 **2026-12-05, v1.22.0 VRR and paged-library release.** Adaptive sync now presents each

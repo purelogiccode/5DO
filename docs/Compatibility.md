@@ -982,7 +982,7 @@ no GPU) from a `git archive` of the UX-61 branch, built with .NET 11.0.100 in
 
 This acceptance ran on the UX-61 branch before integration with `SYS-31`, `UX-63`,
 `VID-20`, and the theme fix. The post-integration suite passed **3,132/3,132**; the
-current `master` suite is **3,190/3,190** after `UX-51`, `UX-54`, `UX-55`, `UX-62`, and `VID-21`.
+current `master` suite is **3,241/3,241** after `UX-51`, `UX-54`, `UX-55`, `UX-62`, and `VID-21`.
 
 The acceptance run also found and fixed a pre-existing decoration bug: cover
 resolution ran on raw scanner entries and then called `LibraryItem.Update(entry)`, which
@@ -1018,7 +1018,7 @@ frame hashes, PC, audio, and save-state formats are unaffected.
 | Persistence and clearing | setting a note round-trips through `LibraryStateStore`; whitespace is trimmed; clearing removes the note text and keeps the other user data; clearing a game with no state record does not create one |
 | Search and presentation | note text matches `LibraryQuery`; the decorated library entry exposes the note in `DetailText` and `LibraryItem.Tip`; the metadata overlay never overwrites it |
 | CLI | `library note --game --set`, `--game`, `--folder`, `--query`, `--all`, and `--clear` report the expected note and counts in text and JSON; `--set` without a value, a missing game path, and `--set`/`--clear` together are rejected |
-| Tests | `LibraryNotesTests`, `CliLibraryNoteTests`, and the extended `LibraryItemTests` pass in the full **3,190/3,190** suite |
+| Tests | `LibraryNotesTests`, `CliLibraryNoteTests`, and the extended `LibraryItemTests` pass in the full **3,241/3,241** suite |
 | Frontend smoke | `FRONTEND SMOKE OK 1.22.0` after constructing the updated Game Details and Game Metadata windows |
 
 ### 10.5D VID-21 GPU CEL feasibility (2026-12-12)
@@ -1044,7 +1044,7 @@ and Road Rash's 34% is the strongest reason to revisit a title-specific prototyp
 the probe is deferred for this pass with the architecture and effort analysis in
 [`GpuCelFeasibility.md`](GpuCelFeasibility.md). `CelRasterizerTests` covers the counters,
 including reset and the packed-command/pixel path. The current Debug and Release suites
-pass **3,190/3,190**.
+pass **3,241/3,241**.
 
 ### 10.6 Windows arm64 validation (2026-11-19)
 

@@ -34,7 +34,7 @@ public sealed class CliRecordingTests
             Console.SetOut(output);
             Console.SetError(error);
             var code = global::FiveDo.Cli.Program.Main(args);
-            return new CliResult(code, output.ToString() + error.ToString());
+            return new CliResult(code, output.GetStringBuilder().Append(error.GetStringBuilder()).ToString());
         }
         finally
         {

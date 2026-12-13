@@ -4086,7 +4086,7 @@ public partial class MainWindow : Window, IDisposable
         var directory = _settings.ResolveScreenshotDirectory();
         var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : SanitizeFileName(_gameName);
         var labelPart = string.IsNullOrWhiteSpace(label) ? string.Empty : $"-{SanitizeFileName(label)}";
-        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         ScreenshotFormat format = _settings.ScreenshotFormat;
         var extension = format switch
         {
@@ -4237,7 +4237,7 @@ public partial class MainWindow : Window, IDisposable
         var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : SanitizeFileName(_gameName);
         var stamp = DateTime.Now.ToString(
             "yyyyMMdd-HHmmss",
-            System.Globalization.CultureInfo.InvariantCulture);
+            CultureInfo.InvariantCulture);
         _inputRecordingPath = Path.Combine(directory, $"{name}-{stamp}-input.txt");
         _inputRecorder = new InputRecorder();
         _input.FrameProvider = () => _machine?.FramesExecuted ?? 0;
@@ -4323,7 +4323,7 @@ public partial class MainWindow : Window, IDisposable
             : "5do";
         var stamp = DateTime.Now.ToString(
             "yyyyMMdd-HHmmss",
-            System.Globalization.CultureInfo.InvariantCulture);
+            CultureInfo.InvariantCulture);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Record 5DO Movie",
@@ -4596,8 +4596,8 @@ public partial class MainWindow : Window, IDisposable
             ["cdromTiming"] = tuning.CdromTiming.ToString(),
             ["cdSpeed"] = tuning.CdSpeed.ToString(),
             ["memory"] = MemoryLayout.FormatCode(tuning.MemoryConfiguration),
-            ["cpuClock"] = tuning.ArmClock.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["randomSeed"] = tuning.RandomSeed?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "default",
+            ["cpuClock"] = tuning.ArmClock.ToString(CultureInfo.InvariantCulture),
+            ["randomSeed"] = tuning.RandomSeed?.ToString(CultureInfo.InvariantCulture) ?? "default",
             ["fixMode"] = $"0x{(uint)tuning.FixMode:x8}",
             ["highResolution"] = tuning.HighResolution.ToString(),
             ["trueHighResolution"] = tuning.TrueHighResolution.ToString(),
@@ -4988,7 +4988,7 @@ public partial class MainWindow : Window, IDisposable
         if (renderer is { } capabilities)
         {
             text.AppendLine(
-                System.Globalization.CultureInfo.InvariantCulture,
+                CultureInfo.InvariantCulture,
                 $"Renderer: {capabilities.Name} {capabilities.MajorVersion}.{capabilities.MinorVersion} "
                 + $"({capabilities.Api}), max texture {capabilities.MaxTextureSize}.");
         }
@@ -5021,7 +5021,7 @@ public partial class MainWindow : Window, IDisposable
             }
 
             text.AppendLine(
-                System.Globalization.CultureInfo.InvariantCulture,
+                CultureInfo.InvariantCulture,
                 $"Machine: frame {frames}, PC 0x{pc:x8}, DSP 0x{dspPc:x4}.");
         }
 
@@ -6602,7 +6602,7 @@ public partial class MainWindow : Window, IDisposable
             var entry = entries[i];
             var time = entry.TimestampUtc == default
                 ? string.Empty
-                : entry.TimestampUtc.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + " ";
+                : entry.TimestampUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " ";
             lines.Add($"{time}[{entry.Level,-11}] {entry.Category,-12} {entry.Message}");
         }
 
@@ -7715,7 +7715,7 @@ public partial class MainWindow : Window, IDisposable
         {
             AchievementNotificationKind.AchievementUnlocked =>
                 string.Create(
-                    System.Globalization.CultureInfo.InvariantCulture,
+                    CultureInfo.InvariantCulture,
                     $"Achievement unlocked: {notification.Title} ({notification.Points} pts)"),
             AchievementNotificationKind.AchievementProgress =>
                 $"{notification.Title}: {notification.Message}",
@@ -7773,7 +7773,7 @@ public partial class MainWindow : Window, IDisposable
         AchievementUnlockTitle.Text = notification.Title;
         AchievementUnlockPoints.Text = notification.Points > 0
             ? string.Create(
-                System.Globalization.CultureInfo.InvariantCulture,
+                CultureInfo.InvariantCulture,
                 $"{notification.Points} points")
             : "Unofficial";
         AchievementUnlockPanel.IsVisible = true;
@@ -7821,11 +7821,11 @@ public partial class MainWindow : Window, IDisposable
                 : " softcore";
             string pending = state.PendingUnlocks + state.PendingLeaderboardScores > 0
                 ? string.Create(
-                    System.Globalization.CultureInfo.InvariantCulture,
+                    CultureInfo.InvariantCulture,
                     $" · {state.PendingUnlocks + state.PendingLeaderboardScores} pending")
                 : string.Empty;
             RetroAchievementsText.Text = string.Create(
-                System.Globalization.CultureInfo.InvariantCulture,
+                CultureInfo.InvariantCulture,
                 $"RA{mode}: {state.UnlockedAchievements}/{state.TotalAchievements} · {state.UnlockedPoints}/{state.TotalPoints} pts{pending}");
         }
         else
@@ -7835,7 +7835,7 @@ public partial class MainWindow : Window, IDisposable
                 : string.Empty;
             string pending = state.PendingUnlocks + state.PendingLeaderboardScores > 0
                 ? string.Create(
-                    System.Globalization.CultureInfo.InvariantCulture,
+                    CultureInfo.InvariantCulture,
                     $" · {state.PendingUnlocks + state.PendingLeaderboardScores} pending")
                 : string.Empty;
             RetroAchievementsText.Text = $"RA{mode}: {state.Username}{pending}";
