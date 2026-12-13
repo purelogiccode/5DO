@@ -85,10 +85,13 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 - [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, docs status,
       MkDocs navigation, AppStream `<release>`, AUR `PKGBUILD`, changelog, what's new,
       and `ReleaseNotes-1.23.0.md` to 1.23.0.
-- [ ] Full Debug and Release suites; `dotnet build`, `dotnet format`,
-      `jb inspectcode --severity=WARNING`, and `mkdocs build --strict` clean.
-- [ ] Windows x64 bundle: `--version`, `selftest`, 600-frame hash/PC, IPC patch toggle,
-      and frontend smoke.
+- [x] Full Debug and Release suites **3,247/3,247**; `dotnet build`, `dotnet format`,
+      `jb inspectcode --severity=WARNING` (**0 results**), and `mkdocs build --strict`
+      clean.
+- [x] Windows x64 bundle: `--version` 1.23.0, `selftest` 15/15, 600-frame hash
+      `0x110E7DC5` / PC `0x00059960`, live IPC patch toggle, and
+      `FRONTEND SMOKE OK 1.23.0`. Linux x64 bundle: `--version`, `selftest` 15/15, and
+      Xvfb frontend smoke. Linux arm64 bundle: AArch64 ELF apphosts and clean contents.
 - [ ] Push `master`, tag `v1.23.0`, and verify the release workflow publishes the five
       bundles, Linux packages, and both checksum manifests.
 - [ ] Download the published assets, verify both manifests (0 mismatches), and record the

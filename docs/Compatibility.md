@@ -1632,7 +1632,8 @@ remains in §10.3.
 
 **Windows x64:** the merged tree adds runtime game patches, recording settings, private
 per-game notes, the local IPC control socket (including patch list/toggle), and CEL
-profiling. The full Debug suite passes **3,247/3,247**. `IpcPatchControllerTests` covers
+profiling. The full Debug and Release suites pass **3,247/3,247**.
+`IpcPatchControllerTests` covers
 listing, per-game and global toggles, duplicate-ID precedence, missing games, and unknown
 patch IDs.
 
@@ -1649,8 +1650,12 @@ patch IDs.
 | 60-frame boot | hash `0x110E7DC5`, PC `0x00005954` |
 | 600-frame boot | hash `0x110E7DC5`, PC `0x00059960` |
 | Live IPC patch toggle | `5do ipc patches` listed `IPC Demo Patch`; `ipc patch 50f16c2cddd8 --disable/--enable` persisted and returned the updated entry |
+| win-x64 bundle | `5DO 1.23.0`; `selftest` 15/15; 600-frame hash `0x110E7DC5` at PC `0x00059960`; `FRONTEND SMOKE OK 1.23.0`; bundled IPC patch toggle passed |
+| linux-x64 bundle (WSL) | `5DO 1.23.0`; `selftest` 15/15; `FRONTEND SMOKE OK 1.23.0` under Xvfb |
+| linux-arm64 bundle | AArch64 ELF apphosts; no PDB/XML files; release-workflow smoke pending |
+| Local bundle checksums | `SHA256SUMS.txt` written for win-x64, linux-x64, and linux-arm64 |
 
-The tagged release workflow publishes the five bundles and both checksum manifests; the
+The tagged release workflow publishes all five bundles and both checksum manifests; the
 published asset and checksum results are recorded in [Status.md](Status.md) and
 [ReleaseChecklist.md](ReleaseChecklist.md).
 

@@ -3,9 +3,12 @@
 **2026-12-12, v1.23.0 release:** runtime game patches, configurable MP4/GIF recording,
 private per-game notes, the local IPC control socket (including patch list/toggle), and
 CEL profiling with the GPU CEL deferral. The release also includes the post-1.22.0
-library, input, netplay, and presentation work. Debug suite **3,247/3,247**, build,
-format, InspectCode, strict docs, and the desktop smoke are clean. The 600-frame
-Wolfenstein 3D reference remains hash `0x110E7DC5` at PC `0x00059960`.
+library, input, netplay, and presentation work. Debug and Release suites
+**3,247/3,247**, build, format, InspectCode, strict docs, and the desktop smoke are clean.
+The 600-frame Wolfenstein 3D reference remains hash `0x110E7DC5` at PC `0x00059960`.
+Local win-x64, linux-x64, and linux-arm64 bundles pass `--version`, `selftest`, and the
+available frontend smoke; the win-x64 bundle reproduces the 600-frame hash and its IPC
+patch toggle. Windows arm64 and macOS arm64 bundles are produced by the release workflow.
 
 **2026-12-12, GPU CEL feasibility (`VID-21`):** deferred. Added opt-in
 `Madam.ProfileCel`/`CelProfileStats` counters and `5do run --cel-profile`. Four 3D

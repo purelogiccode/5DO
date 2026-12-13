@@ -73,15 +73,18 @@ Wolfenstein 3D reference remains hash `0x110E7DC5` at PC `0x00059960`.
 
 ## Validation
 
-- Full Debug suite: **3,247/3,247**; Release suite and bundle smoke results are recorded in
-  `docs/Compatibility.md` §10.27.
+- Full Debug and Release suites: **3,247/3,247**.
 - `dotnet build 5DO.sln -c Debug`: 0 warnings, 0 errors.
 - `dotnet format 5DO.sln --verify-no-changes` and
   `jb inspectcode 5DO.sln --severity=WARNING`: 0 results.
 - `mkdocs build --strict`: success.
-- Desktop `--smoke-test`: `FRONTEND SMOKE OK 1.23.0`.
-- CLI: `--version`, `selftest --json`, `bios info`, `info`, and a 600-frame Wolfenstein 3D
-  run reproduce hash `0x110E7DC5` at PC `0x00059960`.
+- Desktop `--smoke-test`: `FRONTEND SMOKE OK 1.23.0` on Windows x64 and under Xvfb on
+  Linux x64.
+- CLI: `--version`, `selftest --json` (15/15), `bios info`, `info`, and a 600-frame
+  Wolfenstein 3D run reproduce hash `0x110E7DC5` at PC `0x00059960`.
+- Local win-x64, linux-x64, and linux-arm64 bundles build; the win-x64 bundle repeats the
+  CLI and frontend checks and the bundled IPC patch toggle. Windows arm64 and macOS arm64
+  bundles are built by the release workflow.
 
 ## Known issues
 
