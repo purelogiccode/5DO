@@ -1,5 +1,12 @@
 # Project Status and Next Steps
 
+**2026-12-13, 5DO bug-report cleanup:** the twelve unresolved 5DO reports are fixed or
+verified. **File > Save Slots...** no longer throws during XAML initialization when the
+filter/sort defaults raise `SelectionChanged` before the manager is assigned. A stale
+native `libSkiaSharp` from an older extraction and a missing X11 display now produce an
+actionable startup message and are not filed as fatal crash reports. Suite
+**3,316/3,316**, build, format, strict docs, and the desktop smoke pass.
+
 **2026-12-13, hardware inspector (`UX-67`):** **Tools > Hardware Inspector...** adds a
 live read-only view of ARM60 registers/CPSR/mode, CLIO timers/FIQ/registers, MADAM
 CEL/DMA/PLUT/PBUS, SPORT, DSP, CD-ROM, and the memory map. Pause/resume and frame-step

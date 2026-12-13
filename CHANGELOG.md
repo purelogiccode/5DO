@@ -29,6 +29,16 @@ interpolation, void-bar, and live-clock features.
 
 ### Fixed
 
+- **Save Slots initialization crash.** The filter and sort combo boxes can raise
+  `SelectionChanged` while `SaveSlotsWindow` is still loading its XAML, before the slot
+  manager and named controls are assigned. Refresh and thumbnail updates now wait for
+  initialization, so opening **File > Save Slots...** no longer throws a
+  `NullReferenceException`.
+- **Startup errors for stale native libraries and missing displays.** A mismatched
+  `libSkiaSharp` left over from an older extraction and an unreachable X11 display now
+  produce an actionable message instead of a fatal crash report. The startup folder is
+  included, and the Skia message explains that the complete release archive must be
+  extracted into a clean folder.
 - **CLI automatic-update safety.** `5do update install --yes` now holds the
   data-directory instance lock and refuses while a 5DO desktop is running, or when
   `FIVEDO_ALLOW_MULTIPLE=1` is set. The helper can no longer copy over a live

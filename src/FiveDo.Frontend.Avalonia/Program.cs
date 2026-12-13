@@ -483,6 +483,24 @@ internal static class Program
         }
         catch (Exception exception)
         {
+            var startupFailure = DescribeStartupFailure(exception);
+            if (startupFailure is not null)
+            {
+                Console.Error.WriteLine(startupFailure);
+                // A stale native library or a missing display is an environment or
+                // deployment problem, not an application crash. Keep it out of bug reports.
+                Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Error(
+                    "Startup environment/deployment failure: {Message}",
+                    exception.Message);
+                if (!IsAutomatedRun(args) && OperatingSystem.IsWindows())
+                {
+                    ShowStartupError(startupFailure);
+                }
+
+                Environment.ExitCode = 1;
+                return;
+            }
+
             Serilog.Log.Fatal(exception, "Desktop frontend terminated unexpectedly.");
             Environment.ExitCode = 1;
         }
@@ -681,6 +699,60 @@ internal static class Program
         "user32.dll",
         CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     private static extern int MessageBoxW(IntPtr window, string text, string caption, uint type);
+
+    /// <summary>
+    /// Describes a startup failure that is caused by the deployment folder or the
+    /// environment rather than by an application defect.
+    /// </summary>
+    /// <param name="exception">Exception raised while starting the desktop shell.</param>
+    /// <returns>An actionable message, or <see langword="null"/> for a real crash.</returns>
+    internal static string? DescribeStartupFailure(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        if (ContainsFailure(exception, "libSkiaSharp")
+            || ContainsFailure(exception, "SkiaSharp.SKImageInfo"))
+        {
+            return "5DO cannot start because the native libSkiaSharp library in its folder is from a different release."
+                + Environment.NewLine
+                + "The native library does not match this build."
+                + Environment.NewLine
+                + Environment.NewLine
+                + "Extract the complete 5DO release ZIP into a clean folder and run FiveDo.exe from there. "
+                + "Do not copy only FiveDo.exe over an older installation."
+                + Environment.NewLine
+                + Environment.NewLine
+                + "Folder: "
+                + AppContext.BaseDirectory;
+        }
+
+        if (ContainsFailure(exception, "XOpenDisplay failed")
+            || ContainsFailure(exception, "Could not open X display")
+            || ContainsFailure(exception, "Unable to open X display"))
+        {
+            return "5DO cannot start because it could not open an X11 display."
+                + Environment.NewLine
+                + "Run it from a graphical desktop session, or set DISPLAY to a reachable X server."
+                + Environment.NewLine
+                + Environment.NewLine
+                + "Folder: "
+                + AppContext.BaseDirectory;
+        }
+
+        return null;
+    }
+
+    private static bool ContainsFailure(Exception exception, string fragment)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current.Message.Contains(fragment, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static void ShowStartupError(string message)
     {

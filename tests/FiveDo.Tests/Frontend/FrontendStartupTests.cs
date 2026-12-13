@@ -40,6 +40,38 @@ public class FrontendStartupTests
     }
 
     [Fact]
+    public void DescribeStartupFailure_ExplainsAStaleSkiaNativeLibrary()
+    {
+        var exception = new TypeInitializationException(
+            "SkiaSharp.SKImageInfo",
+            new InvalidOperationException(
+                "The version of the native libSkiaSharp library (119.0) is incompatible with this version of SkiaSharp."));
+
+        var message = Program.DescribeStartupFailure(exception);
+
+        Assert.NotNull(message);
+        Assert.Contains("libSkiaSharp", message, StringComparison.Ordinal);
+        Assert.Contains("clean folder", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("X11", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DescribeStartupFailure_ExplainsAMissingX11Display()
+    {
+        var message = Program.DescribeStartupFailure(new InvalidOperationException("XOpenDisplay failed"));
+
+        Assert.NotNull(message);
+        Assert.Contains("X11 display", message, StringComparison.Ordinal);
+        Assert.Contains("DISPLAY", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DescribeStartupFailure_LeavesRealCrashesUnclassified()
+    {
+        Assert.Null(Program.DescribeStartupFailure(new InvalidOperationException("boom")));
+    }
+
+    [Fact]
     public void FindOptionValue_ReturnsTheFollowingArgument()
     {
         Assert.Equal("out.txt", Program.FindOptionValue(["--smoke-output", "out.txt"], "--smoke-output"));

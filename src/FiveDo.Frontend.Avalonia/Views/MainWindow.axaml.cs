@@ -393,6 +393,7 @@ public partial class MainWindow : Window, IDisposable
             _ = new RamSearchWindow();
             _ = new MemoryViewerWindow();
             _ = new HardwareInspectorWindow();
+            _ = new SaveSlotsWindow();
             _ = new DiscBrowserWindow();
             _ = new DiscInfoWindow();
             _ = new BiosNvramManagerWindow();

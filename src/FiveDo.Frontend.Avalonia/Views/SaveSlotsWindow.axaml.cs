@@ -23,6 +23,7 @@ public partial class SaveSlotsWindow : Window, IDisposable
     private readonly bool _allowLoad;
     private readonly string? _currentGameId;
     private Bitmap? _thumbnail;
+    private bool _initialized;
 
     /// <summary>Creates the dialog with the default slot directory.</summary>
     public SaveSlotsWindow()
@@ -75,6 +76,7 @@ public partial class SaveSlotsWindow : Window, IDisposable
             allowLoad
                 ? "Select a save slot. Double-click to load it."
                 : "Select a save slot. Loading is disabled in hardcore mode; saving and deleting remain available.");
+        _initialized = true;
         Refresh();
     }
 
@@ -90,6 +92,11 @@ public partial class SaveSlotsWindow : Window, IDisposable
 
     private void UpdateThumbnail()
     {
+        if (!_initialized)
+        {
+            return;
+        }
+
         _thumbnail?.Dispose();
         _thumbnail = null;
         ThumbnailImage.Source = null;
@@ -289,6 +296,11 @@ public partial class SaveSlotsWindow : Window, IDisposable
 
     private void Refresh()
     {
+        if (!_initialized)
+        {
+            return;
+        }
+
         int selectedSlot = SlotList.SelectedItem is SaveStateSlotInfo selected
             ? selected.Slot
             : _manager.CurrentSlot;
