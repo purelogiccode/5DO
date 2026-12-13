@@ -207,13 +207,19 @@ internal static class MacObjC
     private static readonly nint NsWindowClass = ObjCGetClass("NSWindow");
     private static readonly nint NsStringClass = ObjCGetClass("NSString");
     private static readonly nint NsDateClass = ObjCGetClass("NSDate");
+    private static readonly nint NsProcessInfoClass = ObjCGetClass("NSProcessInfo");
     private static readonly nint CaMetalLayerClass = LoadQuartzCoreClass("CAMetalLayer");
+    private static readonly nint ProcessInfoSelector = Sel("processInfo");
+    private static readonly nint BeginActivitySelector = Sel("beginActivityWithOptions:reason:");
+    private static readonly nint EndActivitySelector = Sel("endActivity:");
+    private static readonly nint InitWithUtf8StringSelector = Sel("initWithUTF8String:");
 
     private static readonly nint MsgSendAddress = LoadMsgSendAddress();
 
     private static readonly MsgSendPtr SendPtr = GetMsgSend<MsgSendPtr>();
     private static readonly MsgSendVoid SendVoid = GetMsgSend<MsgSendVoid>();
     private static readonly MsgSendPtrPtr SendPtrPtr = GetMsgSend<MsgSendPtrPtr>();
+    private static readonly MsgSendPtrULongPtr SendPtrULongPtr = GetMsgSend<MsgSendPtrULongPtr>();
     private static readonly MsgSendVoidBool SendVoidBool = GetMsgSend<MsgSendVoidBool>();
     private static readonly MsgSendVoidPtr SendVoidPtr = GetMsgSend<MsgSendVoidPtr>();
     private static readonly MsgSendVoidDouble SendVoidDouble = GetMsgSend<MsgSendVoidDouble>();
@@ -468,6 +474,62 @@ internal static class MacObjC
         }
     }
 
+    /// <summary>
+    /// Starts an <c>NSProcessInfo</c> activity assertion that prevents App Nap and timer
+    /// coalescing while the emulator shell is open. Idle system sleep is still allowed.
+    /// </summary>
+    /// <param name="reason">Reason shown in macOS power diagnostics.</param>
+    /// <returns>The activity token, or zero when the assertion could not be created.</returns>
+    internal static nint BeginProcessActivity(string reason)
+    {
+        nint processInfo = SendPtr(NsProcessInfoClass, ProcessInfoSelector);
+        if (processInfo == 0)
+        {
+            return 0;
+        }
+
+        // NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical.
+        const ulong options = 0x00FFFFFFUL | 0xFF00000000UL;
+        nint nsReason = CreateOwnedString(reason);
+        try
+        {
+            return SendPtrULongPtr(processInfo, BeginActivitySelector, options, nsReason);
+        }
+        finally
+        {
+            Release(nsReason);
+        }
+    }
+
+    /// <summary>Ends an activity assertion returned by <see cref="BeginProcessActivity"/>.</summary>
+    /// <param name="activity">Activity token, or zero.</param>
+    internal static void EndProcessActivity(nint activity)
+    {
+        if (activity == 0)
+        {
+            return;
+        }
+
+        nint processInfo = SendPtr(NsProcessInfoClass, ProcessInfoSelector);
+        if (processInfo != 0)
+        {
+            SendVoidPtr(processInfo, EndActivitySelector, activity);
+        }
+    }
+
+    private static nint CreateOwnedString(string value)
+    {
+        nint utf8 = Marshal.StringToHGlobalAnsi(value);
+        try
+        {
+            return SendPtrPtr(SendPtr(NsStringClass, AllocSelector), InitWithUtf8StringSelector, utf8);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(utf8);
+        }
+    }
+
     private static bool RespondsTo(nint obj, nint selector)
     {
         return obj != 0 && SendBoolPtr(obj, RespondsToSelectorSelector, selector) != 0;
@@ -581,6 +643,9 @@ internal static class MacObjC
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate nint MsgSendPtrPtr(nint receiver, nint selector, nint arg1);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate nint MsgSendPtrULongPtr(nint receiver, nint selector, ulong arg1, nint arg2);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void MsgSendVoidBool(nint receiver, nint selector, byte arg1);

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host.Rewind;
 using FiveDo.Input;
 using FiveDo.Machine;
@@ -431,10 +432,15 @@ public sealed class CoreRunner : IDisposable
                 // still need a warning in the log.
                 if (logTimeout)
                 {
-                    Serilog.Log.Warning(
-                        "The core thread did not stop within {TimeoutSeconds} seconds (state {ThreadState}).",
-                        StopTimeout.TotalSeconds,
-                        thread.ThreadState);
+                    // A blocked disc read or audio-driver callback can delay the core
+                    // thread past the join window. The frontend handles that condition
+                    // and keeps the session intact, so it is not a defect report.
+                    Serilog.Log.ForContext<CoreRunner>()
+                        .WithoutBugReport()
+                        .Warning(
+                            "The core thread did not stop within {TimeoutSeconds} seconds (state {ThreadState}).",
+                            StopTimeout.TotalSeconds,
+                            thread.ThreadState);
                 }
                 else
                 {

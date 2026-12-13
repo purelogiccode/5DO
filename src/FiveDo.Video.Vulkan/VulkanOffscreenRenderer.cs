@@ -3053,6 +3053,16 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
         }
     }
 
+    internal static bool IsAcquireResultValid(Result result)
+    {
+        return result is Result.Success or Result.SuboptimalKhr or Result.Timeout or Result.NotReady;
+    }
+
+    internal static bool NeedsSwapchainRecreateOnPresent(Result result)
+    {
+        return result is Result.ErrorOutOfDateKhr or Result.SuboptimalKhr;
+    }
+
     private static void Check(Result result, string operation)
     {
         if (result != Result.Success)

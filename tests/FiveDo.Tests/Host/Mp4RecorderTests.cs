@@ -89,6 +89,11 @@ public sealed class Mp4RecorderTests
             () => Mp4Recorder.SelectEncoder(Encoders, VideoRecordingCodec.H264Amf));
         Assert.Equal(VideoRecordingCodec.H264Amf, exception.Codec);
         Assert.Contains("h264_amf", exception.Message, StringComparison.Ordinal);
+
+        var videoToolbox = Assert.Throws<RecordingCodecUnavailableException>(
+            () => Mp4Recorder.SelectEncoder(Encoders, VideoRecordingCodec.H264Videotoolbox));
+        Assert.Equal(VideoRecordingCodec.H264Videotoolbox, videoToolbox.Codec);
+        Assert.Contains("h264_videotoolbox", videoToolbox.Message, StringComparison.Ordinal);
     }
 
     [Fact]

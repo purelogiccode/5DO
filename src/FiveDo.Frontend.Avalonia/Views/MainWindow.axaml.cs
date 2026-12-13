@@ -215,6 +215,7 @@ public partial class MainWindow : Window, IDisposable
     private double _overlayDragOffsetY;
     private readonly FocusPausePolicy _focusPause = new();
     private readonly DisplaySleepPolicy _displaySleep = new(DisplaySleepBackend.Create());
+    private MacProcessActivity? _macActivity;
 
     /// <summary>
     /// Gets the first top-level menu header after localization. Smoke-test evidence uses
@@ -489,6 +490,9 @@ public partial class MainWindow : Window, IDisposable
         }
 
         ReportWaylandSession();
+        // Keep macOS App Nap and timer coalescing from starving the core thread while the
+        // shell is open. This is a no-op on other platforms.
+        _macActivity = MacProcessActivity.Begin("5DO emulation");
 
         if (!_settings.FirstRunCompleted
             && string.IsNullOrWhiteSpace(_settings.BiosPath)
@@ -2495,7 +2499,9 @@ public partial class MainWindow : Window, IDisposable
         if (_runner?.StopAndWait() == false)
         {
             StatusText.Text = "The core thread did not stop; try again before resetting the machine.";
-            _logger.ForCategory(LogCategory.Host).Warning(
+            // A slow stop is a handled environmental condition (blocking disc read or
+            // audio-driver callback), not an emulator fault.
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 "Emulation stop timed out; the machine was not reset.");
             return;
         }
@@ -7528,7 +7534,7 @@ public partial class MainWindow : Window, IDisposable
             {
                 StatusText.Text =
                     "The core thread did not stop; the machine was not restarted.";
-                _logger.ForCategory(LogCategory.Host).Warning(
+                _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                     "Emulation option change could not stop the core thread; the machine was not restarted.");
                 return;
             }
@@ -10126,6 +10132,8 @@ public partial class MainWindow : Window, IDisposable
         _libraryScanCts?.Dispose();
         _libraryScanCts = null;
         ClearLibraryItems();
+        _macActivity?.Dispose();
+        _macActivity = null;
         _logger.ForCategory(LogCategory.Host).Information("Desktop shell shut down.");
     }
 

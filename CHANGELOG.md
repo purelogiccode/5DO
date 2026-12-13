@@ -9,6 +9,21 @@ interpolation, void-bar, and live-clock features.
 
 ## [Unreleased]
 
+### Fixed
+
+- **macOS native Vulkan presentation.** `VK_SUBOPTIMAL_KHR` from
+  `vkAcquireNextImageKHR` is now accepted as a valid acquire: the frame is presented and
+  the swapchain is rebuilt on the next pass instead of failing the native surface and
+  falling back to the offscreen presenter. `VK_NOT_READY` skips the frame cleanly.
+- **macOS App Nap and core-thread stop timeouts.** The desktop shell holds an
+  `NSProcessInfo` activity assertion (`UserInitiatedAllowingIdleSystemSleep |
+  LatencyCritical`) while open, so App Nap cannot starve the core thread during reset,
+  stop, or shutdown. A stop timeout caused by a blocked disc/audio call is handled
+  without filing a bug report.
+- **Recording codec errors.** A requested MP4 encoder that the installed FFmpeg does not
+  provide is reported as a normal CLI/desktop error; the CLI does not file it as a fatal
+  bug report.
+
 ### Changed
 
 - Reorganized the desktop menus into **File**, **Disc**, **Emulation**, **Netplay**,

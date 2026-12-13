@@ -558,13 +558,21 @@ public sealed unsafe partial class VulkanOffscreenRenderer
             return;
         }
 
-        if (acquire is Result.Timeout or Result.ErrorSurfaceLostKhr)
+        if (acquire is Result.Timeout or Result.NotReady or Result.ErrorSurfaceLostKhr)
         {
             // Never block the UI thread indefinitely on an occluded or minimized surface.
             return;
         }
 
-        Check(acquire, "vkAcquireNextImageKHR");
+        if (!IsAcquireResultValid(acquire))
+        {
+            Check(acquire, "vkAcquireNextImageKHR");
+            return;
+        }
+
+        // MoltenVK reports SuboptimalKhr for a usable image. Present it once and
+        // rebuild the swapchain afterwards instead of failing the native surface.
+        bool recreateAfterPresent = acquire == Result.SuboptimalKhr;
         Check(_vk!.ResetCommandBuffer(_commandBuffer, CommandBufferResetFlags.None), "vkResetCommandBuffer");
         CommandBufferBeginInfo begin = new()
         {
@@ -654,13 +662,17 @@ public sealed unsafe partial class VulkanOffscreenRenderer
             PImageIndices = &imageIndex,
         };
         Result result = _khrSwapchain.QueuePresent(_queue, &present);
-        if (result == Result.ErrorOutOfDateKhr || result == Result.SuboptimalKhr)
+        if (NeedsSwapchainRecreateOnPresent(result))
         {
             RecreateSwapchain();
             return;
         }
 
         Check(result, "vkQueuePresentKHR");
+        if (recreateAfterPresent)
+        {
+            RecreateSwapchain();
+        }
     }
 
     private void TransitionSwapchainImage(

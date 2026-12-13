@@ -1,5 +1,13 @@
 # Project Status and Next Steps
 
+**2026-12-13, 5DO bug-report cleanup:** the unresolved 5DO reports are fixed or verified.
+The macOS native Vulkan presenter now accepts `VK_SUBOPTIMAL_KHR` instead of failing to
+the offscreen fallback; the shell holds an `NSProcessInfo` activity assertion so App Nap
+cannot starve the core thread during reset, stop, or shutdown; stop timeouts caused by a
+blocked disc/audio call are handled without filing a bug report; and the CLI reports a
+missing requested FFmpeg encoder as a normal error (already handled in 1.23.0). Suite
+**3,271/3,271**, build, format, InspectCode, strict docs, and the desktop smoke pass.
+
 **2026-12-12, visual patch creator and per-game settings:** `UX-59` adds a visual patch
 editor to the Game Patches window: create disc-file or RAM-code entries, edit metadata,
 order, kind, validate against the clean image, and import/export patch documents. RAM
