@@ -1008,6 +1008,11 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   button (**Enter** by default) to start the game. Presentation filters, Scale2X, audio,
   and CD tracing do not remove the drop; the CPU CEL rasterizer is the cost, and a GPU
   CEL path remains `VID-21`. Use `--cel-profile` to measure the same scene.
+  The 2026-12-14 arbitrary-CEL fast path predecodes small-bpp texels, skips degenerate
+  subpixel quads without a PLUT decode or quad setup, and reproduces the same SpeedFixes
+  latch from a raw-pixel table. The same 160-frame segment drops from **7.40 s to
+  6.05-6.35 s** headless and the desktop attract scene from **~15-20 fps to ~23-26 fps**
+  on the test host; frame hashes are unchanged (slot-00 continuation `0x441E5CB5`).
 - **Opera soft-reset path** (`--opera-soft-reset`, **Settings > Emulation**) remains
   opt-in and experimental. A JIT state-overwrite bug that could lose the reset PC/CPSR
   was fixed on 2026-11-21, but enabling the path without a guest CSTAT/DIPIR boot

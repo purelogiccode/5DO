@@ -10,6 +10,17 @@ interpolation, void-bar, and live-clock features.
 
 ## [Unreleased]
 
+### Performance
+
+- **Arbitrary-CEL rasterization fast path.** Minified arbitrary CELs now predecode
+  bpp 1-8 texels once per CEL and skip degenerate subpixel quads without a PLUT decode
+  or quad setup, while preserving the literal SpeedFixes latch from a raw-pixel table.
+  The AutoBahn Tokio 160-frame slot-00 segment drops from ~7.40 s to ~6.05-6.35 s
+  headless, and the desktop attract scene from ~15-20 fps to ~23-26 fps on the test
+  host. Frame hashes are unchanged; the 12,000-frame AutoBahn hash remains
+  `0x6166452E` and Wolfenstein 3D's 600-frame hash remains `0x110E7DC5`.
+  [KnownIssues.md](docs/KnownIssues.md) records the remaining CPU CEL cost and `VID-21`.
+
 ### Fixed
 
 - **Repeated screenshots at the same frame.** Screenshot names now include

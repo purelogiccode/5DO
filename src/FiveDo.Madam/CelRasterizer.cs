@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using FiveDo.Core;
 
 namespace FiveDo.Madam;
@@ -47,6 +48,10 @@ internal sealed class CelRasterizer
     private bool _resScale;
     private bool _trueScale;
     private bool _trackWork;
+    private bool _fastSkipArbitrary;
+    private byte[]? _speedFixInfo;
+    private readonly PixelDecodeResult[] _decodeTable = new PixelDecodeResult[256];
+    private int _decodeTableLength;
 
     internal CelRasterizer(CelEngine engine)
     {
@@ -106,6 +111,29 @@ internal sealed class CelRasterizer
         _resScale = ResScale != 0;
         _trueScale = _resScale && _engine.Compatibility.TrueHighResolution;
         _trackWork = _engine.TrackWork;
+        // The skip only removes a TexelDrawArbitrary call that would return before
+        // touching VRAM. Keep tracing and CEL-busy profiling on the reference path so
+        // their per-texel counts and trace lines stay identical.
+        _fastSkipArbitrary = !_trackWork && _engine.TraceWriter is null;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether an arbitrary texel quad collapses to one x pixel.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="TexelDrawArbitrary"/> returns immediately in this case, before reading
+    /// any VRAM or changing state. Minified CELs (large source sprites mapped to a few
+    /// destination pixels) hit this for most of their texels.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsDegenerateArbitraryX(int xcur, int hdx, int xdown, int hdxRow)
+    {
+        var shift = _resScale ? 15 : 16;
+        var xA = xcur >> shift;
+        var xB = (xcur + hdx) >> shift;
+        var xC = (xdown + hdxRow) >> shift;
+        var xD = xdown >> shift;
+        return xA == xB && xB == xC && xC == xD;
     }
 
     /// <summary>Renders a packed CEL. FreeDO: <c>DrawPackedCel_New</c>.</summary>
@@ -136,6 +164,7 @@ internal sealed class CelRasterizer
         }
 
         PreparePipeline();
+        PrepareDecodeTable(bpp, Math.Max(1, geometry.SpriteWidth) * Math.Max(1, geometry.SpriteHeight));
         _engine.TraceCel("packed", geometry.SpriteWidth, geometry.SpriteHeight, bpp);
 
         var xvert = geometry.XPosition1616;
@@ -511,20 +540,24 @@ internal sealed class CelRasterizer
                                 while (remaining != 0)
                                 {
                                     remaining--;
-                                    if (TexelDrawArbitrary(
-                                            repeat.Pixel,
-                                            repeat.RawVhBits,
-                                            repeat.Amv,
-                                            xcur,
-                                            ycur,
-                                            unchecked(xcur + hdx),
-                                            unchecked(ycur + hdy),
-                                            unchecked(xdown + geometry.Hdx1616),
-                                            unchecked(ydown + geometry.Hdy1616),
-                                            xdown,
-                                            ydown) != 0)
+                                    if (!_fastSkipArbitrary
+                                        || !IsDegenerateArbitraryX(xcur, hdx, xdown, geometry.Hdx1616))
                                     {
-                                        break;
+                                        if (TexelDrawArbitrary(
+                                                repeat.Pixel,
+                                                repeat.RawVhBits,
+                                                repeat.Amv,
+                                                xcur,
+                                                ycur,
+                                                unchecked(xcur + hdx),
+                                                unchecked(ycur + hdy),
+                                                unchecked(xdown + geometry.Hdx1616),
+                                                unchecked(ydown + geometry.Hdy1616),
+                                                xdown,
+                                                ydown) != 0)
+                                        {
+                                            break;
+                                        }
                                     }
 
                                     xcur = unchecked(xcur + hdx);
@@ -608,6 +641,7 @@ internal sealed class CelRasterizer
         }
 
         PreparePipeline();
+        PrepareDecodeTable(bpp, Math.Max(1, spriteWidth) * Math.Max(1, geometry.SpriteHeight));
         _engine.TraceCel("literal", spriteWidth, geometry.SpriteHeight, bpp);
         var xvert = geometry.XPosition1616;
         var yvert = geometry.YPosition1616;
@@ -703,6 +737,7 @@ internal sealed class CelRasterizer
         {
             spriteWidth -= skipX;
             geometry.SpriteWidth = spriteWidth;
+            PrepareSpeedFixProfile(bpp, Math.Max(1, spriteWidth) * Math.Max(1, geometry.SpriteHeight));
 
             var texels = 0L;
             var trace = _engine.TraceWriter is not null;
@@ -733,31 +768,61 @@ internal sealed class CelRasterizer
                         _engine.TraceProgress(texels, i, j);
                     }
 
-                    PixelDecodeResult decoded = lrForm ? DecodePixelLr(bpp) : DecodePixel(bpp);
-                    if (!decoded.Transparent)
+                    var skipDraw = _fastSkipArbitrary
+                        && IsDegenerateArbitraryX(xcur, hdx, xdown, geometry.Hdx1616);
+                    if (skipDraw && _speedFixInfo is { } speedFixInfo)
                     {
-                        if (TexelDrawArbitrary(
-                                decoded.Pixel,
-                                decoded.RawVhBits,
-                                decoded.Amv,
-                                xcur,
-                                ycur,
-                                unchecked(xcur + hdx),
-                                unchecked(ycur + hdy),
-                                unchecked(xdown + geometry.Hdx1616),
-                                unchecked(ydown + geometry.Hdy1616),
-                                xdown,
-                                ydown) != 0)
+                        // The quad cannot reach VRAM. Consume the raw texel and apply
+                        // the only remaining side effect, the literal SpeedFixes latch.
+                        uint raw = lrForm
+                            ? _engine.BitReader.ReadLrForm((byte)bpp)
+                            : _engine.BitReader.Read((byte)bpp);
+                        var entry = speedFixInfo[raw];
+                        if ((entry & 1) != 0 && compatibility.SpeedFixes < 200_001)
                         {
-                            break;
+                            compatibility.SpeedFixes = (entry & 2) != 0 ? 0 : -100_000;
                         }
-
-                        if (compatibility.SpeedFixes < 1
-                            || (compatibility.SpeedFixes >= 0 && compatibility.SpeedFixes < 200_001))
+                    }
+                    else if (skipDraw)
+                    {
+                        // 16-bpp CELs have no precomputed raw table; decode only for
+                        // the speed-fix update and skip the quad setup.
+                        PixelDecodeResult decoded = lrForm ? DecodePixelLr(bpp) : DecodePixel(bpp);
+                        if (!decoded.Transparent)
                         {
-                            compatibility.SpeedFixes = decoded.Pixel > 30000 && decoded.Pixel < 40000
-                                ? 0
-                                : -100_000;
+                            compatibility.SpeedFixes = compatibility.SpeedFixes < 200_001
+                                ? (decoded.Pixel > 30000 && decoded.Pixel < 40000 ? 0 : -100_000)
+                                : compatibility.SpeedFixes;
+                        }
+                    }
+                    else
+                    {
+                        PixelDecodeResult decoded = lrForm ? DecodePixelLr(bpp) : DecodePixel(bpp);
+                        if (!decoded.Transparent)
+                        {
+                            if (TexelDrawArbitrary(
+                                    decoded.Pixel,
+                                    decoded.RawVhBits,
+                                    decoded.Amv,
+                                    xcur,
+                                    ycur,
+                                    unchecked(xcur + hdx),
+                                    unchecked(ycur + hdy),
+                                    unchecked(xdown + geometry.Hdx1616),
+                                    unchecked(ydown + geometry.Hdy1616),
+                                    xdown,
+                                    ydown) != 0)
+                            {
+                                break;
+                            }
+
+                            if (compatibility.SpeedFixes < 1
+                                || (compatibility.SpeedFixes >= 0 && compatibility.SpeedFixes < 200_001))
+                            {
+                                compatibility.SpeedFixes = decoded.Pixel > 30000 && decoded.Pixel < 40000
+                                    ? 0
+                                    : -100_000;
+                            }
                         }
                     }
 
@@ -801,6 +866,7 @@ internal sealed class CelRasterizer
         }
 
         PreparePipeline();
+        PrepareDecodeTable(bpp, Math.Max(1, spriteWidth) * Math.Max(1, geometry.SpriteHeight));
         _engine.TraceCel("lr", spriteWidth, geometry.SpriteHeight, bpp);
         var data = unchecked((int)_engine.DataAddress);
         var xvert = geometry.XPosition1616;
@@ -1452,6 +1518,52 @@ internal sealed class CelRasterizer
         }
     }
 
+    private void PrepareSpeedFixProfile(int bpp, int texels)
+    {
+        // A degenerate arbitrary texel writes nothing; its only side effect is the
+        // literal-path SpeedFixes update. Precompute the opaque/zero state for every
+        // raw pixel so those texels can advance the bitstream without a PLUT decode.
+        const int speedFixLow = 30000;
+        const int speedFixHigh = 40000;
+        _speedFixInfo = null;
+        if (bpp > 8)
+        {
+            return;
+        }
+
+        var count = 1 << bpp;
+        if (texels < count)
+        {
+            return;
+        }
+
+        var info = new byte[count];
+        for (var i = 0; i < count; i++)
+        {
+            PixelDecodeResult decoded = _engine.Decoder.DecodeFast(
+                (uint)i,
+                _pre0,
+                _flagsRaw,
+                _plut,
+                _pre1,
+                _control0);
+            if (decoded.Transparent)
+            {
+                continue;
+            }
+
+            var value = (byte)1;
+            if (decoded.Pixel > speedFixLow && decoded.Pixel < speedFixHigh)
+            {
+                value |= 2;
+            }
+
+            info[i] = value;
+        }
+
+        _speedFixInfo = info;
+    }
+
     private void ApplyPackedRepeatSpeedFix(ushort curPix)
     {
         CompatibilityState compatibility = _engine.Compatibility;
@@ -1496,13 +1608,50 @@ internal sealed class CelRasterizer
     private PixelDecodeResult DecodePixel(int bpp)
     {
         var raw = _engine.BitReader.Read((byte)bpp);
-        return _engine.Decoder.DecodeFast(raw, _pre0, _flagsRaw, _plut, _pre1, _control0);
+        return DecodeRaw(raw);
     }
 
     private PixelDecodeResult DecodePixelLr(int bpp)
     {
         var raw = _engine.BitReader.ReadLrForm((byte)bpp);
-        return _engine.Decoder.DecodeFast(raw, _pre0, _flagsRaw, _plut, _pre1, _control0);
+        return DecodeRaw(raw);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private PixelDecodeResult DecodeRaw(uint raw)
+    {
+        return raw < (uint)_decodeTableLength
+            ? _decodeTable[raw]
+            : _engine.Decoder.DecodeFast(raw, _pre0, _flagsRaw, _plut, _pre1, _control0);
+    }
+
+    private void PrepareDecodeTable(int bpp, int texels)
+    {
+        if (bpp > 8)
+        {
+            _decodeTableLength = 0;
+            return;
+        }
+
+        var count = 1 << bpp;
+        if (texels < count)
+        {
+            _decodeTableLength = 0;
+            return;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            _decodeTable[i] = _engine.Decoder.DecodeFast(
+                (uint)i,
+                _pre0,
+                _flagsRaw,
+                _plut,
+                _pre1,
+                _control0);
+        }
+
+        _decodeTableLength = count;
     }
 
     private ushort ProcessPixel(ushort pixel, ushort amv, ushort framePixel)
