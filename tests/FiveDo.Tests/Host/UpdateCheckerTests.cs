@@ -198,7 +198,12 @@ public sealed class UpdateCheckerTests
             """));
 
         UpdateCheckResult result = await UpdateChecker.CheckAsync(
-            new UpdateCheckOptions { CachePath = Path.Combine(directory.Path, "cache.json") },
+            new UpdateCheckOptions
+            {
+                CachePath = Path.Combine(directory.Path, "cache.json"),
+                PlatformAssetToken = "win-x64",
+                AssetExtension = ".zip",
+            },
             client,
             "1.1.0",
             DateTimeOffset.UtcNow,
@@ -209,8 +214,13 @@ public sealed class UpdateCheckerTests
         Assert.True(result.Info.CanAutoUpdate);
     }
 
-    [Fact]
-    public async Task CheckAsync_ReportsANewerReleaseAndSelectsThePlatformAsset()
+    [Theory]
+    [InlineData("win-x64", ".zip")]
+    [InlineData("linux-arm64", ".tar.gz")]
+    [InlineData("osx-arm64", ".dmg")]
+    public async Task CheckAsync_ReportsANewerReleaseAndSelectsThePlatformAsset(
+        string assetToken,
+        string assetExtension)
     {
         using var directory = new TempDirectory();
         var cachePath = Path.Combine(directory.Path, "update-check.json");
@@ -222,7 +232,6 @@ public sealed class UpdateCheckerTests
             "win-arm64",
             "linux-x64",
             "linux-arm64",
-            "osx-x64",
             "osx-arm64")));
 
         UpdateCheckResult result = await UpdateChecker.CheckAsync(
@@ -230,6 +239,8 @@ public sealed class UpdateCheckerTests
             {
                 CachePath = cachePath,
                 CacheDuration = TimeSpan.FromHours(1),
+                PlatformAssetToken = assetToken,
+                AssetExtension = assetExtension,
             },
             client,
             "1.1.0",
@@ -242,10 +253,8 @@ public sealed class UpdateCheckerTests
         Assert.True(result.Info.UpdateAvailable);
         Assert.Equal("1.2.0", result.Info.LatestVersion);
         Assert.Equal("5DO 1.2.0", result.Info.ReleaseName);
-        var assetToken = UpdateChecker.PlatformAssetToken;
-        Assert.NotNull(assetToken);
-        Assert.Contains(assetToken, result.Info.AssetName);
-        Assert.Contains($"5do-1.2.0-{assetToken}.zip", result.Info.DownloadUrl);
+        Assert.Equal($"5do-1.2.0-{assetToken}{assetExtension}", result.Info.AssetName);
+        Assert.Contains($"5do-1.2.0-{assetToken}{assetExtension}", result.Info.DownloadUrl);
         Assert.NotNull(result.Info.ChecksumsUrl);
         Assert.Contains("SHA256SUMS.txt", result.Info.ChecksumsUrl, StringComparison.Ordinal);
         Assert.True(result.Info.CanAutoUpdate);
@@ -450,7 +459,10 @@ public sealed class UpdateCheckerTests
         var version = tag.TrimStart('v');
         var assets = assetTokens
             .Select(assetToken =>
-                $$"""{ "name": "5do-{{version}}-{{assetToken}}.zip", "browser_download_url": "https://github.com/purelogiccode/5DO/releases/download/{{tag}}/5do-{{version}}-{{assetToken}}.zip" }""")
+            {
+                var extension = AssetExtensionForToken(assetToken);
+                return $$"""{ "name": "5do-{{version}}-{{assetToken}}{{extension}}", "browser_download_url": "https://github.com/purelogiccode/5DO/releases/download/{{tag}}/5do-{{version}}-{{assetToken}}{{extension}}" }""";
+            })
             .Append(
                 $$"""{ "name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/purelogiccode/5DO/releases/download/{{tag}}/SHA256SUMS.txt" }""");
         return $$"""
@@ -464,6 +476,16 @@ public sealed class UpdateCheckerTests
               ]
             }
             """;
+    }
+
+    private static string AssetExtensionForToken(string token)
+    {
+        if (token.StartsWith("linux-", StringComparison.Ordinal))
+        {
+            return ".tar.gz";
+        }
+
+        return token.StartsWith("osx-", StringComparison.Ordinal) ? ".dmg" : ".zip";
     }
 
     private sealed class StaticHandler : HttpMessageHandler

@@ -133,7 +133,11 @@ public static class UpdateChecker
             }
 
             var json = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-            UpdateCacheEntry entry = ParseRelease(json, now);
+            UpdateCacheEntry entry = ParseRelease(
+                json,
+                now,
+                options.PlatformAssetToken ?? PlatformAssetToken,
+                options.AssetExtension ?? PreferredAssetExtension);
             TryWriteCache(options.CachePath, entry);
             return new UpdateCheckResult(CreateInfo(entry, currentVersion), null, FromCache: false);
         }
@@ -192,7 +196,11 @@ public static class UpdateChecker
         return age >= TimeSpan.Zero && age <= duration;
     }
 
-    private static UpdateCacheEntry ParseRelease(string json, DateTimeOffset now)
+    private static UpdateCacheEntry ParseRelease(
+        string json,
+        DateTimeOffset now,
+        string? assetToken,
+        string assetExtension)
     {
         using JsonDocument document = JsonDocument.Parse(json);
         JsonElement root = document.RootElement;
@@ -214,7 +222,7 @@ public static class UpdateChecker
             releasePage = LatestReleaseUrl;
         }
 
-        var (assetName, downloadUrl, checksumsUrl) = SelectAssets(root);
+        var (assetName, downloadUrl, checksumsUrl) = SelectAssets(root, assetToken, assetExtension);
         DateTimeOffset? publishedAt = null;
         if (DateTimeOffset.TryParse(
                 GetString(root, "published_at"),
@@ -237,11 +245,6 @@ public static class UpdateChecker
             AssetName = assetName,
             ChecksumsUrl = checksumsUrl,
         };
-    }
-
-    private static (string? Name, string? Url, string? ChecksumsUrl) SelectAssets(JsonElement root)
-    {
-        return SelectAssets(root, PlatformAssetToken, PreferredAssetExtension);
     }
 
     /// <summary>Selects the release bundle and checksum manifest for a platform token.</summary>
@@ -476,6 +479,12 @@ public sealed record UpdateCheckOptions
 
     /// <summary>Gets the network timeout.</summary>
     public TimeSpan Timeout { get; init; } = UpdateChecker.DefaultTimeout;
+
+    /// <summary>Gets the platform asset token override, or <see langword="null"/> for the running platform.</summary>
+    internal string? PlatformAssetToken { get; init; }
+
+    /// <summary>Gets the package extension override, or <see langword="null"/> for the running platform.</summary>
+    internal string? AssetExtension { get; init; }
 }
 
 /// <summary>Cached GitHub release data.</summary>

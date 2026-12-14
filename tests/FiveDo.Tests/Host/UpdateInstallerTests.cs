@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Formats.Tar;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -31,7 +33,8 @@ public sealed class UpdateInstallerTests
 
         UpdateInstallPlan plan = UpdateInstaller.Prepare(
             CreatePackage(packagePath),
-            target);
+            target,
+            UpdateInstallKind.WindowsZip);
 
         Assert.Equal(UpdateInstallKind.WindowsZip, plan.Kind);
         Assert.True(plan.CanInstall);
@@ -46,6 +49,48 @@ public sealed class UpdateInstallerTests
 
         Assert.True(Directory.Exists(plan.BackupPath));
         Assert.Equal("old", File.ReadAllText(Path.Combine(plan.BackupPath, "FiveDo.exe")));
+        Assert.False(File.Exists(Path.Combine(plan.BackupPath, "old.txt")));
+        Assert.False(File.Exists(Path.Combine(plan.BackupPath, "settings.json")));
+        Assert.False(Directory.Exists(Path.Combine(plan.BackupPath, "saves")));
+    }
+
+    [Fact]
+    public void Prepare_StagesALinuxTarballAndKeepsUserFilesOutOfTheBackup()
+    {
+        using var root = new TempDirectory();
+        var target = Directory.CreateDirectory(Path.Combine(root.Path, "app")).FullName;
+        File.WriteAllText(Path.Combine(target, "FiveDo"), "old");
+        File.WriteAllText(Path.Combine(target, "FiveDo.Cli"), "old");
+        File.WriteAllText(Path.Combine(target, "old.txt"), "old");
+        File.WriteAllText(Path.Combine(target, "settings.json"), "user settings");
+        Directory.CreateDirectory(Path.Combine(target, "saves"));
+        File.WriteAllText(Path.Combine(target, "saves", "slot.sav"), "user save");
+        var packagePath = Path.Combine(root.Path, "5do-1.2.0-linux-x64.tar.gz");
+        CreateTarGz(packagePath, new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["FiveDo"] = "new",
+            ["FiveDo.Cli"] = "new",
+            ["README.md"] = "docs",
+        });
+
+        UpdateInstallPlan plan = UpdateInstaller.Prepare(
+            CreatePackage(packagePath),
+            target,
+            UpdateInstallKind.LinuxTarGz);
+
+        Assert.Equal(UpdateInstallKind.LinuxTarGz, plan.Kind);
+        Assert.True(plan.CanInstall);
+        Assert.Equal(target, plan.TargetPath);
+        Assert.True(Directory.Exists(plan.StagingPath));
+        Assert.Equal("new", File.ReadAllText(Path.Combine(plan.StagingPath, "FiveDo")));
+        Assert.True(File.Exists(plan.HelperPath));
+        var helper = File.ReadAllText(plan.HelperPath);
+        Assert.StartsWith("#!/usr/bin/env bash", helper, StringComparison.Ordinal);
+        Assert.Contains("restore_backup", helper, StringComparison.Ordinal);
+        Assert.Contains("rolling back", helper, StringComparison.Ordinal);
+
+        Assert.True(Directory.Exists(plan.BackupPath));
+        Assert.Equal("old", File.ReadAllText(Path.Combine(plan.BackupPath, "FiveDo")));
         Assert.False(File.Exists(Path.Combine(plan.BackupPath, "old.txt")));
         Assert.False(File.Exists(Path.Combine(plan.BackupPath, "settings.json")));
         Assert.False(Directory.Exists(Path.Combine(plan.BackupPath, "saves")));
@@ -171,6 +216,21 @@ public sealed class UpdateInstallerTests
         using Stream stream = entry.Open();
         using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         writer.Write(contents);
+    }
+
+    private static void CreateTarGz(string path, IReadOnlyDictionary<string, string> entries)
+    {
+        using var file = File.Create(path);
+        using var gzip = new GZipStream(file, CompressionMode.Compress);
+        using var writer = new TarWriter(gzip, TarEntryFormat.Pax);
+        foreach (var (name, contents) in entries)
+        {
+            var entry = new PaxTarEntry(TarEntryType.RegularFile, name)
+            {
+                DataStream = new MemoryStream(Encoding.UTF8.GetBytes(contents)),
+            };
+            writer.WriteEntry(entry);
+        }
     }
 
     private static void WriteEntry(ZipArchive archive, string name, byte[] contents)

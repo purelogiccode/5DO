@@ -64,11 +64,16 @@ Wolfenstein 3D reference remains hash `0x110E7DC5` at PC `0x00059960`.
 
 ## Validation
 
-- Full Debug suite: **3,322/3,322**.
+- Full Debug suite: **3,325/3,325**.
 - `dotnet build 5DO.sln -c Debug`: 0 warnings, 0 errors.
 - `dotnet format 5DO.sln --verify-no-changes` and
   `jb inspectcode 5DO.sln --severity=WARNING`: 0 results.
 - `mkdocs build --strict`: success.
+- Cross-platform CI caught two post-1.23.0 regressions that are fixed before the tag: the
+  patch creator's explicit `Microsoft.NET.ILLink.Tasks` 11.0.1 pin broke trimmed, bundle,
+  and NativeAOT restores with NU1009, and the update tests assumed Windows asset selection
+  and staging on Linux/macOS. The SDK ILLink reference is restored and the update tests
+  now pin or stage a platform explicitly.
 - Desktop `--smoke-test`: `FRONTEND SMOKE OK 1.24.0` on Windows x64; the Save Slots,
   Hardware Inspector, and Update dialogs are constructed by the smoke pass.
 - Updater acceptance: a local 1.22.9 bundle updated to the published 1.23.0 assets on

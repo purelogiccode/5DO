@@ -30,6 +30,13 @@ interpolation, void-bar, and live-clock features.
 
 ### Fixed
 
+- **Trimmed, bundle, and NativeAOT publishing.** The explicit
+  `Microsoft.NET.ILLink.Tasks` 11.0.1 pin re-added with the patch creator overrode the
+  SDK-provided 11.0.0 reference and failed every trimmed publish, bundle, and NativeAOT
+  restore with NU1009. The SDK reference is restored, so all publish jobs build.
+- **Cross-platform update tests.** The update checker accepts an internal platform
+  token/extension for deterministic selection, and the installer can stage an explicit
+  install strategy, so the update suite no longer assumes Windows on Linux and macOS CI.
 - **Per-game aspect, output, and vsync overrides.** `ToRendererSettings` now builds the
   renderer settings from the effective per-game snapshot, so a **Disc > Per-Game
   Settings...** override of aspect, custom aspect, output resolution, or vsync reaches the

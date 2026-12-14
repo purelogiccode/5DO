@@ -7,7 +7,7 @@ hardware inspector covers ARM60, CLIO, MADAM, SPORT, DSP, CD-ROM, and the memory
 JSON/PNG snapshots and diagnostics attachment. The patch creator adds disc and RAM entries,
 per-game settings schema 15 stores safe presentation/audio overrides, the menus are
 reorganized, and macOS Vulkan/App Nap plus save-slot/startup errors are hardened. Suite
-**3,322/3,322**, build, format, InspectCode, strict docs, and the desktop smoke pass.
+**3,325/3,325**, build, format, InspectCode, strict docs, and the desktop smoke pass.
 
 **2026-12-13, 5DO bug-report cleanup:** the twelve unresolved 5DO reports are fixed or
 verified. **File > Save Slots...** no longer throws during XAML initialization when the

@@ -90,9 +90,13 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       `run --hardware-dump` / `diagnostics bundle --hardware`.
 - [x] Add the visual patch creator, safe per-game settings page and schema 15, reorganized
       menus, and the macOS Vulkan/App Nap plus save-slot/startup hardening.
+- [x] Remove the explicit `Microsoft.NET.ILLink.Tasks` 11.0.1 pin re-added by the patch
+      creator (it failed trimmed/bundle/NativeAOT restores with NU1009) and make the update
+      checker/installer tests select or stage a platform explicitly so Linux and macOS CI
+      no longer fail on Windows assumptions.
 - [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, status, release notes,
       AppStream metadata, and MkDocs navigation to 1.24.0.
-- [x] Full suite **3,322/3,322**; `dotnet build`, `dotnet format`,
+- [x] Full suite **3,325/3,325**; `dotnet build`, `dotnet format`,
       `jb inspectcode --severity=WARNING` (**0 results**), and `mkdocs build --strict`
       clean; desktop `--smoke-test` passes.
 - [ ] Windows x64 and Linux x64 bundles pass `--version`, `selftest` 15/15, the frontend

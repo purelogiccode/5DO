@@ -261,21 +261,7 @@ public static class UpdateInstaller
     /// <exception cref="InvalidDataException">Thrown when the package hash or archive is invalid.</exception>
     public static UpdateInstallPlan Prepare(UpdatePackage package, string? targetPath = null)
     {
-        ArgumentNullException.ThrowIfNull(package);
-        if (!File.Exists(package.PackagePath))
-        {
-            throw new FileNotFoundException("The downloaded update package is missing.", package.PackagePath);
-        }
-
-        if (!HashMatches(package.PackagePath, package.Sha256))
-        {
-            throw new InvalidDataException("The downloaded update package failed SHA-256 verification.");
-        }
-
-        Serilog.Log.Information(
-            "Staging 5DO {Version} update from {ReleasePageUrl}.",
-            package.Version,
-            package.ReleasePageUrl);
+        ValidatePackage(package);
 
         if (OperatingSystem.IsWindows())
         {
@@ -296,6 +282,48 @@ public static class UpdateInstaller
         }
 
         return Manual("Automatic installation is not supported on this platform.");
+    }
+
+    /// <summary>Stages a verified package for an explicit install strategy. Intended for tests.</summary>
+    /// <param name="package">Verified update package.</param>
+    /// <param name="targetPath">Optional target override.</param>
+    /// <param name="kind">Install strategy to stage.</param>
+    /// <returns>The install plan, or a manual fallback with a reason.</returns>
+    internal static UpdateInstallPlan Prepare(
+        UpdatePackage package,
+        string? targetPath,
+        UpdateInstallKind kind)
+    {
+        ValidatePackage(package);
+        return kind switch
+        {
+            UpdateInstallKind.WindowsZip => PrepareWindows(package, targetPath),
+            UpdateInstallKind.LinuxTarGz => PrepareLinuxTarGz(package, targetPath),
+            UpdateInstallKind.LinuxAppImage => PrepareLinuxAppImage(
+                package,
+                Environment.GetEnvironmentVariable("APPIMAGE") ?? string.Empty),
+            UpdateInstallKind.MacOsDmg => PrepareMacOs(package, targetPath),
+            _ => Manual("Automatic installation is not supported on this platform."),
+        };
+    }
+
+    private static void ValidatePackage(UpdatePackage package)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        if (!File.Exists(package.PackagePath))
+        {
+            throw new FileNotFoundException("The downloaded update package is missing.", package.PackagePath);
+        }
+
+        if (!HashMatches(package.PackagePath, package.Sha256))
+        {
+            throw new InvalidDataException("The downloaded update package failed SHA-256 verification.");
+        }
+
+        Serilog.Log.Information(
+            "Staging 5DO {Version} update from {ReleasePageUrl}.",
+            package.Version,
+            package.ReleasePageUrl);
     }
 
     /// <summary>Launches the detached helper for an install plan.</summary>
