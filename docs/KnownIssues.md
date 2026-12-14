@@ -998,6 +998,16 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   cycles and register clobbers. AutoBahn Tokio and Ballz boot and run with HLE but
   produce different frame hashes; leave it off for compatibility or use a per-game
   profile. `--swi-comments` shows which SWIs a title calls.
+- **AutoBahn Tokio attract-mode CEL load.** The attract demo after the title is a
+  CEL-heavy race scene. On the 2026-12-14 slot-00 run, `--cel-profile` measured
+  105,465 commands, 107,997,493 pixels, and 299,280,312 texels over 160 frames
+  (about 660 commands, 0.67M pixels, and 1.9M texels per frame), with 7.43 s of CEL
+  rasterization. The emulated frame rate falls to ~15 fps for that segment and recovers
+  when the attract loop blanks the screen and reloads. The black gap and the returned
+  intro are the game's attract loop, not a crash or a CD-read stall; press the 3DO **P**
+  button (**Enter** by default) to start the game. Presentation filters, Scale2X, audio,
+  and CD tracing do not remove the drop; the CPU CEL rasterizer is the cost, and a GPU
+  CEL path remains `VID-21`. Use `--cel-profile` to measure the same scene.
 - **Opera soft-reset path** (`--opera-soft-reset`, **Settings > Emulation**) remains
   opt-in and experimental. A JIT state-overwrite bug that could lose the reset PC/CPSR
   was fixed on 2026-11-21, but enabling the path without a guest CSTAT/DIPIR boot

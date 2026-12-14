@@ -611,6 +611,18 @@ numbers from different machines or power profiles.
 4. `trace --stop-kprint` for a kernel message.
 5. `--dump-ram` + `disasm` around the PC.
 
+### "The frame rate drops on one scene"
+
+1. Reproduce from a save state and measure the segment:
+   `run --state-in slot.tdos --frames 160 --cel-profile --json`.
+2. Compare `celProfile.commands/pixels/texels/elapsedMilliseconds` with a fast segment.
+   A large CEL count means the CPU rasterizer is the bottleneck, not CD or presentation.
+3. Disable presentation load (`--audio null`, native output, no filter) and repeat; if
+   the drop remains, it is core/CEL work.
+4. `--cd-trace` and `--cd-register-trace` show whether the guest is waiting on the drive.
+5. The desktop **View > Performance Overlay** separates core from GPU/present time; the
+   **Logs** window records renderer and cadence changes.
+
 ### "Graphics are corrupted"
 
 1. Capture the CPU frame (`--frame-out`) and a GPU screenshot.
