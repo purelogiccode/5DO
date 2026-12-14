@@ -114,6 +114,18 @@ dotnet run --project src/FiveDo.Cli -- run game.chd --bios-auto bios --frames 12
 Check the [compatibility results](GameCompatibilityResults.md) and
 [Troubleshooting](Troubleshooting.md) before filing a report.
 
+### A game says "Press P to start" and nothing happens
+
+That prompt means the 3DO controller's **P (Play/Pause)** button, not the keyboard
+**P** key. In 5DO's default player-1 bindings, 3DO **P** is **Enter** and 3DO **A** is
+**Z**; on a gamepad, **Start** maps to P. The keyboard **P** key is the emulator
+**Pause** hotkey, so pressing it pauses and resumes emulation instead of reaching the
+game. This can look like a freeze in games such as *AutoBahn Tokio*, which waits at
+"Press P to start" (or loops its attract demo) until the real P input arrives.
+
+Press **Enter**, then **Z** to choose a mode. Both bindings can be changed in
+**Settings > Input Bindings...**; see [Controls](UserGuide.md#controls).
+
 ### Does 5DO support PAL games?
 
 Yes. NTSC, PAL1 (320×288@50), and PAL2 (384×288@50) modes are implemented, with

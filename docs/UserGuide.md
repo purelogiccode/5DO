@@ -181,6 +181,10 @@ Default player 1 keyboard bindings:
 | P (play/pause) | Enter |
 | X (stop) | Backspace |
 
+Games that display **"Press P to start"** mean the 3DO **P** button, which is
+**Enter** by default. The keyboard **P** key is the emulator **Pause** hotkey, so it
+toggles pause/resume instead of reaching the game. Gamepad **Start** also maps to P.
+
 **Input** opens the binding editor. Keyboard bindings can be captured for all six
 players. The **Gamepad** tab maps physical controls to 3DO buttons; left-stick
 directions fall back to the D-pad, and analog triggers fall back to the matching
