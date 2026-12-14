@@ -111,7 +111,8 @@ public sealed class UpdateInstallerTests
 
         UpdateInstallPlan plan = UpdateInstaller.Prepare(
             CreatePackage(packagePath),
-            target);
+            target,
+            UpdateInstallKind.WindowsZip);
 
         Assert.Equal(UpdateInstallKind.Manual, plan.Kind);
         Assert.False(plan.CanInstall);
