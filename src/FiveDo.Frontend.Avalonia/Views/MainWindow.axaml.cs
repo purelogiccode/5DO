@@ -4186,7 +4186,7 @@ public partial class MainWindow : Window, IDisposable
         var directory = _settings.ResolveScreenshotDirectory();
         var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : SanitizeFileName(_gameName);
         var labelPart = string.IsNullOrWhiteSpace(label) ? string.Empty : $"-{SanitizeFileName(label)}";
-        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture);
         ScreenshotFormat format = _settings.ScreenshotFormat;
         var extension = format switch
         {
@@ -4194,8 +4194,11 @@ public partial class MainWindow : Window, IDisposable
             ScreenshotFormat.Webp => ".webp",
             _ => ".png",
         };
-        var path = Path.Combine(directory, $"{name}-{stamp}{labelPart}-f{_machine.FramesExecuted:D6}{extension}");
-        var nativePath = Path.Combine(directory, $"{name}-{stamp}{labelPart}-f{_machine.FramesExecuted:D6}-native{extension}");
+        var baseName = $"{name}-{stamp}{labelPart}-f{_machine.FramesExecuted:D6}";
+        var path = ResolveUniquePath(directory, baseName, extension);
+        var nativePath = Path.Combine(
+            directory,
+            Path.GetFileNameWithoutExtension(path) + "-native" + extension);
         if (_direct3DPresenter && Direct3DVideo.TryCapture(out byte[]? direct3DPixels, out int direct3DWidth, out int direct3DHeight))
         {
             if (!TryWriteScreenshot(path, () => ScreenshotEncoder.WriteBgra(direct3DPixels, direct3DWidth, direct3DHeight, path, format)))
@@ -4789,6 +4792,17 @@ public partial class MainWindow : Window, IDisposable
                 "Screenshot metadata could not be written for {Path}.",
                 path);
         }
+    }
+
+    internal static string ResolveUniquePath(string directory, string baseName, string extension)
+    {
+        var path = Path.Combine(directory, baseName + extension);
+        for (var suffix = 2; File.Exists(path); suffix++)
+        {
+            path = Path.Combine(directory, $"{baseName}-{suffix}{extension}");
+        }
+
+        return path;
     }
 
     private static string SanitizeFileName(string value)

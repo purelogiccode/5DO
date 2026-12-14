@@ -8,6 +8,16 @@ archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
 
+## [Unreleased]
+
+### Fixed
+
+- **Repeated screenshots at the same frame.** Screenshot names now include
+  millisecond precision and a collision suffix, so pressing the screenshot hotkey or
+  toolbar button several times while paused (or after reloading the same save slot) no
+  longer overwrites the earlier capture. Use **F12** or the **Shot** toolbar button for
+  screenshots; **F8** is **Load State**.
+
 ## [1.24.0] - 2026-12-13
 
 ### Added
