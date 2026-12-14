@@ -49,7 +49,8 @@ internal sealed class CelRasterizer
     private bool _trueScale;
     private bool _trackWork;
     private bool _fastSkipArbitrary;
-    private byte[]? _speedFixInfo;
+    private readonly byte[] _speedFixInfo = new byte[256];
+    private int _speedFixInfoLength;
     private readonly PixelDecodeResult[] _decodeTable = new PixelDecodeResult[256];
     private int _decodeTableLength;
 
@@ -770,14 +771,14 @@ internal sealed class CelRasterizer
 
                     var skipDraw = _fastSkipArbitrary
                         && IsDegenerateArbitraryX(xcur, hdx, xdown, geometry.Hdx1616);
-                    if (skipDraw && _speedFixInfo is { } speedFixInfo)
+                    if (skipDraw && _speedFixInfoLength > 0)
                     {
                         // The quad cannot reach VRAM. Consume the raw texel and apply
                         // the only remaining side effect, the literal SpeedFixes latch.
                         uint raw = lrForm
                             ? _engine.BitReader.ReadLrForm((byte)bpp)
                             : _engine.BitReader.Read((byte)bpp);
-                        var entry = speedFixInfo[raw];
+                        var entry = _speedFixInfo[raw];
                         if ((entry & 1) != 0 && compatibility.SpeedFixes < 200_001)
                         {
                             compatibility.SpeedFixes = (entry & 2) != 0 ? 0 : -100_000;
@@ -1525,7 +1526,7 @@ internal sealed class CelRasterizer
         // raw pixel so those texels can advance the bitstream without a PLUT decode.
         const int speedFixLow = 30000;
         const int speedFixHigh = 40000;
-        _speedFixInfo = null;
+        _speedFixInfoLength = 0;
         if (bpp > 8)
         {
             return;
@@ -1537,7 +1538,6 @@ internal sealed class CelRasterizer
             return;
         }
 
-        var info = new byte[count];
         for (var i = 0; i < count; i++)
         {
             PixelDecodeResult decoded = _engine.Decoder.DecodeFast(
@@ -1549,19 +1549,14 @@ internal sealed class CelRasterizer
                 _control0);
             if (decoded.Transparent)
             {
+                _speedFixInfo[i] = 0;
                 continue;
             }
 
-            var value = (byte)1;
-            if (decoded.Pixel > speedFixLow && decoded.Pixel < speedFixHigh)
-            {
-                value |= 2;
-            }
-
-            info[i] = value;
+            _speedFixInfo[i] = (byte)(decoded.Pixel > speedFixLow && decoded.Pixel < speedFixHigh ? 3 : 1);
         }
 
-        _speedFixInfo = info;
+        _speedFixInfoLength = count;
     }
 
     private void ApplyPackedRepeatSpeedFix(ushort curPix)
