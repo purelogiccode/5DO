@@ -34,8 +34,8 @@ measurement.
 4. **Release automation:** `REL-15` ships the unsigned download/verify/stage/restart path
    for Windows ZIP, Linux AppImage/tarball, and macOS DMG, including rollback, the
    `update download|install` CLI, instance-lock refusal while the desktop is running, and
-   1.22.9-to-1.23.0 acceptance on Windows and Linux x64. Remaining: signed-manifest
-   verification and silent/background apply after `UX-16`.
+   1.22.9-to-1.23.0 plus 1.23.9-to-1.24.0 acceptance on Windows and Linux x64. Remaining:
+   signed-manifest verification and silent/background apply after `UX-16`.
 5. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
    settings, `UX-55` per-game notes, `UX-59` visual patch creator, `UX-57` per-game
    settings, and `UX-67` hardware inspector are complete. `UX-53` CEL/VRAM inspector is
@@ -129,8 +129,9 @@ measurement.
     Read-only folders and package-manager installs fall back to the release page.
     `update install --yes` holds the instance lock and refuses while the desktop is running.
     Acceptance: a local 1.22.9 bundle updated to the published 1.23.0 on Windows x64 and
-    Linux x64, portable settings/saves/games were preserved, and forced new-process
-    failures rolled back to 1.22.9 on both platforms.
+    Linux x64, and a local 1.23.9 bundle updated to the published 1.24.0 on both platforms;
+    portable settings, saves, and games were preserved, and forced new-process failures
+    rolled back to 1.22.9 on both platforms.
   - Remaining (after `UX-16`): signed-manifest verification, silent/background apply, and
     installer integration that trusts the signed publisher.
   - Done when: Windows portable/installer and AppImage/DMG paths download, verify, and

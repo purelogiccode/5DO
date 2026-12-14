@@ -76,10 +76,17 @@ Wolfenstein 3D reference remains hash `0x110E7DC5` at PC `0x00059960`.
   now pin or stage a platform explicitly.
 - Desktop `--smoke-test`: `FRONTEND SMOKE OK 1.24.0` on Windows x64; the Save Slots,
   Hardware Inspector, and Update dialogs are constructed by the smoke pass.
-- Updater acceptance: a local 1.22.9 bundle updated to the published 1.23.0 assets on
-  Windows x64 and Linux x64, preserved portable data, and rolled back after forced
-  new-process failures. See [Updates.md](Updates.md#validation).
-- CI and the tag release workflow results are recorded in [Status.md](Status.md).
+- Updater acceptance: a local 1.23.9 build updated to the published 1.24.0 assets on
+  Windows x64 and Linux x64, preserved portable settings, saves, and game files, and
+  recorded `Update applied.`/`update applied` with no staging or backup left behind.
+  See [Updates.md](Updates.md#validation).
+- Release: tag workflow
+  [49188012882](https://github.com/purelogiccode/5DO/actions/runs/49188012882) published
+  17 assets. The downloaded manifests verify **13/13** `SHA256SUMS.txt` entries and
+  **8/8** `SHA256SUMS-linux.txt` entries with 0 mismatches. The published win-x64 and
+  linux-x64 bundles report 1.24.0, pass `selftest` 15/15, and write
+  `FRONTEND SMOKE OK 1.24.0`. Results are recorded in [Status.md](Status.md) and
+  [Compatibility.md](Compatibility.md#1028-v1240-automatic-update-inspector-and-patch-creator-release-2026-12-13).
 
 ## Known issues
 

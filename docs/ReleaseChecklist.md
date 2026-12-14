@@ -99,14 +99,17 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 - [x] Full suite **3,325/3,325**; `dotnet build`, `dotnet format`,
       `jb inspectcode --severity=WARNING` (**0 results**), and `mkdocs build --strict`
       clean; desktop `--smoke-test` passes.
-- [ ] Windows x64 and Linux x64 bundles pass `--version`, `selftest` 15/15, the frontend
-      smoke, and the update acceptance path; Windows arm64/Linux arm64/macOS arm64 checks
-      follow the platform gates.
-- [ ] Push `master`, tag `v1.24.0`, and verify the release workflow publishes the five
-      bundles, Linux packages, and both checksum manifests.
-- [ ] Download the published bundles, verify every checksum entry, and record the release
-      run, hashes, and platform results in [Compatibility.md](Compatibility.md) and
-      [Status.md](Status.md).
+- [x] Windows x64 and Linux x64 bundles pass `--version`, `selftest` 15/15, the frontend
+      smoke, and the update acceptance path; the arm64 and macOS bundles were built by the
+      tag workflow and follow their platform gates.
+- [x] Push `master`, tag `v1.24.0`, and verify the release workflow publishes the five
+      bundles, Linux packages, and both checksum manifests (run `49188012882`, 17 assets).
+- [x] Download the published bundles, verify every checksum entry (**13/13** in
+      `SHA256SUMS.txt`, **8/8** in `SHA256SUMS-linux.txt`, 0 mismatches), and record the
+      release run, hashes, and platform results in [Compatibility.md](Compatibility.md)
+      and [Status.md](Status.md).
+- [x] Update the AUR `PKGBUILD` `pkgver` and architecture checksums from the published
+      Linux tarballs.
 
 ## 1.23.0 runtime-patch and IPC gate
 

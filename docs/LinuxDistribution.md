@@ -434,8 +434,8 @@ _asset="5do-$pkgver-$_rid.tar.gz"
 
 source=("$url/releases/download/v$pkgver/$_asset")
 noextract=("$_asset")
-sha256sums_x86_64=('311fc466b77665d3e37b49beeb424d0b8661b99d2a43651ccd4ab9ef69d7831b')
-sha256sums_aarch64=('d16b3f9af4e189629c542f3b6325984872e65e4aaca7c1df418ba0424d5e22f5')
+sha256sums_x86_64=('636b418c57faff7c6cd099a46c043b419a682ce2b6ba4fc40ac0fdfe6c030fc4')
+sha256sums_aarch64=('b4a4ad37d3b2869f6acd3b34da7b0315666ca480d68f876731c40284b3d1e5cc')
 
 package() {
   install -d "$pkgdir/opt/5do"

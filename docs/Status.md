@@ -8,6 +8,14 @@ JSON/PNG snapshots and diagnostics attachment. The patch creator adds disc and R
 per-game settings schema 15 stores safe presentation/audio overrides, the menus are
 reorganized, and macOS Vulkan/App Nap plus save-slot/startup errors are hardened. Suite
 **3,325/3,325**, build, format, InspectCode, strict docs, and the desktop smoke pass.
+Release run <https://github.com/purelogiccode/5DO/actions/runs/49188012882> published
+17 assets. Both checksum manifests verify with 0 mismatches (**13/13** entries in
+`SHA256SUMS.txt` and **8/8** in `SHA256SUMS-linux.txt`). The published win-x64 and
+linux-x64 bundles report 1.24.0, pass `selftest` 15/15, and write
+`FRONTEND SMOKE OK 1.24.0`; local 1.23.9 builds updated to the published 1.24.0 assets on
+both Windows x64 and Linux x64 with portable settings, saves, and game files preserved.
+See [`Compatibility.md`](Compatibility.md#1028-v1240-automatic-update-inspector-and-patch-creator-release-2026-12-13)
+and [`Updates.md`](Updates.md#validation).
 
 **2026-12-13, 5DO bug-report cleanup:** the twelve unresolved 5DO reports are fixed or
 verified. **File > Save Slots...** no longer throws during XAML initialization when the

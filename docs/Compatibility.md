@@ -1672,6 +1672,37 @@ are all ARM64 (`0xAA64`). The AUR `PKGBUILD` checksums were filled from the publ
 Linux tarballs, and local copies of the five bundles are under
 `src/FiveDo.Frontend.Avalonia/bin/Release`.
 
+### 10.28 v1.24.0 automatic-update, inspector, and patch-creator release (2026-12-13)
+
+**Windows x64 and Linux x64:** the release adds verified unsigned automatic updates with
+rollback, the read-only hardware inspector, the visual patch creator, safe per-game
+settings, reorganized menus, and macOS Vulkan/App Nap plus save-slot/startup hardening.
+The full Debug and Release suites pass **3,325/3,325**. The pre-tag CI run caught two
+regressions introduced after 1.23.0 and both were fixed before the tag: the visual-patch
+commit re-added the explicit `Microsoft.NET.ILLink.Tasks` 11.0.1 pin, which failed every
+trimmed, bundle, and NativeAOT restore with NU1009; and the new update tests assumed
+Windows asset selection and staging on Linux/macOS. The SDK ILLink reference is restored
+and the update tests select or stage a platform explicitly.
+
+| Check | Result |
+|---|---|
+| `dotnet build 5DO.sln -c Debug/Release` | 0 warnings, 0 errors |
+| `dotnet format --verify-no-changes` | clean |
+| `jb inspectcode --severity=WARNING` | 0 results |
+| `mkdocs build --strict` | success |
+| Desktop `--smoke-test` | `FRONTEND SMOKE OK 1.24.0`; `locale=en`, `firstMenuHeader=File`, `windowState=Normal` |
+| Published win-x64 bundle | `5DO 1.24.0`; `selftest` 15/15; `FRONTEND SMOKE OK 1.24.0` |
+| Published linux-x64 bundle (Linux Mint 22.3, X11, OpenGL 4.2) | `5DO 1.24.0`; `selftest` 15/15; `FRONTEND SMOKE OK 1.24.0` |
+| Windows update acceptance | local 1.23.9 build updated to the published 1.24.0 ZIP; portable flag, settings, save, and game file preserved; helper logged `Update applied.`; no staging/backup remained |
+| Linux update acceptance | local 1.23.9 build updated to the published 1.24.0 tarball; portable flag, save, and game file preserved; helper logged `update applied`; no staging/backup remained |
+| Published checksums | **13/13** entries in `SHA256SUMS.txt` and **8/8** entries in `SHA256SUMS-linux.txt` verify with 0 mismatches |
+
+The tag workflow <https://github.com/purelogiccode/5DO/actions/runs/49188012882>
+published **17 assets**: the five bundles, both Linux packages, both AppImages with
+`.zsync`, both Flatpaks, and `SHA256SUMS.txt`/`SHA256SUMS-linux.txt`. The AUR `PKGBUILD`
+checksums were filled from the published Linux tarballs. Arm64 and macOS bundles follow
+the platform gates; this release records the Windows x64 and Linux x64 runs above.
+
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
 The data track of each CHD was extracted to ISO with `5do disc dump`, then run with

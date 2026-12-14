@@ -54,6 +54,23 @@ may remain after an update.
 
 ## Validation
 
+On 2026-12-14 the path was rerun against the published **1.24.0** release with locally
+built 1.23.9 binaries:
+
+- **Windows x64:** `update --force --json` selected `5do-1.24.0-win-x64.zip` and
+  `SHA256SUMS.txt`; the download matched
+  `e50d17254016176f60746433c83357550cf6b24278ca6fd7121e9d427fa60cff`;
+  `update install --yes` staged the ZIP, replaced the application files, and logged
+  `Update applied.` The portable flag, a settings file, a save, and a game image kept
+  their contents, and no staging or backup directory remained.
+- **Linux x64:** the same run on Linux Mint 22.3 with a live X11 session selected
+  `5do-1.24.0-linux-x64.tar.gz`; the download matched
+  `636b418c57faff7c6cd099a46c043b419a682ce2b6ba4fc40ac0fdfe6c030fc4`;
+  the tarball helper replaced the application files and logged `update applied`. The
+  portable flag, save, and game image were preserved, and the new 1.24.0 CLI started.
+- **Rollback:** the forced new-process failure path remains covered by the Windows helper
+  test and the 1.23.0 acceptance runs below.
+
 On 2026-12-13 the unsigned path was exercised end to end with a locally built 1.22.9
 bundle updating to the published 1.23.0 release:
 
