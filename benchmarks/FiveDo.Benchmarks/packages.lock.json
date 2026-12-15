@@ -22,9 +22,9 @@
       },
       "Meziantou.Analyzer": {
         "type": "Direct",
-        "requested": "[3.0.355, )",
-        "resolved": "3.0.355",
-        "contentHash": "MVFGOHOsHCqPPp3Bzmkzrp36/fNQFzl7Sz6Dt5BXGlLa1vWsSMxxJNn981pzY3mJT/H9NbpOHPA+mZXzsCcv5Q=="
+        "requested": "[3.0.357, )",
+        "resolved": "3.0.357",
+        "contentHash": "nzWNUgf4ajISwua79dVBrv0fFCXwHWIFGUONrKsmdysiuRrkok8UIvmmETY5ZRmRGhcdrCBBBTyj2ce34Dny9w=="
       },
       "Roslynator.Analyzers": {
         "type": "Direct",
@@ -131,8 +131,8 @@
       },
       "System.IO.Hashing": {
         "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "U+Bv2qCYt6eONi+arSP0QIp4uTO6os6uceBsqiAwruZ+Wo2HrRhO/0tj38M9URJtS+4DhAtT3ka2TGNFYsnhyQ=="
+        "resolved": "11.0.1",
+        "contentHash": "ES2UAKbqf2VlwjGDGDj3kosrDEJ9BtEQ45MBmNKZ72wXgGsyyuv+FDORkunOYfWgf14PVbSFzLwaOeBgyXZwTg=="
       },
       "System.Management": {
         "type": "Transitive",
@@ -221,9 +221,9 @@
         "dependencies": {
           "CCDSharp": "[1.0.4, )",
           "CDISharp": "[1.24.0, )",
-          "CHDSharp": "[1.7.4, )",
+          "CHDSharp": "[1.7.5, )",
           "FiveDo.Core": "[1.24.0, )",
-          "MDSSharp": "[1.3.1, )",
+          "MDSSharp": "[1.3.2, )",
           "NRGSharp": "[1.24.0, )",
           "Serilog": "[4.4.2, )",
           "SharpCompress": "[1.0.0, )"
@@ -252,18 +252,18 @@
       },
       "CHDSharp": {
         "type": "CentralTransitive",
-        "requested": "[1.7.4, )",
-        "resolved": "1.7.4",
-        "contentHash": "3CdX9szgjynrRcJGFHYLLppcgFaO4jF4zWTyP2grxPTlO+Uk3goPVAiCVowGcnaaPditaS26Qq4yFx8aAiMvnw==",
+        "requested": "[1.7.5, )",
+        "resolved": "1.7.5",
+        "contentHash": "iIK4kIytCLSOkw+35cC2LBMSfRWfh3dXhEYJcg5R5v91HzgVstblyVdYUotW3pn+nWHxUa0OZTujH5LH8lHINw==",
         "dependencies": {
-          "System.IO.Hashing": "11.0.0"
+          "System.IO.Hashing": "11.0.1"
         }
       },
       "MDSSharp": {
         "type": "CentralTransitive",
-        "requested": "[1.3.1, )",
-        "resolved": "1.3.1",
-        "contentHash": "s4cefsbQSL2/ereJMQeolof0jYenOiPjsQX5ZnsrkClv2oPGqPdqapcdWbtj6fM+sx4dqudl7Qrn72K7vCSC9w=="
+        "requested": "[1.3.2, )",
+        "resolved": "1.3.2",
+        "contentHash": "qO+ACs9Kh7WSg/hK1vkBzd9f1eMu3Hlu36PCizSxwOwz2NycMG8GrKYOObZiqyYf6tRUVoUmIEA9lEA/KDq1xg=="
       },
       "Microsoft.Extensions.DependencyInjection": {
         "type": "CentralTransitive",
