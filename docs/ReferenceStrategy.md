@@ -42,7 +42,8 @@ only extra artifact is the external compatibility-list MHTML capture. `freedo-ma
 a static core with no shell; the sibling Qt frontend is minimal and is not a feature
 reference. `opera-libretro`'s 18 core options are already covered by 5DO. The ODE
 virtual-disc guest API is now ported in `CdromDevice` (`SYS-31`); the CLI and desktop
-roots are shipped, and a real ODE-aware homebrew run remains.
+roots are shipped and validated with the 3DO ODE Menu homebrew browsing and launching a
+disc.
 
 Do not commit anything from `References/`; it is gitignored.
 

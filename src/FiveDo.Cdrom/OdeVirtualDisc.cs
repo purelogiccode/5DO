@@ -485,6 +485,7 @@ public sealed partial class CdromDevice
     private void OdeRespond(byte opcode)
     {
         _xbusStatus |= CdstReady;
+        _poll |= PollStatus;
         SetStatus(opcode);
     }
 

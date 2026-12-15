@@ -58,6 +58,7 @@
                 <TabItem Header="Gamepad" ToolTip.Tip="Map physical gamepad controls to 3DO buttons.">
                     <Grid RowDefinitions="Auto,*" Margin="4">
                         <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,6">
+                            <StackPanel x:Name="GamepadDevicePanel" Spacing="4" Margin="0,0,0,4" />
                             <Grid ColumnDefinitions="120,*,Auto">
                                 <TextBlock Text="Dead zone" VerticalAlignment="Center"
                                            ToolTip.Tip="Radial dead zone applied to both analog sticks." />

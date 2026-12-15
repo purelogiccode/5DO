@@ -5285,15 +5285,16 @@ interactive stdin chat relay, and `inputDelay` in `CliNetplayResult`.
 been repeated with the new completion handshake, and the hard-cut path has not been
 re-exercised with a router-level blackhole; both remain part of `NET-02` acceptance.
 
-### 1.1dh ODE virtual-disc guest API (2026-12-11, SYS-31)
+### 1.1dh ODE virtual-disc guest API (2026-12-11, updated 2026-12-15, SYS-31)
 
-- `CdromOdeTests` (11) covers the ODE identity at `0x93` and the unchanged legacy response
+- `CdromOdeTests` (12) covers the ODE identity at `0x93` and the unchanged legacy response
   without a root; the 2048-byte TOC list ordering (directories before `.cue`/`.iso`, dot and
   hidden entries excluded); `..`/enter/parent navigation at `0xC0`; the 16-byte `0xC1`
   window; playlist add and `0xC5` launch, including the rule that the restart latch completes
   only after the launch status drains; create/write/seek/read/close round-trip through the
   guest file buffer and `0xE7`; `../` and absolute-path rejection; `0xE8` data-FIFO buffering;
-  and save-state blocking until `OdeRoot` is reassigned or a state is loaded.
+  status-only responses raising `PollStatus` until the status drains; and save-state blocking
+  until `OdeRoot` is reassigned or a state is loaded.
 - No-regression evidence: Road Rash (USA) 600 frames with `panafz10.bin`, with and without
   `--ode-root D:\Samples\3DO`, produced the same PNG SHA-256
   `F716D34AC431FDBA3113177C1F379BE25AC9D92020A501DF1C8C91A2D12C0A6D`.
@@ -5305,9 +5306,26 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
   dialog stores the root in **Settings > Paths > ODE virtual disc root**; the desktop opens
   the launched image through the normal disc-open path and keeps netplay from swapping
   media mid-session.
-- Remaining: a real ODE-aware homebrew run. The CLI and desktop both open the selected
-  image and cold-reset the machine after `0xC5`; the virtual-root setting is surfaced in
-  **Settings > Paths**.
+- Real ODE-aware homebrew (2026-12-15): the 3DO ODE Menu release `v2026-11-07`
+  (`boot.iso`, SHA-256 `426AEDA4903D91AA769B1C110199F99CE180285CD2BB44B60A4EBA238BEBA1DF`)
+  booted in the CLI with `--ode-root`. The virtual root contained `boot.iso` and
+  `Homebrew/` with `biofury.iso`, `Controller Test.iso`, and `jdef.iso`. A scripted pad
+  sequence dismissed **SCAN THE CARD?**, opened `/Homebrew/`, selected
+  `Controller Test.iso`, and chose START GAME. The transcript shows ODE `0x93` at frame
+  434, folder change `0xC0` at frame 1400, TOC list `0xD1`, guest file writes
+  (`_odemenu.idx` 48/78 bytes and `_odemenu.opt` 119 bytes) through
+  `0xE1`/`0xE4`/`0xE5`/`0xE6`, and `0xC3`/`0xC4`/`0xC5` at frame 2290. 5DO opened
+  `Homebrew/Controller Test.iso` and cold-reset at frame 2291. After 709 frames the
+  launched title matched a standalone Controller Test run: frame hash `0x136A580F`, PC
+  `0x000284EC`, gameId `b213fdb26f579f453d02235afd447817`, and the title PNG SHA-256
+  `35CF526445B4E755C64DFC0FE289992D98755D4017FBE7B77B6BC2C7D2BAFECB`.
+- The real run exposed two defects, both fixed: status-only ODE responses (`0xC0`,
+  `0xC3`, `0xE2`, `0xE5`, `0xE6`, `0xE8`, `0xF0`) now raise `PollStatus` until their
+  status drains so the real ODE driver completes, and the CLI launch path clears DRAM
+  before the cold reset (otherwise the BIOS stayed at PC `0x1658`). The desktop open path
+  already cleared DRAM. The CLI and desktop both open the selected image and cold-reset
+  the machine after `0xC5`; the virtual-root setting is surfaced in **Settings >
+  Paths**.
 
 ### 1.1di Turbo/autofire and macros (2026-12-11, UX-63)
 
@@ -5462,3 +5480,28 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
   the bundle and manifest, with paths scrubbed.
 - `CliProcessTests.Run_HardwareDump_WritesTheInspectorSnapshot` runs `--frames 0
   --hardware-dump` and checks all seven JSON sections.
+
+### 1.1dn Per-device controller mapping (2026-12-15, UX-71)
+
+- `GamepadDeviceProfileTests` (9) covers normalization of device profiles, deep clone and
+  JSON roundtrip, legacy profiles without `DeviceProfiles`, two devices with different
+  mappings in the same session, hot-plug order changes preserving stable device
+  assignments, global fallback, `null` inheritance versus empty overrides, same-player OR
+  merging, and the `GamepadDeviceMappingWizard` edge-capture/skip/unknown-control logic.
+- `GamepadDeviceIdentityTests` (5) covers XInput slot IDs, DirectInput instance GUIDs and
+  product names, evdev bus/vendor/product/version with `uniq`/`phys`/name discriminators
+  and NUL-terminated ioctl strings, and IOKit vendor/product/location plus optional
+  serial identity.
+- `GamepadDeviceRoutingTests` (2) drives `PlatformGamepadBackend` with a mutable raw
+  source: two gamepads map to different players and bindings in one session, unplugging
+  and replugging/reordering them keeps each on its assigned player, and `UpdateProfile`
+  applies a per-game device override on the next poll.
+- `AppSettingsStoreTests.DeviceProfiles_RoundtripInPerGameInputProfilesAndMigrateSchema15`
+  roundtrips schema 16 per-game input profiles with device profiles and loads a schema-15
+  file with an empty `DeviceProfiles` map and preserved player bindings.
+- Desktop wiring: the Input Bindings Gamepad tab builds the Device selector, Assigned
+  player, **Detect and map...** wizard prompt, Skip, cancel, and Remove profile controls;
+  existing keyboard/gamepad bindings and per-game/named profiles remain intact.
+- Limits: backend routing is covered with synthetic raw-source devices and the existing
+  native identity helpers; no physical two-controller hardware run was recorded on this
+  host. XInput uses slot numbers as IDs because the API exposes no hardware serial.

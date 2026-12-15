@@ -94,6 +94,26 @@ internal sealed class XInputGamepadSource : IRawGamepadSource
     }
 
     /// <inheritdoc />
+    public GamepadDeviceInfo GetDeviceInfo(int index)
+    {
+        if (index < 0 || index >= _count)
+        {
+            return default;
+        }
+
+        int slot = _connected[index];
+        return CreateDeviceInfo(slot);
+    }
+
+    internal static GamepadDeviceInfo CreateDeviceInfo(int slot)
+    {
+        return new GamepadDeviceInfo(
+            $"xinput:slot{slot}",
+            GamepadBackendKind.XInput,
+            $"XInput controller (slot {slot + 1})");
+    }
+
+    /// <inheritdoc />
     public bool SupportsRumble => _setState is not null;
 
     /// <inheritdoc />

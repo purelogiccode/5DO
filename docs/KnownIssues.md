@@ -306,6 +306,14 @@ checksums are attached, and legal/attribution sign-off is recorded.
   be remapped in Input Bindings.
 - `FiveDo --gamepad-probe` prints the source, connected count, detected layout, and raw
   button/axis samples for the hardware check.
+- Per-device controller profiles are keyed by backend-scoped stable IDs (`xinput:slotN`,
+  `dinput:<guid>`, `evdev:<bus>:<vendor>:<product>:<version>:<discriminator>`, and
+  `iokit:<vendor>:<product>:<location>[:serial]`). XInput has no public hardware serial
+  API, so its slot number is the stable key. Two identical evdev pads with no unique ID
+  or physical path collide on the name-based fallback; use distinct `phys`/`uniq` values
+  (normally provided by USB/Bluetooth) to separate them. Device-profile routing and
+  hot-plug preservation are covered with raw-source and unit tests; physical two-pad
+  hardware validation has not been recorded on this host.
 
 ## Input assistance (2026-12-11)
 
@@ -984,8 +992,9 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
 - PAL1/PAL2 video and per-game PAL BIOS selection are implemented; the Europe-only
   matrix titles have dated PAL captures in [PalValidation.md](PalValidation.md).
   Guest ODE prompts are implemented through the ODE virtual-disc guest API (`SYS-31`);
-  the desktop and CLI roots are shipped, and a real ODE-aware homebrew launch remains to
-  be recorded. Audio-only BIOS playback and additional peripherals remain out of
+  the desktop and CLI roots are shipped, and the 3DO ODE Menu homebrew browsed and
+  launched a disc from a virtual root on 2026-12-15 (`Compatibility.md` §10.29).
+  Audio-only BIOS playback and additional peripherals remain out of
   scope for v1. Direct-IP netplay (`NET-01`) is complete. The `NET-02` lobby prototype
   supports two IPv4 players over an in-memory ASP.NET Core service; the desktop lobby is
   available in **Netplay > Host/Join Session**, while room persistence and the XGrid

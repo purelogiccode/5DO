@@ -229,7 +229,7 @@ The 3DO pad has: **A, B, C, P, X, L, R**, plus D-pad directions. P is the pause 
 |---|---|
 | 1-8 controllers | v1 (six in the legacy packet; eight in the Opera chain) |
 | Keyboard mapping | v1 |
-| Gamepad mapping | Windows DirectInput + XInput fallback, Linux evdev, macOS IOKit HID |
+| Gamepad mapping | Windows DirectInput + XInput fallback, Linux evdev, macOS IOKit HID; per-device stable-ID profiles with Detect and map wizard and global fallback |
 | PBUS packet | Legacy 16-byte 4DO layout (device order 1,3,2,5,4,6) for all-joypad configurations on ports 1-6; Opera daisy-chain records when a peripheral is selected or ports 7-8 are active |
 | Input devices | Joypad, flightstick, mouse, lightgun, arcade lightgun, Orbatak trackball, and none |
 | Console hotkeys | Save/load state, slot next/previous, fullscreen, screenshot, pause, frame advance, reset |
@@ -438,7 +438,7 @@ path.
 | Audio analysis | `audio analyze <wav> --json` | Spectrum/loudness comparison with Opera remains a manual check |
 | AOT live audio | Validated for the win-x64 NativeAOT CLI and frontend with the bundled runtime; frontend null/real soaks report 0 drops/0 underruns | Linux/macOS AOT audio is not claimed |
 | CD-DA | Partial | Raw 2352-byte audio sectors from images and host drives, PLAY_AUDIO position, 44.1 kHz DSP mixing, persisted volume/mute, READ_DATA subcode/Q packing, and Settings/CLI controls; audio-only BIOS playback remains blocked by the guest player |
-| Multi-disc | Partial | M3U/M3U8 playlist, F3/UI/CLI swap, guest inject, per-disc hash, and the ODE virtual-disc guest API with desktop and CLI roots (a real ODE-aware homebrew launch remains); a known multi-disc title remains |
+| Multi-disc | Partial | M3U/M3U8 playlist, F3/UI/CLI swap, guest inject, per-disc hash, and the ODE virtual-disc guest API with desktop and CLI roots (real 3DO ODE Menu v2026-11-07 browse/launch of `Controller Test.iso` verified); a known multi-disc title remains |
 
 ---
 
@@ -470,8 +470,7 @@ path.
   ships yet.
 - Rewind, fast-forward, cheats, TAS movies, OSD/quick menu, multi-track/CD-DA
   sectors, CD-DA volume/mute, READ_DATA subcode/Q packing, and multi-disc playlists
-  are implemented; audio-only BIOS playback, a real ODE-aware homebrew run, and
-  known-title disc audio evidence remain.
+  are implemented; audio-only BIOS playback and known-title disc audio evidence remain.
 - PAL1/PAL2 are implemented and the Europe-only matrix titles have dated captures in
   [PalValidation.md](PalValidation.md).
 - High-resolution output is enabled by default for new desktop settings; the legacy
@@ -1719,6 +1718,56 @@ published **17 assets**: the five bundles, both Linux packages, both AppImages w
 `.zsync`, both Flatpaks, and `SHA256SUMS.txt`/`SHA256SUMS-linux.txt`. The AUR `PKGBUILD`
 checksums were filled from the published Linux tarballs. Arm64 and macOS bundles follow
 the platform gates; this release records the Windows x64 and Linux x64 runs above.
+
+### 10.29 ODE virtual-disc homebrew acceptance (2026-12-15, SYS-31)
+
+**Windows x64:** the real ODE-aware homebrew 3DO ODE Menu (`v2026-11-07`, `boot.iso`
+SHA-256 `426AEDA4903D91AA769B1C110199F99CE180285CD2BB44B60A4EBA238BEBA1DF`) ran under
+`5do run --bios bios/panafz10.bin --ode-root <root>`. The root contained `boot.iso` and
+`Homebrew/` with `biofury.iso`, `Controller Test.iso`, and `jdef.iso` from the local
+homebrew collection. A scripted pad sequence dismissed the first-run scan prompt, opened
+`/Homebrew/`, selected `Controller Test.iso`, and chose START GAME. The CD transcript
+records `0x93` (frame 434), `0xC0` folder change (frame 1400), `0xD1` TOC list, guest
+file writes `0xE1`/`0xE4`/`0xE5`/`0xE6` (the menu created `_odemenu.idx` and
+`_odemenu.opt` in the root and `_odemenu.idx` in `Homebrew/`), and `0xC3`/`0xC4`/`0xC5`
+at frame 2290. 5DO opened `Homebrew/Controller Test.iso` and cold-reset at frame 2291.
+
+| Check | Result |
+|---|---|
+| ODE-aware homebrew browse | virtual root listed `HOMEBREW`; `/Homebrew/` listed `BIOFURY`, `CONTROLLER TEST`, `JDEF` |
+| ODE-aware launch | `0xC4` returned `01 01`; `0xC5` drained and requested `Homebrew/Controller Test.iso` |
+| Launched title baseline | post-reset 709 frames matched standalone Controller Test: hash `0x136A580F`, PC `0x000284EC`, gameId `b213fdb26f579f453d02235afd447817`, frame PNG SHA-256 `35CF526445B4E755C64DFC0FE289992D98755D4017FBE7B77B6BC2C7D2BAFECB` |
+| Save-state blocking | `FiveDoMachine.SaveState` rejects while `OdeSaveStateBlocked`; assigning `OdeRoot` or loading a state clears the block |
+| Sandboxing | `CdromOdeTests` rejects `../` and absolute paths; `--ode-root` lists only `.iso`/`.cue` files and subdirectories |
+
+Two defects found by the real run were fixed: status-only ODE responses now set the
+`PollStatus` event until the status drains (required by the real ODE driver), and the CLI
+`0xC5` launch path clears DRAM before the cold reset (the desktop path already did).
+`CdromOdeTests` is now 12 tests (added
+`StatusOnlyResponses_RaisePollStatusUntilTheStatusDrains`); the full Debug suite passes
+**3,341/3,341**.
+
+### 10.30 Per-device controller mapping (2026-12-15, UX-71)
+
+**Windows x64 (unit, backend, and settings validation):** `InputProfile.DeviceProfiles`
+stores backend-scoped device profiles (`XInput`, `DirectInput`, `Evdev`, `IOKit`) with
+optional player assignment and mapping overrides; device profiles live inside the input
+profile so named, imported/exported, per-game, and global profiles keep them. The full
+Debug suite passes **3,358/3,358**, build, format, and strict docs pass.
+
+| Check | Result |
+|---|---|
+| Source identities | XInput slot, DirectInput instance GUID + product name, evdev bus/vendor/product/version with uniq/phys/name discriminator, IOKit vendor/product/location + optional serial are covered by `GamepadDeviceIdentityTests` |
+| Same-session routing | `GamepadDeviceRoutingTests` and `GamepadDeviceProfileTests` connect two pads with different mappings and assigned players; both map independently |
+| Hot-plug preservation | Removing and reordering pads keeps each stable device profile on its assigned player and binding; backend raw-source test covers unplug/replug |
+| Fallback and overrides | Devices without a profile use the global player bindings; a `null` device mapping inherits its assigned player's global map; an empty map clears the device; two devices on one player merge with OR |
+| Detect and map | `GamepadDeviceMappingWizard` captures newly pressed physical controls edge-by-edge, skips targets, rejects unknown controls, and saves the device profile |
+| Persistence/migration | `AppSettingsStoreTests.DeviceProfiles_RoundtripInPerGameInputProfilesAndMigrateSchema15` roundtrips schema 16, preserves device profiles in per-game input profiles, and migrates a schema-15 file with an empty map and intact player bindings |
+
+The Input Bindings **Gamepad** tab exposes the Device selector, Assigned player,
+**Detect and map...**, Skip/cancel, and Remove profile actions; UI wiring is covered by
+build, localization/tooltip checks, and desktop smoke. Physical two-pad hardware
+acceptance remains unrecorded on this host (see `KnownIssues.md`).
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

@@ -20,6 +20,17 @@ internal interface IRawGamepadSource : IDisposable
     /// <returns>The current sample, or <see cref="GamepadState.Empty"/>.</returns>
     GamepadState Read(int index);
 
+    /// <summary>Gets stable identity metadata for a connected controller.</summary>
+    /// <param name="index">Zero-based connected-controller index.</param>
+    /// <returns>The device identity, or a synthetic fallback when the backend has no details.</returns>
+    GamepadDeviceInfo GetDeviceInfo(int index)
+    {
+        return new GamepadDeviceInfo(
+            $"device:{index}",
+            GamepadBackendKind.Unknown,
+            $"Controller {index + 1}");
+    }
+
     /// <summary>Gets a value indicating whether the source can drive controller rumble.</summary>
     bool SupportsRumble => false;
 

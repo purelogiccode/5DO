@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using FiveDo.Input;
 
@@ -11,10 +12,12 @@ namespace FiveDo.Frontend.Avalonia.Input;
 public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
 {
     private readonly IRawGamepadSource _source;
-    private readonly ControllerState[] _states = new ControllerState[PbusEncoder.MaxControllers];
+    private readonly ControllerState[] _states = new ControllerState[PbusEncoder.MaxPorts];
     private readonly GamepadState[] _rawStates = new GamepadState[PbusEncoder.MaxControllers];
+    private readonly GamepadDeviceInfo[] _deviceInfos = new GamepadDeviceInfo[PbusEncoder.MaxControllers];
     private InputProfile _profile;
     private int _count;
+    private int _emulatedPortCount;
     private bool _menuChordHeld;
     private int _quickMenuToggle;
     private int _gamepadHotkeyHeld;
@@ -52,7 +55,7 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     }
 
     /// <inheritdoc />
-    public int ControllerCount => _count;
+    public int ControllerCount => _emulatedPortCount;
 
     /// <summary>Gets the number of connected physical controllers.</summary>
     public int ConnectedControllers => _source.Count;
@@ -105,27 +108,37 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
         _menuChordHeld = menuChord;
 
         InputProfile profile = Volatile.Read(ref _profile);
-        var available = Math.Min(_source.Count, _states.Length);
-        for (var player = 0; player < _states.Length; player++)
+        var available = Math.Min(_source.Count, _rawStates.Length);
+        Array.Clear(_states);
+        var portCount = available;
+        for (var index = 0; index < _rawStates.Length; index++)
         {
-            if (player >= available || player >= profile.Players.Length)
+            if (index >= available)
             {
-                _states[player] = ControllerState.Empty;
-                _rawStates[player] = GamepadState.Empty;
+                _rawStates[index] = GamepadState.Empty;
+                _deviceInfos[index] = default;
                 continue;
             }
 
-            GamepadState raw = _source.Read(player);
-            _rawStates[player] = raw;
-            _states[player] = GamepadMapper.Map(
-                profile.Players[player],
+            GamepadState raw = _source.Read(index);
+            GamepadDeviceInfo info = _source.GetDeviceInfo(index);
+            _rawStates[index] = raw;
+            _deviceInfos[index] = info;
+            GamepadDeviceRoute route = GamepadDeviceRouter.Resolve(profile, info, index);
+            ControllerState mapped = GamepadDeviceRouter.Map(
+                profile,
+                route,
                 raw,
                 profile.GamepadDeadZone,
                 profile.GamepadTriggerThreshold,
                 profile.GamepadStickCurve);
+            _states[route.PlayerIndex] = new ControllerState(
+                _states[route.PlayerIndex].Buttons | mapped.Buttons);
+            portCount = Math.Max(portCount, route.PlayerIndex + 1);
         }
 
         _count = available;
+        _emulatedPortCount = Math.Clamp(portCount, 0, PbusEncoder.MaxPorts);
 
         // Resolve opt-in console hotkeys from the first controller and publish only the
         // button edges. The UI thread drains them from OnCoreStatus.
@@ -201,6 +214,45 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     public GamepadState GetRawState(int player)
     {
         return player >= 0 && player < _rawStates.Length ? _rawStates[player] : GamepadState.Empty;
+    }
+
+    /// <summary>Gets stable identity metadata for a connected controller by compact index.</summary>
+    /// <param name="index">Zero-based connected-controller index.</param>
+    /// <returns>The last polled identity, or a default value when disconnected.</returns>
+    public GamepadDeviceInfo GetDeviceInfo(int index)
+    {
+        return index >= 0 && index < _count && index < _deviceInfos.Length
+            ? _deviceInfos[index]
+            : default;
+    }
+
+    /// <summary>Gets the one-based 3DO player port assigned to a connected controller index.</summary>
+    /// <param name="compactIndex">Zero-based connected-controller index.</param>
+    /// <returns>The assigned one-based player port, or 0 when the index is disconnected.</returns>
+    public int GetAssignedPlayer(int compactIndex)
+    {
+        if (compactIndex < 0 || compactIndex >= _count || compactIndex >= _deviceInfos.Length)
+        {
+            return 0;
+        }
+
+        InputProfile profile = Volatile.Read(ref _profile);
+        GamepadDeviceRoute route = GamepadDeviceRouter.Resolve(profile, _deviceInfos[compactIndex], compactIndex);
+        return route.PlayerIndex + 1;
+    }
+
+    /// <summary>Gets a best-effort snapshot of connected devices and their latest raw samples.</summary>
+    /// <returns>One entry per connected controller in compact index order.</returns>
+    public IReadOnlyList<GamepadDeviceSnapshot> GetDevices()
+    {
+        var count = Math.Min(_count, _deviceInfos.Length);
+        var devices = new List<GamepadDeviceSnapshot>(count);
+        for (var index = 0; index < count; index++)
+        {
+            devices.Add(new GamepadDeviceSnapshot(_deviceInfos[index], _rawStates[index]));
+        }
+
+        return devices;
     }
 
     private void UpdateRumble()
@@ -322,6 +374,18 @@ internal sealed class WindowsGamepadSource : IRawGamepadSource
     }
 
     /// <inheritdoc />
+    public GamepadDeviceInfo GetDeviceInfo(int index)
+    {
+        int directInputCount = _directInput?.Count ?? 0;
+        if (index >= 0 && index < directInputCount)
+        {
+            return _directInput!.GetDeviceInfo(index);
+        }
+
+        return _xinput?.GetDeviceInfo(index - directInputCount) ?? default;
+    }
+
+    /// <inheritdoc />
     public void Dispose()
     {
         _directInput?.Dispose();
@@ -343,6 +407,11 @@ internal sealed class NullRawGamepadSource : IRawGamepadSource
     public GamepadState Read(int index)
     {
         return GamepadState.Empty;
+    }
+
+    public GamepadDeviceInfo GetDeviceInfo(int index)
+    {
+        return new GamepadDeviceInfo(string.Empty, GamepadBackendKind.Unknown, string.Empty);
     }
 
     public void Dispose()

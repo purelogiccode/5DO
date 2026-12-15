@@ -37,6 +37,10 @@ internal sealed class MacOsGamepadSource : IRawGamepadSource
     private static readonly IntPtr DeviceUsagePageKey = CreateString("DeviceUsagePage");
     private static readonly IntPtr DeviceUsageKey = CreateString("DeviceUsage");
     private static readonly IntPtr LocationIdKey = CreateString("LocationID");
+    private static readonly IntPtr VendorIdKey = CreateString("VendorID");
+    private static readonly IntPtr ProductIdKey = CreateString("ProductID");
+    private static readonly IntPtr ProductKey = CreateString("Product");
+    private static readonly IntPtr SerialNumberKey = CreateString("SerialNumber");
 
     private readonly IntPtr _manager;
     private readonly List<Device> _devices = [];
@@ -122,6 +126,14 @@ internal sealed class MacOsGamepadSource : IRawGamepadSource
     }
 
     /// <inheritdoc />
+    public GamepadDeviceInfo GetDeviceInfo(int index)
+    {
+        return _disposed || index < 0 || index >= _devices.Count
+            ? default
+            : _devices[index].Info;
+    }
+
+    /// <inheritdoc />
     public void Dispose()
     {
         if (_disposed)
@@ -202,10 +214,63 @@ internal sealed class MacOsGamepadSource : IRawGamepadSource
 
     private static long ReadLocationId(IntPtr device)
     {
-        IntPtr number = IOHIDDeviceGetProperty(device, LocationIdKey);
+        return ReadNumberProperty(device, LocationIdKey);
+    }
+
+    private static long ReadNumberProperty(IntPtr device, IntPtr key)
+    {
+        IntPtr number = IOHIDDeviceGetProperty(device, key);
         return number != IntPtr.Zero && CFNumberGetValue(number, 4, out var value)
             ? value
             : 0;
+    }
+
+    private static string ReadStringProperty(IntPtr device, IntPtr key)
+    {
+        IntPtr value = IOHIDDeviceGetProperty(device, key);
+        if (value == IntPtr.Zero)
+        {
+            return string.Empty;
+        }
+
+        nint length = CFStringGetLength(value);
+        if (length <= 0 || length > 512)
+        {
+            return string.Empty;
+        }
+
+        int size = checked(((int)length * 4) + 1);
+        IntPtr buffer = Marshal.AllocHGlobal(size);
+        try
+        {
+            return CFStringGetCString(value, buffer, size, 0x08000100)
+                ? Marshal.PtrToStringUTF8(buffer)?.Trim() ?? string.Empty
+                : string.Empty;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    internal static GamepadDeviceInfo BuildDeviceInfo(
+        int vendorId,
+        int productId,
+        long locationId,
+        string? serialNumber,
+        string? product)
+    {
+        string id = FormattableString.Invariant(
+            $"iokit:{vendorId & 0xFFFF:x4}:{productId & 0xFFFF:x4}:{locationId & 0xFFFFFFFF:x8}");
+        if (!string.IsNullOrWhiteSpace(serialNumber))
+        {
+            id += ":" + serialNumber.Trim();
+        }
+
+        string name = !string.IsNullOrWhiteSpace(product)
+            ? product.Trim()
+            : "macOS controller";
+        return new GamepadDeviceInfo(id, GamepadBackendKind.IOKit, name);
     }
 
     private static void SetMatchingDevices(IntPtr manager)
@@ -316,13 +381,17 @@ internal sealed class MacOsGamepadSource : IRawGamepadSource
             IntPtr device,
             IntPtr elements,
             IntPtr[] elementRefs,
-            MacOsHidElementSample[] samples)
+            MacOsHidElementSample[] samples,
+            GamepadDeviceInfo info)
         {
             _device = device;
             _elements = elements;
             _elementRefs = elementRefs;
             _samples = samples;
+            Info = info;
         }
+
+        internal GamepadDeviceInfo Info { get; }
 
         internal static Device? TryCreate(IntPtr deviceRef)
         {
@@ -380,7 +449,13 @@ internal sealed class MacOsGamepadSource : IRawGamepadSource
                 }
 
                 _ = CFRetain(deviceRef);
-                return new Device(deviceRef, elements, [.. elementRefs], [.. samples]);
+                GamepadDeviceInfo info = BuildDeviceInfo(
+                    (int)ReadNumberProperty(deviceRef, VendorIdKey),
+                    (int)ReadNumberProperty(deviceRef, ProductIdKey),
+                    ReadLocationId(deviceRef),
+                    ReadStringProperty(deviceRef, SerialNumberKey),
+                    ReadStringProperty(deviceRef, ProductKey));
+                return new Device(deviceRef, elements, [.. elementRefs], [.. samples], info);
             }
             catch
             {
@@ -462,6 +537,13 @@ internal sealed class MacOsGamepadSource : IRawGamepadSource
     [DllImport(CoreFoundation, EntryPoint = "CFNumberGetValue")]
     [return: MarshalAs(UnmanagedType.U1)]
     private static extern bool CFNumberGetValue(IntPtr number, int type, out long value);
+
+    [DllImport(CoreFoundation, EntryPoint = "CFStringGetLength")]
+    private static extern nint CFStringGetLength(IntPtr value);
+
+    [DllImport(CoreFoundation, EntryPoint = "CFStringGetCString")]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool CFStringGetCString(IntPtr value, IntPtr buffer, nint bufferSize, uint encoding);
 
     [DllImport(CoreFoundation, EntryPoint = "CFRetain")]
     private static extern IntPtr CFRetain(IntPtr value);

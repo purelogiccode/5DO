@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using FiveDo.Input;
 
 namespace FiveDo.Frontend.Avalonia.Input;
@@ -89,6 +90,12 @@ internal sealed class EvdevGamepadSource : IRawGamepadSource
     }
 
     /// <inheritdoc />
+    public GamepadDeviceInfo GetDeviceInfo(int index)
+    {
+        return index >= 0 && index < _devices.Count ? _devices[index].Info : default;
+    }
+
+    /// <inheritdoc />
     public void Dispose()
     {
         _disposed = true;
@@ -170,7 +177,18 @@ internal sealed class EvdevGamepadSource : IRawGamepadSource
                 return null;
             }
 
-            var device = new Device(path, fd);
+            InputId id = default;
+            _ = IoctlInputId(fd, EventIoctl(0x02, Marshal.SizeOf<InputId>()), ref id);
+            GamepadDeviceInfo info = BuildDeviceInfo(
+                id.Bus,
+                id.Vendor,
+                id.Product,
+                id.Version,
+                ReadIoctlString(fd, 0x06),
+                ReadIoctlString(fd, 0x07),
+                ReadIoctlString(fd, 0x08),
+                path);
+            var device = new Device(path, fd, info);
             for (var axis = 0; axis < AxisMax; axis++)
             {
                 if (!HasBit(_absBits, axis))
@@ -253,6 +271,54 @@ internal sealed class EvdevGamepadSource : IRawGamepadSource
         return EventIoctl(0x40 + axis, Marshal.SizeOf<InputAbsInfo>());
     }
 
+    private static string ReadIoctlString(int fileDescriptor, int requestNumber)
+    {
+        var buffer = new byte[256];
+        return IoctlBuffer(fileDescriptor, EventIoctl(requestNumber, buffer.Length), buffer) < 0
+            ? string.Empty
+            : DecodeIoctlString(buffer);
+    }
+
+    internal static string DecodeIoctlString(byte[] buffer)
+    {
+        int length = Array.IndexOf(buffer, (byte)0);
+        if (length < 0)
+        {
+            length = buffer.Length;
+        }
+
+        return Encoding.UTF8.GetString(buffer, 0, length).Trim();
+    }
+
+    internal static GamepadDeviceInfo BuildDeviceInfo(
+        ushort bus,
+        ushort vendor,
+        ushort product,
+        ushort version,
+        string? name,
+        string? physicalPath,
+        string? uniqueId,
+        string? fallbackPath)
+    {
+        string trimmedName = name?.Trim() ?? string.Empty;
+        string discriminator = !string.IsNullOrWhiteSpace(uniqueId)
+            ? uniqueId.Trim()
+            : !string.IsNullOrWhiteSpace(physicalPath)
+                ? physicalPath.Trim()
+                : !string.IsNullOrWhiteSpace(trimmedName)
+                    ? trimmedName
+                    : Path.GetFileName(fallbackPath ?? string.Empty);
+        string deviceId = string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"evdev:{bus:x4}:{vendor:x4}:{product:x4}:{version:x4}:{discriminator}");
+        string displayName = trimmedName.Length > 0
+            ? trimmedName
+            : !string.IsNullOrWhiteSpace(fallbackPath)
+                ? $"evdev controller ({Path.GetFileName(fallbackPath)})"
+                : "evdev controller";
+        return new GamepadDeviceInfo(deviceId, GamepadBackendKind.Evdev, displayName);
+    }
+
     private static bool HasBit(byte[] bits, int bit)
     {
         var index = bit >> 3;
@@ -274,15 +340,18 @@ internal sealed class EvdevGamepadSource : IRawGamepadSource
 
     private sealed class Device : IDisposable
     {
-        internal Device(string path, int fileDescriptor)
+        internal Device(string path, int fileDescriptor, GamepadDeviceInfo info)
         {
             Path = path;
             FileDescriptor = fileDescriptor;
+            Info = info;
         }
 
         internal string Path { get; }
 
         internal int FileDescriptor { get; }
+
+        internal GamepadDeviceInfo Info { get; }
 
         internal InputAbsInfo[] Absolute { get; } = new InputAbsInfo[AxisMax];
 
@@ -430,6 +499,15 @@ internal sealed class EvdevGamepadSource : IRawGamepadSource
         internal int Resolution;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct InputId
+    {
+        internal ushort Bus;
+        internal ushort Vendor;
+        internal ushort Product;
+        internal ushort Version;
+    }
+
     [DllImport("libc", EntryPoint = "open", SetLastError = true)]
     private static extern int OpenDevice([MarshalAs(UnmanagedType.LPUTF8Str)] string pathname, int flags);
 
@@ -444,4 +522,7 @@ internal sealed class EvdevGamepadSource : IRawGamepadSource
 
     [DllImport("libc", EntryPoint = "ioctl", SetLastError = true)]
     private static extern int IoctlAbs(int fileDescriptor, nuint request, ref InputAbsInfo argument);
+
+    [DllImport("libc", EntryPoint = "ioctl", SetLastError = true)]
+    private static extern int IoctlInputId(int fileDescriptor, nuint request, ref InputId argument);
 }

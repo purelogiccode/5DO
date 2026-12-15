@@ -1,8 +1,8 @@
 # 5DO Implementation Plan
 
-**Snapshot:** 2026-12-13
+**Snapshot:** 2026-12-15
 **Release:** v1.24.0
-**Suite:** 3,340/3,340
+**Suite:** 3,358/3,358
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -21,10 +21,11 @@ measurement.
 
 ## 1. Recommended next work
 
-1. **Code:** `VID-20` true-2x completeness is shipped. The `VID-21` GPU CEL probe is
-   explicitly deferred; it is not current release work. `SYS-31`'s ODE device, CLI, and
-   desktop paths are shipped; only a real ODE-aware homebrew run remains. Neither is
-   blocked by external services.
+1. **Code:** `VID-20` true-2x completeness and `SYS-31` ODE virtual-disc guest API
+   (including the real ODE-aware homebrew browse/launch run) are shipped. The `VID-21`
+   GPU CEL probe is explicitly deferred; it is not current release work. `UX-71`
+   per-device controller mapping is complete. The next code candidates are `UX-66`,
+   `UX-68`, `UX-69`, and `UX-70`; none is blocked by external services.
 2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io), `REL-10`
    (EmuDeck/RetroDeck upstream), and `NET-02` (GameLobby certificate renewal plus a fresh
    two-NAT reconnect run) need accounts, upstream acceptance, or the live lobby.
@@ -42,9 +43,10 @@ measurement.
    deferred by owner decision (2026-12-12). `UX-58` library compatibility badges, filters,
    and sort are complete.
 6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
-   tracking, `UX-62` per-game data cleanup, and `UX-65` local IPC control are complete.
-   `UX-60` disc ripper is deferred by owner decision (2026-12-12); `UX-66`, `UX-68`, and
-   `UX-69`-`UX-71` are bounded input, audio, netplay, and developer candidates.
+   tracking, `UX-62` per-game data cleanup, `UX-65` local IPC control, and `UX-71`
+   per-device controller mapping are complete. `UX-60` disc ripper is deferred by owner
+   decision (2026-12-12); `UX-66`, `UX-68`, `UX-69`, and `UX-70` are bounded input,
+   audio, netplay, and developer candidates.
 
 `REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
 
@@ -164,20 +166,6 @@ measurement.
     same 600-frame hash/PC as BIN/CUE; malformed inputs fail with typed errors; tests/docs
     record the evidence.
 
-- [ ] **SYS-31 — ODE virtual-disc guest API** — **Partial**, M.
-  - Shipped: Opera's ODE CD commands (`0x93`, `0xC0`-`0xC5`, `0xD1`,
-    `0xE0`-`0xE8`, `0xF0`), the 2048-byte TOC window/list format, playlist and
-    launch/restart drain, guest file create/open/seek/read/write/close,
-    buffer/FIFO commands, root path sandboxing, save-state blocking, the CLI
-    `--ode-root` launch path, and the desktop **Settings > Paths > ODE virtual disc
-    root** field plus the post-frame launch callback. Tests: `CdromOdeTests`,
-    `CoreRunnerTests`, `AppSettingsStoreTests`; 600-frame no-regression run.
-  - Remaining: record a real ODE-aware title/homebrew browsing and launching a disc
-    from the virtual root.
-  - Done when: an ODE-aware title/homebrew browses and launches a disc from the virtual
-    root; path sandboxing is enforced; save-state blocking during an active ODE session is
-    documented; tests/docs.
-
 ### 2.7 P2/P3 — RPCS3-benchmark patches, tools, and UX
 
 RPCS3 0.0.43 is a UX benchmark only (§7). The 2026-12-11 survey found the gaps below;
@@ -211,7 +199,6 @@ developer candidates.
 | `UX-68` | There is no interactive debug transport for 3DO homebrew; CLI tracing is one-shot. |
 | `UX-69` | Lobby and relay traffic, including chat, are unencrypted in the prototype. |
 | `UX-70` | CEL traces and frame dumps can be inspected but not replayed deterministically. |
-| `UX-71` | Gamepad bindings are global; mixed devices cannot keep separate mappings. |
 
 - [ ] **UX-60 — Disc ripper and DAT verification** — **Deferred (owner, 2026-12-12)**, L.
   - Deferred by owner decision; not current work. The remaining scope is `disc rip <drive>`
@@ -256,13 +243,6 @@ developer candidates.
     pixel-difference threshold is met, captures are stable across runs, and the
     CLI/desktop/docs path is covered.
 
-- [ ] **UX-71 — Per-device controller mapping** — **Candidate**, M.
-  - Remaining: identify gamepads by stable device ID and keep a mapping profile per
-    device/backend (XInput, DirectInput, evdev, IOKit), with a "Detect and map" wizard
-    and fallback to the global profile. Preserve existing bindings and per-game profiles.
-  - Done when: two different gamepads can use different mappings in the same session,
-    hot-plug preserves the assignment, and migration/roundtrip tests pass.
-
 ---
 
 ## 3. Completed baseline
@@ -274,12 +254,12 @@ developer candidates.
 - **Desktop:** Avalonia shell with a paged library, covers, favorites, playtime, metadata
   cache, BIOS/NVRAM managers, ten save slots with thumbnails, rolling autosave/auto-resume,
   rewind/fast-forward/run-ahead, cheats, TAS movies/timelines, screenshots/gallery/GIF/WAV/
-  MP4, eight-player PBUS devices, RetroAchievements, direct-IP and lobby netplay, per-game
-  profiles, a read-only hardware inspector, verified automatic updates, and nine UI
-  locales.
+  MP4, eight-player PBUS devices, per-device controller mapping profiles,
+  RetroAchievements, direct-IP and lobby netplay, per-game profiles, a read-only
+  hardware inspector, verified automatic updates, and nine UI locales.
 - **Core:** ARM60 interpreter plus experimental JIT, CLIO, MADAM/CEL, VDLP, SPORT, DSP,
-  XBUS, CD-ROM, NVRAM, Quartz state v4, exact NTSC/PAL timing, CHD/CDI/NRG/MDS/CCD and
-  ZIP/7z containers, physical optical drives, and CD-DA.
+  XBUS, CD-ROM, ODE virtual-disc guest API, NVRAM, Quartz state v4, exact NTSC/PAL
+  timing, CHD/CDI/NRG/MDS/CCD and ZIP/7z containers, physical optical drives, and CD-DA.
 - **Release:** five self-contained bundles, Linux `.deb`/`.rpm`/AppImage/Flatpak, AUR
   PKGBUILD, unsigned Inno Setup installer scaffold, SHA-256 manifests, and the unsigned
   download/verify/stage/restart updater with rollback.
@@ -331,6 +311,18 @@ history remains in git history; the checklist below is the current record.
   Evidence: [Compatibility.md](Compatibility.md).
 - [X] **SYS-30** — Disc patch manager: IPS/BPS with CRC/SHA checks, atomic output, CLI and
   desktop profiles. Evidence: [DiscPatches.md](DiscPatches.md).
+- [X] **SYS-31** — ODE virtual-disc guest API: Opera's ODE CD commands (`0x93`,
+  `0xC0`-`0xC5`, `0xD1`, `0xE0`-`0xE8`, `0xF0`), 2048-byte TOC list/window, playlist
+  launch/restart drain, sandboxed guest file/buffer commands, save-state blocking, CLI
+  `--ode-root`, and desktop **Settings > Paths > ODE virtual disc root** with the
+  post-frame launch callback. A real 3DO ODE Menu (`v2026-11-07`) run browsed a
+  `Homebrew/` folder through `0xC0`/`0xD1`, wrote its `_odemenu` index/settings through
+  guest file commands, and launched `Controller Test.iso` via `0xC3`/`0xC4`/`0xC5`;
+  the cold-reset title matched the standalone homebrew hash/PC. Status-only ODE
+  responses raise `PollStatus` until drained, and the CLI launch path clears DRAM before
+  reset. Evidence: [TestCorpus.md](TestCorpus.md) 1.1dh,
+  [Compatibility.md](Compatibility.md) 10.29, [PortingNotes.md](PortingNotes.md) 12.39,
+  `CdromOdeTests`, `CoreRunnerTests`, `AppSettingsStoreTests`.
 - [X] **SYS-32** - xdelta3/VCDIFF patch support with LZMA/DJW secondary compression,
   per-window Adler-32, application-header SHA-256 checks, `disc patch inspect`, committed
   real-encoder fixtures, and CHD sources/outputs through extract-patch-re-encode.
@@ -515,6 +507,18 @@ history remains in git history; the checklist below is the current record.
   Disc-only patch-set hashes remain unchanged; RAM entries extend the hash.
   Evidence: [GamePatches.md](GamePatches.md), [UserGuide.md](UserGuide.md),
   [CliReference.md](CliReference.md), `GamePatchRamTests`, `GamePatchTests`.
+- [X] **UX-71** — Per-device controller mapping: stable backend-scoped device IDs
+  (`xinput:slotN`, `dinput:<guid>`, `evdev:<bus>:<vendor>:<product>:<version>:<discriminator>`,
+  `iokit:<vendor>:<product>:<location>[:serial]`), `InputProfile.DeviceProfiles` with
+  optional player assignment and per-device gamepad overrides, global-profile fallback,
+  hot-plug routing by device ID, and the Input Bindings **Device** selector plus
+  **Detect and map...** wizard with player assignment and remove-profile actions.
+  Device profiles round-trip through named, exported, and per-game input profiles;
+  settings schema 16 preserves old files with an empty map. Evidence:
+  [TestCorpus.md](TestCorpus.md) 1.1dn, [Configuration.md](Configuration.md) §3,
+  [UserGuide.md](UserGuide.md), [Compatibility.md](Compatibility.md) §4 and §10.30,
+  `GamepadDeviceProfileTests`, `GamepadDeviceIdentityTests`,
+  `GamepadDeviceRoutingTests`, `AppSettingsStoreTests`.
 
 ### 4.4 Video and presentation
 
@@ -677,9 +681,9 @@ only the signed, silent-apply phase waits on `UX-16`.
 7. **Netplay:** `NET-02` certificate renewal and fresh two-NAT acceptance. `NET-03` complete.
 8. **Rendering:** `VID-20` true-2x completeness is complete; the `VID-21` GPU CEL probe
    is explicitly deferred.
-9. **Media/preservation:** `SYS-29` real MDS/CCD evidence. `SYS-31`'s ODE
-   device, CLI, and desktop paths are shipped; only a real ODE-aware homebrew
-   acceptance run remains. `SYS-30` and `SYS-32` disc patches are complete.
+9. **Media/preservation:** `SYS-29` real MDS/CCD evidence. `SYS-31` ODE virtual-disc
+   guest API is complete, including the real ODE-aware homebrew browse/launch run.
+   `SYS-30` and `SYS-32` disc patches are complete.
 10. **Platform evidence:** `PLAT-06`, `PLAT-17`, and `PLAT-05` when the named hardware is
     reachable. `PLAT-19` stays blocked on Avalonia Wayland support.
 11. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
@@ -687,9 +691,10 @@ only the signed, silent-apply phase waits on `UX-16`.
     settings are complete. `UX-53` is deferred by owner decision (2026-12-12); `UX-58` is
     complete. None changes emulation behavior.
 12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
-    tracking, `UX-62` per-game data cleanup, and `UX-65` local IPC control are complete;
-    `UX-60` disc ripper is deferred by owner decision (2026-12-12); `UX-66`-`UX-71` are
-    bounded input, audio, netplay, and developer candidates.
+    tracking, `UX-62` per-game data cleanup, `UX-65` local IPC control, and `UX-71`
+    per-device controller mapping are complete; `UX-60` disc ripper is deferred by owner
+    decision (2026-12-12); `UX-66`, `UX-68`, `UX-69`, and `UX-70` are bounded input,
+    audio, netplay, and developer candidates.
 
 **Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform
 smoke, or packaging gate is failing.

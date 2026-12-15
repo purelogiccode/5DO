@@ -126,7 +126,7 @@ short version:
   readers and synthetic data/audio tests are complete.
 - `SYS-30` user-supplied IPS/BPS disc patches for translations and bug fixes.
 - `SYS-31` Opera-style ODE virtual-disc guest API (shipped in the device, CLI, and
-  desktop; a real ODE-aware homebrew run remains).
+  desktop; validated with the 3DO ODE Menu homebrew browsing and launching a disc).
 - `SYS-32` xdelta3/VCDIFF patch support with LZMA/DJW secondary compression,
   `disc patch inspect`, and CHD extract-patch-re-encode.
 - `VID-20` true-2x production completeness is shipped; the `VID-21` GPU CEL probe is

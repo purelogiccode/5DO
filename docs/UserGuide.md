@@ -205,16 +205,30 @@ applies the edited bindings to the active configuration.
 
 The **Use for this game** checkbox saves the edited profile as a per-game override in
 `InputProfiles` instead of changing the global profile. Opening that disc then uses its
-per-game keyboard, gamepad, and hotkey bindings; unchecking it restores the global
-profile. The keyboard tab's **Set All** starts at the first unbound button and advances
-through the remaining buttons as you press keys; **Clear All** removes every keyboard
-binding for the current player. The Gamepad tab has its own **Clear All**. **Rumble on
-gamepad hotkeys** is an opt-in pulse for XInput controllers when a gamepad hotkey fires;
-3DO software has no rumble protocol, so this is host feedback only.
+per-game keyboard, gamepad, device, and hotkey bindings; unchecking it restores the
+global profile. The keyboard tab's **Set All** starts at the first unbound button and
+advances through the remaining buttons as you press keys; **Clear All** removes every
+keyboard binding for the current player. The Gamepad tab has its own **Clear All**.
+**Rumble on gamepad hotkeys** is an opt-in pulse for XInput controllers when a gamepad
+hotkey fires; 3DO software has no rumble protocol, so this is host feedback only.
+
+The Gamepad tab's **Device** selector keeps a separate mapping profile per physical
+gamepad using a stable backend device ID (XInput slot, DirectInput instance GUID, evdev
+vendor/product/physical identity, or IOKit vendor/product/location/serial). **Global
+(all other gamepads)** keeps the existing per-player bindings; selecting a device edits
+its own mapping and **Assigned player** chooses which 3DO port it drives.
+**Detect and map...** walks through the 3DO buttons in order and captures the next newly
+pressed physical control, with **Skip** to leave a button unchanged and a cancel action;
+**Remove profile** returns the device to the global player bindings. Devices without a
+profile fall back to the global profile. A device profile keeps its player assignment
+across hot-plug order changes, so two different gamepads can use different mappings in
+the same session. Device profiles are saved in `settings.json` schema 16 and are
+preserved by named, imported/exported, and per-game input profiles.
 
 Supported gamepad backends:
 
-- Windows: XInput (`xinput1_4`, `xinput1_3`, or `xinput9_1_0`).
+- Windows: DirectInput 8 with XInput fallback (`xinput1_4`, `xinput1_3`, or
+  `xinput9_1_0`).
 - Linux: evdev (`/dev/input/event*`; the user normally needs the `input` group).
 - macOS: IOKit HID (Generic Desktop Joystick, Gamepad, or Multi-axis Controller).
   macOS may request Input Monitoring permission; without it the frontend falls back
@@ -1023,7 +1037,7 @@ game.
 resolution, filter, aspect, vsync, output device, volume, and input devices each have a
 **Use global** choice; selecting another value writes an override for this game only and
 leaves the global settings untouched. **Reset All** removes every safe override. The
-values are saved to `settings.json` (schema 15) and apply at the next disc boot. The CLI
+values are saved to `settings.json` (schema 16) and apply at the next disc boot. The CLI
 exposes the same page:
 
 ```powershell

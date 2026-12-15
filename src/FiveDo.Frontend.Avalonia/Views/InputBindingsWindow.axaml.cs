@@ -9,6 +9,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using FiveDo.Input;
@@ -41,8 +42,21 @@ public partial class InputBindingsWindow : Window
 
     private InputProfile _profile;
     private readonly Func<GamepadState>? _gamepadState;
+    private readonly Func<IReadOnlyList<GamepadDeviceSnapshot>>? _gamepadDevices;
     private readonly string? _gameId;
     private bool _useForGame;
+    private readonly List<DeviceChoice> _deviceChoices = [];
+    private ComboBox? _deviceCombo;
+    private ComboBox? _devicePlayerCombo;
+    private Button? _detectButton;
+    private Button? _skipWizardButton;
+    private Button? _removeDeviceButton;
+    private TextBlock? _deviceStatusText;
+    private bool _refreshingDevices;
+    private string? _selectedDeviceId;
+    private GamepadDeviceMappingWizard? _wizard;
+    private string? _wizardDeviceId;
+    private GamepadState _wizardPrevious;
     private bool _settingAll;
     private KeyboardBindingEditor _editor;
     private HotkeyBindingEditor _hotkeyEditor;
@@ -92,18 +106,24 @@ public partial class InputBindingsWindow : Window
     /// <param name="gameId">Current 4DO game ID, or <see langword="null"/> when no game is loaded.</param>
     /// <param name="gameName">Current game name shown by the per-game scope option.</param>
     /// <param name="useForGame">Whether the per-game scope starts selected.</param>
+    /// <param name="gamepadDevices">
+    /// Optional callback returning connected device identities and raw samples for the per-device
+    /// mapping selector and the Detect and map wizard.
+    /// </param>
     public InputBindingsWindow(
         InputProfile profile,
         Func<GamepadState>? gamepadState = null,
         string? gameId = null,
         string? gameName = null,
-        bool useForGame = false)
+        bool useForGame = false,
+        Func<IReadOnlyList<GamepadDeviceSnapshot>>? gamepadDevices = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         _initializing = true;
         InitializeComponent();
         _profile = profile.Clone();
         _gamepadState = gamepadState;
+        _gamepadDevices = gamepadDevices;
         _gameId = gameId;
         UseForGameCheck.IsEnabled = !string.IsNullOrWhiteSpace(gameId);
         UseForGameCheck.IsChecked = useForGame && UseForGameCheck.IsEnabled;
@@ -131,8 +151,10 @@ public partial class InputBindingsWindow : Window
         TurboRateBox.Text = TurboBinding.DefaultRateHz.ToString(CultureInfo.InvariantCulture);
         MacroTriggerCombo.ItemsSource = assistButtons;
         MacroTriggerCombo.SelectedIndex = 0;
+        BuildGamepadDevicePanel();
         PopulateNamedProfiles(null);
         _initializing = false;
+        RefreshDevicePanel();
         RefreshRows();
 
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
@@ -143,7 +165,7 @@ public partial class InputBindingsWindow : Window
             UpdatePreview();
         };
 
-        if (gamepadState is not null)
+        if (gamepadState is not null || gamepadDevices is not null)
         {
             _gamepadTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
             _gamepadTimer.Tick += (_, _) => PollGamepadPreview();
@@ -155,6 +177,554 @@ public partial class InputBindingsWindow : Window
             _gamepadTimer?.Stop();
             _gamepadTimer = null;
         };
+    }
+
+    private void BuildGamepadDevicePanel()
+    {
+        GamepadDevicePanel.Children.Clear();
+        _deviceCombo = new ComboBox { Width = 250 };
+        ToolTip.SetTip(
+            _deviceCombo,
+            "Pick Global for the existing eight-player bindings, or pick a connected gamepad to assign and map it by stable device ID.");
+        _deviceCombo.SelectionChanged += OnDeviceSelectionChanged;
+
+        _detectButton = new Button { Content = "Detect and map..." };
+        ToolTip.SetTip(
+            _detectButton,
+            "Detect which physical control is pressed for each 3DO button on the selected gamepad.");
+        _detectButton.Click += OnDetectAndMap;
+
+        _skipWizardButton = new Button { Content = "Skip", IsVisible = false };
+        ToolTip.SetTip(_skipWizardButton, "Skip the current 3DO button during detection.");
+        _skipWizardButton.Click += OnWizardSkip;
+
+        _removeDeviceButton = new Button { Content = "Remove profile" };
+        ToolTip.SetTip(_removeDeviceButton, "Remove the saved mapping profile for the selected device.");
+        _removeDeviceButton.Click += OnRemoveDeviceProfile;
+
+        var topRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        topRow.Children.Add(new TextBlock
+        {
+            Text = "Device",
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        topRow.Children.Add(_deviceCombo);
+        topRow.Children.Add(_detectButton);
+        topRow.Children.Add(_skipWizardButton);
+        topRow.Children.Add(_removeDeviceButton);
+        GamepadDevicePanel.Children.Add(topRow);
+
+        _devicePlayerCombo = new ComboBox
+        {
+            Width = 70,
+            ItemsSource = Enumerable.Range(1, _profile.Players.Length).ToArray(),
+        };
+        ToolTip.SetTip(
+            _devicePlayerCombo,
+            "3DO player port assigned to the selected device. The assignment follows the device ID across hot-plug order changes.");
+        _devicePlayerCombo.SelectionChanged += OnDevicePlayerChanged;
+        var playerRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        playerRow.Children.Add(new TextBlock
+        {
+            Text = "Assigned player",
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        playerRow.Children.Add(_devicePlayerCombo);
+        GamepadDevicePanel.Children.Add(playerRow);
+
+        _deviceStatusText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
+        GamepadDevicePanel.Children.Add(_deviceStatusText);
+    }
+
+    private IReadOnlyList<GamepadDeviceSnapshot> ReadDeviceSnapshots()
+    {
+        return _gamepadDevices?.Invoke() ?? [];
+    }
+
+    private GamepadDeviceSnapshot? FindLiveSnapshot(string? deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+        {
+            return null;
+        }
+
+        foreach (GamepadDeviceSnapshot snapshot in ReadDeviceSnapshots())
+        {
+            if (string.Equals(snapshot.Info.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase))
+            {
+                return snapshot;
+            }
+        }
+
+        return null;
+    }
+
+    private int LiveDeviceIndex(string? deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+        {
+            return -1;
+        }
+
+        IReadOnlyList<GamepadDeviceSnapshot> snapshots = ReadDeviceSnapshots();
+        for (var index = 0; index < snapshots.Count; index++)
+        {
+            if (string.Equals(snapshots[index].Info.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private int AssignedPlayerIndex()
+    {
+        if (_selectedDeviceId is not null)
+        {
+            GamepadDeviceProfile? profile = _profile.GetDeviceProfile(_selectedDeviceId);
+            if (profile is not null)
+            {
+                return Math.Clamp(profile.Player - 1, 0, _profile.Players.Length - 1);
+            }
+
+            if (_devicePlayerCombo?.SelectedIndex is >= 0)
+            {
+                return Math.Clamp(_devicePlayerCombo.SelectedIndex, 0, _profile.Players.Length - 1);
+            }
+
+            int liveIndex = LiveDeviceIndex(_selectedDeviceId);
+            if (liveIndex >= 0)
+            {
+                return Math.Clamp(liveIndex, 0, _profile.Players.Length - 1);
+            }
+        }
+
+        return Math.Clamp(_playerIndex, 0, _profile.Players.Length - 1);
+    }
+
+    private IDictionary<string, ControllerButton> CurrentGamepadBindings()
+    {
+        if (_selectedDeviceId is not null)
+        {
+            GamepadDeviceProfile? profile = _profile.GetDeviceProfile(_selectedDeviceId);
+            if (profile?.Gamepad is { } deviceBindings)
+            {
+                return deviceBindings;
+            }
+
+            int playerIndex = profile is not null
+                ? Math.Clamp(profile.Player - 1, 0, _profile.Players.Length - 1)
+                : AssignedPlayerIndex();
+            return _profile.Players[playerIndex].Gamepad;
+        }
+
+        return _profile.Players[Math.Clamp(_playerIndex, 0, _profile.Players.Length - 1)].Gamepad;
+    }
+
+    private static Dictionary<string, ControllerButton> CloneBindings(IDictionary<string, ControllerButton> source)
+    {
+        return new Dictionary<string, ControllerButton>(source, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private GamepadDeviceProfile? EnsureDeviceProfile()
+    {
+        if (_selectedDeviceId is null)
+        {
+            return null;
+        }
+
+        GamepadDeviceProfile? existing = _profile.GetDeviceProfile(_selectedDeviceId);
+        if (existing is not null)
+        {
+            if (existing.Gamepad is null)
+            {
+                int fallbackPlayer = Math.Clamp(existing.Player - 1, 0, _profile.Players.Length - 1);
+                existing.Gamepad = CloneBindings(_profile.Players[fallbackPlayer].Gamepad);
+                _profile.SetDeviceProfile(existing);
+            }
+
+            return existing;
+        }
+
+        DeviceChoice? choice = _deviceChoices.FirstOrDefault(
+            item => string.Equals(item.DeviceId, _selectedDeviceId, StringComparison.OrdinalIgnoreCase));
+        if (choice is null || string.IsNullOrWhiteSpace(choice.DeviceId))
+        {
+            return null;
+        }
+
+        int playerIndex = AssignedPlayerIndex();
+        var created = GamepadDeviceProfile.Create(
+            new GamepadDeviceInfo(choice.DeviceId, choice.Backend, choice.DeviceName),
+            playerIndex + 1,
+            CloneBindings(_profile.Players[playerIndex].Gamepad));
+        _profile.SetDeviceProfile(created);
+        return created;
+    }
+
+    private void RefreshDevicePanel()
+    {
+        if (_deviceCombo is null)
+        {
+            return;
+        }
+
+        string? previous = _selectedDeviceId;
+        IReadOnlyList<GamepadDeviceSnapshot> live = ReadDeviceSnapshots();
+        var choices = new List<DeviceChoice>
+        {
+            new(null, "Global (all other gamepads)", GamepadBackendKind.Unknown, string.Empty),
+        };
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var index = 0; index < live.Count; index++)
+        {
+            GamepadDeviceInfo info = live[index].Info;
+            if (!info.IsValid || !seen.Add(info.DeviceId))
+            {
+                continue;
+            }
+
+            GamepadDeviceProfile? profile = _profile.GetDeviceProfile(info.DeviceId);
+            int player = profile is not null ? profile.Player : Math.Min(index + 1, _profile.Players.Length);
+            var mode = profile?.Gamepad is null ? "global map" : "custom";
+            choices.Add(new DeviceChoice(
+                info.DeviceId,
+                $"{info.DisplayName} [{info.BackendLabel}] · P{player} · {mode}",
+                info.Backend,
+                info.Name));
+        }
+
+        foreach (GamepadDeviceProfile profile in _profile.DeviceProfiles.Values)
+        {
+            if (string.IsNullOrWhiteSpace(profile.DeviceId) || !seen.Add(profile.DeviceId))
+            {
+                continue;
+            }
+
+            choices.Add(new DeviceChoice(
+                profile.DeviceId,
+                $"{profile.Name} [{profile.Backend}] · P{profile.Player} · disconnected",
+                profile.Backend,
+                profile.Name));
+        }
+
+        _deviceChoices.Clear();
+        _deviceChoices.AddRange(choices);
+        _refreshingDevices = true;
+        try
+        {
+            _deviceCombo.ItemsSource = choices;
+            DeviceChoice selected = previous is null
+                ? choices[0]
+                : choices.FirstOrDefault(
+                    choice => string.Equals(choice.DeviceId, previous, StringComparison.OrdinalIgnoreCase)) ?? choices[0];
+            _deviceCombo.SelectedItem = selected;
+            _selectedDeviceId = selected.DeviceId;
+        }
+        finally
+        {
+            _refreshingDevices = false;
+        }
+
+        UpdateDevicePanelState();
+    }
+
+    private void UpdateDevicePanelState()
+    {
+        if (_devicePlayerCombo is null)
+        {
+            return;
+        }
+
+        bool hasDevice = _selectedDeviceId is not null;
+        bool hasProfile = hasDevice && _profile.GetDeviceProfile(_selectedDeviceId) is not null;
+        _devicePlayerCombo.IsEnabled = hasDevice && _wizard is null;
+        _refreshingDevices = true;
+        try
+        {
+            int playerIndex = hasDevice
+                ? _profile.GetDeviceProfile(_selectedDeviceId) is { } profile
+                    ? Math.Clamp(profile.Player - 1, 0, _profile.Players.Length - 1)
+                    : Math.Max(0, LiveDeviceIndex(_selectedDeviceId))
+                : Math.Clamp(_playerIndex, 0, _profile.Players.Length - 1);
+            _devicePlayerCombo.SelectedIndex = playerIndex;
+        }
+        finally
+        {
+            _refreshingDevices = false;
+        }
+
+        if (_removeDeviceButton is not null)
+        {
+            _removeDeviceButton.IsEnabled = hasProfile;
+        }
+
+        if (_deviceStatusText is null)
+        {
+            return;
+        }
+
+        if (_wizard is not null)
+        {
+            _deviceStatusText.Text = WizardPrompt();
+            return;
+        }
+
+        if (!hasDevice)
+        {
+            _deviceStatusText.Text =
+                "Select a connected gamepad to map it, or keep Global for the existing per-player bindings.";
+            return;
+        }
+
+        GamepadDeviceProfile? deviceProfile = _profile.GetDeviceProfile(_selectedDeviceId);
+        if (deviceProfile is null)
+        {
+            _deviceStatusText.Text =
+                $"Using global player {AssignedPlayerIndex() + 1} bindings. Edit a mapping or choose Detect and map to create a device profile.";
+        }
+        else if (deviceProfile.Gamepad is null)
+        {
+            _deviceStatusText.Text =
+                $"Inheriting global player {deviceProfile.Player} bindings. Edit a mapping to create a device override.";
+        }
+        else
+        {
+            _deviceStatusText.Text =
+                $"Custom mapping assigned to player {deviceProfile.Player}.";
+        }
+    }
+
+    private void OnDeviceSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_refreshingDevices || _deviceCombo?.SelectedItem is not DeviceChoice choice)
+        {
+            return;
+        }
+
+        if (!string.Equals(_selectedDeviceId, choice.DeviceId, StringComparison.OrdinalIgnoreCase)
+            && _wizard is not null)
+        {
+            CancelWizard("Device detection cancelled.");
+        }
+
+        _selectedDeviceId = choice.DeviceId;
+        UpdateDevicePanelState();
+        RefreshGamepadRows();
+        UpdatePreview();
+    }
+
+    private void OnDevicePlayerChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_refreshingDevices || _selectedDeviceId is null || _devicePlayerCombo?.SelectedIndex is not >= 0)
+        {
+            return;
+        }
+
+        DeviceChoice? choice = _deviceChoices.FirstOrDefault(
+            item => string.Equals(item.DeviceId, _selectedDeviceId, StringComparison.OrdinalIgnoreCase));
+        if (choice is null)
+        {
+            return;
+        }
+
+        int player = _devicePlayerCombo.SelectedIndex + 1;
+        GamepadDeviceProfile? profile = _profile.GetDeviceProfile(_selectedDeviceId);
+        if (profile is null)
+        {
+            profile = GamepadDeviceProfile.Create(
+                new GamepadDeviceInfo(_selectedDeviceId, choice.Backend, choice.DeviceName),
+                player);
+            _profile.SetDeviceProfile(profile);
+        }
+        else
+        {
+            profile.Player = player;
+            _profile.SetDeviceProfile(profile);
+        }
+
+        StatusText.Text = $"Assigned {choice.DeviceName} to player {player}.";
+        RefreshDevicePanel();
+        RefreshGamepadRows();
+        UpdatePreview();
+    }
+
+    private void OnRemoveDeviceProfile(object? sender, RoutedEventArgs e)
+    {
+        if (_selectedDeviceId is null)
+        {
+            return;
+        }
+
+        bool removed = _profile.RemoveDeviceProfile(_selectedDeviceId);
+        StatusText.Text = removed
+            ? "Removed the device mapping profile. The gamepad now uses the global player bindings."
+            : "The selected device has no saved mapping profile.";
+        RefreshDevicePanel();
+        RefreshGamepadRows();
+        UpdatePreview();
+    }
+
+    private void OnDetectAndMap(object? sender, RoutedEventArgs e)
+    {
+        if (_wizard is not null)
+        {
+            CancelWizard("Device detection cancelled.");
+            return;
+        }
+
+        if (_gamepadDevices is null)
+        {
+            StatusText.Text = "No live gamepad backend is available.";
+            return;
+        }
+
+        IReadOnlyList<GamepadDeviceSnapshot> live = ReadDeviceSnapshots();
+        GamepadDeviceSnapshot? target = FindLiveSnapshot(_selectedDeviceId);
+        if (target is null && live.Count > 0)
+        {
+            target = live[0];
+            _selectedDeviceId = live[0].Info.DeviceId;
+        }
+
+        if (target is null || !target.Value.Info.IsValid)
+        {
+            StatusText.Text = "No gamepad detected. Connect a controller and try again.";
+            return;
+        }
+
+        GamepadDeviceInfo info = target.Value.Info;
+        GamepadDeviceProfile? existing = _profile.GetDeviceProfile(info.DeviceId);
+        int player = existing?.Player ?? (AssignedPlayerIndex() + 1);
+        IDictionary<string, ControllerButton> initial = existing?.Gamepad
+            ?? _profile.Players[Math.Clamp(player - 1, 0, _profile.Players.Length - 1)].Gamepad;
+        _wizard = new GamepadDeviceMappingWizard(info, player, initial);
+        _wizardDeviceId = info.DeviceId;
+        _wizardPrevious = target.Value.State;
+        if (_detectButton is not null)
+        {
+            _detectButton.Content = "Cancel detection";
+        }
+
+        if (_skipWizardButton is not null)
+        {
+            _skipWizardButton.IsVisible = true;
+        }
+
+        StatusText.Text = $"Detected {info.DisplayName} ({info.DeviceId}).";
+        RefreshDevicePanel();
+        UpdateDevicePanelState();
+    }
+
+    private void OnWizardSkip(object? sender, RoutedEventArgs e)
+    {
+        if (_wizard is null)
+        {
+            return;
+        }
+
+        _wizard.Skip();
+        if (_wizard.IsComplete)
+        {
+            CompleteWizard();
+        }
+        else
+        {
+            UpdateDevicePanelState();
+            StatusText.Text = WizardPrompt();
+        }
+    }
+
+    private void PollWizard()
+    {
+        if (_wizard is null || _wizardDeviceId is null || _gamepadDevices is null)
+        {
+            return;
+        }
+
+        GamepadDeviceSnapshot? snapshot = FindLiveSnapshot(_wizardDeviceId);
+        if (snapshot is null)
+        {
+            return;
+        }
+
+        GamepadState current = snapshot.Value.State;
+        ControllerButton target = _wizard.CurrentTarget;
+        string? captured = _wizard.Capture(
+            _wizardPrevious,
+            current,
+            CurrentDeadZone(),
+            CurrentTriggerThreshold(),
+            CurrentStickCurve());
+        _wizardPrevious = current;
+        if (captured is null)
+        {
+            return;
+        }
+
+        StatusText.Text = $"Mapped {captured} to 3DO {target}.";
+        if (_wizard.IsComplete)
+        {
+            CompleteWizard();
+        }
+        else
+        {
+            UpdateDevicePanelState();
+            StatusText.Text = WizardPrompt();
+        }
+    }
+
+    private void CompleteWizard()
+    {
+        if (_wizard is null)
+        {
+            return;
+        }
+
+        GamepadDeviceProfile profile = _wizard.Profile;
+        _profile.SetDeviceProfile(profile);
+        _selectedDeviceId = profile.DeviceId;
+        _wizard = null;
+        _wizardDeviceId = null;
+        if (_detectButton is not null)
+        {
+            _detectButton.Content = "Detect and map...";
+        }
+
+        if (_skipWizardButton is not null)
+        {
+            _skipWizardButton.IsVisible = false;
+        }
+
+        RefreshDevicePanel();
+        RefreshGamepadRows();
+        StatusText.Text = $"Saved the detected mapping for {profile.Name} on player {profile.Player}.";
+    }
+
+    private void CancelWizard(string message)
+    {
+        _wizard = null;
+        _wizardDeviceId = null;
+        if (_detectButton is not null)
+        {
+            _detectButton.Content = "Detect and map...";
+        }
+
+        if (_skipWizardButton is not null)
+        {
+            _skipWizardButton.IsVisible = false;
+        }
+
+        UpdateDevicePanelState();
+        StatusText.Text = message;
+    }
+
+    private string WizardPrompt()
+    {
+        return _wizard is null
+            ? string.Empty
+            : $"Detect and map: press the physical control for 3DO {_wizard.CurrentTarget} ({_wizard.Step + 1}/{_wizard.Targets.Count}).";
     }
 
     private void PopulateNamedProfiles(string? selected)
@@ -211,6 +781,19 @@ public partial class InputBindingsWindow : Window
         try
         {
             _profile = profile.Clone();
+            _selectedDeviceId = null;
+            _wizard = null;
+            _wizardDeviceId = null;
+            if (_detectButton is not null)
+            {
+                _detectButton.Content = "Detect and map...";
+            }
+
+            if (_skipWizardButton is not null)
+            {
+                _skipWizardButton.IsVisible = false;
+            }
+
             _playerIndex = 0;
             PlayerCombo.SelectedIndex = 0;
             _editor = new KeyboardBindingEditor(_profile.Players[0]);
@@ -235,6 +818,7 @@ public partial class InputBindingsWindow : Window
         }
 
         UpdateThresholdText();
+        RefreshDevicePanel();
         RefreshRows();
     }
 
@@ -493,14 +1077,41 @@ public partial class InputBindingsWindow : Window
 
     private void PollGamepadPreview()
     {
-        if (_gamepadState is null)
+        if (_wizard is not null)
+        {
+            PollWizard();
+        }
+
+        if (_gamepadState is null && _gamepadDevices is null)
         {
             return;
         }
 
+        GamepadState raw;
+        if (_selectedDeviceId is not null && _gamepadDevices is not null)
+        {
+            raw = FindLiveSnapshot(_selectedDeviceId)?.State ?? GamepadState.Empty;
+        }
+        else if (_gamepadState is not null)
+        {
+            raw = _gamepadState();
+        }
+        else
+        {
+            IReadOnlyList<GamepadDeviceSnapshot> devices = ReadDeviceSnapshots();
+            raw = devices.Count > 0 ? devices[0].State : GamepadState.Empty;
+        }
+
+        PlayerProfile source = _profile.Players[Math.Clamp(_playerIndex, 0, _profile.Players.Length - 1)];
+        var previewProfile = new PlayerProfile
+        {
+            Name = source.Name,
+            Keyboard = source.Keyboard,
+            Gamepad = CurrentGamepadBindings(),
+        };
         ControllerState state = GamepadMapper.Map(
-            _profile.Players[_playerIndex],
-            _gamepadState(),
+            previewProfile,
+            raw,
             CurrentDeadZone(),
             CurrentTriggerThreshold(),
             CurrentStickCurve());
@@ -522,6 +1133,11 @@ public partial class InputBindingsWindow : Window
 
         _editor.ApplyTo(_profile.Players[_playerIndex]);
         _playerIndex = PlayerCombo.SelectedIndex;
+        if (_selectedDeviceId is null)
+        {
+            UpdateDevicePanelState();
+        }
+
         _editor = new KeyboardBindingEditor(_profile.Players[_playerIndex]);
         _pendingButton = null;
         _pendingHotkey = null;
@@ -820,7 +1436,7 @@ public partial class InputBindingsWindow : Window
         try
         {
             GamepadRowsPanel.Children.Clear();
-            PlayerProfile profile = _profile.Players[_playerIndex];
+            IDictionary<string, ControllerButton> bindings = CurrentGamepadBindings();
             foreach (var name in GamepadMapper.BindingNames)
             {
                 var row = new Grid
@@ -841,7 +1457,7 @@ public partial class InputBindingsWindow : Window
                 var combo = new ComboBox
                 {
                     ItemsSource = GamepadChoices,
-                    SelectedItem = profile.Gamepad.TryGetValue(name, out ControllerButton button)
+                    SelectedItem = bindings.TryGetValue(name, out ControllerButton button)
                         ? button
                         : ControllerButton.None,
                     Tag = name,
@@ -916,24 +1532,48 @@ public partial class InputBindingsWindow : Window
             return;
         }
 
-        PlayerProfile profile = _profile.Players[_playerIndex];
+        IDictionary<string, ControllerButton>? bindings;
+        string scope;
+        if (_selectedDeviceId is not null)
+        {
+            GamepadDeviceProfile? deviceProfile = EnsureDeviceProfile();
+            if (deviceProfile?.Gamepad is null)
+            {
+                return;
+            }
+
+            bindings = deviceProfile.Gamepad;
+            scope = $"{deviceProfile.Name} (player {deviceProfile.Player})";
+        }
+        else
+        {
+            PlayerProfile profile = _profile.Players[_playerIndex];
+            bindings = profile.Gamepad;
+            scope = $"player {_playerIndex + 1}";
+        }
+
         if (combo.SelectedItem is ControllerButton button && button != ControllerButton.None)
         {
-            profile.Gamepad[name] = button;
-            StatusText.Text = $"Bound player {_playerIndex + 1} {name} to {button}.";
+            bindings[name] = button;
+            StatusText.Text = $"Bound {scope} {name} to {button}.";
             SelectPreview(button);
         }
         else
         {
-            profile.Gamepad.Remove(name);
-            StatusText.Text = $"Unbound player {_playerIndex + 1} {name}.";
+            bindings.Remove(name);
+            StatusText.Text = $"Unbound {scope} {name}.";
             SelectPreview(ControllerButton.None);
+        }
+
+        if (_selectedDeviceId is not null)
+        {
+            UpdateDevicePanelState();
         }
     }
 
     private ControllerButton CurrentGamepadButton(string name)
     {
-        return _profile.Players[_playerIndex].Gamepad.TryGetValue(name, out ControllerButton button)
+        return CurrentGamepadBindings().TryGetValue(name, out ControllerButton button)
             ? button
             : ControllerButton.None;
     }
@@ -952,6 +1592,16 @@ public partial class InputBindingsWindow : Window
         }
 
         PlayerProfile profile = _profile.Players[_playerIndex];
+        if (_selectedDeviceId is not null)
+        {
+            profile = new PlayerProfile
+            {
+                Name = profile.Name,
+                Keyboard = profile.Keyboard,
+                Gamepad = CurrentGamepadBindings(),
+            };
+        }
+
         PadPreview.MappedButtons = ControllerPreview.GetMappedButtons(profile);
         PadPreview.SelectedButton = _selectedButton;
         PadPreview.PressedButtons = _keyboardPressed | _gamepadPressed;
@@ -1060,9 +1710,24 @@ public partial class InputBindingsWindow : Window
 
     private void OnClearGamepad(object? sender, RoutedEventArgs e)
     {
-        _profile.Players[_playerIndex].Gamepad.Clear();
+        if (_selectedDeviceId is not null)
+        {
+            GamepadDeviceProfile? deviceProfile = EnsureDeviceProfile();
+            if (deviceProfile?.Gamepad is not null)
+            {
+                deviceProfile.Gamepad.Clear();
+                _profile.SetDeviceProfile(deviceProfile);
+                StatusText.Text = $"Cleared every gamepad mapping for {deviceProfile.Name}.";
+            }
+        }
+        else
+        {
+            _profile.Players[_playerIndex].Gamepad.Clear();
+            StatusText.Text = $"Cleared every gamepad mapping for player {_playerIndex + 1}.";
+        }
+
         _gamepadPressed = ControllerButton.None;
-        StatusText.Text = $"Cleared every gamepad mapping for player {_playerIndex + 1}.";
+        UpdateDevicePanelState();
         RefreshGamepadRows();
         UpdatePreview();
         e.Handled = true;
@@ -1072,14 +1737,32 @@ public partial class InputBindingsWindow : Window
     {
         _editor.ResetDefaults();
         var defaults = PlayerProfile.CreateDefault(_playerIndex + 1);
-        _profile.Players[_playerIndex].Gamepad = new Dictionary<string, ControllerButton>(
-            defaults.Gamepad,
-            StringComparer.OrdinalIgnoreCase);
+        if (_selectedDeviceId is not null)
+        {
+            GamepadDeviceProfile? deviceProfile = EnsureDeviceProfile();
+            if (deviceProfile is not null)
+            {
+                deviceProfile.Gamepad = new Dictionary<string, ControllerButton>(
+                    defaults.Gamepad,
+                    StringComparer.OrdinalIgnoreCase);
+                _profile.SetDeviceProfile(deviceProfile);
+            }
+        }
+        else
+        {
+            _profile.Players[_playerIndex].Gamepad = new Dictionary<string, ControllerButton>(
+                defaults.Gamepad,
+                StringComparer.OrdinalIgnoreCase);
+        }
+
         _pendingButton = null;
         _pendingHotkey = null;
         _keyboardPressed = ControllerButton.None;
         _gamepadPressed = ControllerButton.None;
-        StatusText.Text = $"Restored the default keyboard and gamepad bindings for player {_playerIndex + 1}.";
+        StatusText.Text = _selectedDeviceId is not null
+            ? "Restored the default keyboard bindings and default gamepad mapping for the selected device."
+            : $"Restored the default keyboard and gamepad bindings for player {_playerIndex + 1}.";
+        UpdateDevicePanelState();
         RefreshRows();
     }
 
@@ -1329,5 +2012,14 @@ public partial class InputBindingsWindow : Window
     private void OnCancel(object? sender, RoutedEventArgs e)
     {
         Close(null);
+    }
+
+    private sealed record DeviceChoice(
+        string? DeviceId,
+        string Label,
+        GamepadBackendKind Backend,
+        string DeviceName)
+    {
+        public override string ToString() => Label;
     }
 }

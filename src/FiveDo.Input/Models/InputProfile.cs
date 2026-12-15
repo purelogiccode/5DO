@@ -41,6 +41,17 @@ public sealed class InputProfile
     /// <remarks>Opt-in; 3DO games have no rumble protocol, so this is host feedback only.</remarks>
     public bool GamepadRumbleEnabled { get; set; }
 
+    /// <summary>
+    /// Gets per-device gamepad mapping profiles keyed by stable backend-scoped device ID.
+    /// </summary>
+    /// <remarks>
+    /// Devices without an entry keep the global <see cref="Players"/> gamepad mapping for
+    /// their compact index. The map round-trips through settings, named profiles, and
+    /// per-game input profiles.
+    /// </remarks>
+    public IDictionary<string, GamepadDeviceProfile> DeviceProfiles { get; set; } =
+        new Dictionary<string, GamepadDeviceProfile>(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Gets console hotkeys (action name to key name).</summary>
     public IDictionary<string, string> Hotkeys { get; set; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -111,9 +122,129 @@ public sealed class InputProfile
             GamepadHotkeys = new Dictionary<string, string>(StringComparer.Ordinal);
         }
 
+        NormalizeDeviceProfiles();
         NormalizeAssists();
         AddMissingDefaultHotkeys();
         MigrateLegacyPauseKey();
+    }
+
+    private void NormalizeDeviceProfiles()
+    {
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (DeviceProfiles is null)
+        {
+            DeviceProfiles = new Dictionary<string, GamepadDeviceProfile>(StringComparer.OrdinalIgnoreCase);
+            return;
+        }
+
+        var normalized = new Dictionary<string, GamepadDeviceProfile>(StringComparer.OrdinalIgnoreCase);
+        foreach ((var key, GamepadDeviceProfile? profile) in DeviceProfiles)
+        {
+            // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+            if (profile is null)
+            {
+                continue;
+            }
+
+            profile.Normalize();
+            var id = string.IsNullOrWhiteSpace(profile.DeviceId) ? key?.Trim() ?? string.Empty : profile.DeviceId;
+            if (id.Length == 0)
+            {
+                continue;
+            }
+
+            profile.DeviceId = id;
+            normalized[id] = profile;
+        }
+
+        DeviceProfiles = normalized;
+    }
+
+    /// <summary>Finds the saved mapping profile for a stable device ID.</summary>
+    /// <param name="deviceId">Stable backend-scoped device ID.</param>
+    /// <returns>The device profile, or <see langword="null"/> when the device uses global bindings.</returns>
+    public GamepadDeviceProfile? GetDeviceProfile(string? deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+        {
+            return null;
+        }
+
+        var trimmed = deviceId.Trim();
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (DeviceProfiles is null)
+        {
+            return null;
+        }
+
+        if (DeviceProfiles.TryGetValue(trimmed, out GamepadDeviceProfile? exact))
+        {
+            return exact;
+        }
+
+        foreach ((var key, GamepadDeviceProfile profile) in DeviceProfiles)
+        {
+            if (string.Equals(key?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(profile.DeviceId, trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                return profile;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Saves or replaces a per-device gamepad profile.</summary>
+    /// <param name="profile">Device profile to store; its <see cref="GamepadDeviceProfile.DeviceId"/> is the key.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="profile"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when the profile has no device ID.</exception>
+    public void SetDeviceProfile(GamepadDeviceProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (string.IsNullOrWhiteSpace(profile.DeviceId))
+        {
+            throw new ArgumentException("A device profile requires a stable device ID.", nameof(profile));
+        }
+
+        profile.Normalize();
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (DeviceProfiles is null)
+        {
+            DeviceProfiles = new Dictionary<string, GamepadDeviceProfile>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        foreach (var key in DeviceProfiles.Keys.ToArray())
+        {
+            if (string.Equals(key.Trim(), profile.DeviceId, StringComparison.OrdinalIgnoreCase))
+            {
+                DeviceProfiles.Remove(key);
+            }
+        }
+
+        DeviceProfiles[profile.DeviceId] = profile;
+    }
+
+    /// <summary>Removes a saved per-device gamepad profile.</summary>
+    /// <param name="deviceId">Stable backend-scoped device ID.</param>
+    /// <returns><see langword="true"/> when a profile was removed.</returns>
+    public bool RemoveDeviceProfile(string? deviceId)
+    {
+        GamepadDeviceProfile? profile = GetDeviceProfile(deviceId);
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (profile is null || DeviceProfiles is null)
+        {
+            return false;
+        }
+
+        foreach (var key in DeviceProfiles.Keys.ToArray())
+        {
+            if (string.Equals(key.Trim(), profile.DeviceId, StringComparison.OrdinalIgnoreCase))
+            {
+                DeviceProfiles.Remove(key);
+            }
+        }
+
+        return true;
     }
 
     private void NormalizeAssists()
@@ -242,6 +373,10 @@ public sealed class InputProfile
             Hotkeys = new Dictionary<string, string>(Hotkeys, StringComparer.OrdinalIgnoreCase),
             GamepadHotkeys = new Dictionary<string, string>(
                 GamepadHotkeys,
+                StringComparer.OrdinalIgnoreCase),
+            DeviceProfiles = DeviceProfiles.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value.Clone(),
                 StringComparer.OrdinalIgnoreCase),
             TurboBindings = TurboBindings.Select(binding => binding.Clone()).ToList(),
             Macros = Macros.Select(macro => macro.Clone()).ToList(),

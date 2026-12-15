@@ -39,10 +39,11 @@ public sealed class AppSettings
     /// fast-forward and slow motion. Version 13 adds the ODE virtual-disc root. Version 14
     /// adds the runtime game-patch directory, the MP4 encoder, bitrate, resolution, and
     /// frame-rate options, the GIF frame rate, and the opt-in local IPC control socket.
-    /// Version 15 adds the safe per-game presentation and audio overrides. Older files load
-    /// with the documented defaults for new properties.
+    /// Version 15 adds the safe per-game presentation and audio overrides. Version 16 adds
+    /// per-device gamepad mapping profiles inside <c>Input.DeviceProfiles</c>. Older files
+    /// load with the documented defaults for new properties.
     /// </remarks>
-    public const int CurrentVersion = 15;
+    public const int CurrentVersion = 16;
 
     /// <summary>The smallest supported desktop interface scale, in percent.</summary>
     public const int MinUiScale = 100;

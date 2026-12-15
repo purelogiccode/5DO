@@ -7218,7 +7218,8 @@ public partial class MainWindow : Window, IDisposable
             ReadGamepadPreview,
             _gameId,
             _gameName,
-            useForGame: _settings.GetInputProfile(_gameId) is not null);
+            useForGame: _settings.GetInputProfile(_gameId) is not null,
+            gamepadDevices: ReadGamepadDevices);
         var profile = await window.ShowDialog<InputProfile?>(this).ConfigureAwait(true);
         if (profile is null)
         {
@@ -7581,6 +7582,21 @@ public partial class MainWindow : Window, IDisposable
         }
 
         return _gamepad.GetRawState(0);
+    }
+
+    private IReadOnlyList<GamepadDeviceSnapshot> ReadGamepadDevices()
+    {
+        if (_gamepad is null)
+        {
+            return [];
+        }
+
+        if (!_running)
+        {
+            _gamepad.Poll();
+        }
+
+        return _gamepad.GetDevices();
     }
 
     private void ApplyAudioSettings()

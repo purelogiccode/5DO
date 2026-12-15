@@ -32,8 +32,8 @@ public sealed class DiscReadErrorLoggingTests
             .MinimumLevel.Verbose()
             .WriteTo.Sink(sink)
             .CreateLogger();
-        ILogger previous = Serilog.Log.Logger;
-        Serilog.Log.Logger = logger;
+        ILogger previous = Log.Logger;
+        Log.Logger = logger;
         try
         {
             MethodInfo onDiscReadError = typeof(CoreRunner).GetMethod(
@@ -46,7 +46,7 @@ public sealed class DiscReadErrorLoggingTests
         }
         finally
         {
-            Serilog.Log.Logger = previous;
+            Log.Logger = previous;
         }
 
         LogEvent logEvent = Assert.IsType<LogEvent>(sink.Last);

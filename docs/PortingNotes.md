@@ -1399,5 +1399,14 @@ M1 implements the section primitive used by all later chips:
   `OdeRoot` schema. The desktop edits the root in **Settings > Paths > ODE virtual
   disc root** and applies it to the running machine. A 600-frame Road Rash boot with
   `--ode-root` is pixel-identical to the same boot without it (SHA-256
-  `F716D34A...`). A real ODE-aware 3DO homebrew title is still needed for end-to-end
-  evidence.
+  `F716D34A...`).
+- Status-only ODE responses set the `PollStatus` event bit until the status FIFO
+  drains; the real ODE driver waits on that ready signal for `0xC0`/`0xC3`/`0xE5` and
+  the other short replies. The CLI `0xC5` launch path also clears DRAM before the cold
+  reset, matching the desktop disc-open path; without it the BIOS could remain at PC
+  `0x1658` after the swap.
+- Real ODE-aware homebrew acceptance (2026-12-15): the 3DO ODE Menu release
+  `v2026-11-07` browsed a virtual `Homebrew/` folder, wrote its `_odemenu` files, and
+  launched `Controller Test.iso`; the cold-reset title matched the standalone homebrew
+  frame hash `0x136A580F` at PC `0x000284EC`. Details in `Compatibility.md` §10.29 and
+  `TestCorpus.md` 1.1dh.

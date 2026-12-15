@@ -1646,16 +1646,19 @@ internal static class Program
                     if (odeRoot is not null
                         && machine.Cdrom.TryConsumeOdeRestartRequest(out string odeLaunchPath))
                     {
+                        long launchFrame = machine.FramesExecuted;
                         IDiscSource launched = DiscImageFactory.Open(
                             odeLaunchPath,
                             prefetch: HasFlag(args, "--prefetch"));
                         machine.InsertDisc(launched);
+                        machine.Memory.ClearRam();
                         machine.Reset();
                         disc?.Dispose();
                         disc = launched;
-                        discHash = GameId.Compute(launched);
+                        gameId = GameId.Compute(launched);
+                        discHash = gameId;
                         Console.Error.WriteLine(
-                            $"ODE launched disc at frame {machine.FramesExecuted}: {odeLaunchPath}");
+                            $"ODE launched disc at frame {launchFrame}: {odeLaunchPath}");
                     }
 
                     gifRecorder?.OnFrame(machine.Frame);

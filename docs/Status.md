@@ -1,5 +1,38 @@
 # Project Status and Next Steps
 
+**2026-12-15, per-device controller mapping (`UX-71`):** gamepads now have stable
+backend-scoped identities (`xinput:slotN`, `dinput:<guid>`, evdev
+bus/vendor/product/version plus `uniq`/`phys`/name, IOKit vendor/product/location plus
+optional serial) and `InputProfile.DeviceProfiles` stores an optional player assignment
+and gamepad override per device. Devices without a profile fall back to the global
+player bindings; a profile keeps its assigned player and mapping across hot-plug order
+changes, and two devices can use different mappings in the same session. The Input
+Bindings Gamepad tab adds a Device selector, Assigned player, **Detect and map...**
+guided capture with Skip/cancel, and Remove profile; device profiles round-trip through
+named, exported, and per-game input profiles. Settings schema **16** preserves older
+files with an empty map and intact bindings. Tests: `GamepadDeviceProfileTests` (9),
+`GamepadDeviceIdentityTests` (5), `GamepadDeviceRoutingTests` (2), and
+`AppSettingsStoreTests` migration/roundtrip. Suite **3,358/3,358**, build, format,
+desktop smoke, and strict docs pass. See [`Compatibility.md`](Compatibility.md#1030-per-device-controller-mapping-2026-12-15-ux-71)
+and [`Configuration.md`](Configuration.md) §3.
+
+**2026-12-15, ODE virtual-disc homebrew acceptance (`SYS-31` complete):** the real 3DO
+ODE Menu (`v2026-11-07`) browsed and launched a disc from a `--ode-root` virtual root.
+With `boot.iso` and `Homebrew/` (`biofury.iso`, `Controller Test.iso`, `jdef.iso`) in
+the root, the menu listed the folder, entered `/Homebrew/`, wrote its `_odemenu`
+index/settings through guest file commands, and launched `Controller Test.iso` via
+`0xC3`/`0xC4`/`0xC5` at frame 2290; 5DO opened the image and cold-reset at frame 2291.
+After 709 frames the launched title matched the standalone Controller Test run (hash
+`0x136A580F`, PC `0x000284EC`, gameId `b213fdb26f579f453d02235afd447817`, title PNG
+SHA-256 `35CF526445B4E755C64DFC0FE289992D98755D4017FBE7B77B6BC2C7D2BAFECB`). The real
+driver exposed two defects, both fixed: status-only ODE responses now signal
+`PollStatus` until drained, and the CLI launch path clears DRAM before the cold reset
+(the desktop path already did). `CdromOdeTests` adds
+`StatusOnlyResponses_RaisePollStatusUntilTheStatusDrains`. Suite **3,341/3,341**, build,
+format, and strict docs pass. See
+[`Compatibility.md`](Compatibility.md#1029-ode-virtual-disc-homebrew-acceptance-2026-12-15-sys-31)
+and [`TestCorpus.md`](TestCorpus.md) 1.1dh.
+
 **2026-12-15, 5DO bug-report cleanup:** the three unresolved 5DO reports are fixed.
 `Scale.frag` now uses explicit-LOD `SampleLevel(..., 0.0)` sampling so Direct3D 11
 shaders compile on older Windows D3DCompiler builds instead of failing with X4014 and

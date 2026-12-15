@@ -248,6 +248,26 @@ public sealed class CdromOdeTests
     }
 
     [Fact]
+    public void StatusOnlyResponses_RaisePollStatusUntilTheStatusDrains()
+    {
+        using var root = new TempDirectory();
+        var cd = new CdromDevice { OdeRoot = root.Path };
+
+        Send(cd, 0xC3);
+        Assert.NotEqual(0, cd.Poll & 0x10);
+        Assert.True(cd.FiqPending);
+        Assert.Equal(0xC3, ReadStatus(cd, 2)[0]);
+        Assert.Equal(0, cd.Poll & 0x10);
+        Assert.False(cd.FiqPending);
+
+        Send(cd, 0xE5);
+        Assert.NotEqual(0, cd.Poll & 0x10);
+        Assert.True(cd.FiqPending);
+        Assert.Equal(0xE5, ReadStatus(cd, 2)[0]);
+        Assert.False(cd.FiqPending);
+    }
+
+    [Fact]
     public void SaveState_IsBlockedAfterAnOdeCommandUntilTheSessionResets()
     {
         using var root = new TempDirectory();

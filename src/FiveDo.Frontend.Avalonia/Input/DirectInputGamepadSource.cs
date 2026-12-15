@@ -523,6 +523,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     private readonly IntPtr _window;
     private readonly Dictionary<Guid, Device> _devices = [];
     private readonly List<GamepadState> _samples = [];
+    private readonly List<GamepadDeviceInfo> _sampleInfos = [];
     private readonly long _reenumerationTicks = Stopwatch.Frequency * ReenumerationMilliseconds / 1000;
     private long _lastEnumeration;
     private int _count;
@@ -605,6 +606,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     public void Poll()
     {
         _samples.Clear();
+        _sampleInfos.Clear();
         var now = Stopwatch.GetTimestamp();
         if (now - _lastEnumeration >= _reenumerationTicks)
         {
@@ -621,6 +623,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             }
 
             _samples.Add(ReadDevice(device));
+            _sampleInfos.Add(device.Info);
         }
 
         foreach (Guid id in stale)
@@ -639,6 +642,12 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     }
 
     /// <inheritdoc />
+    public GamepadDeviceInfo GetDeviceInfo(int index)
+    {
+        return index >= 0 && index < _sampleInfos.Count ? _sampleInfos[index] : default;
+    }
+
+    /// <inheritdoc />
     public void Dispose()
     {
         foreach (Device device in _devices.Values)
@@ -648,6 +657,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
 
         _devices.Clear();
         _samples.Clear();
+        _sampleInfos.Clear();
         _count = 0;
         Release(_directInput);
         if (_library != IntPtr.Zero)
@@ -661,7 +671,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     private void Enumerate()
     {
         _lastEnumeration = Stopwatch.GetTimestamp();
-        var found = new List<Guid>();
+        var found = new List<(Guid Id, string InstanceName, string ProductName)>();
         NativeMethods.EnumCallbackDelegate callback = (instance, _) =>
         {
             DidDeviceInstance device = Marshal.PtrToStructure<DidDeviceInstance>(instance);
@@ -673,7 +683,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
                 filtered);
             if (!filtered)
             {
-                found.Add(device.Instance);
+                found.Add((device.Instance, device.InstanceName ?? string.Empty, device.ProductName ?? string.Empty));
             }
 
             return 1;
@@ -698,10 +708,10 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             return;
         }
 
-        foreach (Guid id in found)
+        foreach ((Guid id, string instanceName, string productName) in found)
         {
             if (!_devices.ContainsKey(id)
-                && TryCreateDevice(id, out Device? device)
+                && TryCreateDevice(id, BuildDeviceInfo(id, instanceName, productName), out Device? device)
                 && device is not null)
             {
                 _devices.Add(id, device);
@@ -711,7 +721,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         var removed = new List<Guid>();
         foreach (Guid id in _devices.Keys)
         {
-            if (!found.Contains(id))
+            if (!found.Exists(item => item.Id == id))
             {
                 removed.Add(id);
             }
@@ -724,7 +734,20 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         }
     }
 
-    private bool TryCreateDevice(Guid id, out Device? device)
+    internal static GamepadDeviceInfo BuildDeviceInfo(Guid id, string? instanceName, string? productName)
+    {
+        string name = !string.IsNullOrWhiteSpace(productName)
+            ? productName.Trim()
+            : !string.IsNullOrWhiteSpace(instanceName)
+                ? instanceName.Trim()
+                : $"DirectInput controller {id:D}";
+        return new GamepadDeviceInfo(
+            $"dinput:{id:D}",
+            GamepadBackendKind.DirectInput,
+            name);
+    }
+
+    private bool TryCreateDevice(Guid id, GamepadDeviceInfo info, out Device? device)
     {
         device = null;
         IntPtr handle;
@@ -770,7 +793,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
                 Serilog.Log.Debug("DirectInput Acquire returned 0x{Result:X8}.", result);
             }
 
-            device = new Device(handle, Marshal.AllocHGlobal(DirectInputDataFormat.DataSize));
+            device = new Device(handle, Marshal.AllocHGlobal(DirectInputDataFormat.DataSize), info);
             return true;
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
@@ -978,14 +1001,17 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         private int _zRest;
         private int _rzRest;
 
-        public Device(IntPtr handle, IntPtr state)
+        public Device(IntPtr handle, IntPtr state, GamepadDeviceInfo info)
         {
             Handle = handle;
             State = state;
+            Info = info;
             Poll = GetDelegate<NativeMethods.PollDelegate>(handle, 25);
             Acquire = GetDelegate<NativeMethods.AcquireDelegate>(handle, 7);
             GetState = GetDelegate<NativeMethods.GetDeviceStateDelegate>(handle, 9);
         }
+
+        public GamepadDeviceInfo Info { get; }
 
         public IntPtr Handle { get; }
 

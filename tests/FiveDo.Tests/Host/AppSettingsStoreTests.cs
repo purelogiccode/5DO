@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using FiveDo.Achievements.Models;
 using FiveDo.Core;
@@ -525,6 +526,56 @@ public sealed class AppSettingsStoreTests
         loaded.SetInputProfile("A1B2C3D4", null);
         Assert.Null(loaded.GetInputProfile("a1b2c3d4"));
         Assert.Equal(loaded.Input, loaded.ResolveInputProfile("a1b2c3d4"));
+    }
+
+    [Fact]
+    public void DeviceProfiles_RoundtripInPerGameInputProfilesAndMigrateSchema15()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        var device = new GamepadDeviceInfo(
+            "evdev:0003:054c:0ce6:0100:serial-1",
+            GamepadBackendKind.Evdev,
+            "DualSense");
+        var settings = new AppSettings();
+        InputProfile gameProfile = InputProfile.CreateDefault();
+        gameProfile.SetDeviceProfile(GamepadDeviceProfile.Create(
+            device,
+            player: 3,
+            new Dictionary<string, ControllerButton>(StringComparer.OrdinalIgnoreCase) { ["South"] = ControllerButton.C }));
+        settings.SetInputProfile("A1B2C3D4", gameProfile);
+
+        AppSettingsStore.Save(settings, path);
+        Assert.Contains(
+            $"\"SettingsVersion\": {AppSettings.CurrentVersion}",
+            File.ReadAllText(path),
+            StringComparison.Ordinal);
+        AppSettings loaded = AppSettingsStore.Load(path);
+        InputProfile? restoredGame = loaded.GetInputProfile("a1b2c3d4");
+        Assert.NotNull(restoredGame);
+        GamepadDeviceProfile? restored = restoredGame.GetDeviceProfile(device.DeviceId);
+        Assert.NotNull(restored);
+        Assert.Equal(3, restored.Player);
+        Assert.Equal(ControllerButton.C, restored.Gamepad!["South"]);
+
+        // A schema-15 file has no DeviceProfiles map; loading it keeps the existing
+        // bindings, adds the empty map, and stamps the current schema.
+        File.WriteAllText(
+            path,
+            """
+            {
+              "SettingsVersion": 15,
+              "Input": {
+                "Players": [
+                  { "Name": "Player 1", "Keyboard": { "Z": "A" }, "Gamepad": { "South": "B" } }
+                ]
+              }
+            }
+            """);
+        AppSettings migrated = AppSettingsStore.Load(path);
+        Assert.Equal(AppSettings.CurrentVersion, migrated.SettingsVersion);
+        Assert.Empty(migrated.Input.DeviceProfiles);
+        Assert.Equal(ControllerButton.B, migrated.Input.Players[0].Gamepad["South"]);
     }
 
     [Fact]

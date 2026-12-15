@@ -60,7 +60,7 @@ shows the owner and exits. `FIVEDO_ALLOW_MULTIPLE=1` disables that guard. Differ
 profiles or data directories use different lock files and may run together.
 
 Settings are written through a temporary file and an atomic replace by default and carry
-`"SettingsVersion": 15`. An older file is loaded with defaults for new properties and
+`"SettingsVersion": 16`. An older file is loaded with defaults for new properties and
 rewritten at the current version on the next save. If a cloud-sync provider, read-only
 file, or another process denies the atomic replace, the store copies the completed
 temporary file over the destination; if even that write is denied, the application keeps
@@ -83,7 +83,7 @@ every serialized property in `AppSettings`.
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
-| `SettingsVersion` | int | `15` | Settings schema version. Unversioned files are migrated on load. |
+| `SettingsVersion` | int | `16` | Settings schema version. Unversioned files are migrated on load. |
 | `Language` | string | `"system"` | UI locale code (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-br`, `zh`) or `system`. Presentation-only; `--locale` overrides it for one launch. |
 | `UiTheme` | enum | `"Dark"` | Desktop palette: `Dark`, `Light`, or `HighContrast`. Presentation-only and applied without restart. |
 | `UiScale` | int | `100` | Desktop interface scale in percent (`100`–`200`). Applies on the next launch; emulation, input, audio, save states, and frame hashes are unchanged. |
@@ -223,7 +223,7 @@ every serialized property in `AppSettings`.
 | `ActiveInputDevices` | int? | `null` (automatic) | Maximum polled PBUS devices, 0-8. `0` reports no devices; `8` allows every port. Automatic keeps one joypad and grows to the highest configured peripheral port. |
 | `InputDeviceOverrides` | object | `{}` | Per-game eight-device lists keyed by game ID. An override wins over `InputDevices`. |
 | `AutoInputDevices` | bool | `true` | Seed a lightgun or Orbatak trackball override for known titles when the game has no override. |
-| `Input` | object | defaults | Eight-player keyboard/gamepad bindings plus hotkeys. |
+| `Input` | object | defaults | Eight-player keyboard/gamepad bindings, per-device device profiles, and hotkeys. |
 
 The RetroAchievements Connect token and the optional web API key are not settings keys.
 They are stored through Windows DPAPI, the macOS Keychain, or libsecret; legacy
@@ -234,9 +234,11 @@ RetroAchievements window.
 The legacy `PreferOpenGl` boolean is still read when loading older files; `false` maps to
 `Renderer: "Software"`. New files write `Renderer` instead.
 
-Settings schema version 15 adds `GameOverrides` for the safe per-game presentation and
-audio fields (`Renderer`, `OutputResolution`, `Filter`, `Aspect`, `CustomAspect`,
-`Vsync`, `AudioDevice`, `AudioVolume`, and `InputDevices`). Settings schema version 14
+Settings schema version 16 adds `Input.DeviceProfiles` for per-device gamepad mapping
+profiles. Settings schema version 15 adds `GameOverrides` for the safe per-game
+presentation and audio fields (`Renderer`, `OutputResolution`, `Filter`, `Aspect`,
+`CustomAspect`, `Vsync`, `AudioDevice`, `AudioVolume`, and `InputDevices`). Settings
+schema version 14
 adds `Mp4Codec`, `Mp4BitrateKbps`, `Mp4Resolution`,
 `Mp4FrameRate`, and `GifFrameRate` (and documents the existing `Mp4Quality`). Older files
 load with the defaults in the table: Auto/libx264 preference, preset quality, native
@@ -318,7 +320,7 @@ player-1 defaults. See section 3 for the full input structure.
 
 ```json
 {
-  "SettingsVersion": 15,
+  "SettingsVersion": 16,
   "FirstRunCompleted": true,
   "BiosPath": "C:\\3DO\\panafz1.bin",
   "Bios2Path": "",
@@ -530,6 +532,21 @@ warn when the loaded BIOS hash differs from the state header.
 - `GamepadTriggerThreshold`: analog trigger press threshold, 0-1, default 0.5.
 - `GamepadRumbleEnabled`: opt-in XInput rumble pulse when a gamepad hotkey fires,
   default `false`.
+- `DeviceProfiles`: dictionary keyed by stable backend-scoped device ID. Each value has
+  `DeviceId`, `Backend` (`XInput`, `DirectInput`, `Evdev`, `IOKit`, or `Unknown`), `Name`,
+  `Player` (one-based 3DO port, 1-8), and `Gamepad` (physical control name to
+  `ControllerButton`; `null` inherits the global player mapping, an empty object clears
+  every gamepad binding for that device). Devices without an entry use the existing
+  compact-index fallback to the global `Players[index]` mapping.
+
+Device IDs are stable within each backend: `xinput:slotN` for XInput slots,
+`dinput:<instance-guid>` for DirectInput devices, `evdev:<bus>:<vendor>:<product>:<version>:<unique|phys|name>`
+for Linux evdev devices, and `iokit:<vendor>:<product>:<location>[:serial]` for macOS
+IOKit HID devices. A device profile keeps its assigned player and bindings when other
+pads are unplugged or enumeration order changes; devices assigned to the same player merge
+with a bitwise OR. Device profiles live inside `InputProfile`, so named, imported/exported,
+per-game, and global input profiles all preserve them; older profiles without the map
+load with an empty `DeviceProfiles` dictionary.
 
 Each `PlayerProfile`:
 
@@ -596,6 +613,15 @@ folder. **OK** writes the edited bindings to the active `settings.json` profile 
 **Use for this game** is checked, in which case they are stored in
 `AppSettings.InputProfiles[gameId]`. Unchecking it for a game removes that override and
 falls back to `AppSettings.Input`.
+
+The Gamepad tab also has a **Device** selector. **Global (all other gamepads)** edits the
+existing per-player bindings; selecting a detected or previously saved device edits that
+device's `DeviceProfiles` entry. **Assigned player** sets the 3DO port; **Detect and map...**
+prompts for each 3DO button in order and captures the next newly pressed physical control
+(edge-triggered, with **Skip** and cancel), then saves the device profile. Editing a
+control without a saved profile creates one from the current global player bindings;
+**Remove profile** returns the device to global fallback. Unplugged devices with saved
+profiles remain listed as disconnected until removed.
 
 `Set All` on the keyboard tab starts at the first unbound button and advances through the
 remaining buttons as keys are pressed; `Clear All` removes every keyboard binding for the
@@ -739,7 +765,8 @@ and `settings game show|set|clear`: renderer, output resolution, filter, aspect/
 aspect, vsync, output device, volume, and PBUS devices. A missing field uses the global
 value. `CreateEffectiveForGame` applies the override after the full `GameProfiles`
 snapshot, and clearing the last field removes the map entry. Settings schema 15 adds this
-map; older files load with no overrides.
+map; older files load with no overrides. Settings schema 16 adds `Input.DeviceProfiles`;
+older files load with an empty map and their existing player bindings intact.
 
 When `AutoGameFixes` is true and the title has no `GameProfiles` entry,
 `CreateEffectiveForGame` and `TryResolveManualCrop` also apply the curated
@@ -1062,7 +1089,8 @@ Autosave:
 - RetroAchievements hardcore mode suppresses autosave writes and restores.
 - Settings schema version 11 adds `AutoSaveEnabled`, `AutoSaveIntervalSeconds`, and
   `AutoResumeEnabled`; older files load with the defaults shown above.
-- Settings schema version 15 adds `GameOverrides` (safe per-game presentation and audio
+- Settings schema version 16 adds `Input.DeviceProfiles` (per-device gamepad mapping
+  profiles). Version 15 adds `GameOverrides` (safe per-game presentation and audio
   overrides). Version 14 added `IpcControlEnabled` (default off). Version 13 added
   `OdeRoot`, and version 12 added the performance-overlay and audio time-stretch options.
 
