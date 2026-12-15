@@ -201,7 +201,7 @@ internal static class Direct3D11Shaders
                 }
             }
 
-            float3 color = Expanded.Sample(LinearSampler, saturate(uv)).rgb;
+            float3 color = Expanded.SampleLevel(LinearSampler, saturate(uv), 0.0).rgb;
             if (FilterMode == 2)
             {
                 float scanline = fmod(floor(input.position.y), 2.0);
@@ -229,9 +229,10 @@ internal static class Direct3D11Shaders
                         {
                             float weight = (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0);
                             float2 offset = float2(float(x), float(y)) * texel;
-                            float3 sampleColor = Expanded.Sample(
+                            float3 sampleColor = Expanded.SampleLevel(
                                 LinearSampler,
-                                saturate(uv + offset)).rgb;
+                                saturate(uv + offset),
+                                0.0).rgb;
                             bloomColor += max(sampleColor - float3(Params.z, Params.z, Params.z), 0.0) * weight;
                             weightSum += weight;
                         }
@@ -258,9 +259,15 @@ internal static class Direct3D11Shaders
 
                 float2 texel = 1.0 / (float2)SourceSize;
                 float3 fringed;
-                fringed.r = Expanded.Sample(LinearSampler, saturate(uv + float2(texel.x * 0.35, 0.0))).r;
-                fringed.g = Expanded.Sample(LinearSampler, saturate(uv)).g;
-                fringed.b = Expanded.Sample(LinearSampler, saturate(uv - float2(texel.x * 0.35, 0.0))).b;
+                fringed.r = Expanded.SampleLevel(
+                    LinearSampler,
+                    saturate(uv + float2(texel.x * 0.35, 0.0)),
+                    0.0).r;
+                fringed.g = Expanded.SampleLevel(LinearSampler, saturate(uv), 0.0).g;
+                fringed.b = Expanded.SampleLevel(
+                    LinearSampler,
+                    saturate(uv - float2(texel.x * 0.35, 0.0)),
+                    0.0).b;
                 color = lerp(color, fringed, 0.20);
 
                 if (Params.y > 0.0)
@@ -276,9 +283,10 @@ internal static class Direct3D11Shaders
                         {
                             float weight = (3.0 - abs((float)x)) * (3.0 - abs((float)y));
                             float2 offset = float2((float)x, (float)y) * glowTexel;
-                            float3 sampleColor = Expanded.Sample(
+                            float3 sampleColor = Expanded.SampleLevel(
                                 LinearSampler,
-                                saturate(uv + offset)).rgb;
+                                saturate(uv + offset),
+                                0.0).rgb;
                             halation += max(sampleColor - float3(Params.z, Params.z, Params.z), 0.0) * weight;
                             weightSum += weight;
                         }

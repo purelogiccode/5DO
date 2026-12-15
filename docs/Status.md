@@ -1,5 +1,12 @@
 # Project Status and Next Steps
 
+**2026-12-15, 5DO bug-report cleanup:** the three unresolved 5DO reports are fixed.
+`Scale.frag` now uses explicit-LOD `SampleLevel(..., 0.0)` sampling so Direct3D 11
+shaders compile on older Windows D3DCompiler builds instead of failing with X4014 and
+falling back to OpenGL, and handled Direct3D 11 fallback warnings are logged without
+filing bug reports. Optical disc read errors returned to the guest are likewise logged
+with `WithoutBugReport`. Suite **3,340/3,340**, build, format, and strict docs pass.
+
 **2026-12-13, v1.24.0 release:** the automatic-update, hardware-inspector, visual-patch-
 creator, and per-game-settings release. Verified unsigned updates download the platform
 bundle over HTTPS, check `SHA256SUMS.txt`, stage, restart, and roll back; the read-only

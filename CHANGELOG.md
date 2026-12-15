@@ -23,6 +23,14 @@ interpolation, void-bar, and live-clock features.
 
 ### Fixed
 
+- **Direct3D 11 shader compilation on older Windows.** `Scale.frag` now uses
+  `SampleLevel(..., 0.0)` for its single-mip textures instead of implicit-gradient
+  `Sample` calls inside flow control, so Direct3D 11 initializes on Windows 8.1's
+  D3DCompiler instead of failing with X4014 and falling back to OpenGL. Handled
+  Direct3D 11 fallback warnings are logged without filing bug reports.
+- **Disc read errors are handled without bug reports.** Unreadable disc sectors are
+  already returned to the guest as drive errors; the warning is now logged with
+  `WithoutBugReport` so a damaged or unreadable image does not file a defect.
 - **Curated per-game compatibility recommendations.** AutoBahn Tokio (`7DF1AD3E`,
   demo `634269C2`) now recommends ARM60 datasheet timing + CEL Opera busy timing, and
   The Eye of Typhoon (`F172CAB6`, `52B81082`, `11E49BBD`) recommends a 4-left/4-bottom

@@ -8867,7 +8867,9 @@ public partial class MainWindow : Window, IDisposable
         }
 
         var exception = e.Exception;
-        _logger.ForCategory(LogCategory.Video).Warning(
+        // OpenGL is the fallback presenter, so this is a handled condition rather than
+        // a defect report. The log still records the driver/shader error.
+        _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
             exception,
             "Direct3D 11 surface failed; trying the OpenGL presenter.");
         _direct3DPresenter = false;
@@ -9227,7 +9229,9 @@ public partial class MainWindow : Window, IDisposable
             {
                 Direct3DVideo.Stop();
                 Direct3DVideo.IsVisible = false;
-                _logger.ForCategory(LogCategory.Video).Warning(
+                // OpenGL is the fallback presenter, so this is a handled condition rather
+                // than a defect report. The log still records the driver/shader error.
+                _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
                     direct3DException,
                     "Direct3D 11 is unavailable; trying OpenGL.");
                 _rendererKind = VideoRendererKind.OpenGl;

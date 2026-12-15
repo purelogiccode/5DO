@@ -983,7 +983,9 @@ public sealed class CoreRunner : IDisposable
         _discReadErrorLastSector = sector;
         if (isNewSector || count == 1 || count % DiscReadErrorLogInterval == 0)
         {
-            Serilog.Log.Warning(
+            // A damaged or unreadable disc image is handled by returning the drive
+            // error to the guest. Log it for diagnostics without filing a defect.
+            Serilog.Log.ForContext<CoreRunner>().WithoutBugReport().Warning(
                 exception,
                 "The optical disc could not be read at sector {Sector}; the drive returned a "
                 + "read error to the guest ({ErrorCount} failures).",
