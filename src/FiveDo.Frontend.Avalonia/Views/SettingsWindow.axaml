@@ -433,7 +433,7 @@
                 <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="8">
                     <CheckBox x:Name="AutoFixesCheck" Grid.Row="0" Grid.Column="1"
                               Content="Apply the 4DO per-game fixes automatically"
-                              ToolTip.Tip="Apply the compatibility fix mask from the built-in game database when a disc opens." />
+                              ToolTip.Tip="Apply the compatibility fix mask and curated per-game timing/crop recommendations from the built-in game database when a disc opens." />
                     <StackPanel Grid.Row="1" Grid.Column="1">
                         <CheckBox x:Name="HighResCheck"
                                   Content="High-resolution display (640x480, opt-in)"

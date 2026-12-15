@@ -117,7 +117,7 @@ every serialized property in `AppSettings`.
 | `LibraryMetadataPath` | string | `""` | Optional offline metadata JSON; empty means `<LocalApplicationData>/5DO/library-metadata.json`. |
 | `DiscDatPath` | string | `""` | Optional Redump/No-Intro DAT used by the library disc-health check; empty disables the known-dump match. |
 | `OdeRoot` | string | `""` | Folder exposed to ODE-aware homebrew as the virtual disc root. Empty disables the ODE CD command set. The guest browses `.iso`/`.cue` files below it and is sandboxed to the tree. |
-| `AutoGameFixes` | bool | `true` | Apply the 4DO per-game fix-mode mapping automatically. |
+| `AutoGameFixes` | bool | `true` | Apply the 4DO per-game fix-mode mapping and curated per-game timing/overscan recommendations automatically when a game has no explicit profile. |
 | `FixModeOverrides` | object | `{}` | Per-game fix-mode overrides, keyed by game ID. |
 | `FilterOverrides` | object | `{}` | Per-game filter overrides, keyed by game ID. |
 | `GameProfiles` | object | `{}` | Per-game profile snapshots, keyed by game ID. Each entry holds `Profile`, `Region`, `ArmTiming`, `ClioTimers`, `CelTiming`, `CdromTiming`, `CdSpeed`, `CpuClockMultiplier`, `RandomSeed`, `OperaDipir`, `OperaSoftReset`, `SwiHle`, `CpuBackend`, `CdAudioVolume`, `CdAudioMuted`, `RunAheadFrames`, `FrameDelayFrames`, `Vrr`, `AudioSyncMilliseconds`, `BiosMd5`, `FixMode`, `Filter`, `Deinterlace`, `HighResolution`, `TrueHighResolution`, `Overscan`, `InputDevices`, `NvramStorageMode`, `NvramVersion`, and `CheatBundle`. |
@@ -146,10 +146,10 @@ every serialized property in `AppSettings`.
 | `StartFullscreen` | bool | `false` | Enter fullscreen when the desktop shell opens. `--fullscreen` also requests it. |
 | `FullscreenMonitor` | int | `-1` | Fullscreen monitor index, or -1 for the current monitor. |
 | `OverscanPixels` | int | `0` | Legacy uniform crop applied to every edge when the per-edge values are all zero (0-32). Presentation-only. |
-| `OverscanLeft` | int | `0` | Left-edge crop in native pixels (0-32). Takes precedence over `OverscanPixels` when any per-edge value is nonzero. |
-| `OverscanTop` | int | `0` | Top-edge crop in native pixels (0-32). |
-| `OverscanRight` | int | `0` | Right-edge crop in native pixels (0-32). |
-| `OverscanBottom` | int | `0` | Bottom-edge crop in native pixels (0-32). |
+| `OverscanLeft` | int | `0` | Left-edge crop in native pixels (0-32), doubled in high-resolution presentation. Takes precedence over `OverscanPixels` when any per-edge value is nonzero. |
+| `OverscanTop` | int | `0` | Top-edge crop in native pixels (0-32), doubled in high-resolution presentation. |
+| `OverscanRight` | int | `0` | Right-edge crop in native pixels (0-32), doubled in high-resolution presentation. |
+| `OverscanBottom` | int | `0` | Bottom-edge crop in native pixels (0-32), doubled in high-resolution presentation. |
 | `VideoBorderPixels` | int | `0` | Gray/void border around the presented image in screen pixels (0-64). Presentation-only. |
 | `VoidAreaColor` | string | `"#FF101010"` | Void-area and border color as `#RRGGBB` or `#AARRGGBB`. Invalid values fall back to the default. |
 | `Renderer` | enum string | `"OpenGl"` | Presentation backend: `OpenGl`, `Vulkan`, or `Software`. |
@@ -740,6 +740,14 @@ aspect, vsync, output device, volume, and PBUS devices. A missing field uses the
 value. `CreateEffectiveForGame` applies the override after the full `GameProfiles`
 snapshot, and clearing the last field removes the map entry. Settings schema 15 adds this
 map; older files load with no overrides.
+
+When `AutoGameFixes` is true and the title has no `GameProfiles` entry,
+`CreateEffectiveForGame` and `TryResolveManualCrop` also apply the curated
+`GameTuningRecommendations` for the 4DO game ID: AutoBahn Tokio (`7DF1AD3E`, demo
+`634269C2`) gets `Arm60Datasheet` + `OperaBusy` CEL timing, and The Eye of Typhoon
+(`F172CAB6`, `52B81082`, `11E49BBD`) gets an overscan crop of 4 native pixels left and 4
+bottom. A stored profile or disabling `AutoGameFixes` opts out; live settings are never
+mutated by the automatic path.
 `settings validate [path]` reports syntax and schema version; `settings migrate [path]`
 normalizes a file and rewrites it at the current version.
 

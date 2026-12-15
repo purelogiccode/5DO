@@ -43,27 +43,44 @@ public sealed record CompatibilityApplyResult(
 /// </summary>
 public sealed class CompatibilityRecommendation
 {
-    private CompatibilityRecommendation(CompatibilityInfo info, FixMode? fixMode)
+    private CompatibilityRecommendation(
+        CompatibilityInfo info,
+        FixMode? fixMode,
+        GameTuningRecommendation? tuning)
     {
         Info = info;
         RecommendedFixMode = fixMode;
+        Tuning = tuning;
     }
 
     /// <summary>Gets the compatibility entry.</summary>
     public CompatibilityInfo Info { get; }
 
+    /// <summary>Gets the curated recommendations for the current 4DO game ID, if any.</summary>
+    public GameTuningRecommendation? Tuning { get; }
+
     /// <summary>Gets the database/automatic fix mode, or null when none applies.</summary>
     public FixMode? RecommendedFixMode { get; }
 
+    /// <summary>Gets the recommended ARM timing, or null when the global value is fine.</summary>
+    public ArmTimingMode? RecommendedArmTiming => Info.RecommendedArmTiming ?? Tuning?.ArmTiming;
+
+    /// <summary>Gets the recommended CEL timing, or null when the global value is fine.</summary>
+    public CelTimingMode? RecommendedCelTiming => Info.RecommendedCelTiming ?? Tuning?.CelTiming;
+
+    /// <summary>Gets the recommended native-pixel presentation crop, or null when the global value is fine.</summary>
+    public CropInsets? RecommendedOverscan => Info.RecommendedOverscan ?? Tuning?.Overscan;
+
     /// <summary>Creates a recommendation for a game.</summary>
     /// <param name="info">Compatibility entry.</param>
-    /// <param name="gameId">4DO game ID used for the automatic fix lookup.</param>
+    /// <param name="gameId">4DO game ID used for the automatic fix lookup and curated tuning.</param>
     /// <returns>The recommendation.</returns>
     public static CompatibilityRecommendation Create(CompatibilityInfo info, string? gameId)
     {
         ArgumentNullException.ThrowIfNull(info);
         FixMode mode = GameCompatibility.ForGameId(gameId).FixMode;
-        return new CompatibilityRecommendation(info, mode == FixMode.None ? null : mode);
+        GameTuningRecommendation? tuning = GameTuningRecommendations.ForGameId(gameId);
+        return new CompatibilityRecommendation(info, mode == FixMode.None ? null : mode, tuning);
     }
 
     /// <summary>Applies the recommendation to per-game overrides.</summary>
@@ -91,6 +108,17 @@ public sealed class CompatibilityRecommendation
         }
 
         GameProfile? profile = settings.GetGameProfile(gameId);
+        GameProfile EnsureProfile()
+        {
+            if (profile is null)
+            {
+                profile = GameProfile.FromSettings(settings, gameId);
+                settings.SetGameProfile(gameId, profile);
+            }
+
+            return profile;
+        }
+
         if (Info.RecommendedBiosMd5 is { } biosMd5)
         {
             if (profile is not null)
@@ -168,14 +196,38 @@ public sealed class CompatibilityRecommendation
             }
         }
 
-        if (Info.RecommendedCelTiming is { } celTiming)
+        var timingChanged = false;
+        if (RecommendedArmTiming is { } armTiming)
         {
-            if (profile is null)
+            GameProfile target = EnsureProfile();
+            if (target.ArmTiming == armTiming)
             {
-                profile = GameProfile.FromSettings(settings, gameId);
-                profile.CelTiming = celTiming;
-                settings.SetGameProfile(gameId, profile);
+                skipped.Add("ARM timing");
+            }
+            else if (target.ArmTiming == ArmTimingMode.FreeDoCompatible)
+            {
+                target.ArmTiming = armTiming;
+                applied.Add("ARM timing");
+                timingChanged = true;
+            }
+            else
+            {
+                skipped.Add("ARM timing");
+            }
+        }
+
+        if (RecommendedCelTiming is { } celTiming)
+        {
+            GameProfile target = EnsureProfile();
+            if (target.CelTiming == celTiming)
+            {
+                skipped.Add("CEL timing");
+            }
+            else if (target.CelTiming == CelTimingMode.FreeDoCompatible)
+            {
+                target.CelTiming = celTiming;
                 applied.Add("CEL timing");
+                timingChanged = true;
             }
             else
             {
@@ -183,6 +235,41 @@ public sealed class CompatibilityRecommendation
             }
         }
 
+        if (timingChanged && profile is not null)
+        {
+            profile.Profile = DetectProfile(profile);
+        }
+
+        if (RecommendedOverscan is { } overscan)
+        {
+            GameProfile target = EnsureProfile();
+            CropInsets recommended = overscan.Clamp();
+            if (target.Overscan is { } current && !current.IsEmpty)
+            {
+                skipped.Add("overscan");
+            }
+            else
+            {
+                target.Overscan = recommended;
+                applied.Add("overscan");
+            }
+        }
+
         return new CompatibilityApplyResult(applied, skipped);
+    }
+
+    private static EmulationProfile DetectProfile(GameProfile profile)
+    {
+        var tuning = EmulatorTuning.Default with
+        {
+            ArmTiming = profile.ArmTiming,
+            ClioTimers = profile.ClioTimers,
+            CelTiming = profile.CelTiming,
+            CdromTiming = profile.CdromTiming,
+            CdSpeed = profile.CdSpeed,
+            ArmClock = (int)Math.Round(
+                EmulatorConstants.ArmClock * profile.CpuClockMultiplier),
+        };
+        return EmulationProfiles.Detect(tuning);
     }
 }

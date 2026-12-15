@@ -1985,6 +1985,47 @@ public partial class MainWindow : Window, IDisposable
                 ShowOsd("MP4 recording stopped for a region change.", OsdSeverity.Warning);
             }
 
+            bool coldStart = _disc is null
+                || (autoStart
+                    && !string.Equals(_gameId, gameId, StringComparison.OrdinalIgnoreCase));
+            if (coldStart
+                && _machine is not null
+                && !MachineTuningMatches(_machine, effective, gameId))
+            {
+                // The configured BIOS is loaded before the disc, so the first machine was
+                // created without a game ID; a fresh game launch can also differ from the
+                // previous title. Retune now that the disc's per-game profile/recommendation
+                // is known, before the disc is inserted.
+                if (_runner is not null && !_runner.StopAndWait())
+                {
+                    disc.Dispose();
+                    StatusText.Text = "The running game did not stop; the disc was not opened.";
+                    return false;
+                }
+
+                _runner?.Dispose();
+                _runner = null;
+                _machine = null;
+                machine = CreateMachine(gameId);
+                _runner!.Invoke(() =>
+                {
+                    machine.SetVideoRegion(region);
+                    if (selectedBios is not null)
+                    {
+                        machine.LoadBios(selectedBios.Bios1.Span, selectedBios.Bios2.Span);
+                    }
+                    else if (_biosBytes is not null)
+                    {
+                        machine.LoadBios(_biosBytes, _biosBytes2 ?? []);
+                    }
+
+                    machine.Memory.ClearRam();
+                    machine.Reset();
+                    var nvram = _nvramStore.LoadOrCreate();
+                    machine.LoadNvram(nvram.Data.Span);
+                });
+            }
+
             var nvramChanged =
                 _settings.NvramStorageMode != _nvramMode
                 || _settings.NvramVersion != _nvramVersion
@@ -9555,6 +9596,34 @@ public partial class MainWindow : Window, IDisposable
         };
     }
 
+    private static bool MachineTuningMatches(
+        FiveDoMachine machine,
+        AppSettings effective,
+        string? gameId)
+    {
+        EmulatorTuning desired = effective.CreateEmulatorTuning() with
+        {
+            FixMode = effective.ResolveFixMode(gameId),
+        };
+        EmulatorTuning current = machine.Tuning;
+        return current.ArmClock == desired.ArmClock
+            && current.Region == desired.Region
+            && current.ArmTiming == desired.ArmTiming
+            && current.ClioTimers == desired.ClioTimers
+            && current.CelTiming == desired.CelTiming
+            && current.CdromTiming == desired.CdromTiming
+            && current.CdSpeed == desired.CdSpeed
+            && current.MemoryConfiguration == desired.MemoryConfiguration
+            && current.RandomSeed == desired.RandomSeed
+            && current.CpuBackend == desired.CpuBackend
+            && current.HighResolution == desired.HighResolution
+            && current.TrueHighResolution == desired.TrueHighResolution
+            && current.OperaDipir == desired.OperaDipir
+            && current.OperaSoftReset == desired.OperaSoftReset
+            && current.SwiHle == desired.SwiHle
+            && machine.Compatibility.FixMode == desired.FixMode;
+    }
+
     private FiveDoMachine CreateMachine(string? gameId = null)
     {
         if (_machine is null)
@@ -9779,15 +9848,20 @@ public partial class MainWindow : Window, IDisposable
 
         if (_manualOverscanSet)
         {
-            if (_manualOverscan.IsEmpty || !_manualOverscan.Fits(width, height))
+            // Overscan is stored in native pixels. High-resolution presentation doubles
+            // both dimensions, so scale the manual crop to keep the same visible region.
+            CropInsets manualCrop = ScaleManualOverscan(
+                _manualOverscan,
+                _machine?.Compatibility.HighResolution == true);
+            if (manualCrop.IsEmpty || !manualCrop.Fits(width, height))
             {
                 return false;
             }
 
-            left = _manualOverscan.Left;
-            top = _manualOverscan.Top;
-            width -= _manualOverscan.Horizontal;
-            height -= _manualOverscan.Vertical;
+            left = manualCrop.Left;
+            top = manualCrop.Top;
+            width -= manualCrop.Horizontal;
+            height -= manualCrop.Vertical;
             return true;
         }
 
@@ -9811,8 +9885,16 @@ public partial class MainWindow : Window, IDisposable
 
     private void RefreshOverscanSettings()
     {
-        // A per-game profile (including an explicit zero crop) is the manual override.
+        // A per-game profile (including an explicit zero crop) is the manual override;
+        // without one, a curated per-game recommendation applies while AutoGameFixes is on.
         _manualOverscanSet = _settings.TryResolveManualCrop(_gameId, out _manualOverscan);
+    }
+
+    internal static CropInsets ScaleManualOverscan(CropInsets crop, bool highResolution)
+    {
+        return highResolution
+            ? new CropInsets(crop.Left * 2, crop.Top * 2, crop.Right * 2, crop.Bottom * 2)
+            : crop;
     }
 
     private void ApplyVideoPresentationSettings()

@@ -23,6 +23,8 @@ namespace FiveDo.Host;
 /// <param name="RecommendedInputDevices">Recommended PBUS device list, or empty for joypads.</param>
 /// <param name="RecommendedCelTiming">Recommended CEL timing, or null when default is fine.</param>
 /// <param name="SourceUpdated">Date of the compatibility data snapshot.</param>
+/// <param name="RecommendedArmTiming">Recommended ARM timing, or null when default is fine.</param>
+/// <param name="RecommendedOverscan">Recommended native-pixel presentation crop, or null when default is fine.</param>
 public sealed record CompatibilityInfo(
     string Id,
     string Title,
@@ -35,7 +37,9 @@ public sealed record CompatibilityInfo(
     VideoRegion? RecommendedRegion,
     IReadOnlyList<string> RecommendedInputDevices,
     CelTimingMode? RecommendedCelTiming,
-    string SourceUpdated);
+    string SourceUpdated,
+    ArmTimingMode? RecommendedArmTiming = null,
+    CropInsets? RecommendedOverscan = null);
 
 /// <summary>
 /// Loads the embedded compatibility sweep data and resolves a game by title or disc name.
@@ -255,9 +259,11 @@ public sealed class CompatibilityCatalog
         var region = RecommendRegion(regions);
         var (biosFile, biosMd5) = RecommendBios(game);
         var inputDevices = InferInputDevices(title, notes, referenceNotes);
-        var celTiming = title.Contains("Jurassic Park Interactive", StringComparison.OrdinalIgnoreCase)
-            ? CelTimingMode.OperaBusy
-            : (CelTimingMode?)null;
+        GameTuningRecommendation? tuning = GameTuningRecommendations.ForTitle(title);
+        var celTiming = tuning?.CelTiming
+            ?? (title.Contains("Jurassic Park Interactive", StringComparison.OrdinalIgnoreCase)
+                ? CelTimingMode.OperaBusy
+                : null);
         return new CompatibilityInfo(
             id,
             title,
@@ -270,7 +276,9 @@ public sealed class CompatibilityCatalog
             region,
             inputDevices,
             celTiming,
-            sourceUpdated);
+            sourceUpdated,
+            tuning?.ArmTiming,
+            tuning?.Overscan);
     }
 
     private static (string File, string? Md5) RecommendBios(JsonElement game)

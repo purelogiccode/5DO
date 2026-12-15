@@ -289,9 +289,9 @@ workflow.
 embedded copy of `docs/data/compatibility.json`, which carries the playability-ledger
 grade/notes and the sweep evidence; the panel shows the manual grade, sweep status,
 playability notes, reference known issues, and the recommended BIOS, region, input
-devices, CEL timing, and automatic fix mask. Matching is by normalized database
-title or by a variant disc name, so titles such as `Crash 'n Burn (USA) (Not for Resale)`
-resolve to the same entry.
+devices, ARM timing, CEL timing, overscan crop, and automatic fix mask. Matching is by
+normalized database title or by a variant disc name, so titles such as
+`Crash 'n Burn (USA) (Not for Resale)` resolve to the same entry.
 
 The same catalog grade is available in the game library without opening the panel. A
 card shows a **Playable** or **Unplayable** badge when the grade is definite, list mode
@@ -311,14 +311,31 @@ The recommendation is deliberately conservative:
   stays on NTSC.
 - **Input** is inferred only from explicit lightgun, arcade-lightgun, mouse, flightstick,
   or trackball notes.
-- **CEL** is `OperaBusy` only for Jurassic Park Interactive, matching
-  [KnownIssues.md](KnownIssues.md).
+- **CEL** is `OperaBusy` for Jurassic Park Interactive and for AutoBahn Tokio (with
+  `Arm60Datasheet`), matching [KnownIssues.md](KnownIssues.md).
+- **ARM timing** is `Arm60Datasheet` only for AutoBahn Tokio; all other titles keep the
+  FreeDO-compatible default.
+- **Overscan** is a 4-pixel left and 4-pixel bottom native-pixel crop for The Eye of
+  Typhoon variants (game IDs `F172CAB6`, `52B81082`, and `11E49BBD`), hiding the game's
+  CRT overscan edge pixels without changing emulation.
 - **Fix mode** comes from the existing game-ID database mapping.
 
-**Apply Recommended Settings** writes only per-game overrides. An explicit user region,
-BIOS, input-device, fix-mode, or CEL/profile override is kept and reported as skipped.
-The action does not hot-swap a running machine; restart the game to use the new values.
-The panel does not activate automatically and never edits the source compatibility data.
+**Curated per-game recommendations** are keyed by 4DO game ID in
+`GameTuningRecommendations`:
+
+| Title | 4DO game ID(s) | Recommendation |
+|---|---|---|
+| AutoBahn Tokio | `7DF1AD3E`, `634269C2` (demo) | `Arm60Datasheet` + `OperaBusy` CEL timing; other timings default |
+| Eye of Typhoon, The | `F172CAB6`, `52B81082`, `11E49BBD` | Overscan `Left=4, Top=0, Right=0, Bottom=4` native pixels |
+
+When **AutoGameFixes** is enabled, these recommendations are applied at game start if the
+title has no per-game profile; an explicit profile always wins. The Compatibility panel
+shows the same values.
+
+**Apply Recommended Settings** writes only per-game overrides/profile fields. An explicit
+user region, BIOS, input-device, fix-mode, timing, or overscan override is kept and
+reported as skipped. The action does not hot-swap a running machine; restart the game to
+use persisted values. The panel never edits the source compatibility data.
 
 ---
 

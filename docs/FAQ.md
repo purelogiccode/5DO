@@ -126,6 +126,22 @@ game. This can look like a freeze in games such as *AutoBahn Tokio*, which waits
 Press **Enter**, then **Z** to choose a mode. Both bindings can be changed in
 **Settings > Input Bindings...**; see [Controls](UserGuide.md#controls).
 
+### Why does AutoBahn Tokio slow down during its attract intro?
+
+The attract race scene is CEL-heavy and relies on the 3DO's CEL busy timing. With
+**Apply the 4DO per-game fixes automatically** enabled (the default), 5DO applies a
+per-game recommendation of **ARM60 datasheet timing + CEL Opera busy timing** for
+AutoBahn Tokio, which keeps the intro smooth at ~60 fps. If you disabled automatic fixes
+or saved a per-game profile, open **Disc > Compatibility...** and apply the recommended
+settings, or set **ARM timing** and **CEL timing** in **Settings > Emulation**.
+
+### Why does Eye of Typhoon show a narrow glitch on the left or bottom edge?
+
+The game draws into outer pixels that a CRT's overscan normally hides; the same strip
+appears in the reference emulator. 5DO recommends a **4-pixel left and 4-pixel bottom
+overscan crop** for The Eye of Typhoon when automatic fixes are enabled. Apply it from
+**Disc > Compatibility...** or adjust the per-game overscan in **Settings > Video**.
+
 ### Does 5DO support PAL games?
 
 Yes. NTSC, PAL1 (320×288@50), and PAL2 (384×288@50) modes are implemented, with

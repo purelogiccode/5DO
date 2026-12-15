@@ -23,6 +23,14 @@ interpolation, void-bar, and live-clock features.
 
 ### Fixed
 
+- **Curated per-game compatibility recommendations.** AutoBahn Tokio (`7DF1AD3E`,
+  demo `634269C2`) now recommends ARM60 datasheet timing + CEL Opera busy timing, and
+  The Eye of Typhoon (`F172CAB6`, `52B81082`, `11E49BBD`) recommends a 4-left/4-bottom
+  native overscan crop. Both apply automatically when `AutoGameFixes` is enabled and
+  the title has no per-game profile; **Disc > Compatibility...** shows and persists them.
+  Manual and recommended overscan crops are scaled correctly in 640x480 high-resolution
+  presentation, and cold starts retune the machine once the disc game ID is known so
+  per-game timing reaches the first boot.
 - **Repeated screenshots at the same frame.** Screenshot names now include
   millisecond precision and a collision suffix, so pressing the screenshot hotkey or
   toolbar button several times while paused (or after reloading the same save slot) no

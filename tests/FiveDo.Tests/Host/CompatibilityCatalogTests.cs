@@ -147,6 +147,191 @@ public sealed class CompatibilityCatalogTests
     }
 
     [Fact]
+    public void AutoBahn_RecommendsArm60AndOperaCelTiming()
+    {
+        CompatibilityInfo? info = CompatibilityCatalog.Default.Find("AutoBahn Tokio", null);
+        Assert.NotNull(info);
+        Assert.Equal(ArmTimingMode.Arm60Datasheet, info.RecommendedArmTiming);
+        Assert.Equal(CelTimingMode.OperaBusy, info.RecommendedCelTiming);
+
+        CompatibilityRecommendation recommendation = CompatibilityRecommendation.Create(
+            info,
+            "7DF1AD3E");
+        Assert.Equal(ArmTimingMode.Arm60Datasheet, recommendation.RecommendedArmTiming);
+        Assert.Equal(CelTimingMode.OperaBusy, recommendation.RecommendedCelTiming);
+
+        var settings = new AppSettings();
+        CompatibilityApplyResult result = recommendation.Apply(settings, "7DF1AD3E");
+
+        Assert.Contains("ARM timing", result.Applied, StringComparer.Ordinal);
+        Assert.Contains("CEL timing", result.Applied, StringComparer.Ordinal);
+        GameProfile? profile = settings.GetGameProfile("7DF1AD3E");
+        Assert.NotNull(profile);
+        Assert.Equal(ArmTimingMode.Arm60Datasheet, profile.ArmTiming);
+        Assert.Equal(CelTimingMode.OperaBusy, profile.CelTiming);
+        Assert.Equal(ClioTimerMode.FreeDoCompatible, profile.ClioTimers);
+        Assert.Equal(CdromTimingMode.FreeDoCompatible, profile.CdromTiming);
+        Assert.Equal(CdSpeed.X2, profile.CdSpeed);
+    }
+
+    [Fact]
+    public void Recommendation_UpdatesAnExistingDefaultProfileAndPreservesOtherFields()
+    {
+        CompatibilityInfo info = Assert.IsType<CompatibilityInfo>(
+            CompatibilityCatalog.Default.Find("AutoBahn Tokio", null));
+        CompatibilityRecommendation recommendation = CompatibilityRecommendation.Create(
+            info,
+            "7DF1AD3E");
+        var settings = new AppSettings();
+        settings.SetGameProfile(
+            "7DF1AD3E",
+            new GameProfile { ClioTimers = ClioTimerMode.OperaScheduler });
+
+        CompatibilityApplyResult result = recommendation.Apply(settings, "7DF1AD3E");
+
+        GameProfile profile = Assert.IsType<GameProfile>(settings.GetGameProfile("7DF1AD3E"));
+        Assert.Equal(ArmTimingMode.Arm60Datasheet, profile.ArmTiming);
+        Assert.Equal(CelTimingMode.OperaBusy, profile.CelTiming);
+        Assert.Equal(ClioTimerMode.OperaScheduler, profile.ClioTimers);
+        Assert.Equal(EmulationProfile.Custom, profile.Profile);
+        Assert.Contains("ARM timing", result.Applied, StringComparer.Ordinal);
+        Assert.Contains("CEL timing", result.Applied, StringComparer.Ordinal);
+
+        CompatibilityApplyResult repeated = recommendation.Apply(settings, "7DF1AD3E");
+        Assert.False(repeated.AnyApplied);
+        Assert.Contains("ARM timing", repeated.Skipped, StringComparer.Ordinal);
+        Assert.Contains("CEL timing", repeated.Skipped, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void AutoGameFixes_AppliesAutoBahnTimingWithoutMutatingLiveSettings()
+    {
+        var settings = new AppSettings();
+        AppSettings effective = settings.CreateEffectiveForGame(
+            "7df1ad3e67c1a66c92899ef2d1da3161");
+
+        Assert.Equal(ArmTimingMode.Arm60Datasheet, effective.ArmTiming);
+        Assert.Equal(CelTimingMode.OperaBusy, effective.CelTiming);
+        Assert.Equal(ClioTimerMode.FreeDoCompatible, effective.ClioTimers);
+        Assert.Equal(CdromTimingMode.FreeDoCompatible, effective.CdromTiming);
+        Assert.Equal(EmulationProfile.Custom, effective.Profile);
+        Assert.Equal(ArmTimingMode.FreeDoCompatible, settings.ArmTiming);
+        Assert.Equal(CelTimingMode.FreeDoCompatible, settings.CelTiming);
+
+        settings.AutoGameFixes = false;
+        AppSettings disabled = settings.CreateEffectiveForGame("7DF1AD3E");
+        Assert.Equal(ArmTimingMode.FreeDoCompatible, disabled.ArmTiming);
+        Assert.Equal(CelTimingMode.FreeDoCompatible, disabled.CelTiming);
+
+        settings.AutoGameFixes = true;
+        settings.SetGameProfile(
+            "7DF1AD3E",
+            new GameProfile
+            {
+                ArmTiming = ArmTimingMode.FreeDoCompatible,
+                CelTiming = CelTimingMode.FreeDoCompatible,
+            });
+        AppSettings explicitProfile = settings.CreateEffectiveForGame("7DF1AD3E");
+        Assert.Equal(ArmTimingMode.FreeDoCompatible, explicitProfile.ArmTiming);
+        Assert.Equal(CelTimingMode.FreeDoCompatible, explicitProfile.CelTiming);
+    }
+
+    [Fact]
+    public void EyeOfTyphoon_RecommendsLeftAndBottomOverscanCrop()
+    {
+        CompatibilityInfo? info = CompatibilityCatalog.Default.Find("Eye of Typhoon, The", null);
+        Assert.NotNull(info);
+        Assert.Equal(new CropInsets(4, 0, 0, 4), info.RecommendedOverscan);
+
+        CompatibilityRecommendation recommendation = CompatibilityRecommendation.Create(
+            info,
+            "F172CAB6");
+        Assert.Equal(new CropInsets(4, 0, 0, 4), recommendation.RecommendedOverscan);
+
+        var settings = new AppSettings();
+        CompatibilityApplyResult result = recommendation.Apply(settings, "F172CAB6");
+
+        Assert.Contains("overscan", result.Applied, StringComparer.Ordinal);
+        GameProfile? profile = settings.GetGameProfile("F172CAB6");
+        Assert.NotNull(profile);
+        Assert.Equal(new CropInsets(4, 0, 0, 4), profile.Overscan);
+        Assert.Equal(ArmTimingMode.FreeDoCompatible, profile.ArmTiming);
+        Assert.Equal(CelTimingMode.FreeDoCompatible, profile.CelTiming);
+    }
+
+    [Fact]
+    public void AutoGameFixes_AppliesEyeOfTyphoonCropUnlessAProfileOverridesIt()
+    {
+        var settings = new AppSettings();
+        Assert.True(settings.TryResolveManualCrop(
+            "f172cab6b85ea1d46cb89ca4b629baba",
+            out CropInsets recommended));
+        Assert.Equal(new CropInsets(4, 0, 0, 4), recommended);
+        Assert.Equal(
+            new CropInsets(4, 0, 0, 4),
+            settings.CreateEffectiveForGame("F172CAB6").ResolveOverscan());
+
+        settings.AutoGameFixes = false;
+        Assert.False(settings.TryResolveManualCrop("F172CAB6", out _));
+
+        settings.AutoGameFixes = true;
+        settings.SetGameProfile("F172CAB6", new GameProfile { Overscan = CropInsets.None });
+        Assert.True(settings.TryResolveManualCrop("F172CAB6", out CropInsets none));
+        Assert.Equal(CropInsets.None, none);
+        Assert.Equal(CropInsets.None, settings.CreateEffectiveForGame("F172CAB6").ResolveOverscan());
+
+        settings.SetGameProfile(
+            "F172CAB6",
+            new GameProfile { Overscan = new CropInsets(1, 2, 3, 4) });
+        Assert.True(settings.TryResolveManualCrop("F172CAB6", out CropInsets custom));
+        Assert.Equal(new CropInsets(1, 2, 3, 4), custom);
+    }
+
+    [Fact]
+    public void Recommendation_AppliesArmTimingAndOverscanCarriedByCompatibilityInfo()
+    {
+        var info = new CompatibilityInfo(
+            "test",
+            "Test",
+            "Good",
+            "rendered",
+            "Notes.",
+            "None.",
+            "panafz10.bin",
+            null,
+            VideoRegion.Ntsc,
+            [],
+            null,
+            "2026-12-15",
+            ArmTimingMode.Arm60Datasheet,
+            new CropInsets(4, 0, 0, 4));
+        CompatibilityRecommendation recommendation = CompatibilityRecommendation.Create(
+            info,
+            "12345678");
+        var settings = new AppSettings();
+
+        CompatibilityApplyResult result = recommendation.Apply(settings, "12345678");
+
+        GameProfile profile = Assert.IsType<GameProfile>(settings.GetGameProfile("12345678"));
+        Assert.Equal(ArmTimingMode.Arm60Datasheet, profile.ArmTiming);
+        Assert.Equal(new CropInsets(4, 0, 0, 4), profile.Overscan);
+        Assert.Contains("ARM timing", result.Applied, StringComparer.Ordinal);
+        Assert.Contains("overscan", result.Applied, StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("7DF1AD3E")]
+    [InlineData("7df1ad3e67c1a66c92899ef2d1da3161")]
+    [InlineData("F172CAB6")]
+    [InlineData("11E49BBD828306056AD018DF74A3752A")]
+    [InlineData("52B81082D27AD5C313A5E7D963034273")]
+    public void GameTuningRecommendations_MatchesFullAndShortIds(string gameId)
+    {
+        Assert.NotNull(GameTuningRecommendations.ForGameId(gameId));
+        Assert.Null(GameTuningRecommendations.ForGameId("00000000"));
+    }
+
+    [Fact]
     public void ArcadeNotes_RecommendArcadeLightgun()
     {
         CompatibilityInfo? info = CompatibilityCatalog.Default.Find("Crime Patrol", null);

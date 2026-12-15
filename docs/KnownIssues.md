@@ -1013,6 +1013,23 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   latch from a raw-pixel table. The same 160-frame segment drops from **7.40 s to
   6.05-6.35 s** headless and the desktop attract scene from **~15-20 fps to ~23-26 fps**
   on the test host; frame hashes are unchanged (slot-00 continuation `0x441E5CB5`).
+  The 2026-12-15 per-game recommendation uses **ARM60 datasheet timing + CEL Opera busy
+  timing** (CLIO, CD timing, and CD speed stay at their FreeDO-compatible defaults). The
+  same 160-frame segment drops to **~1.0-1.4 s** headless and the desktop attract scene
+  holds ~60 fps; the owner validated the transition against an FZ-1 console. When
+  **AutoGameFixes** is enabled, 5DO applies this recommendation automatically unless the
+  title already has a per-game profile; **Disc > Compatibility...** shows it and can
+  persist it as a profile. Global timing defaults remain FreeDO-compatible, and a GPU
+  CEL path remains `VID-21` for the default-timing path.
+- **Eye of Typhoon left/bottom edge pixels.** The Jarkill and snow stages leave the outer
+  4 native pixels at the left edge (8 pixels in 640x480 presentation) with stale or
+  wrapped content; the same strip appears in the OperaCore reference capture (Jarkill
+  stage, frame 2300), so this is the game's overscan region rather than a 5DO CEL/VDLP
+  bug. The 2026-12-15 per-game recommendation applies a presentation-only overscan crop
+  of **4 native pixels left and 4 bottom** for the title's game IDs. **AutoGameFixes**
+  applies it automatically unless the title has a per-game profile, and the Compatibility
+  panel can persist it. Manual overscan values are native pixels and are doubled by
+  high-resolution presentation; the crop never changes frame hashes or save states.
 - **Opera soft-reset path** (`--opera-soft-reset`, **Settings > Emulation**) remains
   opt-in and experimental. A JIT state-overwrite bug that could lose the reset PC/CPSR
   was fixed on 2026-11-21, but enabling the path without a guest CSTAT/DIPIR boot

@@ -747,9 +747,12 @@ The **Graphics API** list selects
 recreates the presenter without restarting
 emulation. **Output resolution** selects the final presentation size: match the window,
 native 320x240, 2x/3x/4x, 720p, 1080p, 1440p, or 4K. This is output upscaling, not
-internal CEL rendering. **Overscan crop L/T/R/B** (Settings > Video) hides 0-32 pixels
-from each edge for TVs and captures that show the outer frame; native screenshots use
-the same crop, and per-game profiles can store their own crop. **Auto-crop borders**
+internal CEL rendering. **Overscan crop L/T/R/B** (Settings > Video) hides 0-32 native
+pixels from each edge for TVs and captures that show the outer frame; native screenshots
+use the same crop, per-game profiles can store their own crop, and curated titles such as
+The Eye of Typhoon receive a recommended crop automatically when no profile exists.
+Values stay in native pixels and are doubled for 640x480 high-resolution presentation.
+**Auto-crop borders**
 detects blank edges on the presented frame (up to 25% per edge, matching 4DO), waits
 one second before accepting a larger crop, and is disabled by any manual or per-game
 crop. **Void border** draws a
@@ -1092,10 +1095,14 @@ single-track ISO/IMG; convert BIN/CUE, CHD, CDI, NRG, MDS, or CCD first. CLI:
 [`GamePatches.md`](GamePatches.md).
 
 **Disc > Compatibility...** shows the embedded compatibility grade, playability notes,
-known issues, and recommended BIOS, region, input devices, CEL timing, and fix mode for
-the current game. **Apply Recommended Settings** writes only per-game overrides and keeps
-any explicit region, BIOS, input, fix, or CEL override you already set. Restart the game
-after applying; the panel never modifies the source compatibility data. See
+known issues, and recommended BIOS, region, input devices, ARM and CEL timing, overscan
+crop, and fix mode for the current game. **Apply Recommended Settings** writes only
+per-game overrides and keeps any explicit region, BIOS, input, fix, timing, or overscan
+override you already set. With **Apply the 4DO per-game fixes automatically** enabled
+(the default), curated per-game timing and overscan recommendations are also applied at
+game start when the title has no per-game profile; a per-game profile always wins.
+Restart the game after applying saved settings; the panel never modifies the source
+compatibility data. See
 [`Compatibility.md`](Compatibility.md) §5.1.
 
 Settings persist under the user local application data folder:

@@ -82,13 +82,15 @@ public partial class CompatibilityWindow : Window
             $"Recommended BIOS: {info.RecommendedBios}\n"
             + $"Region: {FormatRegion(info.RecommendedRegion)}\n"
             + $"Input: {FormatInput(info.RecommendedInputDevices)}\n"
-            + $"CEL timing: {FormatCelTiming(info.RecommendedCelTiming)}\n"
+            + $"ARM timing: {FormatArmTiming(recommendation.RecommendedArmTiming)}\n"
+            + $"CEL timing: {FormatCelTiming(recommendation.RecommendedCelTiming)}\n"
+            + $"Overscan crop: {FormatOverscan(recommendation.RecommendedOverscan)}\n"
             + $"Fix mode: {FormatFixMode(recommendation.RecommendedFixMode)}";
         NotesText.Text = $"Playability notes:\n{info.Notes}";
         KnownIssuesText.Text = $"Known issues:\n{info.KnownIssues}";
         ApplyHintText.Text = string.IsNullOrWhiteSpace(gameId)
             ? "Start a recognized game to apply per-game recommendations."
-            : "Apply writes per-game overrides. Explicit region, BIOS, input, fix, or CEL overrides are kept.";
+            : "Apply writes per-game overrides. Explicit region, BIOS, input, fix, timing, or crop overrides are kept.";
         ApplyButton.IsEnabled = !string.IsNullOrWhiteSpace(gameId);
     }
 
@@ -152,9 +154,21 @@ public partial class CompatibilityWindow : Window
             devices.Select((device, index) => $"{index + 1}: {device}"));
     }
 
+    private static string FormatArmTiming(ArmTimingMode? mode)
+    {
+        return mode is null ? "Default (FreeDO-compatible)" : mode.ToString()!;
+    }
+
     private static string FormatCelTiming(CelTimingMode? mode)
     {
         return mode is null ? "Default (FreeDO-compatible)" : mode.ToString()!;
+    }
+
+    private static string FormatOverscan(CropInsets? crop)
+    {
+        return crop is { } insets && !insets.IsEmpty
+            ? $"L{insets.Left} T{insets.Top} R{insets.Right} B{insets.Bottom} (native pixels)"
+            : "None";
     }
 
     private static string FormatFixMode(FixMode? mode)

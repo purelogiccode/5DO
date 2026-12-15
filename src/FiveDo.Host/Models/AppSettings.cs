@@ -675,6 +675,12 @@ public sealed class AppSettings
             return true;
         }
 
+        if (AutoGameFixes && GameTuningRecommendations.ForGameId(gameId)?.Overscan is { } recommended)
+        {
+            crop = recommended.Clamp();
+            return true;
+        }
+
         crop = ResolveOverscan();
         return !crop.IsEmpty;
     }
@@ -1949,9 +1955,36 @@ public sealed class AppSettings
         copy.RegionOverrides = new Dictionary<string, VideoRegion>(RegionOverrides, StringComparer.Ordinal);
         copy.InputDeviceOverrides = new Dictionary<string, IList<string>>(InputDeviceOverrides, StringComparer.Ordinal);
         copy.GameOverrides = new Dictionary<string, GameSettingsOverride>(GameOverrides, StringComparer.Ordinal);
-        if (GetGameProfile(gameId) is { } profile)
+        GameProfile? profile = GetGameProfile(gameId);
+        if (profile is not null)
         {
             profile.ApplyTo(copy, gameId);
+        }
+        else if (AutoGameFixes
+            && GameTuningRecommendations.ForGameId(gameId) is { } recommendation)
+        {
+            var timingChanged = false;
+            if (recommendation.ArmTiming is { } armTiming)
+            {
+                copy.ArmTiming = armTiming;
+                timingChanged = true;
+            }
+
+            if (recommendation.CelTiming is { } celTiming)
+            {
+                copy.CelTiming = celTiming;
+                timingChanged = true;
+            }
+
+            if (recommendation.Overscan is { } overscan)
+            {
+                copy.SetOverscan(overscan);
+            }
+
+            if (timingChanged)
+            {
+                copy.Profile = EmulationProfiles.Detect(copy.CreateEmulatorTuning());
+            }
         }
 
         if (GetGameSettingsOverride(gameId) is { } gameOverride)

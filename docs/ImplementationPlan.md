@@ -365,9 +365,11 @@ history remains in git history; the checklist below is the current record.
 - [X] **UX-39** — Library 2.0: details pane, metadata lookup, facets, collections,
   hidden/random, screenshot gallery, multi-disc sets, achievement progress.
   Evidence: [UserGuide.md](UserGuide.md), [Metadata.md](Metadata.md).
-- [X] **UX-40** — Compatibility panel: embedded catalog, grades, notes, recommended
-  settings, apply without replacing explicit overrides.
-  Evidence: [Compatibility.md](Compatibility.md).
+- [X] **UX-40** - Compatibility panel: embedded catalog, grades, notes, recommended
+  settings, apply without replacing explicit overrides. Curated 4DO game-ID timing and
+  overscan recommendations auto-apply when `AutoGameFixes` is enabled and no per-game
+  profile exists.
+  Evidence: [Compatibility.md](Compatibility.md), [KnownIssues.md](KnownIssues.md).
 - [X] **UX-41** — Input polish: hotkey remapping, direct gamepad hotkeys, dead zone,
   trigger threshold, stick curve, named profiles, per-game profiles, Set All/Clear All,
   optional rumble. Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md).
