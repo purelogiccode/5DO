@@ -25,7 +25,9 @@ measurement.
    (including the real ODE-aware homebrew browse/launch run) are shipped. The `VID-21`
    GPU CEL probe is explicitly deferred; it is not current release work. `UX-71`
    per-device controller mapping is complete. The next code candidates are `UX-66`,
-   `UX-68`, `UX-69`, and `UX-70`; none is blocked by external services.
+   `UX-68`, `UX-69`, `UX-70`, and the new `VID-23` GPU zero-copy recording candidate;
+   none is blocked by external services (GPU-specific evidence needs the named
+   hardware).
 2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io), `REL-10`
    (EmuDeck/RetroDeck upstream), and `NET-02` (GameLobby certificate renewal plus a fresh
    two-NAT reconnect run) need accounts, upstream acceptance, or the live lobby.
@@ -46,7 +48,8 @@ measurement.
    tracking, `UX-62` per-game data cleanup, `UX-65` local IPC control, and `UX-71`
    per-device controller mapping are complete. `UX-60` disc ripper is deferred by owner
    decision (2026-12-12); `UX-66`, `UX-68`, `UX-69`, and `UX-70` are bounded input,
-   audio, netplay, and developer candidates.
+   audio, netplay, and developer candidates. `VID-23` is the new GPU zero-copy
+   hardware-encoder recording candidate in §2.5.
 
 `REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
 
@@ -156,7 +159,7 @@ measurement.
 
 ### 2.5 P2/P3 - Media, hardware, and preservation
 
-- [ ] **SYS-29 — Representative real-image validation** — **Partial / needs images**, M.
+- [ ] **SYS-29 - Representative real-image validation** - **Partial / needs images**, M.
   - Shipped: read-only Alcohol MDS/MDX and CloneCD CCD/IMG/SUB readers, factory/scanner/
     file-picker wiring, prepared-CUE cache, synthetic/malformed tests, and one real MDS v2
     fixture.
@@ -166,7 +169,32 @@ measurement.
     same 600-frame hash/PC as BIN/CUE; malformed inputs fail with typed errors; tests/docs
     record the evidence.
 
-### 2.7 P2/P3 — RPCS3-benchmark patches, tools, and UX
+- [ ] **VID-23 - GPU zero-copy hardware-encoder recording** - **Candidate**, L.
+  - Gap: `Mp4Recorder`/`GifRecorder` currently assemble BGRA frames on the CPU and stream
+    raw video to an external FFmpeg. FFmpeg can already select hardware encoders
+    (`nvenc`, `qsv`, `amf`, `videotoolbox`), but frames still cross CPU RAM and a
+    raw-video pipe before reaching the encoder.
+  - Remaining: add an opt-in GPU recording backend that captures 5DO's own rendered
+    offscreen/present texture and submits it directly to a hardware encoder without a
+    per-frame CPU BGRA readback or raw-frame pipe. Do not use OBS-style DLL injection or
+    require Windows Graphics Capture for native recording; 5DO controls its own
+    OpenGL/D3D11/Vulkan renderers. Start with a Windows D3D11 path using Media Foundation
+    or vendor encoder interop (NVENC/AMF/QSV), keep the existing external-FFmpeg recorder
+    as the universal fallback, then add OpenGL/Vulkan interop and Linux VAAPI / macOS
+    VideoToolbox backends as follow-ups. Keep recording off the emulation thread with a
+    bounded queue and documented drop policy; preserve deterministic emulation, frame
+    hashes, save states, movie verification, and the existing WAV/AAC audio path.
+  - Done when: a Windows D3D11 hardware-encoder path records an MP4 from GPU surfaces
+    with no per-frame CPU BGRA assembly/pipe, selects an available NVENC/QSV/AMF encoder
+    with graceful fallback to the current FFmpeg path, and has recorded per-frame
+    performance/drop measurements; emulation hashes, save states, movie verification, and
+    existing MP4/GIF tests remain unchanged; CLI/desktop settings and docs expose the
+    backend, fallback, codec limits, driver/packaging requirements, and the distinction
+    between GPU presented-frame captures and CPU `FrameAssembler` oracle captures;
+    remaining OpenGL/Vulkan/Linux/macOS paths are implemented or explicitly tracked as
+    follow-ups.
+
+### 2.7 P2/P3 - RPCS3-benchmark patches, tools, and UX
 
 RPCS3 0.0.43 is a UX benchmark only (§7). The 2026-12-11 survey found the gaps below;
 none changes emulation behavior. `SYS-30` (offline IPS/BPS application) and `SYS-32`
@@ -680,7 +708,9 @@ only the signed, silent-apply phase waits on `UX-16`.
 6. **RetroAchievements 2.0:** complete — `UX-42`; bonus subsets blocked by API.
 7. **Netplay:** `NET-02` certificate renewal and fresh two-NAT acceptance. `NET-03` complete.
 8. **Rendering:** `VID-20` true-2x completeness is complete; the `VID-21` GPU CEL probe
-   is explicitly deferred.
+   is explicitly deferred. `VID-23` GPU zero-copy hardware-encoder recording is a new
+   candidate (Windows D3D11 first; the current external-FFmpeg pipeline remains the
+   fallback).
 9. **Media/preservation:** `SYS-29` real MDS/CCD evidence. `SYS-31` ODE virtual-disc
    guest API is complete, including the real ODE-aware homebrew browse/launch run.
    `SYS-30` and `SYS-32` disc patches are complete.
