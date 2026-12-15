@@ -25,9 +25,9 @@ measurement.
    (including the real ODE-aware homebrew browse/launch run) are shipped. The `VID-21`
    GPU CEL probe is explicitly deferred; it is not current release work. `UX-71`
    per-device controller mapping is complete. The next code candidates are `UX-66`,
-   `UX-68`, `UX-69`, `UX-70`, and the new `VID-23` GPU zero-copy recording candidate;
-   none is blocked by external services (GPU-specific evidence needs the named
-   hardware).
+   `UX-68`, `UX-69`, `UX-70`, the new `VID-23` GPU zero-copy recording candidate, and
+   the new `AUD-03` live audio-device recovery bug; none is blocked by external services
+   (GPU/Bluetooth-specific evidence needs the named hardware).
 2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io), `REL-10`
    (EmuDeck/RetroDeck upstream), and `NET-02` (GameLobby certificate renewal plus a fresh
    two-NAT reconnect run) need accounts, upstream acceptance, or the live lobby.
@@ -168,6 +168,33 @@ measurement.
   - Done when: representative images open, list tracks, verify sectors, and boot to the
     same 600-frame hash/PC as BIN/CUE; malformed inputs fail with typed errors; tests/docs
     record the evidence.
+
+- [ ] **AUD-03 - Live audio endpoint hot-plug and Bluetooth reconnect recovery** - **Candidate**, M.
+  - Bug: if a game is started and the user then turns on Bluetooth earphones/headphones
+    (or the OS default playback endpoint otherwise changes), 5DO keeps rendering the game
+    but live audio is silent; stopping and restarting the game is currently required to
+    make sound play again. `OpenAlAudioOutput` opens the selected/default device once,
+    a later endpoint disappearance stops the fill loop (`DeviceFailed`) or leaves output
+    on the dead endpoint, and the frontend only recreates audio on a manual settings
+    change or a new game.
+  - Remaining: detect live endpoint loss and default-device changes while a game is
+    running (OpenAL Soft disconnect/connected events via `ALC_EXT_disconnect` or an
+    event callback plus a health check, and platform default-device change
+    notifications where available), then rebuild/reopen the OpenAL output on the new
+    default device (or configured device) without resetting the machine or losing
+    emulation state, frame hashes, save states, or the audio/capture path. Retry when
+    the chosen device is absent at start and appears later; preserve explicit
+    `--audio-device`/Settings > Audio device selection and document fallback behavior;
+    avoid leaking shared contexts/sources/buffers; surface a non-fatal OSD/log notice
+    when audio moves or a device fails.
+  - Done when: with a game running, connecting Bluetooth earphones switches live audio
+    to them without stopping/restarting the game; disconnecting them returns audio to
+    the previous/default endpoint; a game started with no audio endpoint begins playing
+    when one appears; a failed fill loop recovers instead of staying silent until
+    restart; emulation frame/audio hashes, DSP state, save states, and recordings stay
+    unchanged; unit/integration tests cover endpoint change, reconnect, missing-device
+    retry, and fallback policy; hardware validation is recorded in `Audio.md`/
+    `KnownIssues.md` for Windows Bluetooth (and Linux if available).
 
 - [ ] **VID-23 - GPU zero-copy hardware-encoder recording** - **Candidate**, L.
   - Gap: `Mp4Recorder`/`GifRecorder` currently assemble BGRA frames on the CPU and stream
@@ -713,7 +740,9 @@ only the signed, silent-apply phase waits on `UX-16`.
    fallback).
 9. **Media/preservation:** `SYS-29` real MDS/CCD evidence. `SYS-31` ODE virtual-disc
    guest API is complete, including the real ODE-aware homebrew browse/launch run.
-   `SYS-30` and `SYS-32` disc patches are complete.
+   `SYS-30` and `SYS-32` disc patches are complete. `AUD-03` live audio endpoint
+   hot-plug/Bluetooth reconnect recovery is a new candidate (no game restart should be
+   needed when the default output device changes).
 10. **Platform evidence:** `PLAT-06`, `PLAT-17`, and `PLAT-05` when the named hardware is
     reachable. `PLAT-19` stays blocked on Avalonia Wayland support.
 11. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
