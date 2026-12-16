@@ -145,7 +145,154 @@ public sealed class GameProfile
         || AudioDevice is not null
         || AudioVolume is not null
         || Filter is not null
+        || Overscan is not null
         || InputDevices.Count > 0;
+
+    /// <summary>Repairs missing, null, and invalid members after deserialization.</summary>
+    public void Normalize()
+    {
+        if (!Enum.IsDefined(Profile))
+        {
+            Profile = EmulationProfile.Custom;
+        }
+
+        if (!Enum.IsDefined(Region))
+        {
+            Region = VideoRegion.Ntsc;
+        }
+
+        if (!Enum.IsDefined(ArmTiming))
+        {
+            ArmTiming = ArmTimingMode.FreeDoCompatible;
+        }
+
+        if (!Enum.IsDefined(ClioTimers))
+        {
+            ClioTimers = ClioTimerMode.FreeDoCompatible;
+        }
+
+        if (!Enum.IsDefined(CelTiming))
+        {
+            CelTiming = CelTimingMode.FreeDoCompatible;
+        }
+
+        if (!Enum.IsDefined(CdromTiming))
+        {
+            CdromTiming = CdromTimingMode.FreeDoCompatible;
+        }
+
+        if (!Enum.IsDefined(CdSpeed))
+        {
+            CdSpeed = CdSpeed.X2;
+        }
+
+        if (!Enum.IsDefined(MemoryConfiguration))
+        {
+            MemoryConfiguration = MemoryConfiguration.Dram2MbVram1Mb;
+        }
+
+        if (!Enum.IsDefined(CpuBackend))
+        {
+            CpuBackend = CpuBackendKind.Interpreter;
+        }
+
+        if (!double.IsFinite(CpuClockMultiplier)
+            || CpuClockMultiplier is < 0.5 or > 4.0)
+        {
+            CpuClockMultiplier = 1.0;
+        }
+
+        if (!float.IsFinite(CdAudioVolume) || CdAudioVolume is < 0 or > 1)
+        {
+            CdAudioVolume = 0.8f;
+        }
+
+        if (RunAheadFrames is < 0 or > AppSettings.MaxRunAheadFrames)
+        {
+            RunAheadFrames = null;
+        }
+
+        if (FrameDelayFrames is < 0 or > AppSettings.MaxFrameDelayFrames)
+        {
+            FrameDelayFrames = null;
+        }
+
+        if (AudioSyncMilliseconds is < AppSettings.MinAudioSyncMilliseconds
+            or > AppSettings.MaxAudioSyncMilliseconds)
+        {
+            AudioSyncMilliseconds = null;
+        }
+
+        BiosMd5 = NormalizeMd5(BiosMd5);
+        if (FixMode is { } fixMode && !Enum.IsDefined(fixMode))
+        {
+            FixMode = null;
+        }
+
+        if (Renderer is { } renderer && !Enum.IsDefined(renderer))
+        {
+            Renderer = null;
+        }
+
+        if (OutputResolution is { } outputResolution && !Enum.IsDefined(outputResolution))
+        {
+            OutputResolution = null;
+        }
+
+        if (Aspect is { } aspect && !Enum.IsDefined(aspect))
+        {
+            Aspect = null;
+        }
+
+        if (CustomAspect is { } customAspect
+            && (!double.IsFinite(customAspect) || customAspect is < 0.1 or > 10))
+        {
+            CustomAspect = null;
+        }
+
+        if (AudioVolume is { } audioVolume
+            && (!float.IsFinite(audioVolume) || audioVolume is < 0 or > 1))
+        {
+            AudioVolume = null;
+        }
+
+        if (AudioDevice is not null)
+        {
+            AudioDevice = AudioDevice.Trim();
+        }
+
+        if (Filter is { } filter && !Enum.IsDefined(filter))
+        {
+            Filter = null;
+        }
+
+        if (Deinterlace is { } deinterlace && !Enum.IsDefined(deinterlace))
+        {
+            Deinterlace = null;
+        }
+
+        if (NvramStorageMode is { } nvramMode && !Enum.IsDefined(nvramMode))
+        {
+            NvramStorageMode = null;
+        }
+
+        if (NvramVersion is { } nvramVersion && nvramVersion is < 0 or > 9)
+        {
+            NvramVersion = null;
+        }
+
+        if (Overscan is { } overscan)
+        {
+            Overscan = overscan.Clamp();
+        }
+
+        // JSON can deserialize null despite the non-nullable annotation.
+        // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
+        InputDevices ??= [];
+        InputDevices = InputDevices.Count == 0
+            ? []
+            : AppSettings.NormalizeInputDevices(InputDevices).ToList();
+    }
 
     /// <summary>Creates an independent copy of the profile.</summary>
     /// <returns>A profile with its own device list.</returns>
@@ -154,6 +301,30 @@ public sealed class GameProfile
         var clone = (GameProfile)MemberwiseClone();
         clone.InputDevices = new List<string>(InputDevices);
         return clone;
+    }
+
+    private static string NormalizeMd5(string? md5)
+    {
+        if (string.IsNullOrWhiteSpace(md5))
+        {
+            return string.Empty;
+        }
+
+        var normalized = md5.Trim().ToUpperInvariant();
+        if (normalized.Length != 32)
+        {
+            return string.Empty;
+        }
+
+        foreach (var character in normalized)
+        {
+            if (!char.IsAsciiHexDigit(character))
+            {
+                return string.Empty;
+            }
+        }
+
+        return normalized;
     }
 
     /// <summary>Captures the current global timing, CD-DA, and presentation options.</summary>
@@ -298,9 +469,21 @@ public sealed class GameProfile
             return;
         }
 
-        settings.SetBiosOverride(gameId, string.IsNullOrWhiteSpace(BiosMd5) ? null : BiosMd5);
-        settings.SetFixModeOverride(gameId, FixMode);
-        settings.SetFilterOverride(gameId, Filter);
+        if (!string.IsNullOrWhiteSpace(BiosMd5))
+        {
+            settings.SetBiosOverride(gameId, BiosMd5);
+        }
+
+        if (FixMode is not null)
+        {
+            settings.SetFixModeOverride(gameId, FixMode);
+        }
+
+        if (Filter is not null)
+        {
+            settings.SetFilterOverride(gameId, Filter);
+        }
+
         if (HighResolution is { } highResolution)
         {
             settings.HighResolution = highResolution;
@@ -316,9 +499,10 @@ public sealed class GameProfile
             settings.SetOverscan(overscan);
         }
 
-        settings.SetInputDeviceOverride(
-            gameId,
-            InputDevices is null or { Count: 0 } ? null : new List<string>(InputDevices));
+        if (InputDevices is { Count: > 0 })
+        {
+            settings.SetInputDeviceOverride(gameId, new List<string>(InputDevices));
+        }
         if (NvramStorageMode is { } nvramStorageMode)
         {
             settings.NvramStorageMode = nvramStorageMode;

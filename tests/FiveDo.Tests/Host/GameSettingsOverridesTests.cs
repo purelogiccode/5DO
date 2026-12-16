@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using FiveDo.Core;
 using FiveDo.Host;
 using FiveDo.Input;
 using FiveDo.Video;
@@ -299,6 +300,35 @@ public sealed class GameSettingsOverridesTests
         Assert.Equal(
             new CropInsets(2, 2, 2, 2),
             settings.CreateEffectiveForGame("F172CAB6").ResolveOverscan());
+    }
+
+    [Fact]
+    public void Clear_RemovesLegacyFilterAndInputOverridesWithoutAProfile()
+    {
+        var settings = new AppSettings();
+        settings.SetFilterOverride("ABC123", VideoFilter.Crt);
+        settings.SetInputDeviceOverride("ABC123", ["Mouse"]);
+
+        GameSettingsOverrides.Clear(settings, "ABC123");
+
+        Assert.Null(settings.GetFilterOverride("ABC123"));
+        Assert.Null(settings.GetInputDeviceOverride("ABC123"));
+    }
+
+    [Fact]
+    public void GameProfile_DoesNotClearNewerExplicitOverrides()
+    {
+        var settings = new AppSettings();
+        settings.SetFixModeOverride("ABC123", FixMode.BitTiming5);
+        settings.SetFilterOverride("ABC123", VideoFilter.Crt);
+        settings.SetInputDeviceOverride("ABC123", ["Mouse"]);
+        settings.SetGameProfile("ABC123", new GameProfile());
+
+        AppSettings effective = settings.CreateEffectiveForGame("ABC123");
+
+        Assert.Equal(FixMode.BitTiming5, effective.ResolveFixMode("ABC123"));
+        Assert.Equal(VideoFilter.Crt, effective.ResolveFilter("ABC123"));
+        Assert.Equal(InputDeviceType.Mouse.ToString(), effective.ResolveInputDevices("ABC123")[0]);
     }
 
     [Fact]

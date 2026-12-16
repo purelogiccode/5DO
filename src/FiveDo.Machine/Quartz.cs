@@ -411,6 +411,11 @@ public sealed class Quartz : IStateSection
         }
 
         // Convert FreeDO's 8.24 line fraction to the exact rational accumulator.
+        if (legacyVdl > 0xFFFFFFu)
+        {
+            throw new InvalidStateException($"Invalid quartz VDL fraction {legacyVdl}.");
+        }
+
         _vdlAccumulator = (legacyVdl * _vdlThreshold) >> 24;
 
         if (reader is StateSectionReader { Version: 1 })

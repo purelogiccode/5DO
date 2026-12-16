@@ -358,7 +358,7 @@ public sealed partial class CdromDevice
             }
         }
 
-        if (path.Length != 0 && OdePathIsUnderRoot(path))
+        if (path.Length != 0 && OdeIsSafeHostPath(path))
         {
             _odeFile = OdeOpenStream(path, write);
         }
@@ -661,6 +661,11 @@ public sealed partial class CdromDevice
                     continue;
                 }
 
+                if ((attributes & FileAttributes.ReparsePoint) != FileAttributes.None)
+                {
+                    continue;
+                }
+
                 bool isDirectory = (attributes & FileAttributes.Directory) == FileAttributes.Directory;
                 string name = Path.GetFileName(path);
                 if (name.Length == 0 || name[0] == '.')
@@ -845,7 +850,84 @@ public sealed partial class CdromDevice
             return false;
         }
 
-        return OdePathIsUnderRoot(path);
+        return OdeIsSafeHostPath(path);
+    }
+
+    private bool OdeIsSafeHostPath(string path)
+    {
+        if (!OdePathIsUnderRoot(path) || _odeRoot is null)
+        {
+            return false;
+        }
+
+        string root;
+        string full;
+        try
+        {
+            root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_odeRoot));
+            full = Path.GetFullPath(path);
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or NotSupportedException
+            or PathTooLongException)
+        {
+            return false;
+        }
+
+        if (OdePathsEqual(full, root))
+        {
+            return true;
+        }
+
+        string relative = Path.GetRelativePath(root, full);
+        string current = root;
+        foreach (string component in relative.Split(
+                     [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, component);
+            FileAttributes attributes;
+            try
+            {
+                attributes = File.GetAttributes(current);
+            }
+            catch (Exception exception) when (exception is FileNotFoundException
+                or DirectoryNotFoundException)
+            {
+                // A create/open target may not exist yet; no deeper component can be a link.
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException
+                or UnauthorizedAccessException
+                or ArgumentException)
+            {
+                return false;
+            }
+
+            if ((attributes & FileAttributes.ReparsePoint) != FileAttributes.None)
+            {
+                return false;
+            }
+
+            try
+            {
+                FileSystemInfo info = (attributes & FileAttributes.Directory) != FileAttributes.None
+                    ? new DirectoryInfo(current)
+                    : new FileInfo(current);
+                if (info.LinkTarget is not null)
+                {
+                    return false;
+                }
+            }
+            catch (Exception exception) when (exception is IOException
+                or UnauthorizedAccessException
+                or ArgumentException)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool OdeIsSafeRelativePath(string name)

@@ -253,22 +253,28 @@ public static class DiagnosticsBundle
         try
         {
             JsonNode? node = JsonNode.Parse(text);
-            if (node is JsonObject root)
+            if (node is null)
             {
-                foreach (var property in root.ToArray())
-                {
-                    if (SensitiveSettingsKeys.Any(key =>
-                            string.Equals(key, property.Key, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        root.Remove(property.Key);
-                        hits++;
-                    }
-                }
-
-                ScrubNode(root, ref hits);
+                return "{}";
             }
 
-            return node is null ? "{}" : WriteJson(node);
+            if (node is not JsonObject root)
+            {
+                return "# settings are not a JSON object.";
+            }
+
+            foreach (var property in root.ToArray())
+            {
+                if (SensitiveSettingsKeys.Any(key =>
+                        string.Equals(key, property.Key, StringComparison.OrdinalIgnoreCase)))
+                {
+                    root.Remove(property.Key);
+                    hits++;
+                }
+            }
+
+            ScrubNode(root, ref hits);
+            return WriteJson(root);
         }
         catch (JsonException exception)
         {

@@ -68,6 +68,8 @@ public sealed class InputScriptTests
     {
         Assert.Throws<FormatException>(() => InputScript.Parse("-1 A\n"));
         Assert.Throws<FormatException>(() => InputScript.Parse("frame A\n"));
+        Assert.Throws<FormatException>(() => InputScript.Parse("0xFFFFFFFF A\n"));
+        Assert.Throws<FormatException>(() => InputScript.Parse("0x80000000 A\n"));
     }
 
     [Fact]

@@ -31,6 +31,10 @@ internal static class VirtualCueParser
         ArgumentNullException.ThrowIfNull(cueText);
         ArgumentNullException.ThrowIfNull(getLength);
         ArgumentException.ThrowIfNullOrWhiteSpace(cueEntry);
+        if (cueText.Length > 0 && cueText[0] == '\uFEFF')
+        {
+            cueText = cueText[1..];
+        }
 
         var pending = new List<PendingTrack>();
         var currentFile = string.Empty;
@@ -308,7 +312,13 @@ internal static class VirtualCueParser
             throw new DiscImageException($"Invalid CUE MSF value '{token}'.");
         }
 
-        return (minutes * 60 * 75) + (seconds * 75) + frames;
+        long totalFrames = (((long)minutes * 60) + seconds) * 75 + frames;
+        if (totalFrames > int.MaxValue)
+        {
+            throw new DiscImageException($"CUE MSF value '{token}' is too large.");
+        }
+
+        return (int)totalFrames;
     }
 
     private static List<string> Tokenize(string line)

@@ -167,6 +167,11 @@ internal sealed class RcValue : RcMemRefBase
                             break;
 
                         case '*':
+                            if (length >= buffer.Length)
+                            {
+                                throw new RcParseException(RcError.InvalidValue);
+                            }
+
                             buffer[length++] = '*';
                             int lookahead = cursor.Position + 1;
                             char next = index(cursor, lookahead);
@@ -188,6 +193,11 @@ internal sealed class RcValue : RcMemRefBase
 
                             if (index(cursor, lookahead) == '.')
                             {
+                                if (length >= buffer.Length)
+                                {
+                                    throw new RcParseException(RcError.InvalidValue);
+                                }
+
                                 buffer[length++] = 'f';
                             }
 

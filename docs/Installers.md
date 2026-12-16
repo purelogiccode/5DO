@@ -17,7 +17,7 @@ and installers remain usable.
 
 | Platform | Artifact | Script | Status |
 |---|---|---|---|
-| Windows | `5do-<version>-win-x64-setup.exe`, `win-arm64` | `packaging/windows/build-installer.ps1` | Unsigned Inno Setup installers built for both architectures by `build-bundle.yml`, included in the release asset set, and covered by the x64 silent install/launch/association/uninstall smoke test. The portable ZIP bundles remain available. The v1.25.0 release predates setup-installer publication; the next tagged release built from this workflow includes them. |
+| Windows | `5do-<version>-win-x64-setup.exe`, `win-arm64` | `packaging/windows/build-installer.ps1` | Unsigned Inno Setup installers built for both architectures by `build-bundle.yml`, included in the release asset set, and covered by the x64 silent install/launch/association/uninstall smoke test. Published beginning with v1.25.1; the installer restores pre-existing associations on uninstall only when 5DO still owns them and writes a `.5do-install` marker so setup-installed copies update via the next setup executable. The portable ZIP bundles remain available. The historical v1.25.0 release predates setup-installer publication and has no setup assets. |
 | Linux | `5do_<version>_amd64.deb`, `5do-<version>-1.x86_64.rpm`, `5do-<arch>.AppImage`, `5do-<arch>.flatpak` (x64 and arm64) | `packaging/linux/build-deb.sh`, `build-rpm.sh`, `build-appimage.sh`, `build-flatpak.sh` | Built; metadata, MIME, and AppStream validated; AppImage/Flatpak smoke-tested in CI; release assets validated with SHA256SUMS only |
 | macOS | `5do-<version>-osx-<arch>.dmg`, `.pkg`, `.app` | `packaging/macos/build-macos-package.sh` | Built natively in CI; DMG is the published macOS bundle |
 
@@ -107,9 +107,9 @@ installed, and packaged the Linux set from the 1.12.0 bundles:
   for the 3DO/CD-image types. Details in [LinuxDistribution.md](LinuxDistribution.md) §5.2
   and [TestCorpus.md](TestCorpus.md) §1.1cp.
 
-## Validation evidence (2026-11-10)
+## Windows setup-installer release integration (2026-12-16, unsigned)
 
-Windows setup-installer release integration (2026-12-16, Inno Setup 6.7.1, unsigned):
+Historical local validation with Inno Setup 6.7.1 before the v1.25.1 installer fixes:
 
 - `build-installer.ps1` now validates the bundle's apphost and native DLL PE machine types
   against the requested architecture, checks `PACKAGE.txt` rid/version, supports absolute
@@ -135,8 +135,17 @@ Windows setup-installer release integration (2026-12-16, Inno Setup 6.7.1, unsig
 - `build-bundle.yml` builds both setup executables on the Windows bundle jobs and runs
   the x64 install/smoke/uninstall gate; `release.yml` includes both
   `5do-*-setup.exe` files in `SHA256SUMS.txt` and the published release assets. The
-  already-published v1.25.0 release predates this workflow change, so these setup
-  executables are local validation builds until the next release is published.
+  setup-installer release integration landed after the v1.25.0 tag; the v1.25.1 release
+  is the first to publish both setup executables (see below).
+- **v1.25.1 installer hardening:** pre-existing disc/playlist associations are backed up
+  in the installer and restored on uninstall only when 5DO still owns the association;
+  only 5DO-created `Applications\FiveDo.exe\SupportedTypes` values are removed;
+  `.5do-install` marks the installed directory for the updater fallback; `build-installer.ps1`
+  requires PowerShell 7 and derives the version from `PACKAGE.txt`. Local Inno Setup 6.7.1
+  x64 and arm64 builds passed validation, a silent per-user install, CLI/frontend smoke,
+  seeded `.iso`/`.m3u`/`.chd` association restoration, and uninstall cleanup. Published
+  v1.25.1 setup hashes and release-run evidence are recorded in [Compatibility.md](Compatibility.md)
+  section 10.33 after publication.
 
 Windows x64, Inno Setup 6.7.1, unsigned 1.6.0 bundle:
 

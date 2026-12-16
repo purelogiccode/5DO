@@ -106,7 +106,8 @@ internal static class UiLocalizer
                 value => menuItem.Header = value);
         }
 
-        if (ToolTip.GetTip(control) is string tip)
+        if (ToolTip.GetTip(control) is string tip
+            && BindingOperations.GetBindingExpressionBase(control, ToolTip.TipProperty) is null)
         {
             var translated = Translate(control, ToolTip.TipProperty, tip);
             if (!string.Equals(translated, tip, StringComparison.Ordinal))

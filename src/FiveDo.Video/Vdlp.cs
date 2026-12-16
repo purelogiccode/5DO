@@ -264,29 +264,34 @@ public sealed class Vdlp : IVdlp, IStateSection
                     }
 
                     Span<ushort> destination = target.PixelBuffer;
-                    var source = ((_previousBitmap ^ 2) & VramMask) + VramOffset;
+                    var vramOffset = (_previousBitmap ^ 2) & VramMask;
 
                     // A 3DO scanline stores one 16-bit pixel in each 32-bit VRAM word.
                     // The two halves of a word belong to an adjacent-line pair, so the
                     // source advances four bytes per pixel. Reading halfwords back to
                     // back mixes two scanlines and halves the horizontal resolution.
+                    // Addresses wrap within the active VRAM plane at the hardware mask.
                     ReadOnlySpan<uint> words = _ram.Words;
-                    var lane = (int)(source & 3);
+                    var lane = (int)(vramOffset & 3);
+                    var vramBaseWord = (int)(VramOffset >> 2);
+                    var planeWords = (int)(VramPlaneSize >> 2);
+                    var wordMask = planeWords - 1;
                     if (!words.IsEmpty && lane <= 2)
                     {
-                        var wordIndex = (int)(source >> 2);
+                        var wordOffset = (int)(vramOffset >> 2);
                         var shift = lane * 8;
                         for (var i = 0; i < lineWidth; i++)
                         {
-                            destination[i] = (ushort)(words[wordIndex++] >> shift);
+                            var index = vramBaseWord + ((wordOffset + i) & wordMask);
+                            destination[i] = (ushort)(words[index] >> shift);
                         }
                     }
                     else
                     {
                         for (var i = 0; i < lineWidth; i++)
                         {
-                            destination[i] = _ram.Read16(source);
-                            source += 4;
+                            uint address = VramOffset + ((vramOffset + ((uint)i * 4)) & VramMask);
+                            destination[i] = _ram.Read16(address);
                         }
                     }
 
@@ -367,17 +372,21 @@ public sealed class Vdlp : IVdlp, IStateSection
                 VdlLine.MaxPixels);
             Span<ushort> destination0 = target0.PixelBuffer;
             Span<ushort> destination1 = target1.PixelBuffer;
-            var source = ((_previousBitmap ^ 2) & VramMask) + VramOffset;
+            var vramOffset = (_previousBitmap ^ 2) & VramMask;
             ReadOnlySpan<uint> words = _ram.Words;
-            var lane = (int)(source & 3);
+            var lane = (int)(vramOffset & 3);
+            var vramBaseWord = (int)(VramOffset >> 2);
+            var planeWords = (int)(VramPlaneSize >> 2);
+            var wordMask = planeWords - 1;
             if (!words.IsEmpty && lane <= 2)
             {
-                var wordIndex = (int)(source >> 2);
+                var wordOffset = (int)(vramOffset >> 2);
                 var shift = lane * 8;
                 for (var x = 0; x < outputWidth; x++)
                 {
                     var sample = (int)(((long)x * sourceWidth) / outputWidth);
-                    var pixel = (ushort)(words[wordIndex + sample] >> shift);
+                    var index = vramBaseWord + ((wordOffset + sample) & wordMask);
+                    var pixel = (ushort)(words[index] >> shift);
                     destination0[x] = pixel;
                     destination1[x] = pixel;
                 }
@@ -387,7 +396,8 @@ public sealed class Vdlp : IVdlp, IStateSection
                 for (var x = 0; x < outputWidth; x++)
                 {
                     var sample = (int)(((long)x * sourceWidth) / outputWidth);
-                    var pixel = _ram.Read16(source + (uint)(sample * 4));
+                    uint address = VramOffset + ((vramOffset + ((uint)sample * 4)) & VramMask);
+                    var pixel = _ram.Read16(address);
                     destination0[x] = pixel;
                     destination1[x] = pixel;
                 }
@@ -447,24 +457,26 @@ public sealed class Vdlp : IVdlp, IStateSection
             var highWidth = lineWidth * 2;
             Span<ushort> destination0 = target0.PixelBuffer;
             Span<ushort> destination1 = target1.PixelBuffer;
-            var source = ((_previousBitmap ^ 2) & VramMask) + VramOffset;
+            var vramOffset = (_previousBitmap ^ 2) & VramMask;
             ReadOnlySpan<uint> words = _ram.Words;
-            var lane = (int)(source & 3);
+            var lane = (int)(vramOffset & 3);
+            var vramBaseWord = (int)(VramOffset >> 2);
+            var planeWords = (int)(VramPlaneSize >> 2);
+            var wordMask = planeWords - 1;
             if (!words.IsEmpty && lane <= 2)
             {
-                var wordIndex = (int)(source >> 2);
+                var wordOffset = (int)(vramOffset >> 2);
                 var shift = lane * 8;
-                var planeWords = (int)(VramPlaneSize >> 2);
                 if (outputWidth == highWidth)
                 {
                     for (var i = 0; i < lineWidth; i++)
                     {
                         var x = i * 2;
-                        destination0[x] = (ushort)(words[wordIndex] >> shift);
-                        destination0[x + 1] = (ushort)(words[wordIndex + planeWords] >> shift);
-                        destination1[x] = (ushort)(words[wordIndex + (2 * planeWords)] >> shift);
-                        destination1[x + 1] = (ushort)(words[wordIndex + (3 * planeWords)] >> shift);
-                        wordIndex++;
+                        var word = vramBaseWord + ((wordOffset + i) & wordMask);
+                        destination0[x] = (ushort)(words[word] >> shift);
+                        destination0[x + 1] = (ushort)(words[word + planeWords] >> shift);
+                        destination1[x] = (ushort)(words[word + (2 * planeWords)] >> shift);
+                        destination1[x + 1] = (ushort)(words[word + (3 * planeWords)] >> shift);
                     }
                 }
                 else
@@ -472,7 +484,7 @@ public sealed class Vdlp : IVdlp, IStateSection
                     for (var x = 0; x < outputWidth; x++)
                     {
                         var highX = (int)(((long)x * highWidth) / outputWidth);
-                        var word = wordIndex + (highX >> 1);
+                        var word = vramBaseWord + ((wordOffset + (highX >> 1)) & wordMask);
                         var plane = highX & 1;
                         destination0[x] = (ushort)(words[word + (plane * planeWords)] >> shift);
                         destination1[x] = (ushort)(words[word + ((plane + 2) * planeWords)] >> shift);
@@ -486,11 +498,11 @@ public sealed class Vdlp : IVdlp, IStateSection
                     for (var i = 0; i < lineWidth; i++)
                     {
                         var x = i * 2;
-                        destination0[x] = _ram.Read16(source);
-                        destination0[x + 1] = _ram.Read16(source + VramPlaneSize);
-                        destination1[x] = _ram.Read16(source + (2 * VramPlaneSize));
-                        destination1[x + 1] = _ram.Read16(source + (3 * VramPlaneSize));
-                        source += 4;
+                        uint sample = VramOffset + ((vramOffset + ((uint)i * 4)) & VramMask);
+                        destination0[x] = _ram.Read16(sample);
+                        destination0[x + 1] = _ram.Read16(sample + VramPlaneSize);
+                        destination1[x] = _ram.Read16(sample + (2 * VramPlaneSize));
+                        destination1[x + 1] = _ram.Read16(sample + (3 * VramPlaneSize));
                     }
                 }
                 else
@@ -498,7 +510,7 @@ public sealed class Vdlp : IVdlp, IStateSection
                     for (var x = 0; x < outputWidth; x++)
                     {
                         var highX = (int)(((long)x * highWidth) / outputWidth);
-                        var highSource = source + ((uint)(highX >> 1) * 4);
+                        uint highSource = VramOffset + ((vramOffset + ((uint)(highX >> 1) * 4)) & VramMask);
                         var plane = (uint)(highX & 1);
                         destination0[x] = _ram.Read16(
                             highSource + (plane * VramPlaneSize));
@@ -554,17 +566,21 @@ public sealed class Vdlp : IVdlp, IStateSection
                 VdlLine.MaxPixels);
             Span<ushort> destination0 = target0.PixelBuffer;
             Span<ushort> destination1 = target1.PixelBuffer;
-            var source = ((_previousBitmap ^ 2) & VramMask) + VramOffset;
+            var vramOffset = (_previousBitmap ^ 2) & VramMask;
             ReadOnlySpan<uint> words = _ram.Words;
-            var lane = (int)(source & 3);
+            var lane = (int)(vramOffset & 3);
+            var vramBaseWord = (int)(VramOffset >> 2);
+            var planeWords = (int)(VramPlaneSize >> 2);
+            var wordMask = planeWords - 1;
             if (!words.IsEmpty && lane <= 2)
             {
-                var wordIndex = (int)(source >> 2);
+                var wordOffset = (int)(vramOffset >> 2);
                 var shift = lane * 8;
                 for (var x = 0; x < outputWidth; x++)
                 {
                     var sample = (int)(((long)x * sourceWidth) / outputWidth);
-                    var pixel = (ushort)(words[wordIndex + sample] >> shift);
+                    var index = vramBaseWord + ((wordOffset + sample) & wordMask);
+                    var pixel = (ushort)(words[index] >> shift);
                     destination0[x] = pixel;
                     destination1[x] = pixel;
                 }
@@ -574,7 +590,8 @@ public sealed class Vdlp : IVdlp, IStateSection
                 for (var x = 0; x < outputWidth; x++)
                 {
                     var sample = (int)(((long)x * sourceWidth) / outputWidth);
-                    var pixel = _ram.Read16(source + ((uint)sample * 4));
+                    uint address = VramOffset + ((vramOffset + ((uint)sample * 4)) & VramMask);
+                    var pixel = _ram.Read16(address);
                     destination0[x] = pixel;
                     destination1[x] = pixel;
                 }

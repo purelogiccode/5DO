@@ -296,8 +296,14 @@ public sealed class CheatSet
     {
         _entries.Clear();
         _programs.Clear();
-        foreach (CheatEntry source in entries)
+        foreach (CheatEntry? source in entries)
         {
+            // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+            if (source is null)
+            {
+                continue;
+            }
+
             CheatEntry entry = source.Clone();
             if (string.IsNullOrWhiteSpace(entry.Name))
             {

@@ -92,9 +92,28 @@ public sealed class BiosImage
     public static BiosImage Load(string bios1Path, string? bios2Path = null, bool allowUnsignedDiscs = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(bios1Path);
+        ValidateFileLength(bios1Path, EmulatorConstants.RomBankSize, "BIOS1", exact: true);
+        if (!string.IsNullOrWhiteSpace(bios2Path))
+        {
+            ValidateFileLength(bios2Path, EmulatorConstants.RomBankSize, "BIOS2", exact: false);
+        }
+
         var bios1 = File.ReadAllBytes(bios1Path);
         var bios2 = string.IsNullOrWhiteSpace(bios2Path) ? Array.Empty<byte>() : File.ReadAllBytes(bios2Path);
         return FromBytes(bios1, bios2, allowUnsignedDiscs, Path.GetFileName(bios1Path));
+    }
+
+    private static void ValidateFileLength(string path, int limit, string label, bool exact)
+    {
+        long length = new FileInfo(path).Length;
+        bool valid = exact ? length == limit : length <= limit;
+        if (!valid)
+        {
+            throw new InvalidDataException(
+                exact
+                    ? $"{label} must be exactly {limit} bytes; got {length}."
+                    : $"{label} must be at most {limit} bytes; got {length}.");
+        }
     }
 
     /// <summary>Validates BIOS bytes and creates an image.</summary>

@@ -1,25 +1,31 @@
 # Project Status and Next Steps
 
-**2026-12-16, per-game overscan, right-click settings, crop fix, and Windows setup
-installers:** The Eye of Typhoon recommendation now crops 4 native pixels from the left,
-right, and bottom edges. Per-game settings gained an overscan crop override (L/T/R/B
-native-pixel fields in `GameSettingsWindow`, CLI `--overscan left,top,right,bottom`,
-stored as `GameSettingsOverride.Overscan`) with precedence per-game override > stored
-profile > curated recommendation > global crop, including an explicit `0,0,0,0` opt-out.
-Per-game graphical settings are now resolved consistently in the desktop renderer and
-output paths. Library grid/list cards and Continue-shelf buttons have right-click menus
-with **Per-Game Settings...** and **Game Details...**, and Game Details has a
-**Per-Game Settings...** button. Unsigned Windows x64/arm64 Inno Setup setup installers
-are built from the validated bundles by `build-bundle.yml` and staged by `release.yml`
-into `SHA256SUMS.txt` and the release assets; the x64 installer is smoke-tested with a
-silent per-user install, CLI/frontend smoke, HKCU associations, and uninstall. Local
-Inno Setup 6.7.1 builds from the published 1.25.0 bundles pass the same install check
-(x64 SHA-256 `13400c68...`, arm64 `74220164...`). The published v1.25.0 release predates
-setup-installer publication, so no setup assets are attached to that release yet.
-Validation: full Debug and Release suites **3,374/3,374**, Debug/Release build 0
-warnings/0 errors, `dotnet format --verify-no-changes` clean,
+**2026-12-16, v1.25.1 deep-review bug-fix, per-game overscan, right-click settings, and
+Windows setup-installer release:** v1.25.1 fixes high-confidence data-safety, emulation,
+audio, frontend lifecycle, input, networking, IPC, RetroAchievements, CLI, and packaging
+defects found in a full codebase review. Installer/updater fixes back up and restore
+pre-existing file associations, remove only 5DO-created `Applications\FiveDo.exe` values,
+and mark installed copies with `.5do-install` so the in-app updater falls back to the
+setup installer. Orphan cleanup now deletes only clearly 5DO-owned files; corrupt
+settings preserve secure tokens; VDLP/CEL/JIT high-resolution and state-loading defects,
+CD-DA save/load, audio queue handling, netplay UDP source validation, IPC timeout
+faulting, RA JSON/queue persistence, and frontend netplay/audio/settings races are fixed.
+The Eye of Typhoon recommendation crops 4 native pixels from the left, right, and bottom
+edges; per-game settings gained an overscan crop override (L/T/R/B, CLI
+`--overscan left,top,right,bottom`, precedence per-game override > stored profile >
+curated recommendation > global, explicit `0,0,0,0` opt-out); library cards and
+Continue-shelf buttons have right-click **Per-Game Settings...**/**Game Details...**
+menus. Unsigned Windows x64/arm64 Inno Setup setup installers are built by
+`build-bundle.yml` and published with v1.25.1 in `SHA256SUMS.txt` and the release assets;
+the Windows x64 smoke test seeds pre-existing `.iso`/`.m3u`/`.chd` associations, installs,
+runs CLI/frontend smoke, uninstalls, and verifies restoration. Local Inno Setup 6.7.1
+rebuilds validate both setup architectures; the x64 post-hardening installer passes a
+silent install, CLI/frontend smoke, seeded association restoration, and clean uninstall.
+Validation: full Debug and Release suites **3,396/3,396**,
+Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes` clean,
 `jb inspectcode --severity=WARNING` 0 results, `mkdocs build --strict` success, and
-compatibility-site data check pass.
+compatibility-site data check pass. Tag release/asset validation results will be appended
+after publication.
 
 **2026-12-15, v1.25.0 release:** the per-device controller mapping, live audio recovery,
 and compatibility/performance release. Gamepads have stable backend-scoped identities and

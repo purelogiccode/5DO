@@ -19,6 +19,8 @@ namespace FiveDo.Audio;
 /// </remarks>
 public sealed class AudioRingBuffer
 {
+    private const int MaxCapacityFrames = 1 << 24;
+
     private readonly float[] _samples;
     private readonly int _capacityFrames;
     private readonly int _frameMask;
@@ -30,9 +32,12 @@ public sealed class AudioRingBuffer
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the capacity is not positive.</exception>
     public AudioRingBuffer(int capacityFrames)
     {
-        if (capacityFrames <= 0)
+        if (capacityFrames <= 0 || capacityFrames > MaxCapacityFrames)
         {
-            throw new ArgumentOutOfRangeException(nameof(capacityFrames), capacityFrames, "The capacity must be positive.");
+            throw new ArgumentOutOfRangeException(
+                nameof(capacityFrames),
+                capacityFrames,
+                $"The capacity must be between 1 and {MaxCapacityFrames} frames.");
         }
 
         _capacityFrames = RoundUpPowerOfTwo(capacityFrames);

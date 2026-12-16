@@ -72,9 +72,11 @@ jobs:
           find . -maxdepth 1 -type f \
             \( -name '5do-*.zip' -o -name '5do-*.tar.gz' -o -name '5do-*.dmg' \
                -o -name '5do-*-setup.exe' -o -name '5do_*.deb' -o -name '5do-*.rpm' \
-               -o -name '5do-*.AppImage' -o -name '5do-*.flatpak' \) \
+               -o -name '5do-*.AppImage' -o -name '5do-*.AppImage.zsync' \
+               -o -name '5do-*.flatpak' \) \
             -printf '%f\n' | sort | xargs -r sha256sum > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
           test -f SHA256SUMS-linux.txt
           sha256sum -c SHA256SUMS-linux.txt
 

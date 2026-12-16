@@ -86,7 +86,12 @@ internal sealed class PendingUnlockQueue
 
             _entries.Add(entry);
             PruneLocked(DateTimeOffset.UtcNow);
-            SaveLocked();
+            if (!SaveLocked())
+            {
+                _entries.Remove(entry);
+                return false;
+            }
+
             return true;
         }
     }
@@ -95,17 +100,24 @@ internal sealed class PendingUnlockQueue
     {
         lock (_gate)
         {
-            bool removed = _entries.RemoveAll(entry =>
+            int index = _entries.FindIndex(entry =>
                 entry.AchievementId == achievementId
                 && entry.Hardcore == hardcore
-                && string.Equals(entry.Username, username, StringComparison.OrdinalIgnoreCase)) != 0;
-
-            if (removed)
+                && string.Equals(entry.Username, username, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
             {
-                SaveLocked();
+                return false;
             }
 
-            return removed;
+            PendingUnlock removed = _entries[index];
+            _entries.RemoveAt(index);
+            if (!SaveLocked())
+            {
+                _entries.Insert(index, removed);
+                return false;
+            }
+
+            return true;
         }
     }
 
@@ -133,7 +145,7 @@ internal sealed class PendingUnlockQueue
         {
             if (PruneLocked(DateTimeOffset.UtcNow))
             {
-                SaveLocked();
+                _ = SaveLocked();
             }
         }
     }
@@ -170,7 +182,8 @@ internal sealed class PendingUnlockQueue
             }
 
             using JsonDocument document = JsonDocument.Parse(payload);
-            if (!document.RootElement.TryGetProperty("entries", out JsonElement entriesElement)
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("entries", out JsonElement entriesElement)
                 || entriesElement.ValueKind != JsonValueKind.Array)
             {
                 Quarantine("entries is missing or is not an array");
@@ -190,7 +203,7 @@ internal sealed class PendingUnlockQueue
 
                 if (PruneLocked(DateTimeOffset.UtcNow))
                 {
-                    SaveLocked();
+                    _ = SaveLocked();
                 }
             }
         }
@@ -243,6 +256,13 @@ internal sealed class PendingUnlockQueue
             return null;
         }
 
+        if (hashElement.ValueKind != JsonValueKind.String
+            || usernameElement.ValueKind != JsonValueKind.String
+            || titleElement.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
         string hash = hashElement.GetString() ?? string.Empty;
         string username = usernameElement.GetString() ?? string.Empty;
         string title = titleElement.GetString() ?? string.Empty;
@@ -280,11 +300,11 @@ internal sealed class PendingUnlockQueue
         return removed != 0;
     }
 
-    private void SaveLocked()
+    private bool SaveLocked()
     {
         if (_path is null)
         {
-            return;
+            return true;
         }
 
         try
@@ -332,11 +352,14 @@ internal sealed class PendingUnlockQueue
                     Log.Debug(cleanup, "The temporary pending-unlock queue {Path} could not be deleted.", temporary);
                 }
             }
+
+            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or NotSupportedException)
         {
             Log.Warning(exception, "RetroAchievements pending-unlock queue could not be saved to {Path}", _path);
+            return false;
         }
     }
 

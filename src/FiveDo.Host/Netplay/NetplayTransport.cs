@@ -47,9 +47,17 @@ public sealed class UdpNetplayTransport : INetplayTransport
         bindAddress ??= IPAddress.Loopback;
         _remote = remote;
         _socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        _socket.Bind(new IPEndPoint(bindAddress, localPort));
-        _socket.ReceiveBufferSize = 64 * 1024;
-        _socket.SendBufferSize = 64 * 1024;
+        try
+        {
+            _socket.Bind(new IPEndPoint(bindAddress, localPort));
+            _socket.ReceiveBufferSize = 64 * 1024;
+            _socket.SendBufferSize = 64 * 1024;
+        }
+        catch
+        {
+            _socket.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Gets the local endpoint the transport is bound to.</summary>
@@ -119,12 +127,26 @@ public sealed class UdpNetplayTransport : INetplayTransport
             return false;
         }
 
-        if (_remote is null && from is IPEndPoint endpoint)
+        if (length <= 0 || from is not IPEndPoint endpoint)
+        {
+            return false;
+        }
+
+        if (_remote is null)
         {
             _remote = endpoint;
         }
+        else if (!EndpointsEqual(_remote, endpoint))
+        {
+            return false;
+        }
 
-        return length > 0;
+        return true;
+    }
+
+    private static bool EndpointsEqual(IPEndPoint left, IPEndPoint right)
+    {
+        return left.Port == right.Port && left.Address.Equals(right.Address);
     }
 
     /// <inheritdoc />

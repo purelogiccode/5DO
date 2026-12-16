@@ -835,9 +835,17 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        GameProfile profile = CaptureProfile();
-        _settings.SetGameProfile(_gameId, profile);
-        UpdateGameProfileStatus();
+        try
+        {
+            GameProfile profile = CaptureProfile();
+            _settings.SetGameProfile(_gameId, profile);
+            UpdateGameProfileStatus();
+            GameProfileText.Text = "Game profile saved.";
+        }
+        catch (FormatException exception)
+        {
+            GameProfileText.Text = $"Profile not saved: {exception.Message}";
+        }
     }
 
     private void OnDeleteGameProfileClick(object? sender, RoutedEventArgs e)
@@ -947,6 +955,36 @@ public partial class SettingsWindow : Window
             profile.FixMode = fixMode;
         }
 
+        profile.Renderer = RendererCombo.SelectedItem is RendererOption renderer
+            ? renderer.Value
+            : _settings.Renderer;
+        profile.OutputResolution = ResolutionCombo.SelectedItem is ResolutionOption resolution
+            ? resolution.Value
+            : _settings.OutputResolution;
+        profile.Aspect = AspectCombo.SelectedItem is AspectOption aspect
+            ? aspect.Value
+            : _settings.Aspect;
+        if (double.TryParse(
+                CustomAspectBox.Text?.Trim(),
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out var customAspect)
+            && double.IsFinite(customAspect)
+            && customAspect > 0)
+        {
+            profile.CustomAspect = customAspect;
+        }
+
+        profile.Vsync = VsyncCheck.IsChecked == true;
+        profile.AudioDevice = AudioDeviceCombo.SelectedItem is AudioDeviceOption { Name: { } audioDevice }
+            ? audioDevice
+            : string.Empty;
+        profile.AudioVolume = (float)Math.Clamp(VolumeSlider.Value, 0, 1);
+        profile.Overscan = new CropInsets(
+            ParseCrop(OverscanLeftBox, "Left overscan"),
+            ParseCrop(OverscanTopBox, "Top overscan"),
+            ParseCrop(OverscanRightBox, "Right overscan"),
+            ParseCrop(OverscanBottomBox, "Bottom overscan"));
         profile.Filter = FilterOverrideCombo.SelectedItem is VideoFilter filter ? filter : null;
         profile.Deinterlace = DeinterlaceCombo.SelectedItem is DeinterlaceOption deinterlace
             ? deinterlace.Value
@@ -1358,6 +1396,11 @@ public partial class SettingsWindow : Window
     /// <exception cref="FormatException">Thrown when the fix-mode override is not hexadecimal.</exception>
     public void ApplyTo(AppSettings settings)
     {
+        ApplyTo(settings, applySideEffects: true);
+    }
+
+    private void ApplyTo(AppSettings settings, bool applySideEffects)
+    {
         ArgumentNullException.ThrowIfNull(settings);
         settings.Filter = FilterCombo.SelectedItem is VideoFilter filter ? filter : VideoFilter.SharpBilinear;
         settings.Deinterlace = DeinterlaceCombo.SelectedItem is DeinterlaceOption deinterlace
@@ -1590,7 +1633,7 @@ public partial class SettingsWindow : Window
         settings.EnableBugReports = EnableBugReportsCheck.IsChecked == true;
         settings.EnableLaunchStatistics = EnableLaunchStatisticsCheck.IsChecked == true;
         settings.IpcControlEnabled = IpcControlCheck.IsChecked == true;
-        if (_rotateIpcToken)
+        if (applySideEffects && _rotateIpcToken)
         {
             try
             {
@@ -1793,7 +1836,7 @@ public partial class SettingsWindow : Window
 
         try
         {
-            ApplyTo(new AppSettings());
+            ApplyTo(new AppSettings(), applySideEffects: false);
         }
         catch (FormatException exception)
         {
@@ -2330,11 +2373,13 @@ public partial class SettingsWindow : Window
             InputDevice7Combo,
             InputDevice8Combo,
         ];
-        IReadOnlyList<string> devices = settings.ResolveInputDevices(gameId);
+        IReadOnlyList<string>? perGame = settings.GetInputDeviceOverride(gameId);
+        IReadOnlyList<string> devices = perGame is { Count: > 0 } ? perGame : [.. settings.InputDevices];
         for (var i = 0; i < combos.Length; i++)
         {
             combos[i].ItemsSource = _inputDeviceOptions;
-            InputDeviceType device = Enum.TryParse(devices[i], ignoreCase: true, out InputDeviceType parsed)
+            string deviceName = i < devices.Count ? devices[i] : nameof(InputDeviceType.Joypad);
+            InputDeviceType device = Enum.TryParse(deviceName, ignoreCase: true, out InputDeviceType parsed)
                 ? parsed
                 : InputDeviceType.Joypad;
             combos[i].SelectedItem = _inputDeviceOptions.FirstOrDefault(option => option.Value == device)
@@ -2345,7 +2390,7 @@ public partial class SettingsWindow : Window
         ActiveInputDevicesCombo.SelectedItem = _activeDeviceOptions.FirstOrDefault(
                 option => option.Value == settings.ActiveInputDevices)
             ?? _activeDeviceOptions[0];
-        PerGameInputCheck.IsChecked = settings.GetInputDeviceOverride(gameId) is not null;
+        PerGameInputCheck.IsChecked = perGame is not null;
         PerGameInputCheck.IsEnabled = !string.IsNullOrWhiteSpace(gameId);
     }
 

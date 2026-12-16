@@ -391,6 +391,22 @@ public sealed class RcheevosTests
         Assert.Equal(expected, RcFormatter.FormatValue(value, (RcFormat)formatValue));
     }
 
+    [Theory]
+    [InlineData((int)RcFormat.Fixed1, -5, "-0.5")]
+    [InlineData((int)RcFormat.Fixed2, -5, "-0.05")]
+    [InlineData((int)RcFormat.Fixed2, -125, "-1.25")]
+    public void FormatsNegativeFixedValues(int formatValue, int value, string expected)
+    {
+        Assert.Equal(expected, RcFormatter.FormatValue(value, (RcFormat)formatValue));
+    }
+
+    [Fact]
+    public void LegacyValueParserRejectsOverlongConditions()
+    {
+        string condition = "A:" + new string('1', 70) + "=1";
+        Assert.Throws<RcParseException>(() => RcValue.Parse(condition));
+    }
+
     [Fact]
     public void ProgressRoundTripRestoresHitCounts()
     {

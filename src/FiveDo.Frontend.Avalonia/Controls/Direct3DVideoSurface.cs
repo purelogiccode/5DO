@@ -76,6 +76,8 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
     private int _childY;
     private int _childWidth;
     private int _childHeight;
+    private int _outputWidth;
+    private int _outputHeight;
     private bool _firstFrameLogged;
     private double _presentMilliseconds;
 
@@ -109,6 +111,8 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
             {
                 _renderer.Settings = value;
                 _renderer.SetVsync(value.Vsync);
+                RequestRedraw();
+                TryUpdateChildBounds();
             }
         }
     }
@@ -583,10 +587,13 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
         var x = (int)Math.Round(point.Value.X * scaling);
         var y = (int)Math.Round(point.Value.Y * scaling);
         var (width, height) = GetPixelSize(topLevel);
+        (int outputWidth, int outputHeight) = ResolveOutputSize(width, height);
         if (x == _childX
             && y == _childY
             && width == _childWidth
-            && height == _childHeight)
+            && height == _childHeight
+            && outputWidth == _outputWidth
+            && outputHeight == _outputHeight)
         {
             return;
         }
@@ -595,6 +602,8 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
         _childY = y;
         _childWidth = width;
         _childHeight = height;
+        _outputWidth = outputWidth;
+        _outputHeight = outputHeight;
         SetWindowPos(
             _childHandle,
             0,
@@ -603,8 +612,21 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
             width,
             height,
             SwpNoZOrder | SwpNoActivate | (_presentationVisible ? SwpShowWindow : 0));
-        (int outputWidth, int outputHeight) = ResolveOutputSize(width, height);
         _renderer?.Resize(outputWidth, outputHeight);
+    }
+
+    private void TryUpdateChildBounds()
+    {
+        try
+        {
+            UpdateChildBounds();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Serilog.Log.Debug(exception, "Direct3D 11 surface resize failed.");
+            Stop();
+            Failed?.Invoke(this, new Direct3D11FailedEventArgs(exception));
+        }
     }
 
     private (int Width, int Height) ResolveOutputSize(int width, int height)

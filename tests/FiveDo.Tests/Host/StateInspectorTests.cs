@@ -137,6 +137,39 @@ public sealed class StateInspectorTests
     }
 
     [Fact]
+    public void ReadHeader_RejectsHugeSectionLengthWithoutOverflow()
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write(StateFormat.Magic);
+            writer.Write(StateFormat.Version);
+            writer.Write((ushort)0);
+            WriteStateString(writer, "1.25.1");
+            writer.Write(EmulatorConstants.ArmClock);
+            writer.Write(0u);
+            WriteStateString(writer, string.Empty);
+            WriteStateString(writer, string.Empty);
+            WriteStateString(writer, string.Empty);
+            writer.Write(0L);
+            writer.Write(StateSectionIds.Cpu);
+            writer.Write((ushort)1);
+            writer.Write((ushort)0);
+            writer.Write((uint)int.MaxValue);
+        }
+
+        stream.Position = 0;
+        Assert.Throws<InvalidStateException>(() => StateInspector.ReadHeader(stream));
+    }
+
+    private static void WriteStateString(BinaryWriter writer, string value)
+    {
+        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(value);
+        writer.Write(bytes.Length);
+        writer.Write(bytes);
+    }
+
+    [Fact]
     public void FrameDumper_WritesBmpHeader()
     {
         var frame = new FrameBuffer(4, 2);

@@ -383,7 +383,13 @@ public partial class GameDetailsWindow : Window
 
     private async Task EditGameSettingsAsync()
     {
-        if (_settings is null || string.IsNullOrWhiteSpace(_details.Entry.GameId))
+        if (_settings is null)
+        {
+            StatusText.Text = "Settings are unavailable for this window.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_details.Entry.GameId))
         {
             StatusText.Text = "This game has no 3DO game ID yet.";
             return;

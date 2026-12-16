@@ -1457,8 +1457,8 @@ internal sealed class CelRasterizer
             // Consecutive x pixels are four bytes apart in VRAM. Keep the row base
             // addresses as counters so the inner loop is a load/blend/store sequence
             // without a multiply, shifts, or engine property reads per pixel.
-            var readAddress = Xy2Off(unchecked(startX << 2), y, _writeModulo);
-            var writeAddress = readAddress;
+            var readAddress = Xy2Off(unchecked(startX << 2), y, _readModulo);
+            var writeAddress = Xy2Off(unchecked(startX << 2), y, _writeModulo);
             for (var x = startX; x < endX; x++)
             {
                 var next = _ram.Read16(unchecked(_pixelSource + (uint)readAddress) ^ 2);
@@ -1496,7 +1496,7 @@ internal sealed class CelRasterizer
 
         for (var x = startX; x < endX; x++)
         {
-            var next = ReadPixel(_pixelSource, x, y);
+            var next = ReadPixel(_pixelSource, x, y, _readModulo);
             if (next != currentFramePixel)
             {
                 currentFramePixel = next;
@@ -1700,11 +1700,6 @@ internal sealed class CelRasterizer
                 pixel);
             _engine.AddPixels(1);
         }
-    }
-
-    private ushort ReadPixel(uint source, int x, int y)
-    {
-        return ReadPixel(source, x, y, _writeModulo);
     }
 
     private ushort ReadPixel(uint source, int x, int y, int modulo)

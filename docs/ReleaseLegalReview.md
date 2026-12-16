@@ -1,7 +1,7 @@
 # Release Legal and Attribution Review
 
-**Date:** 2026-12-15
-**Release:** 1.25.0 (five self-contained bundles)
+**Date:** 2026-12-16
+**Release:** 1.25.1 (five self-contained bundles, Windows setup installers, and Linux packages)
 **Status:** the 2026-11-25 `REL-13` license-compliance and relicense review is complete.
 The project **retains the FreeDO modified GNU LGPL** (non-commercial donationware) and
 resolves the 4DO game database as a separate **GPL-2.0** data component. Official Debian,
@@ -9,6 +9,13 @@ Ubuntu, Fedora, openSUSE, and Flathub channels remain **not eligible** under the
 terms.
 **Distribution model:** **donationware** - non-commercial, source-available, voluntary
 donations only (no sales). See [Licensing.md](Licensing.md).
+
+**1.25.1 scope:** deep-review bug-fix and packaging maintenance release. It fixes
+data-safety, emulation, audio, frontend, input, networking, IPC, RetroAchievements, CLI,
+and installer/updater defects; adds no new third-party runtime packages or licenses.
+The dependency set is unchanged from 1.25.0, and the FreeDO modified LGPL and 4DO
+GPL-2.0 data component decisions are unchanged. The release also publishes the unsigned
+Windows x64/arm64 setup installers that were validated after the 1.25.0 tag.
 
 **1.25.0 scope:** per-device controller mapping, live audio endpoint recovery, curated
 compatibility recommendations, CEL performance, and compatibility maintenance release.
@@ -224,7 +231,7 @@ attribution portion.
 |---|---|---|---|
 | Release owner | Project owner (purelogiccode) | 2026-11-02 | Initial v1.0 donationware release |
 | Legal / distribution | Approved: FreeDO modified GNU LGPL, donationware | 2026-11-02 | Initial v1.0 release |
-| Attribution check | FreeDO/4DO/Opera, OpenAL Soft, Microsoft Visual C++, CHDSharp, MDSSharp, CCDSharp, SharpCompress, HQx, the 4DO database GPL-2.0 text, and NuGet notices shipped; .NET 11 embedded | 2026-12-15 | 1.25.0 bundle layout and dependency versions |
+| Attribution check | FreeDO/4DO/Opera, OpenAL Soft, Microsoft Visual C++, CHDSharp, MDSSharp, CCDSharp, SharpCompress, HQx, the 4DO database GPL-2.0 text, and NuGet notices shipped; .NET 11 embedded | 2026-12-16 | 1.25.1 bundle layout and dependency versions (unchanged from 1.25.0) |
 | Bundle layout | Self-contained single-file CLI + desktop app; no separate runtime folder; Windows MSVC runtime app-local | 2026-11-20 | 1.17.x bundles |
 | License/relicense review | Retain FreeDO modified GNU LGPL; non-commercial donationware | 2026-11-25 | `REL-13`; no new license committed |
 | 4DO database provenance | GPL-2.0 data component; text in `docs/GPL-2.0.txt`; XML header added | 2026-11-25 | `REL-13`; database distribution resolved |

@@ -1,13 +1,91 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.25.0, the per-device
-controller mapping, live audio recovery, and compatibility/performance release on top of
-the v1.24.0 automatic-update, hardware-inspector, visual-patch-creator, and per-game-
-settings release, the v1.23.0 runtime-patch, recording, notes, IPC, and CEL-profiling
-release, the v1.22.0 VRR and paged library release, the 1.21.3 disc-browser maintenance
-release, the 1.21.2 archive-scan release, the 1.21.1 desktop maintenance release, the
-1.21.0 desktop lobby, the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the
-1.18.x MDS/CCD, MP4, interpolation, void-bar, and live-clock features.
+All notable changes are recorded here. The project is at v1.25.1, the deep-review
+bug-fix and packaging release on top of v1.25.0, the per-device controller mapping, live
+audio recovery, and compatibility/performance release, which follows the v1.24.0
+automatic-update, hardware-inspector, visual-patch-creator, and per-game-settings release,
+the v1.23.0 runtime-patch, recording, notes, IPC, and CEL-profiling release, the v1.22.0
+VRR and paged library release, the 1.21.3 disc-browser maintenance release, the 1.21.2
+archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop lobby,
+the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
+interpolation, void-bar, and live-clock features.
+
+## [1.25.1] - 2026-12-16
+
+### Added
+
+- **Windows setup installers are published.** The unsigned Inno Setup installers for
+  Windows x64 and arm64 (`5do-1.25.1-win-x64-setup.exe` and
+  `5do-1.25.1-win-arm64-setup.exe`) are built by the release workflow, included in
+  `SHA256SUMS.txt` and the release assets, and smoke-tested on Windows x64. The installer
+  backs up pre-existing disc/playlist associations and restores them on uninstall only
+  when 5DO still owns them; a `.5do-install` marker makes the in-app updater download the
+  setup installer instead of applying a portable ZIP overlay to an Inno-managed install.
+- **Post-1.25.0 per-game settings and bug fixes.** Per-game overscan crop overrides
+  (`GameSettingsOverride.Overscan`, `settings game set|clear --overscan`), right-click
+  **Per-Game Settings...** / **Game Details...** library menus, and the left/right/bottom
+  Eye of Typhoon crop recommendation are included.
+
+### Changed
+
+- **Packaging and release hardening.** `build-installer.ps1` derives the version from
+  `PACKAGE.txt` when `-Version` is omitted, requires `PACKAGE.txt`, searches
+  `%LOCALAPPDATA%` for Inno Setup, and packaging scripts declare PowerShell 7.
+  `packaging/README.md` now documents self-contained publishing, Inno Setup 6.3+, and
+  the setup-installer/updater behavior. `release.yml` includes AppImage `.zsync` files in
+  `SHA256SUMS.txt` and self-verifies the generated manifest. The Windows smoke test
+  seeds `.iso`/`.m3u` associations and verifies restoration after uninstall.
+
+### Fixed
+
+- **Data safety.** Orphan and per-game cleanup now removes only files with 5DO
+  provenance (generated screenshot names/sidecars, timestamped recordings, and 8-hex
+  game-ID cheat files), leaving unrelated personal files in shared folders untouched.
+  Settings load preserves secure RetroAchievements token/API-key storage when the JSON is
+  corrupt or unreadable, rejects `null` roots and invalid profiles through a shared
+  `GameProfile.Normalize()`, keeps secure files on save failures where possible, and
+  tolerates case-insensitive duplicate library-state keys. The ODE virtual-disc root
+  rejects reparse-point/symlink escapes; game patch imports reject malformed expected
+  hashes and failed multi-patch applies no longer dispose the caller's clean source.
+- **Emulation core.** VDLP high-resolution/scaled/wide line paths wrap VRAM addresses
+  correctly and no longer read out of bounds; arbitrary-span CEL reads use the read
+  modulo independently from the write modulo; the CEL walker bounds cyclic CCB chains and
+  MADAM resets/clears its retained CEL engine on reset/state load; the JIT disables its
+  fast RAM path when high-resolution mirroring is active and synchronizes CPSR around
+  soft-resetting MMIO stores; RAM write observers run after the store and once per
+  access; memory states validate their stored size; CD-DA state load reloads its sector
+  buffer and validates offsets/ranges; state inspection rejects overflowing section
+  lengths and header allocations; BIOS files are size-checked before reading; archived CUE
+  sheets strip UTF-8 BOMs and reject MSF overflow; rcheevos negative fixed formatting and
+  legacy value-length checks are corrected; OpenGL FSR checks texture limits and failed
+  initialization frees resources; Quartz rejects invalid legacy VDL fractions.
+- **Audio, input, and scripting.** OpenAL buffer upload errors and stale `alGetError`
+  states no longer corrupt the buffer pool; switching back to a configured device
+  validates the candidate before disposing the fallback; audio ring capacity validation
+  prevents overflow loops; WAV dispose always closes its stream; input scripts reject
+  overflowing hex frames; Lua button parse errors include script context; input profiles
+  save through unique temporary files with cleanup.
+- **Netplay, IPC, RetroAchievements, and CLI.** Lobby and direct UDP transports validate
+  datagram sources and close sockets on bind failure; RA JSON helpers handle non-object
+  roots, queue loads quarantine non-object payloads, exact leaderboard score removal is
+  used, and queue persistence failures roll back and report false; IPC handles null
+  commands, faults poisoned client connections after timeouts/ID mismatches, and uses
+  unique token temp files; CLI missing option values fail cleanly and `fs extract`
+  containment respects platform comparison and separators; `BiosLibrary.Describe`
+  validates sizes before reading.
+- **Frontend.** Stopping a hosted netplay session no longer deadlocks the UI thread;
+  failed netplay starts resume the runner; audio wrappers are applied on machine creation
+  and netplay restore, and disabling audio detaches the sink before disposing the output;
+  per-game input devices are applied through the effective settings. Per-game settings
+  validate all rows transactionally, load and clear live filter/input override maps, and
+  game profiles no longer clear newer explicit overrides. Settings preserve global input
+  devices when the per-game checkbox is off, capture current profile controls, and rotate
+  the IPC token once only on OK. NVRAM mode/version and region resolution honor per-game
+  profiles; patch-set hashes are preserved across all save/load paths; CPU fallback updates
+  presentation/cadence and hides the loading overlay; detached OpenGL surfaces reattach;
+  Direct3D/Vulkan/OpenGL settings resize/invalidate correctly; update and FFmpeg dialogs
+  cancel background work when closed; save-slot callbacks report errors; bound tooltips
+  are preserved by localization.
 
 ## [1.25.0] - 2026-12-15
 

@@ -17,36 +17,41 @@ include a BIOS ROM or any game images. You must supply legally obtained files.
 
 ## Download
 
-Download the bundle for your system and architecture from
-[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.25.0):
+Download the bundle or installer for your system and architecture from
+[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.25.1):
 
-| System | Bundle |
+| System | Bundle / installer |
 |---|---|
-| Windows x64 | `5do-1.25.0-win-x64.zip` |
-| Windows arm64 | `5do-1.25.0-win-arm64.zip` |
-| Linux x64 | `5do-1.25.0-linux-x64.tar.gz` |
-| Linux arm64 | `5do-1.25.0-linux-arm64.tar.gz` |
-| macOS arm64 | `5do-1.25.0-osx-arm64.dmg` |
+| Windows x64 | `5do-1.25.1-win-x64-setup.exe` or `5do-1.25.1-win-x64.zip` |
+| Windows arm64 | `5do-1.25.1-win-arm64-setup.exe` or `5do-1.25.1-win-arm64.zip` |
+| Linux x64 | `5do-1.25.1-linux-x64.tar.gz` |
+| Linux arm64 | `5do-1.25.1-linux-arm64.tar.gz` |
+| macOS arm64 | `5do-1.25.1-osx-arm64.dmg` |
 
 Each bundle contains both the desktop app and the CLI. The .NET 11 runtime is embedded
 in the self-contained apphosts, so no separate runtime install is required. On Windows
 extract the ZIP and run
-`FiveDo.exe`; on Linux extract the tarball and run
+`FiveDo.exe`, or run the setup installer for a Start Menu/desktop install with optional
+file associations; on Linux extract the tarball and run
 `./FiveDo`; on macOS open the DMG and drag `5DO.app` to Applications.
 
-Bundles are versioned, for example `5do-1.25.0-win-arm64.zip` or
-`5do-1.25.0-osx-arm64.dmg`.
+Bundles are versioned, for example `5do-1.25.1-win-arm64.zip` or
+`5do-1.25.1-osx-arm64.dmg`.
 
 ### Installers and file associations
 
-Optional unsigned installers can be built from the bundles; see
-[Installers and file associations](Installers.md) and
+Unsigned Windows setup installers and Linux packages are built by the release workflow;
+see [Installers and file associations](Installers.md) and
 [`packaging/README.md`](https://github.com/purelogiccode/5DO/blob/master/packaging/README.md).
 The Windows installer registers `.iso`/`.cue`/`.chd`/`.bin`/`.cdi`/`.nrg`/`.mds`/`.mdx`/`.ccd` file
-associations. The Linux
+associations, backs up any pre-existing associations, and restores them on uninstall only
+when 5DO still owns them. The Linux
 packages install a desktop entry, icon, and `application/x-3do-disc` MIME type. The
 macOS `.app` declares its document UTI. Signing and notarization run only when the
-appropriate certificate or Apple account is supplied.
+appropriate certificate or Apple account is supplied. In-app automatic updates cover
+portable ZIPs, Linux AppImage/tarballs, and macOS DMGs; setup-installed copies detect the
+`.5do-install` marker and direct the user to the latest setup executable instead of
+applying a portable ZIP overlay.
 
 ## Build from source
 
@@ -189,10 +194,11 @@ Named profiles live under `profiles/<name>/` and can be selected with
 - The release workflow builds unsigned Inno Setup setup installers
   (`5do-<version>-win-x64-setup.exe` and `5do-<version>-win-arm64-setup.exe`, from
   [`packaging/windows`](https://github.com/purelogiccode/5DO/tree/master/packaging/windows))
-  alongside the portable ZIP bundles. When present in the release assets, run the setup
-  to install both apphosts and register `5DO.Disc`/`5DO.Playlist` associations; the ZIP
-  remains available for a portable install. The v1.25.0 release predates setup-installer
-  publication.
+  alongside the portable ZIP bundles. Run the setup to install both apphosts and
+  register `5DO.Disc`/`5DO.Playlist` associations (existing associations are restored on
+  uninstall); the ZIP remains available for a portable install. Setup-installed copies
+  update by downloading and running the next setup executable rather than using the
+  portable ZIP in-app overlay.
 
 ### Linux
 

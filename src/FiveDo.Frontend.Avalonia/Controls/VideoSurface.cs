@@ -149,6 +149,8 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
             ArgumentNullException.ThrowIfNull(value);
             value.Validate();
             _settings = value;
+            _renderedSequence = -1;
+            RequestNextFrameRendering();
         }
     }
 

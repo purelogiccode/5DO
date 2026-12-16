@@ -17,6 +17,7 @@ public partial class UpdateAvailableWindow : Window
     private readonly UpdateInfo? _info;
     private CancellationTokenSource? _downloadCts;
     private bool _busy;
+    private bool _closed;
 
     /// <summary>Creates the dialog.</summary>
     public UpdateAvailableWindow()
@@ -30,6 +31,11 @@ public partial class UpdateAvailableWindow : Window
     {
         InitializeComponent();
         _info = info;
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _downloadCts?.Cancel();
+        };
         if (info is not null)
         {
             HeadingText.Text = $"{FiveDoVersion.ProductName} {info.LatestVersion} is available.";
@@ -133,6 +139,11 @@ public partial class UpdateAvailableWindow : Window
         {
             var progress = new Progress<UpdateDownloadProgress>(value =>
             {
+                if (_closed)
+                {
+                    return;
+                }
+
                 DownloadProgress.Value = value.Fraction ?? 0;
                 SetStatus(
                     value.TotalBytes is > 0
@@ -143,10 +154,20 @@ public partial class UpdateAvailableWindow : Window
             UpdatePackage package = await UpdateDownloader
                 .DownloadAsync(_info, progress, _downloadCts.Token)
                 .ConfigureAwait(true);
+            if (_closed)
+            {
+                return;
+            }
+
             SetStatus("Verified. Staging the update...", error: false);
             UpdateInstallPlan plan = await Task.Run(
                 () => UpdateInstaller.Prepare(package),
                 _downloadCts.Token).ConfigureAwait(true);
+            if (_closed)
+            {
+                return;
+            }
+
             if (!plan.CanInstall)
             {
                 SetStatus($"{plan.Message} Use Release Page to download it manually.", error: true);
@@ -164,19 +185,25 @@ public partial class UpdateAvailableWindow : Window
         }
         catch (OperationCanceledException)
         {
-            SetStatus("Update canceled.", error: true);
+            if (!_closed)
+            {
+                SetStatus("Update canceled.", error: true);
+            }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Serilog.Log.Debug(exception, "The update download or staging failed.");
-            SetStatus(exception.Message, error: true);
+            if (!_closed)
+            {
+                SetStatus(exception.Message, error: true);
+            }
         }
         finally
         {
             _downloadCts?.Dispose();
             _downloadCts = null;
             _busy = false;
-            if (!RestartRequested)
+            if (!_closed && !RestartRequested)
             {
                 InstallButton.IsEnabled = _info.CanAutoUpdate;
                 ReleasePageButton.IsEnabled = true;

@@ -188,6 +188,28 @@ public static class ScreenshotLibrary
         return new ScreenshotEntry(fullPath, fileName, gameName, capturedAt, frame, native);
     }
 
+    /// <summary>Returns whether a file name follows the generated 5DO screenshot naming scheme.</summary>
+    /// <param name="fileName">Screenshot file name.</param>
+    /// <returns><see langword="true"/> when the name has a timestamp and frame suffix.</returns>
+    internal static bool IsGeneratedFileName(string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return false;
+        }
+
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        if (stem.EndsWith("-native", StringComparison.OrdinalIgnoreCase))
+        {
+            stem = stem[..^"-native".Length];
+        }
+
+        int frameMarker = stem.LastIndexOf("-f", StringComparison.Ordinal);
+        return frameMarker > 0
+            && TryParseFrameSuffix(stem.AsSpan(frameMarker + 2), out _)
+            && TryParseStampAndGame(stem[..frameMarker], out _, out _);
+    }
+
     private static bool TryParseFrameSuffix(ReadOnlySpan<char> suffix, out long frame)
     {
         frame = 0;

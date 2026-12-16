@@ -134,6 +134,7 @@ public sealed class CdromCommandTranscript
     public void Attach(CdromDevice device)
     {
         ArgumentNullException.ThrowIfNull(device);
+        Detach();
         _device = device;
         _previousOpcodeObserver = device.CommandOpcodeObserver;
         _issuedObserver = opcode =>

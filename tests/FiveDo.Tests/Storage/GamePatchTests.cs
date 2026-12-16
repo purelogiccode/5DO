@@ -366,6 +366,66 @@ public sealed class GamePatchTests
         }
     }
 
+    [Fact]
+    public void Import_RejectsMalformedExpectedSha256()
+    {
+        string directory = CreateDirectory();
+        try
+        {
+            string patchPath = Path.Combine(directory, "fix.ips");
+            File.WriteAllBytes(patchPath, BuildIps((100, new byte[] { 1, 2 })));
+
+            Assert.Throws<DiscPatchException>(() => GamePatchStore.Import(
+                Path.Combine(directory, "patches"),
+                patchPath,
+                "ABC123",
+                new GamePatchImportOptions { ExpectedSha256 = "not-a-sha" }));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Apply_FailureAfterFirstPatchLeavesTheSourceAlive()
+    {
+        string directory = CreateDirectory();
+        try
+        {
+            string sourcePath = Path.Combine(directory, "clean.iso");
+            File.WriteAllBytes(sourcePath, BuildSource());
+            string patchRoot = Path.Combine(directory, "patches");
+            string firstPath = Path.Combine(directory, "first.ips");
+            string secondPath = Path.Combine(directory, "second.ips");
+            File.WriteAllBytes(firstPath, BuildIps((30, new byte[] { 1 })));
+            File.WriteAllBytes(secondPath, BuildIps((31, new byte[] { 2 })));
+            GamePatchEntry first = GamePatchStore.Import(
+                patchRoot,
+                firstPath,
+                "ABC123",
+                new GamePatchImportOptions { Enabled = true, Order = 10 });
+            GamePatchEntry second = GamePatchStore.Import(
+                patchRoot,
+                secondPath,
+                "ABC123",
+                new GamePatchImportOptions { Enabled = true, Order = 20 });
+            second = second.Clone();
+            second.SourceSha256 = new string('0', 64);
+
+            using var source = new IsoImage(sourcePath);
+            Assert.Throws<DiscPatchException>(() =>
+                GamePatchSet.Apply(source, patchRoot, [first, second], verifyFiles: true));
+            var sector = new byte[SectorBytes];
+            source.ReadSector(0, sector);
+            Assert.Equal(BuildSource().AsSpan(0, SectorBytes).ToArray(), sector);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static string CreateDirectory()
     {
         string directory = Path.Combine(

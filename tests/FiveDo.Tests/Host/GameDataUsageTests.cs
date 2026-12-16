@@ -224,6 +224,41 @@ public sealed class GameDataUsageTests
         Assert.NotNull(LibraryStateStore.Load(fixture.LibraryStatePath).Find("ABCD1234", fixture.DiscPath));
     }
 
+    [Fact]
+    public void OrphanAndCategoryCleanup_IgnoreUnrelatedFilesInSharedFolders()
+    {
+        using var folder = new TempFolder();
+        Fixture fixture = CreateFixture(folder);
+        string personalImage = Path.Combine(fixture.ScreenshotDirectory, "Test Game.png");
+        string personalVideo = Path.Combine(fixture.ScreenshotDirectory, "holiday.mp4");
+        string personalJson = Path.Combine(fixture.CheatsDirectory, "notes.json");
+        File.WriteAllBytes(personalImage, new byte[16]);
+        File.WriteAllBytes(personalVideo, new byte[16]);
+        File.WriteAllText(personalJson, "{}");
+
+        GameDataUsage usage = fixture.Service.Inspect(fixture.Game);
+        Assert.Equal(2, usage.Get(GameDataCategory.Screenshots).FileCount);
+
+        GameDataOrphanScan scan = fixture.Service.ScanOrphans([fixture.Game]);
+        Assert.DoesNotContain(
+            scan.Items,
+            item => string.Equals(item.Path, personalImage, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(item.Path, personalVideo, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(item.Path, personalJson, StringComparison.OrdinalIgnoreCase));
+
+        GameDataDeleteResult categoryCleanup = fixture.Service.DeleteCategory(
+            fixture.Game,
+            GameDataCategory.Screenshots);
+        Assert.Equal(2, categoryCleanup.Deleted);
+        Assert.True(File.Exists(personalImage));
+
+        GameDataDeleteResult orphanCleanup = fixture.Service.CleanOrphans(scan);
+        Assert.True(orphanCleanup.Ok);
+        Assert.True(File.Exists(personalImage));
+        Assert.True(File.Exists(personalVideo));
+        Assert.True(File.Exists(personalJson));
+    }
+
     private static Fixture CreateFixture(TempFolder folder)
     {
         string root = folder.Path;

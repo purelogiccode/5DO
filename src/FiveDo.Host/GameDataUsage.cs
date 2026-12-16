@@ -601,6 +601,11 @@ public sealed class GameDataService
             foreach (ScreenshotEntry entry in ScreenshotLibrary.List(ScreenshotDirectory))
             {
                 ScreenshotMetadata? metadata = ScreenshotMetadata.Load(entry.Path);
+                if (metadata is null && !ScreenshotLibrary.IsGeneratedFileName(entry.FileName))
+                {
+                    continue;
+                }
+
                 if (!MatchesScreenshot(entry, metadata, game))
                 {
                     continue;
@@ -828,6 +833,11 @@ public sealed class GameDataService
             foreach (ScreenshotEntry entry in ScreenshotLibrary.List(ScreenshotDirectory))
             {
                 ScreenshotMetadata? metadata = ScreenshotMetadata.Load(entry.Path);
+                if (metadata is null && !ScreenshotLibrary.IsGeneratedFileName(entry.FileName))
+                {
+                    continue;
+                }
+
                 bool known = (metadata is not null && ids.Contains(NormalizeGameId(metadata.GameId)))
                     || names.Contains(entry.GameName.Trim());
                 if (known)
@@ -862,6 +872,11 @@ public sealed class GameDataService
         foreach (var path in EnumerateFiles(ScreenshotDirectory, RecordingExtensions))
         {
             var name = Path.GetFileNameWithoutExtension(path);
+            if (!HasCaptureTimestamp(name))
+            {
+                continue;
+            }
+
             if (!MatchesAnyName(name, names))
             {
                 AddOrphanFile(items, seen, GameDataCategory.Recordings, path, "Orphaned recording");
@@ -878,9 +893,14 @@ public sealed class GameDataService
 
         foreach (var path in EnumerateFiles(CheatsDirectory, [".json"]))
         {
-            var id = NormalizeGameId(Path.GetFileNameWithoutExtension(path));
-            if (id.Length == 0
-                || string.Equals(id, "GLOBAL", StringComparison.OrdinalIgnoreCase)
+            var stem = Path.GetFileNameWithoutExtension(path);
+            if (!IsGameIdFileStem(stem))
+            {
+                continue;
+            }
+
+            var id = NormalizeGameId(stem);
+            if (string.Equals(id, "GLOBAL", StringComparison.OrdinalIgnoreCase)
                 || ids.Contains(id))
             {
                 continue;
@@ -1278,11 +1298,6 @@ public sealed class GameDataService
         }
 
         var trimmed = stem.Trim();
-        if (NamesMatch(trimmed, gameName))
-        {
-            return true;
-        }
-
         var sanitized = SanitizeFileName(gameName.Trim());
         var prefix = sanitized + "-";
         if (!trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
@@ -1297,6 +1312,54 @@ public sealed class GameDataService
             CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeLocal,
             out _);
+    }
+
+    private static bool HasCaptureTimestamp(string stem)
+    {
+        if (string.IsNullOrWhiteSpace(stem))
+        {
+            return false;
+        }
+
+        var trimmed = stem.Trim();
+        for (int marker = trimmed.LastIndexOf('-'); marker > 0; marker = trimmed.LastIndexOf('-', marker - 1))
+        {
+            if (DateTime.TryParseExact(
+                trimmed.AsSpan(marker + 1),
+                "yyyyMMdd-HHmmss",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeLocal,
+                out _))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsGameIdFileStem(string? stem)
+    {
+        if (string.IsNullOrWhiteSpace(stem))
+        {
+            return false;
+        }
+
+        var trimmed = stem.Trim();
+        if (trimmed.Length != 8)
+        {
+            return false;
+        }
+
+        foreach (char character in trimmed)
+        {
+            if (!char.IsAsciiHexDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool MatchesAnyName(string value, HashSet<string> names)

@@ -697,12 +697,15 @@ public sealed class OpenAlAudioOutputRecoveryTests
         public string? GetDefaultDeviceName() =>
             _environment.ReportedDefaultDevice ?? _environment.DefaultDevice;
 
-        public void BufferData(uint buffer, short[] samples, int frames)
+        public bool BufferData(uint buffer, short[] samples, int frames, out string? error)
         {
             if (frames <= 0 || frames * 2 > samples.Length)
             {
                 throw new ArgumentOutOfRangeException(nameof(frames));
             }
+
+            error = null;
+            return true;
         }
 
         public bool TryQueueBuffer(uint buffer, out string? error)

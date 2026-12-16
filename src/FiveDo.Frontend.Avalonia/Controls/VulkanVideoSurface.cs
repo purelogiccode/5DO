@@ -78,6 +78,8 @@ public sealed class VulkanVideoSurface : Control, IDisposable
     private int _childY;
     private int _childWidth;
     private int _childHeight;
+    private int _outputWidth;
+    private int _outputHeight;
     private double _childLogicalX = double.NaN;
     private double _childLogicalY;
     private double _childLogicalWidth;
@@ -118,6 +120,8 @@ public sealed class VulkanVideoSurface : Control, IDisposable
             {
                 _renderer.Settings = value;
                 _renderer.SetVsync(value.Vsync);
+                RequestRedraw();
+                TryUpdateChildBounds();
             }
         }
     }
@@ -559,12 +563,15 @@ public sealed class VulkanVideoSurface : Control, IDisposable
         var x = (int)Math.Round(logical.X * scaling);
         var y = (int)Math.Round(logical.Y * scaling);
         var (width, height) = GetPixelSize(topLevel);
+        (int outputWidth, int outputHeight) = ResolveOutputSize(width, height);
         var logicalWidth = Math.Max(1, Bounds.Width);
         var logicalHeight = Math.Max(1, Bounds.Height);
         if (x == _childX
             && y == _childY
             && width == _childWidth
             && height == _childHeight
+            && outputWidth == _outputWidth
+            && outputHeight == _outputHeight
             && SameDimension(logical.X, _childLogicalX)
             && SameDimension(logical.Y, _childLogicalY)
             && SameDimension(logicalWidth, _childLogicalWidth)
@@ -578,6 +585,8 @@ public sealed class VulkanVideoSurface : Control, IDisposable
         _childY = y;
         _childWidth = width;
         _childHeight = height;
+        _outputWidth = outputWidth;
+        _outputHeight = outputHeight;
         _childLogicalX = logical.X;
         _childLogicalY = logical.Y;
         _childLogicalWidth = logicalWidth;
@@ -603,7 +612,6 @@ public sealed class VulkanVideoSurface : Control, IDisposable
                 SwpNoZOrder | SwpNoActivate | (_presentationVisible ? SwpShowWindow : 0));
         }
 
-        (int outputWidth, int outputHeight) = ResolveOutputSize(width, height);
         _renderer?.Resize(outputWidth, outputHeight);
     }
 

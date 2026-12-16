@@ -296,6 +296,8 @@ public sealed class Madam : IMadamBus, IStateSection
         _result1Temp = 0;
         _result2Temp = 0;
         _result3Temp = 0;
+        _cel = null;
+        _celRam = null;
 
         _registers[0x004] = Layout.MadamRedSysBits;
         _registers[0x574] = 0xfffffffc;
@@ -687,6 +689,11 @@ public sealed class Madam : IMadamBus, IStateSection
         {
             _mctlWritten = _registers[0x008] != 0;
         }
+
+        // Retained CEL geometry/pixel-processor state is not part of the historical
+        // MADAM section, so start from a clean engine after loading a state.
+        _cel = null;
+        _celRam = null;
     }
 
     /// <summary>

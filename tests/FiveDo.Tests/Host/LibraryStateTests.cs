@@ -378,6 +378,29 @@ public sealed class LibraryStateTests
         Assert.Equal(unplayed, LibraryQuery.Apply(entries, string.Empty, LibraryFilter.All, LibrarySort.Publisher)[0]);
     }
 
+    [Fact]
+    public void Store_HandlesCaseInsensitiveDuplicateKeys()
+    {
+        using var directory = new TempDirectory();
+        string statePath = Path.Combine(directory.Path, "library-state.json");
+        File.WriteAllText(
+            statePath,
+            """
+            {
+              "version": 2,
+              "games": {
+                "id:F3AF1B13": { "favorite": true },
+                "ID:f3af1b13": { "favorite": false }
+              }
+            }
+            """);
+
+        LibraryState loaded = LibraryStateStore.Load(statePath);
+
+        Assert.Single(loaded.Games);
+        Assert.NotNull(loaded.Find("F3AF1B13", Path.Combine(directory.Path, "game.iso")));
+    }
+
     private static GameLibraryEntry CreateEntry(string path, string gameId)
     {
         return new GameLibraryEntry(

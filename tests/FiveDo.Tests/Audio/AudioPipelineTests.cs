@@ -68,6 +68,13 @@ public sealed class AudioPipelineTests
     }
 
     [Fact]
+    public void RingBuffer_RejectsOversizedCapacities()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AudioRingBuffer(1 << 30));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AudioRingBuffer(0));
+    }
+
+    [Fact]
     public void Pipeline_ConvertsPackedSignedSamplesToNormalizedFloats()
     {
         var pipeline = new AudioPipeline(4);

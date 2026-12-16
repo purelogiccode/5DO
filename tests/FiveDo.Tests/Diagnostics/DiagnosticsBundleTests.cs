@@ -146,6 +146,29 @@ public sealed class DiagnosticsBundleTests
         }
     }
 
+    [Fact]
+    public void SanitizeSettings_DoesNotLeakNonObjectRoot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"fivedo-bundle-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var settingsPath = Path.Combine(root, "settings.json");
+            File.WriteAllText(settingsPath, $"[\"{root.Replace("\\", "\\\\", StringComparison.Ordinal)}\\\\private.iso\"]");
+            int hits = 0;
+
+            string sanitized = DiagnosticsBundle.SanitizeSettings(settingsPath, ref hits);
+
+            Assert.DoesNotContain(root, sanitized, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("private.iso", sanitized, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("not a JSON object", sanitized, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static string ReadText(ZipArchive archive, string name)
     {
         ZipArchiveEntry entry = archive.GetEntry(name) ?? throw new InvalidDataException(name);

@@ -108,18 +108,24 @@ internal sealed class Pcm16WavWriter : IDisposable
         }
 
         _disposed = true;
-        Flush();
-        _stream.Flush();
-        _stream.Seek(4, SeekOrigin.Begin);
-        Span<byte> riffSize = stackalloc byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(riffSize, checked((int)(HeaderSize - 8 + _dataBytes)));
-        _stream.Write(riffSize);
+        try
+        {
+            Flush();
+            _stream.Flush();
+            _stream.Seek(4, SeekOrigin.Begin);
+            Span<byte> riffSize = stackalloc byte[4];
+            BinaryPrimitives.WriteInt32LittleEndian(riffSize, checked((int)(HeaderSize - 8 + _dataBytes)));
+            _stream.Write(riffSize);
 
-        _stream.Seek(40, SeekOrigin.Begin);
-        Span<byte> dataSize = stackalloc byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(dataSize, checked((int)_dataBytes));
-        _stream.Write(dataSize);
-        _stream.Dispose();
+            _stream.Seek(40, SeekOrigin.Begin);
+            Span<byte> dataSize = stackalloc byte[4];
+            BinaryPrimitives.WriteInt32LittleEndian(dataSize, checked((int)_dataBytes));
+            _stream.Write(dataSize);
+        }
+        finally
+        {
+            _stream.Dispose();
+        }
     }
 
     private void Flush()

@@ -34,8 +34,10 @@ The current release bundles contain the **self-contained** single-file CLI and d
 app, the OpenAL Soft runtime, `README.md`, `whatsnew.md`, `LICENSE`,
 `THIRD-PARTY-NOTICES.md`, and the legal/OpenAL notices. The .NET 11 runtime is embedded
 in the apphosts. The OpenAL Soft binary stays outside the single-file apphosts so it
-remains replaceable. Linux packages and the unsigned Windows installer scaffold exist;
-the Windows installer is not a published release asset.
+remains replaceable. The release also publishes unsigned Windows x64/arm64 setup
+installers and Linux `.deb`/`.rpm`/AppImage/Flatpak packages. The Windows setup
+installers are currently unsigned; signing and macOS notarization remain conditional on
+certificates and accounts.
 
 Read [Licensing](https://purelogiccode.github.io/5DO/Licensing.html),
 [OpenAL Soft notice](https://purelogiccode.github.io/5DO/OpenALSoft.html), and

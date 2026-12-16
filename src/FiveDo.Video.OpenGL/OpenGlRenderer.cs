@@ -451,7 +451,9 @@ public sealed class OpenGlRenderer : IVideoRenderer, IRendererTiming
         var filterSourceWidth = width;
         var filterSourceHeight = height;
         var scaleFilter = FilterValue(_settings.Filter);
-        var useFsr = _settings.Filter == VideoFilter.Fsr;
+        var useFsr = _settings.Filter == VideoFilter.Fsr
+            && viewport.Width <= _capabilities.MaxTextureSize
+            && viewport.Height <= _capabilities.MaxTextureSize;
 
         if (useFsr)
         {
@@ -1021,26 +1023,48 @@ public sealed class OpenGlRenderer : IVideoRenderer, IRendererTiming
     private static uint CreateProgram(GL gl, string vertexSource, string fragmentSource)
     {
         var vertex = Compile(gl, ShaderType.VertexShader, vertexSource);
-        var fragment = Compile(gl, ShaderType.FragmentShader, fragmentSource);
-        var program = gl.CreateProgram();
-        gl.AttachShader(program, vertex);
-        gl.AttachShader(program, fragment);
-        gl.LinkProgram(program);
-        gl.GetProgram(program, ProgramPropertyARB.LinkStatus, out var linked);
-        if (linked == 0)
+        uint fragment = 0;
+        uint program = 0;
+        var keepProgram = false;
+        try
         {
-            var log = gl.GetProgramInfoLog(program);
-            gl.DeleteProgram(program);
-            gl.DeleteShader(vertex);
-            gl.DeleteShader(fragment);
-            throw new InvalidOperationException($"OpenGL program link failed: {log}");
-        }
+            fragment = Compile(gl, ShaderType.FragmentShader, fragmentSource);
+            program = gl.CreateProgram();
+            gl.AttachShader(program, vertex);
+            gl.AttachShader(program, fragment);
+            gl.LinkProgram(program);
+            gl.GetProgram(program, ProgramPropertyARB.LinkStatus, out var linked);
+            if (linked == 0)
+            {
+                var log = gl.GetProgramInfoLog(program);
+                throw new InvalidOperationException($"OpenGL program link failed: {log}");
+            }
 
-        gl.DetachShader(program, vertex);
-        gl.DetachShader(program, fragment);
-        gl.DeleteShader(vertex);
-        gl.DeleteShader(fragment);
-        return program;
+            keepProgram = true;
+            return program;
+        }
+        finally
+        {
+            if (program != 0)
+            {
+                gl.DetachShader(program, vertex);
+                if (fragment != 0)
+                {
+                    gl.DetachShader(program, fragment);
+                }
+
+                if (!keepProgram)
+                {
+                    gl.DeleteProgram(program);
+                }
+            }
+
+            gl.DeleteShader(vertex);
+            if (fragment != 0)
+            {
+                gl.DeleteShader(fragment);
+            }
+        }
     }
 
     private static uint Compile(GL gl, ShaderType type, string source)
@@ -1086,16 +1110,6 @@ public sealed class OpenGlRenderer : IVideoRenderer, IRendererTiming
 
     private void DisposeResources()
     {
-        if (_paletteProgram == 0
-            && _scaleProgram == 0
-            && _hqxProgram == 0
-            && _mmpxProgram == 0
-            && _voidProgram == 0
-            && _vao == 0)
-        {
-            return;
-        }
-
         GL gl = _adapter.Gl;
         if (_paletteProgram != 0)
         {

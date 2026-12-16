@@ -29,7 +29,8 @@ public sealed class RetroAchievementsService : IDisposable
     private const uint WarningAchievementId = 101_000_000;
 
     private readonly IAchievementMemory _memory;
-    private readonly HttpClient? _httpClient;
+    private readonly HttpClient _httpClient;
+    private readonly bool _ownsHttpClient;
     private readonly Lock _gate = new();
     private readonly SemaphoreSlim _awardGate = new(1, 1);
     private readonly SemaphoreSlim _queueFlushGate = new(1, 1);
@@ -78,8 +79,9 @@ public sealed class RetroAchievementsService : IDisposable
 
         _memory = memory;
         _settings = settings;
-        _httpClient = httpClient;
-        _client = new RetroAchievementsClient(settings.Host, httpClient);
+        _httpClient = httpClient ?? new HttpClient();
+        _ownsHttpClient = httpClient is null;
+        _client = new RetroAchievementsClient(settings.Host, _httpClient);
         _pendingUnlocks = new PendingUnlockQueue(pendingUnlockPath);
         _pendingLeaderboards = new PendingLeaderboardQueue(pendingLeaderboardPath);
         UpdateState(state => state with
@@ -391,11 +393,33 @@ public sealed class RetroAchievementsService : IDisposable
 
         if (!ThreeDoHasher.TryHash(disc, out string hash))
         {
+            lock (_gate)
+            {
+                ++_loadGeneration;
+                _game = null;
+                _pendingGame = null;
+                _gameHash = string.Empty;
+                _pendingGameTitle = title ?? string.Empty;
+                _entries.Clear();
+                _leaderboards.Clear();
+                _unlocked.Clear();
+                _richPresence = string.Empty;
+                _nextPingUtc = DateTime.MaxValue;
+            }
+
             UpdateState(state => state with
             {
                 GameLoaded = false,
+                GameId = 0,
                 GameHash = string.Empty,
                 GameTitle = title ?? string.Empty,
+                RichPresence = string.Empty,
+                Achievements = [],
+                Leaderboards = [],
+                TotalAchievements = 0,
+                UnlockedAchievements = 0,
+                TotalPoints = 0,
+                UnlockedPoints = 0,
                 Status = "This disc is not recognized as a 3DO game.",
                 Error = "3DO hash could not be computed.",
             });
@@ -737,6 +761,11 @@ public sealed class RetroAchievementsService : IDisposable
         }
 
         _client.Dispose();
+        if (_ownsHttpClient)
+        {
+            _httpClient.Dispose();
+        }
+
         _lifetime.Dispose();
         _awardGate.Dispose();
         _queueFlushGate.Dispose();
@@ -1364,7 +1393,7 @@ public sealed class RetroAchievementsService : IDisposable
             }
             else
             {
-                if (_pendingLeaderboards.Remove(leaderboardId, username))
+                if (_pendingLeaderboards.Remove(leaderboardId, username, game.Hash, value))
                 {
                     UpdateState(state => state with
                     {
@@ -1906,7 +1935,7 @@ public sealed class RetroAchievementsService : IDisposable
 
                     if (result.Success)
                     {
-                        _pendingLeaderboards.Remove(pending.LeaderboardId, pending.Username);
+                        _pendingLeaderboards.Remove(pending);
                         Log.Information(
                             "RetroAchievements synced queued leaderboard {LeaderboardId} score {Score} ({Title})",
                             pending.LeaderboardId,
@@ -1930,7 +1959,7 @@ public sealed class RetroAchievementsService : IDisposable
                     }
                     else if (!IsTransientAwardError(result.Error))
                     {
-                        _pendingLeaderboards.Remove(pending.LeaderboardId, pending.Username);
+                        _pendingLeaderboards.Remove(pending);
                         Log.Warning(
                             "RetroAchievements dropped queued leaderboard {LeaderboardId}: {Error}",
                             pending.LeaderboardId,

@@ -340,6 +340,12 @@ public static class GamePatchStore
         DiscPatchFormat format = DiscPatch.DetectFormat(patch);
         string sha = Convert.ToHexStringLower(SHA256.HashData(patch));
         string? expected = NormalizeHash(options.ExpectedSha256);
+        if (!string.IsNullOrWhiteSpace(options.ExpectedSha256) && expected is null)
+        {
+            throw new DiscPatchException(
+                $"The expected SHA-256 '{options.ExpectedSha256}' is not a 64-character hexadecimal digest.");
+        }
+
         if (expected is not null && !string.Equals(expected, sha, StringComparison.Ordinal))
         {
             throw new DiscPatchException(

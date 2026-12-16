@@ -136,10 +136,10 @@ public sealed class GameSettingsWindow : Window
         var boxes = new List<TextBox>(4);
         foreach ((string edge, string tip) in new[]
         {
-            ("L", "Left overscan crop in native pixels (0-32). Empty fields are treated as 0 when any crop field is set."),
-            ("T", "Top overscan crop in native pixels (0-32). Empty fields are treated as 0 when any crop field is set."),
-            ("R", "Right overscan crop in native pixels (0-32). Empty fields are treated as 0 when any crop field is set."),
-            ("B", "Bottom overscan crop in native pixels (0-32). Empty fields are treated as 0 when any crop field is set."),
+            ("L", $"Left overscan crop in native pixels (0-{CropInsets.MaxPixels}). Empty fields are treated as 0 when any crop field is set."),
+            ("T", $"Top overscan crop in native pixels (0-{CropInsets.MaxPixels}). Empty fields are treated as 0 when any crop field is set."),
+            ("R", $"Right overscan crop in native pixels (0-{CropInsets.MaxPixels}). Empty fields are treated as 0 when any crop field is set."),
+            ("B", $"Bottom overscan crop in native pixels (0-{CropInsets.MaxPixels}). Empty fields are treated as 0 when any crop field is set."),
         })
         {
             editor.Children.Add(new TextBlock
@@ -192,13 +192,14 @@ public sealed class GameSettingsWindow : Window
     private void LoadOverrides()
     {
         GameSettingsOverride? overrides = _settings.GetGameSettingsOverride(_gameId);
+        IReadOnlyList<string>? inputOverride = _settings.GetInputDeviceOverride(_gameId);
         foreach (OverrideRow row in _rows)
         {
             string? value = row.Key switch
             {
                 "renderer" => overrides?.Renderer?.ToString(),
                 "output" => overrides?.OutputResolution?.ToString(),
-                "filter" => overrides?.Filter?.ToString(),
+                "filter" => (_settings.GetFilterOverride(_gameId) ?? overrides?.Filter)?.ToString(),
                 "aspect" => overrides?.Aspect?.ToString(),
                 "overscan" => overrides?.Overscan is { } crop
                     ? $"{crop.Left},{crop.Top},{crop.Right},{crop.Bottom}"
@@ -210,9 +211,11 @@ public sealed class GameSettingsWindow : Window
                 "volume" => overrides?.AudioVolume is null
                     ? null
                     : overrides.AudioVolume.Value.ToString("0.00", CultureInfo.InvariantCulture),
-                "input-devices" => overrides is { InputDevices.Count: > 0 }
-                    ? string.Join(",", overrides.InputDevices)
-                    : null,
+                "input-devices" => inputOverride is { Count: > 0 }
+                    ? string.Join(",", inputOverride)
+                    : overrides is { InputDevices.Count: > 0 }
+                        ? string.Join(",", overrides.InputDevices)
+                        : null,
                 _ => null,
             };
             row.Accessor.Set(value);
@@ -225,15 +228,32 @@ public sealed class GameSettingsWindow : Window
         _ = e;
         try
         {
+            var pending = new List<(string Key, string? Value)>(_rows.Count);
             foreach (OverrideRow row in _rows)
             {
-                if (row.Accessor.GetValue() is { } value)
+                pending.Add((row.Key, row.Accessor.GetValue()));
+            }
+
+            // Validate every entered value before mutating the live settings object so a
+            // rejected field cannot leave earlier rows partially applied in memory.
+            var validation = new AppSettings();
+            foreach ((string key, string? value) in pending)
+            {
+                if (value is not null)
                 {
-                    GameSettingsOverrides.Set(_settings, _gameId, row.Key, value);
+                    GameSettingsOverrides.Set(validation, _gameId, key, value);
+                }
+            }
+
+            foreach ((string key, string? value) in pending)
+            {
+                if (value is not null)
+                {
+                    GameSettingsOverrides.Set(_settings, _gameId, key, value);
                 }
                 else
                 {
-                    GameSettingsOverrides.Clear(_settings, _gameId, row.Key);
+                    GameSettingsOverrides.Clear(_settings, _gameId, key);
                 }
             }
 

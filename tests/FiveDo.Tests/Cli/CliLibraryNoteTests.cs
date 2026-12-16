@@ -130,7 +130,7 @@ public sealed class CliLibraryNoteTests
         CliResult missingValue = Invoke(
             "library", "note", "--game", iso, "--set", "--state", state, "--json");
         Assert.NotEqual(0, missingValue.Code);
-        Assert.Contains("needs a note value", missingValue.Output, StringComparison.Ordinal);
+        Assert.Contains("requires a value", missingValue.Output, StringComparison.Ordinal);
     }
 
     private static string CreateIso(string folder, string name)

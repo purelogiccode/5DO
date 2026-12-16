@@ -90,24 +90,78 @@ internal sealed class PendingLeaderboardQueue
 
             _entries.Add(entry);
             PruneLocked(DateTimeOffset.UtcNow);
-            SaveLocked();
+            if (!SaveLocked())
+            {
+                _entries.Remove(entry);
+                return false;
+            }
+
             return true;
         }
     }
 
     internal bool Remove(uint leaderboardId, string username)
     {
+        return Remove(leaderboardId, username, gameHash: null, score: null);
+    }
+
+    internal bool Remove(uint leaderboardId, string username, string gameHash, int score)
+    {
+        return Remove(leaderboardId, username, gameHash, (int?)score);
+    }
+
+    internal bool Remove(PendingLeaderboardScore entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
         lock (_gate)
         {
-            bool removed = _entries.RemoveAll(entry =>
-                entry.LeaderboardId == leaderboardId
-                && string.Equals(entry.Username, username, StringComparison.OrdinalIgnoreCase)) != 0;
-            if (removed)
+            int index = _entries.FindIndex(candidate =>
+                candidate.LeaderboardId == entry.LeaderboardId
+                && candidate.Score == entry.Score
+                && string.Equals(candidate.Username, entry.Username, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(candidate.GameHash, entry.GameHash, StringComparison.OrdinalIgnoreCase)
+                && candidate.CompletedAtUtc == entry.CompletedAtUtc);
+            if (index < 0)
             {
-                SaveLocked();
+                return false;
             }
 
-            return removed;
+            PendingLeaderboardScore removed = _entries[index];
+            _entries.RemoveAt(index);
+            if (!SaveLocked())
+            {
+                _entries.Insert(index, removed);
+                return false;
+            }
+
+            return true;
+        }
+    }
+
+    private bool Remove(uint leaderboardId, string username, string? gameHash, int? score)
+    {
+        lock (_gate)
+        {
+            int index = _entries.FindIndex(entry =>
+                entry.LeaderboardId == leaderboardId
+                && string.Equals(entry.Username, username, StringComparison.OrdinalIgnoreCase)
+                && (gameHash is null
+                    || string.Equals(entry.GameHash, gameHash, StringComparison.OrdinalIgnoreCase))
+                && (score is null || entry.Score == score.Value));
+            if (index < 0)
+            {
+                return false;
+            }
+
+            PendingLeaderboardScore removed = _entries[index];
+            _entries.RemoveAt(index);
+            if (!SaveLocked())
+            {
+                _entries.Insert(index, removed);
+                return false;
+            }
+
+            return true;
         }
     }
 
@@ -117,7 +171,7 @@ internal sealed class PendingLeaderboardQueue
         {
             if (PruneLocked(DateTimeOffset.UtcNow))
             {
-                SaveLocked();
+                _ = SaveLocked();
             }
         }
     }
@@ -154,7 +208,8 @@ internal sealed class PendingLeaderboardQueue
             }
 
             using JsonDocument document = JsonDocument.Parse(payload);
-            if (!document.RootElement.TryGetProperty("entries", out JsonElement entriesElement)
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("entries", out JsonElement entriesElement)
                 || entriesElement.ValueKind != JsonValueKind.Array)
             {
                 Quarantine("entries is missing or is not an array");
@@ -174,7 +229,7 @@ internal sealed class PendingLeaderboardQueue
 
                 if (PruneLocked(DateTimeOffset.UtcNow))
                 {
-                    SaveLocked();
+                    _ = SaveLocked();
                 }
             }
         }
@@ -208,6 +263,13 @@ internal sealed class PendingLeaderboardQueue
             || !gameElement.TryGetUInt32(out uint gameId)
             || !scoreElement.TryGetInt32(out int score)
             || !completedElement.TryGetInt64(out long completedAt))
+        {
+            return null;
+        }
+
+        if (hashElement.ValueKind != JsonValueKind.String
+            || usernameElement.ValueKind != JsonValueKind.String
+            || titleElement.ValueKind != JsonValueKind.String)
         {
             return null;
         }
@@ -247,11 +309,11 @@ internal sealed class PendingLeaderboardQueue
         return removed != 0;
     }
 
-    private void SaveLocked()
+    private bool SaveLocked()
     {
         if (_path is null)
         {
-            return;
+            return true;
         }
 
         try
@@ -299,11 +361,14 @@ internal sealed class PendingLeaderboardQueue
                     Log.Debug(cleanup, "The temporary pending-leaderboard queue {Path} could not be deleted.", temporary);
                 }
             }
+
+            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or NotSupportedException)
         {
             Log.Warning(exception, "RetroAchievements pending-leaderboard queue could not be saved to {Path}", _path);
+            return false;
         }
     }
 

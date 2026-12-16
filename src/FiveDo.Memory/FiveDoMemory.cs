@@ -121,6 +121,9 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
     /// <summary>Gets the RAM/VRAM raw accessor.</summary>
     public IRam Ram => this;
 
+    /// <summary>Gets a value indicating whether VRAM writes mirror into extra high-resolution planes.</summary>
+    public bool MirrorsHighResolutionWrites => TrueHighResolutionWrites;
+
     /// <summary>Gets the raw word backing store for bulk scanline copies.</summary>
     public ReadOnlySpan<uint> Words => _ram;
 
@@ -331,6 +334,13 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
                         $"Memory state stored size {storedSize} is invalid for the {Size}-byte allocation.");
                 }
 
+                int expectedSize = _layout.HiresRamSize;
+                if (storedSize != expectedSize)
+                {
+                    throw new InvalidStateException(
+                        $"Memory state stored size {storedSize} does not match the {configuration} layout size {expectedSize}.");
+                }
+
                 Span<byte> ram = ToStateBytes(_ram);
                 // Clear only the stale portion of the previously addressable range.
                 // Clearing the whole 22 MB tail on every load dominates the run-ahead
@@ -520,7 +530,7 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
             | (ReadRam8(offset + 3) << 24));
     }
 
-    private void WriteRam8(uint offset, byte value, bool notify = true)
+    private void WriteRam8(uint offset, byte value, bool notify = true, bool hook = true)
     {
         var index = (int)(offset >> 2);
         if ((uint)index >= (uint)_ram.Length)
@@ -528,19 +538,21 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
             return;
         }
 
+        var shift = (int)((offset & 3) * 8);
+        var mask = 0xFFu << shift;
+        _ram[index] = (_ram[index] & ~mask) | ((uint)value << shift);
+        if (hook)
+        {
+            RamWriteHook?.Invoke(offset, 1);
+        }
+
         if (notify)
         {
             RamWriteObserver?.Invoke(offset, value, 1);
         }
-
-        RamWriteHook?.Invoke(offset, 1);
-
-        var shift = (int)((offset & 3) * 8);
-        var mask = 0xFFu << shift;
-        _ram[index] = (_ram[index] & ~mask) | ((uint)value << shift);
     }
 
-    private void WriteRam16(uint offset, ushort value, bool notify = true)
+    private void WriteRam16(uint offset, ushort value, bool notify = true, bool hook = true)
     {
         if ((offset & 1) == 0 && (offset & 3) != 3)
         {
@@ -550,24 +562,36 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
                 return;
             }
 
+            var shift = (int)((offset & 3) * 8);
+            var mask = 0xFFFFu << shift;
+            _ram[index] = (_ram[index] & ~mask) | ((uint)value << shift);
+            if (hook)
+            {
+                RamWriteHook?.Invoke(offset, 2);
+            }
+
             if (notify)
             {
                 RamWriteObserver?.Invoke(offset, value, 2);
             }
 
-            RamWriteHook?.Invoke(offset, 2);
-
-            var shift = (int)((offset & 3) * 8);
-            var mask = 0xFFFFu << shift;
-            _ram[index] = (_ram[index] & ~mask) | ((uint)value << shift);
             return;
         }
 
-        WriteRam8(offset, (byte)value, notify);
-        WriteRam8(offset + 1, (byte)(value >> 8), notify);
+        WriteRam8(offset, (byte)value, notify: false, hook: false);
+        WriteRam8(offset + 1, (byte)(value >> 8), notify: false, hook: false);
+        if (hook)
+        {
+            RamWriteHook?.Invoke(offset, 2);
+        }
+
+        if (notify)
+        {
+            RamWriteObserver?.Invoke(offset, value, 2);
+        }
     }
 
-    private void WriteRam32(uint offset, uint value, bool notify = true)
+    private void WriteRam32(uint offset, uint value, bool notify = true, bool hook = true)
     {
         var index = (int)(offset >> 2);
         if ((uint)index >= (uint)_ram.Length)
@@ -575,23 +599,35 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
             return;
         }
 
+        if ((offset & 3) == 0)
+        {
+            _ram[index] = value;
+            if (hook)
+            {
+                RamWriteHook?.Invoke(offset, 4);
+            }
+
+            if (notify)
+            {
+                RamWriteObserver?.Invoke(offset, value, 4);
+            }
+
+            return;
+        }
+
+        WriteRam8(offset, (byte)value, notify: false, hook: false);
+        WriteRam8(offset + 1, (byte)(value >> 8), notify: false, hook: false);
+        WriteRam8(offset + 2, (byte)(value >> 16), notify: false, hook: false);
+        WriteRam8(offset + 3, (byte)(value >> 24), notify: false, hook: false);
+        if (hook)
+        {
+            RamWriteHook?.Invoke(offset, 4);
+        }
+
         if (notify)
         {
             RamWriteObserver?.Invoke(offset, value, 4);
         }
-
-        if ((offset & 3) == 0)
-        {
-            _ram[index] = value;
-            RamWriteHook?.Invoke(offset, 4);
-            return;
-        }
-
-        RamWriteHook?.Invoke(offset, 4);
-        WriteRam8(offset, (byte)value, notify: false);
-        WriteRam8(offset + 1, (byte)(value >> 8), notify: false);
-        WriteRam8(offset + 2, (byte)(value >> 16), notify: false);
-        WriteRam8(offset + 3, (byte)(value >> 24), notify: false);
     }
 
     /// <summary>

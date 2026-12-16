@@ -3,7 +3,7 @@
   <a href="https://github.com/purelogiccode/5DO/actions/workflows/build-bundle.yml"><img src="https://github.com/purelogiccode/5DO/actions/workflows/build-bundle.yml/badge.svg?branch=master" alt="Bundle build"></a>
   <img src="https://img.shields.io/badge/.NET-11.0-512BD4?logo=dotnet&logoColor=white" alt=".NET 11">
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License"></a>
-  <a href="../CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.8.0-orange" alt="Version 1.8.0"></a>
+  <a href="../CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.25.1-orange" alt="Version 1.25.1"></a>
 </p>
 
 # Desktop packaging
@@ -19,8 +19,8 @@ per component. Each bundle contains both the desktop app and the headless CLI:
 | Linux arm64 | `5do-<version>-linux-arm64.tar.gz` |
 | macOS arm64 | `5do-<version>-osx-arm64.dmg` |
 
-For example, version `1.8.0` produces `5do-1.8.0-win-arm64.zip` or
-`5do-1.8.0-osx-arm64.dmg`. The version is read from `Directory.Build.props` by default;
+For example, version `1.25.1` produces `5do-1.25.1-win-arm64.zip` or
+`5do-1.25.1-osx-arm64.dmg`. The version is read from `Directory.Build.props` by default;
 pass `-Version` to `package-bundle.ps1` to override it. On macOS the script also builds a
 `.pkg`; the internal `.tar.gz` remains the CI extraction/smoke intermediate.
 
@@ -28,13 +28,11 @@ pass `-Version` to `package-bundle.ps1` to override it. On macOS the script also
 
 The bundles are **self-contained**. The .NET 11 runtime is embedded in each
 single-file executable; no separate runtime install is required and no `runtime/`
-folder is staged. The Windows bundles also ship the three MSVC runtime DLLs that
-the bundled OpenAL Soft library imports, so a clean Windows image does not need the
-Visual C++ redistributable.
-
-- Download: <https://dotnet.microsoft.com/download/dotnet/11.0>
-- The apphosts print the standard ".NET runtime not found" message when the runtime is
-  missing.
+folder is staged. The Windows bundles also ship the app-local MSVC runtime DLLs that
+the bundled OpenAL Soft library imports (`vcruntime140.dll`, `vcruntime140_1.dll` on
+x64, and `msvcp140.dll`), so a clean Windows image does not need the Visual C++
+redistributable. Builders need the .NET 11 SDK and PowerShell 7 (`pwsh`) to publish and
+package.
 
 ## Layout
 
@@ -82,13 +80,13 @@ target architecture.
 The apphosts are published with:
 
 ```text
---self-contained false
+--self-contained true
 -p:PublishSingleFile=true
 -p:PublishTrimmed=false
 ```
 
-Each app is a single executable, and the .NET runtime is resolved from the machine's
-installed runtime. The bundle deliberately does **not** contain a `runtime/` folder.
+Each app is a single self-contained executable with the .NET runtime embedded. The
+bundle deliberately does **not** contain a `runtime/` folder.
 
 ### XML documentation files
 
@@ -109,11 +107,11 @@ rights and avoids extraction to a temporary directory.
 $rid = 'win-x64'
 
 dotnet publish src/FiveDo.Cli/FiveDo.Cli.csproj -c Release -r $rid `
-  --self-contained false -p:PublishSingleFile=true -p:PublishTrimmed=false `
+  --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=false `
   -m:1 -o "artifacts/bundle/$rid/cli"
 
 dotnet publish src/FiveDo.Frontend.Avalonia/FiveDo.Frontend.Avalonia.csproj `
-  -c Release -r $rid --self-contained false -p:PublishSingleFile=true `
+  -c Release -r $rid --self-contained true -p:PublishSingleFile=true `
   -p:PublishTrimmed=false -m:1 -o "artifacts/bundle/$rid/frontend"
 
 pwsh -NoProfile -File packaging/package-bundle.ps1 `
@@ -145,7 +143,11 @@ The portable bundles remain the primary release artifact. The release workflow a
 builds and publishes unsigned Windows Inno Setup installers (`win-x64` and `win-arm64`)
 and Linux packages. Windows Authenticode and macOS notarization are opt-in and only run
 when the certificate or Apple account is available; Windows setup installers and Linux
-release packages are unsigned and validated with `SHA256SUMS` only.
+release packages are unsigned and validated with `SHA256SUMS` only. The Windows setup
+installer backs up pre-existing disc/playlist file associations and restores them on
+uninstall only when 5DO still owns the association; its `.5do-install` marker makes
+the in-app updater fall back to downloading the latest setup installer instead of
+overwriting the Inno-installed directory like a portable ZIP.
 
 ### Windows (Inno Setup)
 
@@ -156,7 +158,7 @@ to `HKCU` and an elevated install writes to `HKLM`.
 
 ```powershell
 # Extract the win-x64 bundle built by package-bundle.ps1 into a clean folder first
-Expand-Archive -LiteralPath artifacts/bundles/5do-1.25.0-win-x64.zip `
+Expand-Archive -LiteralPath artifacts/bundles/5do-1.25.1-win-x64.zip `
   -DestinationPath artifacts/bundle-smoke
 
 pwsh -NoProfile -File packaging/windows/build-installer.ps1 `
@@ -171,8 +173,10 @@ pwsh -NoProfile -File packaging/windows/build-installer.ps1 `
   -SignCommand 'signtool.exe sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a $f'
 ```
 
-Requires Inno Setup 6 (`ISCC.exe`). The script validates the bundle apphost/native DLL
-architectures and `PACKAGE.txt` rid/version before compiling. The output is
+Requires Inno Setup 6.3 or newer (`ISCC.exe`) and PowerShell 7. The script validates
+the bundle apphost/native DLL architectures and `PACKAGE.txt` rid/version before
+compiling, and derives the installer version from `PACKAGE.txt` unless `-Version` is
+given explicitly. The output is
 `5do-<version>-win-x64-setup.exe` plus a `.sha256` file. `win-arm64` uses
 `-Architecture arm64`. The release workflow includes both setup executables in the
 Windows release assets and `SHA256SUMS.txt`, and smoke-tests the x64 installer with a
@@ -219,7 +223,8 @@ self-hosted Flatpak repository. Open the installed `5do` entry or a
 #### Linux release integrity
 
 Linux release downloads are validated with `SHA256SUMS-linux.txt` (packages) and
-`SHA256SUMS.txt` (all release assets) only. The release pipeline does not create detached
+`SHA256SUMS.txt` (all published bundles, packages, setup installers, AppImage/zsync,
+and Flatpak files) only. The release pipeline does not create detached
 GPG signatures or publish a keyring.
 
 The artifacts are published as GitHub release assets; users install the downloaded

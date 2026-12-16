@@ -17,6 +17,12 @@ public interface IRam
     int Size { get; }
 
     /// <summary>
+    /// Gets a value indicating whether CPU-visible VRAM writes are mirrored into extra
+    /// high-resolution planes, so callers must not bypass the address bus for RAM access.
+    /// </summary>
+    bool MirrorsHighResolutionWrites => false;
+
+    /// <summary>
     /// Gets the raw word backing store, or an empty span when the implementation does not
     /// expose one.
     /// </summary>

@@ -57,7 +57,9 @@ internal interface IOpenAlBackendSession : IDisposable
     /// <param name="buffer">OpenAL buffer name.</param>
     /// <param name="samples">Interleaved stereo samples.</param>
     /// <param name="frames">Number of stereo frames to upload.</param>
-    void BufferData(uint buffer, short[] samples, int frames);
+    /// <param name="error">Receives an OpenAL error string when upload fails.</param>
+    /// <returns><see langword="true"/> when the data was uploaded.</returns>
+    bool BufferData(uint buffer, short[] samples, int frames, out string? error);
 
     /// <summary>Queues a buffer on the session source.</summary>
     /// <param name="buffer">OpenAL buffer name.</param>
@@ -609,7 +611,7 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
             return string.IsNullOrWhiteSpace(name) ? null : name;
         }
 
-        public void BufferData(uint buffer, short[] samples, int frames)
+        public bool BufferData(uint buffer, short[] samples, int frames, out string? error)
         {
             fixed (short* pointer = samples)
             {
@@ -620,10 +622,22 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
                     frames * 2 * sizeof(short),
                     EmulatorConstants.SoundClock);
             }
+
+            AudioError openAlError = _shared.Al.GetError();
+            if (openAlError != AudioError.NoError)
+            {
+                error = openAlError.ToString();
+                return false;
+            }
+
+            error = null;
+            return true;
         }
 
         public bool TryQueueBuffer(uint buffer, out string? error)
         {
+            // Discard any stale error before the queue call so its result is unambiguous.
+            _ = _shared.Al.GetError();
             _shared.Al.SourceQueueBuffers(_source, [buffer]);
             AudioError openAlError = _shared.Al.GetError();
             if (openAlError != AudioError.NoError)

@@ -18,7 +18,7 @@ NativeAOT details, see [`Trimming.md`](Trimming.md). For packaging contents, see
 | Audio | No system OpenAL install is required. OpenAL Soft 1.23.1 is bundled by the build. |
 | Optional | A legally obtained 3DO BIOS (1 MB) and disc images for real-content validation. Tests do not need them. |
 | Optional | `jq` for the CI allocation-gate command. |
-| Optional | PowerShell 7 (`pwsh`) for packaging and soak scripts. |
+| Optional | PowerShell 7 (`pwsh`) for packaging and soak scripts; the packaging scripts require 7.0+, and Windows setup installers require Inno Setup 6.3+. |
 
 The repository does **not** include BIOS ROMs, game images, or extracted assets.
 
@@ -591,20 +591,20 @@ Key properties in `Directory.Build.props`:
 | Property | Value |
 |---|---|
 | `TargetFramework` | `net11.0` |
-| `LangVersion` | `latest` (C# 15 with the .NET 11 SDK; CLI/frontend set `15`) |
+| `LangVersion` | `15` (C# 15 with the .NET 11 SDK) |
 | `Nullable` | `enable` |
 | `ImplicitUsings` | `disable` |
 | `TreatWarningsAsErrors` | `true` |
 | `Deterministic` | `true` |
-| `Version` | `1.25.0` |
+| `Version` | `1.25.1` |
 | `InvariantGlobalization` | `true` |
 | `EnableNETAnalyzers` | `true` |
 | `AnalysisLevel` | `latest-recommended` |
 | `FiveDoOpenAlSoftVersion` | `1.23.1` |
 
 Central package versions live in `Directory.Packages.props`. The notable dependencies
-are Avalonia 12.2.1, CommunityToolkit.Mvvm 8.4.2, System.CommandLine 3.0.1,
-Silk.NET.OpenGL/OpenAL 2.23.0, CHDSharp 1.7.4, Microsoft.NET.Test.Sdk 18.13.0, xUnit,
+are Avalonia 12.2.2, CommunityToolkit.Mvvm 8.4.2, System.CommandLine 3.0.1,
+Silk.NET.OpenGL/OpenAL 2.23.0, CHDSharp 1.7.5, Microsoft.NET.Test.Sdk 18.13.0, xUnit,
 and BenchmarkDotNet (present but the current benchmark harness is custom).
 The 3DO Opera file-system reader used by `5do fs` is first-party
 (`FiveDo.Storage.OperaFileSystem`).

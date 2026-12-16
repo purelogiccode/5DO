@@ -164,8 +164,7 @@ public sealed class NvramStore : IDisposable
                 return false;
             }
 
-            WritePending();
-            return true;
+            return WritePending();
         }
     }
 
@@ -180,8 +179,7 @@ public sealed class NvramStore : IDisposable
                 return false;
             }
 
-            WritePending();
-            return true;
+            return WritePending();
         }
     }
 
@@ -197,13 +195,16 @@ public sealed class NvramStore : IDisposable
         Flush();
     }
 
-    private void WritePending()
+    private bool WritePending()
     {
         if (AtomicFile.WriteAllBytes(_path, _pending, "NVRAM image"))
         {
             _dirty = false;
+            return true;
         }
+
         // On failure the dirty flag remains set so a later flush retries.
+        return false;
     }
 
     private void TryPreserveInvalidImage()

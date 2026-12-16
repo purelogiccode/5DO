@@ -862,6 +862,21 @@ public sealed class RetroAchievementsClientTests
         Assert.Contains("web API key", result.Error, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task LoginAndResolve_TreatNonObjectJsonAsFailure()
+    {
+        using var client = new RetroAchievementsClient(
+            "https://retroachievements.org",
+            new HttpClient(new FakeHandler(_ => Json("[]"))));
+
+        RaLoginResult login = await client.LoginAsync("player", "password", isToken: false);
+        RaGameIdResult game = await client.ResolveHashAsync("0123456789abcdef0123456789abcdef");
+
+        Assert.False(login.Success);
+        Assert.False(game.Success);
+        Assert.Equal(0u, game.GameId);
+    }
+
     private static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json"),

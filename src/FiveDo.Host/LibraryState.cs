@@ -451,20 +451,26 @@ public static class LibraryStateStore
             // the new values keep their defaults until the user sets them.
             state.Version = LibraryState.CurrentVersion;
 
-            // JSON can deserialize null despite the non-nullable annotation.
+            // JSON can deserialize null despite the non-nullable annotation, and hand-edited
+            // files can contain keys that collide case-insensitively. Build the normalized
+            // dictionary explicitly so a collision cannot throw during load.
             // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
             IDictionary<string, LibraryGameState> games = state.Games
                 ?? new Dictionary<string, LibraryGameState>(StringComparer.OrdinalIgnoreCase);
-            state.Games = new Dictionary<string, LibraryGameState>(games, StringComparer.OrdinalIgnoreCase);
-            foreach (var key in state.Games.Keys.ToArray())
+            var normalizedGames = new Dictionary<string, LibraryGameState>(StringComparer.OrdinalIgnoreCase);
+            foreach ((string key, LibraryGameState? stored) in games)
             {
-                // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-                if (state.Games[key] is null)
+                if (stored is null)
                 {
-                    state.Games.Remove(key);
                     continue;
                 }
 
+                normalizedGames[key] = stored;
+            }
+
+            state.Games = normalizedGames;
+            foreach (var key in state.Games.Keys.ToArray())
+            {
                 LibraryGameState game = state.Games[key];
                 // JSON can deserialize a null collection list despite the annotation.
                 // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract

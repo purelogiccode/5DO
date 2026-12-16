@@ -390,6 +390,12 @@ public static class UpdateInstaller
             return Manual("The running build is not a portable 5DO ZIP directory.");
         }
 
+        if (File.Exists(Path.Combine(target, ".5do-install")))
+        {
+            return Manual(
+                "This copy of 5DO was installed with the Windows setup installer. Download and run the latest 5do-win-setup.exe installer to update.");
+        }
+
         var parent = Path.GetDirectoryName(target);
         if (string.IsNullOrWhiteSpace(parent) || !IsWritableDirectory(parent))
         {

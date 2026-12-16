@@ -109,7 +109,11 @@ public partial class MainWindow : IIpcSessionControl
 
     ValueTask<IpcActionResult> IIpcSessionControl.StopAsync(CancellationToken cancellationToken)
     {
-        return InvokeIpcAsync(StopForIpc, cancellationToken);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Dispatcher.UIThread.CheckAccess()
+            ? new ValueTask<IpcActionResult>(StopForIpcAsync())
+            : new ValueTask<IpcActionResult>(Dispatcher.UIThread.InvokeAsync(StopForIpcAsync));
     }
 
     ValueTask<IpcActionResult> IIpcSessionControl.PauseAsync(CancellationToken cancellationToken)
@@ -256,11 +260,11 @@ public partial class MainWindow : IIpcSessionControl
         return new IpcActionResult(Running: _running, Paused: _machine is not null && !_running);
     }
 
-    private IpcActionResult StopForIpc()
+    private async Task<IpcActionResult> StopForIpcAsync()
     {
         if (_machine is not null)
         {
-            StopEmulation();
+            await StopEmulationAsync().ConfigureAwait(true);
         }
 
         return new IpcActionResult(Running: _running, Paused: _machine is not null && !_running);
@@ -329,7 +333,8 @@ public partial class MainWindow : IIpcSessionControl
                     discHash,
                     _gameName,
                     slot,
-                    retroAchievementsState: _achievements?.ExportProgress());
+                    retroAchievementsState: _achievements?.ExportProgress(),
+                    patchSetHash: _patchSetHash);
             });
         }
         catch (Exception exception) when (exception is InvalidStateException
@@ -409,7 +414,8 @@ public partial class MainWindow : IIpcSessionControl
                     _machine,
                     slot,
                     _gameId,
-                    out byte[]? achievementsProgress);
+                    out byte[]? achievementsProgress,
+                    _patchSetHash);
                 _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
                 _input.Reset();
                 if (achievementsProgress is null

@@ -210,7 +210,7 @@ public static class StateInspector
             }
 
             var storedLength = (int)length;
-            if (stream.Length - stream.Position < storedLength + StateFormat.SectionCrcSize)
+            if (stream.Length - stream.Position < (long)storedLength + StateFormat.SectionCrcSize)
             {
                 throw new InvalidStateException($"Section 0x{id:X8} is truncated.");
             }
@@ -232,12 +232,12 @@ public static class StateInspector
                 }
 
                 stream.Seek(
-                    storedLength - StateFormat.CompressedSectionPrefixSize + StateFormat.SectionCrcSize,
+                    (long)storedLength - StateFormat.CompressedSectionPrefixSize + StateFormat.SectionCrcSize,
                     SeekOrigin.Current);
             }
             else
             {
-                stream.Seek(storedLength + StateFormat.SectionCrcSize, SeekOrigin.Current);
+                stream.Seek((long)storedLength + StateFormat.SectionCrcSize, SeekOrigin.Current);
             }
 
             sections.Add(new StateSectionInfo(id, sectionVersion, payloadLength, sectionCompressed, storedLength));
@@ -264,6 +264,12 @@ public static class StateInspector
         if (length < 0)
         {
             throw new InvalidStateException("A state string has a negative length.");
+        }
+
+        Stream stream = reader.BaseStream;
+        if (length > stream.Length - stream.Position)
+        {
+            throw new InvalidStateException("The save state is truncated in a header string.");
         }
 
         var bytes = reader.ReadBytes(length);

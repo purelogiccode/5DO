@@ -235,7 +235,19 @@ public static class InputScript
     {
         if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
         {
-            return int.TryParse(text[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out frame);
+            if (uint.TryParse(
+                    text[2..],
+                    NumberStyles.HexNumber,
+                    CultureInfo.InvariantCulture,
+                    out uint parsed)
+                && parsed <= int.MaxValue)
+            {
+                frame = (int)parsed;
+                return true;
+            }
+
+            frame = 0;
+            return false;
         }
 
         return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out frame)

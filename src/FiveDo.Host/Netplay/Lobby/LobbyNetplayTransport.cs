@@ -344,9 +344,11 @@ public sealed class LobbyNetplayTransport : INetplayTransport
                 SetPeer(datagram.PeerEndPoint);
                 break;
             case LobbyDatagramType.Punch:
-                if (_peer is null)
+                if (_peer is not null
+                    && datagram.Slot != _slot
+                    && EndpointsEqual(source, _peer))
                 {
-                    SetPeer(source);
+                    _peerKnownAt = _clock.Elapsed;
                 }
 
                 break;
@@ -365,6 +367,13 @@ public sealed class LobbyNetplayTransport : INetplayTransport
 
                 break;
             case LobbyDatagramType.Bye:
+                if (!IsFromRendezvous(source)
+                    && (_peer is null || !EndpointsEqual(source, _peer))
+                    && (_relay is null || !EndpointsEqual(source, _relay)))
+                {
+                    return;
+                }
+
                 _peer = null;
                 _directEstablished = false;
                 if (!_relayActive)
@@ -426,13 +435,6 @@ public sealed class LobbyNetplayTransport : INetplayTransport
 
         if (_peer is not null && EndpointsEqual(source, _peer))
         {
-            _directEstablished = true;
-            return true;
-        }
-
-        if (_peer is null)
-        {
-            SetPeer(source);
             _directEstablished = true;
             return true;
         }

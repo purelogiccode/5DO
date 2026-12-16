@@ -418,12 +418,13 @@ public sealed class FiveDoMachine
 
         Memory.LoadBios(bios1);
         _biosHash = null;
+        var bank = new byte[EmulatorConstants.RomBankSize];
         if (!bios2.IsEmpty)
         {
-            var bank = new byte[EmulatorConstants.RomBankSize];
             bios2.CopyTo(bank);
-            Memory.LoadRom(1, bank);
         }
+
+        Memory.LoadRom(1, bank);
 
         Compatibility.IsAnvil = bios1[28] == 234 ? 30 : 0;
         Compatibility.BiosAnvil = Compatibility.IsAnvil == 30;
@@ -1007,6 +1008,9 @@ public sealed class FiveDoMachine
             Compatibility.HighResolution = true;
         }
 
+        // The memory section may have replaced the ROM bank; recompute the BIOS hash on
+        // the next save instead of retaining the pre-load value.
+        _biosHash = null;
         _framesExecuted = frames;
         _lastFrameCycles = 0;
         AudioSink?.Reset();

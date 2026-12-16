@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 param(
     [Parameter(Mandatory = $true)]
     [string] $BundleDirectory,
@@ -81,32 +82,39 @@ foreach ($name in $requiredPeFiles) {
     }
 }
 
-if ([string]::IsNullOrWhiteSpace($Version)) {
-    $props = Join-Path $repoRoot 'Directory.Build.props'
-    $Version = '0.0.0'
-    if (Test-Path -LiteralPath $props) {
-        $match = Select-String -LiteralPath $props -Pattern '<Version>([^<]+)</Version>'
-        if ($match -and $match.Matches.Count -gt 0) {
-            $Version = $match.Matches[0].Groups[1].Value
-        }
-    }
-}
-
-$Version = ($Version.Trim() -replace '^[vV]', '')
-if ([string]::IsNullOrWhiteSpace($Version)) {
-    $Version = '0.0.0'
-}
-
+$explicitVersion = -not [string]::IsNullOrWhiteSpace($Version)
 $packagePath = Join-Path $bundle 'PACKAGE.txt'
-if (Test-Path -LiteralPath $packagePath) {
-    $package = Get-Content -LiteralPath $packagePath -Raw
-    if ($package -match '(?m)^rid:\s*(\S+)' -and $Matches[1] -ne "win-$Architecture") {
-        throw "Bundle PACKAGE.txt reports '$($Matches[1])' but win-$Architecture was requested."
-    }
+if (-not (Test-Path -LiteralPath $packagePath)) {
+    throw "Bundle is missing PACKAGE.txt: $bundle"
+}
 
-    if ($package -match '(?m)^version:\s*(\S+)' -and $Matches[1] -ne $Version) {
-        throw "Bundle PACKAGE.txt reports version '$($Matches[1])' but $Version was requested."
+$package = Get-Content -LiteralPath $packagePath -Raw
+if ($package -notmatch '(?m)^rid:\s*(\S+)') {
+    throw "Bundle PACKAGE.txt is missing the rid: $packagePath"
+}
+
+$packageRid = $Matches[1]
+if ($packageRid -ne "win-$Architecture") {
+    throw "Bundle PACKAGE.txt reports '$packageRid' but win-$Architecture was requested."
+}
+
+if ($package -notmatch '(?m)^version:\s*(\S+)') {
+    throw "Bundle PACKAGE.txt is missing the version: $packagePath"
+}
+
+$packageVersion = ($Matches[1].Trim() -replace '^[vV]', '')
+if ($explicitVersion) {
+    $Version = ($Version.Trim() -replace '^[vV]', '')
+    if ($Version -ne $packageVersion) {
+        throw "Bundle PACKAGE.txt reports version '$packageVersion' but $Version was requested."
     }
+}
+else {
+    $Version = $packageVersion
+}
+
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    throw "Could not determine the bundle version from PACKAGE.txt: $packagePath"
 }
 
 # Inno Setup's VersionInfoVersion requires numeric components (not a pre-release suffix).
@@ -136,12 +144,16 @@ if ($null -eq $iscc) {
         $candidates.Add((Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'))
     }
 
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $candidates.Add((Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'))
+    }
+
     $existing = @($candidates | Where-Object { Test-Path -LiteralPath $_ })
     if ($existing.Count -gt 0) {
         $isccPath = $existing[0]
     }
     else {
-        throw 'Inno Setup 6 (ISCC.exe) is required. Install it from https://jrsoftware.org/isinfo.php.'
+        throw 'Inno Setup 6.3 or newer (ISCC.exe) is required. Install it from https://jrsoftware.org/isinfo.php.'
     }
 }
 else {

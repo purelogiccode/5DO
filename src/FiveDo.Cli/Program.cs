@@ -6088,8 +6088,12 @@ internal static class Program
             }
 
             var destination = Path.GetFullPath(Path.Combine(outputDirectory, relative));
-            if (!destination.StartsWith(outputDirectory + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-                && !string.Equals(destination, outputDirectory, StringComparison.Ordinal))
+            string normalizedOutput = outputDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            StringComparison pathComparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            if (!destination.StartsWith(normalizedOutput + Path.DirectorySeparatorChar, pathComparison)
+                && !string.Equals(destination, normalizedOutput, pathComparison))
             {
                 throw new InvalidDataException($"The file entry '{entry.Path}' escapes the output directory.");
             }
@@ -9330,11 +9334,16 @@ internal static class Program
     private static bool TryTakeOption(string[] args, string option, out string value, out string[] remaining)
     {
         var index = Array.FindIndex(args, arg => string.Equals(arg, option, StringComparison.OrdinalIgnoreCase));
-        if (index < 0 || index + 1 >= args.Length)
+        if (index < 0)
         {
             value = string.Empty;
             remaining = args;
             return false;
+        }
+
+        if (index + 1 >= args.Length || args[index + 1].StartsWith("--", StringComparison.Ordinal))
+        {
+            throw new ArgumentException($"Option '{option}' requires a value.", nameof(args));
         }
 
         value = args[index + 1];
@@ -9425,9 +9434,13 @@ internal static class Program
                 {
                     options.Values[arg] = args[++i];
                 }
-                else
+                else if (ParsedOptions.OptionalValueOptions.Contains(arg))
                 {
                     options.Values[arg] = "true";
+                }
+                else
+                {
+                    throw new ArgumentException($"Option '{arg}' requires a value.", nameof(args));
                 }
 
                 continue;
@@ -9697,6 +9710,7 @@ internal static class Program
             "--cheat-auto",
             "--clear",
             "--clio-timer-stats",
+            "--compat",
             "--confirm",
             "--cycle-classes",
             "--disabled",
@@ -9734,6 +9748,12 @@ internal static class Program
             "--swi-hle",
             "--true-2x",
             "--verify",
+            "--yes",
+        };
+
+        internal static readonly HashSet<string> OptionalValueOptions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "--write",
         };
 
         internal Dictionary<string, string> Values { get; } = new(StringComparer.OrdinalIgnoreCase);

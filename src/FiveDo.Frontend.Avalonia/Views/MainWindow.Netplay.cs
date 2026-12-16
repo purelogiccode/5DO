@@ -248,6 +248,7 @@ public partial class MainWindow
             ApplyState = ApplyNetplayState,
         };
 
+        bool resumeRunnerOnFailure = _running && _netplay is null;
         _runner.Pause();
         NetplaySetup? setup;
         try
@@ -259,6 +260,11 @@ public partial class MainWindow
             or InvalidOperationException
             or ArgumentException)
         {
+            if (resumeRunnerOnFailure)
+            {
+                _runner.Resume();
+            }
+
             ShowError("Netplay", exception.Message);
             return;
         }
@@ -271,7 +277,7 @@ public partial class MainWindow
                 _netplayListener = null;
             }
 
-            if (_netplay is null)
+            if (resumeRunnerOnFailure && _netplay is null)
             {
                 _runner.Resume();
             }
@@ -311,6 +317,11 @@ public partial class MainWindow
             {
                 setup.Listener.Dispose();
                 _netplayListener = null;
+            }
+
+            if (resumeRunnerOnFailure && _netplay is null)
+            {
+                _runner.Resume();
             }
 
             return;
@@ -464,7 +475,7 @@ public partial class MainWindow
         }
 
         var source = new NetplaySessionPbusSource(session);
-        var audio = new NetplayAudioSink(_audio);
+        var audio = new NetplayAudioSink(BuildAudioOutputSink());
         _runner.ReplacePbusSource(source);
         Action? previousBeforeFrame = _machine.BeforeFrame;
         _runner.Invoke(() =>
@@ -604,7 +615,7 @@ public partial class MainWindow
             {
                 _runner?.Invoke(() =>
                 {
-                    _machine.AudioSink = _audio;
+                    UpdateAudioSinkCore();
                     _machine.BeforeFrame = netplay.PreviousBeforeFrame;
                 });
             }
@@ -624,7 +635,7 @@ public partial class MainWindow
         DisposeNetplayChat();
         if (_runner is not null)
         {
-            ApplyLatencySettings(_settings);
+            ApplyLatencySettings(_settings.CreateEffectiveForGame(_gameId));
             _runner.FrameSkip = _settings.FrameSkip;
             _runner.SpeedMultiplier = 1;
             _runner.SlowMotionFactor = 1;

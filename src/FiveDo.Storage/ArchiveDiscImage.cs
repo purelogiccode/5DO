@@ -439,7 +439,8 @@ public static class ArchiveDiscImage
                     + "extract the disc set instead.");
             }
 
-            return Encoding.UTF8.GetString(ReadEntryBytes(cueEntry));
+            string text = Encoding.UTF8.GetString(ReadEntryBytes(cueEntry));
+            return text.Length > 0 && text[0] == '\uFEFF' ? text[1..] : text;
         }
 
         private IDiscSource OpenImage(string entry)

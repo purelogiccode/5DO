@@ -124,6 +124,73 @@ public sealed class PendingLeaderboardQueueTests
         }
     }
 
+    [Fact]
+    public void RemoveSpecificScore_LeavesOtherScoresForTheSameBoard()
+    {
+        string directory = CreateDirectory();
+        string path = Path.Combine(directory, "leaderboards.json");
+        try
+        {
+            var queue = new PendingLeaderboardQueue(path);
+            PendingLeaderboardScore first = Entry(score: 100);
+            PendingLeaderboardScore second = Entry(score: 200);
+            Assert.True(queue.Add(first));
+            Assert.True(queue.Add(second));
+
+            Assert.True(queue.Remove(first));
+            PendingLeaderboardScore remaining = Assert.Single(queue.Snapshot());
+            Assert.Equal(200, remaining.Score);
+            Assert.Equal(1, new PendingLeaderboardQueue(path).Count);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Add_ReturnsFalseWhenTheQueueCannotBeSaved()
+    {
+        string directory = CreateDirectory();
+        string blocker = Path.Combine(directory, "file");
+        try
+        {
+            File.WriteAllText(blocker, "not a directory");
+            var queue = new PendingLeaderboardQueue(Path.Combine(blocker, "leaderboards.json"));
+
+            Assert.False(queue.Add(Entry()));
+            Assert.Equal(0, queue.Count);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void QuarantinesNonObjectPayload()
+    {
+        string directory = CreateDirectory();
+        string path = Path.Combine(directory, "leaderboards.json");
+        try
+        {
+            byte[] payload = Encoding.UTF8.GetBytes("[]");
+            string checksum = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(payload));
+            string wrapper = $$"""{"payload":"{{Convert.ToBase64String(payload)}}","sha256":"{{checksum}}"}""";
+            File.WriteAllText(path, wrapper, Encoding.UTF8);
+
+            var queue = new PendingLeaderboardQueue(path);
+
+            Assert.Equal(0, queue.Count);
+            Assert.False(File.Exists(path));
+            Assert.True(File.Exists(path + ".bad"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static PendingLeaderboardScore Entry(
         uint leaderboardId = 1234,
         uint gameId = 1009,

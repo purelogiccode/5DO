@@ -75,13 +75,13 @@ A positional disc path or `--disc <path>` opens and auto-starts the game. See
 
 ### Is there a download?
 
-Yes - **v1.25.0** is available on
-[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.25.0). There are
+Yes - **v1.25.1** is available on
+[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.25.1). There are
 five bundles: Windows x64/arm64 and Linux x64/arm64 ZIP/tar.gz archives, plus a macOS
-arm64 DMG. Each bundle contains both the desktop app and the CLI, and the .NET 11
-runtime is embedded, so no separate runtime install is required. Intel macOS is not
-supported. Linux also has `.deb`, `.rpm`, AppImage, and Flatpak downloads. You can also
-build from source.
+arm64 DMG. Windows also has unsigned x64/arm64 setup installers, and Linux has
+`.deb`, `.rpm`, AppImage, and Flatpak downloads. Each bundle contains both the desktop
+app and the CLI, and the .NET 11 runtime is embedded, so no separate runtime install is
+required. Intel macOS is not supported. You can also build from source.
 
 ## Compatibility
 
@@ -180,8 +180,9 @@ lobby/NAT hardening (automated origin-certificate renewal and a fresh two-NAT re
 run) is tracked as `NET-02`. A full debugger UI,
 BIOS-less HLE boot, custom shaders, Discord Rich Presence, and cloud saves are out of
 scope for 1.x. Linux packages and unsigned Windows setup installers are built by the
-release workflow; Windows also keeps the portable ZIP bundle. The v1.25.0 release
-predates setup-installer publication.
+release workflow; Windows also keeps the portable ZIP bundle. The setup installer
+restores pre-existing file associations on uninstall, and setup-installed copies update by
+running the next setup executable.
 
 ## Saves, cheats, and TAS
 

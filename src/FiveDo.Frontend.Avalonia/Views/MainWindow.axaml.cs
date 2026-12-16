@@ -153,6 +153,7 @@ public partial class MainWindow : Window, IDisposable
     private string _nvramDirectory;
     private ICpuFrameRenderer? _cpuVideo;
     private VideoRendererKind _rendererKind;
+    private OutputResolution _effectiveOutputResolution;
     private string _rendererLabel = string.Empty;
     private volatile bool _vulkanPresenter;
     private volatile bool _direct3DPresenter;
@@ -241,6 +242,7 @@ public partial class MainWindow : Window, IDisposable
         // The locale must be selected before XAML is realized so the first loaded pass
         // sees the same catalog as every later dialog. --locale wins for this launch.
         _settings = AppSettingsStore.Load();
+        _effectiveOutputResolution = _settings.OutputResolution;
         UiScaleManager.Initialize(_settings.UiScale);
         Serilog.Log.Information("Startup timing: settings loaded at {ElapsedMs} ms.", _startupClock.ElapsedMilliseconds);
         if (Program.LocaleOverride is null
@@ -1431,7 +1433,10 @@ public partial class MainWindow : Window, IDisposable
                 string.IsNullOrWhiteSpace(bios2Path) ? null : bios2Path,
                 _settings.AllowUnsignedDiscs);
             var machine = CreateMachine(_gameId);
-            VideoRegion region = ResolveRegionForBios(path, _gameId);
+            VideoRegion region = ResolveRegionForBios(
+                path,
+                _gameId,
+                _settings.CreateEffectiveForGame(_gameId));
             _runner!.Invoke(() =>
             {
                 _achievements?.EndGame();
@@ -1849,6 +1854,14 @@ public partial class MainWindow : Window, IDisposable
                     gameId,
                     record?.Name ?? Path.GetFileNameWithoutExtension(path));
             AppSettings effective = _settings.CreateEffectiveForGame(gameId);
+            _inputProfile = _settings.ResolveInputProfile(gameId);
+            _gamepad?.UpdateProfile(_inputProfile);
+            _input = CreateInputManager();
+            if (_machine is not null)
+            {
+                _machine.PbusSource = _input;
+            }
+
             var machine = _machine ?? CreateMachine(gameId);
             if (gameId.Length > 0)
             {
@@ -1977,7 +1990,7 @@ public partial class MainWindow : Window, IDisposable
                 return false;
             }
 
-            VideoRegion region = ResolveRegionForBios(resolved.PrimaryPath, gameId);
+            VideoRegion region = ResolveRegionForBios(resolved.PrimaryPath, gameId, effective);
             if (_mp4Recorder is not null
                 && _machine is not null
                 && _machine.RegionProfile.Region != region)
@@ -2028,10 +2041,10 @@ public partial class MainWindow : Window, IDisposable
             }
 
             var nvramChanged =
-                _settings.NvramStorageMode != _nvramMode
-                || _settings.NvramVersion != _nvramVersion
-                || !string.Equals(_settings.NvramDirectory, _nvramDirectory, StringComparison.OrdinalIgnoreCase)
-                || (_settings.NvramStorageMode == NvramStorageMode.PerGame
+                effective.NvramStorageMode != _nvramMode
+                || effective.NvramVersion != _nvramVersion
+                || !string.Equals(effective.NvramDirectory, _nvramDirectory, StringComparison.OrdinalIgnoreCase)
+                || (effective.NvramStorageMode == NvramStorageMode.PerGame
                     && !string.Equals(_nvramGameId, gameId, StringComparison.OrdinalIgnoreCase));
             NvramStore? nextNvramStore = null;
             _runner!.Invoke(() =>
@@ -2079,9 +2092,9 @@ public partial class MainWindow : Window, IDisposable
                 NvramStore previous = _nvramStore;
                 _nvramStore = nextNvramStore;
                 _nvramGameId = gameId;
-                _nvramMode = _settings.NvramStorageMode;
-                _nvramVersion = _settings.NvramVersion;
-                _nvramDirectory = _settings.NvramDirectory;
+                _nvramMode = effective.NvramStorageMode;
+                _nvramVersion = effective.NvramVersion;
+                _nvramDirectory = effective.NvramDirectory;
                 previous.Dispose();
             }
 
@@ -2094,14 +2107,8 @@ public partial class MainWindow : Window, IDisposable
             }
 
             _gameId = gameId;
-            _inputProfile = _settings.ResolveInputProfile(gameId);
-            _gamepad?.UpdateProfile(_inputProfile);
-            _input = CreateInputManager();
-            _settings.ApplyInputDevices(_input, gameId);
-            if (_machine is not null)
-            {
-                _machine.PbusSource = _input;
-            }
+            _effectiveOutputResolution = effective.OutputResolution;
+            HighResMenuItem.IsChecked = effective.HighResolution;
 
             var displayName = Path.GetFileNameWithoutExtension(
                 path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
@@ -2116,7 +2123,7 @@ public partial class MainWindow : Window, IDisposable
             LibraryStateStore.Save(_libraryState);
             RefreshLibraryDecorations();
             ReloadCheats();
-            RendererSettings presentationSettings = _settings.ToRendererSettings(_gameId);
+            RendererSettings presentationSettings = effective.ToRendererSettings(_gameId);
             Video.Settings = presentationSettings;
             Direct3DVideo.Settings = presentationSettings;
             VulkanVideo.Settings = presentationSettings;
@@ -2128,6 +2135,10 @@ public partial class MainWindow : Window, IDisposable
             if (ResolveRendererKind() != _rendererKind)
             {
                 ApplyRendererSelection();
+            }
+            else
+            {
+                RequestActiveRendererRedraw();
             }
 
             UpdateRendererText();
@@ -2531,14 +2542,14 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnStop(object? sender, RoutedEventArgs e)
     {
-        StopEmulation();
+        AsyncEvent.Run(StopEmulationAsync, "stopping emulation");
     }
 
-    private void StopEmulation()
+    private async Task StopEmulationAsync()
     {
         if (_netplay is not null)
         {
-            StopNetplayAsync().GetAwaiter().GetResult();
+            await StopNetplayAsync().ConfigureAwait(true);
         }
 
         _focusPause.Clear();
@@ -2589,9 +2600,10 @@ public partial class MainWindow : Window, IDisposable
     private void SetPlayState(bool running)
     {
         _displaySleep.SetRunning(running);
-        PlayPauseText.Text = running ? "Pause" : "Start";
-        PlayPauseMenuItem.Header = running ? "Pause" : "Start";
-        HeaderPlayPauseText.Text = running ? "Pause" : "Start";
+        var label = Localizer.Translate(running ? "ui.pause" : "ui.start");
+        PlayPauseText.Text = label;
+        PlayPauseMenuItem.Header = label;
+        HeaderPlayPauseText.Text = label;
         if (this.FindResource(running ? "IconPause" : "IconPlay") is Geometry icon)
         {
             PlayPauseIcon.Data = icon;
@@ -2940,7 +2952,12 @@ public partial class MainWindow : Window, IDisposable
         {
             try
             {
-                _slots.LoadWithProgress(_machine, slot, _gameId, out byte[]? achievementsProgress);
+                _slots.LoadWithProgress(
+                    _machine,
+                    slot,
+                    _gameId,
+                    out byte[]? achievementsProgress,
+                    _patchSetHash);
                 _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
                 _input.Reset();
                 if (achievementsProgress is null
@@ -3165,7 +3182,12 @@ public partial class MainWindow : Window, IDisposable
         {
             _runner!.Invoke(() =>
             {
-                loaded = _slots.LoadWithProgress(_machine, newest.Slot, _gameId, out byte[]? progress);
+                loaded = _slots.LoadWithProgress(
+                    _machine,
+                    newest.Slot,
+                    _gameId,
+                    out byte[]? progress,
+                    _patchSetHash);
                 _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
                 _input.Reset();
                 if (progress is null || _achievements?.ImportProgress(progress) != true)
@@ -3592,6 +3614,11 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
+        _machine.AudioSink = BuildAudioOutputSink();
+    }
+
+    private IAudioSink? BuildAudioOutputSink()
+    {
         IAudioSink? live = _audio;
         if (live is not null && _audioChannelSwap)
         {
@@ -3615,7 +3642,7 @@ public partial class MainWindow : Window, IDisposable
                 : new TeeAudioSink(capture, _mp4Recorder.AudioSink);
         }
 
-        _machine.AudioSink = capture is null
+        return capture is null
             ? live
             : new LiveCaptureAudioSink(live, capture);
     }
@@ -3867,7 +3894,7 @@ public partial class MainWindow : Window, IDisposable
                             _machine.FrameSink = null;
                         }
                     });
-                    _runner.FrameSkip = _mp4PreviousFrameSkip;
+                    _runner.FrameSkip = previousFrameSkip;
                 }
                 else if (_machine.FrameSink is Mp4Recorder)
                 {
@@ -5138,7 +5165,7 @@ public partial class MainWindow : Window, IDisposable
         var id = _gameId.Length >= 8 ? _gameId[..8].ToUpperInvariant() : _gameId.ToUpperInvariant();
         EmulationSubtitleText.Text = id.Length == 0
             ? "Open a disc to begin"
-            : $"{id} · fixes 0x{(uint)_settings.ResolveFixMode(_gameId):x8}";
+            : $"{id} - fixes 0x{(uint)_settings.CreateEffectiveForGame(_gameId).ResolveFixMode(_gameId):x8}";
     }
 
     private void OnLogs(object? sender, RoutedEventArgs e)
@@ -5165,7 +5192,7 @@ public partial class MainWindow : Window, IDisposable
             text.AppendLine("Renderer: CPU fallback (OpenGL unavailable).");
         }
 
-        text.AppendLine($"Output resolution: {_settings.CreateEffectiveForGame(_gameId).OutputResolution}.");
+        text.AppendLine($"Output resolution: {_effectiveOutputResolution}.");
 
         if (_machine is not null)
         {
@@ -5199,7 +5226,7 @@ public partial class MainWindow : Window, IDisposable
         {
             var id = _gameId.Length > 8 ? _gameId[..8] : _gameId;
             text.AppendLine(
-                $"Disc: {_gameName} ({id}), fixes 0x{(uint)_settings.ResolveFixMode(_gameId):x8}.");
+                $"Disc: {_gameName} ({id}), fixes 0x{(uint)_settings.CreateEffectiveForGame(_gameId).ResolveFixMode(_gameId):x8}.");
         }
 
         text.AppendLine($"BIOS: {(_settings.BiosPath.Length > 0 ? _settings.BiosPath : "(not set)")}");
@@ -6096,17 +6123,21 @@ public partial class MainWindow : Window, IDisposable
     private MenuFlyout BuildLibraryContextFlyout(GameLibraryEntry entry)
     {
         var flyout = new MenuFlyout();
-        var settings = new MenuItem { Header = "Per-Game Settings..." };
-        ToolTip.SetTip(
-            settings,
-            "Configure per-game renderer, filter, overscan crop, audio, and input overrides for this game.");
+        var settings = new MenuItem
+        {
+            Header = Localizer.Translate("ui.per_game_settings"),
+        };
+        ToolTip.SetTip(settings, Localizer.Translate("ui.tip.per_game_settings"));
         settings.Click += (_, _) => AsyncEvent.Run(
             () => ShowGameSettingsForEntryAsync(entry),
             "editing per-game settings");
         flyout.Items.Add(settings);
 
-        var details = new MenuItem { Header = "Game Details..." };
-        ToolTip.SetTip(details, "Open details for this game.");
+        var details = new MenuItem
+        {
+            Header = Localizer.Translate("ui.game_details") + "...",
+        };
+        ToolTip.SetTip(details, Localizer.Translate("ui.tip.library_game_details"));
         details.Click += (_, _) => AsyncEvent.Run(
             () => ShowLibraryDetailsForEntryAsync(entry),
             "showing game details");
@@ -6990,6 +7021,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         AppSettings effective = _settings.CreateEffectiveForGame(_gameId);
+        _effectiveOutputResolution = effective.OutputResolution;
         var odeRootChanged = !string.Equals(
             previousOdeRoot,
             _settings.OdeRoot,
@@ -7053,7 +7085,15 @@ public partial class MainWindow : Window, IDisposable
             _runner?.ResetRewind();
         }
 
-        Video.Settings = effective.ToRendererSettings(_gameId);
+        RendererSettings presentationSettings = effective.ToRendererSettings(_gameId);
+        Video.Settings = presentationSettings;
+        Direct3DVideo.Settings = presentationSettings;
+        VulkanVideo.Settings = presentationSettings;
+        if (_cpuVideo is not null)
+        {
+            _cpuVideo.Settings = presentationSettings;
+        }
+
         ApplyFieldHandling(effective.Deinterlace);
 
         if (_runner is not null)
@@ -7076,7 +7116,15 @@ public partial class MainWindow : Window, IDisposable
         UpdateRendererText();
 
         ApplyAudioSettings();
-        ApplyRendererSelection();
+        if (ResolveRendererKind() != _rendererKind)
+        {
+            ApplyRendererSelection();
+        }
+        else
+        {
+            RequestActiveRendererRedraw();
+        }
+
         HighResMenuItem.IsChecked = effective.HighResolution;
         UpdateEmulationHeader();
 
@@ -7249,36 +7297,71 @@ public partial class MainWindow : Window, IDisposable
                     return null;
                 }
 
-                SaveStateSlotInfo? result = null;
-                _runner!.Invoke(() => result = _slots.Save(
-                    _machine,
-                    _gameId,
-                    _gameName,
-                    slot,
-                    retroAchievementsState: _achievements?.ExportProgress(),
-                    patchSetHash: _patchSetHash));
-                return result;
+                try
+                {
+                    SaveStateSlotInfo? result = null;
+                    _runner!.Invoke(() => result = _slots.Save(
+                        _machine,
+                        _gameId,
+                        _gameName,
+                        slot,
+                        retroAchievementsState: _achievements?.ExportProgress(),
+                        patchSetHash: _patchSetHash));
+                    return result;
+                }
+                catch (Exception exception) when (exception is InvalidStateException
+                    or IOException
+                    or InvalidDataException
+                    or UnauthorizedAccessException
+                    or ArgumentException
+                    or NotSupportedException)
+                {
+                    StatusText.Text = $"State could not be saved: {exception.Message}";
+                    ShowOsd($"State save failed: {exception.Message}", OsdSeverity.Warning);
+                    _logger.ForCategory(LogCategory.State).WithoutBugReport().Warning(
+                        exception,
+                        "Save-slots dialog save to slot {Slot} failed.",
+                        slot + 1);
+                    return null;
+                }
             },
             slot =>
             {
                 if (_machine is not null && allowLoad)
                 {
-                    _runner!.Invoke(() =>
+                    try
                     {
-                        _slots.LoadWithProgress(
-                            _machine,
-                            slot,
-                            _gameId,
-                            out byte[]? achievementsProgress,
-                            _patchSetHash);
-                        _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
-                        _input.Reset();
-                        if (achievementsProgress is null
-                            || _achievements?.ImportProgress(achievementsProgress) != true)
+                        _runner!.Invoke(() =>
                         {
-                            _achievements?.ResetRuntime();
-                        }
-                    });
+                            _slots.LoadWithProgress(
+                                _machine,
+                                slot,
+                                _gameId,
+                                out byte[]? achievementsProgress,
+                                _patchSetHash);
+                            _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                            _input.Reset();
+                            if (achievementsProgress is null
+                                || _achievements?.ImportProgress(achievementsProgress) != true)
+                            {
+                                _achievements?.ResetRuntime();
+                            }
+                        });
+                    }
+                    catch (Exception exception) when (exception is InvalidStateException
+                        or IOException
+                        or InvalidDataException
+                        or UnauthorizedAccessException
+                        or ArgumentException
+                        or NotSupportedException)
+                    {
+                        StatusText.Text = $"State could not be loaded: {exception.Message}";
+                        ShowOsd($"State load failed: {exception.Message}", OsdSeverity.Warning);
+                        _logger.ForCategory(LogCategory.State).WithoutBugReport().Warning(
+                            exception,
+                            "Save-slots dialog load from slot {Slot} failed.",
+                            slot + 1);
+                    }
                 }
             },
             slot => _slots.Delete(slot),
@@ -7328,7 +7411,7 @@ public partial class MainWindow : Window, IDisposable
         _inputProfile = _settings.ResolveInputProfile(_gameId);
         _gamepad?.UpdateProfile(_inputProfile);
         _input = CreateInputManager();
-        _settings.ApplyInputDevices(_input, _gameId);
+        _settings.CreateEffectiveForGame(_gameId).ApplyInputDevices(_input, _gameId);
         if (_machine is not null)
         {
             _machine.PbusSource = _input;
@@ -7710,13 +7793,16 @@ public partial class MainWindow : Window, IDisposable
     {
         if (!effective.AudioEnabled)
         {
-            RetireAudioOutput(_audio);
+            OpenAlAudioOutput? disabledOutput = _audio;
             _audio = null;
             if (_machine is not null)
             {
+                // Detach the sink while the old output is still alive so the core thread
+                // cannot push samples into a disposed object.
                 UpdateAudioSink();
             }
 
+            RetireAudioOutput(disabledOutput);
             return;
         }
 
@@ -7824,15 +7910,36 @@ public partial class MainWindow : Window, IDisposable
     private void OnHighResChanged(object? sender, RoutedEventArgs e)
     {
         var enabled = HighResMenuItem.IsChecked;
-        if (_settings.HighResolution == enabled)
+        var changed = false;
+        GameProfile? gameProfile = _settings.GetGameProfile(_gameId);
+        if (gameProfile?.HighResolution is not null && !string.IsNullOrWhiteSpace(_gameId))
         {
-            return;
+            GameProfile updated = gameProfile.Clone();
+            updated.HighResolution = enabled;
+            if (!enabled)
+            {
+                updated.TrueHighResolution = false;
+            }
+
+            _settings.SetGameProfile(_gameId, updated);
+            changed = true;
         }
 
-        _settings.HighResolution = enabled;
-        if (!enabled)
+        if (_settings.HighResolution != enabled
+            || (!enabled && _settings.TrueHighResolution))
         {
-            _settings.TrueHighResolution = false;
+            _settings.HighResolution = enabled;
+            if (!enabled)
+            {
+                _settings.TrueHighResolution = false;
+            }
+
+            changed = true;
+        }
+
+        if (!changed)
+        {
+            return;
         }
 
         AppSettingsStore.Save(_settings);
@@ -8512,7 +8619,7 @@ public partial class MainWindow : Window, IDisposable
     private void OnQuickMenuStop(object? sender, RoutedEventArgs e)
     {
         CloseQuickMenu(resume: false);
-        StopEmulation();
+        AsyncEvent.Run(StopEmulationAsync, "stopping emulation");
     }
 
     private void OnQuickMenuClose(object? sender, RoutedEventArgs e)
@@ -8889,7 +8996,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        var filter = _settings.ResolveFilter(_gameId);
+        var filter = _settings.CreateEffectiveForGame(_gameId).ResolveFilter(_gameId);
         var filterText = _cpuVideo switch
         {
             null => FormatVideoFilter(filter),
@@ -9238,7 +9345,15 @@ public partial class MainWindow : Window, IDisposable
     {
         var previousRenderer = _rendererKind;
         _rendererKind = ResolveRendererKind();
-        Video.Settings = _settings.ToRendererSettings(_gameId);
+        RendererSettings presentationSettings = _settings.ToRendererSettings(_gameId);
+        Video.Settings = presentationSettings;
+        Direct3DVideo.Settings = presentationSettings;
+        VulkanVideo.Settings = presentationSettings;
+        if (_cpuVideo is not null)
+        {
+            _cpuVideo.Settings = presentationSettings;
+        }
+
         if (_rendererKind == VideoRendererKind.OpenGl)
         {
             var hadCpuPresenter = _cpuVideo is not null || _vulkanPresenter || _direct3DPresenter;
@@ -9285,13 +9400,19 @@ public partial class MainWindow : Window, IDisposable
     {
         // OpenGlControlBase only creates its context when it is attached to the visual
         // tree. Reattach it when returning from the software/Vulkan presenter so a
-        // previously hidden or failed surface is initialized again.
+        // previously hidden or failed surface is initialized again. A surface detached
+        // by DisableOpenGlPresenter has no Parent, so reinsert into the known host grid.
         if (Video.Parent is Panel parent)
         {
             parent.Children.Remove(Video);
-            parent.Children.Insert(0, Video);
-            _logger.ForCategory(LogCategory.Video).Information("OpenGL surface reattached.");
         }
+
+        if (!VideoSurfaceHost.Children.Contains(Video))
+        {
+            VideoSurfaceHost.Children.Insert(0, Video);
+        }
+
+        _logger.ForCategory(LogCategory.Video).Information("OpenGL surface reattached.");
     }
 
     /// <summary>
@@ -9582,28 +9703,35 @@ public partial class MainWindow : Window, IDisposable
         }
 
         pixels.CopyTo(_cpuPixels);
-        using var locked = _cpuBitmap.Lock();
-        var rowBytes = width * 4;
-        if (locked.RowBytes == rowBytes)
+        using (var locked = _cpuBitmap.Lock())
         {
-            Marshal.Copy(_cpuPixels, 0, locked.Address, _cpuPixels.Length);
-            return;
+            var rowBytes = width * 4;
+            if (locked.RowBytes == rowBytes)
+            {
+                Marshal.Copy(_cpuPixels, 0, locked.Address, _cpuPixels.Length);
+            }
+            else
+            {
+                for (var y = 0; y < height; y++)
+                {
+                    Marshal.Copy(
+                        _cpuPixels,
+                        y * rowBytes,
+                        IntPtr.Add(locked.Address, y * locked.RowBytes),
+                        rowBytes);
+                }
+            }
         }
 
-        for (var y = 0; y < height; y++)
-        {
-            Marshal.Copy(
-                _cpuPixels,
-                y * rowBytes,
-                IntPtr.Add(locked.Address, y * locked.RowBytes),
-                rowBytes);
-        }
+        RecordPresentedFrame();
     }
 
     private (int Width, int Height) ResolveOutputSize(int fallbackWidth, int fallbackHeight)
     {
-        OutputResolution resolution = _settings.CreateEffectiveForGame(_gameId).OutputResolution;
-        return OutputResolutionSizes.TryGetSize(resolution, out var width, out var height)
+        return OutputResolutionSizes.TryGetSize(
+                _effectiveOutputResolution,
+                out var width,
+                out var height)
             ? (width, height)
             : (fallbackWidth, fallbackHeight);
     }
@@ -9713,10 +9841,14 @@ public partial class MainWindow : Window, IDisposable
         StatusText.Text = $"Cheats: {_cheats.ActiveCount} enabled ({_cheatPath}).";
     }
 
-    private VideoRegion ResolveRegionForBios(string? path, string? gameId)
+    private VideoRegion ResolveRegionForBios(
+        string? path,
+        string? gameId,
+        AppSettings? effectiveSettings = null)
     {
-        VideoRegion detected = _settings.Region;
-        if (_settings.AutoRegion && !string.IsNullOrWhiteSpace(path))
+        AppSettings settings = effectiveSettings ?? _settings;
+        VideoRegion detected = settings.Region;
+        if (settings.AutoRegion && !string.IsNullOrWhiteSpace(path))
         {
             try
             {
@@ -9725,7 +9857,7 @@ public partial class MainWindow : Window, IDisposable
                 {
                     BiosVideoStandard.Pal => VideoRegion.Pal1,
                     BiosVideoStandard.Ntsc => VideoRegion.Ntsc,
-                    _ => _settings.Region,
+                    _ => settings.Region,
                 };
             }
             catch (Exception exception) when (exception is IOException
@@ -9740,7 +9872,7 @@ public partial class MainWindow : Window, IDisposable
             }
         }
 
-        return _settings.ResolveRegionForGame(gameId, detected);
+        return settings.ResolveRegionForGame(gameId, detected);
     }
 
     private InputManager CreateInputManager()
@@ -9804,12 +9936,12 @@ public partial class MainWindow : Window, IDisposable
             _machine = new FiveDoMachine(tuning)
             {
                 PbusSource = _input,
-                AudioSink = _audio,
                 BeforeFrame = ApplyCheats,
                 CdAudioVolume = effective.CdAudioVolume,
                 CdAudioMuted = effective.CdAudioMuted,
                 Deinterlace = effective.Deinterlace,
             };
+            UpdateAudioSinkCore();
             if (effective.TryResolveOdeRoot(out string odeRoot))
             {
                 _machine.Cdrom.OdeRoot = odeRoot;
@@ -10226,6 +10358,11 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnFramePresented(object? sender, FramePresentedEventArgs e)
     {
+        RecordPresentedFrame();
+    }
+
+    private void RecordPresentedFrame()
+    {
         if (_waitingForFirstFrame && _firstVisibleFrameSubmitted)
         {
             HideLoadingOverlay();
@@ -10402,6 +10539,26 @@ public partial class MainWindow : Window, IDisposable
         }
     }
 
+    private void RequestActiveRendererRedraw()
+    {
+        if (_cpuVideo is not null)
+        {
+            RenderCpuFrame();
+        }
+        else if (_direct3DPresenter)
+        {
+            Direct3DVideo.RequestRedraw();
+        }
+        else if (_vulkanPresenter)
+        {
+            VulkanVideo.RequestRedraw();
+        }
+        else if (Video.IsVisible)
+        {
+            Video.RequestRedraw();
+        }
+    }
+
     private void StopDisplayRefresh()
     {
         _displayTimer?.Stop();
@@ -10412,9 +10569,14 @@ public partial class MainWindow : Window, IDisposable
 
     private NvramStore CreateNvramStore(string? gameId)
     {
+        return CreateNvramStore(_settings.CreateEffectiveForGame(gameId), gameId);
+    }
+
+    private NvramStore CreateNvramStore(AppSettings effective, string? gameId)
+    {
         try
         {
-            return _settings.CreateEffectiveForGame(gameId).CreateNvramStore(gameId);
+            return effective.CreateNvramStore(gameId);
         }
         catch (ArgumentException exception)
         {
@@ -10424,7 +10586,7 @@ public partial class MainWindow : Window, IDisposable
                 exception,
                 "Per-game NVRAM store requested without a game ID; using the shared image.");
             return new NvramStore(
-                Path.Combine(_settings.ResolveNvramDirectory(), NvramLayout.LegacyFileName));
+                Path.Combine(effective.ResolveNvramDirectory(), NvramLayout.LegacyFileName));
         }
     }
 
@@ -10446,12 +10608,13 @@ public partial class MainWindow : Window, IDisposable
 
     private void ReplaceNvramStore(string? gameId)
     {
+        AppSettings effective = _settings.CreateEffectiveForGame(gameId);
         NvramStore previous = _nvramStore;
-        _nvramStore = CreateNvramStore(gameId);
+        _nvramStore = CreateNvramStore(effective, gameId);
         _nvramGameId = gameId ?? string.Empty;
-        _nvramMode = _settings.NvramStorageMode;
-        _nvramVersion = _settings.NvramVersion;
-        _nvramDirectory = _settings.NvramDirectory;
+        _nvramMode = effective.NvramStorageMode;
+        _nvramVersion = effective.NvramVersion;
+        _nvramDirectory = effective.NvramDirectory;
         previous.Dispose();
     }
 

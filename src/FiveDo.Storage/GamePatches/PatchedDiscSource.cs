@@ -85,4 +85,13 @@ public sealed class PatchedDiscSource : IDiscSource
         _baseline.Dispose();
         _source.Dispose();
     }
+
+    internal void ReleaseOverlaysWithoutSource()
+    {
+        _baseline.Dispose();
+        if (_source is PatchedDiscSource inner)
+        {
+            inner.ReleaseOverlaysWithoutSource();
+        }
+    }
 }

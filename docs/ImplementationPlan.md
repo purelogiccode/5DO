@@ -1,8 +1,8 @@
 # 5DO Implementation Plan
 
 **Snapshot:** 2026-12-16
-**Release:** v1.25.0 (setup installers ship in the next release built from master)
-**Suite:** 3,374/3,374
+**Release:** v1.25.1 (deep-review fixes and published Windows setup installers)
+**Suite:** 3,396/3,396
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -275,7 +275,8 @@ developer candidates.
 
 ## 3. Completed baseline
 
-**v1.25.0** is the current baseline:
+**v1.25.1** is the current baseline (v1.25.0 features plus the deep-review bug fixes,
+per-game overscan/right-click library menus, and published Windows setup installers):
 
 - **Compatibility:** 414 unique titles soaked at 30,000 frames (60,000 for known-slow
   titles), a 378-title beyond-title matrix, **375 playable**, 0 `Behind`, 0 `Regression`.

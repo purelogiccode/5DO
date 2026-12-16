@@ -1,5 +1,57 @@
 # What's new in 5DO
 
+## 1.25.1 - 2026-12-16
+
+**Released:** 2026-12-16
+
+5DO 1.25.1 is a deep-review bug-fix and packaging release on top of 1.25.0.
+Save-state formats and the recorded compatibility baselines are unchanged; it fixes data
+safety, emulation, audio, frontend lifecycle, input, networking, and packaging defects
+found in a full codebase review.
+
+- **Windows setup installers are now published.** Unsigned Inno Setup installers for x64
+  and arm64 (`5do-1.25.1-win-x64-setup.exe`, `5do-1.25.1-win-arm64-setup.exe`) join the
+  portable ZIPs and Linux packages on the release page. The installer backs up existing
+  `.iso`/`.cue`/`.chd`/`.bin`/`.m3u` associations and restores them on uninstall only when
+  5DO still owns them. Installed copies carry a `.5do-install` marker, so the in-app
+  updater downloads the latest setup installer instead of overwriting an Inno-managed
+  directory like a portable ZIP. Setup builds now require PowerShell 7 and Inno Setup
+  6.3+, derive their version from `PACKAGE.txt`, and the Windows CI smoke test seeds and
+  verifies association restoration.
+- **Data-safety fixes.** Orphan/per-game cleanup only removes files with clear 5DO
+  provenance, so unrelated personal files in shared folders such as Pictures are never
+  deleted. Corrupt or unreadable settings files no longer clear stored secure
+  RetroAchievements tokens/API keys on the next save, JSON `null` roots and malformed game
+  profiles are rejected consistently, case-insensitive duplicate library-state keys load
+  without throwing, and the ODE virtual-disc root rejects symlink/reparse-point escapes.
+- **Emulation correctness.** Fixed VDLP high-resolution VRAM address wrapping and
+  out-of-bounds reads; arbitrary CEL read modulo; CEL cycle bounds and retained-state reset;
+  JIT high-resolution mirroring bypass and soft-reset CPSR synchronization; RAM write
+  observer ordering/duplication; CD-DA save-state sector reload and range validation;
+  state-inspector length overflow and memory-state size checks; BIOS size pre-checks;
+  archived CUE BOM/MSF handling; rcheevos fixed-point/legacy parsing; OpenGL FSR texture
+  limits and initialization cleanup; and OpenAL buffer upload/queue error handling.
+- **Networking, IPC, and CLI.** Lobby/direct UDP transports validate packet sources and
+  clean up failed binds; RetroAchievements handles non-object JSON, exact leaderboard
+  score removal, and queue persistence failures; IPC handles null commands, faults
+  desynchronized client connections after timeouts, and uses unique atomic token temp
+  files; CLI missing option values and `fs extract` containment are hardened.
+- **Frontend reliability.** Fixed the hosted-netplay stop UI deadlock, netplay pause
+  recovery, audio wrapper application/device-disable races, effective per-game input
+  devices, transactional per-game settings validation and override clearing, profile
+  override shadowing, settings global-input overwrite, IPC token rotation during
+  validation, per-game NVRAM/region resolution, patch-set hash preservation on save/load,
+  CPU fallback presentation/cadence, OpenGL surface reattachment, renderer resizing and
+  invalidation, update/FFmpeg dialog cancellation, save-slot error reporting, and bound
+  tooltip localization.
+- **Included post-1.25.0 features.** Per-game overscan crop overrides, right-click
+  **Per-Game Settings...** / **Game Details...** library menus, and the left/right/bottom
+  Eye of Typhoon overscan recommendation remain included.
+
+Validation: **3,396/3,396 tests**, Release build, format, InspectCode clean,
+`mkdocs --strict`, desktop smoke, and local Windows setup install/association
+restore/uninstall checks.
+
 ## 1.25.0 - 2026-12-15
 
 **Released:** 2026-12-15
@@ -30,7 +82,7 @@ and frame/audio hashes stay unchanged.
   null-audio hashes across the change.
 - **Curated compatibility recommendations.** AutoBahn Tokio (retail and demo) now
   recommends ARM60 datasheet timing plus CEL Opera busy timing, and The Eye of Typhoon
-  variants recommend a 4-pixel left/right/bottom overscan crop. Recommendations apply
+  variants recommend a 4-pixel left/bottom overscan crop. Recommendations apply
   automatically when automatic game fixes are on and no per-game profile exists; cold
   starts retune once the disc game ID is known, and high-resolution presentation scales
   the crop correctly. **Disc > Compatibility...** shows and persists them.

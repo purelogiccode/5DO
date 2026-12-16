@@ -57,18 +57,19 @@ public static class GameSettingsOverrides
         ArgumentNullException.ThrowIfNull(settings);
         string id = NormalizeGameId(gameId);
         GameSettingsOverride? profile = settings.GetGameSettingsOverride(id);
+        IReadOnlyList<string>? inputOverride = settings.GetInputDeviceOverride(id);
         AppSettings effective = settings.CreateEffectiveForGame(id);
         return
         [
             State("renderer", settings.Renderer.ToString(), profile?.Renderer?.ToString(), effective.Renderer.ToString()),
             State("output", settings.OutputResolution.ToString(), profile?.OutputResolution?.ToString(), effective.OutputResolution.ToString()),
-            State("filter", settings.Filter.ToString(), profile?.Filter?.ToString(), effective.ResolveFilter(id).ToString()),
+            State("filter", settings.Filter.ToString(), (settings.GetFilterOverride(id) ?? profile?.Filter)?.ToString(), effective.ResolveFilter(id).ToString()),
             State("aspect", settings.Aspect.ToString(), profile?.Aspect?.ToString(), effective.Aspect.ToString()),
             State("overscan", FormatCrop(settings.ResolveOverscan()), profile?.Overscan is { } crop ? FormatCrop(crop) : null, FormatCrop(effective.ResolveOverscan())),
             State("vsync", settings.Vsync.ToString(), profile?.Vsync?.ToString(), effective.Vsync.ToString()),
             State("audio-device", DisplayDevice(settings.AudioDevice), profile?.AudioDevice is null ? null : DisplayDevice(profile.AudioDevice), DisplayDevice(effective.AudioDevice)),
             State("volume", FormatVolume(settings.Volume), profile?.AudioVolume is null ? null : FormatVolume(profile.AudioVolume.Value), FormatVolume(effective.Volume)),
-            State("input-devices", string.Join(",", settings.InputDevices), profile is { InputDevices.Count: > 0 } ? string.Join(",", profile.InputDevices) : null, string.Join(",", effective.ResolveInputDevices(id))),
+            State("input-devices", string.Join(",", settings.InputDevices), inputOverride is { Count: > 0 } ? string.Join(",", inputOverride) : profile is { InputDevices.Count: > 0 } ? string.Join(",", profile.InputDevices) : null, string.Join(",", effective.ResolveInputDevices(id))),
         ];
     }
 
@@ -130,15 +131,13 @@ public static class GameSettingsOverrides
     {
         ArgumentNullException.ThrowIfNull(settings);
         string id = NormalizeGameId(gameId);
-        GameSettingsOverride? existing = settings.GetGameSettingsOverride(id);
-        if (existing is null)
-        {
-            return;
-        }
-
-        GameSettingsOverride profile = existing.Clone();
+        GameSettingsOverride profile = settings.GetGameSettingsOverride(id)?.Clone() ?? new GameSettingsOverride();
         var all = string.IsNullOrWhiteSpace(key) || string.Equals(key, "all", StringComparison.OrdinalIgnoreCase);
         var target = all ? string.Empty : key!.Trim().ToLowerInvariant();
+        if (!all && !Keys.Contains(target, StringComparer.Ordinal) && !string.Equals(target, "custom-aspect", StringComparison.Ordinal))
+        {
+            throw new ArgumentException($"Unknown per-game setting '{key}'.", nameof(key));
+        }
         if (all || string.Equals(target, "renderer", StringComparison.Ordinal))
         {
             profile.Renderer = null;
@@ -190,11 +189,6 @@ public static class GameSettingsOverrides
         {
             profile.InputDevices.Clear();
             settings.SetInputDeviceOverride(id, null);
-        }
-
-        if (!all && !Keys.Contains(target, StringComparer.Ordinal) && !string.Equals(target, "custom-aspect", StringComparison.Ordinal))
-        {
-            throw new ArgumentException($"Unknown per-game setting '{key}'.", nameof(key));
         }
 
         settings.SetGameSettingsOverride(id, profile.HasAny ? profile : null);

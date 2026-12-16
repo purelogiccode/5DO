@@ -77,7 +77,7 @@ public static class LuaInputScript
                 $"Lua input script '{chunkName}' failed: {exception.DecoratedMessage}",
                 exception);
         }
-        catch (ArgumentException exception)
+        catch (Exception exception) when (exception is ArgumentException or FormatException)
         {
             throw new FormatException(
                 $"Lua input script '{chunkName}' emitted invalid input: {exception.Message}",

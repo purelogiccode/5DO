@@ -114,8 +114,15 @@ public sealed class BiosLibrary
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var resolved = Path.GetFullPath(path);
-        var bytes = File.ReadAllBytes(resolved);
         var fileName = Path.GetFileName(resolved);
+        long fileLength = new FileInfo(resolved).Length;
+        if (fileLength is 0 or > EmulatorConstants.RomBankSize)
+        {
+            throw new InvalidDataException(
+                $"BIOS file '{fileName}' is {fileLength} bytes; expected 1 MB or a smaller BIOS2/font ROM.");
+        }
+
+        var bytes = File.ReadAllBytes(resolved);
         var md5 = Convert.ToHexStringLower(MD5.HashData(bytes));
         var knownCatalog = catalog ?? BiosCatalog.Default;
         var isKnown = knownCatalog.TryGet(md5, out BiosDescriptor descriptor);

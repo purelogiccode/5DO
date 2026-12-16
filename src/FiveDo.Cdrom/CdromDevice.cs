@@ -102,6 +102,7 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
     private ulong _audioStartCycle;
     private int _audioSampleLba;
     private int _audioSampleOffset;
+    private int _audioSectorLba = -1;
     private double _audioVolume = DefaultAudioVolume;
     private bool _audioMuted;
     private int _discReadErrorCount;
@@ -464,7 +465,7 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
                 return false;
             }
 
-            if (_audioSampleOffset == 0)
+            if (_audioSampleOffset == 0 || _audioSectorLba != _audioSampleLba)
             {
                 try
                 {
@@ -474,6 +475,8 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
                         _audioPlaying = false;
                         return false;
                     }
+
+                    _audioSectorLba = _audioSampleLba;
                 }
                 catch (Exception exception)
                 {
@@ -995,9 +998,18 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
         _poll = reader.ReadByte();
         _xbusStatus = reader.ReadByte();
         _statusLength = reader.ReadByte();
+        if (_statusLength > _status.Length)
+        {
+            throw new InvalidStateException($"Invalid CD-ROM status length {_statusLength}.");
+        }
+
         _dataLength = reader.ReadInt32();
         _dataPointer = reader.ReadInt32();
         _commandPointer = reader.ReadByte();
+        if (_commandPointer > _command.Length)
+        {
+            throw new InvalidStateException($"Invalid CD-ROM command pointer {_commandPointer}.");
+        }
         _requested = reader.ReadInt32();
         _meiStatus = (MeiError)reader.ReadUInt32();
         _currentSector = reader.ReadInt32();
@@ -1084,6 +1096,22 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
             _audioStartCycle = reader.ReadUInt64();
             _audioSampleLba = reader.ReadInt32();
             _audioSampleOffset = reader.ReadInt32();
+            if (_audioSampleOffset is < 0 or > RawSectorSize)
+            {
+                throw new InvalidStateException($"Invalid CD-DA sample offset {_audioSampleOffset}.");
+            }
+
+            if (_audioPlaying
+                && (_audioStartLba < 0
+                    || _audioEndLba < _audioStartLba
+                    || _audioStartLba > _totalSectorCount
+                    || _audioEndLba > _totalSectorCount))
+            {
+                throw new InvalidStateException(
+                    $"Invalid CD-DA playback range {_audioStartLba}-{_audioEndLba} for {_totalSectorCount} sectors.");
+            }
+
+            _audioSectorLba = -1;
         }
         else
         {
@@ -1096,6 +1124,7 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
             _audioStartCycle = 0;
             _audioSampleLba = 0;
             _audioSampleOffset = 0;
+            _audioSectorLba = -1;
         }
 
         if (version >= 4)

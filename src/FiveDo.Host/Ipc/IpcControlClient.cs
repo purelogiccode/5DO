@@ -49,6 +49,7 @@ public sealed class IpcControlClient : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private long _nextId;
     private bool _disposed;
+    private bool _faulted;
 
     private IpcControlClient(Stream stream, string? token)
     {
@@ -150,6 +151,12 @@ public sealed class IpcControlClient : IAsyncDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (_faulted)
+            {
+                throw new IpcClientException(
+                    "The IPC connection was interrupted by an earlier failure. Reconnect to 5DO.");
+            }
+
             byte[] payload = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
                 framed,
                 IpcJsonContext.Default.IpcRequest);
@@ -160,25 +167,37 @@ public sealed class IpcControlClient : IAsyncDisposable
                 await IpcFrameWriter.WriteAsync(_stream, payload, linked.Token).ConfigureAwait(false);
                 string line = await _reader.ReadLineAsync(linked.Token).ConfigureAwait(false)
                     ?? throw new IpcClientException("5DO closed the IPC connection before responding.");
-                return System.Text.Json.JsonSerializer.Deserialize(
+                IpcResponse response = System.Text.Json.JsonSerializer.Deserialize(
                            line,
                            IpcJsonContext.Default.IpcResponse)
                        ?? throw new IpcClientException("5DO returned an empty IPC response.");
+                if (response.Id != id)
+                {
+                    Fault();
+                    throw new IpcClientException(
+                        $"5DO returned a response for request {response.Id} while request {id} was pending.");
+                }
+
+                return response;
             }
             catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
             {
+                Fault();
                 throw new IpcClientException("5DO did not answer the IPC request in time.", exception);
             }
             catch (IpcFrameTooLargeException exception)
             {
+                Fault();
                 throw new IpcClientException("5DO returned an oversized IPC response.", exception);
             }
             catch (System.Text.Json.JsonException exception)
             {
+                Fault();
                 throw new IpcClientException("5DO returned an unreadable IPC response.", exception);
             }
             catch (Exception exception) when (exception is IOException or ObjectDisposedException)
             {
+                Fault();
                 throw new IpcClientException("The IPC connection failed.", exception);
             }
         }
@@ -199,6 +218,19 @@ public sealed class IpcControlClient : IAsyncDisposable
         _disposed = true;
         _gate.Dispose();
         await _stream.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private void Fault()
+    {
+        _faulted = true;
+        try
+        {
+            _stream.Dispose();
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            // The connection is already unusable.
+        }
     }
 
     private static async ValueTask<Stream> ConnectStreamAsync(

@@ -328,7 +328,8 @@ public sealed class IpcControlServer : IAsyncDisposable
         IpcRequest request,
         CancellationToken cancellationToken)
     {
-        string command = request.Command.Trim().ToLowerInvariant();
+        // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
+        string command = (request.Command ?? string.Empty).Trim().ToLowerInvariant();
         try
         {
             return command switch

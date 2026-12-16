@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text;
 using FiveDo.Core;
 using FiveDo.Storage;
@@ -175,6 +176,22 @@ public sealed class ArchiveDiscImageTests
         DiscImageException exception = Assert.Throws<DiscImageException>(
             () => DiscImageFactory.Open(zipPath));
         Assert.Contains("must be extracted", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ZipCueBin_AcceptsUtf8Bom()
+    {
+        using var temp = new TempDirectory();
+        var zipPath = Path.Combine(temp.Path, "bom.zip");
+        byte[] cue = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(CueText())).ToArray();
+        CreateZip(
+            zipPath,
+            ("game.bin", BuildBin()),
+            ("game.cue", cue));
+
+        using IDiscSource source = DiscImageFactory.Open(zipPath);
+
+        Assert.Equal(4, source.SectorCount);
     }
 
     [Fact]

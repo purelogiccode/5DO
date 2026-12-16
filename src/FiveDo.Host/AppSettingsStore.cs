@@ -79,7 +79,8 @@ public static class AppSettingsStore
             var json = File.ReadAllText(resolved);
             AppSettings settings = JsonSerializer.Deserialize(
                 json,
-                AppSettingsJsonContext.Default.AppSettings) ?? new AppSettings();
+                AppSettingsJsonContext.Default.AppSettings)
+                ?? throw new JsonException("The settings file root must be a JSON object.");
             return new SettingsFileInfo(true, true, settings.SettingsVersion, null);
         }
         catch (JsonException exception)
@@ -139,10 +140,7 @@ public static class AppSettingsStore
         var resolved = path ?? DefaultPath;
         if (!File.Exists(resolved))
         {
-            var defaults = new AppSettings { SettingsVersion = AppSettings.CurrentVersion };
-            defaults.RetroAchievementsToken = tokenStore.Load() ?? string.Empty;
-            defaults.RetroAchievementsWebApiKey = webApiKeyStore.Load() ?? string.Empty;
-            return defaults;
+            return CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
         }
 
         try
@@ -150,7 +148,8 @@ public static class AppSettingsStore
             var json = File.ReadAllText(resolved);
             AppSettings settings = JsonSerializer.Deserialize(
                 json,
-                AppSettingsJsonContext.Default.AppSettings) ?? new AppSettings();
+                AppSettingsJsonContext.Default.AppSettings)
+                ?? throw new JsonException("The settings file root must be a JSON object.");
             int loadedVersion = settings.SettingsVersion;
             if (settings.SettingsVersion > AppSettings.CurrentVersion)
             {
@@ -250,77 +249,7 @@ public static class AppSettingsStore
                     continue;
                 }
 
-                if (!Enum.IsDefined(profile.Profile))
-                {
-                    profile.Profile = EmulationProfile.Custom;
-                }
-
-                if (!Enum.IsDefined(profile.Region))
-                {
-                    profile.Region = VideoRegion.Ntsc;
-                }
-
-                if (!Enum.IsDefined(profile.ArmTiming))
-                {
-                    profile.ArmTiming = ArmTimingMode.FreeDoCompatible;
-                }
-
-                if (!Enum.IsDefined(profile.ClioTimers))
-                {
-                    profile.ClioTimers = ClioTimerMode.FreeDoCompatible;
-                }
-
-                if (!Enum.IsDefined(profile.CelTiming))
-                {
-                    profile.CelTiming = CelTimingMode.FreeDoCompatible;
-                }
-
-                if (!Enum.IsDefined(profile.CdromTiming))
-                {
-                    profile.CdromTiming = CdromTimingMode.FreeDoCompatible;
-                }
-
-                if (!Enum.IsDefined(profile.CdSpeed))
-                {
-                    profile.CdSpeed = CdSpeed.X2;
-                }
-
-                if (!Enum.IsDefined(profile.MemoryConfiguration))
-                {
-                    profile.MemoryConfiguration = MemoryConfiguration.Dram2MbVram1Mb;
-                }
-
-                if (!Enum.IsDefined(profile.CpuBackend))
-                {
-                    profile.CpuBackend = CpuBackendKind.Interpreter;
-                }
-
-                if (!double.IsFinite(profile.CpuClockMultiplier)
-                    || profile.CpuClockMultiplier is < 0.5 or > 4.0)
-                {
-                    profile.CpuClockMultiplier = 1.0;
-                }
-
-                if (!float.IsFinite(profile.CdAudioVolume) || profile.CdAudioVolume is < 0 or > 1)
-                {
-                    profile.CdAudioVolume = 0.8f;
-                }
-
-                if (profile.RunAheadFrames is < 0 or > AppSettings.MaxRunAheadFrames)
-                {
-                    profile.RunAheadFrames = null;
-                }
-
-                if (profile.FrameDelayFrames is < 0 or > AppSettings.MaxFrameDelayFrames)
-                {
-                    profile.FrameDelayFrames = null;
-                }
-
-                if (profile.AudioSyncMilliseconds is < AppSettings.MinAudioSyncMilliseconds
-                    or > AppSettings.MaxAudioSyncMilliseconds)
-                {
-                    profile.AudioSyncMilliseconds = null;
-                }
+                profile.Normalize();
             }
 
             // JSON can deserialize null despite the non-nullable annotation.
@@ -698,7 +627,7 @@ public static class AppSettingsStore
                 exception,
                 "Settings file {Path} is invalid; using defaults.",
                 resolved);
-            return new AppSettings { SettingsVersion = AppSettings.CurrentVersion };
+            return CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -707,8 +636,18 @@ public static class AppSettingsStore
                 exception,
                 "Settings file {Path} could not be read; using defaults.",
                 resolved);
-            return new AppSettings { SettingsVersion = AppSettings.CurrentVersion };
+            return CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
         }
+    }
+
+    private static AppSettings CreateDefaultsWithSecrets(
+        SecureTokenStore tokenStore,
+        SecureTokenStore webApiKeyStore)
+    {
+        var defaults = new AppSettings { SettingsVersion = AppSettings.CurrentVersion };
+        defaults.RetroAchievementsToken = tokenStore.Load() ?? string.Empty;
+        defaults.RetroAchievementsWebApiKey = webApiKeyStore.Load() ?? string.Empty;
+        return defaults;
     }
 
     private static string NormalizeText(string? value) => value?.Trim() ?? string.Empty;
@@ -845,7 +784,8 @@ public static class AppSettingsStore
         try
         {
             using JsonDocument document = JsonDocument.Parse(json);
-            return document.RootElement.TryGetProperty("RetroAchievementsToken", out JsonElement value)
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("RetroAchievementsToken", out JsonElement value)
                 && value.ValueKind == JsonValueKind.String
                 ? value.GetString()
                 : null;

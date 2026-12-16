@@ -26,6 +26,19 @@ public sealed class AppSettingsStoreTests
     }
 
     [Fact]
+    public void Load_JsonNullRootUsesDefaultsWithoutThrowing()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        File.WriteAllText(path, "null");
+
+        AppSettings settings = AppSettingsStore.Load(path);
+
+        Assert.Equal(AppSettings.CurrentVersion, settings.SettingsVersion);
+        Assert.False(AppSettingsStore.Inspect(path).Valid);
+    }
+
+    [Fact]
     public void Load_DefaultsAnOlderFileToTheSystemLocale()
     {
         using var temp = new TemporaryDirectory();
@@ -1053,6 +1066,90 @@ public sealed class AppSettingsStoreTests
         Assert.Equal("Joypad", normalized.InputDevices[1]);
         Assert.Null(normalized.NvramStorageMode);
         Assert.Null(normalized.NvramVersion);
+    }
+
+    [Fact]
+    public void Load_NormalizesInvalidGameProfiles()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        File.WriteAllText(
+            path,
+            """
+            {
+              "SettingsVersion": 16,
+              "GameProfiles": {
+                "A1B2C3D4": {
+                  "Profile": 999,
+                  "Region": 999,
+                  "ArmTiming": 999,
+                  "ClioTimers": 999,
+                  "CelTiming": 999,
+                  "CdromTiming": 999,
+                  "CdSpeed": 999,
+                  "MemoryConfiguration": 999,
+                  "CpuBackend": 999,
+                  "CpuClockMultiplier": 99.0,
+                  "CdAudioVolume": 9.0,
+                  "RunAheadFrames": 99,
+                  "FrameDelayFrames": 99,
+                  "AudioSyncMilliseconds": 9999,
+                  "BiosMd5": "not-an-md5",
+                  "FixMode": 999,
+                  "Renderer": 999,
+                  "OutputResolution": 999,
+                  "Aspect": 999,
+                  "CustomAspect": 99.0,
+                  "AudioVolume": 9.0,
+                  "Filter": 999,
+                  "Deinterlace": 999,
+                  "NvramStorageMode": 999,
+                  "NvramVersion": 99,
+                  "Overscan": {
+                    "Left": -5,
+                    "Top": 99,
+                    "Right": 4,
+                    "Bottom": -2
+                  },
+                  "InputDevices": [ "Mouse", "bogus", "Joypad" ]
+                }
+              }
+            }
+            """);
+
+        AppSettings loaded = AppSettingsStore.Load(path);
+        GameProfile? profile = loaded.GetGameProfile("A1B2C3D4");
+
+        Assert.NotNull(profile);
+        Assert.Equal(EmulationProfile.Custom, profile.Profile);
+        Assert.Equal(VideoRegion.Ntsc, profile.Region);
+        Assert.Equal(ArmTimingMode.FreeDoCompatible, profile.ArmTiming);
+        Assert.Equal(ClioTimerMode.FreeDoCompatible, profile.ClioTimers);
+        Assert.Equal(CelTimingMode.FreeDoCompatible, profile.CelTiming);
+        Assert.Equal(CdromTimingMode.FreeDoCompatible, profile.CdromTiming);
+        Assert.Equal(CdSpeed.X2, profile.CdSpeed);
+        Assert.Equal(MemoryConfiguration.Dram2MbVram1Mb, profile.MemoryConfiguration);
+        Assert.Equal(CpuBackendKind.Interpreter, profile.CpuBackend);
+        Assert.Equal(1.0, profile.CpuClockMultiplier);
+        Assert.Equal(0.8f, profile.CdAudioVolume);
+        Assert.Null(profile.RunAheadFrames);
+        Assert.Null(profile.FrameDelayFrames);
+        Assert.Null(profile.AudioSyncMilliseconds);
+        Assert.Equal(string.Empty, profile.BiosMd5);
+        Assert.Null(profile.FixMode);
+        Assert.Null(profile.Renderer);
+        Assert.Null(profile.OutputResolution);
+        Assert.Null(profile.Aspect);
+        Assert.Null(profile.CustomAspect);
+        Assert.Null(profile.AudioVolume);
+        Assert.Null(profile.Filter);
+        Assert.Null(profile.Deinterlace);
+        Assert.Null(profile.NvramStorageMode);
+        Assert.Null(profile.NvramVersion);
+        Assert.Equal(new CropInsets(0, 32, 4, 0), profile.Overscan);
+        Assert.Equal(PbusEncoder.MaxPorts, profile.InputDevices.Count);
+        Assert.Equal("Mouse", profile.InputDevices[0]);
+        Assert.Equal("Joypad", profile.InputDevices[1]);
     }
 
     [Fact]

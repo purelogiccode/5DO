@@ -733,7 +733,8 @@ public sealed class RetroAchievementsClient : IDisposable
     private static List<RaUnlock> ParseUnlocks(JsonElement root, string propertyName)
     {
         var unlocks = new List<RaUnlock>();
-        if (!root.TryGetProperty(propertyName, out JsonElement array)
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty(propertyName, out JsonElement array)
             || array.ValueKind != JsonValueKind.Array)
         {
             return unlocks;
@@ -849,7 +850,8 @@ public sealed class RetroAchievementsClient : IDisposable
 
     private static string GetString(JsonElement element, string propertyName)
     {
-        if (!element.TryGetProperty(propertyName, out JsonElement property))
+        if (element.ValueKind != JsonValueKind.Object
+            || !element.TryGetProperty(propertyName, out JsonElement property))
         {
             return string.Empty;
         }
@@ -864,7 +866,8 @@ public sealed class RetroAchievementsClient : IDisposable
 
     private static uint GetUInt32(JsonElement element, string propertyName)
     {
-        if (!element.TryGetProperty(propertyName, out JsonElement property))
+        if (element.ValueKind != JsonValueKind.Object
+            || !element.TryGetProperty(propertyName, out JsonElement property))
         {
             return 0;
         }
@@ -881,7 +884,8 @@ public sealed class RetroAchievementsClient : IDisposable
 
     private static int GetInt32(JsonElement element, string propertyName)
     {
-        if (!element.TryGetProperty(propertyName, out JsonElement property))
+        if (element.ValueKind != JsonValueKind.Object
+            || !element.TryGetProperty(propertyName, out JsonElement property))
         {
             return 0;
         }
@@ -898,7 +902,8 @@ public sealed class RetroAchievementsClient : IDisposable
 
     private static long GetInt64(JsonElement element, string propertyName)
     {
-        if (!element.TryGetProperty(propertyName, out JsonElement property))
+        if (element.ValueKind != JsonValueKind.Object
+            || !element.TryGetProperty(propertyName, out JsonElement property))
         {
             return 0;
         }
@@ -915,7 +920,8 @@ public sealed class RetroAchievementsClient : IDisposable
 
     private static bool GetBool(JsonElement element, string propertyName, bool defaultValue)
     {
-        if (!element.TryGetProperty(propertyName, out JsonElement property))
+        if (element.ValueKind != JsonValueKind.Object
+            || !element.TryGetProperty(propertyName, out JsonElement property))
         {
             return defaultValue;
         }
@@ -932,7 +938,8 @@ public sealed class RetroAchievementsClient : IDisposable
 
     private static double GetDouble(JsonElement element, string propertyName, double defaultValue)
     {
-        if (!element.TryGetProperty(propertyName, out JsonElement property))
+        if (element.ValueKind != JsonValueKind.Object
+            || !element.TryGetProperty(propertyName, out JsonElement property))
         {
             return defaultValue;
         }

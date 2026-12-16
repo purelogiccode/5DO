@@ -1,11 +1,16 @@
 # Known Issues
 
-**Snapshot:** 2026-12-15, v1.25.0. The 1.25.0 release adds stable per-device controller
-mapping profiles with player assignment, hot-plug preservation, global fallback, and the
-Detect and map wizard (schema 16); live OpenAL endpoint hot-plug/Bluetooth reconnect
-recovery with default-device fallback and OSD/log notices; curated AutoBahn Tokio and Eye
-of Typhoon timing/overscan recommendations; the arbitrary-CEL fast path; older-Windows
-Direct3D 11 shader compilation; and unique same-frame screenshot names. The 1.24.0 release
+**Snapshot:** 2026-12-16, v1.25.1. The 1.25.1 deep-review release fixes data-safety,
+emulation, audio, frontend lifecycle, input, networking, and packaging defects on top of
+1.25.0, publishes the unsigned Windows x64/arm64 setup installers with association
+backup/restore and setup-installer update fallback, and includes per-game overscan crop
+overrides and right-click library settings menus. The 1.25.0 release added stable
+per-device controller mapping profiles with player assignment, hot-plug preservation,
+global fallback, and the Detect and map wizard (schema 16); live OpenAL endpoint
+hot-plug/Bluetooth reconnect recovery with default-device fallback and OSD/log notices;
+curated AutoBahn Tokio and Eye of Typhoon timing/overscan recommendations; the
+arbitrary-CEL fast path; older-Windows Direct3D 11 shader compilation; and unique
+same-frame screenshot names. The 1.24.0 release
 added verified automatic updates with rollback, the read-only hardware inspector, the
 visual patch creator, safe per-game settings, the reorganized menus, and macOS
 presentation/App Nap and save-slot/startup hardening. The 1.23.0 release added in-memory
@@ -886,8 +891,10 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   [`packaging/README.md`](https://github.com/purelogiccode/5DO/blob/master/packaging/README.md).
 - Installer/package scripts are implemented for Windows, Linux, and macOS; the release
   workflow builds/publishes unsigned Windows setup installers and Linux packages, but
-  signing and notarization are not complete (the v1.25.0 release predates Windows
-  setup-installer publication). The Windows Inno Setup installer and Linux
+  signing and notarization are not complete. The unsigned Windows setup installers are
+  published beginning with v1.25.1 and direct setup-installed copies to the next setup
+  executable instead of using the portable ZIP updater. The Windows Inno Setup installer
+  and Linux
   `.deb`/`.rpm` metadata were built and validated unsigned on 2026-11-10; the macOS
   `.app`/`.dmg`/`.pkg` are built natively in CI, and the DMG is the published macOS
   bundle. The opt-in win-x64 CLI AOT build is validated, including live OpenAL; the

@@ -233,20 +233,22 @@ public static class FourDoStateConverter
 
     private static byte[] WriteMemory(FourDoSaveState fourDo)
     {
-        var writer = new StateWriter(EmulatorConstants.StockHiresRamSize + EmulatorConstants.RomSize + EmulatorConstants.NvramSize);
+        MemoryLayout layout = MemoryLayout.Stock;
+        int storedSize = layout.HiresRamSize;
+        var writer = new StateWriter(storedSize + EmulatorConstants.RomSize + EmulatorConstants.NvramSize);
         writer.WriteByte(fourDo.ArmRegisters[181] != 0 ? (byte)1 : (byte)0);
         writer.WriteBoolean(false);
         writer.WriteBoolean(false);
         writer.WriteByte((byte)MemoryConfiguration.Dram2MbVram1Mb);
         writer.WriteInt32(EmulatorConstants.RamAllocationSize);
-        writer.WriteInt32(EmulatorConstants.StockHiresRamSize);
+        writer.WriteInt32(storedSize);
 
-        var ram = new byte[EmulatorConstants.StockHiresRamSize];
-        CopySwappedWords(fourDo.ArmRam, ram.AsSpan(0, EmulatorConstants.RamSize));
-        var vram = ram.AsSpan(EmulatorConstants.VramBase, EmulatorConstants.VramSize);
-        for (var plane = 0; plane < EmulatorConstants.RamMirrorCount; plane++)
+        var ram = new byte[storedSize];
+        CopySwappedWords(fourDo.ArmRam, ram.AsSpan(0, layout.RamSize));
+        var vram = ram.AsSpan(layout.VramBase, layout.VramSize);
+        for (var plane = 1; plane < EmulatorConstants.HighResolutionVramPlanes; plane++)
         {
-            vram.CopyTo(ram.AsSpan(EmulatorConstants.RamSize + (plane * EmulatorConstants.VramSize)));
+            vram.CopyTo(ram.AsSpan(layout.VramBase + (plane * layout.VramSize)));
         }
 
         writer.WriteBytes(ram);

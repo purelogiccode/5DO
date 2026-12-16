@@ -99,6 +99,27 @@ public sealed class SecureTokenStoreTests
     }
 
     [Fact]
+    public void Load_InvalidJsonPreservesTheSecureTokenAndSaveDoesNotClearIt()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var temp = new TemporaryDirectory();
+        var settingsPath = Path.Combine(temp.Path, "settings.json");
+        var store = new SecureTokenStore(Path.Combine(temp.Path, "ra-token.dat"));
+        Assert.True(store.Save("existing-token"));
+        File.WriteAllText(settingsPath, "{invalid json");
+
+        AppSettings loaded = AppSettingsStore.Load(settingsPath, store);
+
+        Assert.Equal("existing-token", loaded.RetroAchievementsToken);
+        Assert.True(AppSettingsStore.Save(loaded, settingsPath, store));
+        Assert.Equal("existing-token", store.Load());
+    }
+
+    [Fact]
     public void Save_WithAnEmptyTokenClearsTheSecureStore()
     {
         if (!OperatingSystem.IsWindows())

@@ -1736,6 +1736,7 @@
     "ui.tip.patch_status": "Result of the last patch action.",
     "ui.per_game_settings": "Per-Game Settings...",
     "ui.tip.per_game_settings": "Override renderer, output, filter, aspect, overscan crop, vsync, audio, and input devices for this game.",
+    "ui.tip.library_game_details": "Open details for this game.",
     "ui.tip.export_patch_document": "Write this game's patch document to a standalone JSON file.",
     "ui.tip.import_patch_document": "Merge a standalone patch document JSON file into this game's entries.",
     "ui.hardware_inspector": "Hardware Inspector...",

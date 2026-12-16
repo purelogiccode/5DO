@@ -287,6 +287,14 @@ internal sealed class CelEngine
         var stop = false;
         while (_nextCcb != 0 && !stop)
         {
+            if (CelsProcessed >= 4096)
+            {
+                // Bound a corrupt or cyclic guest CCB chain instead of hanging the core.
+                _nextCcb = 0;
+                _madam.WriteRegister(NextCcbRegister, 0);
+                break;
+            }
+
             CelsProcessed++;
             _currentCcb = _nextCcb;
             _madam.WriteRegister(CurrentCcbRegister, _currentCcb);

@@ -86,7 +86,12 @@ jobs:
             $isccPath = & $findIscc
           }
           if ([string]::IsNullOrWhiteSpace($isccPath)) {
-            throw 'Inno Setup 6 (ISCC.exe) is not available.'
+            throw 'Inno Setup 6.3 or newer (ISCC.exe) is not available.'
+          }
+          $isccDir = Split-Path -Parent $isccPath
+          if (-not [string]::IsNullOrWhiteSpace($isccDir)) {
+            Add-Content -LiteralPath $env:GITHUB_PATH -Value $isccDir
+            $env:Path = "$isccDir;$env:Path"
           }
           Write-Host "Using Inno Setup: $isccPath"
 
@@ -374,6 +379,22 @@ jobs:
             Remove-Item -LiteralPath $smokeOutput -Force
           }
 
+          # Seed pre-existing associations so the uninstall check proves the installer
+          # restores them instead of deleting them.
+          $seedAssociations = {
+            New-Item -Path 'HKCU:\Software\Classes\.iso' -Force | Out-Null
+            Set-Item -Path 'HKCU:\Software\Classes\.iso' -Value 'Windows.IsoFile'
+            New-Item -Path 'HKCU:\Software\Classes\.m3u' -Force | Out-Null
+            Set-Item -Path 'HKCU:\Software\Classes\.m3u' -Value 'Test.LegacyPlaylist'
+            if (Test-Path -LiteralPath 'HKCU:\Software\Classes\.chd') {
+              $chdKey = Get-Item -LiteralPath 'HKCU:\Software\Classes\.chd'
+              if ($chdKey.GetValueNames() -contains '') {
+                Remove-ItemProperty -LiteralPath 'HKCU:\Software\Classes\.chd' -Name '(default)' -ErrorAction SilentlyContinue
+              }
+            }
+          }
+          & $seedAssociations
+
           $installArgs = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CURRENTUSER /DIR=`"$installDir`" /MERGETASKS=`"!desktopicon`""
           $installProcess = Start-Process -FilePath $installer -ArgumentList $installArgs -PassThru -Wait
           if ($installProcess.ExitCode -ne 0) {
@@ -386,6 +407,7 @@ jobs:
             'OpenAL32.dll',
             'soft_oal.dll',
             'PACKAGE.txt',
+            '.5do-install',
             "docs\ReleaseNotes-$version.md"
           )) {
             $installedFile = Join-Path $installDir $relative
@@ -471,7 +493,24 @@ jobs:
           if (Test-Path -LiteralPath 'HKCU:\Software\Classes\Applications\FiveDo.exe') {
             throw 'The uninstaller did not remove the Applications\FiveDo.exe registration.'
           }
-          Write-Host 'Windows installer install, association, smoke, and uninstall checks passed.'
+          $restoredIso = (Get-Item -LiteralPath 'HKCU:\Software\Classes\.iso').GetValue('')
+          if ($restoredIso -ne 'Windows.IsoFile') {
+            throw "The uninstaller did not restore the pre-existing .iso association: '$restoredIso'."
+          }
+          $restoredM3u = (Get-Item -LiteralPath 'HKCU:\Software\Classes\.m3u').GetValue('')
+          if ($restoredM3u -ne 'Test.LegacyPlaylist') {
+            throw "The uninstaller did not restore the pre-existing .m3u association: '$restoredM3u'."
+          }
+          if (Test-Path -LiteralPath 'HKCU:\Software\Classes\.chd') {
+            $chdKey = Get-Item -LiteralPath 'HKCU:\Software\Classes\.chd'
+            if ($chdKey.GetValueNames() -contains '') {
+              throw 'The uninstaller left an association default value on the previously unset .chd key.'
+            }
+          }
+          Remove-Item -Path 'HKCU:\Software\Classes\.iso' -Force -ErrorAction SilentlyContinue
+          Remove-Item -Path 'HKCU:\Software\Classes\.m3u' -Force -ErrorAction SilentlyContinue
+          Remove-Item -Path 'HKCU:\Software\Classes\.chd' -Force -ErrorAction SilentlyContinue
+          Write-Host 'Windows installer install, association restore, smoke, and uninstall checks passed.'
 
       - name: Verify macOS bundle architecture
         if: startsWith(matrix.rid, 'osx-')

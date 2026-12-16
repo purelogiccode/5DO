@@ -1,15 +1,21 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.25.0 is the current release**; five bundles (Windows/Linux
-x64+arm64 and macOS arm64) are built from the same gates used for v1.0.0, v1.1.0, and
-v1.2.x. macOS is published as a DMG. v1.25.0 is the per-device controller mapping, live
-audio recovery, and compatibility/performance release: stable backend-scoped gamepad
-profiles with player assignment, hot-plug preservation, global fallback, and the Detect
-and map wizard (schema 16); OpenAL default-endpoint/Bluetooth reconnect recovery with
-fallback and OSD/log notices; curated AutoBahn Tokio and Eye of Typhoon timing/overscan
-recommendations; the arbitrary-CEL fast path; older-Windows Direct3D 11 shader
-compatibility; and unique same-frame screenshot names. v1.24.0 was the automatic-update,
+**Release timing:** **v1.25.1 is the current release**; five bundles (Windows/Linux
+x64+arm64 and macOS arm64), the unsigned Windows x64/arm64 setup installers, and Linux
+packages are built from the same gates used for v1.0.0, v1.1.0, and v1.2.x. macOS is
+published as a DMG. v1.25.1 is the deep-review bug-fix and packaging release on top of
+v1.25.0: it fixes data-safety, emulation, audio, frontend lifecycle, input, networking,
+IPC, RetroAchievements, CLI, and installer/updater defects, publishes the setup
+installers with association backup/restore and setup-update fallback, and includes
+per-game overscan crop overrides and right-click library settings menus. v1.25.0 was the
+per-device controller mapping, live audio recovery, and compatibility/performance
+release: stable backend-scoped gamepad profiles with player assignment, hot-plug
+preservation, global fallback, and the Detect and map wizard (schema 16); OpenAL
+default-endpoint/Bluetooth reconnect recovery with fallback and OSD/log notices; curated
+AutoBahn Tokio and Eye of Typhoon timing/overscan recommendations; the arbitrary-CEL fast
+path; older-Windows Direct3D 11 shader compatibility; and unique same-frame screenshot
+names. v1.24.0 was the automatic-update,
 hardware-inspector, visual-patch-creator, and per-game-settings release. v1.23.0 was the
 runtime-patch, recording, notes, IPC, and CEL-profiling release. v1.22.0 was the VRR and
 paged-library release:
@@ -81,6 +87,32 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 `docs/Compatibility.md`, `docs/KnownIssues.md`, and `CHANGELOG.md` as items complete.
 
 ---
+
+## 1.25.1 deep-review bug-fix and Windows setup-installer gate
+
+- [ ] Review every commit after `v1.25.0` and fix high-confidence data-safety, emulation,
+      audio, frontend lifecycle, input, networking, IPC, RetroAchievements, CLI, storage,
+      and packaging bugs; add regression tests for each fix.
+- [ ] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, status, release
+      notes, AppStream metadata, MkDocs navigation, changelog, and what's-new to 1.25.1;
+      keep historical 1.25.0 notes truthful (left/bottom crop only; no setup assets).
+- [ ] Publish unsigned Windows x64 and arm64 setup installers with pre-existing disc/
+      playlist association backup and ownership-checked restore on uninstall, surgical
+      `Applications\FiveDo.exe` cleanup, and a `.5do-install` marker for the updater's
+      setup-installer fallback; require PowerShell 7 and Inno Setup 6.3+; include
+      AppImage `.zsync` files in `SHA256SUMS.txt` and self-verify the manifest.
+- [ ] Full Debug and Release suites **3,396/3,396**; `dotnet build`, `dotnet format`,
+      `jb inspectcode --severity=WARNING` (**0 results**), `mkdocs build --strict`,
+      compatibility-site data check, and desktop `--smoke-test` clean.
+- [ ] CI and docs workflows green on `master` before tagging.
+- [ ] Tag `v1.25.1`; verify the release workflow publishes both
+      `5do-1.25.1-win-x64-setup.exe` and `5do-1.25.1-win-arm64-setup.exe` with the five
+      bundles, Linux packages, both `.zsync` files, and both checksum manifests.
+- [ ] Download and verify every published asset/checksum; record the release run, hashes,
+      and platform results in [Compatibility.md](Compatibility.md) and [Status.md](Status.md).
+- [ ] Update the AUR `PKGBUILD` `pkgver` and architecture checksums from the published
+      Linux tarballs, refresh [LinuxDistribution.md](LinuxDistribution.md), and keep local
+      bundle copies under `src/FiveDo.Frontend.Avalonia/bin/Release`.
 
 ## 1.25.0 per-device input and audio-recovery gate
 
@@ -778,7 +810,7 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 
 ---
 
-## Next release: Linux distribution gate
+## Linux distribution gate (v1.12.0, historical)
 
 The Linux packaging scripts are in `packaging/linux/` and run from
 `.github/workflows/linux-packages.yml`. This gate turns them into release evidence; the
@@ -1425,12 +1457,12 @@ been validated.**
 | Validated desktop platform | **Windows x64 and Linux x64** | Windows WGL/ANGLE/GLES and Linux hardware OpenGL/Vulkan X11 validated; CPU fallback works |
 | Secondary desktop builds | **macOS arm64** (Vulkan/MoltenVK); **Windows arm64** and **Linux arm64** native runtime smoke | GLES 3.1, Tier B timing, Retina 2x, and DPI are unvalidated; Raspberry Pi is out of scope |
 | Compatibility set | **414 unique titles / 378 game-test-set titles**; 375 playable under the binary beyond-title rule | Per-title status must stay honest and evidenced; `TEST-09` adds the longer full-library soak |
-| Disc formats | ISO, BIN, CUE+BIN, CHD, CDI, NRG, ZIP/7z | Already implemented and tested; MDS/MDF and CCD/IMG/SUB are planned as `SYS-29` |
+| Disc formats | ISO, BIN, CUE+BIN, CHD, CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, ZIP/7z | Implemented and tested; real MDS/CCD boot-hash parity remains `SYS-29` |
 | Renderer | OpenGL default, optional Vulkan/Direct3D 11, CPU fallback | Filter family is complete; high-refresh frame interpolation is implemented (`VID-22`) |
 | Packages | One bundle per system and architecture | `5do-<version>-win-x64.zip`, `5do-<version>-win-arm64.zip`, `5do-<version>-linux-x64.tar.gz`, `5do-<version>-linux-arm64.tar.gz`, `5do-<version>-osx-arm64.dmg`; each contains the CLI, desktop app, README/license/notices/whatsnew. The .NET 11 runtime is embedded. Windows also ships unsigned `5do-<version>-win-x64-setup.exe` / `win-arm64-setup.exe` installers; Linux ships `.deb`/`.rpm`/AppImage/Flatpak |
 | Distribution model | **Donationware** | Non-commercial, source-available; voluntary donations only, no sales. The 2026-11-25 `REL-13` decision retains the FreeDO modified GNU LGPL; the 4DO game database is GPL-2.0 |
-| Version | **`v1.18.1`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
-| Release timing | **Published 2026-11-26** | Five bundles, Linux packages, and `SHA256SUMS` are attached to the GitHub release |
+| Version | **`v1.25.1`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
+| Release timing | **Published 2026-12-16** | Five bundles, Windows setup installers, Linux packages, and `SHA256SUMS` are attached to the GitHub release |
 
 ---
 

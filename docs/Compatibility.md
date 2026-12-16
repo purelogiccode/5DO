@@ -2,15 +2,23 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release (2026-12-15):** v1.25.0 adds stable per-device controller mapping
+**Current release (2026-12-16):** v1.25.1 is a deep-review bug-fix and packaging
+maintenance release on top of v1.25.0. It fixes data-safety, emulation, audio, frontend
+lifecycle, input, networking, IPC, RetroAchievements, CLI, and installer/updater defects,
+publishes the unsigned Windows x64/arm64 setup installers with association backup/restore
+and setup-update marker behavior, and includes per-game overscan crop overrides and
+right-click library settings menus. No save-state format changed; the emulation fixes
+target edge-case bounds, overflow, and lifecycle defects rather than compatibility
+behavior.
+
+**Previous release (2026-12-15):** v1.25.0 added stable per-device controller mapping
 profiles with player assignment, hot-plug preservation, global fallback, and a Detect and
 map wizard (schema 16); live OpenAL endpoint hot-plug/Bluetooth reconnect recovery with
 default-device fallback and OSD/log notices; curated AutoBahn Tokio and Eye of Typhoon
 timing/overscan recommendations; the arbitrary-CEL performance fast path; older-Windows
-Direct3D 11 shader compatibility; and unique same-frame screenshot names. Deterministic
-emulation, frame hashes, and save states are unchanged.
+Direct3D 11 shader compatibility; and unique same-frame screenshot names.
 
-**Previous release (2026-12-13):** v1.24.0 added verified automatic updates with
+**Earlier release (2026-12-13):** v1.24.0 added verified automatic updates with
 rollback, a read-only live hardware inspector with JSON/PNG snapshots and diagnostics
 attachment, the visual patch creator for disc and RAM entries, safe per-game
 presentation/audio overrides, and the reorganized desktop menus. It also accepts
@@ -1837,12 +1845,36 @@ improving presentation configuration and Windows packaging:
   uninstall. `release.yml` includes `5do-*-setup.exe` in `SHA256SUMS.txt` and release
   assets. Local x64/arm64 1.25.0 setup builds: x64 SHA-256
   `13400c68b98527015eb094146ac2e4fe1f9d9153b48df596456627ecb4ef73bd`, arm64 SHA-256
-  `742201648165d699622a25078b92a6b48dd669e45c398ab632c8b5f8cdda2647`. The already
-  published v1.25.0 release predates setup-installer publication.
+  `742201648165d699622a25078b92a6b48dd669e45c398ab632c8b5f8cdda2647`. The v1.25.1 release
+  is the first release to publish both setup executables and includes the association
+  restore and updater-marker fixes described in section 10.33.
 - **Validation:** full Debug and Release suites **3,374/3,374**; Debug/Release build 0
   warnings/0 errors; `dotnet format --verify-no-changes` clean; `jb inspectcode
   --severity=WARNING` 0 results; `mkdocs build --strict` success; compatibility-site data
   check up to date; local CLI `--overscan` set/show round-trip verified.
+
+### 10.33 v1.25.1 deep-review bug-fix and Windows setup-installer release (2026-12-16)
+
+**Windows x64 and Linux x64:** v1.25.1 is the deep-review maintenance release on top of
+v1.25.0. It fixes data-safety, emulation, audio, frontend lifecycle, input, netplay, IPC,
+RetroAchievements, CLI, and packaging defects (details in
+[ReleaseNotes-1.25.1.md](ReleaseNotes-1.25.1.md)); publishes the unsigned Windows
+x64/arm64 setup installers; restores pre-existing disc/playlist associations on uninstall
+only when 5DO still owns them; and marks Inno-installed directories with `.5do-install`
+so the in-app updater falls back to the next setup executable instead of applying a
+portable ZIP overlay. No save-state format changed; the emulation fixes target edge-case
+bounds, overflow, and lifecycle defects.
+
+| Check | Result |
+|---|---|
+| `dotnet build 5DO.sln -c Debug/Release` | 0 warnings, 0 errors |
+| Full Debug suite | **3,396/3,396** |
+| `dotnet format --verify-no-changes` | clean |
+| `jb inspectcode --severity=WARNING` | 0 results |
+| `mkdocs build --strict` and compatibility-site data check | success |
+| Desktop `--smoke-test` | passes; marker written only with `--smoke-output` |
+| Local Windows Inno Setup 6.7.1 build | x64 and arm64 setup executables build from validated bundles; x64 install/CLI/frontend smoke, seeded `.iso`/`.m3u`/`.chd` association restoration, and clean uninstall pass |
+| Tag release / published asset verification | appended after publication in [Status.md](Status.md) and this section |
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

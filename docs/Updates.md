@@ -49,6 +49,11 @@ may remain after an update.
 - **macOS DMG:** the DMG is mounted read-only, `5DO.app` is copied to staging, and the
   installed bundle is updated in place after exit. The app bundle must be writable by the
   user.
+- **Windows setup installer:** Inno-installed copies carry a `.5do-install` marker in the
+  installation directory. 5DO detects that marker and falls back to the release page /
+  setup executable instead of applying the portable ZIP overlay, so the Inno uninstall
+  record and installed file set stay consistent. Run the latest
+  `5do-<version>-win-<arch>-setup.exe` downloaded from the release page to update.
 - **Package-manager installs** (`.deb`, `.rpm`, Flatpak) and unsupported targets are not
   modified. Use the distribution package manager or the release page.
 

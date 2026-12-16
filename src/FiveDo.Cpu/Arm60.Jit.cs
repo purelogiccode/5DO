@@ -96,6 +96,9 @@ public sealed partial class Arm60
     private static readonly MethodInfo JitRamWrite32 =
         typeof(IRam).GetMethod(nameof(IRam.Write32))!;
 
+    private static readonly MethodInfo JitRamMirrorsHighResolutionWrites =
+        typeof(IRam).GetProperty(nameof(IRam.MirrorsHighResolutionWrites))!.GetMethod!;
+
     private static readonly MethodInfo JitRomOverlayGet =
         typeof(IRam).GetProperty(nameof(IRam.RomOverlay))!.GetGetMethod()!;
 
@@ -1732,10 +1735,12 @@ public sealed partial class Arm60
 
         if (byteAccess)
         {
+            EmitSyncCpsr(il, state, cpsr);
             il.Emit(OpCodes.Ldarg_0);
             il.Emit(OpCodes.Ldloc, address);
             il.Emit(OpCodes.Ldloc, value);
             il.Emit(OpCodes.Call, JitWriteByte);
+            EmitReloadCpsr(il, state, cpsr);
             EmitOverlapExit(il, address, blockStart, blockEnd, forceExit);
         }
         else if (ramSize > 0)
@@ -1758,13 +1763,17 @@ public sealed partial class Arm60
             il.Emit(OpCodes.Br, storeDone);
 
             il.MarkLabel(slowStore);
+            EmitSyncCpsr(il, state, cpsr);
             EmitBusWordStore(il, pc, user, address, value);
+            EmitReloadCpsr(il, state, cpsr);
             EmitReturnToMachine(il, forceExit);
             il.MarkLabel(storeDone);
         }
         else
         {
+            EmitSyncCpsr(il, state, cpsr);
             EmitBusWordStore(il, pc, user, address, value);
+            EmitReloadCpsr(il, state, cpsr);
             EmitReturnToMachine(il, forceExit);
         }
 
@@ -1786,6 +1795,10 @@ public sealed partial class Arm60
         il.Emit(OpCodes.Ldarg_0);
         il.Emit(OpCodes.Ldfld, JitRamField);
         il.Emit(OpCodes.Callvirt, JitRomOverlayGet);
+        il.Emit(OpCodes.Brtrue, slowPath);
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldfld, JitRamField);
+        il.Emit(OpCodes.Callvirt, JitRamMirrorsHighResolutionWrites);
         il.Emit(OpCodes.Brtrue, slowPath);
     }
 
@@ -1850,6 +1863,13 @@ public sealed partial class Arm60
         il.Emit(OpCodes.Ldloc, state);
         il.Emit(OpCodes.Ldloc, cpsr);
         il.Emit(OpCodes.Callvirt, JitCpsrSet);
+    }
+
+    private static void EmitReloadCpsr(ILGenerator il, LocalBuilder state, LocalBuilder cpsr)
+    {
+        il.Emit(OpCodes.Ldloc, state);
+        il.Emit(OpCodes.Callvirt, JitCpsrGet);
+        il.Emit(OpCodes.Stloc, cpsr);
     }
 
     private static void EmitBranch(

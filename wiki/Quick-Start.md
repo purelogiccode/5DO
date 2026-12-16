@@ -2,13 +2,11 @@
 
 ## From the release bundle
 
-1. Install the **.NET 11 Runtime** from
-   <https://dotnet.microsoft.com/download/dotnet/11.0>. It is not included in the
-   bundle.
-2. Download the bundle for your system from
-   [GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.9.1) and
-   extract it.
-3. Start the desktop app:
+1. Download the bundle (or the Windows setup installer) for your system from
+   [GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.25.1) and
+   extract it. The bundles are self-contained; no separate .NET runtime install is
+   required.
+2. Start the desktop app:
 
    ```powershell
    .\FiveDo.exe
@@ -20,9 +18,10 @@
    ./FiveDo
    ```
 
-4. Choose **Open BIOS** and select your legally obtained 3DO BIOS.
-5. Choose **Open Disc** and select an ISO, BIN, CUE+BIN, CHD, CDI, or NRG.
-6. Press **Play**.
+3. Choose **Open BIOS** and select your legally obtained 3DO BIOS.
+4. Choose **Open Disc** and select an ISO, BIN, CUE+BIN, CHD, CDI, NRG, MDS/MDX, or
+   CCD/IMG/SUB image.
+5. Press **Play**.
 
 ## From source
 

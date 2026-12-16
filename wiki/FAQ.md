@@ -8,38 +8,41 @@ assets to the wiki, issues, discussions, or pull requests.
 ## Which disc formats work?
 
 ISO (2048-byte sectors), BIN (2352-byte sectors), CUE+BIN, CHD (including parent/child),
-and M3U/M3U8 playlists for multi-disc games.
+CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, ISO/BIN/CUE+BIN inside ZIP/7z, and
+M3U/M3U8 playlists for multi-disc games.
 
 ## Is there a download?
 
-Yes. **v1.9.1** is available on
-[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.9.1). There is
-one bundle per system and architecture (Windows, Linux, and macOS on x64 and arm64),
-and each bundle contains both the desktop app and the CLI. You can also build from
-source.
+Yes. **v1.25.1** is available on
+[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.25.1). There are
+five bundles (Windows x64/arm64, Linux x64/arm64, and macOS arm64), plus unsigned
+Windows x64/arm64 setup installers and Linux `.deb`, `.rpm`, AppImage, and Flatpak
+packages. Each bundle contains both the desktop app and the CLI. You can also build
+from source.
 
 ## Do I need .NET installed?
 
-Yes. The downloaded bundles are framework-dependent and require the **.NET 11
-Runtime** installed on your machine. The runtime is not included in the bundle. Get it
-from <https://dotnet.microsoft.com/download/dotnet/11.0>.
+No. The downloaded bundles are **self-contained**: the .NET 11 runtime is embedded in
+the single-file apphosts and no separate runtime install is required, including on
+Windows where the app-local MSVC runtime that OpenAL Soft needs is also bundled.
 
 The .NET 11 SDK is only required to build from source.
 
 ## How compatible is it?
 
-The first full sweep covered 594 images. After triage, 593 are loadable/rendered, one
-known no-video case remains (`Crash 'n Burn` Japan), and no not-loadable rows remain.
-The library now catalogues 653 games across 1,366 images, including three audio-only
+The compatibility matrix covers 378 game-test-set titles: 375 are playable under the
+binary beyond-title rule, with 0 `Behind`/0 `Regression` rows. The separate 594-image
+loadability sweep covers 593 rendered, 1 known no-video case, and 0 not-loadable rows.
+The library catalogues 414 unique titles across 1,371 images, including three audio-only
 CHDs. This is documented compatibility, not full-library compatibility. See
 [Compatibility](Compatibility).
 
 ## Does it run on Linux and macOS?
 
-**Windows x64 is the validated target.** Linux x64 passed the full test suite and
-CLI/frontend smoke tests, with GPU presentation documented as preview/best-effort.
-macOS x64/arm64 and the arm64 bundles are cross-published and validated by machine
-type; runtime validation is post-1.0. Raspberry Pi is out of scope.
+**Windows x64, Linux x64, and macOS arm64 are validated targets.** Linux arm64 and
+Windows arm64 pass the native CLI/frontend runtime smoke. Intel macOS is unsupported;
+Raspberry Pi is out of scope. See
+[Compatibility](https://purelogiccode.github.io/5DO/Compatibility.html).
 
 ## Why is it called 5DO?
 

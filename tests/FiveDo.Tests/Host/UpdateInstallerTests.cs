@@ -121,6 +121,32 @@ public sealed class UpdateInstallerTests
     }
 
     [Fact]
+    public void Prepare_FallsBackToManualForWindowsSetupInstalls()
+    {
+        using var root = new TempDirectory();
+        var target = Directory.CreateDirectory(Path.Combine(root.Path, "app")).FullName;
+        File.WriteAllText(Path.Combine(target, "FiveDo.exe"), "old");
+        File.WriteAllText(Path.Combine(target, "FiveDo.Cli.exe"), "old");
+        File.WriteAllText(Path.Combine(target, ".5do-install"), "installed");
+        var packagePath = Path.Combine(root.Path, "5do-1.2.0-win-x64.zip");
+        using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Create))
+        {
+            WriteEntry(archive, "FiveDo.exe", "new");
+            WriteEntry(archive, "FiveDo.Cli.exe", "new");
+        }
+
+        UpdateInstallPlan plan = UpdateInstaller.Prepare(
+            CreatePackage(packagePath),
+            target,
+            UpdateInstallKind.WindowsZip);
+
+        Assert.Equal(UpdateInstallKind.Manual, plan.Kind);
+        Assert.False(plan.CanInstall);
+        Assert.Contains("setup installer", plan.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(UpdateInstaller.Launch(plan));
+    }
+
+    [Fact]
     public void Prepare_RejectsAPackageThatNoLongerMatchesItsHash()
     {
         using var root = new TempDirectory();

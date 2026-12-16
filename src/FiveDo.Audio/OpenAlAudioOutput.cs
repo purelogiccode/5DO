@@ -193,21 +193,6 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         _samples = new short[_bufferFrames * 2];
         _floatFrames = new float[_bufferFrames * 2];
 
-        var tapPrefix = Environment.GetEnvironmentVariable(AudioTap.EnvironmentVariable);
-        if (!string.IsNullOrWhiteSpace(tapPrefix))
-        {
-            _tapPath = tapPrefix;
-            try
-            {
-                _tap = new AudioTap(tapPrefix);
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
-            {
-                _tapError = exception.Message;
-                Serilog.Log.Warning(exception, "Audio tap could not be created; continuing without it.");
-            }
-        }
-
         if (session is not null)
         {
             try
@@ -250,6 +235,21 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         else
         {
             InitializeWaiting(openError);
+        }
+
+        var tapPrefix = Environment.GetEnvironmentVariable(AudioTap.EnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(tapPrefix))
+        {
+            _tapPath = tapPrefix;
+            try
+            {
+                _tap = new AudioTap(tapPrefix);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _tapError = exception.Message;
+                Serilog.Log.Warning(exception, "Audio tap could not be created; continuing without it.");
+            }
         }
 
         _thread = new Thread(FillLoop)
@@ -933,7 +933,6 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
 
         string? previousDevice = _currentDeviceName;
         bool previousFallback = _usingFallback;
-        DisposeActiveSessionOnly(ref active);
         try
         {
             if (!candidate.MakeCurrent() || candidate.Buffers.Length != _bufferCount)
@@ -943,6 +942,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
                 return;
             }
 
+            DisposeActiveSessionOnly(ref active);
             Interlocked.Increment(ref _deviceOpenCount);
             active = new ActiveSession(candidate);
             string? deviceName = candidate.DeviceName;
@@ -1218,7 +1218,19 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
                 batchPeak = peak;
             }
 
-            session.BufferData(buffer, _samples, frames);
+            if (!session.BufferData(buffer, _samples, frames, out string? dataError))
+            {
+                RecordAlError(dataError);
+                _lastAlError = dataError ?? "alBufferData failed.";
+                state.FreeBuffers.Return(buffer);
+                if (++state.QueueErrors >= QueueErrorFailureThreshold)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
             if (!session.TryQueueBuffer(buffer, out string? queueError))
             {
                 RecordAlError(queueError);

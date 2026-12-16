@@ -132,7 +132,9 @@ internal static class RcFormatter
     {
         int whole = value / factor;
         int fraction = Math.Abs(value % factor);
-        return whole.ToString(CultureInfo.InvariantCulture)
+        string prefix = value < 0 && whole == 0 ? "-" : string.Empty;
+        return prefix
+            + whole.ToString(CultureInfo.InvariantCulture)
             + "."
             + fraction.ToString(digitsFormat, CultureInfo.InvariantCulture);
     }

@@ -96,12 +96,29 @@ public static class IpcTokenStore
 
         var token = CreateToken();
         var path = Path.Combine(directory, TokenFileName);
-        var temporary = path + ".tmp";
-        File.WriteAllText(temporary, token, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        HardenFile(temporary);
-        File.Move(temporary, path, overwrite: true);
-        HardenFile(path);
-        return token;
+        var temporary = path + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.WriteAllText(temporary, token, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            HardenFile(temporary);
+            File.Move(temporary, path, overwrite: true);
+            HardenFile(path);
+            return token;
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temporary))
+                {
+                    File.Delete(temporary);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                Serilog.Log.Debug(exception, "The temporary IPC control token file could not be deleted.");
+            }
+        }
     }
 
     /// <summary>Deletes the stored token, if any.</summary>

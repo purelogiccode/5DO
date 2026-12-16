@@ -153,7 +153,16 @@ public static class GamePatchSet
         {
             if (ownsCurrent)
             {
-                current.Dispose();
+                if (current is PatchedDiscSource failedOverlay)
+                {
+                    // Source ownership only transfers on success; release the intermediate
+                    // overlays without disposing the caller's clean source.
+                    failedOverlay.ReleaseOverlaysWithoutSource();
+                }
+                else
+                {
+                    current.Dispose();
+                }
             }
 
             throw;
@@ -172,6 +181,14 @@ public static class GamePatchSet
         if (!File.Exists(path))
         {
             throw new DiscPatchException($"The patch file '{patchPath}' does not exist.");
+        }
+
+        var info = new FileInfo(path);
+        if (info.Length > DiscPatch.MaxPatchBytes)
+        {
+            throw new DiscPatchException(
+                $"Patch '{Path.GetFileName(path)}' is {info.Length} bytes; the maximum is "
+                + $"{DiscPatch.MaxPatchBytes}.");
         }
 
         byte[] patch = File.ReadAllBytes(path);

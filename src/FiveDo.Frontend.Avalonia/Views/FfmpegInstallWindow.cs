@@ -21,6 +21,7 @@ internal sealed class FfmpegInstallWindow : Window
     private readonly Button _install;
     private readonly Button _cancel;
     private CancellationTokenSource? _downloadCancellation;
+    private bool _closed;
 
     /// <summary>Creates the dialog.</summary>
     /// <param name="autoStart">Whether to start the download immediately.</param>
@@ -126,7 +127,11 @@ internal sealed class FfmpegInstallWindow : Window
         panel.Children.Add(_status);
         panel.Children.Add(buttons);
         Content = panel;
-
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _downloadCancellation?.Cancel();
+        };
         if (autoStart && _source is not null)
         {
             Opened += (_, _) => AsyncEvent.Run(InstallAsync, "installing FFmpeg");
@@ -171,6 +176,11 @@ internal sealed class FfmpegInstallWindow : Window
         {
             var progress = new Progress<FfmpegInstallProgress>(value =>
             {
+                if (_closed)
+                {
+                    return;
+                }
+
                 _progress.Value = value.Percent;
                 _status.Text = value.TotalBytes > 0
                     ? $"{value.Stage}: {value.BytesReceived / (1024.0 * 1024.0):F1} / "
@@ -180,24 +190,38 @@ internal sealed class FfmpegInstallWindow : Window
             FfmpegInstallResult result = await FfmpegProvisioner
                 .InstallAsync(progress, cancellationToken: _downloadCancellation.Token)
                 .ConfigureAwait(true);
+            if (_closed)
+            {
+                return;
+            }
+
             _progress.Value = 100;
             _status.Text = "Installed: " + result.Path;
             Close(result.Path);
         }
         catch (OperationCanceledException)
         {
-            _status.Text = "Download canceled.";
+            if (!_closed)
+            {
+                _status.Text = "Download canceled.";
+            }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            _status.Text = exception.Message;
             Serilog.Log.Error(exception, "FFmpeg installation failed.");
+            if (!_closed)
+            {
+                _status.Text = exception.Message;
+            }
         }
         finally
         {
             _downloadCancellation?.Dispose();
             _downloadCancellation = null;
-            _install.IsEnabled = true;
+            if (!_closed)
+            {
+                _install.IsEnabled = true;
+            }
         }
     }
 }
