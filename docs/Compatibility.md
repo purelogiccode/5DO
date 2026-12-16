@@ -1868,13 +1868,31 @@ bounds, overflow, and lifecycle defects.
 | Check | Result |
 |---|---|
 | `dotnet build 5DO.sln -c Debug/Release` | 0 warnings, 0 errors |
-| Full Debug suite | **3,396/3,396** |
+| Full Debug and Release suites | **3,396/3,396** each |
 | `dotnet format --verify-no-changes` | clean |
 | `jb inspectcode --severity=WARNING` | 0 results |
 | `mkdocs build --strict` and compatibility-site data check | success |
-| Desktop `--smoke-test` | passes; marker written only with `--smoke-output` |
+| Desktop `--smoke-test` | `FRONTEND SMOKE OK 1.25.1`; marker written only with `--smoke-output` |
 | Local Windows Inno Setup 6.7.1 build | x64 and arm64 setup executables build from validated bundles; x64 install/CLI/frontend smoke, seeded `.iso`/`.m3u`/`.chd` association restoration, and clean uninstall pass |
-| Tag release / published asset verification | appended after publication in [Status.md](Status.md) and this section |
+| Published win-x64 bundle (`5do-1.25.1-win-x64.zip`, SHA-256 `b7ed192127191a9b75fd67dc5538255899952ec19ee599af6500e28bd0393d1e`) | `5DO 1.25.1`; `selftest` 15/15; `FRONTEND SMOKE OK 1.25.1`; no PDB/XML; release notes present |
+| Published win-arm64 bundle (`5do-1.25.1-win-arm64.zip`, SHA-256 `4968d08b8b2cf36ccb6e0a71fc51ce8cf72604e650791d00dcbeefedb0826101`) | apphosts and bundled native DLLs are ARM64 PE (`0xAA64`); no PDB/XML; release notes present |
+| Published linux-x64 bundle (`5do-1.25.1-linux-x64.tar.gz`, SHA-256 `ab7ed1d3c5cd32919e035811e0e4c692f6860a5bb27258c2c5c3c41a12621cd0`) | WSL Ubuntu 22.04 + Xvfb: `5DO 1.25.1`; `selftest` 15/15; `FRONTEND SMOKE OK 1.25.1` |
+| Published Windows setup installers | x64 `bf6ec30f658e2ab1a5800ace030a93e387e24786cfebae0339b0be0c4fd59c02`; arm64 `3ef95fa7b765b88c97620effc462ca109550ef7814535a86a99ea6cf0b0b4a4f`; x64 silent install/uninstall verified with `.5do-install` marker created then removed |
+| Published checksums | **17/17** entries in `SHA256SUMS.txt` and **8/8** in `SHA256SUMS-linux.txt` verify with 0 mismatches |
+
+The tag workflow <https://github.com/purelogiccode/5DO/actions/runs/49742989653>
+published **19 assets**: the five bundles, both unsigned Windows setup executables, both
+`.deb`/`.rpm`, both AppImages plus their `.zsync` files, both Flatpaks, and both checksum
+manifests. The pre-tag CI run
+<https://github.com/purelogiccode/5DO/actions/runs/49740508797>, docs run
+<https://github.com/purelogiccode/5DO/actions/runs/49740508621>, and platform runtime run
+<https://github.com/purelogiccode/5DO/actions/runs/49740508599> passed. The AUR `PKGBUILD`
+checksums were filled from the published Linux x64 (`ab7ed1d3...`) and arm64
+(`6bab9fad...`) tarballs (`pkgver=1.25.1`). The arm64 and macOS bundles passed bundle
+architecture verification in the release workflow, and the pre-tag platform-runtime run
+<https://github.com/purelogiccode/5DO/actions/runs/49740508599> passed native CLI/frontend
+smoke on Windows arm64, Linux arm64, and macOS arm64 for the same commit; this release
+records the published Windows x64 and Linux x64 runs above.
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

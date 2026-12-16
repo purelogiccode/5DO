@@ -90,29 +90,37 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 
 ## 1.25.1 deep-review bug-fix and Windows setup-installer gate
 
-- [ ] Review every commit after `v1.25.0` and fix high-confidence data-safety, emulation,
+- [x] Review every commit after `v1.25.0` and fix high-confidence data-safety, emulation,
       audio, frontend lifecycle, input, networking, IPC, RetroAchievements, CLI, storage,
       and packaging bugs; add regression tests for each fix.
-- [ ] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, status, release
+- [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, status, release
       notes, AppStream metadata, MkDocs navigation, changelog, and what's-new to 1.25.1;
       keep historical 1.25.0 notes truthful (left/bottom crop only; no setup assets).
-- [ ] Publish unsigned Windows x64 and arm64 setup installers with pre-existing disc/
+- [x] Publish unsigned Windows x64 and arm64 setup installers with pre-existing disc/
       playlist association backup and ownership-checked restore on uninstall, surgical
       `Applications\FiveDo.exe` cleanup, and a `.5do-install` marker for the updater's
       setup-installer fallback; require PowerShell 7 and Inno Setup 6.3+; include
       AppImage `.zsync` files in `SHA256SUMS.txt` and self-verify the manifest.
-- [ ] Full Debug and Release suites **3,396/3,396**; `dotnet build`, `dotnet format`,
+- [x] Full Debug and Release suites **3,396/3,396**; `dotnet build`, `dotnet format`,
       `jb inspectcode --severity=WARNING` (**0 results**), `mkdocs build --strict`,
       compatibility-site data check, and desktop `--smoke-test` clean.
-- [ ] CI and docs workflows green on `master` before tagging.
-- [ ] Tag `v1.25.1`; verify the release workflow publishes both
-      `5do-1.25.1-win-x64-setup.exe` and `5do-1.25.1-win-arm64-setup.exe` with the five
-      bundles, Linux packages, both `.zsync` files, and both checksum manifests.
-- [ ] Download and verify every published asset/checksum; record the release run, hashes,
-      and platform results in [Compatibility.md](Compatibility.md) and [Status.md](Status.md).
-- [ ] Update the AUR `PKGBUILD` `pkgver` and architecture checksums from the published
-      Linux tarballs, refresh [LinuxDistribution.md](LinuxDistribution.md), and keep local
-      bundle copies under `src/FiveDo.Frontend.Avalonia/bin/Release`.
+- [x] CI run <https://github.com/purelogiccode/5DO/actions/runs/49740508797>, docs run
+      <https://github.com/purelogiccode/5DO/actions/runs/49740508621>, and platform runtime
+      run <https://github.com/purelogiccode/5DO/actions/runs/49740508599> green on
+      `master` before tagging.
+- [x] Tag `v1.25.1`; release run
+      <https://github.com/purelogiccode/5DO/actions/runs/49742989653> published **19
+      assets** including both `5do-1.25.1-win-x64-setup.exe` and
+      `5do-1.25.1-win-arm64-setup.exe`, the five bundles, Linux packages, both `.zsync`
+      files, and both checksum manifests.
+- [x] Download and verify every published asset/checksum (**17/17** in `SHA256SUMS.txt`
+      and **8/8** in `SHA256SUMS-linux.txt`, 0 mismatches); win-x64, win-arm64, and
+      linux-x64 bundles plus x64 setup install/uninstall validated; results recorded in
+      [Compatibility.md](Compatibility.md) and [Status.md](Status.md).
+- [x] Updated the AUR `PKGBUILD` `pkgver` to `1.25.1` and checksums from the published
+      Linux tarballs (`ab7ed1d3...`, `6bab9fad...`), refreshed
+      [LinuxDistribution.md](LinuxDistribution.md), and copied the five published bundles
+      under `src/FiveDo.Frontend.Avalonia/bin/Release`.
 
 ## 1.25.0 per-device input and audio-recovery gate
 

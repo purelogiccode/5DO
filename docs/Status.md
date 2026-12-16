@@ -24,8 +24,24 @@ silent install, CLI/frontend smoke, seeded association restoration, and clean un
 Validation: full Debug and Release suites **3,396/3,396**,
 Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes` clean,
 `jb inspectcode --severity=WARNING` 0 results, `mkdocs build --strict` success, and
-compatibility-site data check pass. Tag release/asset validation results will be appended
-after publication.
+compatibility-site data check pass. CI run
+<https://github.com/purelogiccode/5DO/actions/runs/49740508797>, docs run
+<https://github.com/purelogiccode/5DO/actions/runs/49740508621>, and platform runtime run
+<https://github.com/purelogiccode/5DO/actions/runs/49740508599> passed. Tag release run
+<https://github.com/purelogiccode/5DO/actions/runs/49742989653> published **19 assets**:
+the five bundles, both setup executables, both `.deb`/`.rpm`, both AppImages with
+`.zsync`, both Flatpaks, and both checksum manifests. All **17/17** `SHA256SUMS.txt` and
+**8/8** `SHA256SUMS-linux.txt` entries verify with 0 mismatches. The published win-x64
+bundle (`b7ed1921...`) reports `5DO 1.25.1`, passes `selftest` 15/15, writes
+`FRONTEND SMOKE OK 1.25.1`, and contains no PDB/XML; the published win-arm64 bundle
+(`4968d08b...`) has ARM64 PE apphosts/native DLLs; the published linux-x64 tarball
+(`ab7ed1d3...`) reports `5DO 1.25.1`, passes `selftest` 15/15, and writes
+`FRONTEND SMOKE OK 1.25.1` under WSL Ubuntu 22.04 + Xvfb; the pre-tag platform-runtime
+run passed native smoke on Windows arm64, Linux arm64, and macOS arm64. Setup executables published as
+x64 `bf6ec30f...` and arm64 `3ef95fa7...`; the x64 setup passed the workflow silent
+install/smoke/association/uninstall gate and a local install/uninstall check confirmed
+`.5do-install` marker lifecycle. The AUR `PKGBUILD` carries `pkgver=1.25.1` and the
+published Linux tarball checksums.
 
 **2026-12-15, v1.25.0 release:** the per-device controller mapping, live audio recovery,
 and compatibility/performance release. Gamepads have stable backend-scoped identities and

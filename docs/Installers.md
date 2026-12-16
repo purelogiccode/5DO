@@ -143,9 +143,15 @@ Historical local validation with Inno Setup 6.7.1 before the v1.25.1 installer f
   `.5do-install` marks the installed directory for the updater fallback; `build-installer.ps1`
   requires PowerShell 7 and derives the version from `PACKAGE.txt`. Local Inno Setup 6.7.1
   x64 and arm64 builds passed validation, a silent per-user install, CLI/frontend smoke,
-  seeded `.iso`/`.m3u`/`.chd` association restoration, and uninstall cleanup. Published
-  v1.25.1 setup hashes and release-run evidence are recorded in [Compatibility.md](Compatibility.md)
-  section 10.33 after publication.
+  seeded `.iso`/`.m3u`/`.chd` association restoration, and uninstall cleanup. Release run
+  <https://github.com/purelogiccode/5DO/actions/runs/49742989653> published
+  `5do-1.25.1-win-x64-setup.exe` (SHA-256
+  `bf6ec30f658e2ab1a5800ace030a93e387e24786cfebae0339b0be0c4fd59c02`) and
+  `5do-1.25.1-win-arm64-setup.exe` (SHA-256
+  `3ef95fa7b765b88c97620effc462ca109550ef7814535a86a99ea6cf0b0b4a4f`); the workflow's
+  x64 silent install/smoke/association/uninstall gate passed, and a local silent
+  install/uninstall of the published x64 setup confirmed `.5do-install` creation and
+  removal.
 
 Windows x64, Inno Setup 6.7.1, unsigned 1.6.0 bundle:
 

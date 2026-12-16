@@ -5,7 +5,7 @@ else can move Linux adoption. It is the working reference for
 [Installers.md](Installers.md) and the Linux rows in
 [ImplementationPlan.md](ImplementationPlan.md) §3.3.
 
-**Snapshot:** 2026-12-15, v1.25.0. Linux x64 is a validated target (hardware
+**Snapshot:** 2026-12-16, v1.25.1. Linux x64 is a validated target (hardware
 OpenGL/Vulkan, real-device audio, evdev gamepads, display-sleep inhibit, full
 acceptance pass); Linux arm64 passes native runtime smoke. Release downloads are
 validated with `SHA256SUMS` only; the project does not publish GPG signatures or a
@@ -261,7 +261,7 @@ descriptors a client needs:
 ```sh
 bash packaging/linux/build-flatpak-repo.sh \
   --bundle artifacts/bundle/linux-x64 --rid linux-x64 \
-  --version 1.25.0 --repo-url https://mirror.example.internal/5do \
+  --version 1.25.1 --repo-url https://mirror.example.internal/5do \
   --output /srv/5do/flatpak --gpg-key <fingerprint>
 ```
 
@@ -307,7 +307,7 @@ bash packaging/linux/build-flatpak.sh --bundle artifacts/bundle/linux-x64 --rid 
 ( cd artifacts/installers && find . -maxdepth 1 -type f \
     \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.flatpak' \) \
     -printf '%f\n' | sort | xargs -r sha256sum > SHA256SUMS-linux.txt )
-sudo apt install ./artifacts/installers/5do_1.25.0_amd64.deb
+sudo apt install ./artifacts/installers/5do_1.25.1_amd64.deb
 ```
 
 CI (`linux-packages.yml`, called by `release.yml`) already:
@@ -325,6 +325,16 @@ CI (`linux-packages.yml`, called by `release.yml`) already:
 - writes `SHA256SUMS-linux.txt` for the `.deb`/`.rpm`/AppImage/Flatpak artifacts;
 - publishes `5do-linux-installers` (packages and checksums), which `release.yml`
   attaches to the GitHub release.
+
+**v1.25.1 published evidence (2026-12-16):** release run
+<https://github.com/purelogiccode/5DO/actions/runs/49742989653> published **19 assets**:
+the five bundles, both unsigned Windows setup executables, both `.deb`, both `.rpm`,
+both AppImages with `.zsync`, both Flatpaks, and both checksum manifests. All **17/17**
+`SHA256SUMS.txt` entries and **8/8** `SHA256SUMS-linux.txt` entries verify with 0
+mismatches. The published `linux-x64` tarball (`ab7ed1d3...`) reports `5DO 1.25.1`,
+passes `selftest` 15/15, and writes `FRONTEND SMOKE OK 1.25.1` under WSL Ubuntu 22.04 +
+Xvfb. The AUR `PKGBUILD` reference copy carries `pkgver=1.25.1` with published tarball
+checksums for `x86_64` (`ab7ed1d3...`) and `aarch64` (`6bab9fad...`).
 
 Local acceptance on a real Linux host:
 
@@ -411,10 +421,10 @@ demand; do not start with it. The maintained reference copy, with build and subm
 steps, is `packaging/linux/aur/` in this repository.
 
 ```bash
-# PKGBUILD sketch for 5do-bin (checksums from the v1.25.0 release).
+# PKGBUILD sketch for 5do-bin (checksums from the v1.25.1 release).
 # The maintained copy is packaging/linux/aur/PKGBUILD.
 pkgname=5do-bin
-pkgver=1.25.0
+pkgver=1.25.1
 pkgrel=1
 pkgdesc="3DO Interactive Multiplayer emulator"
 arch=('x86_64' 'aarch64')
@@ -434,8 +444,8 @@ _asset="5do-$pkgver-$_rid.tar.gz"
 
 source=("$url/releases/download/v$pkgver/$_asset")
 noextract=("$_asset")
-sha256sums_x86_64=('bb66b4a0d43c5a711acc49a49677369f2d98b6eaf00f9826b3f20f4bf308c5fe')
-sha256sums_aarch64=('8efecdff430a0bc9a986b8c3eb7252809fee0dfb68d8e111773b742c7a96e36f')
+sha256sums_x86_64=('ab7ed1d3c5cd32919e035811e0e4c692f6860a5bb27258c2c5c3c41a12621cd0')
+sha256sums_aarch64=('6bab9fad74134f06be23602fd15b1bf2d2bdd23fd4b1781a58a47eb219475039')
 
 package() {
   install -d "$pkgdir/opt/5do"
