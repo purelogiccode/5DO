@@ -154,11 +154,18 @@ Counters exposed by the CLI/overlay:
 | `AlErrors` | OpenAL errors observed while queueing. |
 | `LastAlError` | Most recent OpenAL error string. |
 | `LatencyMilliseconds` | `(queuedFrames + bufferedFrames) * 1000 / 44100`. |
-| `DeviceFailed` | The fill thread stopped after a device/driver error. |
+| `DeviceFailed` | The fill loop terminated after an unrecoverable error; transient device loss recovers in place. |
+| `HasDevice` | A playback device is currently open. |
+| `CurrentDeviceName` | Resolved OpenAL name of the open device, or null while waiting. |
+| `RequestedDeviceName` | Configured device name, or null for the default device. |
+| `IsUsingFallbackDevice` | The default device is active because the configured device is unavailable. |
+| `DeviceOpenCount` | Number of OpenAL playback sessions opened by this output. |
+| `LastNotice` / `DeviceNotice` | Most recent device transition and the event raised from the fill thread. |
 | `TakePeakLevel()` | Peak absolute level queued since the previous call (overlay meter). |
 
-A lost device or driver failure stops the fill loop but does not crash emulation; the
-DSP continues and the app runs silently.
+A lost device or driver failure no longer stops the fill loop or crashes emulation. The
+DSP continues, the audio ring keeps its newest frames, and the fill loop reopens a device
+and resumes playback without resetting the machine or restarting the game.
 
 ### Device switching and concurrent outputs
 
@@ -173,6 +180,59 @@ context the replacement fill thread was using; the new device then failed `alSou
 with `AL_INVALID_OPERATION`, filled the ring, and stayed silent until the frontend restarted.
 Each output now owns its thread-local context, so live device changes route audio to the
 newly selected device immediately and stopping/restarting a game is not required.
+
+### Endpoint hot-plug, fallback, and recovery (AUD-03)
+
+Live desktop and CLI outputs use `OpenAlAudioOutput.TryCreateLive`: it returns an output
+even when no endpoint is available yet, and the fill thread retries until one appears.
+`Settings > Audio > Play test tone` and the strict `TryCreate` overloads still return null
+and report the OpenAL error when a device is absent.
+
+While a game runs, the fill loop checks the active session every 250 ms:
+
+- **Disconnect/removal:** `ALC_EXT_disconnect` (`ALC_CONNECTED`) on the open device.
+- **Default endpoint change:** on Windows, Core Audio's
+  `IMMDeviceEnumerator::GetDefaultAudioEndpoint(eRender, eConsole)` plus
+  `PKEY_Device_FriendlyName` through raw COM vtable calls (no COM interop metadata,
+  keeping trimmed/NativeAOT publishes compatible). OpenAL Soft 1.23.1 caches its own
+  default specifier on Windows, so polling that string alone misses a live OS default
+  change. On other platforms the OpenAL Soft extended default specifier
+  (`ALC_DEFAULT_ALL_DEVICES_SPECIFIER`) is polled.
+- **Health:** queue/unqueue errors, source-state query errors, source stopped while
+  buffers are queued, failed context activation, and any exception from the fill loop.
+  Persistent queue errors (4 attempts) or repeated stopped-source checks trigger a
+  rebuild; an exception closes the session and schedules a retry instead of terminating
+  the loop.
+
+Recovery policy:
+
+- **Default device (`AudioDevice` empty):** follows the OS default endpoint. Moving from
+  Bluetooth headphones to speakers/HDMI or back reopens the new default without stopping
+  emulation.
+- **Explicit `--audio-device` or `Settings > Audio > Output device`:** the configured
+  device is always preferred and the setting is never overwritten. If it is absent at
+  start or disconnects/errors, output falls back to the system default device with a
+  warning notice and retries the configured device every 500 ms; when it appears again,
+  audio switches back and emits a success notice. Default-device changes are ignored
+  while the configured device itself is active.
+- **No endpoint at start / failed fill loop:** the output waits (`DeviceWaiting` or
+  `DeviceLost`), then opens the endpoint when it appears (`DeviceOpened`/`DeviceRestored`).
+  The ring drops the newest samples when full while no device is consuming; emulation,
+  DSP state, audio hashing, WAV/MP4 capture, save states, and movie verification are not
+  touched. Only the OpenAL source/buffers/queue are recreated; the ring and `IAudioSink`
+  identity stay the same.
+- **Notices:** each transition raises `OpenAlAudioOutput.DeviceNotice` with
+  `AudioDeviceNoticeKind` (`DeviceOpened`, `DeviceSwitched`, `DeviceFallback`,
+  `DeviceLost`, `DeviceWaiting`, `DeviceRestored`), a user-facing message, device names,
+  the underlying error, and a sequence number. The desktop logs it under the Audio
+  category and shows an OSD message (warning for lost/waiting/fallback, success for
+  moved/restored); the CLI logs the same notices through Serilog. Expected endpoint
+  transitions are marked without bug reports.
+- **Resource lifetime:** the shared per-device context remains reference counted. Each
+  closed session deletes its own source and buffers on the fill thread, clears its
+  thread-local context when supported, and releases the shared context; closing the last
+  output destroys the context and device. The 8 recovery tests assert opened == disposed
+  sessions and deleted == allocated sources/buffers.
 
 ### Audio/video sync offset
 
@@ -353,7 +413,7 @@ fps.
 
 | Setting | Effect |
 |---|---|
-| `AudioEnabled` | Open OpenAL at startup. If no device is present, log a warning and run silently. |
+| `AudioEnabled` | Open OpenAL at startup. If no device is present, wait silently and start playback when one appears. |
 | `Volume` | OpenAL gain, 0..1. |
 | `AudioBufferMilliseconds` | Target OpenAL queue latency, 20-500 ms. |
 | `AudioSyncMilliseconds` | Host audio/video offset, -250..250 ms. Positive delays audio; negative advances it. |
@@ -379,13 +439,44 @@ that crackle and lets the button test the selected device cleanly.
 | `AudioPipelineTests` | Ring conversion, drop-on-full, reset. |
 | `AudioAnalyzerTests` | WAV chunk parsing, statistics, mono/stereo, truncation errors. |
 | `AudioTapTests` | WAV/CSV contents, header patching. |
-| `OpenAlAudioOutputTests` (opt-in `FIVEDO_AUDIO_TESTS=1`) | Real device opens, accepts ~40k samples, queues buffers, and queues a 2x time-stretched stream at the normal output rate. |
+| `OpenAlAudioOutputTests` (opt-in `FIVEDO_AUDIO_TESTS=1`) | Real device opens, accepts ~40k samples, queues buffers, queues a 2x time-stretched stream at the normal output rate, and `TryCreateLive` resolves the device and falls back for a missing configured device. |
+| `OpenAlAudioOutputRecoveryTests` | Fake OpenAL endpoint transitions: default-device switch and audio hash continuity, missing-device wait/start, configured-device fallback/return, disconnect/reconnect, explicit selection preserved, fill-loop exception recovery, queue-error recovery, strict create, and zero leaked sessions/sources/buffers. |
 | `AudioBufferConfigurationTests` | Queue sizing, latency clamping, sync-offset frames, ring reserve. |
 | `TimeStretchProcessorTests` | 0.5x/2x/4x duration, pitch via Goertzel energy, stereo separation, reset, allocation-free steady state. |
 | `TimeStretchAudioSinkTests` | Ratio acceptance, pass-through at 1x, stretched duration, live/capture split. |
 | `AudioFramePacerTests` | Rolling average, clamping, fallback, resync. |
 | DSP tests | Instruction decode, ALU/multiplier, sample cadence, semaphore. |
 | Real-content captures | 600-frame/10 s captures and per-title WAV evidence in [`TestCorpus.md`](TestCorpus.md). |
+
+### Live endpoint recovery validation (AUD-03, 2026-12-15)
+
+Windows x64 host with the JBL DUET NC Bluetooth headphones as the active default endpoint
+and the PG34WQ15R2B (NVIDIA High Definition Audio) HDMI endpoint as the alternate:
+
+- **Default endpoint change while running:** a 25 s live tone through `TryCreateLive`
+  (default device) moved JBL -> NVIDIA -> JBL via Core Audio default-endpoint switches.
+  The output logged `DeviceSwitched` twice, opened 3 sessions total, pushed 1,146,762
+  frames with **0 dropped samples, 0 underruns, 0 OpenAL errors, `DeviceFailed=false`**,
+  and finished back on the JBL Bluetooth endpoint. Evidence:
+  `artifacts/aud03/windows-default-switch.log`.
+- **Endpoint loss and reconnect:** `Restart-Service Audiosrv -Force` while the same live
+  tone was running made `ALC_CONNECTED` drop: `DeviceLost` was raised at
+  22:27:51.479 and `DeviceRestored` at 22:27:52.021 (~0.54 s later) on the same JBL
+  endpoint without restarting the output (2 sessions opened, 0 OpenAL errors,
+  `DeviceFailed=false`). Audio produced during the outage window was dropped by the
+  ring (8,447 dropped, 3 underrun buffers), while emulation continued. Evidence:
+  `artifacts/aud03/audiosrv-restart.log`.
+- **Emulation/capture determinism:** `FiveDo.Cli run artifacts/rr.iso --bios
+  bios/panafz10.bin --frames 600 --realtime --audio-hash` with a default switch and an
+  audio-service restart mid-run matched the `--audio null` baseline exactly:
+  frame hash `0x4368642D`, PC `0x000B9E24`, audio hash `0xE8041A58`, `ok=true`.
+  Evidence: `artifacts/aud03/cli-null.json`, `artifacts/aud03/cli-openal-switch.json`.
+- **Explicit-device fallback:** the opt-in OpenAL tests passed on both the null driver
+  (`ALSOFT_DRIVERS=null`) and the real Windows devices, including
+  `TryCreateLive_NullDriver_ReportsResolvedDeviceAndMissingDeviceFallback` (a missing
+  configured device reports `DeviceFallback` and opens the default). Linux/macOS hardware
+  hot-plug was not run in this pass; default-change detection there relies on the OpenAL
+  extended default specifier plus `ALC_EXT_disconnect`.
 
 ### Time-stretch validation (UX-64, 2026-12-11)
 
@@ -517,8 +608,10 @@ dotnet test tests/FiveDo.Tests/FiveDo.Tests.csproj -c Release --filter "FullyQua
 
 | Symptom | Cause / action |
 |---|---|
-| No sound, no error | Check `AudioEnabled`, `Volume`, and the selected device. The app logs an OpenAL warning when no device is found. The DSP still runs. |
-| Queues stay at zero or underruns spike | The endpoint may be unavailable or not consuming. Run `audio devices --json` and pass a working `--audio-device` instead of relying on the default. |
+| No sound, no error | Check `AudioEnabled`, `Volume`, and the selected device. A missing endpoint raises an OSD/log waiting notice and starts when it appears; an OSD fallback notice means the configured device is absent and the default device is in use. The DSP still runs. |
+| Queues stay at zero or underruns spike | The endpoint may be unavailable or not consuming. Run `audio devices --json` and pass a working `--audio-device` instead of relying on the default; live output retries a lost device automatically. |
+| Audio went to the wrong output | A non-empty `AudioDevice`/`--audio-device` overrides the OS default and falls back to the default only while that device is unavailable. Set **Default device** to follow OS default changes. |
+| Bluetooth headphones reconnect silently | Check the OSD/log for `DeviceLost`/`DeviceRestored`/`DeviceFallback` notices. Windows follows default endpoint changes and `ALC_EXT_disconnect`; Linux/macOS depend on OpenAL Soft's disconnect extension and default specifier (see `KnownIssues.md`). |
 | Constant crackle | Update to the 2026-10-28+ build (free-buffer pool). Set `FIVEDO_AUDIO_TAP` and compare tap vs loopback. |
 | Crackle only on Bluetooth | The tap is clean but the loopback is not; the issue is the Bluetooth link/codec, not the emulator. |
 | Pitch too high / capture 10.07 s for 600 frames | Old 8.24 DSP clock. Current builds produce 10.000 s. |

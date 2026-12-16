@@ -4,7 +4,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using FiveDo.Core;
-using Silk.NET.OpenAL;
 
 namespace FiveDo.Audio;
 
@@ -21,9 +20,19 @@ namespace FiveDo.Audio;
 /// other's context.
 /// </para>
 /// <para>
+/// Live outputs monitor the active device for disconnect (<c>ALC_EXT_disconnect</c>), default
+/// endpoint changes (OpenAL Soft's extended default-device specifier), and source/queue health.
+/// When a device disappears or fails, the fill loop closes its source/buffers and reopens the
+/// device without touching the emulated machine or the audio ring's producer. A configured device
+/// that is unavailable falls back to the system default and is retried; when it reappears, output
+/// switches back to it. Device transitions are surfaced through <see cref="DeviceNotice"/>.
+/// </para>
+/// <para>
 /// Construction returns <see langword="null"/> from <see cref="TryCreate(int, out string?)"/> when no
-/// device/context is available, so headless runs and CI fall back to silence. A lost device or
-/// driver error is swallowed after it stops the fill loop so emulation can continue.
+/// device/context is available, so headless runs and CI fall back to silence. A resilient live
+/// output created with <see cref="TryCreateLive(int, string?, int, out string?)"/> stays alive while
+/// waiting for a device and begins playback when one appears. Feed-loop failures recover by
+/// reopening rather than terminating emulation.
 /// </para>
 /// <para>
 /// Set <c>FIVEDO_AUDIO_TAP</c> to a path prefix to record the exact queued PCM and a per-buffer
@@ -34,6 +43,12 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
 {
     private const int SampleRate = EmulatorConstants.SoundClock;
     private const int DefaultBufferMilliseconds = 100;
+    private const int DefaultHealthCheckIntervalMilliseconds = 250;
+    private const int DefaultRetryIntervalMilliseconds = 500;
+    private const int QueueErrorFailureThreshold = 4;
+    private const int HealthErrorFailureThreshold = 4;
+    private const int PlayRestartFailureThreshold = 4;
+    private const int StoppedWithQueuedFailureThreshold = 125;
 
     static OpenAlAudioOutput()
     {
@@ -60,35 +75,33 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
         _ = NativeLibrary.TryLoad("libopenal.so", out _);
     }
 
-    private static readonly Lock SharedLock = new();
-    private static readonly Dictionary<string, SharedOutputContext> SharedContexts = new(StringComparer.Ordinal);
-
     private readonly int _bufferFrames;
     private readonly int _bufferCount;
     private readonly int _prefillFrames;
-    private readonly ALContext _alc;
-    private readonly AL _al;
-    private readonly Context* _context;
-    private readonly delegate* unmanaged<Context*, byte> _setThreadContext;
-    private readonly SharedOutputContext _shared;
-    private readonly string _sharedKey;
-    private readonly uint _source;
-    private readonly uint[] _buffers;
-    private readonly int[] _bufferFrameCounts;
-    private readonly uint[] _unqueue;
-    private readonly AudioBufferPool _freeBuffers;
-    private readonly short[] _samples;
-    private readonly float[] _floatFrames;
-    private readonly float[] _pushFrame = new float[2];
+    private readonly IOpenAlBackendFactory _backend;
+    private readonly string _requestedDeviceName;
+    private readonly int _healthCheckIntervalMs;
+    private readonly int _retryIntervalMs;
     private readonly AudioRingBuffer _ring;
     private readonly AudioTap? _tap;
     private readonly string? _tapPath;
     private readonly string? _tapError;
     private readonly Thread _thread;
     private readonly CancellationTokenSource _stop = new();
+    private readonly short[] _samples;
+    private readonly float[] _floatFrames;
+    private readonly float[] _pushFrame = new float[2];
+    private readonly int _syncOffsetFrames;
+    private IOpenAlBackendSession? _initialSession;
     private volatile bool _disposed;
     private volatile bool _flushRequested;
     private volatile float _volume = 1f;
+    private volatile bool _hasDevice;
+    private volatile string? _currentDeviceName;
+    private volatile bool _usingFallback;
+    private volatile AudioDeviceNotice? _lastNotice;
+    private long _noticeSequence;
+    private int _deviceOpenCount;
     private long _samplesPushed;
     private long _samplesDropped;
     private long _underrunBuffers;
@@ -98,85 +111,77 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
     private volatile string? _lastAlError;
     private int _peakBits;
     private volatile bool _deviceFailed;
-    private readonly int _syncOffsetFrames;
     private int _silenceFramesRemaining;
     private int _dropFramesRemaining;
 
-    private sealed class SharedOutputContext
+    // Owner: fill thread after the constructor hands off the initial session.
+    private bool _everOpened;
+    private bool _waitStateNotified;
+    private string? _lastDeviceName;
+    private bool _lastWasFallback;
+
+    private sealed class ActiveSession
     {
-        public SharedOutputContext(
-            ALContext alc,
-            AL al,
-            Device* device,
-            Context* context,
-            delegate* unmanaged<Context*, byte> setThreadContext)
+        public ActiveSession(IOpenAlBackendSession session)
         {
-            Alc = alc;
-            Al = al;
-            Device = device;
-            Context = context;
-            SetThreadContext = setThreadContext;
+            Session = session;
+            Buffers = session.Buffers;
+            BufferFrameCounts = new int[Buffers.Length];
+            Unqueue = new uint[Buffers.Length];
+            FreeBuffers = new AudioBufferPool(Buffers);
         }
 
-        public ALContext Alc { get; }
+        public IOpenAlBackendSession Session { get; }
 
-        public AL Al { get; }
+        public uint[] Buffers { get; }
 
-        public Device* Device { get; }
+        public int[] BufferFrameCounts { get; }
 
-        public Context* Context { get; }
+        public uint[] Unqueue { get; }
 
-        public delegate* unmanaged<Context*, byte> SetThreadContext { get; }
+        public AudioBufferPool FreeBuffers { get; }
 
-        public int ReferenceCount { get; set; }
+        public int Queued { get; set; }
+
+        public long QueuedFrames { get; set; }
+
+        public bool Started { get; set; }
+
+        public int QueueErrors { get; set; }
+
+        public int HealthErrors { get; set; }
+
+        public int PlayRestartFailures { get; set; }
+
+        public int StoppedChecks { get; set; }
     }
 
     private OpenAlAudioOutput(
-        SharedOutputContext shared,
-        string sharedKey,
-        AudioRingBuffer ring,
-        AudioBufferConfiguration configuration)
+        IOpenAlBackendFactory backend,
+        IOpenAlBackendSession? session,
+        bool fallback,
+        string? requestedDeviceName,
+        int capacityFrames,
+        AudioBufferConfiguration configuration,
+        string? openError,
+        int healthCheckIntervalMs,
+        int retryIntervalMs)
     {
-        _shared = shared;
-        _sharedKey = sharedKey;
-        _alc = shared.Alc;
-        _al = shared.Al;
-        _context = shared.Context;
-        _setThreadContext = shared.SetThreadContext;
-        _ring = ring;
+        _backend = backend;
+        _requestedDeviceName = string.IsNullOrWhiteSpace(requestedDeviceName)
+            ? string.Empty
+            : requestedDeviceName;
+        _healthCheckIntervalMs = Math.Max(1, healthCheckIntervalMs);
+        _retryIntervalMs = Math.Max(1, retryIntervalMs);
+        _ring = new AudioRingBuffer(capacityFrames);
         _bufferFrames = configuration.BufferFrames;
         _bufferCount = configuration.BufferCount;
         _prefillFrames = configuration.PrefillFrames;
         _syncOffsetFrames = configuration.SyncOffsetFrames;
         _silenceFramesRemaining = Math.Max(0, _syncOffsetFrames);
         _dropFramesRemaining = Math.Max(0, -_syncOffsetFrames);
-        _buffers = new uint[_bufferCount];
-        _bufferFrameCounts = new int[_bufferCount];
-        _unqueue = new uint[_bufferCount];
         _samples = new short[_bufferFrames * 2];
         _floatFrames = new float[_bufferFrames * 2];
-
-        if (!MakeContextCurrent())
-        {
-            // MakeContextCurrent reports its own ALC error on the null device. Keep the
-            // failing path and code in the message so a replaced or mismatched OpenAL
-            // runtime is diagnosable instead of a generic "audio unavailable" warning.
-            ContextError openAlError = _alc.GetError(null);
-            string path = _setThreadContext is not null
-                ? "ALC_EXT_thread_local_context"
-                : "alcMakeContextCurrent";
-            throw new InvalidOperationException(
-                $"The OpenAL context could not be made current through {path} "
-                + $"(ALC error: {openAlError}).");
-        }
-
-        _source = _al.GenSource();
-        for (var i = 0; i < _buffers.Length; i++)
-        {
-            _buffers[i] = _al.GenBuffer();
-        }
-
-        _freeBuffers = new AudioBufferPool(_buffers);
 
         var tapPrefix = Environment.GetEnvironmentVariable(AudioTap.EnvironmentVariable);
         if (!string.IsNullOrWhiteSpace(tapPrefix))
@@ -186,14 +191,57 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
             {
                 _tap = new AudioTap(tapPrefix);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 _tapError = exception.Message;
                 Serilog.Log.Warning(exception, "Audio tap could not be created; continuing without it.");
             }
         }
 
-        _al.SetSourceProperty(_source, SourceFloat.Gain, 1f);
+        if (session is not null)
+        {
+            try
+            {
+                if (session.Buffers.Length != _bufferCount)
+                {
+                    throw new InvalidOperationException(
+                        "The OpenAL session did not create the expected buffers.");
+                }
+
+                _initialSession = session;
+                string? deviceName = session.DeviceName;
+                _hasDevice = true;
+                _currentDeviceName = deviceName;
+                _usingFallback = fallback;
+                _everOpened = true;
+                _lastDeviceName = deviceName;
+                _lastWasFallback = fallback;
+                Interlocked.Increment(ref _deviceOpenCount);
+                if (fallback)
+                {
+                    string display = string.IsNullOrWhiteSpace(deviceName)
+                        ? "the default device"
+                        : deviceName;
+                    PublishNotice(
+                        AudioDeviceNoticeKind.DeviceFallback,
+                        $"Audio device '{_requestedDeviceName}' is unavailable; using '{display}'. "
+                        + "Retrying the configured device.",
+                        deviceName,
+                        openError);
+                }
+            }
+            catch
+            {
+                DisposeSessionSafely(session);
+                _initialSession = null;
+                throw;
+            }
+        }
+        else
+        {
+            InitializeWaiting(openError);
+        }
+
         _thread = new Thread(FillLoop)
         {
             IsBackground = true,
@@ -247,8 +295,38 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
     public double LatencyMilliseconds =>
         (QueuedFrames + BufferedFrames) * 1000.0 / SampleRate;
 
-    /// <summary>Gets a value indicating whether the audio thread stopped after a device error.</summary>
+    /// <summary>
+    /// Gets a value indicating whether the fill loop terminated after an unrecoverable error.
+    /// Transient device loss and reopen attempts keep the loop alive and are reported through
+    /// <see cref="DeviceNotice"/> instead.
+    /// </summary>
     public bool DeviceFailed => _deviceFailed;
+
+    /// <summary>Gets a value indicating whether a playback device is currently open.</summary>
+    public bool HasDevice => _hasDevice;
+
+    /// <summary>Gets the resolved name of the currently open device, or <see langword="null"/> while waiting.</summary>
+    public string? CurrentDeviceName => _currentDeviceName;
+
+    /// <summary>Gets the configured device name, or <see langword="null"/> when the default device is used.</summary>
+    public string? RequestedDeviceName =>
+        _requestedDeviceName.Length == 0 ? null : _requestedDeviceName;
+
+    /// <summary>Gets a value indicating whether the default device is active as a fallback.</summary>
+    public bool IsUsingFallbackDevice => _usingFallback;
+
+    /// <summary>Gets the number of OpenAL playback sessions opened by this output.</summary>
+    public int DeviceOpenCount => Volatile.Read(ref _deviceOpenCount);
+
+    /// <summary>Gets the most recent device transition notice, if any.</summary>
+    public AudioDeviceNotice? LastNotice => _lastNotice;
+
+    /// <summary>
+    /// Raised from the audio fill thread when the output moves to another device, falls back to
+    /// the default device, loses a device, waits for one, or recovers. Handlers must marshal to
+    /// their UI thread and must not block.
+    /// </summary>
+    public event EventHandler<AudioDeviceNoticeEventArgs>? DeviceNotice;
 
     /// <summary>Gets the output sample rate.</summary>
     public const int OutputSampleRate = SampleRate;
@@ -321,10 +399,14 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
     public static OpenAlAudioOutput? TryCreate(int capacityFrames, out string? error)
     {
         AudioBufferConfiguration configuration = ComputeBufferConfiguration(DefaultBufferMilliseconds);
-        return TryCreate(
+        return TryCreateCore(
             Math.Max(capacityFrames, configuration.RingCapacityFrames),
             deviceName: null,
             configuration,
+            retryWhenUnavailable: false,
+            OpenAlSoftBackend.Instance,
+            DefaultHealthCheckIntervalMilliseconds,
+            DefaultRetryIntervalMilliseconds,
             out error);
     }
 
@@ -356,99 +438,134 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
         AudioBufferConfiguration configuration = ComputeBufferConfiguration(
             bufferMilliseconds,
             syncMilliseconds);
-        return TryCreate(configuration.RingCapacityFrames, deviceName, configuration, out error);
+        return TryCreateCore(
+            configuration.RingCapacityFrames,
+            deviceName,
+            configuration,
+            retryWhenUnavailable: false,
+            OpenAlSoftBackend.Instance,
+            DefaultHealthCheckIntervalMilliseconds,
+            DefaultRetryIntervalMilliseconds,
+            out error);
     }
 
-    private static OpenAlAudioOutput? TryCreate(
+    /// <summary>
+    /// Opens a live OpenAL output that waits for a device when none is available at start and
+    /// recovers from endpoint loss, default-device changes, and fill-loop failures.
+    /// </summary>
+    /// <param name="bufferMilliseconds">Target buffer latency, 20-500 ms.</param>
+    /// <param name="deviceName">
+    /// Configured device name, or <see langword="null"/> for the system default. A configured
+    /// device that is unavailable falls back to the default device and is retried.
+    /// </param>
+    /// <param name="syncMilliseconds">Audio sync offset, -250 to 250 ms.</param>
+    /// <param name="error">Receives a diagnostic when the OpenAL runtime itself is unavailable.</param>
+    /// <returns>
+    /// A running or waiting output, or <see langword="null"/> only when the native OpenAL
+    /// runtime cannot be loaded or initialized.
+    /// </returns>
+    public static OpenAlAudioOutput? TryCreateLive(
+        int bufferMilliseconds,
+        string? deviceName,
+        int syncMilliseconds,
+        out string? error)
+    {
+        AudioBufferConfiguration configuration = ComputeBufferConfiguration(
+            bufferMilliseconds,
+            syncMilliseconds);
+        return TryCreateCore(
+            configuration.RingCapacityFrames,
+            deviceName,
+            configuration,
+            retryWhenUnavailable: true,
+            OpenAlSoftBackend.Instance,
+            DefaultHealthCheckIntervalMilliseconds,
+            DefaultRetryIntervalMilliseconds,
+            out error);
+    }
+
+    internal static OpenAlAudioOutput? TryCreateForTests(
+        AudioBufferConfiguration configuration,
+        string? deviceName,
+        bool retryWhenUnavailable,
+        IOpenAlBackendFactory backend,
+        int healthCheckIntervalMs,
+        int retryIntervalMs,
+        out string? error)
+    {
+        return TryCreateCore(
+            configuration.RingCapacityFrames,
+            deviceName,
+            configuration,
+            retryWhenUnavailable,
+            backend,
+            healthCheckIntervalMs,
+            retryIntervalMs,
+            out error);
+    }
+
+    private static OpenAlAudioOutput? TryCreateCore(
         int capacityFrames,
         string? deviceName,
         AudioBufferConfiguration configuration,
+        bool retryWhenUnavailable,
+        IOpenAlBackendFactory backend,
+        int healthCheckIntervalMs,
+        int retryIntervalMs,
         out string? error)
     {
         error = null;
-        string key = string.IsNullOrWhiteSpace(deviceName) ? string.Empty : deviceName;
-        SharedOutputContext? shared = null;
-        var acquired = false;
+        if (!backend.HasRuntime(out string? runtimeError))
+        {
+            error = runtimeError ?? "The OpenAL runtime is unavailable.";
+            Serilog.Log.Debug("OpenAL runtime is unavailable: {Error}.", error);
+            return null;
+        }
+
+        IOpenAlBackendSession? session;
+        var fallback = false;
+        string? openError = null;
+        if (retryWhenUnavailable)
+        {
+            session = TryOpenNewSession(
+                backend,
+                deviceName,
+                configuration.BufferCount,
+                allowFallback: true,
+                out fallback,
+                out openError);
+        }
+        else
+        {
+            session = backend.TryOpen(
+                string.IsNullOrWhiteSpace(deviceName) ? string.Empty : deviceName,
+                configuration.BufferCount,
+                out openError);
+            if (session is null)
+            {
+                error = openError ?? "No OpenAL playback device was found.";
+                Serilog.Log.Debug("OpenAL audio output could not be created: {Error}.", error);
+                return null;
+            }
+        }
+
         try
         {
-            lock (SharedLock)
-            {
-                if (!SharedContexts.TryGetValue(key, out shared))
-                {
-                    ALContext alc = ALContext.GetApi();
-                    AL al = AL.GetApi();
-                    Device* device = null;
-                    Context* context = null;
-                    try
-                    {
-                        device = alc.OpenDevice(key);
-                        if (device is null)
-                        {
-                            error = "No OpenAL playback device was found.";
-                            al.Dispose();
-                            alc.Dispose();
-                            return null;
-                        }
-
-                        context = alc.CreateContext(device, null);
-                        if (context is null)
-                        {
-                            error = "The OpenAL context could not be created.";
-                            alc.CloseDevice(device);
-                            al.Dispose();
-                            alc.Dispose();
-                            return null;
-                        }
-
-                        // One context is shared by every output on this device. Separate
-                        // contexts on the same OpenAL Soft device invalidate each other's
-                        // sources when one is destroyed, which breaks live device switching.
-                        delegate* unmanaged<Context*, byte> setThreadContext =
-                            GetSetThreadContext(alc, device);
-                        shared = new SharedOutputContext(alc, al, device, context, setThreadContext);
-                        SharedContexts.Add(key, shared);
-                    }
-                    catch
-                    {
-                        if (context is not null)
-                        {
-                            alc.DestroyContext(context);
-                        }
-
-                        if (device is not null)
-                        {
-                            alc.CloseDevice(device);
-                        }
-
-                        al.Dispose();
-                        alc.Dispose();
-                        throw;
-                    }
-                }
-
-                shared.ReferenceCount++;
-                acquired = true;
-            }
-
             return new OpenAlAudioOutput(
-                shared,
-                key,
-                new AudioRingBuffer(capacityFrames),
-                configuration);
+                backend,
+                session,
+                fallback,
+                deviceName,
+                capacityFrames,
+                configuration,
+                openError,
+                healthCheckIntervalMs,
+                retryIntervalMs);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            if (acquired && shared is not null)
-            {
-                ReleaseShared(key, shared);
-            }
-
+            DisposeSessionSafely(session);
             error = exception.Message;
-
-            // Audio availability is host state, not an application defect: headless
-            // runs, disconnected endpoints, and replaced OpenAL builds all reach this
-            // path. Keep the exception detail at Debug and let the CLI/frontend log
-            // their own user-facing warning without submitting a bug report.
             Serilog.Log.Debug(
                 exception,
                 "OpenAL audio output could not be created: {Error}.",
@@ -457,107 +574,59 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
         }
     }
 
-    private static void ReleaseShared(string key, SharedOutputContext shared)
+    private static IOpenAlBackendSession? TryOpenNewSession(
+        IOpenAlBackendFactory backend,
+        string? requestedDeviceName,
+        int bufferCount,
+        bool allowFallback,
+        out bool fallback,
+        out string? error)
     {
-        bool last;
-        lock (SharedLock)
+        fallback = false;
+        error = null;
+        string configured = string.IsNullOrWhiteSpace(requestedDeviceName)
+            ? string.Empty
+            : requestedDeviceName;
+        if (configured.Length > 0)
         {
-            shared.ReferenceCount--;
-            last = shared.ReferenceCount <= 0;
-            if (last)
+            IOpenAlBackendSession? configuredSession = backend.TryOpen(
+                configured,
+                bufferCount,
+                out string? configuredError);
+            if (configuredSession is not null)
             {
-                SharedContexts.Remove(key);
+                return configuredSession;
             }
-        }
 
-        if (!last)
-        {
-            return;
-        }
+            error = configuredError ?? "The configured device is unavailable.";
+            if (!allowFallback)
+            {
+                return null;
+            }
 
-        shared.Alc.MakeContextCurrent(null);
-        shared.Alc.DestroyContext(shared.Context);
-        shared.Alc.CloseDevice(shared.Device);
-        shared.Al.Dispose();
-        shared.Alc.Dispose();
-    }
+            IOpenAlBackendSession? defaultSession = backend.TryOpen(
+                string.Empty,
+                bufferCount,
+                out string? defaultError);
+            if (defaultSession is not null)
+            {
+                fallback = true;
+                return defaultSession;
+            }
 
-    private static delegate* unmanaged<Context*, byte> GetSetThreadContext(
-        ALContext alc,
-        Device* device)
-    {
-        if (!alc.IsExtensionPresent(device, "ALC_EXT_thread_local_context"))
-        {
+            error = $"{error} Default device: {defaultError ?? "unavailable"}.";
             return null;
         }
 
-        void* address = alc.GetProcAddress(device, "alcSetThreadContext");
-        return address is null
-            ? null
-            : (delegate* unmanaged<Context*, byte>)address;
-    }
-
-    private bool MakeContextCurrent()
-    {
-        return _setThreadContext is not null
-            ? _setThreadContext(_context) != 0
-            : _alc.MakeContextCurrent(_context);
+        IOpenAlBackendSession? session = backend.TryOpen(string.Empty, bufferCount, out error);
+        return session;
     }
 
     /// <summary>Enumerates the OpenAL playback devices visible to the process.</summary>
     /// <returns>Device names; the list may contain only the default device when enumeration is unsupported.</returns>
     public static IReadOnlyList<string> EnumerateDevices()
     {
-        var devices = new List<string>();
-        ALContext? alc = null;
-        try
-        {
-            alc = ALContext.GetApi();
-            if (alc.IsExtensionPresent(null, "ALC_ENUMERATE_ALL_EXT"))
-            {
-                void* address = alc.GetProcAddress(null, "alcGetString");
-                if (address is not null)
-                {
-                    var getString = (delegate* unmanaged<Device*, int, byte*>)address;
-                    byte* cursor = getString(null, 0x1013);
-                    while (cursor is not null && *cursor != 0)
-                    {
-                        var start = cursor;
-                        while (*cursor != 0)
-                        {
-                            cursor++;
-                        }
-
-                        var name = Marshal.PtrToStringAnsi((IntPtr)start);
-                        if (!string.IsNullOrWhiteSpace(name))
-                        {
-                            devices.Add(name);
-                        }
-
-                        cursor++;
-                    }
-                }
-            }
-
-            if (devices.Count == 0)
-            {
-                var name = alc.GetContextProperty(null, GetContextString.DeviceSpecifier);
-                if (!string.IsNullOrWhiteSpace(name))
-                {
-                    devices.Add(name);
-                }
-            }
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            Serilog.Log.Debug(exception, "OpenAL device enumeration failed.");
-        }
-        finally
-        {
-            alc?.Dispose();
-        }
-
-        return devices;
+        return OpenAlSoftBackend.Instance.EnumerateDevices();
     }
 
     /// <summary>Drops buffered and queued samples after a machine reset or state load.</summary>
@@ -612,11 +681,392 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
         }
     }
 
-    private int BufferSlot(uint name)
+    private void PublishNotice(
+        AudioDeviceNoticeKind kind,
+        string message,
+        string? deviceName = null,
+        string? error = null)
     {
-        for (var i = 0; i < _buffers.Length; i++)
+        var notice = new AudioDeviceNotice(
+            kind,
+            message,
+            _requestedDeviceName.Length == 0 ? null : _requestedDeviceName,
+            deviceName,
+            error,
+            Interlocked.Increment(ref _noticeSequence));
+        _lastNotice = notice;
+        EventHandler<AudioDeviceNoticeEventArgs>? handler = DeviceNotice;
+        if (handler is null)
         {
-            if (_buffers[i] == name)
+            return;
+        }
+
+        try
+        {
+            handler(this, new AudioDeviceNoticeEventArgs(notice));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Serilog.Log.Debug(exception, "Audio device notice handler failed.");
+        }
+    }
+
+    private void InitializeWaiting(string? openError)
+    {
+        _hasDevice = false;
+        _currentDeviceName = null;
+        _usingFallback = false;
+        _everOpened = false;
+        _lastDeviceName = null;
+        _lastWasFallback = false;
+        _waitStateNotified = true;
+        string message = _requestedDeviceName.Length > 0
+            ? $"Audio device '{_requestedDeviceName}' is unavailable; waiting for it to appear."
+            : "No audio output device is available; waiting for one.";
+        PublishNotice(AudioDeviceNoticeKind.DeviceWaiting, message, error: openError);
+    }
+
+    private void PublishWaitingIfNeeded(string? error)
+    {
+        if (_waitStateNotified)
+        {
+            return;
+        }
+
+        string message = _requestedDeviceName.Length > 0 && !_lastWasFallback
+            ? $"Audio device '{_requestedDeviceName}' is unavailable; waiting for it to appear."
+            : "No audio output device is available; waiting for one.";
+        PublishNotice(AudioDeviceNoticeKind.DeviceWaiting, message, error: error);
+        _waitStateNotified = true;
+    }
+
+    private void ActivateRecoveredSession(string? deviceName, bool fallback, string? fallbackError)
+    {
+        string display = string.IsNullOrWhiteSpace(deviceName)
+            ? (fallback ? "the default device" : _requestedDeviceName)
+            : deviceName;
+        bool wasEverOpened = _everOpened;
+        bool previousFallback = _lastWasFallback;
+        string? previousDevice = _lastDeviceName;
+
+        _hasDevice = true;
+        _currentDeviceName = deviceName;
+        _usingFallback = fallback;
+        _everOpened = true;
+        _lastDeviceName = deviceName;
+        _lastWasFallback = fallback;
+        _waitStateNotified = false;
+        Interlocked.Increment(ref _deviceOpenCount);
+
+        if (fallback && !previousFallback)
+        {
+            PublishNotice(
+                AudioDeviceNoticeKind.DeviceFallback,
+                $"Audio device '{_requestedDeviceName}' is unavailable; using '{display}'. "
+                + "Retrying the configured device.",
+                deviceName,
+                fallbackError);
+            return;
+        }
+
+        if (!fallback && previousFallback)
+        {
+            PublishNotice(
+                AudioDeviceNoticeKind.DeviceSwitched,
+                $"Audio switched to configured device '{display}'.",
+                deviceName);
+            return;
+        }
+
+        if (!wasEverOpened)
+        {
+            PublishNotice(
+                AudioDeviceNoticeKind.DeviceOpened,
+                $"Audio playback started on '{display}'.",
+                deviceName);
+            return;
+        }
+
+        if (!string.Equals(previousDevice, deviceName, StringComparison.Ordinal))
+        {
+            PublishNotice(
+                AudioDeviceNoticeKind.DeviceSwitched,
+                $"Audio moved to '{display}'.",
+                deviceName);
+            return;
+        }
+
+        PublishNotice(
+            AudioDeviceNoticeKind.DeviceRestored,
+            $"Audio playback restored on '{display}'.",
+            deviceName);
+    }
+
+    private bool HandleFlush(ref ActiveSession? active)
+    {
+        _flushRequested = false;
+        if (active is not null)
+        {
+            active.Session.SourceStop();
+            if (active.Queued > 0
+                && !active.Session.TryUnqueueBuffers(active.Queued, active.Unqueue, out string? error))
+            {
+                _lastAlError = error ?? "alSourceUnqueueBuffers failed.";
+                Interlocked.Increment(ref _alErrors);
+                _ring.Clear();
+                return false;
+            }
+
+            active.Queued = 0;
+            active.QueuedFrames = 0;
+            active.Started = false;
+            active.PlayRestartFailures = 0;
+            active.StoppedChecks = 0;
+            active.QueueErrors = 0;
+            active.HealthErrors = 0;
+            Array.Clear(active.BufferFrameCounts);
+            active.FreeBuffers.Reset(active.Buffers);
+            Interlocked.Exchange(ref _queuedBuffers, 0);
+            Interlocked.Exchange(ref _queuedFrames, 0);
+        }
+
+        _ring.Clear();
+        return true;
+    }
+
+    private void MaintainSession(
+        ref ActiveSession? active,
+        long now,
+        ref long nextRetryMs,
+        ref long nextConfiguredRetryMs)
+    {
+        if (active is null)
+        {
+            return;
+        }
+
+        if (_usingFallback && _requestedDeviceName.Length > 0 && now >= nextConfiguredRetryMs)
+        {
+            nextConfiguredRetryMs = now + _retryIntervalMs;
+            TrySwitchToConfigured(ref active);
+            if (active is null)
+            {
+                nextRetryMs = now + _retryIntervalMs;
+                return;
+            }
+        }
+
+        bool connected;
+        bool defaultChanged;
+        try
+        {
+            connected = active.Session.IsConnected;
+            defaultChanged = connected
+                && (_requestedDeviceName.Length == 0 || _usingFallback)
+                && IsDefaultDeviceChanged(active.Session);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            HandleLoss(ref active, exception.Message, defaultChange: false);
+            nextRetryMs = now + _retryIntervalMs;
+            return;
+        }
+
+        if (!connected)
+        {
+            string? name = _currentDeviceName ?? _requestedDeviceName;
+            string reason = string.IsNullOrWhiteSpace(name)
+                ? "The audio output device was disconnected."
+                : $"The audio device '{name}' was disconnected.";
+            HandleLoss(ref active, reason, defaultChange: false);
+            nextRetryMs = now + _retryIntervalMs;
+            return;
+        }
+
+        if (defaultChanged)
+        {
+            HandleLoss(ref active, "The default audio device changed.", defaultChange: true);
+            nextRetryMs = now;
+        }
+    }
+
+    private static bool IsDefaultDeviceChanged(IOpenAlBackendSession session)
+    {
+        string? current = session.DeviceName;
+        string? defaultName = session.GetDefaultDeviceName();
+        if (string.IsNullOrWhiteSpace(current) || string.IsNullOrWhiteSpace(defaultName))
+        {
+            return false;
+        }
+
+        return !string.Equals(current, defaultName, StringComparison.Ordinal);
+    }
+
+    private void TrySwitchToConfigured(ref ActiveSession? active)
+    {
+        IOpenAlBackendSession? candidate = _backend.TryOpen(
+            _requestedDeviceName,
+            _bufferCount,
+            out _);
+        if (candidate is null)
+        {
+            return;
+        }
+
+        string? previousDevice = _currentDeviceName;
+        bool previousFallback = _usingFallback;
+        DisposeActiveSessionOnly(ref active);
+        try
+        {
+            if (!candidate.MakeCurrent() || candidate.Buffers.Length != _bufferCount)
+            {
+                DisposeSessionSafely(candidate);
+                HandleSwitchBackFailure(previousDevice, previousFallback, "The OpenAL context could not be made current.");
+                return;
+            }
+
+            active = new ActiveSession(candidate);
+            string? deviceName = candidate.DeviceName;
+            _hasDevice = true;
+            _currentDeviceName = deviceName;
+            _usingFallback = false;
+            _lastDeviceName = deviceName;
+            _lastWasFallback = false;
+            _waitStateNotified = false;
+            Interlocked.Increment(ref _deviceOpenCount);
+            string display = string.IsNullOrWhiteSpace(deviceName)
+                ? _requestedDeviceName
+                : deviceName;
+            PublishNotice(
+                AudioDeviceNoticeKind.DeviceSwitched,
+                $"Audio switched to configured device '{display}'.",
+                deviceName);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            DisposeSessionSafely(candidate);
+            HandleSwitchBackFailure(previousDevice, previousFallback, exception.Message);
+        }
+    }
+
+    private void HandleSwitchBackFailure(
+        string? previousDevice,
+        bool previousFallback,
+        string reason)
+    {
+        _lastDeviceName = previousDevice;
+        _lastWasFallback = previousFallback;
+        _hasDevice = false;
+        _currentDeviceName = null;
+        _usingFallback = false;
+        PublishNotice(
+            AudioDeviceNoticeKind.DeviceLost,
+            "Audio device failed while switching; retrying.",
+            previousDevice,
+            reason);
+        _waitStateNotified = true;
+    }
+
+    private void HandleLoss(ref ActiveSession? active, string reason, bool defaultChange)
+    {
+        string? previousName = _currentDeviceName;
+        bool previousFallback = _usingFallback;
+        DisposeActiveSessionOnly(ref active);
+        _lastDeviceName = previousName;
+        _lastWasFallback = previousFallback;
+        _hasDevice = false;
+        _currentDeviceName = null;
+        _usingFallback = false;
+        if (defaultChange)
+        {
+            _waitStateNotified = false;
+            return;
+        }
+
+        string label = previousName ?? _requestedDeviceName;
+        string message = string.IsNullOrWhiteSpace(label)
+            ? "The audio output device failed or disconnected; retrying."
+            : $"Audio device '{label}' failed or disconnected; retrying.";
+        PublishNotice(AudioDeviceNoticeKind.DeviceLost, message, previousName, reason);
+        _waitStateNotified = true;
+    }
+
+    private void TryRecover(ref ActiveSession? active)
+    {
+        if (active is not null)
+        {
+            return;
+        }
+
+        IOpenAlBackendSession? session = TryOpenNewSession(
+            _backend,
+            _requestedDeviceName,
+            _bufferCount,
+            allowFallback: true,
+            out bool fallback,
+            out string? openError);
+        if (session is null)
+        {
+            PublishWaitingIfNeeded(openError);
+            return;
+        }
+
+        try
+        {
+            if (!session.MakeCurrent() || session.Buffers.Length != _bufferCount)
+            {
+                DisposeSessionSafely(session);
+                PublishWaitingIfNeeded("The OpenAL context could not be made current on the audio thread.");
+                return;
+            }
+
+            active = new ActiveSession(session);
+            ActivateRecoveredSession(session.DeviceName, fallback, openError);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            DisposeSessionSafely(session);
+            Serilog.Log.Debug(exception, "OpenAL audio recovery failed.");
+            PublishWaitingIfNeeded(exception.Message);
+        }
+    }
+
+    private void DisposeActiveSessionOnly(ref ActiveSession? active)
+    {
+        ActiveSession? state = active;
+        active = null;
+        if (state is null)
+        {
+            return;
+        }
+
+        DisposeSessionSafely(state.Session);
+        Interlocked.Exchange(ref _queuedBuffers, 0);
+        Interlocked.Exchange(ref _queuedFrames, 0);
+    }
+
+    private static void DisposeSessionSafely(IOpenAlBackendSession? session)
+    {
+        if (session is null)
+        {
+            return;
+        }
+
+        try
+        {
+            session.Dispose();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Serilog.Log.Debug(exception, "OpenAL session disposal failed.");
+        }
+    }
+
+    private int BufferSlot(ActiveSession state, uint name)
+    {
+        for (var i = 0; i < state.Buffers.Length; i++)
+        {
+            if (state.Buffers[i] == name)
             {
                 return i;
             }
@@ -625,208 +1075,335 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
         return -1;
     }
 
-    private void FillLoop()
+    private void RecordAlError(string? error)
     {
-        var queued = 0;
-        var queuedFrames = 0L;
-        var started = false;
-        MultimediaThreadToken multimediaToken = default;
-        try
+        Interlocked.Increment(ref _alErrors);
+        _lastAlError = error ?? "OpenAL call failed.";
+    }
+
+    private bool ProcessActiveSession(ref ActiveSession? active)
+    {
+        ActiveSession? state = active;
+        if (state is null)
         {
-            if (!MakeContextCurrent())
+            return true;
+        }
+
+        IOpenAlBackendSession session = state.Session;
+        if (!session.TryGetProcessedBuffers(out int processed, out string? processedError))
+        {
+            RecordAlError(processedError);
+            if (++state.HealthErrors >= HealthErrorFailureThreshold)
             {
-                _deviceFailed = true;
-                return;
+                return false;
+            }
+        }
+        else
+        {
+            state.HealthErrors = 0;
+            if (processed > 0)
+            {
+                if (!session.TryUnqueueBuffers(processed, state.Unqueue, out string? unqueueError))
+                {
+                    RecordAlError(unqueueError);
+                    if (++state.HealthErrors >= HealthErrorFailureThreshold)
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    for (var i = 0; i < processed; i++)
+                    {
+                        var name = state.Unqueue[i];
+                        var slot = BufferSlot(state, name);
+                        if (slot >= 0)
+                        {
+                            state.QueuedFrames -= state.BufferFrameCounts[slot];
+                            state.BufferFrameCounts[slot] = 0;
+                        }
+
+                        state.FreeBuffers.Return(name);
+                    }
+
+                    state.Queued = Math.Max(0, state.Queued - processed);
+                    Interlocked.Exchange(ref _queuedBuffers, state.Queued);
+                    Interlocked.Exchange(ref _queuedFrames, state.QueuedFrames);
+                }
+            }
+        }
+
+        var batchPeak = 0f;
+        while (state.Queued < _bufferCount && !_stop.IsCancellationRequested)
+        {
+            // The emulation emits a burst of samples once per video frame while the
+            // device drains steadily, so build a lead in the ring before the first
+            // block is queued. Without it the ring empties between bursts and the
+            // device plays a gap.
+            if (!state.Started && _ring.FramesAvailable < _prefillFrames)
+            {
+                break;
             }
 
+            // Only ever fill a buffer the source no longer owns. The queued count
+            // is not a buffer index: OpenAL releases the oldest buffers first, so
+            // indexing by it would rewrite audio that is still attached and about
+            // to play, which is heard as clicks and time jumps.
+            if (!state.FreeBuffers.TryRent(out var buffer))
+            {
+                break;
+            }
+
+            // Queue exactly what the emulation produced. The DSP emits whole
+            // frames (735 samples at 60 Hz), so padding a short read to a fixed
+            // block size would insert audible silence on nearly every block.
+            // OpenAL accepts variable-size buffers, so concatenate the samples
+            // as they arrive and never synthesise gaps.
+            var frames = _ring.Read(_floatFrames);
+            var underrun = false;
+            if (frames == 0)
+            {
+                if (state.Queued > 0)
+                {
+                    // The queue still has buffered audio; wait for more samples
+                    // rather than padding silence into the stream.
+                    state.FreeBuffers.Return(buffer);
+                    break;
+                }
+
+                // The queue is empty and the ring is dry: emit one silent block so
+                // the source keeps running instead of underrunning and restarting.
+                frames = _bufferFrames;
+                Array.Clear(_floatFrames);
+                underrun = true;
+                Interlocked.Increment(ref _underrunBuffers);
+            }
+
+            var gain = _volume;
+            var peak = 0f;
+            for (var i = 0; i < frames * 2; i++)
+            {
+                var limited = AudioSoftLimiter.Limit(_floatFrames[i] * gain);
+                var absolute = MathF.Abs(limited);
+                if (absolute > peak)
+                {
+                    peak = absolute;
+                }
+
+                _samples[i] = (short)Math.Clamp(
+                    (int)(limited * 32767f),
+                    short.MinValue,
+                    short.MaxValue);
+            }
+
+            if (peak > batchPeak)
+            {
+                batchPeak = peak;
+            }
+
+            session.BufferData(buffer, _samples, frames);
+            if (!session.TryQueueBuffer(buffer, out string? queueError))
+            {
+                RecordAlError(queueError);
+                _lastAlError = queueError ?? "alSourceQueueBuffers failed.";
+                state.FreeBuffers.Return(buffer);
+                if (++state.QueueErrors >= QueueErrorFailureThreshold)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            state.QueueErrors = 0;
+            var slot = BufferSlot(state, buffer);
+            if (slot >= 0)
+            {
+                state.BufferFrameCounts[slot] = frames;
+            }
+
+            state.Queued++;
+            state.QueuedFrames += frames;
+            Interlocked.Exchange(ref _queuedBuffers, state.Queued);
+            Interlocked.Exchange(ref _queuedFrames, state.QueuedFrames);
+
+            if (!state.Started)
+            {
+                if (!session.TrySourcePlay(out string? playError))
+                {
+                    RecordAlError(playError);
+                    _lastAlError = playError ?? "alSourcePlay failed.";
+                    return false;
+                }
+
+                state.Started = true;
+            }
+
+            _tap?.Write(
+                _samples.AsSpan(0, frames * 2),
+                frames,
+                _ring.FramesAvailable,
+                state.Queued,
+                state.QueuedFrames,
+                underrun,
+                peak,
+                null);
+        }
+
+        if (batchPeak > 0f)
+        {
+            Interlocked.Exchange(ref _peakBits, BitConverter.SingleToInt32Bits(batchPeak));
+        }
+
+        if (state.Started)
+        {
+            if (!session.TryGetSourcePlaying(out bool playing, out string? stateError))
+            {
+                RecordAlError(stateError);
+                if (++state.HealthErrors >= HealthErrorFailureThreshold)
+                {
+                    return false;
+                }
+            }
+            else if (playing)
+            {
+                state.PlayRestartFailures = 0;
+                state.StoppedChecks = 0;
+                state.HealthErrors = 0;
+            }
+            else if (state.Queued > 0)
+            {
+                if (!session.TrySourcePlay(out string? playError))
+                {
+                    RecordAlError(playError);
+                    _lastAlError = playError ?? "alSourcePlay failed.";
+                    if (++state.PlayRestartFailures >= PlayRestartFailureThreshold)
+                    {
+                        return false;
+                    }
+                }
+                else if (++state.StoppedChecks >= StoppedWithQueuedFailureThreshold)
+                {
+                    _lastAlError = "The OpenAL source stopped while buffers were queued.";
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private void FillLoop()
+    {
+        MultimediaThreadToken multimediaToken = default;
+        ActiveSession? active = null;
+        long nextHealthMs = 0;
+        long nextRetryMs = 0;
+        long nextConfiguredRetryMs = 0;
+        try
+        {
             // Register as a multimedia thread so Windows schedules it ahead of ordinary
             // UI/render work. Without this the fill loop can miss its wake-up under load
             // and the device queue underruns, which is heard as crackle.
             multimediaToken = MultimediaThread.Begin("Pro Audio");
-            _al.GetError();
+
+            IOpenAlBackendSession? initial = _initialSession;
+            _initialSession = null;
+            if (initial is not null)
+            {
+                try
+                {
+                    if (!initial.MakeCurrent() || initial.Buffers.Length != _bufferCount)
+                    {
+                        DisposeSessionSafely(initial);
+                        HandleLoss(
+                            ref active,
+                            "The OpenAL context could not be made current on the audio thread.",
+                            defaultChange: false);
+                    }
+                    else
+                    {
+                        active = new ActiveSession(initial);
+                    }
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    DisposeSessionSafely(initial);
+                    HandleLoss(ref active, exception.Message, defaultChange: false);
+                }
+            }
+
+            long start = Environment.TickCount64;
+            nextHealthMs = start + _healthCheckIntervalMs;
+            nextRetryMs = start + _retryIntervalMs;
+            nextConfiguredRetryMs = start + _retryIntervalMs;
 
             while (!_stop.IsCancellationRequested)
             {
-                if (_flushRequested)
+                long now = Environment.TickCount64;
+                try
                 {
-                    _flushRequested = false;
-                    _al.SourceStop(_source);
-                    if (queued > 0)
+                    if (_flushRequested && !HandleFlush(ref active))
                     {
-                        fixed (uint* names = _unqueue)
-                        {
-                            _al.SourceUnqueueBuffers(_source, queued, names);
-                        }
-
-                        queued = 0;
-                        queuedFrames = 0;
-                        Array.Clear(_bufferFrameCounts);
-                        _freeBuffers.Reset(_buffers);
-                        Interlocked.Exchange(ref _queuedBuffers, 0);
-                        Interlocked.Exchange(ref _queuedFrames, 0);
-                    }
-
-                    _ring.Clear();
-                    started = false;
-                }
-
-                _al.GetSourceProperty(_source, GetSourceInteger.BuffersProcessed, out var processed);
-                if (processed > 0)
-                {
-                    fixed (uint* names = _unqueue)
-                    {
-                        _al.SourceUnqueueBuffers(_source, processed, names);
-                    }
-
-                    for (var i = 0; i < processed; i++)
-                    {
-                        var name = _unqueue[i];
-                        var slot = BufferSlot(name);
-                        if (slot >= 0)
-                        {
-                            queuedFrames -= _bufferFrameCounts[slot];
-                            _bufferFrameCounts[slot] = 0;
-                        }
-
-                        _freeBuffers.Return(name);
-                    }
-
-                    queued = Math.Max(0, queued - processed);
-                    Interlocked.Exchange(ref _queuedBuffers, queued);
-                    Interlocked.Exchange(ref _queuedFrames, queuedFrames);
-                }
-
-                var batchPeak = 0f;
-                while (queued < _bufferCount && !_stop.IsCancellationRequested)
-                {
-                    // The emulation emits a burst of samples once per video frame while the
-                    // device drains steadily, so build a lead in the ring before the first
-                    // block is queued. Without it the ring empties between bursts and the
-                    // device plays a gap.
-                    if (!started && _ring.FramesAvailable < _prefillFrames)
-                    {
-                        break;
-                    }
-
-                    // Only ever fill a buffer the source no longer owns. The queued count
-                    // is not a buffer index: OpenAL releases the oldest buffers first, so
-                    // indexing by it would rewrite audio that is still attached and about
-                    // to play, which is heard as clicks and time jumps.
-                    if (!_freeBuffers.TryRent(out var buffer))
-                    {
-                        break;
-                    }
-
-                    // Queue exactly what the emulation produced. The DSP emits whole
-                    // frames (735 samples at 60 Hz), so padding a short read to a fixed
-                    // block size would insert audible silence on nearly every block.
-                    // OpenAL accepts variable-size buffers, so concatenate the samples
-                    // as they arrive and never synthesise gaps.
-                    var frames = _ring.Read(_floatFrames);
-                    var underrun = false;
-                    if (frames == 0)
-                    {
-                        if (queued > 0)
-                        {
-                            // The queue still has buffered audio; wait for more samples
-                            // rather than padding silence into the stream.
-                            _freeBuffers.Return(buffer);
-                            break;
-                        }
-
-                        // The queue is empty and the ring is dry: emit one silent block so
-                        // the source keeps running instead of underrunning and restarting.
-                        frames = _bufferFrames;
-                        Array.Clear(_floatFrames);
-                        underrun = true;
-                        Interlocked.Increment(ref _underrunBuffers);
-                    }
-
-                    var gain = _volume;
-                    var peak = 0f;
-                    for (var i = 0; i < frames * 2; i++)
-                    {
-                        var limited = AudioSoftLimiter.Limit(_floatFrames[i] * gain);
-                        var absolute = MathF.Abs(limited);
-                        if (absolute > peak)
-                        {
-                            peak = absolute;
-                        }
-
-                        _samples[i] = (short)Math.Clamp(
-                            (int)(limited * 32767f),
-                            short.MinValue,
-                            short.MaxValue);
-                    }
-
-                    if (peak > batchPeak)
-                    {
-                        batchPeak = peak;
-                    }
-
-                    fixed (short* samples = _samples)
-                    {
-                        _al.BufferData(buffer, BufferFormat.Stereo16, samples, frames * 2 * sizeof(short), SampleRate);
-                    }
-
-                    _al.SourceQueueBuffers(_source, [buffer]);
-                    var error = _al.GetError();
-                    if (error != AudioError.NoError)
-                    {
-                        Interlocked.Increment(ref _alErrors);
-                        _lastAlError = error.ToString();
-                        // The buffer was not attached to the source; return it so a
-                        // persistent queue error cannot shrink the pool.
-                        _freeBuffers.Return(buffer);
+                        HandleLoss(
+                            ref active,
+                            _lastAlError ?? "The OpenAL queue could not be flushed.",
+                            defaultChange: false);
+                        nextRetryMs = now + _retryIntervalMs;
+                        Thread.Sleep(2);
                         continue;
                     }
 
-                    var slot = BufferSlot(buffer);
-                    if (slot >= 0)
+                    if (active is null)
                     {
-                        _bufferFrameCounts[slot] = frames;
+                        if (now >= nextRetryMs)
+                        {
+                            nextRetryMs = now + _retryIntervalMs;
+                            TryRecover(ref active);
+                            if (active is not null)
+                            {
+                                nextHealthMs = now + _healthCheckIntervalMs;
+                                nextConfiguredRetryMs = now + _retryIntervalMs;
+                            }
+                        }
+
+                        Thread.Sleep(2);
+                        continue;
                     }
 
-                    queued++;
-                    queuedFrames += frames;
-                    Interlocked.Exchange(ref _queuedBuffers, queued);
-                    Interlocked.Exchange(ref _queuedFrames, queuedFrames);
-
-                    if (!started)
+                    if (now >= nextHealthMs)
                     {
-                        _al.SourcePlay(_source);
-                        started = true;
+                        nextHealthMs = now + _healthCheckIntervalMs;
+                        MaintainSession(ref active, now, ref nextRetryMs, ref nextConfiguredRetryMs);
+                        if (active is null)
+                        {
+                            Thread.Sleep(2);
+                            continue;
+                        }
                     }
 
-                    _tap?.Write(
-                        _samples.AsSpan(0, frames * 2),
-                        frames,
-                        _ring.FramesAvailable,
-                        queued,
-                        queuedFrames,
-                        underrun,
-                        peak,
-                        null);
+                    if (!ProcessActiveSession(ref active))
+                    {
+                        HandleLoss(
+                            ref active,
+                            _lastAlError ?? "The OpenAL device stopped responding.",
+                            defaultChange: false);
+                        nextRetryMs = now + _retryIntervalMs;
+                        Thread.Sleep(2);
+                        continue;
+                    }
                 }
-
-                if (batchPeak > 0f)
+                catch (Exception exception) when (exception is not OutOfMemoryException)
                 {
-                    Interlocked.Exchange(ref _peakBits, BitConverter.SingleToInt32Bits(batchPeak));
-                }
-
-                if (started)
-                {
-                    _al.GetSourceProperty(_source, GetSourceInteger.SourceState, out var state);
-                    if (state != (int)SourceState.Playing && queued > 0)
-                    {
-                        _al.SourcePlay(_source);
-                    }
+                    Serilog.Log.Debug(exception, "OpenAL audio output error; recovering.");
+                    HandleLoss(ref active, exception.Message, defaultChange: false);
+                    nextRetryMs = now + _retryIntervalMs;
                 }
 
                 Thread.Sleep(2);
             }
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             // A lost device or driver failure must not crash emulation.
             _deviceFailed = true;
@@ -834,19 +1411,17 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
         }
         finally
         {
-            // Delete this output's objects on the thread whose context is current. Doing
-            // it from Dispose would switch the shared context on the caller's thread and
-            // can disturb another output's fill thread on macOS.
-            if (!_deviceFailed && MakeContextCurrent())
+            DisposeActiveSessionOnly(ref active);
+            IOpenAlBackendSession? leftover = _initialSession;
+            _initialSession = null;
+            if (leftover is not null)
             {
-                _al.SourceStop(_source);
-                _al.DeleteSource(_source);
-                _al.DeleteBuffers(_buffers);
+                DisposeSessionSafely(leftover);
             }
 
-            // Do not clear the context here. macOS OpenAL Soft has no
-            // ALC_EXT_thread_local_context, so the current context is global; clearing it
-            // would invalidate every other output sharing the device.
+            _hasDevice = false;
+            _currentDeviceName = null;
+            _usingFallback = false;
             multimediaToken.Dispose();
         }
     }
@@ -871,11 +1446,6 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
 
         _tap?.Dispose();
         _stop.Dispose();
-
-        // The fill thread deletes its source/buffers while its context is current.
-        // The device/context is shared by every output on the same endpoint. Only the
-        // last output destroys it, so live switching never invalidates a replacement.
-        ReleaseShared(_sharedKey, _shared);
     }
 }
 

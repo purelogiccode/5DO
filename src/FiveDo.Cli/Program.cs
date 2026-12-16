@@ -8127,7 +8127,7 @@ internal static class Program
                     nameof(options));
             }
 
-            var output = OpenAlAudioOutput.TryCreate(
+            var output = OpenAlAudioOutput.TryCreateLive(
                 bufferMilliseconds,
                 options.Get("--audio-device"),
                 audioSyncMilliseconds,
@@ -8142,6 +8142,34 @@ internal static class Program
                         openAlError ?? "unknown error");
 
                 return new AudioOutput(null, null, hashAudio);
+            }
+
+            var audioLogger = Serilog.Log.ForContext("SourceContext", "FiveDo.Cli.Program.Audio");
+            var lastNoticeSequence = 0L;
+            void HandleNotice(AudioDeviceNotice notice)
+            {
+                var sequence = Interlocked.Exchange(ref lastNoticeSequence, notice.Sequence);
+                if (notice.Sequence <= sequence)
+                {
+                    return;
+                }
+
+                if (notice.Kind is AudioDeviceNoticeKind.DeviceFallback
+                    or AudioDeviceNoticeKind.DeviceLost
+                    or AudioDeviceNoticeKind.DeviceWaiting)
+                {
+                    audioLogger.WithoutBugReport().Warning("{Message}", notice.Message);
+                }
+                else
+                {
+                    audioLogger.Information("{Message}", notice.Message);
+                }
+            }
+
+            output.DeviceNotice += (_, args) => HandleNotice(args.Notice);
+            if (output.LastNotice is { } initialNotice)
+            {
+                HandleNotice(initialNotice);
             }
 
             if (options.Get("--volume") is { } volumeText)

@@ -206,7 +206,7 @@ every serialized property in `AppSettings`.
 | `AudioEnabled` | bool | `true` | Enable live OpenAL output. |
 | `CdAudioVolume` | float | `0.8` | CD-DA mix level, 0..1. Applies only while PLAY_AUDIO is active. |
 | `CdAudioMuted` | bool | `false` | Keep CD-DA playback running but remove it from the mixed output. |
-| `AudioDevice` | string | `""` | OpenAL playback device name; empty uses the system default. |
+| `AudioDevice` | string | `""` | OpenAL playback device name; empty follows the system default (including live default-endpoint changes). A configured device is preferred; while unavailable/disconnected output falls back to the system default with a warning notice and switches back when it returns. |
 | `AudioBufferMilliseconds` | int | `100` | Target OpenAL buffer latency, 20-500 ms. |
 | `AudioSyncMilliseconds` | int | `0` | Host audio/video offset, -250..250 ms. Positive delays audio by inserting silence; negative advances it by dropping the first samples. Applied when OpenAL output is created or reset. |
 | `AudioTimeStretchEnabled` | bool | `false` | Pitch-preserving live time stretch during fast-forward and 0.5x slow motion. Emulated PCM, recordings, the audio hash, frame hashes, and save states are unchanged. |
@@ -1109,7 +1109,7 @@ Cover Art > Clear Cover Cache**.
 
 | Setting | Effect |
 |---|---|
-| `AudioEnabled` | Opens OpenAL Soft at startup. If no device is present, the app logs a warning and runs silently. |
+| `AudioEnabled` | Opens OpenAL Soft at startup. If no device is present, the app logs/shows a waiting notice and starts playback when one appears; lost devices recover in place. |
 | `Volume` | OpenAL gain, clamped 0..1. |
 | `AudioTimeStretchEnabled` | Pitch-preserving live time stretch at 0.5x, 2x, and 4x. Recordings, hashes, and state stay raw. |
 | `AudioTimeStretchMaxSpeed` | Highest fast-forward multiplier that is time-stretched (1..4). Higher speeds stay muted. |

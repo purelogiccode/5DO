@@ -1188,8 +1188,11 @@ and right audio channels** exchanges the channels of the live output only: audio
 recordings, the audio hash, frame hashes, and save states keep the emulated channel
 order, and the setting applies while a game is running. Device and buffer changes
 recreate only the host audio output, so the game keeps running. If no device is present,
-the app logs a warning and continues silently; the emulated DSP still runs so games do
-not stall. **Refresh** rescans devices after plugging in a headset.
+the app logs/shows a waiting notice and starts playback when one appears; OS default
+device changes, disconnects, and reconnects also recover in place with OSD/log notices.
+An explicitly selected device that is unavailable falls back to the system default and
+returns when it reappears. The emulated DSP still runs so games do not stall. **Refresh**
+rescans devices after plugging in a headset.
 
 CD-DA applies only while the disc is playing an audio track through PLAY_AUDIO. Most
 3DO software reads audio sectors through READ_DATA and feeds the DSP itself. The volume

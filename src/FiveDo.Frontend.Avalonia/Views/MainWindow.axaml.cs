@@ -109,6 +109,7 @@ public partial class MainWindow : Window, IDisposable
     private bool _pointerRightDown;
     private readonly HashSet<Key> _heldToggleKeys = [];
     private OpenAlAudioOutput? _audio;
+    private long _lastAudioNoticeSequence;
     private string _audioDevice;
     private int _audioBufferMilliseconds;
     private int _audioSyncMilliseconds;
@@ -7626,7 +7627,7 @@ public partial class MainWindow : Window, IDisposable
     {
         if (!effective.AudioEnabled)
         {
-            _audio?.Dispose();
+            RetireAudioOutput(_audio);
             _audio = null;
             if (_machine is not null)
             {
@@ -7647,7 +7648,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         OpenAlAudioOutput? previous = _audio;
-        OpenAlAudioOutput? replacement = OpenAlAudioOutput.TryCreate(
+        OpenAlAudioOutput? replacement = OpenAlAudioOutput.TryCreateLive(
             effective.AudioBufferMilliseconds,
             effective.AudioDevice,
             effective.AudioSyncMilliseconds,
@@ -7656,6 +7657,13 @@ public partial class MainWindow : Window, IDisposable
         {
             replacement.Volume = effective.Volume;
             _audio = replacement;
+            _lastAudioNoticeSequence = 0;
+            replacement.DeviceNotice += OnAudioDeviceNotice;
+            if (replacement.LastNotice is { } initialNotice)
+            {
+                HandleAudioDeviceNotice(replacement, initialNotice);
+            }
+
             _audioDevice = effective.AudioDevice;
             _audioBufferMilliseconds = effective.AudioBufferMilliseconds;
             _audioSyncMilliseconds = effective.AudioSyncMilliseconds;
@@ -7664,7 +7672,7 @@ public partial class MainWindow : Window, IDisposable
                 UpdateAudioSink();
             }
 
-            previous?.Dispose();
+            RetireAudioOutput(previous);
             _logger.ForCategory(LogCategory.Audio).Information(
                 "OpenAL audio ready ({SampleRate} Hz stereo, {BufferMs} ms, sync {SyncMs} ms, device {Device}).",
                 OpenAlAudioOutput.OutputSampleRate,
@@ -7681,6 +7689,52 @@ public partial class MainWindow : Window, IDisposable
             {
                 _audio = previous;
             }
+        }
+    }
+
+    private void RetireAudioOutput(OpenAlAudioOutput? output)
+    {
+        if (output is null)
+        {
+            return;
+        }
+
+        output.DeviceNotice -= OnAudioDeviceNotice;
+        output.Dispose();
+    }
+
+    private void OnAudioDeviceNotice(object? sender, AudioDeviceNoticeEventArgs e)
+    {
+        if (sender is not OpenAlAudioOutput output)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() => HandleAudioDeviceNotice(output, e.Notice));
+    }
+
+    private void HandleAudioDeviceNotice(OpenAlAudioOutput output, AudioDeviceNotice notice)
+    {
+        if (!ReferenceEquals(output, _audio) || notice.Sequence <= _lastAudioNoticeSequence)
+        {
+            return;
+        }
+
+        _lastAudioNoticeSequence = notice.Sequence;
+        switch (notice.Kind)
+        {
+            case AudioDeviceNoticeKind.DeviceFallback:
+            case AudioDeviceNoticeKind.DeviceLost:
+            case AudioDeviceNoticeKind.DeviceWaiting:
+                _logger.ForCategory(LogCategory.Audio).WithoutBugReport().Warning(
+                    "{Message}",
+                    notice.Message);
+                ShowOsd(notice.Message, OsdSeverity.Warning);
+                break;
+            default:
+                _logger.ForCategory(LogCategory.Audio).Information("{Message}", notice.Message);
+                ShowOsd(notice.Message, OsdSeverity.Success);
+                break;
         }
     }
 
@@ -10387,7 +10441,8 @@ public partial class MainWindow : Window, IDisposable
         // VideoSurface owns GL resources until Avalonia detaches it. Disposing it from
         // Closing runs before the GL context is current and crashes in Silk.NET.
         _nvramStore.Dispose();
-        _audio?.Dispose();
+        RetireAudioOutput(_audio);
+        _audio = null;
         _gamepad?.Dispose();
         _libraryScanCts?.Dispose();
         _libraryScanCts = null;

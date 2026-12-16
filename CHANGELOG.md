@@ -23,6 +23,14 @@ interpolation, void-bar, and live-clock features.
 
 ### Fixed
 
+- **Live audio endpoint hot-plug and Bluetooth reconnect recovery (`AUD-03`).** Live
+  OpenAL output now detects endpoint disconnects (`ALC_EXT_disconnect`), Windows default
+  playback changes (Core Audio endpoint query), and queue/source failures while a game
+  runs, then reopens the device without resetting emulation, DSP state, save states,
+  recordings, or frame/audio hashes. Missing endpoints wait and start when they appear;
+  an explicit `--audio-device`/Settings selection falls back to the default device with
+  a notice and switches back when it returns; the desktop shows OSD notices and the CLI
+  logs them. See `docs/Audio.md` for the policy and Windows Bluetooth validation.
 - **Direct3D 11 shader compilation on older Windows.** `Scale.frag` now uses
   `SampleLevel(..., 0.0)` for its single-mip textures instead of implicit-gradient
   `Sample` calls inside flow control, so Direct3D 11 initializes on Windows 8.1's

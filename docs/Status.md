@@ -1,5 +1,21 @@
 # Project Status and Next Steps
 
+**2026-12-15, live audio endpoint hot-plug recovery (`AUD-03`):** live OpenAL output now
+detects endpoint loss (`ALC_EXT_disconnect`), Windows default playback changes (Core
+Audio default endpoint query) and fill-loop/queue failures, then reopens the device in
+place without resetting the machine, DSP state, save states, recordings, or frame/audio
+hashes. A missing endpoint waits and starts when it appears; an explicit
+`--audio-device`/Settings selection falls back to the default device with a notice and
+returns when available; the desktop shows OSD notices and the CLI logs them. New
+`OpenAlAudioOutputRecoveryTests` (8) cover default switching, disconnect/reconnect,
+missing-device wait, explicit fallback/return, strict creation, exception/queue-error
+recovery, and zero session/source/buffer leaks. Windows x64 hardware validation moved
+live audio between the JBL DUET NC Bluetooth headphones and NVIDIA HDMI with 0
+drops/underruns, recovered an audio-service disconnect in ~0.54 s, and matched null-audio
+frame/PC/audio hashes (`0x4368642D`, `0x000B9E24`, `0xE8041A58`) across a mid-run switch
+and restart. Suite **3,367/3,367**, build, format, and strict docs pass. See
+[`Audio.md`](Audio.md) and [`KnownIssues.md`](KnownIssues.md).
+
 **2026-12-15, per-device controller mapping (`UX-71`):** gamepads now have stable
 backend-scoped identities (`xinput:slotN`, `dinput:<guid>`, evdev
 bus/vendor/product/version plus `uniq`/`phys`/name, IOKit vendor/product/location plus

@@ -258,7 +258,10 @@ the BIOS file.
 
 `--audio wav` writes 44.1 kHz, 16-bit stereo PCM and reports capture statistics.
 `--audio openal` opens the default OpenAL Soft device; if no device is available it
-prints a warning and runs silently. `--realtime` only affects pacing, not the backend.
+logs/tracks a waiting notice and starts when an endpoint appears. While running it follows
+OS default endpoint changes, retries `--audio-device` with fallback to the default when
+the configured device is absent, and reopens a lost device without resetting emulation.
+`--realtime` only affects pacing, not the backend.
 `--record-mp4` requires FFmpeg on `PATH`, `FIVEDO_FFMPEG`, or beside the apphost. Use
 `5do ffmpeg install` to download the pinned, verified build. Encoder selection reads
 FFmpeg's `-encoders` capability list before the first frame; an explicit
@@ -1639,8 +1642,9 @@ dotnet run --project src/FiveDo.Cli -- disasm artifacts/ram.bin `
 
 ## 15. Limitations and gotchas
 
-- `run --audio openal` on a machine with no device prints a warning and runs silently;
-  it does not fail the run.
+- `run --audio openal` on a machine with no device logs a waiting notice and runs
+  silently until an endpoint appears; it does not fail the run. A missing
+  `--audio-device` falls back to the default device and retries the configured one.
 - `--realtime` is pacing only; without it, live OpenAL audio is a short burst.
 - `--capture-dir` does nothing unless `--capture-every` is greater than zero.
 - `--frame-out` and captures use the CPU assembler, not the selected GPU filter.

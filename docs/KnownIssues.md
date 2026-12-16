@@ -903,9 +903,15 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   emulated second. The old FreeDO 8.24 clock ran ~0.7% fast; audio content is the
   same, but the 3,000-frame boot keys and some FMV-timed frames changed. See
   [`TestCorpus.md`](TestCorpus.md) 1.1/1.5a2.
-- Live OpenAL output requires a playback device. If none is present the app logs a
-  warning and runs silently; the DSP still executes. The CI/automated audio smoke
-  test uses OpenAL's null backend (`ALSOFT_DRIVERS=null`).
+- Live OpenAL output waits for a playback device when none is present: the desktop/CLI
+  log/OSD notice is raised and playback starts when an endpoint appears. During endpoint
+  loss or recovery the fill loop reopens the device without restarting emulation; audio
+  produced while no endpoint consumes it is dropped by the bounded ring. Windows follows
+  OS default endpoint changes (`IMMDeviceEnumerator`) and `ALC_EXT_disconnect`; Linux/macOS
+  rely on OpenAL Soft's disconnect extension and extended default specifier, and their
+  live default-switch hardware path was not run in the 2026-12-15 Windows validation. The
+  Settings test tone still reports an error when its selected device is absent. The
+  CI/automated audio smoke test uses OpenAL's null backend (`ALSOFT_DRIVERS=null`).
 - Road Rash's loud race mix reaches full scale (2,036 clipped frames in a 10 s
   92k-state capture). WAV captures keep the raw DSP output; live OpenAL playback
   applies a soft peak limiter (0.8 threshold / 0.9 ceiling) so the resampler does

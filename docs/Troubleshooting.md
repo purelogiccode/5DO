@@ -139,7 +139,7 @@ report and backend.
 
 | Symptom | Cause / action |
 |---|---|
-| No sound at all | Check Settings > Audio (enabled/volume), OS output device, and Logs. If no OpenAL device is found, the app logs a warning and runs silently. |
+| No sound at all | Check Settings > Audio (enabled/volume), OS output device, and Logs/OSD. If no OpenAL device is found, the app logs a waiting notice and starts when one appears; a fallback notice means the configured device is unavailable and the default device is in use. |
 | `OpenAL audio output could not be created` | The app-local OpenAL runtime could not open a context; the Debug log records the failing path (`ALC_EXT_thread_local_context` or `alcMakeContextCurrent`) and the ALC error. On 1.9.x or 1.10.0/1.10.1 Windows bundles, first copy `soft_oal.dll` to `OpenAL32.dll` beside the executables. |
 | Test tone fails | No playback endpoint; use `ALSOFT_DRIVERS=null` for tests or configure a device. |
 | Constant crackle | Update to the 2026-10-28+ build (free-buffer pool fix). Capture `FIVEDO_AUDIO_TAP` and compare tap vs loopback. |

@@ -145,6 +145,51 @@ public sealed class OpenAlAudioOutputTests
         Assert.True(output.QueuedBuffers > 0, "The OpenAL source has no queued buffers.");
     }
 
+    [Fact]
+    public void TryCreateLive_NullDriver_ReportsResolvedDeviceAndMissingDeviceFallback()
+    {
+        // Opening an audio device is opt-in so headless CI does not depend on a sound card.
+        if (!string.Equals(
+                Environment.GetEnvironmentVariable("FIVEDO_AUDIO_TESTS"),
+                "1",
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        using OpenAlAudioOutput? output = OpenAlAudioOutput.TryCreateLive(
+            100,
+            deviceName: null,
+            syncMilliseconds: 0,
+            out var error);
+        Assert.NotNull(output);
+        Assert.Null(error);
+        Assert.True(output.HasDevice);
+        Assert.False(string.IsNullOrWhiteSpace(output.CurrentDeviceName));
+        Assert.False(output.IsUsingFallbackDevice);
+        Assert.Equal(1, output.DeviceOpenCount);
+
+        PushTone(output);
+        Thread.Sleep(200);
+        Assert.False(output.DeviceFailed);
+        Assert.True(WaitForQueuedBuffers(output), "The live output has no queued buffers.");
+
+        using OpenAlAudioOutput? fallback = OpenAlAudioOutput.TryCreateLive(
+            100,
+            deviceName: "OpenAL Soft on Missing Test Endpoint",
+            syncMilliseconds: 0,
+            out _);
+        Assert.NotNull(fallback);
+        Assert.True(fallback.HasDevice);
+        Assert.True(fallback.IsUsingFallbackDevice);
+        Assert.Equal(
+            AudioDeviceNoticeKind.DeviceFallback,
+            fallback.LastNotice?.Kind);
+        Assert.Equal(
+            output.CurrentDeviceName,
+            fallback.CurrentDeviceName);
+    }
+
     private static bool WaitForQueuedBuffers(OpenAlAudioOutput output)
     {
         for (var attempt = 0; attempt < 250; attempt++)
