@@ -1777,6 +1777,44 @@ The Input Bindings **Gamepad** tab exposes the Device selector, Assigned player,
 build, localization/tooltip checks, and desktop smoke. Physical two-pad hardware
 acceptance remains unrecorded on this host (see `KnownIssues.md`).
 
+### 10.31 v1.25.0 per-device input and audio-recovery release (2026-12-15)
+
+**Windows x64 and Linux x64:** the release adds stable per-device controller mapping
+profiles and the Detect and map wizard (schema 16), live OpenAL endpoint hot-plug and
+Bluetooth reconnect recovery with default-device fallback and OSD/log notices, curated
+AutoBahn Tokio and Eye of Typhoon timing/overscan recommendations, the arbitrary-CEL
+fast path, older-Windows Direct3D 11 shader compatibility, and unique same-frame
+screenshot names. The full Debug and Release suites pass **3,372/3,372**. Review fixes
+before the tag covered screenshot parsing of the new millisecond/label/collision names,
+overscan recommendation preservation, automatic PBUS port growth for assigned players,
+input-bindings hot-plug refresh and conflict scans, gamepad snapshot synchronization,
+and AUD-03 health-error counting, shared default-context identity, thread-context
+restore, UTF-8 device names, default-to-default change tracking, publish ordering, and
+ordered CLI notice logging. The pre-tag CI run
+<https://github.com/purelogiccode/5DO/actions/runs/49706942622> passed every required
+job on rerun after GitHub's hosted macOS arm64 runner capacity canceled the first
+attempt; docs run <https://github.com/purelogiccode/5DO/actions/runs/49706942574>
+deployed the Pages site and wiki.
+
+| Check | Result |
+|---|---|
+| `dotnet build 5DO.sln -c Debug/Release` | 0 warnings, 0 errors |
+| `dotnet format --verify-no-changes` | clean |
+| `jb inspectcode --severity=WARNING` | 0 results |
+| `mkdocs build --strict` | success |
+| Desktop `--smoke-test` | `FRONTEND SMOKE OK 1.25.0`; `locale=en`, `firstMenuHeader=File`, `windowState=Normal` |
+| Published win-x64 bundle (`5do-1.25.0-win-x64.zip`, SHA-256 `1f470b8fbdbd12e7099e26eb44cdad7d485554ca0ad25e7dc05d5dcf6d494755`) | `5DO 1.25.0`; `selftest` 15/15; `FRONTEND SMOKE OK 1.25.0` |
+| Published linux-x64 bundle (`5do-1.25.0-linux-x64.tar.gz`, SHA-256 `bb66b4a0d43c5a711acc49a49677369f2d98b6eaf00f9826b3f20f4bf308c5fe`) | WSL Ubuntu 24.04: `5DO 1.25.0`; `selftest` 15/15; `FRONTEND SMOKE OK 1.25.0` under Xvfb |
+| Published checksums | **13/13** entries in `SHA256SUMS.txt` and **8/8** entries in `SHA256SUMS-linux.txt` verify with 0 mismatches |
+
+The tag workflow <https://github.com/purelogiccode/5DO/actions/runs/49711504018>
+published **17 assets**: the five bundles, both Linux packages, both AppImages with
+`.zsync`, both Flatpaks, and `SHA256SUMS.txt`/`SHA256SUMS-linux.txt`. The AUR `PKGBUILD`
+checksums were filled from the published Linux x64 (`bb66b4a0...`) and arm64
+(`8efecdff...`) tarballs (`pkgver=1.25.0`). Arm64 and macOS bundles follow the platform
+gates (bundle verification and platform smoke in the tag workflow); this release
+records the Windows x64 and Linux x64 runs above.
+
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
 The data track of each CHD was extracted to ISO with `5do disc dump`, then run with

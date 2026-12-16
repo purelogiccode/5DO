@@ -9,7 +9,16 @@ and OSD/log notices. Curated AutoBahn Tokio and Eye of Typhoon timing/overscan
 recommendations apply with automatic fixes, the arbitrary-CEL fast path improves
 CEL-heavy scenes without changing hashes, Direct3D 11 shaders compile on older Windows
 D3DCompiler builds, and repeated screenshots use unique names. Suite **3,372/3,372**,
-build, format, InspectCode, strict docs, and the desktop smoke pass.
+build, format, InspectCode, strict docs, and the desktop smoke pass. CI run
+<https://github.com/purelogiccode/5DO/actions/runs/49706942622> and docs run
+<https://github.com/purelogiccode/5DO/actions/runs/49706942574> passed. Release run
+<https://github.com/purelogiccode/5DO/actions/runs/49711504018> published **17 assets**.
+Both checksum manifests verify with 0 mismatches (**13/13** entries in
+`SHA256SUMS.txt` and **8/8** in `SHA256SUMS-linux.txt`). The published win-x64 and
+linux-x64 bundles report 1.25.0, pass `selftest` 15/15, and write
+`FRONTEND SMOKE OK 1.25.0` (Linux x64 under WSL Ubuntu 24.04 + Xvfb). The AUR
+`PKGBUILD` carries `pkgver=1.25.0` and the published Linux tarball checksums. See
+[`Compatibility.md`](Compatibility.md#1031-v1250-per-device-input-and-audio-recovery-release-2026-12-15).
 
 **2026-12-15, live audio endpoint hot-plug recovery (`AUD-03`):** live OpenAL output now
 detects endpoint loss (`ALC_EXT_disconnect`), Windows default playback changes (Core
