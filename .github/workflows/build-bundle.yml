@@ -51,6 +51,45 @@ jobs:
         with:
           dotnet-version: 11.0.100
 
+      - name: Ensure Inno Setup (Windows)
+        if: startsWith(matrix.rid, 'win-')
+        shell: pwsh
+        run: |
+          $candidates = [System.Collections.Generic.List[string]]::new()
+          if (-not [string]::IsNullOrWhiteSpace(${env:ProgramFiles(x86)})) {
+            $candidates.Add((Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'))
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
+            $candidates.Add((Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'))
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+            $candidates.Add((Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'))
+          }
+          $findIscc = {
+            $command = Get-Command 'iscc.exe' -ErrorAction SilentlyContinue
+            if ($null -ne $command) {
+              return $command.Source
+            }
+            foreach ($candidate in $candidates) {
+              if (Test-Path -LiteralPath $candidate) {
+                return $candidate
+              }
+            }
+            return $null
+          }
+          $isccPath = & $findIscc
+          if ([string]::IsNullOrWhiteSpace($isccPath)) {
+            choco install innosetup --no-progress -y
+            $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+            $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+            $env:Path = (@($machinePath, $userPath, $env:Path) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) -join ';'
+            $isccPath = & $findIscc
+          }
+          if ([string]::IsNullOrWhiteSpace($isccPath)) {
+            throw 'Inno Setup 6 (ISCC.exe) is not available.'
+          }
+          Write-Host "Using Inno Setup: $isccPath"
+
       - name: Install macOS Vulkan runtime
         if: matrix.rid == 'osx-arm64'
         run: brew install molten-vk vulkan-loader
@@ -253,6 +292,43 @@ jobs:
             Write-Host "$name PE machine=0x$($machine.ToString('X4'))"
           }
 
+      - name: Build Windows installer
+        if: startsWith(matrix.rid, 'win-')
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File packaging/windows/build-installer.ps1 `
+            -BundleDirectory artifacts/bundle-smoke `
+            -Architecture '${{ matrix.arch }}' `
+            -OutputDirectory artifacts/installers
+
+      - name: Verify Windows installer artifact
+        if: startsWith(matrix.rid, 'win-')
+        shell: pwsh
+        run: |
+          $package = Get-Content -LiteralPath 'artifacts/bundle-smoke/PACKAGE.txt' -Raw
+          if ($package -notmatch '(?m)^version:\s*(\S+)') {
+            throw 'PACKAGE.txt is missing the bundle version.'
+          }
+          $version = $Matches[1]
+          $installer = "artifacts/installers/5do-$version-win-${{ matrix.arch }}-setup.exe"
+          if (-not (Test-Path -LiteralPath $installer)) {
+            throw "Expected Windows installer was not produced: $installer"
+          }
+          $checksumFile = "$installer.sha256"
+          if (-not (Test-Path -LiteralPath $checksumFile)) {
+            throw "Windows installer checksum file is missing: $checksumFile"
+          }
+          $checksum = (Get-Content -LiteralPath $checksumFile -Raw).Trim()
+          if ($checksum -notmatch '^([0-9a-f]{64})\s+') {
+            throw "Windows installer checksum file is malformed: $checksumFile"
+          }
+          $expectedHash = $Matches[1]
+          $actualHash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualHash -ne $expectedHash) {
+            throw "Windows installer checksum mismatch: expected $expectedHash, got $actualHash."
+          }
+          Write-Host "Windows installer: $installer ($((Get-Item -LiteralPath $installer).Length) bytes, SHA256 $actualHash)"
+
       - name: CLI smoke test (Windows)
         if: matrix.rid == 'win-x64'
         shell: pwsh
@@ -278,6 +354,124 @@ jobs:
           if (-not (Select-String -Path artifacts/bundle-smoke/frontend-smoke.txt -Pattern 'FRONTEND SMOKE OK' -Quiet)) {
             throw 'Frontend smoke marker is missing.'
           }
+
+      - name: Windows installer smoke test
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          $package = Get-Content -LiteralPath 'artifacts/bundle-smoke/PACKAGE.txt' -Raw
+          if ($package -notmatch '(?m)^version:\s*(\S+)') {
+            throw 'PACKAGE.txt is missing the bundle version.'
+          }
+          $version = $Matches[1]
+          $installer = (Resolve-Path -LiteralPath "artifacts/installers/5do-$version-win-x64-setup.exe").Path
+          $installDir = Join-Path $env:RUNNER_TEMP "5do-install-smoke-$version"
+          $smokeOutput = Join-Path $env:RUNNER_TEMP "5do-installer-smoke-$version.txt"
+          if (Test-Path -LiteralPath $installDir) {
+            Remove-Item -LiteralPath $installDir -Recurse -Force
+          }
+          if (Test-Path -LiteralPath $smokeOutput) {
+            Remove-Item -LiteralPath $smokeOutput -Force
+          }
+
+          $installArgs = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CURRENTUSER /DIR=`"$installDir`" /MERGETASKS=`"!desktopicon`""
+          $installProcess = Start-Process -FilePath $installer -ArgumentList $installArgs -PassThru -Wait
+          if ($installProcess.ExitCode -ne 0) {
+            throw "Windows installer failed with exit code $($installProcess.ExitCode)."
+          }
+
+          foreach ($relative in @(
+            'FiveDo.exe',
+            'FiveDo.Cli.exe',
+            'OpenAL32.dll',
+            'soft_oal.dll',
+            'PACKAGE.txt',
+            "docs\ReleaseNotes-$version.md"
+          )) {
+            $installedFile = Join-Path $installDir $relative
+            if (-not (Test-Path -LiteralPath $installedFile)) {
+              throw "The installed application is missing $relative."
+            }
+          }
+
+          $cli = Join-Path $installDir 'FiveDo.Cli.exe'
+          $versionOutput = (& $cli --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $versionOutput -notlike "5DO $version*") {
+            throw "Unexpected installed CLI version: '$versionOutput'."
+          }
+          $selftestText = (& $cli selftest --json) -join "`n"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The installed CLI selftest failed with exit code $LASTEXITCODE."
+          }
+          $selftest = $selftestText | ConvertFrom-Json
+          $passed = @($selftest.checks | Where-Object { $_.ok }).Count
+          $total = @($selftest.checks).Count
+          if (-not $selftest.ok -or $total -eq 0 -or $passed -ne $total) {
+            throw "The installed CLI selftest reported $passed/$total checks."
+          }
+          Write-Host "Installed CLI selftest: $passed/$total"
+
+          $frontend = Join-Path $installDir 'FiveDo.exe'
+          $frontendProcess = Start-Process -FilePath $frontend `
+            -ArgumentList '--smoke-test', '--smoke-output', $smokeOutput `
+            -PassThru
+          if (-not $frontendProcess.WaitForExit(90000)) {
+            $frontendProcess.Kill()
+            throw 'Installed frontend smoke test timed out.'
+          }
+          if ($frontendProcess.ExitCode -ne 0) {
+            throw "Installed frontend smoke test failed with exit code $($frontendProcess.ExitCode)."
+          }
+          Get-Content -LiteralPath $smokeOutput
+          if (-not (Select-String -LiteralPath $smokeOutput -Pattern 'FRONTEND SMOKE OK' -Quiet)) {
+            throw 'Installed frontend smoke marker is missing.'
+          }
+
+          $isoValue = (Get-Item -LiteralPath 'HKCU:\Software\Classes\.iso').GetValue('')
+          if ($isoValue -ne '5DO.Disc') {
+            throw "The .iso association was not registered: '$isoValue'."
+          }
+          $m3uValue = (Get-Item -LiteralPath 'HKCU:\Software\Classes\.m3u').GetValue('')
+          if ($m3uValue -ne '5DO.Playlist') {
+            throw "The .m3u association was not registered: '$m3uValue'."
+          }
+          $command = (Get-Item -LiteralPath 'HKCU:\Software\Classes\5DO.Disc\shell\open\command').GetValue('')
+          if ($command -notlike "*$frontend*") {
+            throw "The 5DO.Disc open command does not target the installed frontend: '$command'."
+          }
+
+          $uninstaller = Join-Path $installDir 'unins000.exe'
+          if (-not (Test-Path -LiteralPath $uninstaller)) {
+            $uninstaller = Get-ChildItem -LiteralPath $installDir -Filter 'unins*.exe' -File |
+              Select-Object -First 1 -ExpandProperty FullName
+          }
+          if ([string]::IsNullOrWhiteSpace($uninstaller) -or -not (Test-Path -LiteralPath $uninstaller)) {
+            throw 'The installed uninstaller was not found.'
+          }
+          $uninstallProcess = Start-Process -FilePath $uninstaller `
+            -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' `
+            -PassThru -Wait
+          if ($uninstallProcess.ExitCode -ne 0) {
+            throw "The uninstaller failed with exit code $($uninstallProcess.ExitCode)."
+          }
+
+          $deadline = (Get-Date).AddSeconds(30)
+          while ((Get-Date) -lt $deadline -and (Test-Path -LiteralPath $installDir)) {
+            Start-Sleep -Milliseconds 250
+          }
+          if (Test-Path -LiteralPath $installDir) {
+            throw "The uninstaller did not remove '$installDir'."
+          }
+          if (Test-Path -LiteralPath 'HKCU:\Software\Classes\5DO.Disc') {
+            throw 'The uninstaller did not remove the 5DO.Disc ProgID.'
+          }
+          if (Test-Path -LiteralPath 'HKCU:\Software\Classes\5DO.Playlist') {
+            throw 'The uninstaller did not remove the 5DO.Playlist ProgID.'
+          }
+          if (Test-Path -LiteralPath 'HKCU:\Software\Classes\Applications\FiveDo.exe') {
+            throw 'The uninstaller did not remove the Applications\FiveDo.exe registration.'
+          }
+          Write-Host 'Windows installer install, association, smoke, and uninstall checks passed.'
 
       - name: Verify macOS bundle architecture
         if: startsWith(matrix.rid, 'osx-')
@@ -339,9 +533,30 @@ jobs:
           "name=$($asset.Name)" >> $env:GITHUB_OUTPUT
           Write-Host "Release asset: $($asset.Name)"
 
+      - name: Stage release artifacts
+        shell: pwsh
+        run: |
+          $stage = 'artifacts/release-assets'
+          if (Test-Path -LiteralPath $stage) {
+            Remove-Item -LiteralPath $stage -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item -LiteralPath '${{ steps.release-asset.outputs.path }}' -Destination $stage
+          if ('${{ matrix.rid }}' -like 'win-*') {
+            $installer = Get-ChildItem 'artifacts/installers' -File -Filter "*win-${{ matrix.arch }}-setup.exe" |
+              Select-Object -First 1
+            if (-not $installer) {
+              throw "No Windows installer was staged for ${{ matrix.rid }}."
+            }
+            Copy-Item -LiteralPath $installer.FullName -Destination $stage
+          }
+          Get-ChildItem -LiteralPath $stage -File | ForEach-Object {
+            Write-Host "Release file: $($_.Name)"
+          }
+
       - name: Upload release bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: 5do-bundle-${{ matrix.rid }}
-          path: ${{ steps.release-asset.outputs.path }}
+          path: artifacts/release-assets
           if-no-files-found: error

@@ -1,8 +1,8 @@
 # 5DO Implementation Plan
 
-**Snapshot:** 2026-12-15
-**Release:** v1.25.0
-**Suite:** 3,372/3,372
+**Snapshot:** 2026-12-16
+**Release:** v1.25.0 (setup installers ship in the next release built from master)
+**Suite:** 3,374/3,374
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -289,8 +289,9 @@ developer candidates.
 - **Core:** ARM60 interpreter plus experimental JIT, CLIO, MADAM/CEL, VDLP, SPORT, DSP,
   XBUS, CD-ROM, ODE virtual-disc guest API, NVRAM, Quartz state v4, exact NTSC/PAL
   timing, CHD/CDI/NRG/MDS/CCD and ZIP/7z containers, physical optical drives, and CD-DA.
-- **Release:** five self-contained bundles, Linux `.deb`/`.rpm`/AppImage/Flatpak, AUR
-  PKGBUILD, unsigned Inno Setup installer scaffold, SHA-256 manifests, and the unsigned
+- **Release:** five self-contained bundles, unsigned Windows x64/arm64 Inno Setup setup
+  installers built and published by the release workflow, Linux
+  `.deb`/`.rpm`/AppImage/Flatpak, AUR PKGBUILD, SHA-256 manifests, and the unsigned
   download/verify/stage/restart updater with rollback.
 
 Detailed current evidence is in [Status.md](Status.md), [Compatibility.md](Compatibility.md),
@@ -530,10 +531,12 @@ history remains in git history; the checklist below is the current record.
   [Configuration.md](Configuration.md), [Privacy.md](Privacy.md),
   `IpcControlSocketTests`, `CliIpcTests`, `IpcPatchControllerTests`.
 
-- [X] **UX-57** — Per-game all-settings page: renderer, output resolution, filter,
-  aspect, vsync, audio device, volume, and input-device overrides with explicit Use
-  global/reset actions. The page keeps theme, UI scale, and paths global; the CLI
-  `settings game show|set|clear` exposes the same fields and precedence.
+- [X] **UX-57** - Per-game all-settings page: renderer, output resolution, filter,
+  aspect, overscan crop (L/T/R/B), vsync, audio device, volume, and input-device
+  overrides with explicit Use global/reset actions and right-click access from library
+  cards, Continue-shelf buttons, and Game Details. Per-game graphical settings override
+  global settings and recommendations. The page keeps theme, UI scale, and paths global;
+  the CLI `settings game show|set|clear` exposes the same fields and precedence.
   Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md),
   [CliReference.md](CliReference.md), `GameSettingsOverridesTests`,
   `CliGameSettingsTests`.
@@ -630,9 +633,10 @@ only the signed, silent-apply phase waits on `UX-16`.
 - [ ] **UX-42 bonus/specialty/exclusive set selection** — **Blocked by API.** The
   RetroAchievements web API has no endpoint that lists a game's subsets; scraping is not
   acceptable. Revisit if a supported endpoint or maintained mapping exists.
-- [ ] **UX-16 signing/notarization** — **Blocked (certificate/account).** Windows signing
-  certificate and Apple developer account are required; current artifacts are unsigned.
-  Revisit when both are available and signed artifacts pass the release gate.
+- [ ] **UX-16 signing/notarization** - **Blocked (certificate/account).** Windows signing
+  certificate and Apple developer account are required; unsigned Windows x64/arm64 setup
+  installers are built and published by the release workflow, and current artifacts remain
+  unsigned. Revisit when both are available and signed artifacts pass the release gate.
 - [ ] **PLAT-19 native Wayland Vulkan surface** — **Blocked (Avalonia).** Avalonia 12.2
   has no officially supported native Wayland child-window/subsurface handoff. Revisit when
   Avalonia supports Wayland in the default backend.

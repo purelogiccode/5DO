@@ -111,6 +111,7 @@ public sealed class GameSettingsOverridesTests
             };
             GameSettingsOverrides.Set(settings, "ABC123", "renderer", "Vulkan");
             GameSettingsOverrides.Set(settings, "ABC123", "volume", "0.40");
+            GameSettingsOverrides.Set(settings, "ABC123", "overscan", "4,0,4,4");
             Assert.True(AppSettingsStore.Save(settings, path));
 
             AppSettings loaded = AppSettingsStore.Load(path);
@@ -120,6 +121,9 @@ public sealed class GameSettingsOverridesTests
             Assert.Equal("Vulkan", renderer.OverrideValue, StringComparer.Ordinal);
             Assert.Equal(VideoRendererKind.Vulkan, loaded.CreateEffectiveForGame("ABC123").Renderer);
             Assert.Equal(0.40f, loaded.CreateEffectiveForGame("ABC123").Volume, 2);
+            Assert.Equal(
+                new CropInsets(4, 0, 4, 4),
+                loaded.CreateEffectiveForGame("ABC123").ResolveOverscan());
         }
         finally
         {
@@ -237,6 +241,67 @@ public sealed class GameSettingsOverridesTests
     }
 
     [Fact]
+    public void OverscanOverride_PrecedenceAndExplicitZeroCrop()
+    {
+        var settings = new AppSettings
+        {
+            OverscanLeft = 1,
+            OverscanTop = 1,
+            OverscanRight = 1,
+            OverscanBottom = 1,
+        };
+        GameSettingsOverrides.Set(settings, "F172CAB6", "overscan", "1,2,3,4");
+
+        Assert.True(settings.TryResolveManualCrop("F172CAB6", out CropInsets manual));
+        Assert.Equal(new CropInsets(1, 2, 3, 4), manual);
+        Assert.Equal(
+            new CropInsets(1, 2, 3, 4),
+            settings.CreateEffectiveForGame("F172CAB6").ResolveOverscan());
+        Assert.Equal(new CropInsets(1, 1, 1, 1), settings.ResolveOverscan());
+        GameSettingState state = Assert.Single(
+            GameSettingsOverrides.Show(settings, "F172CAB6"),
+            item => string.Equals(item.Key, "overscan", StringComparison.Ordinal));
+        Assert.Equal("1,1,1,1", state.GlobalValue);
+        Assert.Equal("1,2,3,4", state.OverrideValue);
+        Assert.Equal("1,2,3,4", state.EffectiveValue);
+
+        GameSettingsOverrides.Set(settings, "F172CAB6", "overscan", "0,0,0,0");
+        Assert.True(settings.TryResolveManualCrop("F172CAB6", out CropInsets none));
+        Assert.Equal(CropInsets.None, none);
+        Assert.Equal(CropInsets.None, settings.CreateEffectiveForGame("F172CAB6").ResolveOverscan());
+
+        GameSettingsOverrides.Clear(settings, "F172CAB6", "overscan");
+        Assert.Equal(
+            new CropInsets(4, 0, 4, 4),
+            settings.CreateEffectiveForGame("F172CAB6").ResolveOverscan());
+        Assert.Equal(new CropInsets(1, 1, 1, 1), settings.ResolveOverscan());
+    }
+
+    [Fact]
+    public void OverscanOverride_WinsOverStoredGameProfile()
+    {
+        var settings = new AppSettings();
+        settings.SetGameProfile(
+            "F172CAB6",
+            new GameProfile { Overscan = new CropInsets(2, 2, 2, 2) });
+        Assert.Equal(
+            new CropInsets(2, 2, 2, 2),
+            settings.CreateEffectiveForGame("F172CAB6").ResolveOverscan());
+
+        GameSettingsOverrides.Set(settings, "F172CAB6", "overscan", "5,6,7,8");
+        Assert.Equal(
+            new CropInsets(5, 6, 7, 8),
+            settings.CreateEffectiveForGame("F172CAB6").ResolveOverscan());
+        Assert.True(settings.TryResolveManualCrop("F172CAB6", out CropInsets manual));
+        Assert.Equal(new CropInsets(5, 6, 7, 8), manual);
+
+        GameSettingsOverrides.Clear(settings, "F172CAB6", "overscan");
+        Assert.Equal(
+            new CropInsets(2, 2, 2, 2),
+            settings.CreateEffectiveForGame("F172CAB6").ResolveOverscan());
+    }
+
+    [Fact]
     public void InvalidValues_AreRejected()
     {
         var settings = new AppSettings();
@@ -246,5 +311,9 @@ public sealed class GameSettingsOverridesTests
             () => GameSettingsOverrides.Set(settings, "ABC123", "volume", "2"));
         Assert.Throws<ArgumentException>(
             () => GameSettingsOverrides.Set(settings, "ABC123", "input-devices", "bogus"));
+        Assert.Throws<ArgumentException>(
+            () => GameSettingsOverrides.Set(settings, "ABC123", "overscan", "1,2,3"));
+        Assert.Throws<ArgumentException>(
+            () => GameSettingsOverrides.Set(settings, "ABC123", "overscan", "1,2,3,33"));
     }
 }

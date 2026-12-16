@@ -323,9 +323,9 @@ The recommendation is deliberately conservative:
   `Arm60Datasheet`), matching [KnownIssues.md](KnownIssues.md).
 - **ARM timing** is `Arm60Datasheet` only for AutoBahn Tokio; all other titles keep the
   FreeDO-compatible default.
-- **Overscan** is a 4-pixel left and 4-pixel bottom native-pixel crop for The Eye of
-  Typhoon variants (game IDs `F172CAB6`, `52B81082`, and `11E49BBD`), hiding the game's
-  CRT overscan edge pixels without changing emulation.
+- **Overscan** is a 4-pixel left, 4-pixel right, and 4-pixel bottom native-pixel crop for
+  The Eye of Typhoon variants (game IDs `F172CAB6`, `52B81082`, and `11E49BBD`), hiding
+  the game's CRT overscan edge pixels without changing emulation.
 - **Fix mode** comes from the existing game-ID database mapping.
 
 **Curated per-game recommendations** are keyed by 4DO game ID in
@@ -334,7 +334,7 @@ The recommendation is deliberately conservative:
 | Title | 4DO game ID(s) | Recommendation |
 |---|---|---|
 | AutoBahn Tokio | `7DF1AD3E`, `634269C2` (demo) | `Arm60Datasheet` + `OperaBusy` CEL timing; other timings default |
-| Eye of Typhoon, The | `F172CAB6`, `52B81082`, `11E49BBD` | Overscan `Left=4, Top=0, Right=0, Bottom=4` native pixels |
+| Eye of Typhoon, The | `F172CAB6`, `52B81082`, `11E49BBD` | Overscan `Left=4, Top=0, Right=4, Bottom=4` native pixels |
 
 When **AutoGameFixes** is enabled, these recommendations are applied at game start if the
 title has no per-game profile; an explicit profile always wins. The Compatibility panel
@@ -1814,6 +1814,35 @@ checksums were filled from the published Linux x64 (`bb66b4a0...`) and arm64
 (`8efecdff...`) tarballs (`pkgver=1.25.0`). Arm64 and macOS bundles follow the platform
 gates (bundle verification and platform smoke in the tag workflow); this release
 records the Windows x64 and Linux x64 runs above.
+
+### 10.32 Per-game overscan, right-click settings, and Windows setup installers (2026-12-16)
+
+The post-1.25.0 master changes keep emulation timing and frame hashes unchanged while
+improving presentation configuration and Windows packaging:
+
+- **Eye of Typhoon crop:** The curated recommendation for game IDs `F172CAB6`,
+  `52B81082`, and `11E49BBD` is now overscan `Left=4, Top=0, Right=4, Bottom=4` native
+  pixels, covering the right-edge strip as well as the left and bottom edges.
+- **Per-game settings:** `GameSettingsOverride.Overscan` adds L/T/R/B overscan fields to
+  the per-game settings window and `settings game set|clear --overscan` to the CLI.
+  Precedence is per-game override > stored profile > curated recommendation > global;
+  an explicit `0,0,0,0` disables the crop. Per-game renderer output selection also
+  drives the desktop renderer and output-resolution paths. Right-click menus on library
+  cards (grid/list) and Continue-shelf buttons open **Per-Game Settings...** or **Game
+  Details...**, and Game Details has a direct **Per-Game Settings...** button.
+- **Windows setup installers:** `packaging/windows/build-installer.ps1` validates bundle
+  PE machine types and `PACKAGE.txt` rid/version before compiling with Inno Setup 6.7.1;
+  `build-bundle.yml` builds unsigned x64 and arm64 setup executables and smoke-tests the
+  x64 silent per-user installation, CLI/frontend smoke, HKCU associations, and clean
+  uninstall. `release.yml` includes `5do-*-setup.exe` in `SHA256SUMS.txt` and release
+  assets. Local x64/arm64 1.25.0 setup builds: x64 SHA-256
+  `13400c68b98527015eb094146ac2e4fe1f9d9153b48df596456627ecb4ef73bd`, arm64 SHA-256
+  `742201648165d699622a25078b92a6b48dd669e45c398ab632c8b5f8cdda2647`. The already
+  published v1.25.0 release predates setup-installer publication.
+- **Validation:** full Debug and Release suites **3,374/3,374**; Debug/Release build 0
+  warnings/0 errors; `dotnet format --verify-no-changes` clean; `jb inspectcode
+  --severity=WARNING` 0 results; `mkdocs build --strict` success; compatibility-site data
+  check up to date; local CLI `--overscan` set/show round-trip verified.
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

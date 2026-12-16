@@ -98,7 +98,8 @@ so the desktop uses the ANGLE/GLES presenter; `--vk-probe` fails with
 `ErrorIncompatibleDriver`. Current Windows bundles ship the app-local MSVC runtime that
 OpenAL Soft needs; 1.13.x or older bundles require `vc_redist.arm64.exe`. The VM has no
 audio endpoint, so use `ALSOFT_DRIVERS=null` for audio-path tests. The Windows
-distribution is a ZIP bundle; there is no Windows installer.
+distribution includes a portable ZIP bundle; the release workflow also builds unsigned
+Inno Setup setup installers for x64 and arm64.
 
 The gate, run against the published `5do-<version>-win-arm64.zip`:
 

@@ -135,12 +135,13 @@ AutoBahn Tokio, which keeps the intro smooth at ~60 fps. If you disabled automat
 or saved a per-game profile, open **Disc > Compatibility...** and apply the recommended
 settings, or set **ARM timing** and **CEL timing** in **Settings > Emulation**.
 
-### Why does Eye of Typhoon show a narrow glitch on the left or bottom edge?
+### Why does Eye of Typhoon show a narrow glitch on the left, right, or bottom edge?
 
 The game draws into outer pixels that a CRT's overscan normally hides; the same strip
-appears in the reference emulator. 5DO recommends a **4-pixel left and 4-pixel bottom
-overscan crop** for The Eye of Typhoon when automatic fixes are enabled. Apply it from
-**Disc > Compatibility...** or adjust the per-game overscan in **Settings > Video**.
+appears in the reference emulator. 5DO recommends a **4-pixel left, 4-pixel right, and
+4-pixel bottom overscan crop** for The Eye of Typhoon when automatic fixes are enabled.
+Apply it from **Disc > Compatibility...** or adjust the per-game overscan in **Disc >
+Per-Game Settings...** (also available by right-clicking the game in the library).
 
 ### Does 5DO support PAL games?
 
@@ -178,8 +179,9 @@ latency-based input delay, and the desktop/CLI lobby are available; the remainin
 lobby/NAT hardening (automated origin-certificate renewal and a fresh two-NAT reconnect
 run) is tracked as `NET-02`. A full debugger UI,
 BIOS-less HLE boot, custom shaders, Discord Rich Presence, and cloud saves are out of
-scope for 1.x. Linux packages and an unsigned Windows installer scaffold exist; the
-Windows installer is not a published release asset.
+scope for 1.x. Linux packages and unsigned Windows setup installers are built by the
+release workflow; Windows also keeps the portable ZIP bundle. The v1.25.0 release
+predates setup-installer publication.
 
 ## Saves, cheats, and TAS
 

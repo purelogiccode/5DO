@@ -25,6 +25,9 @@ public sealed class GameSettingsOverride
     /// <summary>Gets or sets the custom aspect ratio when <see cref="Aspect"/> is <see cref="AspectMode.Custom"/>.</summary>
     public double? CustomAspect { get; set; }
 
+    /// <summary>Gets or sets the per-game overscan crop, or <see langword="null"/> for the global/recommended crop.</summary>
+    public CropInsets? Overscan { get; set; }
+
     /// <summary>Gets or sets the per-game vsync request.</summary>
     public bool? Vsync { get; set; }
 
@@ -44,6 +47,7 @@ public sealed class GameSettingsOverride
         || Filter is not null
         || Aspect is not null
         || CustomAspect is not null
+        || Overscan is not null
         || Vsync is not null
         || AudioDevice is not null
         || AudioVolume is not null
@@ -85,6 +89,11 @@ public sealed class GameSettingsOverride
         if (CustomAspect is { } customAspect)
         {
             settings.CustomAspect = customAspect;
+        }
+
+        if (Overscan is { } overscan)
+        {
+            settings.SetOverscan(overscan);
         }
 
         if (Vsync is { } vsync)

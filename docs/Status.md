@@ -1,5 +1,26 @@
 # Project Status and Next Steps
 
+**2026-12-16, per-game overscan, right-click settings, crop fix, and Windows setup
+installers:** The Eye of Typhoon recommendation now crops 4 native pixels from the left,
+right, and bottom edges. Per-game settings gained an overscan crop override (L/T/R/B
+native-pixel fields in `GameSettingsWindow`, CLI `--overscan left,top,right,bottom`,
+stored as `GameSettingsOverride.Overscan`) with precedence per-game override > stored
+profile > curated recommendation > global crop, including an explicit `0,0,0,0` opt-out.
+Per-game graphical settings are now resolved consistently in the desktop renderer and
+output paths. Library grid/list cards and Continue-shelf buttons have right-click menus
+with **Per-Game Settings...** and **Game Details...**, and Game Details has a
+**Per-Game Settings...** button. Unsigned Windows x64/arm64 Inno Setup setup installers
+are built from the validated bundles by `build-bundle.yml` and staged by `release.yml`
+into `SHA256SUMS.txt` and the release assets; the x64 installer is smoke-tested with a
+silent per-user install, CLI/frontend smoke, HKCU associations, and uninstall. Local
+Inno Setup 6.7.1 builds from the published 1.25.0 bundles pass the same install check
+(x64 SHA-256 `13400c68...`, arm64 `74220164...`). The published v1.25.0 release predates
+setup-installer publication, so no setup assets are attached to that release yet.
+Validation: full Debug and Release suites **3,374/3,374**, Debug/Release build 0
+warnings/0 errors, `dotnet format --verify-no-changes` clean,
+`jb inspectcode --severity=WARNING` 0 results, `mkdocs build --strict` success, and
+compatibility-site data check pass.
+
 **2026-12-15, v1.25.0 release:** the per-device controller mapping, live audio recovery,
 and compatibility/performance release. Gamepads have stable backend-scoped identities and
 per-device mapping profiles with player assignment, hot-plug preservation, global

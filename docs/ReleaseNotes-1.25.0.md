@@ -42,7 +42,7 @@ the [release page](https://github.com/purelogiccode/5DO/releases/tag/v1.25.0).
   audio-service disconnect in about 0.54 s.
 - **Curated compatibility recommendations.** AutoBahn Tokio (retail and demo) receives
   ARM60 datasheet + CEL Opera busy timing, and The Eye of Typhoon variants receive a
-  4-pixel left/bottom overscan crop. They apply automatically with automatic game fixes
+  4-pixel left/right/bottom overscan crop. They apply automatically with automatic game fixes
   when no per-game profile exists, cold starts retune after the disc game ID is known,
   and high-resolution presentation scales the crop correctly.
 - **CEL performance.** Minified arbitrary CELs predecode raw texels once and skip

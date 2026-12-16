@@ -46,7 +46,10 @@
 > fixes, the arbitrary-CEL fast path speeds up CEL-heavy scenes, Direct3D 11 shaders
 > compile on older Windows D3DCompiler builds, and repeated screenshots use unique
 > names. The 1.24.0 automatic updates, hardware inspector, patch creator, and per-game
-> settings remain included. **Windows x64, Linux x64, and macOS arm64** are validated
+> settings remain included; per-game overscan fields and right-click settings access on
+> library games are available on master. The release workflow now also builds unsigned
+> Windows x64/arm64 setup installers alongside the portable ZIP bundles (the published
+> v1.25.0 release predates them). **Windows x64, Linux x64, and macOS arm64** are validated
 > targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No BIOS ROMs,
 > game images, or extracted game assets are distributed here; supply legally obtained
 > files.
@@ -126,8 +129,8 @@ test harness designed for reproducible compatibility evidence.
   the docs/notices. macOS ships as a drag-to-Applications `.dmg`. The .NET 11 runtime is
   embedded and the Windows bundles include the app-local MSVC runtime that OpenAL Soft
   needs, so no separate runtime install is required. Optional NativeAOT CLI builds remain available
-  for developers. Windows installers and macOS `.dmg`/`.pkg` scaffolding register
-  `.iso`/`.cue`/`.chd`/`.cdi`/`.nrg` file associations; Linux also builds `.deb`, `.rpm`,
+  for developers. Unsigned Windows setup installers (built by the release workflow) and
+  macOS `.dmg`/`.pkg` packaging register `.iso`/`.cue`/`.chd`/`.cdi`/`.nrg` file associations; Linux also builds `.deb`, `.rpm`,
   and AppImage artifacts with an AppStream listing. Linux release assets are validated
   with SHA256SUMS only. The Linux packages install straight from the release page;
   no repository is hosted. Signing/notarization on Windows/macOS stays conditional on
@@ -141,7 +144,7 @@ test harness designed for reproducible compatibility evidence.
 | Version | `1.25.0` release (GitHub Releases) |
 | Validated platform | **Windows x64, Linux x64, and macOS arm64 GPU**; Linux arm64 and Windows arm64 pass runtime smoke |
 | Build/publish targets | Windows/Linux x64+arm64 and macOS arm64 (DMG); Intel macOS is unsupported |
-| Automated tests | **3,372 tests** in the current test assembly |
+| Automated tests | **3,374 tests** in the current test assembly |
 | Optical media | 1,366 local CHDs opened and track-probed; **496 unique titles fully sector-verified**; 26-case BIOS matrix; 3 audio-only CHDs; `disc audio` exports CD-DA to WAV; physical Red Book CD-DA verified on a real drive |
 | Disc containers | ISO, BIN, CUE+BIN, CHD (parent/child), CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, and ISO/BIN/CUE+BIN inside ZIP/7z |
 | Save states | Ten numbered slots plus a rolling autosave with validated startup resume; manual slots are never overwritten |

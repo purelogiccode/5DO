@@ -204,7 +204,7 @@
                     <Border CornerRadius="4" Padding="10"
                             Background="{DynamicResource SurfaceBrush}"
                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                            ToolTip.Tip="Safe presentation and audio overrides for this game. Select Disc &gt; Per-Game Settings to change them.">
+                            ToolTip.Tip="Per-game presentation, crop, and audio overrides for this game. Use Per-Game Settings or right-click the game in the library to change them.">
                         <StackPanel Spacing="6">
                             <TextBlock Text="Per-game settings" FontWeight="SemiBold" />
                             <Grid ColumnDefinitions="110,*">
@@ -282,6 +282,8 @@
                         ToolTip.Tip="Choose collections or hide this game." />
                 <Button Content="Screenshots" Click="OnScreenshots"
                         ToolTip.Tip="Browse screenshots for this game." />
+                <Button Content="Per-Game Settings..." Click="OnGameSettings"
+                        ToolTip.Tip="Override renderer, output, filter, aspect, overscan crop, vsync, audio, and input devices for this game." />
                 <Button Content="Manage Game Data..." Click="OnManageData"
                         ToolTip.Tip="Show disk usage for this game's states, screenshots, recordings, cheats, patches, covers, and metadata, and delete data by category." />
                 <Button Content="Edit Metadata..." Click="OnEditMetadata"

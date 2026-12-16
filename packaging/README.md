@@ -141,11 +141,11 @@ suitable for the intermediate tarball and architecture check.
 
 ## Installers and file associations (UX-16)
 
-The portable bundles remain the primary release artifact. The packaging directory now
-also contains unsigned installer/package scaffolding for each desktop platform. Windows
-Authenticode and macOS notarization are opt-in and only run when the certificate or
-Apple account is available; Linux release packages are unsigned and validated with
-`SHA256SUMS` only.
+The portable bundles remain the primary release artifact. The release workflow also
+builds and publishes unsigned Windows Inno Setup installers (`win-x64` and `win-arm64`)
+and Linux packages. Windows Authenticode and macOS notarization are opt-in and only run
+when the certificate or Apple account is available; Windows setup installers and Linux
+release packages are unsigned and validated with `SHA256SUMS` only.
 
 ### Windows (Inno Setup)
 
@@ -155,21 +155,28 @@ plus `5DO.Playlist` for `.m3u`. Associations use `HKA`, so an unelevated install
 to `HKCU` and an elevated install writes to `HKLM`.
 
 ```powershell
-# Build the win-x64 bundle first
+# Extract the win-x64 bundle built by package-bundle.ps1 into a clean folder first
+Expand-Archive -LiteralPath artifacts/bundles/5do-1.25.0-win-x64.zip `
+  -DestinationPath artifacts/bundle-smoke
+
 pwsh -NoProfile -File packaging/windows/build-installer.ps1 `
-  -BundleDirectory artifacts/bundle/win-x64 `
+  -BundleDirectory artifacts/bundle-smoke `
   -Architecture x64 `
   -OutputDirectory artifacts/installers
 
 # Optional Authenticode signing through Inno Setup's sign-tool hook
 pwsh -NoProfile -File packaging/windows/build-installer.ps1 `
-  -BundleDirectory artifacts/bundle/win-x64 `
+  -BundleDirectory artifacts/bundle-smoke `
+  -Architecture x64 `
   -SignCommand 'signtool.exe sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a $f'
 ```
 
-Requires Inno Setup 6 (`ISCC.exe`). The output is
+Requires Inno Setup 6 (`ISCC.exe`). The script validates the bundle apphost/native DLL
+architectures and `PACKAGE.txt` rid/version before compiling. The output is
 `5do-<version>-win-x64-setup.exe` plus a `.sha256` file. `win-arm64` uses
-`-Architecture arm64`.
+`-Architecture arm64`. The release workflow includes both setup executables in the
+Windows release assets and `SHA256SUMS.txt`, and smoke-tests the x64 installer with a
+silent per-user install, associations, CLI/frontend smoke, and uninstall.
 
 ### Linux (.deb, .rpm, AppImage, Flatpak, desktop entry, MIME, AppStream)
 
@@ -284,11 +291,11 @@ AppImage, and Flatpak artifacts for both architectures, validates their metadata
 installs the `.deb` to verify the desktop integration and each `.flatpak` to run the CLI
 inside the sandbox, writes `SHA256SUMS-linux.txt`, and publishes them as GitHub release
 assets. There is no hosted package repository and no GPG signing.
-`.github/workflows/release.yml` publishes the bundles, the Linux packages, and the
-checksum manifests to the GitHub release.
+`.github/workflows/release.yml` publishes the bundles, Windows setup installers, Linux
+packages, and the checksum manifests to the GitHub release.
 
-The Windows/Linux archives and the macOS DMG are the portable bundles; the installer
-scripts above are additive. Unsigned installers can be produced locally and in CI.
-Authenticode signing, Developer ID signing, and notarization remain conditional on valid
-certificates and an Apple developer account; Linux release artifacts are validated with
-SHA256SUMS only.
+The Windows/Linux archives and the macOS DMG are the portable bundles; the Windows setup
+installers are published alongside them. Unsigned installers can be produced locally and
+in CI. Authenticode signing, Developer ID signing, and notarization remain conditional
+on valid certificates and an Apple developer account; Windows/Linux release artifacts are
+validated with SHA256SUMS only.

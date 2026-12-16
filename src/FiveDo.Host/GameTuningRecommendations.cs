@@ -44,7 +44,7 @@ public static class GameTuningRecommendations
         CelTiming: CelTimingMode.OperaBusy);
 
     private static readonly GameTuningRecommendation EyeOfTyphoon = new(
-        Overscan: new CropInsets(4, 0, 0, 4));
+        Overscan: new CropInsets(4, 0, 4, 4));
 
     private static readonly Dictionary<string, GameTuningRecommendation> ById =
         new(StringComparer.OrdinalIgnoreCase)

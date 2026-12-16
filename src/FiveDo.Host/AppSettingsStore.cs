@@ -552,6 +552,11 @@ public static class AppSettingsStore
                     value.AudioVolume = null;
                 }
 
+                if (value.Overscan is { } overscan)
+                {
+                    value.Overscan = overscan.Clamp();
+                }
+
                 if (value.AudioDevice is not null)
                 {
                     value.AudioDevice = value.AudioDevice.Trim();

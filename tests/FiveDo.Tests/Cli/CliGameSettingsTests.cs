@@ -21,11 +21,13 @@ public sealed class CliGameSettingsTests
                 "--game", "ABC123",
                 "--renderer", "Vulkan",
                 "--output", "Hd720",
+                "--overscan", "4,0,4,4",
                 "--volume", "0.40",
                 "--path", path,
                 "--json");
             Assert.Equal(0, set.Code);
             Assert.Contains("\"override\": \"Vulkan\"", set.Output, StringComparison.Ordinal);
+            Assert.Contains("\"override\": \"4,0,4,4\"", set.Output, StringComparison.Ordinal);
 
             CliResult show = Invoke(
                 "settings", "game", "show",

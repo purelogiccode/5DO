@@ -100,7 +100,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `nvram list` | List global and per-game NVRAM images. |
 | `nvram export\|import\|reset` | Back up, restore, or clear an NVRAM image. |
 | `settings validate\|migrate` | Check or normalize a `settings.json` file. |
-| `settings game show\|set\|clear` | Show, set, or clear safe per-game renderer, output, filter, aspect, vsync, audio, and input overrides. |
+| `settings game show\|set\|clear` | Show, set, or clear safe per-game renderer, output, filter, aspect, overscan crop, vsync, audio, and input overrides. |
 | `settings profiles` | List named configuration profiles under the data directory. |
 | `settings options` | Print the validated machine-option registry as Markdown, text, or JSON. |
 | `cheat list\|add\|enable\|disable\|remove\|import\|export\|search` | Manage per-game RAM cheat files and search guest RAM for write codes. |
@@ -1175,7 +1175,7 @@ replay determinism still comes from the resulting movie. See [`Tas.md`](Tas.md) 
 5do settings migrate --path settings.json
 5do settings game show --game "C:\3DO\Road Rash (USA).chd"
 5do settings game set --game ABC123 --renderer Vulkan --output Hd720 --vsync false
-5do settings game set --game ABC123 --audio-device Headphones --volume 0.4
+5do settings game set --game ABC123 --overscan 4,0,4,4 --audio-device Headphones --volume 0.4
 5do settings game set --game ABC123 --input-devices Joypad,Mouse,Joypad,Joypad
 5do settings game clear --game ABC123 --all
 5do settings options --format markdown
@@ -1191,9 +1191,11 @@ Windows). JSON output: `{ "ok", "path", "exists", "valid", "version", "error" }`
 validate and `{ "ok", "path", "fromVersion", "toVersion", "changed" }` for migrate.
 
 `settings game show` prints the global, per-game override, and effective value for
-`renderer`, `output`, `filter`, `aspect`, `vsync`, `audio-device`, `volume`, and
-`input-devices`. `set` accepts one or more matching options; `clear` removes the named
-overrides or every override with `--all`. `--game` accepts a game ID or a disc path.
+`renderer`, `output`, `filter`, `aspect`, `overscan`, `vsync`, `audio-device`, `volume`,
+and `input-devices`. `--overscan` takes four comma-separated native pixel values
+(`left,top,right,bottom`, each 0-32); an explicit `0,0,0,0` disables the crop. `set`
+accepts one or more matching options; `clear` removes the named overrides or every
+override with `--all`. `--game` accepts a game ID or a disc path.
 JSON output uses `{ "ok", "gameId", "path", "settings": [{ "key", "global", "override",
 "effective" }] }`.
 

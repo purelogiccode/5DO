@@ -3038,6 +3038,7 @@ internal static class Program
                 ("--output", "output"),
                 ("--filter", "filter"),
                 ("--aspect", "aspect"),
+                ("--overscan", "overscan"),
                 ("--custom-aspect", "custom-aspect"),
                 ("--vsync", "vsync"),
                 ("--audio-device", "audio-device"),
@@ -3081,6 +3082,7 @@ internal static class Program
                 ("--output", "output"),
                 ("--filter", "filter"),
                 ("--aspect", "aspect"),
+                ("--overscan", "overscan"),
                 ("--custom-aspect", "custom-aspect"),
                 ("--vsync", "vsync"),
                 ("--audio-device", "audio-device"),
@@ -9561,10 +9563,10 @@ internal static class Program
         Console.WriteLine("                                       Normalize and rewrite settings at the current version.");
         Console.WriteLine("  settings game show --game <gameId|disc> [--path path] [--json]");
         Console.WriteLine("  settings game set --game <gameId|disc> [--renderer ...] [--output ...] [--filter ...] [--aspect ...]");
-        Console.WriteLine("                    [--custom-aspect N] [--vsync true|false] [--audio-device name|default] [--volume 0..1]");
-        Console.WriteLine("                    [--input-devices joypad,joypad,...] [--path path] [--json]");
+        Console.WriteLine("                    [--overscan left,top,right,bottom] [--custom-aspect N] [--vsync true|false]");
+        Console.WriteLine("                    [--audio-device name|default] [--volume 0..1] [--input-devices joypad,...] [--path path] [--json]");
         Console.WriteLine("  settings game clear --game <gameId|disc> [--all] [--renderer] [--output] [--filter] [--aspect]");
-        Console.WriteLine("                      [--custom-aspect] [--vsync] [--audio-device] [--volume] [--input-devices] [--path path] [--json]");
+        Console.WriteLine("                      [--overscan] [--custom-aspect] [--vsync] [--audio-device] [--volume] [--input-devices] [--path path] [--json]");
         Console.WriteLine("                                       Show, set, or clear safe per-game overrides.");
         Console.WriteLine("  settings profiles [--json]           List named configuration profiles under the data directory.");
         Console.WriteLine("  settings options [--format markdown|text] [--json]");

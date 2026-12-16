@@ -57,7 +57,7 @@
                 <MenuItem Header="Manage Game Data..." Click="OnManageLibraryDataAsync"
                           ToolTip.Tip="Show disk usage for the selected game's states, screenshots, recordings, cheats, patches, covers, and metadata." />
                 <MenuItem Header="Per-Game Settings..." Click="OnGameSettingsAsync"
-                          ToolTip.Tip="Override renderer, output, filter, aspect, vsync, audio, and input devices for this game." />
+                          ToolTip.Tip="Override renderer, output, filter, aspect, overscan crop, vsync, audio, and input devices for this game." />
             </MenuItem>
 
             <MenuItem Header="Emulation" ToolTip.Tip="Start, pause, reset, save/load, rewind, and control emulation speed.">
@@ -471,7 +471,8 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:LibraryItem">
                         <Border Classes="card" Width="{DynamicResource LibraryCardWidth}"
-                                ToolTip.Tip="{Binding Tip}">
+                                ToolTip.Tip="{Binding Tip}"
+                                ContextRequested="OnLibraryItemContextRequested">
                             <StackPanel>
                                 <Border Classes="coverFrame" Height="{DynamicResource LibraryCardImageHeight}">
                                     <Panel>
@@ -543,7 +544,8 @@
                      ToolTip.Tip="Select a game. Double-click or press Enter to boot it.">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:LibraryItem">
-                        <Border Classes="card" Padding="4" ToolTip.Tip="{Binding Tip}">
+                        <Border Classes="card" Padding="4" ToolTip.Tip="{Binding Tip}"
+                                ContextRequested="OnLibraryItemContextRequested">
                             <Grid ColumnDefinitions="54,*,80,110,90,86,Auto">
                                 <Border Classes="coverFrame" Width="48" Height="48">
                                     <Panel>

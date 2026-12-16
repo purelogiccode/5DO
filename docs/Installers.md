@@ -1,20 +1,23 @@
 # Installers and file associations
 
 5DO ships the portable five-bundle matrix as its primary release artifact; the macOS
-bundle itself is a drag-to-Applications DMG. **UX-16** adds installer/package
-scaffolding on top of those bundles. Signing is conditional: Windows Authenticode needs
-a certificate, macOS notarization needs a Developer ID and keychain profile. Linux
-release artifacts are not GPG-signed; they are validated with `SHA256SUMS` only. The
-Linux packages are published as release assets and install directly from the
-downloaded file (`sudo apt install ./5do_<version>_amd64.deb`,
+bundle itself is a drag-to-Applications DMG. **UX-16** added installer/package scripts on
+top of those bundles, and the release workflow now builds and publishes the Windows setup
+installers and Linux packages. Signing is conditional: Windows Authenticode needs a
+certificate, macOS notarization needs a Developer ID and keychain profile. Linux and
+Windows release artifacts are verified with `SHA256SUMS` only; there are no Windows
+signatures or Linux GPG signatures. When a release is built from this workflow, the
+Windows setup installers and Linux packages are published as release assets and install
+directly from the downloaded file
+(`5do-<version>-win-x64-setup.exe`, `sudo apt install ./5do_<version>_amd64.deb`,
 `sudo dnf install ./5do-<version>-1.x86_64.rpm`, or
-`flatpak install --user ./5do-x86_64.flatpak`); no package repository is hosted.
-Nothing is committed to this repository when the credentials are absent; the unsigned
-packages remain usable.
+`flatpak install --user ./5do-x86_64.flatpak`); no package repository is hosted. Nothing
+is committed to this repository when the credentials are absent; the unsigned packages
+and installers remain usable.
 
 | Platform | Artifact | Script | Status |
 |---|---|---|---|
-| Windows | `5do-<version>-win-x64-setup.exe`, `win-arm64` | `packaging/windows/build-installer.ps1` | x64 built and install/launch/association-tested; arm64 built (unsigned). The installer is **not** currently a published release asset; the Windows release remains the ZIP bundle |
+| Windows | `5do-<version>-win-x64-setup.exe`, `win-arm64` | `packaging/windows/build-installer.ps1` | Unsigned Inno Setup installers built for both architectures by `build-bundle.yml`, included in the release asset set, and covered by the x64 silent install/launch/association/uninstall smoke test. The portable ZIP bundles remain available. The v1.25.0 release predates setup-installer publication; the next tagged release built from this workflow includes them. |
 | Linux | `5do_<version>_amd64.deb`, `5do-<version>-1.x86_64.rpm`, `5do-<arch>.AppImage`, `5do-<arch>.flatpak` (x64 and arm64) | `packaging/linux/build-deb.sh`, `build-rpm.sh`, `build-appimage.sh`, `build-flatpak.sh` | Built; metadata, MIME, and AppStream validated; AppImage/Flatpak smoke-tested in CI; release assets validated with SHA256SUMS only |
 | macOS | `5do-<version>-osx-<arch>.dmg`, `.pkg`, `.app` | `packaging/macos/build-macos-package.sh` | Built natively in CI; DMG is the published macOS bundle |
 
@@ -105,6 +108,35 @@ installed, and packaged the Linux set from the 1.12.0 bundles:
   and [TestCorpus.md](TestCorpus.md) §1.1cp.
 
 ## Validation evidence (2026-11-10)
+
+Windows setup-installer release integration (2026-12-16, Inno Setup 6.7.1, unsigned):
+
+- `build-installer.ps1` now validates the bundle's apphost and native DLL PE machine types
+  against the requested architecture, checks `PACKAGE.txt` rid/version, supports absolute
+  output paths, and emits version metadata in the setup executable. `5do.iss` accepts
+  `commandline` privilege overrides so scripted `/CURRENTUSER` installs work alongside
+  the interactive dialog.
+- Built `5do-1.25.0-win-x64-setup.exe` (SHA-256
+  `13400c68b98527015eb094146ac2e4fe1f9d9153b48df596456627ecb4ef73bd`) and
+  `5do-1.25.0-win-arm64-setup.exe` (SHA-256
+  `742201648165d699622a25078b92a6b48dd669e45c398ab632c8b5f8cdda2647`) from the published
+  1.25.0 bundles; the arm64 build verified the ARM64 bundle inputs and both `.sha256`
+  files match the produced executables.
+- Silent per-user x64 install to a temporary directory succeeded; the installed
+  `FiveDo.Cli.exe --version` reported `5DO 1.25.0`, `selftest --json` passed **15/15**,
+  and the installed frontend `--smoke-test` wrote `FRONTEND SMOKE OK 1.25.0`. HKCU
+  associations resolved `.iso` to `5DO.Disc` and `.m3u` to `5DO.Playlist`, the
+  `Applications\FiveDo.exe\SupportedTypes` entry included `.iso`, and the `5DO.Disc`
+  open command pointed at the installed frontend. Silent uninstall exited 0, removed the
+  install directory, `5DO.Disc`/`5DO.Playlist` ProgIDs,
+  `Applications\FiveDo.exe`, and the association default values (empty extension keys
+  created by the installer were removed as well); the host's pre-existing `.chd`/`.m3u`
+  registry state was restored after the test.
+- `build-bundle.yml` builds both setup executables on the Windows bundle jobs and runs
+  the x64 install/smoke/uninstall gate; `release.yml` includes both
+  `5do-*-setup.exe` files in `SHA256SUMS.txt` and the published release assets. The
+  already-published v1.25.0 release predates this workflow change, so these setup
+  executables are local validation builds until the next release is published.
 
 Windows x64, Inno Setup 6.7.1, unsigned 1.6.0 bundle:
 

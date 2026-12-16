@@ -30,7 +30,7 @@ and frame/audio hashes stay unchanged.
   null-audio hashes across the change.
 - **Curated compatibility recommendations.** AutoBahn Tokio (retail and demo) now
   recommends ARM60 datasheet timing plus CEL Opera busy timing, and The Eye of Typhoon
-  variants recommend a 4-pixel left/bottom overscan crop. Recommendations apply
+  variants recommend a 4-pixel left/right/bottom overscan crop. Recommendations apply
   automatically when automatic game fixes are on and no per-game profile exists; cold
   starts retune once the disc game ID is known, and high-resolution presentation scales
   the crop correctly. **Disc > Compatibility...** shows and persists them.

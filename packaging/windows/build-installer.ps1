@@ -18,10 +18,66 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+
+function Get-PeMachine {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $LiteralPath
+    )
+
+    $bytes = [System.IO.File]::ReadAllBytes($LiteralPath)
+    if ($bytes.Length -lt 0x40) {
+        throw "'$LiteralPath' is too small to be a PE file."
+    }
+
+    $peOffset = [BitConverter]::ToInt32($bytes, 0x3c)
+    if ($peOffset -lt 0 -or ($peOffset + 6) -gt $bytes.Length) {
+        throw "'$LiteralPath' has an invalid PE header offset."
+    }
+
+    return [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+}
+
 $bundle = (Resolve-Path -LiteralPath $BundleDirectory).Path
-foreach ($executable in @('FiveDo.exe', 'FiveDo.Cli.exe')) {
-    if (-not (Test-Path -LiteralPath (Join-Path $bundle $executable))) {
-        throw "Bundle is missing $executable`: $bundle"
+$expectedMachine = if ($Architecture -eq 'arm64') { 0xAA64 } else { 0x8664 }
+$requiredPeFiles = if ($Architecture -eq 'arm64') {
+    @(
+        'FiveDo.exe',
+        'FiveDo.Cli.exe',
+        'OpenAL32.dll',
+        'soft_oal.dll',
+        'vcruntime140.dll',
+        'msvcp140.dll',
+        'av_libglesv2.dll',
+        'libSkiaSharp.dll',
+        'libHarfBuzzSharp.dll'
+    )
+}
+else {
+    @(
+        'FiveDo.exe',
+        'FiveDo.Cli.exe',
+        'OpenAL32.dll',
+        'soft_oal.dll',
+        'vcruntime140.dll',
+        'vcruntime140_1.dll',
+        'msvcp140.dll',
+        'av_libglesv2.dll',
+        'libSkiaSharp.dll',
+        'libHarfBuzzSharp.dll'
+    )
+}
+
+foreach ($name in $requiredPeFiles) {
+    $path = Join-Path $bundle $name
+    if (-not (Test-Path -LiteralPath $path)) {
+        throw "Bundle is missing $name`: $bundle"
+    }
+
+    $machine = Get-PeMachine $path
+    if ($machine -ne $expectedMachine) {
+        throw ("Bundle file '$name' has PE machine 0x$($machine.ToString('X4')); " +
+            "win-$Architecture requires 0x$($expectedMachine.ToString('X4')).")
     }
 }
 
@@ -40,6 +96,34 @@ $Version = ($Version.Trim() -replace '^[vV]', '')
 if ([string]::IsNullOrWhiteSpace($Version)) {
     $Version = '0.0.0'
 }
+
+$packagePath = Join-Path $bundle 'PACKAGE.txt'
+if (Test-Path -LiteralPath $packagePath) {
+    $package = Get-Content -LiteralPath $packagePath -Raw
+    if ($package -match '(?m)^rid:\s*(\S+)' -and $Matches[1] -ne "win-$Architecture") {
+        throw "Bundle PACKAGE.txt reports '$($Matches[1])' but win-$Architecture was requested."
+    }
+
+    if ($package -match '(?m)^version:\s*(\S+)' -and $Matches[1] -ne $Version) {
+        throw "Bundle PACKAGE.txt reports version '$($Matches[1])' but $Version was requested."
+    }
+}
+
+# Inno Setup's VersionInfoVersion requires numeric components (not a pre-release suffix).
+$versionCore = ($Version -split '-', 2)[0]
+$versionParts = @($versionCore.Split('.'))
+if ($versionParts.Count -gt 4) {
+    $versionParts = $versionParts[0..3]
+}
+
+while ($versionParts.Count -lt 4) {
+    $versionParts += '0'
+}
+
+$numericParts = @($versionParts | ForEach-Object {
+    if ($_ -match '^\d+$') { $_ } else { '0' }
+})
+$versionInfoVersion = $numericParts -join '.'
 
 $iscc = Get-Command 'iscc.exe' -ErrorAction SilentlyContinue
 if ($null -eq $iscc) {
@@ -64,13 +148,19 @@ else {
     $isccPath = $iscc.Source
 }
 
-$output = [System.IO.Path]::GetFullPath((Join-Path $repoRoot $OutputDirectory))
+$output = if ([System.IO.Path]::IsPathRooted($OutputDirectory)) {
+    [System.IO.Path]::GetFullPath($OutputDirectory)
+}
+else {
+    [System.IO.Path]::GetFullPath((Join-Path $repoRoot $OutputDirectory))
+}
 New-Item -ItemType Directory -Path $output -Force | Out-Null
 
 $architecturesAllowed = if ($Architecture -eq 'arm64') { 'arm64' } else { 'x64compatible' }
 $arguments = @(
     "/DBundleDir=$bundle",
     "/DAppVersion=$Version",
+    "/DVersionInfoVersion=$versionInfoVersion",
     "/DArchitecture=$Architecture",
     "/DArchitecturesAllowed=$architecturesAllowed",
     "/DArchitecturesInstallIn64BitMode=$architecturesAllowed",
@@ -86,13 +176,12 @@ if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup failed with exit code $LASTEXITCODE."
 }
 
-$installer = Get-ChildItem -LiteralPath $output -File -Filter "*win-$Architecture-setup.exe" |
-    Sort-Object LastWriteTime -Descending |
-    Select-Object -First 1
-if ($null -eq $installer) {
-    throw "No installer matching *win-$Architecture-setup.exe was produced in $output."
+$installerPath = Join-Path $output "5do-$Version-win-$Architecture-setup.exe"
+if (-not (Test-Path -LiteralPath $installerPath)) {
+    throw "Expected installer was not produced: $installerPath"
 }
 
+$installer = Get-Item -LiteralPath $installerPath
 $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 $checksumPath = "$($installer.FullName).sha256"
 Set-Content -LiteralPath $checksumPath -Value "$hash  $($installer.Name)" -Encoding utf8NoBOM

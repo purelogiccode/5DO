@@ -186,10 +186,13 @@ Named profiles live under `profiles/<name>/` and can be selected with
 - XInput controllers are supported (`xinput1_4`, `xinput1_3`, or `xinput9_1_0`).
 - The desktop uses WGL by default and can force ANGLE/GLES with
   `--gl-backend angle`.
-- The optional Inno Setup installer in [`packaging/windows`](https://github.com/purelogiccode/5DO/tree/master/packaging/windows)
-  installs both apphosts and registers `5DO.Disc`/`5DO.Playlist` associations. It is
-  built and install-tested but is **not** currently a published release asset; the ZIP
-  bundle is the Windows download.
+- The release workflow builds unsigned Inno Setup setup installers
+  (`5do-<version>-win-x64-setup.exe` and `5do-<version>-win-arm64-setup.exe`, from
+  [`packaging/windows`](https://github.com/purelogiccode/5DO/tree/master/packaging/windows))
+  alongside the portable ZIP bundles. When present in the release assets, run the setup
+  to install both apphosts and register `5DO.Disc`/`5DO.Playlist` associations; the ZIP
+  remains available for a portable install. The v1.25.0 release predates setup-installer
+  publication.
 
 ### Linux
 

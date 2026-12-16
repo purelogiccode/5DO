@@ -40,7 +40,7 @@ public sealed class GameSettingsWindow : Window
         _changed = changed;
         Title = "Per-Game Settings";
         Width = 720;
-        Height = 620;
+        Height = 680;
         MinWidth = 620;
         MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -54,7 +54,7 @@ public sealed class GameSettingsWindow : Window
         });
         panel.Children.Add(new TextBlock
         {
-            Text = "Choose an override or leave the setting on Use global. Changes are saved to settings.json and apply the next time the disc opens.",
+            Text = "Choose an override or leave the setting on Use global. Per-game graphical settings take precedence over global settings and recommendations. Changes are saved to settings.json and apply the next time the disc opens.",
             Opacity = 0.7,
             TextWrapping = TextWrapping.Wrap,
         });
@@ -63,6 +63,7 @@ public sealed class GameSettingsWindow : Window
         AddCombo(panel, "Output resolution", "output", Enum.GetNames<OutputResolution>());
         AddCombo(panel, "Filter", "filter", Enum.GetNames<VideoFilter>());
         AddCombo(panel, "Aspect", "aspect", Enum.GetNames<AspectMode>());
+        AddCrop(panel, "Overscan crop (L/T/R/B)", "overscan");
         AddCombo(panel, "VSync (where supported)", "vsync", BooleanValues);
         AddText(panel, "Output device", "audio-device", "Default");
         AddText(panel, "Volume", "volume", null);
@@ -122,6 +123,47 @@ public sealed class GameSettingsWindow : Window
         AddRow(panel, label, key, box, new TextAccessor(box));
     }
 
+    private void AddCrop(
+        StackPanel panel,
+        string label,
+        string key)
+    {
+        var editor = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 4,
+        };
+        var boxes = new List<TextBox>(4);
+        foreach ((string edge, string tip) in new[]
+        {
+            ("L", "Left overscan crop in native pixels (0-32). Empty fields are treated as 0 when any crop field is set."),
+            ("T", "Top overscan crop in native pixels (0-32). Empty fields are treated as 0 when any crop field is set."),
+            ("R", "Right overscan crop in native pixels (0-32). Empty fields are treated as 0 when any crop field is set."),
+            ("B", "Bottom overscan crop in native pixels (0-32). Empty fields are treated as 0 when any crop field is set."),
+        })
+        {
+            editor.Children.Add(new TextBlock
+            {
+                Text = edge,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(2, 0, 0, 0),
+            });
+            var box = new TextBox
+            {
+                Width = 58,
+                PlaceholderText = "0",
+            };
+            ToolTip.SetTip(box, tip);
+            editor.Children.Add(box);
+            boxes.Add(box);
+        }
+
+        ToolTip.SetTip(
+            editor,
+            "Per-game overscan crop in native pixels (left, top, right, bottom; 0-32). Leave all four fields empty to use the global or recommended crop.");
+        AddRow(panel, label, key, editor, new CropAccessor(boxes[0], boxes[1], boxes[2], boxes[3]));
+    }
+
     private void AddRow(
         StackPanel panel,
         string label,
@@ -158,6 +200,9 @@ public sealed class GameSettingsWindow : Window
                 "output" => overrides?.OutputResolution?.ToString(),
                 "filter" => overrides?.Filter?.ToString(),
                 "aspect" => overrides?.Aspect?.ToString(),
+                "overscan" => overrides?.Overscan is { } crop
+                    ? $"{crop.Left},{crop.Top},{crop.Right},{crop.Bottom}"
+                    : null,
                 "vsync" => overrides?.Vsync?.ToString(),
                 "audio-device" => overrides?.AudioDevice is null
                     ? null
@@ -295,6 +340,64 @@ public sealed class GameSettingsWindow : Window
         {
             var text = _box.Text?.Trim() ?? string.Empty;
             return text.Length == 0 ? null : text;
+        }
+    }
+
+    private sealed class CropAccessor : IRowAccessor
+    {
+        private readonly TextBox[] _boxes;
+
+        public CropAccessor(params TextBox[] boxes)
+        {
+            _boxes = boxes;
+        }
+
+        public void Set(string? value)
+        {
+            string[] parts = string.IsNullOrWhiteSpace(value)
+                ? []
+                : value.Split(
+                    [',', ';', ' '],
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            for (var index = 0; index < _boxes.Length; index++)
+            {
+                _boxes[index].Text = index < parts.Length ? parts[index] : string.Empty;
+            }
+        }
+
+        public string? GetValue()
+        {
+            if (!_boxes.Any(box => !string.IsNullOrWhiteSpace(box.Text)))
+            {
+                return null;
+            }
+
+            var edges = new int[_boxes.Length];
+            for (var index = 0; index < _boxes.Length; index++)
+            {
+                var text = _boxes[index].Text?.Trim() ?? string.Empty;
+                if (text.Length == 0)
+                {
+                    edges[index] = 0;
+                    continue;
+                }
+
+                if (!int.TryParse(
+                        text,
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out edges[index])
+                    || edges[index] < 0
+                    || edges[index] > CropInsets.MaxPixels)
+                {
+                    throw new FormatException(
+                        $"Overscan crop values must be integers between 0 and {CropInsets.MaxPixels}.");
+                }
+            }
+
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"{edges[0]},{edges[1]},{edges[2]},{edges[3]}");
         }
     }
 }

@@ -670,6 +670,12 @@ public sealed class AppSettings
     /// </returns>
     public bool TryResolveManualCrop(string? gameId, out CropInsets crop)
     {
+        if (GetGameSettingsOverride(gameId)?.Overscan is { } gameOverride)
+        {
+            crop = gameOverride.Clamp();
+            return true;
+        }
+
         GameProfile? profile = GetGameProfile(gameId);
         if (profile?.Overscan is { } perGame)
         {

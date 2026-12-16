@@ -884,8 +884,10 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   is required. PDB and XML documentation files are removed from the bundles. Trimming remains available for developer and NativeAOT
   experiments. See
   [`packaging/README.md`](https://github.com/purelogiccode/5DO/blob/master/packaging/README.md).
-- Installer/package scaffolding is implemented for Windows, Linux, and macOS, but
-  signing and notarization are not complete. The Windows Inno Setup installer and Linux
+- Installer/package scripts are implemented for Windows, Linux, and macOS; the release
+  workflow builds/publishes unsigned Windows setup installers and Linux packages, but
+  signing and notarization are not complete (the v1.25.0 release predates Windows
+  setup-installer publication). The Windows Inno Setup installer and Linux
   `.deb`/`.rpm` metadata were built and validated unsigned on 2026-11-10; the macOS
   `.app`/`.dmg`/`.pkg` are built natively in CI, and the DMG is the published macOS
   bundle. The opt-in win-x64 CLI AOT build is validated, including live OpenAL; the
@@ -1041,15 +1043,17 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   title already has a per-game profile; **Disc > Compatibility...** shows it and can
   persist it as a profile. Global timing defaults remain FreeDO-compatible, and a GPU
   CEL path remains `VID-21` for the default-timing path.
-- **Eye of Typhoon left/bottom edge pixels.** The Jarkill and snow stages leave the outer
-  4 native pixels at the left edge (8 pixels in 640x480 presentation) with stale or
-  wrapped content; the same strip appears in the OperaCore reference capture (Jarkill
-  stage, frame 2300), so this is the game's overscan region rather than a 5DO CEL/VDLP
-  bug. The 2026-12-15 per-game recommendation applies a presentation-only overscan crop
-  of **4 native pixels left and 4 bottom** for the title's game IDs. **AutoGameFixes**
-  applies it automatically unless the title has a per-game profile, and the Compatibility
-  panel can persist it. Manual overscan values are native pixels and are doubled by
-  high-resolution presentation; the crop never changes frame hashes or save states.
+- **Eye of Typhoon left/right/bottom edge pixels.** The Jarkill and snow stages leave the
+  outer 4 native pixels at the left and right edges (8 pixels in 640x480 presentation)
+  and 4 native pixels at the bottom with stale or wrapped content; the same strips appear
+  in the OperaCore reference capture (Jarkill stage, frame 2300), so this is the game's
+  overscan region rather than a 5DO CEL/VDLP bug. The per-game recommendation applies a
+  presentation-only overscan crop of **4 native pixels left, 4 right, and 4 bottom** for
+  the title's game IDs. **AutoGameFixes** applies it automatically unless the title has a
+  per-game profile, and the Compatibility panel can persist it. Manual overscan values are
+  native pixels and are doubled by high-resolution presentation; the crop never changes
+  frame hashes or save states. Per-game settings can also set a custom crop from the
+  four L/T/R/B fields or the CLI.
 - **Opera soft-reset path** (`--opera-soft-reset`, **Settings > Emulation**) remains
   opt-in and experimental. A JIT state-overwrite bug that could lose the reset PC/CPSR
   was fixed on 2026-11-21, but enabling the path without a guest CSTAT/DIPIR boot

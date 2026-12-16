@@ -25,6 +25,7 @@ public sealed record GameSettingState(
         "output" => "Output resolution",
         "filter" => "Filter",
         "aspect" => "Aspect",
+        "overscan" => "Overscan crop",
         "vsync" => "VSync",
         "audio-device" => "Audio device",
         "volume" => "Volume",
@@ -43,6 +44,7 @@ public static class GameSettingsOverrides
         "output",
         "filter",
         "aspect",
+        "overscan",
         "vsync",
         "audio-device",
         "volume",
@@ -62,6 +64,7 @@ public static class GameSettingsOverrides
             State("output", settings.OutputResolution.ToString(), profile?.OutputResolution?.ToString(), effective.OutputResolution.ToString()),
             State("filter", settings.Filter.ToString(), profile?.Filter?.ToString(), effective.ResolveFilter(id).ToString()),
             State("aspect", settings.Aspect.ToString(), profile?.Aspect?.ToString(), effective.Aspect.ToString()),
+            State("overscan", FormatCrop(settings.ResolveOverscan()), profile?.Overscan is { } crop ? FormatCrop(crop) : null, FormatCrop(effective.ResolveOverscan())),
             State("vsync", settings.Vsync.ToString(), profile?.Vsync?.ToString(), effective.Vsync.ToString()),
             State("audio-device", DisplayDevice(settings.AudioDevice), profile?.AudioDevice is null ? null : DisplayDevice(profile.AudioDevice), DisplayDevice(effective.AudioDevice)),
             State("volume", FormatVolume(settings.Volume), profile?.AudioVolume is null ? null : FormatVolume(profile.AudioVolume.Value), FormatVolume(effective.Volume)),
@@ -94,6 +97,9 @@ public static class GameSettingsOverrides
                 break;
             case "aspect":
                 profile.Aspect = ParseEnum<AspectMode>(value);
+                break;
+            case "overscan":
+                profile.Overscan = ParseCrop(value);
                 break;
             case "custom-aspect":
                 profile.CustomAspect = ParseDouble(value, 0.1, 10);
@@ -155,6 +161,11 @@ public static class GameSettingsOverrides
             profile.CustomAspect = null;
         }
 
+        if (all || string.Equals(target, "overscan", StringComparison.Ordinal))
+        {
+            profile.Overscan = null;
+        }
+
         if (all || string.Equals(target, "custom-aspect", StringComparison.Ordinal))
         {
             profile.CustomAspect = null;
@@ -203,6 +214,43 @@ public static class GameSettingsOverrides
 
     private static string FormatVolume(float value) =>
         value.ToString("0.00", CultureInfo.InvariantCulture);
+
+    private static string FormatCrop(CropInsets crop) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{crop.Left},{crop.Top},{crop.Right},{crop.Bottom}");
+
+    private static CropInsets ParseCrop(string value)
+    {
+        string[] parts = value.Split(
+            [',', ';', ' '],
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length != 4)
+        {
+            throw new ArgumentException(
+                "Overscan crop must be four comma-separated native pixel values: left,top,right,bottom.",
+                nameof(value));
+        }
+
+        var edges = new int[4];
+        for (var index = 0; index < parts.Length; index++)
+        {
+            if (!int.TryParse(
+                    parts[index],
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out edges[index])
+                || edges[index] < 0
+                || edges[index] > CropInsets.MaxPixels)
+            {
+                throw new ArgumentException(
+                    $"Overscan crop values must be integers between 0 and {CropInsets.MaxPixels}.",
+                    nameof(value));
+            }
+        }
+
+        return new CropInsets(edges[0], edges[1], edges[2], edges[3]);
+    }
 
     private static bool IsDefaultDevice(string value) =>
         string.Equals(value.Trim(), "default", StringComparison.OrdinalIgnoreCase)

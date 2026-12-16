@@ -2125,6 +2125,11 @@ public partial class MainWindow : Window, IDisposable
                 _cpuVideo.Settings = presentationSettings;
             }
 
+            if (ResolveRendererKind() != _rendererKind)
+            {
+                ApplyRendererSelection();
+            }
+
             UpdateRendererText();
 
             // Per-game latency and audio profiles take effect when the disc opens,
@@ -4817,7 +4822,7 @@ public partial class MainWindow : Window, IDisposable
             }
 
             ScreenshotMetadata.Capture(
-                    _settings,
+                    _settings.CreateEffectiveForGame(_gameId),
                     _gameName,
                     _gameId,
                     frame,
@@ -5160,7 +5165,7 @@ public partial class MainWindow : Window, IDisposable
             text.AppendLine("Renderer: CPU fallback (OpenGL unavailable).");
         }
 
-        text.AppendLine($"Output resolution: {_settings.OutputResolution}.");
+        text.AppendLine($"Output resolution: {_settings.CreateEffectiveForGame(_gameId).OutputResolution}.");
 
         if (_machine is not null)
         {
@@ -6070,7 +6075,78 @@ public partial class MainWindow : Window, IDisposable
             };
             ToolTip.SetTip(button, entry.ContinueTip);
             button.Click += OnContinueGame;
+            button.ContextFlyout = BuildLibraryContextFlyout(entry.Entry);
             ContinueShelfPanel.Children.Add(button);
+        }
+    }
+
+    private void OnLibraryItemContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (sender is not Control { DataContext: LibraryItem item } control)
+        {
+            return;
+        }
+
+        SelectLibraryItem(item);
+        MenuFlyout flyout = BuildLibraryContextFlyout(item.Entry);
+        flyout.ShowAt(control, showAtPointer: true);
+        e.Handled = true;
+    }
+
+    private MenuFlyout BuildLibraryContextFlyout(GameLibraryEntry entry)
+    {
+        var flyout = new MenuFlyout();
+        var settings = new MenuItem { Header = "Per-Game Settings..." };
+        ToolTip.SetTip(
+            settings,
+            "Configure per-game renderer, filter, overscan crop, audio, and input overrides for this game.");
+        settings.Click += (_, _) => AsyncEvent.Run(
+            () => ShowGameSettingsForEntryAsync(entry),
+            "editing per-game settings");
+        flyout.Items.Add(settings);
+
+        var details = new MenuItem { Header = "Game Details..." };
+        ToolTip.SetTip(details, "Open details for this game.");
+        details.Click += (_, _) => AsyncEvent.Run(
+            () => ShowLibraryDetailsForEntryAsync(entry),
+            "showing game details");
+        flyout.Items.Add(details);
+        return flyout;
+    }
+
+    private LibraryItem? FindLibraryItemByPath(string path)
+    {
+        return _allGames.FirstOrDefault(item =>
+            string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task ShowLibraryDetailsForEntryAsync(GameLibraryEntry entry)
+    {
+        LibraryItem? item = FindLibraryItemByPath(entry.Path);
+        if (item is null)
+        {
+            StatusText.Text = "Select a game first.";
+            return;
+        }
+
+        await ShowLibraryDetailsForAsync(item).ConfigureAwait(true);
+    }
+
+    private async Task ShowGameSettingsForEntryAsync(GameLibraryEntry entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry.GameId))
+        {
+            ShowError(
+                "Per-Game Settings",
+                "This game has no 3DO game ID yet; boot it once so the library can identify it.");
+            return;
+        }
+
+        var window = new GameSettingsWindow(_settings, entry.GameId, entry.Name);
+        if (await window.ShowDialog<bool>(this).ConfigureAwait(true))
+        {
+            StatusText.Text = $"Per-game settings saved for {entry.Name}. Restart the disc to apply them.";
+            ShowOsd("Per-game settings saved.", OsdSeverity.Success);
         }
     }
 
@@ -9082,7 +9158,7 @@ public partial class MainWindow : Window, IDisposable
                 : VideoRendererKind.OpenGl,
             GlBackend.Software => VideoRendererKind.Software,
             GlBackend.Wgl or GlBackend.Angle => VideoRendererKind.OpenGl,
-            _ => _settings.Renderer,
+            _ => _settings.CreateEffectiveForGame(_gameId).Renderer,
         };
         return NormalizeRendererKind(kind);
     }
@@ -9161,7 +9237,7 @@ public partial class MainWindow : Window, IDisposable
     private void ApplyRendererSelection()
     {
         var previousRenderer = _rendererKind;
-        _rendererKind = NormalizeRendererKind(_settings.Renderer);
+        _rendererKind = ResolveRendererKind();
         Video.Settings = _settings.ToRendererSettings(_gameId);
         if (_rendererKind == VideoRendererKind.OpenGl)
         {
@@ -9526,7 +9602,8 @@ public partial class MainWindow : Window, IDisposable
 
     private (int Width, int Height) ResolveOutputSize(int fallbackWidth, int fallbackHeight)
     {
-        return OutputResolutionSizes.TryGetSize(_settings.OutputResolution, out var width, out var height)
+        OutputResolution resolution = _settings.CreateEffectiveForGame(_gameId).OutputResolution;
+        return OutputResolutionSizes.TryGetSize(resolution, out var width, out var height)
             ? (width, height)
             : (fallbackWidth, fallbackHeight);
     }

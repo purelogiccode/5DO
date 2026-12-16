@@ -762,19 +762,21 @@ a disc to NTSC/PAL1/PAL2 and wins over the automatic/global region choice.
 
 `GameOverrides` stores the safe per-game overrides used by **Disc > Per-Game Settings...**
 and `settings game show|set|clear`: renderer, output resolution, filter, aspect/custom
-aspect, vsync, output device, volume, and PBUS devices. A missing field uses the global
-value. `CreateEffectiveForGame` applies the override after the full `GameProfiles`
-snapshot, and clearing the last field removes the map entry. Settings schema 15 adds this
-map; older files load with no overrides. Settings schema 16 adds `Input.DeviceProfiles`;
-older files load with an empty map and their existing player bindings intact.
+aspect, overscan crop, vsync, output device, volume, and PBUS devices. A missing field
+uses the global value, and these per-game graphical settings take precedence over global
+settings and curated recommendations. `CreateEffectiveForGame` applies the override
+after the full `GameProfiles` snapshot, and clearing the last field removes the map
+entry. Settings schema 15 adds this map; older files load with no overrides. Settings
+schema 16 adds `Input.DeviceProfiles`; older files load with an empty map and their
+existing player bindings intact.
 
 When `AutoGameFixes` is true and the title has no `GameProfiles` entry,
 `CreateEffectiveForGame` and `TryResolveManualCrop` also apply the curated
 `GameTuningRecommendations` for the 4DO game ID: AutoBahn Tokio (`7DF1AD3E`, demo
 `634269C2`) gets `Arm60Datasheet` + `OperaBusy` CEL timing, and The Eye of Typhoon
-(`F172CAB6`, `52B81082`, `11E49BBD`) gets an overscan crop of 4 native pixels left and 4
-bottom. A stored profile or disabling `AutoGameFixes` opts out; live settings are never
-mutated by the automatic path.
+(`F172CAB6`, `52B81082`, `11E49BBD`) gets an overscan crop of 4 native pixels left, 4
+right, and 4 bottom. A per-game `GameOverrides` crop, a stored profile, or disabling
+`AutoGameFixes` opts out; live settings are never mutated by the automatic path.
 `settings validate [path]` reports syntax and schema version; `settings migrate [path]`
 normalizes a file and rewrites it at the current version.
 

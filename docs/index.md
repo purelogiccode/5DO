@@ -25,7 +25,9 @@
     AutoBahn Tokio and Eye of Typhoon timing/overscan recommendations apply with
     automatic fixes, the arbitrary-CEL fast path speeds up CEL-heavy scenes, Direct3D 11
     shaders compile on older Windows D3DCompiler builds, and repeated screenshots use
-    unique names. The 1.24.0 automatic updates, hardware inspector, patch creator, and
+    unique names. The release workflow also builds unsigned Windows x64/arm64 setup
+    installers alongside the portable ZIP bundles. The 1.24.0 automatic updates, hardware
+    inspector, patch creator, and
     per-game settings remain included. **Windows x64, Linux x64, and macOS arm64** are
     validated targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No
     BIOS ROMs, game images, or extracted game assets are distributed here; supply

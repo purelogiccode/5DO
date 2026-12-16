@@ -376,6 +376,27 @@ public partial class GameDetailsWindow : Window
         AsyncEvent.Run(ManageDataAsync, "managing game data");
     }
 
+    private void OnGameSettings(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(EditGameSettingsAsync, "editing per-game settings");
+    }
+
+    private async Task EditGameSettingsAsync()
+    {
+        if (_settings is null || string.IsNullOrWhiteSpace(_details.Entry.GameId))
+        {
+            StatusText.Text = "This game has no 3DO game ID yet.";
+            return;
+        }
+
+        var window = new GameSettingsWindow(_settings, _details.Entry.GameId, _details.Entry.Name);
+        if (await window.ShowDialog<bool>(this).ConfigureAwait(true))
+        {
+            UpdateGameSettingsStatus();
+            StatusText.Text = "Per-game settings saved.";
+        }
+    }
+
     private async Task ManageDataAsync()
     {
         AppSettings settings = _settings ?? new AppSettings

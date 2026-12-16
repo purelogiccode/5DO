@@ -8,6 +8,10 @@
   #define AppVersion "0.0.0"
 #endif
 
+#ifndef VersionInfoVersion
+  #define VersionInfoVersion "0.0.0.0"
+#endif
+
 #ifndef BundleDir
   #define BundleDir "..\..\artifacts\bundle\win-x64"
 #endif
@@ -33,6 +37,10 @@ AppPublisher=5DO
 AppPublisherURL=https://github.com/purelogiccode/5DO
 AppSupportURL=https://github.com/purelogiccode/5DO/issues
 AppUpdatesURL=https://github.com/purelogiccode/5DO/releases
+VersionInfoVersion={#VersionInfoVersion}
+VersionInfoDescription=5DO Setup
+VersionInfoProductName=5DO
+VersionInfoCompany=5DO
 DefaultDirName={autopf}\5DO
 DefaultGroupName=5DO
 DisableProgramGroupPage=yes
@@ -44,13 +52,14 @@ WizardStyle=modern
 ArchitecturesAllowed={#ArchitecturesAllowed}
 ArchitecturesInstallIn64BitMode={#ArchitecturesInstallIn64BitMode}
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequiredOverridesAllowed=commandline dialog
 ChangesAssociations=yes
 CloseApplications=yes
 RestartApplications=no
 SetupIconFile=..\..\src\FiveDo.Frontend.Avalonia\icon2.ico
 LicenseFile=..\..\LICENSE
 UninstallDisplayIcon={app}\FiveDo.exe
+UninstallDisplayName=5DO {#AppVersion}
 #ifdef SignToolName
 SignTool={#SignToolName}
 SignedUninstaller=yes
@@ -75,31 +84,32 @@ Name: "{autodesktop}\5DO"; Filename: "{app}\FiveDo.exe"; Tasks: desktopicon
 [Registry]
 ; Per-user associations when the installer runs without elevation, machine-wide
 ; associations when the user elevates. HKA selects the correct hive.
-Root: HKA; Subkey: "Software\Classes\.iso"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\.cue"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\.chd"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\.cdi"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\.nrg"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\.mds"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\.mdx"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\.ccd"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\.bin"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\.m3u"; ValueType: string; ValueName: ""; ValueData: "5DO.Playlist"; Flags: uninsdeletevalue; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\.iso"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\.cue"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\.chd"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\.cdi"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\.nrg"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\.mds"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\.mdx"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\.ccd"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\.bin"; ValueType: string; ValueName: ""; ValueData: "5DO.Disc"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\.m3u"; ValueType: string; ValueName: ""; ValueData: "5DO.Playlist"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: fileassoc
 Root: HKA; Subkey: "Software\Classes\5DO.Disc"; ValueType: string; ValueName: ""; ValueData: "3DO Disc Image"; Flags: uninsdeletekey; Tasks: fileassoc
 Root: HKA; Subkey: "Software\Classes\5DO.Disc\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\FiveDo.exe,0"; Tasks: fileassoc
 Root: HKA; Subkey: "Software\Classes\5DO.Disc\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\FiveDo.exe"" ""%1"""; Tasks: fileassoc
 Root: HKA; Subkey: "Software\Classes\5DO.Playlist"; ValueType: string; ValueName: ""; ValueData: "3DO Disc Playlist"; Flags: uninsdeletekey; Tasks: fileassoc
 Root: HKA; Subkey: "Software\Classes\5DO.Playlist\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\FiveDo.exe,0"; Tasks: fileassoc
 Root: HKA; Subkey: "Software\Classes\5DO.Playlist\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\FiveDo.exe"" ""%1"""; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".iso"; ValueData: ""; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".cue"; ValueData: ""; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".chd"; ValueData: ""; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".cdi"; ValueData: ""; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".nrg"; ValueData: ""; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".mds"; ValueData: ""; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".mdx"; ValueData: ""; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".ccd"; ValueData: ""; Tasks: fileassoc
-Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".bin"; ValueData: ""; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe"; ValueType: none; Flags: uninsdeletekey; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".iso"; ValueData: ""; Flags: uninsdeletevalue; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".cue"; ValueData: ""; Flags: uninsdeletevalue; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".chd"; ValueData: ""; Flags: uninsdeletevalue; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".cdi"; ValueData: ""; Flags: uninsdeletevalue; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".nrg"; ValueData: ""; Flags: uninsdeletevalue; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".mds"; ValueData: ""; Flags: uninsdeletevalue; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".mdx"; ValueData: ""; Flags: uninsdeletevalue; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".ccd"; ValueData: ""; Flags: uninsdeletevalue; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\Applications\FiveDo.exe\SupportedTypes"; ValueType: string; ValueName: ".bin"; ValueData: ""; Flags: uninsdeletevalue; Tasks: fileassoc
 
 [Run]
 Filename: "{app}\FiveDo.exe"; Description: "Launch 5DO"; Flags: nowait postinstall skipifsilent
