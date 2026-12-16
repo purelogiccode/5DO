@@ -1,8 +1,8 @@
 # 5DO Implementation Plan
 
 **Snapshot:** 2026-12-15
-**Release:** v1.24.0
-**Suite:** 3,367/3,367
+**Release:** v1.25.0
+**Suite:** 3,372/3,372
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -275,7 +275,7 @@ developer candidates.
 
 ## 3. Completed baseline
 
-**v1.24.0** is the current baseline:
+**v1.25.0** is the current baseline:
 
 - **Compatibility:** 414 unique titles soaked at 30,000 frames (60,000 for known-slow
   titles), a 378-title beyond-title matrix, **375 playable**, 0 `Behind`, 0 `Regression`.
@@ -284,7 +284,8 @@ developer candidates.
   rewind/fast-forward/run-ahead, cheats, TAS movies/timelines, screenshots/gallery/GIF/WAV/
   MP4, eight-player PBUS devices, per-device controller mapping profiles,
   RetroAchievements, direct-IP and lobby netplay, per-game profiles, a read-only
-  hardware inspector, verified automatic updates, and nine UI locales.
+  hardware inspector, verified automatic updates, live audio endpoint recovery, and nine
+  UI locales.
 - **Core:** ARM60 interpreter plus experimental JIT, CLIO, MADAM/CEL, VDLP, SPORT, DSP,
   XBUS, CD-ROM, ODE virtual-disc guest API, NVRAM, Quartz state v4, exact NTSC/PAL
   timing, CHD/CDI/NRG/MDS/CCD and ZIP/7z containers, physical optical drives, and CD-DA.

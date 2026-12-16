@@ -45,7 +45,11 @@ public static class ScreenshotLibrary
         ".jpeg",
         ".webp",
     };
-    private const string StampFormat = "yyyyMMdd-HHmmss";
+    private static readonly string[] StampFormats =
+    [
+        "yyyyMMdd-HHmmssfff",
+        "yyyyMMdd-HHmmss",
+    ];
 
     /// <summary>Lists screenshots in a directory, newest first.</summary>
     /// <param name="directory">Screenshot directory.</param>
@@ -166,31 +170,93 @@ public static class ScreenshotLibrary
         var gameName = stem;
 
         int frameMarker = stem.LastIndexOf("-f", StringComparison.Ordinal);
-        if (frameMarker > 0
-            && long.TryParse(
-                stem.AsSpan(frameMarker + 2),
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out var parsedFrame))
+        if (frameMarker > 0 && TryParseFrameSuffix(stem.AsSpan(frameMarker + 2), out var parsedFrame))
         {
             frame = parsedFrame;
-            gameName = stem[..frameMarker];
-            int stampMarker = gameName.Length - ("-" + StampFormat).Length;
-            if (stampMarker > 0
-                && gameName[stampMarker] == '-'
-                && DateTimeOffset.TryParseExact(
-                    gameName.AsSpan(stampMarker + 1),
-                    StampFormat,
-                    CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeLocal,
-                    out var parsedStamp))
+            var prefix = stem[..frameMarker];
+            if (TryParseStampAndGame(prefix, out var parsedGame, out var parsedStamp))
             {
+                gameName = parsedGame;
                 capturedAt = parsedStamp;
-                gameName = gameName[..stampMarker];
+            }
+            else
+            {
+                gameName = prefix;
             }
         }
 
         return new ScreenshotEntry(fullPath, fileName, gameName, capturedAt, frame, native);
+    }
+
+    private static bool TryParseFrameSuffix(ReadOnlySpan<char> suffix, out long frame)
+    {
+        frame = 0;
+        int separator = suffix.IndexOf('-');
+        ReadOnlySpan<char> framePart = separator >= 0 ? suffix[..separator] : suffix;
+        if (framePart.IsEmpty
+            || !long.TryParse(
+                framePart,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out frame))
+        {
+            return false;
+        }
+
+        if (separator < 0)
+        {
+            return true;
+        }
+
+        ReadOnlySpan<char> collision = suffix[(separator + 1)..];
+        return !collision.IsEmpty && AllDigits(collision);
+    }
+
+    private static bool TryParseStampAndGame(
+        string prefix,
+        out string gameName,
+        out DateTimeOffset capturedAt)
+    {
+        gameName = prefix;
+        capturedAt = default;
+        for (int marker = prefix.LastIndexOf('-'); marker > 0; marker = prefix.LastIndexOf('-', marker - 1))
+        {
+            ReadOnlySpan<char> candidate = prefix.AsSpan(marker + 1);
+            foreach (var format in StampFormats)
+            {
+                if (candidate.Length < format.Length
+                    || (candidate.Length > format.Length && candidate[format.Length] != '-'))
+                {
+                    continue;
+                }
+
+                if (DateTimeOffset.TryParseExact(
+                    candidate[..format.Length],
+                    format,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeLocal,
+                    out capturedAt))
+                {
+                    gameName = prefix[..marker];
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool AllDigits(ReadOnlySpan<char> value)
+    {
+        foreach (var character in value)
+        {
+            if (!char.IsAsciiDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Deletes a screenshot.</summary>

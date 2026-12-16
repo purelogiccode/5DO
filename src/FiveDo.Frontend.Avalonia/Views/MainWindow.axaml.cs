@@ -4839,12 +4839,19 @@ public partial class MainWindow : Window, IDisposable
     internal static string ResolveUniquePath(string directory, string baseName, string extension)
     {
         var path = Path.Combine(directory, baseName + extension);
-        for (var suffix = 2; File.Exists(path); suffix++)
+        for (var suffix = 2; File.Exists(path) || File.Exists(GetNativeSibling(path)); suffix++)
         {
             path = Path.Combine(directory, $"{baseName}-{suffix}{extension}");
         }
 
         return path;
+    }
+
+    private static string GetNativeSibling(string path)
+    {
+        return Path.Combine(
+            Path.GetDirectoryName(path) ?? string.Empty,
+            Path.GetFileNameWithoutExtension(path) + "-native" + Path.GetExtension(path));
     }
 
     private static string SanitizeFileName(string value)

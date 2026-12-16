@@ -16,18 +16,20 @@
   <a href="https://github.com/purelogiccode/5DO/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License"></a>
 </p>
 
-!!! important "v1.24.0 automatic-update, inspector, and patch-creator release"
-    5DO is at v1.24.0. The update dialog can download, verify, stage, restart, and roll
-    back an unsigned platform bundle; **Tools > Hardware Inspector...** shows read-only
-    ARM60/CLIO/MADAM/SPORT/DSP/CD and memory state with JSON/PNG snapshots and diagnostics
-    attachment. **File > Game Patches...** adds a visual disc/RAM patch creator,
-    **Disc > Per-Game Settings...** stores safe per-game overrides, and the menus are
-    reorganized into **File**, **Disc**, **Emulation**, **Netplay**, **Tools**, **View**,
-    **Settings**, and **Help**. The 1.23.0 runtime patches, recording controls, notes, IPC,
-    and CEL profiling remain included. **Windows x64, Linux x64, and macOS arm64** are
-    validated targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No BIOS
-    ROMs, game images, or extracted game assets are distributed here; supply legally
-    obtained files.
+!!! important "v1.25.0 per-device controller mapping and live audio recovery release"
+    5DO is at v1.25.0. Gamepads now have stable per-device profiles with player
+    assignment, hot-plug preservation, global fallback, and a **Detect and map...**
+    wizard (settings schema 16). Live OpenAL audio recovers from default endpoint
+    changes, Bluetooth reconnects, and device loss without restarting the game, falling
+    back to the default device while a configured device is unavailable. Curated
+    AutoBahn Tokio and Eye of Typhoon timing/overscan recommendations apply with
+    automatic fixes, the arbitrary-CEL fast path speeds up CEL-heavy scenes, Direct3D 11
+    shaders compile on older Windows D3DCompiler builds, and repeated screenshots use
+    unique names. The 1.24.0 automatic updates, hardware inspector, patch creator, and
+    per-game settings remain included. **Windows x64, Linux x64, and macOS arm64** are
+    validated targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No
+    BIOS ROMs, game images, or extracted game assets are distributed here; supply
+    legally obtained files.
 
 ## Start here
 
@@ -82,10 +84,22 @@
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
-| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.24.0.md) |
+| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.25.0.md) |
 | Read the license and attribution rules | [Licensing](Licensing.md), [project license](https://github.com/purelogiccode/5DO/blob/master/LICENSE), [third-party notices](https://github.com/purelogiccode/5DO/blob/master/THIRD-PARTY-NOTICES.md) |
 
 ## Current snapshot
+
+**2026-12-15, v1.25.0 per-device controller mapping and live audio recovery release.**
+Gamepads have stable backend-scoped identities and per-device mapping profiles with
+player assignment, hot-plug preservation, global fallback, and a **Detect and map...**
+wizard; schema 16 migrates older settings. Live OpenAL output recovers from default
+endpoint changes, Bluetooth reconnects, and fill-loop/device failures in place;
+configured devices fall back to the system default with OSD/log notices and return when
+available. Curated timing/overscan recommendations for AutoBahn Tokio and Eye of Typhoon
+apply with automatic fixes, the arbitrary-CEL fast path reduces CEL-heavy scene time
+without changing frame hashes, Direct3D 11 shaders compile on older Windows D3DCompiler
+builds, and repeated screenshots write unique files. The 1.24.0 automatic updates,
+hardware inspector, patch creator, and per-game settings remain included.
 
 **2026-12-13, v1.24.0 automatic-update, inspector, and patch-creator release.** The release
 adds verified unsigned updates with rollback, the read-only hardware inspector and

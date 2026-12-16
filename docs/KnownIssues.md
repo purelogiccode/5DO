@@ -1,11 +1,16 @@
 # Known Issues
 
-**Snapshot:** 2026-12-13, v1.24.0. The 1.24.0 release adds verified automatic updates
-with rollback, the read-only hardware inspector, the visual patch creator, safe per-game
-settings, the reorganized menus, and macOS presentation/App Nap and save-slot/startup
-hardening. The 1.23.0 release added in-memory runtime game
-patches, configurable MP4/GIF recording, private per-game notes, the local IPC control
-socket, and CEL profiling. The 1.22.0 release added source-paced VRR
+**Snapshot:** 2026-12-15, v1.25.0. The 1.25.0 release adds stable per-device controller
+mapping profiles with player assignment, hot-plug preservation, global fallback, and the
+Detect and map wizard (schema 16); live OpenAL endpoint hot-plug/Bluetooth reconnect
+recovery with default-device fallback and OSD/log notices; curated AutoBahn Tokio and Eye
+of Typhoon timing/overscan recommendations; the arbitrary-CEL fast path; older-Windows
+Direct3D 11 shader compilation; and unique same-frame screenshot names. The 1.24.0 release
+added verified automatic updates with rollback, the read-only hardware inspector, the
+visual patch creator, safe per-game settings, the reorganized menus, and macOS
+presentation/App Nap and save-slot/startup hardening. The 1.23.0 release added in-memory
+runtime game patches, configurable MP4/GIF recording, private per-game notes, the local
+IPC control socket, and CEL profiling. The 1.22.0 release added source-paced VRR
 presentation, a paged 30/100 game library with a cache-first first page, and fixes the
 welcome-guide BIOS folder crash (#70891), the cover-cache clear warning during an active
 download (#70885), and expected non-3DO disc errors filing bug reports (#70847). The

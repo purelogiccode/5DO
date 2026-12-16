@@ -111,26 +111,32 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
     private sealed class SharedOutputContext
     {
         public SharedOutputContext(
+            string key,
             ALContext alc,
             AL al,
             Device* device,
             Context* context,
             delegate* unmanaged<Context*, byte> setThreadContext,
+            delegate* unmanaged<Context*> getThreadContext,
             delegate* unmanaged<Device*, int, byte*> getString,
             delegate* unmanaged<Device*, int, int, int*, void> getInteger,
             bool hasEnumerateAll,
             bool hasDisconnect)
         {
+            Key = key;
             Alc = alc;
             Al = al;
             Device = device;
             Context = context;
             SetThreadContext = setThreadContext;
+            GetThreadContext = getThreadContext;
             GetString = getString;
             GetInteger = getInteger;
             HasEnumerateAll = hasEnumerateAll;
             HasDisconnect = hasDisconnect;
         }
+
+        public string Key { get; }
 
         public ALContext Alc { get; }
 
@@ -141,6 +147,8 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
         public Context* Context { get; }
 
         public delegate* unmanaged<Context*, byte> SetThreadContext { get; }
+
+        public delegate* unmanaged<Context*> GetThreadContext { get; }
 
         public delegate* unmanaged<Device*, int, byte*> GetString { get; }
 
@@ -179,7 +187,7 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
         out string? error)
     {
         error = null;
-        string key = string.IsNullOrWhiteSpace(requestedDeviceName)
+        string requestedKey = string.IsNullOrWhiteSpace(requestedDeviceName)
             ? string.Empty
             : requestedDeviceName;
         SharedOutputContext? shared = null;
@@ -188,23 +196,18 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
         {
             lock (SharedLock)
             {
-                if (!SharedContexts.TryGetValue(key, out shared))
-                {
-                    shared = CreateSharedContext(key);
-                    SharedContexts.Add(key, shared);
-                }
-
+                shared = AcquireSharedContext(requestedKey);
                 shared.ReferenceCount++;
                 acquired = true;
             }
 
-            return new OpenAlSoftSession(shared, key, bufferCount);
+            return new OpenAlSoftSession(shared, bufferCount);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             if (acquired && shared is not null)
             {
-                ReleaseShared(key, shared);
+                ReleaseShared(shared);
             }
 
             error = exception.Message;
@@ -244,7 +247,7 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
                             cursor++;
                         }
 
-                        var name = Marshal.PtrToStringAnsi((IntPtr)start);
+                        var name = Marshal.PtrToStringUTF8((IntPtr)start);
                         if (!string.IsNullOrWhiteSpace(name))
                         {
                             devices.Add(name);
@@ -276,20 +279,38 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
         return devices;
     }
 
-    private static SharedOutputContext CreateSharedContext(string key)
+    private static SharedOutputContext AcquireSharedContext(string requestedKey)
     {
-        ALContext alc = ALContext.GetApi();
-        AL al = AL.GetApi();
+        ALContext? alc = null;
+        AL? al = null;
         Device* device = null;
         Context* context = null;
         try
         {
-            device = alc.OpenDevice(key);
+            alc = ALContext.GetApi();
+            device = alc.OpenDevice(requestedKey);
             if (device is null)
             {
                 throw new InvalidOperationException("No OpenAL playback device was found.");
             }
 
+            // Resolve the device the runtime actually opened. In particular, an empty
+            // request resolves to the *current* default device; caching that under the
+            // empty key would keep returning a stale context after the default changes.
+            string? resolvedName = ReadResolvedDeviceName(alc, device);
+            string cacheKey = string.IsNullOrWhiteSpace(resolvedName)
+                ? requestedKey
+                : resolvedName;
+            if (SharedContexts.TryGetValue(cacheKey, out SharedOutputContext? existing))
+            {
+                alc.CloseDevice(device);
+                device = null;
+                alc.Dispose();
+                alc = null;
+                return existing;
+            }
+
+            al = AL.GetApi();
             context = alc.CreateContext(device, null);
             if (context is null)
             {
@@ -300,6 +321,7 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
             // the same OpenAL Soft device invalidate each other's sources when one is
             // destroyed, which breaks live device switching.
             delegate* unmanaged<Context*, byte> setThreadContext = GetSetThreadContext(alc, device);
+            delegate* unmanaged<Context*> getThreadContext = GetGetThreadContext(alc, device);
             delegate* unmanaged<Device*, int, byte*> getString =
                 (delegate* unmanaged<Device*, int, byte*>)alc.GetProcAddress(device, "alcGetString");
             bool hasDisconnect = alc.IsExtensionPresent(device, "ALC_EXT_disconnect");
@@ -310,36 +332,68 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
                         "alcGetIntegerv")
                     : null;
             bool hasEnumerateAll = alc.IsExtensionPresent(null, "ALC_ENUMERATE_ALL_EXT");
-            return new SharedOutputContext(
+            var shared = new SharedOutputContext(
+                cacheKey,
                 alc,
                 al,
                 device,
                 context,
                 setThreadContext,
+                getThreadContext,
                 getString,
                 getInteger,
                 hasEnumerateAll,
                 hasDisconnect);
+            SharedContexts.Add(cacheKey, shared);
+            alc = null;
+            al = null;
+            device = null;
+            context = null;
+            return shared;
         }
         catch
         {
-            if (context is not null)
+            if (context is not null && alc is not null)
             {
                 alc.DestroyContext(context);
             }
 
-            if (device is not null)
+            if (device is not null && alc is not null)
             {
                 alc.CloseDevice(device);
             }
 
-            al.Dispose();
-            alc.Dispose();
+            al?.Dispose();
+            alc?.Dispose();
             throw;
         }
     }
 
-    private static void ReleaseShared(string key, SharedOutputContext shared)
+    private static string? ReadResolvedDeviceName(ALContext alc, Device* device)
+    {
+        if (alc.IsExtensionPresent(null, "ALC_ENUMERATE_ALL_EXT"))
+        {
+            void* address = alc.GetProcAddress(device, "alcGetString");
+            if (address is not null)
+            {
+                var getString = (delegate* unmanaged<Device*, int, byte*>)address;
+                byte* pointer = getString(device, AlcAllDevicesSpecifier);
+                if (pointer is not null)
+                {
+                    string? name = Marshal.PtrToStringUTF8((IntPtr)pointer);
+                    if (!string.IsNullOrWhiteSpace(name))
+                    {
+                        return name;
+                    }
+                }
+            }
+        }
+
+        string? specifier = alc.GetContextProperty(device, GetContextString.DeviceSpecifier);
+        return string.IsNullOrWhiteSpace(specifier) ? null : specifier;
+    }
+
+    private static void ReleaseShared(SharedOutputContext shared)
     {
         bool last;
         lock (SharedLock)
@@ -348,7 +402,7 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
             last = shared.ReferenceCount <= 0;
             if (last)
             {
-                SharedContexts.Remove(key);
+                SharedContexts.Remove(shared.Key);
             }
         }
 
@@ -357,11 +411,39 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
             return;
         }
 
-        shared.Alc.MakeContextCurrent(null);
+        if (shared.Alc.GetCurrentContext() == shared.Context)
+        {
+            shared.Alc.MakeContextCurrent(null);
+        }
+
         shared.Alc.DestroyContext(shared.Context);
         shared.Alc.CloseDevice(shared.Device);
         shared.Al.Dispose();
         shared.Alc.Dispose();
+    }
+
+    private static Context* GetCurrentThreadContext(SharedOutputContext shared)
+    {
+        if (shared.SetThreadContext is null)
+        {
+            return shared.Alc.GetCurrentContext();
+        }
+
+        return shared.GetThreadContext is not null
+            ? shared.GetThreadContext()
+            : shared.Alc.GetCurrentContext();
+    }
+
+    private static void RestoreThreadContext(SharedOutputContext shared, Context* previous)
+    {
+        if (shared.SetThreadContext is not null)
+        {
+            _ = shared.SetThreadContext(previous);
+        }
+        else
+        {
+            _ = shared.Alc.MakeContextCurrent(previous);
+        }
     }
 
     private static delegate* unmanaged<Context*, byte> GetSetThreadContext(
@@ -379,6 +461,21 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
             : (delegate* unmanaged<Context*, byte>)address;
     }
 
+    private static delegate* unmanaged<Context*> GetGetThreadContext(
+        ALContext alc,
+        Device* device)
+    {
+        if (!alc.IsExtensionPresent(device, "ALC_EXT_thread_local_context"))
+        {
+            return null;
+        }
+
+        void* address = alc.GetProcAddress(device, "alcGetThreadContext");
+        return address is null
+            ? null
+            : (delegate* unmanaged<Context*>)address;
+    }
+
     private static bool MakeContextCurrent(SharedOutputContext shared)
     {
         return shared.SetThreadContext is not null
@@ -389,16 +486,17 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
     private sealed class OpenAlSoftSession : IOpenAlBackendSession
     {
         private readonly SharedOutputContext _shared;
-        private readonly string _key;
         private readonly string? _deviceName;
         private uint _source;
-        private uint[] _buffers = [];
+        private readonly uint[] _buffers;
         private int _disposed;
 
-        public OpenAlSoftSession(SharedOutputContext shared, string key, int bufferCount)
+        public OpenAlSoftSession(SharedOutputContext shared, int bufferCount)
         {
             _shared = shared;
-            _key = key;
+            uint[] buffers = new uint[bufferCount];
+            _buffers = buffers;
+            Context* previousContext = GetCurrentThreadContext(shared);
             if (!MakeContextCurrent(shared))
             {
                 ContextError openAlError = shared.Alc.GetError(null);
@@ -411,7 +509,6 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
             }
 
             uint source = 0;
-            var buffers = new uint[bufferCount];
             var generated = 0;
             try
             {
@@ -443,7 +540,6 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
                 }
 
                 _source = source;
-                _buffers = buffers;
                 _deviceName = ReadDeviceName();
             }
             catch
@@ -453,13 +549,10 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
             }
             finally
             {
-                if (shared.SetThreadContext is not null)
-                {
-                    // The fill thread makes the context current when it uses the session;
-                    // leaving it current on the opening thread would keep a stale
-                    // thread-local pointer after the shared context is destroyed.
-                    _ = shared.SetThreadContext(null);
-                }
+                // Restore whatever context was current on the opening thread (for
+                // example an active fallback session on the fill thread); clearing it
+                // would leave that session without a current context on failure paths.
+                RestoreThreadContext(shared, previousContext);
             }
         }
 
@@ -512,7 +605,7 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
                 return null;
             }
 
-            string? name = Marshal.PtrToStringAnsi((IntPtr)pointer);
+            string? name = Marshal.PtrToStringUTF8((IntPtr)pointer);
             return string.IsNullOrWhiteSpace(name) ? null : name;
         }
 
@@ -625,6 +718,7 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
                 return;
             }
 
+            Context* previousContext = GetCurrentThreadContext(_shared);
             try
             {
                 if (MakeCurrent())
@@ -649,14 +743,24 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
             }
             finally
             {
-                if (_shared.SetThreadContext is not null)
+                if (GetCurrentThreadContext(_shared) == _shared.Context)
                 {
-                    // Clear this fill thread's thread-local context so a destroyed shared
-                    // context is not left current on a thread that is about to exit.
-                    _shared.SetThreadContext(null);
+                    // Releasing this session must not leave a destroyed context current,
+                    // nor clear a different context that was already current.
+                    if (previousContext == _shared.Context)
+                    {
+                        if (_shared.SetThreadContext is not null)
+                        {
+                            RestoreThreadContext(_shared, null);
+                        }
+                    }
+                    else
+                    {
+                        RestoreThreadContext(_shared, previousContext);
+                    }
                 }
 
-                ReleaseShared(_key, _shared);
+                ReleaseShared(_shared);
             }
         }
 
@@ -667,7 +771,7 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
                 byte* pointer = _shared.GetString(_shared.Device, AlcAllDevicesSpecifier);
                 if (pointer is not null)
                 {
-                    string? name = Marshal.PtrToStringAnsi((IntPtr)pointer);
+                    string? name = Marshal.PtrToStringUTF8((IntPtr)pointer);
                     if (!string.IsNullOrWhiteSpace(name))
                     {
                         return name;

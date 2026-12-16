@@ -39,7 +39,7 @@ namespace FiveDo.Audio;
 /// timing log; see <see cref="AudioTap"/>.
 /// </para>
 /// </remarks>
-public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
+public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
 {
     private const int SampleRate = EmulatorConstants.SoundClock;
     private const int DefaultBufferMilliseconds = 100;
@@ -129,6 +129,14 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
             BufferFrameCounts = new int[Buffers.Length];
             Unqueue = new uint[Buffers.Length];
             FreeBuffers = new AudioBufferPool(Buffers);
+            try
+            {
+                DefaultDeviceName = session.GetDefaultDeviceName();
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                Serilog.Log.Debug(exception, "The default audio device name could not be read.");
+            }
         }
 
         public IOpenAlBackendSession Session { get; }
@@ -154,6 +162,8 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
         public int PlayRestartFailures { get; set; }
 
         public int StoppedChecks { get; set; }
+
+        public string? DefaultDeviceName { get; set; }
     }
 
     private OpenAlAudioOutput(
@@ -210,13 +220,13 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
 
                 _initialSession = session;
                 string? deviceName = session.DeviceName;
+                Interlocked.Increment(ref _deviceOpenCount);
                 _hasDevice = true;
                 _currentDeviceName = deviceName;
                 _usingFallback = fallback;
                 _everOpened = true;
                 _lastDeviceName = deviceName;
                 _lastWasFallback = fallback;
-                Interlocked.Increment(ref _deviceOpenCount);
                 if (fallback)
                 {
                     string display = string.IsNullOrWhiteSpace(deviceName)
@@ -524,7 +534,7 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
 
         IOpenAlBackendSession? session;
         var fallback = false;
-        string? openError = null;
+        string? openError;
         if (retryWhenUnavailable)
         {
             session = TryOpenNewSession(
@@ -749,6 +759,7 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
         bool previousFallback = _lastWasFallback;
         string? previousDevice = _lastDeviceName;
 
+        Interlocked.Increment(ref _deviceOpenCount);
         _hasDevice = true;
         _currentDeviceName = deviceName;
         _usingFallback = fallback;
@@ -756,7 +767,6 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
         _lastDeviceName = deviceName;
         _lastWasFallback = fallback;
         _waitStateNotified = false;
-        Interlocked.Increment(ref _deviceOpenCount);
 
         if (fallback && !previousFallback)
         {
@@ -863,7 +873,7 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
             connected = active.Session.IsConnected;
             defaultChanged = connected
                 && (_requestedDeviceName.Length == 0 || _usingFallback)
-                && IsDefaultDeviceChanged(active.Session);
+                && IsDefaultDeviceChanged(active);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -874,7 +884,7 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
 
         if (!connected)
         {
-            string? name = _currentDeviceName ?? _requestedDeviceName;
+            string name = _currentDeviceName ?? _requestedDeviceName;
             string reason = string.IsNullOrWhiteSpace(name)
                 ? "The audio output device was disconnected."
                 : $"The audio device '{name}' was disconnected.";
@@ -890,16 +900,24 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
         }
     }
 
-    private static bool IsDefaultDeviceChanged(IOpenAlBackendSession session)
+    private static bool IsDefaultDeviceChanged(ActiveSession active)
     {
-        string? current = session.DeviceName;
-        string? defaultName = session.GetDefaultDeviceName();
-        if (string.IsNullOrWhiteSpace(current) || string.IsNullOrWhiteSpace(defaultName))
+        string? currentDefault = active.Session.GetDefaultDeviceName();
+        if (string.IsNullOrWhiteSpace(currentDefault))
         {
             return false;
         }
 
-        return !string.Equals(current, defaultName, StringComparison.Ordinal);
+        if (string.IsNullOrWhiteSpace(active.DefaultDeviceName))
+        {
+            active.DefaultDeviceName = currentDefault;
+            return false;
+        }
+
+        // Compare default-to-default transitions. Comparing the opened device name with
+        // the OS default misidentifies non-Core-Audio OpenAL backends and virtual devices
+        // on Windows as a perpetual change and causes an endless reopen loop.
+        return !string.Equals(active.DefaultDeviceName, currentDefault, StringComparison.Ordinal);
     }
 
     private void TrySwitchToConfigured(ref ActiveSession? active)
@@ -925,6 +943,7 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
                 return;
             }
 
+            Interlocked.Increment(ref _deviceOpenCount);
             active = new ActiveSession(candidate);
             string? deviceName = candidate.DeviceName;
             _hasDevice = true;
@@ -933,7 +952,6 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
             _lastDeviceName = deviceName;
             _lastWasFallback = false;
             _waitStateNotified = false;
-            Interlocked.Increment(ref _deviceOpenCount);
             string display = string.IsNullOrWhiteSpace(deviceName)
                 ? _requestedDeviceName
                 : deviceName;
@@ -1090,46 +1108,45 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
         }
 
         IOpenAlBackendSession session = state.Session;
+        var healthOk = true;
         if (!session.TryGetProcessedBuffers(out int processed, out string? processedError))
         {
             RecordAlError(processedError);
+            healthOk = false;
             if (++state.HealthErrors >= HealthErrorFailureThreshold)
             {
                 return false;
             }
         }
-        else
+        else if (processed > 0)
         {
-            state.HealthErrors = 0;
-            if (processed > 0)
+            if (!session.TryUnqueueBuffers(processed, state.Unqueue, out string? unqueueError))
             {
-                if (!session.TryUnqueueBuffers(processed, state.Unqueue, out string? unqueueError))
+                RecordAlError(unqueueError);
+                healthOk = false;
+                if (++state.HealthErrors >= HealthErrorFailureThreshold)
                 {
-                    RecordAlError(unqueueError);
-                    if (++state.HealthErrors >= HealthErrorFailureThreshold)
-                    {
-                        return false;
-                    }
+                    return false;
                 }
-                else
+            }
+            else
+            {
+                for (var i = 0; i < processed; i++)
                 {
-                    for (var i = 0; i < processed; i++)
+                    var name = state.Unqueue[i];
+                    var slot = BufferSlot(state, name);
+                    if (slot >= 0)
                     {
-                        var name = state.Unqueue[i];
-                        var slot = BufferSlot(state, name);
-                        if (slot >= 0)
-                        {
-                            state.QueuedFrames -= state.BufferFrameCounts[slot];
-                            state.BufferFrameCounts[slot] = 0;
-                        }
-
-                        state.FreeBuffers.Return(name);
+                        state.QueuedFrames -= state.BufferFrameCounts[slot];
+                        state.BufferFrameCounts[slot] = 0;
                     }
 
-                    state.Queued = Math.Max(0, state.Queued - processed);
-                    Interlocked.Exchange(ref _queuedBuffers, state.Queued);
-                    Interlocked.Exchange(ref _queuedFrames, state.QueuedFrames);
+                    state.FreeBuffers.Return(name);
                 }
+
+                state.Queued = Math.Max(0, state.Queued - processed);
+                Interlocked.Exchange(ref _queuedBuffers, state.Queued);
+                Interlocked.Exchange(ref _queuedFrames, state.QueuedFrames);
             }
         }
 
@@ -1260,6 +1277,7 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
             if (!session.TryGetSourcePlaying(out bool playing, out string? stateError))
             {
                 RecordAlError(stateError);
+                healthOk = false;
                 if (++state.HealthErrors >= HealthErrorFailureThreshold)
                 {
                     return false;
@@ -1269,7 +1287,6 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
             {
                 state.PlayRestartFailures = 0;
                 state.StoppedChecks = 0;
-                state.HealthErrors = 0;
             }
             else if (state.Queued > 0)
             {
@@ -1290,6 +1307,13 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
             }
         }
 
+        // Reset only after every health check in this pass succeeded, otherwise a
+        // persistent unqueue or source-state failure never reaches the threshold.
+        if (healthOk)
+        {
+            state.HealthErrors = 0;
+        }
+
         return true;
     }
 
@@ -1297,9 +1321,9 @@ public sealed unsafe class OpenAlAudioOutput : IAudioSink, IDisposable
     {
         MultimediaThreadToken multimediaToken = default;
         ActiveSession? active = null;
-        long nextHealthMs = 0;
-        long nextRetryMs = 0;
-        long nextConfiguredRetryMs = 0;
+        long nextHealthMs;
+        long nextRetryMs;
+        long nextConfiguredRetryMs;
         try
         {
             // Register as a multimedia thread so Windows schedules it ahead of ordinary

@@ -144,4 +144,48 @@ public sealed class InputDeviceSettingsTests
         Assert.Equal(0x00, packet[0]);
         Assert.Equal(0x48, packet[1]);
     }
+
+    [Fact]
+    public void ApplyInputDevices_AutomaticModeGrowsToAssignedGamepadPortAndExplicitCapWins()
+    {
+        var settings = new AppSettings();
+        var gamepad = new AssignedGamepadBackend { ControllerCount = 3 };
+        gamepad.States[2] = new ControllerState(ControllerButton.P);
+        var input = new InputManager(InputProfile.CreateDefault(), gamepad);
+        var packet = new byte[PbusChainEncoder.MaxPacketSize];
+
+        settings.ApplyInputDevices(input);
+        int length = input.GetPbusData(packet);
+
+        Assert.True(input.AutoGrowControllerCount);
+        Assert.Equal(3, input.Devices.PortCount);
+        Assert.Equal(PbusEncoder.PacketSize, length);
+        Assert.Equal(0x20, packet[6]);
+        Assert.Equal(0x80, packet[7]);
+
+        settings.ActiveInputDevices = 1;
+        settings.ApplyInputDevices(input);
+        length = input.GetPbusData(packet);
+
+        Assert.False(input.AutoGrowControllerCount);
+        Assert.Equal(1, input.Devices.PortCount);
+        Assert.Equal(PbusEncoder.PacketSize, length);
+        Assert.Equal(0, packet[6]);
+    }
+
+    private sealed class AssignedGamepadBackend : IGamepadBackend
+    {
+        internal ControllerState[] States { get; } = new ControllerState[PbusEncoder.MaxPorts];
+
+        public int ControllerCount { get; set; }
+
+        public void Poll()
+        {
+        }
+
+        public ControllerState GetState(int player)
+        {
+            return player >= 0 && player < States.Length ? States[player] : ControllerState.Empty;
+        }
+    }
 }

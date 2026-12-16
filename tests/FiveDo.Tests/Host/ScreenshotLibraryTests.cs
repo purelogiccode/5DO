@@ -29,6 +29,16 @@ public sealed class ScreenshotLibraryTests
             Assert.True(nativeEntry.Native);
             Assert.Equal("Gex (USA)", nativeEntry.GameName);
             Assert.Equal(1234, nativeEntry.FrameNumber);
+
+            var modern = Path.Combine(
+                directory,
+                "Gex (USA)-20261215-123456789-achievement-42-f001234-2-native.png");
+            File.WriteAllBytes(modern, [1]);
+            ScreenshotEntry modernEntry = ScreenshotLibrary.Parse(modern);
+            Assert.True(modernEntry.Native);
+            Assert.Equal("Gex (USA)", modernEntry.GameName);
+            Assert.Equal(1234, modernEntry.FrameNumber);
+            Assert.Equal(new DateTime(2026, 12, 15, 12, 34, 56, 789), modernEntry.CapturedAt.DateTime);
         }
         finally
         {

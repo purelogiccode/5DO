@@ -670,13 +670,16 @@ public sealed class AppSettings
     /// </returns>
     public bool TryResolveManualCrop(string? gameId, out CropInsets crop)
     {
-        if (GetGameProfile(gameId)?.Overscan is { } perGame)
+        GameProfile? profile = GetGameProfile(gameId);
+        if (profile?.Overscan is { } perGame)
         {
             crop = perGame.Clamp();
             return true;
         }
 
-        if (AutoGameFixes && GameTuningRecommendations.ForGameId(gameId)?.Overscan is { } recommended)
+        if (profile is null
+            && AutoGameFixes
+            && GameTuningRecommendations.ForGameId(gameId)?.Overscan is { } recommended)
         {
             crop = recommended.Clamp();
             return true;
@@ -1214,8 +1217,9 @@ public sealed class AppSettings
     /// <summary>Applies the configured devices to an input manager.</summary>
     /// <param name="input">Input manager to configure.</param>
     /// <remarks>
-    /// The connected count only grows to the highest non-joypad port so the default
-    /// single-pad packet is unchanged for existing configurations.
+    /// The connected count only grows to the highest non-joypad port, and in automatic
+    /// mode the input manager also grows to the highest gamepad port assigned by per-device
+    /// profiles, so the default single-pad packet is unchanged for existing configurations.
     /// </remarks>
     public void ApplyInputDevices(InputManager input) => ApplyInputDevices(input, gameId: null);
 
@@ -1239,6 +1243,7 @@ public sealed class AppSettings
             }
         }
 
+        input.AutoGrowControllerCount = ActiveInputDevices is null;
         input.ControllerCount = ActiveInputDevices is { } active
             ? Math.Clamp(active, 0, PbusEncoder.MaxPorts)
             : count;

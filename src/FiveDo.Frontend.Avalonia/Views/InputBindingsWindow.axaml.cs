@@ -46,6 +46,7 @@ public partial class InputBindingsWindow : Window
     private readonly string? _gameId;
     private bool _useForGame;
     private readonly List<DeviceChoice> _deviceChoices = [];
+    private readonly List<GamepadDeviceInfo> _liveDeviceInfos = [];
     private ComboBox? _deviceCombo;
     private ComboBox? _devicePlayerCombo;
     private Button? _detectButton;
@@ -365,13 +366,43 @@ public partial class InputBindingsWindow : Window
 
     private void RefreshDevicePanel()
     {
+        RefreshDevicePanel(ReadDeviceSnapshots());
+    }
+
+    private void RefreshDevicesIfChanged()
+    {
+        if (_gamepadDevices is null || _deviceCombo is null)
+        {
+            return;
+        }
+
+        IReadOnlyList<GamepadDeviceSnapshot> live = ReadDeviceSnapshots();
+        var same = live.Count == _liveDeviceInfos.Count;
+        for (var index = 0; same && index < live.Count; index++)
+        {
+            same = live[index].Info.Equals(_liveDeviceInfos[index]);
+        }
+
+        if (!same)
+        {
+            RefreshDevicePanel(live);
+        }
+    }
+
+    private void RefreshDevicePanel(IReadOnlyList<GamepadDeviceSnapshot> live)
+    {
         if (_deviceCombo is null)
         {
             return;
         }
 
+        _liveDeviceInfos.Clear();
+        foreach (GamepadDeviceSnapshot snapshot in live)
+        {
+            _liveDeviceInfos.Add(snapshot.Info);
+        }
+
         string? previous = _selectedDeviceId;
-        IReadOnlyList<GamepadDeviceSnapshot> live = ReadDeviceSnapshots();
         var choices = new List<DeviceChoice>
         {
             new(null, "Global (all other gamepads)", GamepadBackendKind.Unknown, string.Empty),
@@ -581,22 +612,29 @@ public partial class InputBindingsWindow : Window
         }
 
         IReadOnlyList<GamepadDeviceSnapshot> live = ReadDeviceSnapshots();
-        GamepadDeviceSnapshot? target = FindLiveSnapshot(_selectedDeviceId);
-        if (target is null && live.Count > 0)
+        if (_selectedDeviceId is null)
         {
-            target = live[0];
+            if (live.Count == 0 || !live[0].Info.IsValid)
+            {
+                StatusText.Text = "No gamepad detected. Connect a controller and try again.";
+                return;
+            }
+
             _selectedDeviceId = live[0].Info.DeviceId;
+            RefreshDevicePanel(live);
         }
 
+        GamepadDeviceSnapshot? target = FindLiveSnapshot(_selectedDeviceId);
         if (target is null || !target.Value.Info.IsValid)
         {
-            StatusText.Text = "No gamepad detected. Connect a controller and try again.";
+            StatusText.Text = "The selected gamepad is disconnected. Reconnect it or choose a connected gamepad.";
             return;
         }
 
         GamepadDeviceInfo info = target.Value.Info;
         GamepadDeviceProfile? existing = _profile.GetDeviceProfile(info.DeviceId);
-        int player = existing?.Player ?? (AssignedPlayerIndex() + 1);
+        int player = existing?.Player
+            ?? Math.Clamp(LiveDeviceIndex(info.DeviceId), 0, _profile.Players.Length - 1) + 1;
         IDictionary<string, ControllerButton> initial = existing?.Gamepad
             ?? _profile.Players[Math.Clamp(player - 1, 0, _profile.Players.Length - 1)].Gamepad;
         _wizard = new GamepadDeviceMappingWizard(info, player, initial);
@@ -646,6 +684,7 @@ public partial class InputBindingsWindow : Window
         GamepadDeviceSnapshot? snapshot = FindLiveSnapshot(_wizardDeviceId);
         if (snapshot is null)
         {
+            CancelWizard("The gamepad was disconnected; detection cancelled.");
             return;
         }
 
@@ -1077,6 +1116,7 @@ public partial class InputBindingsWindow : Window
 
     private void PollGamepadPreview()
     {
+        RefreshDevicesIfChanged();
         if (_wizard is not null)
         {
             PollWizard();

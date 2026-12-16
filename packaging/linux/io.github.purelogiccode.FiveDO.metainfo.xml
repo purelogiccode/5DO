@@ -77,6 +77,19 @@
   </languages>
 
   <releases>
+    <release version="1.25.0" date="2026-12-15">
+       <description>
+         <p>
+           Per-device controller mapping, live audio recovery, and compatibility/performance
+           release: stable per-device gamepad profiles with player assignment, hot-plug
+           preservation, global fallback, and the Detect and map wizard (schema 16); live
+           OpenAL default-endpoint, Bluetooth reconnect, and device-loss recovery with
+           fallback and OSD/log notices; curated AutoBahn Tokio and Eye of Typhoon timing
+           and overscan recommendations; arbitrary-CEL performance fast path; older-Windows
+           Direct3D 11 shader compatibility; and unique same-frame screenshot names.
+         </p>
+       </description>
+    </release>
     <release version="1.24.0" date="2026-12-13">
        <description>
          <p>

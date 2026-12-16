@@ -1,6 +1,59 @@
 # What's new in 5DO
 
-## 1.24.0 — 2026-12-13
+## 1.25.0 - 2026-12-15
+
+**Released:** 2026-12-15
+
+5DO 1.25.0 adds stable per-device controller mapping with a guided Detect and map
+wizard, live OpenAL endpoint hot-plug and Bluetooth reconnect recovery, curated
+per-game compatibility recommendations, an arbitrary-CEL performance fast path, and
+older-Windows Direct3D 11 shader compatibility. Deterministic emulation, save states,
+and frame/audio hashes stay unchanged.
+
+- **Per-device controller mapping.** **Settings > Input Bindings > Gamepad** now has a
+  Device selector, player assignment, per-device binding overrides, and a
+  **Detect and map...** wizard with Skip/cancel and Remove profile actions. Device IDs
+  are stable and backend-scoped (`xinput:slotN`, `dinput:<guid>`,
+  `evdev:bus:vendor:product:version:discriminator`, `iokit:...`), so a pad keeps its
+  3DO port and mapping when hot-plug order changes. Devices without a profile use the
+  global player bindings; a device profile can inherit, override, or clear its map.
+  Profiles round-trip through global, named, exported, and per-game input profiles;
+  settings schema 16 migrates older files with an empty device map.
+- **Live audio endpoint recovery.** Live OpenAL output detects endpoint disconnects
+  (`ALC_EXT_disconnect`), Windows default playback changes (Core Audio endpoint query),
+  and queue/source failures, then reopens the device in place without resetting the
+  machine, DSP state, save states, recordings, or frame/audio hashes. Missing endpoints
+  wait and start when they appear; an explicit `--audio-device`/Settings selection falls
+  back to the system default with an OSD/log notice and returns when available. Windows
+  x64 validation moved audio between JBL DUET NC Bluetooth headphones and NVIDIA HDMI
+  with 0 drops/underruns, recovered an audio-service disconnect in ~0.54 s, and matched
+  null-audio hashes across the change.
+- **Curated compatibility recommendations.** AutoBahn Tokio (retail and demo) now
+  recommends ARM60 datasheet timing plus CEL Opera busy timing, and The Eye of Typhoon
+  variants recommend a 4-pixel left/bottom overscan crop. Recommendations apply
+  automatically when automatic game fixes are on and no per-game profile exists; cold
+  starts retune once the disc game ID is known, and high-resolution presentation scales
+  the crop correctly. **Disc > Compatibility...** shows and persists them.
+- **Faster CEL-heavy scenes.** Minified arbitrary CELs predecode their raw pixels once
+  and skip degenerate subpixel quads without changing frame hashes; per-CEL temporary
+  allocation is removed from the fast path. The AutoBahn Tokio 160-frame headless segment
+  drops from ~7.40 s to ~6.05-6.35 s and the desktop attract scene rises from ~15-20 fps
+  to ~23-26 fps on the test host.
+- **Older Windows Direct3D 11 support.** Pixel shaders use explicit-LOD
+  `SampleLevel(..., 0.0)` sampling so older D3DCompiler builds compile `Scale.frag`
+  instead of failing with X4014 and falling back to OpenGL. Handled Direct3D 11
+  fallback and disc-read warnings no longer file bug reports.
+- **Screenshot and ODE hardening.** Repeated screenshots at the same frame use
+  millisecond timestamps plus a collision suffix instead of overwriting earlier files.
+  The ODE virtual-disc homebrew browse/launch acceptance (`SYS-31`) is complete with the
+  status-only `PollStatus` fix and CLI cold-reset DRAM clearing.
+- **Dependencies.** Avalonia 12.2.2, Vortice 3.9.0, CHDSharp 1.7.5, MDSSharp 1.3.2, and
+  Meziantou.Analyzer 3.0.357.
+
+Validation on the merged master: **3,372/3,372 tests**, Release build, format,
+InspectCode clean, `mkdocs --strict`, and the desktop smoke marker.
+
+## 1.24.0 - 2026-12-13
 
 **Released:** 2026-12-13
 

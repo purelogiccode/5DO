@@ -8145,24 +8145,28 @@ internal static class Program
             }
 
             var audioLogger = Serilog.Log.ForContext("SourceContext", "FiveDo.Cli.Program.Audio");
+            var noticeGate = new Lock();
             var lastNoticeSequence = 0L;
             void HandleNotice(AudioDeviceNotice notice)
             {
-                var sequence = Interlocked.Exchange(ref lastNoticeSequence, notice.Sequence);
-                if (notice.Sequence <= sequence)
+                lock (noticeGate)
                 {
-                    return;
-                }
+                    if (notice.Sequence <= lastNoticeSequence)
+                    {
+                        return;
+                    }
 
-                if (notice.Kind is AudioDeviceNoticeKind.DeviceFallback
-                    or AudioDeviceNoticeKind.DeviceLost
-                    or AudioDeviceNoticeKind.DeviceWaiting)
-                {
-                    audioLogger.WithoutBugReport().Warning("{Message}", notice.Message);
-                }
-                else
-                {
-                    audioLogger.Information("{Message}", notice.Message);
+                    lastNoticeSequence = notice.Sequence;
+                    if (notice.Kind is AudioDeviceNoticeKind.DeviceFallback
+                        or AudioDeviceNoticeKind.DeviceLost
+                        or AudioDeviceNoticeKind.DeviceWaiting)
+                    {
+                        audioLogger.WithoutBugReport().Warning("{Message}", notice.Message);
+                    }
+                    else
+                    {
+                        audioLogger.Information("{Message}", notice.Message);
+                    }
                 }
             }
 

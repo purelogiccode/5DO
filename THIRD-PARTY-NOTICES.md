@@ -171,7 +171,7 @@ This file records the projects and licenses that influence or ship with 5DO. It 
 
 ### MDSSharp
 
-- Package: `MDSSharp` 1.3.0 (<https://www.nuget.org/packages/MDSSharp>).
+- Package: `MDSSharp` 1.3.2 (<https://www.nuget.org/packages/MDSSharp>).
 - License: MIT.
 - Use: parses Alcohol 120% `.mds` descriptors and prepares the `.mdf`/split/MDX data
   for the shared CUE reader in `FiveDo.Storage/MdsDiscImage.cs`. The package is pure
@@ -179,7 +179,7 @@ This file records the projects and licenses that influence or ship with 5DO. It 
 
 ### CCDSharp
 
-- Package: `CCDSharp` 1.0.3 (<https://www.nuget.org/packages/CCDSharp>).
+- Package: `CCDSharp` 1.0.4 (<https://www.nuget.org/packages/CCDSharp>).
 - License: MIT.
 - Use: parses CloneCD `.ccd` descriptors and generates the CUE used by
   `FiveDo.Storage/CcdDiscImage.cs`. The optional `.sub` file is ignored because the
@@ -203,16 +203,16 @@ This file records the projects and licenses that influence or ship with 5DO. It 
 | coverlet.collector | Coverage | MIT |
 | BenchmarkDotNet | Benchmarks | MIT |
 | Silk.NET.Vulkan 2.23.0 + Silk.NET.Vulkan.Extensions.KHR/EXT 2.23.0 | Optional Vulkan backend, native Win32/X11/Metal swapchain, and `--vk-probe`/`--vk-window-probe` | MIT |
-| Vortice.Direct3D11 3.8.3 + Vortice.DXGI 3.8.3 + Vortice.D3DCompiler 3.8.3 | Optional Direct3D 11 presenter, DXGI swapchain, and runtime HLSL compilation; SharpGen.Runtime is a transitive dependency | MIT |
+| Vortice.Direct3D11 3.9.0 + Vortice.DXGI 3.9.0 + Vortice.D3DCompiler 3.9.0 | Optional Direct3D 11 presenter, DXGI swapchain, and runtime HLSL compilation; SharpGen.Runtime is a transitive dependency | MIT |
 | XenoAtom.ShaderCompiler.Build 1.2.2 | Build-time GLSL-to-SPIR-V compilation for the Vulkan backend; not distributed at runtime | BSD-2-Clause |
 | Vulkan Loader 1.4.363 (macOS only) | `libvulkan.1.dylib` bundled beside the macOS arm64 app | Apache-2.0 |
 | MoltenVK 1.4.x (macOS only) | `libMoltenVK.dylib` and `MoltenVK_icd.json` bundled beside the macOS arm64 app | Apache-2.0 |
 | Silk.NET.OpenAL 2.23.0 | Desktop audio bindings | MIT |
 | Silk.NET.OpenAL.Soft.Native 1.23.1 | Native OpenAL Soft runtime bundled beside the CLI/frontend (win-x64/win-arm64/win-x86, linux-x64/linux-arm64, osx-x64/osx-arm64); `soft_oal.dll` is copied as `OpenAL32.dll` on Windows | MIT wrapper for OpenAL Soft; OpenAL Soft itself is LGPL-2.0-or-later. The notice, source offer, relinking rights, and license text ship in [`docs/OpenALSoft.md`](docs/OpenALSoft.md) and [`docs/OpenAL-Soft-COPYING.txt`](docs/OpenAL-Soft-COPYING.txt). |
 | OS XInput / Linux evdev | Gamepad input (optional, no bundled native library) | OS API; no third-party runtime dependency |
-| CHDSharp 1.7.2 | CHD disc images (v1) | MIT + LGPL-2.1 component; pure C#, no native dependency. Package license reviewed for the 1.19.0 dependency set; unchanged for 1.21.0. |
-| MDSSharp 1.3.0 | Alcohol MDS/MDF and MDS v2/MDX disc images | MIT; pure managed, no native dependency. |
-| CCDSharp 1.0.3 | CloneCD CCD/IMG/SUB disc images | MIT; pure managed, no native dependency. |
+| CHDSharp 1.7.5 | CHD disc images (v1) | MIT + LGPL-2.1 component; pure C#, no native dependency. Package license reviewed for the 1.19.0 dependency set and rechecked for 1.25.0. |
+| MDSSharp 1.3.2 | Alcohol MDS/MDF and MDS v2/MDX disc images | MIT; pure managed, no native dependency. |
+| CCDSharp 1.0.4 | CloneCD CCD/IMG/SUB disc images | MIT; pure managed, no native dependency. |
 | SharpCompress 1.0.0 | ZIP/7z disc containers (ISO/BIN/CUE+BIN) | MIT; pure C#, no native dependency. |
 | FFmpeg (optional, not bundled) | H.264/AAC MP4 recording through a separate executable; the desktop and `5do ffmpeg install` can download a pinned build on request | GPL-2.0-or-later for the pinned builds because they include libx264 (FFmpeg is LGPL-2.1-or-later without GPL components). Downloaded from the `eugeneware/ffmpeg-static` `b6.1.1` release: gyan.dev Windows, johnvansickle Linux, eugeneware macOS. 5DO does not redistribute it. |
 | 4DO game database | Game IDs and fix flags | **GPL-2.0.** Separate data component derived from the 4DO project's `GameDatabase.xml`; complete text in [`docs/GPL-2.0.txt`](docs/GPL-2.0.txt). The 5DO-generated records and extension fields are under the same terms. Read at runtime, not linked into the emulator code. |

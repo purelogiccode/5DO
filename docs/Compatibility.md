@@ -2,14 +2,22 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release (2026-12-13):** v1.24.0 adds verified automatic updates with rollback,
-a read-only live hardware inspector with JSON/PNG snapshots and diagnostics attachment,
-the visual patch creator for disc and RAM entries, safe per-game presentation/audio
-overrides, and the reorganized desktop menus. It also accepts `VK_SUBOPTIMAL_KHR` on
-macOS, holds an App Nap assertion, and hardens save-slot and startup-error handling.
-Emulation behavior and deterministic frame hashes are unchanged.
+**Current release (2026-12-15):** v1.25.0 adds stable per-device controller mapping
+profiles with player assignment, hot-plug preservation, global fallback, and a Detect and
+map wizard (schema 16); live OpenAL endpoint hot-plug/Bluetooth reconnect recovery with
+default-device fallback and OSD/log notices; curated AutoBahn Tokio and Eye of Typhoon
+timing/overscan recommendations; the arbitrary-CEL performance fast path; older-Windows
+Direct3D 11 shader compatibility; and unique same-frame screenshot names. Deterministic
+emulation, frame hashes, and save states are unchanged.
 
-**Previous release (2026-12-12):** v1.23.0 added in-memory IPS/BPS/xdelta3 runtime game
+**Previous release (2026-12-13):** v1.24.0 added verified automatic updates with
+rollback, a read-only live hardware inspector with JSON/PNG snapshots and diagnostics
+attachment, the visual patch creator for disc and RAM entries, safe per-game
+presentation/audio overrides, and the reorganized desktop menus. It also accepts
+`VK_SUBOPTIMAL_KHR` on macOS, holds an App Nap assertion, and hardens save-slot and
+startup-error handling.
+
+**Earlier release (2026-12-12):** v1.23.0 added in-memory IPS/BPS/xdelta3 runtime game
 patches, configurable MP4/GIF recording, private per-game notes, the opt-in local IPC
 control socket, and CEL profiling with a documented GPU CEL deferral.
 

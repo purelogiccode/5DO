@@ -23,7 +23,7 @@ public sealed class OpenAlAudioOutputRecoveryTests
         environment.AddDevice(Speakers);
         environment.AddDevice(Headphones);
 
-        using OpenAlAudioOutput? output = CreateOutput(
+        OpenAlAudioOutput? output = CreateOutput(
             environment,
             requestedDevice: null,
             retryWhenUnavailable: true);
@@ -36,11 +36,11 @@ public sealed class OpenAlAudioOutputRecoveryTests
         var expected = new PcmHasher();
         var notices = Subscribe(output);
         PushDeterministicFrames(hashing, expected, frameCount: 5000);
-        Assert.True(WaitUntil(() => output.QueuedBuffers > 0), "Initial device did not queue audio.");
+        Assert.True(WaitUntil(output, target => target.QueuedBuffers > 0), "Initial device did not queue audio.");
 
         environment.DefaultDevice = Headphones;
         Assert.True(
-            WaitUntil(() => IsOnDevice(output, Headphones)),
+            WaitUntil(output, target => IsOnDevice(target, Headphones)),
             "Output did not move to the new default device.");
         Assert.Equal(2, output.DeviceOpenCount);
         Assert.True(WaitUntil(() => HasNotice(notices, notice =>
@@ -50,7 +50,7 @@ public sealed class OpenAlAudioOutputRecoveryTests
         environment.SetConnected(Headphones, connected: false);
         environment.DefaultDevice = Speakers;
         Assert.True(
-            WaitUntil(() => IsOnDevice(output, Speakers)),
+            WaitUntil(output, target => IsOnDevice(target, Speakers)),
             "Output did not return to the previous device after disconnect.");
         Assert.Equal(3, output.DeviceOpenCount);
         Assert.True(WaitUntil(() => HasNotice(notices, notice => notice.Kind == AudioDeviceNoticeKind.DeviceLost)));
@@ -62,13 +62,14 @@ public sealed class OpenAlAudioOutputRecoveryTests
         Assert.Equal(expected.SampleCount, hashing.SampleCount);
         Assert.Equal(7000, output.SamplesPushed);
         Assert.False(output.DeviceFailed);
+        output.Dispose();
     }
 
     [Fact]
     public void MissingDefaultDevice_WaitsAndStartsWhenEndpointAppears()
     {
         var environment = new FakeOpenAlEnvironment();
-        using OpenAlAudioOutput? output = CreateOutput(
+        OpenAlAudioOutput? output = CreateOutput(
             environment,
             requestedDevice: null,
             retryWhenUnavailable: true);
@@ -81,14 +82,15 @@ public sealed class OpenAlAudioOutputRecoveryTests
         environment.AddDevice(Headphones);
         environment.DefaultDevice = Headphones;
         Assert.True(
-            WaitUntil(() => IsOnDevice(output, Headphones)),
+            WaitUntil(output, target => IsOnDevice(target, Headphones)),
             "Output did not start when an endpoint appeared.");
         Assert.Equal(1, output.DeviceOpenCount);
         Assert.True(WaitUntil(() => HasNotice(notices, notice => notice.Kind == AudioDeviceNoticeKind.DeviceOpened)));
         Assert.False(output.DeviceFailed);
 
         PushConstantFrames(output, 5000);
-        Assert.True(WaitUntil(() => output.QueuedBuffers > 0), "Endpoint never queued audio.");
+        Assert.True(WaitUntil(output, target => target.QueuedBuffers > 0), "Endpoint never queued audio.");
+        output.Dispose();
     }
 
     [Fact]
@@ -100,7 +102,7 @@ public sealed class OpenAlAudioOutputRecoveryTests
         };
         environment.AddDevice(Speakers);
 
-        using OpenAlAudioOutput? output = CreateOutput(
+        OpenAlAudioOutput? output = CreateOutput(
             environment,
             requestedDevice: Headphones,
             retryWhenUnavailable: true);
@@ -109,16 +111,23 @@ public sealed class OpenAlAudioOutputRecoveryTests
         Assert.True(output.IsUsingFallbackDevice);
         Assert.Equal(Speakers, output.CurrentDeviceName);
         Assert.Equal(Headphones, output.RequestedDeviceName);
-        Assert.Equal(AudioDeviceNoticeKind.DeviceFallback, output.LastNotice?.Kind);
-        Assert.Contains(Headphones, output.LastNotice?.Message, StringComparison.Ordinal);
+        AudioDeviceNotice fallbackNotice = output.LastNotice!;
+        Assert.Equal(AudioDeviceNoticeKind.DeviceFallback, fallbackNotice.Kind);
+        Assert.Contains(Headphones, fallbackNotice.Message, StringComparison.Ordinal);
+        Assert.Equal(Headphones, fallbackNotice.RequestedDevice);
+        Assert.Equal(Speakers, fallbackNotice.DeviceName);
+        Assert.True(fallbackNotice.Sequence > 0);
+        Assert.False(string.IsNullOrWhiteSpace(fallbackNotice.Error));
 
         var notices = Subscribe(output);
         PushConstantFrames(output, 5000);
-        Assert.True(WaitUntil(() => output.QueuedBuffers > 0), "Fallback device did not queue audio.");
+        Assert.True(WaitUntil(output, target => target.QueuedBuffers > 0), "Fallback device did not queue audio.");
 
         environment.AddDevice(Headphones);
         Assert.True(
-            WaitUntil(() => IsOnDevice(output, Headphones) && !output.IsUsingFallbackDevice),
+            WaitUntil(
+                output,
+                target => IsOnDevice(target, Headphones) && !target.IsUsingFallbackDevice),
             "Output did not return to the configured device.");
         Assert.Equal(2, output.DeviceOpenCount);
         Assert.True(WaitUntil(() => HasNotice(notices, notice =>
@@ -142,7 +151,7 @@ public sealed class OpenAlAudioOutputRecoveryTests
         environment.AddDevice(Speakers);
         environment.AddDevice(Headphones);
 
-        using OpenAlAudioOutput? output = CreateOutput(
+        OpenAlAudioOutput? output = CreateOutput(
             environment,
             requestedDevice: Headphones,
             retryWhenUnavailable: true);
@@ -154,14 +163,18 @@ public sealed class OpenAlAudioOutputRecoveryTests
         var notices = Subscribe(output);
         environment.SetConnected(Headphones, connected: false);
         Assert.True(
-            WaitUntil(() => IsOnDevice(output, Speakers) && output.IsUsingFallbackDevice),
+            WaitUntil(
+                output,
+                target => IsOnDevice(target, Speakers) && target.IsUsingFallbackDevice),
             "Output did not fall back to the default device after disconnecting.");
         Assert.True(WaitUntil(() => HasNotice(notices, notice => notice.Kind == AudioDeviceNoticeKind.DeviceLost)));
         Assert.True(WaitUntil(() => HasNotice(notices, notice => notice.Kind == AudioDeviceNoticeKind.DeviceFallback)));
 
         environment.SetConnected(Headphones, connected: true);
         Assert.True(
-            WaitUntil(() => IsOnDevice(output, Headphones) && !output.IsUsingFallbackDevice),
+            WaitUntil(
+                output,
+                target => IsOnDevice(target, Headphones) && !target.IsUsingFallbackDevice),
             "Output did not reconnect to the configured device.");
         Assert.True(WaitUntil(() => HasNotice(notices, notice => notice.Kind == AudioDeviceNoticeKind.DeviceSwitched)));
         Assert.Equal(3, output.DeviceOpenCount);
@@ -182,7 +195,7 @@ public sealed class OpenAlAudioOutputRecoveryTests
         environment.AddDevice(Headphones);
         environment.AddDevice(Hdmi);
 
-        using OpenAlAudioOutput? output = CreateOutput(
+        OpenAlAudioOutput? output = CreateOutput(
             environment,
             requestedDevice: Headphones,
             retryWhenUnavailable: true);
@@ -198,6 +211,8 @@ public sealed class OpenAlAudioOutputRecoveryTests
         {
             Assert.DoesNotContain(notices, notice => notice.Kind == AudioDeviceNoticeKind.DeviceSwitched);
         }
+
+        output.Dispose();
     }
 
     [Fact]
@@ -210,7 +225,7 @@ public sealed class OpenAlAudioOutputRecoveryTests
         environment.AddDevice(Speakers);
         environment.ThrowOnQueueForSession = 1;
 
-        using OpenAlAudioOutput? output = CreateOutput(
+        OpenAlAudioOutput? output = CreateOutput(
             environment,
             requestedDevice: null,
             retryWhenUnavailable: true);
@@ -219,13 +234,13 @@ public sealed class OpenAlAudioOutputRecoveryTests
         PushConstantFrames(output, 5000);
 
         Assert.True(
-            WaitUntil(() => output.DeviceOpenCount >= 2 && output.HasDevice),
+            WaitUntil(output, target => target.DeviceOpenCount >= 2 && target.HasDevice),
             "Fill-loop exception did not reopen the device.");
         Assert.False(output.DeviceFailed);
         Assert.True(WaitUntil(() => HasNotice(notices, notice => notice.Kind == AudioDeviceNoticeKind.DeviceLost)));
         Assert.True(WaitUntil(() => HasNotice(notices, notice =>
             notice.Kind is AudioDeviceNoticeKind.DeviceRestored or AudioDeviceNoticeKind.DeviceSwitched)));
-        Assert.True(WaitUntil(() => output.QueuedBuffers > 0), "Recovered output did not queue audio.");
+        Assert.True(WaitUntil(output, target => target.QueuedBuffers > 0), "Recovered output did not queue audio.");
 
         output.Dispose();
         AssertNoLeaks(environment);
@@ -241,7 +256,7 @@ public sealed class OpenAlAudioOutputRecoveryTests
         environment.AddDevice(Speakers);
         environment.FailQueueForSession = 1;
 
-        using OpenAlAudioOutput? output = CreateOutput(
+        OpenAlAudioOutput? output = CreateOutput(
             environment,
             requestedDevice: null,
             retryWhenUnavailable: true);
@@ -250,12 +265,94 @@ public sealed class OpenAlAudioOutputRecoveryTests
         PushConstantFrames(output, 5000);
 
         Assert.True(
-            WaitUntil(() => output.DeviceOpenCount >= 2 && output.HasDevice),
+            WaitUntil(output, target => target.DeviceOpenCount >= 2 && target.HasDevice),
             "Queue errors did not trigger recovery.");
         Assert.True(output.AlErrors >= 4, $"Expected at least 4 OpenAL errors, saw {output.AlErrors}.");
         Assert.False(output.DeviceFailed);
         Assert.True(WaitUntil(() => HasNotice(notices, notice => notice.Kind == AudioDeviceNoticeKind.DeviceLost)));
-        Assert.True(WaitUntil(() => output.QueuedBuffers > 0), "Recovered output did not queue audio.");
+        Assert.True(WaitUntil(output, target => target.QueuedBuffers > 0), "Recovered output did not queue audio.");
+
+        output.Dispose();
+        AssertNoLeaks(environment);
+    }
+
+    [Fact]
+    public void DefaultNameMismatch_DoesNotLoopWhenOpenedDeviceIsNotTheOsEndpointName()
+    {
+        var environment = new FakeOpenAlEnvironment
+        {
+            DefaultDevice = Speakers,
+            ReportedDefaultDevice = Headphones,
+        };
+        environment.AddDevice(Speakers);
+        environment.AddDevice(Headphones);
+
+        OpenAlAudioOutput? output = CreateOutput(
+            environment,
+            requestedDevice: null,
+            retryWhenUnavailable: true);
+        Assert.NotNull(output);
+        Assert.True(output.HasDevice);
+        Assert.Equal(Speakers, output.CurrentDeviceName);
+        PushConstantFrames(output, 5000);
+        Assert.True(WaitUntil(output, target => target.QueuedBuffers > 0), "Output did not queue audio.");
+
+        Thread.Sleep(120);
+        Assert.Equal(1, output.DeviceOpenCount);
+        Assert.Equal(Speakers, output.CurrentDeviceName);
+        Assert.False(output.DeviceFailed);
+        output.Dispose();
+    }
+
+    [Fact]
+    public void UnqueueFailures_RecoverAfterPersistentErrors()
+    {
+        var environment = new FakeOpenAlEnvironment
+        {
+            DefaultDevice = Speakers,
+        };
+        environment.AddDevice(Speakers);
+        environment.FailUnqueueForSession = 1;
+
+        OpenAlAudioOutput? output = CreateOutput(
+            environment,
+            requestedDevice: null,
+            retryWhenUnavailable: true);
+        Assert.NotNull(output);
+        PushConstantFrames(output, 5000);
+
+        Assert.True(
+            WaitUntil(output, target => target.DeviceOpenCount >= 2 && target.HasDevice),
+            "Persistent unqueue failures did not trigger recovery.");
+        Assert.False(output.DeviceFailed);
+        Assert.True(output.AlErrors >= 4, $"Expected at least 4 OpenAL errors, saw {output.AlErrors}.");
+
+        output.Dispose();
+        AssertNoLeaks(environment);
+    }
+
+    [Fact]
+    public void SourceStateFailures_RecoverAfterPersistentErrors()
+    {
+        var environment = new FakeOpenAlEnvironment
+        {
+            DefaultDevice = Speakers,
+        };
+        environment.AddDevice(Speakers);
+        environment.FailSourceStateForSession = 1;
+
+        OpenAlAudioOutput? output = CreateOutput(
+            environment,
+            requestedDevice: null,
+            retryWhenUnavailable: true);
+        Assert.NotNull(output);
+        PushConstantFrames(output, 5000);
+
+        Assert.True(
+            WaitUntil(output, target => target.DeviceOpenCount >= 2 && target.HasDevice),
+            "Persistent source-state failures did not trigger recovery.");
+        Assert.False(output.DeviceFailed);
+        Assert.True(output.AlErrors >= 4, $"Expected at least 4 OpenAL errors, saw {output.AlErrors}.");
 
         output.Dispose();
         AssertNoLeaks(environment);
@@ -359,6 +456,25 @@ public sealed class OpenAlAudioOutputRecoveryTests
         return condition();
     }
 
+    private static bool WaitUntil(
+        OpenAlAudioOutput output,
+        Func<OpenAlAudioOutput, bool> condition,
+        int timeoutMilliseconds = 4000)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        while (stopwatch.ElapsedMilliseconds < timeoutMilliseconds)
+        {
+            if (condition(output))
+            {
+                return true;
+            }
+
+            Thread.Sleep(10);
+        }
+
+        return condition(output);
+    }
+
     private static void AssertNoLeaks(FakeOpenAlEnvironment environment)
     {
         Assert.True(
@@ -378,6 +494,8 @@ public sealed class OpenAlAudioOutputRecoveryTests
         private int _sessionsOpened;
 
         public string? DefaultDevice { get; set; }
+
+        public string? ReportedDefaultDevice { get; set; }
 
         public int SessionsOpened
         {
@@ -405,6 +523,10 @@ public sealed class OpenAlAudioOutputRecoveryTests
         public int ThrowOnQueueForSession { get; set; }
 
         public int FailQueueForSession { get; set; }
+
+        public int FailUnqueueForSession { get; set; }
+
+        public int FailSourceStateForSession { get; set; }
 
         public void AddDevice(string name, bool connected = true)
         {
@@ -500,7 +622,6 @@ public sealed class OpenAlAudioOutputRecoveryTests
                     source,
                     buffers,
                     _sessionsOpened);
-                device.Sessions.Add(session);
                 error = null;
                 return session;
             }
@@ -514,11 +635,10 @@ public sealed class OpenAlAudioOutputRecoveryTests
             }
         }
 
-        internal void OnDispose(FakeSession session, FakeDevice device)
+        internal void OnDispose(FakeSession session)
         {
             lock (_gate)
             {
-                device.Sessions.Remove(session);
                 SessionsDisposed++;
                 ActiveSessions--;
                 SourcesDeleted++;
@@ -538,8 +658,6 @@ public sealed class OpenAlAudioOutputRecoveryTests
         public string Name { get; }
 
         public bool Connected { get; set; }
-
-        public List<FakeSession> Sessions { get; } = [];
     }
 
     private sealed class FakeSession : IOpenAlBackendSession
@@ -566,7 +684,7 @@ public sealed class OpenAlAudioOutputRecoveryTests
             _ordinal = ordinal;
         }
 
-        public string? DeviceName => _device.Name;
+        public string DeviceName => _device.Name;
 
         public uint Source { get; }
 
@@ -576,7 +694,8 @@ public sealed class OpenAlAudioOutputRecoveryTests
 
         public bool MakeCurrent() => true;
 
-        public string? GetDefaultDeviceName() => _environment.DefaultDevice;
+        public string? GetDefaultDeviceName() =>
+            _environment.ReportedDefaultDevice ?? _environment.DefaultDevice;
 
         public void BufferData(uint buffer, short[] samples, int frames)
         {
@@ -613,7 +732,9 @@ public sealed class OpenAlAudioOutputRecoveryTests
 
         public bool TryUnqueueBuffers(int count, uint[] destination, out string? error)
         {
-            if (count > _queued.Count || count > destination.Length)
+            if (_environment.FailUnqueueForSession == _ordinal
+                || count > _queued.Count
+                || count > destination.Length)
             {
                 error = "InvalidOperation";
                 return false;
@@ -631,6 +752,13 @@ public sealed class OpenAlAudioOutputRecoveryTests
 
         public bool TryGetSourcePlaying(out bool playing, out string? error)
         {
+            if (_environment.FailSourceStateForSession == _ordinal)
+            {
+                playing = false;
+                error = "InvalidOperation";
+                return false;
+            }
+
             playing = _playing;
             error = null;
             return true;
@@ -656,7 +784,7 @@ public sealed class OpenAlAudioOutputRecoveryTests
             }
 
             _disposed = true;
-            _environment.OnDispose(this, _device);
+            _environment.OnDispose(this);
         }
     }
 }

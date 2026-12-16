@@ -134,6 +134,7 @@ public sealed class InputManager : IPbusSource
     private readonly ControllerState[] _baseStates = new ControllerState[PbusEncoder.MaxPorts];
     private readonly ControllerState[] _effectiveStates = new ControllerState[PbusEncoder.MaxPorts];
     private int _controllerCount = 1;
+    private int _autoGrowControllerCount;
     private int _assistDisabled;
     private long _fallbackFrame;
     private InputRecorder? _recorder;
@@ -243,6 +244,18 @@ public sealed class InputManager : IPbusSource
         }
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the encoded PBUS port count grows to the
+    /// highest port assigned by the gamepad backend. Automatic input-device mode enables
+    /// this so a per-device player assignment reaches the console; an explicit
+    /// <c>ActiveInputDevices</c> cap leaves it disabled.
+    /// </summary>
+    public bool AutoGrowControllerCount
+    {
+        get => Volatile.Read(ref _autoGrowControllerCount) != 0;
+        set => Volatile.Write(ref _autoGrowControllerCount, value ? 1 : 0);
+    }
+
     /// <summary>Polls the gamepad and merges it with the keyboard state.</summary>
     public void Update()
     {
@@ -279,6 +292,14 @@ public sealed class InputManager : IPbusSource
                         state.IsDown(ControllerButton.A)));
             }
         }
+
+        int portCount = Volatile.Read(ref _controllerCount);
+        if (AutoGrowControllerCount)
+        {
+            portCount = Math.Max(portCount, _gamepad.ControllerCount);
+        }
+
+        _devices.SetPortCount(Math.Clamp(portCount, 0, PbusEncoder.MaxPorts));
     }
 
     /// <inheritdoc />

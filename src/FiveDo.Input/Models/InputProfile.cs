@@ -374,10 +374,14 @@ public sealed class InputProfile
             GamepadHotkeys = new Dictionary<string, string>(
                 GamepadHotkeys,
                 StringComparer.OrdinalIgnoreCase),
-            DeviceProfiles = DeviceProfiles.ToDictionary(
-                pair => pair.Key,
-                pair => pair.Value.Clone(),
-                StringComparer.OrdinalIgnoreCase),
+            // JSON can deserialize null despite the non-nullable annotation.
+            // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+            DeviceProfiles = DeviceProfiles is null
+                ? new Dictionary<string, GamepadDeviceProfile>(StringComparer.OrdinalIgnoreCase)
+                : DeviceProfiles.ToDictionary(
+                    pair => pair.Key,
+                    pair => pair.Value.Clone(),
+                    StringComparer.OrdinalIgnoreCase),
             TurboBindings = TurboBindings.Select(binding => binding.Clone()).ToList(),
             Macros = Macros.Select(macro => macro.Clone()).ToList(),
         };
@@ -445,6 +449,29 @@ public sealed class InputProfile
 
                 conflicts.Add(
                     $"Gamepad hotkey '{control}' ({action}) is also bound to Player {i + 1} {button}.");
+            }
+        }
+
+        foreach (GamepadDeviceProfile deviceProfile in DeviceProfiles.Values)
+        {
+            if (deviceProfile.Gamepad is not { } deviceBindings)
+            {
+                continue;
+            }
+
+            string deviceName = string.IsNullOrWhiteSpace(deviceProfile.Name)
+                ? deviceProfile.DeviceId
+                : deviceProfile.Name;
+            foreach ((var control, ControllerButton button) in deviceBindings)
+            {
+                if (button == ControllerButton.None
+                    || !gamepadControls.TryGetValue(control, out var action))
+                {
+                    continue;
+                }
+
+                conflicts.Add(
+                    $"Gamepad hotkey '{control}' ({action}) is also bound to device {deviceName} {button}.");
             }
         }
 

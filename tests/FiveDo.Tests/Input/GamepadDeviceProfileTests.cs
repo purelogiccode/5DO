@@ -37,7 +37,7 @@ public sealed class GamepadDeviceProfileTests
 
         string path = System.IO.Path.Combine(
             System.IO.Path.GetTempPath(),
-            $"5do-device-profile-{System.Guid.NewGuid():N}.json");
+            $"5do-device-profile-{Guid.NewGuid():N}.json");
         try
         {
             InputProfileStore.Save(path, profile);
@@ -52,6 +52,10 @@ public sealed class GamepadDeviceProfileTests
             Assert.Equal(ControllerButton.A, restored.Gamepad["North"]);
             Assert.True(loaded.RemoveDeviceProfile(PadA.DeviceId));
             Assert.Null(loaded.GetDeviceProfile(PadA.DeviceId));
+
+            var nullMap = InputProfile.CreateDefault();
+            nullMap.DeviceProfiles = null!;
+            Assert.Empty(nullMap.Clone().DeviceProfiles);
         }
         finally
         {
@@ -76,7 +80,7 @@ public sealed class GamepadDeviceProfileTests
             """;
         string path = System.IO.Path.Combine(
             System.IO.Path.GetTempPath(),
-            $"5do-legacy-input-{System.Guid.NewGuid():N}.json");
+            $"5do-legacy-input-{Guid.NewGuid():N}.json");
         try
         {
             System.IO.File.WriteAllText(path, legacyJson);

@@ -12,6 +12,7 @@ namespace FiveDo.Frontend.Avalonia.Input;
 public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
 {
     private readonly IRawGamepadSource _source;
+    private readonly Lock _gate = new();
     private readonly ControllerState[] _states = new ControllerState[PbusEncoder.MaxPorts];
     private readonly GamepadState[] _rawStates = new GamepadState[PbusEncoder.MaxControllers];
     private readonly GamepadDeviceInfo[] _deviceInfos = new GamepadDeviceInfo[PbusEncoder.MaxControllers];
@@ -55,10 +56,19 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     }
 
     /// <inheritdoc />
-    public int ControllerCount => _emulatedPortCount;
+    public int ControllerCount => Volatile.Read(ref _emulatedPortCount);
 
     /// <summary>Gets the number of connected physical controllers.</summary>
-    public int ConnectedControllers => _source.Count;
+    public int ConnectedControllers
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _source.Count;
+            }
+        }
+    }
 
     /// <summary>Gets the platform source name for diagnostics.</summary>
     public string SourceName => _source.GetType().Name;
@@ -93,76 +103,84 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     /// <inheritdoc />
     public void Poll()
     {
-        _source.Poll();
-        UpdateRumble();
-
-        // Select+Start is the desktop quick-menu chord. Track the edge here so the
-        // UI thread only sees one toggle per press, and leave the individual buttons
-        // in the normal mapping for the emulated pad.
-        var menuChord = _source.Count > 0 && GamepadMenuChord.IsPressed(_source.Read(0));
-        if (menuChord && !_menuChordHeld)
+        lock (_gate)
         {
-            Interlocked.Exchange(ref _quickMenuToggle, 1);
-        }
-
-        _menuChordHeld = menuChord;
-
-        InputProfile profile = Volatile.Read(ref _profile);
-        var available = Math.Min(_source.Count, _rawStates.Length);
-        Array.Clear(_states);
-        var portCount = available;
-        for (var index = 0; index < _rawStates.Length; index++)
-        {
-            if (index >= available)
+            if (_disposed)
             {
-                _rawStates[index] = GamepadState.Empty;
-                _deviceInfos[index] = default;
-                continue;
+                return;
             }
 
-            GamepadState raw = _source.Read(index);
-            GamepadDeviceInfo info = _source.GetDeviceInfo(index);
-            _rawStates[index] = raw;
-            _deviceInfos[index] = info;
-            GamepadDeviceRoute route = GamepadDeviceRouter.Resolve(profile, info, index);
-            ControllerState mapped = GamepadDeviceRouter.Map(
-                profile,
-                route,
-                raw,
-                profile.GamepadDeadZone,
-                profile.GamepadTriggerThreshold,
-                profile.GamepadStickCurve);
-            _states[route.PlayerIndex] = new ControllerState(
-                _states[route.PlayerIndex].Buttons | mapped.Buttons);
-            portCount = Math.Max(portCount, route.PlayerIndex + 1);
+            _source.Poll();
+            UpdateRumble();
+
+            // Select+Start is the desktop quick-menu chord. Track the edge here so the
+            // UI thread only sees one toggle per press, and leave the individual buttons
+            // in the normal mapping for the emulated pad.
+            var menuChord = _source.Count > 0 && GamepadMenuChord.IsPressed(_source.Read(0));
+            if (menuChord && !_menuChordHeld)
+            {
+                Interlocked.Exchange(ref _quickMenuToggle, 1);
+            }
+
+            _menuChordHeld = menuChord;
+
+            InputProfile profile = Volatile.Read(ref _profile);
+            var available = Math.Min(_source.Count, _rawStates.Length);
+            Array.Clear(_states);
+            var portCount = available;
+            for (var index = 0; index < _rawStates.Length; index++)
+            {
+                if (index >= available)
+                {
+                    _rawStates[index] = GamepadState.Empty;
+                    _deviceInfos[index] = default;
+                    continue;
+                }
+
+                GamepadState raw = _source.Read(index);
+                GamepadDeviceInfo info = _source.GetDeviceInfo(index);
+                _rawStates[index] = raw;
+                _deviceInfos[index] = info;
+                GamepadDeviceRoute route = GamepadDeviceRouter.Resolve(profile, info, index);
+                ControllerState mapped = GamepadDeviceRouter.Map(
+                    profile,
+                    route,
+                    raw,
+                    profile.GamepadDeadZone,
+                    profile.GamepadTriggerThreshold,
+                    profile.GamepadStickCurve);
+                _states[route.PlayerIndex] = new ControllerState(
+                    _states[route.PlayerIndex].Buttons | mapped.Buttons);
+                portCount = Math.Max(portCount, route.PlayerIndex + 1);
+            }
+
+            _count = available;
+            Volatile.Write(ref _emulatedPortCount, Math.Clamp(portCount, 0, PbusEncoder.MaxPorts));
+
+            // Resolve opt-in console hotkeys from the first controller and publish only the
+            // button edges. The UI thread drains them from OnCoreStatus.
+            int hotkeyMask = available > 0
+                ? GamepadHotkeyRouter.ResolveMask(
+                    profile,
+                    _rawStates[0],
+                    profile.GamepadDeadZone,
+                    profile.GamepadTriggerThreshold,
+                    profile.GamepadStickCurve)
+                : 0;
+            int pressed = hotkeyMask & ~_gamepadHotkeyHeld;
+            int released = _gamepadHotkeyHeld & ~hotkeyMask;
+            if (pressed != 0)
+            {
+                Interlocked.Or(ref _pendingGamepadHotkeyPresses, pressed);
+            }
+
+            if (released != 0)
+            {
+                Interlocked.Or(ref _pendingGamepadHotkeyReleases, released);
+            }
+
+            _gamepadHotkeyHeld = hotkeyMask;
         }
-
-        _count = available;
-        _emulatedPortCount = Math.Clamp(portCount, 0, PbusEncoder.MaxPorts);
-
-        // Resolve opt-in console hotkeys from the first controller and publish only the
-        // button edges. The UI thread drains them from OnCoreStatus.
-        int hotkeyMask = available > 0
-            ? GamepadHotkeyRouter.ResolveMask(
-                profile,
-                _rawStates[0],
-                profile.GamepadDeadZone,
-                profile.GamepadTriggerThreshold,
-                profile.GamepadStickCurve)
-            : 0;
-        int pressed = hotkeyMask & ~_gamepadHotkeyHeld;
-        int released = _gamepadHotkeyHeld & ~hotkeyMask;
-        if (pressed != 0)
-        {
-            Interlocked.Or(ref _pendingGamepadHotkeyPresses, pressed);
-        }
-
-        if (released != 0)
-        {
-            Interlocked.Or(ref _pendingGamepadHotkeyReleases, released);
-        }
-
-        _gamepadHotkeyHeld = hotkeyMask;
     }
 
     /// <summary>
@@ -191,7 +209,11 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     /// <summary>Clears pending and held gamepad hotkey edges across a session boundary.</summary>
     public void ResetHotkeyState()
     {
-        _gamepadHotkeyHeld = 0;
+        lock (_gate)
+        {
+            _gamepadHotkeyHeld = 0;
+        }
+
         Interlocked.Exchange(ref _pendingGamepadHotkeyPresses, 0);
         Interlocked.Exchange(ref _pendingGamepadHotkeyReleases, 0);
     }
@@ -199,21 +221,26 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     /// <inheritdoc />
     public ControllerState GetState(int player)
     {
-        return player >= 0 && player < _states.Length ? _states[player] : ControllerState.Empty;
+        lock (_gate)
+        {
+            return player >= 0 && player < _states.Length ? _states[player] : ControllerState.Empty;
+        }
     }
 
     /// <summary>
     /// Gets the raw platform sample from the last <see cref="Poll"/> for a controller.
     /// </summary>
     /// <remarks>
-    /// Intended for UI previews that apply their own (possibly unsaved) bindings. The
-    /// value is a best-effort snapshot; it is not synchronized with the polling thread.
+    /// Intended for UI previews that apply their own (possibly unsaved) bindings.
     /// </remarks>
     /// <param name="player">Zero-based controller index.</param>
     /// <returns>The last raw sample, or <see cref="GamepadState.Empty"/>.</returns>
     public GamepadState GetRawState(int player)
     {
-        return player >= 0 && player < _rawStates.Length ? _rawStates[player] : GamepadState.Empty;
+        lock (_gate)
+        {
+            return player >= 0 && player < _rawStates.Length ? _rawStates[player] : GamepadState.Empty;
+        }
     }
 
     /// <summary>Gets stable identity metadata for a connected controller by compact index.</summary>
@@ -221,9 +248,12 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     /// <returns>The last polled identity, or a default value when disconnected.</returns>
     public GamepadDeviceInfo GetDeviceInfo(int index)
     {
-        return index >= 0 && index < _count && index < _deviceInfos.Length
-            ? _deviceInfos[index]
-            : default;
+        lock (_gate)
+        {
+            return index >= 0 && index < _count && index < _deviceInfos.Length
+                ? _deviceInfos[index]
+                : default;
+        }
     }
 
     /// <summary>Gets the one-based 3DO player port assigned to a connected controller index.</summary>
@@ -231,28 +261,34 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     /// <returns>The assigned one-based player port, or 0 when the index is disconnected.</returns>
     public int GetAssignedPlayer(int compactIndex)
     {
-        if (compactIndex < 0 || compactIndex >= _count || compactIndex >= _deviceInfos.Length)
+        lock (_gate)
         {
-            return 0;
-        }
+            if (compactIndex < 0 || compactIndex >= _count || compactIndex >= _deviceInfos.Length)
+            {
+                return 0;
+            }
 
-        InputProfile profile = Volatile.Read(ref _profile);
-        GamepadDeviceRoute route = GamepadDeviceRouter.Resolve(profile, _deviceInfos[compactIndex], compactIndex);
-        return route.PlayerIndex + 1;
+            InputProfile profile = Volatile.Read(ref _profile);
+            GamepadDeviceRoute route = GamepadDeviceRouter.Resolve(profile, _deviceInfos[compactIndex], compactIndex);
+            return route.PlayerIndex + 1;
+        }
     }
 
     /// <summary>Gets a best-effort snapshot of connected devices and their latest raw samples.</summary>
     /// <returns>One entry per connected controller in compact index order.</returns>
     public IReadOnlyList<GamepadDeviceSnapshot> GetDevices()
     {
-        var count = Math.Min(_count, _deviceInfos.Length);
-        var devices = new List<GamepadDeviceSnapshot>(count);
-        for (var index = 0; index < count; index++)
+        lock (_gate)
         {
-            devices.Add(new GamepadDeviceSnapshot(_deviceInfos[index], _rawStates[index]));
-        }
+            var count = Math.Min(_count, _deviceInfos.Length);
+            var devices = new List<GamepadDeviceSnapshot>(count);
+            for (var index = 0; index < count; index++)
+            {
+                devices.Add(new GamepadDeviceSnapshot(_deviceInfos[index], _rawStates[index]));
+            }
 
-        return devices;
+            return devices;
+        }
     }
 
     private void UpdateRumble()
@@ -274,18 +310,21 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed)
+        lock (_gate)
         {
-            return;
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        _disposed = true;
-        if (_source.SupportsRumble)
-        {
-            _source.SetRumble(0, 0f, 0f);
-        }
+            _disposed = true;
+            if (_source.SupportsRumble)
+            {
+                _source.SetRumble(0, 0f, 0f);
+            }
 
-        _source.Dispose();
+            _source.Dispose();
+        }
     }
 }
 

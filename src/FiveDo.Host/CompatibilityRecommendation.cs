@@ -108,6 +108,8 @@ public sealed class CompatibilityRecommendation
         }
 
         GameProfile? profile = settings.GetGameProfile(gameId);
+        bool hadProfileAtStart = profile is not null;
+        CropInsets? existingOverscanAtStart = profile?.Overscan;
         GameProfile EnsureProfile()
         {
             if (profile is null)
@@ -244,7 +246,7 @@ public sealed class CompatibilityRecommendation
         {
             GameProfile target = EnsureProfile();
             CropInsets recommended = overscan.Clamp();
-            if (target.Overscan is { } current && !current.IsEmpty)
+            if (hadProfileAtStart && existingOverscanAtStart is not null)
             {
                 skipped.Add("overscan");
             }

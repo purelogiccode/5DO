@@ -1,14 +1,36 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.24.0, the automatic-update,
-hardware-inspector, visual-patch-creator, and per-game-settings release on top of the
-v1.23.0 runtime-patch, recording, notes, IPC, and CEL-profiling release, the v1.22.0 VRR
-and paged library release, the 1.21.3 disc-browser maintenance release, the 1.21.2
-archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop lobby,
-the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
-interpolation, void-bar, and live-clock features.
+All notable changes are recorded here. The project is at v1.25.0, the per-device
+controller mapping, live audio recovery, and compatibility/performance release on top of
+the v1.24.0 automatic-update, hardware-inspector, visual-patch-creator, and per-game-
+settings release, the v1.23.0 runtime-patch, recording, notes, IPC, and CEL-profiling
+release, the v1.22.0 VRR and paged library release, the 1.21.3 disc-browser maintenance
+release, the 1.21.2 archive-scan release, the 1.21.1 desktop maintenance release, the
+1.21.0 desktop lobby, the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the
+1.18.x MDS/CCD, MP4, interpolation, void-bar, and live-clock features.
 
-## [Unreleased]
+## [1.25.0] - 2026-12-15
+
+### Added
+
+- **Per-device controller mapping (`UX-71`).** Gamepads now have stable backend-scoped
+  identities (`xinput:slotN`, `dinput:<guid>`,
+  `evdev:<bus>:<vendor>:<product>:<version>:<discriminator>`, `iokit:...`) and
+  `InputProfile.DeviceProfiles` stores per-device player assignment and binding
+  overrides. Devices without a profile use global player bindings; a profile keeps its
+  player and mapping across hot-plug order changes; named, exported, and per-game input
+  profiles round-trip device profiles; settings schema 16 migrates older files with an
+  empty map. The Input Bindings Gamepad tab adds a Device selector, assigned player,
+  **Detect and map...** guided capture with Skip/cancel, and Remove profile.
+- **ODE virtual-disc homebrew acceptance (`SYS-31`).** The real 3DO ODE Menu browsed
+  and launched a homebrew disc through the guest ODE commands; status-only ODE responses
+  now signal `PollStatus` until drained and the CLI launch path clears DRAM before the
+  cold reset.
+
+### Changed
+
+- **Dependencies.** Avalonia 12.2.2, Vortice 3.9.0, CHDSharp 1.7.5, MDSSharp 1.3.2, and
+  Meziantou.Analyzer 3.0.357, with refreshed lock files.
 
 ### Performance
 

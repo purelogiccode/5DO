@@ -6,8 +6,8 @@ This is the short public roadmap. The authoritative active plan is
 
 ## Current phase
 
-The project is at **v1.24.0** (the automatic-update, hardware-inspector, visual-patch-
-creator, and per-game-settings release on top of v1.23.0).
+The project is at **v1.25.0** (the per-device controller mapping, live audio recovery,
+and compatibility/performance release on top of v1.24.0).
 Windows x64 and Linux x64 are the validated desktop targets; macOS arm64 renders through
 Vulkan/MoltenVK; Linux arm64 and Windows arm64 pass native CLI/frontend runtime smoke.
 The compatibility program is complete on the current corpus:
@@ -20,6 +20,13 @@ The compatibility program is complete on the current corpus:
 - Five self-contained bundles are published (Windows/Linux x64+arm64 and macOS arm64);
   Linux also has `.deb`, `.rpm`, AppImage, and Flatpak assets. The .NET 11 runtime is
   embedded, so no separate runtime is required. Intel macOS is unsupported.
+- v1.25.0 adds stable per-device controller mapping profiles with player assignment,
+  hot-plug preservation, global fallback, and a **Detect and map...** wizard (schema 16);
+  live audio endpoint hot-plug/Bluetooth reconnect recovery with default-device fallback
+  and OSD/log notices; curated AutoBahn Tokio and Eye of Typhoon timing/overscan
+  recommendations; the arbitrary-CEL fast path; older-Windows Direct3D 11 shader
+  compilation; and unique same-frame screenshot names. The ODE virtual-disc homebrew
+  browse/launch acceptance (`SYS-31`) is complete.
 - v1.24.0 adds verified automatic updates with rollback, a read-only live hardware
   inspector with JSON/PNG snapshots and diagnostics attachment, a visual patch creator for
   disc and RAM entries, safe per-game presentation/audio overrides, and the reorganized
@@ -59,7 +66,7 @@ The compatibility program is complete on the current corpus:
   containers, physical CD-DA and read-error recovery, the Steam Deck first-run layout,
   Arcade CRT, RetroAchievements, TAS movies, rewind/run-ahead, cheats, and the library.
 
-## Next (post-1.24.0)
+## Next (post-1.25.0)
 
 The full ordered backlog is in [ImplementationPlan.md](ImplementationPlan.md). The
 short version:
@@ -88,6 +95,10 @@ short version:
 
 **Product and UX**
 
+- Landed in 1.25.0: per-device controller mapping with Detect and map, live audio
+  endpoint hot-plug/reconnect recovery, curated compatibility recommendations,
+  arbitrary-CEL performance fast path, older-Windows D3D11 shader support, and unique
+  screenshot names.
 - Landed in 1.24.0: verified automatic updates with rollback, the read-only hardware
   inspector and diagnostics attachment, the visual patch creator, safe per-game settings,
   the reorganized menu bar, and the macOS Vulkan/App Nap and save-slot/startup fixes.

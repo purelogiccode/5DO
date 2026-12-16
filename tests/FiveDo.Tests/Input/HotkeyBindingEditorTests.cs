@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using FiveDo.Input;
 
@@ -138,6 +139,29 @@ public sealed class HotkeyBindingEditorTests
         Assert.Contains(
             editor.FindConflicts(profile),
             conflict => conflict.Contains("Player 1 A", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void FindConflicts_DetectsGamepadDeviceCollisions()
+    {
+        InputProfile profile = InputProfile.CreateDefault();
+        profile.SetDeviceProfile(GamepadDeviceProfile.Create(
+            new GamepadDeviceInfo("xinput:slot0", GamepadBackendKind.XInput, "Pad A"),
+            player: 1,
+            new Dictionary<string, ControllerButton>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["South"] = ControllerButton.B,
+            }));
+        var editor = new HotkeyBindingEditor(profile);
+        editor.RebindGamepad(HotkeyAction.SaveState, "South");
+
+        Assert.Contains(
+            editor.FindConflicts(profile),
+            conflict => conflict.Contains("device Pad A", StringComparison.Ordinal));
+        editor.ApplyTo(profile);
+        Assert.Contains(
+            profile.FindConflicts(),
+            conflict => conflict.Contains("device Pad A", StringComparison.Ordinal));
     }
 
     [Fact]

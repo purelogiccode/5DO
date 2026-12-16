@@ -23,6 +23,11 @@ public sealed class ScreenshotPathTests
         Assert.EndsWith($"{baseName}-3.png", third, StringComparison.Ordinal);
         Assert.Equal("first", File.ReadAllText(first));
         Assert.Equal("second", File.ReadAllText(second));
+
+        const string orphanBase = "AutoBahn Tokio-20261215-000000000-f007100";
+        File.WriteAllText(Path.Combine(directory.Path, orphanBase + "-native.png"), "orphan");
+        var withOrphan = MainWindow.ResolveUniquePath(directory.Path, orphanBase, ".png");
+        Assert.EndsWith($"{orphanBase}-2.png", withOrphan, StringComparison.Ordinal);
     }
 
     private sealed class TempDirectory : IDisposable

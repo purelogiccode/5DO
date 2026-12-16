@@ -257,6 +257,18 @@ public sealed class CompatibilityCatalogTests
         Assert.Equal(new CropInsets(4, 0, 0, 4), profile.Overscan);
         Assert.Equal(ArmTimingMode.FreeDoCompatible, profile.ArmTiming);
         Assert.Equal(CelTimingMode.FreeDoCompatible, profile.CelTiming);
+
+        var preserved = new AppSettings();
+        preserved.SetGameProfile("F172CAB6", new GameProfile { Overscan = CropInsets.None });
+        CompatibilityApplyResult preservedResult = recommendation.Apply(preserved, "F172CAB6");
+        Assert.Contains("overscan", preservedResult.Skipped, StringComparer.Ordinal);
+        Assert.Equal(CropInsets.None, preserved.GetGameProfile("F172CAB6")!.Overscan);
+
+        var withGlobalCrop = new AppSettings();
+        withGlobalCrop.SetOverscan(new CropInsets(1, 1, 1, 1));
+        CompatibilityApplyResult withGlobalResult = recommendation.Apply(withGlobalCrop, "F172CAB6");
+        Assert.Contains("overscan", withGlobalResult.Applied, StringComparer.Ordinal);
+        Assert.Equal(new CropInsets(4, 0, 0, 4), withGlobalCrop.GetGameProfile("F172CAB6")!.Overscan);
     }
 
     [Fact]
@@ -285,6 +297,9 @@ public sealed class CompatibilityCatalogTests
             new GameProfile { Overscan = new CropInsets(1, 2, 3, 4) });
         Assert.True(settings.TryResolveManualCrop("F172CAB6", out CropInsets custom));
         Assert.Equal(new CropInsets(1, 2, 3, 4), custom);
+
+        settings.SetGameProfile("F172CAB6", new GameProfile { Overscan = null });
+        Assert.False(settings.TryResolveManualCrop("F172CAB6", out _));
     }
 
     [Fact]

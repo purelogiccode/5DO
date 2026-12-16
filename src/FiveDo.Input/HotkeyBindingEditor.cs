@@ -253,6 +253,29 @@ public sealed class HotkeyBindingEditor
             }
         }
 
+        foreach (GamepadDeviceProfile deviceProfile in profile.DeviceProfiles.Values)
+        {
+            if (deviceProfile.Gamepad is not { } deviceBindings)
+            {
+                continue;
+            }
+
+            string deviceName = string.IsNullOrWhiteSpace(deviceProfile.Name)
+                ? deviceProfile.DeviceId
+                : deviceProfile.Name;
+            foreach ((var control, ControllerButton button) in deviceBindings)
+            {
+                if (button == ControllerButton.None
+                    || !gamepadControls.TryGetValue(control, out HotkeyAction action))
+                {
+                    continue;
+                }
+
+                conflicts.Add(
+                    $"Gamepad hotkey '{control}' ({GetDisplayName(action)}) is also bound to device {deviceName} {button}.");
+            }
+        }
+
         return conflicts;
     }
 

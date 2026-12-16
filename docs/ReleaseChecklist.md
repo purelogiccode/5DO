@@ -1,14 +1,18 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.24.0 is the current release**; five bundles (Windows/Linux
+**Release timing:** **v1.25.0 is the current release**; five bundles (Windows/Linux
 x64+arm64 and macOS arm64) are built from the same gates used for v1.0.0, v1.1.0, and
-v1.2.x. macOS is published as a DMG. v1.24.0 is the automatic-update, hardware-inspector,
-visual-patch-creator, and per-game-settings release: unsigned download/verify/stage/restart
-with rollback, a read-only live hardware inspector with JSON/PNG snapshots and diagnostics
-attachment, disc/RAM patch creation, safe per-game presentation/audio overrides, and the
-reorganized desktop menus. v1.23.0 was the runtime-patch, recording, notes, IPC, and
-CEL-profiling release. v1.22.0 was the VRR and paged-library release:
+v1.2.x. macOS is published as a DMG. v1.25.0 is the per-device controller mapping, live
+audio recovery, and compatibility/performance release: stable backend-scoped gamepad
+profiles with player assignment, hot-plug preservation, global fallback, and the Detect
+and map wizard (schema 16); OpenAL default-endpoint/Bluetooth reconnect recovery with
+fallback and OSD/log notices; curated AutoBahn Tokio and Eye of Typhoon timing/overscan
+recommendations; the arbitrary-CEL fast path; older-Windows Direct3D 11 shader
+compatibility; and unique same-frame screenshot names. v1.24.0 was the automatic-update,
+hardware-inspector, visual-patch-creator, and per-game-settings release. v1.23.0 was the
+runtime-patch, recording, notes, IPC, and CEL-profiling release. v1.22.0 was the VRR and
+paged-library release:
 adaptive-sync presentation follows the emulated field rate, the game library opens with
 30 rows plus on-demand 100-row pages and a cache-first first page, and the welcome-guide
 folder/cache bug reports are fixed. v1.21.3 was the disc-browser and presentation
@@ -77,6 +81,34 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 `docs/Compatibility.md`, `docs/KnownIssues.md`, and `CHANGELOG.md` as items complete.
 
 ---
+
+## 1.25.0 per-device input and audio-recovery gate
+
+- [x] Add stable per-device controller identities and per-device profiles with player
+      assignment, hot-plug preservation, global fallback, per-device overrides, the Detect
+      and map wizard, named/exported/per-game roundtrip, and schema-16 migration.
+- [x] Add live OpenAL endpoint hot-plug, Windows default-endpoint change, disconnect, and
+      fill-loop recovery without resetting emulation; wait for missing devices, fall back
+      from unavailable configured devices with retry, and surface OSD/log notices.
+- [x] Add curated AutoBahn Tokio and Eye of Typhoon timing/overscan recommendations,
+      cold-start tuning retune, and high-resolution overscan scaling.
+- [x] Add the arbitrary-CEL fast path and no per-CEL allocation, fix Direct3D 11 explicit
+      LOD shader sampling, suppress bug reports for handled D3D/disc-read errors, and
+      make repeated screenshot names unique.
+- [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, status, release notes,
+      AppStream metadata, MkDocs navigation, and whats-new to 1.25.0.
+- [x] Full suite **3,372/3,372**; `dotnet build`, `dotnet format`,
+      `jb inspectcode --severity=WARNING` (**0 results**), and `mkdocs build --strict`
+      clean; desktop `--smoke-test` passes.
+- [ ] Windows x64 and Linux x64 bundles pass `--version`, `selftest` 15/15, and the
+      frontend smoke; the arm64 and macOS bundles are built by the tag workflow.
+- [ ] Push `master`, tag `v1.25.0`, and verify the release workflow publishes the five
+      bundles, Linux packages, and both checksum manifests.
+- [ ] Download the published bundles, verify every checksum entry, and record the release
+      run, hashes, and platform results in [Compatibility.md](Compatibility.md) and
+      [Status.md](Status.md).
+- [ ] Update the AUR `PKGBUILD` `pkgver` and architecture checksums from the published
+      Linux tarballs.
 
 ## 1.24.0 automatic-update and inspector gate
 

@@ -1,5 +1,16 @@
 # Project Status and Next Steps
 
+**2026-12-15, v1.25.0 release:** the per-device controller mapping, live audio recovery,
+and compatibility/performance release. Gamepads have stable backend-scoped identities and
+per-device mapping profiles with player assignment, hot-plug preservation, global
+fallback, and the Detect and map wizard (schema 16). Live OpenAL output recovers from
+default endpoint changes, Bluetooth reconnects, and device loss in place with fallback
+and OSD/log notices. Curated AutoBahn Tokio and Eye of Typhoon timing/overscan
+recommendations apply with automatic fixes, the arbitrary-CEL fast path improves
+CEL-heavy scenes without changing hashes, Direct3D 11 shaders compile on older Windows
+D3DCompiler builds, and repeated screenshots use unique names. Suite **3,372/3,372**,
+build, format, InspectCode, strict docs, and the desktop smoke pass.
+
 **2026-12-15, live audio endpoint hot-plug recovery (`AUD-03`):** live OpenAL output now
 detects endpoint loss (`ALC_EXT_disconnect`), Windows default playback changes (Core
 Audio default endpoint query) and fill-loop/queue failures, then reopens the device in
@@ -7,13 +18,14 @@ place without resetting the machine, DSP state, save states, recordings, or fram
 hashes. A missing endpoint waits and starts when it appears; an explicit
 `--audio-device`/Settings selection falls back to the default device with a notice and
 returns when available; the desktop shows OSD notices and the CLI logs them. New
-`OpenAlAudioOutputRecoveryTests` (8) cover default switching, disconnect/reconnect,
+`OpenAlAudioOutputRecoveryTests` (11) cover default switching, disconnect/reconnect,
 missing-device wait, explicit fallback/return, strict creation, exception/queue-error
-recovery, and zero session/source/buffer leaks. Windows x64 hardware validation moved
+recovery, persistent unqueue/source-state failure recovery, default-name mismatch
+tracking, and zero session/source/buffer leaks. Windows x64 hardware validation moved
 live audio between the JBL DUET NC Bluetooth headphones and NVIDIA HDMI with 0
 drops/underruns, recovered an audio-service disconnect in ~0.54 s, and matched null-audio
 frame/PC/audio hashes (`0x4368642D`, `0x000B9E24`, `0xE8041A58`) across a mid-run switch
-and restart. Suite **3,367/3,367**, build, format, and strict docs pass. See
+and restart. Suite **3,372/3,372**, build, format, and strict docs pass. See
 [`Audio.md`](Audio.md) and [`KnownIssues.md`](KnownIssues.md).
 
 **2026-12-15, per-device controller mapping (`UX-71`):** gamepads now have stable
