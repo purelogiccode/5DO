@@ -10,6 +10,14 @@ archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
 
+## [Unreleased]
+
+### Fixed
+
+- **Run-ahead auto-disable no longer files a bug report.** The automatic fallback after
+  repeated frame overruns is a handled performance condition shown in the status/OSD, so
+  its warning is logged with `WithoutBugReport()` (issues #71177).
+
 ## [1.25.1] - 2026-12-16
 
 ### Added

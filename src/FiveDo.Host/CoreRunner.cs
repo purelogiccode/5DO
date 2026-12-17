@@ -876,8 +876,12 @@ public sealed class CoreRunner : IDisposable
                             Volatile.Write(ref _runAheadFrames, 0);
                             Volatile.Write(ref _runAheadAutoDisabled, true);
                             _runAheadOverruns = 0;
-                            Serilog.Log.Warning(
-                                "Run-ahead disabled automatically after repeated frame overruns.");
+                            // Run-ahead auto-disable is a handled fallback shown in the
+                            // status/OSD, not a defect report.
+                            Serilog.Log.ForContext<CoreRunner>()
+                                .WithoutBugReport()
+                                .Warning(
+                                    "Run-ahead disabled automatically after repeated frame overruns.");
                         }
                     }
                     else
