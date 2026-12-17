@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -154,7 +155,9 @@ public sealed class SecureTokenStore
             or System.ComponentModel.Win32Exception
             or InvalidOperationException)
         {
-            Serilog.Log.Warning(exception, "The secure RetroAchievements token could not be written.");
+            Serilog.Log.Logger.WithoutBugReport().Warning(
+                exception,
+                "The secure RetroAchievements token could not be written.");
             return false;
         }
     }
@@ -257,7 +260,7 @@ public sealed class SecureTokenStore
                     CryptProtectUiForbidden,
                     out DataBlob output))
             {
-                Serilog.Log.Warning(
+                Serilog.Log.Logger.WithoutBugReport().Warning(
                     "CryptProtectData failed with Win32 error {Error}.",
                     Marshal.GetLastWin32Error());
                 return false;

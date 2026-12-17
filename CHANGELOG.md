@@ -17,6 +17,12 @@ interpolation, void-bar, and live-clock features.
 - **Run-ahead auto-disable no longer files a bug report.** The automatic fallback after
   repeated frame overruns is a handled performance condition shown in the status/OSD, so
   its warning is logged with `WithoutBugReport()` (issues #71177).
+- **Handled fallback and environmental warnings no longer file bug reports.** Run-ahead
+  snapshot rejection, invalid fallback NVRAM images, secure-token save failures, audio
+  tap/device/shutdown failures, RetroAchievements queue and server conditions, donation
+  verification API failures, renderer/device fallbacks, user file/settings/cheat/movie/
+  recording/export failures across the desktop shell, and invalid frontend CLI options now
+  log with `WithoutBugReport()` while remaining in local logs and UI messages.
 
 ## [1.25.1] - 2026-12-16
 

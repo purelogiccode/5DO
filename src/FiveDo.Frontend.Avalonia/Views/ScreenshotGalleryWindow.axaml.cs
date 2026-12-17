@@ -10,6 +10,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 
 namespace FiveDo.Frontend.Avalonia.Views;
@@ -274,7 +275,7 @@ public partial class ScreenshotGalleryWindow : Window
         {
             // An exception escaping an async void handler terminates the process, so
             // every failure (including picker and platform errors) must be contained.
-            Serilog.Log.Error(exception, "Screenshot export failed.");
+            Serilog.Log.Logger.WithoutBugReport().Error(exception, "Screenshot export failed.");
             StatusText.Text = $"Could not export the screenshot: {exception.Message}";
         }
     }

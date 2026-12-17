@@ -112,7 +112,7 @@ public sealed class NvramStore : IDisposable
             }
             catch (InvalidDataException exception)
             {
-                Serilog.Log.Warning(
+                Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
                     exception,
                     "Fallback NVRAM image {Path} is invalid; continuing with the next candidate.",
                     fallback);

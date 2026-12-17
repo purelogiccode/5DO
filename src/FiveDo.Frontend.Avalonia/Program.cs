@@ -113,7 +113,10 @@ internal static class Program
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Warning(exception, "Could not write netplay automation file {Path}.", path);
+            Serilog.Log.Logger.WithoutBugReport().Warning(
+                exception,
+                "Could not write netplay automation file {Path}.",
+                path);
         }
     }
 
@@ -305,7 +308,7 @@ internal static class Program
             SkipUpdateCheck = HasFlag(args, "--no-update-check");
             if (!GlBackendOption.TryParse(backendText, out GlBackend backend))
             {
-                Serilog.Log.Warning(
+                Serilog.Log.Logger.WithoutBugReport().Warning(
                     "Unrecognized --gl-backend value {Backend}; use auto, wgl, angle, software, vulkan, or d3d11.",
                     backendText);
                 Environment.ExitCode = 1;
@@ -318,7 +321,9 @@ internal static class Program
             {
                 if (!VkProbeOptions.TryParseWindow(args, out VkProbeOptions? windowProbe, out var windowProbeError))
                 {
-                    Serilog.Log.Warning("Invalid Vulkan window probe options: {Error}.", windowProbeError);
+                    Serilog.Log.Logger.WithoutBugReport().Warning(
+                        "Invalid Vulkan window probe options: {Error}.",
+                        windowProbeError);
                     Environment.ExitCode = 1;
                     return;
                 }
@@ -332,7 +337,9 @@ internal static class Program
             {
                 if (!VkProbeOptions.TryParse(args, out VkProbeOptions? vkProbe, out var vkProbeError))
                 {
-                    Serilog.Log.Warning("Invalid Vulkan probe options: {Error}.", vkProbeError);
+                    Serilog.Log.Logger.WithoutBugReport().Warning(
+                        "Invalid Vulkan probe options: {Error}.",
+                        vkProbeError);
                     Environment.ExitCode = 1;
                     return;
                 }
@@ -346,7 +353,9 @@ internal static class Program
             {
                 if (!D3dProbeOptions.TryParseWindow(args, out D3dProbeOptions? windowProbe, out var windowProbeError))
                 {
-                    Serilog.Log.Warning("Invalid Direct3D window probe options: {Error}.", windowProbeError);
+                    Serilog.Log.Logger.WithoutBugReport().Warning(
+                        "Invalid Direct3D window probe options: {Error}.",
+                        windowProbeError);
                     Environment.ExitCode = 1;
                     return;
                 }
@@ -360,7 +369,9 @@ internal static class Program
             {
                 if (!D3dProbeOptions.TryParse(args, out D3dProbeOptions? d3dProbe, out var d3dProbeError))
                 {
-                    Serilog.Log.Warning("Invalid Direct3D probe options: {Error}.", d3dProbeError);
+                    Serilog.Log.Logger.WithoutBugReport().Warning(
+                        "Invalid Direct3D probe options: {Error}.",
+                        d3dProbeError);
                     Environment.ExitCode = 1;
                     return;
                 }
@@ -387,7 +398,9 @@ internal static class Program
             {
                 if (!GlProbeOptions.TryParse(args, out GlProbeOptions? probe, out var probeError))
                 {
-                    Serilog.Log.Warning("Invalid GPU probe options: {Error}.", probeError);
+                    Serilog.Log.Logger.WithoutBugReport().Warning(
+                        "Invalid GPU probe options: {Error}.",
+                        probeError);
                     Environment.ExitCode = 1;
                     return;
                 }
@@ -556,7 +569,7 @@ internal static class Program
         {
             // A failed marker write must not turn a successful window launch into a
             // crash; the process exit code remains the authoritative smoke result.
-            Serilog.Log.Error(exception, "Smoke marker write failed.");
+            Serilog.Log.Logger.WithoutBugReport().Error(exception, "Smoke marker write failed.");
         }
     }
 

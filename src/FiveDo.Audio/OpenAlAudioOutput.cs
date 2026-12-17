@@ -248,7 +248,9 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 _tapError = exception.Message;
-                Serilog.Log.Warning(exception, "Audio tap could not be created; continuing without it.");
+                Serilog.Log.ForContext("SuppressBugReport", false).Warning(
+                    exception,
+                    "Audio tap could not be created; continuing without it.");
             }
         }
 
@@ -1443,7 +1445,9 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         {
             // A lost device or driver failure must not crash emulation.
             _deviceFailed = true;
-            Serilog.Log.Error(exception, "OpenAL audio fill loop stopped; the device failed.");
+            Serilog.Log.ForContext("SuppressBugReport", false).Error(
+                exception,
+                "OpenAL audio fill loop stopped; the device failed.");
         }
         finally
         {
@@ -1476,7 +1480,8 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         {
             // The fill thread is stuck inside an OpenAL call. Leave the shared context
             // and tap alive rather than destroying objects it may still be using.
-            Serilog.Log.Warning("The OpenAL fill thread did not stop within the shutdown window.");
+            Serilog.Log.ForContext("SuppressBugReport", false).Warning(
+                "The OpenAL fill thread did not stop within the shutdown window.");
             return;
         }
 

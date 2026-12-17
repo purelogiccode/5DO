@@ -1072,7 +1072,7 @@ public sealed class CoreRunner : IDisposable
         }
         catch (InvalidStateException exception)
         {
-            Serilog.Log.Warning(exception, "Run-ahead state snapshot was rejected; falling back to the normal frame path.");
+            LogRunAheadSnapshotRejected(exception);
             _runAheadSnapshot.Invalidate();
             Volatile.Write(ref _runAheadFrames, 0);
             Volatile.Write(ref _runAheadAutoDisabled, true);
@@ -1083,6 +1083,17 @@ public sealed class CoreRunner : IDisposable
             _machine.AudioSink = audioSink;
             _machine.FrameSink = frameSink;
         }
+    }
+
+    private static void LogRunAheadSnapshotRejected(Exception exception)
+    {
+        // Incompatible snapshot state falls back to the normal frame path and is
+        // shown in the status/OSD, so it is not a defect report.
+        Serilog.Log.ForContext<CoreRunner>()
+            .WithoutBugReport()
+            .Warning(
+                exception,
+                "Run-ahead state snapshot was rejected; falling back to the normal frame path.");
     }
 
     private void ConfigureFrameDelay()

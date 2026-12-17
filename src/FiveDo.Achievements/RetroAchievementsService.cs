@@ -917,7 +917,7 @@ public sealed class RetroAchievementsService : IDisposable
                     if (error != RcError.Ok)
                     {
                         unsupported = true;
-                        Log.Warning(
+                        Log.ForContext("SuppressBugReport", false).Warning(
                             "RetroAchievements achievement {AchievementId} has an unsupported definition: {Error}",
                             achievement.Id,
                             error);
@@ -947,7 +947,7 @@ public sealed class RetroAchievementsService : IDisposable
                 RcError richPresenceError = runtime.ActivateRichPresence(game.RichPresence);
                 if (richPresenceError != RcError.Ok)
                 {
-                    Log.Warning(
+                    Log.ForContext("SuppressBugReport", false).Warning(
                         "RetroAchievements rich-presence script for game {GameId} failed to parse: {Error}",
                         game.GameId,
                         richPresenceError);
@@ -1321,7 +1321,7 @@ public sealed class RetroAchievementsService : IDisposable
                 await Task.Delay(AwardRetryDelayMilliseconds, cancellationToken).ConfigureAwait(false);
             }
 
-            Log.Warning(
+            Log.ForContext("SuppressBugReport", false).Warning(
                 "RetroAchievements could not award achievement {AchievementId}; it remains queued: {Error}",
                 pending.AchievementId,
                 error);
@@ -1386,7 +1386,7 @@ public sealed class RetroAchievementsService : IDisposable
                     QueueLeaderboardScore(game, leaderboardId, value, username);
                 }
 
-                Log.Warning(
+                Log.ForContext("SuppressBugReport", false).Warning(
                     "RetroAchievements leaderboard {LeaderboardId} submission failed: {Error}",
                     leaderboardId,
                     result.Error);
@@ -1852,7 +1852,7 @@ public sealed class RetroAchievementsService : IDisposable
                     else if (IsPermanentAwardError(result.Error))
                     {
                         _pendingUnlocks.Remove(pending.AchievementId, pending.Username, pending.Hardcore);
-                        Log.Warning(
+                        Log.ForContext("SuppressBugReport", false).Warning(
                             "RetroAchievements dropped rejected queued unlock {AchievementId}: {Error}",
                             pending.AchievementId,
                             result.Error);
@@ -1960,7 +1960,7 @@ public sealed class RetroAchievementsService : IDisposable
                     else if (!IsTransientAwardError(result.Error))
                     {
                         _pendingLeaderboards.Remove(pending);
-                        Log.Warning(
+                        Log.ForContext("SuppressBugReport", false).Warning(
                             "RetroAchievements dropped queued leaderboard {LeaderboardId}: {Error}",
                             pending.LeaderboardId,
                             result.Error);

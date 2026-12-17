@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 
 namespace FiveDo.Frontend.Avalonia.Views;
@@ -208,7 +209,7 @@ internal sealed class FfmpegInstallWindow : Window
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Error(exception, "FFmpeg installation failed.");
+            Serilog.Log.Logger.WithoutBugReport().Error(exception, "FFmpeg installation failed.");
             if (!_closed)
             {
                 _status.Text = exception.Message;

@@ -216,7 +216,10 @@ public partial class DiscBrowserWindow : Window
             or ArgumentException)
         {
             StatusText.Text = $"Extraction failed: {exception.Message}";
-            Serilog.Log.Error(exception, "Disc extraction failed for {Path}.", _discPath);
+            Serilog.Log.Logger.WithoutBugReport().Error(
+                exception,
+                "Disc extraction failed for {Path}.",
+                _discPath);
         }
         finally
         {

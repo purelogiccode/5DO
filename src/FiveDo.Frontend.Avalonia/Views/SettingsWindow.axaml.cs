@@ -1347,7 +1347,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception)
         {
-            Serilog.Log.Warning(exception, "Audio test tone failed.");
+            Serilog.Log.Logger.WithoutBugReport().Warning(exception, "Audio test tone failed.");
             TestAudioText.Text = $"Test tone failed: {exception.Message}";
         }
         finally

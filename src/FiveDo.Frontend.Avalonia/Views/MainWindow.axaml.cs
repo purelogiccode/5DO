@@ -463,7 +463,7 @@ public partial class MainWindow : Window, IDisposable
                 SaveWindowGeometry();
                 if (!AppSettingsStore.Save(_settings))
                 {
-                    _logger.ForCategory(LogCategory.Host).Warning(
+                    _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                         "Window geometry could not be saved; check the data folder permissions.");
                 }
 
@@ -1340,7 +1340,7 @@ public partial class MainWindow : Window, IDisposable
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
-                    _logger.ForCategory(LogCategory.Storage).Warning(
+                    _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
                         exception,
                         "The disc-patch profile could not be saved.");
                 }
@@ -1407,7 +1407,7 @@ public partial class MainWindow : Window, IDisposable
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             StatusText.Text = $"Recommended settings could not be saved: {exception.Message}";
-            _logger.ForCategory(LogCategory.Host).Warning(
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 exception,
                 "Compatibility settings could not be saved.");
             return;
@@ -1772,7 +1772,7 @@ public partial class MainWindow : Window, IDisposable
     {
         if (!_running || _machine is null)
         {
-            _logger.ForCategory(LogCategory.Storage).Warning(
+            _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
                 "Ignored an ODE disc launch while emulation was not running: {Path}.",
                 path);
             return;
@@ -3431,7 +3431,9 @@ public partial class MainWindow : Window, IDisposable
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             StatusText.Text = $"Diagnostics bundle failed: {exception.Message}";
-            _logger.ForCategory(LogCategory.Host).Error(exception, "Diagnostics bundle failed.");
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Error(
+                exception,
+                "Diagnostics bundle failed.");
             ShowError("Diagnostics bundle", exception.Message);
         }
         finally
@@ -3549,7 +3551,9 @@ public partial class MainWindow : Window, IDisposable
             recorder?.Dispose();
             RecordAudioMenuItem.Header = "Record Audio...";
             ShowError("Audio recording", exception.Message);
-            _logger.ForCategory(LogCategory.Audio).Error(exception, "Audio recording failed to start.");
+            _logger.ForCategory(LogCategory.Audio).WithoutBugReport().Error(
+                exception,
+                "Audio recording failed to start.");
         }
     }
 
@@ -3574,7 +3578,7 @@ public partial class MainWindow : Window, IDisposable
             // detach rather than disposing a recorder that may still be in use.
             _audioRecorder = recorder;
             _audioRecordingPath = path;
-            _logger.ForCategory(LogCategory.Audio).Warning(
+            _logger.ForCategory(LogCategory.Audio).WithoutBugReport().Warning(
                 exception,
                 "Audio recording could not be detached from the stopping core thread.");
             return;
@@ -3726,7 +3730,9 @@ public partial class MainWindow : Window, IDisposable
             _gifPath = null;
             RecordGifMenuItem.Header = "Record GIF...";
             ShowError("GIF recording", exception.Message);
-            _logger.ForCategory(LogCategory.Video).Error(exception, "GIF recording failed to start.");
+            _logger.ForCategory(LogCategory.Video).WithoutBugReport().Error(
+                exception,
+                "GIF recording failed to start.");
         }
     }
 
@@ -3905,7 +3911,9 @@ public partial class MainWindow : Window, IDisposable
             recorder?.Dispose();
             RecordMp4MenuItem.Header = "Record MP4...";
             ShowError("MP4 recording", exception.Message);
-            _logger.ForCategory(LogCategory.Video).Error(exception, "MP4 recording failed to start.");
+            _logger.ForCategory(LogCategory.Video).WithoutBugReport().Error(
+                exception,
+                "MP4 recording failed to start.");
         }
     }
 
@@ -3939,7 +3947,7 @@ public partial class MainWindow : Window, IDisposable
             }
             catch (InvalidOperationException exception)
             {
-                _logger.ForCategory(LogCategory.Video).Warning(
+                _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
                     exception,
                     "MP4 recording could not be detached from the stopping core thread.");
                 return;
@@ -3961,7 +3969,7 @@ public partial class MainWindow : Window, IDisposable
         {
             _mp4Recorder = recorder;
             _mp4Path = path;
-            _logger.ForCategory(LogCategory.Video).Warning(
+            _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
                 exception,
                 "MP4 recording could not be detached from the stopping core thread.");
             return;
@@ -3995,7 +4003,9 @@ public partial class MainWindow : Window, IDisposable
         catch (Exception exception) when (exception is IOException or InvalidOperationException)
         {
             ShowError("MP4 recording", exception.Message);
-            _logger.ForCategory(LogCategory.Video).Error(exception, "MP4 recording failed to finish.");
+            _logger.ForCategory(LogCategory.Video).WithoutBugReport().Error(
+                exception,
+                "MP4 recording failed to finish.");
         }
         finally
         {
@@ -4375,7 +4385,7 @@ public partial class MainWindow : Window, IDisposable
     {
         StatusText.Text = $"Screenshot failed: {exception.Message}";
         ShowOsd("Screenshot could not be saved.", OsdSeverity.Warning);
-        _logger.ForCategory(LogCategory.Host).Error(
+        _logger.ForCategory(LogCategory.Host).WithoutBugReport().Error(
             exception,
             "Screenshot could not be written to {Path}.",
             path);
@@ -4452,7 +4462,7 @@ public partial class MainWindow : Window, IDisposable
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
             StatusText.Text = $"Input recording could not be saved: {exception.Message}";
-            _logger.ForCategory(LogCategory.Input).Warning(
+            _logger.ForCategory(LogCategory.Input).WithoutBugReport().Warning(
                 exception,
                 "Input recording save failed: {Path}.",
                 path);
@@ -4577,7 +4587,10 @@ public partial class MainWindow : Window, IDisposable
             or ArgumentException)
         {
             StatusText.Text = $"Movie could not be loaded: {exception.Message}";
-            _logger.ForCategory(LogCategory.Host).Warning(exception, "Movie load failed: {Path}.", path);
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
+                exception,
+                "Movie load failed: {Path}.",
+                path);
             return;
         }
 
@@ -4722,7 +4735,7 @@ public partial class MainWindow : Window, IDisposable
             or ArgumentException)
         {
             StatusText.Text = $"Movie could not be saved: {exception.Message}";
-            _logger.ForCategory(LogCategory.Host).Warning(
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 exception,
                 "Movie save failed: {Path}.",
                 recordingPath);
@@ -4861,7 +4874,7 @@ public partial class MainWindow : Window, IDisposable
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            _logger.ForCategory(LogCategory.Host).Warning(
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 exception,
                 "Screenshot metadata could not be written for {Path}.",
                 path);
@@ -5508,7 +5521,7 @@ public partial class MainWindow : Window, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            _logger.ForCategory(LogCategory.Host).Warning(
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 exception,
                 "Could not open the donation page.");
             StatusText.Text = "Could not open the donation page.";
@@ -6948,7 +6961,9 @@ public partial class MainWindow : Window, IDisposable
         catch (FormatException exception)
         {
             StatusText.Text = $"Settings error: {exception.Message}";
-            _logger.ForCategory(LogCategory.Host).Warning(exception, "Settings dialog returned invalid values.");
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
+                exception,
+                "Settings dialog returned invalid values.");
             return;
         }
 
@@ -7725,7 +7740,7 @@ public partial class MainWindow : Window, IDisposable
             or FormatException
             or NotSupportedException)
         {
-            _logger.ForCategory(LogCategory.Host).Warning(
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 exception,
                 "Memory-viewer cheat add failed.");
             StatusText.Text = "The cheat could not be added: " + exception.Message;
@@ -8030,7 +8045,7 @@ public partial class MainWindow : Window, IDisposable
         }
         catch (ArgumentOutOfRangeException exception)
         {
-            _logger.ForCategory(LogCategory.Host).Warning(
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 exception,
                 "Invalid OSD settings; using defaults.");
             options = new OsdOptions();
@@ -9085,7 +9100,7 @@ public partial class MainWindow : Window, IDisposable
         VulkanVideo.IsVisible = false;
         if (OperatingSystem.IsMacOS())
         {
-            _logger.ForCategory(LogCategory.Video).Warning(
+            _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
                 exception,
                 "The native Metal surface failed; falling back to the MoltenVK offscreen presenter.");
             StartCpuFallback(exception, allowGpuPresenters: true, allowNativeVulkan: false);
@@ -9436,7 +9451,7 @@ public partial class MainWindow : Window, IDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             vulkan?.Dispose();
-            _logger.ForCategory(LogCategory.Video).Warning(
+            _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
                 exception,
                 "The Vulkan/MoltenVK presenter is unavailable; using the CPU presenter.");
             return new CpuVideoRenderer { Settings = settings };
@@ -9564,7 +9579,7 @@ public partial class MainWindow : Window, IDisposable
                 {
                     // macOS has no Avalonia OpenGL presenter; keep MoltenVK, but fall
                     // back to its offscreen readback presenter instead of the CPU path.
-                    _logger.ForCategory(LogCategory.Video).Warning(
+                    _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
                         vulkanException,
                         "The native Metal surface is unavailable; using the MoltenVK offscreen presenter.");
                     StartCpuFallback(vulkanException, allowGpuPresenters, allowNativeVulkan: false);
@@ -9753,7 +9768,7 @@ public partial class MainWindow : Window, IDisposable
         }
         catch (ArgumentOutOfRangeException exception)
         {
-            _logger.ForCategory(LogCategory.Host).Warning(
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 exception,
                 "Invalid rewind settings; using the defaults.");
             return RewindOptions.Default;
@@ -9779,7 +9794,7 @@ public partial class MainWindow : Window, IDisposable
                 entry => entry.Enabled && entry.HasError);
             if (invalid is not null)
             {
-                _logger.ForCategory(LogCategory.Host).Warning(
+                _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                     "Cheat {Name} in {Path} is invalid and will not run: {Error}",
                     invalid.Name,
                     _cheatPath,
@@ -9797,7 +9812,7 @@ public partial class MainWindow : Window, IDisposable
             or NotSupportedException)
         {
             _cheats = new CheatSet();
-            _logger.ForCategory(LogCategory.Host).Warning(
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 exception,
                 "Cheat file {Path} could not be loaded.",
                 _cheatPath);
@@ -9865,7 +9880,7 @@ public partial class MainWindow : Window, IDisposable
                 or UnauthorizedAccessException
                 or ArgumentException)
             {
-                _logger.ForCategory(LogCategory.Storage).Warning(
+                _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
                     exception,
                     "Could not classify BIOS {Path} for region selection.",
                     path);

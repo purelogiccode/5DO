@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading;
 using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
@@ -52,6 +53,38 @@ public sealed class RunAheadLoggingTests
             logEvent.Level == LogEventLevel.Warning
             && logEvent.RenderMessage().Contains(
                 "Run-ahead disabled automatically",
+                StringComparison.Ordinal));
+        Assert.NotNull(warning);
+        Assert.True(BugReportSink.IsSuppressed(warning));
+    }
+
+    [Fact]
+    public void CoreRunner_RunAheadSnapshotRejection_IsLoggedWithoutFilingABugReport()
+    {
+        var sink = new CapturingSink();
+        using Logger logger = new LoggerConfiguration()
+            .MinimumLevel.Verbose()
+            .WriteTo.Sink(sink)
+            .CreateLogger();
+        ILogger previous = Log.Logger;
+        Log.Logger = logger;
+        try
+        {
+            MethodInfo logRejection = typeof(CoreRunner).GetMethod(
+                "LogRunAheadSnapshotRejected",
+                BindingFlags.Static | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("LogRunAheadSnapshotRejected was not found.");
+            logRejection.Invoke(null, [new InvalidStateException("incompatible section")]);
+        }
+        finally
+        {
+            Log.Logger = previous;
+        }
+
+        LogEvent? warning = sink.Events.Find(logEvent =>
+            logEvent.Level == LogEventLevel.Warning
+            && logEvent.RenderMessage().Contains(
+                "Run-ahead state snapshot was rejected",
                 StringComparison.Ordinal));
         Assert.NotNull(warning);
         Assert.True(BugReportSink.IsSuppressed(warning));

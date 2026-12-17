@@ -15,6 +15,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host.Netplay;
 using FiveDo.Host.Netplay.Lobby;
 using FiveDo.Lobby.Protocol;
@@ -494,7 +495,7 @@ internal sealed class NetplayWindow : Window
             _status.Text = exception is LobbyApiException lobbyError
                 ? LobbyErrorMessages.Describe(lobbyError)
                 : exception.Message;
-            Serilog.Log.Error(exception, "Netplay setup failed.");
+            Serilog.Log.Logger.WithoutBugReport().Error(exception, "Netplay setup failed.");
         }
         finally
         {

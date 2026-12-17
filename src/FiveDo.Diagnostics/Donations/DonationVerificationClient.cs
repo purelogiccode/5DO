@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Diagnostics.Donations;
 
@@ -98,7 +99,8 @@ public static class DonationVerificationClient
                 .ConfigureAwait(false);
             if (result is null)
             {
-                Serilog.Log.Warning("The donation verification API returned an empty response.");
+                Serilog.Log.Logger.WithoutBugReport().Warning(
+                    "The donation verification API returned an empty response.");
                 return new DonationVerificationResult(DonationVerificationStatus.Unavailable);
             }
 
@@ -121,17 +123,23 @@ public static class DonationVerificationClient
         }
         catch (JsonException exception)
         {
-            Serilog.Log.Warning(exception, "The donation verification API returned invalid JSON.");
+            Serilog.Log.Logger.WithoutBugReport().Warning(
+                exception,
+                "The donation verification API returned invalid JSON.");
             return new DonationVerificationResult(DonationVerificationStatus.Unavailable);
         }
         catch (NotSupportedException exception)
         {
-            Serilog.Log.Warning(exception, "The donation verification API response format is not supported.");
+            Serilog.Log.Logger.WithoutBugReport().Warning(
+                exception,
+                "The donation verification API response format is not supported.");
             return new DonationVerificationResult(DonationVerificationStatus.Unavailable);
         }
         catch (InvalidOperationException exception)
         {
-            Serilog.Log.Warning(exception, "The donation verification request could not be created.");
+            Serilog.Log.Logger.WithoutBugReport().Warning(
+                exception,
+                "The donation verification request could not be created.");
             return new DonationVerificationResult(DonationVerificationStatus.Unavailable);
         }
     }
@@ -141,7 +149,8 @@ public static class DonationVerificationClient
         var code = (int)statusCode;
         if (statusCode == HttpStatusCode.Unauthorized)
         {
-            Serilog.Log.Warning("The donation verification API rejected the configured API key.");
+            Serilog.Log.Logger.WithoutBugReport().Warning(
+                "The donation verification API rejected the configured API key.");
             return;
         }
 
@@ -156,6 +165,8 @@ public static class DonationVerificationClient
             return;
         }
 
-        Serilog.Log.Warning("Donation verification failed with status {StatusCode}.", code);
+        Serilog.Log.Logger.WithoutBugReport().Warning(
+            "Donation verification failed with status {StatusCode}.",
+            code);
     }
 }

@@ -69,7 +69,7 @@ public partial class MainWindow : IIpcSessionControl
             or IpcEndpointUnavailableException
             or InvalidOperationException)
         {
-            _logger.ForCategory(LogCategory.Host).Warning(
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 exception,
                 "The IPC control socket could not start.");
             StatusText.Text = $"IPC control could not start: {exception.Message}";
@@ -601,7 +601,7 @@ public partial class MainWindow : IIpcSessionControl
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            _logger.ForCategory(LogCategory.Host).Warning(
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 exception,
                 "The cheat file could not be saved after an IPC toggle.");
             throw new IpcCommandException(

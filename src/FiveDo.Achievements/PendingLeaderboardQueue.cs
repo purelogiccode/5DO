@@ -236,7 +236,9 @@ internal sealed class PendingLeaderboardQueue
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // A transient read failure must not rename a queue that may still be valid.
-            Log.Warning(exception, "RetroAchievements pending leaderboard queue could not be read");
+            Log.ForContext("SuppressBugReport", false).Warning(
+                exception,
+                "RetroAchievements pending leaderboard queue could not be read");
         }
         catch (Exception exception) when (exception is JsonException or FormatException
             or ArgumentException or NotSupportedException)
@@ -367,7 +369,10 @@ internal sealed class PendingLeaderboardQueue
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or NotSupportedException)
         {
-            Log.Warning(exception, "RetroAchievements pending-leaderboard queue could not be saved to {Path}", _path);
+            Log.ForContext("SuppressBugReport", false).Warning(
+                exception,
+                "RetroAchievements pending-leaderboard queue could not be saved to {Path}",
+                _path);
             return false;
         }
     }
@@ -402,7 +407,10 @@ internal sealed class PendingLeaderboardQueue
 
     private void Quarantine(string reason)
     {
-        Log.Warning("RetroAchievements pending-leaderboard queue at {Path} is invalid: {Reason}", _path, reason);
+        Log.ForContext("SuppressBugReport", false).Warning(
+            "RetroAchievements pending-leaderboard queue at {Path} is invalid: {Reason}",
+            _path,
+            reason);
         if (_path is null)
         {
             return;

@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Video;
 using FiveDo.Video.Direct3D;
 using SharpGen.Runtime;
@@ -463,7 +464,7 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
             Exception? restartException = null;
             if (IsDeviceRemoved(exception) && TryRestartSurface(out restartException))
             {
-                Serilog.Log.Warning(
+                Serilog.Log.Logger.WithoutBugReport().Warning(
                     exception,
                     "Direct3D device was removed; the surface and swapchain were recreated.");
                 return;
