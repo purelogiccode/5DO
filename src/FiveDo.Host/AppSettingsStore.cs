@@ -355,6 +355,10 @@ public static class AppSettingsStore
             settings.RunAheadFrames = Math.Clamp(settings.RunAheadFrames, 0, AppSettings.MaxRunAheadFrames);
             settings.FrameDelayFrames = Math.Clamp(settings.FrameDelayFrames, 0, AppSettings.MaxFrameDelayFrames);
             settings.AudioBufferMilliseconds = Math.Clamp(settings.AudioBufferMilliseconds, 20, 500);
+            settings.GdbStubPort = settings.GdbStubPort is >= AppSettings.MinGdbStubPort
+                and <= AppSettings.MaxGdbStubPort
+                ? settings.GdbStubPort
+                : AppSettings.DefaultGdbStubPort;
             settings.AudioSyncMilliseconds = Math.Clamp(
                 settings.AudioSyncMilliseconds,
                 AppSettings.MinAudioSyncMilliseconds,

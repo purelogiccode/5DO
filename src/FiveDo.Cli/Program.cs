@@ -18,6 +18,7 @@ using FiveDo.Diagnostics;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Diagnostics.Statistics;
 using FiveDo.Host;
+using FiveDo.Host.Debugging;
 using FiveDo.Input;
 using FiveDo.Localization;
 using FiveDo.Machine;
@@ -733,6 +734,7 @@ internal static class Program
         var json = options.Json;
         var framesSpecified = options.Get("--frames") is not null;
         var frames = options.GetInt("--frames", 600);
+        int? gdbPort = ParseGdbPort(options.Get("--gdb"));
         var movieRecordPath = options.Get("--movie-record");
         var moviePlayPath = options.Get("--movie-play");
         var movieVerify = HasFlag(args, "--movie-verify");
@@ -897,6 +899,18 @@ internal static class Program
         var cheatsDirectory = options.Get("--cheats-dir");
         var cheatAuto = HasFlag(args, "--cheat-auto");
         var realtime = HasFlag(args, "--realtime");
+        if (gdbPort is not null)
+        {
+            if (!framesSpecified && moviePlayPath is null)
+            {
+                frames = int.MaxValue;
+            }
+
+            // Interactive debugging follows the emulated field cadence instead of
+            // burning through the default frame count before the client can inspect it.
+            realtime = true;
+        }
+
         var patchDirectory = GamePatchStore.ResolveDirectory(options.Get("--patch-dir"));
         var adHocPatches = GetOptionValues(args, "--patch");
         var gamePatchesDisabled = HasFlag(args, "--no-game-patches");
@@ -1601,8 +1615,20 @@ internal static class Program
         var checkpointResults = new List<CliCheckpointResult>(checkpointFrames.Length);
         var checkpointIndex = 0;
         var captureFrameIndex = 0;
+        ArmGdbStub? gdbStub = null;
         try
         {
+            if (gdbPort is not null)
+            {
+                gdbStub = new ArmGdbStub(machine);
+                gdbStub.Start(gdbPort.Value);
+                Console.Error.WriteLine(
+                    $"GDB stub listening on {gdbStub.Endpoint}; waiting for gdb-multiarch...");
+                _ = gdbStub.WaitForClient();
+                Console.Error.WriteLine(
+                    $"GDB client connected; ARM60 at 0x{machine.Cpu.ProgramCounter:x8}.");
+            }
+
             if (scriptedInput is null
                 && roadAutopilot is null
                 && progressEvery <= 0
@@ -1614,7 +1640,8 @@ internal static class Program
                 && swapDiscPath is null
                 && odeRoot is null
                 && gifRecorder is null
-                && mp4Recorder is null)
+                && mp4Recorder is null
+                && gdbStub is null)
             {
                 machine.RunFrames(frames);
             }
@@ -1642,7 +1669,7 @@ internal static class Program
                     }
 
                     scriptedInput?.AdvanceTo(machine.FramesExecuted);
-                    machine.RunFrame();
+                    machine.RunFrame(false, gdbStub?.InstructionHook);
                     if (odeRoot is not null
                         && machine.Cdrom.TryConsumeOdeRestartRequest(out string odeLaunchPath))
                     {
@@ -1804,6 +1831,7 @@ internal static class Program
         }
         finally
         {
+            gdbStub?.Dispose();
             runClock.Stop();
             if (realtimePacer is not null)
             {
@@ -9410,6 +9438,22 @@ internal static class Program
         return [.. frames];
     }
 
+    private static int? ParseGdbPort(string? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int port)
+            || port is < 0 or > 65535)
+        {
+            throw new ArgumentException("--gdb must be a localhost TCP port between 0 and 65535.", nameof(value));
+        }
+
+        return port;
+    }
+
     private static ParsedOptions Parse(string[] args, int startIndex = 1)
     {
         var options = new ParsedOptions();
@@ -9476,7 +9520,7 @@ internal static class Program
         Console.WriteLine("             [--input-device 1=joypad,2=mouse,...] [--active-devices 0-8] [--pbus-format legacy|opera]");
         Console.WriteLine("             [--cpu-clock 0.5x-4x|6.25-50MHz] [--cpu-backend interpreter|jit]");
         Console.WriteLine("             [--opera-dipir] [--opera-soft-reset] [--swi-hle] [--swi-comments]");
-        Console.WriteLine("             [--random-seed default|random|SEED] [--poke ADDR=HEX] [--fix-mode 0xMASK] [--no-game-fixes] [--realtime] [--json]");
+        Console.WriteLine("             [--random-seed default|random|SEED] [--poke ADDR=HEX] [--fix-mode 0xMASK] [--no-game-fixes] [--realtime] [--gdb port] [--json]");
         Console.WriteLine("             [--cheat path] [--cheat-code code] [--cheat-auto] [--cheats-dir path]");
         Console.WriteLine("             [--patch file] [--patch-dir path] [--no-game-patches]");
         Console.WriteLine("             [--checkpoints 3000,6000,12000] [--audio-hash] [--state-hash] [--cycle-classes] [--clio-timer-stats]");

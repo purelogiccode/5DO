@@ -12,6 +12,19 @@ interpolation, void-bar, and live-clock features.
 
 ## [Unreleased]
 
+### Added
+
+- **ARM60 GDB remote stub (`UX-68`).** 5DO can host an opt-in loopback
+  (`127.0.0.1`) GDB Remote Serial Protocol server for homebrew development:
+  `run --gdb <port>` or **Settings > Automation > Enable local GDB stub (ARM60)**.
+  `gdb-multiarch` can inspect/set `r0`-`r15` and `cpsr`, read/write CPU-visible memory,
+  set/clear execution breakpoints, single-step, continue, interrupt with Ctrl-C, and
+  detach. The stub reports stop reasons, exposes a standard `org.gnu.gdb.arm.core`
+  target description for the big-endian ARM60, and falls back to the interpreter / clears
+  JIT blocks while breakpoints are active. Settings schema 17 adds `GdbStubEnabled` and
+  `GdbStubPort` (default `1234`). Tests: `ArmGdbStubTests` and new
+  `AppSettingsStoreTests` coverage. See [GdbStub.md](GdbStub.md).
+
 ### Fixed
 
 - **Run-ahead auto-disable no longer files a bug report.** The automatic fallback after

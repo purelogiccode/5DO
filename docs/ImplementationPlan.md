@@ -1,8 +1,8 @@
 # 5DO Implementation Plan
 
-**Snapshot:** 2026-12-16
+**Snapshot:** 2026-12-17
 **Release:** v1.25.1 (deep-review fixes and published Windows setup installers)
-**Suite:** 3,396/3,396
+**Suite:** 3,410/3,410
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -24,10 +24,10 @@ measurement.
 1. **Code:** `VID-20` true-2x completeness and `SYS-31` ODE virtual-disc guest API
    (including the real ODE-aware homebrew browse/launch run) are shipped. The `VID-21`
    GPU CEL probe is explicitly deferred; it is not current release work. `UX-71`
-   per-device controller mapping and `AUD-03` live audio-device recovery are complete.
-   The next code candidates are `UX-66`, `UX-68`, `UX-69`, `UX-70`, and the `VID-23` GPU
-   zero-copy recording candidate; none is blocked by external services (GPU-specific
-   evidence needs the named hardware).
+   per-device controller mapping, `AUD-03` live audio-device recovery, and `UX-68` ARM60
+   GDB stub are complete. The next code candidates are `UX-66`, `UX-69`, `UX-70`, and the
+   `VID-23` GPU zero-copy recording candidate; none is blocked by external services
+   (GPU-specific evidence needs the named hardware).
 2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io), `REL-10`
    (EmuDeck/RetroDeck upstream), and `NET-02` (GameLobby certificate renewal plus a fresh
    two-NAT reconnect run) need accounts, upstream acceptance, or the live lobby.
@@ -45,10 +45,10 @@ measurement.
    deferred by owner decision (2026-12-12). `UX-58` library compatibility badges, filters,
    and sort are complete.
 6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
-   tracking, `UX-62` per-game data cleanup, `UX-65` local IPC control, and `UX-71`
-   per-device controller mapping are complete. `UX-60` disc ripper is deferred by owner
-   decision (2026-12-12); `UX-66`, `UX-68`, `UX-69`, and `UX-70` are bounded input,
-   audio, netplay, and developer candidates. `VID-23` is the new GPU zero-copy
+   tracking, `UX-62` per-game data cleanup, `UX-65` local IPC control, `UX-68` ARM60 GDB
+   stub, and `UX-71` per-device controller mapping are complete. `UX-60` disc ripper is
+   deferred by owner decision (2026-12-12); `UX-66`, `UX-69`, and `UX-70` are bounded
+   input, netplay, and developer candidates. `VID-23` is the new GPU zero-copy
    hardware-encoder recording candidate in §2.5.
 
 `REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
@@ -224,7 +224,6 @@ developer candidates.
 |---|---|
 | `UX-60` | 5DO can boot and verify a physical disc, but it cannot rip one. |
 | `UX-66` | Netplay is limited to two players; the 8-port PBUS model is unused online. |
-| `UX-68` | There is no interactive debug transport for 3DO homebrew; CLI tracing is one-shot. |
 | `UX-69` | Lobby and relay traffic, including chat, are unencrypted in the prototype. |
 | `UX-70` | CEL traces and frame dumps can be inspected but not replayed deterministically. |
 
@@ -245,16 +244,7 @@ developer candidates.
     hashes, a spectator sees the same frames without input, reconnect works, and the
     2-player path is unchanged. Document pointer-device and save-state limits.
 
-- [ ] **UX-68 — ARM60 GDB stub** — **Candidate**, L.
-  - Remaining: add an opt-in localhost GDB remote stub for ARM60: register/memory
-    read/write, exec breakpoints, continue/step, stop reasons, and `--gdb <port>` plus a
-    desktop setting. Document a `gdb-multiarch` workflow; no debugger UI. Invalidate or
-    fall back from JIT blocks that contain breakpoints.
-  - Done when: GDB connects, reads registers/memory, sets/clears breakpoints, steps and
-    continues on a homebrew ROM, JIT/interpreter stops agree, and protocol/breakpoint
-    tests pass.
-
-- [ ] **UX-69 — Encrypted netplay transport** — **Candidate**, M.
+- [ ] **UX-69 - Encrypted netplay transport** - **Candidate**, M.
   - Remaining: add TLS for lobby HTTP/WebSocket, authenticated single-use room tokens,
     and end-to-end encryption for relay/direct input and state (or at least an encrypted
     relay). Keep an explicit opt-out for LAN debugging and document the threat model.
@@ -532,6 +522,14 @@ history remains in git history; the checklist below is the current record.
   [Configuration.md](Configuration.md), [Privacy.md](Privacy.md),
   `IpcControlSocketTests`, `CliIpcTests`, `IpcPatchControllerTests`.
 
+- [X] **UX-68** - ARM60 GDB stub: an opt-in loopback `ArmGdbStub` in the host exposes
+  r0-r15/CPSR, CPU-visible memory, execution breakpoints, single-step, continue, Ctrl-C
+  interrupt, detach, and stop reasons over the GDB Remote Serial Protocol; the CLI adds
+  `--gdb <port>`, Settings > Automation adds `GdbStubEnabled`/`GdbStubPort` (schema 17),
+  and GDB-target XML describes the big-endian ARM core. Breakpoints use the interpreter
+  fallback and explicit JIT invalidation. Evidence: [GdbStub.md](GdbStub.md),
+  [CliReference.md](CliReference.md), [Configuration.md](Configuration.md),
+  [Diagnostics.md](Diagnostics.md), `ArmGdbStubTests`, `AppSettingsStoreTests`.
 - [X] **UX-57** - Per-game all-settings page: renderer, output resolution, filter,
   aspect, overscan crop (L/T/R/B), vsync, audio device, volume, and input-device
   overrides with explicit Use global/reset actions and right-click access from library
@@ -735,10 +733,10 @@ only the signed, silent-apply phase waits on `UX-16`.
     settings are complete. `UX-53` is deferred by owner decision (2026-12-12); `UX-58` is
     complete. None changes emulation behavior.
 12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
-    tracking, `UX-62` per-game data cleanup, `UX-65` local IPC control, and `UX-71`
-    per-device controller mapping are complete; `UX-60` disc ripper is deferred by owner
-    decision (2026-12-12); `UX-66`, `UX-68`, `UX-69`, and `UX-70` are bounded input,
-    audio, netplay, and developer candidates.
+    tracking, `UX-62` per-game data cleanup, `UX-65` local IPC control, `UX-68` ARM60 GDB
+    stub, and `UX-71` per-device controller mapping are complete; `UX-60` disc ripper is
+    deferred by owner decision (2026-12-12); `UX-66`, `UX-69`, and `UX-70` are bounded
+    input, netplay, and developer candidates.
 
 **Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform
 smoke, or packaging gate is failing.

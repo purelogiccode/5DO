@@ -2017,6 +2017,7 @@ public partial class MainWindow : Window, IDisposable
                     return false;
                 }
 
+                StopGdbStub();
                 _runner?.Dispose();
                 _runner = null;
                 _machine = null;
@@ -2467,6 +2468,7 @@ public partial class MainWindow : Window, IDisposable
 
             _running = true;
             _lastAutoSaveUtc = DateTimeOffset.UtcNow;
+            ApplyGdbStubSettings();
             if (_runner.IsRunning)
             {
                 _runner.Resume();
@@ -2517,6 +2519,7 @@ public partial class MainWindow : Window, IDisposable
         if (_running)
         {
             _running = false;
+            StopGdbStub();
             CancelFastForward();
             StopDisplayRefresh();
             _runner?.Pause();
@@ -2547,6 +2550,7 @@ public partial class MainWindow : Window, IDisposable
 
     private async Task StopEmulationAsync()
     {
+        StopGdbStub();
         if (_netplay is not null)
         {
             await StopNetplayAsync().ConfigureAwait(true);
@@ -6973,6 +6977,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         ApplyIpcControlSettings();
+        ApplyGdbStubSettings();
 
         if (!string.Equals(
                 previousSaveDirectory,
@@ -8013,6 +8018,7 @@ public partial class MainWindow : Window, IDisposable
                 return;
             }
 
+            StopGdbStub();
             _runner.Dispose();
             _runner = null;
         }
@@ -9989,6 +9995,7 @@ public partial class MainWindow : Window, IDisposable
             {
                 var exception = args.Exception;
                 _running = false;
+                StopGdbStub();
                 _ipcFaulted = true;
                 SetPlayState(running: false);
                 StatusText.Text = $"Emulation error: {exception.Message}";
@@ -10641,6 +10648,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _shuttingDown = true;
+        StopGdbStub();
         _ipcServer?.Stop();
         _ipcServer = null;
         _displaySleep.Release();

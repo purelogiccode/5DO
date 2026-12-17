@@ -1,5 +1,24 @@
 # Project Status and Next Steps
 
+**2026-12-17, ARM60 GDB remote stub (`UX-68`):** 5DO now hosts an opt-in loopback GDB
+Remote Serial Protocol server for homebrew development. `run --gdb <port>` waits for the
+first `gdb-multiarch` connection before running frames (and defaults to real-time pacing
+and an unbounded frame count when `--frames` is omitted); **Settings > Automation** adds
+`GdbStubEnabled` and `GdbStubPort` (schema 17, default off/1234). The stub exposes the
+ARM60 `r0`-`r15` and `cpsr` registers, CPU-visible memory read/write, execution
+breakpoints, single-step/continue, Ctrl-C interrupt, detach, and stop replies (`S05`/
+`S02`), with a standard `org.gnu.gdb.arm.core` target description for the big-endian
+ARM60. While installed, `CoreRunner` and the CLI pass the per-instruction hook to
+`RunFrame` so the interpreter path is used and JIT blocks cannot skip breakpoints; changes
+also clear compiled JIT blocks and disable run-ahead. `ArmGdbStubTests` (8) covers packet
+framing/escaping, feature XML, big-endian registers and memory, breakpoints, step/continue
+on interpreter- and JIT-configured machines, Ctrl-C, detach, and `CoreRunner` stop
+unblocking; `AppSettingsStoreTests` covers the schema-17 settings roundtrip/fallback.
+Suite **3,410/3,410**, build and format pass; the local host has no `gdb-multiarch`
+binary, so the workflow is validated by the wire-client tests. See
+[`GdbStub.md`](GdbStub.md), [`CliReference.md`](CliReference.md),
+[`Configuration.md`](Configuration.md), and [`ImplementationPlan.md`](ImplementationPlan.md).
+
 **2026-12-16, v1.25.1 deep-review bug-fix, per-game overscan, right-click settings, and
 Windows setup-installer release:** v1.25.1 fixes high-confidence data-safety, emulation,
 audio, frontend lifecycle, input, networking, IPC, RetroAchievements, CLI, and packaging

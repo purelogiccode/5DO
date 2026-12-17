@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
+using FiveDo.Host.Debugging;
 using FiveDo.Host.Rewind;
 using FiveDo.Input;
 using FiveDo.Machine;
@@ -56,6 +57,7 @@ public sealed class CoreRunner : IDisposable
     private int _runAheadFrames;
     private int _runAheadOverruns;
     private bool _runAheadAutoDisabled;
+    private ArmGdbStub? _debugStub;
     private int _frameDelayFrames;
     private VdlFrame[] _frameDelayBuffer = [];
     private long[] _frameDelayInputTimestamps = [];
@@ -287,6 +289,25 @@ public sealed class CoreRunner : IDisposable
     public bool RunAheadAutoDisabled => Volatile.Read(ref _runAheadAutoDisabled);
 
     /// <summary>
+    /// Gets or sets the optional ARM GDB stub whose instruction hook stops the core thread
+    /// at breakpoints and for single-step requests.
+    /// </summary>
+    /// <remarks>
+    /// While a stub is attached, the frame loop passes its instruction hook to
+    /// <see cref="FiveDoMachine.RunFrame(bool, Action{uint, uint, uint}?)"/>. That selects
+    /// the interpreter path so JIT blocks cannot bypass breakpoints, and disables run-ahead.
+    /// </remarks>
+    public ArmGdbStub? DebugStub
+    {
+        get => Volatile.Read(ref _debugStub);
+        set
+        {
+            Volatile.Write(ref _debugStub, value);
+            _runAheadSnapshot.Invalidate();
+        }
+    }
+
+    /// <summary>
     /// Gets or sets the number of frames held by the presenter before submission (0-8).
     /// </summary>
     /// <remarks>
@@ -420,6 +441,14 @@ public sealed class CoreRunner : IDisposable
             _pauseRequested = false;
             Monitor.PulseAll(_stateGate);
             thread = _thread;
+        }
+
+        ArmGdbStub? debugStub = DebugStub;
+        if (debugStub is not null)
+        {
+            // A GDB stop blocks the core thread inside the instruction hook. Resume it
+            // before joining so Stop/Dispose cannot time out while a debugger is attached.
+            debugStub.Stop();
         }
 
         if (thread is not null && thread != Thread.CurrentThread)
@@ -593,7 +622,7 @@ public sealed class CoreRunner : IDisposable
         Invoke(() =>
         {
             ConfigureFrameDelay();
-            _machine.RunFrame();
+            _machine.RunFrame(false, DebugStub?.InstructionHook);
             Interlocked.Increment(ref _frames);
             Interlocked.Increment(ref _presentedFrames);
             CaptureFrameState();
@@ -752,7 +781,8 @@ public sealed class CoreRunner : IDisposable
                     ResetFrameDelayBuffer();
                 }
 
-                var runAhead = speed == 1 && slowMotion == 1 ? RunAhead : 0;
+                ArmGdbStub? debugStub = DebugStub;
+                var runAhead = speed == 1 && slowMotion == 1 && debugStub is null ? RunAhead : 0;
                 var present = FrameSkipPolicy.ShouldPresent(mode, _frameSkipIndex, _autoSkipLevel + 1);
                 if (runAhead > 0 || slowMotion > 1)
                 {
@@ -827,7 +857,7 @@ public sealed class CoreRunner : IDisposable
                         {
                             var presentStep = present && step == speed - 1;
                             long audioBefore = _machine.AudioSamplesProduced;
-                            _machine.RunFrame(!presentStep);
+                            _machine.RunFrame(!presentStep, debugStub?.InstructionHook);
                             Interlocked.Increment(ref _frames);
                             CaptureFrameState();
                             _rewind.Capture(_machine.FramesExecuted);

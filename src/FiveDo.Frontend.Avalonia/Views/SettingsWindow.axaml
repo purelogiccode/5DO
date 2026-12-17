@@ -884,9 +884,9 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="Automation" ToolTip.Tip="Local IPC control socket for Stream Deck, OBS, and scripts.">
+            <TabItem Header="Automation" ToolTip.Tip="Local IPC control socket and ARM60 GDB stub for Stream Deck, OBS, scripts, and homebrew debugging.">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                    <Grid ColumnDefinitions="190,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="8">
+                    <Grid ColumnDefinitions="190,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="8">
                         <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Text="Automation"
                                    FontWeight="SemiBold" Margin="0,0,0,8"
                                    ToolTip.Tip="Let local scripts and streaming tools query and control a running session." />
@@ -916,6 +916,20 @@
                         </StackPanel>
                         <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2"
                                    Text="The CLI mirrors every command: 5do ipc status, pause, save --slot 4, screenshot, cheat &lt;name&gt; --enable. See docs/IpcControl.md."
+                                   Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,12,0,0" />
+                        <TextBlock Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" Text="ARM60 GDB stub"
+                                   FontWeight="SemiBold" Margin="0,18,0,8"
+                                   ToolTip.Tip="Interactive debugging transport for 3DO homebrew with gdb-multiarch." />
+                        <CheckBox x:Name="GdbStubCheck" Grid.Row="8" Grid.Column="1"
+                                  Content="Enable local GDB stub (ARM60)"
+                                  ToolTip.Tip="Listens on 127.0.0.1 only while emulation is running. Breakpoints use the interpreter path for reliable stops; normal emulation resumes the configured JIT backend when disabled." />
+                        <TextBlock Grid.Row="9" Grid.Column="0" Text="GDB port" VerticalAlignment="Center"
+                                   ToolTip.Tip="Loopback TCP port used by gdb-multiarch target remote." />
+                        <TextBox x:Name="GdbPortBox" Grid.Row="9" Grid.Column="1" Width="100"
+                                 HorizontalAlignment="Left" MaxLength="5"
+                                 ToolTip.Tip="TCP port 1-65535; default 1234." />
+                        <TextBlock Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2"
+                                   Text="Loopback only (127.0.0.1). Attach with gdb-multiarch: set architecture arm, set endian big, target remote 127.0.0.1:1234. While enabled, the ARM60 uses the interpreter so breakpoints stop consistently. See docs/GdbStub.md."
                                    Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,12,0,0" />
                     </Grid>
                 </ScrollViewer>

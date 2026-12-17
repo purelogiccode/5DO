@@ -169,7 +169,10 @@ the BIOS file.
 11. Apply `--poke` patches.
 12. Load `--cheat`/`--cheat-auto` and/or add `--cheat-code`, then attach the per-frame
     cheat hook.
-13. Run frames (paced only with `--realtime`).
+13. When `--gdb` is set, listen on loopback and wait for `gdb-multiarch` to connect before
+    running frames.
+14. Run frames (paced with `--realtime`; `--gdb` enables real-time pacing and an
+    unbounded default frame count when `--frames` is omitted).
 14. Write RAM/DSP dumps, dispose traces, write `--frame-out`, write `--state-out`.
 15. Emit the result and, when an explicit or layout NVRAM path was resolved, save NVRAM.
 
@@ -231,6 +234,7 @@ the BIOS file.
 | `--movie-verify` | off | With `--movie-play`, replay every frame and compare the recorded frame/PC/state evidence. Exit code 2 on mismatch. |
 | `--movie-no-state` | off | With `--movie-record`, omit the starting save state. |
 | `--realtime` | off | Pace the run against the audio clock instead of running as fast as possible. |
+| `--gdb <port>` | none | Start the loopback-only ARM60 GDB stub on port `0-65535` (`0` picks an ephemeral port) and wait for the first `gdb-multiarch` connection before running frames. Implies real-time pacing; an omitted `--frames` becomes unbounded. See [ARM60 GDB stub](GdbStub.md). |
 
 ### Audio options
 
@@ -262,6 +266,10 @@ logs/tracks a waiting notice and starts when an endpoint appears. While running 
 OS default endpoint changes, retries `--audio-device` with fallback to the default when
 the configured device is absent, and reopens a lost device without resetting emulation.
 `--realtime` only affects pacing, not the backend.
+`--gdb 1234` holds the ARM60 at its initial PC until `gdb-multiarch` connects. The ARM60
+is big-endian; use `set architecture arm` and `set endian big` before `target remote
+127.0.0.1:1234`. The stub exposes registers, CPU-visible memory, execution breakpoints,
+single-step, and continue; see [ARM60 GDB stub](GdbStub.md) for the full workflow.
 `--record-mp4` requires FFmpeg on `PATH`, `FIVEDO_FFMPEG`, or beside the apphost. Use
 `5do ffmpeg install` to download the pinned, verified build. Encoder selection reads
 FFmpeg's `-encoders` capability list before the first frame; an explicit

@@ -12,7 +12,7 @@ and the symptom checklist in [`Troubleshooting.md`](Troubleshooting.md).
 |---|---|
 | Is this host set up correctly at all? | `5do-cli doctor [--json]`, then the support bundle |
 | Did the machine boot and what state is it in? | `run --json`, `--progress`, `--frame-out` |
-| What is the CPU doing? | `trace`, `--stop-pc`, `--stop-invalid`, instruction ring |
+| What is the CPU doing? | `trace`, `--stop-pc`, `--stop-invalid`, instruction ring, or interactive `--gdb <port>` / **Settings > Automation** with `gdb-multiarch` |
 | What is the guest printing? | `--kprint`, `--kprint-pc`, `trace --stop-kprint` |
 | What is the CD doing? | `--cd-trace`, `--progress`, `run --json` `cdStatus`/`cdPoll` |
 | What are CLIO timers/FIQ/DMA doing? | `--clio-trace`, `--fiq-trace` |
@@ -171,6 +171,13 @@ dotnet run --project src/FiveDo.Cli -- disasm artifacts/ram.bin `
 
 Note: `--dump-ram-offset`, `--stop-pc`, `--stop-cd`, and `--base` are parsed as
 hexadecimal even without `0x`.
+
+For interactive inspection use `run --gdb 1234` (or **Settings > Automation > Enable local
+GDB stub**) and attach `gdb-multiarch` with `set architecture arm`, `set endian big`, and
+`target remote 127.0.0.1:1234`. The stub supports registers (`r0`-`r15`, `cpsr`),
+CPU-visible memory, execution breakpoints, single-step, continue, and Ctrl-C interrupt.
+It binds only to loopback and disables the JIT path while active so breakpoints stop
+consistently. See [ARM60 GDB stub](GdbStub.md).
 
 ---
 

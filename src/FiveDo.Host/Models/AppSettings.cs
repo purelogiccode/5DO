@@ -40,10 +40,11 @@ public sealed class AppSettings
     /// adds the runtime game-patch directory, the MP4 encoder, bitrate, resolution, and
     /// frame-rate options, the GIF frame rate, and the opt-in local IPC control socket.
     /// Version 15 adds the safe per-game presentation and audio overrides. Version 16 adds
-    /// per-device gamepad mapping profiles inside <c>Input.DeviceProfiles</c>. Older files
-    /// load with the documented defaults for new properties.
+    /// per-device gamepad mapping profiles inside <c>Input.DeviceProfiles</c>. Version 17
+    /// adds the opt-in loopback GDB stub switch and port. Older files load with the
+    /// documented defaults for new properties.
     /// </remarks>
-    public const int CurrentVersion = 16;
+    public const int CurrentVersion = 17;
 
     /// <summary>The smallest supported desktop interface scale, in percent.</summary>
     public const int MinUiScale = 100;
@@ -130,6 +131,29 @@ public sealed class AppSettings
     /// <c>ipc/control.token</c>. It never opens a TCP port. The setting defaults to off.
     /// </remarks>
     public bool IpcControlEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the desktop hosts the opt-in local ARM60
+    /// GDB remote stub while emulation is running.
+    /// </summary>
+    /// <remarks>
+    /// The stub binds only to <c>127.0.0.1</c> and is meant for homebrew development with
+    /// <c>gdb-multiarch</c>. It defaults to off. Enabling it makes the frame loop use the
+    /// interpreter path so breakpoints cannot be skipped by JIT blocks.
+    /// </remarks>
+    public bool GdbStubEnabled { get; set; }
+
+    /// <summary>Gets or sets the loopback TCP port used by the ARM60 GDB stub.</summary>
+    public int GdbStubPort { get; set; } = DefaultGdbStubPort;
+
+    /// <summary>Gets the default loopback TCP port for the ARM60 GDB stub.</summary>
+    public const int DefaultGdbStubPort = 1234;
+
+    /// <summary>Gets the smallest valid loopback TCP port for the GDB stub.</summary>
+    public const int MinGdbStubPort = 1;
+
+    /// <summary>Gets the largest valid loopback TCP port for the GDB stub.</summary>
+    public const int MaxGdbStubPort = 65535;
 
     /// <summary>Gets or sets the last primary BIOS path.</summary>
     public string BiosPath { get; set; } = string.Empty;

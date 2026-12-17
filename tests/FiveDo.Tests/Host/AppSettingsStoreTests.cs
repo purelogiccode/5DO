@@ -1069,6 +1069,31 @@ public sealed class AppSettingsStoreTests
     }
 
     [Fact]
+    public void GdbStubSettings_RoundtripAndInvalidPortFallsBackToDefault()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        AppSettingsStore.Save(
+            new AppSettings
+            {
+                GdbStubEnabled = true,
+                GdbStubPort = 2345,
+            },
+            path);
+
+        AppSettings loaded = AppSettingsStore.Load(path);
+        Assert.True(loaded.GdbStubEnabled);
+        Assert.Equal(2345, loaded.GdbStubPort);
+
+        File.WriteAllText(
+            path,
+            """{"SettingsVersion":17,"GdbStubEnabled":true,"GdbStubPort":70000}""");
+        AppSettings normalized = AppSettingsStore.Load(path);
+        Assert.True(normalized.GdbStubEnabled);
+        Assert.Equal(AppSettings.DefaultGdbStubPort, normalized.GdbStubPort);
+    }
+
+    [Fact]
     public void Load_NormalizesInvalidGameProfiles()
     {
         using var temp = new TemporaryDirectory();

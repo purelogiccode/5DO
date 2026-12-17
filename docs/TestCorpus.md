@@ -5481,6 +5481,21 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
 - `CliProcessTests.Run_HardwareDump_WritesTheInspectorSnapshot` runs `--frames 0
   --hardware-dump` and checks all seven JSON sections.
 
+### 1.1do ARM60 GDB stub (2026-12-17, UX-68)
+
+- `ArmGdbStubTests` (8 tests) covers escaped packet encoding/checksums, `qSupported` and
+  `target.xml` feature reads, big-endian register (`g`/`p`/`P`) and memory (`m`/`M`)
+  round-trips, execution breakpoints, single-step and continue on both interpreter- and
+  JIT-configured machines (legacy `c`/`s` and `vCont` paths), Ctrl-C interruption with
+  `S02`, detach, and `CoreRunner` breakpoint/stop unblocking. The tests use a synthetic
+  homebrew ROM loaded through the normal BIOS path.
+- `AppSettingsStoreTests.GdbStubSettings_RoundtripAndInvalidPortFallsBackToDefault`
+  round-trips `GdbStubEnabled`/`GdbStubPort` and normalizes an out-of-range port back to
+  `1234`.
+- Limits: the local validation host has no `gdb-multiarch` binary; the protocol and
+  workflow are exercised by the wire client tests above and documented in
+  [GdbStub.md](GdbStub.md), not by an external GDB process.
+
 ### 1.1dn Per-device controller mapping (2026-12-15, UX-71)
 
 - `GamepadDeviceProfileTests` (9) covers normalization of device profiles, deep clone and

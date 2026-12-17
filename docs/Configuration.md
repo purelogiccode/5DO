@@ -60,7 +60,7 @@ shows the owner and exits. `FIVEDO_ALLOW_MULTIPLE=1` disables that guard. Differ
 profiles or data directories use different lock files and may run together.
 
 Settings are written through a temporary file and an atomic replace by default and carry
-`"SettingsVersion": 16`. An older file is loaded with defaults for new properties and
+`"SettingsVersion": 17`. An older file is loaded with defaults for new properties and
 rewritten at the current version on the next save. If a cloud-sync provider, read-only
 file, or another process denies the atomic replace, the store copies the completed
 temporary file over the destination; if even that write is denied, the application keeps
@@ -83,13 +83,15 @@ every serialized property in `AppSettings`.
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
-| `SettingsVersion` | int | `16` | Settings schema version. Unversioned files are migrated on load. |
+| `SettingsVersion` | int | `17` | Settings schema version. Unversioned files are migrated on load. |
 | `Language` | string | `"system"` | UI locale code (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-br`, `zh`) or `system`. Presentation-only; `--locale` overrides it for one launch. |
 | `UiTheme` | enum | `"Dark"` | Desktop palette: `Dark`, `Light`, or `HighContrast`. Presentation-only and applied without restart. |
 | `UiScale` | int | `100` | Desktop interface scale in percent (`100`–`200`). Applies on the next launch; emulation, input, audio, save states, and frame hashes are unchanged. |
 | `EnableBugReports` | bool | `true` | Allow warning-or-higher events to be submitted to the bug-report service. Read at startup; `FIVEDO_BUG_REPORTS=0` and automated runs still override it. |
 | `EnableLaunchStatistics` | bool | `true` | Send the application id and version to the launch-statistics service. Read at startup; `FIVEDO_STATS=0` and automated runs still override it. |
 | `IpcControlEnabled` | bool | `false` | Host the opt-in local IPC control socket for Stream Deck, OBS, and scripts. The endpoint is a named pipe or Unix domain socket scoped to the data directory; every request needs the token in `ipc/control.token`. Never opens a TCP port. See [Local IPC control](IpcControl.md). |
+| `GdbStubEnabled` | bool | `false` | Host the opt-in ARM60 GDB remote stub on `127.0.0.1` while emulation is running. Disabled by default; pausing or stopping the game stops the listener. See [ARM60 GDB stub](GdbStub.md). |
+| `GdbStubPort` | int | `1234` | Loopback TCP port for the ARM60 GDB stub, 1-65535. Invalid persisted values fall back to `1234`. |
 | `FirstRunCompleted` | bool | `false` | Whether the first-run guide has been shown. |
 | `BiosPath` | string | `""` | Last primary BIOS path; fallback when auto-selection is off or unavailable. |
 | `Bios2Path` | string | `""` | Optional BIOS2/Kanji font path. |
@@ -234,6 +236,8 @@ RetroAchievements window.
 The legacy `PreferOpenGl` boolean is still read when loading older files; `false` maps to
 `Renderer: "Software"`. New files write `Renderer` instead.
 
+Settings schema version 17 adds the opt-in loopback ARM60 GDB stub fields
+`GdbStubEnabled` (default `false`) and `GdbStubPort` (default `1234`, range `1-65535`).
 Settings schema version 16 adds `Input.DeviceProfiles` for per-device gamepad mapping
 profiles. Settings schema version 15 adds `GameOverrides` for the safe per-game
 presentation and audio fields (`Renderer`, `OutputResolution`, `Filter`, `Aspect`,
@@ -320,7 +324,7 @@ player-1 defaults. See section 3 for the full input structure.
 
 ```json
 {
-  "SettingsVersion": 16,
+  "SettingsVersion": 17,
   "FirstRunCompleted": true,
   "BiosPath": "C:\\3DO\\panafz1.bin",
   "Bios2Path": "",
@@ -336,6 +340,8 @@ player-1 defaults. See section 3 for the full input structure.
   "EnableBugReports": true,
   "EnableLaunchStatistics": true,
   "IpcControlEnabled": false,
+  "GdbStubEnabled": false,
+  "GdbStubPort": 1234,
   "DiscPath": "C:\\3DO\\Road Rash (USA).chd",
   "RecentDiscs": [
     "C:\\3DO\\Road Rash (USA).chd"
@@ -768,7 +774,8 @@ settings and curated recommendations. `CreateEffectiveForGame` applies the overr
 after the full `GameProfiles` snapshot, and clearing the last field removes the map
 entry. Settings schema 15 adds this map; older files load with no overrides. Settings
 schema 16 adds `Input.DeviceProfiles`; older files load with an empty map and their
-existing player bindings intact.
+existing player bindings intact. Settings schema 17 adds `GdbStubEnabled` and
+`GdbStubPort`; older files load with the stub disabled on port 1234.
 
 When `AutoGameFixes` is true and the title has no `GameProfiles` entry,
 `CreateEffectiveForGame` and `TryResolveManualCrop` also apply the curated
@@ -911,6 +918,7 @@ written after the run when supplied.
 | `DiscDatPath` | Optional Redump/No-Intro DAT for the library disc-health badge; empty asks on first verification. |
 | `OdeRoot` | Folder exposed to ODE-aware homebrew as a virtual disc drive; empty disables the ODE API. The desktop edits it in **Settings > Paths > ODE virtual disc root**. |
 | `IpcControlEnabled` | Hosts the local control socket. Endpoint and token live in `.../5DO/ipc/`; the endpoint has no network address and never opens a TCP port. See [Local IPC control](IpcControl.md). |
+| `GdbStubEnabled`, `GdbStubPort` | Hosts the opt-in loopback ARM60 GDB stub on `127.0.0.1:<port>` while emulation runs; disabled by default. See [ARM60 GDB stub](GdbStub.md). |
 
 **Physical optical drives.** **File > Boot Optical Drive...** lists attached CD/DVD
 drives that currently contain media. A drive root can also be passed directly:
@@ -1091,10 +1099,12 @@ Autosave:
 - RetroAchievements hardcore mode suppresses autosave writes and restores.
 - Settings schema version 11 adds `AutoSaveEnabled`, `AutoSaveIntervalSeconds`, and
   `AutoResumeEnabled`; older files load with the defaults shown above.
-- Settings schema version 16 adds `Input.DeviceProfiles` (per-device gamepad mapping
-  profiles). Version 15 adds `GameOverrides` (safe per-game presentation and audio
-  overrides). Version 14 added `IpcControlEnabled` (default off). Version 13 added
-  `OdeRoot`, and version 12 added the performance-overlay and audio time-stretch options.
+- Settings schema version 17 adds `GdbStubEnabled` and `GdbStubPort` (the opt-in
+  loopback ARM60 GDB stub, default off and port 1234). Version 16 adds
+  `Input.DeviceProfiles` (per-device gamepad mapping profiles). Version 15 adds
+  `GameOverrides` (safe per-game presentation and audio overrides). Version 14 added
+  `IpcControlEnabled` (default off). Version 13 added `OdeRoot`, and version 12 added
+  the performance-overlay and audio time-stretch options.
 
 **Manage Game Data...** (`UX-62`) measures the states, screenshots, recordings, cheats,
 patch files/profile, cover, offline metadata, and library-state record for one game. The
@@ -1188,7 +1198,9 @@ immediately; notification lifetime changes affect new messages. `RunAheadFrames`
 rewind history and is refused while a deterministic movie is recording or playing. `Vrr`
 recreates the renderer settings and presentation loop with the swap interval disabled.
 `AudioSyncMilliseconds` recreates OpenAL output without resetting the machine. Per-game
-profiles can override these four latency fields.
+profiles can override these four latency fields. `GdbStubEnabled` and `GdbStubPort` start,
+stop, or rebind the loopback ARM60 GDB stub while emulation is running; invalid ports are
+rejected in the Settings dialog and persisted invalid values fall back to `1234`.
 
 ### Performance defaults
 

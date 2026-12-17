@@ -600,6 +600,8 @@ public partial class SettingsWindow : Window
         IpcEndpointBox.Text = IpcEndpoint.Resolve().DisplayPath;
         IpcTokenFileBox.Text = IpcTokenStore.GetTokenPath();
         UpdateIpcStatus(settings.IpcControlEnabled);
+        GdbStubCheck.IsChecked = settings.GdbStubEnabled;
+        GdbPortBox.Text = settings.GdbStubPort.ToString(CultureInfo.InvariantCulture);
         RewindCheck.IsChecked = settings.RewindEnabled;
         RewindSecondsBox.Text = settings.RewindSeconds.ToString(CultureInfo.InvariantCulture);
         FastForwardBox.Text = settings.FastForwardMultiplier.ToString(CultureInfo.InvariantCulture);
@@ -1633,6 +1635,22 @@ public partial class SettingsWindow : Window
         settings.EnableBugReports = EnableBugReportsCheck.IsChecked == true;
         settings.EnableLaunchStatistics = EnableLaunchStatisticsCheck.IsChecked == true;
         settings.IpcControlEnabled = IpcControlCheck.IsChecked == true;
+        var gdbPortText = GdbPortBox.Text?.Trim();
+        if (!int.TryParse(
+                gdbPortText,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var gdbPort)
+            || gdbPort < AppSettings.MinGdbStubPort
+            || gdbPort > AppSettings.MaxGdbStubPort)
+        {
+            throw new FormatException(
+                $"The GDB stub port must be between {AppSettings.MinGdbStubPort} "
+                + $"and {AppSettings.MaxGdbStubPort}.");
+        }
+
+        settings.GdbStubEnabled = GdbStubCheck.IsChecked == true;
+        settings.GdbStubPort = gdbPort;
         if (applySideEffects && _rotateIpcToken)
         {
             try
