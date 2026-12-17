@@ -39,6 +39,7 @@ public partial class MainWindow
     private long _netplayLastFrame;
     private uint _netplayLastHash;
     private bool _netplayUseLobby;
+    private bool _netplayAllowInsecureLobby;
     private string _netplayLobbyUrl = "https://lobby.purelogiccode.com";
     private string _netplayLobbyName = Environment.UserName;
     private LobbyNetplaySession? _netplayLobby;
@@ -238,6 +239,7 @@ public partial class MainWindow
             LastHandshakeRttMilliseconds = _netplayHandshakeRttMs,
             Listener = host ? _netplayListener : null,
             UseLobby = _netplayUseLobby,
+            AllowInsecureLobby = _netplayAllowInsecureLobby,
             LobbyUrl = _netplayLobbyUrl,
             DisplayName = _netplayLobbyName,
             JoinCode = _netplayLobby?.JoinCode
@@ -294,6 +296,7 @@ public partial class MainWindow
         if (setup.Lobby is not null)
         {
             _netplayLobbyUrl = setup.Lobby.LobbyUri.ToString();
+            _netplayAllowInsecureLobby = setup.Lobby.AllowInsecureLan;
         }
 
         if (!string.IsNullOrWhiteSpace(setup.DisplayName))
@@ -419,10 +422,10 @@ public partial class MainWindow
 
         bool host = setup.Mode is NetplayDialogMode.Host or NetplayDialogMode.ReconnectHost;
         byte localPlayer = host ? (byte)0 : (byte)1;
-        INetplayTransport udp;
+        INetplayTransport rawUdp;
         if (setup.Lobby is { } lobby)
         {
-            udp = new LobbyNetplayTransport(
+            rawUdp = new LobbyNetplayTransport(
                 new LobbyTransportOptions
                 {
                     Host = lobby.Room.UdpRendezvous.Host,
@@ -437,7 +440,7 @@ public partial class MainWindow
         }
         else if (host)
         {
-            udp = new UdpNetplayTransport(setup.Port, remote: null, bindAddress: IPAddress.Any);
+            rawUdp = new UdpNetplayTransport(setup.Port, remote: null, bindAddress: IPAddress.Any);
         }
         else
         {
@@ -447,12 +450,25 @@ public partial class MainWindow
                 return false;
             }
 
-            udp = new UdpNetplayTransport(
+            rawUdp = new UdpNetplayTransport(
                 0,
                 new IPEndPoint(address, setup.Port),
                 IPAddress.Any);
         }
 
+        INetplayTransport udp = NetplayTransportSecurity.Wrap(
+            rawUdp,
+            new NetplaySecurityContext
+            {
+                Mode = NetplaySecurityMode.Encrypted,
+                LocalSlot = localPlayer,
+                DefaultRemoteSlot = host ? (byte)1 : (byte)0,
+                PlayerCount = setup.Lobby?.PlayerCount ?? 2,
+                IsSpectator = setup.Lobby?.IsSpectator == true,
+                PreSharedKey = setup.Lobby?.SecretKey,
+                SessionId = setup.SessionId,
+                ContentHash = setup.ContentHash,
+            });
         var session = new LockstepSession(
             udp,
             new NetplayOptions
@@ -722,7 +738,10 @@ public partial class MainWindow
 
         try
         {
-            using var client = new LobbyApiClient(lobby.LobbyUri);
+            using var client = new LobbyApiClient(
+                lobby.LobbyUri,
+                httpClient: null,
+                allowInsecureLan: lobby.AllowInsecureLan);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await client
                 .CloseRoomAsync(lobby.JoinCode, lobby.HostToken, timeout.Token)

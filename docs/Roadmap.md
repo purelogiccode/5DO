@@ -164,11 +164,13 @@ short version:
 
 ## Out of scope for 1.x
 
-Direct-IP two-player netplay is complete (`NET-01`). A lobby/NAT-traversal prototype
+Direct-IP two-player netplay is complete (`NET-01`). The lobby/NAT-traversal service
 (`NET-02`) adds room codes, UDP punching, relay fallback, and the desktop lobby UI.
-Matchmaking, authentication/encryption, more than two players, and pointer devices
-remain out of scope. The following are explicitly out of scope unless the product
-scope changes:
+Protocol v2 (`UX-66`, `UX-69`) adds three/four-player host-relayed sessions, read-only
+spectators, TLS enforcement, authenticated single-use relay/UDP tokens, and end-to-end
+netplay encryption. Matchmaking, pointer/peripheral-device streaming, and recorded
+cross-emulator sessions remain out of scope. The following are explicitly out of scope
+unless the product scope changes:
 
 - a full debugger UI;
 - official Debian/Ubuntu/Fedora/openSUSE archives and Flathub under the retained

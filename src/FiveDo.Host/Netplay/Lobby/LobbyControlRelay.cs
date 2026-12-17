@@ -8,8 +8,8 @@ using FiveDo.Lobby.Protocol;
 namespace FiveDo.Host.Netplay.Lobby;
 
 /// <summary>
-/// Connects to a lobby TCP control relay and returns a byte-transparent netplay control
-/// channel after the relay pairs the host and join.
+/// Connects to a lobby TCP control relay, proves the slot token with the relay's one-time
+/// challenge, and returns an encrypted relay-paired control channel.
 /// </summary>
 public static class LobbyControlRelay
 {
@@ -18,17 +18,19 @@ public static class LobbyControlRelay
     /// <param name="port">TCP relay port.</param>
     /// <param name="roomId">Opaque room identifier.</param>
     /// <param name="token">Slot token.</param>
-    /// <param name="slot">Player slot.</param>
+    /// <param name="slot">Player or encoded spectator slot.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A paired netplay control channel.</returns>
-    /// <exception cref="InvalidDataException">Thrown when the relay preamble is invalid.</exception>
+    /// <param name="options">Optional channel security options; the host role is derived from the slot.</param>
+    /// <returns>A paired and secured netplay control channel.</returns>
+    /// <exception cref="InvalidDataException">Thrown when the relay challenge or preamble is invalid.</exception>
     public static async Task<NetplayControlChannel> ConnectAsync(
         string host,
         int port,
         ulong roomId,
         Guid token,
         byte slot,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        NetplayChannelOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(host);
         ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
@@ -41,17 +43,31 @@ public static class LobbyControlRelay
         {
             await client.ConnectAsync(host, port, cancellationToken).ConfigureAwait(false);
             NetworkStream stream = client.GetStream();
-            var connect = new byte[LobbyRelayProtocol.ConnectSize];
-            _ = LobbyRelayProtocol.EncodeConnect(connect, roomId, token, slot);
-            await stream.WriteAsync(connect, cancellationToken).ConfigureAwait(false);
+            var challenge = new byte[LobbyRelayProtocol.ChallengeSize];
+            await stream.ReadExactlyAsync(challenge, cancellationToken).ConfigureAwait(false);
+            if (!LobbyRelayProtocol.TryDecodeChallenge(challenge, out ReadOnlyMemory<byte> nonce))
+            {
+                throw new InvalidDataException("The lobby control relay challenge is not recognized.");
+            }
+
+            var proof = new byte[LobbyRelayProtocol.ConnectSize];
+            _ = LobbyRelayProtocol.EncodeConnectProof(proof, roomId, slot, token, nonce.Span);
+            await stream.WriteAsync(proof, cancellationToken).ConfigureAwait(false);
             var paired = new byte[LobbyRelayProtocol.PairedSize];
             await stream.ReadExactlyAsync(paired, cancellationToken).ConfigureAwait(false);
-            if (!LobbyRelayProtocol.IsPairedPreamble(paired))
+            if (!LobbyRelayProtocol.TryDecodePaired(paired, out byte localSlot, out byte peerSlot)
+                || localSlot != slot)
             {
                 throw new InvalidDataException("The lobby control relay preamble is not recognized.");
             }
 
-            return new NetplayControlChannel(client);
+            NetplayChannelOptions effective = (options ?? new NetplayChannelOptions()) with
+            {
+                IsHost = slot == 0,
+            };
+            return await NetplayControlChannel
+                .CreateSecuredAsync(client, effective, localSlot, peerSlot, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch
         {

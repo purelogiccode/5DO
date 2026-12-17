@@ -1,38 +1,102 @@
 using System;
 using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace FiveDo.Lobby.Protocol;
 
 /// <summary>
-/// The small pre-handshake used on the TCP control relay before emulator bytes flow.
+/// Challenge-response pre-handshake for the TCP control relay.
 /// </summary>
 /// <remarks>
-/// Each peer sends a 32-byte connect header. The lobby validates the room token and
-/// slot, pairs a host with a join, and sends an 8-byte paired preamble to both. After
-/// that point the relay is byte-transparent.
+/// The relay sends a fresh 24-byte challenge when a connection is accepted. The client
+/// proves knowledge of its slot token with HMAC-SHA-256 over the challenge, room id, and
+/// slot; the bearer token itself never crosses the relay. After pairing, both sides
+/// receive a 16-byte preamble carrying their local slot and the paired peer slot.
 /// </remarks>
 public static class LobbyRelayProtocol
 {
-    /// <summary>The size of the client-to-relay connect header.</summary>
-    public const int ConnectSize = 32;
+    /// <summary>The size of the relay-to-client challenge packet.</summary>
+    public const int ChallengeSize = 24;
+
+    /// <summary>The size of the client-to-relay proof packet.</summary>
+    public const int ConnectSize = 48;
 
     /// <summary>The size of the relay-to-client paired preamble.</summary>
-    public const int PairedSize = 8;
+    public const int PairedSize = 16;
 
-    /// <summary>The preamble sent to both sides after a successful pairing.</summary>
-    public static ReadOnlyMemory<byte> PairedPreamble { get; } = new byte[]
+    /// <summary>The length of the challenge nonce.</summary>
+    public const int ChallengeNonceSize = 16;
+
+    private const byte KindChallenge = 1;
+    private const byte KindProof = 2;
+    private const byte KindPaired = 3;
+    private static ReadOnlySpan<byte> ProofContext => "5DO-relay-proof-v2"u8;
+
+    /// <summary>Encodes a relay challenge packet.</summary>
+    /// <param name="destination">Destination span of at least <see cref="ChallengeSize"/> bytes.</param>
+    /// <param name="nonce">Fresh 16-byte challenge nonce.</param>
+    /// <returns>The number of bytes written.</returns>
+    /// <exception cref="ArgumentException">Thrown when the buffer is too small or the nonce has the wrong size.</exception>
+    public static int EncodeChallenge(Span<byte> destination, ReadOnlySpan<byte> nonce)
     {
-        (byte)'5', (byte)'D', (byte)'L', (byte)'P', LobbyProtocol.Version, 0, 0, 0,
-    };
+        if (destination.Length < ChallengeSize)
+        {
+            throw new ArgumentException(
+                $"The destination needs at least {ChallengeSize} bytes.",
+                nameof(destination));
+        }
 
-    /// <summary>Encodes a relay connect header.</summary>
+        if (nonce.Length != ChallengeNonceSize)
+        {
+            throw new ArgumentException(
+                $"The challenge nonce must be {ChallengeNonceSize} bytes.",
+                nameof(nonce));
+        }
+
+        destination[..ChallengeSize].Clear();
+        LobbyProtocol.RelayConnectMagic.CopyTo(destination);
+        destination[4] = LobbyProtocol.Version;
+        destination[5] = KindChallenge;
+        nonce.CopyTo(destination[8..24]);
+        return ChallengeSize;
+    }
+
+    /// <summary>Decodes a relay challenge packet.</summary>
+    /// <param name="packet">Candidate packet.</param>
+    /// <param name="nonce">Decoded 16-byte challenge nonce.</param>
+    /// <returns><see langword="true"/> when the challenge is valid.</returns>
+    public static bool TryDecodeChallenge(ReadOnlySpan<byte> packet, out ReadOnlyMemory<byte> nonce)
+    {
+        nonce = default;
+        if (packet.Length != ChallengeSize
+            || !packet[..4].SequenceEqual(LobbyProtocol.RelayConnectMagic)
+            || packet[4] != LobbyProtocol.Version
+            || packet[5] != KindChallenge
+            || packet[6] != 0
+            || packet[7] != 0)
+        {
+            return false;
+        }
+
+        nonce = packet.Slice(8, ChallengeNonceSize).ToArray();
+        return true;
+    }
+
+    /// <summary>Encodes a client challenge response proving the slot token.</summary>
     /// <param name="destination">Destination span of at least <see cref="ConnectSize"/> bytes.</param>
     /// <param name="roomId">Opaque room identifier.</param>
-    /// <param name="token">Room slot token.</param>
-    /// <param name="slot">Player slot.</param>
+    /// <param name="slot">Authenticated slot.</param>
+    /// <param name="token">Slot token.</param>
+    /// <param name="nonce">Challenge nonce received from the relay.</param>
     /// <returns>The number of bytes written.</returns>
-    /// <exception cref="ArgumentException">Thrown when the destination is too small.</exception>
-    public static int EncodeConnect(Span<byte> destination, ulong roomId, Guid token, byte slot)
+    /// <exception cref="ArgumentException">Thrown when the buffer is too small or the nonce has the wrong size.</exception>
+    public static int EncodeConnectProof(
+        Span<byte> destination,
+        ulong roomId,
+        byte slot,
+        Guid token,
+        ReadOnlySpan<byte> nonce)
     {
         if (destination.Length < ConnectSize)
         {
@@ -41,56 +105,133 @@ public static class LobbyRelayProtocol
                 nameof(destination));
         }
 
+        if (nonce.Length != ChallengeNonceSize)
+        {
+            throw new ArgumentException(
+                $"The challenge nonce must be {ChallengeNonceSize} bytes.",
+                nameof(nonce));
+        }
+
+        destination[..ConnectSize].Clear();
         LobbyProtocol.RelayConnectMagic.CopyTo(destination);
         destination[4] = LobbyProtocol.Version;
-        destination[5] = slot;
-        destination[6] = 0;
+        destination[5] = KindProof;
+        destination[6] = slot;
         destination[7] = 0;
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[8..], roomId);
-        _ = token.TryWriteBytes(destination[16..32]);
+        BinaryPrimitives.WriteUInt64LittleEndian(destination[8..16], roomId);
+        Span<byte> tag = destination.Slice(16, 32);
+        ComputeProof(token, nonce, roomId, slot, tag);
         return ConnectSize;
     }
 
-    /// <summary>Attempts to decode a relay connect header.</summary>
-    /// <param name="packet">Candidate header.</param>
+    /// <summary>Decodes a client proof packet and verifies it against the slot token.</summary>
+    /// <param name="packet">Candidate proof packet.</param>
+    /// <param name="token">Expected slot token.</param>
+    /// <param name="nonce">Challenge nonce the relay sent.</param>
     /// <param name="roomId">Decoded room identifier.</param>
-    /// <param name="token">Decoded room slot token.</param>
-    /// <param name="slot">Decoded player slot.</param>
-    /// <returns><see langword="true"/> when the header is valid.</returns>
-    public static bool TryDecodeConnect(
+    /// <param name="slot">Decoded slot value.</param>
+    /// <returns><see langword="true"/> when the proof is valid.</returns>
+    public static bool TryVerifyConnectProof(
         ReadOnlySpan<byte> packet,
+        Guid token,
+        ReadOnlySpan<byte> nonce,
         out ulong roomId,
-        out Guid token,
         out byte slot)
     {
         roomId = 0;
-        token = default;
         slot = 0;
         if (packet.Length != ConnectSize
+            || nonce.Length != ChallengeNonceSize
             || !packet[..4].SequenceEqual(LobbyProtocol.RelayConnectMagic)
-            || packet[4] != LobbyProtocol.Version)
+            || packet[4] != LobbyProtocol.Version
+            || packet[5] != KindProof
+            || packet[7] != 0)
         {
             return false;
         }
 
-        slot = packet[5];
-        if (slot >= LobbyProtocol.PlayerSlots)
+        slot = packet[6];
+        roomId = BinaryPrimitives.ReadUInt64LittleEndian(packet[8..16]);
+        if (roomId == 0)
         {
             return false;
         }
 
-        roomId = BinaryPrimitives.ReadUInt64LittleEndian(packet[8..]);
-        token = new Guid(packet.Slice(16, 16));
-        return roomId != 0;
+        Span<byte> expected = stackalloc byte[32];
+        ComputeProof(token, nonce, roomId, slot, expected);
+        return CryptographicOperations.FixedTimeEquals(expected, packet.Slice(16, 32));
     }
 
-    /// <summary>Checks whether a packet is the paired preamble.</summary>
+    /// <summary>Encodes the paired preamble sent to each peer.</summary>
+    /// <param name="destination">Destination span of at least <see cref="PairedSize"/> bytes.</param>
+    /// <param name="localSlot">The receiving connection's slot.</param>
+    /// <param name="peerSlot">The paired peer's slot.</param>
+    /// <returns>The number of bytes written.</returns>
+    public static int EncodePaired(Span<byte> destination, byte localSlot, byte peerSlot)
+    {
+        if (destination.Length < PairedSize)
+        {
+            throw new ArgumentException(
+                $"The destination needs at least {PairedSize} bytes.",
+                nameof(destination));
+        }
+
+        destination[..PairedSize].Clear();
+        LobbyProtocol.RelayPairedMagic.CopyTo(destination);
+        destination[4] = LobbyProtocol.Version;
+        destination[5] = KindPaired;
+        destination[6] = localSlot;
+        destination[7] = peerSlot;
+        return PairedSize;
+    }
+
+    /// <summary>Decodes the paired preamble.</summary>
+    /// <param name="packet">Candidate preamble.</param>
+    /// <param name="localSlot">The local slot assigned by the preamble.</param>
+    /// <param name="peerSlot">The paired peer's slot.</param>
+    /// <returns><see langword="true"/> when the preamble is valid.</returns>
+    public static bool TryDecodePaired(ReadOnlySpan<byte> packet, out byte localSlot, out byte peerSlot)
+    {
+        localSlot = 0;
+        peerSlot = 0;
+        if (!IsPairedPreamble(packet))
+        {
+            return false;
+        }
+
+        localSlot = packet[6];
+        peerSlot = packet[7];
+        return true;
+    }
+
+    /// <summary>Checks whether a packet is a paired preamble.</summary>
     /// <param name="packet">Candidate preamble.</param>
     /// <returns><see langword="true"/> when the preamble matches.</returns>
     public static bool IsPairedPreamble(ReadOnlySpan<byte> packet)
     {
         return packet.Length == PairedSize
             && packet[..4].SequenceEqual(LobbyProtocol.RelayPairedMagic)
-            && packet[4] == LobbyProtocol.Version;
+            && packet[4] == LobbyProtocol.Version
+            && packet[5] == KindPaired;
+    }
+
+    private static void ComputeProof(
+        Guid token,
+        ReadOnlySpan<byte> nonce,
+        ulong roomId,
+        byte slot,
+        Span<byte> destination)
+    {
+        Span<byte> key = stackalloc byte[16];
+        _ = token.TryWriteBytes(key);
+        var message = new byte[ProofContext.Length + ChallengeNonceSize + 8 + 1];
+        ProofContext.CopyTo(message);
+        nonce.CopyTo(message.AsSpan(ProofContext.Length));
+        BinaryPrimitives.WriteUInt64LittleEndian(message.AsSpan(ProofContext.Length + ChallengeNonceSize), roomId);
+        message[^1] = slot;
+        using var hmac = new HMACSHA256(key.ToArray());
+        Span<byte> hash = stackalloc byte[32];
+        _ = hmac.TryComputeHash(message, hash, out _);
+        hash.CopyTo(destination);
     }
 }

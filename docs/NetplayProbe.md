@@ -20,8 +20,9 @@ The probe answers four questions before committing to a netplay implementation:
 4. Is rollback viable on the existing state snapshot, and how large is the state used for
    join/reconnect sync?
 
-The probe is intentionally developer-only. It uses scripted input, has no lobby, no NAT
-traversal, no authentication, and no desktop UI.
+The probe is intentionally developer-only. It uses scripted input, has no lobby, and
+intentionally measures the raw datagram loopback path; product CLI/desktop netplay adds
+TLS/lobby authentication and ECDH+AES-GCM transport encryption (see [Lobby.md](Lobby.md)).
 
 ## Implementation
 
@@ -162,14 +163,19 @@ lockstep from the confirmed frame.
 
 - Live two-window desktop acceptance on a machine with two physical input devices; the
   dialog, menu, and attach path are built and the frontend smoke passes.
-- An optional session token/password or authenticated channel. The current protocol has
-  no authentication or encryption and is intended for a trusted LAN or direct connection.
+- An optional session token/password or authenticated channel: implemented in the
+  product transport for UX-69 (TLS lobby, HMAC relay/UDP authentication, ECDH +
+  AES-GCM direct/lobby encryption, optional `--netkey`). This measurement probe keeps
+  its raw UDP harness to measure lockstep/loss in isolation; use the CLI for encrypted
+  end-to-end acceptance.
 - A final user-documentation pass for firewall rules and the direct-IP-only scope (the
   [User Guide](UserGuide.md#netplay-direct-ip) now covers host/join, ports, delay,
   reconnect, and controls).
-- Pointer devices and more than two players remain out of scope for this increment. The
-  direct-IP probe has no lobby; the `NET-02` lobby prototype is tested separately with
-  `FiveDo.LobbyProbe`.
+- Pointer devices and more than two players remain out of scope for this probe increment.
+  The direct-IP probe has no lobby; the `NET-02` lobby prototype is tested separately with
+  `FiveDo.LobbyProbe`. Product CLI/desktop sessions support encrypted direct/lobby
+  transport, three/four players, and read-only spectators as documented in
+  [Lobby.md](Lobby.md).
 - Desync recovery policy beyond reporting and stopping.
 
 ## How to run

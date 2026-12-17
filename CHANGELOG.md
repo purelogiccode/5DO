@@ -14,6 +14,24 @@ interpolation, void-bar, and live-clock features.
 
 ### Added
 
+- **Four-player netplay, read-only spectator mode, and encrypted transport (`UX-66`,
+  `UX-69`).** Lockstep now supports 2-4 players with a host-relayed star, per-player
+  input delays, PBUS slot assignment, spectator streams without input, and host-state
+  re-sync on reconnect while keeping two players as the default/fast path. Lobby protocol
+  v2 adds player slots 0-3, spectator slots 128-129, host-star UDP rendezvous/relay
+  routing, HMAC-signed/replay-protected UDP control datagrams, and one-time
+  challenge-response TCP relay authentication (tokens never cross the relay). Netplay
+  control/state/input/hash/chat traffic is encrypted end-to-end with P-256 ECDH, HKDF,
+  and AES-256-GCM, authenticated by the TLS-issued room secret in lobby sessions or
+  optional `--netkey` for direct sessions. Lobby HTTP/WebSocket clients require
+  HTTPS/WSS unless `--allow-insecure-lobby` is explicit; `--plaintext-lan` is the
+  explicit encryption opt-out. CLI adds `--players`, `--spectators`, `--spectator`,
+  `--allow-insecure-lobby`, `--netkey`, and `--plaintext-lan`. Local GameLobby v2
+  validation completed a 4-player + spectator Wolfenstein 3D session on direct and
+  forced-relay paths with matching hashes; 5DO suite 3,430/3,430 and GameLobby 29/29.
+  See [Lobby.md](docs/Lobby.md), [CliReference.md](docs/CliReference.md), and
+  [Status.md](docs/Status.md).
+
 - **ARM60 GDB remote stub (`UX-68`).** 5DO can host an opt-in loopback
   (`127.0.0.1`) GDB Remote Serial Protocol server for homebrew development:
   `run --gdb <port>` or **Settings > Automation > Enable local GDB stub (ARM60)**.
@@ -22,8 +40,9 @@ interpolation, void-bar, and live-clock features.
   detach. The stub reports stop reasons, exposes a standard `org.gnu.gdb.arm.core`
   target description for the big-endian ARM60, and falls back to the interpreter / clears
   JIT blocks while breakpoints are active. Settings schema 17 adds `GdbStubEnabled` and
-  `GdbStubPort` (default `1234`). Tests: `ArmGdbStubTests` and new
-  `AppSettingsStoreTests` coverage. See [GdbStub.md](GdbStub.md).
+  `GdbStubPort` (default `1234`). Tests: `ArmGdbStubTests`, new
+  `AppSettingsStoreTests` coverage, and real `gdb-multiarch` 12.1 acceptance on Jingles
+  Defense homebrew with `panafz1.bin`. See [GdbStub.md](GdbStub.md).
 
 ### Fixed
 

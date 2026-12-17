@@ -48,16 +48,25 @@ internal sealed class ProbeControl : IDisposable
             await client.ConnectAsync(room.ControlRelay.Host, room.ControlRelay.Port, cancellationToken)
                 .ConfigureAwait(false);
             NetworkStream stream = client.GetStream();
-            var connect = new byte[LobbyRelayProtocol.ConnectSize];
-            _ = LobbyRelayProtocol.EncodeConnect(
-                connect,
+            var challenge = new byte[LobbyRelayProtocol.ChallengeSize];
+            await stream.ReadExactlyAsync(challenge, cancellationToken).ConfigureAwait(false);
+            if (!LobbyRelayProtocol.TryDecodeChallenge(challenge, out ReadOnlyMemory<byte> nonce))
+            {
+                throw new InvalidDataException("The control relay challenge is invalid.");
+            }
+
+            var proof = new byte[LobbyRelayProtocol.ConnectSize];
+            _ = LobbyRelayProtocol.EncodeConnectProof(
+                proof,
                 ParseRoomId(room.UdpRoomId),
+                slot,
                 Guid.ParseExact(token, "N"),
-                slot);
-            await stream.WriteAsync(connect, cancellationToken).ConfigureAwait(false);
+                nonce.Span);
+            await stream.WriteAsync(proof, cancellationToken).ConfigureAwait(false);
             var paired = new byte[LobbyRelayProtocol.PairedSize];
             await stream.ReadExactlyAsync(paired, cancellationToken).ConfigureAwait(false);
-            if (!LobbyRelayProtocol.IsPairedPreamble(paired))
+            if (!LobbyRelayProtocol.TryDecodePaired(paired, out byte localSlot, out _)
+                || localSlot != slot)
             {
                 throw new InvalidDataException("The control relay preamble is invalid.");
             }

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using FiveDo.Lobby.Protocol;
 
 namespace FiveDo.LobbyProbe;
@@ -25,6 +26,7 @@ internal sealed class ProbeUdpPeer : IDisposable
     private TimeSpan _peerKnownAt = TimeSpan.MinValue;
     private IPEndPoint? _peer;
     private IPEndPoint? _remote;
+    private ulong _clientNonce;
     private ulong _punchNonce;
     private bool _relayActive;
     private bool _relayRegistered;
@@ -42,6 +44,14 @@ internal sealed class ProbeUdpPeer : IDisposable
         _token = Guid.ParseExact(token, "N");
         _slot = slot;
         _configuredMode = mode;
+        Span<byte> nonce = stackalloc byte[8];
+        RandomNumberGenerator.Fill(nonce);
+        _clientNonce = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(nonce);
+        if (_clientNonce == 0)
+        {
+            _clientNonce = 1;
+        }
+
         IPAddress address = ResolveIPv4(room.UdpRendezvous.Host);
         _rendezvous = new IPEndPoint(address, room.UdpRendezvous.Port);
         _relay = room.UdpRelay.Port > 0 ? new IPEndPoint(address, room.UdpRelay.Port) : null;
@@ -54,6 +64,7 @@ internal sealed class ProbeUdpPeer : IDisposable
             _relayActive = true;
             _remote = _relay;
             SendRelayHello();
+            _lastRelayHello = _clock.Elapsed;
         }
 
         SendRegister();
@@ -124,9 +135,22 @@ internal sealed class ProbeUdpPeer : IDisposable
             {
                 if (LobbyDatagramCodec.TryDecode(packet, out LobbyDatagram datagram))
                 {
-                    Handle(datagram, source);
+                    Handle(packet, datagram, source);
                 }
 
+                continue;
+            }
+
+            if (_relay is not null && EndpointsEqual(source, _relay))
+            {
+                if (!_relayActive
+                    || !LobbyRelayData.TryUnwrap(packet, out byte senderSlot, out ReadOnlySpan<byte> relayed)
+                    || (_slot == 0 ? senderSlot == 0 : senderSlot != 0))
+                {
+                    continue;
+                }
+
+                payloads.Add(relayed.ToArray());
                 continue;
             }
 
@@ -147,6 +171,7 @@ internal sealed class ProbeUdpPeer : IDisposable
         }
 
         _disposed = true;
+        SendBye();
         _socket.Dispose();
     }
 
@@ -210,7 +235,7 @@ internal sealed class ProbeUdpPeer : IDisposable
         }
     }
 
-    private void Handle(LobbyDatagram datagram, IPEndPoint source)
+    private void Handle(ReadOnlySpan<byte> packet, LobbyDatagram datagram, IPEndPoint source)
     {
         if (datagram.RoomId != _roomId)
         {
@@ -220,7 +245,8 @@ internal sealed class ProbeUdpPeer : IDisposable
         switch (datagram.Type)
         {
             case LobbyDatagramType.RegisterAck:
-                if (!EndpointsEqual(source, _rendezvous))
+                if (!EndpointsEqual(source, _rendezvous)
+                    || !LobbyDatagramCodec.VerifyTag(packet, _token))
                 {
                     return;
                 }
@@ -230,10 +256,15 @@ internal sealed class ProbeUdpPeer : IDisposable
                     _punchNonce = datagram.Nonce;
                 }
 
-                SetPeer(datagram.PeerEndPoint);
+                if (datagram.PeerEndPoint is not null)
+                {
+                    SetPeer(datagram.PeerSlot, datagram.PeerEndPoint);
+                }
+
                 break;
             case LobbyDatagramType.Peer:
-                if (!EndpointsEqual(source, _rendezvous))
+                if (!EndpointsEqual(source, _rendezvous)
+                    || !LobbyDatagramCodec.VerifyTag(packet, _token))
                 {
                     return;
                 }
@@ -243,30 +274,41 @@ internal sealed class ProbeUdpPeer : IDisposable
                     _punchNonce = datagram.Nonce;
                 }
 
-                SetPeer(datagram.PeerEndPoint);
+                if (datagram.PeerEndPoint is not null)
+                {
+                    SetPeer(datagram.PeerSlot, datagram.PeerEndPoint);
+                }
+
                 break;
             case LobbyDatagramType.Punch:
-                if (_peer is null)
+                if (_peer is null
+                    || datagram.Slot == _slot
+                    || EndpointsEqual(source, _peer))
                 {
-                    SetPeer(source);
+                    SetPeer(datagram.Slot, source);
                 }
 
                 break;
             case LobbyDatagramType.RelayAck:
-                _relayRegistered = true;
-                if (_relay is not null && EndpointsEqual(source, _relay))
+                if (_relay is not null
+                    && EndpointsEqual(source, _relay)
+                    && LobbyDatagramCodec.VerifyTag(packet, _token))
                 {
-                    _relayActive = true;
-                    _remote = _relay;
+                    _relayRegistered = true;
+                    if (_relayActive || _configuredMode == LobbyTransportMode.Relay)
+                    {
+                        _relayActive = true;
+                        _remote = _relay;
+                    }
                 }
 
                 break;
         }
     }
 
-    private void SetPeer(IPEndPoint? peer)
+    private void SetPeer(byte slot, IPEndPoint? peer)
     {
-        if (peer is null || peer.Port == 0)
+        if (peer is null || peer.Port == 0 || slot == _slot)
         {
             return;
         }
@@ -306,7 +348,7 @@ internal sealed class ProbeUdpPeer : IDisposable
     {
         if (_relayActive)
         {
-            return _relay is not null && EndpointsEqual(source, _relay);
+            return false;
         }
 
         if (_peer is not null && EndpointsEqual(source, _peer))
@@ -317,7 +359,7 @@ internal sealed class ProbeUdpPeer : IDisposable
 
         if (_peer is null)
         {
-            SetPeer(source);
+            SetPeer((byte)(_slot == 0 ? 1 : 0), source);
             _directEstablished = true;
             return true;
         }
@@ -332,11 +374,12 @@ internal sealed class ProbeUdpPeer : IDisposable
                 LobbyDatagramType.Register,
                 _slot,
                 _roomId,
-                _token,
-                0,
+                Guid.Empty,
+                NextNonce(),
                 null,
                 _relay?.Port ?? 0,
-                _configuredMode),
+                _configuredMode,
+                0),
             _rendezvous);
     }
 
@@ -353,10 +396,11 @@ internal sealed class ProbeUdpPeer : IDisposable
                 _slot,
                 _roomId,
                 Guid.Empty,
-                _punchNonce,
+                NextNonce(),
                 null,
                 0,
-                _configuredMode),
+                _configuredMode,
+                0),
             _peer);
     }
 
@@ -372,21 +416,57 @@ internal sealed class ProbeUdpPeer : IDisposable
                 LobbyDatagramType.RelayHello,
                 _slot,
                 _roomId,
-                _token,
-                _punchNonce,
+                Guid.Empty,
+                NextNonce(),
                 null,
                 _relay.Port,
-                LobbyTransportMode.Relay),
+                LobbyTransportMode.Relay,
+                0),
             _relay);
+    }
+
+    private void SendBye()
+    {
+        var bye = new LobbyDatagram(
+            LobbyDatagramType.Bye,
+            _slot,
+            _roomId,
+            Guid.Empty,
+            NextNonce(),
+            null,
+            _relay?.Port ?? 0,
+            _configuredMode,
+            0);
+        SendDatagram(bye, _rendezvous);
+        if (_relayActive && _relay is not null)
+        {
+            SendDatagram(bye, _relay);
+        }
+    }
+
+    private ulong NextNonce()
+    {
+        _clientNonce++;
+        if (_clientNonce == 0)
+        {
+            _clientNonce = 1;
+        }
+
+        return _clientNonce;
     }
 
     private void SendDatagram(LobbyDatagram datagram, IPEndPoint endpoint)
     {
         Span<byte> buffer = stackalloc byte[LobbyDatagramCodec.Size];
-        int length = LobbyDatagramCodec.Encode(buffer, datagram);
+        _ = LobbyDatagramCodec.Encode(buffer, datagram);
+        if (!LobbyDatagramCodec.TrySign(buffer, _token))
+        {
+            return;
+        }
+
         try
         {
-            _ = _socket.SendTo(buffer[..length], endpoint);
+            _ = _socket.SendTo(buffer, endpoint);
         }
         catch (SocketException)
         {

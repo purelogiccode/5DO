@@ -16,6 +16,7 @@ public sealed class LobbyNetplaySessionTests
         {
             Room = room,
             HostToken = token.ToString("N"),
+            RoomSecret = new string('a', 64),
         };
 
         LobbyNetplaySession session = LobbyNetplaySession.ForHost(
@@ -30,6 +31,7 @@ public sealed class LobbyNetplaySessionTests
         Assert.Equal((byte)0, session.Slot);
         Assert.True(session.IsHost);
         Assert.Equal(token.ToString("N"), session.HostToken);
+        Assert.Equal(32, session.SecretKey.Length);
         Assert.Same(room, session.Room);
     }
 
@@ -43,6 +45,7 @@ public sealed class LobbyNetplaySessionTests
             Room = room,
             SlotToken = token.ToString("N"),
             Slot = 1,
+            RoomSecret = new string('b', 64),
         };
 
         LobbyNetplaySession session = LobbyNetplaySession.ForJoin(
@@ -68,6 +71,7 @@ public sealed class LobbyNetplaySessionTests
         {
             Room = CreateRoom("ABC123", "0123456789abcdef"),
             HostToken = "not-a-hex-token",
+            RoomSecret = new string('a', 64),
         };
 
         Assert.Throws<FormatException>(
@@ -85,6 +89,7 @@ public sealed class LobbyNetplaySessionTests
         {
             Room = CreateRoom("ABC123", "10000000000000000"),
             HostToken = Guid.NewGuid().ToString("N"),
+            RoomSecret = new string('a', 64),
         };
 
         Assert.Throws<FormatException>(
@@ -103,6 +108,7 @@ public sealed class LobbyNetplaySessionTests
             Room = CreateRoom("XYZ789", "fedcba9876543210"),
             SlotToken = Guid.NewGuid().ToString("N"),
             Slot = slot,
+            RoomSecret = new string('a', 64),
         };
 
         Assert.Throws<FormatException>(
@@ -117,6 +123,60 @@ public sealed class LobbyNetplaySessionTests
                 CreateResponse(300),
                 LobbyTransportMode.Auto,
                 TimeSpan.FromSeconds(3)));
+    }
+
+    [Fact]
+    public void ForJoin_ParsesSpectatorSlotAndSecret()
+    {
+        Guid token = Guid.NewGuid();
+        var response = new JoinRoomResponse
+        {
+            Room = CreateRoom("XYZ789", "fedcba9876543210") with
+            {
+                MaxPlayers = 4,
+                MaxSpectators = 1,
+            },
+            SlotToken = token.ToString("N"),
+            Slot = LobbyProtocol.SpectatorSlot(0),
+            IsSpectator = true,
+            RoomSecret = new string('c', 64),
+        };
+
+        LobbyNetplaySession session = LobbyNetplaySession.ForJoin(
+            new Uri("https://lobby.example.com"),
+            response,
+            LobbyTransportMode.Auto,
+            TimeSpan.FromSeconds(3));
+
+        Assert.True(session.IsSpectator);
+        Assert.Equal((byte)LobbyProtocol.SpectatorSlot(0), session.Slot);
+        Assert.Equal(4, session.PlayerCount);
+        Assert.Equal(32, session.SecretKey.Length);
+    }
+
+    [Fact]
+    public void ForHost_RefusesPlainHttpUnlessExplicitlyAllowed()
+    {
+        var response = new CreateRoomResponse
+        {
+            Room = CreateRoom("ABC123", "0123456789abcdef"),
+            HostToken = Guid.NewGuid().ToString("N"),
+            RoomSecret = new string('a', 64),
+        };
+        Uri uri = new("http://127.0.0.1:8080");
+
+        Assert.Throws<ArgumentException>(() => LobbyNetplaySession.ForHost(
+            uri,
+            response,
+            LobbyTransportMode.Auto,
+            TimeSpan.FromSeconds(3)));
+        LobbyNetplaySession session = LobbyNetplaySession.ForHost(
+            uri,
+            response,
+            LobbyTransportMode.Auto,
+            TimeSpan.FromSeconds(3),
+            allowInsecureLan: true);
+        Assert.Equal("ABC123", session.JoinCode);
     }
 
     private static RoomConnectionInfo CreateRoom(string code, string roomId)

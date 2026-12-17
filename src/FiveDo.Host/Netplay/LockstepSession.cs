@@ -14,22 +14,37 @@ using FiveDo.Input;
 namespace FiveDo.Host.Netplay;
 
 /// <summary>
-/// Options shared by both peers of a direct-IP lockstep session.
+/// Options shared by both peers of a lockstep session.
 /// </summary>
 public sealed record NetplayOptions
 {
     /// <summary>The largest input lead accepted by the wire protocol.</summary>
     public const byte MaximumInputDelayFrames = 120;
 
-    /// <summary>Gets the local role. The host owns player 1; the join owns player 2.</summary>
+    /// <summary>The maximum number of players supported by a session.</summary>
+    public const byte MaximumPlayerCount = 4;
+
+    /// <summary>Gets the local role. The host owns player 1; a joining peer owns its assigned slot.</summary>
     public NetplayRole Role { get; init; }
 
-    /// <summary>Gets the number of emulated frames local input is sampled ahead.</summary>
+    /// <summary>Gets the number of emulated frames local input is sampled ahead for peers without a per-player override.</summary>
     /// <remarks>Zero still works on loopback; LAN and internet sessions should use 2-6.</remarks>
     public byte InputDelayFrames { get; init; } = 2;
 
-    /// <summary>Gets the connected player count.</summary>
+    /// <summary>Gets the connected player count, 2 through 4.</summary>
     public byte PlayerCount { get; init; } = 2;
+
+    /// <summary>
+    /// Gets the zero-based local player slot. Leave at <see cref="byte.MaxValue"/> to use
+    /// slot 0 for the host and slot 1 for a join.
+    /// </summary>
+    public byte LocalSlot { get; init; } = byte.MaxValue;
+
+    /// <summary>Gets whether the local peer is a read-only spectator.</summary>
+    public bool IsSpectator { get; init; }
+
+    /// <summary>Gets optional per-player input delays indexed by player slot.</summary>
+    public byte[] PlayerInputDelays { get; init; } = [];
 
     /// <summary>Gets the session identifier. The host generates one when this is zero.</summary>
     public ulong SessionId { get; init; }
@@ -52,6 +67,7 @@ public sealed record NetplayOptions
 
     /// <summary>Validates the option ranges.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a value is out of range.</exception>
+    /// <exception cref="ArgumentException">Thrown when the delay profile is malformed.</exception>
     [SuppressMessage(
         "Meziantou.Analyzer",
         "MA0015",
@@ -61,11 +77,88 @@ public sealed record NetplayOptions
         ArgumentOutOfRangeException.ThrowIfNegative(FirstFrame);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(InputDelayFrames, MaximumInputDelayFrames);
         ArgumentOutOfRangeException.ThrowIfLessThan(PlayerCount, (byte)2);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(PlayerCount, (byte)2);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(PlayerCount, MaximumPlayerCount);
+        if (PlayerInputDelays is { Length: > 0 })
+        {
+            if (PlayerInputDelays.Length != PlayerCount)
+            {
+                throw new ArgumentException("PlayerInputDelays must have one entry per player.", nameof(PlayerInputDelays));
+            }
+
+            foreach (byte delay in PlayerInputDelays)
+            {
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(delay, MaximumInputDelayFrames);
+            }
+        }
+
+        byte slot = ResolveLocalSlot();
+        if (!IsSpectator && slot >= PlayerCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(LocalSlot), "The local slot is outside the player count.");
+        }
+
+        if (!IsSpectator && Role == NetplayRole.Host && slot != 0)
+        {
+            throw new ArgumentException("The hosting peer must own slot 0.", nameof(LocalSlot));
+        }
+
+        if (!IsSpectator && Role == NetplayRole.Join && slot == 0 && PlayerCount == 2)
+        {
+            throw new ArgumentException("The joining peer cannot own the host slot.", nameof(LocalSlot));
+        }
+
         if (StepTimeout <= TimeSpan.Zero)
         {
             throw new ArgumentOutOfRangeException(nameof(StepTimeout), "The step timeout must be positive.");
         }
+    }
+
+    /// <summary>Gets the resolved local slot, or <see cref="byte.MaxValue"/> for a spectator.</summary>
+    /// <returns>The local slot.</returns>
+    public byte ResolveLocalSlot()
+    {
+        if (IsSpectator)
+        {
+            return byte.MaxValue;
+        }
+
+        if (LocalSlot != byte.MaxValue)
+        {
+            return LocalSlot;
+        }
+
+        return Role == NetplayRole.Host ? (byte)0 : (byte)1;
+    }
+
+    /// <summary>Gets the configured input delay for a player slot.</summary>
+    /// <param name="playerSlot">Zero-based player slot.</param>
+    /// <returns>The delay in emulated frames.</returns>
+    public byte GetInputDelay(byte playerSlot)
+    {
+        if (PlayerInputDelays is { Length: > 0 })
+        {
+            return playerSlot < PlayerInputDelays.Length
+                ? PlayerInputDelays[playerSlot]
+                : InputDelayFrames;
+        }
+
+        return InputDelayFrames;
+    }
+
+    /// <summary>Gets the largest input delay across all players.</summary>
+    /// <returns>The maximum delay in emulated frames.</returns>
+    public byte GetMaximumInputDelay()
+    {
+        byte maximum = InputDelayFrames;
+        if (PlayerInputDelays is { Length: > 0 })
+        {
+            foreach (byte delay in PlayerInputDelays)
+            {
+                maximum = Math.Max(maximum, delay);
+            }
+        }
+
+        return maximum;
     }
 }
 
@@ -117,17 +210,18 @@ public readonly record struct NetplayDesync(
     long RemoteAudioSamples);
 
 /// <summary>
-/// One peer of a delay-based lockstep session. The caller supplies local input for a
-/// future frame, receives the pair of inputs to apply to the current frame, and publishes
-/// frame/audio hashes for desync detection.
+/// One peer of a delay-based lockstep session. The two-player path sends local input
+/// directly to the single remote peer. Three/four-player sessions use a host star: joins
+/// send their own input to the host, the host relays every player's input to all leaves,
+/// and a read-only spectator consumes the same stream while sending no input.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The session samples local input <see cref="NetplayOptions.InputDelayFrames"/> frames
-/// ahead and sends the newest eight samples in every packet. The redundancy makes a lost
-/// datagram recoverable without retransmission; a longer stall triggers an explicit
-/// resend and eventually a timeout. Both peers apply the same player inputs to the same
-/// frame number, so the deterministic machine produces the same frame and audio hashes.
+/// Each player samples local input ahead by that player's negotiated delay. Every input
+/// packet carries the newest eight samples, so short loss heals without retransmission;
+/// an explicit request asks the host for the missing frame history. The host compares
+/// every joining player's hash against its authoritative frame and audio hashes, while
+/// joins and spectators compare against the host.
 /// </para>
 /// <para>
 /// A session is not thread-safe. Each peer must be driven from one thread.
@@ -148,17 +242,22 @@ public sealed class LockstepSession : IDisposable
     private readonly INetplayTransport _transport;
     private readonly NetplayOptions _options;
     private readonly Func<long, ControllerState> _localInput;
-    private readonly Dictionary<long, ControllerButton> _localInputs = [];
-    private readonly Dictionary<long, ControllerButton> _remoteInputs = [];
+    private readonly byte _localSlot;
+    private readonly bool _spectator;
+    private readonly bool _multiPeerMode;
+    private readonly byte _maximumInputDelay;
+    private readonly Dictionary<long, ControllerButton>[] _playerInputs;
+    private readonly ControllerState[] _lastAppliedInputs;
+    private readonly Dictionary<long, NetplayHash>[] _remoteHashesBySlot;
     private readonly Dictionary<long, NetplayHash> _localHashes = [];
-    private readonly Dictionary<long, NetplayHash> _remoteHashes = [];
+    private readonly Dictionary<byte, uint> _lastRemoteChatSequences = [];
+    private readonly HashSet<byte> _completedPeers = [];
     private readonly ConcurrentQueue<string> _outgoingChat = new();
     private readonly ConcurrentQueue<string> _incomingChat = new();
     private readonly byte[] _pendingChatPacket = new byte[NetplayCodec.MaxPacketSize];
     private int _pendingChatLength;
     private int _pendingChatSends;
     private uint _nextChatSequence;
-    private uint _lastRemoteChatSequence;
     private readonly byte[] _lastInputPacket = new byte[NetplayCodec.MaxPacketSize];
     private int _lastInputPacketLength;
     private readonly byte[] _receiveBuffer = new byte[NetplayCodec.MaxPacketSize];
@@ -182,10 +281,10 @@ public sealed class LockstepSession : IDisposable
 
     /// <summary>Initializes a new lockstep session.</summary>
     /// <param name="transport">Datagram transport for this peer.</param>
-    /// <param name="options">Session options. Both peers must use the same values.</param>
+    /// <param name="options">Session options. Both peers must use matching values.</param>
     /// <param name="localInput">
     /// Samples the local controller state for a frame number. The session asks for a
-    /// future frame <see cref="NetplayOptions.InputDelayFrames"/> ahead of the applied one.
+    /// future frame ahead of the applied one according to the local player's delay.
     /// </param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     public LockstepSession(
@@ -197,11 +296,31 @@ public sealed class LockstepSession : IDisposable
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(localInput);
         options.Validate();
+        if (options.PlayerCount > 2 && transport is not IMultiPeerNetplayTransport)
+        {
+            throw new ArgumentException(
+                "Multi-player sessions require a transport that reports source slots.",
+                nameof(transport));
+        }
+
         _transport = transport;
         _options = options;
         _localInput = localInput;
+        _localSlot = options.ResolveLocalSlot();
+        _spectator = options.IsSpectator;
+        _multiPeerMode = options.PlayerCount > 2;
+        _maximumInputDelay = options.GetMaximumInputDelay();
         _nextLocalFrame = options.FirstFrame;
         _lastHandshakeSend = -1000;
+        _playerInputs = new Dictionary<long, ControllerButton>[options.PlayerCount];
+        _remoteHashesBySlot = new Dictionary<long, NetplayHash>[options.PlayerCount];
+        _lastAppliedInputs = new ControllerState[options.PlayerCount];
+        for (var i = 0; i < options.PlayerCount; i++)
+        {
+            _playerInputs[i] = [];
+            _remoteHashesBySlot[i] = [];
+        }
+
         SessionId = options.SessionId;
         if (options.Role == NetplayRole.Host && SessionId == 0)
         {
@@ -215,7 +334,13 @@ public sealed class LockstepSession : IDisposable
     public ulong SessionId { get; private set; }
 
     /// <summary>Gets the local player index. The host is player 1; the join is player 2.</summary>
-    public byte LocalPlayerIndex => _options.Role == NetplayRole.Host ? (byte)0 : (byte)1;
+    public byte LocalPlayerIndex => _localSlot;
+
+    /// <summary>Gets the resolved local player slot, or <see cref="byte.MaxValue"/> for a spectator.</summary>
+    public byte LocalSlot => _localSlot;
+
+    /// <summary>Gets whether the local peer is a read-only spectator.</summary>
+    public bool IsSpectator => _spectator;
 
     /// <summary>Gets the current session state.</summary>
     public NetplaySessionState State { get; private set; }
@@ -226,7 +351,7 @@ public sealed class LockstepSession : IDisposable
     /// <summary>Gets the local input applied to the frame returned by the last successful step.</summary>
     public ControllerState LocalInput { get; private set; }
 
-    /// <summary>Gets the remote input applied to the frame returned by the last successful step.</summary>
+    /// <summary>Gets the first remote input applied to the frame returned by the last successful step.</summary>
     public ControllerState RemoteInput { get; private set; }
 
     /// <summary>Gets the first detected divergence, when the session desynchronized.</summary>
@@ -244,7 +369,17 @@ public sealed class LockstepSession : IDisposable
     /// <summary>Gets the number of frames executed since the last successful start.</summary>
     public long FramesExecuted => Frame - _options.FirstFrame;
 
+    /// <summary>Gets the input applied to the last executed frame for a player slot.</summary>
+    /// <param name="playerSlot">Zero-based player slot.</param>
+    /// <returns>The controller state.</returns>
+    public ControllerState GetAppliedInput(byte playerSlot)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(playerSlot, _options.PlayerCount);
+        return _lastAppliedInputs[playerSlot];
+    }
+
     /// <summary>Runs the opening handshake and primes the delayed input queue.</summary>
+    /// <remarks>The direct datagram handshake supports the two-player path only.</remarks>
     /// <returns><see langword="true"/> when both peers are running.</returns>
     public bool Start()
     {
@@ -252,6 +387,13 @@ public sealed class LockstepSession : IDisposable
         if (State != NetplaySessionState.Created)
         {
             throw new InvalidOperationException("The session has already been started.");
+        }
+
+        if (_options.PlayerCount != 2 || _spectator)
+        {
+            State = NetplaySessionState.Failed;
+            FailureMessage = "Multi-player and spectator sessions require the reliable control handshake.";
+            return false;
         }
 
         State = NetplaySessionState.Handshaking;
@@ -289,6 +431,7 @@ public sealed class LockstepSession : IDisposable
     /// The session thread observes the request, sends a close packet, and returns from
     /// <see cref="Step"/>. This method does not touch the transport or session buffers.
     /// </remarks>
+    /// <param name="reason">Close reason.</param>
     public void RequestStop(NetplayByeReason reason = NetplayByeReason.PeerStopped)
     {
         _stopReason = reason;
@@ -299,10 +442,14 @@ public sealed class LockstepSession : IDisposable
     {
         State = NetplaySessionState.Running;
         Frame = _options.FirstFrame;
-        while (_nextLocalFrame < _options.FirstFrame + _options.InputDelayFrames)
+        if (!_spectator)
         {
-            _localInputs[_nextLocalFrame] = _localInput(_nextLocalFrame).Buttons;
-            _nextLocalFrame++;
+            byte localDelay = _options.GetInputDelay(_localSlot);
+            while (_nextLocalFrame < _options.FirstFrame + localDelay)
+            {
+                _playerInputs[_localSlot][_nextLocalFrame] = _localInput(_nextLocalFrame).Buttons;
+                _nextLocalFrame++;
+            }
         }
 
         SendInputPacket();
@@ -311,7 +458,7 @@ public sealed class LockstepSession : IDisposable
         return true;
     }
 
-    /// <summary>Advances one frame after collecting both peers' input.</summary>
+    /// <summary>Advances one frame after collecting all players' input.</summary>
     /// <remarks>
     /// The caller runs the machine immediately after a <see langword="true"/> result,
     /// then calls <see cref="PublishHash"/> with that frame's hashes.
@@ -326,23 +473,23 @@ public sealed class LockstepSession : IDisposable
             return false;
         }
 
-        if (State == NetplaySessionState.Completed && !_remoteInputs.ContainsKey(Frame))
+        if (State == NetplaySessionState.Completed && !HasAllInputs(Frame))
         {
             // The remote's completion bye can arrive before its held final input packet is
             // drained. Give the transport the completion grace to deliver it so the local
             // peer does not stop one frame short.
             var completionWait = Stopwatch.StartNew();
-            while (!_remoteInputs.ContainsKey(Frame)
+            while (!HasAllInputs(Frame)
                 && completionWait.Elapsed < CompletionGrace)
             {
                 Pump();
-                if (!_remoteInputs.ContainsKey(Frame))
+                if (!HasAllInputs(Frame))
                 {
                     Thread.Sleep(1);
                 }
             }
 
-            if (!_remoteInputs.ContainsKey(Frame))
+            if (!HasAllInputs(Frame))
             {
                 return false;
             }
@@ -354,10 +501,14 @@ public sealed class LockstepSession : IDisposable
         }
 
         var frame = Frame;
-        while (_nextLocalFrame <= frame + _options.InputDelayFrames)
+        if (!_spectator)
         {
-            _localInputs[_nextLocalFrame] = _localInput(_nextLocalFrame).Buttons;
-            _nextLocalFrame++;
+            byte localDelay = _options.GetInputDelay(_localSlot);
+            while (_nextLocalFrame <= frame + localDelay)
+            {
+                _playerInputs[_localSlot][_nextLocalFrame] = _localInput(_nextLocalFrame).Buttons;
+                _nextLocalFrame++;
+            }
         }
 
         SendInputPacket();
@@ -365,10 +516,10 @@ public sealed class LockstepSession : IDisposable
         _waitClock.Restart();
         _resendClock.Restart();
         var spin = new SpinWait();
-        while (!_remoteInputs.ContainsKey(frame))
+        while (!HasAllInputs(frame))
         {
             Pump();
-            if (_remoteInputs.ContainsKey(frame))
+            if (HasAllInputs(frame))
             {
                 break;
             }
@@ -388,9 +539,6 @@ public sealed class LockstepSession : IDisposable
 
             if (_remoteCompleted && _completionClock.Elapsed > CompletionGrace)
             {
-                // The peer announced a normal completion and had the same grace window to
-                // answer our resend requests. The final input never arrived, so finish now
-                // rather than reporting a timeout after a clean session end.
                 RecordWait();
                 State = NetplaySessionState.Completed;
                 return false;
@@ -418,18 +566,20 @@ public sealed class LockstepSession : IDisposable
         }
 
         RecordWait();
-        LocalInput = new ControllerState(_localInputs[frame]);
-        RemoteInput = new ControllerState(_remoteInputs[frame]);
+        for (var player = 0; player < _options.PlayerCount; player++)
+        {
+            _lastAppliedInputs[player] = new ControllerState(_playerInputs[player][frame]);
+        }
+
+        LocalInput = _spectator ? ControllerState.Empty : _lastAppliedInputs[_localSlot];
+        RemoteInput = _lastAppliedInputs[FirstRemotePlayer()];
         Frame = frame + 1;
         Prune(frame);
-        if (_remoteCompleted)
+        if (_remoteCompleted && !_localCompleted)
         {
-            // The peer announced completion first; acknowledge it once we have applied its
-            // final frame. This releases any final input the transport is still holding and
-            // lets the peer leave its completion grace instead of timing out without it.
-            if (!_localCompleted)
+            _localCompleted = true;
+            if (!_spectator)
             {
-                _localCompleted = true;
                 SendBye(NetplayByeReason.Normal);
             }
 
@@ -454,20 +604,31 @@ public sealed class LockstepSession : IDisposable
 
         var hash = new NetplayHash(frame, frameHash, audioHash, audioSamples);
         _localHashes[frame] = hash;
-        var length = NetplayCodec.WriteHash(_sendBuffer, hash);
-        Send(_sendBuffer.AsSpan(0, length));
-        if (_remoteHashes.TryGetValue(frame, out NetplayHash remote))
+        if (!_spectator)
         {
-            CompareHashes(hash, remote);
+            var length = NetplayCodec.WriteHash(_sendBuffer, hash);
+            BroadcastOrSend(_sendBuffer.AsSpan(0, length));
+        }
+
+        for (var slot = 0; slot < _options.PlayerCount; slot++)
+        {
+            if (slot == _localSlot)
+            {
+                continue;
+            }
+
+            if (_remoteHashesBySlot[slot].TryGetValue(frame, out NetplayHash remote))
+            {
+                CompareHashes(hash, remote);
+            }
         }
     }
 
     /// <summary>Closes a running session normally.</summary>
     /// <remarks>
     /// The peer may still be one frame behind and waiting for the final input packet. A
-    /// normal completion therefore keeps this peer pumping resend requests for
-    /// <see cref="CompletionGrace"/> before it stops, and the receiving peer defers its own
-    /// completion until it has applied that frame.
+    /// normal completion therefore keeps this peer pumping resend requests for the grace
+    /// window before it stops. Spectators do not send a close packet.
     /// </remarks>
     public void Complete()
     {
@@ -477,7 +638,11 @@ public sealed class LockstepSession : IDisposable
         }
 
         _localCompleted = true;
-        SendBye(NetplayByeReason.Normal);
+        if (!_spectator)
+        {
+            SendBye(NetplayByeReason.Normal);
+        }
+
         if (_remoteCompleted)
         {
             State = NetplaySessionState.Completed;
@@ -502,12 +667,7 @@ public sealed class LockstepSession : IDisposable
         }
     }
 
-    /// <summary>Queues an in-session chat line for the remote peer.</summary>
-    /// <remarks>
-    /// This method is thread-safe: the desktop shell queues text from the UI thread and the
-    /// session thread sends it on the next steps. Chat shares the best-effort datagram path
-    /// with input, so a line can be lost; each line is sent three times to soften loss.
-    /// </remarks>
+    /// <summary>Queues an in-session chat line for the other peers.</summary>
     /// <param name="text">Chat text. Control characters are removed.</param>
     /// <returns><see langword="true"/> when printable text was queued.</returns>
     public bool SendChat(string text)
@@ -515,6 +675,7 @@ public sealed class LockstepSession : IDisposable
         ThrowIfDisposed();
         string? normalized = NetplayChatText.Normalize(text);
         if (normalized is null
+            || _spectator
             || State is not (NetplaySessionState.Running or NetplaySessionState.Handshaking)
             || _outgoingChat.Count >= MaximumQueuedChatMessages)
         {
@@ -525,7 +686,7 @@ public sealed class LockstepSession : IDisposable
         return true;
     }
 
-    /// <summary>Removes one chat line received from the remote peer.</summary>
+    /// <summary>Removes one chat line received from another peer.</summary>
     /// <param name="text">Chat text, or <see langword="null"/> when the queue is empty.</param>
     /// <returns><see langword="true"/> when a line was available.</returns>
     public bool TryDequeueChat([NotNullWhen(true)] out string? text)
@@ -533,7 +694,7 @@ public sealed class LockstepSession : IDisposable
         return _incomingChat.TryDequeue(out text);
     }
 
-    /// <summary>Stops the session and notifies the peer.</summary>
+    /// <summary>Stops the session and notifies the peers.</summary>
     /// <param name="reason">Close reason.</param>
     public void Stop(NetplayByeReason reason)
     {
@@ -618,7 +779,7 @@ public sealed class LockstepSession : IDisposable
             _sendBuffer,
             NetplayMessageType.HelloAck,
             acknowledgement);
-        Send(_sendBuffer.AsSpan(0, length));
+        SendPacket(_sendBuffer.AsSpan(0, length));
     }
 
     private bool StartJoin()
@@ -637,7 +798,7 @@ public sealed class LockstepSession : IDisposable
                     _options.InputDelayFrames,
                     _options.PlayerCount);
                 var length = NetplayCodec.WriteHello(_sendBuffer, NetplayMessageType.Hello, hello);
-                Send(_sendBuffer.AsSpan(0, length));
+                SendPacket(_sendBuffer.AsSpan(0, length));
             }
 
             Pump();
@@ -690,11 +851,24 @@ public sealed class LockstepSession : IDisposable
         for (var processed = 0; processed < 64; processed++)
         {
             int length;
+            byte source;
             try
             {
-                if (!_transport.TryReceive(_receiveBuffer, out length))
+                if (_transport is IMultiPeerNetplayTransport multi)
                 {
-                    return;
+                    if (!multi.TryReceiveFrom(_receiveBuffer, out length, out source))
+                    {
+                        return;
+                    }
+                }
+                else
+                {
+                    if (!_transport.TryReceive(_receiveBuffer, out length))
+                    {
+                        return;
+                    }
+
+                    source = DefaultRemoteSlot();
                 }
 
                 Metrics.RecordReceived(length);
@@ -741,20 +915,7 @@ public sealed class LockstepSession : IDisposable
                     _pendingAcknowledgement = ack;
                     break;
                 case NetplayMessageType.Input:
-                    if (!NetplayCodec.TryReadInput(
-                            packet,
-                            out var player,
-                            _receiveHistory,
-                            out var count))
-                    {
-                        Fail(
-                            NetplaySessionState.Failed,
-                            NetplayByeReason.ProtocolError,
-                            $"Malformed input packet ({length} bytes).");
-                        return;
-                    }
-
-                    AcceptInput(player, _receiveHistory.AsSpan(0, count));
+                    HandleInputPacket(packet, source);
                     break;
                 case NetplayMessageType.Hash:
                     if (!NetplayCodec.TryReadHash(packet, out NetplayHash hash))
@@ -763,7 +924,7 @@ public sealed class LockstepSession : IDisposable
                         return;
                     }
 
-                    AcceptHash(hash);
+                    HandleHashPacket(hash, source);
                     break;
                 case NetplayMessageType.InputRequest:
                     if (!NetplayCodec.TryReadInputRequest(packet, out var requestedFrame))
@@ -775,12 +936,12 @@ public sealed class LockstepSession : IDisposable
                         return;
                     }
 
-                    RespondToInputRequest(requestedFrame);
+                    RespondToInputRequest(requestedFrame, source);
                     break;
                 case NetplayMessageType.Chat:
                     if (NetplayCodec.TryReadChat(packet, out NetplayChatMessage chat))
                     {
-                        AcceptChat(chat);
+                        HandleChatPacket(chat, source, packet);
                     }
 
                     break;
@@ -791,45 +952,198 @@ public sealed class LockstepSession : IDisposable
                         return;
                     }
 
-                    if (reason == NetplayByeReason.Normal)
-                    {
-                        _remoteCompleted = true;
-                        _completionClock.Restart();
-                        if (_localCompleted)
-                        {
-                            State = NetplaySessionState.Completed;
-                        }
-
-                        return;
-                    }
-
-                    if (reason == NetplayByeReason.PeerStopped)
-                    {
-                        // The other user chose Stop Session. That is a clean end, not a
-                        // failure; do not route it through the reconnect flow.
-                        _remoteCompleted = true;
-                        FailureMessage = null;
-                        State = NetplaySessionState.Completed;
-                        return;
-                    }
-
-                    Fail(
-                        NetplaySessionState.Failed,
-                        reason,
-                        $"The remote peer stopped the session ({reason}).");
-                    return;
+                    HandleByePacket(reason, source);
+                    break;
             }
         }
     }
 
-    private void AcceptInput(byte player, ReadOnlySpan<NetplayInputEntry> entries)
+    private void HandleInputPacket(ReadOnlySpan<byte> packet, byte source)
     {
-        var remotePlayer = LocalPlayerIndex == 0 ? (byte)1 : (byte)0;
-        if (player != remotePlayer)
+        if (!NetplayCodec.TryReadInput(
+                packet,
+                out var player,
+                _receiveHistory,
+                out var count))
+        {
+            Fail(
+                NetplaySessionState.Failed,
+                NetplayByeReason.ProtocolError,
+                $"Malformed input packet ({packet.Length} bytes).");
+            return;
+        }
+
+        bool accept;
+        bool forward = false;
+        if (_multiPeerMode)
+        {
+            if (_localSlot == 0)
+            {
+                accept = source < _options.PlayerCount && player == source;
+                forward = accept;
+            }
+            else
+            {
+                accept = source == 0
+                    && player < _options.PlayerCount
+                    && (_spectator || player != _localSlot);
+            }
+        }
+        else
+        {
+            byte remote = _localSlot == 0 ? (byte)1 : (byte)0;
+            accept = source == remote && player == remote;
+        }
+
+        if (!accept)
         {
             return;
         }
 
+        AcceptInput(player, _receiveHistory.AsSpan(0, count));
+        if (forward)
+        {
+            BroadcastOrSend(packet, except: source);
+        }
+    }
+
+    private void HandleHashPacket(in NetplayHash hash, byte source)
+    {
+        bool accept;
+        if (_multiPeerMode)
+        {
+            if (_localSlot == 0)
+            {
+                accept = source >= 1 && source < _options.PlayerCount;
+            }
+            else
+            {
+                accept = source == 0;
+            }
+        }
+        else
+        {
+            accept = source == DefaultRemoteSlot();
+        }
+
+        if (accept)
+        {
+            AcceptHash(hash, source);
+        }
+    }
+
+    private void HandleChatPacket(
+        in NetplayChatMessage chat,
+        byte source,
+        ReadOnlySpan<byte> packet)
+    {
+        if (_multiPeerMode && _localSlot == 0)
+        {
+            if (source >= _options.PlayerCount)
+            {
+                return;
+            }
+
+            AcceptChat(chat, source);
+            BroadcastOrSend(packet, except: source);
+            return;
+        }
+
+        if (_multiPeerMode && source != 0)
+        {
+            return;
+        }
+
+        if (!_spectator)
+        {
+            AcceptChat(chat, source);
+        }
+    }
+
+    private void HandleByePacket(NetplayByeReason reason, byte source)
+    {
+        if (_multiPeerMode && _localSlot == 0)
+        {
+            if (source >= _options.PlayerCount)
+            {
+                return;
+            }
+
+            if (source == 0)
+            {
+                return;
+            }
+
+            if (reason == NetplayByeReason.Normal)
+            {
+                _ = _completedPeers.Add(source);
+                if (AllPlayerPeersCompleted())
+                {
+                    _remoteCompleted = true;
+                    _completionClock.Restart();
+                    if (_localCompleted)
+                    {
+                        State = NetplaySessionState.Completed;
+                    }
+                }
+
+                return;
+            }
+
+            if (reason == NetplayByeReason.PeerStopped)
+            {
+                _remoteCompleted = true;
+                FailureMessage = null;
+                State = NetplaySessionState.Completed;
+                return;
+            }
+
+            Fail(
+                NetplaySessionState.Failed,
+                reason,
+                $"The remote peer stopped the session ({reason}).");
+            return;
+        }
+
+        if (_multiPeerMode && source != 0)
+        {
+            return;
+        }
+
+        if (reason == NetplayByeReason.Normal)
+        {
+            _remoteCompleted = true;
+            _completionClock.Restart();
+            if (_localCompleted)
+            {
+                State = NetplaySessionState.Completed;
+            }
+
+            return;
+        }
+
+        if (reason == NetplayByeReason.PeerStopped)
+        {
+            _remoteCompleted = true;
+            FailureMessage = null;
+            State = NetplaySessionState.Completed;
+            return;
+        }
+
+        Fail(
+            NetplaySessionState.Failed,
+            reason,
+            $"The remote peer stopped the session ({reason}).");
+    }
+
+    private void AcceptInput(byte player, ReadOnlySpan<NetplayInputEntry> entries)
+    {
+        if (player >= _options.PlayerCount)
+        {
+            return;
+        }
+
+        Dictionary<long, ControllerButton> inputs = _playerInputs[player];
         foreach (NetplayInputEntry entry in entries)
         {
             if (entry.Frame < Frame)
@@ -838,40 +1152,42 @@ public sealed class LockstepSession : IDisposable
                 continue;
             }
 
-            if (entry.Frame > Frame + _options.InputDelayFrames + NetplayCodec.InputRedundancy)
+            if (entry.Frame > Frame + _maximumInputDelay + NetplayCodec.InputRedundancy)
             {
                 continue;
             }
 
-            if (!_remoteInputs.TryAdd(entry.Frame, entry.Buttons))
+            if (!inputs.TryAdd(entry.Frame, entry.Buttons))
             {
                 Metrics.RecordDuplicateInput();
             }
         }
     }
 
-    private void AcceptHash(in NetplayHash hash)
+    private void AcceptHash(in NetplayHash hash, byte source)
     {
         if (hash.Frame < _options.FirstFrame || hash.Frame > Frame + 16)
         {
             return;
         }
 
-        _remoteHashes[hash.Frame] = hash;
+        Dictionary<long, NetplayHash> remoteHashes = _remoteHashesBySlot[source];
+        remoteHashes[hash.Frame] = hash;
         if (_localHashes.TryGetValue(hash.Frame, out NetplayHash local))
         {
             CompareHashes(local, hash);
         }
     }
 
-    private void AcceptChat(in NetplayChatMessage chat)
+    private void AcceptChat(in NetplayChatMessage chat, byte source)
     {
-        if (chat.Sequence <= _lastRemoteChatSequence)
+        if (_lastRemoteChatSequences.TryGetValue(source, out uint last)
+            && chat.Sequence <= last)
         {
             return;
         }
 
-        _lastRemoteChatSequence = chat.Sequence;
+        _lastRemoteChatSequences[source] = chat.Sequence;
         if (_incomingChat.Count >= MaximumQueuedChatMessages)
         {
             _incomingChat.TryDequeue(out _);
@@ -882,9 +1198,14 @@ public sealed class LockstepSession : IDisposable
 
     private void PumpChat()
     {
+        if (_spectator)
+        {
+            return;
+        }
+
         if (_pendingChatSends > 0)
         {
-            Send(_pendingChatPacket.AsSpan(0, _pendingChatLength));
+            BroadcastOrSend(_pendingChatPacket.AsSpan(0, _pendingChatLength));
             _pendingChatSends--;
             return;
         }
@@ -896,7 +1217,7 @@ public sealed class LockstepSession : IDisposable
 
         uint sequence = ++_nextChatSequence;
         _pendingChatLength = NetplayCodec.WriteChat(_pendingChatPacket, sequence, text);
-        Send(_pendingChatPacket.AsSpan(0, _pendingChatLength));
+        BroadcastOrSend(_pendingChatPacket.AsSpan(0, _pendingChatLength));
         _pendingChatSends = NetplayCodec.ChatRedundancy - 1;
     }
 
@@ -931,15 +1252,20 @@ public sealed class LockstepSession : IDisposable
             + $"audio {local.AudioHash:X8}/{local.AudioSamples} vs {remote.AudioHash:X8}/{remote.AudioSamples}).";
     }
 
-    private void SendInputPacket() => SendInputHistory(_nextLocalFrame - 1);
-
-    private void SendInputHistory(long newest)
+    private void SendInputPacket()
     {
+        if (_spectator)
+        {
+            return;
+        }
+
+        long newest = _nextLocalFrame - 1;
         var oldest = Math.Max(_options.FirstFrame, newest - NetplayCodec.InputRedundancy + 1);
         var count = 0;
+        Dictionary<long, ControllerButton> inputs = _playerInputs[_localSlot];
         for (var frame = oldest; frame <= newest; frame++)
         {
-            if (_localInputs.TryGetValue(frame, out ControllerButton buttons))
+            if (inputs.TryGetValue(frame, out ControllerButton buttons))
             {
                 _sendHistory[count++] = new NetplayInputEntry(frame, buttons);
             }
@@ -952,43 +1278,199 @@ public sealed class LockstepSession : IDisposable
 
         var length = NetplayCodec.WriteInput(
             _sendBuffer,
-            LocalPlayerIndex,
+            _localSlot,
             _sendHistory.AsSpan(0, count));
         _sendBuffer.AsSpan(0, length).CopyTo(_lastInputPacket);
         _lastInputPacketLength = length;
         _lastInputPacketValid = true;
-        Send(_sendBuffer.AsSpan(0, length));
+        BroadcastOrSend(_sendBuffer.AsSpan(0, length));
+    }
+
+    private void SendInputHistoryForPlayer(byte player, long newest, byte? targetPeer)
+    {
+        var oldest = Math.Max(_options.FirstFrame, newest - NetplayCodec.InputRedundancy + 1);
+        var count = 0;
+        Dictionary<long, ControllerButton> inputs = _playerInputs[player];
+        for (var frame = oldest; frame <= newest; frame++)
+        {
+            if (inputs.TryGetValue(frame, out ControllerButton buttons))
+            {
+                _sendHistory[count++] = new NetplayInputEntry(frame, buttons);
+            }
+        }
+
+        if (count == 0)
+        {
+            return;
+        }
+
+        var length = NetplayCodec.WriteInput(_sendBuffer, player, _sendHistory.AsSpan(0, count));
+        if (targetPeer is { } target)
+        {
+            SendPacketTo(target, _sendBuffer.AsSpan(0, length));
+        }
+        else
+        {
+            BroadcastOrSend(_sendBuffer.AsSpan(0, length));
+        }
     }
 
     private void SendInputRequest(long frame)
     {
         var length = NetplayCodec.WriteInputRequest(_sendBuffer, frame);
-        Send(_sendBuffer.AsSpan(0, length));
+        BroadcastOrSend(_sendBuffer.AsSpan(0, length));
     }
 
-    private void RespondToInputRequest(long frame)
+    private void RespondToInputRequest(long frame, byte requester)
     {
-        if (_localInputs.ContainsKey(frame))
+        if (_multiPeerMode && _localSlot == 0)
         {
-            var newest = Math.Min(
-                _nextLocalFrame - 1,
-                frame + NetplayCodec.InputRedundancy - 1);
-            SendInputHistory(newest);
+            for (byte player = 0; player < _options.PlayerCount; player++)
+            {
+                if (_playerInputs[player].ContainsKey(frame))
+                {
+                    long newest = frame + NetplayCodec.InputRedundancy - 1;
+                    if (player == _localSlot)
+                    {
+                        newest = Math.Min(_nextLocalFrame - 1, newest);
+                    }
+
+                    SendInputHistoryForPlayer(player, newest, requester);
+                }
+            }
+
+            return;
+        }
+
+        if (_spectator)
+        {
+            return;
+        }
+
+        if (_playerInputs[_localSlot].ContainsKey(frame))
+        {
+            long newest = Math.Min(_nextLocalFrame - 1, frame + NetplayCodec.InputRedundancy - 1);
+            SendInputHistoryForPlayer(_localSlot, newest, targetPeer: null);
         }
     }
 
     private bool ResendInputPacket()
     {
-        if (!_lastInputPacketValid)
+        if (!_lastInputPacketValid || _spectator)
         {
             return false;
         }
 
-        Send(_lastInputPacket.AsSpan(0, _lastInputPacketLength));
+        BroadcastOrSend(_lastInputPacket.AsSpan(0, _lastInputPacketLength));
         return true;
     }
 
-    private void Send(ReadOnlySpan<byte> packet)
+    private bool HasAllInputs(long frame)
+    {
+        if (_spectator)
+        {
+            for (byte player = 0; player < _options.PlayerCount; player++)
+            {
+                if (!_playerInputs[player].ContainsKey(frame))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        for (byte player = 0; player < _options.PlayerCount; player++)
+        {
+            if (player == _localSlot)
+            {
+                continue;
+            }
+
+            if (!_playerInputs[player].ContainsKey(frame))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool AllPlayerPeersCompleted()
+    {
+        for (byte player = 1; player < _options.PlayerCount; player++)
+        {
+            if (!_completedPeers.Contains(player))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private byte FirstRemotePlayer()
+    {
+        return _localSlot == 0 ? (byte)1 : (byte)0;
+    }
+
+    private byte DefaultRemoteSlot()
+    {
+        return _localSlot == 0 ? (byte)1 : (byte)0;
+    }
+
+    private void BroadcastOrSend(ReadOnlySpan<byte> packet, byte? except = null)
+    {
+        if (_multiPeerMode && _localSlot == 0 && _transport is IMultiPeerNetplayTransport multi)
+        {
+            foreach (byte peer in multi.Peers)
+            {
+                if (except == peer)
+                {
+                    continue;
+                }
+
+                SendPacketTo(peer, packet);
+            }
+
+            return;
+        }
+
+        SendPacket(packet);
+    }
+
+    private void SendPacketTo(byte peer, ReadOnlySpan<byte> packet)
+    {
+        if (!_transport.HasRemote)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_transport is IMultiPeerNetplayTransport multi)
+            {
+                multi.SendTo(peer, packet);
+            }
+            else
+            {
+                _transport.Send(packet);
+            }
+
+            Metrics.RecordSent(packet.Length);
+        }
+        catch (Exception exception) when (exception is SocketException
+            or ObjectDisposedException
+            or IOException
+            or InvalidOperationException)
+        {
+            // A dropped send is indistinguishable from packet loss to the peer. Never let
+            // a transient OS socket error abort the emulation thread; the next resend or
+            // the step timeout drives recovery.
+        }
+    }
+
+    private void SendPacket(ReadOnlySpan<byte> packet)
     {
         if (!_transport.HasRemote)
         {
@@ -1002,30 +1484,22 @@ public sealed class LockstepSession : IDisposable
         }
         catch (Exception exception) when (exception is SocketException
             or ObjectDisposedException
-            or IOException)
+            or IOException
+            or InvalidOperationException)
         {
-            // A dropped send is indistinguishable from packet loss to the peer. Never let
-            // a transient OS socket error abort the emulation thread; the next resend or
-            // the step timeout drives recovery.
+            // A dropped send is indistinguishable from packet loss to the peer.
         }
     }
 
     private void SendBye(NetplayByeReason reason)
     {
-        if (!_transport.HasRemote)
+        if (!_transport.HasRemote || _spectator)
         {
             return;
         }
 
         var length = NetplayCodec.WriteBye(_sendBuffer, reason);
-        try
-        {
-            Send(_sendBuffer.AsSpan(0, length));
-        }
-        catch (InvalidOperationException)
-        {
-            // The transport lost its endpoint while shutting down; nothing left to notify.
-        }
+        BroadcastOrSend(_sendBuffer.AsSpan(0, length));
     }
 
     private void RecordWait()
@@ -1036,10 +1510,13 @@ public sealed class LockstepSession : IDisposable
 
     private void Prune(long frame)
     {
-        RemoveBefore(_localInputs, frame - NetplayCodec.InputRedundancy - 2);
-        RemoveBefore(_remoteInputs, frame - 2);
+        for (var player = 0; player < _options.PlayerCount; player++)
+        {
+            RemoveBefore(_playerInputs[player], frame - NetplayCodec.InputRedundancy - 2);
+            RemoveBefore(_remoteHashesBySlot[player], frame - 600);
+        }
+
         RemoveBefore(_localHashes, frame - 600);
-        RemoveBefore(_remoteHashes, frame - 600);
     }
 
     private static void RemoveBefore<T>(Dictionary<long, T> values, long frame)

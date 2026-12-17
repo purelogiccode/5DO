@@ -103,13 +103,39 @@ stopped debugger so the core thread cannot remain blocked.
   CPU cycle counter is not restored by debugger writes.
 - Audio/video presentation pauses while the core thread is stopped at a breakpoint. That is
   expected for an interactive debugger session.
-- A real `gdb-multiarch` binary is not part of the repository or release bundles; install
-  it from your platform's toolchain/package manager.
+- A real `gdb-multiarch` binary is not bundled with 5DO; install it from your platform's
+  toolchain/package manager.
 
-## Tests
+## Tests and acceptance
 
 `ArmGdbStubTests` covers packet framing/escaping, target XML and feature discovery,
 register read/write in big-endian layout, memory read/write, execution breakpoints,
 single-step and continue on interpreter and JIT-configured machines, Ctrl-C interruption
 and detach, and `CoreRunner` stop unblocking while a debugger is attached. The tests use a
 small synthetic homebrew ROM loaded through the normal BIOS path.
+
+Real-client acceptance was run on 2026-12-17 under WSL2 Ubuntu 22.04 with GNU
+`gdb-multiarch` 12.1 against the Jingles Defense homebrew disc (`jdef.iso`, 59,506,688
+bytes, disc hash `9ebf124fb4c17ee161e43b33d9d96c79`) and `panafz1.bin` BIOS (MD5
+`fa6dd45914493386c96ad75e93c7ff21`):
+
+```text
+FiveDo.Cli run jdef.iso --bios panafz1.bin --allow-unsigned-discs --audio null \
+  --frames 300 --realtime --gdb 1234 --nvram /tmp/jdef.nvram
+(gdb) set architecture arm
+(gdb) set endian big
+(gdb) target remote 127.0.0.1:1234
+```
+
+Observed with `gdb-multiarch` 12.1:
+
+- Target connected with no protocol errors; initial stop `pc=0x03000000`, `cpsr=0x13`.
+- `info registers` showed `r0`-`r12`, `sp`, `lr`, `pc`, and `cpsr`; `x/6i $pc` and
+  `x/8bx $pc` read the BIOS instruction bytes `e1 a0 10 01 ...`.
+- `set $r0 = 0x12345678`, `set {unsigned int}0x00002000 = 0xdeadbeef`, and `x/1wx
+  0x00002000` round-tripped `0xdeadbeef`.
+- `stepi` advanced PC from `0x03000000` to `0x03000004`; a breakpoint at `0x03000008`
+  with `continue` stopped at `0x03000008`; a second `stepi` reached `0x0300000c` with
+  `r0 = 0x12345678` and the RAM write intact.
+- `detach` resumed the CLI run, which completed 300 frames in 6.217 s (final PC
+  `0x0000072C`, frame hash `0xACE174D4`) with exit code 0.

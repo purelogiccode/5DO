@@ -76,14 +76,31 @@ after 1.0 (2026-11-10). See
 GitHub**: the source is tagged `v1.0.0`, the unified Windows/Linux/macOS x64 bundles and
 checksums are attached, and legal/attribution sign-off is recorded.
 
-## Lobby prototype (v1.21.3)
+## Lobby prototype (v1.21.3; protocol v2 2026-12-17)
 
 - The lobby is a prototype. Rooms and tokens are in memory only; restarting the service
   drops every room.
-- The desktop lobby is available from **Netplay > Host/Join Session**. XGrid has its own
-  netplay client in the XGrid repository; a recorded cross-emulator session remains.
-- Rooms are limited to two players. Relay data is not encrypted; use HTTPS and treat room
-  and host tokens as bearer secrets.
+- The desktop lobby is available from **Netplay > Host/Join Session** and remains the
+  two-player default path, now encrypted end to end and using the TLS room secret for
+  authentication. XGrid has its own netplay client in the XGrid repository; a recorded
+  cross-emulator session remains. Three/four-player and read-only spectator sessions
+  are available from the 5DO CLI and shared protocol v2; the desktop multi-slot/spectator
+  UI remains future work.
+- Lobby protocol v2 supports 2-4 players and up to two spectators. Lobby HTTP/WS require
+  HTTPS/WSS by default (`--allow-insecure-lobby` only for explicit LAN debugging); UDP
+  control datagrams are HMAC-signed/replay-protected and TCP relay connections use
+  one-time challenge/HMAC proofs, so tokens are not reused across peers or sent over the
+  relay. 5DO control/state/game/chat traffic is encrypted with P-256 ECDH + AES-256-GCM
+  authenticated by the TLS-issued room secret. The relay sees ciphertext, while the
+  lobby service itself is trusted to issue and not log that secret. Direct-IP sessions
+  have opportunistic ECDH encryption; use matching `--netkey` for pre-shared peer
+  authentication or `--plaintext-lan` as the explicit LAN-debug opt-out.
+- Pointer devices, light guns, trackballs, and PBUS peripheral chains are not transmitted
+  online; only digital controller states per player slot cross the wire. Save-state
+  transfer is host-to-peer at join/reconnect; pause, rewind, fast-forward, run-ahead,
+  and in-session state loading remain disabled. Spectators are read-only and receive no
+  input/device state. Per-player delays and PBUS slot mapping are negotiated/assigned in
+  the session core; a reconnect rebases a peer onto a fresh host state snapshot.
 - The Cloudflare Free plan cannot enforce the requested 30-requests/1-minute edge rule.
   The app enforces 5 room creates, 20 joins, 10 signaling upgrades, and 120 total requests
   per IP per minute; `/healthz` is exempt.
@@ -98,8 +115,9 @@ checksums are attached, and legal/attribution sign-off is recorded.
   rejection as packet loss, the lockstep timeout ends the session cleanly, and the desktop
   opens its reconnect flow. Router-level loss should still be retested for the acceptance
   evidence.
-- In-session chat is plaintext, best-effort UDP. A line can be lost, and lobby relays do
-  not add confidentiality. Control characters and terminal escape sequences are stripped.
+- In-session chat is best-effort encrypted UDP. A line can still be lost under packet
+  loss; control characters and terminal escape sequences are stripped before sending or
+  display.
 
 ## OpenAL Windows bundles (fixed in 1.10.2)
 

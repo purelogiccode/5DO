@@ -15,9 +15,10 @@ internal sealed class ProbeOptions
         "Usage:\n"
         + "  FiveDo.LobbyProbe host --lobby <url> [--emulator <tag>] [--content <id>] [--hash <hash>]\n"
         + "      [--name <name>] [--relay|--direct] [--no-ws] [--local-port N] [--pings N] [--interval MS]\n"
+        + "      [--allow-insecure-lobby]\n"
         + "  FiveDo.LobbyProbe join --lobby <url> --code <join-code> [--emulator <tag>]\n"
         + "      [--content <id>] [--hash <hash>] [--name <name>] [--relay|--direct] [--no-ws]\n"
-        + "      [--local-port N] [--pings N] [--interval MS]";
+        + "      [--local-port N] [--pings N] [--interval MS] [--allow-insecure-lobby]";
 
     public required bool Host { get; init; }
 
@@ -36,6 +37,8 @@ internal sealed class ProbeOptions
     public LobbyTransportMode Mode { get; init; } = LobbyTransportMode.Auto;
 
     public bool UseSignal { get; init; } = true;
+
+    public bool AllowInsecureLobby { get; init; }
 
     public int LocalPort { get; init; }
 
@@ -61,6 +64,7 @@ internal sealed class ProbeOptions
         string? name = null;
         var mode = LobbyTransportMode.Auto;
         var useSignal = true;
+        var allowInsecureLobby = false;
         var localPort = 0;
         var pings = 20;
         var interval = 500;
@@ -95,6 +99,9 @@ internal sealed class ProbeOptions
                 case "--no-ws":
                     useSignal = false;
                     break;
+                case "--allow-insecure-lobby":
+                    allowInsecureLobby = true;
+                    break;
                 case "--local-port":
                     localPort = ParseInt(Next(args, ref i), "--local-port");
                     break;
@@ -119,6 +126,8 @@ internal sealed class ProbeOptions
             throw new ArgumentException("join requires --code.", nameof(args));
         }
 
+        LobbyTlsPolicy.ValidateBaseUri(lobby, allowInsecureLobby, nameof(lobby));
+
         if (pings is < 1 or > 10_000 || interval is < 10 or > 60_000
             || localPort is < 0 or > 65535)
         {
@@ -136,6 +145,7 @@ internal sealed class ProbeOptions
             Name = name,
             Mode = mode,
             UseSignal = useSignal,
+            AllowInsecureLobby = allowInsecureLobby,
             LocalPort = localPort,
             Pings = pings,
             IntervalMilliseconds = interval,

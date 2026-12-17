@@ -30,6 +30,12 @@ internal static class LobbyErrorMessages
                 "That room has expired. Ask the host to create a new room.",
             "room_full" or "lobby_full" =>
                 "That room is already full.",
+            "spectators_disabled" =>
+                "That room does not accept spectators. Ask the host to create a room with spectator slots.",
+            "spectators_full" =>
+                "That room's spectator slots are full.",
+            "https_required" =>
+                "This lobby requires HTTPS. Use an https:// lobby URL.",
             "content_mismatch" =>
                 "The host is using a different disc. Both players must use the same disc and content hash.",
             "protocol_mismatch" =>

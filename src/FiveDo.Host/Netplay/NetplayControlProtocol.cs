@@ -105,6 +105,9 @@ public readonly record struct NetplayJoinRequest(
     /// predates the negotiation still decodes the request and keeps its offered delay.
     /// </summary>
     public bool AutoDelay { get; init; }
+
+    /// <summary>Gets whether the requester is a read-only spectator.</summary>
+    public bool Spectator { get; init; }
 }
 
 /// <summary>
@@ -127,7 +130,11 @@ public readonly record struct NetplayJoinResponse(
     long StartFrame,
     byte InputDelay,
     byte PlayerCount,
-    string Message);
+    string Message)
+{
+    /// <summary>Gets the negotiated per-player input delays, indexed by player slot.</summary>
+    public byte[] PlayerInputDelays { get; init; } = [];
+}
 
 /// <summary>
 /// A compressed machine state transferred over the control channel.
@@ -216,6 +223,7 @@ public static class NetplayControlCodec
         writer.Write((byte)(request.InputDelay | (request.AutoDelay ? 0x80 : 0)));
         writer.Write(request.PlayerCount);
         writer.Write(request.DiscId ?? string.Empty);
+        writer.Write(request.Spectator);
         writer.Flush();
         return stream.ToArray();
     }
@@ -252,6 +260,7 @@ public static class NetplayControlCodec
             var autoDelay = (rawDelay & 0x80) != 0;
             var playerCount = reader.ReadByte();
             var discId = reader.ReadString();
+            var spectator = reader.ReadBoolean();
             if (!AtEnd(reader))
             {
                 return false;
@@ -268,6 +277,7 @@ public static class NetplayControlCodec
                 discId)
             {
                 AutoDelay = autoDelay,
+                Spectator = spectator,
             };
             return true;
         }
@@ -293,6 +303,9 @@ public static class NetplayControlCodec
         writer.Write(response.InputDelay);
         writer.Write(response.PlayerCount);
         writer.Write(response.Message ?? string.Empty);
+        byte[] delays = response.PlayerInputDelays ?? [];
+        writer.Write((byte)delays.Length);
+        writer.Write(delays);
         writer.Flush();
         return stream.ToArray();
     }
@@ -327,6 +340,17 @@ public static class NetplayControlCodec
             var inputDelay = reader.ReadByte();
             var playerCount = reader.ReadByte();
             var message = reader.ReadString();
+            byte[] playerInputDelays = [];
+            if (reader.BaseStream.Position < reader.BaseStream.Length)
+            {
+                int delayCount = reader.ReadByte();
+                playerInputDelays = reader.ReadBytes(delayCount);
+                if (playerInputDelays.Length != delayCount)
+                {
+                    return false;
+                }
+            }
+
             if (!AtEnd(reader))
             {
                 return false;
@@ -340,7 +364,10 @@ public static class NetplayControlCodec
                 startFrame,
                 inputDelay,
                 playerCount,
-                message);
+                message)
+            {
+                PlayerInputDelays = playerInputDelays,
+            };
             return true;
         }
         catch (Exception exception) when (IsDecodeException(exception))

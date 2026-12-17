@@ -1,5 +1,28 @@
 # Project Status and Next Steps
 
+**2026-12-17, Four-player netplay/spectator and encrypted transport (`UX-66`, `UX-69`):**
+5DO's lockstep and lobby contract now support 2-4 players plus up to two read-only
+spectators while keeping two players as the default/fast path. The host relays inputs
+and hashes in a star; the new lobby protocol v2 adds player slots 0-3, spectator slots
+128-129, host-star rendezvous, signed/replay-protected UDP control datagrams, and
+challenge-response HMAC authentication on the TCP relay (bearer tokens never cross the
+relay/UDP control path). 5DO's direct and lobby control/state/input/hash/chat traffic is
+encrypted with ephemeral P-256 ECDH + HKDF + AES-256-GCM; lobby sessions authenticate
+the handshake with the TLS-issued 256-bit room secret, while direct sessions support
+`--netkey` or explicit `--plaintext-lan`. Lobby HTTP/WebSocket clients require HTTPS/WSS
+and refuse insecure redirects unless `--allow-insecure-lobby` is explicitly passed; the
+GameLobby server adds `Lobby:RequireHttps` (`426`). New tests cover four-player/spectator
+determinism, per-player PBUS slot assignment and delays, multi-player state re-sync,
+encrypted direct UDP sessions, tamper/replay/wrong-key/plaintext refusal, TLS policy,
+signed UDP, relay challenge/replay refusal, and 4-player/spectator rendezvous. Local
+GameLobby v2 validation completed a 4-player + spectator Wolfenstein 3D session on both
+direct and forced-relay paths with matching hashes (120-frame relay:
+`0x76175DC5` / audio `0xBC2453C5`; 90-frame direct: `0x110E7DC5` / audio `0x62608645`).
+Release gates: 5DO suite **3,430/3,430**, GameLobby suite **29/29**, builds and format
+clean. Details are recorded in [ImplementationPlan.md](ImplementationPlan.md),
+[Lobby.md](Lobby.md), [TestCorpus.md](TestCorpus.md), and [KnownIssues.md](KnownIssues.md).
+Production VPS was not redeployed and no tag was created.
+
 **2026-12-17, ARM60 GDB remote stub (`UX-68`):** 5DO now hosts an opt-in loopback GDB
 Remote Serial Protocol server for homebrew development. `run --gdb <port>` waits for the
 first `gdb-multiarch` connection before running frames (and defaults to real-time pacing
@@ -14,10 +37,16 @@ also clear compiled JIT blocks and disable run-ahead. `ArmGdbStubTests` (8) cove
 framing/escaping, feature XML, big-endian registers and memory, breakpoints, step/continue
 on interpreter- and JIT-configured machines, Ctrl-C, detach, and `CoreRunner` stop
 unblocking; `AppSettingsStoreTests` covers the schema-17 settings roundtrip/fallback.
-Suite **3,410/3,410**, build and format pass; the local host has no `gdb-multiarch`
-binary, so the workflow is validated by the wire-client tests. See
-[`GdbStub.md`](GdbStub.md), [`CliReference.md`](CliReference.md),
-[`Configuration.md`](Configuration.md), and [`ImplementationPlan.md`](ImplementationPlan.md).
+Real-client acceptance also passed under WSL2 Ubuntu 22.04 with GNU `gdb-multiarch` 12.1
+against Jingles Defense homebrew (`jdef.iso`, disc hash
+`9ebf124fb4c17ee161e43b33d9d96c79`) and `panafz1.bin`: attach (`set architecture arm`,
+`set endian big`, `target remote 127.0.0.1:1234`), `info registers`, disassembly/memory
+reads, `$r0`/RAM writes, `stepi`, breakpoint + `continue`, second `stepi`, `detach`, and
+the resumed 300-frame CLI run all passed (`pc=0x0000072C`, frame hash `0xACE174D4`, exit
+0). Suite **3,410/3,410**, build and format pass. See
+[`GdbStub.md`](GdbStub.md), [`TestCorpus.md`](TestCorpus.md),
+[`CliReference.md`](CliReference.md), [`Configuration.md`](Configuration.md), and
+[`ImplementationPlan.md`](ImplementationPlan.md).
 
 **2026-12-16, v1.25.1 deep-review bug-fix, per-game overscan, right-click settings, and
 Windows setup-installer release:** v1.25.1 fixes high-confidence data-safety, emulation,

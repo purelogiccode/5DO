@@ -27,8 +27,11 @@ public sealed record CreateRoomRequest
     /// <summary>Gets or sets the host's display name.</summary>
     public string? DisplayName { get; init; }
 
-    /// <summary>Gets or sets the requested player count. The prototype supports two.</summary>
-    public int MaxPlayers { get; init; } = LobbyProtocol.PlayerSlots;
+    /// <summary>Gets or sets the requested player count, 2 through 4.</summary>
+    public int MaxPlayers { get; init; } = LobbyProtocol.MinimumPlayerSlots;
+
+    /// <summary>Gets or sets the optional read-only spectator slot count, 0 through 2.</summary>
+    public int MaxSpectators { get; init; }
 }
 
 /// <summary>A request to join a room by its join code.</summary>
@@ -51,9 +54,12 @@ public sealed record JoinRoomRequest
 
     /// <summary>Gets or sets a previous slot token for a reconnect.</summary>
     public string? SlotToken { get; init; }
+
+    /// <summary>Gets or sets whether the join requests a read-only spectator slot.</summary>
+    public bool Spectator { get; init; }
 }
 
-/// <summary>The connection information shared by both peers in a room.</summary>
+/// <summary>The connection information shared by peers in a room.</summary>
 public sealed record RoomConnectionInfo
 {
     /// <summary>Gets the opaque UDP room identifier as 16 lowercase hexadecimal digits.</summary>
@@ -76,6 +82,9 @@ public sealed record RoomConnectionInfo
 
     /// <summary>Gets the maximum player count.</summary>
     public int MaxPlayers { get; init; }
+
+    /// <summary>Gets the maximum read-only spectator count.</summary>
+    public int MaxSpectators { get; init; }
 
     /// <summary>Gets the HTTP/WebSocket host.</summary>
     public required LobbyEndpoint Signal { get; init; }
@@ -104,6 +113,13 @@ public sealed record CreateRoomResponse
 
     /// <summary>Gets the secret host token. Never share it with the joining player.</summary>
     public required string HostToken { get; init; }
+
+    /// <summary>
+    /// Gets the room's 256-bit transport secret as 64 lowercase hexadecimal digits. It is
+    /// delivered over the TLS lobby API and used by peers to authenticate encrypted
+    /// control and game transport; never log or share it with the relay operator.
+    /// </summary>
+    public string RoomSecret { get; init; } = string.Empty;
 }
 
 /// <summary>The response to a room join request.</summary>
@@ -115,12 +131,18 @@ public sealed record JoinRoomResponse
     /// <summary>Gets the joining slot's secret token.</summary>
     public required string SlotToken { get; init; }
 
-    /// <summary>Gets the assigned zero-based player slot.</summary>
+    /// <summary>Gets the assigned slot. Player slots are 0-3; spectators are 128-129.</summary>
     public int Slot { get; init; }
+
+    /// <summary>Gets whether the assigned slot is a read-only spectator.</summary>
+    public bool IsSpectator { get; init; }
+
+    /// <summary>Gets the room's 256-bit transport secret as 64 lowercase hexadecimal digits.</summary>
+    public string RoomSecret { get; init; } = string.Empty;
 }
 
-/// <summary>Public information about one player slot.</summary>
-/// <param name="Slot">Zero-based slot index.</param>
+/// <summary>Public information about one room slot.</summary>
+/// <param name="Slot">Zero-based player slot or encoded spectator slot.</param>
 /// <param name="DisplayName">Optional display name.</param>
 /// <param name="Connected">Whether the slot has registered a live endpoint or signaling connection.</param>
 /// <param name="Ready">Whether the player reported readiness.</param>
@@ -156,8 +178,14 @@ public sealed record RoomStatus
     /// <summary>Gets the maximum player count.</summary>
     public int MaxPlayers { get; init; }
 
+    /// <summary>Gets the maximum spectator count.</summary>
+    public int MaxSpectators { get; init; }
+
     /// <summary>Gets the current player states.</summary>
     public RoomPlayerStatus[] Players { get; init; } = [];
+
+    /// <summary>Gets the current read-only spectator states.</summary>
+    public RoomPlayerStatus[] Spectators { get; init; } = [];
 
     /// <summary>Gets when the room was created.</summary>
     public DateTimeOffset CreatedAt { get; init; }
@@ -203,6 +231,11 @@ public sealed record SignalMessage
 }
 
 /// <summary>A lightweight health response.</summary>
+/// <param name="Status">Overall service status.</param>
+/// <param name="Rooms">Live room count.</param>
+/// <param name="MaxRooms">Configured live-room cap.</param>
+/// <param name="UdpPort">UDP rendezvous port.</param>
+/// <param name="UptimeSeconds">Process uptime in seconds.</param>
 public sealed record LobbyHealth(
     string Status,
     int Rooms,

@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-17
 **Release:** v1.25.1 (deep-review fixes and published Windows setup installers)
-**Suite:** 3,410/3,410
+**Suite:** 3,430/3,430
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -24,8 +24,9 @@ measurement.
 1. **Code:** `VID-20` true-2x completeness and `SYS-31` ODE virtual-disc guest API
    (including the real ODE-aware homebrew browse/launch run) are shipped. The `VID-21`
    GPU CEL probe is explicitly deferred; it is not current release work. `UX-71`
-   per-device controller mapping, `AUD-03` live audio-device recovery, and `UX-68` ARM60
-   GDB stub are complete. The next code candidates are `UX-66`, `UX-69`, `UX-70`, and the
+   per-device controller mapping, `AUD-03` live audio-device recovery, `UX-68` ARM60
+   GDB stub, `UX-66` four-player netplay/spectator mode, and `UX-69` encrypted netplay
+   transport are complete. The next code candidates are `UX-70` and the
    `VID-23` GPU zero-copy recording candidate; none is blocked by external services
    (GPU-specific evidence needs the named hardware).
 2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io), `REL-10`
@@ -46,10 +47,11 @@ measurement.
    and sort are complete.
 6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
    tracking, `UX-62` per-game data cleanup, `UX-65` local IPC control, `UX-68` ARM60 GDB
-   stub, and `UX-71` per-device controller mapping are complete. `UX-60` disc ripper is
-   deferred by owner decision (2026-12-12); `UX-66`, `UX-69`, and `UX-70` are bounded
-   input, netplay, and developer candidates. `VID-23` is the new GPU zero-copy
-   hardware-encoder recording candidate in §2.5.
+   stub, `UX-71` per-device controller mapping, `UX-66` four-player netplay/spectator
+   mode, and `UX-69` encrypted netplay transport are complete. `UX-60` disc ripper is
+   deferred by owner decision (2026-12-12); `UX-70` is the remaining bounded developer
+   candidate. `VID-23` is the new GPU zero-copy hardware-encoder recording candidate in
+   §2.5.
 
 `REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
 
@@ -223,36 +225,16 @@ developer candidates.
 | ID | Gap |
 |---|---|
 | `UX-60` | 5DO can boot and verify a physical disc, but it cannot rip one. |
-| `UX-66` | Netplay is limited to two players; the 8-port PBUS model is unused online. |
-| `UX-69` | Lobby and relay traffic, including chat, are unencrypted in the prototype. |
 | `UX-70` | CEL traces and frame dumps can be inspected but not replayed deterministically. |
 
-- [ ] **UX-60 — Disc ripper and DAT verification** — **Deferred (owner, 2026-12-12)**, L.
+- [ ] **UX-60 - Disc ripper and DAT verification** - **Deferred (owner, 2026-12-12)**, L.
   - Deferred by owner decision; not current work. The remaining scope is `disc rip <drive>`
     and **File > Rip Disc...** to read data and CD-DA tracks from an attached optical drive
     with read retries, write ISO or BIN/CUE with track metadata, and verify the result
     against the configured Redump/No-Intro DAT. Reuse the physical-disc source,
     `DiscImageWriter`, `DiscHealthCache`, and `disc verify` when resumed.
 
-- [ ] **UX-66 — Four-player netplay and spectator mode** — **Candidate**, L.
-  - Remaining: extend the two-player lockstep/lobby contract to 3-4 players (and
-    optionally the 8-port PBUS model) with host-relayed inputs, per-player delay,
-    device assignment, reconnect, and a read-only spectator stream. Keep the 2-player
-    path as the default/fast path; test with scripted bots rather than `SYS-16`
-    hardware.
-  - Done when: three/four peers complete a lobby session with deterministic frame
-    hashes, a spectator sees the same frames without input, reconnect works, and the
-    2-player path is unchanged. Document pointer-device and save-state limits.
-
-- [ ] **UX-69 - Encrypted netplay transport** - **Candidate**, M.
-  - Remaining: add TLS for lobby HTTP/WebSocket, authenticated single-use room tokens,
-    and end-to-end encryption for relay/direct input and state (or at least an encrypted
-    relay). Keep an explicit opt-out for LAN debugging and document the threat model.
-  - Done when: lobby and relay traffic are encrypted/authenticated, tokens cannot be
-    reused across peers, an encrypted direct session works, and downgrade/refusal tests
-    and docs cover the policy.
-
-- [ ] **UX-70 — CEL frame capture and replay** — **Candidate**, L.
+- [ ] **UX-70 - CEL frame capture and replay** - **Candidate**, L.
   - Remaining: extend `UX-53` from inspection to deterministic replay: record the CEL
     command stream plus VRAM/CLUT/SPORT snapshot and replay it without the CPU for
     GPU-parity and regression tests; reuse the `UX-53` parser and the `VID-21` profiler
@@ -529,7 +511,11 @@ history remains in git history; the checklist below is the current record.
   and GDB-target XML describes the big-endian ARM core. Breakpoints use the interpreter
   fallback and explicit JIT invalidation. Evidence: [GdbStub.md](GdbStub.md),
   [CliReference.md](CliReference.md), [Configuration.md](Configuration.md),
-  [Diagnostics.md](Diagnostics.md), `ArmGdbStubTests`, `AppSettingsStoreTests`.
+  [Diagnostics.md](Diagnostics.md), [TestCorpus.md](TestCorpus.md) 1.1do,
+  `ArmGdbStubTests`, `AppSettingsStoreTests`. Real `gdb-multiarch` 12.1 acceptance on
+  Jingles Defense homebrew (`jdef.iso`) and `panafz1.bin` passed attach/registers/memory/
+  step/breakpoint/continue/detach with the resumed 300-frame run completing at PC
+  `0x0000072C`, frame hash `0xACE174D4`.
 - [X] **UX-57** - Per-game all-settings page: renderer, output resolution, filter,
   aspect, overscan crop (L/T/R/B), vsync, audio device, volume, and input-device
   overrides with explicit Use global/reset actions and right-click access from library
@@ -582,10 +568,26 @@ history remains in git history; the checklist below is the current record.
 - [X] **NET-01** — Direct-IP netplay: TCP handshake/state transfer, UDP delay lockstep,
   reconnect, CLI host/join, desktop dialog, 36,000-frame and packet-loss evidence.
   Evidence: [NetplayProbe.md](NetplayProbe.md), [UserGuide.md](UserGuide.md).
-- [X] **NET-03** — Netplay social QoL: chat (desktop window/OSD, CLI stdin relay),
+- [X] **NET-03** - Netplay social QoL: chat (desktop window/OSD, CLI stdin relay),
   Good/Fair/Poor quality, handshake RTT, delay recommendation, fresh-session and reconnect
   automatic delay negotiation, invite links.
   Evidence: [Lobby.md](Lobby.md), [UserGuide.md](UserGuide.md), [CliReference.md](CliReference.md).
+- [X] **UX-66** - Four-player netplay and spectator mode: lockstep supports 2-4 players
+  with a host star relay, per-player input delays, PBUS slot assignment, read-only
+  spectators, and host state re-sync on reconnect; lobby v2 adds slots 1-3 and spectator
+  slots 128-129 with host-star rendezvous and relay routing. Four-player plus spectator
+  CLI sessions completed on direct and forced-relay paths with matching deterministic
+  frame/audio hashes; pointer-device and save-state limits are documented in
+  [Lobby.md](Lobby.md) §7 and [KnownIssues.md](KnownIssues.md).
+  Evidence: [Lobby.md](Lobby.md), [CliReference.md](CliReference.md), [UserGuide.md](UserGuide.md).
+- [X] **UX-69** - Encrypted netplay transport: lobby HTTP/WebSocket require HTTPS/WSS
+  with explicit LAN-debug opt-in, TCP relay uses one-time challenge/HMAC proofs, UDP
+  lobby control is signed/replay-protected, and 5DO control/state/game/chat traffic uses
+  ECDH P-256 + HKDF + AES-256-GCM authenticated by the TLS room secret (or optional
+  `--netkey`, with explicit `--plaintext-lan` opt-out). Downgrade, tamper, replay, and
+  wrong-key refusal tests cover both control and datagram layers. Threat model and
+  limits are in [Lobby.md](Lobby.md) §7 and [KnownIssues.md](KnownIssues.md).
+  Evidence: [Lobby.md](Lobby.md), [CliReference.md](CliReference.md), [Status.md](Status.md).
 
 ### 4.6 Platform and release
 
@@ -734,9 +736,10 @@ only the signed, silent-apply phase waits on `UX-16`.
     complete. None changes emulation behavior.
 12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
     tracking, `UX-62` per-game data cleanup, `UX-65` local IPC control, `UX-68` ARM60 GDB
-    stub, and `UX-71` per-device controller mapping are complete; `UX-60` disc ripper is
-    deferred by owner decision (2026-12-12); `UX-66`, `UX-69`, and `UX-70` are bounded
-    input, netplay, and developer candidates.
+    stub, `UX-71` per-device controller mapping, `UX-66` four-player netplay/spectator
+    mode, and `UX-69` encrypted netplay transport are complete; `UX-60` disc ripper is
+    deferred by owner decision (2026-12-12); `UX-70` is the remaining bounded developer
+    candidate.
 
 **Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform
 smoke, or packaging gate is failing.

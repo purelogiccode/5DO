@@ -579,16 +579,20 @@ NVRAM, achievements, and the library in sync with the normal disc-open path.
 
 ## Netplay (direct IP and online lobby) {#netplay-direct-ip}
 
-> **Status:** the desktop direct-IP and online-lobby host/join flows, the CLI, in-session
-> chat, and the public lobby service are implemented and validated. XGrid has its own
-> netplay client in its repository; recorded cross-emulator sessions and matchmaking
-> remain. The reconnect finish race is fixed in code and covered by tests; a physical
-> re-run across two NATs is still tracked by `NET-02`.
+> **Status:** the desktop direct-IP and online-lobby host/join flows (two-player
+> default), the multi-player/spectator CLI, in-session chat, and the public lobby
+> service are implemented and validated with protocol v2 encryption/authentication.
+> XGrid has its own netplay client in its repository; recorded cross-emulator sessions
+> and matchmaking remain. Reconnect state re-sync is covered by tests; a fresh physical
+> two-NAT reconnect run is still tracked by `NET-02`.
 
-Netplay connects two 5DO instances directly or through the public lobby. The host is
-player 1; the join is player 2. Both players must use the same 5DO build, BIOS, disc, and
-behavior-affecting emulation settings. The host transfers a compressed machine state to
-the join, so both start from the exact same frame and deterministic state.
+Netplay connects 5DO instances directly or through the public lobby. The host is player
+1 (slot 0); joining players own slots 1-3. Both players must use the same 5DO build,
+BIOS, disc, and behavior-affecting emulation settings. The host transfers a compressed
+machine state to each joining peer, so all peers start from the same frame and
+deterministic state. The CLI can host three/four players and up to two read-only
+spectators; the host relays inputs/hashes to leaves and spectators receive the same
+frame stream without sending input.
 
 **Host**
 
@@ -637,17 +641,21 @@ resumes from that state (the join's last confirmed frame is included in the requ
 - P1 and P2 use the existing player 1/player 2 keyboard and gamepad bindings.
 - **Netplay > Chat...** opens a modeless chat window. The emulator keeps running while a
   player types; incoming lines also appear as a short on-screen message. Chat uses the
-  same best-effort UDP path as input, so it works for direct-IP and lobby sessions, is
-  not encrypted, and can lose a line. Control characters and escape sequences are
+  same best-effort encrypted UDP path as input, so it works for direct-IP and lobby
+  sessions and can still lose a line. Control characters and escape sequences are
   stripped from both directions.
 - The menu shows **Stop Session**; the status bar shows the role.
-- Direct-IP traffic has no authentication or encryption. The lobby API uses HTTPS and
-  bearer tokens, but relayed game data is not encrypted. Use trusted peers and do not
-  expose the direct port to the public Internet without a VPN or firewall rules you
-  understand.
-- Two players and joypads are supported. Pointer devices, more than two players,
-  matchmaking, and recorded cross-emulator sessions remain out of scope; room persistence
-  is provided by GameLobby.
+- Traffic is encrypted by default: lobby HTTP/WebSocket requires HTTPS/WSS (the LAN-debug
+  HTTP opt-in is explicit), lobby control/state and UDP inputs/hashes/chat use
+  ECDH+AES-GCM authenticated by the TLS-issued room secret, and direct-IP uses ECDH
+  (use matching `--netkey` on both CLI peers for pre-shared authentication). The
+  explicit plaintext debugging opt-out is `--plaintext-lan`; do not use it on untrusted
+  networks.
+- Two players are the default/fast path and the desktop dialog's current UI. The CLI and
+  protocol v2 support 3-4 players and read-only spectators; only digital controller
+  states cross the wire, pointer/peripheral payloads are not transmitted, and state
+  transfer/load restrictions remain as described in [Lobby.md](Lobby.md) §7. Matchmaking,
+  room persistence, and recorded cross-emulator sessions remain out of scope.
 
 The CLI exposes the same core for automation and evidence:
 
@@ -658,22 +666,29 @@ The CLI exposes the same core for automation and evidence:
 
 Both commands accept `--input-script <path>` for the local player, `--delay <frames>`,
 `--auto-delay`/`--no-auto-delay`, `--reconnect-timeout <seconds>`, and `--json`. In an
-interactive terminal, typing a line while the session runs sends it as chat. See
-[CliReference.md](CliReference.md#12c-netplay) and [NetplayProbe.md](NetplayProbe.md) for the
-protocol and measured evidence.
+interactive terminal, typing a line while the session runs sends it as encrypted chat.
+See [CliReference.md](CliReference.md#12c-netplay) and [NetplayProbe.md](NetplayProbe.md)
+for the protocol and measured evidence.
 
 **Lobby-assisted (CLI)**
 
 ```powershell
-5do netplay host game.chd --bios bios/panafz1.bin --lobby http://lobby.example.com:8080
-5do netplay join X7JTX4 game.chd --bios bios/panafz1.bin --lobby http://lobby.example.com:8080
+5do netplay host game.chd --bios bios/panafz1.bin --players 4 --spectators 1 `
+    --lobby https://lobby.purelogiccode.com
+5do netplay join X7JTX4 game.chd --bios bios/panafz1.bin `
+    --lobby https://lobby.purelogiccode.com
+5do netplay join X7JTX4 game.chd --bios bios/panafz1.bin --spectator `
+    --lobby https://lobby.purelogiccode.com
 ```
 
 The host creates a room and prints a join code. The lobby coordinates UDP NAT punching
-and falls back to an opaque relay when direct traffic is blocked. `--lobby-relay` forces
-the relay, `--lobby-direct` requires punching, and `--lobby-timeout` sets the fallback
-deadline. See [Lobby.md](Lobby.md) for the service, Windows VPS install, and the shared
-XGrid contract.
+for a host star and falls back to an opaque relay when direct traffic is blocked.
+`--lobby-relay` forces the relay, `--lobby-direct` requires punching, and
+`--lobby-timeout` sets the fallback deadline. Plain `http://` or `ws://` requires
+`--allow-insecure-lobby` (LAN debugging only). `--netkey <64-hex>` adds direct-IP
+pre-shared authentication; `--plaintext-lan` is the explicit encryption opt-out. See
+[Lobby.md](Lobby.md) for the service, protocol v2 wire contract, threat model, and the
+shared XGrid contract.
 
 Desktop acceptance automation adds `--netplay-lobby <url>`, `--netplay-code-out <path>`,
 and `--netplay-result <path>` to `--netplay-host`/`--netplay-join`.

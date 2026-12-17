@@ -61,6 +61,8 @@ internal sealed class NetplayWindowOptions
 
     public bool UseLobby { get; init; }
 
+    public bool AllowInsecureLobby { get; init; }
+
     public string LobbyUrl { get; init; } = "https://lobby.purelogiccode.com";
 
     public string DisplayName { get; init; } = Environment.UserName;
@@ -128,6 +130,7 @@ internal sealed class NetplayWindow : Window
     private readonly CheckBox _autoDelay;
     private readonly NumericUpDown _reconnect;
     private readonly TextBox _lobbyUrl;
+    private readonly CheckBox _allowInsecureLobby;
     private readonly TextBox _lobbyName;
     private readonly TextBox _joinCode;
     private readonly TextBox _roomCode;
@@ -241,6 +244,15 @@ internal sealed class NetplayWindow : Window
             MaxLength = 64,
             IsEnabled = !reconnect,
         };
+        _allowInsecureLobby = new CheckBox
+        {
+            Content = "Allow insecure HTTP lobby (LAN debug only)",
+            IsChecked = options.AllowInsecureLobby,
+            IsEnabled = !reconnect,
+        };
+        ToolTip.SetTip(
+            _allowInsecureLobby,
+            "HTTPS/WSS are required by default. Enable only for an explicitly trusted LAN lobby.");
         _joinCode = new TextBox
         {
             Text = options.JoinCode,
@@ -332,6 +344,7 @@ internal sealed class NetplayWindow : Window
         panel.Children.Add(body);
         panel.Children.Add(_useLobby);
         panel.Children.Add(_lobbyUrlRow);
+        panel.Children.Add(_allowInsecureLobby);
         panel.Children.Add(_lobbyNameRow);
         panel.Children.Add(_joinCodeRow);
         panel.Children.Add(_roomCodeRow);
@@ -409,6 +422,7 @@ internal sealed class NetplayWindow : Window
         bool lobby = _useLobby.IsChecked == true;
         bool host = _options.Mode is NetplayDialogMode.Host or NetplayDialogMode.ReconnectHost;
         _lobbyUrlRow.IsVisible = lobby;
+        _allowInsecureLobby.IsVisible = lobby;
         _lobbyNameRow.IsVisible = lobby;
         _joinCodeRow.IsVisible = lobby && !host;
         _transportRow.IsVisible = lobby;
@@ -585,8 +599,12 @@ internal sealed class NetplayWindow : Window
 
     private async Task<NetplaySetup?> HostLobbyAsync(CancellationToken cancellationToken)
     {
-        Uri lobbyUri = ParseLobbyUri(_lobbyUrl.Text ?? string.Empty);
-        using var client = new LobbyApiClient(lobbyUri);
+        bool allowInsecure = _allowInsecureLobby.IsChecked == true;
+        Uri lobbyUri = ParseLobbyUri(_lobbyUrl.Text ?? string.Empty, allowInsecure);
+        using var client = new LobbyApiClient(
+            lobbyUri,
+            httpClient: null,
+            allowInsecureLan: allowInsecure);
         _status.Text = "Creating a lobby room...";
         CreateRoomResponse room = await client
             .CreateRoomAsync(
@@ -605,7 +623,8 @@ internal sealed class NetplayWindow : Window
             lobbyUri,
             room,
             SelectedTransportMode(),
-            TimeSpan.FromSeconds(3));
+            TimeSpan.FromSeconds(3),
+            allowInsecure);
         _roomCode.Text = lobby.JoinCode;
         _roomCodeRow.IsVisible = true;
         _copyInvite.IsVisible = true;
@@ -626,7 +645,9 @@ internal sealed class NetplayWindow : Window
                     lobby.RoomId,
                     lobby.Token,
                     lobby.Slot,
-                    accept.Token).ConfigureAwait(true);
+                    accept.Token,
+                    new NetplayChannelOptions { PreSharedKey = lobby.SecretKey })
+                    .ConfigureAwait(true);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -666,13 +687,17 @@ internal sealed class NetplayWindow : Window
             return null;
         }
 
-        Uri lobbyUri = inviteLobby ?? ParseLobbyUri(_lobbyUrl.Text ?? string.Empty);
+        bool allowInsecure = _allowInsecureLobby.IsChecked == true;
+        Uri lobbyUri = inviteLobby ?? ParseLobbyUri(_lobbyUrl.Text ?? string.Empty, allowInsecure);
         if (inviteLobby is not null)
         {
             _lobbyUrl.Text = inviteLobby.ToString();
         }
 
-        using var client = new LobbyApiClient(lobbyUri);
+        using var client = new LobbyApiClient(
+            lobbyUri,
+            httpClient: null,
+            allowInsecureLan: allowInsecure);
         _status.Text = "Joining the lobby room...";
         JoinRoomResponse joined = await client
             .JoinRoomAsync(
@@ -691,7 +716,8 @@ internal sealed class NetplayWindow : Window
             lobbyUri,
             joined,
             SelectedTransportMode(),
-            TimeSpan.FromSeconds(3));
+            TimeSpan.FromSeconds(3),
+            allowInsecure);
         _roomCode.Text = lobby.JoinCode;
         _roomCodeRow.IsVisible = true;
         _copyInvite.IsVisible = true;
@@ -702,7 +728,8 @@ internal sealed class NetplayWindow : Window
             lobby.RoomId,
             lobby.Token,
             lobby.Slot,
-            cancellationToken).ConfigureAwait(true);
+            cancellationToken,
+            new NetplayChannelOptions { PreSharedKey = lobby.SecretKey }).ConfigureAwait(true);
         return await CompleteJoinAsync(
             channel,
             lobby,
@@ -725,7 +752,8 @@ internal sealed class NetplayWindow : Window
             lobby.RoomId,
             lobby.Token,
             lobby.Slot,
-            cancellationToken).ConfigureAwait(true);
+            cancellationToken,
+            new NetplayChannelOptions { PreSharedKey = lobby.SecretKey }).ConfigureAwait(true);
         return lobby.IsHost
             ? await CompleteHostAsync(
                 channel,
@@ -1037,7 +1065,8 @@ internal sealed class NetplayWindow : Window
     {
         try
         {
-            Uri lobbyUri = ParseLobbyUri(_lobbyUrl.Text ?? string.Empty);
+            bool allowInsecure = _allowInsecureLobby.IsChecked == true;
+            Uri lobbyUri = ParseLobbyUri(_lobbyUrl.Text ?? string.Empty, allowInsecure);
             string invite = LobbyInviteLink.Create(lobbyUri, _roomCode.Text);
             if (Clipboard is null)
             {
@@ -1060,16 +1089,15 @@ internal sealed class NetplayWindow : Window
         }
     }
 
-    private static Uri ParseLobbyUri(string text)
+    private static Uri ParseLobbyUri(string text, bool allowInsecureLan)
     {
         text = text.Trim();
-        if (!Uri.TryCreate(text, UriKind.Absolute, out Uri? uri)
-            || (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)
-                && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)))
+        if (!Uri.TryCreate(text, UriKind.Absolute, out Uri? uri))
         {
-            throw new ArgumentException("Enter an absolute http or https lobby URL.", nameof(text));
+            throw new ArgumentException("Enter an absolute https lobby URL.", nameof(text));
         }
 
+        LobbyTlsPolicy.ValidateBaseUri(uri, allowInsecureLan, nameof(text));
         return uri;
     }
 
@@ -1113,7 +1141,10 @@ internal sealed class NetplayWindow : Window
 
         try
         {
-            using var client = new LobbyApiClient(lobby.LobbyUri);
+            using var client = new LobbyApiClient(
+                lobby.LobbyUri,
+                httpClient: null,
+                allowInsecureLan: lobby.AllowInsecureLan);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await client
                 .CloseRoomAsync(lobby.JoinCode, lobby.HostToken, timeout.Token)

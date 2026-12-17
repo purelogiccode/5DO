@@ -21,18 +21,15 @@ internal sealed class ProbeSignal : IDisposable
         Uri lobby,
         RoomConnectionInfo room,
         string token,
+        bool allowInsecureLan,
         CancellationToken cancellationToken)
     {
-        var builder = new UriBuilder(
-            string.Equals(lobby.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal) ? "wss" : "ws",
-            room.Signal.Host,
-            room.Signal.Port,
-            room.SignalPath);
-        builder.Query = $"room={Uri.EscapeDataString(room.JoinCode)}&token={Uri.EscapeDataString(token)}";
+        Uri signalUri = LobbyTlsPolicy.CreateSignalUri(lobby, room, allowInsecureLan);
         var socket = new ClientWebSocket();
         try
         {
-            await socket.ConnectAsync(builder.Uri, cancellationToken).ConfigureAwait(false);
+            socket.Options.SetRequestHeader("Authorization", $"Bearer {token}");
+            await socket.ConnectAsync(signalUri, cancellationToken).ConfigureAwait(false);
             var buffer = new byte[8192];
             WebSocketReceiveResult result = await socket
                 .ReceiveAsync(new ArraySegment<byte>(buffer), cancellationToken)

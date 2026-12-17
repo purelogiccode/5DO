@@ -1456,18 +1456,22 @@ is not bundled or redistributed by 5DO.
 5do netplay join 192.168.1.20 game.chd --bios bios/panafz1.bin --port 5600 --frames 3600
 ```
 
-`netplay host` listens on TCP and UDP for one player-2 peer. It sends a compressed
-save-state (about 650 KB for a stock machine) and the frame hash over TCP, then exchanges
-per-frame PBUS input and frame/audio hashes over UDP. `netplay join` connects, receives
-the state, validates the frame hash, and applies it before running. The host is player 1;
-the join is player 2. Both sides must use the same BIOS, disc, and behavior-affecting
-tuning.
+`netplay host` hosts a lobby room or a direct TCP/UDP session. By default it is the
+two-player fast path; `--lobby` with `--players` extends it to three or four players and
+up to two read-only spectators. The host sends a compressed save-state (about 650 KB for
+a stock machine) and the frame hash over TCP, then exchanges per-frame PBUS input and
+frame/audio hashes over UDP. `netplay join` connects, receives the state, validates the
+frame hash, and applies it before running. The host is player 1 (slot 0); joins receive
+slots 1-3. In multi-player sessions the host relays each player's input/hash stream to
+the other leaves, and spectators receive the same stream without sending input. Both
+sides must use the same BIOS, disc, and behavior-affecting tuning.
 
 Options:
 
 - `--bios <path>` (required), `--bios2 <path>`.
 - `--port <n>`: TCP and UDP port (default 5600; host prints the actual port).
-- `--delay <n>`: initial input lead in frames (default 4; the host offers the value).
+- `--delay <n>`: input lead in frames for this peer (default 4; per-player delays are
+  negotiated independently for joins).
 - `--auto-delay` / `--no-auto-delay`: let the join raise the delay from the measured
   handshake RTT before the first state transfer and on each reconnect (default enabled).
 - `--frames <n>`: frames to execute (default 3600).
@@ -1477,13 +1481,29 @@ Options:
 - `--profile compatible|accuracy|performance`: timing bundle (default compatible).
 - `--high-res` / `--true-2x`: match a desktop high-resolution/true-2x tuning.
 - `--no-audio-hash`: compare frame hashes only (diagnostic).
-- `--lobby <url>`: use a VPS lobby for room codes and NAT traversal instead of a direct
-  IP. In this mode `netplay join` takes the join code as `<host>`.
+- `--lobby <url>`: use an HTTPS lobby for room codes and NAT traversal instead of a
+  direct IP; `http://` requires `--allow-insecure-lobby` for explicit LAN debugging.
+- `--allow-insecure-lobby`: explicit opt-out from the HTTPS/WSS requirement (LAN debug
+  only; never use for production).
 - `--lobby-name <name>`: display name shown in lobby room status.
 - `--lobby-relay`: force the lobby TCP/UDP relay path.
 - `--lobby-direct`: require direct UDP punching; disable relay fallback.
 - `--lobby-timeout <seconds>`: direct-punch deadline before relay fallback (default 3).
+- `--players <2-4>`: host room player count (default 2; above 2 requires `--lobby`).
+- `--spectators <0-2>`: host read-only spectator slots (requires `--lobby`).
+- `--spectator`: join as a read-only spectator (requires `--lobby`).
+- `--netkey <64-hex>`: optional 256-bit pre-shared key to authenticate a direct-IP
+  encrypted session (both peers must use the same key).
+- `--plaintext-lan`: explicit LAN-debug opt-out that disables netplay transport
+  encryption; both peers must opt in, otherwise the handshake is refused/times out.
 - `--json`: emit `CliNetplayResult`.
+
+The default transport is end-to-end encrypted: control/state frames use AES-256-GCM with
+keys derived from ephemeral P-256 ECDH and, in lobby sessions, authenticated by the TLS
+delivered room secret; UDP inputs, hashes, and chat use the same ECDH/AES-GCM scheme with
+a replay window. Direct-IP mode without a lobby uses opportunistic ECDH unless
+`--netkey` is supplied. The lobby HTTP/WebSocket client requires TLS by default and
+refuses insecure redirects.
 
 If the UDP link drops, the host keeps the TCP listener open and the join reconnects.
 The host sends its current state and both resume at that frame, so the join may move
@@ -1498,7 +1518,8 @@ When stdin is interactive, each line typed while a session runs is sent as netpl
 and echoed on stderr as `[chat] you: ...`. Incoming lines print as `[chat] peer: ...`;
 they also appear on the desktop as an on-screen message. Chat is skipped automatically
 when stdin is redirected, so scripted runs and JSON output are unchanged. Chat shares the
-best-effort UDP path, is not encrypted, and strips control characters.
+best-effort encrypted UDP path, can still lose a line under packet loss, and strips
+control characters.
 
 JSON fields: `ok`, `role`, `host`, `port`, `frames`, `startFrame`, `sessionId`,
 `contentHash`, `finalFrameHash`, `finalAudioHash`, `reconnects`, `bytesSent`,
@@ -1508,12 +1529,14 @@ JSON fields: `ok`, `role`, `host`, `port`, `frames`, `startFrame`, `sessionId`,
 Lobby mode keeps the same TCP state transfer and UDP lockstep core. The lobby allocates
 a TCP control relay and a UDP rendezvous/relay; 5DO punches a direct UDP path first and
 falls back to the relay after `--lobby-timeout`. The service is described in
-[Lobby service](Lobby.md). The direct-IP protocol has no authentication or encryption
-and is intended for a trusted LAN or a direct connection; lobby tokens are bearer
-secrets and should be carried over HTTPS. Neither mode supports more than two players.
-Pause,
-rewind, fast-forward, state load, and frame skip are disabled while a desktop session is
-active.
+[Lobby service](Lobby.md). Default sessions are encrypted and authenticated; lobby
+tokens are proved with challenge/HMAC and never sent over the relay/UDP control plane.
+The explicit LAN-debug opt-out is `--plaintext-lan` (matching peers required) and
+`--allow-insecure-lobby` for plain HTTP/WS. Three/four-player and spectator sessions
+require `--lobby`; only digital controller states are sent (no pointer coordinates or
+peripheral chain payloads), and save-state/device-assignment limits are documented in
+[Lobby service](Lobby.md) §7. Pause, rewind, fast-forward, state load, and frame skip are
+disabled while a desktop session is active.
 
 ## 12d. `ipc`
 

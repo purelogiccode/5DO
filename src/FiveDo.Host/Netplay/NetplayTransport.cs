@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 
@@ -21,6 +22,28 @@ public interface INetplayTransport : IDisposable
     /// <param name="length">Received payload length.</param>
     /// <returns><see langword="true"/> when a datagram was received.</returns>
     bool TryReceive(Span<byte> destination, out int length);
+}
+
+/// <summary>
+/// A host-star transport that can address several player or spectator leaves and report
+/// which slot sent each datagram.
+/// </summary>
+public interface IMultiPeerNetplayTransport : INetplayTransport
+{
+    /// <summary>Gets the currently known remote slots.</summary>
+    IReadOnlyList<byte> Peers { get; }
+
+    /// <summary>Sends one datagram to a specific logical peer slot.</summary>
+    /// <param name="playerSlot">Destination player or encoded spectator slot.</param>
+    /// <param name="packet">Complete protocol packet.</param>
+    void SendTo(byte playerSlot, ReadOnlySpan<byte> packet);
+
+    /// <summary>Receives one datagram and reports its source slot.</summary>
+    /// <param name="destination">Destination buffer.</param>
+    /// <param name="length">Received payload length.</param>
+    /// <param name="sourceSlot">Source player or encoded spectator slot.</param>
+    /// <returns><see langword="true"/> when a datagram was received.</returns>
+    bool TryReceiveFrom(Span<byte> destination, out int length, out byte sourceSlot);
 }
 
 /// <summary>

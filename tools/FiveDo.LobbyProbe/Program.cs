@@ -64,7 +64,7 @@ internal static class Program
 
     private static async Task<int> RunAsync(ProbeOptions options, CancellationToken cancellationToken)
     {
-        using var api = new LobbyApiClient(options.Lobby);
+        using var api = new LobbyApiClient(options.Lobby, httpClient: null, allowInsecureLan: options.AllowInsecureLobby);
         RoomConnectionInfo room;
         string token;
         byte slot;
@@ -115,7 +115,9 @@ internal static class Program
 
         using var udp = new ProbeUdpPeer(room, token, slot, options.Mode, options.LocalPort);
         using var signal = options.UseSignal
-            ? await ProbeSignal.ConnectAsync(options.Lobby, room, token, cancellationToken).ConfigureAwait(false)
+            ? await ProbeSignal
+                .ConnectAsync(options.Lobby, room, token, options.AllowInsecureLobby, cancellationToken)
+                .ConfigureAwait(false)
             : null;
         using var control = await ProbeControl.ConnectAsync(room, token, slot, cancellationToken)
             .ConfigureAwait(false);

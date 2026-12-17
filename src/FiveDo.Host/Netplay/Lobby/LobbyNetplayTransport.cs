@@ -1,22 +1,27 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using FiveDo.Lobby.Protocol;
 
 namespace FiveDo.Host.Netplay.Lobby;
 
 /// <summary>
-/// A UDP transport that registers with a lobby, punches a direct NAT path, and falls
-/// back to the lobby's opaque UDP relay when direct traffic does not arrive.
+/// A UDP transport that registers with an authenticated lobby, punches direct NAT paths
+/// for the host-star topology, and falls back to the lobby's opaque UDP relay.
 /// </summary>
 /// <remarks>
-/// The transport owns the same socket used for emulator input/hash datagrams. Lobby
-/// registration, punch, and relay-registration packets are consumed here; every other
-/// datagram is passed to the lockstep session unchanged.
+/// Lobby registration, peer exchange, punches, and relay registration are signed with the
+/// slot token and a monotonically increasing nonce; bearer tokens never travel over UDP.
+/// Direct game datagrams are exchanged raw between peer sockets. Relayed datagrams use the
+/// relay-data wrapper so the host can tell which leaf sent each opaque payload. The
+/// transport itself does not encrypt game packets; wrap it with
+/// <see cref="EncryptedNetplayTransport"/>.
 /// </remarks>
-public sealed class LobbyNetplayTransport : INetplayTransport
+public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
 {
     private readonly Socket _socket;
     private readonly IPEndPoint _rendezvous;
@@ -31,12 +36,12 @@ public sealed class LobbyNetplayTransport : INetplayTransport
     private readonly TimeSpan _relayHelloInterval;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly byte[] _receiveBuffer = new byte[LobbyProtocol.MaxDatagramSize];
+    private readonly Dictionary<byte, IPEndPoint> _directPeers = [];
+    private ulong _clientNonce;
     private TimeSpan _lastRegister;
     private TimeSpan _lastPunch = TimeSpan.MinValue;
     private TimeSpan _lastRelayHello = TimeSpan.MinValue;
     private TimeSpan _peerKnownAt = TimeSpan.MinValue;
-    private IPEndPoint? _remote;
-    private IPEndPoint? _peer;
     private ulong _punchNonce;
     private bool _registered;
     private bool _relayRegistered;
@@ -55,14 +60,16 @@ public sealed class LobbyNetplayTransport : INetplayTransport
             throw new ArgumentException("A lobby host is required.", nameof(options));
         }
 
+        bool validSlot = LobbyProtocol.IsPlayerSlot(options.Slot, LobbyProtocol.MaximumPlayerSlots)
+            || LobbyProtocol.IsSpectatorSlot(options.Slot);
         if (options.RendezvousPort is < 1 or > ushort.MaxValue
             || options.RelayPort is < 0 or > ushort.MaxValue
             || options.LocalPort is < 0 or > ushort.MaxValue
-            || options.Slot > 1)
+            || !validSlot)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(options),
-                "The lobby ports or player slot are out of range.");
+                "The lobby ports or player/spectator slot are out of range.");
         }
 
         if (options.RoomId == 0 || options.Token == Guid.Empty)
@@ -83,6 +90,14 @@ public sealed class LobbyNetplayTransport : INetplayTransport
         _registerInterval = options.RegisterInterval;
         _punchInterval = options.PunchInterval;
         _relayHelloInterval = options.RelayHelloInterval;
+        Span<byte> nonceBytes = stackalloc byte[8];
+        RandomNumberGenerator.Fill(nonceBytes);
+        _clientNonce = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(nonceBytes);
+        if (_clientNonce == 0)
+        {
+            _clientNonce = 1;
+        }
+
         IPAddress address = ResolveIPv4(options.Host);
         _rendezvous = new IPEndPoint(address, options.RendezvousPort);
         _relay = options.RelayPort > 0 ? new IPEndPoint(address, options.RelayPort) : null;
@@ -95,12 +110,13 @@ public sealed class LobbyNetplayTransport : INetplayTransport
             if (_configuredMode == LobbyTransportMode.Relay)
             {
                 _relayActive = true;
-                _remote = _relay;
                 SendRelayHello();
+                _lastRelayHello = _clock.Elapsed;
             }
 
             SendRegister();
             _lastRegister = _clock.Elapsed;
+
         }
         catch
         {
@@ -110,16 +126,25 @@ public sealed class LobbyNetplayTransport : INetplayTransport
     }
 
     /// <inheritdoc />
-    public bool HasRemote => _remote is not null;
+    public bool HasRemote => (_relayActive && _relay is not null) || _directPeers.Count > 0;
+
+    /// <inheritdoc />
+    public IReadOnlyList<byte> Peers => _slot == 0
+        ? [.. _directPeers.Keys.OrderBy(static slot => slot)]
+        : _directPeers.ContainsKey(0) ? [(byte)0] : [];
 
     /// <summary>Gets the local UDP endpoint.</summary>
     public IPEndPoint LocalEndPoint => (IPEndPoint)_socket.LocalEndPoint!;
 
     /// <summary>Gets the current remote endpoint, when known.</summary>
-    public IPEndPoint? RemoteEndPoint => _remote;
+    public IPEndPoint? RemoteEndPoint => _relayActive
+        ? _relay
+        : DefaultDirectPeer();
 
-    /// <summary>Gets the last peer endpoint reported by the lobby.</summary>
-    public IPEndPoint? PeerEndPoint => _peer;
+    /// <summary>Gets the host endpoint seen by a joining peer, when known.</summary>
+    public IPEndPoint? PeerEndPoint => _slot == 0
+        ? null
+        : _directPeers.GetValueOrDefault((byte)0);
 
     /// <summary>Gets the observed transport path.</summary>
     public LobbyTransportMode TransportMode => _relayActive
@@ -133,30 +158,72 @@ public sealed class LobbyNetplayTransport : INetplayTransport
     public void Send(ReadOnlySpan<byte> packet)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_remote is null)
+        if (_slot == 0)
         {
-            throw new InvalidOperationException("The lobby netplay endpoint is not known yet.");
+            if (_relayActive)
+            {
+                SendRawToRelay(packet);
+                return;
+            }
+
+            IPEndPoint? first = DefaultDirectPeer();
+            if (first is not null)
+            {
+                SendRawTo(first, packet);
+            }
+
+            return;
         }
 
-        try
+        SendTo(0, packet);
+    }
+
+    /// <inheritdoc />
+    public void SendTo(byte playerSlot, ReadOnlySpan<byte> packet)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_relayActive)
         {
-            _socket.SendTo(packet, _remote);
+            if (_relay is not null)
+            {
+                SendRawTo(_relay, packet);
+            }
+
+            return;
         }
-        catch (SocketException)
+
+        if (_slot != 0)
         {
-            // UDP is best-effort. The relay or direct path may reject a datagram after a
-            // hard route/firewall change; the session timeout starts the reconnect flow.
+            if (playerSlot != 0)
+            {
+                return;
+            }
+
+            if (_directPeers.TryGetValue(0, out IPEndPoint? host))
+            {
+                SendRawTo(host, packet);
+            }
+
+            return;
         }
-        catch (ObjectDisposedException)
+
+        if (_directPeers.TryGetValue(playerSlot, out IPEndPoint? peer))
         {
-            // Shutdown race.
+            SendRawTo(peer, packet);
         }
     }
 
     /// <inheritdoc />
     public bool TryReceive(Span<byte> destination, out int length)
     {
+        return TryReceiveFrom(destination, out length, out _);
+    }
+
+    /// <inheritdoc />
+    public bool TryReceiveFrom(Span<byte> destination, out int length, out byte sourceSlot)
+    {
         length = 0;
+        sourceSlot = 0;
         if (_disposed)
         {
             return false;
@@ -209,19 +276,23 @@ public sealed class LobbyNetplayTransport : INetplayTransport
             {
                 if (LobbyDatagramCodec.TryDecode(packet, out LobbyDatagram datagram))
                 {
-                    Handle(datagram, source);
+                    Handle(packet, datagram, source);
                 }
 
                 continue;
             }
 
-            if (!IsGamePacketFromAllowedSource(source) || packet.Length > destination.Length)
+            if (!TryResolveGamePacket(packet, source, out byte resolvedSource, out ReadOnlySpan<byte> payload)
+                || payload.Length == 0
+                || payload.Length > destination.Length)
             {
                 continue;
             }
 
-            packet.CopyTo(destination);
-            length = packet.Length;
+            payload.CopyTo(destination);
+            length = payload.Length;
+            sourceSlot = resolvedSource;
+
             return true;
         }
     }
@@ -253,6 +324,16 @@ public sealed class LobbyNetplayTransport : INetplayTransport
         return match ?? throw new ArgumentException("The lobby host has no IPv4 address.", nameof(host));
     }
 
+    private IPEndPoint? DefaultDirectPeer()
+    {
+        if (_slot == 0)
+        {
+            return _directPeers.Count == 0 ? null : _directPeers.Values.First();
+        }
+
+        return _directPeers.GetValueOrDefault((byte)0);
+    }
+
     private void Maintain()
     {
         TimeSpan now = _clock.Elapsed;
@@ -266,7 +347,7 @@ public sealed class LobbyNetplayTransport : INetplayTransport
         {
             ActivateRelay();
         }
-        else if (_peer is not null)
+        else if (_directPeers.Count > 0)
         {
             bool timeoutElapsed = _peerKnownAt != TimeSpan.MinValue
                 && now - _peerKnownAt >= _directTimeout;
@@ -288,22 +369,15 @@ public sealed class LobbyNetplayTransport : INetplayTransport
             }
         }
 
-        if (_relayActive)
+        if (_relayActive
+            && (_lastRelayHello == TimeSpan.MinValue || now - _lastRelayHello >= _relayHelloInterval))
         {
-            if (!ReferenceEquals(_remote, _relay))
-            {
-                _remote = _relay;
-            }
-
-            if (_lastRelayHello == TimeSpan.MinValue || now - _lastRelayHello >= _relayHelloInterval)
-            {
-                SendRelayHello();
-                _lastRelayHello = now;
-            }
+            SendRelayHello();
+            _lastRelayHello = now;
         }
     }
 
-    private void Handle(LobbyDatagram datagram, IPEndPoint source)
+    private void Handle(ReadOnlySpan<byte> packet, in LobbyDatagram datagram, IPEndPoint source)
     {
         if (datagram.RoomId != _roomId)
         {
@@ -313,7 +387,7 @@ public sealed class LobbyNetplayTransport : INetplayTransport
         switch (datagram.Type)
         {
             case LobbyDatagramType.RegisterAck:
-                if (!IsFromRendezvous(source))
+                if (!IsFromRendezvous(source) || !LobbyDatagramCodec.VerifyTag(packet, _token))
                 {
                     return;
                 }
@@ -326,12 +400,12 @@ public sealed class LobbyNetplayTransport : INetplayTransport
 
                 if (datagram.PeerEndPoint is not null)
                 {
-                    SetPeer(datagram.PeerEndPoint);
+                    SetPeer(datagram.PeerSlot, datagram.PeerEndPoint);
                 }
 
                 break;
             case LobbyDatagramType.Peer:
-                if (!IsFromRendezvous(source))
+                if (!IsFromRendezvous(source) || !LobbyDatagramCodec.VerifyTag(packet, _token))
                 {
                     return;
                 }
@@ -341,105 +415,173 @@ public sealed class LobbyNetplayTransport : INetplayTransport
                     _punchNonce = datagram.Nonce;
                 }
 
-                SetPeer(datagram.PeerEndPoint);
-                break;
-            case LobbyDatagramType.Punch:
-                if (_peer is not null
-                    && datagram.Slot != _slot
-                    && EndpointsEqual(source, _peer))
+                if (datagram.PeerEndPoint is not null)
                 {
-                    _peerKnownAt = _clock.Elapsed;
+                    SetPeer(datagram.PeerSlot, datagram.PeerEndPoint);
                 }
 
                 break;
             case LobbyDatagramType.RelayAck:
-                if (_relay is null || !EndpointsEqual(source, _relay))
+                if (_relay is null
+                    || !EndpointsEqual(source, _relay)
+                    || !LobbyDatagramCodec.VerifyTag(packet, _token))
                 {
                     return;
                 }
 
                 _relayRegistered = true;
+                if (datagram.Nonce != 0)
+                {
+                    _punchNonce = datagram.Nonce;
+                }
+
                 if (_relayActive || _configuredMode == LobbyTransportMode.Relay)
                 {
                     _relayActive = true;
-                    _remote = _relay;
                 }
 
                 break;
-            case LobbyDatagramType.Bye:
-                if (!IsFromRendezvous(source)
-                    && (_peer is null || !EndpointsEqual(source, _peer))
-                    && (_relay is null || !EndpointsEqual(source, _relay)))
+            case LobbyDatagramType.Punch:
+                if (datagram.Slot == _slot || !IsValidPeerSlot(datagram.Slot))
                 {
                     return;
                 }
 
-                _peer = null;
-                _directEstablished = false;
-                if (!_relayActive)
+                if (_directPeers.TryGetValue(datagram.Slot, out IPEndPoint? known)
+                    && EndpointsEqual(known, source))
                 {
-                    _remote = null;
+                    _peerKnownAt = _clock.Elapsed;
+                }
+                else if (!_directPeers.ContainsKey(datagram.Slot))
+                {
+                    // A direct punch reveals the peer's public game endpoint even if the
+                    // rendezvous Peer notice has not arrived yet. Game payloads are still
+                    // authenticated by the encrypted transport.
+                    SetPeer(datagram.Slot, source);
                 }
 
                 break;
         }
     }
 
-    private void SetPeer(IPEndPoint? peer)
+    private bool TryResolveGamePacket(
+        ReadOnlySpan<byte> packet,
+        IPEndPoint source,
+        out byte sourceSlot,
+        out ReadOnlySpan<byte> payload)
     {
-        if (peer is null || peer.Port == 0)
+        sourceSlot = 0;
+        payload = default;
+        if (_relay is not null && EndpointsEqual(source, _relay))
         {
-            return;
+            if (!_relayActive || !LobbyRelayData.TryUnwrap(packet, out byte relaySender, out payload))
+            {
+                return false;
+            }
+
+            if (_slot == 0)
+            {
+                if (relaySender == 0 || !IsValidPeerSlot(relaySender))
+                {
+                    return false;
+                }
+            }
+            else if (relaySender != 0)
+            {
+                return false;
+            }
+
+            sourceSlot = relaySender;
+            return true;
         }
 
-        bool changed = _peer is null || !EndpointsEqual(_peer, peer);
-        _peer = peer;
-        if (changed)
+        if (_slot == 0)
         {
+            foreach ((byte slot, IPEndPoint endpoint) in _directPeers)
+            {
+                if (EndpointsEqual(source, endpoint))
+                {
+                    sourceSlot = slot;
+                    payload = packet;
+                    _directEstablished = true;
+                    _peerKnownAt = _clock.Elapsed;
+                    return true;
+                }
+            }
+
+
+            return false;
+        }
+
+        if (!_directPeers.TryGetValue(0, out IPEndPoint? host))
+        {
+
+            SetPeer(0, source);
+            _directEstablished = true;
             _peerKnownAt = _clock.Elapsed;
-            _directEstablished = false;
+            sourceSlot = 0;
+            payload = packet;
+            return true;
         }
 
-        if (_configuredMode == LobbyTransportMode.Relay)
+        if (!EndpointsEqual(source, host))
         {
-            ActivateRelay();
+
+            return false;
+        }
+
+        _directEstablished = true;
+        _peerKnownAt = _clock.Elapsed;
+        sourceSlot = 0;
+        payload = packet;
+        return true;
+    }
+
+    private bool IsValidPeerSlot(byte slot)
+    {
+        return slot != _slot
+            && (LobbyProtocol.IsPlayerSlot(slot, LobbyProtocol.MaximumPlayerSlots)
+                || LobbyProtocol.IsSpectatorSlot(slot));
+    }
+
+    private void SetPeer(byte slot, IPEndPoint? peer)
+    {
+
+        if (peer is null || peer.Port == 0 || slot == _slot || !IsValidPeerSlot(slot))
+        {
             return;
         }
 
-        if (!_relayActive)
+        if (!_directPeers.TryGetValue(slot, out IPEndPoint? existing) || !EndpointsEqual(existing, peer))
         {
-            _remote = peer;
+            _directPeers[slot] = peer;
+            if (_peerKnownAt == TimeSpan.MinValue)
+            {
+                _peerKnownAt = _clock.Elapsed;
+            }
+
+            if (!_relayActive)
+            {
+                _directEstablished = false;
+            }
         }
     }
 
     private void ActivateRelay()
     {
-        if (_relay is null || _relayActive)
+        if (_relay is null)
         {
             return;
         }
 
+        bool wasActive = _relayActive;
         _relayActive = true;
-        _remote = _relay;
         _directEstablished = false;
-        SendRelayHello();
-        _lastRelayHello = _clock.Elapsed;
-    }
-
-    private bool IsGamePacketFromAllowedSource(IPEndPoint source)
-    {
-        if (_relayActive)
+        if (!wasActive)
         {
-            return _relay is not null && EndpointsEqual(source, _relay);
+            SendRelayHello();
+            _lastRelayHello = _clock.Elapsed;
         }
-
-        if (_peer is not null && EndpointsEqual(source, _peer))
-        {
-            _directEstablished = true;
-            return true;
-        }
-
-        return false;
     }
 
     private void SendRegister()
@@ -449,32 +591,42 @@ public sealed class LobbyNetplayTransport : INetplayTransport
                 LobbyDatagramType.Register,
                 _slot,
                 _roomId,
-                _token,
-                0,
+                Guid.Empty,
+                NextNonce(),
                 null,
                 _relay?.Port ?? 0,
-                _configuredMode),
+                _configuredMode,
+                0),
             _rendezvous);
     }
 
     private void SendPunch()
     {
-        if (_peer is null)
+        List<IPEndPoint> targets = [];
+        if (_slot == 0)
         {
-            return;
+            targets.AddRange(_directPeers.Values);
+        }
+        else if (_directPeers.TryGetValue(0, out IPEndPoint? host))
+        {
+            targets.Add(host);
         }
 
-        SendDatagram(
-            new LobbyDatagram(
-                LobbyDatagramType.Punch,
-                _slot,
-                _roomId,
-                Guid.Empty,
-                _punchNonce,
-                null,
-                0,
-                _configuredMode),
-            _peer);
+        foreach (IPEndPoint target in targets)
+        {
+            SendDatagram(
+                new LobbyDatagram(
+                    LobbyDatagramType.Punch,
+                    _slot,
+                    _roomId,
+                    Guid.Empty,
+                    NextNonce(),
+                    null,
+                    0,
+                    _configuredMode,
+                    0),
+                target);
+        }
     }
 
     private void SendRelayHello()
@@ -484,30 +636,34 @@ public sealed class LobbyNetplayTransport : INetplayTransport
             return;
         }
 
+
         SendDatagram(
             new LobbyDatagram(
                 LobbyDatagramType.RelayHello,
                 _slot,
                 _roomId,
-                _token,
-                _punchNonce,
+                Guid.Empty,
+                NextNonce(),
                 null,
                 _relay.Port,
-                LobbyTransportMode.Relay),
+                LobbyTransportMode.Relay,
+                0),
             _relay);
     }
 
     private void SendBye()
     {
+        ulong nonce = NextNonce();
         var bye = new LobbyDatagram(
             LobbyDatagramType.Bye,
             _slot,
             _roomId,
-            _token,
-            _punchNonce,
+            Guid.Empty,
+            nonce,
             null,
             _relay?.Port ?? 0,
-            _configuredMode);
+            _configuredMode,
+            0);
         SendDatagram(bye, _rendezvous);
         if (_relayActive && _relay is not null)
         {
@@ -515,21 +671,50 @@ public sealed class LobbyNetplayTransport : INetplayTransport
         }
     }
 
+    private ulong NextNonce()
+    {
+        _clientNonce++;
+        if (_clientNonce == 0)
+        {
+            _clientNonce = 1;
+        }
+
+        return _clientNonce;
+    }
+
     private void SendDatagram(LobbyDatagram datagram, IPEndPoint endpoint)
     {
         Span<byte> buffer = stackalloc byte[LobbyDatagramCodec.Size];
-        int length = LobbyDatagramCodec.Encode(buffer, datagram);
+        _ = LobbyDatagramCodec.Encode(buffer, datagram);
+        if (!LobbyDatagramCodec.TrySign(buffer, _token))
+        {
+            return;
+        }
+
+        SendRawTo(endpoint, buffer);
+    }
+
+    private void SendRawTo(IPEndPoint endpoint, ReadOnlySpan<byte> packet)
+    {
         try
         {
-            _ = _socket.SendTo(buffer[..length], endpoint);
+            _ = _socket.SendTo(packet, endpoint);
         }
         catch (SocketException)
         {
-            // Registration and punching are best-effort; the next interval retries.
+            // UDP is best-effort. The session timeout starts the reconnect flow.
         }
         catch (ObjectDisposedException)
         {
             // Shutdown race.
+        }
+    }
+
+    private void SendRawToRelay(ReadOnlySpan<byte> packet)
+    {
+        if (_relay is not null)
+        {
+            SendRawTo(_relay, packet);
         }
     }
 
@@ -542,4 +727,5 @@ public sealed class LobbyNetplayTransport : INetplayTransport
     {
         return left.Port == right.Port && left.Address.Equals(right.Address);
     }
+
 }

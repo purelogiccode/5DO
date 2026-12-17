@@ -22,6 +22,17 @@ public sealed class NetplayPbusSource : IPbusSource
     {
         _inner[0] = player1;
         _inner[1] = player2;
+        if (_inner.ControllerCount < 2)
+        {
+            _inner.SetControllerCount(2);
+        }
+    }
+
+    /// <summary>Sets two through four connected controllers for the next PBUS read.</summary>
+    /// <param name="controllers">Controller states, player 1 first.</param>
+    public void SetControllers(ReadOnlySpan<ControllerState> controllers)
+    {
+        _inner.SetControllers(controllers);
     }
 
     /// <inheritdoc />
@@ -33,12 +44,13 @@ public sealed class NetplayPbusSource : IPbusSource
 /// </summary>
 /// <remarks>
 /// The desktop shell installs this source on a running <see cref="FiveDoMachine"/>. The
-/// core thread blocks in <see cref="LockstepSession.Step"/> until the remote input for
-/// the current frame arrives, then the machine runs the frame with both controllers.
+/// core thread blocks in <see cref="LockstepSession.Step"/> until every player's input
+/// for the current frame arrives, then the machine runs the frame with all controllers.
 /// </remarks>
 public sealed class NetplaySessionPbusSource : IPbusSource
 {
     private readonly NetplayPbusSource _pbus = new();
+    private readonly ControllerState[] _controllers = new ControllerState[NetplayOptions.MaximumPlayerCount];
 
     /// <summary>Initializes a new session-driven PBUS source.</summary>
     /// <param name="session">Session to advance.</param>
@@ -51,11 +63,11 @@ public sealed class NetplaySessionPbusSource : IPbusSource
     /// <summary>Gets the session being driven.</summary>
     public LockstepSession Session { get; }
 
-    /// <summary>Gets whether the most recent <see cref="Advance"/> collected both inputs.</summary>
+    /// <summary>Gets whether the most recent <see cref="Advance"/> collected all inputs.</summary>
     public bool LastStepSucceeded { get; private set; }
 
     /// <summary>Advances the session once for the frame about to run.</summary>
-    /// <returns><see langword="true"/> when both inputs were collected.</returns>
+    /// <returns><see langword="true"/> when all player inputs were collected.</returns>
     public bool Advance()
     {
         LastStepSucceeded = Session.Step();
@@ -65,26 +77,24 @@ public sealed class NetplaySessionPbusSource : IPbusSource
     /// <inheritdoc />
     public int GetPbusData(Span<byte> destination)
     {
+        int count = Session.Options.PlayerCount;
         if (!LastStepSucceeded)
         {
-            _pbus.SetControllers(ControllerState.Empty, ControllerState.Empty);
+            for (var i = 0; i < count; i++)
+            {
+                _controllers[i] = ControllerState.Empty;
+            }
+
+            _pbus.SetControllers(_controllers.AsSpan(0, count));
             return _pbus.GetPbusData(destination);
         }
 
-        ControllerState player1;
-        ControllerState player2;
-        if (Session.LocalPlayerIndex == 0)
+        for (var player = 0; player < count; player++)
         {
-            player1 = Session.LocalInput;
-            player2 = Session.RemoteInput;
-        }
-        else
-        {
-            player1 = Session.RemoteInput;
-            player2 = Session.LocalInput;
+            _controllers[player] = Session.GetAppliedInput((byte)player);
         }
 
-        _pbus.SetControllers(player1, player2);
+        _pbus.SetControllers(_controllers.AsSpan(0, count));
         return _pbus.GetPbusData(destination);
     }
 }
@@ -151,12 +161,13 @@ public sealed class NetplayMachinePeer : IDisposable
     private readonly FiveDoMachine _machine;
     private readonly LockstepSession _session;
     private readonly NetplayPbusSource _pbus = new();
+    private readonly ControllerState[] _controllers = new ControllerState[NetplayOptions.MaximumPlayerCount];
     private readonly NetplayAudioSink _audio;
     private FrameBuffer? _hashBuffer;
 
     /// <summary>Initializes a new machine peer.</summary>
     /// <param name="machine">Machine to drive.</param>
-    /// <param name="session">Lockstep session connected to the other peer.</param>
+    /// <param name="session">Lockstep session connected to the other peers.</param>
     /// <param name="audioOutput">Optional live audio sink.</param>
     public NetplayMachinePeer(
         FiveDoMachine machine,
@@ -187,7 +198,7 @@ public sealed class NetplayMachinePeer : IDisposable
     /// <summary>Resets the cumulative audio hash after a state sync.</summary>
     public void ResetAudioHash() => _audio.Reset();
 
-    /// <summary>Collects both inputs and executes one emulated frame.</summary>
+    /// <summary>Collects all player inputs and executes one emulated frame.</summary>
     /// <returns>The frame result, or an unadvanced result when the session stopped.</returns>
     public NetplayFrameResult RunFrame()
     {
@@ -197,20 +208,13 @@ public sealed class NetplayMachinePeer : IDisposable
         }
 
         var frame = _session.Frame - 1;
-        ControllerState player1;
-        ControllerState player2;
-        if (_session.LocalPlayerIndex == 0)
+        int count = _session.Options.PlayerCount;
+        for (var player = 0; player < count; player++)
         {
-            player1 = _session.LocalInput;
-            player2 = _session.RemoteInput;
-        }
-        else
-        {
-            player1 = _session.RemoteInput;
-            player2 = _session.LocalInput;
+            _controllers[player] = _session.GetAppliedInput((byte)player);
         }
 
-        _pbus.SetControllers(player1, player2);
+        _pbus.SetControllers(_controllers.AsSpan(0, count));
         _machine.RunFrame();
         var frameHash = HashFrame(_machine.Frame);
         _session.PublishHash(frame, frameHash, _audio.Hash, _audio.SampleCount);

@@ -5492,9 +5492,17 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
 - `AppSettingsStoreTests.GdbStubSettings_RoundtripAndInvalidPortFallsBackToDefault`
   round-trips `GdbStubEnabled`/`GdbStubPort` and normalizes an out-of-range port back to
   `1234`.
-- Limits: the local validation host has no `gdb-multiarch` binary; the protocol and
-  workflow are exercised by the wire client tests above and documented in
-  [GdbStub.md](GdbStub.md), not by an external GDB process.
+- Real-client acceptance (2026-12-17): under WSL2 Ubuntu 22.04 with GNU
+  `gdb-multiarch` 12.1, attached to Jingles Defense homebrew (`jdef.iso`, 59,506,688
+  bytes, disc hash `9ebf124fb4c17ee161e43b33d9d96c79`, `panafz1.bin` MD5
+  `fa6dd45914493386c96ad75e93c7ff21`) via
+  `FiveDo.Cli run ... --allow-unsigned-discs --audio null --frames 300 --realtime --gdb 1234`.
+  Verified `set architecture arm` / `set endian big` / `target remote`, initial
+  `pc=0x03000000 cpsr=0x13`, `info registers`, `x/6i`/`x/8bx`, register and memory writes
+  (`0x12345678` in `r0`, `0xdeadbeef` at `0x2000`), `stepi` `0x03000000->0x03000004`,
+  breakpoint at `0x03000008` stopped by `continue`, second `stepi` to `0x0300000c`, and
+  `detach` followed by a completed 300-frame run (final PC `0x0000072C`, frame hash
+  `0xACE174D4`, exit 0). Details are in [GdbStub.md](GdbStub.md).
 
 ### 1.1dn Per-device controller mapping (2026-12-15, UX-71)
 
@@ -5520,3 +5528,30 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
 - Limits: backend routing is covered with synthetic raw-source devices and the existing
   native identity helpers; no physical two-controller hardware run was recorded on this
   host. XInput uses slot numbers as IDs because the API exposes no hardware serial.
+
+### 1.1dp Four-player netplay/spectator and encrypted transport (2026-12-17, UX-66/UX-69)
+
+- `NetplayMultiplayerTests` covers a four-player scripted session with per-player input
+  delays, a three-player plus read-only spectator session, three PBUS controller slots,
+  option bounds, and host-state re-sync/resume for three players plus a spectator; all
+  peers complete with identical deterministic frame hashes.
+- `NetplaySecurityTests` covers HTTPS default refusal and explicit LAN opt-in, WSS
+  signaling URI policy, control-channel encryption-policy/PSK refusal, ciphertext
+  round-trip/tamper/replay/plaintext-downgrade rejection, wrong-key refusal, context
+  secret isolation, and an encrypted direct-UDP two-player session with matching hashes.
+- `LobbyCodecTests`/`LobbyNetplaySessionTests` cover signed 56-byte v2 datagrams, replay
+  tag verification, relay-data wrapping, challenge/HMAC proof and paired preamble
+  encoding, v2 slot constants, room-secret/slot parsing, spectator slots, and plain-HTTP
+  refusal. GameLobby `GameLobby.Tests` (29 tests) covers v2 room validation, four-player
+  and spectator credentials/secrets, challenge/replay refusal, signed host-star
+  rendezvous, and wrapped relay forwarding.
+- Local acceptance (2026-12-17) against a local GameLobby v2 server with
+  `J:\Panasonic 3DO\Wolfenstein 3D (1994)(Interplay)(US)[!].chd` and
+  `bios/panafz1.bin`: four players plus one spectator (`--players 4 --spectators 1`)
+  completed a 90-frame direct session with hash `0x110E7DC5` / audio `0x62608645` and a
+  120-frame forced-relay session with hash `0x76175DC5` / audio `0xBC2453C5`; all five
+  peers matched, the spectator sent no input, and both paths were encrypted/authenticated.
+- Limits: the desktop dialog remains the two-player default path; three/four-player and
+  spectator selection is exposed through the CLI and protocol core. Pointer/peripheral
+  state is not transmitted online, and save-state/reconnect limits are documented in
+  [Lobby.md](Lobby.md) §7.
