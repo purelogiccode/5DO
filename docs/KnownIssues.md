@@ -1,10 +1,20 @@
 # Known Issues
 
-**Snapshot:** 2026-12-16, v1.25.1. The 1.25.1 deep-review release fixes data-safety,
-emulation, audio, frontend lifecycle, input, networking, and packaging defects on top of
-1.25.0, publishes the unsigned Windows x64/arm64 setup installers with association
-backup/restore and setup-installer update fallback, and includes per-game overscan crop
-overrides and right-click library settings menus. The 1.25.0 release added stable
+**Snapshot:** 2026-12-18, v1.26.0. The 1.26.0 release adds four-player netplay with
+read-only spectator slots and encrypted transport (lobby protocol v2, signed UDP control,
+challenge-response relay authentication, and optional `--netkey` direct-IP
+authentication), an opt-in loopback ARM60 GDB stub, Windows Direct3D 11 GPU zero-copy
+MP4 recording through Media Foundation hardware H.264 encoders with FFmpeg fallback, and
+hardened TAS movie editing/verification/desktop playback, alongside netplay reconnect
+accounting and hardening fixes. It carries the 1.25.1 deep-review fixes, the unsigned
+Windows x64/arm64 setup installers with association backup/restore and setup-installer
+update fallback, and the per-game overscan crop overrides and right-click library
+settings menus. GPU MP4 recording is Windows-only and still requires FFmpeg for AAC
+muxing; OpenGL/Vulkan/Linux/macOS GPU capture paths remain follow-up work. The desktop
+lobby dialog remains the two-player default path; three/four-player and read-only
+spectator selection are exposed through the CLI and protocol core. The 1.25.1 release
+fixed data-safety, emulation, audio, frontend lifecycle, input, networking, and packaging
+defects on top of 1.25.0. The 1.25.0 release added stable
 per-device controller mapping profiles with player assignment, hot-plug preservation,
 global fallback, and the Detect and map wizard (schema 16); live OpenAL endpoint
 hot-plug/Bluetooth reconnect recovery with default-device fallback and OSD/log notices;
@@ -85,7 +95,8 @@ checksums are attached, and legal/attribution sign-off is recorded.
   authentication. XGrid has its own netplay client in the XGrid repository; a recorded
   cross-emulator session remains. Three/four-player and read-only spectator sessions
   are available from the 5DO CLI and shared protocol v2; the desktop multi-slot/spectator
-  UI remains future work.
+  UI remains future work. Direct-IP CLI sessions support matching `--netkey` 256-bit
+  pre-shared keys; `--plaintext-lan` remains the explicit LAN-debug opt-out.
 - Lobby protocol v2 supports 2-4 players and up to two spectators. Lobby HTTP/WS require
   HTTPS/WSS by default (`--allow-insecure-lobby` only for explicit LAN debugging); UDP
   control datagrams are HMAC-signed/replay-protected and TCP relay connections use

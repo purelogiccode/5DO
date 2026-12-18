@@ -99,7 +99,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     private readonly int _height;
     private readonly int _frameRateNumerator;
     private readonly int _frameRateDenominator;
-    private readonly ID3D11Texture2D[]? _ringTextures;
+    private readonly ID3D11Texture2D?[]? _ringTextures;
     private readonly Stack<int> _freeSlots = new();
     private readonly Queue<FrameJob> _queue = new();
     private readonly SemaphoreSlim _frameAvailable = new(0);
@@ -181,10 +181,10 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
             Settings = rendererSettings ?? CreateDefaultRendererSettings(),
             CaptureToFrame = false,
         };
-        _renderer.Initialize(width, height);
 
         try
         {
+            _renderer.Initialize(width, height);
             AcquireMediaFoundation();
             _mediaFoundationAcquired = true;
             int adapterVendorId = ReadAdapterVendorId(_renderer.Device);
@@ -227,7 +227,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
             MediaFactory.MFSetAttributeRatio(inputType, MediaTypeAttributeKeys.PixelAspectRatio, 1, 1);
             _writer.SetInputMediaType(_streamIndex, inputType, null);
 
-            _ringTextures = new ID3D11Texture2D[RingTextureCount];
+            _ringTextures = new ID3D11Texture2D?[RingTextureCount];
             for (var i = 0; i < RingTextureCount; i++)
             {
                 _ringTextures[i] = _renderer.Device.CreateTexture2D(new Texture2DDescription
@@ -632,9 +632,13 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
             _frameAvailable.Release();
         }
 
-        if (!_worker.Join(ProcessTimeoutMilliseconds))
+        bool workerStopped = _worker.Join(ProcessTimeoutMilliseconds);
+        if (!workerStopped)
         {
-            Volatile.Write(ref _failure, "The Media Foundation hardware encoder did not finish in time.");
+            Interlocked.CompareExchange(
+                ref _failure,
+                "The Media Foundation hardware encoder did not finish in time.",
+                null);
         }
 
         string? failure = Volatile.Read(ref _failure);
@@ -648,11 +652,14 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         catch (SharpGenException exception)
         {
             failure = "The Media Foundation hardware encoder failed to finalize: " + exception.Message;
-            Volatile.Write(ref _failure, failure);
+            Interlocked.CompareExchange(ref _failure, failure, null);
         }
         finally
         {
-            DisposeResources();
+            if (workerStopped)
+            {
+                DisposeResources();
+            }
         }
 
         if (failure is not null)
@@ -680,8 +687,15 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
                 or IOException)
             {
                 Volatile.Write(ref _failure, exception.Message);
-                DisposeResources();
+                if (!_worker.IsAlive)
+                {
+                    DisposeResources();
+                }
             }
+        }
+        else if (!_worker.IsAlive)
+        {
+            DisposeResources();
         }
 
         _disposed = true;
@@ -830,6 +844,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
             }
 
             long start = Stopwatch.GetTimestamp();
+            bool failed = false;
             try
             {
                 WriteSample(next);
@@ -838,11 +853,10 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
                 UpdateMaximum(ref _maxEncodeTicks, elapsed);
                 Interlocked.Increment(ref _encodedFrames);
             }
-            catch (Exception exception) when (exception is SharpGenException
-                or InvalidOperationException
-                or ArgumentException)
+            catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                Volatile.Write(ref _failure, exception.Message);
+                Interlocked.CompareExchange(ref _failure, exception.Message, null);
+                failed = true;
             }
             finally
             {
@@ -850,6 +864,11 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
                 {
                     _freeSlots.Push(next.Slot);
                 }
+            }
+
+            if (failed)
+            {
+                return;
             }
         }
     }
@@ -859,7 +878,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         using IMFSample sample = MediaFactory.MFCreateSample();
         using IMFMediaBuffer buffer = MediaFactory.MFCreateDXGISurfaceBuffer(
             typeof(ID3D11Texture2D).GUID,
-            _ringTextures![job.Slot],
+            _ringTextures![job.Slot]!,
             0,
             false);
         buffer.CurrentLength = checked(_width * _height * 4);
@@ -898,24 +917,30 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
             _frameAvailable.Release();
         }
 
-        if (_ringTextures is not null)
+        try
         {
-            foreach (ID3D11Texture2D texture in _ringTextures)
+            if (_ringTextures is not null)
             {
-                texture.Dispose();
+                foreach (ID3D11Texture2D? texture in _ringTextures)
+                {
+                    texture?.Dispose();
+                }
             }
-        }
 
-        _writer?.Dispose();
-        _deviceManager?.Dispose();
-        _renderer.Dispose();
-        if (_mediaFoundationAcquired)
+            _writer?.Dispose();
+            _deviceManager?.Dispose();
+            _renderer.Dispose();
+        }
+        finally
         {
-            _mediaFoundationAcquired = false;
-            ReleaseMediaFoundation();
-        }
+            if (_mediaFoundationAcquired)
+            {
+                _mediaFoundationAcquired = false;
+                ReleaseMediaFoundation();
+            }
 
-        _disposed = true;
+            _disposed = true;
+        }
     }
 
     private sealed record FrameJob(int Slot, long SampleTime, long SampleDuration);

@@ -179,6 +179,10 @@ public sealed record RoomStatus
     public int MaxPlayers { get; init; }
 
     /// <summary>Gets the maximum spectator count.</summary>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Deserialized from the lobby API and exposed to tools and clients.")]
     public int MaxSpectators { get; init; }
 
     /// <summary>Gets the current player states.</summary>

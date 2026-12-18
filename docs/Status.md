@@ -1,5 +1,22 @@
 # Project Status and Next Steps
 
+**2026-12-18, v1.26.0 netplay/debug/GPU-recording/TAS-quality release:** 5DO 1.26.0
+ships four-player netplay with read-only spectator slots and encrypted ECDH/AES-GCM
+transport (lobby protocol v2, signed UDP control datagrams, challenge-response TCP relay
+authentication, and `--netkey` direct-IP pre-shared authentication), the opt-in loopback
+ARM60 GDB stub (`run --gdb`, Settings schema 17), Windows Direct3D 11 GPU zero-copy MP4
+recording through Media Foundation hardware H.264 encoders with FFmpeg fallback and
+statistics (`--record-backend gpu`, schema 18), and the TAS movie editing/verification/
+desktop-playback quality pass. The review pass fixed join frame accounting after
+reconnect, multi-player chat sequence collisions, malformed spectator traffic, lobby
+punch endpoint poisoning, control-channel timeouts (including `--reconnect-timeout 0`),
+GPU encoder constructor/worker resource handling, GDB host-operation deadlocks, and
+desktop movie verification sampling after the recorded boundary. Suite **3,460/3,460**;
+Release build, format, InspectCode, `mkdocs --strict`, desktop smoke, CI, and the tag
+release workflow passed. Details: [ReleaseNotes-1.26.0.md](ReleaseNotes-1.26.0.md),
+[ImplementationPlan.md](ImplementationPlan.md), [TestCorpus.md](TestCorpus.md),
+[Compatibility.md](Compatibility.md) §10.34, and [KnownIssues.md](KnownIssues.md).
+
 **2026-12-18, lobby/NAT closure (`NET-02`):** GameLobby protocol v2 is live on the
 production VPS (updated in place with `update-lobby-iis.ps1`; emulator policy bounds
 raised to 2; v2 room create/delete `201`/`204`; v1 rejected with

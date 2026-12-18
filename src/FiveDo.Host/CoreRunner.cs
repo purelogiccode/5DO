@@ -391,6 +391,7 @@ public sealed class CoreRunner : IDisposable
     /// <summary>Pauses the core loop after the current frame.</summary>
     public void Pause()
     {
+        ReleaseHaltedDebugger();
         lock (_stateGate)
         {
             if (_thread is not { IsAlive: true } || _stop || _thread == Thread.CurrentThread)
@@ -400,9 +401,19 @@ public sealed class CoreRunner : IDisposable
 
             _pauseRequested = true;
             Monitor.PulseAll(_stateGate);
-            while (!_paused && !_stop && !_faulted)
+            WaitForPauseLocked();
+        }
+    }
+
+    /// <summary>Requests that the core loop pause at the next frame boundary without waiting.</summary>
+    public void RequestPause()
+    {
+        lock (_stateGate)
+        {
+            if (_thread is { IsAlive: true } && !_stop && !_faulted)
             {
-                Monitor.Wait(_stateGate);
+                _pauseRequested = true;
+                Monitor.PulseAll(_stateGate);
             }
         }
     }
@@ -449,6 +460,10 @@ public sealed class CoreRunner : IDisposable
             // A GDB stop blocks the core thread inside the instruction hook. Resume it
             // before joining so Stop/Dispose cannot time out while a debugger is attached.
             debugStub.Stop();
+            if (ReferenceEquals(DebugStub, debugStub))
+            {
+                DebugStub = null;
+            }
         }
 
         if (thread is not null && thread != Thread.CurrentThread)
@@ -503,6 +518,7 @@ public sealed class CoreRunner : IDisposable
     public void Invoke(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
+        ReleaseHaltedDebugger();
         lock (_stateGate)
         {
             if (_thread is null || !_thread.IsAlive || _thread == Thread.CurrentThread)
@@ -542,10 +558,7 @@ public sealed class CoreRunner : IDisposable
                 wasPaused = _pauseRequested;
                 _pauseRequested = true;
                 Monitor.PulseAll(_stateGate);
-                while (!_paused && !_stop && !_faulted)
-                {
-                    Monitor.Wait(_stateGate);
-                }
+                WaitForPauseLocked();
             }
 
             try
@@ -687,6 +700,46 @@ public sealed class CoreRunner : IDisposable
         if (TryStop())
         {
             _rewind.Dispose();
+        }
+    }
+
+    private void WaitForPauseLocked()
+    {
+        while (!_paused && !_stop && !_faulted)
+        {
+            ArmGdbStub? debugStub = DebugStub;
+            if (debugStub is null)
+            {
+                Monitor.Wait(_stateGate);
+                continue;
+            }
+
+            _ = Monitor.Wait(_stateGate, 50);
+            if (debugStub.IsTargetHalted)
+            {
+                // A breakpoint can be hit between the pause request and the core reaching
+                // the pause gate; release the debugger so the wait cannot deadlock.
+                debugStub.Stop();
+                if (ReferenceEquals(DebugStub, debugStub))
+                {
+                    DebugStub = null;
+                }
+            }
+        }
+    }
+
+    private void ReleaseHaltedDebugger()
+    {
+        ArmGdbStub? debugStub = DebugStub;
+        if (debugStub is { IsTargetHalted: true })
+        {
+            // The core thread can never reach the pause gate while it is blocked in the
+            // GDB instruction hook; stop the stub so a host operation cannot deadlock.
+            debugStub.Stop();
+            if (ReferenceEquals(DebugStub, debugStub))
+            {
+                DebugStub = null;
+            }
         }
     }
 

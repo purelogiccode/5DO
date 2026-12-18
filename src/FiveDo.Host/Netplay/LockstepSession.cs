@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
 using FiveDo.Input;
+using FiveDo.Lobby.Protocol;
 
 namespace FiveDo.Host.Netplay;
 
@@ -102,7 +103,7 @@ public sealed record NetplayOptions
             throw new ArgumentException("The hosting peer must own slot 0.", nameof(LocalSlot));
         }
 
-        if (!IsSpectator && Role == NetplayRole.Join && slot == 0 && PlayerCount == 2)
+        if (!IsSpectator && Role == NetplayRole.Join && slot == 0)
         {
             throw new ArgumentException("The joining peer cannot own the host slot.", nameof(LocalSlot));
         }
@@ -308,7 +309,11 @@ public sealed class LockstepSession : IDisposable
         _localInput = localInput;
         _localSlot = options.ResolveLocalSlot();
         _spectator = options.IsSpectator;
-        _multiPeerMode = options.PlayerCount > 2;
+        // The host-star routing and source-slot validation are also required for two-player
+        // rooms with spectators (and for any transport that addresses more than one peer).
+        _multiPeerMode = options.PlayerCount > 2
+            || _spectator
+            || transport is IMultiPeerNetplayTransport;
         _maximumInputDelay = options.GetMaximumInputDelay();
         _nextLocalFrame = options.FirstFrame;
         _lastHandshakeSend = -1000;
@@ -883,9 +888,11 @@ public sealed class LockstepSession : IDisposable
             }
 
             ReadOnlySpan<byte> packet = _receiveBuffer.AsSpan(0, length);
-            if (!NetplayCodec.TryPeekType(packet, out NetplayMessageType type))
+            if (!NetplayCodec.TryPeekType(packet, out NetplayMessageType type)
+                || !IsAuthorizedSource(type, source))
             {
-                // Stray traffic on the port is ignored; only valid 5DO datagrams are considered.
+                // Stray traffic and packets from slots that cannot send this message type
+                // are ignored before payload parsing can fail the session.
                 continue;
             }
 
@@ -929,6 +936,13 @@ public sealed class LockstepSession : IDisposable
                 case NetplayMessageType.InputRequest:
                     if (!NetplayCodec.TryReadInputRequest(packet, out var requestedFrame))
                     {
+                        if (LobbyProtocol.IsSpectatorSlot(source))
+                        {
+                            // A read-only spectator can request missing inputs, but a
+                            // malformed request must not terminate the players' session.
+                            break;
+                        }
+
                         Fail(
                             NetplaySessionState.Failed,
                             NetplayByeReason.ProtocolError,
@@ -941,7 +955,7 @@ public sealed class LockstepSession : IDisposable
                 case NetplayMessageType.Chat:
                     if (NetplayCodec.TryReadChat(packet, out NetplayChatMessage chat))
                     {
-                        HandleChatPacket(chat, source, packet);
+                        HandleChatPacket(chat, source);
                     }
 
                     break;
@@ -1034,18 +1048,21 @@ public sealed class LockstepSession : IDisposable
 
     private void HandleChatPacket(
         in NetplayChatMessage chat,
-        byte source,
-        ReadOnlySpan<byte> packet)
+        byte source)
     {
         if (_multiPeerMode && _localSlot == 0)
         {
-            if (source >= _options.PlayerCount)
+            if (source == 0 || source >= _options.PlayerCount)
             {
                 return;
             }
 
             AcceptChat(chat, source);
-            BroadcastOrSend(packet, except: source);
+            // Leaves receive host and relayed leaf chat from the same source slot, so
+            // the host re-sequences relayed lines under its own monotonic chat counter.
+            uint sequence = ++_nextChatSequence;
+            int length = NetplayCodec.WriteChat(_sendBuffer, sequence, chat.Text);
+            BroadcastOrSend(_sendBuffer.AsSpan(0, length), except: source);
             return;
         }
 
@@ -1058,6 +1075,38 @@ public sealed class LockstepSession : IDisposable
         {
             AcceptChat(chat, source);
         }
+    }
+
+    private bool IsAuthorizedSource(NetplayMessageType type, byte source)
+    {
+        if (!_multiPeerMode)
+        {
+            return source == DefaultRemoteSlot();
+        }
+
+        if (type is NetplayMessageType.Hello or NetplayMessageType.HelloAck)
+        {
+            if (State != NetplaySessionState.Handshaking)
+            {
+                return false;
+            }
+
+            return _localSlot == 0
+                ? source >= 1 && source < _options.PlayerCount
+                : source == 0;
+        }
+
+        if (_localSlot == 0)
+        {
+            if (LobbyProtocol.IsSpectatorSlot(source))
+            {
+                return type == NetplayMessageType.InputRequest;
+            }
+
+            return source >= 1 && source < _options.PlayerCount;
+        }
+
+        return source == 0;
     }
 
     private void HandleByePacket(NetplayByeReason reason, byte source)
@@ -1143,6 +1192,13 @@ public sealed class LockstepSession : IDisposable
             return;
         }
 
+        // A fast host can run far ahead of a read-only spectator, and a peer with a large
+        // symmetric input delay can legitimately transmit entries up to twice the maximum
+        // delay ahead. Keep enough of that future window to avoid discarding inputs that
+        // will be needed after the local peer catches up.
+        long futureHorizon = _spectator
+            ? Frame + 4096
+            : Frame + (_maximumInputDelay * 2L) + NetplayCodec.InputRedundancy;
         Dictionary<long, ControllerButton> inputs = _playerInputs[player];
         foreach (NetplayInputEntry entry in entries)
         {
@@ -1152,7 +1208,7 @@ public sealed class LockstepSession : IDisposable
                 continue;
             }
 
-            if (entry.Frame > Frame + _maximumInputDelay + NetplayCodec.InputRedundancy)
+            if (entry.Frame > futureHorizon)
             {
                 continue;
             }

@@ -249,11 +249,11 @@ internal static class NetplayCommand
 
         while (totalFrames < options.Frames)
         {
-            NetplayControlChannel[]? controls = null;
+            NetplayControlChannel[] controls;
             try
             {
                 using var accept = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
-                accept.CancelAfter(TimeSpan.FromSeconds(options.ReconnectTimeoutSeconds));
+                accept.CancelAfter(ControlTimeout(options));
                 controls = await ConnectHostControlsAsync(
                         listener,
                         lobbyRoom,
@@ -279,13 +279,16 @@ internal static class NetplayCommand
 
             var leaves = new List<HostLeafControl>();
             byte[] playerDelays = new byte[playerCount];
+            using var controlDeadline = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+            controlDeadline.CancelAfter(ControlTimeout(options));
+            CancellationToken controlToken = controlDeadline.Token;
             try
             {
-                playerDelays[0] = (byte)options.InputDelay;
+                playerDelays[0] = options.InputDelay;
                 bool handshakeOk = true;
                 foreach (NetplayControlChannel control in controls)
                 {
-                    byte[]? payload = await control.ReceiveAsync(stop.Token).ConfigureAwait(false);
+                    byte[]? payload = await control.ReceiveAsync(controlToken).ConfigureAwait(false);
                     if (payload is null
                         || !NetplayControlCodec.TryDecodeJoinRequest(payload, out NetplayJoinRequest request))
                     {
@@ -313,7 +316,7 @@ internal static class NetplayCommand
                                     0,
                                     (byte)playerCount,
                                     "BIOS, disc, tuning, player count, or role does not match."),
-                                stop.Token)
+                                controlToken)
                             .ConfigureAwait(false);
                         failure = "A joining peer does not match this BIOS, disc, tuning, or role.";
                         handshakeOk = false;
@@ -346,7 +349,7 @@ internal static class NetplayCommand
                     }
 
                     playerDelays[slot] = NetplayDelayNegotiation.Resolve(
-                        (byte)options.InputDelay,
+                        options.InputDelay,
                         leaf.Request.InputDelay,
                         autoTune: options.AutoDelay || leaf.Request.AutoDelay);
                 }
@@ -377,7 +380,7 @@ internal static class NetplayCommand
                     {
                         PlayerInputDelays = playerDelays,
                     };
-                    await SendResponseAsync(leaf.Control, response, stop.Token).ConfigureAwait(false);
+                    await SendResponseAsync(leaf.Control, response, controlToken).ConfigureAwait(false);
                     bytesSent += NetplayControlCodec.Encode(response).Length;
                     if (!leaf.IsSpectator)
                     {
@@ -395,7 +398,7 @@ internal static class NetplayCommand
                     byte[]? delayPayload = await ReceiveControlAsync(
                             leaf.Control,
                             TimeSpan.FromSeconds(5),
-                            stop.Token)
+                            controlToken)
                         .ConfigureAwait(false);
                     bytesReceived += delayPayload?.Length ?? 0;
                     if (delayPayload is null
@@ -427,7 +430,7 @@ internal static class NetplayCommand
 
                     byte[] delayResponse = NetplayControlCodec.EncodeDelayResponse(
                         new NetplayDelayMessage(finalDelay));
-                    await leaf.Control.SendAsync(delayResponse, stop.Token).ConfigureAwait(false);
+                    await leaf.Control.SendAsync(delayResponse, controlToken).ConfigureAwait(false);
                     bytesSent += delayResponse.Length;
                 }
 
@@ -458,9 +461,9 @@ internal static class NetplayCommand
                 bool allAcked = true;
                 foreach (HostLeafControl leaf in leaves)
                 {
-                    await leaf.Control.SendAsync(statePayload, stop.Token).ConfigureAwait(false);
+                    await leaf.Control.SendAsync(statePayload, controlToken).ConfigureAwait(false);
                     bytesSent += statePayload.Length;
-                    byte[]? ackPayload = await leaf.Control.ReceiveAsync(stop.Token).ConfigureAwait(false);
+                    byte[]? ackPayload = await leaf.Control.ReceiveAsync(controlToken).ConfigureAwait(false);
                     bytesReceived += ackPayload?.Length ?? 0;
                     if (ackPayload is null
                         || !NetplayControlCodec.TryDecodeStateAck(ackPayload, out NetplayStateAck ack)
@@ -489,6 +492,17 @@ internal static class NetplayCommand
                     + $"connected; state at frame {state.StartFrame}, delay {sessionDelay}, "
                     + $"running {options.Frames - totalFrames} frame(s).");
             }
+            catch (OperationCanceledException)
+            {
+                failure = "Timed out during the netplay control handshake.";
+            }
+            catch (Exception exception) when (exception is IOException
+                or InvalidDataException
+                or SocketException
+                or ArgumentException)
+            {
+                failure = $"Netplay control handshake failed: {exception.Message}";
+            }
             finally
             {
                 foreach (NetplayControlChannel control in controls)
@@ -502,7 +516,6 @@ internal static class NetplayCommand
                 break;
             }
 
-            LobbyNetplayTransport? lobbyTransport = null;
             INetplayTransport rawTransport = lobbyRoom is null
                 ? new UdpNetplayTransport(port, remote: null, bindAddress: IPAddress.Any)
                 : CreateLobbyTransport(
@@ -510,7 +523,7 @@ internal static class NetplayCommand
                     lobbyRoom.HostToken,
                     0,
                     options);
-            lobbyTransport = rawTransport as LobbyNetplayTransport;
+            LobbyNetplayTransport? lobbyTransport = rawTransport as LobbyNetplayTransport;
             using INetplayTransport packetTransport = rawTransport;
             using INetplayTransport secureTransport = NetplayTransportSecurity.Wrap(
                 rawTransport,
@@ -520,7 +533,7 @@ internal static class NetplayCommand
                     defaultRemoteSlot: 1,
                     playerCount,
                     isSpectator: false,
-                    lobbySession?.SecretKey,
+                    lobbySession?.SecretKey ?? options.NetKey,
                     sessionId,
                     contentHash));
             using var session = new LockstepSession(
@@ -611,7 +624,7 @@ internal static class NetplayCommand
     {
         if (lobbyRoom is null || lobbySession is null)
         {
-            NetplayChannelOptions channelOptions = CreateChannelOptions(options, null);
+            NetplayChannelOptions channelOptions = CreateChannelOptions(options, options.NetKey);
             NetplayControlChannel accepted = await listener
                 .AcceptAsync(cancellationToken, channelOptions)
                 .ConfigureAwait(false);
@@ -731,7 +744,7 @@ internal static class NetplayCommand
         }
 
         bool spectator = lobbySession?.IsSpectator == true;
-        byte localSlot = lobbySession?.Slot ?? (byte)1;
+        byte localSlot = lobbySession?.Slot ?? 1;
         int playerCount = lobbySession?.PlayerCount ?? options.Players;
         if (playerCount is < 2 or > NetplayOptions.MaximumPlayerCount)
         {
@@ -762,21 +775,20 @@ internal static class NetplayCommand
                 : $"joining room {lobbyRoom!.Room.JoinCode} as player {localSlot + 1}.";
         Console.Error.WriteLine($"5DO netplay join: {joinDescription}");
 
-        long completedBeforeRun = 0;
+        long completedBeforeRun;
         while (totalFrames < options.Frames)
         {
             NetplayControlChannel control;
             try
             {
-                using var connect = new CancellationTokenSource(
-                    TimeSpan.FromSeconds(options.ReconnectTimeoutSeconds));
+                using var connect = new CancellationTokenSource(ControlTimeout(options));
                 control = lobbyRoom is null
                     ? await NetplayControlChannel
                         .ConnectAsync(
                             address.ToString(),
                             options.Port,
                             connect.Token,
-                            CreateChannelOptions(options, null))
+                            CreateChannelOptions(options, options.NetKey))
                         .ConfigureAwait(false)
                     : await LobbyControlRelay
                         .ConnectAsync(
@@ -806,178 +818,196 @@ internal static class NetplayCommand
             byte[] playerDelays;
             using (control)
             {
-                if (control.PeerSlot != 0)
+                using var controlDeadline = new CancellationTokenSource(ControlTimeout(options));
+                CancellationToken controlToken = controlDeadline.Token;
+                try
                 {
-                    failure = "The control relay paired with an unexpected peer slot.";
-                    break;
-                }
+                    if (control.PeerSlot != 0)
+                    {
+                        failure = "The control relay paired with an unexpected peer slot.";
+                        break;
+                    }
 
-                byte requestedDelay = options.InputDelay;
-                if (!spectator && options.AutoDelay && reconnects > 0 && lastHandshakeRttMs > 0)
-                {
-                    requestedDelay = NetplayDelayNegotiation.Recommend(
+                    byte requestedDelay = options.InputDelay;
+                    if (!spectator && options.AutoDelay && reconnects > 0 && lastHandshakeRttMs > 0)
+                    {
+                        requestedDelay = NetplayDelayNegotiation.Recommend(
+                            requestedDelay,
+                            lastHandshakeRttMs,
+                            autoTune: true);
+                    }
+
+                    bool negotiateDelay = !spectator && options.AutoDelay;
+                    var request = new NetplayJoinRequest(
+                        reconnects == 0 ? NetplayJoinKind.Fresh : NetplayJoinKind.Reconnect,
+                        contentHash,
+                        sessionId,
+                        lastFrame,
+                        lastHash,
                         requestedDelay,
-                        lastHandshakeRttMs,
-                        autoTune: true);
-                }
-
-                bool negotiateDelay = !spectator && options.AutoDelay;
-                var request = new NetplayJoinRequest(
-                    reconnects == 0 ? NetplayJoinKind.Fresh : NetplayJoinKind.Reconnect,
-                    contentHash,
-                    sessionId,
-                    lastFrame,
-                    lastHash,
-                    requestedDelay,
-                    (byte)playerCount,
-                    discId)
-                {
-                    AutoDelay = negotiateDelay,
-                    Spectator = spectator,
-                };
-                long requestStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-                byte[] requestPayload = NetplayControlCodec.Encode(request);
-                await control.SendAsync(requestPayload, CancellationToken.None).ConfigureAwait(false);
-                bytesSent += requestPayload.Length;
-
-                byte[]? responsePayload = await control.ReceiveAsync(CancellationToken.None)
-                    .ConfigureAwait(false);
-                lastHandshakeRttMs = System.Diagnostics.Stopwatch
-                    .GetElapsedTime(requestStarted)
-                    .TotalMilliseconds;
-                bytesReceived += responsePayload?.Length ?? 0;
-                if (responsePayload is null
-                    || !NetplayControlCodec.TryDecodeJoinResponse(responsePayload, out NetplayJoinResponse response)
-                    || !response.Accepted)
-                {
-                    failure = responsePayload is null
-                        ? "The hosting peer closed the control channel."
-                        : "The hosting peer rejected the join request.";
-                    break;
-                }
-
-                if (response.ContentHash != contentHash
-                    || response.PlayerCount != playerCount)
-                {
-                    failure = "The hosting peer's BIOS, disc, tuning, or player count does not match.";
-                    break;
-                }
-
-                sessionId = response.SessionId;
-                sessionDelay = response.InputDelay;
-                playerDelays = response.PlayerInputDelays;
-                if (playerDelays.Length == 0)
-                {
-                    playerDelays = new byte[playerCount];
-                    Array.Fill(playerDelays, sessionDelay);
-                }
-
-                if (playerDelays.Length != playerCount)
-                {
-                    failure = "The hosting peer sent an invalid per-player delay profile.";
-                    break;
-                }
-
-                if (!spectator)
-                {
-                    sessionDelay = playerDelays[localSlot];
-                }
-
-                NetplayStateMessage? state = null;
-                if (negotiateDelay)
-                {
-                    byte negotiated = NetplayDelayNegotiation.Recommend(
-                        sessionDelay,
-                        lastHandshakeRttMs,
-                        autoTune: true);
-                    byte[] delayPayload = NetplayControlCodec.EncodeDelayRequest(
-                        new NetplayDelayMessage(negotiated));
-                    await control.SendAsync(delayPayload, CancellationToken.None).ConfigureAwait(false);
-                    bytesSent += delayPayload.Length;
-                    byte[]? decision = await ReceiveControlAsync(
-                            control,
-                            TimeSpan.FromSeconds(5),
-                            CancellationToken.None)
-                        .ConfigureAwait(false);
-                    bytesReceived += decision?.Length ?? 0;
-                    if (decision is null)
+                        (byte)playerCount,
+                        discId)
                     {
-                        failure = "The hosting peer closed the control channel during delay negotiation.";
+                        AutoDelay = negotiateDelay,
+                        Spectator = spectator,
+                    };
+                    long requestStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                    byte[] requestPayload = NetplayControlCodec.Encode(request);
+                    await control.SendAsync(requestPayload, controlToken).ConfigureAwait(false);
+                    bytesSent += requestPayload.Length;
+
+                    byte[]? responsePayload = await control.ReceiveAsync(controlToken)
+                        .ConfigureAwait(false);
+                    lastHandshakeRttMs = System.Diagnostics.Stopwatch
+                        .GetElapsedTime(requestStarted)
+                        .TotalMilliseconds;
+                    bytesReceived += responsePayload?.Length ?? 0;
+                    if (responsePayload is null
+                        || !NetplayControlCodec.TryDecodeJoinResponse(responsePayload, out NetplayJoinResponse response)
+                        || !response.Accepted)
+                    {
+                        failure = responsePayload is null
+                            ? "The hosting peer closed the control channel."
+                            : "The hosting peer rejected the join request.";
                         break;
                     }
 
-                    if (NetplayControlCodec.TryDecodeDelayResponse(
-                        decision,
-                        out NetplayDelayMessage accepted))
+                    if (response.ContentHash != contentHash
+                        || response.PlayerCount != playerCount)
                     {
-                        sessionDelay = accepted.Frames;
-                        if (playerCount == 2)
+                        failure = "The hosting peer's BIOS, disc, tuning, or player count does not match.";
+                        break;
+                    }
+
+                    sessionId = response.SessionId;
+                    sessionDelay = response.InputDelay;
+                    playerDelays = response.PlayerInputDelays;
+                    if (playerDelays.Length == 0)
+                    {
+                        playerDelays = new byte[playerCount];
+                        Array.Fill(playerDelays, sessionDelay);
+                    }
+
+                    if (playerDelays.Length != playerCount)
+                    {
+                        failure = "The hosting peer sent an invalid per-player delay profile.";
+                        break;
+                    }
+
+                    if (!spectator)
+                    {
+                        sessionDelay = playerDelays[localSlot];
+                    }
+
+                    NetplayStateMessage? state = null;
+                    if (negotiateDelay)
+                    {
+                        byte negotiated = NetplayDelayNegotiation.Recommend(
+                            sessionDelay,
+                            lastHandshakeRttMs,
+                            autoTune: true);
+                        byte[] delayPayload = NetplayControlCodec.EncodeDelayRequest(
+                            new NetplayDelayMessage(negotiated));
+                        await control.SendAsync(delayPayload, controlToken).ConfigureAwait(false);
+                        bytesSent += delayPayload.Length;
+                        byte[]? decision = await ReceiveControlAsync(
+                                control,
+                                TimeSpan.FromSeconds(5),
+                                controlToken)
+                            .ConfigureAwait(false);
+                        bytesReceived += decision?.Length ?? 0;
+                        if (decision is null)
                         {
-                            playerDelays[0] = sessionDelay;
-                            playerDelays[1] = sessionDelay;
+                            failure = "The hosting peer closed the control channel during delay negotiation.";
+                            break;
                         }
-                        else if (!spectator)
+
+                        if (NetplayControlCodec.TryDecodeDelayResponse(
+                            decision,
+                            out NetplayDelayMessage accepted))
                         {
-                            playerDelays[localSlot] = sessionDelay;
+                            sessionDelay = accepted.Frames;
+                            if (playerCount == 2)
+                            {
+                                playerDelays[0] = sessionDelay;
+                                playerDelays[1] = sessionDelay;
+                            }
+                            else if (!spectator)
+                            {
+                                playerDelays[localSlot] = sessionDelay;
+                            }
+                        }
+                        else if (NetplayControlCodec.TryDecodeState(
+                            decision,
+                            out NetplayStateMessage? earlyState)
+                            && earlyState is not null)
+                        {
+                            // A host that predates delay negotiation sends the state immediately.
+                            state = earlyState;
+                        }
+                        else
+                        {
+                            failure = "The hosting peer sent an invalid delay response.";
+                            break;
                         }
                     }
-                    else if (NetplayControlCodec.TryDecodeState(
-                        decision,
-                        out NetplayStateMessage? earlyState)
-                        && earlyState is not null)
+
+                    if (state is null)
                     {
-                        // A host that predates delay negotiation sends the state immediately.
-                        state = earlyState;
+                        byte[]? statePayload = await control.ReceiveAsync(controlToken)
+                            .ConfigureAwait(false);
+                        bytesReceived += statePayload?.Length ?? 0;
+                        if (statePayload is null
+                            || !NetplayControlCodec.TryDecodeState(statePayload, out state)
+                            || state is null)
+                        {
+                            failure = "The hosting peer did not send a readable state.";
+                            break;
+                        }
                     }
-                    else
+
+                    if (!NetplayStateTransfer.TryApply(machine, state, discId, out string? stateError))
                     {
-                        failure = "The hosting peer sent an invalid delay response.";
+                        var nack = new NetplayStateAck(state.StartFrame, state.FrameHash, false, stateError ?? "invalid");
+                        await control.SendAsync(NetplayControlCodec.Encode(nack), controlToken)
+                            .ConfigureAwait(false);
+                        failure = stateError;
+                        break;
+                    }
+
+                    var ack = new NetplayStateAck(state.StartFrame, state.FrameHash, true, string.Empty);
+                    byte[] ackPayloadOut = NetplayControlCodec.Encode(ack);
+                    await control.SendAsync(ackPayloadOut, controlToken).ConfigureAwait(false);
+                    bytesSent += ackPayloadOut.Length;
+                    if (initialStartFrame < 0)
+                    {
+                        initialStartFrame = state.StartFrame;
+                    }
+
+                    lastFrame = state.StartFrame;
+                    lastHash = state.FrameHash;
+                    failure = null;
+                    completedBeforeRun = CompletedFramesForState(initialStartFrame, state.StartFrame, options.Frames);
+                    totalFrames = completedBeforeRun;
+                    Console.Error.WriteLine(
+                        $"5DO netplay join: state loaded at frame {state.StartFrame}; "
+                        + $"delay {sessionDelay}, running {options.Frames - completedBeforeRun} frame(s).");
+                    if (totalFrames >= options.Frames)
+                    {
                         break;
                     }
                 }
-
-                if (state is null)
+                catch (OperationCanceledException)
                 {
-                    byte[]? statePayload = await control.ReceiveAsync(CancellationToken.None)
-                        .ConfigureAwait(false);
-                    bytesReceived += statePayload?.Length ?? 0;
-                    if (statePayload is null
-                        || !NetplayControlCodec.TryDecodeState(statePayload, out state)
-                        || state is null)
-                    {
-                        failure = "The hosting peer did not send a readable state.";
-                        break;
-                    }
-                }
-
-                if (!NetplayStateTransfer.TryApply(machine, state, discId, out string? stateError))
-                {
-                    var nack = new NetplayStateAck(state.StartFrame, state.FrameHash, false, stateError ?? "invalid");
-                    await control.SendAsync(NetplayControlCodec.Encode(nack), CancellationToken.None)
-                        .ConfigureAwait(false);
-                    failure = stateError;
+                    failure = "Timed out during the netplay control handshake.";
                     break;
                 }
-
-                var ack = new NetplayStateAck(state.StartFrame, state.FrameHash, true, string.Empty);
-                byte[] ackPayloadOut = NetplayControlCodec.Encode(ack);
-                await control.SendAsync(ackPayloadOut, CancellationToken.None).ConfigureAwait(false);
-                bytesSent += ackPayloadOut.Length;
-                if (initialStartFrame < 0)
+                catch (Exception exception) when (exception is IOException
+                    or InvalidDataException
+                    or SocketException
+                    or ArgumentException)
                 {
-                    initialStartFrame = state.StartFrame;
-                }
-
-                lastFrame = state.StartFrame;
-                lastHash = state.FrameHash;
-                failure = null;
-                completedBeforeRun = CompletedFramesForState(initialStartFrame, state.StartFrame, options.Frames);
-                totalFrames = completedBeforeRun;
-                Console.Error.WriteLine(
-                    $"5DO netplay join: state loaded at frame {state.StartFrame}; "
-                    + $"delay {sessionDelay}, running {options.Frames - completedBeforeRun} frame(s).");
-                if (totalFrames >= options.Frames)
-                {
+                    failure = $"Netplay control handshake failed: {exception.Message}";
                     break;
                 }
             }
@@ -987,7 +1017,6 @@ internal static class NetplayCommand
                 break;
             }
 
-            LobbyNetplayTransport? lobbyTransport = null;
             INetplayTransport rawTransport = lobbyRoom is null
                 ? new UdpNetplayTransport(
                     0,
@@ -998,7 +1027,7 @@ internal static class NetplayCommand
                     lobbyRoom.SlotToken,
                     localSlot,
                     options);
-            lobbyTransport = rawTransport as LobbyNetplayTransport;
+            LobbyNetplayTransport? lobbyTransport = rawTransport as LobbyNetplayTransport;
             using INetplayTransport packetTransport = rawTransport;
             using INetplayTransport secureTransport = NetplayTransportSecurity.Wrap(
                 rawTransport,
@@ -1008,7 +1037,7 @@ internal static class NetplayCommand
                     defaultRemoteSlot: 0,
                     playerCount,
                     spectator,
-                    lobbySession?.SecretKey,
+                    lobbySession?.SecretKey ?? options.NetKey,
                     sessionId,
                     contentHash));
             using var session = new LockstepSession(
@@ -1185,6 +1214,8 @@ internal static class NetplayCommand
                 RoomId = ParseRoomId(room.UdpRoomId),
                 Token = ParseToken(token),
                 Slot = slot,
+                MaxPlayers = room.MaxPlayers,
+                MaxSpectators = room.MaxSpectators,
                 LocalPort = 0,
                 Mode = options.LobbyMode,
                 DirectTimeout = TimeSpan.FromSeconds(options.LobbyDirectTimeoutSeconds),
@@ -1344,6 +1375,34 @@ internal static class NetplayCommand
         Span<byte> bytes = stackalloc byte[8];
         RandomNumberGenerator.Fill(bytes);
         return System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(bytes);
+    }
+
+    internal static byte[] ParseNetKey(string value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length != 64)
+        {
+            throw new ArgumentException(
+                "--netkey must be 64 hexadecimal digits (32 bytes).",
+                nameof(value));
+        }
+
+        try
+        {
+            return Convert.FromHexString(value);
+        }
+        catch (FormatException exception)
+        {
+            throw new ArgumentException(
+                "--netkey is not valid hexadecimal.",
+                nameof(value),
+                exception);
+        }
+    }
+
+    private static TimeSpan ControlTimeout(NetplayCliOptions options)
+    {
+        int seconds = options.ReconnectTimeoutSeconds > 0 ? options.ReconnectTimeoutSeconds : 30;
+        return TimeSpan.FromSeconds(seconds);
     }
 
     private static PeerRun RunPeer(NetplayMachinePeer peer, long frames, bool complete = true)
@@ -1536,6 +1595,8 @@ internal static class NetplayCommand
 
         public bool PlaintextLan { get; init; }
 
+        public byte[]? NetKey { get; init; }
+
         public LobbyTransportMode LobbyMode { get; init; } = LobbyTransportMode.Auto;
 
         public int LobbyDirectTimeoutSeconds { get; init; } = 3;
@@ -1576,6 +1637,7 @@ internal static class NetplayCommand
             var joinSpectator = false;
             var allowInsecureLobby = false;
             var plaintextLan = false;
+            byte[]? netKey = null;
 
             for (var i = 2; i < args.Length; i++)
             {
@@ -1656,6 +1718,9 @@ internal static class NetplayCommand
                         break;
                     case "--plaintext-lan":
                         plaintextLan = true;
+                        break;
+                    case "--netkey":
+                        netKey = ParseNetKey(Next(args, ref i));
                         break;
                     default:
                         if (args[i].StartsWith("--", StringComparison.Ordinal))
@@ -1753,8 +1818,22 @@ internal static class NetplayCommand
                     nameof(args));
             }
 
+            if (plaintextLan && netKey is not null)
+            {
+                throw new ArgumentException(
+                    "--netkey cannot be combined with --plaintext-lan.",
+                    nameof(args));
+            }
+
             if (lobbyUrl is not null)
             {
+                if (netKey is not null)
+                {
+                    throw new ArgumentException(
+                        "--netkey is for direct-IP sessions; lobby rooms use the TLS-issued room secret.",
+                        nameof(args));
+                }
+
                 if (!Uri.TryCreate(lobbyUrl, UriKind.Absolute, out Uri? lobbyUri)
                     || (!string.Equals(lobbyUri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)
                         && !string.Equals(lobbyUri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)))
@@ -1815,6 +1894,7 @@ internal static class NetplayCommand
                 JoinSpectator = joinSpectator,
                 AllowInsecureLobby = allowInsecureLobby,
                 PlaintextLan = plaintextLan,
+                NetKey = netKey,
             };
         }
 

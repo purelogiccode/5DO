@@ -1,14 +1,16 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.25.1 is the current release**; five bundles (Windows/Linux
+**Release timing:** **v1.26.0 is the current release**; five bundles (Windows/Linux
 x64+arm64 and macOS arm64), the unsigned Windows x64/arm64 setup installers, and Linux
 packages are built from the same gates used for v1.0.0, v1.1.0, and v1.2.x. macOS is
-published as a DMG. v1.25.1 is the deep-review bug-fix and packaging release on top of
-v1.25.0: it fixes data-safety, emulation, audio, frontend lifecycle, input, networking,
-IPC, RetroAchievements, CLI, and installer/updater defects, publishes the setup
-installers with association backup/restore and setup-update fallback, and includes
-per-game overscan crop overrides and right-click library settings menus. v1.25.0 was the
+published as a DMG. v1.26.0 is the four-player encrypted netplay, ARM60 GDB stub, GPU
+hardware-encoder recording, and TAS-quality release on top of v1.25.1. v1.25.1 was the
+deep-review bug-fix and packaging release on top of v1.25.0: it fixed data-safety,
+emulation, audio, frontend lifecycle, input, networking, IPC, RetroAchievements, CLI, and
+installer/updater defects, published the setup installers with association backup/restore
+and setup-update fallback, and included per-game overscan crop overrides and right-click
+library settings menus. v1.25.0 was the
 per-device controller mapping, live audio recovery, and compatibility/performance
 release: stable backend-scoped gamepad profiles with player assignment, hot-plug
 preservation, global fallback, and the Detect and map wizard (schema 16); OpenAL
@@ -87,6 +89,26 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 `docs/Compatibility.md`, `docs/KnownIssues.md`, and `CHANGELOG.md` as items complete.
 
 ---
+
+## 1.26.0 netplay, GDB, GPU-recording, and TAS-quality gate
+
+- [ ] Review every commit after `v1.25.1` and fix introduced and discovered bugs across
+      netplay/security, GDB/core lifecycle, VID-23 GPU recording, TAS editing/playback,
+      and logging; add regression tests for each fix.
+- [ ] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, status, release
+      notes, AppStream metadata, MkDocs navigation, changelog, and what's-new to 1.26.0;
+      regenerate RID-agnostic package lock files.
+- [ ] Full Debug and Release suites **3,460/3,460**; `dotnet build`, `dotnet format`,
+      `jb inspectcode --severity=WARNING` (**0 results**), `mkdocs build --strict`,
+      compatibility-site data check, and desktop `--smoke-test` clean.
+- [ ] CI, docs, and platform runtime workflows green on `master` before tagging.
+- [ ] Tag `v1.26.0`; release workflow publishes bundles, Windows setup installers, Linux
+      packages, `.zsync` files, and checksum manifests.
+- [ ] Download and verify every published asset/checksum; record results in
+      [Compatibility.md](Compatibility.md) and [Status.md](Status.md).
+- [ ] Update the AUR `PKGBUILD` checksums from the published Linux tarballs, refresh
+      [LinuxDistribution.md](LinuxDistribution.md), and copy the five published bundles
+      under `src/FiveDo.Frontend.Avalonia/bin/Release`.
 
 ## 1.25.1 deep-review bug-fix and Windows setup-installer gate
 
@@ -1469,8 +1491,8 @@ been validated.**
 | Renderer | OpenGL default, optional Vulkan/Direct3D 11, CPU fallback | Filter family is complete; high-refresh frame interpolation is implemented (`VID-22`) |
 | Packages | One bundle per system and architecture | `5do-<version>-win-x64.zip`, `5do-<version>-win-arm64.zip`, `5do-<version>-linux-x64.tar.gz`, `5do-<version>-linux-arm64.tar.gz`, `5do-<version>-osx-arm64.dmg`; each contains the CLI, desktop app, README/license/notices/whatsnew. The .NET 11 runtime is embedded. Windows also ships unsigned `5do-<version>-win-x64-setup.exe` / `win-arm64-setup.exe` installers; Linux ships `.deb`/`.rpm`/AppImage/Flatpak |
 | Distribution model | **Donationware** | Non-commercial, source-available; voluntary donations only, no sales. The 2026-11-25 `REL-13` decision retains the FreeDO modified GNU LGPL; the 4DO game database is GPL-2.0 |
-| Version | **`v1.25.1`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
-| Release timing | **Published 2026-12-16** | Five bundles, Windows setup installers, Linux packages, and `SHA256SUMS` are attached to the GitHub release |
+| Version | **`v1.26.0`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
+| Release timing | **Publishing 2026-12-18** | Five bundles, Windows setup installers, Linux packages, and `SHA256SUMS` are attached to the GitHub release |
 
 ---
 

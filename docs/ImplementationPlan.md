@@ -1,8 +1,8 @@
 # 5DO Implementation Plan
 
 **Snapshot:** 2026-12-18
-**Release:** v1.25.1 (deep-review fixes and published Windows setup installers)
-**Suite:** 3,453/3,453
+**Release:** v1.26.0 (four-player encrypted netplay, ARM60 GDB stub, GPU recording, TAS quality)
+**Suite:** 3,460/3,460
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -214,7 +214,9 @@ neither is current work.
 
 ## 3. Completed baseline
 
-**v1.25.1** is the current baseline (v1.25.0 features plus the deep-review bug fixes,
+**v1.26.0** is the current baseline (v1.25.1 features and fixes plus four-player
+encrypted netplay, the ARM60 GDB stub, Windows D3D11 GPU hardware-encoder recording, and
+the TAS quality pass). **v1.25.1** was the previous baseline (v1.25.0 features plus the deep-review bug fixes,
 per-game overscan/right-click library menus, and published Windows setup installers):
 
 - **Compatibility:** 414 unique titles soaked at 30,000 frames (60,000 for known-slow

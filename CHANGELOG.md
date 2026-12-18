@@ -1,18 +1,38 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.25.1, the deep-review
-bug-fix and packaging release on top of v1.25.0, the per-device controller mapping, live
-audio recovery, and compatibility/performance release, which follows the v1.24.0
-automatic-update, hardware-inspector, visual-patch-creator, and per-game-settings release,
-the v1.23.0 runtime-patch, recording, notes, IPC, and CEL-profiling release, the v1.22.0
-VRR and paged library release, the 1.21.3 disc-browser maintenance release, the 1.21.2
+All notable changes are recorded here. The project is at v1.26.0, the four-player
+encrypted netplay, ARM60 GDB stub, GPU hardware-encoder recording, and TAS-quality
+release on top of v1.25.1, the deep-review bug-fix and packaging release on top of
+v1.25.0, the per-device controller mapping, live audio recovery, and
+compatibility/performance release, which follows the v1.24.0 automatic-update,
+hardware-inspector, visual-patch-creator, and per-game-settings release, the v1.23.0
+runtime-patch, recording, notes, IPC, and CEL-profiling release, the v1.22.0 VRR and
+paged library release, the 1.21.3 disc-browser maintenance release, the 1.21.2
 archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop lobby,
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
 
-## [Unreleased]
+## [1.26.0] - 2026-12-18
 
 ### Added
+
+- **GPU zero-copy hardware-encoder recording (`VID-23`).** Windows Direct3D 11 MP4
+  recording gains an opt-in GPU backend (`--record-backend gpu`, Settings > Video >
+  Recording > MP4 backend, schema 18 `Mp4Backend`). `Direct3D11GpuMp4Encoder` renders
+  VDL frames into an offscreen D3D11 texture and submits DXGI surface samples through a
+  bounded six-slot ring and worker thread to a Media Foundation hardware H.264 encoder
+  (NVENC/QSV/AMF), with no per-frame CPU BGRA assembly or raw-video pipe. The CPU FFmpeg
+  path remains the default and automatic fallback; FFmpeg still muxes AAC. Per-recording
+  submit/encode/drop/queue statistics are reported in desktop logs/status and CLI
+  text/JSON. Windows x64 acceptance matched FFmpeg frame hashes/PCs with 0 drops,
+  600-frame native and 300-frame 1440x1080/30 fps runs, submit avg 0.17-0.20 ms, encode
+  avg 0.018-0.022 ms, and 62.2 dB average decoded PSNR.
+- **TAS movie editing and verification hardening (`UX-50` quality pass).** Movie and
+  timeline edits patch only the button bytes of existing controller records, preserving
+  PBUS chain packets and peripheral records and rejecting non-empty edits to slots with
+  no controller record. Pointer-device timeline entries are rejected, movie completion
+  evidence is required for verification, and desktop playback verifies the recorded
+  final frame hash/PC/state at the exact frame boundary.
 
 - **Four-player netplay, read-only spectator mode, and encrypted transport (`UX-66`,
   `UX-69`).** Lockstep now supports 2-4 players with a host-relayed star, per-player
@@ -55,6 +75,14 @@ interpolation, void-bar, and live-clock features.
   verification API failures, renderer/device fallbacks, user file/settings/cheat/movie/
   recording/export failures across the desktop shell, and invalid frontend CLI options now
   log with `WithoutBugReport()` while remaining in local logs and UI messages.
+- **Netplay reconnect accounting and hardening (`NET-02`).** Join frame accounting now
+  rebases onto the authoritative host state frame after reconnect instead of accumulating
+  pre-reconnect frames. Multi-player chat is re-sequenced by the host, malformed
+  read-only spectator packets cannot fail the players' session, lobby punch datagrams
+  cannot create or replace rendezvous-assigned peer mappings, control-channel handshakes
+  and state exchange honor the reconnect timeout (including `--reconnect-timeout 0`),
+  and CLI `--netkey` direct-IP pre-shared authentication is now implemented and
+  validated.
 
 ## [1.25.1] - 2026-12-16
 

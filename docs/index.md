@@ -16,21 +16,19 @@
   <a href="https://github.com/purelogiccode/5DO/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License"></a>
 </p>
 
-!!! important "v1.25.1 deep-review bug-fix and Windows setup-installer release"
-    5DO is at v1.25.1. This deep-review release fixes data-safety, emulation, audio,
-    frontend lifecycle, input, networking, and packaging defects on top of 1.25.0, and
-    publishes unsigned Windows x64/arm64 setup installers alongside the portable ZIPs
-    and Linux packages. The setup installer backs up and restores pre-existing file
-    associations, and installed copies use a `.5do-install` marker so the updater
-    directs them to the next setup executable instead of treating the install as a
-    portable ZIP. Cleanup of orphan data only deletes clearly 5DO-owned files, corrupt
-    settings no longer clear secure tokens, and the ODE root rejects symlink escapes.
-    The 1.25.0 per-device controller mapping, live audio recovery, curated
-    recommendations, arbitrary-CEL fast path, per-game overscan crop, and right-click
-    library settings remain included. **Windows x64, Linux x64, and macOS arm64** are
-    validated targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No
-    BIOS ROMs, game images, or extracted game assets are distributed here; supply
-    legally obtained files.
+!!! important "v1.26.0 netplay, debugging, GPU-recording, and TAS-quality release"
+    5DO is at v1.26.0. This release adds four-player netplay with read-only spectator
+    slots and encrypted ECDH/AES-GCM transport (lobby protocol v2, signed UDP control,
+    challenge-response relay auth, and optional `--netkey` direct authentication), an
+    opt-in loopback ARM60 GDB remote stub, Windows Direct3D 11 GPU zero-copy MP4
+    recording through Media Foundation hardware H.264 encoders with FFmpeg fallback,
+    and hardened TAS movie editing, verification, and desktop playback. It also carries
+    the 1.25.1 deep-review fixes and unsigned Windows x64/arm64 setup installers. The
+    1.25.0 per-device controller mapping, live audio recovery, curated recommendations,
+    arbitrary-CEL fast path, per-game overscan crop, and right-click library settings
+    remain included. **Windows x64, Linux x64, and macOS arm64** are validated targets;
+    Linux arm64 and Windows arm64 pass the native runtime smoke. No BIOS ROMs, game
+    images, or extracted game assets are distributed here; supply legally obtained files.
 
 ## Start here
 
@@ -85,10 +83,17 @@
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
-| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.25.1.md) |
+| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.26.0.md) |
 | Read the license and attribution rules | [Licensing](Licensing.md), [project license](https://github.com/purelogiccode/5DO/blob/master/LICENSE), [third-party notices](https://github.com/purelogiccode/5DO/blob/master/THIRD-PARTY-NOTICES.md) |
 
 ## Current snapshot
+
+**2026-12-18, v1.26.0 netplay, debugging, GPU-recording, and TAS-quality release.**
+Four-player encrypted netplay with read-only spectators, lobby protocol v2, the ARM60
+GDB remote stub, Windows Direct3D 11 GPU hardware-encoder MP4 recording with FFmpeg
+fallback, and the TAS movie editing/verification/playback quality pass ship alongside
+reconnect-accounting and netplay hardening fixes. The 1.25.1 deep-review fixes and
+unsigned Windows setup installers remain included.
 
 **2026-12-16, v1.25.1 deep-review bug-fix and Windows setup-installer release.**
 The release fixes orphan-cleanup provenance, settings secure-token preservation, profile

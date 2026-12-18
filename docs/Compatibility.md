@@ -2,7 +2,16 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release (2026-12-16):** v1.25.1 is a deep-review bug-fix and packaging
+**Current release (2026-12-18):** v1.26.0 is the four-player encrypted netplay, ARM60
+GDB stub, Windows Direct3D 11 GPU hardware-encoder recording, and TAS-quality release on
+top of v1.25.1. It adds lobby protocol v2 multi-player/spectator sessions, end-to-end
+ECDH/AES-GCM transport, the loopback GDB stub, the opt-in GPU MP4 backend with FFmpeg
+fallback, and hardened movie editing/verification/playback, along with reconnect
+accounting and netplay hardening. No save-state format changed; the 414-title unique
+baseline, 50/50 differential panel, and 375/378 beyond-title result are unchanged. See
+§10.34 and [ReleaseNotes-1.26.0.md](ReleaseNotes-1.26.0.md).
+
+**Previous release (2026-12-16):** v1.25.1 is a deep-review bug-fix and packaging
 maintenance release on top of v1.25.0. It fixes data-safety, emulation, audio, frontend
 lifecycle, input, networking, IPC, RetroAchievements, CLI, and installer/updater defects,
 publishes the unsigned Windows x64/arm64 setup installers with association backup/restore
@@ -11,7 +20,7 @@ right-click library settings menus. No save-state format changed; the emulation 
 target edge-case bounds, overflow, and lifecycle defects rather than compatibility
 behavior.
 
-**Previous release (2026-12-15):** v1.25.0 added stable per-device controller mapping
+**Earlier release (2026-12-15):** v1.25.0 added stable per-device controller mapping
 profiles with player assignment, hot-plug preservation, global fallback, and a Detect and
 map wizard (schema 16); live OpenAL endpoint hot-plug/Bluetooth reconnect recovery with
 default-device fallback and OSD/log notices; curated AutoBahn Tokio and Eye of Typhoon
@@ -1918,6 +1927,37 @@ architecture verification in the release workflow, and the pre-tag platform-runt
 <https://github.com/purelogiccode/5DO/actions/runs/49740508599> passed native CLI/frontend
 smoke on Windows arm64, Linux arm64, and macOS arm64 for the same commit; this release
 records the published Windows x64 and Linux x64 runs above.
+
+### 10.34 v1.26.0 four-player encrypted netplay, GDB stub, GPU recording, and TAS quality (2026-12-18)
+
+**Windows x64 and Linux x64:** v1.26.0 adds 2-4 player lockstep with read-only spectator
+slots, host-relayed inputs/hashes, per-player delays, lobby protocol v2 rendezvous/relay
+control with signed/replay-protected UDP and challenge-response TCP relay auth, and
+end-to-end P-256 ECDH + AES-256-GCM transport (TLS room secret in lobby sessions or
+`--netkey` direct-IP pre-shared authentication; explicit `--plaintext-lan` opt-out). It
+adds the opt-in loopback ARM60 GDB stub (`run --gdb`, Settings schema 17), the Windows
+Direct3D 11 GPU zero-copy hardware H.264 MP4 backend with FFmpeg fallback and per-frame
+statistics (`--record-backend gpu`, schema 18), and the TAS movie editing/verification/
+desktop-playback quality pass. The reconnect-accounting fix rebases join progress onto the
+host state frame; chat re-sequencing, spectator malformed-traffic isolation, lobby punch
+mapping checks, control-handshake timeouts, GPU encoder resource handling, and GDB
+host-operation deadlock avoidance are covered by regression tests. No save-state format
+changed; the 414-title unique baseline, 50/50 differential panel, and 375/378
+beyond-title result carry forward.
+
+| Check | Result |
+|---|---|
+| `dotnet build 5DO.sln -c Debug/Release` | 0 warnings, 0 errors |
+| Full Debug suite | **3,460/3,460** |
+| `dotnet format --verify-no-changes` | clean |
+| `jb inspectcode --severity=WARNING` | 0 results |
+| `mkdocs build --strict` and compatibility-site data check | success |
+| Desktop `--smoke-test` | `FRONTEND SMOKE OK 1.26.0`; marker written only with `--smoke-output` |
+| Published bundles/packages | CI/tag release workflow verification recorded after publication |
+
+The arm64 and macOS bundles are validated by the release workflow architecture checks; the
+published Windows x64 and Linux x64 runs are recorded here after the tag workflow
+completes.
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

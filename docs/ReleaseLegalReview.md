@@ -1,7 +1,7 @@
 # Release Legal and Attribution Review
 
-**Date:** 2026-12-16
-**Release:** 1.25.1 (five self-contained bundles, Windows setup installers, and Linux packages)
+**Date:** 2026-12-18
+**Release:** 1.26.0 (five self-contained bundles, Windows setup installers, and Linux packages)
 **Status:** the 2026-11-25 `REL-13` license-compliance and relicense review is complete.
 The project **retains the FreeDO modified GNU LGPL** (non-commercial donationware) and
 resolves the 4DO game database as a separate **GPL-2.0** data component. Official Debian,
@@ -9,6 +9,14 @@ Ubuntu, Fedora, openSUSE, and Flathub channels remain **not eligible** under the
 terms.
 **Distribution model:** **donationware** - non-commercial, source-available, voluntary
 donations only (no sales). See [Licensing.md](Licensing.md).
+
+**1.26.0 scope:** four-player encrypted netplay/spectator, ARM60 GDB stub, Windows
+Direct3D 11 GPU hardware-encoder MP4 recording, and TAS-quality release. It uses the
+existing P-256 ECDH/HKDF/AES-GCM cryptography from the .NET runtime, the existing
+Vortice/Media Foundation bindings, and the existing SharpGen runtime; no new third-party
+packages or licenses are introduced. The FreeDO modified LGPL and 4DO GPL-2.0 data
+component decisions are unchanged; the shared lobby server remains in the GameLobby
+repository. The 1.25.1 scope follows.
 
 **1.25.1 scope:** deep-review bug-fix and packaging maintenance release. It fixes
 data-safety, emulation, audio, frontend, input, networking, IPC, RetroAchievements, CLI,

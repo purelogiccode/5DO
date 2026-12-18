@@ -77,6 +77,16 @@
   </languages>
 
   <releases>
+    <release version="1.26.0" date="2026-12-18">
+       <description>
+         <p>
+           Four-player netplay with read-only spectators and encrypted ECDH/AES-GCM transport,
+           opt-in ARM60 GDB remote stub, Windows Direct3D 11 GPU zero-copy hardware H.264
+           recording with FFmpeg fallback, and hardened TAS movie editing/verification and
+           desktop playback.
+         </p>
+       </description>
+    </release>
     <release version="1.25.1" date="2026-12-16"></release>
     <release version="1.25.0" date="2026-12-15">
        <description>

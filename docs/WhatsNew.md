@@ -1,5 +1,54 @@
 # What's new in 5DO
 
+## 1.26.0 - 2026-12-18
+
+**Released:** 2026-12-18
+
+5DO 1.26.0 is the netplay, homebrew-debugging, GPU-recording, and TAS-quality release on
+top of 1.25.1. Save-state formats and recorded compatibility baselines are unchanged.
+
+- **Four-player netplay, read-only spectators, and encrypted transport.** Lockstep now
+  supports 2-4 players with a host-relayed star, per-player input delays, PBUS slot
+  assignment, read-only spectator slots, and host-state re-sync on reconnect. Lobby
+  protocol v2 adds host-star rendezvous/relay routing, signed/replay-protected UDP
+  control datagrams, and one-time challenge-response TCP relay authentication. Control,
+  state, input, hash, and chat traffic use ephemeral P-256 ECDH + HKDF + AES-256-GCM,
+  authenticated by the TLS-issued room secret in lobby sessions or a `--netkey <64-hex>`
+  pre-shared key for direct-IP sessions; HTTPS/WSS and redirect checks are enforced
+  unless `--allow-insecure-lobby` is explicit, and `--plaintext-lan` is the explicit
+  encryption opt-out. CLI adds `--players`, `--spectators`, `--spectator`, `--netkey`,
+  `--allow-insecure-lobby`, and `--plaintext-lan`. The desktop Netplay dialog remains the
+  two-player default path.
+- **ARM60 GDB remote stub.** `5do run --gdb <port>` and Settings > Automation host an
+  opt-in loopback `gdb-multiarch` Remote Serial Protocol server with ARM60 registers
+  (`r0`-`r15`, `cpsr`), CPU-visible memory, execution breakpoints, stepping, continue,
+  Ctrl-C interrupt, detach, and a standard `org.gnu.gdb.arm.core` description. While
+  attached, run-ahead is disabled and the interpreter path prevents JIT blocks from
+  skipping breakpoints. Settings schema 17 adds the stub switch and port.
+- **GPU zero-copy MP4 recording.** Windows Direct3D 11 can render offscreen frames into
+  a six-slot GPU texture ring and submit DXGI surfaces to a Media Foundation hardware
+  H.264 encoder (NVENC/QSV/AMF) with no per-frame CPU readback or raw-video pipe. Opt in
+  with `--record-backend gpu` or Settings > Video > Recording > MP4 backend (schema 18);
+  software codecs, unavailable encoders, and non-Windows hosts fall back automatically to
+  FFmpeg, and FFmpeg remains required for AAC muxing. Per-recording submit/encode/drop
+  and queue statistics appear in logs and CLI text/JSON.
+- **TAS movie quality pass.** Movie and timeline edits patch only the button bytes of
+  existing controller records, preserving PBUS chain packets and peripheral records,
+  and reject non-empty edits to slots without a controller record. Pointer-device
+  timeline entries are rejected explicitly. Desktop playback verifies at the exact
+  recorded frame boundary, reports missing completion evidence, and warns on mismatched
+  disc/BIOS metadata.
+- **Netplay and logging hardening.** Join frame accounting after reconnect now rebases on
+  the host state frame, multi-player chat is re-sequenced by the host to avoid leaf
+  sequence collisions, malformed read-only spectator traffic cannot terminate the
+  players' session, unauthenticated lobby punch datagrams cannot create or replace peer
+  mappings, and control-channel state exchange is bounded by the reconnect timeout.
+  Handled fallback/environmental warnings across the host, desktop, and CLI no longer
+  file bug reports while remaining in local logs.
+
+Validation: **3,460/3,460 tests**, Release build, format, InspectCode clean,
+`mkdocs --strict`, desktop smoke, and the CI/release workflows passed.
+
 ## 1.25.1 - 2026-12-16
 
 **Released:** 2026-12-16

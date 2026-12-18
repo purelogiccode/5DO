@@ -214,6 +214,175 @@ public sealed class NetplayMultiplayerTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "ReSharper",
+        "AccessToDisposedClosure",
+        Justification = "The sessions are disposed after all dedicated threads finish.")]
+    public async Task Session_SpectatorMalformedTrafficDoesNotFailPlayers()
+    {
+        const int frames = 20;
+        var hub = new InMemoryHub();
+        byte[] delays = [2, 2];
+        byte spectatorSlot = LobbyProtocol.SpectatorSlot(0);
+        InMemoryHubTransport hostTransport = hub.Add(0);
+        LockstepSession host = CreateSession(hostTransport, 0, 2, delays, false);
+        LockstepSession join = CreateSession(hub.Add(1), 1, 2, delays, false);
+        LockstepSession spectator = CreateSession(
+            hub.Add(spectatorSlot),
+            spectatorSlot,
+            2,
+            delays,
+            true);
+        Assert.True(host.StartNegotiated());
+        Assert.True(join.StartNegotiated());
+        Assert.True(spectator.StartNegotiated());
+
+        byte[] malformedInput = new byte[NetplayCodec.MaxPacketSize];
+        int inputLength = NetplayCodec.WriteInput(
+            malformedInput,
+            spectatorSlot,
+            [new NetplayInputEntry(0, ControllerButton.A)]);
+        hostTransport.Enqueue(spectatorSlot, malformedInput.AsSpan(0, inputLength - 1));
+        byte[] malformedRequest = new byte[NetplayCodec.MaxPacketSize];
+        int requestLength = NetplayCodec.WriteInputRequest(malformedRequest, 0);
+        hostTransport.Enqueue(spectatorSlot, malformedRequest.AsSpan(0, requestLength - 1));
+
+        var applied = new ConcurrentQueue<(long Frame, uint Hash)>[3];
+        for (var index = 0; index < applied.Length; index++)
+        {
+            applied[index] = new ConcurrentQueue<(long, uint)>();
+        }
+
+        Task<bool>[] tasks =
+        [
+            RunOnDedicatedThread(() => RunPeer(host, frames, applied[0])),
+            RunOnDedicatedThread(() => RunPeer(join, frames, applied[1])),
+            RunOnDedicatedThread(() => RunPeer(spectator, frames, applied[2])),
+        ];
+        bool[] results = await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(45));
+        Assert.True(results[0], host.FailureMessage);
+        Assert.True(results[1], join.FailureMessage);
+        Assert.True(results[2], spectator.FailureMessage);
+        Assert.Equal(NetplaySessionState.Completed, host.State);
+        Assert.Equal(NetplaySessionState.Completed, join.State);
+        Assert.Equal(NetplaySessionState.Completed, spectator.State);
+        Assert.Equal(applied[0].ToArray(), applied[2].ToArray());
+        host.Dispose();
+        join.Dispose();
+        spectator.Dispose();
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "ReSharper",
+        "AccessToDisposedClosure",
+        Justification = "The sessions are disposed after all dedicated threads finish.")]
+    public async Task Session_ThreePlayersRelayChatWithoutSequenceCollisions()
+    {
+        const int frames = 30;
+        var hub = new InMemoryHub();
+        byte[] delays = [0, 0, 0];
+        LockstepSession host = CreateSession(hub.Add(0), 0, 3, delays, false);
+        LockstepSession p2 = CreateSession(hub.Add(1), 1, 3, delays, false);
+        LockstepSession p3 = CreateSession(hub.Add(2), 2, 3, delays, false);
+        Assert.True(host.StartNegotiated());
+        Assert.True(p2.StartNegotiated());
+        Assert.True(p3.StartNegotiated());
+        Assert.True(host.SendChat("host line"));
+        Assert.True(p2.SendChat("p2 line"));
+        Assert.True(p3.SendChat("p3 line"));
+
+        var applied = new ConcurrentQueue<(long Frame, uint Hash)>[3];
+        for (var index = 0; index < applied.Length; index++)
+        {
+            applied[index] = new ConcurrentQueue<(long, uint)>();
+        }
+
+        Task<bool>[] tasks =
+        [
+            RunOnDedicatedThread(() => RunPeer(host, frames, applied[0], complete: false)),
+            RunOnDedicatedThread(() => RunPeer(p2, frames, applied[1], complete: false)),
+            RunOnDedicatedThread(() => RunPeer(p3, frames, applied[2], complete: false)),
+        ];
+        bool[] results = await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(45));
+        Assert.True(results[0], host.FailureMessage);
+        Assert.True(results[1], p2.FailureMessage);
+        Assert.True(results[2], p3.FailureMessage);
+        List<string> p2Chat = DrainChat(p2);
+        List<string> p3Chat = DrainChat(p3);
+        List<string> hostChat = DrainChat(host);
+        Assert.Contains("host line", p2Chat, StringComparer.Ordinal);
+        Assert.Contains("p3 line", p2Chat, StringComparer.Ordinal);
+        Assert.Contains("p2 line", p3Chat, StringComparer.Ordinal);
+        Assert.Contains("host line", p3Chat, StringComparer.Ordinal);
+        Assert.Contains("p2 line", hostChat, StringComparer.Ordinal);
+        Assert.Contains("p3 line", hostChat, StringComparer.Ordinal);
+        host.Dispose();
+        p2.Dispose();
+        p3.Dispose();
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "ReSharper",
+        "AccessToDisposedClosure",
+        Justification = "The sessions are disposed after all dedicated threads finish.")]
+    public async Task Session_TwoPlayersAndSpectatorOverEncryptedTransportCompleteDeterministically()
+    {
+        const int frames = 60;
+        var hub = new InMemoryHub();
+        byte[] delays = [2, 3];
+        byte[] secret = Enumerable.Range(1, 32).Select(static value => (byte)value).ToArray();
+        byte spectatorSlot = LobbyProtocol.SpectatorSlot(0);
+        LockstepSession host = CreateEncryptedSession(hub, 0, 2, delays, false, 1, secret);
+        LockstepSession join = CreateEncryptedSession(hub, 1, 2, delays, false, 0, secret);
+        LockstepSession spectator = CreateEncryptedSession(
+            hub,
+            spectatorSlot,
+            2,
+            delays,
+            true,
+            0,
+            secret);
+        Assert.True(host.StartNegotiated());
+        Assert.True(join.StartNegotiated());
+        Assert.True(spectator.StartNegotiated());
+
+        var applied = new ConcurrentQueue<(long Frame, uint Hash)>[3];
+        for (var index = 0; index < applied.Length; index++)
+        {
+            applied[index] = new ConcurrentQueue<(long, uint)>();
+        }
+
+        Task<bool>[] tasks =
+        [
+            RunOnDedicatedThread(() => RunPeer(host, frames, applied[0])),
+            RunOnDedicatedThread(() => RunPeer(join, frames, applied[1])),
+            RunOnDedicatedThread(() => RunPeer(spectator, frames, applied[2])),
+        ];
+        bool[] results = await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(45));
+        Assert.True(results[0], host.FailureMessage);
+        Assert.True(results[1], join.FailureMessage);
+        Assert.True(results[2], spectator.FailureMessage);
+        Assert.Null(host.Desync);
+        Assert.Null(join.Desync);
+        Assert.Null(spectator.Desync);
+        Assert.Equal(NetplaySessionState.Completed, host.State);
+        Assert.Equal(NetplaySessionState.Completed, join.State);
+        Assert.Equal(NetplaySessionState.Completed, spectator.State);
+        Assert.Equal(frames, applied[0].Count);
+        Assert.Equal(applied[0].ToArray(), applied[1].ToArray());
+        Assert.Equal(applied[0].ToArray(), applied[2].ToArray());
+        host.Dispose();
+        join.Dispose();
+        spectator.Dispose();
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "ReSharper",
+        "AccessToDisposedClosure",
+        Justification = "The peer objects are disposed after all dedicated threads finish.")]
     public async Task MachinePeers_ThreePlayersAndSpectatorRunSameFrames()
     {
         const int frames = 30;
@@ -268,6 +437,10 @@ public sealed class NetplayMultiplayerTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "ReSharper",
+        "AccessToDisposedClosure",
+        Justification = "The peer objects are disposed after all dedicated threads finish.")]
     public async Task MachinePeers_MultiPlayerResumesTransferredState()
     {
         const int firstSegment = 20;
@@ -406,6 +579,14 @@ public sealed class NetplayMultiplayerTests
             LocalSlot = 4,
         };
         Assert.Throws<ArgumentOutOfRangeException>(badSlot.Validate);
+
+        var joinHostSlot = new NetplayOptions
+        {
+            Role = NetplayRole.Join,
+            PlayerCount = 4,
+            LocalSlot = 0,
+        };
+        Assert.Throws<ArgumentException>(joinHostSlot.Validate);
     }
 
     private static LockstepSession CreateSession(
@@ -433,6 +614,57 @@ public sealed class NetplayMultiplayerTests
                 StepTimeout = TimeSpan.FromSeconds(10),
             },
             frame => InputFor(slot, frame));
+    }
+
+    private static LockstepSession CreateEncryptedSession(
+        InMemoryHub hub,
+        byte slot,
+        int playerCount,
+        byte[] delays,
+        bool isSpectator,
+        byte defaultRemote,
+        byte[] secret,
+        long firstFrame = 0)
+    {
+        var context = new NetplaySecurityContext
+        {
+            Mode = NetplaySecurityMode.Encrypted,
+            LocalSlot = slot,
+            DefaultRemoteSlot = defaultRemote,
+            PlayerCount = playerCount,
+            IsSpectator = isSpectator,
+            PreSharedKey = secret,
+            SessionId = SessionId,
+            ContentHash = ContentHash,
+        };
+        var transport = new EncryptedNetplayTransport(hub.Add(slot), context);
+        return new LockstepSession(
+            transport,
+            new NetplayOptions
+            {
+                Role = slot == 0 ? NetplayRole.Host : NetplayRole.Join,
+                PlayerCount = (byte)playerCount,
+                LocalSlot = isSpectator ? byte.MaxValue : slot,
+                IsSpectator = isSpectator,
+                PlayerInputDelays = delays,
+                InputDelayFrames = delays[0],
+                SessionId = SessionId,
+                ContentHash = ContentHash,
+                FirstFrame = firstFrame,
+                StepTimeout = TimeSpan.FromSeconds(10),
+            },
+            frame => InputFor(slot, frame));
+    }
+
+    private static List<string> DrainChat(LockstepSession session)
+    {
+        var lines = new List<string>();
+        while (session.TryDequeueChat(out string? text))
+        {
+            lines.Add(text);
+        }
+
+        return lines;
     }
 
     private static ControllerState InputFor(byte slot, long frame)
@@ -470,7 +702,8 @@ public sealed class NetplayMultiplayerTests
     private static bool RunPeer(
         LockstepSession session,
         int frames,
-        ConcurrentQueue<(long Frame, uint Hash)> hashes)
+        ConcurrentQueue<(long Frame, uint Hash)> hashes,
+        bool complete = true)
     {
         for (var i = 0; i < frames; i++)
         {
@@ -485,8 +718,13 @@ public sealed class NetplayMultiplayerTests
             hashes.Enqueue((frame, hash));
         }
 
-        session.Complete();
-        return session.State == NetplaySessionState.Completed;
+        if (complete)
+        {
+            session.Complete();
+            return session.State == NetplaySessionState.Completed;
+        }
+
+        return session.State is NetplaySessionState.Running or NetplaySessionState.Completed;
     }
 
     private static bool RunMachineFrames(NetplayMachinePeer peer, int frames)

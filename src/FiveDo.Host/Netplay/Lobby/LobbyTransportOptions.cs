@@ -25,6 +25,12 @@ public sealed record LobbyTransportOptions
     /// <summary>Gets the local player slot.</summary>
     public required byte Slot { get; init; }
 
+    /// <summary>Gets the room player count, 2 through 4.</summary>
+    public int MaxPlayers { get; init; } = LobbyProtocol.MaximumPlayerSlots;
+
+    /// <summary>Gets the room read-only spectator count, 0 through 2.</summary>
+    public int MaxSpectators { get; init; } = LobbyProtocol.MaximumSpectatorSlots;
+
     /// <summary>Gets the local UDP bind port. Zero selects an ephemeral port.</summary>
     [SuppressMessage(
         "ReSharper",

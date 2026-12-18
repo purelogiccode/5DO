@@ -149,9 +149,47 @@ public sealed class LobbyNetplaySessionTests
             TimeSpan.FromSeconds(3));
 
         Assert.True(session.IsSpectator);
-        Assert.Equal((byte)LobbyProtocol.SpectatorSlot(0), session.Slot);
+        Assert.Equal(LobbyProtocol.SpectatorSlot(0), session.Slot);
         Assert.Equal(4, session.PlayerCount);
         Assert.Equal(32, session.SecretKey.Length);
+    }
+
+    [Fact]
+    public void ForJoin_RejectsRoleMismatchAndDisabledSlots()
+    {
+        JoinRoomResponse CreateResponse(int slot, bool spectator) => new()
+        {
+            Room = CreateRoom("XYZ789", "fedcba9876543210") with
+            {
+                MaxPlayers = 4,
+                MaxSpectators = 1,
+            },
+            SlotToken = Guid.NewGuid().ToString("N"),
+            Slot = slot,
+            IsSpectator = spectator,
+            RoomSecret = new string('a', 64),
+        };
+
+        Assert.Throws<FormatException>(
+            () => LobbyNetplaySession.ForJoin(
+                new Uri("https://lobby.example.com"),
+                CreateResponse(LobbyProtocol.SpectatorSlot(0), spectator: false),
+                LobbyTransportMode.Auto,
+                TimeSpan.FromSeconds(3)));
+        Assert.Throws<FormatException>(
+            () => LobbyNetplaySession.ForJoin(
+                new Uri("https://lobby.example.com"),
+                CreateResponse(1, spectator: true),
+                LobbyTransportMode.Auto,
+                TimeSpan.FromSeconds(3)));
+
+        JoinRoomResponse disabled = CreateResponse(LobbyProtocol.SpectatorSlot(1), spectator: true);
+        Assert.Throws<FormatException>(
+            () => LobbyNetplaySession.ForJoin(
+                new Uri("https://lobby.example.com"),
+                disabled,
+                LobbyTransportMode.Auto,
+                TimeSpan.FromSeconds(3)));
     }
 
     [Fact]

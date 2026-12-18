@@ -96,6 +96,7 @@ public partial class MainWindow : Window, IDisposable
     private long _movieStartFrame;
     private long _moviePlaybackStartFrame;
     private int _moviePlaybackFrameSpan;
+    private int _moviePlaybackCompletionPosted;
     private DispatcherTimer? _movieTimer;
     private readonly OsdNotifications _osdNotifications = new();
     private readonly ObservableCollection<OsdEntry> _osdEntries = [];
@@ -4680,6 +4681,7 @@ public partial class MainWindow : Window, IDisposable
 
             _moviePlaybackStartFrame = _machine.FramesExecuted;
             _moviePlaybackFrameSpan = movie.Header.EmulatedFrames ?? movie.FrameCount;
+            Interlocked.Exchange(ref _moviePlaybackCompletionPosted, 0);
             _moviePlayback = movie;
             _moviePlaybackSource = new MoviePbusSource(movie);
             _machine.PbusSource = _moviePlaybackSource;
@@ -4723,6 +4725,7 @@ public partial class MainWindow : Window, IDisposable
         _movieStartState = null;
         _moviePlaybackStartFrame = 0;
         _moviePlaybackFrameSpan = 0;
+        Interlocked.Exchange(ref _moviePlaybackCompletionPosted, 0);
         StopMovieMenuItem.IsEnabled = false;
 
         void Detach()
@@ -4836,65 +4839,15 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
+        if (Volatile.Read(ref _moviePlaybackCompletionPosted) != 0)
+        {
+            return;
+        }
+
         int span = _moviePlaybackFrameSpan > 0 ? _moviePlaybackFrameSpan : playback.FrameCount;
         long played = _machine.FramesExecuted - _moviePlaybackStartFrame;
         if (played >= span && playback.IsFinished)
         {
-            Movie? movie = _moviePlayback;
-            MovieVerification? verification = null;
-            if (movie is not null && HasMovieCompletionEvidence(movie.Header))
-            {
-                MovieVerification? captured = null;
-                try
-                {
-                    _runner.Invoke(() =>
-                    {
-                        MovieHeader header = movie.Header;
-                        uint? finalStateHash = header.FinalStateHash is null
-                            ? null
-                            : HashMachineState(_machine);
-                        captured = MovieVerifier.Verify(
-                            header,
-                            (int)Math.Clamp(played, 0, int.MaxValue),
-                            FrameHasher.Hash(_machine.Frame),
-                            _machine.Cpu.ProgramCounter,
-                            finalStateHash,
-                            _patchSetHash);
-                    });
-                }
-                catch (Exception exception) when (exception is InvalidOperationException
-                    or ObjectDisposedException)
-                {
-                    _logger.ForCategory(LogCategory.Host).Debug(
-                        exception,
-                        "Movie playback verification could not run.");
-                }
-
-                verification = captured;
-            }
-
-            StopMovie(save: false);
-            PauseEmulation(showLibrary: false);
-            if (verification is null)
-            {
-                StatusText.Text = $"Movie finished ({span} frames; no completion evidence to verify).";
-            }
-            else if (verification.Ok)
-            {
-                StatusText.Text = $"Movie finished and verified ({span} frames).";
-                _logger.ForCategory(LogCategory.Host).Information(
-                    "Movie playback verified: {Frames} frames.",
-                    span);
-            }
-            else
-            {
-                StatusText.Text = $"Movie finished with a mismatch: {verification.Summary}.";
-                ShowOsd("Movie playback did not match its recorded evidence.", OsdSeverity.Warning);
-                _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
-                    "Movie playback verification failed: {Summary}.",
-                    verification.Summary);
-            }
-
             return;
         }
 
@@ -4904,6 +4857,100 @@ public partial class MainWindow : Window, IDisposable
         StatusText.Text =
             $"Movie {played}/{span}: "
             + $"{PbusDecoder.FormatButtons(player1)}";
+    }
+
+    private void CheckMoviePlaybackBoundaryOnCoreThread()
+    {
+        MoviePbusSource? playback = _moviePlaybackSource;
+        Movie? movie = _moviePlayback;
+        if (playback is null
+            || movie is null
+            || _machine is null
+            || _runner is null
+            || Volatile.Read(ref _moviePlaybackCompletionPosted) != 0)
+        {
+            return;
+        }
+
+        int span = _moviePlaybackFrameSpan > 0 ? _moviePlaybackFrameSpan : playback.FrameCount;
+        long played = _machine.FramesExecuted - _moviePlaybackStartFrame;
+        if (!playback.IsFinished || played < span)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _moviePlaybackCompletionPosted, 1) != 0)
+        {
+            return;
+        }
+
+        MovieVerification? verification = null;
+        if (HasMovieCompletionEvidence(movie.Header))
+        {
+            try
+            {
+                MovieHeader header = movie.Header;
+                uint? finalStateHash = header.FinalStateHash is null
+                    ? null
+                    : HashMachineState(_machine);
+                verification = MovieVerifier.Verify(
+                    header,
+                    (int)Math.Clamp(played, 0, int.MaxValue),
+                    FrameHasher.Hash(_machine.Frame),
+                    _machine.Cpu.ProgramCounter,
+                    finalStateHash,
+                    _patchSetHash);
+            }
+            catch (Exception exception) when (exception is InvalidOperationException
+                or ObjectDisposedException
+                or IOException
+                or ArgumentException)
+            {
+                _logger.ForCategory(LogCategory.Host).Debug(
+                    exception,
+                    "Movie playback verification could not run.");
+            }
+        }
+
+        _runner.RequestPause();
+        int capturedSpan = span;
+        Dispatcher.UIThread.Post(() => CompleteMoviePlayback(
+            movie,
+            capturedSpan,
+            verification));
+    }
+
+    private void CompleteMoviePlayback(
+        Movie movie,
+        int span,
+        MovieVerification? verification)
+    {
+        if (!ReferenceEquals(_moviePlayback, movie) || _moviePlaybackSource is null)
+        {
+            return;
+        }
+
+        StopMovie(save: false);
+        PauseEmulation(showLibrary: false);
+        if (verification is null)
+        {
+            StatusText.Text = $"Movie finished ({span} frames; no completion evidence to verify).";
+        }
+        else if (verification.Ok)
+        {
+            StatusText.Text = $"Movie finished and verified ({span} frames).";
+            _logger.ForCategory(LogCategory.Host).Information(
+                "Movie playback verified: {Frames} frames.",
+                span);
+        }
+        else
+        {
+            StatusText.Text = $"Movie finished with a mismatch: {verification.Summary}.";
+            ShowOsd("Movie playback did not match its recorded evidence.", OsdSeverity.Warning);
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
+                "Movie playback verification failed: {Summary}.",
+                verification.Summary);
+        }
     }
 
     private static bool HasMovieCompletionEvidence(MovieHeader header)

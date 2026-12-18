@@ -25,6 +25,7 @@ public partial class MainWindow
         }
 
         if (_gdbStub is not null
+            && !_gdbStub.IsStopped
             && ReferenceEquals(_gdbStub.Machine, _machine)
             && _gdbStubPort == _settings.GdbStubPort
             && ReferenceEquals(_runner.DebugStub, _gdbStub))
@@ -75,7 +76,7 @@ public partial class MainWindow
             return;
         }
 
-        _gdbStub.Stop();
+        _gdbStub.Dispose();
         _logger.ForCategory(LogCategory.Host).Information("ARM60 GDB stub stopped.");
         _gdbStub = null;
         _gdbStubPort = 0;

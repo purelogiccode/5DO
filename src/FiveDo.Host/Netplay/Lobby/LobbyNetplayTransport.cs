@@ -29,6 +29,8 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
     private readonly ulong _roomId;
     private readonly Guid _token;
     private readonly byte _slot;
+    private readonly int _maxPlayers;
+    private readonly int _maxSpectators;
     private readonly LobbyTransportMode _configuredMode;
     private readonly TimeSpan _directTimeout;
     private readonly TimeSpan _registerInterval;
@@ -37,15 +39,13 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly byte[] _receiveBuffer = new byte[LobbyProtocol.MaxDatagramSize];
     private readonly Dictionary<byte, IPEndPoint> _directPeers = [];
+    private readonly HashSet<byte> _directEstablishedSlots = [];
     private ulong _clientNonce;
     private TimeSpan _lastRegister;
     private TimeSpan _lastPunch = TimeSpan.MinValue;
     private TimeSpan _lastRelayHello = TimeSpan.MinValue;
     private TimeSpan _peerKnownAt = TimeSpan.MinValue;
-    private ulong _punchNonce;
-    private bool _registered;
     private bool _relayRegistered;
-    private bool _directEstablished;
     private bool _relayActive;
     private bool _disposed;
 
@@ -60,16 +60,21 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
             throw new ArgumentException("A lobby host is required.", nameof(options));
         }
 
-        bool validSlot = LobbyProtocol.IsPlayerSlot(options.Slot, LobbyProtocol.MaximumPlayerSlots)
-            || LobbyProtocol.IsSpectatorSlot(options.Slot);
+        bool validSlot = LobbyProtocol.IsValidSlot(
+            options.Slot,
+            options.MaxPlayers,
+            options.MaxSpectators);
         if (options.RendezvousPort is < 1 or > ushort.MaxValue
             || options.RelayPort is < 0 or > ushort.MaxValue
             || options.LocalPort is < 0 or > ushort.MaxValue
+            || options.MaxPlayers is < LobbyProtocol.MinimumPlayerSlots
+                or > LobbyProtocol.MaximumPlayerSlots
+            || options.MaxSpectators is < 0 or > LobbyProtocol.MaximumSpectatorSlots
             || !validSlot)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(options),
-                "The lobby ports or player/spectator slot are out of range.");
+                "The lobby ports, room counts, or player/spectator slot are out of range.");
         }
 
         if (options.RoomId == 0 || options.Token == Guid.Empty)
@@ -85,6 +90,8 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
         _roomId = options.RoomId;
         _token = options.Token;
         _slot = options.Slot;
+        _maxPlayers = options.MaxPlayers;
+        _maxSpectators = options.MaxSpectators;
         _configuredMode = options.Mode;
         _directTimeout = options.DirectTimeout;
         _registerInterval = options.RegisterInterval;
@@ -131,7 +138,7 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
     /// <inheritdoc />
     public IReadOnlyList<byte> Peers => _slot == 0
         ? [.. _directPeers.Keys.OrderBy(static slot => slot)]
-        : _directPeers.ContainsKey(0) ? [(byte)0] : [];
+        : _directPeers.ContainsKey(0) ? [0] : [];
 
     /// <summary>Gets the local UDP endpoint.</summary>
     public IPEndPoint LocalEndPoint => (IPEndPoint)_socket.LocalEndPoint!;
@@ -149,7 +156,7 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
     /// <summary>Gets the observed transport path.</summary>
     public LobbyTransportMode TransportMode => _relayActive
         ? LobbyTransportMode.Relay
-        : _directEstablished ? LobbyTransportMode.Direct : _configuredMode;
+        : _directEstablishedSlots.Count > 0 ? LobbyTransportMode.Direct : _configuredMode;
 
     /// <summary>Gets whether the relay acknowledged this endpoint.</summary>
     public bool RelayRegistered => _relayRegistered;
@@ -337,7 +344,7 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
     private void Maintain()
     {
         TimeSpan now = _clock.Elapsed;
-        if (!_registered || now - _lastRegister >= _registerInterval)
+        if (now - _lastRegister >= _registerInterval)
         {
             SendRegister();
             _lastRegister = now;
@@ -352,16 +359,16 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
             bool timeoutElapsed = _peerKnownAt != TimeSpan.MinValue
                 && now - _peerKnownAt >= _directTimeout;
             if (_configuredMode == LobbyTransportMode.Auto
-                && !_directEstablished
                 && !_relayActive
                 && _relay is not null
-                && timeoutElapsed)
+                && timeoutElapsed
+                && !AllKnownPeersDirect())
             {
                 ActivateRelay();
             }
 
             if (!_relayActive
-                && !_directEstablished
+                && !AllKnownPeersDirect()
                 && (_lastPunch == TimeSpan.MinValue || now - _lastPunch >= _punchInterval))
             {
                 SendPunch();
@@ -392,12 +399,6 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
                     return;
                 }
 
-                _registered = true;
-                if (datagram.Nonce != 0)
-                {
-                    _punchNonce = datagram.Nonce;
-                }
-
                 if (datagram.PeerEndPoint is not null)
                 {
                     SetPeer(datagram.PeerSlot, datagram.PeerEndPoint);
@@ -408,11 +409,6 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
                 if (!IsFromRendezvous(source) || !LobbyDatagramCodec.VerifyTag(packet, _token))
                 {
                     return;
-                }
-
-                if (datagram.Nonce != 0)
-                {
-                    _punchNonce = datagram.Nonce;
                 }
 
                 if (datagram.PeerEndPoint is not null)
@@ -430,11 +426,6 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
                 }
 
                 _relayRegistered = true;
-                if (datagram.Nonce != 0)
-                {
-                    _punchNonce = datagram.Nonce;
-                }
-
                 if (_relayActive || _configuredMode == LobbyTransportMode.Relay)
                 {
                     _relayActive = true;
@@ -442,6 +433,9 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
 
                 break;
             case LobbyDatagramType.Punch:
+                // Punch packets are unauthenticated by design (the receiver only knows its
+                // own slot token). They may refresh an already rendezvous-assigned endpoint,
+                // but must never create or replace a peer mapping on their own.
                 if (datagram.Slot == _slot || !IsValidPeerSlot(datagram.Slot))
                 {
                     return;
@@ -451,13 +445,6 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
                     && EndpointsEqual(known, source))
                 {
                     _peerKnownAt = _clock.Elapsed;
-                }
-                else if (!_directPeers.ContainsKey(datagram.Slot))
-                {
-                    // A direct punch reveals the peer's public game endpoint even if the
-                    // rendezvous Peer notice has not arrived yet. Game payloads are still
-                    // authenticated by the encrypted transport.
-                    SetPeer(datagram.Slot, source);
                 }
 
                 break;
@@ -474,7 +461,7 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
         payload = default;
         if (_relay is not null && EndpointsEqual(source, _relay))
         {
-            if (!_relayActive || !LobbyRelayData.TryUnwrap(packet, out byte relaySender, out payload))
+            if (!LobbyRelayData.TryUnwrap(packet, out byte relaySender, out payload))
             {
                 return false;
             }
@@ -491,6 +478,16 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
                 return false;
             }
 
+            if (!_relayActive)
+            {
+                if (_configuredMode == LobbyTransportMode.Direct)
+                {
+                    return false;
+                }
+
+                ActivateRelay();
+            }
+
             sourceSlot = relaySender;
             return true;
         }
@@ -503,34 +500,22 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
                 {
                     sourceSlot = slot;
                     payload = packet;
-                    _directEstablished = true;
+                    _directEstablishedSlots.Add(slot);
                     _peerKnownAt = _clock.Elapsed;
                     return true;
                 }
             }
 
-
             return false;
         }
 
-        if (!_directPeers.TryGetValue(0, out IPEndPoint? host))
+        if (!_directPeers.TryGetValue(0, out IPEndPoint? host)
+            || !EndpointsEqual(source, host))
         {
-
-            SetPeer(0, source);
-            _directEstablished = true;
-            _peerKnownAt = _clock.Elapsed;
-            sourceSlot = 0;
-            payload = packet;
-            return true;
-        }
-
-        if (!EndpointsEqual(source, host))
-        {
-
             return false;
         }
 
-        _directEstablished = true;
+        _directEstablishedSlots.Add(0);
         _peerKnownAt = _clock.Elapsed;
         sourceSlot = 0;
         payload = packet;
@@ -540,13 +525,34 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
     private bool IsValidPeerSlot(byte slot)
     {
         return slot != _slot
-            && (LobbyProtocol.IsPlayerSlot(slot, LobbyProtocol.MaximumPlayerSlots)
-                || LobbyProtocol.IsSpectatorSlot(slot));
+            && LobbyProtocol.IsValidSlot(slot, _maxPlayers, _maxSpectators);
+    }
+
+    private bool AllKnownPeersDirect()
+    {
+        if (_slot != 0)
+        {
+            return _directPeers.ContainsKey(0) && _directEstablishedSlots.Contains(0);
+        }
+
+        if (_directPeers.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (byte slot in _directPeers.Keys)
+        {
+            if (!_directEstablishedSlots.Contains(slot))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void SetPeer(byte slot, IPEndPoint? peer)
     {
-
         if (peer is null || peer.Port == 0 || slot == _slot || !IsValidPeerSlot(slot))
         {
             return;
@@ -555,15 +561,8 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
         if (!_directPeers.TryGetValue(slot, out IPEndPoint? existing) || !EndpointsEqual(existing, peer))
         {
             _directPeers[slot] = peer;
-            if (_peerKnownAt == TimeSpan.MinValue)
-            {
-                _peerKnownAt = _clock.Elapsed;
-            }
-
-            if (!_relayActive)
-            {
-                _directEstablished = false;
-            }
+            _directEstablishedSlots.Remove(slot);
+            _peerKnownAt = _clock.Elapsed;
         }
     }
 
@@ -576,7 +575,7 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
 
         bool wasActive = _relayActive;
         _relayActive = true;
-        _directEstablished = false;
+        _directEstablishedSlots.Clear();
         if (!wasActive)
         {
             SendRelayHello();
@@ -595,8 +594,7 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
                 NextNonce(),
                 null,
                 _relay?.Port ?? 0,
-                _configuredMode,
-                0),
+                _configuredMode),
             _rendezvous);
     }
 
@@ -623,8 +621,7 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
                     NextNonce(),
                     null,
                     0,
-                    _configuredMode,
-                    0),
+                    _configuredMode),
                 target);
         }
     }
@@ -646,8 +643,7 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
                 NextNonce(),
                 null,
                 _relay.Port,
-                LobbyTransportMode.Relay,
-                0),
+                LobbyTransportMode.Relay),
             _relay);
     }
 
@@ -662,8 +658,7 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
             nonce,
             null,
             _relay?.Port ?? 0,
-            _configuredMode,
-            0);
+            _configuredMode);
         SendDatagram(bye, _rendezvous);
         if (_relayActive && _relay is not null)
         {

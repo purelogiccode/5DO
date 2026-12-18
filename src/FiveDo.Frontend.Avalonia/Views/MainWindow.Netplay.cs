@@ -421,7 +421,9 @@ public partial class MainWindow
         }
 
         bool host = setup.Mode is NetplayDialogMode.Host or NetplayDialogMode.ReconnectHost;
-        byte localPlayer = host ? (byte)0 : (byte)1;
+        bool spectator = setup.Lobby?.IsSpectator == true;
+        byte localPlayer = setup.Lobby?.Slot ?? (host ? (byte)0 : (byte)1);
+        byte inputPlayer = spectator ? (byte)0 : localPlayer;
         INetplayTransport rawUdp;
         if (setup.Lobby is { } lobby)
         {
@@ -434,6 +436,8 @@ public partial class MainWindow
                     RoomId = lobby.RoomId,
                     Token = lobby.Token,
                     Slot = lobby.Slot,
+                    MaxPlayers = lobby.Room.MaxPlayers,
+                    MaxSpectators = lobby.Room.MaxSpectators,
                     Mode = lobby.Mode,
                     DirectTimeout = lobby.DirectTimeout,
                 });
@@ -464,7 +468,7 @@ public partial class MainWindow
                 LocalSlot = localPlayer,
                 DefaultRemoteSlot = host ? (byte)1 : (byte)0,
                 PlayerCount = setup.Lobby?.PlayerCount ?? 2,
-                IsSpectator = setup.Lobby?.IsSpectator == true,
+                IsSpectator = spectator,
                 PreSharedKey = setup.Lobby?.SecretKey,
                 SessionId = setup.SessionId,
                 ContentHash = setup.ContentHash,
@@ -475,13 +479,16 @@ public partial class MainWindow
             {
                 Role = host ? NetplayRole.Host : NetplayRole.Join,
                 InputDelayFrames = setup.InputDelay,
+                PlayerCount = (byte)(setup.Lobby?.PlayerCount ?? 2),
+                LocalSlot = spectator ? byte.MaxValue : localPlayer,
+                IsSpectator = spectator,
                 SessionId = setup.SessionId,
                 ContentHash = setup.ContentHash,
                 FirstFrame = setup.StartFrame,
                 CompareAudioHashes = true,
                 StepTimeout = TimeSpan.FromSeconds(5),
             },
-            _ => ReadLocalNetplayInput(localPlayer));
+            _ => ReadLocalNetplayInput(inputPlayer));
         if (!session.StartNegotiated())
         {
             string message = session.FailureMessage ?? "The netplay session did not start.";
@@ -682,6 +689,7 @@ public partial class MainWindow
         CaptureRequestedMemorySnapshot();
         CaptureRequestedHardwareSnapshot();
         _achievements?.Tick();
+        CheckMoviePlaybackBoundaryOnCoreThread();
         if (_netplay is { } netplay && !_netplayEnding && _machine is not null)
         {
             if (!netplay.Source.LastStepSucceeded)

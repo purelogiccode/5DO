@@ -76,8 +76,8 @@ A positional disc path or `--disc <path>` opens and auto-starts the game. See
 
 ### Is there a download?
 
-Yes - **v1.25.1** is available on
-[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.25.1). There are
+Yes - **v1.26.0** is available on
+[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.26.0). There are
 five bundles: Windows x64/arm64 and Linux x64/arm64 ZIP/tar.gz archives, plus a macOS
 arm64 DMG. Windows also has unsigned x64/arm64 setup installers, and Linux has
 `.deb`, `.rpm`, AppImage, and Flatpak downloads. Each bundle contains both the desktop

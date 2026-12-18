@@ -5650,3 +5650,30 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
 - Docs updated: [Tas.md](Tas.md), [CliReference.md](CliReference.md),
   [UserGuide.md](UserGuide.md), [KnownIssues.md](KnownIssues.md). Merged suite
   **3,453/3,453**; build, format, and mkdocs strict are clean.
+
+### 1.1dt v1.26.0 final review regression and release evidence (2026-12-18)
+
+- **Netplay/spectator fixes.** Added regression coverage for two-player plus read-only
+  spectator over the encrypted transport, two-player spectator sessions with malformed
+  spectator Input/InputRequest packets (players stay alive), three-player host-relayed
+  chat without sequence collisions, `NetplayOptions.Validate` rejecting a join-address
+  slot 0 for all player counts, control-codec rejection of out-of-range delays/player
+  counts, LobbyNetplaySession role/slot/room validation, `EncryptedNetplayTransport`
+  slot validation, and CLI `--netkey` 64-hex parsing. The Lockstep input horizon was
+  widened for spectators and symmetrical large delays so bursty future input packets are
+  not discarded before catch-up; the encrypted transport pending queue was raised to
+  1,024 frames/peer.
+- **GDB/GPU/TAS fixes.** `ArmGdbStub` rejects overflowing/oversized memory writes,
+  validates all `G` registers before writing, accepts memory reads up to 0x2000 bytes,
+  exposes target-halted/stopped state, and releases a halted core before host pause/invoke
+  operations; `Direct3D11GpuMp4Encoder` wraps renderer initialization failures, safely
+  disposes partially created ring textures, records the first worker failure, and avoids
+  disposing GPU resources while a timed-out worker is still running; desktop movie
+  playback captures verification at the exact recorded frame boundary on the core thread
+  before pausing.
+- **Final validation.** Full Debug and Release suites **3,460/3,460**; Debug/Release
+  build 0 warnings/0 errors; `dotnet format --verify-no-changes`, `jb inspectcode
+  --severity=WARNING` (0 results), `mkdocs build --strict`, compatibility-site data check,
+  and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.26.0`) pass. CI and tag release
+  workflow results are recorded in [Compatibility.md](Compatibility.md) §10.34 and
+  [Status.md](Status.md).

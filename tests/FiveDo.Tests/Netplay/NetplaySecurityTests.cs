@@ -2,14 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
-using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using FiveDo.Cli;
 using FiveDo.Host.Netplay;
 using FiveDo.Input;
 using FiveDo.Lobby.Protocol;
 using FiveDo.Machine;
-using FiveDo.Video;
 
 namespace FiveDo.Tests.Netplay;
 
@@ -274,6 +273,10 @@ public sealed class NetplaySecurityTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "ReSharper",
+        "AccessToDisposedClosure",
+        Justification = "The peer objects are disposed after both tasks finish.")]
     public async Task EncryptedDirectUdpSession_CompletesWithMatchingHashes()
     {
         const int frames = 60;
@@ -326,12 +329,39 @@ public sealed class NetplaySecurityTests
     }
 
     [Fact]
+    public void NetKey_Requires64HexadecimalDigits()
+    {
+        byte[] key = NetplayCommand.ParseNetKey(new string('a', 64));
+        Assert.Equal(32, key.Length);
+        Assert.All(key, static value => Assert.Equal(0xaa, value));
+
+        Assert.Throws<ArgumentException>(() => NetplayCommand.ParseNetKey("abcd"));
+        Assert.Throws<ArgumentException>(() => NetplayCommand.ParseNetKey(new string('z', 64)));
+    }
+
+    [Fact]
+    public void EncryptedTransport_RejectsInvalidLocalAndRemoteSlots()
+    {
+        using var inner = new SecurityTestTransport();
+        Assert.Throws<ArgumentException>(() => new EncryptedNetplayTransport(
+            inner,
+            CreateContext(0, 1, null) with { IsSpectator = true }));
+        Assert.Throws<ArgumentException>(() => new EncryptedNetplayTransport(
+            inner,
+            CreateContext(2, 0, null) with { PlayerCount = 4, IsSpectator = true }));
+        Assert.Throws<ArgumentException>(() => new EncryptedNetplayTransport(
+            inner,
+            CreateContext(0, 0, null)));
+    }
+
+    [Fact]
     public void SecurityContext_PreservesLobbySecretBytes()
     {
         byte[] secret = [.. SharedSecret];
         var context = CreateContext(0, 1, secret);
-        using var inner = new SecurityTestTransport { Peer = new SecurityTestTransport() };
-        inner.Peer.Peer = inner;
+        using var peer = new SecurityTestTransport();
+        using var inner = new SecurityTestTransport { Peer = peer };
+        peer.Peer = inner;
         using var transport = new EncryptedNetplayTransport(inner, context);
         secret[0] = 0;
         Assert.Equal((byte)1, SharedSecret[0]);

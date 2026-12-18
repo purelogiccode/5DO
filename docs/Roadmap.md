@@ -6,8 +6,8 @@ This is the short public roadmap. The authoritative active plan is
 
 ## Current phase
 
-The project is at **v1.25.1** (the deep-review bug-fix and Windows setup-installer
-release on top of v1.25.0).
+The project is at **v1.26.0** (the four-player encrypted netplay, ARM60 GDB stub, GPU
+hardware-encoder recording, and TAS-quality release on top of v1.25.1).
 Windows x64 and Linux x64 are the validated desktop targets; macOS arm64 renders through
 Vulkan/MoltenVK; Linux arm64 and Windows arm64 pass native CLI/frontend runtime smoke.
 The compatibility program is complete on the current corpus:
@@ -20,7 +20,14 @@ The compatibility program is complete on the current corpus:
 - Five self-contained bundles are published (Windows/Linux x64+arm64 and macOS arm64);
   Linux also has `.deb`, `.rpm`, AppImage, and Flatpak assets. The .NET 11 runtime is
   embedded, so no separate runtime is required. Intel macOS is unsupported.
-- v1.25.1 is a deep-review maintenance release that fixes data-safety, emulation,
+- v1.26.0 adds four-player netplay with read-only spectator slots and encrypted
+  ECDH/AES-GCM transport (lobby protocol v2, signed UDP control, challenge-response relay
+  auth, and optional `--netkey` direct-IP authentication), an opt-in loopback ARM60 GDB
+  stub, Windows Direct3D 11 GPU zero-copy MP4 recording through Media Foundation hardware
+  H.264 encoders with FFmpeg fallback, and hardened TAS movie editing, verification, and
+  desktop playback. It also fixes join reconnect frame accounting and hardens
+  multi-player chat, spectator traffic, lobby punch handling, and control timeouts.
+- v1.25.1 is the deep-review maintenance release that fixes data-safety, emulation,
   audio, frontend, input, networking, IPC, RetroAchievements, CLI, and installer/updater
   defects; publishes the unsigned Windows x64/arm64 setup installers with association
   backup/restore and setup-update fallback; and includes per-game overscan crop overrides
@@ -71,7 +78,7 @@ The compatibility program is complete on the current corpus:
   containers, physical CD-DA and read-error recovery, the Steam Deck first-run layout,
   Arcade CRT, RetroAchievements, TAS movies, rewind/run-ahead, cheats, and the library.
 
-## Next (post-1.25.1)
+## Next (post-1.26.0)
 
 The full ordered backlog is in [ImplementationPlan.md](ImplementationPlan.md). The
 short version:
@@ -100,6 +107,9 @@ short version:
 
 **Product and UX**
 
+- Landed in 1.26.0: four-player netplay/spectators and encrypted transport, ARM60 GDB
+  stub, Windows D3D11 GPU hardware-encoder MP4 recording, TAS movie quality pass, and
+  netplay reconnect/hardening fixes.
 - Landed in 1.25.1: deep-review safety/correctness fixes, published Windows setup
   installers, per-game overscan crop overrides, and right-click library settings menus.
 - Landed in 1.25.0: per-device controller mapping with Detect and map, live audio

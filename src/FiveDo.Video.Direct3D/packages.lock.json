@@ -94,7 +94,7 @@
       "fivedo.video": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.25.1, )"
+          "FiveDo.Core": "[1.26.0, )"
         }
       }
     }

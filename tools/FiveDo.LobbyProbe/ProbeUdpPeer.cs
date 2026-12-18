@@ -27,7 +27,6 @@ internal sealed class ProbeUdpPeer : IDisposable
     private IPEndPoint? _peer;
     private IPEndPoint? _remote;
     private ulong _clientNonce;
-    private ulong _punchNonce;
     private bool _relayActive;
     private bool _relayRegistered;
     private bool _directEstablished;
@@ -251,11 +250,6 @@ internal sealed class ProbeUdpPeer : IDisposable
                     return;
                 }
 
-                if (datagram.Nonce != 0)
-                {
-                    _punchNonce = datagram.Nonce;
-                }
-
                 if (datagram.PeerEndPoint is not null)
                 {
                     SetPeer(datagram.PeerSlot, datagram.PeerEndPoint);
@@ -267,11 +261,6 @@ internal sealed class ProbeUdpPeer : IDisposable
                     || !LobbyDatagramCodec.VerifyTag(packet, _token))
                 {
                     return;
-                }
-
-                if (datagram.Nonce != 0)
-                {
-                    _punchNonce = datagram.Nonce;
                 }
 
                 if (datagram.PeerEndPoint is not null)
@@ -378,8 +367,7 @@ internal sealed class ProbeUdpPeer : IDisposable
                 NextNonce(),
                 null,
                 _relay?.Port ?? 0,
-                _configuredMode,
-                0),
+                _configuredMode),
             _rendezvous);
     }
 
@@ -399,8 +387,7 @@ internal sealed class ProbeUdpPeer : IDisposable
                 NextNonce(),
                 null,
                 0,
-                _configuredMode,
-                0),
+                _configuredMode),
             _peer);
     }
 
@@ -420,8 +407,7 @@ internal sealed class ProbeUdpPeer : IDisposable
                 NextNonce(),
                 null,
                 _relay.Port,
-                LobbyTransportMode.Relay,
-                0),
+                LobbyTransportMode.Relay),
             _relay);
     }
 
@@ -435,8 +421,7 @@ internal sealed class ProbeUdpPeer : IDisposable
             NextNonce(),
             null,
             _relay?.Port ?? 0,
-            _configuredMode,
-            0);
+            _configuredMode);
         SendDatagram(bye, _rendezvous);
         if (_relayActive && _relay is not null)
         {
