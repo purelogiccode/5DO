@@ -41,10 +41,11 @@ public sealed class AppSettings
     /// frame-rate options, the GIF frame rate, and the opt-in local IPC control socket.
     /// Version 15 adds the safe per-game presentation and audio overrides. Version 16 adds
     /// per-device gamepad mapping profiles inside <c>Input.DeviceProfiles</c>. Version 17
-    /// adds the opt-in loopback GDB stub switch and port. Older files load with the
-    /// documented defaults for new properties.
+    /// adds the opt-in loopback GDB stub switch and port. Version 18 adds the MP4 recording
+    /// backend (<see cref="Mp4Backend"/>). Older files load with the documented defaults for
+    /// new properties.
     /// </remarks>
-    public const int CurrentVersion = 17;
+    public const int CurrentVersion = 18;
 
     /// <summary>The smallest supported desktop interface scale, in percent.</summary>
     public const int MinUiScale = 100;
@@ -563,6 +564,26 @@ public sealed class AppSettings
             && Enum.IsDefined(pattern)
             ? pattern
             : VoidPattern.Solid;
+    }
+
+    /// <summary>
+    /// Gets or sets the MP4 recording backend: <c>Ffmpeg</c> (CPU frames and external
+    /// FFmpeg) or <c>Gpu</c> (Windows Direct3D 11 and a Media Foundation hardware H.264
+    /// encoder, with fallback to FFmpeg).
+    /// </summary>
+    public string Mp4Backend { get; set; } = DefaultMp4Backend;
+
+    /// <summary>Gets the default MP4 recording backend.</summary>
+    public const string DefaultMp4Backend = nameof(VideoRecordingBackend.Ffmpeg);
+
+    /// <summary>Gets the validated MP4 recording backend.</summary>
+    /// <returns>The parsed backend, or <see cref="VideoRecordingBackend.Ffmpeg"/> when invalid.</returns>
+    public VideoRecordingBackend ResolveMp4Backend()
+    {
+        return Enum.TryParse(Mp4Backend, ignoreCase: true, out VideoRecordingBackend backend)
+            && Enum.IsDefined(backend)
+            ? backend
+            : VideoRecordingBackend.Ffmpeg;
     }
 
     /// <summary>Gets or sets the MP4 recording quality: <c>Low</c>, <c>Medium</c>, or <c>High</c>.</summary>

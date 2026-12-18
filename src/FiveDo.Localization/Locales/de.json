@@ -406,6 +406,7 @@
     "ui.integer_scaling": "Ganzzahlige Skalierung",
     "ui.vsync_where_supported": "VSync (falls unterstützt)",
     "ui.display_refresh": "Bildwiederholrate",
+    "ui.mp4_backend": "MP4-Backend",
     "ui.mp4_quality": "MP4-Qualität",
     "ui.mp4_codec": "MP4-Codec",
     "ui.mp4_bitrate": "MP4-Bitrate",

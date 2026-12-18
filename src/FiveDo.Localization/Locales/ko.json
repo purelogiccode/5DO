@@ -406,6 +406,7 @@
     "ui.integer_scaling": "정수 배율",
     "ui.vsync_where_supported": "VSync (지원되는 경우)",
     "ui.display_refresh": "디스플레이 주사율",
+    "ui.mp4_backend": "MP4 백엔드",
     "ui.mp4_quality": "MP4 화질",
     "ui.mp4_codec": "MP4 코덱",
     "ui.mp4_bitrate": "MP4 비트레이트",

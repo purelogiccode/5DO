@@ -659,22 +659,50 @@ Both paths capture the presented frame, including the active field handling: a w
 
 **MP4 recording** uses `Mp4Recorder` in `FiveDo.Host`: the machine's `FrameSink` supplies
 the presented frame and a `WavAudioSink` receives the DSP/CD mix through the host audio
-tee. Frames stream to an external FFmpeg raw-BGRA encoder; audio is written to a temporary
-44.1 kHz stereo WAV. On stop, a second FFmpeg muxes the encoded video with AAC audio into
-the requested MP4 through a sibling temp file (`-c:v copy`, `-aspect 4:3`,
-`-movflags +faststart`) and moves it into place only after success. The recorder reads
-FFmpeg's `-encoders` list at start and selects the requested codec, or prefers
-`libx264`, then a platform H.264 encoder, then FFmpeg's `mpeg4`. An explicit codec that
-the build lacks throws `RecordingCodecUnavailableException`. Quality is Low/Medium/High
-(libx264 CRF 30/23/18) through `--record-quality` or Settings > Video > Recording unless
-an average bitrate is set. The same section controls the output resolution (nearest
-scaling to 640x480, 960x720, or 1440x1080) and the capture frame rate (source or a lower
-decimated rate) plus the GIF frame rate; the values persist in `settings.json`. Fast-forward
-and rewind stop the recording before the frame/audio timelines diverge; pause omits the
-wall-clock gap, and a region/field-rate change stops it. When
-FFmpeg is missing, the desktop prompts to install a pinned, SHA-256-verified build and
-the CLI offers `5do ffmpeg install`; FFmpeg is never bundled. See
-[`KnownIssues.md`](KnownIssues.md) "MP4 video recording".
+tee. On stop, FFmpeg muxes the encoded video with AAC audio into the requested MP4 through
+a sibling temp file (`-c:v copy`, `-aspect 4:3`, `-movflags +faststart`) and moves it into
+place only after success. Two capture backends are selectable through
+`--record-backend` / **Settings > Video > Recording > MP4 backend** (`Mp4Backend`):
+
+- **FFmpeg (default, universal):** `FrameAssembler` assembles CPU BGRA frames and streams
+  them to an external FFmpeg raw-video encoder. The recorder reads FFmpeg's `-encoders`
+  list at start and selects the requested codec, or prefers `libx264`, then a platform
+  H.264 encoder, then FFmpeg's `mpeg4`. An explicit codec that the build lacks throws
+  `RecordingCodecUnavailableException`. Quality is Low/Medium/High (libx264 CRF 30/23/18)
+  through `--record-quality` unless an average bitrate is set.
+- **GPU (opt-in, Windows Direct3D 11):** `Direct3D11GpuMp4Encoder` in
+  `FiveDo.Video.Direct3D` renders the VDL frame into an offscreen `Direct3D11Renderer`
+  output texture at the chosen recording resolution (the CLI uses the accurate
+  full-frame nearest renderer; the desktop passes its active filter and void colors with
+  stretched full-frame geometry), copies the output texture into a bounded six-slot GPU
+  texture ring, and submits each slot as a DXGI surface sample to a Media Foundation
+  `IMFSinkWriter` configured with `MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS` and the
+  renderer's `IMFDXGIDeviceManager`. Media Foundation selects the hardware H.264 encoder
+  MFT for the active adapter and requested vendor: NVENC (`NVIDIA H.264 Encoder MFT`),
+  QSV, or AMF. No per-frame CPU BGRA assembly, readback, or raw-video pipe is used. A
+  worker thread drains the ring; when all six slots are in flight the newest frame is
+  dropped and counted so emulation never blocks. Quality Low/Medium/High maps to
+  2/4/8 Mb/s average bitrate unless `--record-bitrate` sets one. The GPU backend supports
+  hardware H.264 only: explicit software codecs (`LibX264`, `Mpeg4`, `H264Videotoolbox`),
+  non-Windows hosts, missing hardware MFTs, or a requested vendor that does not match the
+  active adapter automatically fall back to the FFmpeg path, and the recorder exposes
+  `Backend`, `FallbackReason`, `Encoder`, and `Stats` (submitted/encoded/dropped frames,
+  max queue depth, average/max submit and worker-encode milliseconds). GPU recording
+  captures the filtered Direct3D 11 rendered output; the CPU path captures the
+  `FrameAssembler` oracle frame, so the two can differ slightly in filtering and H.264
+  color conversion while emulation frame hashes, save states, and audio are unchanged.
+
+The same section controls the output resolution (nearest scaling to 640x480, 960x720, or
+1440x1080) and the capture frame rate (source or a lower decimated rate) plus the GIF
+frame rate; the values persist in `settings.json`. Fast-forward and rewind stop the
+recording before the frame/audio timelines diverge; pause omits the wall-clock gap, and a
+region/field-rate change stops it. FFmpeg is still required for the final AAC mux and the
+universal fallback; when it is missing, the desktop prompts to install a pinned,
+SHA-256-verified build and the CLI offers `5do ffmpeg install`; FFmpeg is never bundled.
+The GPU backend needs only the OS Media Foundation stack and a vendor GPU driver that
+registers a hardware H.264 encoder MFT; no native encoder DLLs are bundled. See
+[`KnownIssues.md`](KnownIssues.md) "MP4 video recording" and
+[`Performance.md`](Performance.md) §8.13.
 
 ---
 

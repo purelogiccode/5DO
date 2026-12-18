@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using FiveDo.Audio;
 using FiveDo.Core;
 using FiveDo.Video;
+using FiveDo.Video.Direct3D;
 
 namespace FiveDo.Host;
 
@@ -56,10 +57,15 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
     private readonly int _frameRateDenominator;
     private readonly int _maxFrames;
     private readonly VideoRecordingSettings _settings;
-    private readonly string _encoder;
+    private readonly RendererSettings? _rendererSettings;
     private readonly double _sourceFramesPerSecond;
     private readonly bool _decimateFrames;
     private readonly WavAudioSink _audio;
+    private bool _useGpu;
+    private string? _fallbackReason;
+    private string _encoder;
+    private string? _gpuEncoderName;
+    private Direct3D11GpuMp4Encoder? _gpuEncoder;
     private double _frameAccumulator;
     private readonly ConcurrentQueue<string> _videoErrors = new();
     private readonly ConcurrentQueue<string> _muxErrors = new();
@@ -67,6 +73,8 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
     private Stream? _videoInput;
     private FrameBuffer? _frameBuffer;
     private FrameBuffer? _scalingBuffer;
+    private long _ffmpegFrameTicks;
+    private long _maxFfmpegFrameTicks;
     private int _width;
     private int _height;
     private int _capturedFrames;
@@ -82,7 +90,11 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         int frameRateDenominator,
         int maxFrames,
         VideoRecordingSettings settings,
-        string encoder)
+        string encoder,
+        bool useGpu,
+        string? fallbackReason,
+        string? gpuEncoderName,
+        RendererSettings? rendererSettings)
     {
         _outputPath = outputPath;
         _ffmpegPath = ffmpegPath;
@@ -90,6 +102,10 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         _videoPath = Path.Combine(tempDirectory, "video.mp4");
         _audioPath = Path.Combine(tempDirectory, "audio.wav");
         _sourceFramesPerSecond = sourceFramesPerSecond;
+        _useGpu = useGpu;
+        _fallbackReason = fallbackReason;
+        _gpuEncoderName = gpuEncoderName;
+        _rendererSettings = rendererSettings;
         _decimateFrames = settings.FrameRate > VideoRecordingSettings.SourceFrameRate
             && settings.FrameRate < sourceFramesPerSecond;
         if (_decimateFrames)
@@ -122,14 +138,59 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
     /// <summary>Gets the requested output path.</summary>
     public string OutputPath => _outputPath;
 
+    /// <summary>Gets the effective recording backend after any fallback.</summary>
+    public VideoRecordingBackend Backend => _useGpu && _fallbackReason is null
+        ? VideoRecordingBackend.Gpu
+        : VideoRecordingBackend.Ffmpeg;
+
+    /// <summary>Gets why the requested GPU backend fell back to FFmpeg, or <see langword="null"/>.</summary>
+    public string? FallbackReason => _fallbackReason;
+
+    /// <summary>Gets the per-recording performance and drop measurements.</summary>
+    public VideoRecordingStats Stats
+    {
+        get
+        {
+            if (_gpuEncoder is { } gpu)
+            {
+                GpuVideoEncoderStats stats = gpu.Stats;
+                return new VideoRecordingStats(
+                    stats.SubmittedFrames,
+                    stats.EncodedFrames,
+                    stats.DroppedFrames,
+                    stats.MaxQueueDepth,
+                    stats.AverageSubmitMilliseconds,
+                    stats.MaxSubmitMilliseconds,
+                    stats.AverageEncodeMilliseconds,
+                    stats.MaxEncodeMilliseconds);
+            }
+
+            double average = _capturedFrames > 0
+                ? _ffmpegFrameTicks * 1000.0 / Stopwatch.Frequency / _capturedFrames
+                : 0;
+            double max = _maxFfmpegFrameTicks * 1000.0 / Stopwatch.Frequency;
+            return new VideoRecordingStats(
+                _capturedFrames,
+                _capturedFrames,
+                0,
+                0,
+                average,
+                max,
+                0,
+                0);
+        }
+    }
+
     /// <summary>Gets the number of video frames written.</summary>
-    public int CapturedFrames => _capturedFrames;
+    public int CapturedFrames => _gpuEncoder is null
+        ? _capturedFrames
+        : (_completed ? _gpuEncoder.EncodedFrames : _gpuEncoder.SubmittedFrames);
 
     /// <summary>Gets the video width, or zero before the first frame.</summary>
-    public int Width => _width;
+    public int Width => _gpuEncoder?.Width ?? _width;
 
     /// <summary>Gets the video height, or zero before the first frame.</summary>
-    public int Height => _height;
+    public int Height => _gpuEncoder?.Height ?? _height;
 
     /// <summary>Gets the first recorder failure, or <see langword="null"/> when none occurred.</summary>
     public string? Failure { get; private set; }
@@ -137,8 +198,11 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
     /// <summary>Gets the effective recording settings.</summary>
     public VideoRecordingSettings Settings => _settings;
 
-    /// <summary>Gets the FFmpeg encoder selected for this recording.</summary>
-    public string Encoder => _encoder;
+    /// <summary>
+    /// Gets the effective video encoder name: the Media Foundation hardware encoder on the
+    /// GPU backend, or the FFmpeg encoder on the CPU backend.
+    /// </summary>
+    public string Encoder => _gpuEncoder?.EncoderName ?? _gpuEncoderName ?? _encoder;
 
     /// <summary>Gets the effective video frame rate.</summary>
     public double EffectiveFramesPerSecond => _frameRateNumerator / (double)_frameRateDenominator;
@@ -157,9 +221,24 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
             size = string.Create(CultureInfo.InvariantCulture, $"{width}x{height}");
         }
 
+        string encoder = Backend == VideoRecordingBackend.Gpu
+            ? "GPU " + Encoder
+            : Encoder;
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{_encoder}, {bitrate}, {size}, {EffectiveFramesPerSecond:0.##} fps");
+            $"{encoder}, {bitrate}, {size}, {EffectiveFramesPerSecond:0.##} fps");
+    }
+
+    /// <summary>Gets a short description of the per-frame performance and drop counters.</summary>
+    /// <returns>A human-readable statistics summary.</returns>
+    public string DescribeStats()
+    {
+        VideoRecordingStats stats = Stats;
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"dropped {stats.DroppedFrames}, max queue {stats.MaxQueueDepth}, "
+            + $"submit avg {stats.AverageSubmitMilliseconds:0.###} ms max {stats.MaxSubmitMilliseconds:0.###} ms, "
+            + $"encode avg {stats.AverageEncodeMilliseconds:0.###} ms max {stats.MaxEncodeMilliseconds:0.###} ms");
     }
 
     /// <summary>
@@ -216,6 +295,10 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
     /// <param name="maxFrames">Maximum frames to capture, or zero for unlimited.</param>
     /// <param name="settings">Encoder, bitrate, resolution, and frame-rate settings.</param>
     /// <param name="ffmpegPath">Optional explicit FFmpeg path; otherwise auto-detected.</param>
+    /// <param name="rendererSettings">
+    /// Optional presentation settings for the GPU backend's offscreen Direct3D 11 renderer;
+    /// the default is the accurate full-frame nearest output.
+    /// </param>
     /// <returns>A recorder ready to receive frames and audio.</returns>
     /// <exception cref="ArgumentException">The output path is missing.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A setting is invalid.</exception>
@@ -230,7 +313,8 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         int frameRateDenominator,
         int maxFrames,
         VideoRecordingSettings settings,
-        string? ffmpegPath = null)
+        string? ffmpegPath = null,
+        RendererSettings? rendererSettings = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
         ArgumentNullException.ThrowIfNull(settings);
@@ -248,9 +332,38 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
                 + "run '5do ffmpeg install', place ffmpeg beside 5DO, or set FIVEDO_FFMPEG to its executable path.");
         }
 
-        string encoder = SelectEncoder(
-            RunFfmpegCapture(ffmpeg, ["-hide_banner", "-encoders"]),
-            settings.Codec);
+        bool useGpu = false;
+        string? fallbackReason = null;
+        string? gpuEncoderName = null;
+        if (settings.Backend == VideoRecordingBackend.Gpu)
+        {
+            GpuEncoderVendor? preferredVendor = ToGpuVendor(settings.Codec);
+            if (preferredVendor is null)
+            {
+                fallbackReason =
+                    $"The GPU recorder uses hardware H.264 (NVENC/QSV/AMF) only; {settings.Codec} requires the FFmpeg backend.";
+            }
+            else
+            {
+                GpuVideoEncoderInfo? probe = Direct3D11GpuMp4Encoder.Probe(preferredVendor.Value, out string? probeError);
+                if (probe is null)
+                {
+                    fallbackReason = probeError
+                        ?? "No Media Foundation hardware H.264 encoder is available.";
+                }
+                else
+                {
+                    useGpu = true;
+                    gpuEncoderName = probe.DisplayName;
+                }
+            }
+        }
+
+        string encoder = useGpu
+            ? "Media Foundation"
+            : SelectEncoder(
+                RunFfmpegCapture(ffmpeg, ["-hide_banner", "-encoders"]),
+                settings.Codec);
         var fullOutput = Path.GetFullPath(outputPath);
         var directory = Path.GetDirectoryName(fullOutput);
         if (!string.IsNullOrEmpty(directory))
@@ -273,7 +386,11 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
                 frameRateDenominator,
                 maxFrames,
                 settings,
-                encoder);
+                encoder,
+                useGpu,
+                fallbackReason,
+                gpuEncoderName,
+                rendererSettings);
         }
         catch
         {
@@ -298,7 +415,7 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
     public void OnFrame(VdlFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
-        if (_completed || _failed || (_maxFrames > 0 && _capturedFrames >= _maxFrames))
+        if (_completed || _failed || (_maxFrames > 0 && CapturedFrames >= _maxFrames))
         {
             return;
         }
@@ -314,6 +431,37 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
             _frameAccumulator -= _sourceFramesPerSecond;
         }
 
+        if (_useGpu && _gpuEncoder is null && !TryStartGpuEncoder(frame))
+        {
+            if (_failed)
+            {
+                return;
+            }
+        }
+
+        if (_gpuEncoder is { } gpuEncoder)
+        {
+            try
+            {
+                gpuEncoder.Present(frame);
+                if (gpuEncoder.Failure is { } gpuFailure)
+                {
+                    _failed = true;
+                    Failure = "The Media Foundation hardware encoder failed: " + gpuFailure;
+                }
+            }
+            catch (Exception exception) when (exception is IOException
+                or InvalidOperationException
+                or ArgumentException)
+            {
+                _failed = true;
+                Failure = "The GPU recorder failed: " + exception.Message;
+            }
+
+            return;
+        }
+
+        long frameStart = Stopwatch.GetTimestamp();
         if (_videoProcess is null && !StartVideo(frame))
         {
             return;
@@ -343,12 +491,93 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         {
             _videoInput!.Write(destination.PixelSpan);
             _capturedFrames++;
+            long elapsed = Stopwatch.GetTimestamp() - frameStart;
+            _ffmpegFrameTicks += elapsed;
+            if (elapsed > _maxFfmpegFrameTicks)
+            {
+                _maxFfmpegFrameTicks = elapsed;
+            }
         }
         catch (IOException exception)
         {
             _failed = true;
             Failure = "The FFmpeg video encoder stopped accepting frames: " + exception.Message;
         }
+    }
+
+    private bool TryStartGpuEncoder(VdlFrame frame)
+    {
+        int width;
+        int height;
+        if (_settings.Resolution == VideoRecordingResolution.Native)
+        {
+            width = Math.Max(2, frame.SourceWidth & ~1);
+            height = Math.Max(2, frame.SourceHeight & ~1);
+        }
+        else
+        {
+            (width, height) = VideoRecordingSettings.GetOutputSize(_settings.Resolution);
+        }
+
+        GpuEncoderVendor vendor = ToGpuVendor(_settings.Codec) ?? GpuEncoderVendor.Auto;
+        int bitrate = _settings.BitrateKbps > 0
+            ? checked(_settings.BitrateKbps * 1000)
+            : _settings.Quality switch
+            {
+                VideoRecordingQuality.Low => 2_000_000,
+                VideoRecordingQuality.High => 8_000_000,
+                _ => 4_000_000,
+            };
+        try
+        {
+            _gpuEncoder = new Direct3D11GpuMp4Encoder(
+                _videoPath,
+                width,
+                height,
+                _frameRateNumerator,
+                _frameRateDenominator,
+                bitrate,
+                vendor,
+                _rendererSettings);
+            _width = width;
+            _height = height;
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or InvalidOperationException
+            or PlatformNotSupportedException)
+        {
+            _useGpu = false;
+            _gpuEncoderName = null;
+            _fallbackReason = "The GPU recorder could not start: " + exception.Message;
+            try
+            {
+                _encoder = SelectEncoder(
+                    RunFfmpegCapture(_ffmpegPath, ["-hide_banner", "-encoders"]),
+                    _settings.Codec);
+            }
+            catch (Exception encoderException) when (encoderException is InvalidOperationException)
+            {
+                _failed = true;
+                Failure = encoderException.Message;
+            }
+
+            return false;
+        }
+    }
+
+    internal static GpuEncoderVendor? ToGpuVendor(VideoRecordingCodec codec)
+    {
+        return codec switch
+        {
+            VideoRecordingCodec.Auto => GpuEncoderVendor.Auto,
+            VideoRecordingCodec.H264Nvenc => GpuEncoderVendor.Nvenc,
+            VideoRecordingCodec.H264Qsv => GpuEncoderVendor.Qsv,
+            VideoRecordingCodec.H264Amf => GpuEncoderVendor.Amf,
+            _ => null,
+        };
     }
 
     /// <summary>Finalizes the video, audio, and MP4 mux. Safe to call twice.</summary>
@@ -365,6 +594,28 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         _completed = true;
         try
         {
+            if (_gpuEncoder is not null)
+            {
+                try
+                {
+                    _gpuEncoder.Complete();
+                    if (_gpuEncoder.EncodedFrames == 0)
+                    {
+                        throw new InvalidOperationException(
+                            Failure ?? "No video frames were captured.");
+                    }
+
+                    _audio.Dispose();
+                    Mux();
+                }
+                finally
+                {
+                    _gpuEncoder.Dispose();
+                }
+
+                return;
+            }
+
             if (_videoProcess is null || _capturedFrames == 0)
             {
                 throw new InvalidOperationException(
@@ -405,6 +656,7 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
             {
                 Failure ??= exception.Message;
                 KillVideoProcess();
+                _gpuEncoder?.Dispose();
                 _audio.Dispose();
                 Cleanup();
             }

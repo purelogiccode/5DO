@@ -5555,3 +5555,31 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
   spectator selection is exposed through the CLI and protocol core. Pointer/peripheral
   state is not transmitted online, and save-state/reconnect limits are documented in
   [Lobby.md](Lobby.md) §7.
+
+### 1.1dq GPU zero-copy hardware-encoder recording (2026-12-17, VID-23)
+
+- `GpuMp4RecorderTests` covers adapter-vendor selection and mismatch refusal for
+  NVENC/QSV/AMF, `VideoRecordingSettings` backend validation, the direct
+  `Direct3D11GpuMp4Encoder` video-only MP4 path from GPU textures (stats and `ftyp`
+  verification), the `Mp4Recorder` GPU video+audio path, and the automatic FFmpeg
+  fallback for an explicit software codec with the reported reason.
+  `AppSettingsStoreTests` covers the schema-18 `Mp4Backend` round-trip and invalid-value
+  fallback; `CliRecordingTests` rejects an invalid `--record-backend`; existing
+  `Mp4RecorderTests`/GIF tests are unchanged. Full suite **3,436/3,436**.
+- Windows x64 evidence on the RTX 4070 host (FFmpeg 8.1.1, `panafz1.bin`):
+  - Lemmings (USA) ISO 600 frames, `--record-backend gpu`: `mp4Backend: "Gpu"`,
+    `mp4Encoder: "NVIDIA H.264 Encoder MFT (NVENC)"`, 600 frames, 320x240, 0 drops,
+    max queue depth 1, submit avg 0.184 ms / max 7.56 ms, encode avg 0.018 ms / max
+    0.82 ms; frame hash `0x28402075`, PC `0x00012C08`. The FFmpeg backend on the same
+    disc/BIOS/frames produced identical frame hash/PC at submit avg 0.251 ms / max
+    26.95 ms. Decoded MP4s compared at PSNR 62.2 dB average.
+  - Lemmings 600 source frames with `--record-resolution 1080p --record-mp4-fps 30`:
+    300 frames, 1440x1080, 30 fps, 0 drops, submit avg 0.204 ms, encode avg 0.022 ms.
+  - Road Rash (USA) ISO 600 frames: GPU and FFmpeg paths both finished at frame hash
+    `0x76175DC5` / PC `0x00001BD0`, 600 frames, GPU 0 drops, submit avg 0.173 ms / max
+    5.99 ms, encode avg 0.019 ms / max 0.88 ms.
+- Limits: the shipped GPU path is Windows Direct3D 11 offscreen + Media Foundation
+  hardware H.264 (NVENC/QSV/AMF) with FFmpeg AAC mux and fallback; explicit software
+  codecs and unavailable/mismatched vendors fall back to FFmpeg. OpenGL/Vulkan interop,
+  Linux VAAPI, and macOS VideoToolbox zero-copy recording remain tracked follow-ups
+  (`KnownIssues.md`, `ImplementationPlan.md` §5).

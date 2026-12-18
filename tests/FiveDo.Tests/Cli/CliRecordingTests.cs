@@ -11,6 +11,7 @@ public sealed class CliRecordingTests
     [InlineData("--record-bitrate", "-1")]
     [InlineData("--record-mp4-fps", "61")]
     [InlineData("--record-mp4-fps", "-1")]
+    [InlineData("--record-backend", "bogus")]
     [InlineData("--record-codec", "bogus")]
     [InlineData("--record-resolution", "bogus")]
     [InlineData("--record-gif-fps", "0")]

@@ -28,6 +28,7 @@
     <PackageVersion Include="Vortice.Direct3D11" Version="3.9.0" />
     <PackageVersion Include="Vortice.D3DCompiler" Version="3.9.0" />
     <PackageVersion Include="Vortice.DXGI" Version="3.9.0" />
+    <PackageVersion Include="Vortice.MediaFoundation" Version="3.9.0" />
     <PackageVersion Include="XenoAtom.ShaderCompiler.Build" Version="1.2.2" />
     <PackageVersion Include="CHDSharp" Version="1.7.7" />
     <PackageVersion Include="CCDSharp" Version="1.0.5" />

@@ -50,6 +50,16 @@
           "Vortice.DirectX": "3.9.0"
         }
       },
+      "Vortice.MediaFoundation": {
+        "type": "Direct",
+        "requested": "[3.9.0, )",
+        "resolved": "3.9.0",
+        "contentHash": "Xyu/O7hJ5OEV1sGESH1sKpZhzhOly3LL8vdGbItoIl8gwaY5r9POrfe0m6KKwUKW24g6cJsLKy5NT1clzodJlA==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "Vortice.DirectX": "3.9.0"
+        }
+      },
       "SharpGen.Runtime": {
         "type": "Transitive",
         "resolved": "2.4.2-beta",
@@ -84,7 +94,7 @@
       "fivedo.video": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.24.0, )"
+          "FiveDo.Core": "[1.25.1, )"
         }
       }
     }

@@ -133,6 +133,15 @@ public sealed unsafe partial class Direct3D11Renderer : ICpuFrameRenderer, IRend
     /// <summary>Gets the output format used by the renderer.</summary>
     public string OutputFormat => _outputFormat;
 
+    internal ID3D11Device Device => _device
+        ?? throw new InvalidOperationException("The Direct3D 11 device is not initialized.");
+
+    internal ID3D11DeviceContext DeviceContext => _context
+        ?? throw new InvalidOperationException("The Direct3D 11 context is not initialized.");
+
+    internal ID3D11Texture2D OutputTexture => _output?.Texture
+        ?? throw new InvalidOperationException("The Direct3D 11 output texture is not initialized.");
+
     /// <inheritdoc />
     public void Initialize(int width, int height)
     {
@@ -284,14 +293,30 @@ public sealed unsafe partial class Direct3D11Renderer : ICpuFrameRenderer, IRend
 
     private void CreateDevice()
     {
+        // VideoSupport is required for Media Foundation hardware encoder interop on the
+        // shared device; older or virtual adapters fall back to the plain hardware flags
+        // or WARP, where the GPU recording backend simply reports unavailable.
         Result result = D3D11.D3D11CreateDevice(
             null,
             DriverType.Hardware,
-            DeviceCreationFlags.BgraSupport,
+            DeviceCreationFlags.BgraSupport | DeviceCreationFlags.VideoSupport,
             [FeatureLevel.Level_11_0],
             out ID3D11Device? device,
             out FeatureLevel featureLevel,
             out ID3D11DeviceContext? context);
+        if (result.Failure)
+        {
+            Serilog.Log.Debug("Hardware Direct3D 11 device with video support unavailable; retrying with basic flags.");
+            result = D3D11.D3D11CreateDevice(
+                null,
+                DriverType.Hardware,
+                DeviceCreationFlags.BgraSupport,
+                [FeatureLevel.Level_11_0],
+                out device,
+                out featureLevel,
+                out context);
+        }
+
         if (result.Failure)
         {
             Serilog.Log.Debug("Hardware Direct3D 11 device unavailable; trying WARP.");
@@ -309,6 +334,15 @@ public sealed unsafe partial class Direct3D11Renderer : ICpuFrameRenderer, IRend
         _device = device ?? throw new InvalidOperationException("Direct3D 11 did not return a device.");
         _context = context ?? throw new InvalidOperationException("Direct3D 11 did not return an immediate context.");
         _featureLevel = featureLevel;
+        try
+        {
+            using ID3D11Multithread multithread = _device.QueryInterface<ID3D11Multithread>();
+            multithread.SetMultithreadProtected(true);
+        }
+        catch (SharpGenException exception)
+        {
+            Serilog.Log.Debug(exception, "Direct3D 11 multithread protection is unavailable.");
+        }
 
         using IDXGIDevice dxgiDevice = _device.QueryInterface<IDXGIDevice>();
         using IDXGIAdapter adapter = dxgiDevice.GetAdapter();

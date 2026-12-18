@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-17
 **Release:** v1.25.1 (deep-review fixes and published Windows setup installers)
-**Suite:** 3,430/3,430
+**Suite:** 3,436/3,436
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -26,20 +26,23 @@ measurement.
    GPU CEL probe is explicitly deferred; it is not current release work. `UX-71`
    per-device controller mapping, `AUD-03` live audio-device recovery, `UX-68` ARM60
    GDB stub, `UX-66` four-player netplay/spectator mode, and `UX-69` encrypted netplay
-   transport are complete. The next code candidates are `UX-70` and the
-   `VID-23` GPU zero-copy recording candidate; none is blocked by external services
-   (GPU-specific evidence needs the named hardware).
+   transport are complete. `UX-70` is deferred by owner decision (2026-12-17) because it
+   depends on the deferred `UX-53` parser. `VID-23` GPU zero-copy hardware-encoder recording
+   (Windows Direct3D 11 + Media Foundation NVENC/QSV/AMF with FFmpeg fallback) is complete.
+   No bounded code candidate remains open; the remaining items are external, hardware, or
+   deferred/blocked (§2, §5).
 2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io), `REL-10`
    (EmuDeck/RetroDeck upstream), and `NET-02` (GameLobby certificate renewal plus a fresh
    two-NAT reconnect run) need accounts, upstream acceptance, or the live lobby.
 3. **Hardware/evidence:** `REL-09` physical gamepad/audio inside the Flatpak;
-   `PLAT-05`/`PLAT-06`/`PLAT-17` when the named macOS/GLES hardware is available;
-   `SYS-29` when representative real MDS/CCD images are available.
+   `PLAT-05`/`PLAT-06`/`PLAT-17` when the named macOS/GLES hardware is available.
+   `SYS-29` is deferred by owner decision (2026-12-17).
 4. **Release automation:** `REL-15` ships the unsigned download/verify/stage/restart path
    for Windows ZIP, Linux AppImage/tarball, and macOS DMG, including rollback, the
    `update download|install` CLI, instance-lock refusal while the desktop is running, and
    1.22.9-to-1.23.0 plus 1.23.9-to-1.24.0 acceptance on Windows and Linux x64. Remaining:
-   signed-manifest verification and silent/background apply after `UX-16`.
+   signed-manifest verification and silent/background apply, deferred by owner decision
+   (2026-12-17) with `UX-16`.
 5. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
    settings, `UX-55` per-game notes, `UX-59` visual patch creator, `UX-57` per-game
    settings, and `UX-67` hardware inspector are complete. `UX-53` CEL/VRAM inspector is
@@ -49,9 +52,10 @@ measurement.
    tracking, `UX-62` per-game data cleanup, `UX-65` local IPC control, `UX-68` ARM60 GDB
    stub, `UX-71` per-device controller mapping, `UX-66` four-player netplay/spectator
    mode, and `UX-69` encrypted netplay transport are complete. `UX-60` disc ripper is
-   deferred by owner decision (2026-12-12); `UX-70` is the remaining bounded developer
-   candidate. `VID-23` is the new GPU zero-copy hardware-encoder recording candidate in
-   §2.5.
+   deferred by owner decision (2026-12-12); `UX-70` CEL capture/replay is deferred by
+   owner decision (2026-12-17) because it depends on the deferred `UX-53` parser.
+   `VID-23` GPU zero-copy hardware-encoder recording is complete (§4.4); its
+   OpenGL/Vulkan/Linux/macOS follow-ups are tracked in §5.
 
 `REL-14` is an external RetroAchievements review; `TEST-09` is owner-deferred.
 
@@ -126,7 +130,7 @@ measurement.
     controller, and reaches gameplay without a keyboard; setup steps are in
     `Installation.md`.
 
-- [ ] **REL-15 — Automatic updates (in-app updater)** — **Partial / blocked on UX-16 for unattended apply**, M.
+- [ ] **REL-15 — Automatic updates (in-app updater)** — **Partial / signed apply deferred with UX-16 (2026-12-17)**, M.
   - Shipped: opt-in startup check, release-feed parsing, cache, update dialog, release-page
     browser launch, and the unsigned one-click path. The updater downloads the matching
     release bundle over HTTPS, verifies it against the release `SHA256SUMS.txt`, stages it,
@@ -139,8 +143,9 @@ measurement.
     Linux x64, and a local 1.23.9 bundle updated to the published 1.24.0 on both platforms;
     portable settings, saves, and games were preserved, and forced new-process failures
     rolled back to 1.22.9 on both platforms.
-  - Remaining (after `UX-16`): signed-manifest verification, silent/background apply, and
-    installer integration that trusts the signed publisher.
+  - Remaining (deferred with `UX-16`, owner decision 2026-12-17): signed-manifest
+    verification, silent/background apply, and installer integration that trusts the
+    signed publisher.
   - Done when: Windows portable/installer and AppImage/DMG paths download, verify, and
     apply an update with rollback on failure; offline/declined behavior still works; docs
     record the trust model and the unsigned-download limitation.
@@ -161,40 +166,15 @@ measurement.
 
 ### 2.5 P2/P3 - Media, hardware, and preservation
 
-- [ ] **SYS-29 - Representative real-image validation** - **Partial / needs images**, M.
-  - Shipped: read-only Alcohol MDS/MDX and CloneCD CCD/IMG/SUB readers, factory/scanner/
-    file-picker wiring, prepared-CUE cache, synthetic/malformed tests, and one real MDS v2
-    fixture.
-  - Remaining: open representative real 3DO MDS/MDF and CCD/IMG/SUB images, list tracks,
-    verify sectors, and compare the 600-frame hash/PC with the equivalent BIN/CUE.
+- [ ] **SYS-29 - Representative real-image validation** - **Deferred (owner, 2026-12-17)**, M.
+  - Deferred by owner decision; not current work. Shipped: read-only Alcohol MDS/MDX and
+    CloneCD CCD/IMG/SUB readers, factory/scanner/file-picker wiring, prepared-CUE cache,
+    synthetic/malformed tests, and one real MDS v2 fixture. Remaining if resumed: open
+    representative real 3DO MDS/MDF and CCD/IMG/SUB images, list tracks, verify sectors,
+    and compare the 600-frame hash/PC with the equivalent BIN/CUE.
   - Done when: representative images open, list tracks, verify sectors, and boot to the
     same 600-frame hash/PC as BIN/CUE; malformed inputs fail with typed errors; tests/docs
     record the evidence.
-
-- [ ] **VID-23 - GPU zero-copy hardware-encoder recording** - **Candidate**, L.
-  - Gap: `Mp4Recorder`/`GifRecorder` currently assemble BGRA frames on the CPU and stream
-    raw video to an external FFmpeg. FFmpeg can already select hardware encoders
-    (`nvenc`, `qsv`, `amf`, `videotoolbox`), but frames still cross CPU RAM and a
-    raw-video pipe before reaching the encoder.
-  - Remaining: add an opt-in GPU recording backend that captures 5DO's own rendered
-    offscreen/present texture and submits it directly to a hardware encoder without a
-    per-frame CPU BGRA readback or raw-frame pipe. Do not use OBS-style DLL injection or
-    require Windows Graphics Capture for native recording; 5DO controls its own
-    OpenGL/D3D11/Vulkan renderers. Start with a Windows D3D11 path using Media Foundation
-    or vendor encoder interop (NVENC/AMF/QSV), keep the existing external-FFmpeg recorder
-    as the universal fallback, then add OpenGL/Vulkan interop and Linux VAAPI / macOS
-    VideoToolbox backends as follow-ups. Keep recording off the emulation thread with a
-    bounded queue and documented drop policy; preserve deterministic emulation, frame
-    hashes, save states, movie verification, and the existing WAV/AAC audio path.
-  - Done when: a Windows D3D11 hardware-encoder path records an MP4 from GPU surfaces
-    with no per-frame CPU BGRA assembly/pipe, selects an available NVENC/QSV/AMF encoder
-    with graceful fallback to the current FFmpeg path, and has recorded per-frame
-    performance/drop measurements; emulation hashes, save states, movie verification, and
-    existing MP4/GIF tests remain unchanged; CLI/desktop settings and docs expose the
-    backend, fallback, codec limits, driver/packaging requirements, and the distinction
-    between GPU presented-frame captures and CPU `FrameAssembler` oracle captures;
-    remaining OpenGL/Vulkan/Linux/macOS paths are implemented or explicitly tracked as
-    follow-ups.
 
 ### 2.7 P2/P3 - RPCS3-benchmark patches, tools, and UX
 
@@ -218,9 +198,9 @@ config).
 
 ### 2.8 P2/P3 - Additional 5DO-native features
 
-These come from the 5DO platform and preservation review, not RPCS3 parity. `UX-60` is
-deferred by owner decision (2026-12-12); the rest are bounded input, audio, netplay, and
-developer candidates.
+These come from the 5DO platform and preservation review, not RPCS3 parity. `UX-60`
+(deferred 2026-12-12) and `UX-70` (deferred 2026-12-17) are deferred by owner decision;
+neither is current work.
 
 | ID | Gap |
 |---|---|
@@ -234,8 +214,10 @@ developer candidates.
     against the configured Redump/No-Intro DAT. Reuse the physical-disc source,
     `DiscImageWriter`, `DiscHealthCache`, and `disc verify` when resumed.
 
-- [ ] **UX-70 - CEL frame capture and replay** - **Candidate**, L.
-  - Remaining: extend `UX-53` from inspection to deterministic replay: record the CEL
+- [ ] **UX-70 - CEL frame capture and replay** - **Deferred (owner, 2026-12-17)**, L.
+  - Deferred by owner decision; not current work. It depends on the deferred `UX-53`
+    parser and captures/parser would have to be built fresh if resumed. The scope is to
+    extend `UX-53` from inspection to deterministic replay: record the CEL
     command stream plus VRAM/CLUT/SPORT snapshot and replay it without the CPU for
     GPU-parity and regression tests; reuse the `UX-53` parser and the `VID-21` profiler
     counters. Capture files should attach to diagnostics bundles and the CLI.
@@ -562,6 +544,23 @@ history remains in git history; the checklist below is the current record.
   [KnownIssues.md](KnownIssues.md), `docs/data/vid20-true2x-corpus.csv`.
 - [X] **VID-22** — High-refresh frame interpolation.
   Evidence: [Video.md](Video.md), [Performance.md](Performance.md).
+- [X] **VID-23** — GPU zero-copy hardware-encoder recording: an opt-in `Gpu` MP4 backend
+  renders the VDL frame on an offscreen Direct3D 11 renderer and submits its output texture
+  to a Media Foundation hardware H.264 encoder (NVENC/QSV/AMF selected from the registered
+  hardware MFTs and active adapter) as DXGI surface samples through a bounded GPU texture
+  ring and worker thread, with no per-frame CPU BGRA assembly or raw-video pipe. The GPU
+  frame is dropped (counted) when the ring is full; the existing FFmpeg raw-BGRA recorder
+  remains the default and universal fallback (including explicit software codecs), and
+  audio stays on the existing WAV/AAC mux path. CLI `--record-backend ffmpeg|gpu`, desktop
+  **MP4 backend** (schema 18 `Mp4Backend`), fallback reporting, and per-frame
+  submit/encode/drop/queue stats are exposed in text/JSON/logs. Evidence: 600-frame
+  Lemmings (USA) and Road Rash (USA) Windows GPU runs matched FFmpeg-path frame hash/PC,
+  0 drops, 600 frames at native 320x240 and 300 frames at 1440x1080/30 fps, GPU-vs-CPU
+  decoded PSNR 62.2 dB average; [TestCorpus.md](TestCorpus.md) 1.1dq,
+  [Video.md](Video.md) §8, [Performance.md](Performance.md) §8.13,
+  [CliReference.md](CliReference.md), [Configuration.md](Configuration.md),
+  [UserGuide.md](UserGuide.md), [KnownIssues.md](KnownIssues.md),
+  `GpuMp4RecorderTests`, `Mp4RecorderTests`, `CliRecordingTests`, `AppSettingsStoreTests`.
 
 ### 4.5 Netplay
 
@@ -629,15 +628,16 @@ history remains in git history; the checklist below is the current record.
 These are not actionable checklist items until the named condition changes. The blocked
 open features `REL-14`, `PLAT-05`, `PLAT-06`, and `PLAT-17` are listed in §2 with their
 status; `REL-15` ships the unsigned download/verify/stage/restart path and
-only the signed, silent-apply phase waits on `UX-16`.
+its signed, silent-apply phase is deferred with `UX-16` (owner decision 2026-12-17).
 
 - [ ] **UX-42 bonus/specialty/exclusive set selection** — **Blocked by API.** The
   RetroAchievements web API has no endpoint that lists a game's subsets; scraping is not
   acceptable. Revisit if a supported endpoint or maintained mapping exists.
-- [ ] **UX-16 signing/notarization** - **Blocked (certificate/account).** Windows signing
-  certificate and Apple developer account are required; unsigned Windows x64/arm64 setup
-  installers are built and published by the release workflow, and current artifacts remain
-  unsigned. Revisit when both are available and signed artifacts pass the release gate.
+- [ ] **UX-16 signing/notarization** - **Deferred (owner, 2026-12-17; certificate/account).**
+  Windows signing certificate and Apple developer account are required; unsigned Windows
+  x64/arm64 setup installers are built and published by the release workflow, and current
+  artifacts remain unsigned. Deferred by owner decision at this time; revisit when both are
+  available and signed artifacts pass the release gate.
 - [ ] **PLAT-19 native Wayland Vulkan surface** — **Blocked (Avalonia).** Avalonia 12.2
   has no officially supported native Wayland child-window/subsurface handoff. Revisit when
   Avalonia supports Wayland in the default backend.
@@ -662,6 +662,11 @@ only the signed, silent-apply phase waits on `UX-16`.
   oracle and the default. Revisit only for a title-specific prototype, starting with Road
   Rash; see [GpuCelFeasibility.md](GpuCelFeasibility.md), [CliReference.md](CliReference.md),
   [Compatibility.md](Compatibility.md) §10.5C.
+- [ ] **VID-23 cross-platform zero-copy follow-ups** — **Tracked follow-up (not current
+  work).** The shipped GPU recorder is the Windows Direct3D 11 offscreen renderer plus
+  Media Foundation hardware H.264 (NVENC/QSV/AMF) with FFmpeg fallback. OpenGL/Vulkan
+  texture-export interop, Linux VAAPI, and macOS VideoToolbox zero-copy recording paths
+  remain unshipped; FFmpeg stays required for the AAC mux and the universal fallback.
 - [ ] **VID-01 true 640x480 / 4K internal CEL** - **Out of scope.** Open-ended 4K research;
   `VID-20` completed the bounded 2x slice.
 - [ ] **VID-19 true 2x residual** — **Closed by `VID-20`.** Wide-mode sampling, bitmap/
@@ -714,18 +719,19 @@ only the signed, silent-apply phase waits on `UX-16`.
 2. **Release and packaging:** publish `REL-08`/`REL-10`; `REL-09` repository/sandbox tooling
    is shipped with physical gamepad/audio acceptance remaining. `REL-15` ships the
    unsigned download/verify/stage/restart path; signed-manifest verification and
-   silent apply wait on `UX-16` signing.
+   silent apply are deferred with `UX-16` (owner decision 2026-12-17).
 3. **Product quick wins:** complete — `UX-40`, `UX-41`, `UX-43`, `UX-48`, `UX-50`.
 4. **Library 2.0:** complete — `UX-39`.
 5. **Accessibility and couch play:** complete — `UX-44`.
 6. **RetroAchievements 2.0:** complete — `UX-42`; bonus subsets blocked by API.
 7. **Netplay:** `NET-02` certificate renewal and fresh two-NAT acceptance. `NET-03` complete.
 8. **Rendering:** `VID-20` true-2x completeness is complete; the `VID-21` GPU CEL probe
-   is explicitly deferred. `VID-23` GPU zero-copy hardware-encoder recording is a new
-   candidate (Windows D3D11 first; the current external-FFmpeg pipeline remains the
-   fallback).
-9. **Media/preservation:** `SYS-29` real MDS/CCD evidence. `SYS-31` ODE virtual-disc
-   guest API is complete, including the real ODE-aware homebrew browse/launch run.
+   is explicitly deferred. `VID-23` GPU zero-copy hardware-encoder recording is complete
+   for Windows Direct3D 11 + Media Foundation NVENC/QSV/AMF with FFmpeg fallback; the
+   OpenGL/Vulkan/Linux/macOS follow-ups are tracked in §5.
+9. **Media/preservation:** `SYS-29` real MDS/CCD evidence is deferred by owner decision
+   (2026-12-17). `SYS-31` ODE virtual-disc guest API is complete, including the real
+   ODE-aware homebrew browse/launch run.
    `SYS-30` and `SYS-32` disc patches are complete. `AUD-03` live audio endpoint
    hot-plug/Bluetooth reconnect recovery is complete.
 10. **Platform evidence:** `PLAT-06`, `PLAT-17`, and `PLAT-05` when the named hardware is
@@ -737,9 +743,9 @@ only the signed, silent-apply phase waits on `UX-16`.
 12. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
     tracking, `UX-62` per-game data cleanup, `UX-65` local IPC control, `UX-68` ARM60 GDB
     stub, `UX-71` per-device controller mapping, `UX-66` four-player netplay/spectator
-    mode, and `UX-69` encrypted netplay transport are complete; `UX-60` disc ripper is
-    deferred by owner decision (2026-12-12); `UX-70` is the remaining bounded developer
-    candidate.
+    mode, and `UX-69` encrypted netplay transport are complete; `UX-60` disc ripper
+    (2026-12-12) and `UX-70` CEL capture/replay (2026-12-17) are deferred by owner
+    decision.
 
 **Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform
 smoke, or packaging gate is failing.

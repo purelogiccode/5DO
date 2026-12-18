@@ -95,8 +95,8 @@ short version:
 - `REL-08` AUR/AppImageHub/itch.io listings and `REL-10` EmuDeck/RetroDeck integration;
   `REL-09` Flatpak repository/sandbox diagnostics are shipped, with physical
   gamepad/audio/display-sleep acceptance remaining.
-- `UX-16` signed Windows/macOS artifacts when the certificate and Apple account are
-  available.
+- `UX-16` signed Windows/macOS artifacts (deferred by owner decision 2026-12-17 until the
+  certificate and Apple account are available).
 
 **Product and UX**
 
@@ -140,17 +140,23 @@ short version:
 
 **Rendering and preservation**
 
-- `SYS-29` representative real 3DO MDS/MDF and CloneCD CCD/IMG/SUB validation; the
-  readers and synthetic data/audio tests are complete.
+- `SYS-29` representative real 3DO MDS/MDF and CloneCD CCD/IMG/SUB validation is
+  deferred by owner decision (2026-12-17); the readers and synthetic data/audio tests are
+  complete.
 - `SYS-30` user-supplied IPS/BPS disc patches for translations and bug fixes.
 - `SYS-31` Opera-style ODE virtual-disc guest API (shipped in the device, CLI, and
   desktop; validated with the 3DO ODE Menu homebrew browsing and launching a disc).
 - `SYS-32` xdelta3/VCDIFF patch support with LZMA/DJW secondary compression,
   `disc patch inspect`, and CHD extract-patch-re-encode.
 - `VID-20` true-2x production completeness is shipped; the `VID-21` GPU CEL probe is
-  deferred. `UX-53` CEL/VRAM inspection and `UX-70` capture/replay remain the
-  bounded CEL research path.
-- `REL-15` in-app updater after `UX-16` signing.
+  deferred. `UX-53` CEL/VRAM inspection and `UX-70` capture/replay are deferred by owner
+  decision (2026-12-12 and 2026-12-17).
+- `VID-23` GPU zero-copy hardware-encoder recording is shipped for Windows Direct3D 11 +
+  Media Foundation hardware H.264 (NVENC/QSV/AMF) with FFmpeg fallback; OpenGL/Vulkan
+  interop, Linux VAAPI, and macOS VideoToolbox zero-copy backends remain tracked
+  follow-ups.
+- `REL-15` in-app updater signed/silent phase deferred with `UX-16` (2026-12-17);
+  unsigned download/verify/stage/restart is shipped.
 
 **Accuracy residuals (not release blockers)**
 

@@ -3845,6 +3845,14 @@ public partial class MainWindow : Window, IDisposable
         var previousFrameSkip = _runner?.FrameSkip ?? _settings.FrameSkip;
         try
         {
+            RendererSettings presented = _settings.ToRendererSettings(_gameId);
+            RendererSettings recordingRenderer = presented with
+            {
+                Aspect = AspectMode.Stretch,
+                IntegerScale = false,
+                FrameInterpolation = false,
+                Vsync = false,
+            };
             recorder = Mp4Recorder.Start(
                 path,
                 _machine.FramesPerSecond,
@@ -3853,12 +3861,14 @@ public partial class MainWindow : Window, IDisposable
                 0,
                 new VideoRecordingSettings
                 {
+                    Backend = _settings.ResolveMp4Backend(),
                     Quality = _settings.ResolveMp4Quality(),
                     Codec = _settings.ResolveMp4Codec(),
                     BitrateKbps = _settings.ResolveMp4BitrateKbps(),
                     Resolution = _settings.ResolveMp4Resolution(),
                     FrameRate = _settings.ResolveMp4FrameRate(),
-                });
+                },
+                rendererSettings: recordingRenderer);
             _mp4Recorder = recorder;
             _mp4Path = path;
             _mp4PreviousFrameSkip = previousFrameSkip;
@@ -3878,12 +3888,21 @@ public partial class MainWindow : Window, IDisposable
             }
 
             RecordMp4MenuItem.Header = "Stop MP4 Recording";
+            if (recorder.FallbackReason is { } fallbackReason)
+            {
+                ShowOsd("GPU recording unavailable; using FFmpeg.", OsdSeverity.Warning);
+                _logger.ForCategory(LogCategory.Video).Information(
+                    "MP4 recording backend fell back to FFmpeg: {Reason}",
+                    fallbackReason);
+            }
+
             ShowOsd($"Recording MP4: {Path.GetFileName(path)}", OsdSeverity.Success);
             StatusText.Text = $"Recording MP4: {path} ({recorder.DescribeSettings()}).";
             _logger.ForCategory(LogCategory.Video).Information(
-                "MP4 recording started: {Path} ({Settings}).",
+                "MP4 recording started: {Path} ({Settings}, backend {Backend}).",
                 path,
-                recorder.DescribeSettings());
+                recorder.DescribeSettings(),
+                recorder.Backend);
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
@@ -3993,15 +4012,24 @@ public partial class MainWindow : Window, IDisposable
             recorder.Complete();
             if (path is not null)
             {
+                VideoRecordingStats stats = recorder.Stats;
                 StatusText.Text =
-                    $"MP4 saved: {path} ({recorder.CapturedFrames} frames, {recorder.Width}x{recorder.Height}).";
+                    $"MP4 saved: {path} ({recorder.CapturedFrames} frames, {recorder.Width}x{recorder.Height}, {recorder.Backend}, {stats.DroppedFrames} dropped).";
                 ShowOsd($"MP4 saved: {Path.GetFileName(path)}", OsdSeverity.Success);
                 _logger.ForCategory(LogCategory.Video).Information(
-                    "MP4 recording saved: {Path} ({Frames} frames, {Width}x{Height}).",
+                    "MP4 recording saved: {Path} ({Frames} frames, {Width}x{Height}, backend {Backend}, encoder {Encoder}, dropped {Dropped}, max queue {MaxQueue}, submit avg {AverageSubmit:F3} ms max {MaxSubmit:F3} ms, encode avg {AverageEncode:F3} ms max {MaxEncode:F3} ms).",
                     path,
                     recorder.CapturedFrames,
                     recorder.Width,
-                    recorder.Height);
+                    recorder.Height,
+                    recorder.Backend,
+                    recorder.Encoder,
+                    stats.DroppedFrames,
+                    stats.MaxQueueDepth,
+                    stats.AverageSubmitMilliseconds,
+                    stats.MaxSubmitMilliseconds,
+                    stats.AverageEncodeMilliseconds,
+                    stats.MaxEncodeMilliseconds);
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException)

@@ -61,8 +61,9 @@ pull requests.
 - M3U/M3U8 playlists for multi-disc games
 
 MDS images with a user password prompt, and CloneCD images with scrambled data tracks,
-are rejected with an actionable message. Real 3DO MDS/CCD boot-hash parity is still
-pending representative images (`SYS-29`).
+are rejected with an actionable message. Real 3DO MDS/CCD boot-hash parity is tracked by
+`SYS-29`, which is deferred by owner decision (2026-12-17) until representative images
+are available.
 
 ### How do I open a game from a launcher?
 

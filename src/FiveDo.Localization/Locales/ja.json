@@ -406,6 +406,7 @@
     "ui.integer_scaling": "整数倍拡大",
     "ui.vsync_where_supported": "VSync (対応環境のみ)",
     "ui.display_refresh": "ディスプレイリフレッシュレート",
+    "ui.mp4_backend": "MP4 バックエンド",
     "ui.mp4_quality": "MP4 画質",
     "ui.mp4_codec": "MP4 コーデック",
     "ui.mp4_bitrate": "MP4 ビットレート",

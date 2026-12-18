@@ -927,18 +927,26 @@ read-only). You can also run **Settings > Install FFmpeg**, install it on `PATH`
 set `FIVEDO_FFMPEG`, or place `ffmpeg`/`ffmpeg.exe` beside 5DO. The recorder reads
 FFmpeg's encoder list and prefers `libx264`, then a platform H.264 encoder, and falls
 back to FFmpeg's `mpeg4` encoder; audio is 44.1 kHz stereo AAC at 192 kb/s. Under
-**Settings > Video > Recording** choose the quality preset (Low, Medium, or High),
-codec (Auto, libx264, NVENC, Quick Sync, AMF, VideoToolbox, or MPEG-4), an optional
-average bitrate, the output resolution (native, 640x480, 960x720, or 1440x1080), and the
-capture frame rate (source or 10-60 fps). Lower frame rates decimate captured frames
-after presentation; emulation, audio, and save states still run at full speed. A
-hardware codec that the installed FFmpeg lacks fails with a typed error instead of
-silently falling back. The CLI equivalents are `--record-quality`, `--record-codec`,
-`--record-bitrate`, `--record-resolution`, `--record-mp4-fps`, and `--record-gif-fps`,
-and `run --json` reports the effective encoder, rate, size, and bitrate. Pause suspends
-capture (the gap is omitted), while fast-forward and rewind stop the recording so audio
-and video never desynchronize. A disc swap keeps recording only when the region/field
-rate is unchanged; a PAL/NTSC change stops it.
+**Settings > Video > Recording** choose the MP4 backend (FFmpeg or GPU), the quality
+preset (Low, Medium, or High), codec (Auto, libx264, NVENC, Quick Sync, AMF,
+VideoToolbox, or MPEG-4), an optional average bitrate, the output resolution (native,
+640x480, 960x720, or 1440x1080), and the capture frame rate (source or 10-60 fps).
+Lower frame rates decimate captured frames after presentation; emulation, audio, and
+save states still run at full speed. The default FFmpeg backend assembles CPU frames and
+streams them to FFmpeg; a hardware codec that the installed FFmpeg lacks fails with a
+typed error instead of silently falling back. The opt-in **GPU** backend (Windows)
+renders on Direct3D 11 and submits the output texture directly to a Media Foundation
+hardware H.264 encoder (NVENC, QSV, or AMF), with no CPU frame pipe; it supports
+hardware H.264 only and silently falls back to FFmpeg with a visible notice/reason when
+no matching encoder or driver is available or when a software codec is selected. Low,
+Medium, and High map to 2/4/8 Mb/s on the GPU backend unless an average bitrate is set.
+The CLI equivalents are `--record-backend ffmpeg|gpu`, `--record-quality`,
+`--record-codec`, `--record-bitrate`, `--record-resolution`, `--record-mp4-fps`, and
+`--record-gif-fps`, and `run --json` reports the effective backend/fallback, encoder,
+rate, size, bitrate, dropped frames, queue depth, and submit/encode timings. Pause
+suspends capture (the gap is omitted), while fast-forward and rewind stop the recording
+so audio and video never desynchronize. A disc swap keeps recording only when the
+region/field rate is unchanged; a PAL/NTSC change stops it.
 Saving Settings during a recording keeps frame skip off. MKV output is not exposed yet. The gallery writes from the OpenGL
 output (or the CPU frame when GL is unavailable). Enable **Also save the native CPU
 frame with screenshots** in **Settings > Video** to write a second `-native.png`

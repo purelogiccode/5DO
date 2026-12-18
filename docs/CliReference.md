@@ -250,8 +250,9 @@ the BIOS file.
 | `--record-gif <path>` | off | Record emulated frames as an animated GIF. |
 | `--record-fps 1..60` | 30 | GIF capture rate (legacy alias of `--record-gif-fps`). The effective rate is clamped to 50 fps. |
 | `--record-gif-fps 1..60` | 30 | GIF capture rate; the effective rate is clamped to the 50 fps GIF animation limit. |
-| `--record-mp4 <path>` | off | Record the presented frames and DSP/CD audio as H.264/AAC MP4 through an external FFmpeg. |
-| `--record-quality low|medium|high` | `medium` | MP4 quality preset used when the bitrate is automatic (libx264 CRF 30/23/18; hardware encoders use the nearest equivalent). |
+| `--record-mp4 <path>` | off | Record the presented frames and DSP/CD audio as H.264/AAC MP4. |
+| `--record-backend ffmpeg|gpu` | `ffmpeg` | MP4 capture/encode backend. `ffmpeg` (alias `cpu`) assembles CPU BGRA frames and pipes them to FFmpeg; `gpu` renders on a Windows Direct3D 11 offscreen texture and submits GPU surface samples to a Media Foundation hardware H.264 encoder (NVENC/QSV/AMF), falling back to FFmpeg when unavailable. |
+| `--record-quality low|medium|high` | `medium` | MP4 quality preset used when the bitrate is automatic (libx264 CRF 30/23/18; Media Foundation GPU path 2/4/8 Mb/s average bitrate; FFmpeg hardware encoders use the nearest equivalent). |
 | `--record-codec auto|libx264|nvenc|qsv|amf|videotoolbox|mpeg4` | `auto` | MP4 encoder. `auto` prefers libx264, then a hardware H.264 encoder, then MPEG-4. A requested encoder that the installed FFmpeg lacks fails before the run with a typed error. |
 | `--record-bitrate <kbps>` | 0 | MP4 average video bitrate in kb/s. 0 uses the quality preset. Range 0-100000. |
 | `--record-resolution native|480p|720p|1080p` | `native` | MP4 output size. Fixed sizes are 640x480, 960x720, and 1440x1080 (4:3). |
@@ -270,17 +271,23 @@ the configured device is absent, and reopens a lost device without resetting emu
 is big-endian; use `set architecture arm` and `set endian big` before `target remote
 127.0.0.1:1234`. The stub exposes registers, CPU-visible memory, execution breakpoints,
 single-step, and continue; see [ARM60 GDB stub](GdbStub.md) for the full workflow.
-`--record-mp4` requires FFmpeg on `PATH`, `FIVEDO_FFMPEG`, or beside the apphost. Use
-`5do ffmpeg install` to download the pinned, verified build. Encoder selection reads
-FFmpeg's `-encoders` capability list before the first frame; an explicit
-`--record-codec` that is unavailable fails before the run with a typed error. Audio is
-AAC at 192 kb/s. `--record-quality` selects Low/Medium/High (CRF 30/23/18 for libx264)
-unless `--record-bitrate` sets an average bitrate. `--record-resolution` scales the
-presented frame in the recorder, and `--record-mp4-fps` decimates frames while keeping
-emulation and audio at full speed. Pause compresses the gap, and fast-forward/rewind are
-not captured. A failed MP4 finalize sets `ok` to `false`, adds an `mp4:` warning, omits
-`mp4Path`/`mp4Frames`, and exits with code 2; a missing FFmpeg is reported as an expected
-user error before the run starts.
+`--record-mp4` requires FFmpeg on `PATH`, `FIVEDO_FFMPEG`, or beside the apphost for the
+final AAC mux and the universal CPU path. Use `5do ffmpeg install` to download the pinned,
+verified build. On the `ffmpeg` backend, encoder selection reads FFmpeg's `-encoders`
+capability list before the first frame; an explicit `--record-codec` that is unavailable
+fails before the run with a typed error. On the `gpu` backend (Windows only), the
+Direct3D 11 offscreen output is submitted to a Media Foundation hardware H.264 encoder
+MFT (NVENC/QSV/AMF matching the active adapter); explicit `libx264`, `mpeg4`, or
+`videotoolbox` codecs, missing MFTs, or a vendor mismatch fall back to FFmpeg and print a
+`mp4:` notice with the reason. `--record-bitrate` sets an average bitrate; on the GPU
+backend the Low/Medium/High preset maps to 2/4/8 Mb/s when the bitrate is 0. Audio is AAC
+at 192 kb/s. `--record-resolution` scales/renders to the requested size, and
+`--record-mp4-fps` decimates frames while keeping emulation and audio at full speed.
+Pause compresses the gap, and fast-forward/rewind are not captured. Text output adds
+`mp4 backend:` and `mp4 stats:` lines (dropped frames, max queue depth, submit/encode
+average and max milliseconds); `--json` reports the same fields. A failed MP4 finalize
+sets `ok` to `false`, adds an `mp4:` warning, omits `mp4Path`/`mp4Frames`, and exits with
+code 2; a missing FFmpeg is reported as an expected user error before the run starts.
 
 ### Input and automation options
 
@@ -435,6 +442,8 @@ All fields are camelCase. Nullable fields are omitted or `null` when not applica
 | `gifPath`, `gifFrames`, `gifFrameRate` | string?, int?, double? | GIF output path, captured frame count, and effective capture rate when `--record-gif` is used. |
 | `mp4Path`, `mp4Frames` | string?, int? | MP4 output path and captured frame count when `--record-mp4` is used. |
 | `mp4Encoder`, `mp4FrameRate`, `mp4BitrateKbps`, `mp4Width`, `mp4Height`, `mp4Resolution` | string?, double?, int?, int?, int?, string? | Effective encoder, capture rate, requested bitrate (0 = preset), output size, and requested resolution for an MP4 recording. |
+| `mp4Backend`, `mp4FallbackReason` | string?, string? | Effective recording backend (`Ffmpeg` or `Gpu`) and the reason the requested GPU backend fell back to FFmpeg, when any. |
+| `mp4DroppedFrames`, `mp4MaxQueueDepth`, `mp4AverageSubmitMs`, `mp4MaxSubmitMs`, `mp4AverageEncodeMs`, `mp4MaxEncodeMs` | int?, int?, double?, double?, double?, double? | Per-recording frame drop/queue and performance measurements for the MP4 backend (GPU ring queue or CPU frame work). |
 | `fieldRate` | int | `60` for NTSC or `50` for PAL. |
 | `vdlModulo` | uint | VDLP line width. |
 | `pc` | uint | CPU program counter at the end. |

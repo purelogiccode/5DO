@@ -1423,6 +1423,7 @@ public sealed class AppSettingsStoreTests
         var path = Path.Combine(temp.Path, "settings.json");
         var settings = new AppSettings
         {
+            Mp4Backend = nameof(VideoRecordingBackend.Gpu),
             Mp4Quality = "High",
             Mp4Codec = nameof(VideoRecordingCodec.H264Nvenc),
             Mp4BitrateKbps = 12_000,
@@ -1433,6 +1434,7 @@ public sealed class AppSettingsStoreTests
 
         AppSettingsStore.Save(settings, path);
         AppSettings loaded = AppSettingsStore.Load(path);
+        Assert.Equal(VideoRecordingBackend.Gpu, loaded.ResolveMp4Backend());
         Assert.Equal(VideoRecordingQuality.High, loaded.ResolveMp4Quality());
         Assert.Equal(VideoRecordingCodec.H264Nvenc, loaded.ResolveMp4Codec());
         Assert.Equal(12_000, loaded.ResolveMp4BitrateKbps());
@@ -1440,6 +1442,7 @@ public sealed class AppSettingsStoreTests
         Assert.Equal(30, loaded.ResolveMp4FrameRate());
         Assert.Equal(20, loaded.ResolveGifFrameRate());
 
+        settings.Mp4Backend = "bogus";
         settings.Mp4Codec = "bogus";
         settings.Mp4BitrateKbps = -1;
         settings.Mp4Resolution = "bogus";
@@ -1447,6 +1450,7 @@ public sealed class AppSettingsStoreTests
         settings.GifFrameRate = 999;
         AppSettingsStore.Save(settings, path);
         loaded = AppSettingsStore.Load(path);
+        Assert.Equal(VideoRecordingBackend.Ffmpeg, loaded.ResolveMp4Backend());
         Assert.Equal(VideoRecordingCodec.Auto, loaded.ResolveMp4Codec());
         Assert.Equal(VideoRecordingSettings.MinBitrateKbps, loaded.ResolveMp4BitrateKbps());
         Assert.Equal(VideoRecordingResolution.Native, loaded.ResolveMp4Resolution());

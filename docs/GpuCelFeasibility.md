@@ -146,5 +146,5 @@ validation. Neither fits the current post-1.0 bounded-work queue.
   experimental internal 640x480 CEL path tracked by `VID-19`/`VID-20`.
 - Output upscaling, palette expansion, xBR/FSR/CRT/HQx/MMPX, and the GPU void pattern
   are presentation features and are unaffected by this decision.
-- `UX-53` (CEL/VRAM inspector) and `UX-70` (CEL capture/replay) remain the bounded
-  developer-tool path for CEL research.
+- `UX-53` (CEL/VRAM inspector) and `UX-70` (CEL capture/replay) are deferred by owner
+  decision (2026-12-12 and 2026-12-17) and are not current work.

@@ -351,6 +351,7 @@
           "FiveDo.Machine": "[1.25.1, )",
           "FiveDo.Storage": "[1.25.1, )",
           "FiveDo.Video": "[1.25.1, )",
+          "FiveDo.Video.Direct3D": "[1.25.1, )",
           "Serilog": "[4.4.2, )"
         }
       },
@@ -434,7 +435,8 @@
           "Serilog": "[4.4.2, )",
           "Vortice.D3DCompiler": "[3.9.0, )",
           "Vortice.DXGI": "[3.9.0, )",
-          "Vortice.Direct3D11": "[3.9.0, )"
+          "Vortice.Direct3D11": "[3.9.0, )",
+          "Vortice.MediaFoundation": "[3.9.0, )"
         }
       },
       "fivedo.video.opengl": {
@@ -473,7 +475,7 @@
       },
       "CHDSharp": {
         "type": "CentralTransitive",
-        "requested": "[1.7.5, )",
+        "requested": "[1.7.7, )",
         "resolved": "1.7.7",
         "contentHash": "cUp7Kk30PHJ9zvCY3xMyz+x9Ya5EVXKgI+UGp/1NgqB9Bl5ZtsD75rcFjN9mv9elxYqB9iVyHDDQndibnR8I+Q==",
         "dependencies": {
@@ -601,6 +603,16 @@
         "requested": "[3.9.0, )",
         "resolved": "3.9.0",
         "contentHash": "pbXmU1W/ta7SuKmLnGjrFCbhUSqLSZEFwpCblCWdb82b8OqVi38ndUYeyyOYT4ULdpoYx00gaxMmpo6zE0CLTA==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "Vortice.DirectX": "3.9.0"
+        }
+      },
+      "Vortice.MediaFoundation": {
+        "type": "CentralTransitive",
+        "requested": "[3.9.0, )",
+        "resolved": "3.9.0",
+        "contentHash": "Xyu/O7hJ5OEV1sGESH1sKpZhzhOly3LL8vdGbItoIl8gwaY5r9POrfe0m6KKwUKW24g6cJsLKy5NT1clzodJlA==",
         "dependencies": {
           "SharpGen.Runtime": "2.4.2-beta",
           "Vortice.DirectX": "3.9.0"

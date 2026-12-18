@@ -779,9 +779,25 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
 - Some code comments are stale (for example `EmulatorTuning.HighResolution` says the
   mode is reserved even though it is implemented). Treat behavior/tests as authoritative.
 
-## MP4 video recording (2026-11-26)
+## MP4 video recording (2026-11-26; GPU backend 2026-12-17, `VID-23`)
 
-- MP4 recording uses an **external FFmpeg**. 5DO does not bundle or redistribute FFmpeg
+- **GPU backend (`--record-backend gpu`, `Mp4Backend: "Gpu"`) is Windows-only and
+  opt-in.** It requires a Direct3D 11 hardware device with video support and a vendor
+  Media Foundation hardware H.264 encoder MFT installed by the GPU driver (NVIDIA NVENC,
+  Intel QSV, or AMD AMF); no native encoder DLLs are bundled (only managed
+  `Vortice.MediaFoundation` interop). It records the filtered offscreen Direct3D 11
+  rendered output, not the CPU `FrameAssembler` oracle frame, so output can differ
+  slightly in filtering and H.264 color conversion while emulation frame hashes, save
+  states, and audio are unchanged. Explicit `libx264`/`mpeg4`/`videotoolbox`
+  selections, a missing or mismatched hardware MFT, or a non-Windows host fall back to
+  the FFmpeg path with a visible `FallbackReason`. H.264 hardware encoding is the only
+  GPU codec; FFmpeg is still required for the final AAC mux and remains the default
+  universal backend. A bounded six-slot GPU texture ring drops the newest frame and
+  counts it if the encoder falls behind (0 drops in acceptance runs). OpenGL/Vulkan
+  texture-export interop, Linux VAAPI, and macOS VideoToolbox zero-copy backends are
+  explicitly tracked follow-ups and are not shipped.
+- MP4 recording uses an **external FFmpeg** (unless the Windows GPU backend encodes
+  video). 5DO does not bundle or redistribute FFmpeg
   or its codecs. When FFmpeg is missing, the desktop offers to download a pinned FFmpeg
   build (6.1.1 Windows, 7.0.2 Linux, 6.0 macOS) and **Settings > Install FFmpeg**
   does the same; the CLI uses

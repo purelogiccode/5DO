@@ -129,6 +129,12 @@ public partial class SettingsWindow : Window
         new(0, "Match display (unlimited)"),
     ];
 
+    private static readonly RecordingBackendOption[] _recordingBackendOptions =
+    [
+        new(VideoRecordingBackend.Ffmpeg, "FFmpeg (CPU frames, universal)"),
+        new(VideoRecordingBackend.Gpu, "GPU (Direct3D 11 + Media Foundation)"),
+    ];
+
     private static readonly RecordingQualityOption[] _recordingQualityOptions =
     [
         new(VideoRecordingQuality.Low, "Low"),
@@ -428,6 +434,10 @@ public partial class SettingsWindow : Window
         DisplayRefreshRateCombo.SelectionChanged += (_, _) => UpdateFrameInterpolationAvailability();
         VrrCheck.IsCheckedChanged += (_, _) => UpdateFrameInterpolationAvailability();
         UpdateFrameInterpolationAvailability();
+        RecordingBackendCombo.ItemsSource = _recordingBackendOptions;
+        RecordingBackendCombo.SelectedItem = _recordingBackendOptions.FirstOrDefault(
+                option => option.Value == settings.ResolveMp4Backend())
+            ?? _recordingBackendOptions[0];
         RecordingQualityCombo.ItemsSource = _recordingQualityOptions;
         RecordingQualityCombo.SelectedItem = _recordingQualityOptions.FirstOrDefault(
                 option => option.Value == settings.ResolveMp4Quality())
@@ -1436,6 +1446,9 @@ public partial class SettingsWindow : Window
             ? refreshRate.Value
             : AppSettings.DefaultDisplayRefreshRate;
         settings.FrameInterpolation = FrameInterpolationCheck.IsChecked == true;
+        settings.Mp4Backend = RecordingBackendCombo.SelectedItem is RecordingBackendOption backend
+            ? backend.Value.ToString()
+            : AppSettings.DefaultMp4Backend;
         settings.Mp4Quality = RecordingQualityCombo.SelectedItem is RecordingQualityOption quality
             ? quality.Value.ToString()
             : AppSettings.DefaultMp4Quality;
@@ -2783,6 +2796,12 @@ public partial class SettingsWindow : Window
         return string.Create(
             CultureInfo.InvariantCulture,
             $"{framesPerSecond} fps (custom)");
+    }
+
+    private sealed record RecordingBackendOption(VideoRecordingBackend Value, string Label)
+    {
+        /// <inheritdoc />
+        public override string ToString() => Label;
     }
 
     private sealed record RecordingQualityOption(VideoRecordingQuality Value, string Label)

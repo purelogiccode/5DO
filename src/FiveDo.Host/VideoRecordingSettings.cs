@@ -2,6 +2,23 @@ using System;
 
 namespace FiveDo.Host;
 
+/// <summary>Capture and encoding backend used for MP4 video recording.</summary>
+public enum VideoRecordingBackend
+{
+    /// <summary>
+    /// The universal CPU frame path: <c>FrameAssembler</c> BGRA frames streamed to an
+    /// external FFmpeg.
+    /// </summary>
+    Ffmpeg,
+
+    /// <summary>
+    /// Windows Direct3D 11 offscreen output submitted directly to a Media Foundation
+    /// hardware H.264 encoder (NVENC/QSV/AMF), with automatic fallback to
+    /// <see cref="Ffmpeg"/> when unavailable.
+    /// </summary>
+    Gpu,
+}
+
 /// <summary>Encoder used for MP4 video recording.</summary>
 public enum VideoRecordingCodec
 {
@@ -69,6 +86,9 @@ public sealed record VideoRecordingSettings
 
     /// <summary>Gets the encoder quality preset used when no bitrate is set.</summary>
     public VideoRecordingQuality Quality { get; init; } = VideoRecordingQuality.Medium;
+
+    /// <summary>Gets the requested recording backend.</summary>
+    public VideoRecordingBackend Backend { get; init; } = VideoRecordingBackend.Ffmpeg;
 
     /// <summary>Gets the requested encoder.</summary>
     public VideoRecordingCodec Codec { get; init; } = VideoRecordingCodec.Auto;
@@ -157,6 +177,11 @@ public sealed record VideoRecordingSettings
         if (!Enum.IsDefined(Quality))
         {
             throw new InvalidOperationException("The quality preset is not defined.");
+        }
+
+        if (!Enum.IsDefined(Backend))
+        {
+            throw new InvalidOperationException("The recording backend is not defined.");
         }
 
         if (!Enum.IsDefined(Codec))

@@ -135,6 +135,7 @@ every serialized property in `AppSettings`.
 | `FrameDelayFrames` | int | `0` | Hold the presented image this many frames behind the core, 0-8. Intentionally increases latency; zero is the default. |
 | `IntegerScale` | bool | `true` | Prefer integer scaling for 4:3/integer modes. |
 | `DisplayRefreshRate` | int | `60` | Presentation refresh rate in hertz. `60` keeps render-on-demand, `30`-`480` re-present the latest frame at that rate, and `0` follows the compositor. The 3DO still produces 60 fields per second (50 for PAL). |
+| `Mp4Backend` | enum string | `"Ffmpeg"` | MP4 recording backend: `Ffmpeg` (CPU `FrameAssembler` BGRA frames to external FFmpeg) or `Gpu` (Windows Direct3D 11 offscreen output submitted to a Media Foundation hardware H.264 encoder — NVENC/QSV/AMF — with automatic fallback to FFmpeg and a reported reason). |
 | `Mp4Quality` | enum string | `"Medium"` | MP4 quality preset used when the bitrate is automatic: `Low`, `Medium`, or `High`. |
 | `Mp4Codec` | enum string | `"Auto"` | MP4 encoder: `Auto`, `LibX264`, `H264Nvenc`, `H264Qsv`, `H264Amf`, `H264Videotoolbox`, or `Mpeg4`. An explicit encoder missing from the installed FFmpeg fails with a typed error. |
 | `Mp4BitrateKbps` | int | `0` | Average MP4 video bitrate in kb/s (0-100000). Zero keeps the quality preset; a positive value emits `-b:v` and overrides the CRF. |
@@ -236,7 +237,9 @@ RetroAchievements window.
 The legacy `PreferOpenGl` boolean is still read when loading older files; `false` maps to
 `Renderer: "Software"`. New files write `Renderer` instead.
 
-Settings schema version 17 adds the opt-in loopback ARM60 GDB stub fields
+Settings schema version 18 adds `Mp4Backend` for the GPU/FFmpeg MP4 recording backend
+(default `Ffmpeg`; invalid values fall back to `Ffmpeg`). Settings schema version 17 adds
+the opt-in loopback ARM60 GDB stub fields
 `GdbStubEnabled` (default `false`) and `GdbStubPort` (default `1234`, range `1-65535`).
 Settings schema version 16 adds `Input.DeviceProfiles` for per-device gamepad mapping
 profiles. Settings schema version 15 adds `GameOverrides` for the safe per-game
@@ -268,6 +271,8 @@ states are identical.
 presets; they letterbox or pillarbox the source without changing emulated resolution.
 
 `Renderer` (string): `OpenGl`, `Vulkan`, `Software`.
+
+`Mp4Backend` (string): `Ffmpeg`, `Gpu`.
 
 `Profile` (string): `Compatible`, `Accuracy`, `Performance`, `Custom`. A profile is a
 shortcut for the individual timing fields; it never changes fixes, high-resolution or

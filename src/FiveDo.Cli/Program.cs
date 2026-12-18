@@ -825,6 +825,7 @@ internal static class Program
         }
 
         var recordQuality = ParseVideoRecordingQuality(options.Get("--record-quality"));
+        var recordBackend = ParseVideoRecordingBackend(options.Get("--record-backend"));
         var recordCodec = ParseVideoRecordingCodec(options.Get("--record-codec"));
         var recordBitrate = options.GetInt(
             "--record-bitrate",
@@ -852,6 +853,7 @@ internal static class Program
         var recordingSettings = new VideoRecordingSettings
         {
             Quality = recordQuality,
+            Backend = recordBackend,
             Codec = recordCodec,
             BitrateKbps = recordBitrate,
             Resolution = recordResolution,
@@ -1598,6 +1600,11 @@ internal static class Program
                 machine.RegionProfile.FieldRateDenominator,
                 options.GetInt("--record-frames", 0),
                 recordingSettings);
+            if (mp4Recorder.FallbackReason is { } fallbackReason)
+            {
+                Console.Error.WriteLine($"mp4: {fallbackReason} Using FFmpeg.");
+            }
+
             machine.AudioSink = machine.AudioSink is null
                 ? mp4Recorder.AudioSink
                 : new TeeAudioSink(machine.AudioSink, mp4Recorder.AudioSink);
@@ -1851,10 +1858,21 @@ internal static class Program
         int? completedMp4Width = null;
         int? completedMp4Height = null;
         string? completedMp4Resolution = null;
+        string? completedMp4Backend = null;
+        string? completedMp4FallbackReason = null;
+        int? completedMp4DroppedFrames = null;
+        int? completedMp4MaxQueueDepth = null;
+        double? completedMp4AverageSubmitMs = null;
+        double? completedMp4MaxSubmitMs = null;
+        double? completedMp4AverageEncodeMs = null;
+        double? completedMp4MaxEncodeMs = null;
+        string? completedMp4Stats = null;
         string? mp4Error = null;
         if (mp4Recorder is not null)
         {
             completedMp4Encoder = mp4Recorder.Encoder;
+            completedMp4Backend = mp4Recorder.Backend.ToString();
+            completedMp4FallbackReason = mp4Recorder.FallbackReason;
             completedMp4Fps = mp4Recorder.EffectiveFramesPerSecond;
             completedMp4Bitrate = mp4Recorder.Settings.BitrateKbps;
             completedMp4Resolution = mp4Recorder.Settings.Resolution.ToString();
@@ -1865,6 +1883,14 @@ internal static class Program
                 completedMp4Frames = mp4Recorder.CapturedFrames;
                 completedMp4Width = mp4Recorder.Width;
                 completedMp4Height = mp4Recorder.Height;
+                VideoRecordingStats stats = mp4Recorder.Stats;
+                completedMp4DroppedFrames = stats.DroppedFrames;
+                completedMp4MaxQueueDepth = stats.MaxQueueDepth;
+                completedMp4AverageSubmitMs = stats.AverageSubmitMilliseconds;
+                completedMp4MaxSubmitMs = stats.MaxSubmitMilliseconds;
+                completedMp4AverageEncodeMs = stats.AverageEncodeMilliseconds;
+                completedMp4MaxEncodeMs = stats.MaxEncodeMilliseconds;
+                completedMp4Stats = mp4Recorder.DescribeStats();
             }
             catch (Exception exception) when (exception is IOException or InvalidOperationException)
             {
@@ -2130,6 +2156,15 @@ internal static class Program
             Mp4Width: completedMp4Width,
             Mp4Height: completedMp4Height,
             Mp4Resolution: completedMp4Resolution,
+            Mp4Backend: completedMp4Backend,
+            Mp4FallbackReason: completedMp4FallbackReason,
+            Mp4DroppedFrames: completedMp4DroppedFrames,
+            Mp4MaxQueueDepth: completedMp4MaxQueueDepth,
+            Mp4AverageSubmitMs: completedMp4AverageSubmitMs,
+            Mp4MaxSubmitMs: completedMp4MaxSubmitMs,
+            Mp4AverageEncodeMs: completedMp4AverageEncodeMs,
+            Mp4MaxEncodeMs: completedMp4MaxEncodeMs,
+            Mp4Stats: completedMp4Stats,
             Deinterlace: machine.Deinterlace.ToString(),
             Interlaced: machine.IsWovenFrame,
             InterlaceDetected: machine.IsInterlacedFieldContent,
@@ -8495,6 +8530,18 @@ internal static class Program
                 : "source fps";
             Console.WriteLine(
                 $"mp4 settings: {result.Mp4Encoder}, {bitrate}, {size}, {rate}");
+            if (result.Mp4Backend is not null)
+            {
+                string fallback = result.Mp4FallbackReason is null
+                    ? string.Empty
+                    : $" (fallback: {result.Mp4FallbackReason})";
+                Console.WriteLine($"mp4 backend: {result.Mp4Backend}{fallback}");
+            }
+
+            if (result.Mp4Stats is not null)
+            {
+                Console.WriteLine($"mp4 stats: {result.Mp4Stats}");
+            }
         }
         if (result.AudioHash is { } audioHash)
         {
@@ -9244,6 +9291,23 @@ internal static class Program
         };
     }
 
+    private static VideoRecordingBackend ParseVideoRecordingBackend(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return VideoRecordingBackend.Ffmpeg;
+        }
+
+        return value.Trim().ToLowerInvariant() switch
+        {
+            "ffmpeg" or "cpu" => VideoRecordingBackend.Ffmpeg,
+            "gpu" => VideoRecordingBackend.Gpu,
+            _ => throw new ArgumentException(
+                "--record-backend must be ffmpeg or gpu.",
+                nameof(value)),
+        };
+    }
+
     private static VideoRecordingCodec ParseVideoRecordingCodec(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -9510,7 +9574,7 @@ internal static class Program
         Console.WriteLine("             [--dump-dsp prefix] [--input-script path] [--input-lua path] [--script-base absolute|state] [--autopilot road] [--progress N] [--cel-trace path] [--cel-profile] [--clio-timer-trace path] [--clio-read-trace path] [--pbus-trace path]");
         Console.WriteLine("             [--capture-dir path] [--capture-every N] [--nvram path] [--high-res] [--true-2x] [--deinterlace auto|bob|weave|blend] [--prefetch]");
         Console.WriteLine("             [--record-gif path] [--record-fps 1..60] [--record-gif-fps 1..60] [--record-frames N] [--record-mp4 path]");
-        Console.WriteLine("             [--record-quality low|medium|high] [--record-codec auto|libx264|nvenc|qsv|amf|videotoolbox|mpeg4]");
+        Console.WriteLine("             [--record-backend ffmpeg|gpu] [--record-quality low|medium|high] [--record-codec auto|libx264|nvenc|qsv|amf|videotoolbox|mpeg4]");
         Console.WriteLine("             [--record-bitrate 0..100000] [--record-resolution native|480p|720p|1080p] [--record-mp4-fps 0..60]");
         Console.WriteLine("             [--nvram-mode global|per-game] [--nvram-version 0-9] [--nvram-dir path]");
         Console.WriteLine("             [--profile compatible|accuracy|performance|custom]");

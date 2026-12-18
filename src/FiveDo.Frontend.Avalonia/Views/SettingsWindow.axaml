@@ -67,7 +67,7 @@
             <TabItem Header="Video" ToolTip.Tip="Renderer, output resolution, display refresh, filter, aspect ratio, scaling, overlay, OSD notifications, quick menu, bloom, and FSR options.">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                     <Grid ColumnDefinitions="170,*"
-                          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
                           Margin="8">
                         <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Text="Renderer"
                                    FontWeight="SemiBold" Margin="0,0,0,4" />
@@ -296,44 +296,50 @@
 
                         <TextBlock Grid.Row="40" Grid.Column="0" Grid.ColumnSpan="2" Text="Recording"
                                    FontWeight="SemiBold" Margin="0,16,0,4"
-                                   ToolTip.Tip="MP4 and GIF recording quality, encoder, bitrate, resolution, and frame rate." />
-                        <TextBlock Grid.Row="41" Grid.Column="0" Text="MP4 quality" VerticalAlignment="Center"
+                                   ToolTip.Tip="MP4 and GIF recording backend, quality, encoder, bitrate, resolution, and frame rate." />
+                        <TextBlock Grid.Row="41" Grid.Column="0" Text="MP4 backend" VerticalAlignment="Center"
+                                   ToolTip.Tip="FFmpeg streams CPU BGRA frames to an external FFmpeg. GPU renders on Direct3D 11 and submits the output texture to a Media Foundation hardware H.264 encoder (NVENC/QSV/AMF) without a CPU frame pipe; it falls back to FFmpeg when unavailable." />
+                        <ComboBox x:Name="RecordingBackendCombo" Grid.Row="41" Grid.Column="1"
+                                  HorizontalAlignment="Left" Width="260"
+                                  ToolTip.Tip="The GPU backend requires Windows Direct3D 11 and a vendor hardware H.264 encoder MFT (NVENC, QSV, or AMF). Explicit software codecs fall back to FFmpeg." />
+                        <TextBlock Grid.Row="42" Grid.Column="0" Text="MP4 quality" VerticalAlignment="Center"
+                                   Margin="0,8,0,0"
                                    ToolTip.Tip="Quality preset used when the bitrate is Automatic." />
-                        <ComboBox x:Name="RecordingQualityCombo" Grid.Row="41" Grid.Column="1"
-                                  HorizontalAlignment="Left" Width="220"
+                        <ComboBox x:Name="RecordingQualityCombo" Grid.Row="42" Grid.Column="1"
+                                  HorizontalAlignment="Left" Width="220" Margin="0,8,0,0"
                                   ToolTip.Tip="Low is smaller, Medium is balanced, High is larger. The preset controls the CRF or the hardware encoder's equivalent." />
-                        <TextBlock Grid.Row="42" Grid.Column="0" Text="MP4 codec" VerticalAlignment="Center"
+                        <TextBlock Grid.Row="43" Grid.Column="0" Text="MP4 codec" VerticalAlignment="Center"
                                    Margin="0,8,0,0"
                                    ToolTip.Tip="Encoder sent to FFmpeg. Auto prefers libx264, then a hardware H.264 encoder, then MPEG-4." />
-                        <ComboBox x:Name="RecordingCodecCombo" Grid.Row="42" Grid.Column="1"
+                        <ComboBox x:Name="RecordingCodecCombo" Grid.Row="43" Grid.Column="1"
                                   HorizontalAlignment="Left" Width="220" Margin="0,8,0,0"
                                   ToolTip.Tip="A hardware codec must be available in the installed FFmpeg; recording fails with a typed error when it is not." />
-                        <TextBlock Grid.Row="43" Grid.Column="0" Text="MP4 bitrate" VerticalAlignment="Center"
+                        <TextBlock Grid.Row="44" Grid.Column="0" Text="MP4 bitrate" VerticalAlignment="Center"
                                    Margin="0,8,0,0"
                                    ToolTip.Tip="Average video bitrate. Automatic keeps the quality preset." />
-                        <ComboBox x:Name="RecordingBitrateCombo" Grid.Row="43" Grid.Column="1"
+                        <ComboBox x:Name="RecordingBitrateCombo" Grid.Row="44" Grid.Column="1"
                                   HorizontalAlignment="Left" Width="220" Margin="0,8,0,0"
                                   ToolTip.Tip="A fixed bitrate overrides the CRF preset. Audio stays AAC at 192 kb/s." />
-                        <TextBlock Grid.Row="44" Grid.Column="0" Text="MP4 resolution" VerticalAlignment="Center"
+                        <TextBlock Grid.Row="45" Grid.Column="0" Text="MP4 resolution" VerticalAlignment="Center"
                                    Margin="0,8,0,0"
                                    ToolTip.Tip="Output image size. Native keeps the emulated frame size." />
-                        <ComboBox x:Name="RecordingResolutionCombo" Grid.Row="44" Grid.Column="1"
+                        <ComboBox x:Name="RecordingResolutionCombo" Grid.Row="45" Grid.Column="1"
                                   HorizontalAlignment="Left" Width="220" Margin="0,8,0,0"
                                   ToolTip.Tip="Fixed sizes use a 4:3 aspect and are nearest-neighbor scaled from the emulated frame." />
-                        <TextBlock Grid.Row="45" Grid.Column="0" Text="MP4 frame rate" VerticalAlignment="Center"
+                        <TextBlock Grid.Row="46" Grid.Column="0" Text="MP4 frame rate" VerticalAlignment="Center"
                                    Margin="0,8,0,0"
                                    ToolTip.Tip="Capture rate written to the MP4. Source records every presented frame." />
-                        <ComboBox x:Name="RecordingFrameRateCombo" Grid.Row="45" Grid.Column="1"
+                        <ComboBox x:Name="RecordingFrameRateCombo" Grid.Row="46" Grid.Column="1"
                                   HorizontalAlignment="Left" Width="220" Margin="0,8,0,0"
                                   ToolTip.Tip="Lower rates decimate frames after presentation; emulation, audio, and save states keep normal speed." />
-                        <TextBlock Grid.Row="46" Grid.Column="0" Text="GIF frame rate" VerticalAlignment="Center"
+                        <TextBlock Grid.Row="47" Grid.Column="0" Text="GIF frame rate" VerticalAlignment="Center"
                                    Margin="0,8,0,0"
                                    ToolTip.Tip="Capture rate for animated GIF recording." />
-                        <ComboBox x:Name="GifFrameRateCombo" Grid.Row="46" Grid.Column="1"
+                        <ComboBox x:Name="GifFrameRateCombo" Grid.Row="47" Grid.Column="1"
                                   HorizontalAlignment="Left" Width="220" Margin="0,8,0,0"
                                   ToolTip.Tip="GIF timing is centisecond-based; the effective rate is clamped to the 1-50 fps animation range." />
-                        <TextBlock Grid.Row="47" Grid.Column="0" Grid.ColumnSpan="2"
-                                   Text="Recording settings are stored in settings.json. The CLI equivalents are --record-quality, --record-codec, --record-bitrate, --record-resolution, --record-mp4-fps, and --record-gif-fps."
+                        <TextBlock Grid.Row="48" Grid.Column="0" Grid.ColumnSpan="2"
+                                   Text="Recording settings are stored in settings.json. The CLI equivalents are --record-backend, --record-quality, --record-codec, --record-bitrate, --record-resolution, --record-mp4-fps, and --record-gif-fps."
                                    Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
                                    ToolTip.Tip="Recording never changes emulated timing, frame hashes, audio hashes, or save states." />
                     </Grid>

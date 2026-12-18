@@ -406,6 +406,7 @@
     "ui.integer_scaling": "整数缩放",
     "ui.vsync_where_supported": "VSync（如支持）",
     "ui.display_refresh": "显示刷新率",
+    "ui.mp4_backend": "MP4 后端",
     "ui.mp4_quality": "MP4 画质",
     "ui.mp4_codec": "MP4 编解码器",
     "ui.mp4_bitrate": "MP4 比特率",

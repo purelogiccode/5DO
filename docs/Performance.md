@@ -1191,3 +1191,30 @@ when the window requested a fresh snapshot, so it does not pause the loop or rea
 live machine while it mutates. `MemoryViewerSnapshotTests` verifies the copy is detached
 from later writes, region geometry follows the active memory layout, and string/hex/
 8/16/32-bit searches return the expected region-relative and absolute addresses.
+
+### 8.13 GPU zero-copy MP4 recording (2026-12-17, VID-23)
+
+Windows x64 desktop host, NVIDIA GeForce RTX 4070 with `panafz1.bin` and the local
+Lemmings (USA) and Road Rash (USA) ISOs. The GPU backend rendered each VDL frame on an
+offscreen Direct3D 11 `Direct3D11Renderer` and submitted DXGI surface samples through a
+six-slot ring to the Media Foundation `NVIDIA H.264 Encoder MFT (NVENC)`; the CPU path
+used the existing `FrameAssembler` + raw-BGRA FFmpeg pipeline (`libx264`). Recording was
+off the emulation thread in both cases and no emulation option changed.
+
+| Run | Backend | Frames | Output | Frame hash / PC | Drops | Max queue | Submit avg / max (ms) | Worker encode avg / max (ms) |
+|---|---|---:|---|---|---:|---:|---:|---:|
+| Lemmings 600f | GPU | 600 | 320x240 @ 59.94 | `0x28402075` / `0x00012C08` | 0 | 1 | 0.184 / 7.56 | 0.018 / 0.82 |
+| Lemmings 600f | FFmpeg | 600 | 320x240 @ 59.94 | `0x28402075` / `0x00012C08` | 0 | 0 | 0.251 / 26.95 | n/a |
+| Lemmings 600f source | GPU | 300 | 1440x1080 @ 30 | `0x28402075` / `0x00012C08` | 0 | 1 | 0.204 / 5.84 | 0.022 / 0.82 |
+| Road Rash 600f | GPU | 600 | 320x240 @ 59.94 | `0x76175DC5` / `0x00001BD0` | 0 | 1 | 0.173 / 5.99 | 0.019 / 0.88 |
+| Road Rash 600f | FFmpeg | 600 | 320x240 @ 59.94 | `0x76175DC5` / `0x00001BD0` | 0 | 0 | n/a | n/a |
+
+The GPU and FFmpeg paths produced identical emulated frame hashes and PCs for the same
+disc/BIOS (recording never enters the emulated frame). Decoded Lemmings outputs from the
+two backends compared at **PSNR 62.2 dB average** (min 42.3 dB), consistent with the
+filtered GPU capture versus the CPU oracle plus H.264 color conversion. The full-suite
+and format checks remain the release gate; the 600-frame GPU run finished in 1.95 s with
+the one-time D3D11/Media Foundation device/encoder initialization included. Per-frame
+measurements are exposed by `Mp4Recorder.Stats` and `run --json` (`mp4DroppedFrames`,
+`mp4MaxQueueDepth`, `mp4AverageSubmitMs`, `mp4MaxSubmitMs`, `mp4AverageEncodeMs`,
+`mp4MaxEncodeMs`).

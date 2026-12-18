@@ -129,7 +129,7 @@
       },
       "CHDSharp": {
         "type": "CentralTransitive",
-        "requested": "[1.7.5, )",
+        "requested": "[1.7.7, )",
         "resolved": "1.7.7",
         "contentHash": "cUp7Kk30PHJ9zvCY3xMyz+x9Ya5EVXKgI+UGp/1NgqB9Bl5ZtsD75rcFjN9mv9elxYqB9iVyHDDQndibnR8I+Q==",
         "dependencies": {

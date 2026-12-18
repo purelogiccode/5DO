@@ -1,5 +1,26 @@
 # Project Status and Next Steps
 
+**2026-12-17, GPU zero-copy hardware-encoder recording (`VID-23`):** MP4 recording now has
+an opt-in Windows Direct3D 11 GPU backend (`--record-backend gpu`, Settings > Video >
+Recording > MP4 backend, schema 18 `Mp4Backend`). `Direct3D11GpuMp4Encoder` renders the VDL
+frame to an offscreen D3D11 output texture and submits DXGI surface samples through a
+six-slot bounded ring and worker thread to a Media Foundation hardware H.264 encoder MFT
+(NVENC/QSV/AMF selected by the active adapter and requested vendor), with no per-frame CPU
+BGRA assembly or raw-video pipe. The existing CPU `FrameAssembler` + FFmpeg recorder stays
+the default and falls back automatically (visible `FallbackReason`) for software codecs,
+unavailable/mismatched encoders, or non-Windows hosts; FFmpeg remains required for the AAC
+mux. Per-frame submit/encode/drop/queue measurements are reported in `VideoRecordingStats`,
+desktop logs/status, and CLI text/JSON. Windows x64 acceptance on the RTX 4070 host:
+600-frame Lemmings (USA) and Road Rash (USA) GPU runs matched the FFmpeg-path frame
+hash/PC (`0x28402075` / `0x00012C08` and `0x76175DC5` / `0x00001BD0`), 0 drops, 600 frames
+at native size and 300 frames at 1440x1080/30 fps, submit avg 0.17-0.20 ms, encode avg
+0.018-0.022 ms; GPU vs CPU decoded PSNR 62.2 dB average. OpenGL/Vulkan interop, Linux
+VAAPI, and macOS VideoToolbox follow-ups are tracked. Suite **3,436/3,436**. Details:
+[ImplementationPlan.md](ImplementationPlan.md), [TestCorpus.md](TestCorpus.md),
+[Video.md](Video.md) §8, [Performance.md](Performance.md) §8.13,
+[CliReference.md](CliReference.md), [Configuration.md](Configuration.md),
+[UserGuide.md](UserGuide.md), [KnownIssues.md](KnownIssues.md).
+
 **2026-12-17, Four-player netplay/spectator and encrypted transport (`UX-66`, `UX-69`):**
 5DO's lockstep and lobby contract now support 2-4 players plus up to two read-only
 spectators while keeping two players as the default/fast path. The host relays inputs

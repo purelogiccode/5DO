@@ -25,6 +25,7 @@
     <ProjectReference Include="..\FiveDo.Input\FiveDo.Input.csproj" />
     <ProjectReference Include="..\FiveDo.Lobby.Protocol\FiveDo.Lobby.Protocol.csproj" />
     <ProjectReference Include="..\FiveDo.Video\FiveDo.Video.csproj" />
+    <ProjectReference Include="..\FiveDo.Video.Direct3D\FiveDo.Video.Direct3D.csproj" />
     <ProjectReference Include="..\FiveDo.Diagnostics\FiveDo.Diagnostics.csproj" />
   </ItemGroup>
 
