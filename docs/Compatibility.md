@@ -1530,8 +1530,33 @@ frame, and only then completes. `NetplaySessionTests` exercises the exact
 bye-before-final-input order and fails against the old handler. `UdpNetplayTransport` and
 `LobbyNetplayTransport` now treat socket send/poll/receive rejection as packet loss, so a
 hard cut reaches the normal step timeout and the desktop reconnect flow instead of
-throwing through the emulation thread. The two-NAT reconnect run and router-level
-blackhole should be repeated to close the `NET-02` acceptance line.
+throwing through the emulation thread.
+
+**2026-12-18 production cross-NAT reconnect acceptance (`NET-02`):** GameLobby protocol
+v2 was deployed to the production IIS site with protocol bounds 2, and the
+`lobby.purelogiccode.com` origin certificate moved to CertifyTheWeb-managed Let's
+Encrypt auto-renewal (HTTP-01 through Cloudflare with automatic IIS SNI rebinding;
+certificate `C12B0561169D505CD0D202B30C6DDA74DB11E273`, valid to 2027-03-17). A
+Windows x64 host and Azure `linuxarm-test` join (Road Rash USA, `panafz1.bin`, content
+hash `0x8B456A2A1D30E0BB`) completed 3,000 frames after a 12-second join pause
+(SIGSTOP/SIGCONT) and reconnect:
+
+| Room | Path | Frames | Reconnects | Rebase | Final frame hash | Final audio hash |
+|---|---|---:|---:|---|---|---|
+| `9NJVEE` | direct | 3,000 / 3,000 | 1 / 1 | host state frame 203 | `0x83C07082` | `0x47FB8350` |
+| `K4T9L5` | relay | 3,000 / 3,000 | 1 / 1 | host state frame 170 | `0x83C07082` | `0x5CF4C9D0` |
+| `VQVLK5` | relay, router-level UDP blackhole | 3,000 / 3,000 | 1 / 1 | host state frame 189 | `0x83C07082` | `0x8E757320` |
+
+Both peers reported `ok=true` and identical frame/audio hashes within each run. The
+fresh run caught a join-side reconnect accounting bug: the join accumulated pre-reconnect
+executed frames (running ahead by the input delay) and stopped 9 frames early (host 2,999
+vs join 3,000 with mismatched hashes) until the join reset progress from the rebased host
+state frame (`completedBeforeRun = state.StartFrame - initialStartFrame`). The fix is in
+`NetplayCommand` with `NetplayReconnectAccountingTests` (netplay filter 95/95).
+`FiveDo.LobbyProbe --lobby https://lobby.purelogiccode.com --emulator xgrid --content
+probe-test --relay` completed room `YXH79Y` on `path=Relay` with both processes exiting
+0. A full UDP blackhole that also blocks DNS resolution can still fail the CLI reconnect
+attempt with a connection error (tracked in `KnownIssues.md`).
 
 **Server:** `/healthz` reported `status: ok` throughout, and the new GameLobby admin
 login page was present. No 5DO client source changes were required for the server move.

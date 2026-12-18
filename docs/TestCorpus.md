@@ -5281,9 +5281,9 @@ delay recommendation. The desktop adds **Netplay > Chat...** and enables the def
 **Auto-tune input delay** for joins; the CLI adds `--auto-delay`/`--no-auto-delay`, an
 interactive stdin chat relay, and `inputDelay` in `CliNetplayResult`.
 
-**Limits.** These are unit and protocol tests. The 2026-11-29 two-NAT reconnect run has not
-been repeated with the new completion handshake, and the hard-cut path has not been
-re-exercised with a router-level blackhole; both remain part of `NET-02` acceptance.
+**Limits.** These are unit and protocol tests. The 2026-11-29 two-NAT reconnect run was
+repeated with the new completion handshake on 2026-12-18 and the hard-cut path was
+re-exercised with a router-level UDP blackhole; see section 1.1dr.
 
 ### 1.1dh ODE virtual-disc guest API (2026-12-11, updated 2026-12-15, SYS-31)
 
@@ -5555,3 +5555,42 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
   spectator selection is exposed through the CLI and protocol core. Pointer/peripheral
   state is not transmitted online, and save-state/reconnect limits are documented in
   [Lobby.md](Lobby.md) §7.
+
+### 1.1dr Netplay lobby production closure (2026-12-18, NET-02)
+
+- **Certificate renewal.** GameLobby's `packaging/windows/enable-lobby-certificate-renewal.ps1`
+  registered `lobby.purelogiccode.com` in CertifyTheWeb 6.0.18 through its local
+  Windows-authenticated API, requested a Let's Encrypt certificate with HTTP-01 through
+  Cloudflare, automatically rebound the IIS SNI binding, and verified the certificate
+  store, SAN, binding thumbprint, and local/public `/healthz`. The create, forced-renew,
+  and verify-only paths passed; the live item (id `d4901f96-fd7e-4e96-8482-88047c0c4892`)
+  has `IncludeInAutoRenew=true`, certificate thumbprint
+  `C12B0561169D505CD0D202B30C6DDA74DB11E273`, expiry 2027-03-17, and `certify diag`
+  reports all four managed sites OK.
+- **Production v2 deployment.** The VPS `FiveDoLobby` IIS site was updated in place
+  with `update-lobby-iis.ps1` and its emulator policy bounds raised from protocol 1 to
+  2. A v2 room create/delete returned `201`/`204`, a v1 create returned
+  `400 unsupported_protocol`, and public `/healthz` stayed `status: ok`.
+- **Cross-NAT reconnect.** Windows x64 host <-> Azure `linuxarm-test` join, Road Rash USA
+  with `panafz1.bin` (content hash `0x8B456A2A1D30E0BB`), 3,000 frames with a 12-second
+  join `SIGSTOP`/`SIGCONT` pause mid-session: direct room `9NJVEE` (reconnect at state
+  frame 203) and forced-relay room `K4T9L5` (reconnect at state frame 170). Both peers
+  reported `ok=true`, `reconnects=1`, 3,000 frames, and frame hash `0x83C07082`; the
+  per-run audio hashes matched (`0x47FB8350` direct, `0x5CF4C9D0` relay). A targeted
+  router-level `iptables` UDP blackhole of the rendezvous/relay ports (room `VQVLK5`,
+  reconnect at frame 189) also completed 3,000 frames with frame hash `0x83C07082`.
+- **Reconnect accounting fix.** The fresh run initially failed with host 2,999 frames
+  and a mismatched hash because the join accumulated pre-reconnect frames (it can run
+  ahead by the input delay) and stopped at actual frame 2990 after rebasing to host
+  frame 220. `NetplayCommand` now derives join progress from the rebased host state
+  frame (`CompletedFramesForState`); `NetplayReconnectAccountingTests` covers fresh,
+  rebased-ahead, clamped, and negative-state cases. Full suite: **3,438/3,438**
+  (netplay filter **95/95**); `dotnet format --verify-no-changes` and Release solution
+  build clean.
+- **XGrid room contract.** `FiveDo.LobbyProbe --lobby https://lobby.purelogiccode.com
+  --emulator xgrid --content probe-test --relay --pings 4 --interval 500` completed
+  production room `YXH79Y`; host and join exited `0` and host summary reported
+  `path=Relay`.
+- **Limits.** A full UDP blackhole that also blocks DNS resolution can still fail the
+  CLI reconnect with `Could not connect to the hosting peer`; the targeted lobby UDP
+  blackhole above passed.
