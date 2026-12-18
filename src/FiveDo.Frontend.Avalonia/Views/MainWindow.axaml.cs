@@ -94,6 +94,8 @@ public partial class MainWindow : Window, IDisposable
     private string? _movieRecordingPath;
     private byte[]? _movieStartState;
     private long _movieStartFrame;
+    private long _moviePlaybackStartFrame;
+    private int _moviePlaybackFrameSpan;
     private DispatcherTimer? _movieTimer;
     private readonly OsdNotifications _osdNotifications = new();
     private readonly ObservableCollection<OsdEntry> _osdEntries = [];
@@ -4637,6 +4639,20 @@ public partial class MainWindow : Window, IDisposable
                 OsdSeverity.Warning);
         }
 
+        if (!string.IsNullOrEmpty(movie.Header.GameId)
+            && !string.IsNullOrEmpty(_gameId)
+            && !string.Equals(movie.Header.GameId, _gameId, StringComparison.OrdinalIgnoreCase))
+        {
+            ShowOsd("This movie was recorded for a different disc.", OsdSeverity.Warning);
+        }
+
+        if (!string.IsNullOrEmpty(movie.Header.BiosMd5)
+            && !string.IsNullOrEmpty(_biosMd5)
+            && !string.Equals(movie.Header.BiosMd5, _biosMd5, StringComparison.OrdinalIgnoreCase))
+        {
+            ShowOsd("This movie was recorded with a different BIOS.", OsdSeverity.Warning);
+        }
+
         Exception? movieStateError = null;
         _runner.Invoke(() =>
         {
@@ -4662,6 +4678,8 @@ public partial class MainWindow : Window, IDisposable
                 }
             }
 
+            _moviePlaybackStartFrame = _machine.FramesExecuted;
+            _moviePlaybackFrameSpan = movie.Header.EmulatedFrames ?? movie.FrameCount;
             _moviePlayback = movie;
             _moviePlaybackSource = new MoviePbusSource(movie);
             _machine.PbusSource = _moviePlaybackSource;
@@ -4703,28 +4721,48 @@ public partial class MainWindow : Window, IDisposable
         _moviePlayback = null;
         _movieRecordingPath = null;
         _movieStartState = null;
+        _moviePlaybackStartFrame = 0;
+        _moviePlaybackFrameSpan = 0;
         StopMovieMenuItem.IsEnabled = false;
 
-        if (_machine is not null && _runner is not null && (recording is not null || playback is not null))
+        void Detach()
         {
-            _runner.Invoke(() =>
+            if (_machine is not null
+                && (ReferenceEquals(_machine.PbusSource, recording)
+                    || ReferenceEquals(_machine.PbusSource, playback)))
             {
-                if (ReferenceEquals(_machine.PbusSource, recording)
-                    || ReferenceEquals(_machine.PbusSource, playback))
-                {
-                    _machine.PbusSource = _input;
-                }
-            });
+                _machine.PbusSource = _input;
+            }
         }
 
-        if (!save || recorder is null || recordingPath is null || _machine is null)
+        bool shouldSave = save && recorder is not null && recordingPath is not null && _machine is not null;
+        if (shouldSave && recorder!.FrameCount == 0)
         {
+            if (_runner is not null)
+            {
+                _runner.Invoke(Detach);
+            }
+            else
+            {
+                Detach();
+            }
+
+            StatusText.Text = "Movie canceled; no frames were recorded.";
+            _logger.ForCategory(LogCategory.Host).Information(
+                "Movie recording canceled without frames: {Path}.",
+                recordingPath!);
             return;
         }
 
         MovieHeader? header = null;
-        _runner?.Invoke(() =>
+        void Capture()
         {
+            Detach();
+            if (!shouldSave)
+            {
+                return;
+            }
+
             header = new MovieHeader
             {
                 GameName = _gameName.Length > 0 ? _gameName : null,
@@ -4739,16 +4777,26 @@ public partial class MainWindow : Window, IDisposable
                     ? null
                     : Path.GetFileNameWithoutExtension(_settings.BiosPath),
                 StartFrame = startFrame,
-                FrameCount = recorder.FrameCount,
+                FrameCount = recorder!.FrameCount,
+                EmulatedFrames = checked((int)(_machine!.FramesExecuted - startFrame)),
                 FinalFrameHash = FrameHasher.Hash(_machine.Frame),
                 FinalProgramCounter = _machine.Cpu.ProgramCounter,
                 FinalStateHash = HashMachineState(_machine),
                 HasState = startState is not null,
                 Options = BuildMovieOptions(_machine),
             };
-        });
+        }
 
-        if (header is null)
+        if (_machine is not null && _runner is not null && (recording is not null || playback is not null))
+        {
+            _runner.Invoke(Capture);
+        }
+        else if (shouldSave)
+        {
+            Capture();
+        }
+
+        if (!save || recorder is null || recordingPath is null || header is null)
         {
             return;
         }
@@ -4782,12 +4830,71 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        if (playback.IsFinished)
+        if (_machine is null || _runner is null)
         {
-            var frameCount = playback.FrameCount;
+            StopMovie(save: false);
+            return;
+        }
+
+        int span = _moviePlaybackFrameSpan > 0 ? _moviePlaybackFrameSpan : playback.FrameCount;
+        long played = _machine.FramesExecuted - _moviePlaybackStartFrame;
+        if (played >= span && playback.IsFinished)
+        {
+            Movie? movie = _moviePlayback;
+            MovieVerification? verification = null;
+            if (movie is not null && HasMovieCompletionEvidence(movie.Header))
+            {
+                MovieVerification? captured = null;
+                try
+                {
+                    _runner.Invoke(() =>
+                    {
+                        MovieHeader header = movie.Header;
+                        uint? finalStateHash = header.FinalStateHash is null
+                            ? null
+                            : HashMachineState(_machine);
+                        captured = MovieVerifier.Verify(
+                            header,
+                            (int)Math.Clamp(played, 0, int.MaxValue),
+                            FrameHasher.Hash(_machine.Frame),
+                            _machine.Cpu.ProgramCounter,
+                            finalStateHash,
+                            _patchSetHash);
+                    });
+                }
+                catch (Exception exception) when (exception is InvalidOperationException
+                    or ObjectDisposedException)
+                {
+                    _logger.ForCategory(LogCategory.Host).Debug(
+                        exception,
+                        "Movie playback verification could not run.");
+                }
+
+                verification = captured;
+            }
+
             StopMovie(save: false);
             PauseEmulation(showLibrary: false);
-            StatusText.Text = $"Movie finished ({frameCount} frames).";
+            if (verification is null)
+            {
+                StatusText.Text = $"Movie finished ({span} frames; no completion evidence to verify).";
+            }
+            else if (verification.Ok)
+            {
+                StatusText.Text = $"Movie finished and verified ({span} frames).";
+                _logger.ForCategory(LogCategory.Host).Information(
+                    "Movie playback verified: {Frames} frames.",
+                    span);
+            }
+            else
+            {
+                StatusText.Text = $"Movie finished with a mismatch: {verification.Summary}.";
+                ShowOsd("Movie playback did not match its recorded evidence.", OsdSeverity.Warning);
+                _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
+                    "Movie playback verification failed: {Summary}.",
+                    verification.Summary);
+            }
+
             return;
         }
 
@@ -4795,8 +4902,15 @@ public partial class MainWindow : Window, IDisposable
             ? playback.CurrentControllers[0]
             : ControllerState.Empty;
         StatusText.Text =
-            $"Movie {playback.Position}/{playback.FrameCount}: "
+            $"Movie {played}/{span}: "
             + $"{PbusDecoder.FormatButtons(player1)}";
+    }
+
+    private static bool HasMovieCompletionEvidence(MovieHeader header)
+    {
+        return header.FinalFrameHash is not null
+            || header.FinalProgramCounter is not null
+            || header.FinalStateHash is not null;
     }
 
     private static uint HashMachineState(FiveDoMachine machine)
@@ -4825,6 +4939,7 @@ public partial class MainWindow : Window, IDisposable
             ["trueHighResolution"] = tuning.TrueHighResolution.ToString(),
             ["operaDipir"] = tuning.OperaDipir.ToString(),
             ["operaSoftReset"] = tuning.OperaSoftReset.ToString(),
+            ["swiHle"] = tuning.SwiHle.ToString(),
         };
     }
 

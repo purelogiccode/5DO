@@ -146,7 +146,7 @@
                 <MenuItem x:Name="StopMovieMenuItem" Header="Stop Movie" Click="OnStopMovie" IsEnabled="False"
                           ToolTip.Tip="Stop movie recording or playback." />
                 <MenuItem Header="Movie Editor..." Click="OnMovieEditorAsync"
-                          ToolTip.Tip="Open a 5DO TAS movie and edit player-1 buttons frame by frame." />
+                          ToolTip.Tip="Open a 5DO TAS movie and edit controller buttons frame by frame." />
                 <MenuItem Header="Input Timeline..." Click="OnInputTimelineAsync"
                           ToolTip.Tip="Show a movie's input as a per-button timeline, edit segments, and save or apply them." />
             </MenuItem>

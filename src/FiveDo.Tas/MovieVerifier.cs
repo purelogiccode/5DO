@@ -41,6 +41,13 @@ public static class MovieVerifier
     {
         ArgumentNullException.ThrowIfNull(header);
         var failures = new List<string>();
+        if (header.FinalFrameHash is null
+            && header.FinalProgramCounter is null
+            && header.FinalStateHash is null)
+        {
+            failures.Add("movie has no recorded completion evidence");
+        }
+
         var expectedFrames = header.EmulatedFrames ?? header.FrameCount;
         if (playedFrames != expectedFrames)
         {

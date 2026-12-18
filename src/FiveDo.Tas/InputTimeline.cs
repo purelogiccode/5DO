@@ -27,6 +27,9 @@ public sealed class InputTimeline
     /// <param name="entries">State changes, in any order.</param>
     /// <param name="frameCount">Number of frames the timeline covers.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="entries"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// Thrown when an entry contains pointer-device state, which timelines cannot edit.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when the frame count, an entry frame, or an entry player is invalid.
     /// </exception>
@@ -76,11 +79,23 @@ public sealed class InputTimeline
     /// <param name="frameCount">Number of frames the timeline covers.</param>
     /// <returns>The parsed timeline.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>
-    /// <exception cref="FormatException">Thrown when the script is malformed.</exception>
+    /// <exception cref="FormatException">
+    /// Thrown when the script is malformed or contains pointer-device tokens.
+    /// </exception>
     public static InputTimeline Parse(string text, int frameCount)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return new InputTimeline(InputScript.Parse(text), frameCount);
+        IReadOnlyList<InputScriptEntry> entries = InputScript.Parse(text);
+        foreach (InputScriptEntry entry in entries)
+        {
+            if (entry.PointerState != InputScriptPointer.Empty)
+            {
+                throw new FormatException(
+                    "Input timelines support controller buttons only; pointer device entries are not supported.");
+            }
+        }
+
+        return new InputTimeline(entries, frameCount);
     }
 
     /// <summary>Loads an input-script document as a timeline.</summary>
@@ -95,9 +110,9 @@ public sealed class InputTimeline
         return Parse(File.ReadAllText(path), frameCount);
     }
 
-    /// <summary>Returns a copy with one frame's player-1 buttons replaced.</summary>
+    /// <summary>Returns a copy with a player-1 state change at a frame.</summary>
     /// <param name="frame">Zero-based frame.</param>
-    /// <param name="state">Replacement controller state.</param>
+    /// <param name="state">Controller state active from this frame until the next change.</param>
     /// <returns>A new timeline.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the frame is outside the timeline.</exception>
     public InputTimeline WithFrame(int frame, ControllerState state)
@@ -105,10 +120,10 @@ public sealed class InputTimeline
         return WithFrame(frame, player: 0, state);
     }
 
-    /// <summary>Returns a copy with one frame's buttons replaced for a player.</summary>
+    /// <summary>Returns a copy with a state change for a player at a frame.</summary>
     /// <param name="frame">Zero-based frame.</param>
     /// <param name="player">Zero-based player index, 0-5.</param>
-    /// <param name="state">Replacement controller state.</param>
+    /// <param name="state">Controller state active from this frame until the next change.</param>
     /// <returns>A new timeline.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when the frame or player is outside the timeline.
@@ -152,7 +167,10 @@ public sealed class InputTimeline
         return WithButton(frame, player: 0, button, pressed);
     }
 
-    /// <summary>Returns a copy with one player's button set or cleared on one frame.</summary>
+    /// <summary>
+    /// Returns a copy with one player's button set or cleared in the state change at a
+    /// frame.
+    /// </summary>
     /// <param name="frame">Zero-based frame.</param>
     /// <param name="player">Zero-based player index, 0-5.</param>
     /// <param name="button">Button to change.</param>
@@ -243,23 +261,16 @@ public sealed class InputTimeline
                 entryIndex++;
             }
 
-            ControllerState[] controllers = movie.GetControllers(frame);
-            for (var player = 0; player < PbusEncoder.MaxControllers; player++)
-            {
-                if (tracked[player])
-                {
-                    controllers[player] = current[player];
-                }
-            }
-
-            var packet = new byte[PbusEncoder.PacketSize];
-            PbusEncoder.Encode(controllers, packet);
-            frames.Add(packet);
+            frames.Add(PbusPacketEditor.SetTrackedControllers(
+                movie.Frames[frame],
+                current,
+                tracked));
         }
 
         MovieHeader header = movie.Header with
         {
             FrameCount = frames.Count,
+            EmulatedFrames = null,
             FinalFrameHash = null,
             FinalProgramCounter = null,
             FinalStateHash = null,
@@ -350,6 +361,13 @@ public sealed class InputTimeline
         var byKey = new SortedDictionary<(int Frame, int Player), ControllerState>();
         foreach (InputScriptEntry entry in entries)
         {
+            if (entry.PointerState != InputScriptPointer.Empty)
+            {
+                throw new ArgumentException(
+                    "Input timelines support controller buttons only; pointer device entries are not supported.",
+                    nameof(entries));
+            }
+
             if (entry.Frame < 0)
             {
                 throw new ArgumentOutOfRangeException(

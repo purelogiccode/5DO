@@ -195,6 +195,59 @@ public sealed class MultiPlayerTimelineTests
         }
     }
 
+    [Fact]
+    public void InputTimeline_PreservesChainPeripheralsAndClearsEmulatedSpan()
+    {
+        var devices = new InputDeviceSet();
+        devices.SetPortCount(2);
+        devices.SetDevice(0, InputDeviceType.Joypad);
+        devices.SetJoypad(0, new ControllerState(ControllerButton.A));
+        devices.SetDevice(1, InputDeviceType.Mouse);
+        devices.SetMouse(1, new MouseState(7, -3, true, false, false, true));
+        byte[] first = EncodeDevices(devices);
+        devices.SetJoypad(0, ControllerState.Empty);
+        byte[] second = EncodeDevices(devices);
+        var movie = new Movie(
+            new MovieHeader { FrameCount = 2, EmulatedFrames = 5, FinalFrameHash = 0x1234 },
+            [first, second]);
+
+        InputTimeline timeline = InputTimeline.FromMovie(movie);
+        Assert.Equal(ControllerButton.A, timeline.StateAt(0).Buttons);
+        Movie edited = timeline
+            .WithFrame(1, new ControllerState(ControllerButton.C))
+            .ApplyTo(movie);
+
+        devices.SetJoypad(0, new ControllerState(ControllerButton.A));
+        Assert.Equal(EncodeDevices(devices), edited.Frames[0]);
+        devices.SetJoypad(0, new ControllerState(ControllerButton.C));
+        Assert.Equal(EncodeDevices(devices), edited.Frames[1]);
+        Assert.Null(edited.Header.EmulatedFrames);
+        Assert.Null(edited.Header.FinalFrameHash);
+    }
+
+    [Fact]
+    public void InputTimeline_RejectsPointerEntries()
+    {
+        Assert.Throws<FormatException>(
+            () => InputTimeline.Parse("0 @mouse 10 5 left\n", 4));
+        Assert.Throws<ArgumentException>(
+            () => new InputTimeline(
+                [
+                    new InputScriptEntry(
+                        0,
+                        ControllerState.Empty,
+                        InputScriptPointer.FromMouse(new MouseState(10, 5, true, false, false, false))),
+                ],
+                4));
+    }
+
+    private static byte[] EncodeDevices(InputDeviceSet devices)
+    {
+        var packet = new byte[PbusChainEncoder.MaxPacketSize];
+        var length = PbusChainEncoder.Encode(devices, packet);
+        return packet[..length];
+    }
+
     private static Movie Record(IReadOnlyList<InputScriptEntry> entries, int frames)
     {
         FiveDoMachine machine = new();

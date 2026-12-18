@@ -378,8 +378,20 @@ checksums are attached, and legal/attribution sign-off is recorded.
 - Lua input scripts author controller input only. They run under MoonSharp's hard
   sandbox, cannot read files or the network, and are limited to 10,000,000 emitted
   frames. The movie/timeline path, not the Lua runtime, provides replay determinism.
-- Applying an input timeline rewrites player 1 and clears the recorded final evidence;
-  re-verify the new movie before treating it as a validated run.
+- Applying an input timeline rewrites only the players with timeline entries and clears
+  the recorded final evidence and emulated-frame span; re-verify the new movie before
+  treating it as a validated run.
+- **TAS editing preserves peripheral data but cannot edit it.** The movie editor and
+  timeline edit existing PBUS controller records in place and keep chain-format packets,
+  peripheral records (mouse, lightgun, flightstick, Orbatak trackball), and ports 7-8
+  intact. Pointer-device motion/buttons and slots without a controller record are not
+  editable; timeline scripts reject pointer tokens, and a non-empty edit to a missing
+  controller slot throws `NotSupportedException` (the desktop reports it in the editor
+  status line). Timeline edits are holds from the selected frame to the next entry for the
+  same player. Branched/trimmed movies without final evidence fail `movie verify` until
+  re-recorded; desktop playback reports such movies as unverified at finish. Desktop
+  recording stops capture and completion-evidence sampling in one paused core transaction,
+  records the emulated frame span, and cancels a zero-frame recording.
 - 4DO `.4dosav` import/export is best-effort. The format is versionless and
   compiler-layout dependent; only the 32-bit and 64-bit ARM layouts produced by current
   FreeDOCore builds are accepted. Unsupported fields are reported as warnings, and

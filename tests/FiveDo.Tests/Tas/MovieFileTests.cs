@@ -191,6 +191,71 @@ public sealed class MovieFileTests
     }
 
     [Fact]
+    public void CorruptHeaderChecksum_IsRejected()
+    {
+        var movie = CreateSimpleMovie();
+        var path = Path.Combine(Path.GetTempPath(), $"fivedo-movie-{Guid.NewGuid():N}.5domovie");
+        try
+        {
+            MovieFile.Save(path, movie);
+            byte[] bytes = File.ReadAllBytes(path);
+            bytes[52] ^= 0x01;
+            File.WriteAllBytes(path, bytes);
+
+            InvalidDataException exception = Assert.Throws<InvalidDataException>(() => MovieFile.Load(path));
+            Assert.Contains("header checksum", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void CorruptStateChecksum_IsRejected()
+    {
+        var movie = new Movie(new MovieHeader { GameName = "State" }, [[0x00, 0x48]], [1, 2, 3, 4]);
+        var path = Path.Combine(Path.GetTempPath(), $"fivedo-movie-{Guid.NewGuid():N}.5domovie");
+        try
+        {
+            MovieFile.Save(path, movie);
+            byte[] bytes = File.ReadAllBytes(path);
+            bytes[^1] ^= 0xFF;
+            File.WriteAllBytes(path, bytes);
+
+            InvalidDataException exception = Assert.Throws<InvalidDataException>(() => MovieFile.Load(path));
+            Assert.Contains("state checksum", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void TruncatedAndInvalidLengthHeaders_AreRejected()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"fivedo-movie-{Guid.NewGuid():N}.5domovie");
+        try
+        {
+            MovieFile.Save(path, CreateSimpleMovie());
+            byte[] bytes = File.ReadAllBytes(path);
+
+            File.WriteAllBytes(path, bytes[..10]);
+            Assert.Throws<InvalidDataException>(() => MovieFile.Load(path));
+
+            byte[] badLength = [.. bytes];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(badLength.AsSpan(12, 4), -1);
+            File.WriteAllBytes(path, badLength);
+            Assert.Throws<InvalidDataException>(() => MovieFile.Load(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Save_ReplacesAnExistingFileAtomically()
     {
         var path = Path.Combine(Path.GetTempPath(), $"fivedo-movie-{Guid.NewGuid():N}.5domovie");

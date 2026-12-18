@@ -74,12 +74,17 @@ recorded frame/PC/state evidence.
 
 ## 3. Determinism contract
 
-A movie verifies only when all of these match the recorded header:
+A movie verifies only when all of these match the recorded header and at least one
+completion checkpoint is present:
 
 - the number of played frames
 - the final assembled frame hash (`FiveDo.Video.FrameHasher`)
 - the final ARM program counter
 - the final deterministic state hash, when one was recorded
+
+A movie without any recorded completion evidence (for example a branch or trim result
+that has not been re-recorded yet) fails verification with `movie has no recorded
+completion evidence` instead of reporting a false pass.
 
 The state hash uses the same FNV-1a contract as the CLI checkpoint/state hash. State
 hashes include the PBUS queue, so a tampered input frame changes the evidence even
@@ -149,8 +154,8 @@ V1 input sample no longer shifts the frame count by one. `run --json` reports
 5do movie info run.5domovie --json
 ```
 
-`info` reads only the header and does not start the emulator. It reports the format,
-game/disc/BIOS metadata, frame range, hashes, state size, options, and file size.
+`info` loads and validates the movie file without starting the emulator. It reports the
+format, game/disc/BIOS metadata, frame range, hashes, state size, options, and file size.
 
 ### Branch and trim
 
@@ -159,8 +164,9 @@ game/disc/BIOS metadata, frame range, hashes, state size, options, and file size
 ```
 
 `branch` keeps frames before the requested frame, clears the old completion
-evidence, and preserves the starting state. The result can be extended with a new
-recording. `trim` is an alias.
+evidence and emulated-frame span, and preserves the starting state. The result can be
+extended with a new recording and then verified; verifying an unextended branch fails
+with the missing-evidence message above. `trim` is an alias.
 
 ### Direct `run` options
 
@@ -176,13 +182,20 @@ The same features are available on `run` for scripted experiments:
 ## 5. Desktop shell
 
 **Tools > Record Movie...** asks for a destination, captures the current
-machine state, and records from the next frame. **Tools > Play Movie...** loads
-a movie, restores its embedded state when present, and starts playback.
-**Tools > Stop Movie** finishes a recording or detaches playback. Stopping
-emulation or closing the window also finalizes an active recording.
+machine state, and records from the next frame. The saved header includes the emulated
+frame span as well as the packet count, and stopping before any frame is recorded cancels
+the recording instead of writing an empty movie. **Tools > Play Movie...** loads a movie,
+restores its embedded state when present, and starts playback. It warns when the movie was
+recorded for a different disc/game, BIOS, or patch set. **Tools > Stop Movie** finishes a
+recording or detaches playback. Stopping emulation or closing the window also finalizes an
+active recording; detaching and completion evidence capture happen in one paused core
+transaction so the evidence matches the last recorded frame.
 
-While a movie plays, the status bar shows `Movie <position>/<frameCount>` and the
-current player-1 buttons. Playback pauses automatically at the end of the movie.
+While a movie plays, the status bar shows `Movie <played>/<span>` and the current
+player-1 buttons. Playback pauses automatically after the recorded emulated frame span
+(not just the packet count). When completion evidence is present, the desktop verifies the
+final frame hash, ARM PC, state hash, and patch set on finish and reports verified or a
+mismatch; branch movies without evidence finish as unverified.
 
 ## 6. Legal and preservation notes
 
@@ -197,8 +210,15 @@ them without the same care as screenshots or save states.
   `@pN` input-script token, the input recorder, or the timeline editor.
 - The per-frame movie editor and the Input Timeline window support every controller
   slot stored by the movie format (players 1-6). A player selector switches the button
-  grid, and edits write only the selected player's controller state. The recorder
-  captures every active PBUS port, so its script can be replayed directly.
+  grid, and edits write only the selected player's controller state. Both edit existing
+  PBUS controller records in place: legacy 16-byte packets keep their other slots, and
+  Opera chain packets keep their format, padding, and peripheral records (mouse, lightgun,
+  flightstick, Orbatak trackball), including ports 7-8. Pointer-device motion/buttons and
+  slots without a controller record are not editable; the UI reports an error and the CLI
+  throws `NotSupportedException` when a non-empty edit targets a missing controller slot.
+  Timeline scripts reject pointer-device tokens instead of silently dropping them.
+  Inserted frames reuse the neighbouring frame's packet layout and peripheral bytes. The
+  recorder captures every active PBUS port, so its script can be replayed directly.
 - No multi-player input display beyond the decoded packet; the movie itself records
   all six slots and future devices.
 - A separate lag counter is not applicable because 3DO input is sampled every
@@ -257,10 +277,13 @@ Frame numbers must be non-negative and at most 10,000,000.
 ## 9. Input timeline (UX-29)
 
 `InputTimeline` stores state changes for every controller slot and can be built from a
-movie, saved as an input-script document, edited, and applied back to a movie. Applying
-a timeline rewrites only the players that have timeline entries while preserving every
-other controller slot, the embedded starting state, and the header metadata; completion
-evidence is cleared because the input changed.
+movie, saved as an input-script document, edited, and applied back to a movie. Editing a
+frame sets that player's state from the selected frame until the next timeline entry for
+that player (a hold), not just for one frame; add a later entry to release or change it.
+Applying a timeline rewrites only the players that have timeline entries while preserving
+every other controller slot, peripheral device records, the packet layout, the embedded
+starting state, and the header metadata; completion evidence and the emulated-frame span
+are cleared because the input changed.
 
 ```powershell
 # Export every player's changes (player 1 uses plain lines, players 2-6 use @pN)

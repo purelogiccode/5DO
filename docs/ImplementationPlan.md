@@ -365,7 +365,14 @@ history remains in git history; the checklist below is the current record.
 - [X] **UX-49** — Screenshot extras: tags/notes, PNG/JPEG/WebP, gallery filters/export/
   compare/delete, GIF/WAV/MP4. Evidence: [UserGuide.md](UserGuide.md).
 - [X] **UX-50** — TAS multi-player movie editor, input recorder/timeline for players 1-6.
-  Evidence: [UserGuide.md](UserGuide.md), [CliReference.md](CliReference.md).
+  Quality pass (2026-12-18): packet-preserving edits keep Opera-chain format, peripheral
+  records, and ports 7-8; pointer tokens are rejected in timelines; timeline application
+  clears the emulated span; verification rejects movies without completion evidence;
+  desktop recording/playback uses the emulated frame span, atomic stop-evidence capture,
+  zero-frame cancel, mismatch warnings, and finish verification; editor errors are
+  reported and edited rows refresh in place.
+  Evidence: [Tas.md](Tas.md), [UserGuide.md](UserGuide.md), [CliReference.md](CliReference.md),
+  [KnownIssues.md](KnownIssues.md), [TestCorpus.md](TestCorpus.md) 1.1ds.
 - [X] **UX-51** — Runtime game-patch manager: `GamePatchDocument` at
   `patches/<gameId>.json` plus `global.json`, imported files deduplicated by SHA-256, a
   sparse `PatchOverlay`/`PatchedDiscSource` that applies IPS/BPS/xdelta3 in memory at

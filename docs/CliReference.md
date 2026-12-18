@@ -1150,9 +1150,11 @@ normal `write8`/`write16`/`write32` cheat. Use [`Cheats.md`](Cheats.md) for the 
 `movie record` forwards normal `run` options and writes a versioned `.5domovie`
 container with one raw PBUS packet per frame, an optional starting state, and
 frame/PC/state evidence. `movie play` restores the embedded state unless `--state-in`
-is supplied. `movie verify` replays every frame and exits with code 2 on a mismatch.
-`movie branch` keeps the prefix before `--frame` and clears completion evidence so a
-new branch can be recorded. `movie info` reads only the header.
+is supplied. `movie verify` replays every frame and exits with code 2 on a mismatch, including a movie
+with no recorded completion evidence (unextended branches fail with `movie has no recorded
+completion evidence`). `movie branch` keeps the prefix before `--frame` and clears
+completion evidence and the emulated-frame span so a new branch can be recorded. `movie
+info` loads and validates the movie without starting the emulator.
 
 `movie info --json` returns the format/version, game/disc/BIOS metadata, frame range,
 final hashes, state size, options, notes, and file size. `movie verify` uses the
@@ -1170,10 +1172,14 @@ normal `run --json` contract with `moviePath`, `movieFrames`, `movieVerification
 
 `export` writes the movie's state changes as a plain input-script document; omit
 `--player` to export every port, or pass `--player 1-6` for one port (players 2-6 use
-the `@pN` token). `set` replaces one frame's buttons for `--player` (`--frames` defaults
-to unlimited). `apply` rewrites every port that has timeline entries, preserves the
-other slots and the embedded state, and clears completion evidence. See
-[`Tas.md`](Tas.md) §9.
+the `@pN` token; `--player 0` is rejected). `set` replaces one frame's buttons for
+`--player` (`--frames` defaults to unlimited); because timelines store state changes, the
+new state holds from that frame until the next entry for the player. `apply` rewrites
+every port that has timeline entries, preserves the other slots, peripheral device
+records, packet layout, and embedded state, and clears completion evidence and the
+emulated-frame span. Pointer-device tokens (`@mouse`, `@gun`, `@arcade`, `@orbatak`) are
+rejected in timeline documents; movies containing peripherals keep those bytes intact
+when controller buttons are edited. See [`Tas.md`](Tas.md) §9.
 
 ### Lua input
 
