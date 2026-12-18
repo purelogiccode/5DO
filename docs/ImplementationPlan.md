@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-18
 **Release:** v1.25.1 (deep-review fixes and published Windows setup installers)
-**Suite:** 3,439/3,439
+**Suite:** 3,453/3,453
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:

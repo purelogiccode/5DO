@@ -5648,5 +5648,5 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
   `movie record` + `movie verify` passed; `movie branch --frame 60` then `movie verify`
   exited 2 with `movie mismatch: movie has no recorded completion evidence`.
 - Docs updated: [Tas.md](Tas.md), [CliReference.md](CliReference.md),
-  [UserGuide.md](UserGuide.md), [KnownIssues.md](KnownIssues.md). Full suite passes;
-  build, format, and mkdocs strict are clean.
+  [UserGuide.md](UserGuide.md), [KnownIssues.md](KnownIssues.md). Merged suite
+  **3,453/3,453**; build, format, and mkdocs strict are clean.
