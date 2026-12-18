@@ -22,7 +22,7 @@
 
         <Grid Grid.Row="1" ColumnDefinitions="*,320" ColumnSpacing="12">
             <ListBox Grid.Column="0" x:Name="FrameList" SelectionChanged="OnSelectionChanged"
-                     ToolTip.Tip="Recorded frames. Select a frame to edit player 1 buttons.">
+                     ToolTip.Tip="Recorded frames. Select a frame to edit the selected player's buttons.">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="local:MovieFrameRow">
                         <Grid ColumnDefinitions="80,*" Margin="2">
@@ -30,7 +30,7 @@
                                        ToolTip.Tip="Zero-based frame index." />
                             <TextBlock Grid.Column="1" Text="{Binding Caption}" FontFamily="Consolas"
                                        TextTrimming="CharacterEllipsis"
-                                       ToolTip.Tip="Player-1 buttons on this frame." />
+                                       ToolTip.Tip="Buttons held by the recorded players on this frame." />
                         </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
@@ -61,7 +61,7 @@
                 </WrapPanel>
                 <Button x:Name="ApplyButton" Content="Apply to frame" Click="OnApplyClick" IsEnabled="False"
                         HorizontalAlignment="Stretch"
-                        ToolTip.Tip="Replace player 1's buttons on the selected frame." />
+                        ToolTip.Tip="Replace the selected player's buttons on the selected frame." />
                 <Separator />
                 <Button x:Name="InsertButton" Content="Insert copy after" Click="OnInsertClick" IsEnabled="False"
                         HorizontalAlignment="Stretch"

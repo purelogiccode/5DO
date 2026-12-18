@@ -13,7 +13,8 @@ using FiveDo.Tas;
 namespace FiveDo.Frontend.Avalonia.Views;
 
 /// <summary>
-/// Loads a 5DO movie and edits the player-1 controller state on individual frames.
+/// Loads a 5DO movie and edits controller states on individual frames for every recorded
+/// player slot.
 /// </summary>
 public partial class MovieEditorWindow : Window
 {
@@ -180,8 +181,19 @@ public partial class MovieEditorWindow : Window
 
         ControllerState[] controllers = _movie.GetControllers(row.Index);
         controllers[_playerIndex] = state;
-        _movie = MovieEditor.SetFrame(_movie, row.Index, controllers);
-        Refresh(row.Index);
+        try
+        {
+            _movie = MovieEditor.SetFrame(_movie, row.Index, controllers);
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or NotSupportedException
+            or InvalidOperationException)
+        {
+            StatusText.Text = $"Could not edit the frame: {exception.Message}";
+            return;
+        }
+
+        RefreshRow(row.Index);
         StatusText.Text =
             $"Player {_playerIndex + 1}, frame {row.Index}: {PbusDecoder.FormatButtons(state)}.";
     }
@@ -194,7 +206,18 @@ public partial class MovieEditorWindow : Window
         }
 
         ControllerState[] controllers = _movie.GetControllers(row.Index);
-        _movie = MovieEditor.InsertFrame(_movie, row.Index + 1, controllers);
+        try
+        {
+            _movie = MovieEditor.InsertFrame(_movie, row.Index + 1, controllers);
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or NotSupportedException
+            or InvalidOperationException)
+        {
+            StatusText.Text = $"Could not insert a frame: {exception.Message}";
+            return;
+        }
+
         Refresh(row.Index + 1);
         StatusText.Text = $"Inserted a frame after {row.Index}; {_movie.FrameCount} total.";
     }
@@ -221,6 +244,23 @@ public partial class MovieEditorWindow : Window
         _movie = MovieEditor.Trim(_movie, row.Index + 1);
         Refresh(row.Index);
         StatusText.Text = $"Trimmed to {_movie.FrameCount} frames.";
+    }
+
+    private void RefreshRow(int index)
+    {
+        if (_movie is null || index < 0 || index >= _rows.Count)
+        {
+            return;
+        }
+
+        _rows[index] = new MovieFrameRow(index, _movie.GetControllers(index));
+        FrameList.SelectedIndex = index;
+        if (FrameList.SelectedItem is MovieFrameRow selected)
+        {
+            FrameList.ScrollIntoView(selected);
+        }
+
+        UpdateStatus();
     }
 
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();

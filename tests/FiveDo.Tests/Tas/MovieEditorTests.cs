@@ -156,6 +156,84 @@ public sealed class MovieEditorTests
         Assert.Throws<ArgumentOutOfRangeException>(() => MovieEditor.RemoveFrame(movie, -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => MovieEditor.InsertFrame(movie, 3));
         Assert.Throws<ArgumentOutOfRangeException>(() => MovieEditor.SetButton(movie, 0, 6, ControllerButton.A, true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MovieEditor.SetButton(movie, 2, 0, ControllerButton.A, true));
+    }
+
+    [Fact]
+    public void SetButton_PreservesChainFormatAndPeripheralRecords()
+    {
+        var devices = new InputDeviceSet();
+        devices.SetPortCount(2);
+        devices.SetDevice(0, InputDeviceType.Joypad);
+        devices.SetJoypad(0, new ControllerState(ControllerButton.A));
+        devices.SetDevice(1, InputDeviceType.Mouse);
+        devices.SetMouse(1, new MouseState(10, -5, true, false, false, false));
+        byte[] original = EncodeDevices(devices);
+        var movie = new Movie(new MovieHeader { FrameCount = 1 }, [original]);
+
+        Movie edited = MovieEditor.SetButton(movie, 0, 0, ControllerButton.B, pressed: true);
+
+        devices.SetJoypad(0, new ControllerState(ControllerButton.A | ControllerButton.B));
+        Assert.Equal(EncodeDevices(devices), edited.Frames[0]);
+        Assert.Equal(original.Length, edited.Frames[0].Length);
+        Assert.Throws<NotSupportedException>(
+            () => MovieEditor.SetButton(edited, 0, 1, ControllerButton.A, pressed: true));
+    }
+
+    [Fact]
+    public void InsertFrame_PreservesChainFormatAndPeripherals()
+    {
+        var devices = new InputDeviceSet();
+        devices.SetPortCount(2);
+        devices.SetDevice(0, InputDeviceType.Joypad);
+        devices.SetJoypad(0, new ControllerState(ControllerButton.A));
+        devices.SetDevice(1, InputDeviceType.Mouse);
+        devices.SetMouse(1, new MouseState(3, 4, false, true, false, false));
+        byte[] template = EncodeDevices(devices);
+        var movie = new Movie(new MovieHeader { FrameCount = 2 }, [template, template]);
+
+        Movie insertedEmpty = MovieEditor.InsertFrame(movie, 1);
+        devices.SetJoypad(0, ControllerState.Empty);
+        Assert.Equal(EncodeDevices(devices), insertedEmpty.Frames[1]);
+
+        Movie insertedCopy = MovieEditor.InsertFrame(movie, 1, movie.GetControllers(0));
+        devices.SetJoypad(0, new ControllerState(ControllerButton.A));
+        Assert.Equal(EncodeDevices(devices), insertedCopy.Frames[1]);
+    }
+
+    [Fact]
+    public void SetButton_SkipsEveryPeripheralRecordAndEditsTheNextJoypad()
+    {
+        var devices = new InputDeviceSet();
+        devices.SetPortCount(7);
+        devices.SetDevice(0, InputDeviceType.Joypad);
+        devices.SetJoypad(0, new ControllerState(ControllerButton.A));
+        devices.SetDevice(1, InputDeviceType.Mouse);
+        devices.SetMouse(1, new MouseState(4, 5, true, false, false, false));
+        devices.SetDevice(2, InputDeviceType.Lightgun);
+        devices.SetLightgun(2, new LightgunState(100, 80, true, false, false, false));
+        devices.SetDevice(3, InputDeviceType.ArcadeLightgun);
+        devices.SetArcadeLightgun(3, new ArcadeLightgunState(120, 90, true, false, false, false, false, false));
+        devices.SetDevice(4, InputDeviceType.Flightstick);
+        devices.SetFlightstick(4, new FlightstickState(100, 200, 300, ControllerButton.A, true));
+        devices.SetDevice(5, InputDeviceType.OrbatakTrackball);
+        devices.SetTrackball(5, new OrbatakTrackballState(3, -4));
+        devices.SetTrackballButtons(5, new OrbatakButtonsState(true, false, true, false, false));
+        devices.SetDevice(6, InputDeviceType.Joypad);
+        devices.SetJoypad(6, new ControllerState(ControllerButton.B));
+        var movie = new Movie(new MovieHeader { FrameCount = 1 }, [EncodeDevices(devices)]);
+
+        Movie edited = MovieEditor.SetButton(movie, 0, 1, ControllerButton.C, pressed: true);
+
+        devices.SetJoypad(6, new ControllerState(ControllerButton.B | ControllerButton.C));
+        Assert.Equal(EncodeDevices(devices), edited.Frames[0]);
+    }
+
+    private static byte[] EncodeDevices(InputDeviceSet devices)
+    {
+        var packet = new byte[PbusChainEncoder.MaxPacketSize];
+        var length = PbusChainEncoder.Encode(devices, packet);
+        return packet[..length];
     }
 
     private static Movie CreateControllerMovie(int frameCount)

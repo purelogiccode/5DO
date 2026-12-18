@@ -5555,3 +5555,31 @@ re-exercised with a router-level blackhole; both remain part of `NET-02` accepta
   spectator selection is exposed through the CLI and protocol core. Pointer/peripheral
   state is not transmitted online, and save-state/reconnect limits are documented in
   [Lobby.md](Lobby.md) §7.
+
+### 1.1dq TAS movie quality pass (2026-12-18, UX-50)
+
+- `PbusPacketEditor` edits existing PBUS controller records in place. `MovieEditorTests`
+  covers preserving Opera-chain format and mouse records in `SetButton`/`InsertFrame`,
+  editing the second joypad after skipping every peripheral record type (mouse, lightgun,
+  arcade lightgun, flightstick, Orbatak trackball/buttons), and rejecting edits to a
+  non-controller slot with `NotSupportedException`.
+- `MultiPlayerTimelineTests` covers timeline application preserving chain packets and
+  peripheral bytes while clearing `EmulatedFrames`/evidence, and rejecting pointer tokens
+  in `InputTimeline.Parse` and the constructor.
+- `MovieVerifierTests.Verify_WithoutCompletionEvidenceFails` locks the typed missing
+  evidence failure for branched/trimmed movies. `MovieFileTests` adds corrupt header CRC,
+  corrupt state CRC, truncated file, and invalid header-length rejection cases.
+- Desktop (`MainWindow`): movie recording captures detach and completion evidence in one
+  paused `CoreRunner` transaction, records `EmulatedFrames`, includes `swiHle` in options,
+  and cancels zero-frame recordings; playback tracks the emulated frame span instead of
+  only packet count, warns on disc/BIOS/patch mismatches, and verifies recorded evidence
+  on finish (or reports unverified when there is none). `MovieEditorWindow` catches
+  `NotSupportedException`/argument errors in its status line and updates edited rows in
+  place; `InputTimelineWindow` reports application errors similarly. Tooltips describe
+  the selected player instead of player 1.
+- CLI evidence: on Windows x64 with `panafz1.bin` and the Lemmings (USA) ISO, a 120-frame
+  `movie record` + `movie verify` passed; `movie branch --frame 60` then `movie verify`
+  exited 2 with `movie mismatch: movie has no recorded completion evidence`.
+- Docs updated: [Tas.md](Tas.md), [CliReference.md](CliReference.md),
+  [UserGuide.md](UserGuide.md), [KnownIssues.md](KnownIssues.md). Full suite passes;
+  build, format, and mkdocs strict are clean.

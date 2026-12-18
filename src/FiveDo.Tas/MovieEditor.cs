@@ -44,21 +44,20 @@ public static class MovieEditor
     /// <param name="controllers">Six controller states, player 1 first.</param>
     /// <returns>A movie with the edited frame and cleared completion evidence.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the frame is outside the movie.</exception>
+    /// <exception cref="NotSupportedException">
+    /// A controller state is non-empty for a slot that has no controller record in a chain
+    /// packet.
+    /// </exception>
     public static Movie SetFrame(Movie movie, int frame, IReadOnlyList<ControllerState> controllers)
     {
         ArgumentNullException.ThrowIfNull(movie);
         ArgumentNullException.ThrowIfNull(controllers);
         ArgumentOutOfRangeException.ThrowIfNegative(frame);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(frame, movie.FrameCount);
-        var packet = new byte[PbusEncoder.PacketSize];
-        PbusEncoder.Encode(NormalizeControllers(controllers), packet);
-        var frames = new List<byte[]>(movie.FrameCount);
-        for (var i = 0; i < movie.FrameCount; i++)
-        {
-            frames.Add(i == frame ? packet : movie.Frames[i]);
-        }
-
-        return WithFrames(movie, frames);
+        byte[] packet = PbusPacketEditor.SetControllers(
+            movie.Frames[frame],
+            NormalizeControllers(controllers));
+        return WithFrame(movie, frame, packet);
     }
 
     /// <summary>Sets or clears one button on one player's frame.</summary>
@@ -69,6 +68,9 @@ public static class MovieEditor
     /// <param name="pressed">Whether the button is pressed.</param>
     /// <returns>A movie with the edited frame.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the frame or player is invalid.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The player has no controller record in a chain packet.
+    /// </exception>
     public static Movie SetButton(
         Movie movie,
         int frame,
@@ -77,11 +79,16 @@ public static class MovieEditor
         bool pressed)
     {
         ArgumentNullException.ThrowIfNull(movie);
+        ArgumentOutOfRangeException.ThrowIfNegative(frame);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(frame, movie.FrameCount);
         ArgumentOutOfRangeException.ThrowIfNegative(player);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(player, PbusEncoder.MaxControllers);
-        ControllerState[] controllers = movie.GetControllers(frame);
-        controllers[player] = controllers[player].Set(button, pressed);
-        return SetFrame(movie, frame, controllers);
+        ControllerState current = PbusDecoder.DecodeController(movie.Frames[frame], player);
+        byte[] packet = PbusPacketEditor.SetController(
+            movie.Frames[frame],
+            player,
+            current.Set(button, pressed));
+        return WithFrame(movie, frame, packet);
     }
 
     /// <summary>Inserts a frame at an index.</summary>
@@ -98,10 +105,21 @@ public static class MovieEditor
         ArgumentNullException.ThrowIfNull(movie);
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, movie.FrameCount);
-        var packet = new byte[PbusEncoder.PacketSize];
-        PbusEncoder.Encode(
-            controllers is null ? new ControllerState[PbusEncoder.MaxControllers] : NormalizeControllers(controllers),
-            packet);
+        ControllerState[] states = controllers is null
+            ? new ControllerState[PbusEncoder.MaxControllers]
+            : NormalizeControllers(controllers);
+        byte[] packet;
+        if (movie.FrameCount == 0)
+        {
+            packet = new byte[PbusEncoder.PacketSize];
+            PbusEncoder.Encode(states, packet);
+        }
+        else
+        {
+            byte[] template = index > 0 ? movie.Frames[index - 1] : movie.Frames[index];
+            packet = PbusPacketEditor.SetControllers(template, states);
+        }
+
         var frames = new List<byte[]>(movie.FrameCount + 1);
         for (var i = 0; i < index; i++)
         {
@@ -199,6 +217,17 @@ public static class MovieEditor
         }
 
         return copy;
+    }
+
+    private static Movie WithFrame(Movie movie, int frame, byte[] packet)
+    {
+        var frames = new List<byte[]>(movie.FrameCount);
+        for (var i = 0; i < movie.FrameCount; i++)
+        {
+            frames.Add(i == frame ? packet : movie.Frames[i]);
+        }
+
+        return WithFrames(movie, frames);
     }
 
     private static Movie WithFrames(Movie movie, List<byte[]> frames)

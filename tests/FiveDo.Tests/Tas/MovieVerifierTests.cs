@@ -164,6 +164,17 @@ public sealed class MovieVerifierTests
     }
 
     [Fact]
+    public void Verify_WithoutCompletionEvidenceFails()
+    {
+        var header = new MovieHeader { FrameCount = 1 };
+
+        MovieVerification result = MovieVerifier.Verify(header, 1, 0, 0);
+
+        Assert.False(result.Ok);
+        Assert.Contains(result.Failures, failure => failure.Contains("evidence", System.StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void CompareOptions_WithoutRecordedOptionsIsEmpty()
     {
         Assert.Empty(MovieVerifier.CompareOptions(

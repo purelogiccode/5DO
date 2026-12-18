@@ -509,24 +509,31 @@ warnings.
 **Tools > Movie Editor...** opens a `.5domovie` and lists every frame with the selected
 player's buttons (players 1-6). Select a frame, toggle buttons, and Apply; Insert copy
 after, Delete frame, and Trim after frame edit the timeline, then Save As writes a new
-movie. The CLI equivalents
-are `movie record`, `movie play`, `movie verify`, `movie info`,
+movie. Edits preserve the frame's PBUS packet layout and any peripheral records (mouse,
+lightgun, flightstick, trackball), but only controller buttons are editable. The CLI
+equivalents are `movie record`, `movie play`, `movie verify`, `movie info`,
 and `movie branch`. Verification replays every frame and compares the recorded frame
-hash, ARM PC, and state hash; it exits with code 2 on a mismatch. Branching keeps a
-prefix so a new attempt can be recorded from a checkpoint. Movies contain input and a
-save state, not BIOS or disc content. See [`Tas.md`](Tas.md) for the container layout
-and the full command set.
+hash, ARM PC, and state hash; it exits with code 2 on a mismatch, and a branched or trimmed
+movie without completion evidence must be re-recorded before it can verify. Desktop
+playback pauses after the recorded emulated frame span and verifies recorded evidence on
+finish (warning on a different disc, BIOS, or patch set). Branching keeps a prefix so a
+new attempt can be recorded from a checkpoint. Movies contain input and a save state, not
+BIOS or disc content. See [`Tas.md`](Tas.md) for the container layout and the full command
+set.
 
 **Lua input scripting and the input timeline.** `run` and `movie record` accept
 `--input-lua <file.lua>`; the hard-sandboxed script calls `frame`, `hold`, `press`, and
-`release` (also under `input.*`) to emit frame-stamped buttons. **Emulation > Input
+`release` (also under `input.*`) to emit frame-stamped buttons. **Tools > Input
 Timeline...** loads a `.5domovie`, draws one row per pad button with a playhead and a
 player selector (1-6), and lets you edit a frame or save the timeline as a plain script.
-The CLI equivalents are `movie timeline export`, `movie timeline set`, and
-`movie timeline apply`; `export` and `set` accept `--player 1-6`. Applying a timeline
-rewrites only the players that have timeline entries and clears the recorded final
-evidence, so re-verify the new
-movie. `state import-4do` and `state export-4do` convert best-effort 4DO `.4dosav`
+A timeline frame is a state change: the edited buttons hold from that frame until the next
+timeline entry for the same player, so add a later entry to release them. Timeline
+documents edit controller buttons only and reject pointer-device tokens; applying a
+timeline rewrites only the players that have timeline entries, preserves peripheral
+records and packet layout, and clears the recorded final evidence and emulated-frame span,
+so re-verify the new movie. The CLI equivalents are `movie timeline export`, `movie
+timeline set`, and `movie timeline apply`; `export` and `set` accept `--player 1-6`.
+`state import-4do` and `state export-4do` convert best-effort 4DO `.4dosav`
 states; unsupported fields are reported as warnings.
 
 ### Multi-disc playlists

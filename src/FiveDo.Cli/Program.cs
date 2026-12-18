@@ -7442,7 +7442,8 @@ internal static class Program
         {
             throw new ArgumentException(
                 "movie needs a subcommand: info <movie> | record <disc> --out <movie> | "
-                + "play <movie> | verify <movie> | branch <movie> --frame N --out <movie>.",
+                + "play <movie> | verify <movie> | branch <movie> --frame N --out <movie> | "
+                + "timeline export|set|apply ...",
                 nameof(args));
         }
 
@@ -7455,7 +7456,7 @@ internal static class Program
             "branch" or "trim" => MovieBranch(args),
             "timeline" => MovieTimeline(args),
             _ => throw new ArgumentException(
-                $"Unknown movie subcommand '{args[1]}'. Supported: info, record, play, verify, branch, timeline.",
+                $"Unknown movie subcommand '{args[1]}'. Supported: info, record, play, verify, branch, trim, timeline.",
                 nameof(args)),
         };
     }
@@ -7689,7 +7690,8 @@ internal static class Program
         InputTimeline timeline = InputTimeline.FromMovie(movie);
         var output = options.Get("--out") ?? Path.ChangeExtension(args[3], ".timeline.txt");
         var player = options.GetInt("--player", 0);
-        if (player is < 0 or > PbusEncoder.MaxControllers)
+        if ((options.Get("--player") is not null && player <= 0)
+            || player > PbusEncoder.MaxControllers)
         {
             throw new ArgumentException(
                 $"--player must be 1-{PbusEncoder.MaxControllers}, or omit it to export every player.",

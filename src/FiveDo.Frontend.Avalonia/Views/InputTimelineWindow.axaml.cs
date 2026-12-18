@@ -236,7 +236,11 @@ public partial class InputTimelineWindow : Window
             PathText.Text = path;
             StatusText.Text = $"Applied the timeline and saved {updated.FrameCount} frames to {Path.GetFileName(path)}.";
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException
+            or InvalidDataException)
         {
             StatusText.Text = $"Could not apply the timeline: {exception.Message}";
         }
