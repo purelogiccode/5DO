@@ -12,8 +12,22 @@ reconnect, multi-player chat sequence collisions, malformed spectator traffic, l
 punch endpoint poisoning, control-channel timeouts (including `--reconnect-timeout 0`),
 GPU encoder constructor/worker resource handling, GDB host-operation deadlocks, and
 desktop movie verification sampling after the recorded boundary. Suite **3,460/3,460**;
-Release build, format, InspectCode, `mkdocs --strict`, desktop smoke, CI, and the tag
-release workflow passed. Details: [ReleaseNotes-1.26.0.md](ReleaseNotes-1.26.0.md),
+Release build, format, InspectCode, `mkdocs --strict`, and desktop smoke passed. CI run
+<https://github.com/purelogiccode/5DO/actions/runs/50235084036>, docs run
+<https://github.com/purelogiccode/5DO/actions/runs/50233980686> (docs content unchanged
+by the lockfile follow-up), and platform runtime run
+<https://github.com/purelogiccode/5DO/actions/runs/50235083756> passed. Tag release run
+<https://github.com/purelogiccode/5DO/actions/runs/50236894665> published **19 assets**:
+the five bundles, both unsigned Windows setup installers, both `.deb`, both `.rpm`, both
+AppImages with `.zsync`, both Flatpaks, and both checksum manifests. All **17/17**
+`SHA256SUMS.txt` entries and **8/8** `SHA256SUMS-linux.txt` entries verify with 0
+mismatches. The published `5do-1.26.0-win-x64.zip` reports `5DO 1.26.0`, passes
+`selftest` 15/15, and writes `FRONTEND SMOKE OK 1.26.0`; the published
+`5do-1.26.0-linux-x64.tar.gz` reports `5DO 1.26.0`, passes `selftest` 15/15, and writes
+`FRONTEND SMOKE OK 1.26.0` under WSL Ubuntu 22.04 + Xvfb. The AUR `PKGBUILD` carries
+`pkgver=1.26.0` with the published Linux tarball checksums (`3db3ce3d...` x64,
+`2a6f52af...` arm64), and the five published bundles are copied under
+`src/FiveDo.Frontend.Avalonia/bin/Release`. Details: [ReleaseNotes-1.26.0.md](ReleaseNotes-1.26.0.md),
 [ImplementationPlan.md](ImplementationPlan.md), [TestCorpus.md](TestCorpus.md),
 [Compatibility.md](Compatibility.md) §10.34, and [KnownIssues.md](KnownIssues.md).
 

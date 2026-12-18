@@ -326,6 +326,17 @@ CI (`linux-packages.yml`, called by `release.yml`) already:
 - publishes `5do-linux-installers` (packages and checksums), which `release.yml`
   attaches to the GitHub release.
 
+**v1.26.0 published evidence (2026-12-18):** release run
+<https://github.com/purelogiccode/5DO/actions/runs/50236894665> published **19 assets**:
+the five bundles, both unsigned Windows setup executables, both `.deb`, both `.rpm`,
+both AppImages with `.zsync`, both Flatpaks, and both checksum manifests. All **17/17**
+`SHA256SUMS.txt` entries and **8/8** `SHA256SUMS-linux.txt` entries verify with 0
+mismatches from a clean download. The published `linux-x64` tarball (`3db3ce3d...`)
+reports `5DO 1.26.0`, passes `selftest` 15/15, and writes `FRONTEND SMOKE OK 1.26.0`
+under WSL Ubuntu 22.04 + Xvfb. The AUR `PKGBUILD` reference copy carries
+`pkgver=1.26.0` with published tarball checksums for `x86_64` (`3db3ce3d...`) and
+`aarch64` (`2a6f52af...`).
+
 **v1.25.1 published evidence (2026-12-16):** release run
 <https://github.com/purelogiccode/5DO/actions/runs/49742989653> published **19 assets**:
 the five bundles, both unsigned Windows setup executables, both `.deb`, both `.rpm`,
@@ -444,8 +455,8 @@ _asset="5do-$pkgver-$_rid.tar.gz"
 
 source=("$url/releases/download/v$pkgver/$_asset")
 noextract=("$_asset")
-sha256sums_x86_64=('ab7ed1d3c5cd32919e035811e0e4c692f6860a5bb27258c2c5c3c41a12621cd0')
-sha256sums_aarch64=('6bab9fad74134f06be23602fd15b1bf2d2bdd23fd4b1781a58a47eb219475039')
+sha256sums_x86_64=('3db3ce3d4f7fcd96210c49042d6543dfbfa811904b8dd13c43f6cc8c93949eb5')
+sha256sums_aarch64=('2a6f52afdc532c4cff6267ba401247391bf6fe2d3ecf03d550b8b7e3326afd3e')
 
 package() {
   install -d "$pkgdir/opt/5do"

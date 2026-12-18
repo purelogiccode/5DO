@@ -92,22 +92,34 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 
 ## 1.26.0 netplay, GDB, GPU-recording, and TAS-quality gate
 
-- [ ] Review every commit after `v1.25.1` and fix introduced and discovered bugs across
+- [x] Review every commit after `v1.25.1` and fix introduced and discovered bugs across
       netplay/security, GDB/core lifecycle, VID-23 GPU recording, TAS editing/playback,
       and logging; add regression tests for each fix.
-- [ ] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, status, release
+- [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, status, release
       notes, AppStream metadata, MkDocs navigation, changelog, and what's-new to 1.26.0;
-      regenerate RID-agnostic package lock files.
-- [ ] Full Debug and Release suites **3,460/3,460**; `dotnet build`, `dotnet format`,
+      regenerate RID-agnostic package lock files and refresh the CHDSharp 1.7.7 content
+      hash from the published nuget.org package.
+- [x] Full Debug and Release suites **3,460/3,460**; `dotnet build`, `dotnet format`,
       `jb inspectcode --severity=WARNING` (**0 results**), `mkdocs build --strict`,
       compatibility-site data check, and desktop `--smoke-test` clean.
-- [ ] CI, docs, and platform runtime workflows green on `master` before tagging.
-- [ ] Tag `v1.26.0`; release workflow publishes bundles, Windows setup installers, Linux
-      packages, `.zsync` files, and checksum manifests.
-- [ ] Download and verify every published asset/checksum; record results in
-      [Compatibility.md](Compatibility.md) and [Status.md](Status.md).
-- [ ] Update the AUR `PKGBUILD` checksums from the published Linux tarballs, refresh
-      [LinuxDistribution.md](LinuxDistribution.md), and copy the five published bundles
+- [x] CI run <https://github.com/purelogiccode/5DO/actions/runs/50235084036>, docs run
+      <https://github.com/purelogiccode/5DO/actions/runs/50233980686> (docs content
+      unchanged by the lockfile follow-up), and platform runtime run
+      <https://github.com/purelogiccode/5DO/actions/runs/50235083756> green on
+      `master` before tagging.
+- [x] Tag `v1.26.0`; release run
+      <https://github.com/purelogiccode/5DO/actions/runs/50236894665> published **19
+      assets** including both `5do-1.26.0-win-x64-setup.exe` and
+      `5do-1.26.0-win-arm64-setup.exe`, the five bundles, Linux packages, both `.zsync`
+      files, and both checksum manifests.
+- [x] Download and verify every published asset/checksum (**17/17** in `SHA256SUMS.txt`
+      and **8/8** in `SHA256SUMS-linux.txt`, 0 mismatches); published win-x64 and
+      linux-x64 bundles report 1.26.0, pass `selftest` 15/15, and write
+      `FRONTEND SMOKE OK 1.26.0` (Linux under WSL Ubuntu 22.04 + Xvfb); results
+      recorded in [Compatibility.md](Compatibility.md) and [Status.md](Status.md).
+- [x] Updated the AUR `PKGBUILD` `pkgver` to `1.26.0` and checksums from the published
+      Linux tarballs (`3db3ce3d...`, `2a6f52af...`), refreshed
+      [LinuxDistribution.md](LinuxDistribution.md), and copied the five published bundles
       under `src/FiveDo.Frontend.Avalonia/bin/Release`.
 
 ## 1.25.1 deep-review bug-fix and Windows setup-installer gate

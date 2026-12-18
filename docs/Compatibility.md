@@ -1948,16 +1948,25 @@ beyond-title result carry forward.
 | Check | Result |
 |---|---|
 | `dotnet build 5DO.sln -c Debug/Release` | 0 warnings, 0 errors |
-| Full Debug suite | **3,460/3,460** |
+| Full Debug and Release suites | **3,460/3,460** each |
 | `dotnet format --verify-no-changes` | clean |
 | `jb inspectcode --severity=WARNING` | 0 results |
 | `mkdocs build --strict` and compatibility-site data check | success |
 | Desktop `--smoke-test` | `FRONTEND SMOKE OK 1.26.0`; marker written only with `--smoke-output` |
-| Published bundles/packages | CI/tag release workflow verification recorded after publication |
+| CI run | <https://github.com/purelogiccode/5DO/actions/runs/50235084036> passed on `84cdca51` |
+| Docs run | <https://github.com/purelogiccode/5DO/actions/runs/50233980686> passed on `b4a7518a` (docs content unchanged by the lockfile follow-up) |
+| Platform runtime run | <https://github.com/purelogiccode/5DO/actions/runs/50235083756> passed on `84cdca51` |
+| Release run | <https://github.com/purelogiccode/5DO/actions/runs/50236894665> published **19 assets** |
+| Published checksums | **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` entries verify from a clean download (0 mismatches) |
+| Published bundles | `5do-1.26.0-win-x64.zip` and `5do-1.26.0-linux-x64.tar.gz` report `5DO 1.26.0`, pass `selftest` 15/15, and write `FRONTEND SMOKE OK 1.26.0` (Windows x64; WSL Ubuntu 22.04 + Xvfb) |
 
-The arm64 and macOS bundles are validated by the release workflow architecture checks; the
-published Windows x64 and Linux x64 runs are recorded here after the tag workflow
-completes.
+The `5do-1.26.0-win-x64.zip` SHA-256 is
+`8bbc57c1720c9f168522e37115a18b0c2a888d0e72ed2c61d37db2f70153bfa7` and the
+Linux bundles are `3db3ce3d...` (`linux-x64`) / `2a6f52af...` (`linux-arm64`). The
+release workflow's architecture and documentation checks covered win-x64, win-arm64,
+linux-x64, linux-arm64, and osx-arm64; Linux package builds and smoke tests covered both
+architectures. The AUR `PKGBUILD` carries `pkgver=1.26.0` with the published Linux
+tarball checksums.
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
