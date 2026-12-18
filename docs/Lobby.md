@@ -126,6 +126,21 @@ completed a 120-frame Wolfenstein 3D (USA) session on the forced relay path and 
 90 frames). The control/state channel and UDP game traffic were encrypted and
 authenticated; the spectator matched the host stream without sending inputs.
 
+**Validated 2026-12-18 (production v2 cross-NAT reconnect, `NET-02`):** the production
+GameLobby VPS was updated to protocol v2 with protocol bounds 2 and the
+`lobby.purelogiccode.com` origin certificate moved to CertifyTheWeb-managed Let's
+Encrypt auto-renewal (HTTP-01, automatic IIS SNI rebinding). A Windows x64 host and the
+Azure `linuxarm-test` join (Road Rash USA, `panafz1.bin`) each completed 3,000 frames
+after a 12-second join pause and reconnect over the direct path (room `9NJVEE`) and
+the forced-relay path (room `K4T9L5`): both peers reported `ok=true`, `reconnects=1`,
+and frame hash `0x83C07082`. A targeted router-level UDP blackhole of the lobby
+rendezvous/relay ports also reconnected and completed 3,000 frames (room `VQVLK5`,
+same frame hash). The fresh run exposed a join-side frame-accounting bug after rebase:
+the join accumulated pre-reconnect frames and stopped one frame short with a
+mismatched hash. The rebased host state frame now determines remaining progress
+(`NetplayReconnectAccountingTests`; netplay filter 95/95). `FiveDo.LobbyProbe --relay`
+with `--emulator xgrid` completed production room `YXH79Y` on `path=Relay`.
+
 **Validated 2026-11-29:** the deployed GameLobby service passed 600-frame sessions in
 both directions on the LAN, forced-relay sessions on the LAN, and cross-NAT sessions
 between Windows x64 and Azure linux-arm64 on direct and relay paths. A Windows desktop
@@ -134,8 +149,8 @@ host and Linux X11 desktop join also ran past 3,000 frames. See
 reconnect run resumed at frame 1717 but left the host at 2,999 when the join exited.
 The completion handshake now keeps the finishing peer pumping resend requests for two
 seconds and defers the other peer's completion until the final frame is applied, so the
-race is fixed in code and covered by a lost-final-input test. A fresh two-NAT re-run of
-the reconnect scenario is still required before the `NET-02` acceptance line is closed.
+race is fixed in code and covered by a lost-final-input test; the 2026-12-18 run above
+closed the cross-NAT acceptance line.
 
 ## 4. Emulator-agnostic control plane
 

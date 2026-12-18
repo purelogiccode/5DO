@@ -176,9 +176,9 @@ Achievements are implemented, including per-frame evaluation, hardcore rules, a 
 offline unlock queue, leaderboards, and rich presence. Hardcore credit is awaiting
 RetroAchievements client approval (`REL-14`). Netplay is implemented (`NET-01`): direct-IP
 host/join, state transfer, UDP lockstep, reconnect, in-session chat, automatic
-latency-based input delay, and the desktop/CLI lobby are available; the remaining
-lobby/NAT hardening (automated origin-certificate renewal and a fresh two-NAT reconnect
-run) is tracked as `NET-02`. A full debugger UI,
+latency-based input delay, and the desktop/CLI lobby are available; `NET-02` lobby/NAT
+hardening (CertifyTheWeb origin-certificate auto-renewal and the cross-NAT reconnect
+run) is complete. A full debugger UI,
 BIOS-less HLE boot, custom shaders, Discord Rich Presence, and cloud saves are out of
 scope for 1.x. Linux packages and unsigned Windows setup installers are built by the
 release workflow; Windows also keeps the portable ZIP bundle. The setup installer

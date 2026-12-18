@@ -105,16 +105,21 @@ checksums are attached, and legal/attribution sign-off is recorded.
   The app enforces 5 room creates, 20 joins, 10 signaling upgrades, and 120 total requests
   per IP per minute; `/healthz` is exempt.
 - GameLobby stores dashboard metrics and admin data in SQLite; room state is still
-  in-memory. There is no account system, moderation, matchmaking, or automated
-  origin-certificate renewal.
+  in-memory. There is no account system, moderation, or matchmaking. The
+  `lobby.purelogiccode.com` origin certificate is issued and auto-renewed by
+  CertifyTheWeb (Let's Encrypt HTTP-01) and rebound to IIS automatically.
 - The reconnect finish race is fixed: a normal bye no longer aborts a pending final-frame
   wait, the finishing peer answers resend requests for two seconds, and the other peer
   completes after applying that frame. `NetplaySessionTests` covers the lost-final-input
-  order; a fresh two-NAT reconnect re-run is still tracked by `NET-02`.
+  order; the 2026-12-18 cross-NAT reconnect run passed on direct and forced-relay paths
+  (room `9NJVEE`/`K4T9L5`, 3,000 frames, frame hash `0x83C07082`). Rebased joins now
+  count progress from the host state frame (`NetplayReconnectAccountingTests`).
 - A hard UDP blackhole no longer aborts emulation: socket sends and receives treat OS
   rejection as packet loss, the lockstep timeout ends the session cleanly, and the desktop
-  opens its reconnect flow. Router-level loss should still be retested for the acceptance
-  evidence.
+  opens its reconnect flow. A targeted router-level UDP blackhole of the lobby
+  rendezvous/relay ports reconnected and completed 3,000 frames (room `VQVLK5`); a full
+  UDP outage that also blocks DNS resolution can still fail a CLI reconnect attempt with
+  a connection error.
 - In-session chat is best-effort encrypted UDP. A line can still be lost under packet
   loss; control characters and terminal escape sequences are stripped before sending or
   display.
@@ -1049,10 +1054,11 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   the desktop and CLI roots are shipped, and the 3DO ODE Menu homebrew browsed and
   launched a disc from a virtual root on 2026-12-15 (`Compatibility.md` §10.29).
   Audio-only BIOS playback and additional peripherals remain out of
-  scope for v1. Direct-IP netplay (`NET-01`) is complete. The `NET-02` lobby prototype
-  supports two IPv4 players over an in-memory ASP.NET Core service; the desktop lobby is
-  available in **Netplay > Host/Join Session**, while room persistence and the XGrid
-  client are not implemented yet. Multi-track TOC, raw CD-DA
+  scope for v1. Direct-IP netplay (`NET-01`) and the lobby/NAT service (`NET-02`) are
+  complete: the in-memory ASP.NET Core GameLobby service supports 2-4 IPv4 players plus
+  two read-only spectators, the desktop lobby is available in **Netplay > Host/Join
+  Session**, and the origin certificate auto-renews; room persistence and the XGrid
+  client UI remain. Multi-track TOC, raw CD-DA
   sectors with volume/mute,
   READ_DATA subcode/Q packing, and M3U multi-disc playlists are implemented;
   known-title disc audio evidence remains pending.

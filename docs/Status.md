@@ -1,5 +1,25 @@
 # Project Status and Next Steps
 
+**2026-12-18, lobby/NAT closure (`NET-02`):** GameLobby protocol v2 is live on the
+production VPS (updated in place with `update-lobby-iis.ps1`; emulator policy bounds
+raised to 2; v2 room create/delete `201`/`204`; v1 rejected with
+`400 unsupported_protocol`). The `lobby.purelogiccode.com` origin certificate is now a
+CertifyTheWeb-managed Let's Encrypt certificate renewed automatically over HTTP-01 with
+automatic IIS SNI rebinding (`enable-lobby-certificate-renewal.ps1` in GameLobby;
+thumbprint `C12B0561169D505CD0D202B30C6DDA74DB11E273`, valid to 2027-03-17; forced
+renewal rotated the thumbprint while `/healthz` stayed healthy; `certify diag` reports all
+four sites OK). Fresh cross-NAT Windows x64 host / Azure `linuxarm-test` Road Rash
+sessions completed 3,000 frames after a 12-second join pause and reconnect on both the
+direct path (room `9NJVEE`) and forced-relay path (room `K4T9L5`), both peers
+`ok=true`, `reconnects=1`, frame hash `0x83C07082`; a targeted router-level UDP
+blackhole also reconnected (room `VQVLK5`, 3,000 frames, same hash). The run exposed and
+fixed join frame accounting after reconnect rebase (`NetplayCommand`,
+`NetplayReconnectAccountingTests`, netplay filter **95/95**); `FiveDo.LobbyProbe
+--emulator xgrid --relay` completed production room `YXH79Y` on `path=Relay`. Details:
+[ImplementationPlan.md](ImplementationPlan.md) §4.5, [Lobby.md](Lobby.md),
+[Compatibility.md](Compatibility.md) §10.21, [TestCorpus.md](TestCorpus.md) 1.1dr,
+[KnownIssues.md](KnownIssues.md).
+
 **2026-12-17, GPU zero-copy hardware-encoder recording (`VID-23`):** MP4 recording now has
 an opt-in Windows Direct3D 11 GPU backend (`--record-backend gpu`, Settings > Video >
 Recording > MP4 backend, schema 18 `Mp4Backend`). `Direct3D11GpuMp4Encoder` renders the VDL

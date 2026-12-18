@@ -762,6 +762,7 @@ internal static class NetplayCommand
                 : $"joining room {lobbyRoom!.Room.JoinCode} as player {localSlot + 1}.";
         Console.Error.WriteLine($"5DO netplay join: {joinDescription}");
 
+        long completedBeforeRun = 0;
         while (totalFrames < options.Frames)
         {
             NetplayControlChannel control;
@@ -970,9 +971,15 @@ internal static class NetplayCommand
                 lastFrame = state.StartFrame;
                 lastHash = state.FrameHash;
                 failure = null;
+                completedBeforeRun = CompletedFramesForState(initialStartFrame, state.StartFrame, options.Frames);
+                totalFrames = completedBeforeRun;
                 Console.Error.WriteLine(
                     $"5DO netplay join: state loaded at frame {state.StartFrame}; "
-                    + $"delay {sessionDelay}, running {options.Frames - totalFrames} frame(s).");
+                    + $"delay {sessionDelay}, running {options.Frames - completedBeforeRun} frame(s).");
+                if (totalFrames >= options.Frames)
+                {
+                    break;
+                }
             }
 
             if (failure is not null)
@@ -1029,7 +1036,7 @@ internal static class NetplayCommand
 
             chat.Attach(session);
             using var peer = new NetplayMachinePeer(machine, session);
-            long remaining = options.Frames - totalFrames;
+            long remaining = options.Frames - completedBeforeRun;
             var simulatedExit = !spectator
                 && options.ExitAfterFrames > 0
                 && reconnects == 0
@@ -1040,7 +1047,7 @@ internal static class NetplayCommand
             }
 
             var run = RunPeer(peer, remaining, complete: !simulatedExit);
-            totalFrames += run.Frames;
+            totalFrames = Math.Min(options.Frames, completedBeforeRun + run.Frames);
             lastFrame = run.LastFrame >= 0 ? run.LastFrame : machine.FramesExecuted;
             lastHash = run.LastFrameHash;
             lastAudioHash = run.LastAudioHash;
@@ -1318,6 +1325,18 @@ internal static class NetplayCommand
 
         IPAddress[] addresses = Dns.GetHostAddresses(host);
         return addresses.First(a => a.AddressFamily == AddressFamily.InterNetwork);
+    }
+
+    /// <summary>
+    /// Computes how many frames count toward the requested session total after the join
+    /// rebases onto a host state snapshot. The join can run ahead of the host by the input
+    /// delay before reconnecting, so pre-reconnect counters overstate its progress; the
+    /// rebased host frame is authoritative.
+    /// </summary>
+    internal static long CompletedFramesForState(long initialStartFrame, long stateStartFrame, long targetFrames)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(targetFrames);
+        return Math.Clamp(stateStartFrame - initialStartFrame, 0, targetFrames);
     }
 
     private static ulong CreateSessionId()

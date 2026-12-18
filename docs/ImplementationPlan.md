@@ -1,8 +1,8 @@
 # 5DO Implementation Plan
 
-**Snapshot:** 2026-12-17
+**Snapshot:** 2026-12-18
 **Release:** v1.25.1 (deep-review fixes and published Windows setup installers)
-**Suite:** 3,436/3,436
+**Suite:** 3,439/3,439
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -31,9 +31,8 @@ measurement.
    (Windows Direct3D 11 + Media Foundation NVENC/QSV/AMF with FFmpeg fallback) is complete.
    No bounded code candidate remains open; the remaining items are external, hardware, or
    deferred/blocked (§2, §5).
-2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io), `REL-10`
-   (EmuDeck/RetroDeck upstream), and `NET-02` (GameLobby certificate renewal plus a fresh
-   two-NAT reconnect run) need accounts, upstream acceptance, or the live lobby.
+2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io) and `REL-10`
+   (EmuDeck/RetroDeck upstream) need accounts or upstream acceptance.
 3. **Hardware/evidence:** `REL-09` physical gamepad/audio inside the Flatpak;
    `PLAT-05`/`PLAT-06`/`PLAT-17` when the named macOS/GLES hardware is available.
    `SYS-29` is deferred by owner decision (2026-12-17).
@@ -149,20 +148,6 @@ measurement.
   - Done when: Windows portable/installer and AppImage/DMG paths download, verify, and
     apply an update with rollback on failure; offline/declined behavior still works; docs
     record the trust model and the unsigned-download limitation.
-
-### 2.4 P2/P3 — Netplay
-
-- [ ] **NET-02 — VPS lobby and NAT traversal prototype** — **Partial**, M.
-  - Shipped: emulator-agnostic GameLobby server, room/join codes, WebSocket signaling,
-    TCP control relay, UDP punch/rendezvous, relay fallback, rate limits, quotas, health
-    monitoring, admin dashboard, 5DO transport, desktop/CLI lobby, headless probe, reconnect
-    finish-race handshake, and hard-cut socket-error handling.
-  - Remaining:
-    - [ ] Automated origin-certificate renewal in GameLobby.
-    - [ ] Fresh two-NAT reconnect acceptance run with the new completion handshake.
-  - Done when: two 5DO peers complete a lobby-hosted session from different NATs with
-    direct and relay evidence; both peers finish after a mid-session reconnect; the
-    probe/lobby tests pass; an XGrid session joins the same room contract.
 
 ### 2.5 P2/P3 - Media, hardware, and preservation
 
@@ -567,6 +552,27 @@ history remains in git history; the checklist below is the current record.
 - [X] **NET-01** — Direct-IP netplay: TCP handshake/state transfer, UDP delay lockstep,
   reconnect, CLI host/join, desktop dialog, 36,000-frame and packet-loss evidence.
   Evidence: [NetplayProbe.md](NetplayProbe.md), [UserGuide.md](UserGuide.md).
+- [X] **NET-02** — VPS lobby and NAT traversal: emulator-agnostic GameLobby server, room
+  and join codes, WebSocket signaling, TCP control relay, UDP rendezvous/punch/relay,
+  rate limits, quotas, health, admin dashboard, 5DO transport, desktop/CLI lobby,
+  headless probe, reconnect finish-race handshake, and hard-cut socket-error handling.
+  Production v2 deployment and automated origin-certificate renewal completed
+  2026-12-18: GameLobby protocol v2 is live on the VPS IIS site with protocol bounds 2,
+  and CertifyTheWeb 6.0.18 auto-renews the `lobby.purelogiccode.com` Let's Encrypt
+  certificate over HTTP-01 and automatically rebinds the IIS SNI binding (certificate
+  `C12B0561169D505CD0D202B30C6DDA74DB11E273`, valid to 2027-03-17). A fresh cross-NAT
+  Windows x64 host / Azure `linuxarm-test` join completed 3,000 Road Rash frames after
+  a 12-second join pause and reconnect on both the direct path (room `9NJVEE`, frame
+  hash `0x83C07082`) and forced-relay path (room `K4T9L5`, frame hash `0x83C07082`),
+  with both peers `ok=true` and `reconnects=1`; a targeted router-level UDP blackhole
+  also reconnected and completed (room `VQVLK5`, 3,000 frames, `0x83C07082`). The
+  reconnect path exposed and fixed a join-side frame-accounting bug (rebased joins now
+  count progress from the host state frame; `NetplayReconnectAccountingTests`, netplay
+  filter 95/95). `FiveDo.LobbyProbe --emulator xgrid --relay` completed production room
+  `YXH79Y` on `path=Relay`. Evidence: [TestCorpus.md](TestCorpus.md) 1.1dr,
+  [Compatibility.md](Compatibility.md) §10.21, [Lobby.md](Lobby.md), [KnownIssues.md](KnownIssues.md),
+  `NetplayReconnectAccountingTests`; GameLobby `docs/Lobby.md`,
+  `packaging/windows/enable-lobby-certificate-renewal.ps1`.
 - [X] **NET-03** - Netplay social QoL: chat (desktop window/OSD, CLI stdin relay),
   Good/Fair/Poor quality, handshake RTT, delay recommendation, fresh-session and reconnect
   automatic delay negotiation, invite links.
@@ -724,7 +730,7 @@ its signed, silent-apply phase is deferred with `UX-16` (owner decision 2026-12-
 4. **Library 2.0:** complete — `UX-39`.
 5. **Accessibility and couch play:** complete — `UX-44`.
 6. **RetroAchievements 2.0:** complete — `UX-42`; bonus subsets blocked by API.
-7. **Netplay:** `NET-02` certificate renewal and fresh two-NAT acceptance. `NET-03` complete.
+7. **Netplay:** complete — `NET-01`, `NET-02`, `NET-03`, `UX-66`, and `UX-69`.
 8. **Rendering:** `VID-20` true-2x completeness is complete; the `VID-21` GPU CEL probe
    is explicitly deferred. `VID-23` GPU zero-copy hardware-encoder recording is complete
    for Windows Direct3D 11 + Media Foundation NVENC/QSV/AMF with FFmpeg fallback; the
