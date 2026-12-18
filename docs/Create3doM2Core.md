@@ -1,974 +1,1269 @@
-# Creating a 3DO M2 core for 5DO
+# Creating a pure C# 3DO M2 core for 5DO
 
-**Status:** research/design document — not implemented  
-**Date:** 2026-11-30  
-**Scope:** Konami M2 arcade support first; home-console M2 as a separate research track  
-**Related:** [ImplementationPlan.md](ImplementationPlan.md), `References/3DO-M2/`
+- **Status:** research/design document — no M2 code implemented
+- **Date:** 2026-12-18
+- **Research branch:** `research/3do-m2-core` (worktree `D:\repos\CSharp_5DO-m2-research`)
+- **Scope:** a pure C# sibling core; Konami M2 arcade hardware is the first functional target, 3DO M2 home-console/prototype support is a separate track
+- **Supersedes:** the 2026-11-30 draft of this document, which recommended a C++ MAME-derived sidecar process
+- **Related:** [ImplementationPlan.md](ImplementationPlan.md), [Architecture.md](Architecture.md), [ReferenceStrategy.md](ReferenceStrategy.md), [Licensing.md](Licensing.md), [Performance.md](Performance.md)
 
-> This document records the research, the verified facts, the licensing constraints,
-> and the recommended architecture. It does not change 5DO's scope or license, and it
-> does not contain ROMs, BIOS images, or game data.
+> This document records the research, verified facts, architectural decisions, and the
+> recommended pure C# implementation path. It does not change 5DO's license or scope,
+> does not contain ROMs, BIOS images, or game data, and does not modify the 3DO core.
+>
+> The reference trees are gitignored and live in the main workspace under
+> `D:\repos\CSharp_5DO\References\`:
+> - `mame/` — `mamedev/mame` at `5f27a4278175a8709b4dfb9efb4ea04b6616ba40` (2026-12-18)
+> - `Arcade-KonamiM2_MiSTer/` — `decoryah/Arcade-KonamiM2_MiSTer` at
+>   `5e9834349f2d6e8fdfdaced63d26b60b5c6f3fea` (2026-11-21)
+>
+> The MIT-licensed `rsantos722/imsa-wcr-m2-recomp` documentation (commit
+> `6147f7659acb1ca5f73b7e934f8e336c9e85c292`, 2026-11-22) was consulted as secondary
+> public documentation for the home M2 prototypes and Portfolio OS; it is not a product
+> dependency and none of its code is copied.
 
 ---
 
 ## Contents
 
 1. [Executive summary](#1-executive-summary)
-2. [What the 3DO M2 actually is](#2-what-the-3do-m2-actually-is)
-3. [Public emulation status](#3-public-emulation-status)
-4. [Full MAME Konami M2 set list](#4-full-mame-konami-m2-set-list)
-5. [What MAME does not cover](#5-what-mame-does-not-cover)
-6. [Architecture options](#6-architecture-options)
-7. [Recommended design: a sidecar `m2core`](#7-recommended-design-a-sidecar-m2core)
-8. [Integrating with 5DO](#8-integrating-with-5do)
-9. [Bridge protocol](#9-bridge-protocol)
-10. [Licensing and distribution](#10-licensing-and-distribution)
-11. [Roadmap and effort](#11-roadmap-and-effort)
-12. [Testing plan](#12-testing-plan)
-13. [Media, ROMs, and legal sourcing](#13-media-roms-and-legal-sourcing)
-14. [Risks and open questions](#14-risks-and-open-questions)
-15. [Reference inventory](#15-reference-inventory)
-16. [Suggested reply to the feature request](#16-suggested-reply-to-the-feature-request)
-17. [Appendix A — MAME source facts](#appendix-a-mame-source-facts)
-18. [Appendix B — Glossary](#appendix-b-glossary)
-19. [Appendix C — Decision log](#appendix-c-decision-log)
+2. [Scope and local media](#2-scope-and-local-media)
+3. [Reference snapshot and licensing](#3-reference-snapshot-and-licensing)
+4. [Hardware model](#4-hardware-model)
+5. [Emulation status and known gaps](#5-emulation-status-and-known-gaps)
+6. [Recommended pure C# architecture](#6-recommended-pure-c-architecture)
+7. [How the core appends to 5DO](#7-how-the-core-appends-to-5do)
+8. [Porting map, milestones, and effort](#8-porting-map-milestones-and-effort)
+9. [Verification and differential testing](#9-verification-and-differential-testing)
+10. [Performance feasibility](#10-performance-feasibility)
+11. [Licensing and distribution](#11-licensing-and-distribution)
+12. [Risks, open questions, and decisions](#12-risks-open-questions-and-decisions)
+13. [Glossary and source index](#13-glossary-and-source-index)
 
 ---
 
 ## 1. Executive summary
 
-The 3DO M2 is **not** an incremental upgrade to the original 3DO. It shares the brand
-and the Portfolio OS lineage, but it uses a different CPU architecture, different
-graphics hardware, different audio hardware, a different CD path, and a different boot
-process. M2 support cannot be added to 5DO's ARM60/CEL core; it requires a **sibling
-emulation core** behind the same frontend.
+The 3DO M2 is a different machine from the original 3DO: two PowerPC 602 CPUs, the
+Bulldog BDA (memory controller, VDU, Triangle Engine, DSPP audio, MPEG, CDE), Portfolio
+OS v3.0, and a CD-ROM path. It cannot be added as another device inside 5DO's
+ARM60/CEL machine. It must be a **sibling core** that shares the frontend, storage,
+audio output, input devices, and test infrastructure.
 
-As of 2026-11-30:
+The chosen direction is a **pure C# M2 core**, not a C++ sidecar:
 
-- **MAME** emulates the **Konami M2 arcade board**. MAME 0.289 (2026-07-30) brought
-  major speedups, but several sets are still flagged **not working**.
-- **The Konami M2 MiSTer core** (2026-11-21) runs six Konami M2 games on FPGA (Tobe!
-  Polystars, Total Vice EBA, Battle Tryst, Evil Night, Hell Night, and Heat of Eleven
-  '98), including Battle Tryst and Heat of Eleven, which MAME still flags. It is not a
-  software emulator and does not target the home console.
-- **The IMSA recomp** is a single-game static recompilation of an unreleased prototype.
-  It is not a general M2 emulator.
-- **No general-purpose 3DO M2 home-console emulator exists publicly.** MAME's `3do_m2`
-  entry is commented out and has no working machine configuration.
+- No P/Invoke, C++/CLI, native library, or external MAME executable.
+- New managed projects and assemblies (suggested names below) built with the existing
+  .NET 11 / C# 15 settings.
+- An interpreter first for correctness; a **managed IL dynamic recompiler**
+  (`DynamicMethod`, following `Arm60.Jit.cs`) is the expected path to real-time speed.
+- MAME's BSD-3-Clause M2, PowerPC, DSPP, ATA/CR589, and sound device sources are the
+  primary behavioral source for the port. The MiSTer FPGA core is a GPL-3.0
+  **behavioral reference and test oracle only**; its RTL and helper C++ are not
+  translated into 5DO.
+- Existing 5DO pieces that are not 3DO-specific are reused: `FiveDo.Storage`
+  (including pure C# CHDSharp `ChdDiscImage` and `ITrackedDiscSource`), `FiveDo.Audio`
+  sinks/rings, `IStateWriter`/`IStateReader` and the state container, input device
+  plumbing, and the test/benchmark patterns.
 
-The recommended engineering path is:
+Verified status of the reference landscape at this snapshot:
 
-1. Build a **minimal MAME-derived C++ core** containing only the `konamim2` driver and
-   its dependency closure.
-2. Run it as a **separate process** (`m2core`) and connect it to 5DO through shared
-   memory and a small command/input protocol.
-3. Add a generic core-runner/frame-sink abstraction to 5DO so the existing 3DO core and
-   the M2 sidecar can coexist.
-4. Keep 5DO under its current license. Do **not** link MAME-derived GPL code into 5DO,
-   and do **not** attempt to relicense 5DO without the upstream rights holders.
+- MAME emulates the **Konami M2 arcade board** (`konamim2.cpp`, `3dom2.cpp`,
+  `3dom2_te.cpp`). MAME master at 2026-12-18 still flags `btltryst` and `heatof11`
+  as not working, and `totlvicj`/`totlvica`/`totlvicu` as not working; `polystar`,
+  `totlvice`, `evilngt`, and `hellngt` run with imperfect-timing flags.
+- MiSTer's `Arcade-KonamiM2_MiSTer` is a Konami M2 arcade core for the DE10-Nano.
+  It reports six sets working on real hardware (including Battle Tryst and Heat of
+  Eleven '98, which MAME still flags) with its own board builds and fixes, and it has
+  a GPL-3 helper `m2mpegd` for Battle Tryst's MPEG video. It is not a general 3DO M2
+  home-console emulator.
+- MAME's `3do_m2` home-console machine is a disabled `CONS` stub; its `fz35_jpn.bin`
+  BIOS is not in the reference tree or the local MAME sets. No general-purpose
+  home-console M2 emulator exists in these references.
+- The local `G:\MAME\MAME Software List CHDs\3do_m2` discs are **unreleased home /
+  prototype M2 titles** (`imsarcng`, `olds` disc 2, `shootr2d`), not Konami arcade
+  games. The Konami M2 ROM ZIPs and CHDs are also present locally under
+  `G:\MAME\MAME Roms` and `G:\MAME\MAME CHDs` — see §2.
 
-This gets the five Konami arcade titles running in weeks rather than the many months a
-C# port would take. It does **not** get the unreleased home-console prototypes from the
-feature request (IMSA, Ironblood, ClayFighter Extreme, D2 demos, FZ-21S/FZ-35S kiosk
-discs). Those require a separate home-console boot/I/O track.
+Recommended delivery order:
+
+1. Pure C# core library plus headless CLI verifications, starting with the PPC602
+   boot path and Polystars.
+2. Add BDA/VDU/CDE/DSPP and the Triangle Engine from MAME's BSD-3 sources.
+3. Integrate through a small machine/session abstraction and a new raw-frame video
+   path, without disturbing the existing 3DO path.
+4. Add M2-specific library catalog, inputs, NVRAM, save states, MPEG, and the
+   remaining Konami titles.
+5. Treat FZ-35S/home prototype boot as a later board/boot track.
+
+This is a multi-month pure C# project (roughly 6–12+ months for one experienced
+developer to reach broad Konami arcade compatibility, depending heavily on how quickly
+the CPU and Triangle Engine reach frame time). It is not a weeks-long sidecar wrapper.
+The incremental milestones in §8 are designed to prove or disprove the hard parts
+early.
 
 ---
 
-## 2. What the 3DO M2 actually is
+## 2. Scope and local media
 
-### 2.1 Hardware overview
+### 2.1 Konami M2 arcade sets present locally
 
-| Block | Details |
-|---|---|
-| CPU | 2 × PowerPC 602, 66.6667 MHz, single-precision FPU, 4 KB I-cache + 4 KB D-cache |
-| Bus | 33.33 MHz, 64-bit, big-endian |
-| RAM | Two banks; 8 MB each on most Konami games, 4 MB each on Tobe! Polystars |
-| Boot ROM | 2 MB, mapped at `0x20000000` and `0xfff00000` |
-| BDA | Bulldog ASIC: PowerBus interrupts, memory controller, VDU, control ports, MPEG, CDE |
-| TE | Bulldog Triangle Engine: command-list parser, setup engine, edge walker, texture mapper, destination blender |
-| TRAM | 16 KB on-chip texture RAM; 256-entry (1 KB) PIP palette RAM |
-| Framebuffer | 16-bit RGB555 or 32-bit, with a 16-bit Z-buffer |
-| Video | VDU display lists in RAM; 768×262 at 59.36 Hz; 640×240 visible on the arcade board |
-| Audio | DSPP ("Bulldog DSP"); Konami boards add a YMZ280B and CD-DA on some titles |
-| CD | CDE ASIC + Panasonic CR589 ATAPI drive |
-| MPEG | Dedicated MPEG decoder; Battle Tryst uses it for FMV |
-| OS | Portfolio OS v3.0 (Items, Folios, tasks, message ports, IOReq device model) |
+The local MAME tree at `G:\MAME` already contains the Konami M2 arcade media. This is
+separate from the `MAME Software List CHDs\3do_m2` folder mentioned in the request.
 
-The TE is **not** PowerVR-derived. It is 3DO's own fixed-function rasterizer; the public
-patent is `WO1996036011A1`. The "PowerVR-era texturing" description that circulates in
-forum posts is inaccurate.
+ROM ZIPs observed in `G:\MAME\MAME Roms`:
 
-### 2.2 Why it cannot be built "on top of" the 3DO core
-
-| Component | Original 3DO (1993) | 3DO M2 / Konami M2 (1997) |
+| Set | Files in ZIP | Notes |
 |---|---|---|
-| CPU | ARM60 @ 12.5 MHz | 2 × PowerPC 602 @ 66.67 MHz |
-| Graphics | CEL engine (quads/sprites) | Bulldog TE (triangles) |
-| Audio | Clio/Madam custom DSP | DSPP + optional YMZ280B + CD-DA |
-| OS | Portfolio 2.x | Portfolio 3.0 |
-| Media | 3DO CD format | CDE/CR589, CHD images in MAME |
+| `polystar` | `623b01.8q` (2 MB boot), `93c46.7k` (128 B EEPROM) | parent |
+| `totlvice` | `623b01.8q`, `639jaa02.bin` (1 MB YMZ280B), `93c46.7k` | parent; regional clones reuse parent files |
+| `btltryst` | `636a01.8q` (2 MB boot), `93c46.7k`, `m48t58` (8 KB timekeeper) | parent |
+| `heatof11` | `636a01.8q`, `93c46.7k`, `dallas.5e` (8 KB timekeeper) | parent |
+| `evilngt` | `636a01.8q`, `810a03.16h` (4 MB YMZ280B), `93c46.7k`, `m48t58y.9n` | parent |
+| `hellngt` | `93c46.7k`, `m48t58y.9n` | clone of `evilngt`; boot and YMZ ROM come from the parent set |
 
-There is no shared instruction set, memory map, graphics command format, audio format,
-or boot path. The correct shape is a **sibling core**, not a new device inside
-`FiveDoMachine`.
+CHDs observed in `G:\MAME\MAME CHDs`:
 
-### 2.3 Konami arcade board vs home console
+| Directory | CHD | Set(s) |
+|---|---|---|
+| `polystar` | `623jaa02.chd` | `polystar` (MAME `BAD_DUMP`; music gaps) |
+| `totlvice` | `639eba01.chd` | `totlvice` (EBA, MAME `BAD_DUMP`, the MiSTer-supported version) |
+| `totlvice` | `639aab01.chd`, `639uac01.chd`, `639jad01.chd` | `totlvica`, `totlvicu`, `totlvicj` (MAME flags not working; `totlvicu`/`totlvicj` BAD_DUMP) |
+| `btltryst` | `636jac02.chd` | `btltryst` |
+| `heatof11` | `703eaa02.chd` | `heatof11` |
+| `evilngt` | `810uba02.chd`, `810eaa02.chd` | `evilngt`, and `hellngt` (`810eaa02.chd` is in the `evilngt` directory locally) |
 
-The Konami M2 arcade board uses the same core silicon (PPC602, BDA, TE, DSPP, CDE) but
-adds:
+All nine CHD files were opened successfully with the existing pure C# 5DO storage
+stack (`DiscImageFactory` / `ChdDiscImage`). Most are CHD v5 (CD codec `cdlz`/`cdzl`/
+`cdfl`, 2448-byte units); `639jad01.chd` and `639uac01.chd` are v4 and are also handled
+by CHDSharp. No `chdman.exe` or `mame.exe` was found in the scanned places, so local
+5DO code is the practical CHD reader.
 
-- JAMMA I/O and Konami-specific I/O boards.
-- Konami EEPROM and Dallas/M48T58 timekeeper NVRAM.
-- A YMZ280B sample chip on some titles.
-- Light-gun inputs.
-- A CR589 ATAPI CD drive.
-- Arcade boot ROMs (`623b01.8q`, `636a01.8q`).
+### 2.2 Local `3do_m2` software-list discs (home / prototype)
 
-The cancelled Panasonic home console/kiosk units (FZ-21S, FZ-35S) use a different boot
-ROM, controller I/O, and CD interface. MAME does not implement them. The commented-out
-`3do_m2` entry references `fz35_jpn.bin`, but it has no working machine config.
+`G:\MAME\MAME Software List CHDs\3do_m2` contains three CHDs matching MAME's
+`hash/3do_m2.xml` software list. That list is explicitly documentation-only
+(`NOTE: This list is here only to document available dumps and it's not used (yet) by
+MAME!`), and all entries are `supported="no"`.
 
----
+| Local file | Software list entry | Probe result with 5DO `ChdDiscImage` |
+|---|---|---|
+| `imsarcng\imsa racing.chd` | IMSA Racing (unreleased) | 1 data track, 285,459 2048-byte sectors; `OperaFileSystem.Mount` failed in 5DO (the existing 3DO-oriented parser did not recognize its volume header) |
+| `olds\oldsmobile (disc 2).chd` | Oldsmobile (USA), disc 2 of 2 | 1 data track, 143,360 sectors; OperaFS mounts (812 entries, includes `\External\IBCApp.m2`, `\External\WebApp.m2`) |
+| `shootr2d\shootr2d.chd` | Shooter 2D (aftermarket, 2008) | 1 data track, 4,096 sectors; OperaFS mounts (292 entries, includes `LaunchMe.m2`, `System.m2\Audio\dsp\...`) |
 
-## 3. Public emulation status
+Important distinctions:
 
-### 3.1 MAME
+- These are **not the Konami M2 arcade discs**. They are from the cancelled Panasonic
+  M2 home/prototype ecosystem and would need the FZ-35S/FZ-21S boot path, home I/O,
+  and a supported home BIOS.
+- The 5DO storage stack can read the CHDs, but that does not make the console
+  emulatable. MAME's disabled `3do_m2` stub references a 1 MB `fz35_jpn.bin`
+  (CRC `e1c5bfd3`, SHA1 `0a3e27d672be79eeee1d2dc2da60d82f6eba7934`). That BIOS and the
+  home machine configuration were not found locally.
+- `oldsmobile (disc 1)` is marked `nodump` in MAME's software list; only disc 2 is
+  present locally.
+- The MIT IMSA recomp documentation describes `LaunchMe.m2`, `System/Scripts/startopera`,
+  `.m2` ELF modules, Portfolio OS folios, the TE, DSPP audio, and MPEG device; it is
+  a static recompilation with a Portfolio OS shim, not a hardware emulator. It is useful
+  for documenting behavior and file formats, but does not execute arbitrary M2 discs.
 
-- MAME 0.289 released **2026-07-30** with major Konami M2 speed improvements.
-- Current master at the time of writing: `a914b3e285d65bfc84b7530b8917c24efe9dfa08`
-  (2026-11-30).
-- The driver is `src/mame/konami/konamim2.cpp`; the devices are in
-  `src/mame/konami/3dom2.cpp` and `3dom2_te.cpp`.
-- MAME 0.289 does **not** flag all five titles as working. See the table in §4.
+### 2.3 Media policy
 
-Open driver TODOs in `konamim2.cpp`:
-
-- Heat of Eleven '98 soft-lock when selecting Japan as a team.
-- Incorrect speed in Tobe! Polystars.
-- Texture compression.
-- CD images.
-- PowerPC 602 "Protection Only" mode handling.
-
-Open TE TODOs in `3dom2_te.cpp`:
-
-- Long-vertex and point command formats call `fatalerror`.
-- "Regular texture not supported."
-- Several texture filters are stubs.
-- Compressed texture loading is unfinished.
-- The TE runs a command list synchronously inside the CPU write that starts it, so no
-  TE time passes. MAME is a behavioral reference, not a complete hardware model.
-
-### 3.2 Konami M2 MiSTer core
-
-- Repository: `decoryah/Arcade-KonamiM2_MiSTer`, pinned at
-  `5e9834349f2d6e8fdfdaced63d26b60b5c6f3fea` (2026-11-21).
-- Reports all six Konami M2 games it targets supported, tested, and working on real
-  MiSTer hardware, with music and sound effects.
-- Tobe! Polystars runs at full speed (measured 154.8 s vs 173.6 s on the real board for
-  stage 3 — 112%).
-- Battle Tryst's MPEG movies require the `m2mpegd` helper on the MiSTer ARM.
-- Total Vice JAD/AAB/UAC are not supported, matching MAME's flags.
-- Written from MAME 0.289 as the reference, with MAME's gaps filled in from hardware
-  testing.
-- License: **GPL-3.0**. Use it as a behavioral reference and test oracle; do not
-  translate its RTL/C++ into an LGPL codebase.
-
-### 3.3 IMSA static recompilation
-
-- Repository: `rsantos722/imsa-wcr-m2-recomp`, pinned at
-  `6147f7659acb1ca5f73b7e934f8e336c9e85c292` (2026-11-22).
-- Static recompilation of the unreleased *IMSA World Championship Racing* and its
-  companion *shooter2d*.
-- MIT-licensed code and documentation.
-- Not an emulator; it executes recompiled guest code with a Portfolio OS shim layer.
-- Its `docs/m2/` write-ups are the most detailed public notes on PPC602, the TE/CLT,
-  DSPP audio, Portfolio OS, IFF, MPEG, and OperaFS.
-
-### 3.4 Common claims that need correction
-
-| Claim | Reality |
-|---|---|
-| "MAME 0.289 runs all five M2 games at full speed." | MAME 0.289 greatly improved speed, but the driver still flags Battle Tryst, Heat of Eleven, and Total Vice JAD/AAB/UAC as not working. The MiSTer core is what reports all six games working (Total Vice in its EBA version). |
-| "MAME's `konamim2` is a shared BIOS set." | `konamim2.cpp` is the driver source file. There is no `konamim2` MAME set. Boot ROMs are `623b01.8q` and `636a01.8q`, loaded per game. |
-| "The M2 uses PowerVR-era texturing." | No. The TE is 3DO's own fixed-function rasterizer (TRAM, PIP palette, destination blender). |
-| "MAME emulates the M2 home console." | No. The `3do_m2` entry is commented out and references an unsupported `fz35_jpn.bin`; there is no working machine config. |
-| "M2 support can be added to the 3DO core." | No. It is a different CPU, bus, graphics pipeline, audio path, and OS. It needs a sibling core. |
+ROMs, BIOS images, CHDs, and extracted game data are copyrighted and must remain
+user-supplied. They are not committed to 5DO or its bundles. The core and its tests must
+be able to run without any copyrighted data (synthetic tests and golden data derived
+from public/hardware behavior), with optional differential tests that use the user's local
+sets.
 
 ---
 
-## 4. Full MAME Konami M2 set list
+## 3. Reference snapshot and licensing
 
-Verified from `konamim2.cpp` at MAME master `a914b3e` (2026-11-30). There are **5
-titles, 9 active sets** (5 parents + 4 active clones), plus 2 disabled clones and a
-disabled home-console stub.
-
-### 4.1 Active sets
-
-| MAME set | Parent / clone | Title (MAME description) | Version | Boot ROM | Other files in the ZIP | CHD | MAME flags |
-|---|---|---|---|---|---|---|---|
-| `polystar` | parent | Tobe! Polystars (ver JAA) | Japan | `623b01.8q` | `93c46.7k` EEPROM | `623jaa02` * | imperfect timing, imperfect sound |
-| `totlvice` | parent | Total Vice (ver EBA) | Europe | `623b01.8q` | `93c46.7k` EEPROM, `639jaa02.bin` YMZ280B | `639eba01` * | imperfect timing |
-| `totlvicu` | clone of `totlvice` | Total Vice (ver UAC) | USA | `623b01.8q` | `639jaa02.bin` YMZ280B | `639uac01` * | not working, imperfect timing |
-| `totlvica` | clone of `totlvice` | Total Vice (ver AAB) | Asia | `623b01.8q` | `639jaa02.bin` YMZ280B | `639aab01` | not working, imperfect timing |
-| `totlvicj` | clone of `totlvice` | Total Vice (ver JAD) | Japan | `623b01.8q` | `639jaa02.bin` YMZ280B | `639jad01` * | not working, imperfect timing |
-| `btltryst` | parent | Battle Tryst (ver JAC) | Japan | `636a01.8q` | `93c46.7k` EEPROM, `m48t58` timekeeper | `636jac02` | not working, imperfect timing, imperfect graphics |
-| `heatof11` | parent | Heat of Eleven '98 (ver EAA) | Europe | `636a01.8q` | `93c46.7k` EEPROM, `dallas.5e` timekeeper | `703eaa02` | not working, imperfect timing, imperfect graphics |
-| `evilngt` | parent | Evil Night (ver UBA) | USA | `636a01.8q` | `93c46.7k` EEPROM, `m48t58y.9n` timekeeper, `810a03.16h` YMZ280B | `810uba02` | imperfect timing |
-| `hellngt` | clone of `evilngt` | Hell Night (ver EAA) | Europe | `636a01.8q` | `93c46.7k` EEPROM, `m48t58y.9n` timekeeper, `810a03.16h` YMZ280B | `810eaa02` | imperfect timing |
-
-`*` = CHD marked `BAD_DUMP`.
-
-Notes:
-
-- The two boot ROMs are shared across titles: `623b01.8q` for Polystars and the Total
-  Vice family, `636a01.8q` for Battle Tryst, Heat of Eleven, Evil Night, and Hell Night.
-- Region letters are the Konami version-code convention (J/E/U/A) in the disc serial;
-  MAME's descriptions only give the version code.
-- Every active set needs the ROM ZIP **and** its CHD. The ZIP has the boot ROM plus
-  board-specific EEPROM/timekeeper/sound ROMs; the CHD is the game disc.
-- `polystar`, `totlvice`, `totlvicu`, and `totlvicj` have `BAD_DUMP` CHDs.
-
-### 4.2 Defined but disabled
-
-| MAME set | Parent | Title | Why disabled |
+| Reference | Location | Commit | License / use |
 |---|---|---|---|
-| `totlvicd` | clone of `totlvice` | Total Vice (ver EAD) | `#if 0` ROM block; dumped but not converted to CHD; GAME line commented out |
-| `btltrysta` | clone of `btltryst` | Battle Tryst (ver JAA) | `#if 0` ROM block; GAME line commented out |
-| `3do_m2` | — | 3DO M2 / Panasonic FZ-35S | `#if 0` ROM block; `CONS` line commented out with `NOT_WORKING \| IMPERFECT_TIMING \| NO_SOUND`; references `fz35_jpn.bin` |
+| MAME | `References/mame` | `5f27a4278175a8709b4dfb9efb4ea04b6616ba40` (2026-12-18) | Individual M2/PPC/DSPP/ATA/sound files are BSD-3-Clause; whole tree is GPL-2.0+ due to other files. Port only audited BSD-3 files and reimplement the behavior in C#. |
+| Konami M2 MiSTer | `References/Arcade-KonamiM2_MiSTer` | `5e9834349f2d6e8fdfdaced63d26b60b5c6f3fea` (2026-11-21) | GPL-3.0-or-later. Behavioral reference, hardware notes, and test-oracle design only. Do not translate RTL or helper C++ into 5DO. |
+| IMSA M2 recomp docs | temp/research reference; upstream `rsantos722/imsa-wcr-m2-recomp` | `6147f7659acb1ca5f73b7e934f8e336c9e85c292` (2026-11-22) | MIT. Secondary documentation for home M2/Portfolio OS/file formats; no game data included. |
 
-The `3do_m2` stub is the only home-console entry in the file. It has no working machine
-config, no controller/CD implementation, and its BIOS is not a supported dump. Do not
-treat it as home-console support.
+### 3.1 License headers verified in the MAME sources needed for the port
 
-### 4.3 What "5 games" means
+The following direct dependencies all carry `// license:BSD-3-Clause` in their headers:
 
-The five commercial titles are:
+| Area | Files (line counts from the pinned MAME tree) |
+|---|---|
+| Konami driver | `src/mame/konami/konamim2.cpp` (1,698) |
+| BDA / VDU / CDE / MPEG | `src/mame/konami/3dom2.cpp` (2,006), `3dom2.h` (716) |
+| Triangle Engine | `src/mame/konami/3dom2_te.cpp` (3,882), `3dom2_te.h` (418) |
+| PowerPC 602 + PPC core | `src/devices/cpu/powerpc/ppccom.cpp` (3,860), `ppcdrc.cpp` (5,207), `ppcfe.cpp` (1,707), `ppc.h` (983), `ppccom.h` (480), `ppcfe.h` (139), `ppc_dasm.cpp` (1,015), `ppc_dasm.h` (147) |
+| DSPP | `src/devices/cpu/dspp/dspp.cpp` (2,975), `dspp.h` (468), `dsppdrc.cpp` (1,319), `dsppfe.cpp` (320), `dsppdasm.cpp` (522) |
+| ATAPI / CR589 | `src/devices/bus/ata/cr589.cpp` (201), `cr589.h`, `atapicdr.cpp` (207), `atapicdr.h`, `ataintf.cpp` (271), `ataintf.h`, `atadev.cpp` (85), `atadev.h`, `atapihle.cpp` (308), `atapihle.h` |
+| CD media / T10 MMC | `src/devices/machine/t10mmc.cpp` (1,693), `t10mmc.h`, `src/lib/util/cdrom.cpp` (3,253) (only the small subset needed if not reimplemented directly) |
+| EEPROM / timekeeper | `src/devices/machine/eepromser.cpp` (1,175), `eepromser.h`, `timekpr.cpp` (497), `timekpr.h` |
+| Sound | `src/devices/sound/ymz280b.cpp` (926), `ymz280b.h`, `dac.cpp` (137), `dac.h`, `cdda.cpp` (462), `cdda.h` |
 
-1. Tobe! Polystars
-2. Total Vice
-3. Battle Tryst
-4. Evil Night
-5. Heat of Eleven '98
+This audit covers the files the M2 port would inspect. Before any file is adapted, its
+header and transitive dependencies must still be checked: the MAME tree as a whole is
+GPL-2.0+ and must not be copied wholesale. Preserve the BSD copyright notice and license
+text in each adapted C# file and add the attribution to `THIRD-PARTY-NOTICES.md` when
+code lands.
 
-Hell Night is the European version of Evil Night and is a clone set, not a sixth title.
-Total Vice has multiple regional revisions (`totlvicu`, `totlvica`, `totlvicj`, plus
-disabled `totlvicd`). Counting regional variants, MAME has nine active sets; the MiSTer
-core supports six sets (the five titles plus Hell Night, with Total Vice in its EBA
-version).
+### 3.2 GPL-3 MiSTer boundary
 
----
+The MiSTer repository is GPL-3.0-or-later. Its RTL (`rtl/`), reference model
+(`tools/ref/ppc602`), capture scripts (`tools/lua`, `tools/m2disc.py`), and helper
+(`hps/m2mpegd`) are valuable for:
 
-## 5. What MAME does not cover
+- understanding observed behavior and hardware workarounds;
+- designing equivalent tests and benchmarks;
+- checking edge cases where MAME is incomplete.
 
-MAME's Konami driver is arcade-specific:
+They are **not** source material to translate into the FreeDO-modified-LGPL 5DO
+codebase. In particular, `m2_te.sv`, `m2_dspp.sv`, `ppc_pipe.sv`, and `m2_mpeg.sv` must
+be treated as behavioral specifications. The helper's `src/3dom2_mpeg.cpp` carries a
+MAME BSD-3-Clause header, but it lives in the GPL-3 tree and `m2mpeg_unit.cpp` says it
+follows MAME's BSD-3 code; the clean approach for 5DO is an independent C# MPEG-1
+decoder (see §6.8), using the helper only as a conformance oracle.
 
-- JAMMA I/O, Konami I/O boards, light guns.
-- Konami EEPROM and M48T58/Dallas timekeeper.
-- CR589 ATAPI CD drive.
-- YMZ280B on some titles.
-- Arcade boot ROMs.
-
-It does **not** cover:
-
-- Cancelled Panasonic home console units (FZ-21S, FZ-35S).
-- Kiosk/Tarantula developer hardware.
-- Prototype discs such as *IMSA World Championship Racing*, *Ironblood*,
-  *ClayFighter Extreme*, and the *D2* tech demos.
-
-Those need:
-
-- The home-console boot ROM and boot sequence.
-- The home-console controller/input path.
-- The home-console CD interface and media format.
-- The Portfolio OS v3.0 boot modules and device drivers.
-
-The IMSA recomp documentation and the leaked Portfolio OS source are the best public
-starting points for that track, but it remains a research project.
+The MIT IMSA recomp documentation can inform formats and hardware behavior if its
+MIT notice is retained; its GPL/third-party runtime code and game assets are not copied.
 
 ---
 
-## 6. Architecture options
-
-### 6.1 Why not extend `FiveDoMachine`
-
-`FiveDoMachine` is an ARM60/CEL machine. Its buses, CPU backend, Clio/Madam devices,
-VdlFrame pipeline, and state format are 3DO-specific. Adding M2 devices to it would
-create a second, incompatible machine inside the same type and complicate every
-subsystem. The M2 core must be a sibling implementation behind the frontend.
-
-### 6.2 Options compared
-
-| Option | Effort | Performance | License | Maintainability |
-|---|---|---|---|---|
-| **A. Minimal MAME executable + IPC/shared memory** | Medium | Best (MAME DRC) | Separate GPL/BSD process; clean | Fork pinned; rebase occasionally |
-| **B. libretro-mame + libretro host** | Low–medium | Best | GPLv2+; separate process recommended | Tracks upstream; large binary |
-| **C. Fork MAME with a custom OSD** | Medium–high | Best | GPLv2+; separate process if bridged | You maintain the OSD/fork |
-| **D. Extract BSD-3-Clause M2/PPC/DSPP into your own C++ HAL** | High | Good | BSD-3-Clause subset (audit) | Clean long-term, small |
-| **E. Port to C#** | Very high | Poor unless JIT | 5DO-native | Most integrated, most work |
-
-### 6.3 Why C++ reuse is the right first move
-
-MAME already has:
-
-- A working dual-PPC602 configuration.
-- A dynamic recompiler (`ppcdrc.cpp`) that makes 66 MHz PowerPC practical.
-- The Bulldog BDA/TE/CDE/VDU/MPEG devices.
-- The DSPP audio CPU.
-- CR589/CHD and Konami I/O.
-
-Reimplementing all of that in C# before running a single game is a multi-month project
-with a high risk of being too slow. Reusing the C++ core as a separate process gets
-playable results first; a native extraction can follow if needed.
-
----
-
-## 7. Recommended design: a sidecar `m2core`
-
-### 7.1 Process model
-
-```
-┌──────────────────────────────┐        ┌──────────────────────────────┐
-│ 5DO frontend (C#/Avalonia)   │        │ m2core (C++ / MAME-derived)  │
-│                              │        │                              │
-│  M2CoreRunner                │  cmd   │  MAME core                   │
-│    ├─ command channel ───────┼───────▶│  konamim2 driver             │
-│    ├─ input block ───────────┼───────▶│  PPC602 DRC                  │
-│    ├─ video ring ◀───────────┼────────│  BDA / TE / VDU / DSPP       │
-│    └─ audio ring ◀───────────┼────────│  CDE / CR589 / CHD           │
-│                              │        │                              │
-│  existing FiveDoMachine      │        │  no 3DO ARM60 code           │
-└──────────────────────────────┘        └──────────────────────────────┘
-```
-
-The two processes communicate through:
-
-- A control channel (stdin/stdout JSON lines, or a local socket).
-- Shared memory for video frames and audio samples.
-- A fixed-size input block written by 5DO and read by the core each frame.
-
-This keeps 5DO's license and crash domain separate from the GPL/BSD core.
-
-### 7.2 Building the minimal core
-
-MAME supports driver-only builds:
-
-```sh
-make SUBTARGET=m2 SOURCES=src/mame/konami/konamim2.cpp REGENIE=1
-```
-
-This resolves the driver's dependency closure and produces an executable named for the
-subtarget. It still links the full MAME framework: the tree has 237 source files in
-`src/emu`, 829 in `src/lib`, and 374 in `src/osd` (the build compiles the dependency
-closure, not all of them), plus the device dependencies. It excludes the other drivers,
-but expect a binary of tens of MB, not a tiny library.
-
-For a first smoke test:
-
-```sh
-m2 -rompath <roms> -verifyroms polystar
-m2 polystar -rompath <roms>
-```
-
-On Windows, use MAME's MSVC or MinGW build flow; the exact make target depends on the
-toolchain. Pin the MAME commit and record it in the build script.
-
-### 7.3 What "minimal" does and does not mean
-
-It means:
-
-- Only the `konamim2` driver (and its dependencies) is compiled.
-- No MESS systems, no UI, no debugger unless needed.
-- A smaller binary and faster build than full MAME.
-
-It does not mean:
-
-- A reusable library. MAME is an executable with global state.
-- A stable C API.
-- A small amount of code. The framework is the bulk.
-
-If you need a true library, use `libretro-mame` or extract the BSD-3-Clause device code
-into your own HAL (Option D).
-
----
-
-## 8. Integrating with 5DO
-
-### 8.1 Current coupling
-
-- `FiveDo.Host/CoreRunner.cs` constructs and runs a `FiveDoMachine`; its constructor
-  takes `FiveDoMachine` directly.
-- `FiveDo.Frontend.Avalonia/Views/MainWindow.axaml.cs` creates `FiveDoMachine` and
-  `CoreRunner` directly when a game starts.
-- `FiveDo.Core/Interfaces/IFrameSink.cs` receives a 3DO-specific `VdlFrame`.
-- `FiveDo.Core/Interfaces/IAudioSink.cs` receives packed 32-bit stereo samples.
-- The 5DO state format (`StateFormat`, `StateWriter`, `StateReader`) is 3DO-specific.
-
-There is no `IEmulatorCore` abstraction today. Adding one is a refactor, not a rewrite.
-
-### 8.2 Suggested abstraction
-
-Introduce a minimal runner interface, for example:
-
-```csharp
-public interface ICoreRunner : IDisposable
-{
-    void Start();
-    void Pause();
-    void Resume();
-    void Reset();
-    void Stop();
-
-    void SetInput(InputState state);
-    void RunFrame();
-
-    event Action<CoreFrame> FrameReady;
-    event Action<AudioBuffer> AudioReady;
-    event Action<CoreStatus> StatusChanged;
-}
-```
-
-`CoreFrame` should be format-agnostic:
-
-```csharp
-public readonly record struct CoreFrame(
-    int Width,
-    int Height,
-    int Stride,
-    PixelFormat Format,   // Rgb565, Rgb555, Bgra8888, ...
-    ReadOnlyMemory<byte> Pixels,
-    long Sequence);
-```
-
-Then:
-
-- Keep `CoreRunner` as the 3DO implementation.
-- Add `M2CoreRunner` as the sidecar implementation.
-- Adapt `VdlFrame` to `CoreFrame` for the existing path.
-- Adapt the M2 video ring to `CoreFrame` for the new path.
-
-### 8.3 Video
-
-- M2 arcade output is 640×240 visible (768×262 total), 16-bit RGB555 or 32-bit.
-- Present the latest completed frame; the core may produce frames at 59.36 Hz.
-- Use a triple-buffered shared-memory ring with a sequence number and a "written"
-  flag. 5DO copies/upload only when the sequence changes.
-- Reuse 5DO's OpenGL/Vulkan/D3D presentation path; avoid letting the core open its own
-  window in the final design. Window embedding is acceptable for a prototype only.
-
-### 8.4 Audio
-
-- DSPP output is stereo; resample to 5DO's output rate (typically 48 kHz) if needed.
-- Use a shared-memory ring of interleaved `short` samples with read/write indices.
-- Let the audio clock and video clock drift-correct; do not block the core on the
-  frontend.
-- MAME's `-sound none` is useful for a video-only bring-up, but not for the final
-  integration.
-
-### 8.5 Input
-
-- Map arcade controls to 5DO's keyboard/gamepad abstraction.
-- Light guns need absolute coordinates and trigger/ pedal states; map mouse position
-  and buttons.
-- Define a per-core input descriptor so the UI can show the right labels.
-- Send a fixed-size input block once per frame, before `RunFrame`.
-
-### 8.6 Media and library
-
-- A M2 game is a **set**: a ROM ZIP plus a CHD. The ZIP contains the boot ROM and board
-  ROMs; the CHD contains the disc.
-- Add a "Konami M2 (arcade)" platform to the library scanner.
-- Store the set name (`polystar`, `evilngt`, ...) and the CHD path.
-- Pass MAME a `rompath` containing the ZIP and the CHD directory.
-- Do not try to feed MAME a raw ISO/CUE; its CR589 path expects a CHD. `chdman` can
-  create/verify CHDs.
-- For the home-console track, the media model is different (ISO/CUE/OperaFS).
-
-### 8.7 Save states
-
-- MAME has its own save-state mechanism; 5DO's format is not compatible.
-- For the MVP, use core-owned sidecar states (one file per set/slot) and expose
-  save/load through the bridge.
-- Later, either map MAME states into 5DO's state container or keep them separate.
-- Do not promise cross-core state compatibility.
-
-### 8.8 Packaging
-
-- Ship `m2core` as a separate executable with its own license and source offer.
-- Keep the 5DO binary and the M2 core in separate directories.
-- Include MAME's GPL-2.0+ notice, the BSD-3-Clause notices for the M2/PPC/DSPP files,
-  and the exact source commit.
-- Provide the corresponding source for the M2 core (GPL obligation).
-- Do not describe the combined package as a single GPL-licensed work unless the
-  licensing review says so.
-
----
-
-## 9. Bridge protocol
-
-### 9.1 Control channel
-
-Use JSON lines over stdin/stdout or a local socket. Minimum commands:
-
-```json
-{"cmd":"load","set":"polystar","rompath":"...","chd":"..."}
-{"cmd":"reset"}
-{"cmd":"pause"}
-{"cmd":"resume"}
-{"cmd":"run_frame"}
-{"cmd":"save_state","path":"..."}
-{"cmd":"load_state","path":"..."}
-{"cmd":"set_input","port":1,"buttons":123,"gun_x":320,"gun_y":120}
-{"cmd":"quit"}
-```
-
-The core replies with:
-
-```json
-{"ok":true}
-{"event":"ready","width":640,"height":240,"format":"rgb555","fps":59.36}
-{"event":"error","message":"..."}
-```
-
-### 9.2 Video ring
-
-Suggested shared-memory layout:
-
-```
-Header:
-  magic, version
-  width, height, stride, format
-  write_index, read_index
-  frame_sequence[3]
-  frame_ready[3]
-Buffers:
-  3 × (stride × height) bytes
-```
-
-The core writes a completed frame into the next free buffer, updates the sequence, then
-publishes the index. 5DO reads the latest published buffer and copies/uploads it.
-
-### 9.3 Audio ring
-
-```
-Header:
-  magic, version
-  sample_rate, channels, sample_format
-  write_index, read_index
-  capacity_samples
-Buffer:
-  interleaved int16 samples
-```
-
-The core writes; 5DO reads. Handle wraparound and underruns explicitly. Do not use a
-blocking pipe for audio.
-
-### 9.4 Input block
-
-```
-u32 version
-u32 player_count
-per player:
-  u32 buttons
-  i16 gun_x, gun_y
-  u8  gun_trigger
-  u8  reserved
-```
-
-Write the block atomically (double-buffer or seqlock) before `run_frame`.
-
-### 9.5 Timing and pacing
-
-- The core owns emulation timing; 5DO requests frames or lets the core run freely.
-- If 5DO requests one frame at a time, the core must be able to run the MAME scheduler
-  for exactly one frame. MAME's `video_manager` is designed around its own loop; a
-  custom OSD or a small modification is needed. This is the main integration risk.
-- Alternative: let the core run continuously and stream frames; 5DO drops stale frames
-  when it is behind. This is how libretro works and is simpler to make robust.
-- Start with continuous streaming; add frame stepping later for debugging/TAS.
-
----
-
-## 10. Licensing and distribution
-
-> This is an engineering note, not legal advice. The FreeDO terms are restrictive;
-> consult a lawyer before distributing a combined package.
-
-### 10.1 5DO's license
-
-5DO is **not** under a standard OSI license. The root `LICENSE` is the **FreeDO modified
-GNU LGPL**:
-
-- The FreeDO authors reserve the right to develop closed-source derivatives.
-- Non-commercial use must include full credits.
-- Commercial use is forbidden without the owners' approval.
-- These terms take precedence over the GNU LGPL where they conflict.
-
-`docs/Licensing.md` records the 2026-11-25 `REL-13` review:
-
-- The project **retained** the FreeDO modified GNU LGPL.
-- Written rights-holder permission has not been obtained.
-- A clean-room replacement has not been performed.
-- The project license "cannot be more permissive than the upstream terms allow."
-- Official Debian/Ubuntu/Fedora/openSUSE/Flathub channels remain not eligible.
-
-**Consequence:** "we can change the license" is not a unilateral project decision. The
-FreeDO-derived core cannot be relicensed to GPL-2.0+ without the upstream rights
-holders' permission. The 5DO-authored code could be relicensed with contributor
-consent, but that does not free the FreeDO-derived portions.
-
-### 10.2 MAME's license
-
-- MAME **as a whole** is GPL-2.0+ because it contains files under multiple
-  GPL-compatible licenses.
-- Over 90% of files, including core files, are BSD-3-Clause.
-- The M2 driver, PPC602 core, and DSPP files in `References/3DO-M2/MAME` carry
-  `// license:BSD-3-Clause` headers.
-- A MAME-derived executable must be distributed under GPL-2.0+ with source and notices.
-- If you extract only BSD-3-Clause files, you may use them under BSD-3-Clause with the
-  copyright notices, but you must audit the full dependency closure: some MAME files and
-  third-party libraries are GPL-2.0+ or have other terms.
-
-### 10.3 Can the M2 core be linked into 5DO?
-
-Legally risky:
-
-- The combined work would have to satisfy GPL-2.0+ **and** the FreeDO non-commercial
-  terms.
-- GPL-2.0 forbids additional restrictions; the FreeDO non-commercial restriction is an
-  additional restriction.
-- Without permission from both rights-holder groups, do not link them into one binary.
-
-The clean pattern is the same one 5DO already uses for the 4DO game database: keep the
-GPL-2.0 component separate (separate process or separate data file), document the
-licenses, and ship the corresponding source.
-
-### 10.4 Other licenses
-
-| Component | License | Use |
+## 4. Hardware model
+
+All addresses below are physical CPU addresses as seen by both PowerPC 602s, matching
+MAME's `m2_map` and BDA `configure_ppc_address_map`.
+
+### 4.1 CPUs and time base
+
+- Two PowerPC 602s at `M2_CLOCK = 66,666,700 Hz`; bus frequency `M2_CLOCK / 2`
+  (33.33 MHz), 64-bit bus, big-endian.
+- `ppc1` is the primary CPU. It takes the BDA PowerBus interrupt line. `ppc2` is
+  optional in MAME's driver but present on every Konami game configuration; it takes
+  the memory controller's GPIO 3 output (inverted).
+- PowerPC 602 features relevant to the port: 32-bit big-endian GPRs, BAT-based MMU,
+  602 SPRs, decrementer/time base, single-precision FPU in hardware. MAME runs both
+  CPUs with `PPCDRC_COMPATIBLE_OPTIONS` (see §5.3).
+- The IMSA M2 documentation records the real-board time base as `bus clock / 4`
+  (8,333,333.25 Hz) and the OS scheduler quantum as 15,000 us; in MAME the timer values
+  come from its scheduler/CPU model. The M2 core must pick one deterministic time model
+  and validate it against MAME traces and game behavior.
+- The two CPUs share main RAM and BDA registers. MAME has no cache model in this driver
+  (cache management instructions are effectively no-ops/ignored); MiSTer models 4/8 KB
+  caches for speed. A software emulator can follow MAME's coherent flat-memory model
+  without cache timing, but any JIT must invalidate translated code on guest writes
+  (CPU stores, CDE/DSPP DMA, TE writes if executable memory is ever touched).
+
+### 4.2 Address map
+
+| Address / range | Size | Device |
 |---|---|---|
-| MAME M2/PPC/DSPP files | BSD-3-Clause | Safe to port with notices |
-| MAME build as a whole | GPL-2.0+ | Separate executable, source offer |
-| MiSTer core | GPL-3.0 | Behavioral reference only; do not copy into LGPL code |
-| IMSA recomp docs | MIT | Reference; retain notice |
-| Portfolio OS snapshot | proprietary/leaked | Reference only; do not redistribute |
-| PowerPC 602 manual, M2 SDK PDFs | public documents | Reference; check archive terms |
-| M2 BIOS/ROMs/CHDs/ISOs | copyrighted | User-supplied only |
+| `0x00010000` | 64 KB | BDA PowerBus interrupt controller |
+| `0x00020000` | 64 KB | BDA memory controller (`MCFG`, `MREF`, GPIO) |
+| `0x00030000` | 64 KB | BDA VDU registers (display-list engine, line interrupts) |
+| `0x00040000` | 64 KB | BDA Triangle Engine registers |
+| `0x00060000` | 64 KB | BDA DSPP Bulldog host port |
+| `0x00070000` | 64 KB | BDA control port (MAME returns `machine().rand()`; used as handshake/probe) |
+| `0x00080000` | 64 KB | BDA MPEG unit (stub in MAME) |
+| `0x000c0000` | 16 KB | TE texture RAM (TRAM, 4,096 32-bit words / 4,096-word mask) |
+| `0x04000000` | 16 MB slot window | CDE ASIC (slot 4) |
+| `0x10000000` | 64 KB | CPU ID register: bit 31 = CPU 2, bit 30 = video resolution DIP |
+| `0x20000000`–`0x201fffff` | 2 MB | Boot ROM (BIOBUS slot 0) |
+| `0xfff00000`–`0xffffffff` | 1 MB mirror of boot ROM | Boot alias |
+| `0x36c00000`–`0x36c03fff` | 16 KB | M48T58 timekeeper (on sets with it; MAME 64-bit lane mask `0xff00ff00ff00ff00`) |
+| `0x37400000`–`0x37400007` | 8 B | Konami serial EEPROM write strobe (CS/CLK/DI bits in 16-bit write) |
+| `0x37600000`–`0x3760000f` | 16 B | ATAPI reset/DOIO glue |
+| `0x37a00020`–`0x37a0003f` | 32 B | Konami I/O 0: gun X/Y ADC values, board inputs |
+| `0x37c00010`–`0x37c0001f` | 16 B | Konami 003461 SIO registers |
+| `0x37e00000`–`0x37e0000f` | 16 B | Konami I/O 1: coins, service, DIP switches, player buttons, ATA interrupt status |
+| `0x3e800000`–`0x3e80000f` | 16 B | YMZ280B (on sets with it; MAME lane mask `0xff00ff0000000000`) |
+| `0x3f000000`–`0x3fffffff` | 16 MB | ATA/ATAPI task-file window (CR589, byte-swapped CS0 access) |
+| `0x40000000`–`0x40ffffff` (max) | 8 or 16 MB | Shared main RAM: 2 banks; Polystars 2 × 4 MB, all other Konami configs 2 × 8 MB |
 
----
+The MAME driver installs the device handlers on the 64-bit PPC bus with masks and
+swaps (`umask64`, `cs0_swap`, `swapendian_int16`). The C# memory/bus layer must model
+these byte-lane details explicitly; it is one of the easiest places to lose bit-exact
+agreement with MAME. MAME's BDA itself stores RAM in host-order 32-bit words with
+`BYTE8_XOR_BE`/`WORD2_XOR_BE`/`DWORD_XOR_BE` address transforms for the BDA-local bus
+helpers.
 
-## 11. Roadmap and effort
+### 4.3 BDA blocks
 
-Estimates are rough, for one experienced developer, Windows first.
+**PowerBus** (`m2_powerbus_device`): interrupt enable/status registers at
+`BDAPCTL_PBINTENSET`/`PBINTSTAT`/`ERRSTAT`; `int_status & int_enable` drives CPU1's
+IRQ line. BDA interrupt sources include `EXTD4` (CDE), VINT0/VINT1, DSP, MPEG, TE
+trigger/deferred/immediate/list-end/window-clip. MAME's handler setup wires each source.
 
-### Phase 0 — Core smoke test (1–3 days)
+**Memory controller** (`m2_memctl_device`): MCFG fields derived from the board's two
+RAM bank sizes, MREF GPIO bits (GPIO3 is the CPU2 interrupt path), MCNTL/MRESET.
+The CPUID read exposes CPU ID and the video-res DIP (bit 30 via `videores_in`).
 
-- Pin MAME commit.
-- Build `SUBTARGET=m2`.
-- Run `polystar` with a verified ZIP + CHD.
-- Confirm video/audio/input in the standalone build.
+**VDU** (`m2_vdu_device`): registers `VLOC`, `VINT`, `VDC0/1`, `FV0A/1A`, `AVDI`,
+`VDLI`, `VCFG`, `DMT0/1`, `LFSR`, `VRST`. It reads video display lists from RAM:
+each 16-byte header contains DMA control, lower/upper source addresses, and next-list
+pointer; following command words parse `DC`, `AV`, and `LC` control words. The renderer
+fills the whole raster (black borders included) and outputs 16-bit RGB555 expanded to
+MAME RGB32, or raw 32-bit pixels when `VDLI_FBFORMAT_32` is set. `VINT` line timers
+generate VINT0/VINT1; `VLOC` exposes the current line count. MAME has TODOs for
+interlace and some VDU behaviors.
 
-Exit criteria: the game boots and plays in the minimal MAME build.
+**CDE** (`m2_cde_device`): slot 4 registers for device ID/version, serial debug,
+interrupt status/enable, reset control, BIO bus device setup/cycle timing, system
+configuration (`SYSCONFIG_ARCADE` = `0x63659000` from the driver's symbolic flags), and
+two BioBus DMA channels. On reset `m_bblock_en = 1`;
+writing `CDE_RESET_CNTL` bit 0 pulses the accessing CPU's reset line and clears
+`BBLOCK_EN`, which is what lets the boot ROM proceed to load the OS. BioBus DMA moves
+bytes/words between PowerBus memory, the ATA data port, and other slots. MAME's
+implementation throws fatal errors for PowerBus-to-BioBus direction and 8-bit DMA;
+the C# port should handle the paths the games actually use and fail clearly/log on
+unused paths rather than silently corrupting.
 
-### Phase 1 — Sidecar skeleton (1–2 weeks)
+**MPEG** (`m2_mpeg_device`): in current MAME this device is only a register stub
+(`read` returns 0, `write` logs, no interrupt wiring). Actual games that need video
+(Battle Tryst and the home prototypes) need a real unit; see §6.8.
 
-- Add `m2core` process wrapper.
-- Control channel: load/reset/pause/run/quit.
-- Shared-memory video ring.
-- 5DO test harness that displays frames.
+**Control port** (`m2_ctrlport_device`): no modeled registers; MAME returns random
+values on reads. The MiSTer design notes that the OS driver retries/waits based on this
+port, so replacing it with zero can hang start-up; behavior must be matched/validated.
 
-Exit criteria: 5DO shows live M2 video.
+### 4.4 Triangle Engine (TE)
 
-### Phase 2 — Audio and input (1–2 weeks)
+The TE is 3DO's fixed-function triangle rasterizer in the Bulldog ASIC (not
+PowerVR-derived; the public patent is `WO1996036011A1`). MAME's `3dom2_te.cpp` is the
+main behavioral source.
 
-- Audio ring and resampling.
-- Input block and mapping.
-- Pause/reset/volume.
+Register space (`0x00040000`), organized in five units selected by offset bits
+`[15:13]` (word-index bits `[13:11]`), with write mode in offset bits `[12:11]`
+(write, invalid, set bits, clear bits):
 
-Exit criteria: playable with sound and controls.
-
-### Phase 3 — Library and packaging (1–3 weeks)
-
-- "Konami M2 (arcade)" platform.
-- ZIP+CHD pairing and validation.
-- Separate binary packaging and license notices.
-- Error reporting and logs.
-
-Exit criteria: install, scan, launch, play from the 5DO UI.
-
-### Phase 4 — Polish (2–6 weeks)
-
-- Save states.
-- Light guns.
-- Per-game input profiles.
-- Frame pacing, fast-forward, screenshots.
-- All active sets; document which are flagged not working.
-
-Exit criteria: release-quality arcade M2 support.
-
-### Phase 5 — Optional native C++ core (3–6 months)
-
-- Extract the BSD-3-Clause M2/PPC/DSPP code from MAME.
-- Replace MAME's device/memory/scheduler/OSD layer with a small HAL.
-- Keep MAME as the behavioral oracle.
-- This is the path to a small, dependency-free core, but it is a major project.
-
-### Phase 6 — Home console (research, unknown)
-
-- Obtain a legal FZ-35S/FZ-21S BIOS dump and hardware documentation.
-- Implement the home-console boot path, controller I/O, and CD interface.
-- Use Portfolio OS drivers and IMSA docs as references.
-- Do not promise a timeline.
-
-### Overall
-
-- Arcade MVP: **weeks**.
-- Arcade polish: **1–3 months**.
-- Native core: **months**.
-- C# port: **6–12+ months**.
-- Home console: **research project**.
-
----
-
-## 12. Testing plan
-
-### 12.1 Set verification
-
-```sh
-m2 -rompath <roms> -verifyroms polystar
-m2 -rompath <roms> -verifyroms evilngt
-m2 -rompath <roms> -verifyroms totlvice
-```
-
-Record the MAME version/commit and the set/CHD versions. Do not mix ROM sets from
-different MAME versions.
-
-### 12.2 Bring-up order
-
-1. `polystar` — simplest dependency set (no YMZ280B, no timekeeper), DSPP + CD audio.
-2. `evilngt` — YMZ280B, light guns, timekeeper.
-3. `totlvice` — YMZ280B, light guns, multiple regional sets.
-4. `hellngt` — clone of Evil Night.
-5. `btltryst` — MPEG FMV; MAME flags it not working.
-6. `heatof11` — MAME flags it not working.
-
-Do not claim Battle Tryst or Heat of Eleven support until they actually play; MAME's
-own flags are a warning.
-
-### 12.3 Comparison criteria
-
-- Boot to title screen.
-- Attract mode / demo loop.
-- In-game rendering: geometry, textures, blending, Z-buffer.
-- Audio: DSPP music/SFX, CD-DA, YMZ280B.
-- Input: joystick/buttons, light guns.
-- Performance: frame rate and audio underrun at 1× speed.
-- Save/load if implemented.
-
-### 12.4 Reference evidence
-
-- MAME standalone screenshots and logs.
-- MiSTer screenshots/release notes (behavioral reference; GPL-3.0).
-- IMSA docs for TE/CLT register semantics.
-- Real hardware footage where available.
-
----
-
-## 13. Media, ROMs, and legal sourcing
-
-This section lists what a user must supply. It does **not** provide download links.
-
-### 13.1 Konami M2 arcade
-
-- MAME 0.289 sets: `polystar`, `evilngt`, `hellngt`, `totlvice` (plus regional
-  clones), `btltryst`, `heatof11`.
-- CHDs named in §4.1.
-- Boot ROMs `623b01.8q` and `636a01.8q` are inside the sets.
-- Polystars' CHD is a bad dump with brief silences in the music; the MiSTer project
-  documents a repair, but MAME marks it `BAD_DUMP`.
-
-### 13.2 Home-console prototypes and SDK
-
-- IMSA World Championship Racing, Ironblood, ClayFighter Extreme, D2 demos, kiosk
-  discs: preservation archives such as Hidden Palace and the Internet Archive.
-- Portfolio OS v3.0 source snapshot: `trapexit/portfolio_os_m2` on GitHub.
-- M2 SDK documentation: 3dodev.com's M2 v2.7 release docs (release notes, Mercury
-  Programmer's Guide, Command List Toolkit, Link/Dump guide).
-- PowerPC 602 User's Manual: public CPU documentation.
-
-### 13.3 Legal notes
-
-- BIOS, ROMs, CHDs, and ISOs are copyrighted. Do not commit them, bundle them, or link
-  to unauthorized copies.
-- The 5DO repository and release artifacts must not include them.
-- The M2 SDK/Portfolio OS snapshot is proprietary; use it as reference, do not
-  redistribute it.
-- MAME's ROM/CHD checksums are identification data, not a license to distribute the
-  content.
-
----
-
-## 14. Risks and open questions
-
-### Technical risks
-
-1. **MAME's M2 driver is incomplete.** Texture compression, long/point vertex formats,
-   regular textures, TE timing, and PPC602 protection mode are open. Battle Tryst and
-   Heat of Eleven are flagged not working.
-2. **MAME is not cycle-accurate on the TE.** It executes command lists synchronously;
-   timing-sensitive games may behave differently from hardware.
-3. **Two-process integration.** Frame pacing, audio latency, and input latency need
-   careful design. The MAME scheduler is not designed for external frame stepping.
-4. **Host architecture.** MAME's DRC must support the target CPU (x64, ARM64). Verify
-   Windows ARM64 and Linux ARM64 early if those are release targets.
-5. **Media management.** CHD handling, ROM paths, and per-set validation add UI work.
-6. **Upstream drift.** MAME changes; pin a commit and keep a small patch queue.
-7. **Frontend coupling.** 5DO's `CoreRunner`/`VdlFrame` are 3DO-specific; the
-   abstraction is a real refactor, not just a new class.
-
-### Licensing risks
-
-1. **Relicensing 5DO.** Blocked by the FreeDO modified LGPL without rights-holder
-   permission.
-2. **Linking GPL code.** Conflicts with the FreeDO non-commercial terms.
-3. **MiSTer GPL-3.0 code.** Cannot be copied into an LGPL-2.1-only codebase; reference
-   only.
-4. **BSD-only extraction.** Requires a full dependency audit; do not assume the MAME
-   build is BSD.
-
-### Product/scope risks
-
-1. **The feature request is about home-console prototypes.** A Konami arcade core does
-   not satisfy it. Be explicit with the requester.
-2. **ROM availability.** Users must supply their own sets; support burden is higher.
-3. **Expectation management.** MAME's "not working" flags mean some titles may not be
-   playable even after integration.
-
-### Open questions
-
-- Sidecar process or libretro host? (Recommendation: sidecar with a custom bridge; use
-  libretro only if speed of integration matters more than control.)
-- Should the MVP support all active sets, or only Polystars/Evil Night/Total Vice?
-- Do we need save states in the first release?
-- Is Windows-only acceptable for the first milestone?
-- Do we want to pursue home-console support in parallel, or explicitly defer it?
-
----
-
-## 15. Reference inventory
-
-All downloaded files are in `References/3DO-M2/` (gitignored; not part of the build).
-
-| Path | Contents |
+| Unit | Contents |
 |---|---|
-| `MAME/` | M2 driver, BDA/TE/CDE/VDU/MPEG, PPC602 core, DSPP, CR589, YMZ280B — pinned to `mamedev/mame@a914b3e` (2026-11-30) |
-| `KonamiM2_MiSTer/` | FPGA RTL, hardware/design docs, testbenches, `ppc602.cpp`, MPEG helper — pinned to `5e98343` (2026-11-21), GPL-3.0 |
-| `imsa-wcr-m2-recomp/` | MIT docs for PPC602, TE/CLT, DSPP, Portfolio OS, IFF, MPEG, OperaFS — pinned to `6147f76` (2026-11-22) |
-| `portfolio_os_m2/` | CLT headers and `rsqrtf*.S` from the leaked Portfolio OS v3.0 snapshot — proprietary, reference only |
-| `Datasheets/` | PowerPC 602 manual, M2 v2.7 SDK PDFs, Triangle Engine patent |
-| `README.md` | Index, provenance, licenses, refresh instructions |
-| `STATUS.md` | Verified emulation status and corrections |
-| `MAME-SETS.md` | Full set/ROM table |
-| `SHA256SUMS.txt` | Hashes of all reference files |
+| 0 GC | master mode, `TEICntl`/data (start/restart/stop/step), `TEDCntl`/data (TLD/load texture, JA/JR jumps, INT, PSE, SYNC), IWP/IRP, interrupt enable/status, vertex state |
+| 1 SE | setup engine: three vertex slots (`x, y, r, g, b, a, w, u/w, v/w`) and state |
+| 2 ES | edge walker: start values/slopes for x, colour, UV, W; `es_cntl` |
+| 3 TM | PIP palette RAM (256 words, below `0x400` byte offset) and texture mapper controls: source/load/address/filter/LOD/format/constants |
+| 4 DB | destination blender: user/supervisor control, discards, window/framebuffer clip, destination/source buffers, Z buffer/control, blend multipliers, ALU, alpha, dither matrices |
 
-### Source URLs
+Command lists live in RAM and are read from `IRP` until `IRP == IWP`:
 
-- MAME: <https://github.com/mamedev/mame>
-- Konami M2 MiSTer core: <https://github.com/decoryah/Arcade-KonamiM2_MiSTer>
-- IMSA recomp: <https://github.com/rsantos722/imsa-wcr-m2-recomp>
-- Portfolio OS v3.0 snapshot: <https://github.com/trapexit/portfolio_os_m2>
-- M2 v2.7 release docs: <https://3dodev.com/documentation/development/m2/m2_releases>
-- Triangle Engine patent: <https://patents.google.com/patent/WO1996036011A1/en>
-- PowerPC 602 User's Manual:
-  <https://zxgit.org/RomanRom2/awesome-cpus/raw/commit/8115b6c97d547c13037b0cfcb0125d09a3e90543/PowerPC/PowerPC_602/manual.pdf>
+- `0x1nnnoooo`: register write, `nn + 1` values starting at TE register offset `oooo`;
+- `0x2xxxxxxx`: short vertex packet (`0x20..`), `cnt + 1` vertices, flags `SHADE`,
+  `TEXTURE`, `PERSPECTIVE`, `NEW`, `FAN`; coordinates are floats in the order
+  `x, y [, r,g,b,a] [, w] [, u/w, v/w]`;
+- `0x30..` long vertices and `0x40..` points are **not implemented in MAME**
+  (`fatalerror`) — current games avoid them, but the C# port should decide whether to
+  implement them from hardware docs or fail with a clear diagnostic;
+- texture loads via `TEDCntl.TLD`: MMDMA (copy to TRAM/PIPRAM), PIPLOAD, and
+  compressed TEXLOAD (MAME has a code path with a texture-compression TODO);
+  **uncompressed regular TEXLOAD is `fatalerror("REGULAR TEXTURE NOT SUPPORTED")`**;
+- `TXTADDRCNTL` point/bilinear filtering exists; linear and quasi-trilinear filters
+  are TODO stubs in MAME; multiple LODs and some expansion formats are TODOs.
 
-### Key MAME files:
+MAME's `execute()` is triggered synchronously from the CPU's `TEICntl` START/RESTART
+register write. It walks the full list (setup slopes, edge walk, span walk, texture,
+destination blend) inside that call stack, then (with `TEST_TIMING` enabled, which it
+is) schedules a `command_done` timer after an estimated cycle count and sets
+`INTSTAT_LIST_END` when `IRP == IWP`. Thus CPU-visible TE time is not realistic while
+list content is processed synchronously; the C# port should first reproduce MAME's
+observable memory writes and interrupts, then optionally schedule rasterization more
+realistically if timing-sensitive titles require it.
 
-- `MAME/src/mame/konami/konamim2.cpp` — board driver, ROM/CHD definitions, inputs.
-- `MAME/src/mame/konami/3dom2.cpp` / `.h` — BDA, VDU, CDE, MPEG.
-- `MAME/src/mame/konami/3dom2_te.cpp` / `.h` — Triangle Engine.
-- `MAME/src/devices/cpu/powerpc/` — PPC602 core and DRC.
-- `MAME/src/devices/cpu/dspp/` — DSPP audio CPU.
-- `MAME/src/devices/bus/ata/cr589.*` — CD drive.
-- `MAME/src/devices/sound/ymz280b.*` — arcade sound chip.
+Performance sensitive hot paths in the TE: float triangle setup in the same order as
+MAME's C floats, fixed-point edge walking, span pixel loop, texture fetch from TRAM/PIP,
+RGBA blending, destination blender and Z-buffer access through the BDA RAM bus. There
+are no caches in MAME's model (it reads/writes main RAM per pixel through bus helpers);
+MiSTer documents the real chip's 32-byte FIFO/cache behavior and a write-back cache in
+RTL. The C# port can first match MAME directly (correctness), then optimize memory
+access and hot loops (see §10).
 
-Key 5DO files for integration:
+### 4.5 DSPP Bulldog and audio
 
-- `src/FiveDo.Host/CoreRunner.cs`
-- `src/FiveDo.Frontend.Avalonia/Views/MainWindow.axaml.cs`
-- `src/FiveDo.Core/Interfaces/IFrameSink.cs`
-- `src/FiveDo.Core/Interfaces/IAudioSink.cs`
-- `src/FiveDo.Machine/FiveDoMachine.cs`
-- `src/FiveDo.Core/StateFormat.cs` and related state files
-- `docs/Licensing.md`, root `LICENSE`
+- The Bulldog DSPP is a 16-bit fixed-point audio DSP with 1,024 × 16-bit program words
+  and 736 words of data memory (`0x000..0x2DF`), hardware I/O at `0x2E0..0x3FF`, a
+  20-bit accumulator, flags, FIFO DMA channels (32 channels in MAME; 16 reachable by
+  a program), oscillator/clock/noise/semaphore registers, and dual output registers
+  feeding the DACs. MAME's `dspp_bulldog_device` uses the shared `dspp.cpp` core with a
+  Bulldog data map and a free-running CPU model (unlike the original 3DO's
+  once-per-frame Green-chip model).
+- `m2_bda_device` pulls two words per 44.1 kHz sample from the DSPP output FIFO into
+  left/right 16-bit DACs (`dac_update` timer initially 16.9345 Hz then re-armed at
+  44,100 Hz in MAME). MAME's DSPP frame counter uses a default period of 568 clocks
+  relative to its clock and `new_frame()` copies output registers into the FIFO; host
+  DMA is serviced by `update_fifo_dma` at each instruction/step. The MiSTer notes say
+  the OS's DSP program spends ~90% of its time waiting for output FIFO space, so the
+  C# DSPP does not need a DRC initially; a fast interpreter or simple compile is enough.
+- DMA channels service input/output FIFOs from/to main RAM (16-bit samples or 8-bit
+  samples; SQXD decode; pushed/popped FIFO depths, done/interrupt status), plus
+  oscillator/clock regs and host semaphore/audio interrupt/tick registers. The port
+  must preserve all state for save states.
+- Additional audio on Konami boards: YMZ280B (16.9344 MHz clock; sample ROM 1 MB on
+  Total Vice, 4 MB on Evil Night/Hell Night) routed to stereo outputs on the sound/gun
+  sub-board; CD-DA from the CR589 disc drive (44.1 kHz stereo, mixed through the
+  speaker at 0.5 per channel per MAME's routing). Polystars uses DSPP + CD-DA only.
+- 5DO's existing `FiveDo.Audio` ring/pipeline speaks packed 32-bit stereo samples at
+  44.1 kHz (`AudioSample`), which matches M2's DSPP/CD-DA domain. A new M2 mixer can
+  sum DSPP D/A, CD-DA, and YMZ280B into the existing sink path.
+- `FiveDo.Dsp.Dsp` implements the original 3DO audio DSP (FreeDO lineage). It is
+  related DSPP-family logic but has the original 3DO host/DMA interface and a
+  different scheduling model. Do not refactor it to serve M2 blindly; port the
+  Bulldog/MAME IPC model separately (or extract shared pure arithmetic helpers only
+  after differential tests prove equivalence).
+
+### 4.6 Video timing variants
+
+MAME's `konamim2.cpp` defines four configuration fragments:
+
+| Config | Screen raw params | Visible area | Used by |
+|---|---|---|---|
+| `set_ntsc` | refresh 59.360001 Hz, size 768 × 262 | 640 × 240 at (126, 20) | `polystar`, `btltryst`, `evilngt` |
+| `set_ntsc2` | refresh 59.360001 Hz, size 768 × 524 (total lines doubled; Total Vice workaround) | 640 × 240 at (126, 20) | `totlvice` (and clones) |
+| `set_arcres` | raw pixel clock 16,934,500 Hz, 684 × 416, hstart 104, vstart 26 | 512 × 384 at (104, 26) | `heatof11`, `hellngt` |
+
+MAME notes the 768×262 timing as approximate (`TODO` raw 11.75 MHz/766×260 line
+commented out). MiSTer describes the standard arcade raster as 640×240 (NTSC) and
+Hell Night/512×384 at about 24 kHz (~59.53 Hz). The core should represent the full
+MAME raster (for VLOC and VINT accuracy) and deliver the visible rectangle or full
+raster plus crop metadata to the frontend. Existing 5DO `VdlFrame` is a 3DO VDLP line
+format (16-bit indexed pixels + per-line CLUT, max 1,280 px) and cannot represent M2's
+direct RGB555/32bpp framebuffer output; a new raw frame type is required (§7).
+
+### 4.7 Konami board I/O, EEPROM, timekeeper, CD path
+
+- **93C46 serial EEPROM** (`93c46.7k`, 128 bytes, 16-bit mode): connected to Konami
+  I/O 0 write bits (CS bit 7, CLK bit 6, DI bit 5); readback on P1 bit 8 via the
+  `eeprom_serial_93cxx` read line. MAME's `konami_io0_w`/`konami_eeprom_w`. The EEPROM
+  initial contents differ per set and include factory settings/calibrated guns.
+- **Konami I/O**:
+  - I/O 0 (`0x37a00020`): reads gun X values (offsets 0–2, byte-swapped 16-bit),
+    constant `0xffff` (3), gun Y values (4–6, forced 0 if X is off-screen edge),
+    zero (7), P5 input/gun switches (8); writes ignored.
+  - I/O 1 (`0x37e00000`): reads `0xffff` (0/1), DIP switches (2), P1/coin byte (3,
+    including EEPROM D0, ADC, SIO bits, ATA interrupt bit 13, CD status), P4 player
+    buttons (4), `0xffff` (5/7), P6 service/buttons (6); writes log coin counters and
+    CD mute bits (`0x2000`), though MAME's driver currently only drives bookkeeping.
+  - SIO (`0x37c00010`): data/status register stub, read/write at offset 7.
+  - P1/DSW bits feed video resolution (`DSW` bit 0), mono/stereo, flip screen, and
+    inputs; per-set input tables define players, buttons, and light guns.
+- **Dallas/ST M48T58Y timekeeper** (8 KB battery-backed RAM + clock): addressed at
+  `0x36c00000` on `btltryst`, `heatof11`, `evilngt`, `hellngt`; initial contents in
+  MAME ROM sets (`m48t58`, `dallas.5e`, `m48t58y.9n`). Some games also check the
+  EEPROM against NVRAM for anti-game-swap protection (driver comments); preserve both.
+- **CR589 ATAPI CD drive**: Matsushita CR-589 8× drive on ATA interface at
+  `0x3f000000` (CS0 swapped). MAME uses `ataintf` + `atapicdr` + `cr589` +
+  `t10mmc` + `cdrom_image` + `cdda`. The boot ROM issues ATAPI PACKET commands
+  (IDENTIFY PACKET, TEST UNIT READY, REQUEST SENSE, READ TOC, MODE SENSE, READ
+  CAPACITY, READ(12) via CDE DMA); games also issue PLAY AUDIO and related CD-DA
+  commands. MAME's CR589 adds vendor commands INQUIRY/WRITE BUFFER/READ BUFFER/feature
+  download. The C# implementation can target the command subset actually observed
+  plus standard ATAPI/MMC behavior; CHD reading is already solved by 5DO.Storage.
+
+### 4.8 Konami configurations and game matrix
+
+| Set | Board config specifics | Boot ROM | Extra devices | MAME flags (pinned tree) | MiSTer support |
+|---|---|---|---|---|---|
+| `polystar` | 2 × 4 MB RAM, `set_ntsc` | `623b01.8q` | none (DSPP + CD-DA) | imperfect timing, imperfect sound; CHD BAD_DUMP | yes |
+| `totlvice` (EBA) | 2 × 8 MB, `set_ntsc2` | `623b01.8q` | YMZ280B `639jaa02.bin` | imperfect timing; CHD BAD_DUMP | yes (EBA) |
+| `totlvicu` / `totlvica` / `totlvicj` | same hw as `totlvice` | `623b01.8q` | YMZ280B | not working, imperfect timing; `totlvicu`/`totlvicj` CHD BAD_DUMP | not supported |
+| `totlvicd` | disabled (`#if 0`) | — | — | not converted to CHD | not supported |
+| `btltryst` | 2 × 8 MB, `set_ntsc` | `636a01.8q` | M48T58 (`m48t58`) | not working, imperfect timing, imperfect graphics | yes (own build, MPEG helper) |
+| `heatof11` | 2 × 8 MB, `set_arcres` | `636a01.8q` | M48T58 (`dallas.5e`) | not working, imperfect timing, imperfect graphics | yes (own build) |
+| `evilngt` | 2 × 8 MB, `set_ntsc` | `636a01.8q` | M48T58 (`m48t58y.9n`), YMZ280B `810a03.16h` | imperfect timing | yes |
+| `hellngt` (clone of evilngt) | 2 × 8 MB, `set_arcres` | parent `636a01.8q` | M48T58, YMZ280B | imperfect timing | yes (own build) |
+| `3do_m2` (home FZ-35S) | disabled `CONS` stub | `fz35_jpn.bin` (absent) | home hardware not implemented | not working stub | no |
+
+ROM/NVRAM CRCs/SHA1s are in `konamim2.cpp`'s `ROM_START` blocks and can be turned into a
+small C# M2 catalog when library integration starts. The local CHD dir has all active
+Konami CHDs plus all regional Total Vice CHDs; `totlvica`/`totlvicu`/`totlvicj` ROM ZIPs
+are absent locally, but the parent `totlvice.zip` supplies the shared boot and YMZ ROM.
 
 ---
 
-## 16. Suggested reply to the feature request
+## 5. Emulation status and known gaps
 
-> Thanks for the suggestion. The 3DO M2 is a different machine, not an upgraded 3DO:
-> dual PowerPC 602, the Bulldog/Triangle Engine, DSPP audio, and Portfolio OS 3.0. It
-> can't be folded into the ARM60/CEL core; it would be a separate sibling core.
->
-> MAME covers the Konami M2 arcade board (Tobe! Polystars, Total Vice, Battle Tryst,
-> Evil Night/Hell Night, Heat of Eleven '98), and a MiSTer FPGA core now runs all six
-> games (Total Vice in its EBA version). There is still no general-purpose emulator for the cancelled home
-> console or the prototype discs (IMSA, Ironblood, ClayFighter Extreme, D2 demos,
-> FZ-21S/FZ-35S kiosk discs). MAME's `3do_m2` entry is a disabled stub.
->
-> We're tracking this as a possible separate C++ sidecar core rather than a change to
-> the 3DO core. It would cover the Konami arcade library, not the home-console
-> prototypes. We can't link or bundle ROMs, BIOS images, CHDs, or ISOs; users must
-> supply their own dumps.
+### 5.1 Corrections to common claims
+
+- **"MAME 0.289 made all five Konami M2 games playable"**: not true as a MAME status
+  claim. At the pinned MAME tree, Battle Tryst and Heat of Eleven '98 still carry
+  `MACHINE_NOT_WORKING` (plus imperfect timing/graphics), and Total Vice JAD/AAB/UAC
+  are not working. Polystars/Total Vice EBA/Evil Night/Hell Night run with
+  imperfect-timing flags. The MiSTer FPGA core is the project that reports all six
+  targeted sets playable, with its own fixes/builds; it is not a statement about MAME.
+- **"MAME's `konamim2` is a shared BIOS set"**: `konamim2.cpp` is a driver source file;
+  boot ROMs are per-board EPROMs (`623b01.8q` and `636a01.8q`), loaded per game.
+- **"The M2 TE is PowerVR-derived"**: no; it is 3DO's own fixed-function Triangle
+  Engine (TRAM, PIP palette, destination blender, patent WO1996036011A1).
+- **"MAME emulates the M2 home console"**: no; `3do_m2` is a commented-out stub with
+  `fz35_jpn.bin`; there is no working machine configuration.
+- **"M2 support can be added to the 3DO core"**: no; different CPU, bus, graphics,
+  audio, OS, and state model.
+
+### 5.2 MAME driver and TE gaps to plan around
+
+MAME's driver TODO header (`konamim2.cpp` at pinned commit):
+
+- Fix Heat of Eleven '98 soft-lock when selecting Japan as a team.
+- Fix incorrect speed in Tobe! Polystars.
+- Fix texture compression.
+- Sort out CD images.
+- Fix PowerPC 602 Protection-Only mode handling.
+
+MAME's TE TODOs and hard stops (`3dom2_te.cpp`):
+
+- Long vertex format and point format: `fatalerror("... unimplemented")`.
+- Regular (uncompressed) TEXLOAD: `fatalerror("REGULAR TEXTURE NOT SUPPORTED")`.
+- Compressed texture path exists but carries a TODO/comment; linear and
+  quasi-trilinear filters, multiple LODs, some expansion formats, ALU/Z status details
+  are TODOs/unconfirmed; one flat-top triangle special case throws fatal error; some
+  comments question correctness of Z comparison, blending, and color checks.
+- TE lists execute synchronously on the CPU write that starts them; only an estimated
+  completion timer/IRQ is scheduled. No cache/DMA timing model like hardware.
+
+MAME's BDA/VDU/CDE gaps:
+
+- VDU interlace TODO, `VLOC`/VDU register read approximations, raw screen timing TODO.
+- CDE PowerBus→BioBus DMA and 8-bit DMA throw fatal errors; some registers/behaviors are
+  TODO guesses.
+- MPEG device is a stub; no MPEG-1 decoder or picture output in MAME mainline.
+- Control port returns random data; not a hardware model.
+
+### 5.3 PowerPC 602 semantics to preserve (MAME-compatible mode)
+
+MAME configures both PPC602s with `PPCDRC_COMPATIBLE_OPTIONS`
+(`PPCDRC_STRICT_VERIFY | PPCDRC_FLUSH_PC | PPCDRC_ACCURATE_SINGLES`). MiSTer's
+`tools/ref/ppc602/ppc602.h` documents the resulting MAME-vs-real-602 differences
+(behavioral reference, GPL-3; do not copy code):
+
+- Single-precision arithmetic is performed as double-precision steps followed by a
+  round to single; `fmadds` is a double multiply, double add, and round — not fused.
+- `frsqrte` is `1 / sqrt(x)` in double semantics (MAME's model); `fres` is reciprocal
+  in single; `fctiw[z]` out of range or NaN yields `0x80000000`.
+- `tlbld`/`tlbli` do nothing; with address translation on, an address not mapped by a
+  BAT causes a TLB-miss exception unless HID0's protection-only bit (`0x80`) makes it
+  map to itself.
+- No FP-unavailable exception; `MSR[POW]` does not stop the core.
+- `divw`/`divwu` by zero (and `0x80000000 / -1`) yield 0 with CR0 = EQ.
+- Float behavior follows MAME's x64 SSE backend: denormals preserved, NaN quieting and
+  default NaN `0xfff8000000000000`, etc.
+- `fneg`, `fmr`, `fabs`, `fnabs`, `fctiw[z]`, and `fsel` leave CR1 unchanged even for
+  record forms. MAME may skip CR0/XER[CA] updates that no later instruction reads;
+  the C# core should update all architectural state unconditionally (observably the
+  same, simpler for save states/differential tests).
+- Real 602 differences (single-precision FPRs, fused multiply-add, FP-unavailable
+  exception, undocumented `frsqrte` seed table) are documented by the MiSTer reference
+  model. Start with MAME-compatible semantics because MAME traces and game behavior
+  are validated under them; consider an optional hardware-accurate mode later.
+
+The MiSTer core also found an OS/decrementer race: enabling CPU 2's decrementer
+interrupt (real 602 behavior) can let the M2 OS scheduler run on CPU 2 and corrupt its
+task queue after hours; their release default gates it off. MAME compatibility mode
+remains the baseline for 5DO; expose any CPU2 DEC gating as an advanced option only if
+testing shows the same long-run issue.
+
+### 5.4 What MiSTer proves and what it does not
+
+MiSTer proves the hardware model is tractable enough for a real-time FPGA core and
+provides an independent behavioral oracle for the six Konami sets:
+
+- Polystars runs at full speed on a real MiSTer (documented as 112% of the real board
+  on a timed stage, with weaker slowdown than hardware where the board slows).
+- Its compiled core includes fixes/features beyond MAME: compressed texture loads,
+  high-resolution Hell Night raster, Battle Tryst CD streaming, MPEG helper, gun input
+  handling, SDRAM Z-buffer builds for Hell Night/Battle Tryst/Heat of Eleven, and
+  hardware-like cache/Z timing.
+- Known slow scenes on MiSTer: Hell Night continue screen, Battle Tryst character
+  select (~1/3 speed); matches close to full speed. Speed has not been timed against a
+  real board for every title.
+- It does not implement the FZ-35S home console, the home prototypes, or Total Vice
+  JAD/AAB/UAC; it requires user-supplied MAME sets/discs.
+
+These are behavioral facts to test against, not code to port. Where MAME and MiSTer
+disagree (compressed textures, MPEG, high-res raster, specific TE fixes), implement
+from hardware documentation/MAME BSD source and verify against MAME (when it works)
+or MiSTer/hardware output as a separate oracle; record intentional divergences in
+`docs/PortingNotes.md` / `docs/Compatibility.md` when code lands.
 
 ---
 
-## Appendix A: MAME source facts
+## 6. Recommended pure C# architecture
 
-At MAME master `a914b3e` (2026-11-30):
+### 6.1 Project layout
 
-- `konamim2.cpp` defines `M2_CLOCK` as `XTAL(66'666'700)`.
-- Both PPC602s run at `M2_CLOCK`; the bus runs at `M2_CLOCK / 2`.
-- `m_ppc1` is required; `m_ppc2` is optional.
-- RAM is `RAM_8MB` per bank for most games, `RAM_4MB` for Polystars.
-- The `GAME` entries around lines 1686–1698 carry the flags listed in §4.1.
-- `totlvicd`, `btltrysta`, and `3do_m2` are disabled (`#if 0` / commented lines).
-- `3dom2_te.cpp` calls `fatalerror("Long format unimplemented")`,
-  `fatalerror("Point format unimplemented")`, and
-  `fatalerror("REGULAR TEXTURE NOT SUPPORTED")` in the relevant paths.
-- The driver TODO list includes Heat of Eleven soft-lock, Polystars speed, texture
-  compression, CD images, and PPC602 protection-only mode.
+Follow 5DO's project-per-subsystem style, but keep the M2 code isolated from the 3DO
+core until integration boundaries are stable. Suggested initial layout:
 
-## Appendix B: Glossary
+| Project | Responsibility | Depends on |
+|---|---|---|
+| `src/FiveDo.M2` (or `FiveDo.M2.Core`) | M2 machine, boards/configs, memory/bus, scheduler, state, BDA, VDU, TE, CDE/ATAPI, MPEG, Konami I/O, NVRAM, catalog metadata | `FiveDo.Core`, `FiveDo.Storage` (disc/CHD), `FiveDo.Audio` (sinks), optional `FiveDo.Input` types |
+| `src/FiveDo.M2.Cpu` (optional split) | PowerPC 602 interpreter, managed IL JIT, disassembler, CPU save-state section | `FiveDo.Core` |
+| `src/FiveDo.M2.Dspp` (optional split) | DSPP/Bulldog instruction core, FIFO/DMA/oscillator, YMZ280B? (sound chips may live in main M2 project) | `FiveDo.Core` |
+| `tests/FiveDo.Tests/M2/...` | unit, golden, differential harness tests | test project references |
 
-| Term | Meaning |
-|---|---|
-| **BDA** | Bulldog ASIC; the M2's system/memory/video/CD bridge |
-| **TE** | Triangle Engine; the M2's 3D rasterizer |
-| **TRAM** | 16 KB on-chip texture RAM |
-| **PIP** | Pen Index Palette; 256-entry palette RAM |
-| **DSPP** | The M2's Bulldog audio DSP |
-| **CDE** | CD Engine ASIC; connects the CD drive |
-| **VDU** | Video Display Unit; reads display lists and scans out |
-| **CLT** | Command List Toolkit; the TE command-list format |
-| **Portfolio** | 3DO's message-passing OS; v3.0 on M2 |
-| **Folio** | Portfolio shared library / API vector table |
-| **Item** | Portfolio handle for a kernel-managed resource |
-| **CHD** | MAME's compressed disc image format |
-| **DRC** | Dynamic recompiler (MAME's PPC602 JIT) |
-| **OperaFS** | 3DO/M2 CD filesystem |
-| **FZ-21S / FZ-35S** | Panasonic M2 kiosk/home-console units |
+If the number of projects becomes overhead, one `FiveDo.M2` assembly with clear
+folders (`Cpu/`, `Bda/`, `Te/`, `Audio/`, `Storage/`, `Boards/`) is acceptable; what
+matters is that it does not reference `FiveDo.Machine` or 3DO-only types and can be
+built/tested standalone. The final project names should be settled before code lands
+and added to `5DO.sln`, `Directory.Build.props` optimized-debug list, and package
+metadata like other emulation projects.
 
-## Appendix C: Decision log
+### 6.2 Memory, bus, and endianness
+
+- Model main RAM as byte-addressable, big-endian canonical memory (up to 16 MB; 8 MB
+  on Polystars). Boot ROM 2 MB mapped at `0x20000000` and mirrored at `0xFFF00000`.
+  Provide fast inlined helpers for big-endian 8/16/32/64-bit loads/stores backed by
+  `Span<byte>`/`Unsafe`/`BinaryPrimitives`; avoid per-access virtual calls on the CPU
+  hot path.
+- Represent device windows in a bus router with alignment/lane rules that mirror
+  MAME's masks/swaps. Explicitly test unaligned and byte/halfword accesses through
+  devices, the ATA `cs0_swap` path, Konami I/O 16-bit byte swap, and PPC 64-bit bus
+  lane behavior against MAME traces. Do not assume little-endian C# pointer casts match
+  MAME's XOR-BE memory macros.
+- Keep devices as explicit C# classes with `Read/Write` methods and callback/delegate
+  interrupt lines or a small event/signal object; avoid MAME-style global state. Each
+  device owns serializable fields and implements state read/write through
+  `IStateWriter`/`IStateReader` (or a small M2 state interface) for save states.
+- Main RAM shared by both CPUs, CDE DMA, TE, VDU, DSPP DMA, and MPEG. Define a clear
+  memory-access API with separate CPU/device paths so access side effects/watches can
+  be added for debugging without slowing all RAM reads.
+
+### 6.3 Scheduling and timing
+
+Use a deterministic single-threaded event scheduler for the core thread:
+
+- Master clock is `M2_CLOCK = 66,666,700 Hz`; derive bus (`/2`), VDU pixel/line/field
+  timing, DSPP/DAC sample clock (`44,100 Hz`), CDE/DMA timing, and PPC decrementer/time
+  base from integer rational/fixed-point accumulators. Avoid `double` accumulation for
+  long-run timing; mirror 5DO's fixed-point philosophy (`Quartz.cs`) with enough
+  precision to avoid drift.
+- Run both CPUs in small instruction batches (e.g., 16–64 CPU cycles) and process
+  pending timers/interrupts at batch boundaries, as 5DO does for ARM60, or use an
+  event queue with exact next-event timestamps. Interrupts and timer reads must be
+  deterministic and match MAME trace positions; validate boot trace and per-frame
+  snapshots. Keep exact video frame boundaries aligned with the VDU line/field counter
+  rather than a rounded nominal cycle budget (5DO already learned this for 3DO fields).
+- TE command execution starts from a CPU register write in MAME. Decide whether to
+  keep synchronous execution (simplest compatibility) or run a rasterization state
+  machine over subsequent emulated cycles; whichever is chosen, keep save states and
+  deterministic tests consistent. For MVP, synchronous TE with completion timer/IRQ
+  like MAME gives the same CPU-visible memory results and avoids interleaving hazards.
+- CPU2 behavior: schedule both CPUs with MAME-like alternation/batch sizes; validate
+  the boot ROM/OS handshake where CPU1 waits for CPU2 to clear a RAM flag (MiSTer
+  documents this at about 0.6 s / frame 30). Expose CPU2 decrementer gating if needed.
+
+### 6.4 PowerPC 602 CPU
+
+Implement a standalone `M2Cpu`/`PowerPc602` class (do not implement 3DO's ARM-specific
+`ICpuBackend`):
+
+1. **Interpreter/reference core**: full PPC 602 instruction set used by the games,
+   big-endian memory interface, BAT/TLB translation and protection, exceptions,
+   SPRs (including 602-specific registers), time base/decrementer, MSR/FPSCR,
+   single/double FP semantics matching MAME's model, cache instructions as
+   no-ops/invalidation hooks, `lwarx`/`stwcx.` reservation, string/multiple
+   load/store, trap/illegal handling. Structure decode like MAME's opcode tables or a
+   switch/table hybrid; keep routines small and allocation-free.
+2. **Managed IL JIT** (after interpreter proves boot/traces): compile hot basic
+   blocks to `DynamicMethod` delegates using the same pattern as `Arm60.Jit.cs`:
+   - block cache keyed by guest PC with page/hash invalidation on RAM/DMA/TE writes;
+   - direct field/array access for RAM fast path, calls/jumps back to C# helpers for
+     MMIO, exceptions, memory translation, and cold instructions;
+   - interpreter remains oracle and fallback; unsupported/self-modifying cases fall
+     back; cycle accounting must match interpreter for deterministic timing;
+   - no native executable-memory emission (consistent with 5DO's pure C# policy).
+3. **Validation**: replay MAME-generated power-on boot trace (MiSTer reports 581,443
+   instructions in the Polystars boot ROM trace) and per-frame CPU traces (both CPUs
+   at frame 900 etc.) with register/memory/exception checks; add random-instruction
+   differential/unit tests for arithmetic, branches, FP edge cases, exceptions, and
+   state save/load. The MiSTer reference model is a useful second oracle for its
+   documented MAME-compatible quirks, but do not copy its code.
+
+### 6.5 DSPP and audio subsystem
+
+- Port MAME's `dspp.cpp` Bulldog behavior to C# as `M2Dspp`: 16-bit instruction
+  execution, operand decode/parse, 20-bit accumulator/flags, stack/PC, rmap/rbase,
+  FIFO DMA channels, oscillator/clock/noise/semaphores, host register interface at
+  `0x00060000`, interrupts to PowerBus, output FIFO/DAC words. Start as interpreter;
+  measure; only add a simple JIT/block cache if profiling requires it (unlikely given
+  44.1 kHz workload).
+- Implement M2 audio mixer: DSPP left/right output at 44.1 kHz + CD-DA playback +
+  YMZ280B (port MAME's `ymz280b.cpp` or reuse/adapt existing? 5DO has no YMZ280B
+  implementation, so port BSD-3 device) -> saturating stereo mix -> existing
+  `IAudioSink`/`AudioPipeline` or a new M2 sink. Respect DIP mono/stereo, CD mute bit,
+  and volume settings. Verify against MAME audio dumps/hashes and MiSTer behavior.
+- Reuse `FiveDo.Audio` data structures (`AudioRingBuffer`, `Pcm16WavWriter`,
+  `AudioTap`, `TimeStretchAudioSink` if appropriate); the existing `AudioFramePacer`
+  assumes 44.1 kHz and 50–70 fps, which fits M2's 44.1 kHz domain, but check frame-rate
+  bounds for 59.53/59.36 Hz and make M2 pacing derive from M2's own clock/audio output.
+
+### 6.6 Video / VDU
+
+- Port `m2_vdu_device` registers, line interrupts, display-list parser, scanline
+  rendering (`draw_scanline`, 16-bit pal555 expansion `(v << 3)`? MAME uses
+  `pal555(srcdata, 10, 5, 0)` -> standard RGB555-to-RGB888 bit replication), 32-bit
+  direct pixels, horizontal/vertical double, blanking, and the `VLOC`/`VINT` timers.
+  Reproduce the two raster configurations and `set_ntsc2` total-lines workaround.
+- Output a new M2 raw frame (`M2VideoFrame`/generic `RawFrame`) with visible dimensions
+  and pixel format (e.g., `Bgra8888` or `Rgb888` converted once per frame, or keep
+  RGB555 with format tag), sequence number, and optional crop/full-raster metadata.
+  Do not force M2 pixels into `VdlFrame`.
+- Implement frame timing at the scheduler level: at each field/frame boundary run VDU
+  scanout into a back buffer, swap/publish completed frame, and fire VINT/line
+  interrupts at the correct scanline. MAME's `screen_update` is called by the screen
+  device at frame refresh; in C# we can render on demand at the field boundary from
+  the same VDU state so frame output is deterministic and headless tests can run
+  without a window.
+
+### 6.7 Triangle Engine
+
+- Port `3dom2_te.cpp` semantics in stages, with MAME dumps as byte-for-byte oracle:
+  1. Register file/write modes and control flow (master mode, TEICntl/TEDCntl,
+     interrupts, reset), command list fetch (`0x1...`, short vertices, stop/pause/step).
+  2. Setup engine: vertex queue (strip/fan), float-to-TE fixed-point conversion
+     (`ieee754_to_tefix`, truncation, slopes), triangle sorting, w-range.
+  3. Edge walker and span walker: exact fixed-point order and clamps; flat-top
+     special case; all pixel handoffs.
+  4. Texture mapper: TRAM/PIP access, bitfield extraction, texel formats, point and
+     bilinear filtering (matching MAME), compression TEXLOAD, MMDMA/PIPLOAD, LOD/bases;
+     mark unimplemented MAME paths clearly and implement only with hardware evidence.
+  5. Destination blender: source/destination buffer formats/strides/offsets, Z test
+     and update, clipping/discards, alpha/blend coefficient selection, ALU, dithering,
+     RGB555/RGBA writes, status bits, interrupts.
+- Use C# structs/arrays/pointers carefully for speed; keep the exact float operation
+  order where results depend on it (MAME's float setup uses x86/SSE? C++ floats; test
+  with dumps). Consider precomputed lookup tables where MAME already uses them
+  (`m_nr_rom`, filter tables). Avoid function-pointer/delegate calls per pixel.
+- The TE writes to shared main RAM through the BDA bus; implement a fast internal
+  RAM path for the TE with the same endianness/address semantics as BDA bus helpers,
+  and invalidate any CPU JIT blocks for written pages if code memory could overlap.
+- Later, if game-specific gaps remain (compressed loads, regular texture, long/point
+  vertices, filters, Z/blend fixes), implement from the hardware patents/docs/MiSTer
+  behavior and add regression dumps; do not claim Battle Tryst/Heat compatibility
+  until their lists render correctly.
+
+### 6.8 MPEG unit and decoder
+
+- MAME's `m2_mpeg_device` is a stub, so a working pure C# implementation is new work.
+  Split it into:
+  - **M2 MPEG unit/control** at `0x00080000`: register set (config, interrupt, parser
+    config, image size, forward/reverse prediction buffers, output DMA config, format
+    config/input/crop/output, dither matrices, format size, alpha fill, quant tables),
+    bitstream fetch/DMA from RAM, start-code parsing/driver handshake, picture
+    completion and interrupts. MiSTer's `docs`/`rtl/m2_mpeg.sv` and `m2mpegd`
+    protocol describe the behavior; reimplement independently.
+  - **MPEG-1 video picture decoder (ISO 11172-2)**: parse picture/slice headers,
+    Huffman/VLC tables, IDCT, motion compensation, prediction buffers, output pixel
+    conversion into the M2 pixel format and stride/offset/crop/dither settings.
+    Implement in C# from the ISO spec/clean-room sources (e.g., an MIT/BSD-licensed
+    pure algorithm reference if fully compatible with 5DO's license) rather than
+    copying GPL-3 helper code. Verify against MiSTer helper output dumps or an
+    independent decoder on user-supplied test streams.
+- Battle Tryst (and home prototypes) need MPEG video for FMV/stills; before the
+  decoder is ready, mirror MiSTer's non-MPEG fallback where useful (game boots/plays
+  with black FMV if the unit accepts data/raises interrupts appropriately), but
+  do not mark video complete until pixels match.
+- MPEG audio (Layer II) is a guest-side/Portfolio folio in home titles; for Konami
+  arcade titles CD-DA/DSPP/YMZ280B cover audio. Track any home-console need separately.
+
+### 6.9 CDE, ATAPI/CR589, discs, and NVRAM
+
+- Reuse `FiveDo.Storage` `DiscImageFactory.Open` / `ChdDiscImage` /
+  `ITrackedDiscSource`: it already reads CD CHDs (v4/v5, CD codecs) with track tables,
+  2048-byte user sectors and raw 2352-byte track sectors for CD-DA. It is pure managed
+  C# and already used by 5DO, so no MAME CHD code is needed. Verify track layout/TOC
+  and CD-DA sectors against MAME local discs.
+- Port/implement the `m2_cde_device` registers/DMA and the needed ATAPI/CR589 subset
+  (`IDENTIFY PACKET`, `TEST UNIT READY`, `REQUEST SENSE`, `READ TOC`, `MODE SENSE`,
+  `READ CAPACITY`, `READ(12)`, `PLAY AUDIO`, `READ SUB-CHANNEL`, `PAUSE`, `STOP`,
+  `ABORT`, plus CR589 INQUIRY/WRITE BUFFER/READ BUFFER if games use them). Drive
+  sector reads from the disc source, model TOC/track data and CD-DA status; use MAME's
+  `t10mmc`/`cr589`/`atapicdr` BSD sources as the behavioral reference. The MiSTer
+  `m2_atapi.sv` notes its exact tested command subset/quirks; use it to guide tests.
+- 93C46 EEPROM and M48T58: port simple serial EEPROM and timekeeper RAM/clock models
+  (MAME `eepromser.cpp`/`timekpr.cpp` BSD-3 as reference). Store user NVRAM in 5DO's
+  host NVRAM area under an M2-specific layout once integrated; include clock handling
+  for Battle Tryst/Heat of Eleven (MiSTer notes their service menus show the clock).
+- Implement 16-bit/32-bit lane swapping and DMA details exactly; boot ROM OS loading
+  depends on CDE reset/DMA and ATAPI timing.
+
+### 6.10 Konami I/O, YMZ280B, and board variants
+
+- Implement board configuration as data (`M2BoardConfig`), not scattered conditionals:
+  RAM bank sizes, raster config, presence of YMZ280B with sample ROM, timekeeper type
+  and initial image, EEPROM initial image, M48T58/EEPROM address mapping, input
+  profile (players, buttons, guns, DIP definitions), clone/parent ROM resolution.
+- Konami I/O 0/1/SIO as above; map inputs to a `M2InputState` (coins, service, start,
+  P1/P2/P3 joystick/buttons; gun X/Y 16-bit values 0..639/239 or 0..511/383 plus
+  trigger/reload/aim-up; DIP switches). Reproduce MAME's off-screen-edge behavior
+  and byte swaps; port default per-game input/DIP tables into the M2 catalog.
+- YMZ280B: port MAME's BSD-3 device (registers, sample playback, ADPCM/Delta-T,
+  timers/IRQs if used) or implement its register subset; mix stereo outputs at 0.5
+  each per MAME. It is needed for Total Vice, Evil Night, Hell Night.
+- Persist EEPROM/timekeeper separately from save states where appropriate; respect
+  the EEPROM/NVRAM anti-swap check.
+
+---
+
+## 7. How the core appends to 5DO
+
+### 7.1 Why it must be a sibling core
+
+`FiveDoMachine` and its interfaces are 3DO-specific: `ICpuBackend` exposes ARM
+CPSR/program counter and ARM cycles; `IAddressBus` documents the 3DO word-swapped
+`address ^ 2` convention; `IFrameSink` receives a `VdlFrame` of parsed VDLP palette
+lines; `IAudioSink` receives packed 32-bit stereo; `CoreRunner` is a concrete
+`FiveDoMachine` runner; `MainWindow.axaml.cs` (11,787 lines) directly holds
+`FiveDoMachine` and `CoreRunner`. Adding M2 devices inside `FiveDoMachine` would create
+two incompatible machines in one type, bloat every 3DO operation, and conflict with the
+3DO state format and frontend code.
+
+The existing old design considered a C++ sidecar for license/performance reasons. This
+research chooses pure C# and accepts that the core and its host integration are a
+significant engineering effort.
+
+### 7.2 Existing 5DO pieces that are reusable versus 3DO-specific
+
+| Area | Existing 5DO code | Reuse for M2? |
+|---|---|---|
+| Disc/CHD reading | `FiveDo.Storage/Chd/ChdDiscImage.cs` (328 lines), `DiscImageFactory.cs`, `ITrackedDiscSource`, `DiscTrack`, `ChdSharp` | Yes — verified to open local Konami CHDs and local `3do_m2` CHDs; supports audio tracks/raw sectors. Note `OperaFileSystem` is 3DO-oriented and failed to mount local IMSA CHD; home filesystem parsing may need work. |
+| Audio output | `FiveDo.Audio` (`AudioPipeline`, `AudioRingBuffer`, `Pcm16WavWriter`, `AudioTap`, `NullAudioSink`, OpenAL output) and `AudioFramePacer` | Yes — M2 is 44.1 kHz stereo like 3DO; add M2 mixer/sources feeding existing sink/pacing; adjust pacer only if needed. |
+| State primitives | `FiveDo.Core` `IStateWriter`/`IStateReader`, `StateFormat`/`StateWriter`/`StateReader`, `StateCompression`, `StateCrc32` | Yes for container/serialization design; `StateSectionIds` has IDs 1–13 for 3DO; add M2 section IDs without renumbering (or use a separate M2 state document). M2 cannot load 3DO states. |
+| Input plumbing | `FiveDo.Input` device/gamepad/keyboard infrastructure | Partially — raw device mapping and profiles can be reused conceptually; `IPbusSource`/PBUS encoding is 3DO-specific, so add `M2InputState` mapping. |
+| Video | `FiveDo.Core.Models.VdlFrame`/`VdlLine`, `FiveDo.Video` (`VdlFrameUploader`, `FrameAssembler`, `FrameScaler`, `FrameHasher`, `VdlFrameMailbox`, recorders), OpenGL/Vulkan/Direct3D frontends | Mostly no for `VdlFrame`/palette/VDLP paths; reuse generic scaling/filter/hash/capture ideas and GPU backends only after adding a raw-frame upload path. |
+| CPU | `FiveDo.Cpu/Arm60.cs` (1,236 lines), `Arm60.Jit.cs` (1,920 lines), `ICpuBackend` | No code reuse for PowerPC; reuse the JIT architecture/pattern (`DynamicMethod` block cache, interpreter oracle, invalidation) and test strategy. |
+| DSP | `FiveDo.Dsp/Dsp.cs` (1,235 lines) | Not directly; original 3DO DSP interface/scheduling differs. Port Bulldog DSPP separately; compare arithmetic behavior with tests. |
+| Machine/core loop | `FiveDo.Machine/FiveDoMachine.cs` (1,445 lines), `Quartz.cs`, `FiveDo.Host/CoreRunner.cs` (1,465 lines) | Patterns only; do not force M2 into `FiveDoMachine`. `CoreRunner` loop features (frame pacing, rewind, run-ahead, frame skip, recording, IPC) are valuable to preserve for M2, so an abstraction is needed (§7.3). |
+| Library catalog/NVRAM | `FiveDo.Storage/GameDatabase`, scanner (`GameLibraryScanner.cs` 775 lines), `NvramStore`, `BiosResolver` | 3DO-specific scanner/game ID; add a separate M2 platform/catalog and NVRAM layout. 3DO game DB must not be polluted with unrelated M2 IDs. |
+| Tests/benchmarks | `tests/FiveDo.Tests`, `benchmarks/FiveDo.Benchmarks`, `tools/FiveDo.DiffHarness` | Reuse test style and benchmark harness; add M2 folders/suites; differential harness can be adapted or a separate M2 oracle harness added. |
+
+### 7.3 Integration strategy (phased, minimal risk)
+
+1. **Standalone first**: build `FiveDo.M2` as a library plus a small headless test/CLI
+   harness (e.g., in the new project's test host or `FiveDo.Cli` under a new `m2`
+   command). Boot ROM execution, traces, TE dumps, and screenshots can all run without
+   touching `MainWindow` or `CoreRunner`. This gets the hard emulation work validated
+   while the other agent/main branch continues.
+2. **Introduce a minimal generic session abstraction**: rather than rewriting all
+   `CoreRunner`/`MainWindow` references at once, define a new interface layer with the
+   subset M2 needs, e.g.:
+   - `IEmulationSession` (start/pause/resume/reset/stop/run frame/invoke; input
+     snapshot; save/load state; NVRAM/disc callbacks; status/events; rendered frame
+     and audio sinks);
+   - a generic `RawVideoFrame` (`Width`, `Height`, `Stride`, `PixelFormat`
+     (`Bgra8888`/`Rgb555`/`Rgb888`), `Sequence`, reusable pixel memory) and
+     `IRawFrameSink`;
+   - adapt `FiveDoMachine` behind an adapter for the existing 3DO path (or keep
+     `CoreRunner` and add `M2CoreRunner` initially), and implement `M2Machine` behind
+     the same interface;
+   - factor the frame pacing/audio-derived deadline/timing telemetry loop if practical,
+     or write a parallel `M2CoreRunner` using `AudioFramePacer` and the same status
+     semantics.
+3. **Raw-frame presentation**: add a direct texture upload path to the existing
+   frontend video controls/renderers for RGBA/RGB555 frames (nearest/bilinear plus
+   existing filters where practical). Do not route M2 pixels through `VdlFrame`.
+   Screenshot/recording/GIF/MP4 paths can consume the raw frame type; add `FrameHasher`
+   support for M2 frame hashes. This is the main frontend work item.
+4. **Platform/library/catalog**: add an explicit platform discriminator (3DO vs Konami
+   M2; later home M2) so the existing 3DO `GameId` first-two-sector scanner does not
+   mis-detect M2 CHDs. Add an `M2GameCatalog` containing set/parent names, boot/EEPROM/
+   NVRAM/YMZ CRCs/SHA1s, CHD names, board config, input/DIP metadata, and
+   compatibility labels. Scan pairs of ROM ZIP(s) + CHD, allow user folder layouts,
+   validate required files with helpful errors. Do not bundle ROMs/CHDs.
+5. **Host features**: map to existing UX in stages: video/audio/pause/reset/save states/
+   screenshots/cheats-like memory tools (generic memory access), input config, DIPs,
+   NVRAM persistence, fast-forward/slow motion/rewind if state snapshots support it;
+   netplay/achievements/GDB/ODE/TAS are 3DO-specific and can be disabled or adapted
+   later. Update CLI docs/JSON contracts alongside.
+6. **Keep 3DO green**: all work is additive; run the full existing test suite and
+   frontend smoke checks before merging. Add M2 tests alongside; do not modify 3DO
+   behavior to fit M2. Resolve the `ImplementationPlan.md` entry only after the branch
+   is accepted/merged.
+
+### 7.4 Save states, NVRAM, and determinism
+
+- Define an M2 save-state schema/version using the existing state container
+  primitives and new section IDs or a self-contained M2 state document. Include both
+  PPC602 states (GPRs/FPRs/SPRs/MMU/timers), main RAM, TE TRAM/PIP/registers/state,
+  VDU registers, DSPP memory/DMA/FIFOs/state, CDE registers/DMA, ATA/CR589 state,
+  EEPROM and M48T58 contents/clock, MPEG registers/buffers, board config/DIP/input
+  latches, scheduler time and pending events. JIT caches are host-only, never
+  serialized.
+- NVRAM persistence should be separate from save states: per-set EEPROM/M48T58 files
+  with defaults loaded from the user's ROM set; support reset-to-defaults and
+  portable-mode paths following 5DO's existing `NvramStore`/portable paths.
+- Determinism: no wall-clock/random dependence in emulation; the control port's
+  random returns must use a deterministic PRNG seeded from state (MAME's
+  `machine().rand()` is deterministic in its emulator; define equivalent behavior).
+  Avoid unordered dictionary iteration/hash codes in hot state logic. Test save/load
+  round-trips and replay determinism frame-by-frame.
+
+### 7.5 CLI and UI touchpoints (when integration begins)
+
+- CLI: add `5do m2 info <set/chd>`, `run`, `probe`/`trace` (headless frame/audio
+  capture, state save/load) or a separate top-level command; output JSON consistent
+  with existing CLI conventions; reuse WAV/frame output helpers where possible.
+- Frontend: new platform filter/section in library; game details showing set/version/
+  board features/DIP options/controls; a launch path selecting the M2 session; renderer
+  raw-frame presenter; input profiles for joystick games and light-gun games (mouse/
+  controller crosshair or absolute gun mapping; P1–P3); audio volume/CD mute/sound
+  DIP; service mode button; NVRAM reset; compatibility label reflecting MAME/MiSTer
+  status (e.g., "experimental" until playable).
+- The 11,787-line `MainWindow` should not be rewritten wholesale. Introduce the
+  abstraction at the launch/runner/frame-sink boundaries and conditionally skip 3DO
+  only panels. Plan/measure this refactor before starting it; it is a separate
+  integration workstream from emulation bring-up.
+
+---
+
+## 8. Porting map, milestones, and effort
+
+### 8.1 Component mapping from references to C#
+
+| C# component | Primary reference (pinned MAME, BSD-3 unless noted) | Secondary/behavioral reference | Notes / rough size |
+|---|---|---|---|
+| `M2Cpu` interpreter | `ppccom.cpp`, `ppccom.h`, `ppcfe.cpp`, `ppc.h`; use `ppcdrc.cpp` for quirks/FPU semantics | MiSTer `tools/ref/ppc602` (GPL-3, do not copy; trace replay tests) | MAME PPC core is ~11k lines C++ with DRC; C# interpreter likely 3–6k lines, JIT another 2–4k. |
+| `M2Dspp` | `dspp.cpp`, `dspp.h` (and map/device glue in `3dom2.cpp`) | MiSTer `sim/dspp`, `rtl/m2_dspp.sv` (behavior only), IMSA `m2/dsp-audio.md` | ~1.5–2.5k C# lines including FIFO/DMA/oscillator. |
+| `M2Bda` + subdevices | `3dom2.cpp`, `3dom2.h` | MiSTer `docs/hardware.md`, `docs/design.md`, RTL behavioral notes | ~2–3k C# lines (excluding TE/DSPP/CDE). |
+| `M2Te` | `3dom2_te.cpp`, `3dom2_te.h` | MiSTer `rtl/m2_te.sv` + `sim/te` tests (behavioral oracle), IMSA `m2/triangle-engine.md` | ~3–5k C# lines; performance-critical; largest compatibility risk. |
+| `M2Vdu`/frame output | `3dom2.cpp` VDU section | MAME screen configs, MiSTer `rtl/m2_vdu.sv`/`mt_vtiming.sv` | ~1k C# lines + new raw-frame sink. |
+| `M2Cde`, ATAPI/CR589 | `3dom2.cpp` CDE section, `cr589.cpp`, `atapicdr.cpp`, `ataintf.cpp`, `atapihle.cpp`, `t10mmc.cpp` subset | MiSTer `rtl/m2_cde.sv`, `m2_atapi.sv`, `m2_cdda.sv` (behavior) | ~1.5–3k C# lines; reuse 5DO.Storage for discs. |
+| YMZ280B + CD-DA mixer | `ymz280b.cpp`, `cdda.cpp`, `dac.cpp` | MiSTer `rtl/m2_ymz280b.sv`/`m2_cdda.sv` tests | ~1k C# lines + mixer. |
+| EEPROM/M48T58 | `eepromser.cpp`, `timekpr.cpp` | hardware docs | ~300–600 C# lines. |
+| Konami I/O/inputs/catalog | `konamim2.cpp` | MAME input tables; MiSTer `m2_guns.sv`/`m2_kio.sv` behavior | ~1k C# lines + metadata. |
+| MPEG unit + decoder | No decoder in MAME (stub only); ISO 11172-2 specification + independent decoder source | MiSTer `rtl/m2_mpeg.sv`, `hps/m2mpegd` (GPL-3 reference only), IMSA `m2/mpeg-fmv.md` | ~2–4k C# lines (decoder + unit); license-careful. |
+| Host/state/tests | Existing 5DO patterns | MAME debugger traces, `tools/lua` concepts (GPL-3, reimplement) | Separate integration milestones. |
+
+### 8.2 Milestones and exit criteria
+
+Estimates are rough for one experienced developer, assuming the reference MAME build
+and local media are available for oracle captures.
+
+| Milestone | Work | Exit criteria / evidence |
+|---|---|---|
+| **M0 — Scaffolding and oracle (1–2 weeks)** | Create `FiveDo.M2` projects/tests; define memory/bus/state/frame/input interfaces; pin MAME oracle setup; generate initial MAME traces/screenshots from `polystar` boot ROM + CHD using local files. | Solution builds/tests with no copyrighted data; synthetic M2 state round-trip test; MAME boot trace and reference screenshot captured locally. |
+| **M1 — PPC602 interpreter (3–6 weeks)** | Port PPC602 interpreter + MMU/exceptions/FPU/SPRs; implement boot ROM mapping/memory; unit tests; replay power-on boot trace and per-frame traces (CPU1/CPU2). | Boot trace instruction/register/memory match (no differences on generated trace); random/directed PPC tests pass; save/load state stable. |
+| **M2 — BDA + CDE + IO boot path (3–5 weeks)** | BDA units, interrupts/timers, VDU registers (stub raster), CDE registers/DMA, ATAPI/CR589 subset backed by `ChdDiscImage`, 93C46, M48T58, Konami I/O; run Polystars boot. | Polystars reaches OS load/title with frame/PC checkpoints matching MAME; CD command transcript matches; EEPROM protection passes; screenshots at checkpoints. |
+| **M3 — VDU video (1–2 weeks)** | Full VDU display-list/scanline renderer, timers/interrupts, both rasters, raw-frame output, frame hashing/screenshot writer. | Polystars boot/title/attract screenshots compare to MAME (pixel/tolerance policy documented); VINT/VLOC timing trace matches; Hell Night/Heat raster frame shape correct. |
+| **M4 — DSPP + audio (2–4 weeks)** | DSPP interpreter/DMA/FIFOs/oscillator/IRQ; DAC pull timer; CD-DA + YMZ280B mixer; WAV capture. | Random DSPP programs and game DSP dumps match MAME traces; Polystars/Total Vice audio non-silent and matches MAME sample/RMS/peaks; YMZ280B tests match MAME port; audio ring pacing stable. |
+| **M5 — Triangle Engine bring-up (4–8 weeks)** | Port TE registers, list parser, setup/edge/span, TM/DB, TRAM/PIP, point/bilinear; replay/compare MAME TE dumps from Polystars lists. | Dumped TE lists produce byte-identical memory/register results vs MAME; Polystars attract/title/gameplay renders; frame rate benchmark recorded. |
+| **M6 — Polystars MVP + performance (2–4 weeks)** | Full game loop validation, input/coin/start, NVRAM defaults, save states, deterministic frame/audio checkpoints; optimize hot paths/JIT as measured. | Polystars boots and plays through attract/first stage in headless harness; frame/audio state checkpoints; target real-time performance on reference x64 host (or documented gap with plan). |
+| **M7 — Remaining Konami sets (4–8+ weeks)** | Total Vice (YMZ + ntsc2), Evil Night/Hell Night (guns, M48T58, YMZ, arcres), Heat of Eleven (arcres/M48T58 + MAME soft-lock issue), Battle Tryst (compressed TE loads, M48T58, MPEG fallback then decoder); add MPEG unit/decoder workstream. | Each title reaches attract/playable state with documented compatibility; TE compressed loads validated; MPEG FMV/intro works or is explicitly documented as not yet; tests/checkpoints per game. |
+| **M8 — 5DO integration (4–8+ weeks)** | Session abstraction/raw-frame presenter, M2 runner, platform/catalog/library scanning, input UI/profiles, save/NVRAM UI, CLI commands, packaging/docs/licensing. | Launch/play M2 from 5DO UI and CLI without regressing existing 3DO tests/smoke; docs/notices updated. |
+| **M9 — Home FZ-35S/prototype research (unknown)** | Home BIOS (`fz35_jpn.bin` absent), home board/controller/CD differences, boot/OS path; IMSA/Olds/Shooter2d media parsing including IMSA volume. | Not promised; requires legal BIOS dump and hardware documentation; reuses BDA/TE/DSPP/VDU/CDE. |
+
+Overall rough estimate for one developer: **6–12+ months** to a broad, tested Konami
+M2 implementation (comparable to the old estimate for a C# port), with M1–M6 being the
+critical feasibility path. Parallel work on CPU, TE, DSPP, and frontend abstractions is
+possible if multiple developers are available, but keep one deterministic state/memory
+model and merge through tests.
+
+---
+
+## 9. Verification and differential testing
+
+### 9.1 MAME oracle
+
+MAME is the primary behavioral oracle. Its debugger can generate captures on the local
+Konami sets; MiSTer's `tools/lua/m2_capture.lua` and `ppc_trace.lua` document the
+capture concepts (they are GPL-3; write equivalent scripts in our tooling rather than
+copying them):
+
+- **PowerPC traces**: register snapshot before each instruction, instruction word,
+  every data access (address/bits/data) for a CPU; from power-on for the boot ROM and
+  one frame from attract mode for each CPU. Replay in C# and compare architectural
+  state and memory. Note MAME may omit dead CR0/CA updates; compare observably used
+  state and add directed tests for updates.
+- **TE dumps**: dump RAM, TE registers/TRAM/PIP before successive lists, run one list,
+  compare every byte changed after the list. Use randomized lists as well as game
+  captures; cover textures/blending/Z/discards/compressed loads.
+- **VDU screenshots/frame checkpoints**: capture MAME screen output at frame numbers
+  from power-on/title/attract for both raster configs; compare with a documented
+  pixel/format policy (MAME RGB32 expansion vs C# conversion).
+- **DSPP/audio**: random programs against MAME's `dspp.cpp` interpreter; actual
+  game DSP program dumps; audio WAV comparison (sample values, RMS, spectral/peak
+  checks) for DSPP, CD-DA, YMZ280B and the mix.
+- **CD/ATAPI**: compare command transcripts (commands, responses, sector reads,
+  status/IRQ) for boot and gameplay; CD-DA track reads against CHD.
+- **Whole machine**: frame/audio/state hashes at checkpoints; deterministic replay of
+  input scripts for title/attract/play; compare PC, frame hash, audio hash, and state
+  hashes against MAME where MAME is working, and against MiSTer/hardware evidence where
+  MAME is flagged not working.
+
+### 9.2 Local test media
+
+- Arcade: user-supplied `polystar`, `totlvice`, `evilngt`, `hellngt`, `btltryst`,
+  `heatof11` ROM ZIPs + CHDs under `G:\MAME` (present locally; do not commit).
+- Home/prototype (separate track): `G:\MAME\MAME Software List CHDs\3do_m2` (present
+  locally, plus `oldsmobile` disc 1 missing, no home BIOS).
+- Synthetic/unit tests: random instruction programs, synthetic DSPP programs,
+  synthetic TE lists and CHD/ISO fixtures built by tests (no copyrighted data).
+- Real hardware evidence remains the final arbiter for speed/timing and for features
+  MAME gets wrong; MiSTer captures/notes are useful secondary evidence and MiSTer
+  hardware is an independent implementation, but not a substitute for pure C# tests.
+
+### 9.3 Test layers
+
+- Unit tests for endian/lane access, address decode, PPC arithmetic/FP/exceptions/MMU,
+  DSPP instructions/DMA/FIFO, TE register/list/math, VDU scanout, ATAPI commands,
+  EEPROM/M48T58, save/load round-trip.
+- Golden/differential tests gated on local reference captures/ROMs (skip cleanly when
+  absent, like existing 5DO reference tests); never commit copyrighted captures that
+  contain game content.
+- Integration tests with headless frame/audio hashing and input scripts; performance
+  benchmarks in `benchmarks/FiveDo.Benchmarks` or a new M2 benchmark project.
+- Later cross-platform validation using the repo's documented Linux/ARM64 VM gates
+  (Windows x64, Linux x64, ARM64 Linux, Windows ARM64) once the core exists and is
+  integrated; record evidence in `docs/Compatibility.md`, `docs/KnownIssues.md` as
+  appropriate.
+
+---
+
+## 10. Performance feasibility
+
+### 10.1 Workload and target
+
+At ~59.36 Hz, one NTSC frame is ~16.85 ms (59.36 fps); the M2 clock is 66.67 MHz.
+MiSTer's design notes measured Polystars attract frame 900:
+
+- `ppc2`: ~557,000 instructions per frame outside its idle loop (~33 M/s, about a
+  third floating point); `ppc1`: ~284,000 outside idle.
+- The full per-frame traces (including idle loops) are about 1.30 M and 1.32 M
+  instructions, i.e. ~2.6 M PPC instructions/frame total (~150+ M instructions/s
+  combined at 60 fps).
+- MiSTer says real-time needs at most ~2 clocks/instruction per CPU at 66.67 MHz for
+  the busy code; cache misses included on FPGA.
+
+The TE also does three lists per Polystars attract frame (design notes: about 0.13,
+0.65, and 0.94 M clocks at 66.67 MHz with slow memory = ~1.7 M clocks/frame), i.e.
+comparable work to the CPUs. DSPP at 44.1 kHz is comparatively cheap.
+
+For C#, the frame budget is ~16.7 ms for both PPCs + TE + VDU + DSPP + CD/DMA. A
+naive PPC interpreter is unlikely to hit 150+ M guest instructions/s alongside heavy TE;
+a managed IL JIT and optimized TE are likely required for full-speed Polystars (and
+other titles) on x64. The existing 5DO ARM benchmark provides a sanity check: its
+tuned interpreter/JIT runs synthetic ARM at roughly 172 MIPS reported on the dev
+machine (README/Performance notes), and the managed IL JIT compiles hot straight-line
+blocks. PPC instructions are more complex and dual-CPU scheduling adds overhead, but
+a block JIT with direct RAM fast paths is the right starting point. Treat the
+performance target as a milestone to measure early (M1/M5), not a guaranteed outcome.
+
+### 10.2 Performance design choices
+
+- **Zero-allocation hot paths**: no per-instruction/per-pixel allocations; reusable
+  arrays/frames; avoid LINQ/foreach interface dispatch; use structs/spans.
+- **CPU**: interpreter first for correctness; add `DynamicMethod` basic-block JIT with
+  direct memory fast paths, block cache, and write invalidation. Inline common integer
+  ops, branches, loads/stores, and simple FP in JIT blocks; fall back for MMIO,
+  exceptions, translation changes, self-modifying code, and cold opcodes. Do not
+  emulate cache timing unless required for compatibility; avoid cache simulation in
+  the inner loop.
+- **TE**: port MAME semantics with flat `byte[]`/`Span` RAM access and inline helpers;
+  specialize common pixel paths (16-bit no-blend/Z, textured point/bilinear) while
+  keeping a slow reference path for every combination; keep lookup tables; avoid
+  bounds checks/delegate calls in per-pixel loops using proven-safe `Unsafe`/refs.
+  Measure with real game lists; do not start with GPU/threading because pixel-exact
+  ordering and determinism are easier to guarantee single-threaded. If needed later,
+  SIMD (`Vector128`/`Vector256`) for colour math/clears and deterministic parallel
+  span rendering can be evaluated with byte-exact tests.
+- **Memory**: main RAM big-endian helpers should compile to fast bswaps; consider
+  caching decoded/loaded values locally per instruction/span. Keep code paths simple
+  enough for .NET's JIT to inline/vectorize.
+- **Audio/DSPP**: interpreter is sufficient; avoid over-optimizing before profiling.
+- **Scheduling**: batch CPU execution and timers to amortize event checks, similar to
+  5DO's 16-cycle ARM batches; profile interrupt/timer checks.
+- **Measure early**: extend the benchmark harness with M2 workloads (CPU trace replay,
+  TE list replay, full Polystars frames), track ms/frame, GC allocations, and p99
+  frame times; gate regressions.
+
+If pure C# cannot reach full speed for some titles on the minimum target hardware after
+JIT/optimization, the product can still ship with documented accuracy/speed
+tradeoffs or require a faster host; the project direction remains pure C# rather than
+introducing a native sidecar. Do not silently drop determinism/accuracy for speed
+without documenting it.
+
+---
+
+## 11. Licensing and distribution
+
+- **5DO license unchanged**: FreeDO modified GNU LGPL (non-commercial donationware),
+  with the separate GPL-2.0 4DO game database data component as documented in
+  [Licensing.md](Licensing.md). M2 support does not relicense 5DO.
+- **MAME code**: individual M2/PPC/DSPP/ATA/sound files are BSD-3-Clause per their
+  headers and may be ported to C# with copyright/license notices preserved and
+  attribution added to `THIRD-PARTY-NOTICES.md`. Do not copy GPL-only MAME files;
+  audit any additional dependency before use. MAME as a whole is not linked or shipped.
+- **MiSTer**: GPL-3.0-or-later. Use it only as a behavioral reference/test oracle;
+  do not translate its RTL/C++ into 5DO or copy its scripts/helper into product code.
+- **IMSA recomp docs**: MIT; retain notice if quoting/adapting documentation, and do
+  not copy its third-party runtime code or game assets.
+- **MPEG**: implement independently from ISO 11172-2 and/or use a permissively licensed
+  pure algorithm reference whose license is compatible with the project; avoid
+  copying GPL-3 MiSTer helper code. Verify license provenance before adding any
+  third-party decoder source.
+- **User media**: no ROMs, BIOS images, CHDs, ISOs, or extracted game assets in the
+  repo or release bundles. The scanner/catalog stores hashes/metadata only. Keep test
+  captures free of copyrighted content or gitignored/local-only.
+- **Notices/docs**: when code lands, update `THIRD-PARTY-NOTICES.md`, `README.md`,
+  `docs/Licensing.md` (attribution facts if needed), About/licenses UI if appropriate,
+  and release checks. Add MAME M2 source attribution (Phil Bennett, Aaron Giles,
+  R. Belmont, smf, and other authors per headers) alongside 5DO's existing credits.
+- **Trademarks**: 3DO, Panasonic, Konami, MiSTer, etc. belong to their owners; no
+  endorsement implied.
+
+---
+
+## 12. Risks, open questions, and decisions
+
+### 12.1 Risks and mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Pure C# speed for dual 66.67 MHz PPC + heavy TE | May not reach 60 fps / playable speed | Interpreter first, measure early (M1/M5); managed IL JIT; optimized TE/Span/Intrinsics; if needed reduce scope/optimize further; never introduce native sidecar without an explicit project decision |
+| MAME TE gaps/incompleteness (regular/long/point vertices, filters, LOD, compression) | Some titles may not boot/render identically; Battle Tryst/Heat flagged not working in MAME | Port MAME baseline; fill gaps from hardware docs and MiSTer behavioral oracle; add dumps/tests; document unsupported features honestly |
+| MPEG not implemented in MAME | Battle Tryst intro/FMV and home prototypes need new decoder/unit | Separate workstream; implement unit + ISO 11172-2 C# decoder; first allow non-MPEG boot/fallback, verify with oracle dumps/captures |
+| Home prototypes not supported by MAME/MiSTer | Local `3do_m2` CHDs cannot be expected to run soon; missing `fz35_jpn.bin`/disc 1 | Keep home track separate; confirm user priority; reuse BDA/TE/DSPP/VDU/CDE for later FZ-35S board work |
+| Frontend coupling (CoreRunner/MainWindow/VdlFrame) | Large refactor, schedule/regression risk | Standalone core + CLI first; introduce narrow session/raw-frame abstraction; keep existing 3DO path intact and test it |
+| CPU semantic mismatch (MAME DRC vs real 602, floats, exceptions) | Boot/game incompatibilities; differential test failures | Replicate MAME-compatible semantics first; generate MAME traces; directed/random tests; document real-602 option later |
+| Timing/scheduling mismatch (TE sync, VDU timers, CPU2 DEC) | Game hangs, speed differences, unstable long runs | Deterministic fixed-point scheduler; validate traces/boot handshake; expose options for known MiSTer/MAME differences; long-run soak tests |
+| Bus/lane/endianness subtleties (64-bit PPC bus masks, byte swaps) | Subtle data corruption/boot failures | Explicit bus-lane tests vs MAME; test byte/halfword/unaligned accesses; keep access helpers centralized |
+| CHD/media variants and NVRAM protection | Some sets/regions fail to boot/validate | Use 5DO.Storage CHD reader; support ROM parent/clone resolution; validate EEPROM/timekeeper defaults and NVRAM persistence; document bad dumps/regional status |
+| Licensing contamination (GPL-3 MiSTer, GPL MAME files) | Distribution/legal risk | Strict BSD-3 MAME-only sourcing + audit, MiSTer reference-only, independent MPEG, notices/tests; legal review before release |
+| Scope creep (netplay/achievements/TAS/UI) | Delays core | Disable/adapt 3DO-only features initially; focus on boot/play/save/input/audio/video first |
+| State format/version drift | Save states break across code changes | Versioned M2 state sections; round-trip tests; keep JIT caches out of state |
+
+### 12.2 Open questions
+
+- **Target priority**: Konami arcade first is recommended because the references are
+  strongest and the media is locally present; confirm whether the unreleased home
+  prototypes (`imsa`, `oldsmobile`, `shootr2d`) are also a must-have near-term goal.
+  If home support is required, locate a legally dumped FZ-35S/FZ-21S BIOS and plan the
+  home boot/boot-ROM/controller/media track; MAME's stub is not enough.
+- **Minimum host target / performance bar**: what hardware must reach full speed for
+  Polystars and other titles? This drives how aggressively to build the PPC JIT and
+  TE optimizations before frontend integration.
+- **Frontend feature set for first M2 release**: which existing 5DO features must work
+  from day one (save states, rewind, run-ahead, netplay, achievements, GDB, CLI
+  movies/input scripting)? Start with core run/save/input/audio/video and add others
+  deliberately.
+- **MPEG source strategy**: independent ISO 11172-2 C# implementation vs porting a
+  permissively licensed decoder; confirm license/quality before committing.
+- **Home/prototype filesystem**: why `imsa racing.chd` did not mount with the existing
+  3DO `OperaFileSystem` parser (different M2/OperaFS variant or header); investigate
+  only if home track proceeds.
+- **MAME-oracle build location**: reference MAME traces require building/running a
+  pinned MAME with debugger support; decide where/how the oracle build lives (outside
+  the product repo; document commands/artifacts).
+- **CPU2 DEC gating default**: MAME baseline vs MiSTer's compatibility workaround;
+  test long-run stability before deciding defaults/options.
+
+### 12.3 Decision log
 
 | Decision | Rationale |
 |---|---|
-| Do not extend `FiveDoMachine` for M2 | Different CPU, bus, graphics, audio, OS, and state format |
-| Prefer a C++ MAME-derived core over a C# port | MAME's PPC602 DRC is the practical route to playable speed |
-| Run the M2 core as a separate process | Avoids linking GPL code into the FreeDO-licensed 5DO binary, isolates crashes, keeps the core replaceable |
-| Do not relicense 5DO | The FreeDO modified LGPL and the 2026-11-25 REL-13 review prohibit unilateral relicensing; upstream permission is required |
-| Keep MiSTer code as reference only | GPL-3.0 is incompatible with an LGPL-2.1-only linked work; use it for behavior/tests |
-| Target Konami arcade first | MAME/MiSTer have working references; home console has no working boot/I/O model |
-| Treat home console as a separate track | Requires BIOS, boot path, controller/CD I/O, and prototype media; not solved by the arcade core |
+| Pure C# sibling core, no C++ sidecar/native dependencies | Explicit project direction; keeps 5DO managed, portable, and consistent with its existing architecture; avoids linking MAME GPL code |
+| Do not extend `FiveDoMachine` or reuse 3DO ARM/CEL types for M2 | Different CPU, bus, graphics, audio, OS, video frame format, and state model |
+| Konami M2 arcade first; home FZ-35S as separate track | MAME/MiSTer references and local arcade media exist; home console has no working reference/hardware model or local BIOS |
+| MAME pinned commit as primary behavioral reference; port only BSD-3 components | Accurate, auditable source with permissive headers; whole MAME is GPL and not linked |
+| MiSTer GPL-3 as behavioral/oracle reference only | License boundary; no RTL/helper code translation into 5DO |
+| Port/interpreter first, managed IL JIT for performance | Correctness oracle and deterministic state first; pure C# JIT is the realistic path to dual-66 MHz speed |
+| New raw-frame video path; do not force M2 into `VdlFrame` | 3DO VDLP/palette frame format cannot represent M2 direct-colour raster; existing renderers are 3DO-specific |
+| Reuse 5DO.Storage CHD/disc layer and FiveDo.Audio sinks/pacing | Already pure C#, verified against local M2 CHDs, and 44.1 kHz stereo matches |
+| Standalone core/CLI validation before `MainWindow` refactor | Minimize coupling/regression risk while proving PPC/TE/boot feasibility; integration is a separate measured workstream |
+| Add M2 platform/catalog metadata without touching 3DO game DB | M2 sets are ROM ZIP + CHD pairs with different IDs/media; prevents scanner contamination |
+| Update this document in place as the canonical M2 research record | `docs/ImplementationPlan.md` and `mkdocs.yml` already link `Create3doM2Core.md` |
+
+---
+
+## 13. Glossary and source index
+
+### 13.1 Glossary
+
+| Term | Meaning |
+|---|---|
+| **BDA** | Bulldog ASIC; M2 system/memory/video/audio/CD bridge |
+| **TE** | Triangle Engine; Bulldog fixed-function triangle rasterizer |
+| **TRAM** | 16 KB on-chip texture RAM |
+| **PIP** | Palette/index RAM (256 words) used by the texture mapper |
+| **DSPP** | Digital Signal Processing Processor / Bulldog audio DSP |
+| **CDE** | CD Engine ASIC; BioBus/PowerBus DMA and CD interface |
+| **VDU** | Video Display Unit; display-list scanner and raster output |
+| **CR589** | Matsushita ATAPI CD-ROM drive used on Konami M2 boards |
+| **RTC/NVRAM** | M48T58/Dallas timekeeper battery-backed RAM + clock, and 93C46 EEPROM |
+| **PPC602** | IBM/Motorola PowerPC 602 CPU, 66.6667 MHz, single-precision FPU in hardware |
+| **Portfolio OS** | 3DO M2 message-passing OS with Items/Folios/tasks |
+| **OperaFS** | 3DO/M2 CD filesystem |
+| **CLT** | Command List Toolkit; TE command-list format |
+| **FZ-35S/FZ-21S** | Cancelled Panasonic M2 home/kiosk hardware; not supported by MAME's driver |
+| **MPEG unit** | BDA MPEG-1 video/audio decode hardware; MAME stubs it, MiSTer offloads decoder |
+
+### 13.2 Pinned reference source index
+
+MAME (`References/mame`, pinned `5f27a4278175a8709b4dfb9efb4ea04b6616ba40`):
+
+- `src/mame/konami/konamim2.cpp` — Konami M2 board driver, memory map, inputs,
+  machine configs, ROM sets, game flags.
+- `src/mame/konami/3dom2.cpp`, `3dom2.h` — BDA, PowerBus, memory controller, VDU,
+  control port, CDE, MPEG stub, DSPP glue, TE glue.
+- `src/mame/konami/3dom2_te.cpp`, `3dom2_te.h` — Triangle Engine.
+- `src/mame/konami/3dom2_te.cpp` TODOs/gaps: long/point vertices, regular texture,
+  filters/LOD, timing model.
+- `src/devices/cpu/powerpc/` — `ppc.h`, `ppccom.*`, `ppcdrc.*`, `ppcfe.*`, `ppc_dasm.*`.
+- `src/devices/cpu/dspp/` — `dspp.*`, `dsppdrc.*`, `dsppfe.*`, `dsppdasm.*`.
+- `src/devices/bus/ata/` — `ataintf.*`, `atadev.*`, `atapicdr.*`, `atapihle.*`,
+  `cr589.*`.
+- `src/devices/machine/` — `eepromser.*`, `timekpr.*`, `t10mmc.*`.
+- `src/devices/sound/` — `ymz280b.*`, `cdda.*`, `dac.*`.
+- `src/lib/util/cdrom.cpp` — MAME CD image/track logic (reference only if reimplementing
+  beyond 5DO.Storage).
+- `hash/3do_m2.xml` — documentation-only home prototype software list.
+- MAME game/ROM definitions in `konamim2.cpp`: `ROM_START(polystar|totlvice|btltryst|
+  heatof11|evilngt|hellngt|3do_m2)`, and `GAME(...)` lines 1686–1698 in the pinned file.
+
+MiSTer (`References/Arcade-KonamiM2_MiSTer`, pinned
+`5e9834349f2d6e8fdfdaced63d26b60b5c6f3fea`; GPL-3 behavioral reference only):
+
+- `README.md` — hardware summary, supported sets/status, OSD options, controls,
+  verification evidence, known slow scenes, MPEG helper, build/package notes.
+- `docs/hardware.md` — address map, clocks, board variants, video/TE notes, known
+  MAME issues.
+- `docs/design.md` — hardware/implementation plan, PPC602 pipeline/FPU semantics,
+  caches, boot bring-up, TE/DSPP/CDE details, measured instruction/rate data.
+- `rtl/` — `ppc_pipe.sv`, `ppc_core.sv`, `ppc_fpp.sv`, `ppc_fpu.sv`, `ppc_cache.sv`,
+  `m2_te.sv`, `m2_bda.sv`, `m2_vdu.sv`, `m2_boot.sv`, `m2_cde.sv`, `m2_atapi.sv`,
+  `m2_cdda.sv`, `m2_dspp.sv`, `m2_kio.sv`, `m2_tk.sv`, `m2_guns.sv`, `m2_ymz280b.sv`,
+  `m2_mpeg.sv`, plus testbenches under `sim/`.
+- `tools/ref/ppc602/ppc602.{h,cpp}` — instruction-at-a-time MAME-compatible PPC602
+  model (GPL-3; behavior/trace reference only).
+- `hps/m2mpegd/` — MPEG helper protocol/decoder (GPL-3 repo; MPEG decoder source claims
+  MAME BSD-3 header but treat whole helper as reference-only and implement independently).
+- `tools/lua/m2_capture.lua`, `tools/lua/ppc_trace.lua`, `tools/m2_report.py`,
+  `tools/m2disc.py` — capture/disc-test approaches (GPL-3; do not copy into product).
+
+Secondary documentation (MIT IMSA recomp, commit `6147f7659acb1ca5f73b7e934f8e336c9e85c292`):
+
+- `docs/m2/ppc602.md`, `triangle-engine.md`, `dsp-audio.md`, `mpeg-fmv.md`,
+  `operafs.md`, `portfolio-os.md` — home M2/Portfolio OS API and format notes.
+- `docs/game/boot.md`, `docs/recompilation/limitations.md`, `docs/recompilation/rendering.md`
+  — prototype boot/LaunchMe.m2 behavior, static-recomp limitations, rendering notes.
+
+5DO integration files for reference:
+
+- `src/FiveDo.Core/Interfaces/IDiscSource.cs`, `ITrackedDiscSource.cs`,
+  `IStateWriter.cs`, `IStateReader.cs`, `IFrameSink.cs`, `IAudioSink.cs`,
+  `ICpuBackend.cs`
+- `src/FiveDo.Core/Models/VdlFrame.cs`, `VdlLine.cs`, `StateFormat.cs`,
+  `StateSectionIds.cs`
+- `src/FiveDo.Storage/DiscImageFactory.cs`, `Chd/ChdDiscImage.cs`,
+  `OperaFileSystem.cs`, `GameDatabase.cs`
+- `src/FiveDo.Audio/AudioPipeline.cs`, `AudioRingBuffer.cs`, `Pcm16WavWriter.cs`
+- `src/FiveDo.Cpu/Arm60.cs`, `Arm60.Jit.cs`
+- `src/FiveDo.Dsp/Dsp.cs`
+- `src/FiveDo.Machine/FiveDoMachine.cs`, `Quartz.cs`
+- `src/FiveDo.Host/CoreRunner.cs`, `AudioFramePacer.cs`, `GameLibraryScanner.cs`,
+  `NvramStore.cs`
+- `src/FiveDo.Frontend.Avalonia/Views/MainWindow.axaml.cs` (main coupling point),
+  `Controls/VideoSurface.cs`, `VulkanVideoSurface.cs`, `Direct3DVideoSurface.cs`
+- `docs/Architecture.md`, `docs/ReferenceStrategy.md`, `docs/Performance.md`,
+  `docs/Licensing.md`, `docs/ImplementationPlan.md`
 
 ---
 
