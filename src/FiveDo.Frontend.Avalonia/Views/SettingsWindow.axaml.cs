@@ -359,6 +359,7 @@ public partial class SettingsWindow : Window
     private readonly AppSettings _settings;
     private readonly List<string> _libraryFolders = [];
     private bool _initializing = true;
+    private bool _syncingAudioSync;
     private bool _overlayPositionReset;
 
     /// <summary>Creates the dialog with the persisted settings.</summary>
@@ -520,8 +521,8 @@ public partial class SettingsWindow : Window
             RunAheadValueText.Text = ((int)Math.Round(args.NewValue)).ToString(CultureInfo.InvariantCulture);
         FrameDelaySlider.ValueChanged += (_, args) =>
             FrameDelayValueText.Text = ((int)Math.Round(args.NewValue)).ToString(CultureInfo.InvariantCulture);
-        AudioSyncSlider.ValueChanged += (_, args) =>
-            AudioSyncValueText.Text = $"{Math.Round(args.NewValue)} ms";
+        AudioSyncSlider.ValueChanged += OnAudioSyncSliderChanged;
+        EmulationAudioSyncSlider.ValueChanged += OnAudioSyncSliderChanged;
         AudioTimeStretchMaxSlider.ValueChanged += (_, args) =>
             AudioTimeStretchMaxValueText.Text =
                 $"{(int)Math.Round(args.NewValue)}x";
@@ -535,11 +536,7 @@ public partial class SettingsWindow : Window
         AudioTimeStretchMaxValueText.Text = $"{settings.AudioTimeStretchMaxSpeed}x";
         PopulateAudioDevices(settings.AudioDevice);
         AudioBufferBox.Text = settings.AudioBufferMilliseconds.ToString(CultureInfo.InvariantCulture);
-        AudioSyncSlider.Value = Math.Clamp(
-            settings.AudioSyncMilliseconds,
-            AppSettings.MinAudioSyncMilliseconds,
-            AppSettings.MaxAudioSyncMilliseconds);
-        AudioSyncValueText.Text = $"{settings.AudioSyncMilliseconds} ms";
+        SetAudioSyncControls(settings.AudioSyncMilliseconds);
         VolumeSlider.Value = settings.Volume;
         CdVolumeSlider.Value = Math.Clamp(settings.CdAudioVolume, 0, 1);
         CdMuteCheck.IsChecked = settings.CdAudioMuted;
@@ -1130,10 +1127,7 @@ public partial class SettingsWindow : Window
                 0,
                 AppSettings.MaxFrameDelayFrames);
             VrrCheck.IsChecked = profile.Vrr ?? _settings.Vrr;
-            AudioSyncSlider.Value = Math.Clamp(
-                profile.AudioSyncMilliseconds ?? _settings.AudioSyncMilliseconds,
-                AppSettings.MinAudioSyncMilliseconds,
-                AppSettings.MaxAudioSyncMilliseconds);
+            SetAudioSyncControls(profile.AudioSyncMilliseconds ?? _settings.AudioSyncMilliseconds);
             SelectBiosOverride(profile.BiosMd5);
             FixModeBox.Text = profile.FixMode is { } fix
                 ? $"0x{(uint)fix:x}"
@@ -1292,6 +1286,65 @@ public partial class SettingsWindow : Window
             : AppSettings.DefaultDisplayRefreshRate;
         var available = rate > AppSettings.DefaultDisplayRefreshRate && VrrCheck.IsChecked != true;
         FrameInterpolationCheck.IsEnabled = available;
+    }
+
+    private void SetAudioSyncControls(int milliseconds)
+    {
+        double clamped = Math.Clamp(
+            milliseconds,
+            AppSettings.MinAudioSyncMilliseconds,
+            AppSettings.MaxAudioSyncMilliseconds);
+        _syncingAudioSync = true;
+        try
+        {
+            AudioSyncSlider.Value = clamped;
+            EmulationAudioSyncSlider.Value = clamped;
+        }
+        finally
+        {
+            _syncingAudioSync = false;
+        }
+
+        UpdateAudioSyncValueText(clamped);
+    }
+
+    private void OnAudioSyncSliderChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_syncingAudioSync)
+        {
+            return;
+        }
+
+        double value = Math.Clamp(
+            Math.Round(e.NewValue),
+            AppSettings.MinAudioSyncMilliseconds,
+            AppSettings.MaxAudioSyncMilliseconds);
+        _syncingAudioSync = true;
+        try
+        {
+            if (!ReferenceEquals(sender, AudioSyncSlider))
+            {
+                AudioSyncSlider.Value = value;
+            }
+
+            if (!ReferenceEquals(sender, EmulationAudioSyncSlider))
+            {
+                EmulationAudioSyncSlider.Value = value;
+            }
+        }
+        finally
+        {
+            _syncingAudioSync = false;
+        }
+
+        UpdateAudioSyncValueText(value);
+    }
+
+    private void UpdateAudioSyncValueText(double value)
+    {
+        var text = $"{Math.Round(value):0} ms";
+        AudioSyncValueText.Text = text;
+        EmulationAudioSyncValueText.Text = text;
     }
 
     private void OnProfileChanged(object? sender, SelectionChangedEventArgs e)

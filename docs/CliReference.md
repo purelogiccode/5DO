@@ -1229,7 +1229,9 @@ input keys are `input-devices` and `active-input-devices`; emulation keys are `r
 `cpu-backend`, `random-seed`, `fix-mode`, `high-res`, `true-2x`, `deinterlace`,
 `opera-dipir`, `opera-soft-reset`, `swi-hle`, `run-ahead`, `frame-delay`, `vrr`,
 `audio-sync`, `nvram-storage`, `nvram-version`, and `bios`. CLI option names mirror the
-keys (`--arm-timing`, `--cpu-clock`, `--high-res`, `--bios-md5`, and so on). `--overscan`
+keys (`--arm-timing`, `--cpu-clock`, `--high-res`, `--bios-md5`, and so on). `--audio-sync
+-250..250` sets a per-game host audio playback offset in milliseconds: positive values
+delay audio and negative values advance it. `--overscan`
 takes four comma-separated native pixel values (`left,top,right,bottom`, each 0-32); an
 explicit `0,0,0,0` disables the crop. `--random-seed` accepts `default` to override the
 global seed with the core default or a 32-bit hexadecimal value; `--fix-mode` accepts a

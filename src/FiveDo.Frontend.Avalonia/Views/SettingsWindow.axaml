@@ -436,7 +436,7 @@
 
             <TabItem Header="Emulation" ToolTip.Tip="Per-game fixes, ARM, CLIO, CEL, and CD timing, CD speed, CPU clock, random seed, Opera DIPIR/soft reset, NVRAM storage, high-resolution mode, rewind/fast-forward, and overrides.">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="8">
+                <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="8">
                     <CheckBox x:Name="AutoFixesCheck" Grid.Row="0" Grid.Column="1"
                               Content="Apply the 4DO per-game fixes automatically"
                               ToolTip.Tip="Apply the compatibility fix mask and curated per-game timing/crop recommendations from the built-in game database when a disc opens." />
@@ -640,6 +640,19 @@
                     <CheckBox x:Name="AutoLoadLastSlotCheck" Grid.Row="42" Grid.Column="1" Margin="0,8,0,0"
                               Content="Load the newest manual slot when a game opens"
                               ToolTip.Tip="Opt-in: on disc open, load the newest manual save whose game ID matches. It runs only when the game opens and never replaces a slot selected during play." />
+                    <TextBlock Grid.Row="43" Grid.Column="0" Text="Audio sync" VerticalAlignment="Center" Margin="0,12,0,0"
+                               ToolTip.Tip="Shift audio relative to video. Positive values delay audio; negative values advance it." />
+                    <StackPanel Grid.Row="43" Grid.Column="1" Orientation="Horizontal" Margin="0,12,0,0" Spacing="6">
+                        <Slider x:Name="EmulationAudioSyncSlider" Width="220" Minimum="-250" Maximum="250"
+                                TickFrequency="5" IsSnapToTickEnabled="True"
+                                ToolTip.Tip="Offset from -250 to 250 milliseconds. Positive values insert silence and delay audio; negative values drop the first samples and advance it." />
+                        <TextBlock x:Name="EmulationAudioSyncValueText" VerticalAlignment="Center" Opacity="0.7" Width="70"
+                                   ToolTip.Tip="Current audio sync offset in milliseconds." />
+                    </StackPanel>
+                    <TextBlock Grid.Row="44" Grid.Column="1"
+                               Text="The audio sync offset is applied when OpenAL output is created or reset. A positive value adds the same fixed delay to every sample; it does not change emulation speed or state."
+                               Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
+                               ToolTip.Tip="Use the FPS overlay to compare the reported audio latency with the video frame delay." />
                 </Grid>
                 </ScrollViewer>
             </TabItem>

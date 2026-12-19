@@ -601,6 +601,29 @@ public sealed class GameSettingsOverridesTests
     }
 
     [Fact]
+    public void AudioSyncOverride_AdvancesAndDelaysPerGameAndClearsToGlobal()
+    {
+        var settings = new AppSettings { AudioSyncMilliseconds = 15 };
+        GameSettingsOverrides.Set(settings, "ABC123", "audio-sync", "-20");
+
+        Assert.Equal(-20, settings.CreateEffectiveForGame("ABC123").AudioSyncMilliseconds);
+        GameSettingState state = Assert.Single(
+            GameSettingsOverrides.Show(settings, "ABC123"),
+            item => string.Equals(item.Key, "audio-sync", StringComparison.Ordinal));
+        Assert.Equal("15", state.GlobalValue);
+        Assert.Equal("-20", state.OverrideValue);
+        Assert.Equal("-20", state.EffectiveValue);
+
+        GameSettingsOverrides.Set(settings, "ABC123", "audio-sync", "35");
+        Assert.Equal(35, settings.CreateEffectiveForGame("ABC123").AudioSyncMilliseconds);
+        Assert.Equal(15, settings.AudioSyncMilliseconds);
+
+        GameSettingsOverrides.Clear(settings, "ABC123", "audio-sync");
+        Assert.Null(settings.GetGameSettingsOverride("ABC123"));
+        Assert.Equal(15, settings.CreateEffectiveForGame("ABC123").AudioSyncMilliseconds);
+    }
+
+    [Fact]
     public void FixModeAutomatic_ClearsExplicitMaskInsteadOfForcingNone()
     {
         var settings = new AppSettings();
@@ -650,6 +673,7 @@ public sealed class GameSettingsOverridesTests
     [InlineData("run-ahead", "3")]
     [InlineData("frame-delay", "9")]
     [InlineData("audio-sync", "251")]
+    [InlineData("audio-sync", "-251")]
     [InlineData("nvram-version", "10")]
     [InlineData("active-input-devices", "9")]
     [InlineData("random-seed", "0xZZ")]

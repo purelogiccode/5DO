@@ -27,6 +27,14 @@ interpolation, void-bar, and live-clock features.
   normalization rejects/repairs invalid emulation values and preserves combined known
   fix masks.
 
+- **Audio playback sync in Emulation settings and per-game overrides.** **Settings >
+  Emulation** now exposes the -250..250 ms audio sync control alongside **Settings >
+  Audio** (both stay in sync). **Disc > Per-Game Settings...** and `settings game
+  set --audio-sync` can apply `AudioSyncMilliseconds` per title above the global default
+  and stored `GameProfiles` snapshot: positive values delay audio, negative values advance
+  it, and clearing restores the default. Use small values to correct title-specific
+  audio/video offsets such as the slight delay in *Street Fighter II*.
+
 ## [1.26.0] - 2026-12-18
 
 ### Added

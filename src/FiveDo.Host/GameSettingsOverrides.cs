@@ -54,7 +54,7 @@ public sealed record GameSettingState(
         "run-ahead" => "Run-ahead frames",
         "frame-delay" => "Frame delay frames",
         "vrr" => "Adaptive sync (VRR)",
-        "audio-sync" => "Audio sync offset",
+        "audio-sync" => "Audio playback sync",
         "nvram-storage" => "NVRAM storage",
         "nvram-version" => "NVRAM version",
         "active-input-devices" => "Active input devices",

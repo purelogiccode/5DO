@@ -97,7 +97,11 @@ public sealed class GameSettingsWindow : Window
         AddText(panel, "Run-ahead frames", "run-ahead", null);
         AddText(panel, "Frame delay frames", "frame-delay", null);
         AddCombo(panel, "Adaptive sync (VRR)", "vrr", BooleanValues);
-        AddText(panel, "Audio sync offset (ms)", "audio-sync", null);
+        AddText(
+            panel,
+            "Audio playback sync (ms)",
+            "audio-sync",
+            "Use global (negative advances, positive delays)");
         AddCombo(panel, "NVRAM storage", "nvram-storage", Enum.GetNames<NvramStorageMode>());
         AddText(panel, "NVRAM version (0-9)", "nvram-version", null);
         AddText(panel, "BIOS override (MD5)", "bios", "Automatic");

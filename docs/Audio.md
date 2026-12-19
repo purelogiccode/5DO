@@ -236,9 +236,11 @@ Recovery policy:
 
 ### Audio/video sync offset
 
-`Settings > Audio` and `--audio-sync -250..250` apply a fixed audio offset relative to
-video. Positive values insert silence frames at the head of the OpenAL stream; negative
-values drop the first samples and advance it. `ComputeBufferConfiguration` converts the
+`Settings > Emulation`, `Settings > Audio`, and `--audio-sync -250..250` apply a fixed
+audio offset relative to video; both desktop controls mirror each other, and **Disc >
+Per-Game Settings...** can set `audio-sync` as a per-game override above the global default
+and stored game profile. Positive values insert silence frames at the head of the OpenAL
+stream; negative values drop the first samples and advance it. `ComputeBufferConfiguration` converts the
 offset to frames, reserves the extra ring capacity for positive values, and keeps the
 existing queue shape. The offset is applied when output is created or reset, so changing
 it recreates the OpenAL output without resetting the emulated machine. It changes only
