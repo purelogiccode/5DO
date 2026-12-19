@@ -39,12 +39,33 @@ public static class GameTuningRecommendations
     /// <summary>The Eye of Typhoon (Korea) (Ko) (Disc 1) 4DO game ID.</summary>
     public const string EyeOfTyphoonKoId = "11E49BBD";
 
+    /// <summary>Super Street Fighter II Turbo (USA) 4DO game ID.</summary>
+    public const string StreetFighterIIUsaId = "07C32F10";
+
+    /// <summary>Super Street Fighter II Turbo (Europe) 4DO game ID.</summary>
+    public const string StreetFighterIIEuropeId = "5282889F";
+
+    /// <summary>Super Street Fighter II Turbo (Germany) 4DO game ID.</summary>
+    public const string StreetFighterIIGermanyId = "CE57F905";
+
+    /// <summary>Super Street Fighter II Turbo (USA, Canada) 4DO game ID.</summary>
+    public const string StreetFighterIICanadaId = "DBB419FA";
+
+    /// <summary>Super Street Fighter II X - Grand Master Challenge (Japan) 4DO game ID.</summary>
+    public const string StreetFighterIIJapanId = "7340307E";
+
     private static readonly GameTuningRecommendation AutoBahn = new(
         ArmTiming: ArmTimingMode.Arm60Datasheet,
         CelTiming: CelTimingMode.OperaBusy);
 
     private static readonly GameTuningRecommendation EyeOfTyphoon = new(
         Overscan: new CropInsets(4, 0, 4, 4));
+
+    // The CEL-busy deadline spins the CPU while the intro portraits and title logo
+    // animate, stretching the visual sequence relative to the fixed DSP music. The
+    // FreeDO synchronous CEL model keeps the intro in sync with its audio.
+    private static readonly GameTuningRecommendation StreetFighterII = new(
+        CelTiming: CelTimingMode.FreeDoCompatible);
 
     private static readonly Dictionary<string, GameTuningRecommendation> ById =
         new(StringComparer.OrdinalIgnoreCase)
@@ -54,6 +75,11 @@ public static class GameTuningRecommendations
             [EyeOfTyphoonId] = EyeOfTyphoon,
             [EyeOfTyphoonVariantId] = EyeOfTyphoon,
             [EyeOfTyphoonKoId] = EyeOfTyphoon,
+            [StreetFighterIIUsaId] = StreetFighterII,
+            [StreetFighterIIEuropeId] = StreetFighterII,
+            [StreetFighterIIGermanyId] = StreetFighterII,
+            [StreetFighterIICanadaId] = StreetFighterII,
+            [StreetFighterIIJapanId] = StreetFighterII,
         };
 
     /// <summary>Gets every curated recommendation.</summary>
@@ -81,6 +107,11 @@ public static class GameTuningRecommendations
         if (title.Contains("AutoBahn Tokio", StringComparison.OrdinalIgnoreCase))
         {
             return AutoBahn;
+        }
+
+        if (title.Contains("Super Street Fighter II", StringComparison.OrdinalIgnoreCase))
+        {
+            return StreetFighterII;
         }
 
         return title.Contains("Eye of Typhoon", StringComparison.OrdinalIgnoreCase)

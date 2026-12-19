@@ -39,8 +39,8 @@ public sealed class PlayerProfile
             profile.Keyboard["C"] = ControllerButton.C;
             profile.Keyboard["A"] = ControllerButton.L;
             profile.Keyboard["S"] = ControllerButton.R;
-            profile.Keyboard["Enter"] = ControllerButton.P;
-            profile.Keyboard["Backspace"] = ControllerButton.X;
+            profile.Keyboard[KeyNames.ReturnKey] = ControllerButton.P;
+            profile.Keyboard[KeyNames.BackKey] = ControllerButton.X;
         }
 
         profile.Gamepad["South"] = ControllerButton.A;
@@ -71,6 +71,19 @@ public sealed class PlayerProfile
         Name ??= string.Empty;
         // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
         Keyboard ??= new Dictionary<string, ControllerButton>(StringComparer.Ordinal);
+        // Older profiles used "Enter" and "Backspace", which do not match the desktop
+        // key events ("Return" and "Back"). Normalize them once when loading.
+        var normalizedKeyboard = new Dictionary<string, ControllerButton>(StringComparer.Ordinal);
+        foreach ((var key, ControllerButton button) in Keyboard)
+        {
+            var normalized = KeyNames.Normalize(key);
+            if (normalized.Length > 0)
+            {
+                normalizedKeyboard[normalized] = button;
+            }
+        }
+
+        Keyboard = normalizedKeyboard;
         // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
         Gamepad ??= new Dictionary<string, ControllerButton>(StringComparer.Ordinal);
     }
