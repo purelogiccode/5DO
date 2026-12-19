@@ -2939,7 +2939,9 @@ internal static class Program
             throw new ArgumentException("settings needs the 'validate' or 'migrate' subcommand.", nameof(args));
         }
 
-        ParsedOptions options = Parse(args, startIndex: 2);
+        ParsedOptions options = string.Equals(args[1], "game", StringComparison.OrdinalIgnoreCase)
+            ? ParseGameSettings(args, startIndex: 2)
+            : Parse(args, startIndex: 2);
         if (string.Equals(args[1], "profiles", StringComparison.OrdinalIgnoreCase))
         {
             var profiles = AppSettingsStore.ListProfiles()
@@ -3069,6 +3071,47 @@ internal static class Program
         throw new ArgumentException($"Unknown settings subcommand '{args[1]}'.", nameof(args));
     }
 
+    private static readonly (string Option, string Key)[] GameSettingOptions =
+    [
+        ("--renderer", "renderer"),
+        ("--output", "output"),
+        ("--filter", "filter"),
+        ("--aspect", "aspect"),
+        ("--overscan", "overscan"),
+        ("--custom-aspect", "custom-aspect"),
+        ("--vsync", "vsync"),
+        ("--audio-device", "audio-device"),
+        ("--volume", "volume"),
+        ("--input-devices", "input-devices"),
+        ("--active-input-devices", "active-input-devices"),
+        ("--region", "region"),
+        ("--arm-timing", "arm-timing"),
+        ("--clio-timers", "clio-timers"),
+        ("--cel-timing", "cel-timing"),
+        ("--cd-timing", "cd-timing"),
+        ("--cd-speed", "cd-speed"),
+        ("--cpu-clock", "cpu-clock"),
+        ("--memory", "memory"),
+        ("--cpu-backend", "cpu-backend"),
+        ("--random-seed", "random-seed"),
+        ("--fix-mode", "fix-mode"),
+        ("--high-res", "high-res"),
+        ("--true-2x", "true-2x"),
+        ("--deinterlace", "deinterlace"),
+        ("--opera-dipir", "opera-dipir"),
+        ("--opera-soft-reset", "opera-soft-reset"),
+        ("--swi-hle", "swi-hle"),
+        ("--cd-volume", "cd-volume"),
+        ("--cd-mute", "cd-mute"),
+        ("--run-ahead", "run-ahead"),
+        ("--frame-delay", "frame-delay"),
+        ("--vrr", "vrr"),
+        ("--audio-sync", "audio-sync"),
+        ("--nvram-storage", "nvram-storage"),
+        ("--nvram-version", "nvram-version"),
+        ("--bios-md5", "bios"),
+    ];
+
     private static int GameSettingsCommand(ParsedOptions options)
     {
         string subcommand = options.Positional?.ToLowerInvariant() ?? "show";
@@ -3095,19 +3138,7 @@ internal static class Program
         if (string.Equals(subcommand, "set", StringComparison.OrdinalIgnoreCase))
         {
             var changed = 0;
-            foreach (var (option, key) in new[]
-            {
-                ("--renderer", "renderer"),
-                ("--output", "output"),
-                ("--filter", "filter"),
-                ("--aspect", "aspect"),
-                ("--overscan", "overscan"),
-                ("--custom-aspect", "custom-aspect"),
-                ("--vsync", "vsync"),
-                ("--audio-device", "audio-device"),
-                ("--volume", "volume"),
-                ("--input-devices", "input-devices"),
-            })
+            foreach (var (option, key) in GameSettingOptions)
             {
                 var value = options.Get(option);
                 if (value is null)
@@ -3139,19 +3170,7 @@ internal static class Program
         {
             bool all = options.Get("--all") is not null;
             var cleared = 0;
-            foreach (var (option, key) in new[]
-            {
-                ("--renderer", "renderer"),
-                ("--output", "output"),
-                ("--filter", "filter"),
-                ("--aspect", "aspect"),
-                ("--overscan", "overscan"),
-                ("--custom-aspect", "custom-aspect"),
-                ("--vsync", "vsync"),
-                ("--audio-device", "audio-device"),
-                ("--volume", "volume"),
-                ("--input-devices", "input-devices"),
-            })
+            foreach (var (option, key) in GameSettingOptions)
             {
                 if (all || options.Get(option) is not null)
                 {
@@ -3209,7 +3228,7 @@ internal static class Program
         {
             var overrideValue = state.Override ?? "-";
             Console.WriteLine(
-                $"{state.Key,-15} global={state.Global,-18} override={overrideValue,-18} effective={state.Effective}");
+                $"{state.Key,-22} global={state.Global,-20} override={overrideValue,-20} effective={state.Effective}");
         }
     }
 
@@ -9520,6 +9539,47 @@ internal static class Program
         return port;
     }
 
+    private static ParsedOptions ParseGameSettings(string[] args, int startIndex = 2)
+    {
+        var options = new ParsedOptions();
+        bool isClear = args.Length > startIndex
+            && string.Equals(args[startIndex], "clear", StringComparison.OrdinalIgnoreCase);
+        for (var i = startIndex; i < args.Length; i++)
+        {
+            string arg = args[i];
+            if (string.Equals(arg, "--json", StringComparison.OrdinalIgnoreCase))
+            {
+                options.Json = true;
+                continue;
+            }
+
+            if (arg.StartsWith("--", StringComparison.Ordinal))
+            {
+                if (isClear
+                    && (string.Equals(arg, "--all", StringComparison.OrdinalIgnoreCase)
+                        || Array.Exists(
+                            GameSettingOptions,
+                            item => string.Equals(item.Option, arg, StringComparison.OrdinalIgnoreCase))))
+                {
+                    options.Values[arg] = "true";
+                    continue;
+                }
+
+                if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                {
+                    options.Values[arg] = args[++i];
+                    continue;
+                }
+
+                throw new ArgumentException($"Option '{arg}' requires a value.", nameof(args));
+            }
+
+            options.Positional ??= arg;
+        }
+
+        return options;
+    }
+
     private static ParsedOptions Parse(string[] args, int startIndex = 1)
     {
         var options = new ParsedOptions();
@@ -9686,11 +9746,26 @@ internal static class Program
         Console.WriteLine("                                       Normalize and rewrite settings at the current version.");
         Console.WriteLine("  settings game show --game <gameId|disc> [--path path] [--json]");
         Console.WriteLine("  settings game set --game <gameId|disc> [--renderer ...] [--output ...] [--filter ...] [--aspect ...]");
-        Console.WriteLine("                    [--overscan left,top,right,bottom] [--custom-aspect N] [--vsync true|false]");
-        Console.WriteLine("                    [--audio-device name|default] [--volume 0..1] [--input-devices joypad,...] [--path path] [--json]");
+        Console.WriteLine("                    [--custom-aspect N] [--overscan left,top,right,bottom] [--vsync true|false]");
+        Console.WriteLine("                    [--audio-device name|default] [--volume 0..1] [--input-devices joypad,...]");
+        Console.WriteLine("                    [--active-input-devices 0..8|automatic] [--region ntsc|pal1|pal2]");
+        Console.WriteLine("                    [--arm-timing ...] [--clio-timers ...] [--cel-timing ...] [--cd-timing ...]");
+        Console.WriteLine("                    [--cd-speed ...] [--cpu-clock 0.5..4] [--memory ...] [--cpu-backend ...]");
+        Console.WriteLine("                    [--random-seed default|0xHEX] [--fix-mode 0xMASK] [--high-res true|false]");
+        Console.WriteLine("                    [--true-2x true|false] [--deinterlace ...] [--opera-dipir true|false]");
+        Console.WriteLine("                    [--opera-soft-reset true|false] [--swi-hle true|false] [--cd-volume 0..1]");
+        Console.WriteLine("                    [--cd-mute true|false] [--run-ahead 0..2] [--frame-delay 0..8] [--vrr true|false]");
+        Console.WriteLine("                    [--audio-sync -250..250] [--nvram-storage ...] [--nvram-version 0..9]");
+        Console.WriteLine("                    [--bios-md5 HEX32|automatic] [--path path] [--json]");
         Console.WriteLine("  settings game clear --game <gameId|disc> [--all] [--renderer] [--output] [--filter] [--aspect]");
-        Console.WriteLine("                      [--overscan] [--custom-aspect] [--vsync] [--audio-device] [--volume] [--input-devices] [--path path] [--json]");
-        Console.WriteLine("                                       Show, set, or clear safe per-game overrides.");
+        Console.WriteLine("                      [--custom-aspect] [--overscan] [--vsync] [--audio-device] [--volume] [--input-devices]");
+        Console.WriteLine("                      [--active-input-devices] [--region] [--arm-timing] [--clio-timers] [--cel-timing]");
+        Console.WriteLine("                      [--cd-timing] [--cd-speed] [--cpu-clock] [--memory] [--cpu-backend] [--random-seed]");
+        Console.WriteLine("                      [--fix-mode] [--high-res] [--true-2x] [--deinterlace] [--opera-dipir]");
+        Console.WriteLine("                      [--opera-soft-reset] [--swi-hle] [--cd-volume] [--cd-mute] [--run-ahead]");
+        Console.WriteLine("                      [--frame-delay] [--vrr] [--audio-sync] [--nvram-storage] [--nvram-version]");
+        Console.WriteLine("                      [--bios-md5] [--path path] [--json]");
+        Console.WriteLine("                                       Show, set, or clear per-game overrides.");
         Console.WriteLine("  settings profiles [--json]           List named configuration profiles under the data directory.");
         Console.WriteLine("  settings options [--format markdown|text] [--json]");
         Console.WriteLine("                                       List the validated machine-option registry.");

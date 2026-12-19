@@ -134,7 +134,8 @@ The attract race scene is CEL-heavy and relies on the 3DO's CEL busy timing. Wit
 per-game recommendation of **ARM60 datasheet timing + CEL Opera busy timing** for
 AutoBahn Tokio, which keeps the intro smooth at ~60 fps. If you disabled automatic fixes
 or saved a per-game profile, open **Disc > Compatibility...** and apply the recommended
-settings, or set **ARM timing** and **CEL timing** in **Settings > Emulation**.
+settings, or set **ARM timing** and **CEL timing** in **Disc > Per-Game Settings...**
+(or globally in **Settings > Emulation**).
 
 ### Why does Eye of Typhoon show a narrow glitch on the left, right, or bottom edge?
 

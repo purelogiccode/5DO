@@ -7,12 +7,13 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using FiveDo.Core;
 using FiveDo.Host;
 using FiveDo.Video;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
-/// <summary>Edits the safe per-game presentation and audio overrides.</summary>
+/// <summary>Edits per-game presentation, input, and emulation overrides.</summary>
 public sealed class GameSettingsWindow : Window
 {
     private static readonly string[] BooleanValues = ["true", "false"];
@@ -39,10 +40,10 @@ public sealed class GameSettingsWindow : Window
         _gameId = gameId;
         _changed = changed;
         Title = "Per-Game Settings";
-        Width = 720;
-        Height = 680;
-        MinWidth = 620;
-        MinHeight = 480;
+        Width = 780;
+        Height = 760;
+        MinWidth = 680;
+        MinHeight = 520;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var panel = new StackPanel { Spacing = 6, Margin = new Thickness(14) };
@@ -54,7 +55,7 @@ public sealed class GameSettingsWindow : Window
         });
         panel.Children.Add(new TextBlock
         {
-            Text = "Choose an override or leave the setting on Use global. Per-game graphical settings take precedence over global settings and recommendations. Changes are saved to settings.json and apply the next time the disc opens.",
+            Text = "Choose an override or leave the setting on Use global. Per-game overrides take precedence over global settings, stored game profiles, and automatic recommendations. Changes are saved to settings.json and apply the next time the disc opens.",
             Opacity = 0.7,
             TextWrapping = TextWrapping.Wrap,
         });
@@ -63,15 +64,43 @@ public sealed class GameSettingsWindow : Window
         AddCombo(panel, "Output resolution", "output", Enum.GetNames<OutputResolution>());
         AddCombo(panel, "Filter", "filter", Enum.GetNames<VideoFilter>());
         AddCombo(panel, "Aspect", "aspect", Enum.GetNames<AspectMode>());
+        AddText(panel, "Custom aspect", "custom-aspect", null);
         AddCrop(panel, "Overscan crop (L/T/R/B)", "overscan");
         AddCombo(panel, "VSync (where supported)", "vsync", BooleanValues);
-        AddText(panel, "Output device", "audio-device", "Default");
+        AddText(panel, "Output device", "audio-device", "Use global / Default");
         AddText(panel, "Volume", "volume", null);
         AddText(
             panel,
             "Input devices",
             "input-devices",
             string.Join(",", _settings.ResolveInputDevices(_gameId)));
+        AddText(panel, "Active input devices (0-8)", "active-input-devices", "Automatic");
+        AddCombo(panel, "Video region", "region", Enum.GetNames<VideoRegion>());
+        AddCombo(panel, "ARM timing", "arm-timing", Enum.GetNames<ArmTimingMode>());
+        AddCombo(panel, "CLIO timers", "clio-timers", Enum.GetNames<ClioTimerMode>());
+        AddCombo(panel, "CEL timing", "cel-timing", Enum.GetNames<CelTimingMode>());
+        AddCombo(panel, "CD timing", "cd-timing", Enum.GetNames<CdromTimingMode>());
+        AddCombo(panel, "CD speed", "cd-speed", Enum.GetNames<CdSpeed>());
+        AddText(panel, "CPU clock multiplier", "cpu-clock", "Use global (0.5-4.0)");
+        AddCombo(panel, "Memory", "memory", Enum.GetNames<MemoryConfiguration>());
+        AddCombo(panel, "CPU backend", "cpu-backend", Enum.GetNames<CpuBackendKind>());
+        AddText(panel, "Random seed", "random-seed", "Use global / default / 0x...");
+        AddText(panel, "Fix mode", "fix-mode", "Automatic or 0x...");
+        AddCombo(panel, "High resolution", "high-res", BooleanValues);
+        AddCombo(panel, "True 2x CEL", "true-2x", BooleanValues);
+        AddCombo(panel, "Deinterlace", "deinterlace", Enum.GetNames<DeinterlaceMode>());
+        AddCombo(panel, "Opera DIPIR", "opera-dipir", BooleanValues);
+        AddCombo(panel, "Opera soft reset", "opera-soft-reset", BooleanValues);
+        AddCombo(panel, "SWI HLE", "swi-hle", BooleanValues);
+        AddText(panel, "CD volume (0-1)", "cd-volume", null);
+        AddCombo(panel, "Mute CD audio", "cd-mute", BooleanValues);
+        AddText(panel, "Run-ahead frames", "run-ahead", null);
+        AddText(panel, "Frame delay frames", "frame-delay", null);
+        AddCombo(panel, "Adaptive sync (VRR)", "vrr", BooleanValues);
+        AddText(panel, "Audio sync offset (ms)", "audio-sync", null);
+        AddCombo(panel, "NVRAM storage", "nvram-storage", Enum.GetNames<NvramStorageMode>());
+        AddText(panel, "NVRAM version (0-9)", "nvram-version", null);
+        AddText(panel, "BIOS override (MD5)", "bios", "Automatic");
 
         var buttons = new StackPanel
         {
@@ -83,7 +112,7 @@ public sealed class GameSettingsWindow : Window
         ToolTip.SetTip(apply, "Save the per-game overrides.");
         apply.Click += OnApply;
         var reset = new Button { Content = "Reset All" };
-        ToolTip.SetTip(reset, "Remove every safe per-game override.");
+        ToolTip.SetTip(reset, "Remove every per-game override; stored game profiles are kept.");
         reset.Click += OnReset;
         var close = new Button { Content = "Close", IsCancel = true };
         ToolTip.SetTip(close, "Close without saving.");
@@ -201,10 +230,13 @@ public sealed class GameSettingsWindow : Window
                 "output" => overrides?.OutputResolution?.ToString(),
                 "filter" => (_settings.GetFilterOverride(_gameId) ?? overrides?.Filter)?.ToString(),
                 "aspect" => overrides?.Aspect?.ToString(),
+                "custom-aspect" => overrides?.CustomAspect is { } customAspect
+                    ? customAspect.ToString("0.###", CultureInfo.InvariantCulture)
+                    : null,
                 "overscan" => overrides?.Overscan is { } crop
                     ? $"{crop.Left},{crop.Top},{crop.Right},{crop.Bottom}"
                     : null,
-                "vsync" => overrides?.Vsync?.ToString(),
+                "vsync" => overrides?.Vsync is { } vsync ? FormatBool(vsync) : null,
                 "audio-device" => overrides?.AudioDevice is null
                     ? null
                     : string.IsNullOrWhiteSpace(overrides.AudioDevice) ? "Default" : overrides.AudioDevice,
@@ -216,6 +248,55 @@ public sealed class GameSettingsWindow : Window
                     : overrides is { InputDevices.Count: > 0 }
                         ? string.Join(",", overrides.InputDevices)
                         : null,
+                "active-input-devices" => overrides?.ActiveInputDevices?.ToString(CultureInfo.InvariantCulture),
+                "region" => overrides?.Region?.ToString() ?? _settings.GetRegionOverride(_gameId)?.ToString(),
+                "arm-timing" => overrides?.ArmTiming?.ToString(),
+                "clio-timers" => overrides?.ClioTimers?.ToString(),
+                "cel-timing" => overrides?.CelTiming?.ToString(),
+                "cd-timing" => overrides?.CdromTiming?.ToString(),
+                "cd-speed" => overrides?.CdSpeed?.ToString(),
+                "cpu-clock" => overrides?.CpuClockMultiplier is { } clock
+                    ? clock.ToString("0.###", CultureInfo.InvariantCulture)
+                    : null,
+                "memory" => overrides?.MemoryConfiguration?.ToString(),
+                "cpu-backend" => overrides?.CpuBackend?.ToString(),
+                "random-seed" => overrides is { RandomSeedOverride: true }
+                    ? overrides.RandomSeed is { } seed ? $"0x{seed:x8}" : "default"
+                    : null,
+                "fix-mode" => overrides?.FixMode is { } fixMode
+                    ? $"0x{(uint)fixMode:x}"
+                    : _settings.GetFixModeOverride(_gameId) is { } legacyFixMode
+                        ? $"0x{(uint)legacyFixMode:x}"
+                        : null,
+                "high-res" => overrides?.HighResolution is { } highResolution
+                    ? FormatBool(highResolution)
+                    : null,
+                "true-2x" => overrides?.TrueHighResolution is { } trueHighResolution
+                    ? FormatBool(trueHighResolution)
+                    : null,
+                "deinterlace" => overrides?.Deinterlace?.ToString(),
+                "opera-dipir" => overrides?.OperaDipir is { } operaDipir
+                    ? FormatBool(operaDipir)
+                    : null,
+                "opera-soft-reset" => overrides?.OperaSoftReset is { } operaSoftReset
+                    ? FormatBool(operaSoftReset)
+                    : null,
+                "swi-hle" => overrides?.SwiHle is { } swiHle
+                    ? FormatBool(swiHle)
+                    : null,
+                "cd-volume" => overrides?.CdAudioVolume is { } cdVolume
+                    ? cdVolume.ToString("0.00", CultureInfo.InvariantCulture)
+                    : null,
+                "cd-mute" => overrides?.CdAudioMuted is { } cdMuted
+                    ? FormatBool(cdMuted)
+                    : null,
+                "run-ahead" => overrides?.RunAheadFrames?.ToString(CultureInfo.InvariantCulture),
+                "frame-delay" => overrides?.FrameDelayFrames?.ToString(CultureInfo.InvariantCulture),
+                "vrr" => overrides?.Vrr is { } vrr ? FormatBool(vrr) : null,
+                "audio-sync" => overrides?.AudioSyncMilliseconds?.ToString(CultureInfo.InvariantCulture),
+                "nvram-storage" => overrides?.NvramStorageMode?.ToString(),
+                "nvram-version" => overrides?.NvramVersion?.ToString(CultureInfo.InvariantCulture),
+                "bios" => overrides?.BiosMd5 ?? _settings.GetBiosOverride(_gameId),
                 _ => null,
             };
             row.Accessor.Set(value);
@@ -299,6 +380,8 @@ public sealed class GameSettingsWindow : Window
         _changed?.Invoke();
         Close(true);
     }
+
+    private static string FormatBool(bool value) => value ? "true" : "false";
 
     private sealed record OverrideRow(string Key, IRowAccessor Accessor);
 

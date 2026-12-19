@@ -12,6 +12,21 @@ archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
 
+## [Unreleased]
+
+### Added
+
+- **Per-game emulation overrides.** **Disc > Per-Game Settings...** and
+  `5do settings game show|set|clear` now expose the emulation core and related per-game
+  controls in addition to presentation/audio: ARM timing, CLIO timers, CEL timing, CD
+  timing, CD speed, CPU clock, video region, memory layout, CPU backend, random seed,
+  fix mode, high-resolution/true 2x CEL, deinterlace, Opera DIPIR/soft reset, SWI HLE,
+  CD-DA volume/mute, run-ahead, frame delay, VRR, audio sync, active input devices,
+  NVRAM storage/version, and BIOS MD5. Explicit overrides win over stored `GameProfiles`
+  and recommendations; clearing a field restores the underlying value. Settings JSON
+  normalization rejects/repairs invalid emulation values and preserves combined known
+  fix masks.
+
 ## [1.26.0] - 2026-12-18
 
 ### Added

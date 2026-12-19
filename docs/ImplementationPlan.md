@@ -493,11 +493,16 @@ history remains in git history; the checklist below is the current record.
   step/breakpoint/continue/detach with the resumed 300-frame run completing at PC
   `0x0000072C`, frame hash `0xACE174D4`.
 - [X] **UX-57** - Per-game all-settings page: renderer, output resolution, filter,
-  aspect, overscan crop (L/T/R/B), vsync, audio device, volume, and input-device
-  overrides with explicit Use global/reset actions and right-click access from library
-  cards, Continue-shelf buttons, and Game Details. Per-game graphical settings override
-  global settings and recommendations. The page keeps theme, UI scale, and paths global;
-  the CLI `settings game show|set|clear` exposes the same fields and precedence.
+  aspect/custom aspect, overscan crop (L/T/R/B), vsync, audio device, volume, input-device
+  and active-input overrides, CD-DA volume/mute, and the emulation controls (video region,
+  ARM timing, CLIO timers, CEL timing, CD timing, CD speed, CPU clock, memory layout, CPU
+  backend, random seed, fix mode, high-resolution, true 2x CEL, deinterlace, Opera
+  DIPIR/soft reset, SWI HLE, run-ahead, frame delay, VRR, audio sync, NVRAM storage/version,
+  and BIOS MD5). Every control has explicit Use global/reset actions and right-click
+  access from library cards, Continue-shelf buttons, and Game Details. Per-game overrides
+  win over global settings, stored profiles, and recommendations. The page keeps theme,
+  UI scale, and paths global; the CLI `settings game show|set|clear` exposes the same
+  fields and precedence.
   Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md),
   [CliReference.md](CliReference.md), `GameSettingsOverridesTests`,
   `CliGameSettingsTests`.
