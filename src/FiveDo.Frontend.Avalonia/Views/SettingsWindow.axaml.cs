@@ -42,7 +42,7 @@ public partial class SettingsWindow : Window
     private bool _clearRetroAchievementsToken;
     private bool _rotateIpcToken;
 
-    /// <summary>Gets a value indicating whether a cover action changed the shared cache.</summary>
+    /// <summary>Gets or sets a value indicating whether a cover action changed the active cover cache.</summary>
     internal bool CoversChanged { get; private set; }
 
     private static RendererOption[] CreateRendererOptions()
@@ -2136,7 +2136,7 @@ public partial class SettingsWindow : Window
                 .RefreshCatalogAsync(force: true)
                 .ConfigureAwait(true);
             CoverCacheStatusText.Text = result.Success
-                ? $"Catalog {result.PackVersion}: {result.CoverCount} covers. {DescribeCache(service.GetCacheStats())}"
+                ? $"Catalog {result.PackVersion}: {result.CoverCount} covers. {DescribeCache(service.GetCacheStats(), service.Store.RootDirectory)}"
                 : $"Cover catalog unavailable: {result.Error}";
             if (result.Success)
             {
@@ -2205,8 +2205,8 @@ public partial class SettingsWindow : Window
             }
 
             CoverCacheStatusText.Text = result.Failed == 0
-                ? $"Downloaded {result.Downloaded}, cached {result.Skipped}. {DescribeCache(service.GetCacheStats())}"
-                : $"Downloaded {result.Downloaded}, cached {result.Skipped}, failed {result.Failed}. {DescribeCache(service.GetCacheStats())}";
+                ? $"Downloaded {result.Downloaded}, cached {result.Skipped}. {DescribeCache(service.GetCacheStats(), service.Store.RootDirectory)}"
+                : $"Downloaded {result.Downloaded}, cached {result.Skipped}, failed {result.Failed}. {DescribeCache(service.GetCacheStats(), service.Store.RootDirectory)}";
             CoversChanged = true;
         }
         catch (Exception exception) when (exception is IOException
@@ -2282,20 +2282,21 @@ public partial class SettingsWindow : Window
             {
                 CoverCacheStatusText.Text =
                     $"Catalog {loaded.Catalog!.PackVersion}: {loaded.Catalog.Covers.Count} covers. "
-                    + DescribeCache(stats);
+                    + DescribeCache(stats, store.RootDirectory);
                 return;
             }
         }
 
         CoverCacheStatusText.Text = stats.ImageCount == 0
             ? "No cover catalog cached. Click Refresh catalog to download it."
-            : $"Covers cached: {DescribeCache(stats)}";
+            : $"Covers cached: {DescribeCache(stats, store.RootDirectory)}";
     }
 
-    private static string DescribeCache(CoverCacheStats stats)
+    private static string DescribeCache(CoverCacheStats stats, string? directory = null)
     {
         return $"Cache: {stats.ImageCount} images, {FormatBytes(stats.Bytes)}"
-               + (stats.PackPresent ? ", bulk pack present." : ".");
+               + (stats.PackPresent ? ", bulk pack present." : ".")
+               + (string.IsNullOrWhiteSpace(directory) ? string.Empty : $" Folder: {directory}");
     }
 
     private static string FormatBytes(long bytes)

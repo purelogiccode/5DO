@@ -7285,7 +7285,7 @@ public partial class MainWindow : Window, IDisposable
             || Math.Abs(previousCoverFuzzyThreshold - _settings.CoverFuzzyThreshold) > 0.0001;
         if (coverSettingsChanged || window.CoversChanged)
         {
-            // The dialog may have refreshed or cleared the shared cache without
+            // The dialog may have refreshed or cleared the active cover cache without
             // changing a setting. Recreate the service so its in-memory catalog
             // and index cannot stay stale.
             _coverCts?.Cancel();

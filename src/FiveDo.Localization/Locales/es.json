@@ -550,7 +550,7 @@
     "ui.download_missing_covers_automatically": "Descargar automáticamente las carátulas faltantes",
     "ui.catalog_url": "URL del catálogo",
     "ui.local_covers": "Carátulas locales",
-    "ui.configured_under_paths_game_covers_local_files_take_prec": "Se configura en Rutas > Carátulas de juegos. Los archivos locales tienen prioridad cuando coinciden exactamente.",
+    "ui.configured_under_paths_game_covers_local_files_take_prec": "Se configura en Rutas > Carátulas de juegos. Los archivos locales siempre tienen prioridad sobre las carátulas en línea.",
     "ui.matching": "Coincidencia",
     "ui.fuzzy_match_cover_names_jaro_winkler": "Coincidencia aproximada de nombres de carátulas (Jaro-Winkler)",
     "ui.ignore_region_language_and_version_tags": "Ignorar las etiquetas de región, idioma y versión",

@@ -550,7 +550,7 @@
     "ui.download_missing_covers_automatically": "Scarica automaticamente le copertine mancanti",
     "ui.catalog_url": "URL del catalogo",
     "ui.local_covers": "Copertine locali",
-    "ui.configured_under_paths_game_covers_local_files_take_prec": "Configurato in Percorsi > Copertine giochi. I file locali hanno la precedenza quando corrispondono esattamente.",
+    "ui.configured_under_paths_game_covers_local_files_take_prec": "Configurato in Percorsi > Copertine giochi. I file locali hanno sempre la precedenza sulle copertine online.",
     "ui.matching": "Corrispondenza",
     "ui.fuzzy_match_cover_names_jaro_winkler": "Corrispondenza approssimativa dei nomi delle copertine (Jaro-Winkler)",
     "ui.ignore_region_language_and_version_tags": "Ignora i tag di regione, lingua e versione",

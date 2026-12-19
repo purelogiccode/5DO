@@ -550,7 +550,7 @@
     "ui.download_missing_covers_automatically": "Fehlende Cover automatisch herunterladen",
     "ui.catalog_url": "Katalog-URL",
     "ui.local_covers": "Lokale Cover",
-    "ui.configured_under_paths_game_covers_local_files_take_prec": "Unter Pfade > Spiel-Cover konfiguriert. Lokale Dateien haben Vorrang, wenn sie exakt übereinstimmen.",
+    "ui.configured_under_paths_game_covers_local_files_take_prec": "Unter Pfade > Spiel-Cover konfiguriert. Lokale Dateien haben immer Vorrang vor Online-Covern.",
     "ui.matching": "Zuordnung",
     "ui.fuzzy_match_cover_names_jaro_winkler": "Cover-Namen unscharf zuordnen (Jaro-Winkler)",
     "ui.ignore_region_language_and_version_tags": "Regions-, Sprach- und Versions-Tags ignorieren",

@@ -550,7 +550,7 @@
     "ui.download_missing_covers_automatically": "不足しているカバーを自動ダウンロード",
     "ui.catalog_url": "カタログ URL",
     "ui.local_covers": "ローカルカバー",
-    "ui.configured_under_paths_game_covers_local_files_take_prec": "「パス > ゲームカバー」で設定します。完全に一致するローカルファイルが優先されます。",
+    "ui.configured_under_paths_game_covers_local_files_take_prec": "「パス > ゲームカバー」で設定します。ローカルファイルは常にオンラインカバーより優先されます。",
     "ui.matching": "マッチング",
     "ui.fuzzy_match_cover_names_jaro_winkler": "カバー名をあいまい一致 (Jaro-Winkler)",
     "ui.ignore_region_language_and_version_tags": "リージョン、言語、バージョンのタグを無視",

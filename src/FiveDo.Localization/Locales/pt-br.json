@@ -550,7 +550,7 @@
     "ui.download_missing_covers_automatically": "Baixar capas ausentes automaticamente",
     "ui.catalog_url": "URL do catálogo",
     "ui.local_covers": "Capas locais",
-    "ui.configured_under_paths_game_covers_local_files_take_prec": "Configurado em Caminhos > Capas de jogos. Arquivos locais têm prioridade quando correspondem exatamente.",
+    "ui.configured_under_paths_game_covers_local_files_take_prec": "Configurado em Caminhos > Capas de jogos. Arquivos locais sempre têm prioridade sobre capas on-line.",
     "ui.matching": "Correspondência",
     "ui.fuzzy_match_cover_names_jaro_winkler": "Correspondência aproximada de nomes de capas (Jaro-Winkler)",
     "ui.ignore_region_language_and_version_tags": "Ignorar tags de região, idioma e versão",

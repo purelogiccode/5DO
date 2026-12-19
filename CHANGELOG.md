@@ -25,6 +25,14 @@ interpolation, void-bar, and live-clock features.
 
 ### Fixed
 
+- **Local cover images always take priority over downloaded covers.** The configured
+  **Settings > Paths > Game covers** folder (exact and fuzzy local matches) and sibling
+  images beside a disc are now resolved before any online catalog/database match, and a
+  cached download path no longer shadows a local cover. Local cover-directory fuzzy
+  matches now beat catalog game-ID/exact matches.
+- **Per-profile cover cache.** Downloaded cover images now live under
+  `<data-directory>/covers` — the same folder as `settings.json`, including inside a named
+  profile — so settings, library state, and cover thumbnails stay together.
 - **Per-Game Settings uses the selected library game.** **Disc > Per-Game Settings...**
   now opens for the game selected in the library, falling back to the current disc only
   when no library game is selected.

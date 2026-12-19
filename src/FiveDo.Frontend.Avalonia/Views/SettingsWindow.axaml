@@ -801,9 +801,9 @@
                                 ToolTip.Tip="Restore the default 5DO cover catalog URL." />
                         <TextBlock Grid.Row="4" Grid.Column="0" Text="Local covers" VerticalAlignment="Center" Margin="0,8,0,0"
                                    ToolTip.Tip="User-provided covers are configured under Paths > Game covers." />
-                        <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Text="Configured under Paths > Game covers. Local files take precedence when they match exactly."
+                        <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Text="Configured under Paths > Game covers. Local files always take precedence over online covers."
                                    Opacity="0.7" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"
-                                   ToolTip.Tip="Sibling images next to a disc and exact names in the cover directory are used before online covers." />
+                                   ToolTip.Tip="Sibling images next to a disc and local files in the cover directory are always used before online covers." />
                         <TextBlock Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3" Text="Matching"
                                    FontWeight="SemiBold" Margin="0,12,0,0"
                                    ToolTip.Tip="How cover file names are matched to game titles." />
