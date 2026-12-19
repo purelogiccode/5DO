@@ -12,6 +12,22 @@ archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
 
+## [Unreleased]
+
+### Fixed
+
+- **Default Enter/Backspace keyboard bindings (issue #26).** Player 1's default 3DO
+  **P** and **X** bindings stored `Enter` and `Backspace`, but the Avalonia desktop
+  shell reports those physical keys as `Return` and `Back`, so the default bindings
+  never reached games. Defaults now use the desktop key names, legacy
+  `Enter`/`Backspace` profiles and hotkeys migrate on load, and the binding editor
+  still displays the friendly `Enter`/`Backspace` labels. *Super Street Fighter
+  II Turbo/X* title menus use 3DO **X**, not **P**.
+- **Street Fighter II intro audio/video sync.** Curated per-game recommendations now
+  select `FreeDoCompatible` CEL timing for `07C32F10`, `5282889F`, `CE57F905`,
+  `DBB419FA`, and `7340307E`, preventing `OperaBusy` CEL timing from stretching the
+  character intro and title-logo transitions under the Accuracy profile.
+
 ## [1.26.0] - 2026-12-18
 
 ### Added

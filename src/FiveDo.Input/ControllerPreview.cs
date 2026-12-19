@@ -158,9 +158,13 @@ public static class ControllerPreview
             return ControllerButton.None;
         }
 
+        var normalizedKey = KeyNames.Normalize(key);
         foreach ((var name, ControllerButton value) in profile.Keyboard)
         {
-            if (string.Equals(name, key, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(
+                    KeyNames.Normalize(name),
+                    normalizedKey,
+                    StringComparison.OrdinalIgnoreCase))
             {
                 return value;
             }

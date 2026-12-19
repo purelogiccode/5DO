@@ -152,10 +152,14 @@ public sealed class HotkeyBindingEditor
             return;
         }
 
+        key = KeyNames.Normalize(key);
         foreach (HotkeyAction existing in new List<HotkeyAction>(_bindings.Keys))
         {
             if (existing != action
-                && string.Equals(_bindings[existing], key, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(
+                    KeyNames.Normalize(_bindings[existing]),
+                    key,
+                    StringComparison.OrdinalIgnoreCase))
             {
                 _bindings[existing] = string.Empty;
             }
@@ -303,7 +307,7 @@ public sealed class HotkeyBindingEditor
             if (profile.Hotkeys.TryGetValue(HotkeyRouter.GetActionName(action), out string? key)
                 && !string.IsNullOrWhiteSpace(key))
             {
-                _bindings[action] = key;
+                _bindings[action] = KeyNames.Normalize(key);
             }
 
             if (profile.GamepadHotkeys.TryGetValue(HotkeyRouter.GetActionName(action), out string? control)

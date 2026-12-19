@@ -337,6 +337,27 @@ checksums are attached, and legal/attribution sign-off is recorded.
   keyboard and gamepad input work. If input is still missing, check **Settings >
   Emulation > Active input devices** and the per-game override.
 
+## Input defaults and Street Fighter II (2026-12-19)
+
+- **Fixed in Unreleased:** the default player-1 keyboard bindings stored `Enter` and
+  `Backspace`, but the desktop shell reports those physical keys as `Return` and `Back`,
+  so the default 3DO **P** and **X** bindings never matched. Profiles now store the
+  desktop key names and migrate legacy `Enter`/`Backspace` entries on load; the binding
+  editor displays the friendly `Enter`/`Backspace` names.
+- *Super Street Fighter II Turbo* (EU/USA, `5282889F`/`07C32F10`) and *Super Street
+  Fighter II X* (JP, `7340307E`) use the 3DO **X** button to bypass the attract demo and
+  confirm menu selections, not **P**. With the default profile, press **Backspace**
+  (or gamepad **Select**) at the title screen, then use the D-pad and **Z**/**X** to
+  reach Super Battle gameplay. Scripted 4,800-frame runs from the Europe disc reached
+  Round 1 after the menu sequence.
+- With **CEL timing = Opera busy**, the *Street Fighter II Turbo/X* character intro and
+  title-logo transitions stretch (about 15 seconds on the USA revision and 8 seconds on
+  the Europe revision) while the DSP music keeps its pace, so the intro is visibly out
+  of sync. `GameTuningRecommendations` now selects `FreeDoCompatible` CEL timing for
+  `07C32F10`, `5282889F`, `CE57F905`, `DBB419FA`, and `7340307E` when `AutoGameFixes` is
+  enabled, which restores the synced intro under the global Accuracy profile. An
+  explicit per-game profile still wins.
+
 ## Windows gamepads (2026-11-28)
 
 - DirectInput 8 does not export `c_dfDIJoystick2`; the backend now builds the

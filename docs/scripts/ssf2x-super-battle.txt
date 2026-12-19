@@ -1,0 +1,31 @@
+# Super Street Fighter II Turbo (Europe/USA) - title menu to Super Battle.
+# 3DO controls used by this title: X opens/confirms menus (not P), A selects
+# speed/characters; P pauses during a match. Frame times match the Compatible
+# profile from boot (Europe disc, panafz1).
+0 None
+2600 X
+2630 None
+2720 X
+2750 None
+2840 A
+2870 None
+3000 X
+3030 None
+3120 A
+3150 None
+3240 X
+3270 None
+3360 A
+3390 None
+3480 Right
+3520 None
+3600 X
+3630 None
+3720 A
+3750 None
+3840 Right
+3880 None
+3960 X
+3990 None
+4080 A
+4110 None

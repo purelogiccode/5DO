@@ -18,6 +18,53 @@ public sealed class InputManagerTests
     }
 
     [Fact]
+    public void KeyboardMapper_MatchesDefaultEnterAndBackspaceKeys()
+    {
+        var mapper = new KeyboardInputMapper([PlayerProfile.CreateDefault(1)]);
+
+        Assert.True(mapper.SetKey("Return", pressed: true));
+        Assert.True(mapper.GetState(0).IsDown(ControllerButton.P));
+        Assert.True(mapper.SetKey("Return", pressed: false));
+        Assert.False(mapper.GetState(0).IsDown(ControllerButton.P));
+
+        Assert.True(mapper.SetKey("Back", pressed: true));
+        Assert.True(mapper.GetState(0).IsDown(ControllerButton.X));
+        Assert.True(mapper.SetKey("Back", pressed: false));
+        Assert.False(mapper.GetState(0).IsDown(ControllerButton.X));
+    }
+
+    [Fact]
+    public void KeyboardMapper_MatchesLegacyAliasesInUnnormalizedProfiles()
+    {
+        var profile = PlayerProfile.CreateDefault(1);
+        profile.Keyboard.Clear();
+        profile.Keyboard["Enter"] = ControllerButton.P;
+        profile.Keyboard["Backspace"] = ControllerButton.X;
+        var mapper = new KeyboardInputMapper([profile]);
+
+        Assert.True(mapper.SetKey("Return", pressed: true));
+        Assert.True(mapper.GetState(0).IsDown(ControllerButton.P));
+        Assert.True(mapper.SetKey("Back", pressed: true));
+        Assert.True(mapper.GetState(0).IsDown(ControllerButton.X));
+    }
+
+    [Fact]
+    public void PlayerProfile_NormalizeMigratesLegacyKeyNames()
+    {
+        var profile = PlayerProfile.CreateDefault(1);
+        profile.Keyboard.Clear();
+        profile.Keyboard["Enter"] = ControllerButton.P;
+        profile.Keyboard["Backspace"] = ControllerButton.X;
+
+        profile.Normalize();
+
+        Assert.Equal(ControllerButton.P, profile.Keyboard[KeyNames.ReturnKey]);
+        Assert.Equal(ControllerButton.X, profile.Keyboard[KeyNames.BackKey]);
+        Assert.False(profile.Keyboard.ContainsKey("Enter"));
+        Assert.False(profile.Keyboard.ContainsKey("Backspace"));
+    }
+
+    [Fact]
     public void KeyboardMapper_AppliesBindingsPerPlayer()
     {
         var profile = PlayerProfile.CreateDefault(1);
