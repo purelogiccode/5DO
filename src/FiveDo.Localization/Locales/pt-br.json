@@ -276,6 +276,7 @@
     "ui.fullscreen": "Tela cheia",
     "ui.configuration": "Configuração",
     "ui.settings": "Configurações...",
+    "ui.open_settings_folder": "Abrir pasta de configurações",
     "ui.input_bindings_2": "Atribuições de entrada...",
     "ui.cover_art": "Arte da capa",
     "ui.refresh_catalog": "Atualizar catálogo",

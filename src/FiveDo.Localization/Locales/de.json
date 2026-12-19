@@ -276,6 +276,7 @@
     "ui.fullscreen": "Vollbild",
     "ui.configuration": "Konfiguration",
     "ui.settings": "Einstellungen...",
+    "ui.open_settings_folder": "Einstellungsordner öffnen",
     "ui.input_bindings_2": "Eingabezuordnungen...",
     "ui.cover_art": "Cover-Art",
     "ui.refresh_catalog": "Katalog aktualisieren",

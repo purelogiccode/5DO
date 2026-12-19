@@ -1003,12 +1003,14 @@ catalog has a definite grade for the title; ungraded titles show no badge. List 
 the same grade as a column. The **Playable**/**Unplayable**/**No grade** filters and the
 **Compatibility** sort (playable first, then ungraded, then unplayable) use the same grade
 that **Disc > Compatibility...** displays; they never change game fixes or boot behavior.
-The grid opens with the first **30** games and a **Load more** footer; each additional
-page adds up to **100** rows without changing the search, filter, or sort order. Cached
-entries are shown before the background folder scan completes, so a large or remote
-library does not leave the window blank while it is enumerated.
-The **Icon size** slider resizes the cover cards from 128 to 384 pixels, and the chosen
-size is remembered between sessions.
+The grid opens with the first **30** games and loads additional batches of up to **100**
+games automatically as you scroll near the bottom; there is no **Load more** button.
+Loading more never changes the search, filter, or sort order. Cached entries are shown
+before the background folder scan completes, so a large or remote library does not leave
+the window blank while it is enumerated. The **Icon size** slider resizes the cover cards
+from 128 to 384 pixels. Both the grid/list view choice and the icon size are remembered
+between sessions; **View > Grid Mode** and **View > List Mode** also switch layouts and
+save the choice immediately.
 
 The **Continue** shelf above the list shows the five most recently played games that have
 a save state. Choosing one boots the disc and loads its newest manual slot or the rolling
@@ -1063,9 +1065,10 @@ listed but refused. Deleting **Metadata** also clears the game's favorite, play-
 completion, and private-note record, so use it when you want a clean slate for a removed
 game.
 
-**Disc > Per-Game Settings...** opens the safe per-game override page. Right-click a
-game card in the library (grid or list), a Continue-shelf game button, or use the
-**Per-Game Settings...** button in Game Details to open it directly for that game.
+**Disc > Per-Game Settings...** opens the safe per-game override page for the game
+selected in the library, or for the current disc when no library game is selected.
+Right-click a game card in the library (grid or list), a Continue-shelf game button, or
+use the **Per-Game Settings...** button in Game Details to open it directly for that game.
 Renderer, output resolution, filter, aspect, overscan crop (L/T/R/B native pixels),
 vsync, output device, volume, and input devices each have a **Use global** choice;
 selecting another value writes an override for this game only and leaves the global
@@ -1162,6 +1165,12 @@ Settings persist under the user local application data folder:
 - Library metadata cache: `%LOCALAPPDATA%\5DO\library-cache.json`.
 - Library disc-health cache: `%LOCALAPPDATA%\5DO\library-health.json`.
 
+**Settings > Open Settings Folder** opens the active data directory (the folder holding
+`settings.json`) in the system file manager. Subfolders such as `states/`, `cheats/`,
+`patches/`, `nvram/`, and `covers/` live below that folder by default; individual
+directories can be redirected in **Settings > Paths**, and screenshots default to the
+user's Pictures folder.
+
 For a USB stick or self-contained folder, place an empty `portable.flag` next to the
 executable or start with `--portable`. Settings, NVRAM, save states, cheats, library
 state, and logs then stay beside the executable. `FIVEDO_DATA_DIR` selects an explicit
@@ -1185,7 +1194,7 @@ recreating it; a post-switch save state is deterministic and stock-speed runs ar
 unchanged. Per-game fix-mode overrides, automatic
 4DO fixes, audio enable/volume, high-resolution
 mode, the timing profile, ARM/CLIO/CEL/CD timing, CD speed, NVRAM storage/version,
-save/screenshot paths, input bindings, and the current slot are stored there.
+save/screenshot paths, input bindings, the library view mode, and the current slot are stored there.
 NVRAM defaults to `nvram.ram` in the same directory. Choose **Settings > Emulation >
 NVRAM storage > Per game** to keep each title's save data in
 `nvram/per-game/<gameId>.<version>.ram`, or pick a version 0-9 for independent save

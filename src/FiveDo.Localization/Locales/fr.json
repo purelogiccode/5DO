@@ -276,6 +276,7 @@
     "ui.fullscreen": "Plein écran",
     "ui.configuration": "Configuration",
     "ui.settings": "Paramètres...",
+    "ui.open_settings_folder": "Ouvrir le dossier des paramètres",
     "ui.input_bindings_2": "Affectations des entrées...",
     "ui.cover_art": "Jaquettes",
     "ui.refresh_catalog": "Actualiser le catalogue",

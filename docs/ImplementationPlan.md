@@ -498,9 +498,17 @@ history remains in git history; the checklist below is the current record.
   cards, Continue-shelf buttons, and Game Details. Per-game graphical settings override
   global settings and recommendations. The page keeps theme, UI scale, and paths global;
   the CLI `settings game show|set|clear` exposes the same fields and precedence.
+  **Disc > Per-Game Settings...** also targets the selected library game when one is
+  selected, falling back to the current disc only when no library game is selected.
   Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md),
   [CliReference.md](CliReference.md), `GameSettingsOverridesTests`,
   `CliGameSettingsTests`.
+- [X] **Library infinite scroll, persisted view mode, and settings folder** - the
+  **Load more** footer is replaced by automatic scroll-near-end batch loading in both
+  grid and list modes (initial 30, batches of 100); `LibraryGridView` persists the
+  layout in `settings.json` (schema 19); **Settings > Open Settings Folder** opens the
+  active data directory. Evidence: [UserGuide.md](UserGuide.md),
+  [Configuration.md](Configuration.md), `AppSettingsStoreTests`.
 - [X] **UX-59** — Visual patch creator: the Game Patches window creates disc-file or
   RAM-code entries, edits metadata/order/kind, validates files and codes against the
   clean image, imports/exports patch documents, and applies RAM codes once at boot.

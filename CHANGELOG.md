@@ -12,6 +12,23 @@ archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
 
+## [Unreleased]
+
+### Added
+
+- **Infinite-scroll game library and persisted view mode.** The **Load more** footer is
+  removed; the library loads the next batch of games automatically as the grid or list
+  scrolls near the bottom. The chosen grid/list layout is stored in `settings.json`
+  (`LibraryGridView`, schema 19) and restored on the next launch.
+- **Open Settings Folder menu item.** **Settings > Open Settings Folder** opens the active
+  5DO data directory (the folder containing `settings.json`) in the system file manager.
+
+### Fixed
+
+- **Per-Game Settings uses the selected library game.** **Disc > Per-Game Settings...**
+  now opens for the game selected in the library, falling back to the current disc only
+  when no library game is selected.
+
 ## [1.26.0] - 2026-12-18
 
 ### Added

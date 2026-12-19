@@ -186,6 +186,7 @@ public partial class MainWindow : Window, IDisposable
     private DateTime _lastPlaytimeFlushUtc = DateTime.UtcNow;
     private int _scanGeneration;
     private bool _libraryReady;
+    private bool _loadingLibraryPage;
     private int _libraryImageCount;
     private CancellationTokenSource? _libraryScanCts;
     private CoverService _coverService;
@@ -259,6 +260,9 @@ public partial class MainWindow : Window, IDisposable
         AutomationProperties.SetName(GridLibraryList, Localizer.Translate("ui.game_library"));
         AutomationProperties.SetName(ListLibraryList, Localizer.Translate("ui.game_library"));
         AutomationProperties.SetName(VideoSurfaceHost, Localizer.Translate("ui.video"));
+        ToolTip.SetTip(
+            OpenSettingsFolderMenuItem,
+            $"Open {AppSettingsStore.DefaultDirectory} (settings.json, library state, NVRAM, save states, cheats, patches, and logs).");
         AutomationProperties.SetLiveSetting(StatusText, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(OsdList, AutomationLiveSetting.Polite);
         RestoreWindowSize();
@@ -409,6 +413,8 @@ public partial class MainWindow : Window, IDisposable
 
         GridLibraryList.ItemsSource = _visibleGames;
         ListLibraryList.ItemsSource = _visibleGames;
+        GridLibraryList.AddHandler(ScrollViewer.ScrollChangedEvent, OnLibraryScrollChanged);
+        ListLibraryList.AddHandler(ScrollViewer.ScrollChangedEvent, OnLibraryScrollChanged);
         _logTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _logTimer.Tick += (_, _) =>
         {
@@ -441,7 +447,7 @@ public partial class MainWindow : Window, IDisposable
         _movieTimer.Tick += (_, _) => UpdateMovieStatus();
         _movieTimer.Start();
         SetLogDockVisible(false);
-        SetLibraryMode(grid: true);
+        SetLibraryMode(_settings.LibraryGridView);
         LibraryFilterBox.SelectedIndex = 0;
         LibrarySortBox.SelectedIndex = 0;
         _libraryReady = true;
@@ -4060,16 +4066,39 @@ public partial class MainWindow : Window, IDisposable
 
     private async Task ShowGameSettingsAsync()
     {
-        if (_gameId.Length == 0)
+        LibraryItem? selected = LibraryView.IsVisible ? SelectedLibraryItem() : null;
+        string gameId;
+        string gameName;
+        if (selected is not null)
         {
-            ShowError("Per-Game Settings", "Open a game before editing its settings.");
+            if (string.IsNullOrWhiteSpace(selected.Entry.GameId))
+            {
+                ShowError(
+                    "Per-Game Settings",
+                    "This game has no 3DO game ID yet; boot it once so the library can identify it.");
+                return;
+            }
+
+            gameId = selected.Entry.GameId;
+            gameName = selected.Name;
+        }
+        else if (!string.IsNullOrWhiteSpace(_gameId))
+        {
+            gameId = _gameId;
+            gameName = _gameName;
+        }
+        else
+        {
+            ShowError("Per-Game Settings", "Select a game in the library or open one before editing its settings.");
             return;
         }
 
-        var window = new GameSettingsWindow(_settings, _gameId, _gameName);
+        var window = new GameSettingsWindow(_settings, gameId, gameName);
         if (await window.ShowDialog<bool>(this).ConfigureAwait(true))
         {
-            StatusText.Text = "Per-game settings saved. Restart the disc to apply them.";
+            StatusText.Text = selected is not null
+                ? $"Per-game settings saved for {gameName}. Restart the disc to apply them."
+                : "Per-game settings saved. Restart the disc to apply them.";
             ShowOsd("Per-game settings saved.", OsdSeverity.Success);
         }
     }
@@ -5901,11 +5930,28 @@ public partial class MainWindow : Window, IDisposable
     private void OnGridView(object? sender, RoutedEventArgs e)
     {
         SetLibraryMode(grid: true);
+        PersistLibraryViewMode();
     }
 
     private void OnListView(object? sender, RoutedEventArgs e)
     {
         SetLibraryMode(grid: false);
+        PersistLibraryViewMode();
+    }
+
+    private void PersistLibraryViewMode()
+    {
+        if (_settings.LibraryGridView == _gridMode)
+        {
+            return;
+        }
+
+        _settings.LibraryGridView = _gridMode;
+        if (!AppSettingsStore.Save(_settings))
+        {
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
+                "Library view preference could not be saved; check the data folder permissions.");
+        }
     }
 
     private void SetLibraryMode(bool grid)
@@ -6173,70 +6219,85 @@ public partial class MainWindow : Window, IDisposable
         var narrowed = query.Length > 0 || filter != LibraryFilter.All || !_libraryFacets.IsEmpty;
         LibraryCountText.Text = _allGames.Count == 0
             ? "0 games"
-            : HasMoreLibraryItems
-                ? $"{_visibleGames.Count} of {CountLabel(_filteredGames.Count)}"
-                : narrowed
-                    ? $"{_visibleGames.Count} of {CountLabel(_allGames.Count)}"
-                    : _libraryImageCount > _allGames.Count
-                        ? $"{CountLabel(_allGames.Count)} \u00b7 {_libraryImageCount:N0} images"
-                        : CountLabel(_allGames.Count);
-        UpdateLibraryPager();
+            : narrowed
+                ? $"{CountLabel(_filteredGames.Count)} of {CountLabel(_allGames.Count)}"
+                : _libraryImageCount > _allGames.Count
+                    ? $"{CountLabel(_allGames.Count)} \u00b7 {_libraryImageCount:N0} images"
+                    : CountLabel(_allGames.Count);
     }
 
     private bool HasMoreLibraryItems => _visibleGames.Count < _filteredGames.Count;
 
-    private void UpdateLibraryPager()
+    private void OnLibraryScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
-        bool hasMore = _libraryReady && HasMoreLibraryItems;
-        LibraryPagerPanel.IsVisible = hasMore;
-        if (hasMore)
+        if (!_libraryReady || !HasMoreLibraryItems)
         {
-            LibraryPagerText.Text =
-                $"Showing {_visibleGames.Count:N0} of {_filteredGames.Count:N0} games";
+            return;
         }
-    }
 
-    private void OnLoadMoreLibraryClick(object? sender, RoutedEventArgs e)
-    {
-        LoadMoreLibraryItems();
+        ScrollViewer? scrollViewer = e.Source as ScrollViewer;
+        if (scrollViewer is null && sender is Control control)
+        {
+            scrollViewer = control.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+        }
+
+        if (scrollViewer is null || scrollViewer.Viewport.Height <= 0 || scrollViewer.Extent.Height <= 0)
+        {
+            return;
+        }
+
+        double remaining = scrollViewer.Extent.Height
+            - (scrollViewer.Offset.Y + scrollViewer.Viewport.Height);
+        double threshold = Math.Max(160, scrollViewer.Viewport.Height * 0.5);
+        if (remaining <= threshold)
+        {
+            LoadMoreLibraryItems();
+        }
     }
 
     private void LoadMoreLibraryItems()
     {
-        if (!_libraryReady || !HasMoreLibraryItems)
+        if (!_libraryReady || _loadingLibraryPage || !HasMoreLibraryItems)
         {
-            UpdateLibraryPager();
             return;
         }
 
-        var stopwatch = Stopwatch.StartNew();
-        int start = _visibleGames.Count;
-        int end = Math.Min(start + LibraryPageSize, _filteredGames.Count);
-        for (var index = start; index < end; index++)
+        _loadingLibraryPage = true;
+        try
         {
-            LibraryItem item = _filteredGames[index];
-            _visibleGames.Add(item);
-            if (ReferenceEquals(item, _pendingLibrarySelection))
+            var stopwatch = Stopwatch.StartNew();
+            int start = _visibleGames.Count;
+            int end = Math.Min(start + LibraryPageSize, _filteredGames.Count);
+            for (var index = start; index < end; index++)
             {
-                SelectLibraryItem(item);
-                _pendingLibrarySelection = null;
+                LibraryItem item = _filteredGames[index];
+                _visibleGames.Add(item);
+                if (ReferenceEquals(item, _pendingLibrarySelection))
+                {
+                    SelectLibraryItem(item);
+                    _pendingLibrarySelection = null;
+                }
+            }
+
+            UpdateLibraryCountText();
+            _libraryPageLoadMilliseconds += stopwatch.ElapsedMilliseconds;
+            _logger.ForCategory(LogCategory.Storage).Information(
+                "Library page loaded: {Added} new items, {Visible} of {Filtered} visible in {ElapsedMs} ms.",
+                end - start,
+                _visibleGames.Count,
+                _filteredGames.Count,
+                stopwatch.ElapsedMilliseconds);
+            if (!HasMoreLibraryItems)
+            {
+                _logger.ForCategory(LogCategory.Storage).Information(
+                    "Library staged load completed: {Visible} visible items in {ElapsedMs} ms of page work.",
+                    _visibleGames.Count,
+                    _libraryPageLoadMilliseconds);
             }
         }
-
-        UpdateLibraryCountText();
-        _libraryPageLoadMilliseconds += stopwatch.ElapsedMilliseconds;
-        _logger.ForCategory(LogCategory.Storage).Information(
-            "Library page loaded: {Added} new items, {Visible} of {Filtered} visible in {ElapsedMs} ms.",
-            end - start,
-            _visibleGames.Count,
-            _filteredGames.Count,
-            stopwatch.ElapsedMilliseconds);
-        if (!HasMoreLibraryItems)
+        finally
         {
-            _logger.ForCategory(LogCategory.Storage).Information(
-                "Library staged load completed: {Visible} visible items in {ElapsedMs} ms of page work.",
-                _visibleGames.Count,
-                _libraryPageLoadMilliseconds);
+            _loadingLibraryPage = false;
         }
     }
 
@@ -6977,7 +7038,6 @@ public partial class MainWindow : Window, IDisposable
         _pendingLibrarySelection = null;
         _filteredGames = [];
         _libraryPageLoadMilliseconds = 0;
-        LibraryPagerPanel.IsVisible = false;
         _syncingSelection = true;
         GridLibraryList.SelectedItem = null;
         ListLibraryList.SelectedItem = null;
@@ -7094,6 +7154,19 @@ public partial class MainWindow : Window, IDisposable
     private void OnSettingsAsync(object? sender, RoutedEventArgs e)
     {
         AsyncEvent.Run(ShowSettingsAsync, "showing settings");
+    }
+
+    private void OnOpenSettingsFolder(object? sender, RoutedEventArgs e)
+    {
+        string directory = AppSettingsStore.DefaultDirectory;
+        if (!FolderLauncher.TryOpen(directory, out string? error))
+        {
+            StatusText.Text = $"Could not open settings folder: {error}";
+            ShowError("Settings folder", $"Could not open '{directory}': {error}");
+            return;
+        }
+
+        StatusText.Text = $"Opened settings folder: {directory}";
     }
 
     private void OnInstallFfmpegAsync(object? sender, RoutedEventArgs e)

@@ -59,8 +59,19 @@ acquires `<data>/5do.instance.lock` at startup; a second process using the same 
 shows the owner and exits. `FIVEDO_ALLOW_MULTIPLE=1` disables that guard. Different
 profiles or data directories use different lock files and may run together.
 
+**Settings > Open Settings Folder** opens this effective data directory in the system
+file manager (the folder containing `settings.json`). By default the settings, library
+cache/state/metadata/health files, NVRAM, save states, cheats, patches, downloaded tools,
+and cover cache all live under this one user-data folder. Paths that can be redirected
+in **Settings > Paths** include save states, screenshots (default: the user's Pictures
+folder), local covers, cheats, patches, NVRAM, and library metadata; named profiles
+isolate per-profile files under `<base>/profiles/<name>/`, while the shared cover cache
+stays in `<base>/covers/`. Game folders and BIOS files stay wherever you keep them.
+Logs are written inside this folder on Windows and in the platform log directory on
+Linux/macOS (see `FIVEDO_LOG_DIR`).
+
 Settings are written through a temporary file and an atomic replace by default and carry
-`"SettingsVersion": 17`. An older file is loaded with defaults for new properties and
+`"SettingsVersion": 19`. An older file is loaded with defaults for new properties and
 rewritten at the current version on the next save. If a cloud-sync provider, read-only
 file, or another process denies the atomic replace, the store copies the completed
 temporary file over the destination; if even that write is denied, the application keeps
@@ -83,7 +94,7 @@ every serialized property in `AppSettings`.
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
-| `SettingsVersion` | int | `17` | Settings schema version. Unversioned files are migrated on load. |
+| `SettingsVersion` | int | `19` | Settings schema version. Unversioned files are migrated on load. |
 | `Language` | string | `"system"` | UI locale code (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-br`, `zh`) or `system`. Presentation-only; `--locale` overrides it for one launch. |
 | `UiTheme` | enum | `"Dark"` | Desktop palette: `Dark`, `Light`, or `HighContrast`. Presentation-only and applied without restart. |
 | `UiScale` | int | `100` | Desktop interface scale in percent (`100`–`200`). Applies on the next launch; emulation, input, audio, save states, and frame hashes are unchanged. |
@@ -116,6 +127,7 @@ every serialized property in `AppSettings`.
 | `AutoLoadLastManualSlot` | bool | `false` | Opt-in: when a disc opens, load the newest manual slot whose game ID matches. It runs once per open, skips hardcore/netplay/movie/smoke runs, and suppresses autosave-resume for that open. |
 | `LibraryFolders` | string[] | `[]` | Folders scanned by the game library. |
 | `LibraryCardSize` | double | `176` | Game-card width in device-independent pixels for the grid library (128-384). Invalid values fall back to the default. |
+| `LibraryGridView` | bool | `true` | Persisted game-library layout: `true` opens the cover-card grid, `false` opens the compact list. |
 | `LibraryMetadataPath` | string | `""` | Optional offline metadata JSON; empty means `<LocalApplicationData>/5DO/library-metadata.json`. |
 | `DiscDatPath` | string | `""` | Optional Redump/No-Intro DAT used by the library disc-health check; empty disables the known-dump match. |
 | `OdeRoot` | string | `""` | Folder exposed to ODE-aware homebrew as the virtual disc root. Empty disables the ODE CD command set. The guest browses `.iso`/`.cue` files below it and is sandboxed to the tree. |
@@ -237,8 +249,10 @@ RetroAchievements window.
 The legacy `PreferOpenGl` boolean is still read when loading older files; `false` maps to
 `Renderer: "Software"`. New files write `Renderer` instead.
 
-Settings schema version 18 adds `Mp4Backend` for the GPU/FFmpeg MP4 recording backend
-(default `Ffmpeg`; invalid values fall back to `Ffmpeg`). Settings schema version 17 adds
+Settings schema version 19 adds `LibraryGridView` for the persisted game-library grid/list
+layout (default `true`). Settings schema version 18 adds `Mp4Backend` for the
+GPU/FFmpeg MP4 recording backend (default `Ffmpeg`; invalid values fall back to `Ffmpeg`).
+Settings schema version 17 adds
 the opt-in loopback ARM60 GDB stub fields
 `GdbStubEnabled` (default `false`) and `GdbStubPort` (default `1234`, range `1-65535`).
 Settings schema version 16 adds `Input.DeviceProfiles` for per-device gamepad mapping
@@ -329,7 +343,7 @@ player-1 defaults. See section 3 for the full input structure.
 
 ```json
 {
-  "SettingsVersion": 17,
+  "SettingsVersion": 19,
   "FirstRunCompleted": true,
   "BiosPath": "C:\\3DO\\panafz1.bin",
   "Bios2Path": "",
@@ -376,6 +390,7 @@ player-1 defaults. See section 3 for the full input structure.
   "DiscDatPath": "",
   "OdeRoot": "",
   "LibraryCardSize": 176,
+  "LibraryGridView": true,
   "AutoGameFixes": true,
   "FixModeOverrides": {},
   "FilterOverrides": {},
@@ -991,8 +1006,10 @@ track use a stable table-of-contents-derived ID instead.
 The **Library** view supports grid/list modes, search by title, path, game ID, format,
 metadata, or private note, an icon-size slider, All/Favorites/Playing/Completed/Abandoned/
 Played/Unplayed filters, and Title/Recently played/Most played/Completion/Release year/
-Publisher sorts. Double-click or Enter boots the selected disc. Star buttons toggle
-favorites.
+Publisher sorts. The first page loads 30 games and further batches of up to 100 load
+automatically as the grid or list scrolls near the bottom. The selected grid/list layout
+is stored as `LibraryGridView` and restored on the next launch. Double-click or Enter
+boots the selected disc. Star buttons toggle favorites.
 
 The **Continue** shelf above the list shows the five most recently played games that have
 a save state. Each button boots the game and loads its newest manual slot or the rolling
@@ -1104,8 +1121,9 @@ Autosave:
 - RetroAchievements hardcore mode suppresses autosave writes and restores.
 - Settings schema version 11 adds `AutoSaveEnabled`, `AutoSaveIntervalSeconds`, and
   `AutoResumeEnabled`; older files load with the defaults shown above.
-- Settings schema version 17 adds `GdbStubEnabled` and `GdbStubPort` (the opt-in
-  loopback ARM60 GDB stub, default off and port 1234). Version 16 adds
+- Settings schema version 19 adds `LibraryGridView` (default `true`). Version 17 adds
+  `GdbStubEnabled` and `GdbStubPort` (the opt-in loopback ARM60 GDB stub, default off and
+  port 1234). Version 16 adds
   `Input.DeviceProfiles` (per-device gamepad mapping profiles). Version 15 adds
   `GameOverrides` (safe per-game presentation and audio overrides). Version 14 added
   `IpcControlEnabled` (default off). Version 13 added `OdeRoot`, and version 12 added

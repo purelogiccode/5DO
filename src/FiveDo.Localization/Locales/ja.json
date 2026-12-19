@@ -276,6 +276,7 @@
     "ui.fullscreen": "フルスクリーン",
     "ui.configuration": "構成",
     "ui.settings": "設定...",
+    "ui.open_settings_folder": "設定フォルダーを開く",
     "ui.input_bindings_2": "入力割り当て...",
     "ui.cover_art": "カバーアート",
     "ui.refresh_catalog": "カタログを更新",

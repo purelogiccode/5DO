@@ -276,6 +276,7 @@
     "ui.fullscreen": "Schermo intero",
     "ui.configuration": "Configurazione",
     "ui.settings": "Impostazioni...",
+    "ui.open_settings_folder": "Apri cartella delle impostazioni",
     "ui.input_bindings_2": "Associazioni di input...",
     "ui.cover_art": "Copertine",
     "ui.refresh_catalog": "Aggiorna catalogo",

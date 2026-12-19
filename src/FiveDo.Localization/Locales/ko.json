@@ -276,6 +276,7 @@
     "ui.fullscreen": "전체 화면",
     "ui.configuration": "구성",
     "ui.settings": "설정...",
+    "ui.open_settings_folder": "설정 폴더 열기",
     "ui.input_bindings_2": "입력 바인딩...",
     "ui.cover_art": "표지",
     "ui.refresh_catalog": "카탈로그 새로 고침",
