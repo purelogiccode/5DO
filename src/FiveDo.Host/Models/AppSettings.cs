@@ -501,6 +501,7 @@ public sealed class AppSettings
     internal HashSet<string> GameConfigFileIds { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Gets per-game disc-patch profiles keyed by 4DO game ID.</summary>
+    [JsonIgnore]
     public IDictionary<string, DiscPatchProfile> DiscPatchProfiles { get; set; } =
         new Dictionary<string, DiscPatchProfile>(StringComparer.Ordinal);
 
@@ -1771,6 +1772,7 @@ public sealed class AppSettings
     public InputProfile Input { get; set; } = InputProfile.CreateDefault();
 
     /// <summary>Gets per-game input profiles keyed by 4DO game ID.</summary>
+    [JsonIgnore]
     public IDictionary<string, InputProfile> InputProfiles { get; set; } =
         new Dictionary<string, InputProfile>(StringComparer.Ordinal);
 
@@ -1968,6 +1970,8 @@ public sealed class AppSettings
         AddKeys(FilterOverrides.Keys);
         AddKeys(RegionOverrides.Keys);
         AddKeys(InputDeviceOverrides.Keys);
+        AddKeys(InputProfiles.Keys);
+        AddKeys(DiscPatchProfiles.Keys);
         return ids;
 
         void AddKeys(IEnumerable<string> keys)
@@ -1992,6 +1996,8 @@ public sealed class AppSettings
         AddKeys(FilterOverrides.Keys);
         AddKeys(RegionOverrides.Keys);
         AddKeys(InputDeviceOverrides.Keys);
+        AddKeys(InputProfiles.Keys);
+        AddKeys(DiscPatchProfiles.Keys);
         return ids;
 
         void AddKeys(IEnumerable<string> keys)

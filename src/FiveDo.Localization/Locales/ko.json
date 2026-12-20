@@ -526,6 +526,7 @@
     "ui.browse_2": "찾아보기",
     "ui.screenshots": "스크린샷",
     "ui.game_covers": "게임 표지",
+    "ui.game_configs": "게임 구성",
     "ui.bios_folder": "BIOS 폴더",
     "ui.auto_select_bios": "BIOS 자동 선택",
     "ui.choose_the_best_bios_for_each_disc_region_kanji_arcade": "각 디스크에 가장 적합한 BIOS 선택(지역, Kanji, 아케이드)",

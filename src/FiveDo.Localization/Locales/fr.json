@@ -526,6 +526,7 @@
     "ui.browse_2": "Parcourir",
     "ui.screenshots": "Captures d'écran",
     "ui.game_covers": "Jaquettes de jeux",
+    "ui.game_configs": "Configurations de jeux",
     "ui.bios_folder": "Dossier BIOS",
     "ui.auto_select_bios": "Sélection automatique du BIOS",
     "ui.choose_the_best_bios_for_each_disc_region_kanji_arcade": "Choisir le meilleur BIOS pour chaque disque (région, Kanji, arcade)",

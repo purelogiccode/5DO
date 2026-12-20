@@ -526,6 +526,7 @@
     "ui.browse_2": "Sfoglia",
     "ui.screenshots": "Screenshot",
     "ui.game_covers": "Copertine giochi",
+    "ui.game_configs": "Configurazioni di gioco",
     "ui.bios_folder": "Cartella BIOS",
     "ui.auto_select_bios": "Seleziona automaticamente il BIOS",
     "ui.choose_the_best_bios_for_each_disc_region_kanji_arcade": "Scegli il BIOS migliore per ogni disco (regione, Kanji, arcade)",

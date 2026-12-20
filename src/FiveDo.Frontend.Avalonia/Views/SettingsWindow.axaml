@@ -659,7 +659,7 @@
 
             <TabItem Header="Paths" ToolTip.Tip="Game folders, save-state, screenshot, cover-art, cheat, BIOS, and library-metadata settings.">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="8">
+                <Grid ColumnDefinitions="170,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="8">
                     <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Text="Game folders"
                                FontWeight="SemiBold" Margin="0,0,0,4"
                                ToolTip.Tip="Folders scanned for disc images, including ZIP and 7z containers." />
@@ -790,6 +790,13 @@
                                ToolTip.Tip="The guest browses ISO and CUE images and subfolders below this folder. Every guest file command is sandboxed to it; save states are unavailable after the guest uses an ODE command until the root is reset." />
                     <Button Grid.Row="19" Grid.Column="2" Content="Browse" Click="OnBrowseOdeRootAsync" Margin="0,12,0,0"
                             ToolTip.Tip="Choose the folder ODE-aware homebrew uses as its virtual disc drive." />
+                    <TextBlock Grid.Row="20" Grid.Column="0" Text="Game configs" VerticalAlignment="Center" Margin="0,12,0,0"
+                               ToolTip.Tip="Folder containing the editable per-game configuration JSON files." />
+                    <TextBlock x:Name="GameConfigPathText" Grid.Row="20" Grid.Column="1" VerticalAlignment="Center"
+                               TextWrapping="Wrap" Opacity="0.85" Margin="0,12,6,0"
+                               ToolTip.Tip="Path to the current game's per-game configuration JSON file, or the game-configs folder." />
+                    <Button Grid.Row="20" Grid.Column="2" Content="Open folder" Click="OnOpenGameConfigsFolderClick" Margin="0,12,0,0"
+                            ToolTip.Tip="Open the folder containing editable per-game configuration JSON files." />
                 </Grid>
                 </ScrollViewer>
             </TabItem>

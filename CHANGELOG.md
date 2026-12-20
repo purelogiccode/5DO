@@ -19,8 +19,11 @@ interpolation, void-bar, and live-clock features.
 - **User-editable per-game config files and loose release seeds.** Per-game settings
   now live as individual JSON files at `<data-directory>/game-configs/<GAMEID>.json`
   instead of inside `settings.json`. Each file holds the game's optional `recommended`
-  settings, user `overrides` from **Disc > Per-Game Settings...**/the CLI, and an
-  optional saved `profile`; older `settings.json` per-game maps migrate into these files.
+  settings, user `overrides` from **Disc > Per-Game Settings...**/the CLI, an optional
+  saved `profile`, an optional per-game `inputProfile` from **Settings > Input
+  Bindings...**, and an optional `discPatchProfile`; older `settings.json` per-game maps,
+  input profiles, and disc-patch profiles migrate into these files. **Settings > Paths >
+  Game configs** shows the current game's file path and opens the folder.
   Release bundles ship loose `game-configs/*.json` seed files only for games that need
   special configuration (source: `src/FiveDo.Host/GameConfigs/`) and copy missing seeds
   into the user settings folder on startup without overwriting user edits.

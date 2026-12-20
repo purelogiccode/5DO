@@ -32,6 +32,12 @@ internal sealed class GameConfigDocument
 
     /// <summary>Gets or sets the user's saved full game profile.</summary>
     public GameProfile? Profile { get; set; }
+
+    /// <summary>Gets or sets the user's per-game controller binding profile.</summary>
+    public InputProfile? InputProfile { get; set; }
+
+    /// <summary>Gets or sets the game's saved disc-patch profile.</summary>
+    public DiscPatchProfile? DiscPatchProfile { get; set; }
 }
 
 /// <summary>Legacy per-game dictionaries read from older settings.json files.</summary>
@@ -57,6 +63,12 @@ internal sealed class LegacyPerGameSettingsData
 
     /// <summary>Gets or sets legacy safe per-game overrides.</summary>
     public IDictionary<string, GameSettingsOverride>? GameOverrides { get; set; }
+
+    /// <summary>Gets or sets legacy per-game controller binding profiles.</summary>
+    public IDictionary<string, InputProfile>? InputProfiles { get; set; }
+
+    /// <summary>Gets or sets legacy per-game disc-patch profiles.</summary>
+    public IDictionary<string, DiscPatchProfile>? DiscPatchProfiles { get; set; }
 }
 
 /// <summary>Source-generated JSON metadata for per-game configuration files.</summary>
@@ -242,6 +254,8 @@ internal static class GameConfigStore
                 Recommended = recommended,
                 Overrides = overrides,
                 Profile = profile,
+                InputProfile = settings.GetInputProfile(gameId)?.Clone(),
+                DiscPatchProfile = settings.GetDiscPatchProfile(gameId)?.Clone(),
             };
             if (!WriteDocument(directory, document))
             {
@@ -267,6 +281,8 @@ internal static class GameConfigStore
         {
             GameProfile? legacyProfile = settings.GetGameProfile(gameId);
             GameSettingsOverride? legacyOverrides = BuildOverrides(settings, gameId);
+            InputProfile? legacyInputProfile = settings.GetInputProfile(gameId);
+            DiscPatchProfile? legacyDiscPatchProfile = settings.GetDiscPatchProfile(gameId);
             if (documents.TryGetValue(gameId, out GameConfigDocument? existing))
             {
                 var changed = false;
@@ -279,6 +295,18 @@ internal static class GameConfigStore
                 if (existing.Overrides is null && legacyOverrides is not null)
                 {
                     existing.Overrides = legacyOverrides;
+                    changed = true;
+                }
+
+                if (existing.InputProfile is null && legacyInputProfile is not null)
+                {
+                    existing.InputProfile = legacyInputProfile.Clone();
+                    changed = true;
+                }
+
+                if (existing.DiscPatchProfile is null && legacyDiscPatchProfile is not null)
+                {
+                    existing.DiscPatchProfile = legacyDiscPatchProfile.Clone();
                     changed = true;
                 }
 
@@ -300,8 +328,14 @@ internal static class GameConfigStore
                 Recommended = GameTuningRecommendations.ForGameId(gameId),
                 Overrides = legacyOverrides,
                 Profile = legacyProfile?.Clone(),
+                InputProfile = legacyInputProfile?.Clone(),
+                DiscPatchProfile = legacyDiscPatchProfile?.Clone(),
             };
-            if (document.Recommended is null && document.Overrides is null && document.Profile is null)
+            if (document.Recommended is null
+                && document.Overrides is null
+                && document.Profile is null
+                && document.InputProfile is null
+                && document.DiscPatchProfile is null)
             {
                 continue;
             }
@@ -324,6 +358,8 @@ internal static class GameConfigStore
             settings.SetGameConfigTitle(gameId, document.Title);
             settings.SetGameConfigRecommendation(gameId, document.Recommended);
             settings.SetGameProfile(gameId, document.Profile?.Clone());
+            settings.SetInputProfile(gameId, document.InputProfile?.Clone());
+            settings.SetDiscPatchProfile(gameId, document.DiscPatchProfile?.Clone());
             GameSettingsOverride? overrides = document.Overrides?.Clone();
             settings.SetGameSettingsOverride(gameId, overrides);
             settings.SetFilterOverride(gameId, overrides?.Filter);
@@ -427,6 +463,16 @@ internal static class GameConfigStore
         }
 
         document.Profile?.Normalize();
+        document.InputProfile?.Normalize();
+        if (document.DiscPatchProfile is { } discPatch)
+        {
+            discPatch.GameName = discPatch.GameName?.Trim() ?? string.Empty;
+            discPatch.PatchPath = discPatch.PatchPath?.Trim() ?? string.Empty;
+            discPatch.OutputPath = discPatch.OutputPath?.Trim() ?? string.Empty;
+            discPatch.SourceSha256 = discPatch.SourceSha256?.Trim() ?? string.Empty;
+            discPatch.TargetSha256 = discPatch.TargetSha256?.Trim() ?? string.Empty;
+        }
+
         return document;
     }
 

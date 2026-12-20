@@ -31,7 +31,7 @@ the exact path rather than hard-coding one.
 | File / directory | Purpose |
 |---|---|
 | `settings.json` | Persistent global desktop settings, including the input profile. Per-game settings live in `game-configs/`. |
-| `game-configs/` | User-editable per-game configuration files, one `<GAMEID>.json` per game with that game's `recommended`, `overrides`, and `profile` settings. Release bundles ship loose seed files for only the games that need special configuration; missing seeds are copied here on startup without overwriting user edits. |
+| `game-configs/` | User-editable per-game configuration files, one `<GAMEID>.json` per game with that game's `recommended`, `overrides`, `profile`, `inputProfile`, and `discPatchProfile` settings. Release bundles ship loose seed files for only the games that need special configuration; missing seeds are copied here on startup without overwriting user edits. **Settings > Paths > Game configs > Open folder** opens this directory and shows the current game's file path. |
 | `nvram.ram` | Shared 32 KB 3DO NVRAM image (global version 0), written atomically. |
 | `nvram.<version>.ram` | Global version 1-9 image. |
 | `nvram/per-game/<gameId>.<version>.ram` | Per-game NVRAM image. |
@@ -101,9 +101,9 @@ defaults: OpenGL presentation, match-window output, sharp-bilinear filtering, vs
 integer scaling, and automatic presentation frame skipping. The following table lists
 the global serialized properties in `AppSettings`. Per-game maps (`BiosOverrides`,
 `FixModeOverrides`, `FilterOverrides`, `RegionOverrides`, `InputDeviceOverrides`,
-`GameProfiles`, and `GameOverrides`) are read from older `settings.json` files and
-migrated to `game-configs/<GAMEID>.json`; new saves write them only in the per-game
-files.
+`GameProfiles`, `GameOverrides`, `InputProfiles`, and `DiscPatchProfiles`) are read from
+older `settings.json` files and migrated to `game-configs/<GAMEID>.json`; new saves write
+them only in the per-game files.
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
@@ -656,9 +656,9 @@ bindings, selecting an entry loads it into the dialog, **Delete** requires a sec
 to confirm, and **Import**/**Export** copy a profile file. The names are normalized with
 `PortablePaths.NormalizeProfileName`, so path separators cannot escape the profile
 folder. **OK** writes the edited bindings to the active `settings.json` profile unless
-**Use for this game** is checked, in which case they are stored in
-`AppSettings.InputProfiles[gameId]`. Unchecking it for a game removes that override and
-falls back to `AppSettings.Input`.
+**Use for this game** is checked, in which case they are stored in that game's
+`<data>/game-configs/<GAMEID>.json` file (`inputProfile`). Unchecking it for a game
+removes that override and falls back to `AppSettings.Input`.
 
 The Gamepad tab also has a **Device** selector. **Global (all other gamepads)** edits the
 existing per-player bindings; selecting a detected or previously saved device edits that
@@ -827,9 +827,14 @@ executable. It uses camelCase JSON:
 - `profile` holds an optional saved **Game profile** snapshot from
   **Settings > Emulation**. A profile overrides recommendations; explicit `overrides`
   still win.
+- `inputProfile` holds an optional per-game controller binding profile saved with **Use
+  for this game** in **Settings > Input Bindings...**.
+- `discPatchProfile` holds the saved disc-patch record for the game (patch/output paths
+  and verified image hashes) used by **Game Patches** and Game Data cleanup.
 
-The per-game settings UI, Game profiles, and CLI write this file directly. Existing
-`settings.json` per-game dictionaries (`GameProfiles`, `GameOverrides`, and the legacy
+The per-game settings UI, Game profiles, CLI, per-game Input Bindings profiles, and disc
+patch profiles write this file directly. Existing `settings.json` per-game dictionaries
+(`GameProfiles`, `GameOverrides`, `InputProfiles`, `DiscPatchProfiles`, and the legacy
 override maps) are migrated into `game-configs/<GAMEID>.json` when an older file is
 loaded and are omitted from new `settings.json` writes.
 

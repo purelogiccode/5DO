@@ -526,6 +526,7 @@
     "ui.browse_2": "浏览",
     "ui.screenshots": "截图",
     "ui.game_covers": "游戏封面",
+    "ui.game_configs": "游戏配置",
     "ui.bios_folder": "BIOS 文件夹",
     "ui.auto_select_bios": "自动选择 BIOS",
     "ui.choose_the_best_bios_for_each_disc_region_kanji_arcade": "为每张光盘选择最佳 BIOS（区域、Kanji、街机）",

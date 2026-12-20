@@ -34,6 +34,20 @@ public static class AppSettingsStore
     /// <summary>Gets the default settings file path.</summary>
     public static string DefaultPath => Path.Combine(DefaultDirectory, "settings.json");
 
+    /// <summary>Gets the active profile's per-game configuration directory.</summary>
+    public static string GameConfigsDirectory =>
+        Path.Combine(DefaultDirectory, GameConfigStore.DirectoryName);
+
+    /// <summary>Gets the per-game configuration folder or a game's JSON file path.</summary>
+    /// <param name="gameId">Game ID, or null/empty to return the folder.</param>
+    /// <returns>The configuration folder or the game's editable JSON path.</returns>
+    public static string GetGameConfigPath(string? gameId)
+    {
+        return string.IsNullOrWhiteSpace(gameId)
+            ? GameConfigsDirectory
+            : GameConfigStore.GetConfigPath(GameConfigsDirectory, gameId);
+    }
+
     /// <summary>Lists named configuration profiles under the data directory.</summary>
     /// <param name="profilesDirectory">Optional explicit profiles directory for tests and tools.</param>
     /// <returns>Profile names sorted case-insensitively; only profiles with a settings file are returned.</returns>
@@ -644,6 +658,16 @@ public static class AppSettingsStore
         if (legacy.GameOverrides is not null)
         {
             settings.GameOverrides = legacy.GameOverrides;
+        }
+
+        if (legacy.InputProfiles is not null)
+        {
+            settings.InputProfiles = legacy.InputProfiles;
+        }
+
+        if (legacy.DiscPatchProfiles is not null)
+        {
+            settings.DiscPatchProfiles = legacy.DiscPatchProfiles;
         }
     }
 

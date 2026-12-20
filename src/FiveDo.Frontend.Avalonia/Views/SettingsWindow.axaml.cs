@@ -654,6 +654,7 @@ public partial class SettingsWindow : Window
         GameText.Text = string.IsNullOrWhiteSpace(gameId)
             ? "No disc loaded."
             : $"{gameName ?? "Unknown"} ({gameId[..Math.Min(8, gameId.Length)]})";
+        UpdateGameConfigPath();
 
         FixMode? overrideMode = settings.GetFixModeOverride(gameId);
         FixModeBox.Text = overrideMode is null ? string.Empty : $"0x{(uint)overrideMode.Value:x}";
@@ -748,6 +749,33 @@ public partial class SettingsWindow : Window
         {
             ProfileStatusText.Text = $"Could not open the profiles folder: {error}";
         }
+    }
+
+    private void UpdateGameConfigPath()
+    {
+        GameConfigPathText.Text = AppSettingsStore.GetGameConfigPath(_gameId);
+    }
+
+    private void OnOpenGameConfigsFolderClick(object? sender, RoutedEventArgs e)
+    {
+        string directory = AppSettingsStore.GameConfigsDirectory;
+        try
+        {
+            Directory.CreateDirectory(directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            GameConfigPathText.Text = $"Could not create the game configs folder: {exception.Message}";
+            return;
+        }
+
+        if (!FolderLauncher.TryOpen(directory, out var error))
+        {
+            GameConfigPathText.Text = $"Could not open the game configs folder: {error}";
+            return;
+        }
+
+        UpdateGameConfigPath();
     }
 
     private void OnImportProfileSettingsAsync(object? sender, RoutedEventArgs e)

@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using FiveDo.Core;
 using FiveDo.Host;
+using FiveDo.Input;
 
 namespace FiveDo.Tests.Host;
 
@@ -102,6 +103,56 @@ public sealed class GameConfigStoreTests
         AppSettings withoutAutoFixes = loaded.CreateEffectiveForGame("5282889F");
         Assert.Equal(CelTimingMode.FreeDoCompatible, withoutAutoFixes.CelTiming);
         Assert.Equal(new CropInsets(5, 6, 7, 8), withoutAutoFixes.ResolveOverscan());
+    }
+
+    [Fact]
+    public void GameConfigPath_ResolvesActiveFolderAndNormalizedGameFile()
+    {
+        string expectedDirectory = Path.Combine(AppSettingsStore.DefaultDirectory, "game-configs");
+        Assert.Equal(expectedDirectory, AppSettingsStore.GameConfigsDirectory);
+        Assert.Equal(
+            Path.Combine(expectedDirectory, "5282889F.json"),
+            AppSettingsStore.GetGameConfigPath("5282889f1a84cdd0d4656b83605bfb3e"));
+        Assert.Equal(expectedDirectory, AppSettingsStore.GetGameConfigPath(null));
+    }
+
+    [Fact]
+    public void Save_WritesPerGameInputAndDiscPatchProfiles()
+    {
+        using var temp = new TemporaryDirectory();
+        string path = Path.Combine(temp.Path, "settings.json");
+        var settings = new AppSettings();
+        InputProfile inputProfile = InputProfile.CreateDefault();
+        inputProfile.Players[0].Keyboard.Clear();
+        inputProfile.Players[0].Keyboard["Q"] = ControllerButton.A;
+        settings.SetInputProfile("ABC123", inputProfile);
+        settings.SetDiscPatchProfile(
+            "ABC123",
+            new DiscPatchProfile
+            {
+                GameName = "Test Game",
+                PatchPath = @"C:\patches\translation.bps",
+                OutputPath = @"C:\games\test-patched.iso",
+            });
+
+        Assert.True(AppSettingsStore.Save(settings, path));
+
+        string configJson = File.ReadAllText(
+            Path.Combine(temp.Path, "game-configs", "ABC123.json"));
+        Assert.Contains("\"inputProfile\"", configJson, StringComparison.Ordinal);
+        Assert.Contains("\"discPatchProfile\"", configJson, StringComparison.Ordinal);
+        string settingsJson = File.ReadAllText(path);
+        Assert.DoesNotContain("\"InputProfiles\"", settingsJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"DiscPatchProfiles\"", settingsJson, StringComparison.Ordinal);
+
+        AppSettings loaded = AppSettingsStore.Load(path);
+        Assert.Equal(
+            ControllerButton.A,
+            loaded.GetInputProfile("ABC123")!.Players[0].Keyboard["Q"]);
+        DiscPatchProfile? discPatch = loaded.GetDiscPatchProfile("ABC123");
+        Assert.NotNull(discPatch);
+        Assert.Equal("Test Game", discPatch.GameName);
+        Assert.Equal(@"C:\patches\translation.bps", discPatch.PatchPath);
     }
 
     [Fact]

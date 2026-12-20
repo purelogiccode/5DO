@@ -208,10 +208,10 @@ JSON format. Named profiles live in the 5DO data folder under `input-profiles/`,
 names are normalized so a profile cannot escape that folder. Choosing **OK** still
 applies the edited bindings to the active configuration.
 
-The **Use for this game** checkbox saves the edited profile as a per-game override in
-`InputProfiles` instead of changing the global profile. Opening that disc then uses its
-per-game keyboard, gamepad, device, and hotkey bindings; unchecking it restores the
-global profile. The keyboard tab's **Set All** starts at the first unbound button and
+The **Use for this game** checkbox saves the edited profile as that game's
+`inputProfile` in `<data-directory>/game-configs/<GAMEID>.json` instead of changing the
+global profile. Opening that disc then uses its per-game keyboard, gamepad, device, and
+hotkey bindings; unchecking it restores the global profile. The keyboard tab's **Set All** starts at the first unbound button and
 advances through the remaining buttons as you press keys; **Clear All** removes every
 keyboard binding for the current player. The Gamepad tab has its own **Clear All**.
 **Rumble on gamepad hotkeys** is an opt-in pulse for XInput controllers when a gamepad
@@ -1199,9 +1199,11 @@ Settings persist under the user local application data folder:
 `settings.json`) in the system file manager. Subfolders such as `game-configs/`,
 `states/`, `cheats/`, `patches/`, `nvram/`, and `covers/` live below that folder by
 default; individual directories can be redirected in **Settings > Paths**, and
-screenshots default to the user's Pictures folder. Per-game settings and profiles are
-stored as one editable `<GAMEID>.json` file per game under `game-configs/`; older
-`settings.json` per-game entries migrate into that folder automatically.
+screenshots default to the user's Pictures folder. Per-game settings, profiles,
+controller bindings, and disc-patch records are stored as one editable `<GAMEID>.json`
+file per game under `game-configs/`; older `settings.json` per-game entries migrate
+into that folder automatically. **Settings > Paths > Game configs** shows the current
+game's exact JSON path and has an **Open folder** shortcut.
 
 For a USB stick or self-contained folder, place an empty `portable.flag` next to the
 executable or start with `--portable`. Settings, NVRAM, save states, cheats, library
