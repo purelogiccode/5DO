@@ -5743,3 +5743,23 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
   `50596484531`, CodeQL `50596484447`, Scorecard `50596484460`, Platform runtime
   `50596484451`, Differential harness `50610528000`, and Fuzz `50606893194` passed on
   `5a8e856a`; the tag has not been created.
+
+### 1.1dw Eye of Typhoon snow-stage right-edge crop (2026-12-20)
+
+- **Capture evidence.** Loaded the `11E49BBD` autosave (`slot-00.tdos`, 640x480
+  high-resolution presentation, frame 3210) with the bundled seed configuration and
+  compared the screenshot against the raw frame. The snow-stage stale/wrapped right strip
+  spans native columns 311-319 (18 pixels in 640x480 presentation); the old 4-pixel right
+  crop removed only columns 316-319 and left native columns 311-315 visible. Native
+  columns 0-3 and bottom rows 236-239 are the only other stale regions hidden by the
+  4-pixel left/bottom crop.
+- **Recommendation and migration.** Updated the `F172CAB6`, `52B81082`, and `11E49BBD`
+  seeds to `seedRevision: 2` and overscan `left=4, top=0, right=9, bottom=4`, refreshed
+  their seed notes, and updated the compatibility tables, FAQ, KnownIssues, and
+  user/developer/configuration docs. A narrow legacy migration upgrades untouched
+  unmarked pre-release seed copies whose `recommended` still equals the old `4,0,4,4`
+  value while preserving unknown fields and user sections; edited unmarked files remain
+  untouched.
+- **Tests.** Added regression coverage for the 9-pixel right crop across all three game
+  IDs, preservation of custom unmarked files, and migration of untouched unmarked seed
+  copies (including preservation of an extra user field).

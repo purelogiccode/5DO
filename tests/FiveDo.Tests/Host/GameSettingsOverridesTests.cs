@@ -275,7 +275,7 @@ public sealed class GameSettingsOverridesTests
 
         GameSettingsOverrides.Clear(settings, "F172CAB6", "overscan");
         Assert.Equal(
-            new CropInsets(4, 0, 4, 4),
+            new CropInsets(4, 0, 9, 4),
             settings.CreateEffectiveForGame("F172CAB6").ResolveOverscan());
         Assert.Equal(new CropInsets(1, 1, 1, 1), settings.ResolveOverscan());
     }

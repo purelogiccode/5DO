@@ -28,7 +28,7 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
 
 ## Validation
 
-- Full Debug and Release suites **3,551/3,551** each; Debug/Release build, format,
+- Full Debug and Release suites **3,553/3,553** each; Debug/Release build, format,
   InspectCode (0 results), `mkdocs --strict`, compatibility-site data check, and desktop
   smoke (`FRONTEND SMOKE OK 1.27.0`) passed.
 - All five local RID archives (win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64)

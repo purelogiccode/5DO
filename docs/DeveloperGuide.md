@@ -667,8 +667,11 @@ To change an existing bundled recommendation:
    that hash, the new seed replaces it and both markers advance. If the user edited or
    removed `recommended`, their version is preserved; `overrides`, `profile`,
    `inputProfile`, and `discPatchProfile` are always preserved.
-3. Older user files without seed markers are left untouched. Never decrement or remove
-   the marker from an existing release seed.
+3. Older user files without seed markers are left untouched unless they exactly match a
+   known pre-release seed recommendation recorded in
+   `GameConfigStore.LegacyUnmarkedRecommendations`; that narrow migration upgrades only
+   the matching untouched recommendation while preserving unknown fields and user
+   sections. Never decrement or remove the marker from an existing release seed.
 
 ## 16. Known architectural debt
 

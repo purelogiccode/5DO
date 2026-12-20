@@ -1107,7 +1107,7 @@ CLI exposes the same page:
 5do settings game set --game game.chd --renderer Vulkan --output Hd720 --volume 0.4
 5do settings game set --game game.chd --arm-timing Arm60Datasheet --cel-timing OperaBusy --cpu-clock 1.5
 5do settings game set --game game.chd --audio-sync -20
-5do settings game set --game F172CAB6 --overscan 4,0,4,4
+5do settings game set --game F172CAB6 --overscan 4,0,9,4
 5do settings game clear --game game.chd --all
 ```
 

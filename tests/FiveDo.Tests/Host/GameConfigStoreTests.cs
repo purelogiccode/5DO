@@ -379,6 +379,118 @@ public sealed class GameConfigStoreTests
     }
 
     [Fact]
+    public void EnsureSeeded_MigratesUnmarkedLegacyEyeOfTyphoonSeed()
+    {
+        using var temp = new TemporaryDirectory();
+        string userDirectory = Path.Combine(temp.Path, "user");
+        string seedDirectory = Path.Combine(temp.Path, "seed");
+        Directory.CreateDirectory(userDirectory);
+        Directory.CreateDirectory(seedDirectory);
+        string userPath = Path.Combine(userDirectory, "F172CAB6.json");
+        File.WriteAllText(
+            userPath,
+            """
+            {
+              "schemaVersion": 1,
+              "gameId": "F172CAB6",
+              "title": "The Eye of Typhoon",
+              "recommended": {
+                "overscan": {
+                  "left": 4,
+                  "top": 0,
+                  "right": 4,
+                  "bottom": 4
+                }
+              },
+              "notes": "Keep this user note."
+            }
+            """);
+        File.WriteAllText(
+            Path.Combine(seedDirectory, "F172CAB6.json"),
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 2,
+              "gameId": "F172CAB6",
+              "title": "The Eye of Typhoon",
+              "recommended": {
+                "overscan": {
+                  "left": 4,
+                  "top": 0,
+                  "right": 9,
+                  "bottom": 4
+                }
+              }
+            }
+            """);
+
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+
+        GameConfigDocument migrated = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(userPath),
+            "F172CAB6");
+        Assert.Equal(2, migrated.SeedRevision);
+        Assert.False(string.IsNullOrWhiteSpace(migrated.SeedRecommendationHash));
+        Assert.Equal(new CropInsets(4, 0, 9, 4), migrated.Recommended!.Overscan);
+        Assert.Contains("Keep this user note.", File.ReadAllText(userPath), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EnsureSeeded_LeavesEditedUnmarkedRecommendationUntouched()
+    {
+        using var temp = new TemporaryDirectory();
+        string userDirectory = Path.Combine(temp.Path, "user");
+        string seedDirectory = Path.Combine(temp.Path, "seed");
+        Directory.CreateDirectory(userDirectory);
+        Directory.CreateDirectory(seedDirectory);
+        string userPath = Path.Combine(userDirectory, "F172CAB6.json");
+        File.WriteAllText(
+            userPath,
+            """
+            {
+              "schemaVersion": 1,
+              "gameId": "F172CAB6",
+              "title": "The Eye of Typhoon",
+              "recommended": {
+                "overscan": {
+                  "left": 4,
+                  "top": 0,
+                  "right": 5,
+                  "bottom": 4
+                }
+              }
+            }
+            """);
+        File.WriteAllText(
+            Path.Combine(seedDirectory, "F172CAB6.json"),
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 2,
+              "gameId": "F172CAB6",
+              "title": "The Eye of Typhoon",
+              "recommended": {
+                "overscan": {
+                  "left": 4,
+                  "top": 0,
+                  "right": 9,
+                  "bottom": 4
+                }
+              }
+            }
+            """);
+
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+
+        GameConfigDocument untouched = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(userPath),
+            "F172CAB6");
+        Assert.Null(untouched.SeedRevision);
+        Assert.Null(untouched.SeedRecommendationHash);
+        Assert.Equal(new CropInsets(4, 0, 5, 4), untouched.Recommended!.Overscan);
+    }
+
+    [Fact]
     public void LegacySettings_MigrateIntoPerGameJsonFiles()
     {
         using var temp = new TemporaryDirectory();

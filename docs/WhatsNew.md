@@ -32,7 +32,8 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
   Super Street Fighter II Turbo/X family apply their timing/overscan recommendations from
   the editable per-game files when **AutoGameFixes** is enabled (on by default). Street
   Fighter II gets a `16,8,16,8` native-pixel overscan crop hiding the 320x240 borders
-  around its 288x224 active image; **AutoGameFixes** remains changeable in Settings >
+  around its 288x224 active image, and The Eye of Typhoon gets `4,0,9,4` to hide its
+  snow-stage stale right strip; **AutoGameFixes** remains changeable in Settings >
   Emulation.
 - **Library, input, cover, and settings fixes.** Infinite-scroll library with persisted
   grid/list view; **Settings > Open Settings Folder**; default Enter/Backspace key names
@@ -44,7 +45,9 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
   preserve unknown fields such as `notes`/`titleMatches`, external edits survive unrelated
   global saves, newer-schema files are backed up instead of rewritten, duplicate files
   prefer the canonical filename, and legacy override setters stay synchronized with the
-  per-game JSON document. **Open config file** creates a file for unseeded games,
+  per-game JSON document. The Eye of Typhoon's snow-stage right-edge overscan was widened
+  from 4 to 9 native pixels with seed revision 2 and a narrow migration for untouched
+  pre-release seed copies. **Open config file** creates a file for unseeded games,
   settings export/import is self-contained and no longer touches a sibling
   `game-configs` folder, the Compatibility panel uses the configured `recommended`
   section, the Continue shelf and all-games Save Slots view load the exact advertised
@@ -54,7 +57,7 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
   in JSON output, `state slots` text output prefixes the game directory when listing
   all games, and Enter/Backspace aliases normalize in preview and conflict checks.
 
-Validation: **3,551/3,551 tests** in both Debug and Release, Debug/Release build,
+Validation: **3,553/3,553 tests** in both Debug and Release, Debug/Release build,
 format, InspectCode (0 results), `mkdocs --strict` plus the compatibility-site data
 check, desktop smoke (`FRONTEND SMOKE OK 1.27.0`), and local five-RID bundle rebuild and
 checks from `5a8e856a` (loose `game-configs/*.json` hashes, bundle CLI selftest 15/15,

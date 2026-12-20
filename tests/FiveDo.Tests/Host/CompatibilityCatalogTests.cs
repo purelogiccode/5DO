@@ -241,12 +241,18 @@ public sealed class CompatibilityCatalogTests
     {
         CompatibilityInfo? info = CompatibilityCatalog.Default.Find("Eye of Typhoon, The", null);
         Assert.NotNull(info);
-        Assert.Equal(new CropInsets(4, 0, 4, 4), info.RecommendedOverscan);
+        Assert.Equal(new CropInsets(4, 0, 9, 4), info.RecommendedOverscan);
+        foreach (var gameId in new[] { "F172CAB6", "52B81082", "11E49BBD" })
+        {
+            Assert.Equal(
+                new CropInsets(4, 0, 9, 4),
+                GameTuningRecommendations.ForGameId(gameId)!.Overscan);
+        }
 
         CompatibilityRecommendation recommendation = CompatibilityRecommendation.Create(
             info,
             "F172CAB6");
-        Assert.Equal(new CropInsets(4, 0, 4, 4), recommendation.RecommendedOverscan);
+        Assert.Equal(new CropInsets(4, 0, 9, 4), recommendation.RecommendedOverscan);
 
         var settings = new AppSettings();
         CompatibilityApplyResult result = recommendation.Apply(settings, "F172CAB6");
@@ -254,7 +260,7 @@ public sealed class CompatibilityCatalogTests
         Assert.Contains("overscan", result.Applied, StringComparer.Ordinal);
         GameProfile? profile = settings.GetGameProfile("F172CAB6");
         Assert.NotNull(profile);
-        Assert.Equal(new CropInsets(4, 0, 4, 4), profile.Overscan);
+        Assert.Equal(new CropInsets(4, 0, 9, 4), profile.Overscan);
         Assert.Equal(ArmTimingMode.FreeDoCompatible, profile.ArmTiming);
         Assert.Equal(CelTimingMode.FreeDoCompatible, profile.CelTiming);
 
@@ -268,7 +274,7 @@ public sealed class CompatibilityCatalogTests
         withGlobalCrop.SetOverscan(new CropInsets(1, 1, 1, 1));
         CompatibilityApplyResult withGlobalResult = recommendation.Apply(withGlobalCrop, "F172CAB6");
         Assert.Contains("overscan", withGlobalResult.Applied, StringComparer.Ordinal);
-        Assert.Equal(new CropInsets(4, 0, 4, 4), withGlobalCrop.GetGameProfile("F172CAB6")!.Overscan);
+        Assert.Equal(new CropInsets(4, 0, 9, 4), withGlobalCrop.GetGameProfile("F172CAB6")!.Overscan);
     }
 
     [Fact]
@@ -278,9 +284,9 @@ public sealed class CompatibilityCatalogTests
         Assert.True(settings.TryResolveManualCrop(
             "f172cab6b85ea1d46cb89ca4b629baba",
             out CropInsets recommended));
-        Assert.Equal(new CropInsets(4, 0, 4, 4), recommended);
+        Assert.Equal(new CropInsets(4, 0, 9, 4), recommended);
         Assert.Equal(
-            new CropInsets(4, 0, 4, 4),
+            new CropInsets(4, 0, 9, 4),
             settings.CreateEffectiveForGame("F172CAB6").ResolveOverscan());
 
         settings.AutoGameFixes = false;

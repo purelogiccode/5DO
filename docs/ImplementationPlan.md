@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-20
 **Release:** v1.27.0 (per-game configuration, per-game save states, and audio sync)
-**Suite:** 3,551/3,551
+**Suite:** 3,553/3,553
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:

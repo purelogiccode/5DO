@@ -12,7 +12,10 @@ path`, **Settings > Paths > Game configs**, and **Open config file** in Per-Game
 Settings. A post-v1.26.0 deep review hardened per-game config persistence, external
 edits, portable seeding, newer-schema backups, legacy override sync, self-contained
 export/import, Compatibility configured recommendations, and legacy save-state loading.
-The pre-tag gate passed: full Debug and Release suites **3,551/3,551** each,
+A follow-up frame-capture fix widened The Eye of Typhoon's right-edge overscan crop to
+9 native pixels for the snow-stage stale strip (seed revision 2, with narrow legacy
+unmarked seed migration) and added regression coverage. The pre-tag gate passed: full
+Debug and Release suites **3,553/3,553** each,
 Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes`, `jb
 inspectcode --severity=WARNING` (0 results), `mkdocs build --strict` plus the
 compatibility-site data check, and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.27.0`).

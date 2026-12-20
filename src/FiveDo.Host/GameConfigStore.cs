@@ -113,6 +113,17 @@ internal static class GameConfigStore
     internal const string DirectoryName = "game-configs";
     internal const int CurrentSchemaVersion = 1;
 
+    private static readonly Dictionary<string, GameTuningRecommendation> LegacyUnmarkedRecommendations =
+        new Dictionary<string, GameTuningRecommendation>(StringComparer.Ordinal)
+        {
+            // Early 1.27 snapshots shipped these Eye of Typhoon seeds before seedRevision
+            // tracking existed. The right-edge crop was widened after frame captures showed
+            // the stale strip extends to native column 311.
+            ["11E49BBD"] = new GameTuningRecommendation(Overscan: new CropInsets(4, 0, 4, 4)),
+            ["52B81082"] = new GameTuningRecommendation(Overscan: new CropInsets(4, 0, 4, 4)),
+            ["F172CAB6"] = new GameTuningRecommendation(Overscan: new CropInsets(4, 0, 4, 4)),
+        };
+
     internal static string GetDirectoryForSettingsPath(string settingsPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(settingsPath);
@@ -226,7 +237,21 @@ internal static class GameConfigStore
 
                 if (existing.SeedRevision is null && existing.SeedRecommendationHash is null)
                 {
-                    // Unmarked user files predate seed tracking; never rewrite them.
+                    // Unmarked user files predate seed tracking. Upgrade only an exact match
+                    // to a known pre-release seed recommendation; preserve all other sections
+                    // and leave custom unmarked files untouched.
+                    if (source.Recommended is not null
+                        && LegacyUnmarkedRecommendations.TryGetValue(
+                            existing.GameId,
+                            out GameTuningRecommendation? legacy)
+                        && existing.Recommended == legacy)
+                    {
+                        existing.Recommended = source.Recommended;
+                        existing.SeedRevision = sourceRevision;
+                        existing.SeedRecommendationHash = source.SeedRecommendationHash;
+                        _ = WriteDocument(userDirectory, existing);
+                    }
+
                     continue;
                 }
 

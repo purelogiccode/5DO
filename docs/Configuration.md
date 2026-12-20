@@ -821,7 +821,9 @@ executable. It uses camelCase JSON:
   startup updates `recommended` only if the current recommendation still matches the
   stored seed hash. If you edited or removed `recommended`, your version is preserved,
   and `overrides`, `profile`, `inputProfile`, and `discPatchProfile` are never replaced
-  by a seed update. Older unmarked user files are left untouched.
+  by a seed update. Older unmarked user files are left untouched unless they exactly
+  match a known pre-release seed recommendation, in which case that untouched copy is
+  upgraded while preserving unknown fields and all user sections.
 - `recommended` holds the built-in special-game recommendation (optional: `armTiming`,
   `celTiming`, `overscan`). Release bundles ship loose `game-configs/*.json` seed files
   for only the games that need special configuration; on startup 5DO copies any missing
@@ -900,7 +902,7 @@ When `AutoGameFixes` is true and the title has no stored `profile`, the
 bundled loose seed files from the release's `game-configs/` folder for the titles that
 need special configuration: AutoBahn Tokio (`7DF1AD3E`, demo `634269C2`) gets
 `Arm60Datasheet` + `OperaBusy` CEL timing, The Eye of Typhoon (`F172CAB6`, `52B81082`,
-`11E49BBD`) gets an overscan crop of 4 native pixels left, 4 right, and 4 bottom, and
+`11E49BBD`) gets an overscan crop of 4 native pixels left, 9 right, and 4 bottom, and
 the Super Street Fighter II Turbo/X family (`07C32F10`, `5282889F`, `CE57F905`,
 `DBB419FA`, `7340307E`) gets `FreeDoCompatible` CEL timing so the intro stays
 synchronized with its audio plus a `16,8,16,8` native-pixel overscan crop that hides the
