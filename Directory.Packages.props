@@ -10,7 +10,7 @@
     <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.2" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <!-- Host services -->
-    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.357" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.359" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
     <PackageVersion Include="Roslynator.Analyzers" Version="5.1.0" />
