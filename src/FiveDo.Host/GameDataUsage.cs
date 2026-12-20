@@ -754,7 +754,7 @@ public sealed class GameDataService
     {
         if (!string.IsNullOrWhiteSpace(game.DiscPath))
         {
-            LibraryMetadataCatalog catalog = LibraryMetadataCatalog.Load(MetadataPath);
+            LibraryMetadataCatalog catalog = LibraryMetadataCatalog.Load(MetadataPath, _logger);
             LibraryMetadataRecord? record = catalog.Find(game.GameId, game.DiscPath);
             if (record is not null)
             {
@@ -770,7 +770,7 @@ public sealed class GameDataService
             }
         }
 
-        LibraryState state = LibraryStateStore.Load(LibraryStatePath);
+        LibraryState state = LibraryStateStore.Load(LibraryStatePath, _logger);
         string? stateKey = FindLibraryStateKey(state, game);
         if (stateKey is not null)
         {
@@ -980,7 +980,7 @@ public sealed class GameDataService
         List<GameDataItem> items,
         HashSet<string> seen)
     {
-        LibraryMetadata metadata = LibraryMetadataStore.Load(MetadataPath);
+        LibraryMetadata metadata = LibraryMetadataStore.Load(MetadataPath, _logger);
         foreach (LibraryMetadataRecord record in metadata.Records)
         {
             var id = NormalizeGameId(record.GameId);
@@ -1013,7 +1013,7 @@ public sealed class GameDataService
         List<GameDataItem> items,
         HashSet<string> seen)
     {
-        LibraryState state = LibraryStateStore.Load(LibraryStatePath);
+        LibraryState state = LibraryStateStore.Load(LibraryStatePath, _logger);
         foreach ((var key, LibraryGameState gameState) in state.Games.ToArray())
         {
             bool known;
@@ -1049,7 +1049,7 @@ public sealed class GameDataService
 
     private bool RemoveMetadataRecord(string path, string key)
     {
-        LibraryMetadata metadata = LibraryMetadataStore.Load(path);
+        LibraryMetadata metadata = LibraryMetadataStore.Load(path, _logger);
         var removed = false;
         for (var index = metadata.Records.Count - 1; index >= 0; index--)
         {
@@ -1068,7 +1068,7 @@ public sealed class GameDataService
 
         if (removed)
         {
-            LibraryMetadataStore.Save(metadata, path);
+            LibraryMetadataStore.Save(metadata, path, _logger);
         }
 
         return removed;
@@ -1076,13 +1076,13 @@ public sealed class GameDataService
 
     private bool RemoveLibraryStateRecord(string path, string key)
     {
-        LibraryState state = LibraryStateStore.Load(path);
+        LibraryState state = LibraryStateStore.Load(path, _logger);
         if (!state.Games.Remove(key))
         {
             return false;
         }
 
-        LibraryStateStore.Save(state, path);
+        LibraryStateStore.Save(state, path, _logger);
         return true;
     }
 

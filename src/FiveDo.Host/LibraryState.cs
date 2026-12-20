@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -86,6 +89,26 @@ public sealed class LibraryState
     private const string GameIdPrefix = "id:";
     private const string PathPrefix = "path:";
 
+    private IAppLogger _logger;
+
+    /// <summary>Creates an empty library state using the process host logger.</summary>
+    public LibraryState()
+        : this(null)
+    {
+    }
+
+    /// <summary>Creates an empty library state.</summary>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public LibraryState(IAppLogger? logger)
+    {
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+    }
+
+    internal void UseLogger(IAppLogger logger)
+    {
+        _logger = logger;
+    }
+
     /// <summary>Gets or sets the schema version.</summary>
     public int Version { get; set; } = CurrentVersion;
 
@@ -95,14 +118,15 @@ public sealed class LibraryState
     /// <summary>Resolves the stable state key for a game.</summary>
     /// <param name="gameId">4DO game ID, or empty for an unknown disc.</param>
     /// <param name="path">Full disc path.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>A prefixed key that cannot collide between IDs and paths.</returns>
-    public static string ResolveKey(string? gameId, string path)
+    public static string ResolveKey(string? gameId, string path, IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var normalizedId = NormalizeGameId(gameId);
         return normalizedId.Length > 0
             ? GameIdPrefix + normalizedId
-            : PathPrefix + NormalizePath(path);
+            : PathPrefix + NormalizePath(path, logger);
     }
 
     /// <summary>Finds the state for a game without creating a record.</summary>
@@ -119,7 +143,7 @@ public sealed class LibraryState
             return byId;
         }
 
-        return Games.TryGetValue(PathPrefix + NormalizePath(path), out LibraryGameState? byPath)
+        return Games.TryGetValue(PathPrefix + NormalizePath(path, _logger), out LibraryGameState? byPath)
             ? byPath
             : null;
     }
@@ -136,7 +160,7 @@ public sealed class LibraryState
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var normalizedId = NormalizeGameId(gameId);
-        var key = normalizedId.Length > 0 ? GameIdPrefix + normalizedId : PathPrefix + NormalizePath(path);
+        var key = normalizedId.Length > 0 ? GameIdPrefix + normalizedId : PathPrefix + NormalizePath(path, _logger);
         if (Games.TryGetValue(key, out LibraryGameState? existing))
         {
             return existing;
@@ -144,7 +168,7 @@ public sealed class LibraryState
 
         if (normalizedId.Length > 0)
         {
-            var pathKey = PathPrefix + NormalizePath(path);
+            var pathKey = PathPrefix + NormalizePath(path, _logger);
             if (Games.TryGetValue(pathKey, out LibraryGameState? byPath))
             {
                 Games[key] = byPath;
@@ -357,11 +381,11 @@ public sealed class LibraryState
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (GameLibraryEntry entry in entries)
         {
-            keys.Add(ResolveKey(entry.GameId, entry.Path));
+            keys.Add(ResolveKey(entry.GameId, entry.Path, _logger));
             var normalizedId = NormalizeGameId(entry.GameId);
             if (normalizedId.Length > 0)
             {
-                keys.Add(PathPrefix + NormalizePath(entry.Path));
+                keys.Add(PathPrefix + NormalizePath(entry.Path, _logger));
             }
         }
 
@@ -401,7 +425,7 @@ public sealed class LibraryState
         return normalized.Length > 8 ? normalized[..8] : normalized;
     }
 
-    private static string NormalizePath(string path)
+    private static string NormalizePath(string path, IAppLogger? logger)
     {
         try
         {
@@ -409,7 +433,12 @@ public sealed class LibraryState
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            Serilog.Log.Debug(exception, "Using the unnormalized library state path {Path}.", path);
+            IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Using the unnormalized library state path {path}."),
+                exception);
             return path;
         }
     }
@@ -423,27 +452,30 @@ public static class LibraryStateStore
 
     /// <summary>Loads library state, returning an empty state when the file is missing or invalid.</summary>
     /// <param name="path">State path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The loaded state.</returns>
-    public static LibraryState Load(string? path = null)
+    public static LibraryState Load(string? path = null, IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var resolved = path ?? DefaultPath;
         try
         {
             if (!File.Exists(resolved))
             {
-                return new LibraryState();
+                return new LibraryState(log);
             }
 
             LibraryState state = JsonSerializer.Deserialize(
                 File.ReadAllText(resolved),
-                LibraryStateJsonContext.Default.LibraryState) ?? new LibraryState();
+                LibraryStateJsonContext.Default.LibraryState) ?? new LibraryState(log);
+            state.UseLogger(log);
             if (state.Version is < 1 or > LibraryState.CurrentVersion)
             {
-                Serilog.Log.Debug(
-                    "Library state {Path} has unsupported version {Version}; rebuilding it.",
-                    resolved,
-                    state.Version);
-                return new LibraryState();
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Library state {resolved} has unsupported version {state.Version}; rebuilding it."));
+                return new LibraryState(log);
             }
 
             // Version 1 files predate completion tracking and version 2 predates notes.
@@ -493,29 +525,42 @@ public static class LibraryStateStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            Serilog.Log.Debug(exception, "Library state {Path} is unreadable; rebuilding it.", resolved);
-            return new LibraryState();
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Library state {resolved} is unreadable; rebuilding it."),
+                exception);
+            return new LibraryState(log);
         }
     }
 
     /// <summary>Saves library state atomically.</summary>
     /// <param name="state">State to save.</param>
     /// <param name="path">State path. Defaults to <see cref="DefaultPath"/>.</param>
-    public static void Save(LibraryState state, string? path = null)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public static void Save(LibraryState state, string? path = null, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(state);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var resolved = path ?? DefaultPath;
         try
         {
             var json = JsonSerializer.Serialize(state, LibraryStateJsonContext.Default.LibraryState);
-            if (!AtomicFile.WriteAllText(resolved, json, "library state"))
+            if (!AtomicFile.WriteAllText(resolved, json, "library state", log))
             {
-                Serilog.Log.Debug("Library state {Path} could not be written.", resolved);
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Library state {resolved} could not be written."));
             }
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Library state {Path} could not be serialized.", resolved);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Library state {resolved} could not be serialized."),
+                exception);
         }
     }
 }

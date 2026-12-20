@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Storage;
 
 namespace FiveDo.Host;
@@ -41,13 +43,14 @@ public static class GameLibraryScanner
     /// <param name="folders">Folders to scan. Missing folders are skipped.</param>
     /// <param name="maximumDepth">Maximum recursion depth (0 scans only the top level).</param>
     /// <param name="cachePath">Optional persistent cache path.</param>
-    /// <param name="cancellationToken">Cancellation token for a superseded scan.</param>
     /// <param name="coverDirectory">
     /// Optional directory containing cover images named after the disc files.
     /// </param>
     /// <param name="deduplicate">
     /// When true, disc images that share a 3DO game ID are collapsed to one entry.
     /// </param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    /// <param name="cancellationToken">Cancellation token for a superseded scan.</param>
     /// <returns>
     /// Cached/full entries plus placeholders for files that need <see cref="InspectPending"/>.
     /// </returns>
@@ -57,12 +60,14 @@ public static class GameLibraryScanner
         string? cachePath = null,
         string? coverDirectory = null,
         bool deduplicate = true,
+        IAppLogger? logger = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(folders);
         ArgumentOutOfRangeException.ThrowIfNegative(maximumDepth);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
 
-        HashSet<string> files = CollectFolders(folders, maximumDepth, cancellationToken);
+        HashSet<string> files = CollectFolders(folders, maximumDepth, log, cancellationToken);
         LibraryCache cache = cachePath is null ? new LibraryCache() : LibraryCacheStore.Load(cachePath);
         var cachedByPath = new Dictionary<string, CachedLibraryEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (CachedLibraryEntry cached in cache.Entries)
@@ -76,7 +81,7 @@ public static class GameLibraryScanner
         var entries = new List<GameLibraryEntry>(files.Count);
         var pending = new List<string>();
         var listedFiles = 0;
-        var coverIndex = new CoverIndex(coverDirectory);
+        var coverIndex = new CoverIndex(coverDirectory, log);
         foreach (var file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -98,12 +103,16 @@ public static class GameLibraryScanner
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 // A single unreadable path must not abort the folder listing.
-                Serilog.Log.Debug(exception, "Could not inspect library entry {Path}.", file);
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Could not inspect library entry {file}."),
+                    exception);
             }
         }
 
         SortEntries(entries);
-        IReadOnlyList<GameLibraryEntry> listed = deduplicate ? Deduplicate(entries) : entries;
+        IReadOnlyList<GameLibraryEntry> listed = deduplicate ? Deduplicate(entries, log) : entries;
         return new GameLibraryScanResult(listed, pending, listedFiles);
     }
 
@@ -116,12 +125,14 @@ public static class GameLibraryScanner
     /// <param name="cachePath">Cache file path, or <see langword="null"/> to return no entries.</param>
     /// <param name="coverDirectory">Optional directory containing cover images named after disc files.</param>
     /// <param name="deduplicate">When true, disc images that share a 3DO game ID are collapsed to one entry.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>Cached entries sorted by title then path.</returns>
     public static IReadOnlyList<GameLibraryEntry> LoadCachedEntries(
         IEnumerable<string> folders,
         string? cachePath,
         string? coverDirectory = null,
-        bool deduplicate = true)
+        bool deduplicate = true,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(folders);
         if (string.IsNullOrWhiteSpace(cachePath) || !File.Exists(cachePath))
@@ -129,6 +140,7 @@ public static class GameLibraryScanner
             return [];
         }
 
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var normalizedFolders = new List<string>();
         foreach (string folder in folders)
         {
@@ -143,7 +155,11 @@ public static class GameLibraryScanner
             }
             catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
             {
-                Serilog.Log.Debug(exception, "Skipped invalid library folder {Folder} while loading the cache.", folder);
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Skipped invalid library folder {folder} while loading the cache."),
+                    exception);
             }
         }
 
@@ -153,7 +169,7 @@ public static class GameLibraryScanner
         }
 
         LibraryCache cache = LibraryCacheStore.Load(cachePath);
-        var coverIndex = new CoverIndex(coverDirectory);
+        var coverIndex = new CoverIndex(coverDirectory, log);
         var entries = new List<GameLibraryEntry>(cache.Entries.Count);
         foreach (CachedLibraryEntry cached in cache.Entries)
         {
@@ -166,7 +182,7 @@ public static class GameLibraryScanner
         }
 
         SortEntries(entries);
-        return deduplicate ? Deduplicate(entries) : entries;
+        return deduplicate ? Deduplicate(entries, log) : entries;
     }
 
     private static bool IsUnderAnyFolder(string path, IReadOnlyList<string> folders)
@@ -197,13 +213,14 @@ public static class GameLibraryScanner
     /// <param name="paths">Pending disc paths.</param>
     /// <param name="cachePath">Optional persistent cache path.</param>
     /// <param name="progress">Optional progress receiver for the number of inspected entries.</param>
-    /// <param name="cancellationToken">Cancellation token for a superseded scan.</param>
     /// <param name="coverDirectory">
     /// Optional directory containing cover images named after the disc files.
     /// </param>
     /// <param name="deduplicate">
     /// When true, disc images that share a 3DO game ID are collapsed to one entry.
     /// </param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    /// <param name="cancellationToken">Cancellation token for a superseded scan.</param>
     /// <returns>The enriched entries, sorted by title then path.</returns>
     public static IReadOnlyList<GameLibraryEntry> InspectPending(
         IReadOnlyList<string> paths,
@@ -211,6 +228,7 @@ public static class GameLibraryScanner
         IProgress<int>? progress = null,
         string? coverDirectory = null,
         bool deduplicate = true,
+        IAppLogger? logger = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(paths);
@@ -219,9 +237,10 @@ public static class GameLibraryScanner
             return [];
         }
 
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var entries = new ConcurrentBag<GameLibraryEntry>();
         var inspected = new ConcurrentDictionary<string, CachedLibraryEntry>(StringComparer.OrdinalIgnoreCase);
-        var coverIndex = new CoverIndex(coverDirectory);
+        var coverIndex = new CoverIndex(coverDirectory, log);
         var found = 0;
         var options = new ParallelOptions
         {
@@ -234,7 +253,7 @@ public static class GameLibraryScanner
             try
             {
                 var info = new FileInfo(file);
-                GameLibraryEntry? entry = Inspect(file, chdReadAheadHunks: 0, coverIndex);
+                GameLibraryEntry? entry = Inspect(file, chdReadAheadHunks: 0, coverIndex, log);
                 if (entry is null)
                 {
                     return;
@@ -256,7 +275,11 @@ public static class GameLibraryScanner
             {
                 // One malformed container must not fault the parallel scan; the file is
                 // simply left out (or reported by Inspect as an error entry).
-                Serilog.Log.Debug(exception, "Could not inspect library entry {Path}.", file);
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Could not inspect library entry {file}."),
+                    exception);
             }
         });
 
@@ -290,7 +313,7 @@ public static class GameLibraryScanner
 
         var result = entries.ToList();
         SortEntries(result);
-        return deduplicate ? Deduplicate(result) : result;
+        return deduplicate ? Deduplicate(result, log) : result;
     }
 
     /// <summary>Scans one or more folders, recursively, and returns fully inspected entries.</summary>
@@ -301,13 +324,14 @@ public static class GameLibraryScanner
     /// instead of reopening and hashing every disc.
     /// </param>
     /// <param name="progress">Optional progress receiver for the number of entries inspected.</param>
-    /// <param name="cancellationToken">Cancellation token for a superseded scan.</param>
     /// <param name="coverDirectory">
     /// Optional directory containing cover images named after the disc files.
     /// </param>
     /// <param name="deduplicate">
     /// When true, disc images that share a 3DO game ID are collapsed to one entry.
     /// </param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    /// <param name="cancellationToken">Cancellation token for a superseded scan.</param>
     /// <returns>Entries sorted by title then path.</returns>
     public static IReadOnlyList<GameLibraryEntry> Scan(
         IEnumerable<string> folders,
@@ -316,14 +340,17 @@ public static class GameLibraryScanner
         IProgress<int>? progress = null,
         string? coverDirectory = null,
         bool deduplicate = true,
+        IAppLogger? logger = null,
         CancellationToken cancellationToken = default)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         GameLibraryScanResult initial = BeginScan(
             folders,
             maximumDepth,
             cachePath,
             coverDirectory,
             deduplicate,
+            log,
             cancellationToken);
         if (initial.PendingPaths.Count == 0)
         {
@@ -336,13 +363,14 @@ public static class GameLibraryScanner
             progress,
             coverDirectory,
             deduplicate,
+            log,
             cancellationToken);
         var all = initial.Entries
             .Where(entry => !entry.Pending)
             .Concat(inspected)
             .ToList();
         SortEntries(all);
-        return deduplicate ? Deduplicate(all) : all;
+        return deduplicate ? Deduplicate(all, log) : all;
     }
 
     /// <summary>
@@ -351,9 +379,12 @@ public static class GameLibraryScanner
     /// copies, so the library lists the game once.
     /// </summary>
     /// <param name="entries">Entries to deduplicate.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The entries in their original order with one entry per known game ID.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="entries"/> is null.</exception>
-    public static IReadOnlyList<GameLibraryEntry> Deduplicate(IReadOnlyList<GameLibraryEntry> entries)
+    public static IReadOnlyList<GameLibraryEntry> Deduplicate(
+        IReadOnlyList<GameLibraryEntry> entries,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(entries);
         var byGameId = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -383,9 +414,11 @@ public static class GameLibraryScanner
 
         if (duplicates > 0)
         {
-            Serilog.Log.Debug(
-                "Library deduplicated {DuplicateCount} disc(s) that share a 3DO game ID.",
-                duplicates);
+            IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Library deduplicated {duplicates} disc(s) that share a 3DO game ID."));
         }
 
         return result;
@@ -429,19 +462,23 @@ public static class GameLibraryScanner
     /// <param name="coverDirectory">
     /// Optional directory containing cover images named after the disc files.
     /// </param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The entry, or null when the extension is not a supported disc container.</returns>
     public static GameLibraryEntry? Inspect(
         string path,
         int chdReadAheadHunks = 0,
-        string? coverDirectory = null)
+        string? coverDirectory = null,
+        IAppLogger? logger = null)
     {
-        return Inspect(path, chdReadAheadHunks, new CoverIndex(coverDirectory));
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        return Inspect(path, chdReadAheadHunks, new CoverIndex(coverDirectory, log), log);
     }
 
     private static GameLibraryEntry? Inspect(
         string path,
         int chdReadAheadHunks,
-        CoverIndex coverIndex)
+        CoverIndex coverIndex,
+        IAppLogger logger)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (!IsDiscPath(path))
@@ -488,7 +525,11 @@ public static class GameLibraryScanner
         {
             // Archive parsers can surface arbitrary exceptions for a corrupt container.
             // Keep the entry visible with its error instead of failing the whole scan.
-            Serilog.Log.Debug(exception, "Skipped unreadable library entry {Path}.", path);
+            logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Skipped unreadable library entry {path}."),
+                exception);
             return new GameLibraryEntry(
                 path,
                 FormatFor(path),
@@ -510,11 +551,16 @@ public static class GameLibraryScanner
     /// <param name="coverDirectory">
     /// Optional directory containing cover images named after the disc files.
     /// </param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The cover path, or an empty string when none exists.</returns>
-    public static string FindCover(string discPath, string? coverDirectory = null)
+    public static string FindCover(
+        string discPath,
+        string? coverDirectory = null,
+        IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(discPath);
-        return new CoverIndex(coverDirectory).Find(discPath);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        return new CoverIndex(coverDirectory, log).Find(discPath);
     }
 
     private static GameLibraryEntry CreateEntry(CachedLibraryEntry cached, CoverIndex coverIndex)
@@ -555,6 +601,7 @@ public static class GameLibraryScanner
     private static HashSet<string> CollectFolders(
         IEnumerable<string> folders,
         int maximumDepth,
+        IAppLogger logger,
         CancellationToken cancellationToken)
     {
         var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -565,7 +612,7 @@ public static class GameLibraryScanner
                 continue;
             }
 
-            CollectFiles(folder, maximumDepth, files, cancellationToken);
+            CollectFiles(folder, maximumDepth, files, logger, cancellationToken);
         }
 
         return files;
@@ -591,6 +638,7 @@ public static class GameLibraryScanner
         string folder,
         int depth,
         HashSet<string> files,
+        IAppLogger logger,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -607,7 +655,11 @@ public static class GameLibraryScanner
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Could not enumerate files in {Folder}.", folder);
+            logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Could not enumerate files in {folder}."),
+                exception);
             return;
         }
 
@@ -621,12 +673,16 @@ public static class GameLibraryScanner
             foreach (var directory in Directory.EnumerateDirectories(folder))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                CollectFiles(directory, depth - 1, files, cancellationToken);
+                CollectFiles(directory, depth - 1, files, logger, cancellationToken);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Could not enumerate subdirectories in {Folder}.", folder);
+            logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Could not enumerate subdirectories in {folder}."),
+                exception);
         }
     }
 
@@ -652,13 +708,15 @@ public static class GameLibraryScanner
     private sealed class CoverIndex
     {
         private readonly Lock _gate = new();
+        private readonly IAppLogger _logger;
         private readonly string? _coverDirectory;
         private readonly Dictionary<string, Dictionary<string, string>> _directoryIndexes =
             new(StringComparer.OrdinalIgnoreCase);
         private Dictionary<string, string>? _coverIndex;
 
-        internal CoverIndex(string? coverDirectory)
+        internal CoverIndex(string? coverDirectory, IAppLogger logger)
         {
+            _logger = logger;
             if (string.IsNullOrWhiteSpace(coverDirectory))
             {
                 return;
@@ -670,7 +728,11 @@ public static class GameLibraryScanner
             }
             catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
             {
-                Serilog.Log.Debug(exception, "Cover directory {Directory} could not be resolved.", coverDirectory);
+                _logger.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Cover directory {coverDirectory} could not be resolved."),
+                    exception);
             }
         }
 
@@ -689,7 +751,11 @@ public static class GameLibraryScanner
             }
             catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
             {
-                Serilog.Log.Debug(exception, "Disc path {Path} could not be resolved for cover lookup.", discPath);
+                _logger.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Disc path {discPath} could not be resolved for cover lookup."),
+                    exception);
                 return string.Empty;
             }
 
@@ -728,7 +794,7 @@ public static class GameLibraryScanner
             return index;
         }
 
-        private static Dictionary<string, string> BuildIndex(string directory)
+        private Dictionary<string, string> BuildIndex(string directory)
         {
             var index = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
@@ -753,7 +819,11 @@ public static class GameLibraryScanner
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
             {
-                Serilog.Log.Debug(exception, "Cover directory {Directory} could not be searched.", directory);
+                _logger.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Cover directory {directory} could not be searched."),
+                    exception);
             }
 
             return index;

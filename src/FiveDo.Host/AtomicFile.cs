@@ -1,5 +1,7 @@
 using System;
+using System.Globalization;
 using System.IO;
+using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
@@ -19,28 +21,34 @@ internal static class AtomicFile
     /// <param name="path">Destination path.</param>
     /// <param name="contents">Complete file contents.</param>
     /// <param name="description">Short description used in log messages.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when the file was written; otherwise <see langword="false"/>.</returns>
-    internal static bool WriteAllText(string path, string contents, string description)
+    internal static bool WriteAllText(
+        string path,
+        string contents,
+        string description,
+        IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(contents);
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
 
         var temporary = CreateTemporaryPath(path);
         try
         {
             CreateDirectory(path);
             File.WriteAllText(temporary, contents);
-            return Replace(temporary, path, description);
+            return Replace(temporary, path, description, log);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            LogFailure(exception, path, description);
+            LogFailure(exception, path, description, log);
             return false;
         }
         finally
         {
-            TryDelete(temporary);
+            TryDelete(temporary, log);
         }
     }
 
@@ -48,31 +56,41 @@ internal static class AtomicFile
     /// <param name="path">Destination path.</param>
     /// <param name="contents">Complete file contents.</param>
     /// <param name="description">Short description used in log messages.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when the file was written; otherwise <see langword="false"/>.</returns>
-    internal static bool WriteAllBytes(string path, ReadOnlySpan<byte> contents, string description)
+    internal static bool WriteAllBytes(
+        string path,
+        ReadOnlySpan<byte> contents,
+        string description,
+        IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
 
         var temporary = CreateTemporaryPath(path);
         try
         {
             CreateDirectory(path);
             File.WriteAllBytes(temporary, contents);
-            return Replace(temporary, path, description);
+            return Replace(temporary, path, description, log);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            LogFailure(exception, path, description);
+            LogFailure(exception, path, description, log);
             return false;
         }
         finally
         {
-            TryDelete(temporary);
+            TryDelete(temporary, log);
         }
     }
 
-    private static bool Replace(string temporary, string path, string description)
+    private static bool Replace(
+        string temporary,
+        string path,
+        string description,
+        IAppLogger logger)
     {
         try
         {
@@ -84,10 +102,10 @@ internal static class AtomicFile
             // The destination may be a cloud-sync placeholder or be held open without
             // delete sharing. Replacing its contents directly is not atomic, but it is
             // preferable to failing the save and aborting the caller.
-            Serilog.Log.Debug(
-                "Atomic replace for the {Description} at {Path} was denied; copying directly.",
-                description,
-                path);
+            logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Atomic replace for the {description} at {path} was denied; copying directly."));
             File.Copy(temporary, path, overwrite: true);
             return true;
         }
@@ -109,16 +127,20 @@ internal static class AtomicFile
         }
     }
 
-    private static void LogFailure(Exception exception, string path, string description)
+    private static void LogFailure(
+        Exception exception,
+        string path,
+        string description,
+        IAppLogger logger)
     {
-        Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-            exception,
-            "The {Description} at {Path} could not be written.",
-            description,
-            path);
+        logger.WithoutBugReport().Warning(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"The {description} at {path} could not be written."),
+            exception);
     }
 
-    private static void TryDelete(string path)
+    private static void TryDelete(string path, IAppLogger logger)
     {
         try
         {
@@ -129,7 +151,11 @@ internal static class AtomicFile
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "The temporary file {Path} could not be deleted.", path);
+            logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The temporary file {path} could not be deleted."),
+                exception);
         }
     }
 }

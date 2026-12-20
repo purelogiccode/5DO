@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -72,19 +75,23 @@ public sealed class LibraryMetadataCatalog
 {
     private readonly Dictionary<string, LibraryMetadataRecord> _byGameId = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, LibraryMetadataRecord> _byPath = new(StringComparer.OrdinalIgnoreCase);
+    private readonly IAppLogger _logger;
 
-    private LibraryMetadataCatalog()
+    private LibraryMetadataCatalog(IAppLogger logger)
     {
+        _logger = logger;
     }
 
     /// <summary>Gets an empty catalog.</summary>
-    public static LibraryMetadataCatalog Empty { get; } = new();
+    public static LibraryMetadataCatalog Empty { get; } = new(NullAppLogger.Instance);
 
     /// <summary>Loads a catalog from a JSON file.</summary>
     /// <param name="path">Metadata path. Defaults to <see cref="LibraryMetadataStore.DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The loaded catalog, or an empty catalog when the file is missing or invalid.</returns>
-    public static LibraryMetadataCatalog Load(string? path = null)
+    public static LibraryMetadataCatalog Load(string? path = null, IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var resolved = path ?? LibraryMetadataStore.DefaultPath;
         try
         {
@@ -98,14 +105,14 @@ public sealed class LibraryMetadataCatalog
                 LibraryMetadataJsonContext.Default.LibraryMetadata) ?? new LibraryMetadata();
             if (metadata.Version != LibraryMetadata.CurrentVersion)
             {
-                Serilog.Log.Debug(
-                    "Library metadata {Path} has unsupported version {Version}; ignoring it.",
-                    resolved,
-                    metadata.Version);
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Library metadata {resolved} has unsupported version {metadata.Version}; ignoring it."));
                 return Empty;
             }
 
-            var catalog = new LibraryMetadataCatalog();
+            var catalog = new LibraryMetadataCatalog(log);
             // JSON can deserialize null despite the non-nullable annotation.
             // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
             foreach (LibraryMetadataRecord record in metadata.Records ?? [])
@@ -128,7 +135,11 @@ public sealed class LibraryMetadataCatalog
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            Serilog.Log.Debug(exception, "Library metadata {Path} is unreadable; ignoring it.", resolved);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Library metadata {resolved} is unreadable; ignoring it."),
+                exception);
             return Empty;
         }
     }
@@ -203,7 +214,7 @@ public sealed class LibraryMetadataCatalog
         return normalized.Length > 8 ? normalized[..8] : normalized;
     }
 
-    private static string NormalizePath(string path)
+    private string NormalizePath(string path)
     {
         try
         {
@@ -211,7 +222,11 @@ public sealed class LibraryMetadataCatalog
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            Serilog.Log.Debug(exception, "Using the unnormalized library metadata path {Path}.", path);
+            _logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Using the unnormalized library metadata path {path}."),
+                exception);
             return path;
         }
     }
@@ -225,9 +240,11 @@ public static class LibraryMetadataStore
 
     /// <summary>Loads a metadata document.</summary>
     /// <param name="path">Metadata path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The loaded document, or an empty document when the file is missing or invalid.</returns>
-    public static LibraryMetadata Load(string? path = null)
+    public static LibraryMetadata Load(string? path = null, IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var resolved = path ?? DefaultPath;
         try
         {
@@ -260,7 +277,11 @@ public static class LibraryMetadataStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            Serilog.Log.Debug(exception, "Library metadata {Path} is unreadable; ignoring it.", resolved);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Library metadata {resolved} is unreadable; ignoring it."),
+                exception);
             return new LibraryMetadata();
         }
     }
@@ -291,23 +312,28 @@ public static class LibraryMetadataStore
     /// <summary>Adds or replaces the record for a game/path and saves the document.</summary>
     /// <param name="record">Record to store.</param>
     /// <param name="path">Metadata path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <exception cref="ArgumentException">Thrown when the record has neither a game ID nor a path.</exception>
-    public static void Upsert(LibraryMetadataRecord record, string? path = null)
+    public static void Upsert(
+        LibraryMetadataRecord record,
+        string? path = null,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(record);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var gameId = NormalizeGameId(record.GameId);
-        var fullPath = NormalizePath(record.Path);
+        var fullPath = NormalizePath(record.Path, log);
         if (gameId.Length == 0 && fullPath.Length == 0)
         {
             throw new ArgumentException("Metadata needs a game ID or disc path.", nameof(record));
         }
 
-        LibraryMetadata metadata = Load(path);
+        LibraryMetadata metadata = Load(path, log);
         for (var i = metadata.Records.Count - 1; i >= 0; i--)
         {
             LibraryMetadataRecord existing = metadata.Records[i];
             var existingId = NormalizeGameId(existing.GameId);
-            var existingPath = NormalizePath(existing.Path);
+            var existingPath = NormalizePath(existing.Path, log);
             if ((gameId.Length > 0 && existingId.Length > 0
                     && string.Equals(gameId, existingId, StringComparison.OrdinalIgnoreCase))
                 || (fullPath.Length > 0 && existingPath.Length > 0
@@ -318,19 +344,25 @@ public static class LibraryMetadataStore
         }
 
         metadata.Records.Add(record);
-        Save(metadata, path);
+        Save(metadata, path, log);
     }
 
     /// <summary>Removes the record matching a game ID or path and saves the document.</summary>
     /// <param name="gameId">4DO game ID, or empty.</param>
     /// <param name="discPath">Disc path, or empty.</param>
     /// <param name="path">Metadata path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when a record was removed.</returns>
-    public static bool Remove(string? gameId, string? discPath, string? path = null)
+    public static bool Remove(
+        string? gameId,
+        string? discPath,
+        string? path = null,
+        IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var normalizedId = NormalizeGameId(gameId);
-        var normalizedPath = NormalizePath(discPath);
-        LibraryMetadata metadata = Load(path);
+        var normalizedPath = NormalizePath(discPath, log);
+        LibraryMetadata metadata = Load(path, log);
         var removed = false;
         for (var i = metadata.Records.Count - 1; i >= 0; i--)
         {
@@ -338,7 +370,7 @@ public static class LibraryMetadataStore
             if ((normalizedId.Length > 0
                     && string.Equals(normalizedId, NormalizeGameId(existing.GameId), StringComparison.OrdinalIgnoreCase))
                 || (normalizedPath.Length > 0
-                    && string.Equals(normalizedPath, NormalizePath(existing.Path), StringComparison.OrdinalIgnoreCase)))
+                    && string.Equals(normalizedPath, NormalizePath(existing.Path, log), StringComparison.OrdinalIgnoreCase)))
             {
                 metadata.Records.RemoveAt(i);
                 removed = true;
@@ -347,7 +379,7 @@ public static class LibraryMetadataStore
 
         if (removed)
         {
-            Save(metadata, path);
+            Save(metadata, path, log);
         }
 
         return removed;
@@ -359,7 +391,7 @@ public static class LibraryMetadataStore
         return normalized.Length > 8 ? normalized[..8] : normalized;
     }
 
-    private static string NormalizePath(string? path)
+    private static string NormalizePath(string? path, IAppLogger logger)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -372,7 +404,11 @@ public static class LibraryMetadataStore
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            Serilog.Log.Debug(exception, "Using the unnormalized metadata path {Path}.", path);
+            logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Using the unnormalized metadata path {path}."),
+                exception);
             return path.Trim();
         }
     }
@@ -380,21 +416,30 @@ public static class LibraryMetadataStore
     /// <summary>Saves a metadata document atomically.</summary>
     /// <param name="metadata">Document to save.</param>
     /// <param name="path">Metadata path. Defaults to <see cref="DefaultPath"/>.</param>
-    public static void Save(LibraryMetadata metadata, string? path = null)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public static void Save(LibraryMetadata metadata, string? path = null, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(metadata);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var resolved = path ?? DefaultPath;
         try
         {
             var json = JsonSerializer.Serialize(metadata, LibraryMetadataJsonContext.Default.LibraryMetadata);
-            if (!AtomicFile.WriteAllText(resolved, json, "library metadata"))
+            if (!AtomicFile.WriteAllText(resolved, json, "library metadata", log))
             {
-                Serilog.Log.Debug("Library metadata {Path} could not be written.", resolved);
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Library metadata {resolved} could not be written."));
             }
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Library metadata {Path} could not be serialized.", resolved);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Library metadata {resolved} could not be serialized."),
+                exception);
         }
     }
 }

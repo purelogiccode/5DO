@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-20
 **Release:** v1.27.0 (per-game configuration, per-game save states, and audio sync)
-**Suite:** 3,594/3,594
+**Suite:** 3,602/3,602
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -22,8 +22,8 @@ measurement.
 ## 1. Recommended next work
 
 1. **Architecture hardening (P0, complete 2026-12-20):** `ARCH-01` through `ARCH-09` are
-   complete (§4.7). The review fixes landed on the `feat/architecture-hardening` branch,
-   with tests and documentation recorded in §4.7.
+   complete (§4.7). The review fixes landed on `master` (merged from
+   `feat/architecture-hardening`), with tests and documentation recorded in §4.7.
 2. **Code:** `VID-20` true-2x completeness and `SYS-31` ODE virtual-disc guest API
    (including the real ODE-aware homebrew browse/launch run) are shipped. The `VID-21`
    GPU CEL probe is explicitly deferred; it is not current release work. `UX-71`
@@ -664,7 +664,7 @@ history remains in git history; the checklist below is the current record.
 
 Architecture review follow-up. All items preserve emulation behavior and compatibility
 output. Evidence: Debug and Release builds 0 warnings/0 errors; Debug and Release
-suites both 3,594/3,594; `dotnet restore 5DO.sln --locked-mode`;
+suites both 3,602/3,602; `dotnet restore 5DO.sln --locked-mode`;
 `dotnet format --verify-no-changes`; `python -m mkdocs build --strict`; review findings
 and implementation in `Architecture.md` and `DeveloperGuide.md`.
 
@@ -739,8 +739,12 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   `UpdateCheckerTests.CheckAsync_UsesTheInjectedLoggerForDiagnostics`;
   `CoverService`, `CoverDownloader`, and `CoverStore` accept injected loggers and pass
   one through the cover pipeline; `SaveStateSlotManager`, `CoreRunner`,
-  `IpcControlServer`, and `GameDataService` accept injected loggers, and
+  `IpcControlServer`, `GameDataService`, `GameLibraryScanner`,
+  `LibraryMetadataCatalog`/`LibraryMetadataStore`, `LibraryState`/`LibraryStateStore`,
+  `MetadataCatalogClient`, and `AtomicFile` accept or forward injected loggers, and
   `IAppLogger.WithoutBugReport()` marks handled conditions for non-defect diagnostics.
+  `LibraryStoreLoggingTests` covers injected diagnostics and bug-report suppression for
+  library scanning, metadata/state stores, and metadata lookup.
   The process-wide logger remains configured only at entry points. `docs/Updates.md` records the
   HTTPS/SHA-256 trust anchor and the signed-manifest deferral under `REL-15`/`UX-16`.
 ---
