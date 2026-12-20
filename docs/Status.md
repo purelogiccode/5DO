@@ -20,18 +20,18 @@ Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes`, `j
 inspectcode --severity=WARNING` (0 results), `mkdocs build --strict` plus the
 compatibility-site data check, and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.27.0`).
 All five local RID archives (win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64)
-were rebuilt from final review commit `5a8e856a` and verified: `PACKAGE.txt` 1.27.0,
+were rebuilt from final Eye-of-Typhoon fix commit `580541f6` and verified: `PACKAGE.txt` 1.27.0,
 required docs/licenses, no stray PDB/XML files, PE/ELF/Mach-O architectures, win-arm64
 app-local runtime DLLs, macOS MoltenVK/Vulkan loader, and ten loose `game-configs/*.json`
 files matching the source hashes in every archive. The extracted win-x64 bundle CLI
 reports `5DO 1.27.0`, passes `selftest` 15/15 and `FRONTEND SMOKE OK 1.27.0`, and passed
-fresh-data seeding, external-edit/unknown-field persistence, seed-revision updates,
-final-binary CLI validation, and legacy `settings.json` migration; local copies and
-`SHA256SUMS.txt` are under `src/FiveDo.Frontend.Avalonia/bin/Release` (the macOS archive
-is the tar.gz intermediate pending the native DMG workflow). CI (run `50596484601`),
-Docs (`50596484531`), CodeQL (`50596484447`), Scorecard (`50596484460`), Platform
-runtime validation (`50596484451`), Differential harness (`50610528000`), and Fuzz
-(`50606893194`) passed on `5a8e856a`. The `v1.27.0` tag and native release
+fresh-data seeding, external-edit/unknown-field persistence, seed-revision updates, the
+Eye of Typhoon legacy unmarked seed migration, final-binary CLI validation, and legacy
+`settings.json` migration; local copies and `SHA256SUMS.txt` are under
+`src/FiveDo.Frontend.Avalonia/bin/Release` (the macOS archive is the tar.gz intermediate
+pending the native DMG workflow). CI (run `50638490646`), Docs (`50638490543`), CodeQL
+(`50638490495`), Scorecard (`50638490536`), and Platform runtime validation
+(`50638490694`) passed on `580541f6`. The `v1.27.0` tag and native release
 assets/packages remain pending; the tag has not been created yet. Details:
 [ReleaseNotes-1.27.0.md](ReleaseNotes-1.27.0.md),
 [ImplementationPlan.md](ImplementationPlan.md), [TestCorpus.md](TestCorpus.md),

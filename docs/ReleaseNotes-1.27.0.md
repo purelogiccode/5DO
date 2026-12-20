@@ -99,18 +99,17 @@ beyond-title result carry forward from v1.26.0.
 - Desktop `--smoke-test`: `FRONTEND SMOKE OK 1.27.0` (source tree and extracted win-x64
   bundle).
 - Local release bundle checks rebuilt all five RID archives (win-x64, win-arm64,
-  linux-x64, linux-arm64, osx-arm64) from final review commit `5a8e856a` and verified
-  `PACKAGE.txt`, required docs/licenses, no stray PDB/XML files, apphost/native
+  linux-x64, linux-arm64, osx-arm64) from final Eye-of-Typhoon fix commit `580541f6` and
+  verified `PACKAGE.txt`, required docs/licenses, no stray PDB/XML files, apphost/native
   architectures, and all ten loose `game-configs/*.json` files matching the source
   hashes in every archive. The extracted win-x64 bundle CLI reports `5DO 1.27.0`, passes
   `selftest` 15/15, and passed fresh-data seeding, external-edit/unknown-field
-  persistence, seed-revision updates, final-binary CLI validation, and legacy
-  `settings.json` migration checks.
-- CI (run `50596484601`), Docs (`50596484531`), CodeQL (`50596484447`), Scorecard
-  (`50596484460`), Platform runtime validation (`50596484451`), Differential harness
-  (`50610528000`), and Fuzz (`50606893194`) passed on `5a8e856a`. The macOS DMG, Windows
-  setup installers, Linux packages, checksums, and tag release remain for the native
-  release workflow after tagging.
+  persistence, seed-revision updates, the Eye of Typhoon legacy unmarked seed migration
+  to `4,0,9,4`, final-binary CLI validation, and legacy `settings.json` migration checks.
+- CI (run `50638490646`), Docs (`50638490543`), CodeQL (`50638490495`), Scorecard
+  (`50638490536`), and Platform runtime validation (`50638490694`) passed on `580541f6`.
+  The macOS DMG, Windows setup installers, Linux packages, checksums, and tag release
+  remain for the native release workflow after tagging.
 
 ## Known issues
 

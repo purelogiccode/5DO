@@ -5763,3 +5763,18 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
 - **Tests.** Added regression coverage for the 9-pixel right crop across all three game
   IDs, preservation of custom unmarked files, and migration of untouched unmarked seed
   copies (including preservation of an extra user field).
+- **Final validation.** Full Debug and Release suites **3,553/3,553** each; Debug/Release
+  build 0 warnings/0 errors; `dotnet format --verify-no-changes`, InspectCode
+  (0 results), `mkdocs build --strict`, compatibility-site data check, and desktop
+  smoke passed.
+- **Rebuilt bundles and CI (2026-12-20).** Rebuilt all five RID archives from final fix
+  commit `580541f6` and reverified checksums (`65edde15...` win-x64, `02451e59...`
+  win-arm64, `ff9968d3...` linux-x64, `d6fe7175...` linux-arm64, `cd15c8ab...`
+  osx-arm64), `PACKAGE.txt` 1.27.0/`580541f6`, required docs/licenses, no stray
+  PDB/XML, PE/ELF/Mach-O architectures, macOS MoltenVK/Vulkan loader, and all ten loose
+  `game-configs/*.json` hashes. The rebuilt win-x64 bundle passed `selftest` 15/15,
+  `FRONTEND SMOKE OK 1.27.0`, fresh seeding, external-edit/unknown-field preservation,
+  seed-revision updates, the Eye of Typhoon legacy unmarked seed migration to `4,0,9,4`,
+  final-binary CLI validation, and legacy migration. CI run `50638490646`, Docs
+  `50638490543`, CodeQL `50638490495`, Scorecard `50638490536`, and Platform runtime
+  `50638490694` passed on `580541f6`; the tag has not been created.
