@@ -706,7 +706,8 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   `CoverCommand`, `MovieCommand`, `BiosCommand`, `NvramCommand`, `AudioCommand`, and
   `DiagnosticsCommand` are separate CLI command classes with shared `ParsedOptions`/
   `InlineProgress` helpers in `CliOptions.cs`; `CpuFrameSurface` owns the CPU
-  bitmap/pixel/timer loop. Headless lifecycle coverage:
+  bitmap/pixel/timer loop; `OsdOverlayPresenter` owns the OSD queue/rows/timer; and
+  `ScreenshotNaming` owns unique-path/sanitize rules in Host. Headless lifecycle coverage:
   `tests/FiveDo.Tests/Host/GameSessionBootstrapperTests.cs`. Remaining handler grouping
   in `MainWindow`/`Program.cs` is incremental for future feature work.
 - [X] **ARCH-06 - Host module boundaries, IPC decoupling, and Core file-I/O removal.**
@@ -737,8 +738,8 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   accepts an injected logger through `UpdateCheckOptions.Logger` and is covered by
   `UpdateCheckerTests.CheckAsync_UsesTheInjectedLoggerForDiagnostics`;
   `CoverService`, `CoverDownloader`, and `CoverStore` accept injected loggers and pass
-  one through the cover pipeline. The process-wide logger remains configured only at
-  entry points. `docs/Updates.md` records the
+  one through the cover pipeline; `SaveStateSlotManager` accepts an injected logger.
+  The process-wide logger remains configured only at entry points. `docs/Updates.md` records the
   HTTPS/SHA-256 trust anchor and the signed-manifest deferral under `REL-15`/`UX-16`.
 ---
 

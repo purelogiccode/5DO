@@ -101,10 +101,8 @@ public partial class MainWindow : Window, IDisposable
     private int _moviePlaybackFrameSpan;
     private int _moviePlaybackCompletionPosted;
     private DispatcherTimer? _movieTimer;
-    private readonly OsdNotifications _osdNotifications = new();
-    private readonly ObservableCollection<OsdEntry> _osdEntries = [];
+    private readonly OsdOverlayPresenter _osdOverlay;
     private readonly Button[] _quickMenuButtons;
-    private DispatcherTimer? _osdTimer;
     private DispatcherTimer? _achievementUnlockTimer;
     private bool _quickMenuOpen;
     private bool _quickMenuResumeAfterClose;
@@ -308,11 +306,13 @@ public partial class MainWindow : Window, IDisposable
             "Desktop shell starting ({Version}).",
             FiveDoVersion.Version);
 
-        _osdNotifications.Lifetime = TimeSpan.FromMilliseconds(Math.Clamp(
-            _settings.OsdDurationMilliseconds,
-            OsdOptions.MinDurationMilliseconds,
-            OsdOptions.MaxDurationMilliseconds));
-        OsdList.ItemsSource = _osdEntries;
+        _osdOverlay = new OsdOverlayPresenter(
+            OsdList,
+            () => _settings.OsdEnabled,
+            TimeSpan.FromMilliseconds(Math.Clamp(
+                _settings.OsdDurationMilliseconds,
+                OsdOptions.MinDurationMilliseconds,
+                OsdOptions.MaxDurationMilliseconds)));
         _quickMenuButtons =
         [
             QuickMenuResumeButton,
@@ -3568,7 +3568,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : SanitizeFileName(_gameName);
+        var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : ScreenshotNaming.SanitizeFileName(_gameName);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Record audio",
@@ -3732,7 +3732,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : SanitizeFileName(_gameName);
+        var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : ScreenshotNaming.SanitizeFileName(_gameName);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Record GIF",
@@ -3876,7 +3876,7 @@ public partial class MainWindow : Window, IDisposable
             }
         }
 
-        var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : SanitizeFileName(_gameName);
+        var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : ScreenshotNaming.SanitizeFileName(_gameName);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Record MP4",
@@ -4375,8 +4375,8 @@ public partial class MainWindow : Window, IDisposable
         }
 
         var directory = _settings.ResolveScreenshotDirectory();
-        var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : SanitizeFileName(_gameName);
-        var labelPart = string.IsNullOrWhiteSpace(label) ? string.Empty : $"-{SanitizeFileName(label)}";
+        var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : ScreenshotNaming.SanitizeFileName(_gameName);
+        var labelPart = string.IsNullOrWhiteSpace(label) ? string.Empty : $"-{ScreenshotNaming.SanitizeFileName(label)}";
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture);
         ScreenshotFormat format = _settings.ScreenshotFormat;
         var extension = format switch
@@ -4386,7 +4386,7 @@ public partial class MainWindow : Window, IDisposable
             _ => ".png",
         };
         var baseName = $"{name}-{stamp}{labelPart}-f{_machine.FramesExecuted:D6}";
-        var path = ResolveUniquePath(directory, baseName, extension);
+        var path = ScreenshotNaming.ResolveUniquePath(directory, baseName, extension);
         var nativePath = Path.Combine(
             directory,
             Path.GetFileNameWithoutExtension(path) + "-native" + extension);
@@ -4528,7 +4528,7 @@ public partial class MainWindow : Window, IDisposable
         var directory = string.IsNullOrWhiteSpace(_settings.SaveDirectory)
             ? AppSettingsStore.DefaultDirectory
             : _settings.SaveDirectory;
-        var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : SanitizeFileName(_gameName);
+        var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : ScreenshotNaming.SanitizeFileName(_gameName);
         var stamp = DateTime.Now.ToString(
             "yyyyMMdd-HHmmss",
             CultureInfo.InvariantCulture);
@@ -4621,7 +4621,7 @@ public partial class MainWindow : Window, IDisposable
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Record 5DO Movie",
-            SuggestedFileName = $"{SanitizeFileName(_gameName.Length > 0 ? _gameName : "5do")}-{suffix}-{stamp}.5domovie",
+            SuggestedFileName = $"{ScreenshotNaming.SanitizeFileName(_gameName.Length > 0 ? _gameName : "5do")}-{suffix}-{stamp}.5domovie",
             DefaultExtension = "5domovie",
             FileTypeChoices = [new FilePickerFileType("5DO movie") { Patterns = ["*.5domovie"] }],
         }).ConfigureAwait(true);
@@ -5134,39 +5134,6 @@ public partial class MainWindow : Window, IDisposable
                 "Screenshot metadata could not be written for {Path}.",
                 path);
         }
-    }
-
-    internal static string ResolveUniquePath(string directory, string baseName, string extension)
-    {
-        var path = Path.Combine(directory, baseName + extension);
-        for (var suffix = 2; File.Exists(path) || File.Exists(GetNativeSibling(path)); suffix++)
-        {
-            path = Path.Combine(directory, $"{baseName}-{suffix}{extension}");
-        }
-
-        return path;
-    }
-
-    private static string GetNativeSibling(string path)
-    {
-        return Path.Combine(
-            Path.GetDirectoryName(path) ?? string.Empty,
-            Path.GetFileNameWithoutExtension(path) + "-native" + Path.GetExtension(path));
-    }
-
-    private static string SanitizeFileName(string value)
-    {
-        var invalid = Path.GetInvalidFileNameChars();
-        var buffer = value.ToCharArray();
-        for (var i = 0; i < buffer.Length; i++)
-        {
-            if (Array.IndexOf(invalid, buffer[i]) >= 0)
-            {
-                buffer[i] = '-';
-            }
-        }
-
-        return new string(buffer).Trim();
     }
 
     private void ShowError(string title, string message)
@@ -8438,13 +8405,9 @@ public partial class MainWindow : Window, IDisposable
             or OsdPosition.TopRight
             ? global::Avalonia.Layout.VerticalAlignment.Top
             : global::Avalonia.Layout.VerticalAlignment.Bottom;
-        _osdNotifications.Lifetime = TimeSpan.FromMilliseconds(options.DurationMilliseconds);
-        if (!options.Enabled)
-        {
-            _osdNotifications.Clear();
-            SyncOsdEntries();
-            _osdTimer?.Stop();
-        }
+        _osdOverlay.ApplySettings(
+            TimeSpan.FromMilliseconds(options.DurationMilliseconds),
+            options.Enabled);
     }
 
     private RetroAchievementsService CreateAchievementsService(IAchievementMemory memory) =>
@@ -8776,44 +8739,7 @@ public partial class MainWindow : Window, IDisposable
         OsdSeverity severity = OsdSeverity.Info,
         string? badgeUrl = null)
     {
-        if (!_settings.OsdEnabled)
-        {
-            return;
-        }
-
-        if (_osdNotifications.Enqueue(text, severity, DateTimeOffset.UtcNow, badgeUrl) is null)
-        {
-            return;
-        }
-
-        SyncOsdEntries();
-        if (_osdTimer is null)
-        {
-            _osdTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
-            _osdTimer.Tick += (_, _) =>
-            {
-                if (_osdNotifications.RemoveExpired(DateTimeOffset.UtcNow) > 0)
-                {
-                    SyncOsdEntries();
-                }
-
-                if (_osdNotifications.Count == 0)
-                {
-                    _osdTimer?.Stop();
-                }
-            };
-        }
-
-        _osdTimer.Start();
-    }
-
-    private void SyncOsdEntries()
-    {
-        _osdEntries.Clear();
-        foreach (OsdMessage message in _osdNotifications.Messages)
-        {
-            _osdEntries.Add(new OsdEntry(message.Text, message.Severity, message.BadgeUrl));
-        }
+        _ = _osdOverlay.Show(text, severity, badgeUrl);
     }
 
     private void ToggleQuickMenu()

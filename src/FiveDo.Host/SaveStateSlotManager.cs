@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using FiveDo.Core;
 using FiveDo.Diagnostics;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Machine;
 using FiveDo.Video;
 
@@ -26,13 +28,17 @@ public sealed class SaveStateSlotManager
     private const string MetadataExtension = ".json";
     private const string ThumbnailExtension = ".png";
 
+    private readonly IAppLogger _logger;
+
     /// <summary>Initializes a new instance of the <see cref="SaveStateSlotManager"/> class.</summary>
     /// <param name="directory">Directory that holds the slot files.</param>
     /// <param name="slotCount">Number of slots. Defaults to ten.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <exception cref="ArgumentException">Thrown when the directory is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the slot count is not positive.</exception>
-    public SaveStateSlotManager(string directory, int slotCount = 10)
+    public SaveStateSlotManager(string directory, int slotCount = 10, IAppLogger? logger = null)
     {
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.State);
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentOutOfRangeException.ThrowIfLessThan(slotCount, 1);
         Directory = Path.GetFullPath(directory);
@@ -224,7 +230,7 @@ public sealed class SaveStateSlotManager
             or JsonException or NotSupportedException)
         {
             // The sidecar is optional; the state file is already complete.
-            Serilog.Log.Debug(exception, "Save-slot metadata could not be written for slot {Slot}.", target);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Save-slot metadata could not be written for slot {target}."), exception);
         }
 
         CurrentSlot = target;
@@ -427,7 +433,7 @@ public sealed class SaveStateSlotManager
         }
         catch (Exception exception) when (exception is InvalidStateException or IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Save slot {Slot} could not be inspected.", slot);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Save slot {slot} could not be inspected."), exception);
             return new SaveStateSlotInfo(
                 slot,
                 statePath,
@@ -465,7 +471,7 @@ public sealed class SaveStateSlotManager
         return CurrentSlot;
     }
 
-    private static void WriteStateFile(string path, byte[] bytes)
+    private void WriteStateFile(string path, byte[] bytes)
     {
         var temporary = path + "." + Path.GetRandomFileName() + ".tmp";
         try
@@ -500,7 +506,7 @@ public sealed class SaveStateSlotManager
             or NotSupportedException)
         {
             // A thumbnail is optional; never fail a state save because the preview could not be written.
-            Serilog.Log.Debug(exception, "Save-slot thumbnail could not be written for slot {Slot}.", slot);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Save-slot thumbnail could not be written for slot {slot}."), exception);
         }
     }
 
@@ -521,7 +527,7 @@ public sealed class SaveStateSlotManager
         }
     }
 
-    private static void TryDelete(string path)
+    private void TryDelete(string path)
     {
         try
         {
@@ -532,7 +538,7 @@ public sealed class SaveStateSlotManager
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "The temporary save-slot file {Path} could not be deleted.", path);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"The temporary save-slot file {path} could not be deleted."), exception);
         }
     }
 
@@ -552,7 +558,7 @@ public sealed class SaveStateSlotManager
         }
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Save-slot metadata could not be read for slot {Slot}.", slot);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Save-slot metadata could not be read for slot {slot}."), exception);
             return null;
         }
     }
