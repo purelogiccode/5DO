@@ -703,9 +703,10 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   and host hooks; desktop, CLI run/trace/netplay/state helpers, and frontend audio soak
   use it, and no frontend or CLI project constructs `FiveDoMachine`/`CoreRunner`
   directly. `MainWindowIpcSession` separates the IPC session adapter from `MainWindow`;
-  `CoverCommand`/`MovieCommand` are separate CLI command classes with shared
-  `ParsedOptions`/`InlineProgress` helpers in `CliOptions.cs`; `CpuFrameSurface` owns
-  the CPU bitmap/pixel/timer loop. Headless lifecycle coverage:
+  `CoverCommand`, `MovieCommand`, `BiosCommand`, `NvramCommand`, `AudioCommand`, and
+  `DiagnosticsCommand` are separate CLI command classes with shared `ParsedOptions`/
+  `InlineProgress` helpers in `CliOptions.cs`; `CpuFrameSurface` owns the CPU
+  bitmap/pixel/timer loop. Headless lifecycle coverage:
   `tests/FiveDo.Tests/Host/GameSessionBootstrapperTests.cs`. Remaining handler grouping
   in `MainWindow`/`Program.cs` is incremental for future feature work.
 - [X] **ARCH-06 - Host module boundaries, IPC decoupling, and Core file-I/O removal.**

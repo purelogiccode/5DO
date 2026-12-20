@@ -141,13 +141,13 @@ internal static class Program
                     "metadata" => MetadataCommand(args),
                     "settings" => SettingsCommand(args),
                     "fs" => FsCommand(args),
-                    "bios" => Bios(args),
+                    "bios" => BiosCommand.Run(args),
                     "cheat" => CheatCommand(args),
                     "memory" => MemoryCommand(args),
-                    "nvram" => NvramCommand(args),
+                    "nvram" => NvramCommand.Run(args),
                     "movie" => MovieCommand.Run(args),
-                    "audio" => AudioCommand(args),
-                    "diagnostics" => DiagnosticsCommand(args),
+                    "audio" => AudioCommand.Run(args),
+                    "diagnostics" => DiagnosticsCommand.Run(args),
                     "doctor" => DoctorCommand.Run(args),
                     "state" => State(args),
                     "bench" => Bench(args),
@@ -5760,229 +5760,6 @@ internal static class Program
         return 0;
     }
 
-    private static int Bios(string[] args)
-    {
-        if (args.Length < 2)
-        {
-            throw new ArgumentException("bios needs the 'info', 'list', 'scan', or 'select' subcommand.", nameof(args));
-        }
-
-        return args[1].ToLowerInvariant() switch
-        {
-            "info" => BiosInfo(args),
-            "list" => BiosList(args),
-            "scan" => BiosList(args),
-            "discover" => BiosDiscover(args),
-            "select" => BiosSelect(args),
-            _ => throw new ArgumentException(
-                $"Unknown bios subcommand '{args[1]}'. Supported: info, list, scan, discover, select.",
-                nameof(args)),
-        };
-    }
-
-    private static int BiosInfo(string[] args)
-    {
-        ParsedOptions options = Parse(args, startIndex: 2);
-        var path = options.Positional ?? throw new ArgumentException("bios info needs a path.", nameof(args));
-        var bios2Path = options.Get("--bios2");
-        BiosProfile profile = BiosLibrary.Describe(path);
-        BiosImage? image = profile.IsPrimary ? BiosImage.Load(path, bios2Path) : null;
-        var result = new CliBiosInfoResult(
-            Ok: true,
-            Path: path,
-            Size: checked((int)profile.Size),
-            Md5: profile.Md5,
-            Anvil: profile.IsAnvil,
-            AnvilKind: image?.AnvilKind ?? 0,
-            Name: profile.Name,
-            Kind: profile.Kind.ToString(),
-            Territory: profile.Territory.ToString(),
-            VideoStandard: profile.VideoStandard.ToString(),
-            Region: profile.RegionLabel,
-            Kanji: profile.IsKanji,
-            Patched: profile.IsPatched,
-            RsaDisabled: profile.IsRsaDisabled,
-            RsaPatchSites: image?.RsaPatchSites ?? 0,
-            Preference: profile.Preference,
-            Notes: profile.Notes,
-            Md5Bios2: image?.Md5Bios2 ?? string.Empty);
-
-        if (options.Json)
-        {
-            Console.WriteLine(JsonSerializer.Serialize(result, CliJsonContext.Default.CliBiosInfoResult));
-        }
-        else
-        {
-            Console.WriteLine($"path:     {result.Path}");
-            Console.WriteLine($"size:     {result.Size}");
-            Console.WriteLine($"md5:      {result.Md5}");
-            Console.WriteLine($"name:     {result.Name}");
-            Console.WriteLine($"kind:     {result.Kind}");
-            Console.WriteLine($"region:   {result.Region}");
-            Console.WriteLine($"kanji:    {result.Kanji}");
-            Console.WriteLine($"anvil:    {result.Anvil} (kind {result.AnvilKind})");
-            Console.WriteLine($"patched:  {result.Patched}");
-            Console.WriteLine($"no rsa:   {result.RsaDisabled} (patch sites {result.RsaPatchSites})");
-            Console.WriteLine($"md5 bios2: {result.Md5Bios2}");
-            Console.WriteLine($"notes:    {result.Notes}");
-        }
-
-        return 0;
-    }
-
-    private static int BiosList(string[] args)
-    {
-        ParsedOptions options = Parse(args, startIndex: 2);
-        var folder = options.Positional ?? throw new ArgumentException("bios list/scan needs a folder.", nameof(args));
-        var recursive = HasFlag(args, "--recursive");
-        BiosLibrary library = BiosLibrary.Scan(folder, recursive: recursive);
-        var profiles = library.Profiles.Select(CliBiosProfileResult.FromProfile).ToArray();
-        var result = new CliBiosScanResult(
-            Ok: true,
-            Folder: Path.GetFullPath(folder),
-            PrimaryCount: library.Primaries.Count,
-            SecondaryCount: library.Secondaries.Count,
-            ErrorCount: library.Errors.Count,
-            Profiles: profiles,
-            Errors: library.Errors);
-
-        if (options.Json)
-        {
-            Console.WriteLine(JsonSerializer.Serialize(result, CliJsonContext.Default.CliBiosScanResult));
-        }
-        else
-        {
-            Console.WriteLine($"folder:    {result.Folder}");
-            Console.WriteLine($"primary:   {result.PrimaryCount}");
-            Console.WriteLine($"secondary: {result.SecondaryCount}");
-            Console.WriteLine($"errors:    {result.ErrorCount}");
-            foreach (CliBiosProfileResult profile in profiles)
-            {
-                Console.WriteLine(
-                    $"{profile.Kind,-9} {profile.Md5}  {profile.Region,-18} {profile.Name}  ({profile.Path})");
-                if (profile.Kanji || profile.Anvil || profile.Patched || profile.RsaDisabled)
-                {
-                    Console.WriteLine(
-                        $"          kanji={profile.Kanji} anvil={profile.Anvil} patched={profile.Patched} noRsa={profile.RsaDisabled}");
-                }
-            }
-
-            foreach (var error in library.Errors)
-            {
-                Console.WriteLine($"error: {error}");
-            }
-        }
-
-        return 0;
-    }
-
-    private static int BiosDiscover(string[] args)
-    {
-        ParsedOptions options = Parse(args, startIndex: 2);
-        var recursive = HasFlag(args, "--recursive");
-        var folder = options.Get("--folder");
-        BiosDiscoveryResult discovery = folder is null
-            ? BiosDiscovery.DiscoverDefault(recursive)
-            : BiosDiscovery.Discover(
-                [new BiosDiscoveryLocation(folder, "--folder")],
-                recursive);
-        CliBiosDiscoveryResult result = CliBiosDiscoveryResult.From(discovery);
-
-        if (options.Json)
-        {
-            Console.WriteLine(JsonSerializer.Serialize(
-                result,
-                CliJsonContext.Default.CliBiosDiscoveryResult));
-            return 0;
-        }
-
-        foreach (CliBiosDiscoveryFolder discovered in result.Folders)
-        {
-            if (!discovered.Exists)
-            {
-                Console.WriteLine($"{discovered.Path} ({discovered.Source}): missing");
-                continue;
-            }
-
-            Console.WriteLine(
-                $"{discovered.Path} ({discovered.Source}): {discovered.PrimaryCount} primary, {discovered.SecondaryCount} secondary");
-            foreach (CliBiosProfileResult profile in discovered.Primaries)
-            {
-                Console.WriteLine(
-                    $"  {profile.Kind,-9} {profile.Md5}  {profile.Region,-18} {profile.Name}  ({profile.Path})");
-            }
-
-            foreach (var error in discovered.Errors)
-            {
-                Console.WriteLine($"  error: {error}");
-            }
-        }
-
-        Console.WriteLine(result.HasBios
-            ? $"preferred: {result.PreferredName} ({result.PreferredRegion}) at {result.PreferredPath}"
-            : "preferred: none; open File > BIOS or set FIVEDO_BIOS_DIR");
-        return 0;
-    }
-
-    private static int BiosSelect(string[] args)
-    {
-        ParsedOptions options = Parse(args, startIndex: 2);
-        var discPath = options.Positional ?? throw new ArgumentException("bios select needs a disc path.", nameof(args));
-        var folder = options.Get("--folder")
-            ?? throw new ArgumentException("bios select needs --folder <path>.", nameof(args));
-        var recursive = HasFlag(args, "--recursive");
-        using IDiscSource disc = DiscImageFactory.Open(discPath);
-        var gameId = disc.SectorCount >= 2 ? GameId.Compute(disc) : string.Empty;
-        GameRecord? record = gameId.Length == 0 ? null : GameDatabase.Default.FindByChecksum(gameId);
-        BiosLibrary library = BiosLibrary.Scan(folder, recursive: recursive);
-        BiosSelection selection = library.SelectForGame(
-            record,
-            new BiosSelectionOptions(
-                AllowPatched: HasFlag(args, "--allow-patched"),
-                RequireKanji: HasFlag(args, "--require-kanji"),
-                PreferAnvil: HasFlag(args, "--prefer-anvil"),
-                PreferredMd5: options.Get("--md5"),
-                DiscName: discPath,
-                AllowUnsignedDiscs: HasFlag(args, "--allow-unsigned-discs")));
-        var result = new CliBiosSelectionResult(
-            Ok: selection.HasBios,
-            GameId: gameId,
-            GameName: record?.Name ?? Path.GetFileNameWithoutExtension(discPath),
-            Regions: record?.Regions ?? string.Empty,
-            Reason: selection.Reason,
-            Primary: selection.Primary is null ? null : CliBiosProfileResult.FromProfile(selection.Primary),
-            Secondary: selection.Secondary is null ? null : CliBiosProfileResult.FromProfile(selection.Secondary),
-            Warnings: library.Errors);
-
-        if (options.Json)
-        {
-            Console.WriteLine(JsonSerializer.Serialize(result, CliJsonContext.Default.CliBiosSelectionResult));
-        }
-        else
-        {
-            Console.WriteLine($"game:    {result.GameName} ({result.GameId})");
-            Console.WriteLine($"regions: {result.Regions}");
-            Console.WriteLine($"reason:  {result.Reason}");
-            if (result.Primary is not null)
-            {
-                Console.WriteLine($"primary: {result.Primary.Name} ({result.Primary.Md5})");
-                Console.WriteLine($"         {result.Primary.Path}");
-            }
-
-            if (result.Secondary is not null)
-            {
-                Console.WriteLine($"bios2:   {result.Secondary.Name} ({result.Secondary.Md5})");
-                Console.WriteLine($"         {result.Secondary.Path}");
-            }
-
-            foreach (var warning in result.Warnings)
-            {
-                Console.WriteLine($"warning: {warning}");
-            }
-        }
-
-        return selection.HasBios ? 0 : 1;
-    }
 
     private static int State(string[] args)
     {
@@ -6785,175 +6562,6 @@ internal static class Program
         }
     }
 
-    private static int NvramCommand(string[] args)
-    {
-        if (args.Length < 2)
-        {
-            throw new ArgumentException(
-                "nvram needs path, list, export, import, or reset.",
-                nameof(args));
-        }
-
-        var subcommand = args[1].ToLowerInvariant();
-        ParsedOptions options = Parse(args, startIndex: 2);
-        var directory = options.Get("--dir") ?? AppSettingsStore.DefaultDirectory;
-        var mode = ParseNvramStorageMode(options.Get("--mode"));
-        var version = ParseNvramVersion(options.Get("--version"));
-        var discPath = options.Positional;
-        string? gameId = null;
-        if (discPath is not null)
-        {
-            using IDiscSource disc = DiscImageFactory.Open(discPath);
-            gameId = GameId.Compute(disc);
-        }
-
-        switch (subcommand)
-        {
-            case "path":
-                {
-                    var path = NvramLayout.Resolve(directory, mode, version, gameId);
-                    var exists = File.Exists(path);
-                    var length = exists ? new FileInfo(path).Length : 0;
-                    var result = new CliNvramPathResult(
-                        Ok: true,
-                        Path: path,
-                        Mode: mode == NvramStorageMode.PerGame ? "per-game" : "global",
-                        Version: version,
-                        GameId: gameId,
-                        Exists: exists,
-                        Length: length);
-                    if (options.Json)
-                    {
-                        Console.WriteLine(JsonSerializer.Serialize(result, CliJsonContext.Default.CliNvramPathResult));
-                    }
-                    else
-                    {
-                        Console.WriteLine($"path:     {result.Path}");
-                        Console.WriteLine($"mode:     {result.Mode}");
-                        Console.WriteLine($"version:  {result.Version}");
-                        Console.WriteLine($"game:     {result.GameId ?? "(shared)"}");
-                        Console.WriteLine($"exists:   {(result.Exists ? "yes" : "no")}");
-                        Console.WriteLine($"size:     {result.Length} bytes");
-                    }
-
-                    return 0;
-                }
-
-            case "list":
-                {
-                    IReadOnlyList<NvramFile> files = NvramLayout.Enumerate(directory);
-                    var entries = files
-                        .Select(file => new CliNvramEntry(
-                            Path: file.Path,
-                            Mode: file.Mode == NvramStorageMode.PerGame ? "per-game" : "global",
-                            Version: file.Version,
-                            GameId: file.GameId,
-                            Length: file.Length,
-                            LastWriteTimeUtc: file.LastWriteTimeUtc))
-                        .ToArray();
-                    if (options.Json)
-                    {
-                        Console.WriteLine(JsonSerializer.Serialize(
-                            new CliNvramListResult(true, Path.GetFullPath(directory), entries),
-                            CliJsonContext.Default.CliNvramListResult));
-                    }
-                    else
-                    {
-                        Console.WriteLine($"directory: {Path.GetFullPath(directory)}");
-                        if (entries.Length == 0)
-                        {
-                            Console.WriteLine("(no NVRAM images)");
-                        }
-
-                        foreach (CliNvramEntry entry in entries)
-                        {
-                            var saved = entry.LastWriteTimeUtc?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "unknown";
-                            var game = string.IsNullOrEmpty(entry.GameId) ? "shared" : entry.GameId;
-                            Console.WriteLine(
-                                $"{entry.Mode,-8} v{entry.Version} {game,-32} {entry.Length,8} bytes  {saved}  {entry.Path}");
-                        }
-                    }
-
-                    return 0;
-                }
-
-            case "export":
-                {
-                    var output = options.Get("--out")
-                        ?? throw new ArgumentException("nvram export needs --out <path>.", nameof(args));
-                    var path = NvramLayout.Resolve(directory, mode, version, gameId);
-                    NvramImage image = LoadNvramImage(
-                        path,
-                        NvramLayout.GetFallbackPaths(directory, mode, version, gameId));
-                    var outputDirectory = Path.GetDirectoryName(Path.GetFullPath(output));
-                    if (!string.IsNullOrEmpty(outputDirectory))
-                    {
-                        Directory.CreateDirectory(outputDirectory);
-                    }
-
-                    image.Save(output);
-                    WriteNvramActionResult(options, "export", output, path, image.Data.Length);
-                    return 0;
-                }
-
-            case "import":
-                {
-                    var input = options.Get("--in")
-                        ?? throw new ArgumentException("nvram import needs --in <path>.", nameof(args));
-                    NvramImage image = NvramImage.Load(input);
-                    var path = NvramLayout.Resolve(directory, mode, version, gameId);
-                    using (var store = new NvramStore(path))
-                    {
-                        store.Save(image.Data.Span);
-                    }
-
-                    WriteNvramActionResult(options, "import", path, input, image.Data.Length);
-                    return 0;
-                }
-
-            case "reset":
-                {
-                    var path = NvramLayout.Resolve(directory, mode, version, gameId);
-                    using (var store = new NvramStore(path))
-                    {
-                        store.Reset();
-                    }
-
-                    WriteNvramActionResult(options, "reset", path, null, EmulatorConstants.NvramSize);
-                    return 0;
-                }
-
-            default:
-                throw new ArgumentException(
-                    $"Unknown nvram subcommand '{subcommand}'. Use path, list, export, import, or reset.",
-                    nameof(args));
-        }
-    }
-
-    private static void WriteNvramActionResult(
-        ParsedOptions options,
-        string action,
-        string path,
-        string? source,
-        long length)
-    {
-        var result = new CliNvramActionResult(true, action, path, source, length);
-        if (options.Json)
-        {
-            Console.WriteLine(JsonSerializer.Serialize(result, CliJsonContext.Default.CliNvramActionResult));
-        }
-        else
-        {
-            Console.WriteLine($"{action}: {path}");
-            if (!string.IsNullOrEmpty(source))
-            {
-                Console.WriteLine($"source: {source}");
-            }
-
-            Console.WriteLine($"size:   {length} bytes");
-        }
-    }
-
     private static NvramSelection ResolveNvramSelection(
         string? explicitPath,
         string? modeText,
@@ -6996,7 +6604,7 @@ internal static class Program
             NvramLayout.GetFallbackPaths(directory, mode, version, gameId));
     }
 
-    private static NvramImage LoadNvramImage(string path, IReadOnlyList<string> fallbackPaths)
+    internal static NvramImage LoadNvramImage(string path, IReadOnlyList<string> fallbackPaths)
     {
         foreach (var candidate in new[] { path }.Concat(fallbackPaths))
         {
@@ -7020,7 +6628,7 @@ internal static class Program
         store.Save(machine.Memory.Nvram);
     }
 
-    private static NvramStorageMode ParseNvramStorageMode(string? value)
+    internal static NvramStorageMode ParseNvramStorageMode(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)
             || string.Equals(value, "global", StringComparison.OrdinalIgnoreCase)
@@ -7041,7 +6649,7 @@ internal static class Program
             nameof(value));
     }
 
-    private static int ParseNvramVersion(string? value)
+    internal static int ParseNvramVersion(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -7066,124 +6674,7 @@ internal static class Program
         IReadOnlyList<string> Fallbacks);
 
 
-    private static int AudioCommand(string[] args)
-    {
-        if (args.Length >= 2 && string.Equals(args[1], "devices", StringComparison.OrdinalIgnoreCase))
-        {
-            ParsedOptions deviceOptions = Parse(args, startIndex: 2);
-            var devicesResult = new CliAudioDevicesResult(
-                Ok: true,
-                Devices: OpenAlAudioOutput.EnumerateDevices());
-            if (deviceOptions.Json)
-            {
-                Console.WriteLine(JsonSerializer.Serialize(
-                    devicesResult,
-                    CliJsonContext.Default.CliAudioDevicesResult));
-            }
-            else
-            {
-                foreach (var device in devicesResult.Devices)
-                {
-                    Console.WriteLine(device);
-                }
-            }
 
-            return 0;
-        }
-
-        if (args.Length < 2 || !string.Equals(args[1], "analyze", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException("audio needs 'analyze <wav>' or 'devices'.", nameof(args));
-        }
-
-        ParsedOptions options = Parse(args, startIndex: 2);
-        var path = options.Positional ?? throw new ArgumentException("audio analyze needs a WAV path.", nameof(args));
-        AudioAnalysis analysis = AudioAnalyzer.Analyze(path);
-        var result = new CliAudioResult(
-            Ok: true,
-            Path: analysis.File.Path,
-            SampleRate: analysis.File.SampleRate,
-            Channels: analysis.File.Channels,
-            BitsPerSample: analysis.File.BitsPerSample,
-            Frames: analysis.File.Frames,
-            DurationSeconds: analysis.File.DurationSeconds,
-            DataBytes: analysis.File.DataBytes,
-            Peak: analysis.Statistics.Peak,
-            Rms: analysis.Statistics.Rms,
-            ClippedFrames: analysis.Statistics.ClippedFrames,
-            SilentFrames: analysis.Statistics.SilentFrames,
-            DcOffsetLeft: analysis.Statistics.DcOffsetLeft,
-            DcOffsetRight: analysis.Statistics.DcOffsetRight);
-
-        if (options.Json)
-        {
-            Console.WriteLine(JsonSerializer.Serialize(result, CliJsonContext.Default.CliAudioResult));
-        }
-        else
-        {
-            Console.WriteLine($"path:        {result.Path}");
-            Console.WriteLine($"format:      {result.SampleRate} Hz, {result.BitsPerSample}-bit, {result.Channels} channel(s)");
-            Console.WriteLine($"frames:      {result.Frames}");
-            Console.WriteLine($"duration:    {result.DurationSeconds:F3} s");
-            Console.WriteLine($"peak:        {result.Peak}");
-            Console.WriteLine($"rms:         {result.Rms:F1}");
-            Console.WriteLine($"clipped:     {result.ClippedFrames}");
-            Console.WriteLine($"silent:      {result.SilentFrames}");
-            Console.WriteLine($"dc offset:   L {result.DcOffsetLeft:F2}, R {result.DcOffsetRight:F2}");
-        }
-
-        return 0;
-    }
-
-    private static int DiagnosticsCommand(string[] args)
-    {
-        if (args.Length < 2 || !string.Equals(args[1], "bundle", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException("diagnostics needs the 'bundle' subcommand.", nameof(args));
-        }
-
-        ParsedOptions options = Parse(args, startIndex: 2);
-        var outputPath = options.Get("--out")
-            ?? Path.Combine(
-                PortablePaths.DataDirectory,
-                "diagnostics",
-                $"5do-diagnostics-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.zip");
-        var result = DiagnosticsBundle.Create(
-            outputPath,
-            new DiagnosticsBundleOptions
-            {
-                SettingsPath = options.Get("--settings") ?? AppSettingsStore.DefaultPath,
-                LogDirectory = options.Get("--logs") ?? LogPaths.GetLogDirectory(),
-                StatePath = options.Get("--state"),
-                HardwareSnapshotPath = options.Get("--hardware"),
-                FramePath = options.Get("--frame"),
-                MoviePath = options.Get("--movie"),
-                Notes = options.Get("--notes"),
-            });
-        var cliResult = new CliDiagnosticsBundleResult(
-            Ok: true,
-            Path: result.Path,
-            Entries: result.Entries,
-            ScrubHits: result.ScrubHits);
-        if (options.Json)
-        {
-            Console.WriteLine(JsonSerializer.Serialize(
-                cliResult,
-                CliJsonContext.Default.CliDiagnosticsBundleResult));
-        }
-        else
-        {
-            Console.WriteLine($"bundle:      {cliResult.Path}");
-            Console.WriteLine($"entries:     {cliResult.Entries.Count}");
-            Console.WriteLine($"scrubbed:    {cliResult.ScrubHits}");
-            foreach (var entry in cliResult.Entries)
-            {
-                Console.WriteLine($"  {entry}");
-            }
-        }
-
-        return 0;
-    }
 
     private static int Disassemble(string[] args)
     {
@@ -8681,7 +8172,7 @@ internal static class Program
         return true;
     }
 
-    private static bool HasFlag(string[] args, string flag)
+    internal static bool HasFlag(string[] args, string flag)
     {
         foreach (var arg in args)
         {
