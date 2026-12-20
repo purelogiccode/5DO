@@ -14,12 +14,6 @@
         "resolved": "5.1.0",
         "contentHash": "hNU0wdJkQpr3VUAYwOboaIReWSLKmKH6kybXggES3dLZ9J9vtfVsZvCRyl7QMaKgsOMgjPwVc9BiUCth+tmefQ=="
       },
-      "Serilog": {
-        "type": "Direct",
-        "requested": "[4.4.2, )",
-        "resolved": "4.4.2",
-        "contentHash": "EHiwlKBDv4JwehMjA9PAFyWVLAuWaxQIwj22mDsBuNC4CQlSWNld7G4b/zI945Im/sgcW+IcBzljCGg8D9kkng=="
-      },
       "Silk.NET.Vulkan": {
         "type": "Direct",
         "requested": "[2.23.0, )",
@@ -80,7 +74,7 @@
       "fivedo.video": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )"
+          "FiveDo.Core": "[1.27.0, )"
         }
       }
     }

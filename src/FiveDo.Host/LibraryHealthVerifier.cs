@@ -53,7 +53,7 @@ public static class LibraryHealthVerifier
 
         try
         {
-            using IDiscSource disc = DiscImageFactory.Open(discPath, chdReadAheadHunks: 0);
+            using IDiscSource disc = DiscImageFactory.Open(discPath, chdReadAheadHunks: 0, logger: log);
             DiscVerificationResult read = DiscVerifier.Verify(disc, maxErrors);
             cancellationToken.ThrowIfCancellationRequested();
             if (!read.Ok)

@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Achievements.Models;
+using FiveDo.Core;
 
 namespace FiveDo.Achievements;
 
@@ -30,14 +31,21 @@ public sealed class RetroAchievementsClient : IDisposable
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
     private readonly string _userAgent;
+    private readonly IAppLogger _logger;
 
     /// <summary>Initializes a new instance of the <see cref="RetroAchievementsClient"/> class.</summary>
     /// <param name="host">Web host, or <see langword="null"/> for <see cref="DefaultHost"/>.</param>
     /// <param name="httpClient">Optional HTTP client. The caller owns it.</param>
     /// <param name="userAgent">Optional user agent.</param>
-    public RetroAchievementsClient(string? host = null, HttpClient? httpClient = null, string? userAgent = null)
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
+    public RetroAchievementsClient(
+        string? host = null,
+        HttpClient? httpClient = null,
+        string? userAgent = null,
+        IAppLogger? logger = null)
     {
         Host = NormalizeHost(host);
+        _logger = logger ?? NullAppLogger.Instance;
         _http = httpClient ?? new HttpClient();
         _ownsHttp = httpClient is null;
         _userAgent = string.IsNullOrWhiteSpace(userAgent)
@@ -653,24 +661,24 @@ public sealed class RetroAchievementsClient : IDisposable
         }
         catch (HttpRequestException exception)
         {
-            Serilog.Log.Debug(exception, "RetroAchievements GET {Path} failed.", path);
+            _logger.Debug($"RetroAchievements GET {path} failed.", exception);
             return null;
         }
         catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            Serilog.Log.Debug(exception, "RetroAchievements GET {Path} timed out.", path);
+            _logger.Debug($"RetroAchievements GET {path} timed out.", exception);
             return null;
         }
         catch (JsonException exception)
         {
-            Serilog.Log.Debug(exception, "RetroAchievements GET {Path} returned non-JSON content.", path);
+            _logger.Debug($"RetroAchievements GET {path} returned non-JSON content.", exception);
             return null;
         }
         catch (Exception exception) when (exception is InvalidOperationException
             or NotSupportedException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "RetroAchievements GET {Path} could not be sent.", path);
+            _logger.Debug($"RetroAchievements GET {path} could not be sent.", exception);
             return null;
         }
     }
@@ -706,26 +714,26 @@ public sealed class RetroAchievementsClient : IDisposable
         }
         catch (HttpRequestException exception)
         {
-            Serilog.Log.Debug(exception, "RetroAchievements request {Path} failed.", path);
+            _logger.Debug($"RetroAchievements request {path} failed.", exception);
             return null;
         }
         catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            Serilog.Log.Debug(exception, "RetroAchievements request {Path} timed out.", path);
+            _logger.Debug($"RetroAchievements request {path} timed out.", exception);
             return null;
         }
         catch (JsonException exception)
         {
             // A proxy or captive portal can return HTTP 200 with HTML. Treat that as
             // an unavailable service instead of faulting the caller.
-            Serilog.Log.Debug(exception, "RetroAchievements request {Path} returned non-JSON content.", path);
+            _logger.Debug($"RetroAchievements request {path} returned non-JSON content.", exception);
             return null;
         }
         catch (Exception exception) when (exception is InvalidOperationException
             or NotSupportedException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "RetroAchievements request {Path} could not be created.", path);
+            _logger.Debug($"RetroAchievements request {path} could not be created.", exception);
             return null;
         }
     }

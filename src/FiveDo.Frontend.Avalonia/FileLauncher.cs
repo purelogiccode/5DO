@@ -1,7 +1,10 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Frontend.Avalonia;
 
@@ -11,10 +14,12 @@ internal static class FileLauncher
     /// <summary>Opens a file path in the registered desktop application.</summary>
     /// <param name="path">File path to open.</param>
     /// <param name="error">An error message when the file could not be opened.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when the viewer was started.</returns>
-    public static bool TryOpen(string? path, out string? error)
+    public static bool TryOpen(string? path, out string? error, IAppLogger? logger = null)
     {
         error = null;
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         if (string.IsNullOrWhiteSpace(path))
         {
             error = "No file was selected.";
@@ -44,7 +49,9 @@ internal static class FileLauncher
             or NotSupportedException)
         {
             error = exception.Message;
-            Serilog.Log.Debug(exception, "The file {Path} could not be opened.", path);
+            log.Debug(
+                string.Create(CultureInfo.InvariantCulture, $"The file {path} could not be opened."),
+                exception);
             return false;
         }
     }

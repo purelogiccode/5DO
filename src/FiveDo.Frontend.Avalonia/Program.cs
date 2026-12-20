@@ -24,6 +24,10 @@ namespace FiveDo.Frontend.Avalonia;
     Justification = "Read by the Avalonia main window.")]
 internal static class Program
 {
+    private static IAppLogger _logger = NullAppLogger.Instance;
+
+    internal static IAppLogger Logger => _logger;
+
     internal static readonly System.Diagnostics.Stopwatch StartupClock = System.Diagnostics.Stopwatch.StartNew();
 
     /// <summary>
@@ -113,10 +117,9 @@ internal static class Program
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Logger.WithoutBugReport().Warning(
-                exception,
-                "Could not write netplay automation file {Path}.",
-                path);
+            _logger.WithoutBugReport().Warning(
+                string.Create(CultureInfo.InvariantCulture, $"Could not write netplay automation file {path}."),
+                exception);
         }
     }
 
@@ -247,17 +250,19 @@ internal static class Program
             Console.Error.WriteLine($"Logging initialization failed: {exception.Message}");
         }
 
+        _logger = SerilogAppLogger.Create(LogCategory.Host);
         AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
         {
             if (eventArgs.ExceptionObject is Exception exception)
             {
-                Serilog.Log.Fatal(exception, "Unhandled application exception.");
+                _logger.Error("Unhandled application exception.", exception);
             }
             else
             {
-                Serilog.Log.Fatal(
-                    "Unhandled application exception: {ExceptionObject}.",
-                    eventArgs.ExceptionObject);
+                _logger.Error(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Unhandled application exception: {eventArgs.ExceptionObject}."));
             }
         };
         TaskScheduler.UnobservedTaskException += (_, eventArgs) =>
@@ -267,23 +272,23 @@ internal static class Program
             // fallback instead of filing a bug report for a handled driver limitation.
             if (App.TryHandleUnobservedOpenGlSurfaceFailure(eventArgs.Exception))
             {
-                Serilog.Log.Debug(
-                    eventArgs.Exception,
-                    "The compositor reported an OpenGL framebuffer failure from an unobserved task.");
+                _logger.Debug(
+                    "The compositor reported an OpenGL framebuffer failure from an unobserved task.",
+                    eventArgs.Exception);
                 eventArgs.SetObserved();
                 return;
             }
 
-            Serilog.Log.Error(eventArgs.Exception, "Unobserved task exception.");
+            _logger.Error("Unobserved task exception.", eventArgs.Exception);
             eventArgs.SetObserved();
         };
 
         try
         {
-            Serilog.Log.Information(
-                "Desktop frontend starting ({Version}); {ArgumentCount} argument(s).",
-                FiveDoVersion.Version,
-                args.Length);
+            _logger.Information(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Desktop frontend starting ({FiveDoVersion.Version}); {args.Length} argument(s)."));
 
             if (HasFlag(args, "--version"))
             {
@@ -308,9 +313,10 @@ internal static class Program
             SkipUpdateCheck = HasFlag(args, "--no-update-check");
             if (!GlBackendOption.TryParse(backendText, out GlBackend backend))
             {
-                Serilog.Log.Logger.WithoutBugReport().Warning(
-                    "Unrecognized --gl-backend value {Backend}; use auto, wgl, angle, software, vulkan, or d3d11.",
-                    backendText);
+                _logger.WithoutBugReport().Warning(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Unrecognized --gl-backend value {backendText}; use auto, wgl, angle, software, vulkan, or d3d11."));
                 Environment.ExitCode = 1;
                 return;
             }
@@ -321,9 +327,10 @@ internal static class Program
             {
                 if (!VkProbeOptions.TryParseWindow(args, out VkProbeOptions? windowProbe, out var windowProbeError))
                 {
-                    Serilog.Log.Logger.WithoutBugReport().Warning(
-                        "Invalid Vulkan window probe options: {Error}.",
-                        windowProbeError);
+                    _logger.WithoutBugReport().Warning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Invalid Vulkan window probe options: {windowProbeError}."));
                     Environment.ExitCode = 1;
                     return;
                 }
@@ -337,9 +344,10 @@ internal static class Program
             {
                 if (!VkProbeOptions.TryParse(args, out VkProbeOptions? vkProbe, out var vkProbeError))
                 {
-                    Serilog.Log.Logger.WithoutBugReport().Warning(
-                        "Invalid Vulkan probe options: {Error}.",
-                        vkProbeError);
+                    _logger.WithoutBugReport().Warning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Invalid Vulkan probe options: {vkProbeError}."));
                     Environment.ExitCode = 1;
                     return;
                 }
@@ -353,9 +361,10 @@ internal static class Program
             {
                 if (!D3dProbeOptions.TryParseWindow(args, out D3dProbeOptions? windowProbe, out var windowProbeError))
                 {
-                    Serilog.Log.Logger.WithoutBugReport().Warning(
-                        "Invalid Direct3D window probe options: {Error}.",
-                        windowProbeError);
+                    _logger.WithoutBugReport().Warning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Invalid Direct3D window probe options: {windowProbeError}."));
                     Environment.ExitCode = 1;
                     return;
                 }
@@ -369,9 +378,10 @@ internal static class Program
             {
                 if (!D3dProbeOptions.TryParse(args, out D3dProbeOptions? d3dProbe, out var d3dProbeError))
                 {
-                    Serilog.Log.Logger.WithoutBugReport().Warning(
-                        "Invalid Direct3D probe options: {Error}.",
-                        d3dProbeError);
+                    _logger.WithoutBugReport().Warning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Invalid Direct3D probe options: {d3dProbeError}."));
                     Environment.ExitCode = 1;
                     return;
                 }
@@ -398,9 +408,10 @@ internal static class Program
             {
                 if (!GlProbeOptions.TryParse(args, out GlProbeOptions? probe, out var probeError))
                 {
-                    Serilog.Log.Logger.WithoutBugReport().Warning(
-                        "Invalid GPU probe options: {Error}.",
-                        probeError);
+                    _logger.WithoutBugReport().Warning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Invalid GPU probe options: {probeError}."));
                     Environment.ExitCode = 1;
                     return;
                 }
@@ -450,7 +461,7 @@ internal static class Program
                     return;
                 }
 
-                Environment.ExitCode = FrontendAudioSoak.Run(audioSoak);
+                Environment.ExitCode = FrontendAudioSoak.Run(audioSoak, _logger);
                 return;
             }
 
@@ -460,7 +471,7 @@ internal static class Program
                 && D3dProbe is null
                 && !SmokeTest)
             {
-                _ = Task.Run(ApplicationStatsClient.TrackLaunch);
+                _ = Task.Run(() => ApplicationStatsClient.TrackLaunch(_logger));
             }
 
             if (NativeRuntimeCheck.IsSelfContainedApphost())
@@ -478,10 +489,10 @@ internal static class Program
                     Console.Error.WriteLine(nativeMessage);
                     // A partial extraction is an expected deployment error: report it in
                     // the log and on screen, but never file it as an application bug.
-                    Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Error(
-                        "Missing native runtime files: {Files}. Folder: {Folder}",
-                        string.Join(", ", missingNatives),
-                        AppContext.BaseDirectory);
+                    _logger.WithoutBugReport().Error(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Missing native runtime files: {string.Join(", ", missingNatives)}. Folder: {AppContext.BaseDirectory}"));
                     if (!IsAutomatedRun(args) && OperatingSystem.IsWindows())
                     {
                         ShowStartupError(nativeMessage);
@@ -502,9 +513,10 @@ internal static class Program
                 Console.Error.WriteLine(startupFailure);
                 // A stale native library or a missing display is an environment or
                 // deployment problem, not an application crash. Keep it out of bug reports.
-                Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Error(
-                    "Startup environment/deployment failure: {Message}",
-                    exception.Message);
+                _logger.WithoutBugReport().Error(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Startup environment/deployment failure: {exception.Message}"));
                 if (!IsAutomatedRun(args) && OperatingSystem.IsWindows())
                 {
                     ShowStartupError(startupFailure);
@@ -514,7 +526,7 @@ internal static class Program
                 return;
             }
 
-            Serilog.Log.Fatal(exception, "Desktop frontend terminated unexpectedly.");
+            _logger.Error("Desktop frontend terminated unexpectedly.", exception);
             Environment.ExitCode = 1;
         }
         finally
@@ -569,7 +581,7 @@ internal static class Program
         {
             // A failed marker write must not turn a successful window launch into a
             // crash; the process exit code remains the authoritative smoke result.
-            Serilog.Log.Logger.WithoutBugReport().Error(exception, "Smoke marker write failed.");
+            _logger.WithoutBugReport().Error("Smoke marker write failed.", exception);
         }
     }
 

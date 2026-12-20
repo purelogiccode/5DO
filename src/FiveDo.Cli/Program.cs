@@ -34,6 +34,8 @@ namespace FiveDo.Cli;
 
 internal static class Program
 {
+    private static IAppLogger _logger = NullAppLogger.Instance;
+
     public static int Main(string[] args)
     {
         if (Array.Exists(args, arg => string.Equals(arg, "--portable", StringComparison.OrdinalIgnoreCase)))
@@ -97,6 +99,7 @@ internal static class Program
             Console.Error.WriteLine($"Logging initialization failed: {exception.Message}");
         }
 
+        _logger = SerilogAppLogger.Create(LogCategory.Host);
         try
         {
             if (HasFlag(args, "--list-locales"))
@@ -118,11 +121,11 @@ internal static class Program
             CheckForUpdatesAtStartup(args, skipUpdateCheck);
 
             var json = HasFlag(args, "--json");
-            var logger = Serilog.Log.ForContext("SourceContext", "FiveDo.Cli.Program");
-            logger.Information("CLI command {Command} starting.", args[0]);
+            IAppLogger logger = _logger;
+            logger.Information(string.Create(CultureInfo.InvariantCulture, $"CLI command {args[0]} starting."));
             if (privacySettings.EnableLaunchStatistics && !IsDiagnosticCommand(args[0]))
             {
-                ApplicationStatsClient.TrackLaunch();
+                ApplicationStatsClient.TrackLaunch(_logger);
             }
             try
             {
@@ -178,7 +181,9 @@ internal static class Program
             {
                 // Bad arguments, missing paths, and malformed input scripts are expected
                 // user errors. Keep them in the log, but do not submit them as bug reports.
-                logger.WithoutBugReport().Warning(exception, "CLI command {Command} failed.", args[0]);
+                logger.WithoutBugReport().Warning(
+                    string.Create(CultureInfo.InvariantCulture, $"CLI command {args[0]} failed."),
+                    exception);
                 if (json)
                 {
                     Console.WriteLine(JsonSerializer.Serialize(
@@ -200,9 +205,8 @@ internal static class Program
                 // is a deployment/build problem rather than an emulator fault, so give
                 // the user a clean-rebuild instruction and keep it out of bug reports.
                 logger.WithoutBugReport().Error(
-                    exception,
-                    "CLI command {Command} could not load a required 5DO type.",
-                    args[0]);
+                    string.Create(CultureInfo.InvariantCulture, $"CLI command {args[0]} could not load a required 5DO type."),
+                    exception);
                 const string guidance =
                     "The 5DO assemblies are inconsistent (usually stale build output). "
                     + "Delete bin/obj and rebuild, or re-extract the release bundle.";
@@ -221,7 +225,9 @@ internal static class Program
             }
             catch (Exception exception)
             {
-                logger.Fatal(exception, "CLI command {Command} terminated unexpectedly.", args[0]);
+                logger.Error(
+                    string.Create(CultureInfo.InvariantCulture, $"CLI command {args[0]} terminated unexpectedly."),
+                    exception);
                 if (json)
                 {
                     Console.WriteLine(JsonSerializer.Serialize(
@@ -325,7 +331,7 @@ internal static class Program
         }
         catch (Exception exception)
         {
-            Serilog.Log.Debug(exception, "Startup update check failed.");
+            _logger.Debug("Startup update check failed.", exception);
             return;
         }
 
@@ -1044,7 +1050,7 @@ internal static class Program
                 Console.Error.WriteLine($"Opening disc {discPath}...");
             }
 
-            disc = DiscImageFactory.Open(discPath, prefetch: HasFlag(args, "--prefetch"));
+            disc = DiscImageFactory.Open(discPath, prefetch: HasFlag(args, "--prefetch"), logger: _logger);
             gameId = GameId.Compute(disc);
             gameRecord = GameDatabase.Default.FindByChecksum(gameId);
             if (options.Get("--input-device") is null && !string.IsNullOrWhiteSpace(gameRecord?.InputDevices))
@@ -1803,7 +1809,7 @@ internal static class Program
             }
             catch (Exception exception) when (exception is IOException or InvalidOperationException)
             {
-                Serilog.Log.Debug(exception, "The GIF recorder could not be finalized after a failed run.");
+                _logger.Debug("The GIF recorder could not be finalized after a failed run.", exception);
             }
 
             try
@@ -1812,7 +1818,7 @@ internal static class Program
             }
             catch (Exception exception) when (exception is IOException or InvalidOperationException)
             {
-                Serilog.Log.Debug(exception, "The MP4 recorder could not be finalized after a failed run.");
+                _logger.Debug("The MP4 recorder could not be finalized after a failed run.", exception);
             }
 
             gifStream?.Dispose();
@@ -2306,7 +2312,7 @@ internal static class Program
                 Console.Error.WriteLine($"Opening disc {discPath}...");
             }
 
-            disc = DiscImageFactory.Open(discPath, prefetch: HasFlag(args, "--prefetch"));
+            disc = DiscImageFactory.Open(discPath, prefetch: HasFlag(args, "--prefetch"), logger: _logger);
             gameId = GameId.Compute(disc);
             gameRecord = GameDatabase.Default.FindByChecksum(gameId);
             if (options.Get("--input-device") is null && !string.IsNullOrWhiteSpace(gameRecord?.InputDevices))
@@ -2486,12 +2492,12 @@ internal static class Program
         }
         catch (TraceStopException)
         {
-            Serilog.Log.Debug("Trace stopped at the requested instruction or output limit.");
+            _logger.Debug("Trace stopped at the requested instruction or output limit.");
             stopped = true;
         }
         catch (TraceLimitReachedException)
         {
-            Serilog.Log.Debug("Trace stopped after reaching the configured frame limit.");
+            _logger.Debug("Trace stopped after reaching the configured frame limit.");
             stopped = true;
         }
         finally
@@ -5654,10 +5660,11 @@ internal static class Program
         }
         catch (InvalidDataException exception)
         {
-            Serilog.Log.Debug(
-                exception,
-                "The 3DO file system in {DiscPath} could not be parsed.",
-                discPath);
+            _logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The 3DO file system in {discPath} could not be parsed."),
+                exception);
             throw new InvalidDataException(
                 $"Cannot parse the 3DO file system in '{discPath}': {exception.Message}",
                 exception);
@@ -6929,20 +6936,21 @@ internal static class Program
                 bufferMilliseconds,
                 options.Get("--audio-device"),
                 audioSyncMilliseconds,
-                out var openAlError);
+                out var openAlError,
+                _logger);
             if (output is null)
             {
-                Serilog.Log
-                    .ForContext("SourceContext", "FiveDo.Cli.Program.Audio")
+                _logger.ForCategory(LogCategory.Audio)
                     .WithoutBugReport()
                     .Warning(
-                        "OpenAL is unavailable; audio is silent ({Error}).",
-                        openAlError ?? "unknown error");
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"OpenAL is unavailable; audio is silent ({openAlError ?? "unknown error"})."));
 
                 return new AudioOutput(null, null, hashAudio);
             }
 
-            var audioLogger = Serilog.Log.ForContext("SourceContext", "FiveDo.Cli.Program.Audio");
+            IAppLogger audioLogger = _logger.ForCategory(LogCategory.Audio);
             var noticeGate = new Lock();
             var lastNoticeSequence = 0L;
             void HandleNotice(AudioDeviceNotice notice)
@@ -6959,11 +6967,11 @@ internal static class Program
                         or AudioDeviceNoticeKind.DeviceLost
                         or AudioDeviceNoticeKind.DeviceWaiting)
                     {
-                        audioLogger.WithoutBugReport().Warning("{Message}", notice.Message);
+                        audioLogger.WithoutBugReport().Warning(notice.Message);
                     }
                     else
                     {
-                        audioLogger.Information("{Message}", notice.Message);
+                        audioLogger.Information(notice.Message);
                     }
                 }
             }

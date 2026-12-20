@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Threading;
@@ -8,6 +9,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Frontend.Avalonia.Controls;
 
@@ -18,6 +21,7 @@ namespace FiveDo.Frontend.Avalonia.Controls;
 /// </summary>
 public sealed class AsyncBadge : Image
 {
+    private readonly IAppLogger _logger;
     /// <summary>Identifies the <see cref="Url"/> property.</summary>
     public static readonly StyledProperty<string?> UrlProperty =
         AvaloniaProperty.Register<AsyncBadge, string?>(nameof(Url));
@@ -39,6 +43,19 @@ public sealed class AsyncBadge : Image
     {
         UrlProperty.Changed.AddClassHandler<AsyncBadge>(
             static (badge, args) => badge.OnUrlChanged(args));
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="AsyncBadge"/> class.</summary>
+    public AsyncBadge()
+        : this(null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="AsyncBadge"/> class.</summary>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public AsyncBadge(IAppLogger? logger)
+    {
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
     }
 
     /// <summary>Gets or sets the badge image URL.</summary>
@@ -128,7 +145,9 @@ public sealed class AsyncBadge : Image
                 }
                 catch (Exception exception) when (exception is ArgumentException or InvalidDataException)
                 {
-                    Serilog.Log.Debug(exception, "RetroAchievements badge {Url} could not be decoded.", uri);
+                    _logger.Debug(
+                        string.Create(CultureInfo.InvariantCulture, $"RetroAchievements badge {uri} could not be decoded."),
+                        exception);
                     return;
                 }
 
@@ -142,7 +161,9 @@ public sealed class AsyncBadge : Image
             or InvalidDataException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "RetroAchievements badge {Url} could not be loaded.", uri);
+            _logger.Debug(
+                string.Create(CultureInfo.InvariantCulture, $"RetroAchievements badge {uri} could not be loaded."),
+                exception);
         }
     }
 }

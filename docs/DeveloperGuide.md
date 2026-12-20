@@ -495,9 +495,12 @@ last millisecond; a >100 ms stall resyncs rather than chasing the past.
   library scanner, metadata/state stores, metadata catalog client, BIOS/disc/NVRAM/
   save-state helpers, update services, and IPC server accept a
   `FiveDo.Core.IAppLogger`; `SerilogAppLogger` is the adapter used at the host
-  composition edge. `FiveDo.Host` has no direct calls to the global Serilog facade
-  (enforced by architecture tests); remaining static call sites live in the UI,
-  audio, diagnostics, and lower-level library projects.
+  composition edge, and template overloads on `IAppLogger` preserve structured
+  Serilog-style messages without a Serilog logger type. No source outside
+  `FiveDo.Diagnostics/Logging` calls the global Serilog facade or imports the Serilog
+  alias (enforced by architecture tests); only `FiveDo.Diagnostics` and the frontend
+  log viewer reference Serilog packages. Entry points and UI windows default to
+  `SerilogAppLogger.Create(...)` and accept/log through `IAppLogger`.
 - **State warnings:** `FiveDoMachine.StateWarnings` reports version/BIOS/unknown-section
   warnings; the CLI includes them in `run --json` and the UI logs them.
 - **Core faults:** `CoreRunner.Faulted` reports the exception; the thread stops and

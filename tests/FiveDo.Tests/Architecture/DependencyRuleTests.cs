@@ -49,6 +49,10 @@ public sealed class DependencyRuleTests
         @"\bSerilog\.Log\b",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
+    private static readonly Regex SerilogAliasUsingPattern = new(
+        @"^\s*using Serilog;",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | RegexOptions.Multiline);
+
     [Fact]
     public void Core_HasNoProjectReferences()
     {
@@ -130,13 +134,44 @@ public sealed class DependencyRuleTests
     }
 
     [Fact]
-    public void Host_ContainsNoDirectCallsToTheGlobalSerilogFacade()
+    public void Source_ContainsNoDirectCallsToTheGlobalSerilogFacade()
     {
-        string root = Path.Combine(FindRepositoryRoot(), "src", "FiveDo.Host");
+        string root = Path.Combine(FindRepositoryRoot(), "src");
         string[] offenders = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                 && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .Where(path => GlobalSerilogPattern.IsMatch(File.ReadAllText(path)))
+            .Where(path =>
+            {
+                string relative = Path.GetRelativePath(root, path).Replace('\\', '/');
+                return !relative.StartsWith("FiveDo.Diagnostics/Logging/", StringComparison.Ordinal);
+            })
+            .Where(path =>
+            {
+                string text = File.ReadAllText(path);
+                return GlobalSerilogPattern.IsMatch(text) || SerilogAliasUsingPattern.IsMatch(text);
+            })
+            .Select(path => Path.GetRelativePath(root, path))
+            .ToArray();
+
+        Assert.Empty(offenders);
+    }
+
+    [Fact]
+    public void SerilogPackages_AreReferencedOnlyByLoggingInfrastructureAndFrontendLogViewer()
+    {
+        string root = Path.Combine(FindRepositoryRoot(), "src");
+        string[] allowed = ["FiveDo.Diagnostics", "FiveDo.Frontend.Avalonia"];
+        string[] offenders = Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(path => !allowed.Any(project =>
+                string.Equals(
+                    Path.GetFileName(Path.GetDirectoryName(path)),
+                    project,
+                    StringComparison.OrdinalIgnoreCase)))
+            .Where(path => File.ReadAllText(path).Contains(
+                "<PackageReference Include=\"Serilog\"",
+                StringComparison.Ordinal))
             .Select(path => Path.GetRelativePath(root, path))
             .ToArray();
 

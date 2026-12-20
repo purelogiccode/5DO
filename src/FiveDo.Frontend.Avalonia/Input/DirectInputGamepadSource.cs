@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Input;
 
 namespace FiveDo.Frontend.Avalonia.Input;
@@ -517,6 +520,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
 
     private static readonly Guid DirectInput8W = new("BF798031-483A-4DA2-AA99-5D64ED369700");
 
+    private readonly IAppLogger _logger;
     private readonly IntPtr _library;
     private readonly IntPtr _directInput;
     private readonly DirectInputDataFormat _dataFormat;
@@ -531,8 +535,10 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     private DirectInputGamepadSource(
         IntPtr library,
         IntPtr directInput,
-        DirectInputDataFormat dataFormat)
+        DirectInputDataFormat dataFormat,
+        IAppLogger logger)
     {
+        _logger = logger;
         _library = library;
         _directInput = directInput;
         _dataFormat = dataFormat;
@@ -548,8 +554,9 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
 
     /// <summary>Loads DirectInput 8 and creates the source.</summary>
     /// <returns>The source, or <see langword="null"/> when DirectInput is unavailable.</returns>
-    internal static DirectInputGamepadSource? TryCreate()
+    internal static DirectInputGamepadSource? TryCreate(IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Input);
         if (!OperatingSystem.IsWindows()
             || !NativeLibrary.TryLoad("dinput8.dll", out var library))
         {
@@ -583,14 +590,14 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
                 return null;
             }
 
-            return new DirectInputGamepadSource(library, directInput, dataFormat);
+            return new DirectInputGamepadSource(library, directInput, dataFormat, log);
         }
         catch (Exception exception) when (exception is DllNotFoundException
             or EntryPointNotFoundException
             or InvalidOperationException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "DirectInput gamepad initialization failed.");
+            log.Debug("DirectInput gamepad initialization failed.", exception);
             if (directInput != IntPtr.Zero)
             {
                 Release(directInput);
@@ -676,11 +683,10 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         {
             DidDeviceInstance device = Marshal.PtrToStructure<DidDeviceInstance>(instance);
             bool filtered = IsXInputDevice(device.ProductName) || IsXInputDevice(device.InstanceName);
-            Serilog.Log.Debug(
-                "DirectInput device {InstanceName} ({ProductName}) filtered={Filtered}.",
-                device.InstanceName,
-                device.ProductName,
-                filtered);
+            _logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"DirectInput device {device.InstanceName} ({device.ProductName}) filtered={filtered}."));
             if (!filtered)
             {
                 found.Add((device.Instance, device.InstanceName ?? string.Empty, device.ProductName ?? string.Empty));
@@ -699,10 +705,10 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         // The native enumerator calls through a function pointer that the GC cannot
         // see. Keep the delegate rooted until EnumDevices returns.
         GC.KeepAlive(callback);
-        Serilog.Log.Debug(
-            "DirectInput enumeration returned 0x{Result:X8} with {Count} device(s).",
-            result,
-            found.Count);
+        _logger.Debug(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"DirectInput enumeration returned 0x{result:X8} with {found.Count} device(s)."));
         if (result < 0)
         {
             return;
@@ -758,10 +764,10 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             IntPtr.Zero);
         if (result < 0 || handle == IntPtr.Zero)
         {
-            Serilog.Log.Debug(
-                "DirectInput CreateDevice returned 0x{Result:X8} (handle={Handle}).",
-                result,
-                handle);
+            _logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"DirectInput CreateDevice returned 0x{result:X8} (handle={handle})."));
             return false;
         }
 
@@ -770,7 +776,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             result = GetDelegate<NativeMethods.SetDataFormatDelegate>(handle, 11)(handle, _dataFormat.Pointer);
             if (result < 0)
             {
-                Serilog.Log.Debug("DirectInput SetDataFormat returned 0x{Result:X8}.", result);
+                _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"DirectInput SetDataFormat returned 0x{result:X8}."));
                 Release(handle);
                 return false;
             }
@@ -781,7 +787,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
                 DisclBackground | DisclNonExclusive);
             if (result < 0)
             {
-                Serilog.Log.Debug("DirectInput SetCooperativeLevel returned 0x{Result:X8}.", result);
+                _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"DirectInput SetCooperativeLevel returned 0x{result:X8}."));
                 Release(handle);
                 return false;
             }
@@ -790,7 +796,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             result = GetDelegate<NativeMethods.AcquireDelegate>(handle, 7)(handle);
             if (result < 0)
             {
-                Serilog.Log.Debug("DirectInput Acquire returned 0x{Result:X8}.", result);
+                _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"DirectInput Acquire returned 0x{result:X8}."));
             }
 
             device = new Device(handle, Marshal.AllocHGlobal(DirectInputDataFormat.DataSize), info);
@@ -798,13 +804,13 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "DirectInput device setup failed.");
+            _logger.Debug("DirectInput device setup failed.", exception);
             Release(handle);
             return false;
         }
     }
 
-    private static void SetAxisRange(IntPtr handle)
+    private void SetAxisRange(IntPtr handle)
     {
         var setProperty = GetDelegate<NativeMethods.SetPropertyDelegate>(handle, 6);
         int size = Marshal.SizeOf<DidPropertyRange>();
@@ -826,10 +832,10 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
                 int result = setProperty(handle, DipropRange, buffer);
                 if (result < 0 && axis < 6)
                 {
-                    Serilog.Log.Debug(
-                        "DirectInput DIPROP_RANGE for axis {Axis} returned 0x{Result:X8}.",
-                        axis,
-                        result);
+                    _logger.Debug(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"DirectInput DIPROP_RANGE for axis {axis} returned 0x{result:X8}."));
                 }
             }
         }
@@ -855,7 +861,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         return result != DiInputLost;
     }
 
-    private static GamepadState ReadDevice(Device device)
+    private GamepadState ReadDevice(Device device)
     {
         int result = device.GetState(device.Handle, DirectInputDataFormat.DataSize, device.State);
         if (result == DiNotAcquired)
@@ -900,12 +906,10 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
 
         if (device.ShouldReportRaw(buttons))
         {
-            Serilog.Log.Debug(
-                "DirectInput raw sample: axes={Axes} pov={Pov} pressed=[{Pressed}] layout={Layout}.",
-                string.Join(',', axes.ToArray()),
-                string.Join(',', pov.ToArray()),
-                PressedIndices(buttons),
-                device.Layout);
+            _logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"DirectInput raw sample: axes={string.Join(',', axes.ToArray())} pov={string.Join(',', pov.ToArray())} pressed=[{PressedIndices(buttons)}] layout={device.Layout}."));
         }
 
         device.CalibrateTriggers(normalized);

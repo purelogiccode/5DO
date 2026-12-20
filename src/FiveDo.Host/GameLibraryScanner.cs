@@ -500,7 +500,7 @@ public static class GameLibraryScanner
             }
             else
             {
-                using IDiscSource disc = DiscImageFactory.Open(path, chdReadAheadHunks: chdReadAheadHunks);
+                using IDiscSource disc = DiscImageFactory.Open(path, chdReadAheadHunks: chdReadAheadHunks, logger: logger);
                 sectorCount = disc.SectorCount;
                 gameId = disc.SectorCount >= 2 ? GameId.Compute(disc) : string.Empty;
             }

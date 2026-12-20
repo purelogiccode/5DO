@@ -219,7 +219,7 @@ public sealed class DiscBrowser : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
-        IDiscSource disc = DiscImageFactory.Open(path, chdReadAheadHunks: 0);
+        IDiscSource disc = DiscImageFactory.Open(path, chdReadAheadHunks: 0, logger: log);
         try
         {
             return new DiscBrowser(disc, path, ownsDisc: true, log);

@@ -1,11 +1,13 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Video;
 using FiveDo.Video.Vulkan;
 
@@ -54,6 +56,7 @@ public sealed class VulkanVideoSurface : Control, IDisposable
     private static readonly WndProc WindowProcedure = ChildWindowProcedure;
     private static bool _classRegistered;
 
+    private readonly IAppLogger _logger;
     private readonly VdlFrameMailbox _mailbox = new();
     private readonly VdlFrame _presentFrame = new();
     private readonly FrameInterpolator _interpolator = new();
@@ -92,7 +95,15 @@ public sealed class VulkanVideoSurface : Control, IDisposable
 
     /// <summary>Initializes a new instance of the <see cref="VulkanVideoSurface"/> class.</summary>
     public VulkanVideoSurface()
+        : this(null)
     {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="VulkanVideoSurface"/> class.</summary>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public VulkanVideoSurface(IAppLogger? logger)
+    {
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         _presentAction = PresentLatestFrame;
         ClipToBounds = true;
         IsVisible = false;
@@ -222,7 +233,7 @@ public sealed class VulkanVideoSurface : Control, IDisposable
         }
         catch (Exception exception)
         {
-            Serilog.Log.Debug(exception, "Vulkan surface initialization failed; cleaning up the child window.");
+            _logger.Debug("Vulkan surface initialization failed; cleaning up the child window.", exception);
             _renderer?.Dispose();
             _renderer = null;
             DestroyChildWindow();
@@ -245,7 +256,7 @@ public sealed class VulkanVideoSurface : Control, IDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             // Let the caller fall back instead of leaving a half-started surface behind.
-            Serilog.Log.Debug(exception, "Vulkan surface resize failed during startup.");
+            _logger.Debug("Vulkan surface resize failed during startup.", exception);
             Stop();
             throw;
         }
@@ -352,7 +363,7 @@ public sealed class VulkanVideoSurface : Control, IDisposable
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                Serilog.Log.Debug(exception, "Vulkan surface start failed during attachment.");
+                _logger.Debug("Vulkan surface start failed during attachment.", exception);
                 Stop();
                 Failed?.Invoke(this, new VulkanFailedEventArgs(exception));
             }
@@ -388,7 +399,7 @@ public sealed class VulkanVideoSurface : Control, IDisposable
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                Serilog.Log.Debug(exception, "Vulkan surface start failed during layout.");
+                _logger.Debug("Vulkan surface start failed during layout.", exception);
                 Stop();
                 Failed?.Invoke(this, new VulkanFailedEventArgs(exception));
             }
@@ -442,32 +453,20 @@ public sealed class VulkanVideoSurface : Control, IDisposable
                 _firstFrameLogged = true;
                 _loggedSwapchainWidth = _renderer.SwapchainWidth;
                 _loggedSwapchainHeight = _renderer.SwapchainHeight;
-                Serilog.Log.Information(
-                    "Vulkan surface presented its first frame (swapchain {SwapchainWidth}x{SwapchainHeight}, output {OutputWidth}x{OutputHeight}, viewport {ViewportX},{ViewportY} {ViewportWidth}x{ViewportHeight}).",
-                    _renderer.SwapchainWidth,
-                    _renderer.SwapchainHeight,
-                    _renderer.OutputWidth,
-                    _renderer.OutputHeight,
-                    _renderer.ViewportX,
-                    _renderer.ViewportY,
-                    _renderer.ViewportWidth,
-                    _renderer.ViewportHeight);
+                _logger.Information(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Vulkan surface presented its first frame (swapchain {_renderer.SwapchainWidth}x{_renderer.SwapchainHeight}, output {_renderer.OutputWidth}x{_renderer.OutputHeight}, viewport {_renderer.ViewportX},{_renderer.ViewportY} {_renderer.ViewportWidth}x{_renderer.ViewportHeight})."));
             }
             else if (_renderer.SwapchainWidth != _loggedSwapchainWidth
                      || _renderer.SwapchainHeight != _loggedSwapchainHeight)
             {
                 _loggedSwapchainWidth = _renderer.SwapchainWidth;
                 _loggedSwapchainHeight = _renderer.SwapchainHeight;
-                Serilog.Log.Information(
-                    "Vulkan surface resized (swapchain {SwapchainWidth}x{SwapchainHeight}, output {OutputWidth}x{OutputHeight}, viewport {ViewportX},{ViewportY} {ViewportWidth}x{ViewportHeight}).",
-                    _renderer.SwapchainWidth,
-                    _renderer.SwapchainHeight,
-                    _renderer.OutputWidth,
-                    _renderer.OutputHeight,
-                    _renderer.ViewportX,
-                    _renderer.ViewportY,
-                    _renderer.ViewportWidth,
-                    _renderer.ViewportHeight);
+                _logger.Information(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Vulkan surface resized (swapchain {_renderer.SwapchainWidth}x{_renderer.SwapchainHeight}, output {_renderer.OutputWidth}x{_renderer.OutputHeight}, viewport {_renderer.ViewportX},{_renderer.ViewportY} {_renderer.ViewportWidth}x{_renderer.ViewportHeight})."));
             }
 
             FramePresented?.Invoke(
@@ -476,7 +475,7 @@ public sealed class VulkanVideoSurface : Control, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Debug(exception, "Vulkan frame presentation failed.");
+            _logger.Debug("Vulkan frame presentation failed.", exception);
             Stop();
             Failed?.Invoke(this, new VulkanFailedEventArgs(exception));
         }
@@ -514,9 +513,10 @@ public sealed class VulkanVideoSurface : Control, IDisposable
             && _interpolator.BlendedFrames >= 30)
         {
             _interpolationFrameLogged = true;
-            Serilog.Log.Information(
-                "Vulkan frame interpolation started: presenting blended frames at an estimated {Interval:F2} ms field interval.",
-                _interpolator.IntervalSeconds * 1000.0);
+            _logger.Information(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Vulkan frame interpolation started: presenting blended frames at an estimated {_interpolator.IntervalSeconds * 1000.0:F2} ms field interval."));
         }
 
         return frame ?? _presentFrame;
@@ -533,7 +533,7 @@ public sealed class VulkanVideoSurface : Control, IDisposable
             // Resizing recreates Vulkan images. A lost or removed device fails there, and
             // the exception must not escape into Avalonia's layout pass. Stop the surface
             // and let the host fall back to another presenter.
-            Serilog.Log.Debug(exception, "Vulkan surface resize failed.");
+            _logger.Debug("Vulkan surface resize failed.", exception);
             Stop();
             Failed?.Invoke(this, new VulkanFailedEventArgs(exception));
         }

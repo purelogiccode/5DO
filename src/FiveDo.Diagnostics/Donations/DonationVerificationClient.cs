@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Diagnostics.Donations;
@@ -41,13 +42,19 @@ public static class DonationVerificationClient
 
     /// <summary>Verifies whether the supplied email has a completed donation for 5DO.</summary>
     /// <param name="email">Email address used on the donation page.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>The verification result. Network failures are reported as unavailable.</returns>
     public static Task<DonationVerificationResult> VerifyAsync(
         string email,
+        IAppLogger? logger = null,
         CancellationToken cancellationToken = default)
     {
-        return VerifyAsync(email, new DonationVerificationOptions(), Http, cancellationToken);
+        return VerifyAsync(
+            email,
+            new DonationVerificationOptions { Logger = logger },
+            Http,
+            cancellationToken);
     }
 
     /// <summary>Sends one verification request. Exposed to tests with an injected handler.</summary>
@@ -64,6 +71,7 @@ public static class DonationVerificationClient
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(httpClient);
+        IAppLogger log = options.Logger ?? SerilogAppLogger.Create(LogCategory.Host);
 
         if (string.IsNullOrWhiteSpace(email))
         {
@@ -88,7 +96,7 @@ public static class DonationVerificationClient
                 .ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                LogFailure(response.StatusCode);
+                LogFailure(response.StatusCode, log);
                 return new DonationVerificationResult(DonationVerificationStatus.Unavailable);
             }
 
@@ -99,7 +107,7 @@ public static class DonationVerificationClient
                 .ConfigureAwait(false);
             if (result is null)
             {
-                Serilog.Log.Logger.WithoutBugReport().Warning(
+                log.WithoutBugReport().Warning(
                     "The donation verification API returned an empty response.");
                 return new DonationVerificationResult(DonationVerificationStatus.Unavailable);
             }
@@ -113,43 +121,43 @@ public static class DonationVerificationClient
         }
         catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            Serilog.Log.Information(exception, "The donation verification request timed out.");
+            log.Information("The donation verification request timed out.", exception);
             return new DonationVerificationResult(DonationVerificationStatus.Unavailable);
         }
         catch (HttpRequestException exception)
         {
-            Serilog.Log.Information(exception, "Could not reach the donation verification service.");
+            log.Information("Could not reach the donation verification service.", exception);
             return new DonationVerificationResult(DonationVerificationStatus.Unavailable);
         }
         catch (JsonException exception)
         {
-            Serilog.Log.Logger.WithoutBugReport().Warning(
-                exception,
-                "The donation verification API returned invalid JSON.");
+            log.WithoutBugReport().Warning(
+                "The donation verification API returned invalid JSON.",
+                exception);
             return new DonationVerificationResult(DonationVerificationStatus.Unavailable);
         }
         catch (NotSupportedException exception)
         {
-            Serilog.Log.Logger.WithoutBugReport().Warning(
-                exception,
-                "The donation verification API response format is not supported.");
+            log.WithoutBugReport().Warning(
+                "The donation verification API response format is not supported.",
+                exception);
             return new DonationVerificationResult(DonationVerificationStatus.Unavailable);
         }
         catch (InvalidOperationException exception)
         {
-            Serilog.Log.Logger.WithoutBugReport().Warning(
-                exception,
-                "The donation verification request could not be created.");
+            log.WithoutBugReport().Warning(
+                "The donation verification request could not be created.",
+                exception);
             return new DonationVerificationResult(DonationVerificationStatus.Unavailable);
         }
     }
 
-    private static void LogFailure(HttpStatusCode statusCode)
+    private static void LogFailure(HttpStatusCode statusCode, IAppLogger logger)
     {
         var code = (int)statusCode;
         if (statusCode == HttpStatusCode.Unauthorized)
         {
-            Serilog.Log.Logger.WithoutBugReport().Warning(
+            logger.WithoutBugReport().Warning(
                 "The donation verification API rejected the configured API key.");
             return;
         }
@@ -159,14 +167,16 @@ public static class DonationVerificationClient
             code >= 500)
         {
             // A missing product or a temporary outage is not an application bug.
-            Serilog.Log.Information(
-                "Donation verification is temporarily unavailable. Status: {StatusCode}.",
-                code);
+            logger.Information(
+                string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"Donation verification is temporarily unavailable. Status: {code}."));
             return;
         }
 
-        Serilog.Log.Logger.WithoutBugReport().Warning(
-            "Donation verification failed with status {StatusCode}.",
-            code);
+        logger.WithoutBugReport().Warning(
+            string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"Donation verification failed with status {code}."));
     }
 }

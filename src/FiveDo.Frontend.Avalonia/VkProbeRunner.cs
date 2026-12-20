@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using FiveDo.Core;
 using FiveDo.Diagnostics;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Video;
 using FiveDo.Video.Vulkan;
 
@@ -21,14 +22,16 @@ internal static class VkProbeRunner
 
     /// <summary>Runs one probe request.</summary>
     /// <param name="options">Probe options.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>Process exit code: 0 on success, 2 on failure.</returns>
-    internal static int Run(VkProbeOptions options)
+    internal static int Run(VkProbeOptions options, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return options.Window ? RunWindow(options) : RunOffscreen(options);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        return options.Window ? RunWindow(options, log) : RunOffscreen(options, log);
     }
 
-    private static int RunOffscreen(VkProbeOptions options)
+    private static int RunOffscreen(VkProbeOptions options, IAppLogger logger)
     {
         var frame = new VdlFrame();
         SyntheticVdlFrame.Initialize(frame);
@@ -41,7 +44,7 @@ internal static class VkProbeRunner
         byte[]? capturedPixels = null;
         try
         {
-            renderer = new VulkanOffscreenRenderer
+            renderer = new VulkanOffscreenRenderer(logger)
             {
                 Settings = new RendererSettings
                 {
@@ -119,7 +122,7 @@ internal static class VkProbeRunner
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Error(exception, "Vulkan probe failed.");
+            logger.Error("Vulkan probe failed.", exception);
             try
             {
                 GlProbeReport report = BuildReport(
@@ -140,7 +143,7 @@ internal static class VkProbeRunner
             }
             catch (Exception reportException) when (reportException is IOException or UnauthorizedAccessException)
             {
-                Serilog.Log.Error(reportException, "Vulkan probe report failed.");
+                logger.Error("Vulkan probe report failed.", reportException);
             }
 
             return 2;
@@ -151,7 +154,7 @@ internal static class VkProbeRunner
         }
     }
 
-    private static int RunWindow(VkProbeOptions options)
+    private static int RunWindow(VkProbeOptions options, IAppLogger logger)
     {
         var frame = new VdlFrame();
         SyntheticVdlFrame.Initialize(frame);
@@ -166,7 +169,7 @@ internal static class VkProbeRunner
         try
         {
             window = CreateProbeWindow(options.Width, options.Height);
-            renderer = new VulkanOffscreenRenderer
+            renderer = new VulkanOffscreenRenderer(logger)
             {
                 Settings = new RendererSettings
                 {
@@ -245,7 +248,7 @@ internal static class VkProbeRunner
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Error(exception, "Vulkan window probe failed.");
+            logger.Error("Vulkan window probe failed.", exception);
             try
             {
                 GlProbeReport report = BuildReport(
@@ -266,7 +269,7 @@ internal static class VkProbeRunner
             }
             catch (Exception reportException) when (reportException is IOException or UnauthorizedAccessException)
             {
-                Serilog.Log.Error(reportException, "Vulkan window probe report failed.");
+                logger.Error("Vulkan window probe report failed.", reportException);
             }
 
             return 2;

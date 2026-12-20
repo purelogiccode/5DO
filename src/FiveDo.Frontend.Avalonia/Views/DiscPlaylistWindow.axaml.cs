@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 
 namespace FiveDo.Frontend.Avalonia.Views;
@@ -14,6 +16,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class DiscPlaylistWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly ObservableCollection<DiscPlaylistEntry> _rows = [];
     private readonly DiscPlaylist _playlist;
 
@@ -91,7 +94,7 @@ public partial class DiscPlaylistWindow : Window
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                Serilog.Log.Debug(exception, "Disc playlist import failed for {Path}.", path);
+                _logger.Debug(exception, "Disc playlist import failed for {Path}.", path);
                 StatusText.Text = $"Could not import {Path.GetFileName(path)}: {exception.Message}";
             }
         }
@@ -173,7 +176,7 @@ public partial class DiscPlaylistWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Disc playlist save failed for {Path}.", path);
+            _logger.Debug(exception, "Disc playlist save failed for {Path}.", path);
             StatusText.Text = $"Save failed: {exception.Message}";
         }
     }

@@ -17,8 +17,9 @@ public static class ThreeDoHasher
     /// <summary>Computes the 32-character lowercase MD5 hash RetroAchievements uses for 3DO discs.</summary>
     /// <param name="disc">A disc source exposing 2048-byte user-data sectors.</param>
     /// <param name="hash">The lowercase hash on success; otherwise an empty string.</param>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <returns><see langword="true"/> when the disc is a recognizable 3DO disc.</returns>
-    public static bool TryHash(IDiscSource disc, out string hash)
+    public static bool TryHash(IDiscSource disc, out string hash, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(disc);
         hash = string.Empty;
@@ -139,7 +140,7 @@ public static class ThreeDoHasher
             or InvalidOperationException or NotSupportedException or InvalidDataException
             or DiscImageException)
         {
-            Serilog.Log.Debug(exception, "The disc hash could not be computed.");
+            (logger ?? NullAppLogger.Instance).Debug("The disc hash could not be computed.", exception);
             hash = string.Empty;
             return false;
         }

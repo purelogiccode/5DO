@@ -762,7 +762,7 @@ public partial class MainWindow
             or JsonException
             or TaskCanceledException)
         {
-            Serilog.Log.Debug(exception, "Could not close the lobby room {Room}.", lobby.JoinCode);
+            Program.Logger.Debug(exception, "Could not close the lobby room {Room}.", lobby.JoinCode);
         }
     }
 }

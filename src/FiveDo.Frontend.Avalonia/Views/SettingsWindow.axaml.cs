@@ -356,6 +356,7 @@ public partial class SettingsWindow : Window
         new(AspectMode.Custom, "Custom"),
     ];
 
+    private readonly IAppLogger _logger;
     private readonly string? _gameId;
     private readonly AppSettings _settings;
     private readonly List<string> _libraryFolders = [];
@@ -373,9 +374,11 @@ public partial class SettingsWindow : Window
     /// <param name="settings">Current settings used to initialize the controls.</param>
     /// <param name="gameId">Current disc game ID, or <see langword="null"/>.</param>
     /// <param name="gameName">Current disc display name, or <see langword="null"/>.</param>
-    public SettingsWindow(AppSettings settings, string? gameId, string? gameName)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public SettingsWindow(AppSettings settings, string? gameId, string? gameName, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         InitializeComponent();
         _gameId = gameId;
         _settings = settings;
@@ -647,7 +650,7 @@ public partial class SettingsWindow : Window
             }
             catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
             {
-                Serilog.Log.Debug(exception, "Configured BIOS path could not be resolved in the settings dialog.");
+                _logger.Debug(exception, "Configured BIOS path could not be resolved in the settings dialog.");
             }
         }
 
@@ -710,7 +713,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Could not set the default profile {Profile}.", option.Name);
+            _logger.Debug(exception, "Could not set the default profile {Profile}.", option.Name);
             ProfileStatusText.Text = $"Could not set the default profile: {exception.Message}";
         }
     }
@@ -739,7 +742,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Could not create profile {Profile}.", name);
+            _logger.Debug(exception, "Could not create profile {Profile}.", name);
             ProfileStatusText.Text = $"Could not create the profile: {exception.Message}";
         }
     }
@@ -821,7 +824,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Profile settings import failed for {Path}.", path);
+            _logger.Debug(exception, "Profile settings import failed for {Path}.", path);
             ProfileStatusText.Text = $"Import failed: {exception.Message}";
         }
     }
@@ -861,7 +864,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Profile settings export failed for {Path}.", path);
+            _logger.Debug(exception, "Profile settings export failed for {Path}.", path);
             ProfileStatusText.Text = $"Export failed: {exception.Message}";
         }
     }
@@ -934,7 +937,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Game profile import failed for {Path}.", path);
+            _logger.Debug(exception, "Game profile import failed for {Path}.", path);
             GameProfileText.Text = $"Import failed: {exception.Message}";
         }
     }
@@ -975,7 +978,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Game profile export failed for {Path}.", path);
+            _logger.Debug(exception, "Game profile export failed for {Path}.", path);
             GameProfileText.Text = $"Export failed: {exception.Message}";
         }
     }
@@ -1092,7 +1095,7 @@ public partial class SettingsWindow : Window
         {
             // Saving a profile must not crash on an unfinished seed edit; the main
             // settings save reports the validation error.
-            Serilog.Log.Debug(exception, "Random seed text could not be parsed; keeping the saved seed.");
+            _logger.Debug(exception, "Random seed text could not be parsed; keeping the saved seed.");
             profile.RandomSeed = _settings.RandomSeed;
         }
 
@@ -1412,7 +1415,8 @@ public partial class SettingsWindow : Window
         OpenAlAudioOutput? output = OpenAlAudioOutput.TryCreate(
             500,
             (AudioDeviceCombo.SelectedItem as AudioDeviceOption)?.Name,
-            out var error);
+            out var error,
+            _logger);
         if (output is null)
         {
             TestAudioText.Text = $"OpenAL is unavailable: {error ?? "unknown error"}.";
@@ -1441,7 +1445,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception)
         {
-            Serilog.Log.Logger.WithoutBugReport().Warning(exception, "Audio test tone failed.");
+            _logger.WithoutBugReport().Warning("Audio test tone failed.", exception);
             TestAudioText.Text = $"Test tone failed: {exception.Message}";
         }
         finally
@@ -1953,7 +1957,7 @@ public partial class SettingsWindow : Window
         }
         catch (FormatException exception)
         {
-            Serilog.Log.Debug(exception, "Settings validation failed.");
+            _logger.Debug(exception, "Settings validation failed.");
             ValidationText.Text = exception.Message;
             return;
         }
@@ -2026,7 +2030,7 @@ public partial class SettingsWindow : Window
             or System.Text.Json.JsonException)
         {
             // Never log this at warning level: a warning would itself become a bug report.
-            Serilog.Log.Debug(exception, "The privacy payload preview could not be generated.");
+            _logger.Debug(exception, "The privacy payload preview could not be generated.");
             PrivacyPayloadPreviewBox.Text = "The payload preview could not be generated.";
         }
     }
@@ -2121,7 +2125,7 @@ public partial class SettingsWindow : Window
             }
             catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
             {
-                Serilog.Log.Debug(exception, "Game folder {Folder} could not be resolved.", candidate);
+                _logger.Debug(exception, "Game folder {Folder} could not be resolved.", candidate);
                 invalid.Add(candidate);
             }
         }
@@ -2231,12 +2235,12 @@ public partial class SettingsWindow : Window
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Cover catalog refresh failed.");
+            _logger.Debug(exception, "Cover catalog refresh failed.");
             CoverCacheStatusText.Text = $"Cover catalog failed: {exception.Message}";
         }
         catch (Exception exception)
         {
-            Serilog.Log.Debug(exception, "Cover catalog refresh failed unexpectedly.");
+            _logger.Debug(exception, "Cover catalog refresh failed unexpectedly.");
             CoverCacheStatusText.Text = $"Cover catalog failed unexpectedly: {exception.Message}";
         }
         finally
@@ -2297,12 +2301,12 @@ public partial class SettingsWindow : Window
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Cover download failed.");
+            _logger.Debug(exception, "Cover download failed.");
             CoverCacheStatusText.Text = $"Cover download failed: {exception.Message}";
         }
         catch (Exception exception)
         {
-            Serilog.Log.Debug(exception, "Cover download failed unexpectedly.");
+            _logger.Debug(exception, "Cover download failed unexpectedly.");
             CoverCacheStatusText.Text = $"Cover download failed unexpectedly: {exception.Message}";
         }
         finally
@@ -2602,7 +2606,7 @@ public partial class SettingsWindow : Window
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "BIOS folder scan failed in the settings dialog.");
+            Program.Logger.Debug(exception, "BIOS folder scan failed in the settings dialog.");
             return null;
         }
     }
@@ -2690,7 +2694,7 @@ public partial class SettingsWindow : Window
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "BIOS scan failed in the settings dialog.");
+            _logger.Debug(exception, "BIOS scan failed in the settings dialog.");
             BiosScanText.Text = $"Scan failed: {exception.Message}";
         }
         finally

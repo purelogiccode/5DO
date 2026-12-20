@@ -15,6 +15,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Host.Netplay;
 using FiveDo.Host.Netplay.Lobby;
@@ -122,6 +123,7 @@ internal sealed class NetplaySetup
 /// </summary>
 internal sealed class NetplayWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly NetplayWindowOptions _options;
     private readonly CheckBox _useLobby;
     private readonly TextBox _host;
@@ -490,7 +492,7 @@ internal sealed class NetplayWindow : Window
         catch (LobbyApiException exception) when (LobbyErrorMessages.IsExpected(exception))
         {
             _status.Text = LobbyErrorMessages.Describe(exception);
-            Serilog.Log.Information(
+            _logger.Information(
                 "Netplay lobby request rejected: {Code} (HTTP {Status}).",
                 exception.Code,
                 (int)exception.StatusCode);
@@ -509,7 +511,7 @@ internal sealed class NetplayWindow : Window
             _status.Text = exception is LobbyApiException lobbyError
                 ? LobbyErrorMessages.Describe(lobbyError)
                 : exception.Message;
-            Serilog.Log.Logger.WithoutBugReport().Error(exception, "Netplay setup failed.");
+            _logger.WithoutBugReport().Error(exception, "Netplay setup failed.");
         }
         finally
         {
@@ -1085,7 +1087,7 @@ internal sealed class NetplayWindow : Window
             or IOException)
         {
             _status.Text = exception.Message;
-            Serilog.Log.Debug(exception, "The lobby invite link could not be copied.");
+            _logger.Debug(exception, "The lobby invite link could not be copied.");
         }
     }
 
@@ -1157,7 +1159,7 @@ internal sealed class NetplayWindow : Window
             or JsonException
             or TaskCanceledException)
         {
-            Serilog.Log.Debug(exception, "Could not close the lobby room {Room}.", lobby.JoinCode);
+            Program.Logger.Debug(exception, "Could not close the lobby room {Room}.", lobby.JoinCode);
         }
     }
 

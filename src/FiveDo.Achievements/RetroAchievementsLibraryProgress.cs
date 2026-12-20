@@ -37,25 +37,28 @@ public static class RetroAchievementsLibraryProgress
     /// <param name="discPath">Disc image path.</param>
     /// <param name="settings">RetroAchievements account settings.</param>
     /// <param name="httpClient">Optional HTTP client for tests.</param>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Progress or a descriptive failure.</returns>
     public static async Task<LibraryAchievementProgress> LoadAsync(
         string discPath,
         RetroAchievementsSettings settings,
         HttpClient? httpClient = null,
+        IAppLogger? logger = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(discPath);
+        IAppLogger log = logger ?? NullAppLogger.Instance;
         ArgumentNullException.ThrowIfNull(settings);
         try
         {
-            using IDiscSource disc = DiscImageFactory.Open(discPath);
+            using IDiscSource disc = DiscImageFactory.Open(discPath, logger: log);
             if (!ThreeDoHasher.TryHash(disc, out var gameHash))
             {
                 return Failure("The disc is not a recognizable 3DO image.");
             }
 
-            return await LoadFromHashAsync(gameHash, settings, httpClient, cancellationToken)
+            return await LoadFromHashAsync(gameHash, settings, httpClient, log, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException
@@ -65,7 +68,7 @@ public static class RetroAchievementsLibraryProgress
             or InvalidDataException
             or DiscImageException)
         {
-            Serilog.Log.Debug(exception, "RetroAchievements progress could not read {Path}.", discPath);
+            log.Debug($"RetroAchievements progress could not read {discPath}.", exception);
             return Failure($"The disc could not be read: {exception.Message}");
         }
     }
@@ -74,15 +77,18 @@ public static class RetroAchievementsLibraryProgress
     /// <param name="gameHash">32-character RetroAchievements disc hash.</param>
     /// <param name="settings">RetroAchievements account settings.</param>
     /// <param name="httpClient">Optional HTTP client for tests.</param>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Progress or a descriptive failure.</returns>
     public static async Task<LibraryAchievementProgress> LoadFromHashAsync(
         string gameHash,
         RetroAchievementsSettings settings,
         HttpClient? httpClient = null,
+        IAppLogger? logger = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gameHash);
+        IAppLogger log = logger ?? NullAppLogger.Instance;
         ArgumentNullException.ThrowIfNull(settings);
         if (!settings.Enabled)
         {
@@ -96,7 +102,7 @@ public static class RetroAchievementsLibraryProgress
 
         try
         {
-            using var client = new RetroAchievementsClient(settings.Host, httpClient);
+            using var client = new RetroAchievementsClient(settings.Host, httpClient, logger: log);
             RaGameIdResult game = await client.ResolveHashAsync(gameHash, cancellationToken)
                 .ConfigureAwait(false);
             if (!game.Success || game.GameId == 0)
@@ -153,7 +159,7 @@ public static class RetroAchievementsLibraryProgress
             or IOException
             or InvalidDataException)
         {
-            Serilog.Log.Debug(exception, "RetroAchievements progress request failed.");
+            log.Debug("RetroAchievements progress request failed.", exception);
             return Failure($"RetroAchievements is unavailable: {exception.Message}");
         }
     }

@@ -5,6 +5,8 @@ using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using FiveDo.Cheats;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -14,6 +16,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class CheatsWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly string _gameId;
     private readonly string _path;
     private readonly CheatSet _set;
@@ -106,7 +109,7 @@ public partial class CheatsWindow : Window
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException)
         {
-            Serilog.Log.Debug(exception, "Cheat add validation failed.");
+            _logger.Debug(exception, "Cheat add validation failed.");
             StatusText.Text = exception.Message;
         }
     }
@@ -141,7 +144,7 @@ public partial class CheatsWindow : Window
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException)
         {
-            Serilog.Log.Debug(exception, "Cheat update validation failed.");
+            _logger.Debug(exception, "Cheat update validation failed.");
             StatusText.Text = exception.Message;
         }
     }
@@ -199,7 +202,7 @@ public partial class CheatsWindow : Window
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException)
         {
-            Serilog.Log.Debug(exception, "RAM-search cheat add failed.");
+            _logger.Debug(exception, "RAM-search cheat add failed.");
             StatusText.Text = exception.Message;
         }
     }
@@ -225,7 +228,7 @@ public partial class CheatsWindow : Window
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Cheat save failed for {Path}.", _path);
+            _logger.Debug(exception, "Cheat save failed for {Path}.", _path);
             StatusText.Text = $"Cheat save failed: {exception.Message}";
             return false;
         }

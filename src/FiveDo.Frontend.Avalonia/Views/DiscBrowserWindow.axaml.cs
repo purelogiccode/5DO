@@ -18,6 +18,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class DiscBrowserWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly string _discPath;
     private DiscBrowser? _browser;
     private string? _lastExtractionPath;
@@ -100,7 +101,7 @@ public partial class DiscBrowserWindow : Window
             StatusText.Text = $"The disc could not be read: {exception.Message}";
             // A user-selected image without an Opera volume (for example a Mega CD ISO)
             // is an expected condition and must not create a bug report.
-            Serilog.Log.Logger.ForCategory(LogCategory.Storage).WithoutBugReport().Error(
+            _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Error(
                 exception,
                 "Disc browser failed to read {Path}.",
                 _discPath);
@@ -203,7 +204,7 @@ public partial class DiscBrowserWindow : Window
                 $"Extracted {result.Files.ToString("N0", CultureInfo.InvariantCulture)} files "
                 + $"({DiscBrowserNode.FormatBytes((ulong)result.Bytes)}) to {result.DestinationPath}.";
             FooterText.Text = StatusText.Text;
-            Serilog.Log.Information(
+            _logger.Information(
                 "Extracted {Files} disc files ({Bytes} bytes) to {Path}.",
                 result.Files,
                 result.Bytes,
@@ -216,7 +217,7 @@ public partial class DiscBrowserWindow : Window
             or ArgumentException)
         {
             StatusText.Text = $"Extraction failed: {exception.Message}";
-            Serilog.Log.Logger.WithoutBugReport().Error(
+            _logger.WithoutBugReport().Error(
                 exception,
                 "Disc extraction failed for {Path}.",
                 _discPath);

@@ -102,14 +102,16 @@ public sealed class OperaFileSystem
     private const uint DirectoryEntryPositionLastInDirectory = 0x80000000;
 
     private readonly DiscReader _reader;
+    private readonly IAppLogger _logger;
     private readonly uint _blockSize;
     private readonly List<OperaFileEntry> _entries = [];
     private readonly HashSet<uint> _directoryBlocks = [];
     private readonly byte[] _entryBuffer = new byte[DirectoryEntrySize + (MaxCopies * 4)];
 
-    private OperaFileSystem(IDiscSource disc, VolumeHeader header)
+    private OperaFileSystem(IDiscSource disc, VolumeHeader header, IAppLogger logger)
     {
         _reader = new DiscReader(disc);
+        _logger = logger;
         _blockSize = header.BlockSize;
         Label = header.Label;
         Comment = header.Comment;
@@ -144,9 +146,10 @@ public sealed class OperaFileSystem
 
     /// <summary>Mounts and parses the Opera file system on a disc image.</summary>
     /// <param name="disc">An open 3DO disc source. The caller retains ownership.</param>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <returns>The parsed file system.</returns>
     /// <exception cref="InvalidDataException">Thrown when the volume or directory records are malformed.</exception>
-    public static OperaFileSystem Mount(IDiscSource disc)
+    public static OperaFileSystem Mount(IDiscSource disc, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(disc);
         if (disc.SectorCount == 0)
@@ -180,7 +183,7 @@ public sealed class OperaFileSystem
             throw new InvalidDataException("The 3DO volume header has no root-directory copy.");
         }
 
-        return new OperaFileSystem(disc, header);
+        return new OperaFileSystem(disc, header, logger ?? NullAppLogger.Instance);
     }
 
     /// <summary>Reads a file entry from the disc.</summary>
@@ -370,10 +373,10 @@ public sealed class OperaFileSystem
         var name = NormalizeName(ReadName(_entryBuffer.AsSpan(32, 32)));
         if (name.Length == 0)
         {
-            Serilog.Log.Debug(
-                "Skipping the unnamed 3DO directory entry at byte {Offset} (type {Type}).",
-                offset,
-                type);
+            _logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Skipping the unnamed 3DO directory entry at byte {offset} (type {type})."));
             return lastInDirectory;
         }
 

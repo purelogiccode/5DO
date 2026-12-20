@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Avalonia;
@@ -54,6 +55,7 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
     private static readonly WndProc WindowProcedure = ChildWindowProcedure;
     private static bool _classRegistered;
 
+    private readonly IAppLogger _logger;
     private readonly VdlFrameMailbox _mailbox = new();
     private readonly VdlFrame _presentFrame = new();
     private readonly FrameInterpolator _interpolator = new();
@@ -84,7 +86,15 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
 
     /// <summary>Initializes a new instance of the <see cref="Direct3DVideoSurface"/> class.</summary>
     public Direct3DVideoSurface()
+        : this(null)
     {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="Direct3DVideoSurface"/> class.</summary>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public Direct3DVideoSurface(IAppLogger? logger)
+    {
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         _presentAction = PresentLatestFrame;
         ClipToBounds = true;
         IsVisible = false;
@@ -185,7 +195,7 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Debug(exception, "Direct3D screenshot readback failed.");
+            _logger.Debug("Direct3D screenshot readback failed.", exception);
             return false;
         }
     }
@@ -245,7 +255,7 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
         }
         catch (Exception exception)
         {
-            Serilog.Log.Debug(exception, "Direct3D 11 surface initialization failed; cleaning up the child window.");
+            _logger.Debug("Direct3D 11 surface initialization failed; cleaning up the child window.", exception);
             _renderer?.Dispose();
             _renderer = null;
             DestroyChildWindow();
@@ -362,7 +372,7 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                Serilog.Log.Debug(exception, "Direct3D surface start failed during attachment.");
+                _logger.Debug("Direct3D surface start failed during attachment.", exception);
                 Stop();
                 Failed?.Invoke(this, new Direct3D11FailedEventArgs(exception));
             }
@@ -398,7 +408,7 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                Serilog.Log.Debug(exception, "Direct3D surface start failed during layout.");
+                _logger.Debug("Direct3D surface start failed during layout.", exception);
                 Stop();
                 Failed?.Invoke(this, new Direct3D11FailedEventArgs(exception));
             }
@@ -448,10 +458,10 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
             if (!_firstFrameLogged)
             {
                 _firstFrameLogged = true;
-                Serilog.Log.Information(
-                    "Direct3D surface presented its first frame ({Width}x{Height}).",
-                    _renderer.SwapchainWidth,
-                    _renderer.SwapchainHeight);
+                _logger.Information(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Direct3D surface presented its first frame ({_renderer.SwapchainWidth}x{_renderer.SwapchainHeight})."));
             }
 
             FramePresented?.Invoke(
@@ -460,19 +470,19 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Debug(exception, "Direct3D frame presentation failed.");
+            _logger.Debug("Direct3D frame presentation failed.", exception);
             Exception? restartException = null;
             if (IsDeviceRemoved(exception) && TryRestartSurface(out restartException))
             {
-                Serilog.Log.Logger.WithoutBugReport().Warning(
-                    exception,
-                    "Direct3D device was removed; the surface and swapchain were recreated.");
+                _logger.WithoutBugReport().Warning(
+                    "Direct3D device was removed; the surface and swapchain were recreated.",
+                    exception);
                 return;
             }
 
             if (restartException is not null)
             {
-                Serilog.Log.Debug(restartException, "Direct3D surface restart failed.");
+                _logger.Debug("Direct3D surface restart failed.", restartException);
             }
 
             Stop();
@@ -517,9 +527,10 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
             && _interpolator.BlendedFrames >= 30)
         {
             _interpolationFrameLogged = true;
-            Serilog.Log.Information(
-                "Direct3D frame interpolation started: presenting blended frames at an estimated {Interval:F2} ms field interval.",
-                _interpolator.IntervalSeconds * 1000.0);
+            _logger.Information(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Direct3D frame interpolation started: presenting blended frames at an estimated {_interpolator.IntervalSeconds * 1000.0:F2} ms field interval."));
         }
 
         return frame ?? _presentFrame;
@@ -543,7 +554,7 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Debug(exception, "Direct3D 11 surface restart failed; falling back to the offscreen presenter.");
+            _logger.Debug("Direct3D 11 surface restart failed; falling back to the offscreen presenter.", exception);
             restartException = exception;
             return false;
         }
@@ -624,7 +635,7 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Debug(exception, "Direct3D 11 surface resize failed.");
+            _logger.Debug("Direct3D 11 surface resize failed.", exception);
             Stop();
             Failed?.Invoke(this, new Direct3D11FailedEventArgs(exception));
         }

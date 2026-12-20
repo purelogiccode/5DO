@@ -65,7 +65,7 @@ public partial class MainWindow : Window, IDisposable
     private NvramStore _nvramStore;
     private readonly AppSettings _settings;
     private readonly InMemorySerilogSink _logSink;
-    private readonly Serilog.ILogger _logger;
+    private readonly IAppLogger _logger;
     private readonly PlatformGamepadBackend? _gamepad;
     private readonly ObservableCollection<LibraryItem> _visibleGames = [];
     private readonly List<LibraryItem> _allGames = [];
@@ -215,7 +215,7 @@ public partial class MainWindow : Window, IDisposable
     private double _overlayDragOffsetX;
     private double _overlayDragOffsetY;
     private readonly FocusPausePolicy _focusPause = new();
-    private readonly DisplaySleepPolicy _displaySleep = new(DisplaySleepBackend.Create());
+    private readonly DisplaySleepPolicy _displaySleep;
     private MacProcessActivity? _macActivity;
 
     /// <summary>
@@ -232,13 +232,24 @@ public partial class MainWindow : Window, IDisposable
     /// configuration-reload handlers.
     /// </summary>
     public MainWindow()
+        : this(null)
     {
+    }
+
+    /// <summary>
+    /// Creates the main emulator window with an optional injected logger.
+    /// </summary>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public MainWindow(IAppLogger? logger)
+    {
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        _displaySleep = new DisplaySleepPolicy(DisplaySleepBackend.Create(_logger));
         // The locale must be selected before XAML is realized so the first loaded pass
         // sees the same catalog as every later dialog. --locale wins for this launch.
         _settings = AppSettingsStore.Load();
         _effectiveOutputResolution = _settings.OutputResolution;
         UiScaleManager.Initialize(_settings.UiScale);
-        Serilog.Log.Information("Startup timing: settings loaded at {ElapsedMs} ms.", _startupClock.ElapsedMilliseconds);
+        _logger.Information("Startup timing: settings loaded at {ElapsedMs} ms.", _startupClock.ElapsedMilliseconds);
         if (Program.LocaleOverride is null
             && !Localizer.TryUse(_settings.Language))
         {
@@ -265,7 +276,7 @@ public partial class MainWindow : Window, IDisposable
         UiScaleManager.ApplyWindowSize(this);
         UiScaleManager.ApplyTo(MenuScale, ToolbarScale, LibraryScale, LogScale, StatusScale, QuickMenuScale);
         AddHandler(KeyDownEvent, OnPreviewKeyDownForFullscreen, RoutingStrategies.Tunnel);
-        Serilog.Log.Information("Startup timing: XAML initialized at {ElapsedMs} ms.", _startupClock.ElapsedMilliseconds);
+        _logger.Information("Startup timing: XAML initialized at {ElapsedMs} ms.", _startupClock.ElapsedMilliseconds);
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, OnWindowDragOver);
         AddHandler(DragDrop.DropEvent, OnWindowDrop);
@@ -301,7 +312,6 @@ public partial class MainWindow : Window, IDisposable
         _lastDonationCheckUtc = _settings.DonationLastCheckedUtc ?? DateTime.MinValue;
         _presentation.RendererKind = ResolveRendererKind();
         _logSink = AppLogging.InMemorySink ?? new InMemorySerilogSink(4000);
-        _logger = Serilog.Log.ForContext<MainWindow>();
         _logger.ForCategory(LogCategory.Host).Information(
             "Desktop shell starting ({Version}).",
             FiveDoVersion.Version);
@@ -339,7 +349,7 @@ public partial class MainWindow : Window, IDisposable
         _autoSave = new AutoSaveManager(_settings.SaveDirectory);
         _lastAutoSaveUtc = DateTimeOffset.UtcNow;
         _inputProfile = _settings.Input;
-        _gamepad = PlatformGamepadBackend.TryCreate(_inputProfile);
+        _gamepad = PlatformGamepadBackend.TryCreate(_inputProfile, _logger);
         _input = CreateInputManager();
         _settings.ApplyInputDevices(_input);
         _audioDevice = _settings.AudioDevice;
@@ -488,12 +498,12 @@ public partial class MainWindow : Window, IDisposable
         UpdateSlotText();
         UpdateAutoSaveMenu();
         ApplyIpcControlSettings();
-        Serilog.Log.Information("Startup timing: MainWindow constructor completed at {ElapsedMs} ms.", _startupClock.ElapsedMilliseconds);
+        _logger.Information("Startup timing: MainWindow constructor completed at {ElapsedMs} ms.", _startupClock.ElapsedMilliseconds);
     }
 
     private void OnOpened(object? sender, EventArgs e)
     {
-        Serilog.Log.Information(
+        _logger.Information(
             "Startup timing: MainWindow opened at {ElapsedMs} ms (process start).",
             Program.StartupClock.ElapsedMilliseconds);
         if (!Program.SmokeTest)
@@ -701,7 +711,7 @@ public partial class MainWindow : Window, IDisposable
             or ArgumentException
             or InvalidOperationException)
         {
-            Serilog.Log.Debug(exception, "BIOS discovery for the welcome guide failed.");
+            Program.Logger.Debug(exception, "BIOS discovery for the welcome guide failed.");
             return null;
         }
     }
@@ -1839,7 +1849,7 @@ public partial class MainWindow : Window, IDisposable
             // The host-side read-ahead cache keeps CHD decompression and slow storage
             // off the emulation thread. It does not change the emulated CD model: a
             // cache miss performs the same read that a direct open would perform.
-            var disc = DiscImageFactory.Open(path, prefetch: true);
+            var disc = DiscImageFactory.Open(path, prefetch: true, logger: _logger);
             var gameId = disc.SectorCount >= 2 ? GameId.Compute(disc) : string.Empty;
             var record = gameId.Length == 0 ? null : GameDatabase.Default.FindByChecksum(gameId);
             GamePatchApplyResult? patches;
@@ -2443,7 +2453,7 @@ public partial class MainWindow : Window, IDisposable
         _firstVisibleFrameSubmitted = false;
         _loadingOverlayTimer.Stop();
         _loadingOverlayTimer.Start();
-        Serilog.Log.Debug("Loading overlay shown.");
+        _logger.Debug("Loading overlay shown.");
     }
 
     private void HideLoadingOverlay()
@@ -2455,7 +2465,7 @@ public partial class MainWindow : Window, IDisposable
         LoadingOverlay.IsVisible = false;
         if (wasVisible)
         {
-            Serilog.Log.Debug("Loading overlay hidden.");
+            _logger.Debug("Loading overlay hidden.");
         }
     }
 
@@ -5898,7 +5908,7 @@ public partial class MainWindow : Window, IDisposable
             or ArgumentException
             or InvalidDataException)
         {
-            Serilog.Log.Debug(exception, "Disc health verification failed.");
+            _logger.Debug(exception, "Disc health verification failed.");
             StatusText.Text = $"Disc health verification failed: {exception.Message}";
         }
     }
@@ -8157,7 +8167,8 @@ public partial class MainWindow : Window, IDisposable
             effective.AudioBufferMilliseconds,
             effective.AudioDevice,
             effective.AudioSyncMilliseconds,
-            out var audioError);
+            out var audioError,
+            _logger);
         if (replacement is not null)
         {
             replacement.Volume = effective.Volume;
@@ -8419,7 +8430,8 @@ public partial class MainWindow : Window, IDisposable
                 "retroachievements-pending.json"),
             pendingLeaderboardPath: Path.Combine(
                 AppSettingsStore.DefaultDirectory,
-                "retroachievements-leaderboard-pending.json"));
+                "retroachievements-leaderboard-pending.json"),
+            logger: _logger);
 
     private void OnRetroAchievementsLogin()
     {
@@ -9597,7 +9609,7 @@ public partial class MainWindow : Window, IDisposable
         VideoRendererKind normalized = NormalizeRendererKind(kind, OperatingSystem.IsMacOS());
         if (normalized != kind)
         {
-            Serilog.Log.Information(
+            Program.Logger.Information(
                 "macOS has no Avalonia OpenGL presenter; using the native Vulkan/MoltenVK surface.");
         }
 
@@ -9740,7 +9752,7 @@ public partial class MainWindow : Window, IDisposable
         VulkanOffscreenRenderer? vulkan = null;
         try
         {
-            vulkan = new VulkanOffscreenRenderer
+            vulkan = new VulkanOffscreenRenderer(_logger)
             {
                 CaptureToFrame = true,
                 Settings = settings,
@@ -10293,7 +10305,7 @@ public partial class MainWindow : Window, IDisposable
                 && HasVisibleContent(presented))
             {
                 _firstVisibleFrameSubmitted = true;
-                Serilog.Log.Debug("First visible frame submitted while loading.");
+                _logger.Debug("First visible frame submitted while loading.");
             }
 
             if (_presentation.Direct3DPresenter)
@@ -10716,7 +10728,7 @@ public partial class MainWindow : Window, IDisposable
     {
         try
         {
-            return effective.CreateNvramStore(gameId);
+            return effective.CreateNvramStore(gameId, _logger);
         }
         catch (ArgumentException exception)
         {
@@ -10726,7 +10738,8 @@ public partial class MainWindow : Window, IDisposable
                 exception,
                 "Per-game NVRAM store requested without a game ID; using the shared image.");
             return new NvramStore(
-                Path.Combine(effective.ResolveNvramDirectory(), NvramLayout.LegacyFileName));
+                Path.Combine(effective.ResolveNvramDirectory(), NvramLayout.LegacyFileName),
+                logger: _logger);
         }
     }
 

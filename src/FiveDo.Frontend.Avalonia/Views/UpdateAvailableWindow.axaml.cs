@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 using FiveDo.Localization;
 
@@ -14,6 +15,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class UpdateAvailableWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly UpdateInfo? _info;
     private CancellationTokenSource? _downloadCts;
     private bool _busy;
@@ -80,7 +82,7 @@ public partial class UpdateAvailableWindow : Window
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Error(exception, "The update-available dialog failed.");
+            Program.Logger.Error(exception, "The update-available dialog failed.");
             throw;
         }
     }
@@ -192,7 +194,7 @@ public partial class UpdateAvailableWindow : Window
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Debug(exception, "The update download or staging failed.");
+            _logger.Debug(exception, "The update download or staging failed.");
             if (!_closed)
             {
                 SetStatus(exception.Message, error: true);

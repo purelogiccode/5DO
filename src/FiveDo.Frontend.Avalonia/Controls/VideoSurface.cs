@@ -1,11 +1,13 @@
 using System;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Threading;
 using Avalonia.Controls;
 using Avalonia.OpenGL;
 using Avalonia.OpenGL.Controls;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Video;
 using FiveDo.Video.OpenGL;
 using Silk.NET.OpenGL;
@@ -23,6 +25,7 @@ namespace FiveDo.Frontend.Avalonia.Controls;
 /// </remarks>
 public sealed class VideoSurface : OpenGlControlBase, IDisposable
 {
+    private readonly IAppLogger _logger;
     private readonly VdlFrameMailbox _mailbox = new();
     private readonly VdlFrame _presentFrame = new();
     private readonly FrameInterpolator _interpolator = new();
@@ -55,7 +58,15 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
 
     /// <summary>Initializes a new instance of the <see cref="VideoSurface"/> class.</summary>
     public VideoSurface()
+        : this(null)
     {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="VideoSurface"/> class.</summary>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public VideoSurface(IAppLogger? logger)
+    {
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         // Cache the method-group delegates: SubmitFrame is called once per emulated
         // frame, and allocating a new delegate on every frame violates the presenter's
         // zero-allocation steady-state contract.
@@ -299,9 +310,10 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
             && _interpolator.BlendedFrames >= 30)
         {
             _interpolationFrameLogged = true;
-            Serilog.Log.Information(
-                "Frame interpolation started: presenting blended frames at an estimated {Interval:F2} ms field interval.",
-                _interpolator.IntervalSeconds * 1000.0);
+            _logger.Information(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Frame interpolation started: presenting blended frames at an estimated {_interpolator.IntervalSeconds * 1000.0:F2} ms field interval."));
         }
 
         return frame ?? _presentFrame;
@@ -345,7 +357,7 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
         }
         catch (Exception exception)
         {
-            Serilog.Log.Debug(exception, "OpenGL initialization failed inside the video surface.");
+            _logger.Debug("OpenGL initialization failed inside the video surface.", exception);
             _renderer?.Dispose();
             _renderer = null;
             _present = null;
@@ -421,7 +433,7 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
         }
         catch (Exception exception)
         {
-            Serilog.Log.Debug(exception, "OpenGL present failed inside the video surface.");
+            _logger.Debug("OpenGL present failed inside the video surface.", exception);
             _renderer.Dispose();
             _renderer = null;
             _present = null;

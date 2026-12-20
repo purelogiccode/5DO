@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Input;
 using FiveDo.Tas;
 
@@ -18,6 +20,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class MovieEditorWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly ObservableCollection<MovieFrameRow> _rows = [];
     private readonly (CheckBox Box, ControllerButton Button)[] _buttons;
     private Movie? _movie;
@@ -83,7 +86,7 @@ public partial class MovieEditorWindow : Window
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Movie load failed for {Path}.", path);
+            _logger.Debug(exception, "Movie load failed for {Path}.", path);
             StatusText.Text = $"Could not load the movie: {exception.Message}";
         }
     }
@@ -127,7 +130,7 @@ public partial class MovieEditorWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Movie save failed for {Path}.", path);
+            _logger.Debug(exception, "Movie save failed for {Path}.", path);
             StatusText.Text = $"Could not save the movie: {exception.Message}";
         }
     }

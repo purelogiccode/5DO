@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -28,9 +29,9 @@ namespace FiveDo.Audio;
 /// switches back to it. Device transitions are surfaced through <see cref="DeviceNotice"/>.
 /// </para>
 /// <para>
-/// Construction returns <see langword="null"/> from <see cref="TryCreate(int, out string?)"/> when no
+/// Construction returns <see langword="null"/> from <see cref="TryCreate(int, out string?, IAppLogger?)"/> when no
 /// device/context is available, so headless runs and CI fall back to silence. A resilient live
-/// output created with <see cref="TryCreateLive(int, string?, int, out string?)"/> stays alive while
+/// output created with <see cref="TryCreateLive(int, string?, int, out string?, IAppLogger?)"/> stays alive while
 /// waiting for a device and begins playback when one appears. Feed-loop failures recover by
 /// reopening rather than terminating emulation.
 /// </para>
@@ -81,6 +82,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         _ = NativeLibrary.TryLoad("libopenal.so", out _);
     }
 
+    private readonly IAppLogger _logger;
     private readonly int _bufferFrames;
     private readonly int _bufferCount;
     private readonly int _prefillFrames;
@@ -128,7 +130,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
 
     private sealed class ActiveSession
     {
-        public ActiveSession(IOpenAlBackendSession session)
+        public ActiveSession(IOpenAlBackendSession session, IAppLogger logger)
         {
             Session = session;
             Buffers = session.Buffers;
@@ -141,7 +143,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                Serilog.Log.Debug(exception, "The default audio device name could not be read.");
+                logger.Debug("The default audio device name could not be read.", exception);
             }
         }
 
@@ -181,9 +183,11 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         AudioBufferConfiguration configuration,
         string? openError,
         int healthCheckIntervalMs,
-        int retryIntervalMs)
+        int retryIntervalMs,
+        IAppLogger logger)
     {
         _backend = backend;
+        _logger = logger;
         _requestedDeviceName = string.IsNullOrWhiteSpace(requestedDeviceName)
             ? string.Empty
             : requestedDeviceName;
@@ -233,7 +237,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             }
             catch
             {
-                DisposeSessionSafely(session);
+                DisposeSessionSafely(session, _logger);
                 _initialSession = null;
                 throw;
             }
@@ -254,9 +258,9 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 _tapError = exception.Message;
-                Serilog.Log.ForContext("SuppressBugReport", false).Warning(
-                    exception,
-                    "Audio tap could not be created; continuing without it.");
+                _logger.WithoutBugReport().Warning(
+                    "Audio tap could not be created; continuing without it.",
+                    exception);
             }
         }
 
@@ -404,17 +408,19 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
 
     /// <summary>Tries to open the default OpenAL device.</summary>
     /// <param name="capacityFrames">Ring-buffer capacity in stereo frames.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>A running output, or <see langword="null"/> when OpenAL is unavailable.</returns>
-    public static OpenAlAudioOutput? TryCreate(int capacityFrames = 4096)
+    public static OpenAlAudioOutput? TryCreate(int capacityFrames = 4096, IAppLogger? logger = null)
     {
-        return TryCreate(capacityFrames, out _);
+        return TryCreate(capacityFrames, out _, logger);
     }
 
     /// <summary>Tries to open the default OpenAL device and reports why it failed.</summary>
     /// <param name="capacityFrames">Ring-buffer capacity in stereo frames.</param>
     /// <param name="error">Receives a diagnostic message when the result is null.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>A running output, or <see langword="null"/> when OpenAL is unavailable.</returns>
-    public static OpenAlAudioOutput? TryCreate(int capacityFrames, out string? error)
+    public static OpenAlAudioOutput? TryCreate(int capacityFrames, out string? error, IAppLogger? logger = null)
     {
         AudioBufferConfiguration configuration = ComputeBufferConfiguration(DefaultBufferMilliseconds);
         return TryCreateCore(
@@ -422,23 +428,26 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             deviceName: null,
             configuration,
             retryWhenUnavailable: false,
-            OpenAlSoftBackend.Instance,
+            BackendFor(logger),
             DefaultHealthCheckIntervalMilliseconds,
             DefaultRetryIntervalMilliseconds,
-            out error);
+            out error,
+            logger);
     }
 
     /// <summary>Tries to open an OpenAL device with a requested latency.</summary>
     /// <param name="bufferMilliseconds">Target buffer latency, 20-500 ms.</param>
     /// <param name="deviceName">Device name, or <see langword="null"/> for the default device.</param>
     /// <param name="error">Receives a diagnostic message when the result is null.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>A running output, or <see langword="null"/> when OpenAL is unavailable.</returns>
     public static OpenAlAudioOutput? TryCreate(
         int bufferMilliseconds,
         string? deviceName,
-        out string? error)
+        out string? error,
+        IAppLogger? logger = null)
     {
-        return TryCreate(bufferMilliseconds, deviceName, syncMilliseconds: 0, out error);
+        return TryCreate(bufferMilliseconds, deviceName, syncMilliseconds: 0, out error, logger);
     }
 
     /// <summary>Tries to open an OpenAL device with a requested latency and audio sync offset.</summary>
@@ -446,12 +455,14 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
     /// <param name="deviceName">Device name, or <see langword="null"/> for the default device.</param>
     /// <param name="syncMilliseconds">Audio sync offset, -512 to 512 ms.</param>
     /// <param name="error">Receives a diagnostic message when the result is null.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>A running output, or <see langword="null"/> when OpenAL is unavailable.</returns>
     public static OpenAlAudioOutput? TryCreate(
         int bufferMilliseconds,
         string? deviceName,
         int syncMilliseconds,
-        out string? error)
+        out string? error,
+        IAppLogger? logger = null)
     {
         AudioBufferConfiguration configuration = ComputeBufferConfiguration(
             bufferMilliseconds,
@@ -461,10 +472,11 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             deviceName,
             configuration,
             retryWhenUnavailable: false,
-            OpenAlSoftBackend.Instance,
+            BackendFor(logger),
             DefaultHealthCheckIntervalMilliseconds,
             DefaultRetryIntervalMilliseconds,
-            out error);
+            out error,
+            logger);
     }
 
     /// <summary>
@@ -478,6 +490,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
     /// </param>
     /// <param name="syncMilliseconds">Audio sync offset, -512 to 512 ms.</param>
     /// <param name="error">Receives a diagnostic when the OpenAL runtime itself is unavailable.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>
     /// A running or waiting output, or <see langword="null"/> only when the native OpenAL
     /// runtime cannot be loaded or initialized.
@@ -486,7 +499,8 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         int bufferMilliseconds,
         string? deviceName,
         int syncMilliseconds,
-        out string? error)
+        out string? error,
+        IAppLogger? logger = null)
     {
         AudioBufferConfiguration configuration = ComputeBufferConfiguration(
             bufferMilliseconds,
@@ -496,10 +510,11 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             deviceName,
             configuration,
             retryWhenUnavailable: true,
-            OpenAlSoftBackend.Instance,
+            BackendFor(logger),
             DefaultHealthCheckIntervalMilliseconds,
             DefaultRetryIntervalMilliseconds,
-            out error);
+            out error,
+            logger);
     }
 
     internal static OpenAlAudioOutput? TryCreateForTests(
@@ -509,7 +524,8 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         IOpenAlBackendFactory backend,
         int healthCheckIntervalMs,
         int retryIntervalMs,
-        out string? error)
+        out string? error,
+        IAppLogger? logger = null)
     {
         return TryCreateCore(
             configuration.RingCapacityFrames,
@@ -519,7 +535,13 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             backend,
             healthCheckIntervalMs,
             retryIntervalMs,
-            out error);
+            out error,
+            logger);
+    }
+
+    private static OpenAlSoftBackend BackendFor(IAppLogger? logger)
+    {
+        return logger is null ? OpenAlSoftBackend.Instance : new OpenAlSoftBackend(logger);
     }
 
     private static OpenAlAudioOutput? TryCreateCore(
@@ -530,13 +552,18 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         IOpenAlBackendFactory backend,
         int healthCheckIntervalMs,
         int retryIntervalMs,
-        out string? error)
+        out string? error,
+        IAppLogger? logger = null)
     {
         error = null;
+        IAppLogger log = logger ?? NullAppLogger.Instance;
         if (!backend.HasRuntime(out string? runtimeError))
         {
             error = runtimeError ?? "The OpenAL runtime is unavailable.";
-            Serilog.Log.Debug("OpenAL runtime is unavailable: {Error}.", error);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"OpenAL runtime is unavailable: {error}."));
             return null;
         }
 
@@ -562,7 +589,10 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             if (session is null)
             {
                 error = openError ?? "No OpenAL playback device was found.";
-                Serilog.Log.Debug("OpenAL audio output could not be created: {Error}.", error);
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"OpenAL audio output could not be created: {error}."));
                 return null;
             }
         }
@@ -578,16 +608,18 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
                 configuration,
                 openError,
                 healthCheckIntervalMs,
-                retryIntervalMs);
+                retryIntervalMs,
+                log);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            DisposeSessionSafely(session);
+            DisposeSessionSafely(session, log);
             error = exception.Message;
-            Serilog.Log.Debug(
-                exception,
-                "OpenAL audio output could not be created: {Error}.",
-                exception.Message);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"OpenAL audio output could not be created: {exception.Message}."),
+                exception);
             return null;
         }
     }
@@ -725,7 +757,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Debug(exception, "Audio device notice handler failed.");
+            _logger.Debug("Audio device notice handler failed.", exception);
         }
     }
 
@@ -945,14 +977,14 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         {
             if (!candidate.MakeCurrent() || candidate.Buffers.Length != _bufferCount)
             {
-                DisposeSessionSafely(candidate);
+                DisposeSessionSafely(candidate, _logger);
                 HandleSwitchBackFailure(previousDevice, previousFallback, "The OpenAL context could not be made current.");
                 return;
             }
 
             DisposeActiveSessionOnly(ref active);
             Interlocked.Increment(ref _deviceOpenCount);
-            active = new ActiveSession(candidate);
+            active = new ActiveSession(candidate, _logger);
             string? deviceName = candidate.DeviceName;
             _hasDevice = true;
             _currentDeviceName = deviceName;
@@ -970,7 +1002,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            DisposeSessionSafely(candidate);
+            DisposeSessionSafely(candidate, _logger);
             HandleSwitchBackFailure(previousDevice, previousFallback, exception.Message);
         }
     }
@@ -1041,18 +1073,18 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         {
             if (!session.MakeCurrent() || session.Buffers.Length != _bufferCount)
             {
-                DisposeSessionSafely(session);
+                DisposeSessionSafely(session, _logger);
                 PublishWaitingIfNeeded("The OpenAL context could not be made current on the audio thread.");
                 return;
             }
 
-            active = new ActiveSession(session);
+            active = new ActiveSession(session, _logger);
             ActivateRecoveredSession(session.DeviceName, fallback, openError);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            DisposeSessionSafely(session);
-            Serilog.Log.Debug(exception, "OpenAL audio recovery failed.");
+            DisposeSessionSafely(session, _logger);
+            _logger.Debug("OpenAL audio recovery failed.", exception);
             PublishWaitingIfNeeded(exception.Message);
         }
     }
@@ -1066,12 +1098,12 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             return;
         }
 
-        DisposeSessionSafely(state.Session);
+        DisposeSessionSafely(state.Session, _logger);
         Interlocked.Exchange(ref _queuedBuffers, 0);
         Interlocked.Exchange(ref _queuedFrames, 0);
     }
 
-    private static void DisposeSessionSafely(IOpenAlBackendSession? session)
+    private static void DisposeSessionSafely(IOpenAlBackendSession? session, IAppLogger logger)
     {
         if (session is null)
         {
@@ -1084,7 +1116,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Debug(exception, "OpenAL session disposal failed.");
+            logger.Debug("OpenAL session disposal failed.", exception);
         }
     }
 
@@ -1359,7 +1391,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
                 {
                     if (!initial.MakeCurrent() || initial.Buffers.Length != _bufferCount)
                     {
-                        DisposeSessionSafely(initial);
+                        DisposeSessionSafely(initial, _logger);
                         HandleLoss(
                             ref active,
                             "The OpenAL context could not be made current on the audio thread.",
@@ -1367,12 +1399,12 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
                     }
                     else
                     {
-                        active = new ActiveSession(initial);
+                        active = new ActiveSession(initial, _logger);
                     }
                 }
                 catch (Exception exception) when (exception is not OutOfMemoryException)
                 {
-                    DisposeSessionSafely(initial);
+                    DisposeSessionSafely(initial, _logger);
                     HandleLoss(ref active, exception.Message, defaultChange: false);
                 }
             }
@@ -1439,7 +1471,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
                 }
                 catch (Exception exception) when (exception is not OutOfMemoryException)
                 {
-                    Serilog.Log.Debug(exception, "OpenAL audio output error; recovering.");
+                    _logger.Debug("OpenAL audio output error; recovering.", exception);
                     HandleLoss(ref active, exception.Message, defaultChange: false);
                     nextRetryMs = now + _retryIntervalMs;
                 }
@@ -1451,9 +1483,9 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         {
             // A lost device or driver failure must not crash emulation.
             _deviceFailed = true;
-            Serilog.Log.ForContext("SuppressBugReport", false).Error(
-                exception,
-                "OpenAL audio fill loop stopped; the device failed.");
+            _logger.WithoutBugReport().Error(
+                "OpenAL audio fill loop stopped; the device failed.",
+                exception);
         }
         finally
         {
@@ -1462,7 +1494,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             _initialSession = null;
             if (leftover is not null)
             {
-                DisposeSessionSafely(leftover);
+                DisposeSessionSafely(leftover, _logger);
             }
 
             _hasDevice = false;
@@ -1486,7 +1518,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         {
             // The fill thread is stuck inside an OpenAL call. Leave the shared context
             // and tap alive rather than destroying objects it may still be using.
-            Serilog.Log.ForContext("SuppressBugReport", false).Warning(
+            _logger.WithoutBugReport().Warning(
                 "The OpenAL fill thread did not stop within the shutdown window.");
             return;
         }

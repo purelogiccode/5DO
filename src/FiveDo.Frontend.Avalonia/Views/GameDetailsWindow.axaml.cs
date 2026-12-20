@@ -10,6 +10,8 @@ using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using FiveDo.Achievements;
 using FiveDo.Achievements.Models;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Host;
 
@@ -21,6 +23,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class GameDetailsWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly LibraryItem _item;
     private readonly LibraryState _libraryState;
     private readonly IReadOnlyList<GameLibraryEntry> _libraryEntries;
@@ -184,7 +187,7 @@ public partial class GameDetailsWindow : Window
                 or UnauthorizedAccessException
                 or ArgumentException)
             {
-                Serilog.Log.Debug(exception, "Game details could not list save slots.");
+                _logger.Debug(exception, "Game details could not list save slots.");
             }
         }
 
@@ -199,7 +202,7 @@ public partial class GameDetailsWindow : Window
                 or UnauthorizedAccessException
                 or ArgumentException)
             {
-                Serilog.Log.Debug(exception, "Game details could not list screenshots.");
+                _logger.Debug(exception, "Game details could not list screenshots.");
             }
         }
 
@@ -231,7 +234,7 @@ public partial class GameDetailsWindow : Window
             or NotSupportedException
             or InvalidOperationException)
         {
-            Serilog.Log.Debug(exception, "Game details could not decode the cover for {Path}.", path);
+            _logger.Debug(exception, "Game details could not decode the cover for {Path}.", path);
         }
     }
 

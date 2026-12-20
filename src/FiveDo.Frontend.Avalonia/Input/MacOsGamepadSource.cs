@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Input;
 
 namespace FiveDo.Frontend.Avalonia.Input;
@@ -42,20 +44,23 @@ internal sealed class MacOsGamepadSource : IRawGamepadSource
     private static readonly IntPtr ProductKey = CreateString("Product");
     private static readonly IntPtr SerialNumberKey = CreateString("SerialNumber");
 
+    private readonly IAppLogger _logger;
     private readonly IntPtr _manager;
     private readonly List<Device> _devices = [];
     private readonly GamepadState[] _states = new GamepadState[MaxControllers];
     private long _nextRescan;
     private bool _disposed;
 
-    private MacOsGamepadSource(IntPtr manager)
+    private MacOsGamepadSource(IntPtr manager, IAppLogger logger)
     {
         _manager = manager;
+        _logger = logger;
     }
 
     /// <summary>Creates the IOKit HID source when the platform and permissions allow it.</summary>
-    internal static MacOsGamepadSource? TryCreate()
+    internal static MacOsGamepadSource? TryCreate(IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Input);
         if (!OperatingSystem.IsMacOS())
         {
             return null;
@@ -77,13 +82,13 @@ internal sealed class MacOsGamepadSource : IRawGamepadSource
                 return null;
             }
 
-            var source = new MacOsGamepadSource(manager);
+            var source = new MacOsGamepadSource(manager, log);
             source.Rescan();
             return source;
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
         {
-            Serilog.Log.Debug(exception, "IOKit HID manager is unavailable.");
+            log.Debug("IOKit HID manager is unavailable.", exception);
             if (manager != IntPtr.Zero)
             {
                 CFRelease(manager);

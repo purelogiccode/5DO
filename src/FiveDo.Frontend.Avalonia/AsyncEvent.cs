@@ -1,5 +1,8 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Frontend.Avalonia;
 
@@ -12,12 +15,16 @@ internal static class AsyncEvent
     /// <summary>Starts an asynchronous operation and logs any exception it raises.</summary>
     /// <param name="operation">Operation to run.</param>
     /// <param name="description">Description used in the log message.</param>
-    internal static void Run(Func<Task> operation, string description)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    internal static void Run(Func<Task> operation, string description, IAppLogger? logger = null)
     {
-        _ = RunCoreAsync(operation, description);
+        _ = RunCoreAsync(operation, description, logger);
     }
 
-    private static async Task RunCoreAsync(Func<Task> operation, string description)
+    private static async Task RunCoreAsync(
+        Func<Task> operation,
+        string description,
+        IAppLogger? logger)
     {
         try
         {
@@ -25,7 +32,9 @@ internal static class AsyncEvent
         }
         catch (Exception exception)
         {
-            Serilog.Log.Error(exception, "Unhandled exception while {Operation}.", description);
+            (logger ?? SerilogAppLogger.Create(LogCategory.Host)).Error(
+                string.Create(CultureInfo.InvariantCulture, $"Unhandled exception while {description}."),
+                exception);
         }
     }
 }

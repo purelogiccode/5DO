@@ -21,7 +21,6 @@
     <PackageReference Include="Vortice.D3DCompiler" />
     <PackageReference Include="Vortice.DXGI" />
     <PackageReference Include="Vortice.MediaFoundation" />
-    <PackageReference Include="Serilog" />
   </ItemGroup>
 
   <ItemGroup>

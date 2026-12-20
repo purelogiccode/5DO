@@ -1,3 +1,5 @@
+using FiveDo.Core;
+
 namespace FiveDo.Diagnostics.Donations;
 
 /// <summary>
@@ -22,4 +24,7 @@ public sealed record DonationVerificationOptions
 
     /// <summary>Gets the donationware application slug.</summary>
     public string ApplicationSlug { get; init; } = DefaultApplicationSlug;
+
+    /// <summary>Gets an optional logger; defaults to the process host logger.</summary>
+    public IAppLogger? Logger { get; init; }
 }

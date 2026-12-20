@@ -32,6 +32,7 @@ public sealed unsafe partial class Direct3D11Renderer : ICpuFrameRenderer, IRend
     private const int MaxTextureSize = 16384;
     private const int ClutEntries = VdlFrameUploader.ClutEntries;
 
+    private readonly IAppLogger _logger;
     private readonly VdlFrameUploader _uploader = new();
     private readonly uint[] _clutRgba = new uint[ClutEntries * VdlFrameUploader.MaxHeight];
     private FrameBuffer _frame = new(1, 1);
@@ -88,6 +89,13 @@ public sealed unsafe partial class Direct3D11Renderer : ICpuFrameRenderer, IRend
     private double? _gpuMilliseconds;
     private readonly string _outputFormat = Format.B8G8R8A8_UNorm.ToString();
     private Constants _constants;
+
+    /// <summary>Initializes a new Direct3D 11 renderer.</summary>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
+    public Direct3D11Renderer(IAppLogger? logger = null)
+    {
+        _logger = logger ?? NullAppLogger.Instance;
+    }
 
     /// <summary>Gets a value indicating whether the last present fell back to sharp-bilinear.</summary>
     public bool FilterFallback => _filterFallback;
@@ -306,7 +314,7 @@ public sealed unsafe partial class Direct3D11Renderer : ICpuFrameRenderer, IRend
             out ID3D11DeviceContext? context);
         if (result.Failure)
         {
-            Serilog.Log.Debug("Hardware Direct3D 11 device with video support unavailable; retrying with basic flags.");
+            _logger.Debug("Hardware Direct3D 11 device with video support unavailable; retrying with basic flags.");
             result = D3D11.D3D11CreateDevice(
                 null,
                 DriverType.Hardware,
@@ -319,7 +327,7 @@ public sealed unsafe partial class Direct3D11Renderer : ICpuFrameRenderer, IRend
 
         if (result.Failure)
         {
-            Serilog.Log.Debug("Hardware Direct3D 11 device unavailable; trying WARP.");
+            _logger.Debug("Hardware Direct3D 11 device unavailable; trying WARP.");
             result = D3D11.D3D11CreateDevice(
                 null,
                 DriverType.Warp,
@@ -341,7 +349,7 @@ public sealed unsafe partial class Direct3D11Renderer : ICpuFrameRenderer, IRend
         }
         catch (SharpGenException exception)
         {
-            Serilog.Log.Debug(exception, "Direct3D 11 multithread protection is unavailable.");
+            _logger.Debug("Direct3D 11 multithread protection is unavailable.", exception);
         }
 
         using IDXGIDevice dxgiDevice = _device.QueryInterface<IDXGIDevice>();
@@ -864,7 +872,7 @@ public sealed unsafe partial class Direct3D11Renderer : ICpuFrameRenderer, IRend
         catch (Exception exception) when (exception is SharpGenException or InvalidOperationException)
         {
             _timingQueriesPending = false;
-            Serilog.Log.Debug(exception, "Direct3D GPU timing query failed.");
+            _logger.Debug("Direct3D GPU timing query failed.", exception);
         }
     }
 

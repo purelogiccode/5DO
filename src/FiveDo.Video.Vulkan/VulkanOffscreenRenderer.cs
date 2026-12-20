@@ -34,10 +34,18 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
         MacVulkanBootstrap.Initialize();
     }
 
+    /// <summary>Initializes a new headless Vulkan renderer.</summary>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
+    public VulkanOffscreenRenderer(IAppLogger? logger = null)
+    {
+        _logger = logger ?? NullAppLogger.Instance;
+    }
+
     private const int MaxSourceWidth = VdlFrameUploader.MaxWidth;
     private const int MaxSourceHeight = VdlFrameUploader.MaxHeight;
     private const int ClutEntries = VdlFrameUploader.ClutEntries;
 
+    private readonly IAppLogger _logger;
     private readonly VdlFrameUploader _uploader = new();
     private readonly uint[] _clutRgba = new uint[ClutEntries * MaxSourceHeight];
     private readonly ulong[] _timestamps = new ulong[2];
@@ -518,7 +526,7 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
         }
     }
 
-    private static VkApi CreateVkApi()
+    private VkApi CreateVkApi()
     {
         if (!OperatingSystem.IsMacOS())
         {
@@ -564,7 +572,7 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
                     or InvalidOperationException)
             {
                 // Try the next known installation path.
-                Serilog.Log.Debug(exception, "Vulkan runtime candidate {Candidate} could not be loaded.", candidate);
+                _logger.Debug($"Vulkan runtime candidate {candidate} could not be loaded.", exception);
             }
         }
 

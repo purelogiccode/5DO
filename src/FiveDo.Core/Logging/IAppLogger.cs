@@ -112,4 +112,172 @@ public static class AppLoggerExtensions
         ArgumentNullException.ThrowIfNull(logger);
         logger.Write(AppLogLevel.Error, message, exception);
     }
+
+    /// <summary>Writes a debug event using a Serilog-style message template.</summary>
+    /// <param name="logger">Target logger.</param>
+    /// <param name="template">Message template with named placeholders.</param>
+    /// <param name="arg0">First template argument.</param>
+    /// <param name="args">Further template arguments.</param>
+    public static void Debug(
+        this IAppLogger logger,
+        string template,
+        object? arg0,
+        params object?[] args)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (!logger.IsEnabled(AppLogLevel.Debug))
+        {
+            return;
+        }
+
+        logger.Write(
+            AppLogLevel.Debug,
+            AppLogTemplate.Format(template, args.Length == 0 ? [arg0] : [arg0, .. args]));
+    }
+
+    /// <summary>Writes an informational event using a Serilog-style message template.</summary>
+    /// <param name="logger">Target logger.</param>
+    /// <param name="template">Message template with named placeholders.</param>
+    /// <param name="arg0">First template argument.</param>
+    /// <param name="args">Further template arguments.</param>
+    public static void Information(
+        this IAppLogger logger,
+        string template,
+        object? arg0,
+        params object?[] args)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (!logger.IsEnabled(AppLogLevel.Information))
+        {
+            return;
+        }
+
+        logger.Write(
+            AppLogLevel.Information,
+            AppLogTemplate.Format(template, args.Length == 0 ? [arg0] : [arg0, .. args]));
+    }
+
+    /// <summary>Writes a warning event using a Serilog-style message template.</summary>
+    /// <param name="logger">Target logger.</param>
+    /// <param name="template">Message template with named placeholders.</param>
+    /// <param name="arg0">First template argument.</param>
+    /// <param name="args">Further template arguments.</param>
+    public static void Warning(
+        this IAppLogger logger,
+        string template,
+        object? arg0,
+        params object?[] args)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (!logger.IsEnabled(AppLogLevel.Warning))
+        {
+            return;
+        }
+
+        logger.Write(
+            AppLogLevel.Warning,
+            AppLogTemplate.Format(template, args.Length == 0 ? [arg0] : [arg0, .. args]));
+    }
+
+    /// <summary>Writes an error event using a Serilog-style message template.</summary>
+    /// <param name="logger">Target logger.</param>
+    /// <param name="template">Message template with named placeholders.</param>
+    /// <param name="arg0">First template argument.</param>
+    /// <param name="args">Further template arguments.</param>
+    public static void Error(
+        this IAppLogger logger,
+        string template,
+        object? arg0,
+        params object?[] args)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (!logger.IsEnabled(AppLogLevel.Error))
+        {
+            return;
+        }
+
+        logger.Write(
+            AppLogLevel.Error,
+            AppLogTemplate.Format(template, args.Length == 0 ? [arg0] : [arg0, .. args]));
+    }
+
+    /// <summary>Writes a debug event with an exception using a message template.</summary>
+    /// <param name="logger">Target logger.</param>
+    /// <param name="exception">Exception associated with the event.</param>
+    /// <param name="template">Message template with named placeholders.</param>
+    /// <param name="args">Template arguments.</param>
+    public static void Debug(
+        this IAppLogger logger,
+        Exception? exception,
+        string template,
+        params object?[] args)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (!logger.IsEnabled(AppLogLevel.Debug))
+        {
+            return;
+        }
+
+        logger.Write(AppLogLevel.Debug, AppLogTemplate.Format(template, args), exception);
+    }
+
+    /// <summary>Writes an informational event with an exception using a message template.</summary>
+    /// <param name="logger">Target logger.</param>
+    /// <param name="exception">Exception associated with the event.</param>
+    /// <param name="template">Message template with named placeholders.</param>
+    /// <param name="args">Template arguments.</param>
+    public static void Information(
+        this IAppLogger logger,
+        Exception? exception,
+        string template,
+        params object?[] args)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (!logger.IsEnabled(AppLogLevel.Information))
+        {
+            return;
+        }
+
+        logger.Write(AppLogLevel.Information, AppLogTemplate.Format(template, args), exception);
+    }
+
+    /// <summary>Writes a warning event with an exception using a message template.</summary>
+    /// <param name="logger">Target logger.</param>
+    /// <param name="exception">Exception associated with the event.</param>
+    /// <param name="template">Message template with named placeholders.</param>
+    /// <param name="args">Template arguments.</param>
+    public static void Warning(
+        this IAppLogger logger,
+        Exception? exception,
+        string template,
+        params object?[] args)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (!logger.IsEnabled(AppLogLevel.Warning))
+        {
+            return;
+        }
+
+        logger.Write(AppLogLevel.Warning, AppLogTemplate.Format(template, args), exception);
+    }
+
+    /// <summary>Writes an error event with an exception using a message template.</summary>
+    /// <param name="logger">Target logger.</param>
+    /// <param name="exception">Exception associated with the event.</param>
+    /// <param name="template">Message template with named placeholders.</param>
+    /// <param name="args">Template arguments.</param>
+    public static void Error(
+        this IAppLogger logger,
+        Exception? exception,
+        string template,
+        params object?[] args)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (!logger.IsEnabled(AppLogLevel.Error))
+        {
+            return;
+        }
+
+        logger.Write(AppLogLevel.Error, AppLogTemplate.Format(template, args), exception);
+    }
 }

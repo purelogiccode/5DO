@@ -91,6 +91,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     private static readonly Lock MediaFoundationLock = new();
     private static int _mediaFoundationReferences;
 
+    private readonly IAppLogger _logger;
     private readonly Direct3D11Renderer _renderer;
     private readonly IMFDXGIDeviceManager? _deviceManager;
     private readonly IMFSinkWriter? _writer;
@@ -136,6 +137,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     /// Presentation settings applied by the offscreen renderer; the default is the accurate
     /// nearest-neighbor full-frame output matching the CPU oracle geometry.
     /// </param>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <exception cref="PlatformNotSupportedException">The platform is not Windows.</exception>
     /// <exception cref="ArgumentException">The path or frame rate is invalid.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A dimension or bitrate is invalid.</exception>
@@ -150,8 +152,10 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         int frameRateDenominator,
         int bitrateBitsPerSecond,
         GpuEncoderVendor preferredVendor = GpuEncoderVendor.Auto,
-        RendererSettings? rendererSettings = null)
+        RendererSettings? rendererSettings = null,
+        IAppLogger? logger = null)
     {
+        _logger = logger ?? NullAppLogger.Instance;
         if (!OperatingSystem.IsWindows())
         {
             throw new PlatformNotSupportedException(
@@ -176,7 +180,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         _height = height;
         _frameRateNumerator = frameRateNumerator;
         _frameRateDenominator = frameRateDenominator;
-        _renderer = new Direct3D11Renderer
+        _renderer = new Direct3D11Renderer(_logger)
         {
             Settings = rendererSettings ?? CreateDefaultRendererSettings(),
             CaptureToFrame = false,
@@ -191,7 +195,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
             _encoder = SelectHardwareEncoder(
                 adapterVendorId,
                 preferredVendor,
-                EnumerateHardwareH264Encoders());
+                EnumerateHardwareH264Encoders(_logger));
             _deviceManager = MediaFactory.MFCreateDXGIDeviceManager();
             _deviceManager.ResetDevice(_renderer.Device).CheckError();
 
@@ -329,8 +333,12 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     /// </summary>
     /// <param name="preferredVendor">The requested encoder vendor, or Auto.</param>
     /// <param name="error">A short reason when no encoder is available.</param>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <returns>The selected encoder information, or <see langword="null"/> when unavailable.</returns>
-    public static GpuVideoEncoderInfo? Probe(GpuEncoderVendor preferredVendor, out string? error)
+    public static GpuVideoEncoderInfo? Probe(
+        GpuEncoderVendor preferredVendor,
+        out string? error,
+        IAppLogger? logger = null)
     {
         error = null;
         if (!OperatingSystem.IsWindows())
@@ -344,7 +352,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         {
             AcquireMediaFoundation();
             acquired = true;
-            IReadOnlyList<GpuVideoEncoderInfo> encoders = EnumerateHardwareH264Encoders();
+            IReadOnlyList<GpuVideoEncoderInfo> encoders = EnumerateHardwareH264Encoders(logger);
             if (encoders.Count == 0)
             {
                 error = "No Media Foundation hardware H.264 encoder is installed for the active Direct3D 11 adapter.";
@@ -387,8 +395,9 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     }
 
     /// <summary>Enumerates registered Media Foundation hardware H.264 encoder MFTs.</summary>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <returns>The available encoders, in Media Foundation merit order.</returns>
-    public static IReadOnlyList<GpuVideoEncoderInfo> EnumerateHardwareH264Encoders()
+    public static IReadOnlyList<GpuVideoEncoderInfo> EnumerateHardwareH264Encoders(IAppLogger? logger = null)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -445,7 +454,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         }
         catch (Exception exception) when (exception is SharpGenException or InvalidOperationException)
         {
-            Serilog.Log.Debug(exception, "Media Foundation hardware H.264 encoder enumeration failed.");
+            (logger ?? NullAppLogger.Instance).Debug("Media Foundation hardware H.264 encoder enumeration failed.", exception);
         }
         finally
         {

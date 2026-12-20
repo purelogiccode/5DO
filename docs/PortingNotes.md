@@ -583,7 +583,7 @@ M1 implements the section primitive used by all later chips:
 
 ### 12.5 Diagnostics
 
-- The hosts configure Serilog once at startup through `LoggingSetup`/`AppLogging`; libraries use the `Serilog.Log` facade or an injected `ILogger`.
+- The hosts configure Serilog once at startup through `LoggingSetup`/`AppLogging`; application code uses the `FiveDo.Core.IAppLogger` abstraction (with `SerilogAppLogger` as the edge adapter) instead of the `Serilog.Log` facade.
 - `InMemorySerilogSink` is bounded and thread-safe and feeds the desktop log viewer; the rolling file, console, and bug-report sinks share the same event stream.
 - Warning-or-higher events are submitted asynchronously by `BugReportSink` with environment, error, and exception blocks; CI/test runs disable submission.
 

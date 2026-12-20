@@ -24,6 +24,7 @@ namespace FiveDo.Storage;
 public sealed class PrefetchingDiscSource : ITrackedDiscSource
 {
     private readonly IDiscSource _inner;
+    private readonly IAppLogger _logger;
     private readonly int _capacity;
     private readonly Lock _gate = new();
     private readonly Lock _innerGate = new();
@@ -44,9 +45,15 @@ public sealed class PrefetchingDiscSource : ITrackedDiscSource
     /// <param name="inner">Wrapped source. The wrapper owns and disposes it.</param>
     /// <param name="ahead">Maximum sectors to read ahead after each access.</param>
     /// <param name="capacity">Maximum cached sectors.</param>
-    public PrefetchingDiscSource(IDiscSource inner, int ahead = 32, int capacity = 128)
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
+    public PrefetchingDiscSource(
+        IDiscSource inner,
+        int ahead = 32,
+        int capacity = 128,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(inner);
+        _logger = logger ?? NullAppLogger.Instance;
         ArgumentOutOfRangeException.ThrowIfLessThan(ahead, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
         _inner = inner;
@@ -391,7 +398,7 @@ public sealed class PrefetchingDiscSource : ITrackedDiscSource
                     }
                     catch (Exception exception)
                     {
-                        Serilog.Log.Debug(exception, "Audio prefetch read failed for LBA {Lba}.", lba);
+                        _logger.Debug($"Audio prefetch read failed for LBA {lba}.", exception);
                     }
 
                     continue;
@@ -414,7 +421,7 @@ public sealed class PrefetchingDiscSource : ITrackedDiscSource
                 }
                 catch (Exception exception)
                 {
-                    Serilog.Log.Debug(exception, "Prefetch read failed for LBA {Lba}.", lba);
+                    _logger.Debug($"Prefetch read failed for LBA {lba}.", exception);
                     continue;
                 }
 

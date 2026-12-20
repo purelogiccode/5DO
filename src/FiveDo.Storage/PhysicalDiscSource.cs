@@ -57,6 +57,7 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
     private const byte LinuxControlDataTrack = 0x40;
 
     private readonly FileStream _stream;
+    private readonly IAppLogger _logger;
     private readonly Lock _gate = new();
     private readonly byte[] _audioSector = new byte[PhysicalDiscToc.AudioSectorBytes];
     private readonly IReadOnlyList<DiscTrack> _tracks;
@@ -66,9 +67,11 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
         string devicePath,
         FileStream stream,
         int cookedSectorCount,
-        IReadOnlyList<DiscTrack> tracks)
+        IReadOnlyList<DiscTrack> tracks,
+        IAppLogger logger)
     {
         DevicePath = devicePath;
+        _logger = logger;
         _stream = stream;
         CookedSectorCount = cookedSectorCount;
         _tracks = tracks.Count > 0
@@ -114,7 +117,8 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
     }
 
     /// <summary>Lists attached optical drives that currently contain media.</summary>
-    /// <returns>Device paths suitable for <see cref="Open(string)"/>.</returns>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
+    /// <returns>Device paths suitable for <see cref="Open(string, IAppLogger?)"/>.</returns>
     /// <remarks>
     /// Windows media detection is performed through <c>IOCTL_STORAGE_CHECK_VERIFY2</c>
     /// rather than <see cref="DriveInfo.IsReady"/>. The latter asks whether a filesystem
@@ -122,8 +126,9 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
     /// mount. Drives without a drive letter are enumerated through their <c>CdRomN</c>
     /// device names.
     /// </remarks>
-    public static IReadOnlyList<string> GetOpticalDriveNames()
+    public static IReadOnlyList<string> GetOpticalDriveNames(IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? NullAppLogger.Instance;
         if (!OperatingSystem.IsWindows())
         {
             var linuxDrives = new List<string>();
@@ -163,7 +168,7 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
         for (var index = 0; index < MaxOpticalDevices; index++)
         {
             var devicePath = $@"\\.\CdRom{index}";
-            if (!HasOpticalMedia(devicePath))
+            if (!HasOpticalMedia(devicePath, log))
             {
                 continue;
             }
@@ -177,7 +182,7 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
         // Keep lettered drives that could not be matched to a CdRomN device.
         foreach (var letterPath in unmappedLetters)
         {
-            if (HasOpticalMedia(letterPath))
+            if (HasOpticalMedia(letterPath, log))
             {
                 drives.Add(letterPath);
             }
@@ -188,13 +193,15 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
 
     /// <summary>Opens a host optical drive.</summary>
     /// <param name="path">Drive root or block-device path.</param>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <returns>An open disc source. The caller owns and must dispose it.</returns>
     /// <exception cref="DiscImageException">
     /// Thrown when the path is not an optical drive, contains no readable media, or the
     /// drive cannot be opened.
     /// </exception>
-    public static PhysicalDiscSource Open(string path)
+    public static PhysicalDiscSource Open(string path, IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? NullAppLogger.Instance;
         if (!TryNormalizeDrivePath(path, out var devicePath))
         {
             throw new DiscImageException($"'{path}' is not an optical drive path.");
@@ -215,21 +222,21 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
                 FileShare.ReadWrite,
                 SectorBytes,
                 FileOptions.None);
-            long length = ResolveLength(stream);
+            long length = ResolveLength(stream, log);
             if (length < 0 || length > (long)int.MaxValue * SectorBytes)
             {
                 throw new DiscImageException($"The optical drive '{path}' reports an implausible media size.");
             }
 
             int cookedSectorCount = (int)(length / SectorBytes);
-            IReadOnlyList<DiscTrack> tracks = TryReadTracks(stream, cookedSectorCount);
+            IReadOnlyList<DiscTrack> tracks = TryReadTracks(stream, cookedSectorCount, log);
             int trackSectorCount = tracks.Count > 0 ? tracks[^1].EndLba : 0;
             if (Math.Max(cookedSectorCount, trackSectorCount) < 1)
             {
                 throw new DiscImageException($"The optical drive '{path}' contains no readable media.");
             }
 
-            return new PhysicalDiscSource(devicePath, stream, cookedSectorCount, tracks);
+            return new PhysicalDiscSource(devicePath, stream, cookedSectorCount, tracks, log);
         }
         catch (DiscImageException)
         {
@@ -440,7 +447,10 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
         }
     }
 
-    private static IReadOnlyList<DiscTrack> TryReadTracks(FileStream stream, int fallbackLeadOutLba)
+    private static IReadOnlyList<DiscTrack> TryReadTracks(
+        FileStream stream,
+        int fallbackLeadOutLba,
+        IAppLogger logger)
     {
         try
         {
@@ -472,7 +482,7 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
             or NotSupportedException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "The optical drive's table of contents could not be read.");
+            logger.Debug("The optical drive's table of contents could not be read.", exception);
         }
 
         return [];
@@ -509,7 +519,7 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
         return PhysicalDiscToc.BuildTracks(entries, leadOutLba);
     }
 
-    private static long ResolveLength(FileStream stream)
+    private static long ResolveLength(FileStream stream, IAppLogger logger)
     {
         try
         {
@@ -521,7 +531,7 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
         catch (Exception exception) when (exception is IOException or NotSupportedException)
         {
             // Device handles commonly report no length through fstat; probe below.
-            Serilog.Log.Debug(exception, "The device length could not be read directly; probing instead.");
+            logger.Debug("The device length could not be read directly; probing instead.", exception);
         }
 
         if (OperatingSystem.IsWindows())
@@ -541,15 +551,15 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
             }
         }
 
-        return ProbeLength(stream);
+        return ProbeLength(stream, logger);
     }
 
-    private static long ProbeLength(FileStream stream)
+    private static long ProbeLength(FileStream stream, IAppLogger logger)
     {
         var buffer = new byte[SectorBytes];
         long low = 0;
         long high = 1;
-        while (TryReadSector(stream, high, buffer))
+        while (TryReadSector(stream, high, buffer, logger))
         {
             low = high + 1;
             high *= 2;
@@ -562,7 +572,7 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
         while (low < high)
         {
             long middle = low + ((high - low) / 2);
-            if (TryReadSector(stream, middle, buffer))
+            if (TryReadSector(stream, middle, buffer, logger))
             {
                 low = middle + 1;
             }
@@ -576,7 +586,11 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
         return low * SectorBytes;
     }
 
-    private static bool TryReadSector(FileStream stream, long lba, byte[] buffer)
+    private static bool TryReadSector(
+        FileStream stream,
+        long lba,
+        byte[] buffer,
+        IAppLogger logger)
     {
         try
         {
@@ -585,7 +599,7 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Sector {Lba} could not be read from the physical disc.", lba);
+            logger.Debug($"Sector {lba} could not be read from the physical disc.", exception);
             return false;
         }
     }
@@ -606,7 +620,7 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
         return GetDriveTypeW(root) == DriveTypeCdRom;
     }
 
-    private static bool HasOpticalMedia(string devicePath)
+    private static bool HasOpticalMedia(string devicePath, IAppLogger logger)
     {
         try
         {
@@ -647,10 +661,9 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
             or NotSupportedException
             or ArgumentException)
         {
-            Serilog.Log.Debug(
-                exception,
-                "Optical device {Device} could not be probed for media.",
-                devicePath);
+            logger.Debug(
+                $"Optical device {devicePath} could not be probed for media.",
+                exception);
             return false;
         }
     }

@@ -7,6 +7,8 @@ using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 
 namespace FiveDo.Frontend.Avalonia.Views;
@@ -14,6 +16,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// <summary>Edits the offline library metadata record for one disc.</summary>
 public partial class GameMetadataWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly string _gameId;
     private readonly string _discPath;
     private readonly string _metadataPath;
@@ -126,7 +129,7 @@ public partial class GameMetadataWindow : Window
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Game metadata save failed for {Path}.", _metadataPath);
+            _logger.Debug(exception, "Game metadata save failed for {Path}.", _metadataPath);
             StatusText.Text = $"Could not save metadata: {exception.Message}";
         }
     }
@@ -140,7 +143,7 @@ public partial class GameMetadataWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Game metadata clear failed for {Path}.", _metadataPath);
+            _logger.Debug(exception, "Game metadata clear failed for {Path}.", _metadataPath);
             StatusText.Text = $"Could not clear metadata: {exception.Message}";
         }
     }
@@ -219,7 +222,7 @@ public partial class GameMetadataWindow : Window
             or UnauthorizedAccessException
             or InvalidDataException)
         {
-            Serilog.Log.Debug(exception, "Game metadata lookup failed.");
+            _logger.Debug(exception, "Game metadata lookup failed.");
             StatusText.Text = $"Metadata lookup failed: {exception.Message}";
         }
     }

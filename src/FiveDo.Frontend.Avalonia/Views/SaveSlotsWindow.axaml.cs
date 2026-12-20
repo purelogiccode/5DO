@@ -7,6 +7,8 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 
 namespace FiveDo.Frontend.Avalonia.Views;
@@ -16,6 +18,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class SaveSlotsWindow : Window, IDisposable
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly SaveStateSlotManager _manager;
     private readonly Func<int, SaveStateSlotInfo?> _saveCurrent;
     private readonly Action<int> _load;
@@ -139,7 +142,7 @@ public partial class SaveSlotsWindow : Window, IDisposable
         }
         catch (Exception exception) when (exception is IOException or ArgumentException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Save-slot thumbnail could not be loaded for {Path}.", info.ThumbnailPath);
+            _logger.Debug(exception, "Save-slot thumbnail could not be loaded for {Path}.", info.ThumbnailPath);
             NoThumbnailText.IsVisible = true;
         }
     }
