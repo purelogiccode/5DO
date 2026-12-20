@@ -100,7 +100,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `nvram list` | List global and per-game NVRAM images. |
 | `nvram export\|import\|reset` | Back up, restore, or clear an NVRAM image. |
 | `settings validate\|migrate` | Check or normalize a `settings.json` file. |
-| `settings game show\|set\|clear` | Show, set, or clear safe per-game renderer, output, filter, aspect, overscan crop, vsync, audio, and input overrides. |
+| `settings game show\|set\|clear` | Show, set, or clear per-game presentation, input, and emulation overrides. |
 | `settings profiles` | List named configuration profiles under the data directory. |
 | `settings options` | Print the validated machine-option registry as Markdown, text, or JSON. |
 | `cheat list\|add\|enable\|disable\|remove\|import\|export\|search` | Manage per-game RAM cheat files and search guest RAM for write codes. |
@@ -1200,6 +1200,14 @@ replay determinism still comes from the resulting movie. See [`Tas.md`](Tas.md) 
 5do settings game set --game ABC123 --renderer Vulkan --output Hd720 --vsync false
 5do settings game set --game ABC123 --overscan 4,0,4,4 --audio-device Headphones --volume 0.4
 5do settings game set --game ABC123 --input-devices Joypad,Mouse,Joypad,Joypad
+5do settings game set --game ABC123 --arm-timing Arm60Datasheet --clio-timers OperaScheduler --cel-timing OperaBusy
+5do settings game set --game ABC123 --cd-timing OperaCycleBased --cd-speed X8 --cpu-clock 1.5
+5do settings game set --game ABC123 --memory Dram4MbVram2Mb --cpu-backend Jit --random-seed 0x1234
+5do settings game set --game ABC123 --high-res true --true-2x false --deinterlace Bob
+5do settings game set --game ABC123 --opera-dipir true --opera-soft-reset true --swi-hle true
+5do settings game set --game ABC123 --run-ahead 1 --frame-delay 2 --vrr true --audio-sync -20
+5do settings game set --game ABC123 --nvram-storage PerGame --nvram-version 2 --bios-md5 0123456789ABCDEF0123456789ABCDEF
+5do settings game clear --game ABC123 --arm-timing
 5do settings game clear --game ABC123 --all
 5do settings options --format markdown
 5do settings options --json
@@ -1214,11 +1222,26 @@ Windows). JSON output: `{ "ok", "path", "exists", "valid", "version", "error" }`
 validate and `{ "ok", "path", "fromVersion", "toVersion", "changed" }` for migrate.
 
 `settings game show` prints the global, per-game override, and effective value for
-`renderer`, `output`, `filter`, `aspect`, `overscan`, `vsync`, `audio-device`, `volume`,
-and `input-devices`. `--overscan` takes four comma-separated native pixel values
-(`left,top,right,bottom`, each 0-32); an explicit `0,0,0,0` disables the crop. `set`
+every per-game key. Presentation keys are `renderer`, `output`, `filter`, `aspect`,
+`custom-aspect`, `overscan`, `vsync`, `audio-device`, `volume`, `cd-volume`, and `cd-mute`;
+input keys are `input-devices` and `active-input-devices`; emulation keys are `region`,
+`arm-timing`, `clio-timers`, `cel-timing`, `cd-timing`, `cd-speed`, `cpu-clock`, `memory`,
+`cpu-backend`, `random-seed`, `fix-mode`, `high-res`, `true-2x`, `deinterlace`,
+`opera-dipir`, `opera-soft-reset`, `swi-hle`, `run-ahead`, `frame-delay`, `vrr`,
+`audio-sync`, `nvram-storage`, `nvram-version`, and `bios`. CLI option names mirror the
+keys (`--arm-timing`, `--cpu-clock`, `--high-res`, `--bios-md5`, and so on). `--audio-sync
+-250..250` sets a per-game host audio playback offset in milliseconds: positive values
+delay audio and negative values advance it. `--overscan`
+takes four comma-separated native pixel values (`left,top,right,bottom`, each 0-32); an
+explicit `0,0,0,0` disables the crop. `--random-seed` accepts `default` to override the
+global seed with the core default or a 32-bit hexadecimal value; `--fix-mode` accepts a
+hexadecimal mask, `None`, or `automatic` to clear the override; `--bios-md5` accepts a
+32-character MD5 or `automatic`; and `--active-input-devices` accepts 0-8 or `automatic`.
+Boolean options accept `true`/`false` (also `on`/`off` and `enabled`/`disabled`). `set`
 accepts one or more matching options; `clear` removes the named overrides or every
-override with `--all`. `--game` accepts a game ID or a disc path.
+override with `--all`. `--game` accepts a game ID or a disc path. Any explicit override
+wins over a stored `GameProfiles` snapshot, curated recommendations, and global settings;
+clearing it restores the underlying value.
 JSON output uses `{ "ok", "gameId", "path", "settings": [{ "key", "global", "override",
 "effective" }] }`.
 

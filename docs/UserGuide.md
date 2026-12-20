@@ -854,9 +854,11 @@ field without a compositor re-presentation loop, so a VRR display can follow the
 rate instead of staying at its maximum refresh. The monitor, GPU driver, and desktop must
 already support VRR. The FPS overlay shows the
 software input-poll-to-frame-submit time as `in mean/max ms` and the active `raN`/`fdN`
-settings. **Audio sync** (Settings > Audio, -250 to 250 ms) shifts the host audio stream
-against video; positive values delay audio and negative values advance it without changing
-emulated state.
+settings. **Audio sync** (Settings > Emulation and Settings > Audio, -250 to 250 ms) shifts
+the host audio stream against video; positive values delay audio and negative values
+advance it without changing emulated state. Set a per-game correction in **Disc > Per-Game
+Settings... > Audio playback sync (ms)** when only one title drifts, such as a small audio
+delay in *Street Fighter II*.
 
 The fresh-install defaults are tuned for 60 fps without lowering quality: OpenGL,
 match-window output, **SharpBilinear**, vsync on, integer scaling, and **Auto** frame
@@ -1068,21 +1070,30 @@ listed but refused. Deleting **Metadata** also clears the game's favorite, play-
 completion, and private-note record, so use it when you want a clean slate for a removed
 game.
 
-**Disc > Per-Game Settings...** opens the safe per-game override page. Right-click a
+**Disc > Per-Game Settings...** opens the per-game override page. Right-click a
 game card in the library (grid or list), a Continue-shelf game button, or use the
 **Per-Game Settings...** button in Game Details to open it directly for that game.
-Renderer, output resolution, filter, aspect, overscan crop (L/T/R/B native pixels),
-vsync, output device, volume, and input devices each have a **Use global** choice;
-selecting another value writes an override for this game only and leaves the global
-settings untouched. Per-game graphical settings take precedence over global settings and
-automatic recommendations. Leave all four overscan crop fields empty to use the global
-or recommended crop, or enter any value (including 0) to set an explicit per-game crop.
-**Reset All** removes every safe override. The values are saved to `settings.json`
-(schema 16) and apply at the next disc boot. The CLI exposes the same page:
+Renderer, output resolution, filter, aspect, custom aspect, overscan crop (L/T/R/B native
+pixels), vsync, output device, volume, input devices, active input devices, CD-DA volume
+and mute, and the emulation core controls each have a **Use global** choice: video region,
+ARM timing, CLIO timers, CEL timing, CD timing, CD speed, CPU clock multiplier, memory
+layout, CPU backend, random seed, fix-mode override, high-resolution and true 2x CEL
+modes, deinterlace mode, Opera DIPIR, Opera soft reset, SWI HLE, run-ahead, frame delay,
+VRR, audio playback sync (ms; negative advances audio, positive delays it), NVRAM
+storage/version, and BIOS override (MD5). Selecting another
+value writes an override for this game only and leaves the global settings untouched.
+Overrides take precedence over global settings, stored game profiles, and automatic
+recommendations; fields left on **Use global** keep following those sources. Leave all
+four overscan crop fields empty to use the global or recommended crop, or enter any value
+(including 0) to set an explicit per-game crop. **Reset All** removes every per-game
+override but keeps stored game profiles. The values are saved to `settings.json` and
+apply at the next disc boot. The CLI exposes the same page:
 
 ```powershell
 5do settings game show --game game.chd
 5do settings game set --game game.chd --renderer Vulkan --output Hd720 --volume 0.4
+5do settings game set --game game.chd --arm-timing Arm60Datasheet --cel-timing OperaBusy --cpu-clock 1.5
+5do settings game set --game game.chd --audio-sync -20
 5do settings game set --game F172CAB6 --overscan 4,0,4,4
 5do settings game clear --game game.chd --all
 ```

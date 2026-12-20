@@ -139,7 +139,8 @@ The attract race scene is CEL-heavy and relies on the 3DO's CEL busy timing. Wit
 per-game recommendation of **ARM60 datasheet timing + CEL Opera busy timing** for
 AutoBahn Tokio, which keeps the intro smooth at ~60 fps. If you disabled automatic fixes
 or saved a per-game profile, open **Disc > Compatibility...** and apply the recommended
-settings, or set **ARM timing** and **CEL timing** in **Settings > Emulation**.
+settings, or set **ARM timing** and **CEL timing** in **Disc > Per-Game Settings...**
+(or globally in **Settings > Emulation**).
 
 ### Why does Eye of Typhoon show a narrow glitch on the left, right, or bottom edge?
 
@@ -148,6 +149,19 @@ appears in the reference emulator. 5DO recommends a **4-pixel left, 4-pixel righ
 4-pixel bottom overscan crop** for The Eye of Typhoon when automatic fixes are enabled.
 Apply it from **Disc > Compatibility...** or adjust the per-game overscan in **Disc >
 Per-Game Settings...** (also available by right-clicking the game in the library).
+
+### How do I fix a small audio/video synchronization mismatch?
+
+Use **Settings > Emulation > Audio sync** (also in **Settings > Audio**) for a global host
+audio offset from -250 to 250 milliseconds. Positive values delay audio playback; negative
+values advance it. For a single title, open **Disc > Per-Game Settings...** and set
+**Audio playback sync (ms)** (or run
+`5do settings game set --game <gameId|disc> --audio-sync -20`). If audio trails the video,
+start with a small negative value such as `-20`; if audio leads, start with a small
+positive value. The override is stored per game and wins over the global default and a
+stored game profile. Clearing the field restores the default. Changes recreate the host
+OpenAL output without resetting the machine or changing emulation speed, save states, or
+frame hashes.
 
 ### Does 5DO support PAL games?
 

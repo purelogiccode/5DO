@@ -123,7 +123,7 @@ every serialized property in `AppSettings`.
 | `FixModeOverrides` | object | `{}` | Per-game fix-mode overrides, keyed by game ID. |
 | `FilterOverrides` | object | `{}` | Per-game filter overrides, keyed by game ID. |
 | `GameProfiles` | object | `{}` | Per-game profile snapshots, keyed by game ID. Each entry holds `Profile`, `Region`, `ArmTiming`, `ClioTimers`, `CelTiming`, `CdromTiming`, `CdSpeed`, `CpuClockMultiplier`, `RandomSeed`, `OperaDipir`, `OperaSoftReset`, `SwiHle`, `CpuBackend`, `CdAudioVolume`, `CdAudioMuted`, `RunAheadFrames`, `FrameDelayFrames`, `Vrr`, `AudioSyncMilliseconds`, `BiosMd5`, `FixMode`, `Filter`, `Deinterlace`, `HighResolution`, `TrueHighResolution`, `Overscan`, `InputDevices`, `NvramStorageMode`, `NvramVersion`, and `CheatBundle`. |
-| `GameOverrides` | object | `{}` | Safe per-game overrides keyed by game ID. Each entry holds optional `Renderer`, `OutputResolution`, `Filter`, `Aspect`, `CustomAspect`, `Vsync`, `AudioDevice`, `AudioVolume`, and `InputDevices`. A missing/null value uses the global setting. |
+| `GameOverrides` | object | `{}` | Per-game presentation, input, and emulation overrides keyed by game ID. Each entry holds optional `Renderer`, `OutputResolution`, `Filter`, `Aspect`, `CustomAspect`, `Overscan`, `Vsync`, `AudioDevice`, `AudioVolume`, `InputDevices`, `ActiveInputDevices`, `Region`, `ArmTiming`, `ClioTimers`, `CelTiming`, `CdromTiming`, `CdSpeed`, `CpuClockMultiplier`, `MemoryConfiguration`, `CpuBackend`, `RandomSeedOverride`/`RandomSeed`, `FixMode`, `HighResolution`, `TrueHighResolution`, `Deinterlace`, `OperaDipir`, `OperaSoftReset`, `SwiHle`, `CdAudioVolume`, `CdAudioMuted`, `RunAheadFrames`, `FrameDelayFrames`, `Vrr`, `AudioSyncMilliseconds`, `NvramStorageMode`, `NvramVersion`, and `BiosMd5`. A missing/null value uses the global setting, stored profile, or recommendation. |
 | `Filter` | enum string | `"SharpBilinear"` | Global presentation filter. |
 | `Deinterlace` | enum string | `"Auto"` | 480i/240p field handling: `Auto` (detect and weave complementary fields), `Bob` (present every field, reference-compatible hashes), `Weave` (always combine two fields into 480/576 lines), or `Blend` (average two fields). Presentation-only. |
 | `FrameSkip` | enum string | `"Auto"` | Presentation frame-skip policy: `Off`, `Auto`, `OneInTwo`, `OneInThree`, `OneInFour`, or `OneInFive`. Only presentation is skipped; emulation and audio always run every frame. |
@@ -242,9 +242,16 @@ Settings schema version 18 adds `Mp4Backend` for the GPU/FFmpeg MP4 recording ba
 the opt-in loopback ARM60 GDB stub fields
 `GdbStubEnabled` (default `false`) and `GdbStubPort` (default `1234`, range `1-65535`).
 Settings schema version 16 adds `Input.DeviceProfiles` for per-device gamepad mapping
-profiles. Settings schema version 15 adds `GameOverrides` for the safe per-game
-presentation and audio fields (`Renderer`, `OutputResolution`, `Filter`, `Aspect`,
-`CustomAspect`, `Vsync`, `AudioDevice`, `AudioVolume`, and `InputDevices`). Settings
+profiles. Settings schema version 15 adds `GameOverrides` for the per-game
+presentation, input, and emulation overrides (`Renderer`, `OutputResolution`, `Filter`,
+`Aspect`, `CustomAspect`, `Overscan`, `Vsync`, `AudioDevice`, `AudioVolume`, `InputDevices`,
+`ActiveInputDevices`, `Region`, `ArmTiming`, `ClioTimers`, `CelTiming`, `CdromTiming`,
+`CdSpeed`, `CpuClockMultiplier`, `MemoryConfiguration`, `CpuBackend`,
+`RandomSeedOverride`/`RandomSeed`, `FixMode`, `HighResolution`, `TrueHighResolution`,
+`Deinterlace`, `OperaDipir`, `OperaSoftReset`, `SwiHle`, `CdAudioVolume`, `CdAudioMuted`,
+`RunAheadFrames`, `FrameDelayFrames`, `Vrr`, `AudioSyncMilliseconds`, `NvramStorageMode`,
+`NvramVersion`, and `BiosMd5`). These fields remain optional within schema 15; older files
+load with no overrides. Settings
 schema version 14
 adds `Mp4Codec`, `Mp4BitrateKbps`, `Mp4Resolution`,
 `Mp4FrameRate`, and `GifFrameRate` (and documents the existing `Mp4Quality`). Older files
@@ -772,13 +779,25 @@ Emulation edits, saves, deletes, imports, and exports the current game's profile
 `run/trace --game-profile` applies the machine options headlessly. `RegionOverrides` pins
 a disc to NTSC/PAL1/PAL2 and wins over the automatic/global region choice.
 
-`GameOverrides` stores the safe per-game overrides used by **Disc > Per-Game Settings...**
+`GameOverrides` stores the per-game overrides used by **Disc > Per-Game Settings...**
 and `settings game show|set|clear`: renderer, output resolution, filter, aspect/custom
-aspect, overscan crop, vsync, output device, volume, and PBUS devices. A missing field
-uses the global value, and these per-game graphical settings take precedence over global
-settings and curated recommendations. `CreateEffectiveForGame` applies the override
-after the full `GameProfiles` snapshot, and clearing the last field removes the map
-entry. Settings schema 15 adds this map; older files load with no overrides. Settings
+aspect, overscan crop, vsync, audio device/volume, CD-DA volume/mute, PBUS devices,
+active input devices, region, ARM/CLIO/CEL/CD timing, CD speed, CPU clock, memory
+configuration, CPU backend, random seed, fix mode, high-resolution and true 2x modes,
+deinterlace, Opera DIPIR/soft reset, SWI HLE, run-ahead, frame delay, VRR, audio playback
+sync offset, NVRAM storage/version, and BIOS MD5. A missing field uses the global value,
+stored game profile, or automatic recommendation; explicit overrides are applied after
+the full `GameProfiles` snapshot and win over all of them. `CreateEffectiveForGame`
+applies the override after the full `GameProfiles` snapshot, and clearing the last field
+removes the map entry. For `random-seed`, `default` explicitly overrides a global seed
+with the core's default seed; `0x...` selects a fixed seed, and clearing restores the
+global value. For `fix-mode`, `automatic` clears the override, `0x0`/`None` explicitly
+disables fixes for the game, and a bitmask of the defined FreeDO fix flags (or a
+combination of them) is accepted. `bios` accepts a 32-character MD5 or `automatic`;
+`active-input-devices` accepts `automatic` or `0-8`. For `audio-sync`, a positive value
+delays host audio and a negative value advances it for that game only; clearing it restores
+the global `AudioSyncMilliseconds` default. Settings schema 15 adds this map; older files
+load with no overrides. Settings Settings
 schema 16 adds `Input.DeviceProfiles`; older files load with an empty map and their
 existing player bindings intact. Settings schema 17 adds `GdbStubEnabled` and
 `GdbStubPort`; older files load with the stub disabled on port 1234.
@@ -823,6 +842,12 @@ The Settings dialog's **Emulation** page edits:
   controller port, then scale and offset the host pointer in native pixels.
 - **Output device** and **Buffer latency**: select an OpenAL device and a 20-500 ms
   target; changes recreate only the host audio output.
+- **Audio sync** (-250..250 ms): shift host audio playback relative to video. Positive
+  values delay audio by inserting silence; negative values advance it by dropping initial
+  samples. The value applies when OpenAL output is created or reset without changing
+  emulation speed or state. The same control is also available under **Settings > Audio**;
+  both controls mirror each other, and **Disc > Per-Game Settings...** can override it for
+  one title.
 - `Profile` combo: Compatible, Accuracy, Performance, or Custom. Selecting a profile
   fills the timing controls; manually changing one of them saves `Custom`.
 - `ArmTiming` combo: FreeDO-compatible N=4 or ARM60 datasheet N=2 (restarts the machine when changed).
@@ -837,6 +862,14 @@ The Settings dialog's **Emulation** page edits:
 - `SwiHle` checkbox: opt-in Portfolio OS fixed-point math SWI HLE (restarts the machine; per-game profiles can override it).
 - Current game display and fix-mode override (`0x...` hex mask, blank = automatic).
 - Per-game filter override (`Automatic` or an explicit filter).
+
+**Disc > Per-Game Settings...** (and `settings game show|set|clear`) exposes these
+emulation controls as optional per-game overrides, together with presentation, audio,
+input-device, latency, and NVRAM controls. Any field left on **Use global** follows the
+global setting, a stored `GameProfiles` snapshot, or a curated recommendation; an explicit
+override wins over all three. Per-game changes are saved to `settings.json` and apply the
+next time the disc opens. **Reset All** removes every per-game override but keeps stored
+game profiles.
 
 `CpuBackend` defaults to `Interpreter`. `Jit` is accepted on runtimes with dynamic code
 support; it falls back to the interpreter for unsupported instructions or when dynamic code
@@ -1111,7 +1144,7 @@ Autosave:
 - Settings schema version 17 adds `GdbStubEnabled` and `GdbStubPort` (the opt-in
   loopback ARM60 GDB stub, default off and port 1234). Version 16 adds
   `Input.DeviceProfiles` (per-device gamepad mapping profiles). Version 15 adds
-  `GameOverrides` (safe per-game presentation and audio overrides). Version 14 added
+  `GameOverrides` (per-game presentation, input, and emulation overrides). Version 14 added
   `IpcControlEnabled` (default off). Version 13 added `OdeRoot`, and version 12 added
   the performance-overlay and audio time-stretch options.
 
@@ -1207,7 +1240,8 @@ immediately; notification lifetime changes affect new messages. `RunAheadFrames`
 rewind history and is refused while a deterministic movie is recording or playing. `Vrr`
 recreates the renderer settings and presentation loop with the swap interval disabled.
 `AudioSyncMilliseconds` recreates OpenAL output without resetting the machine. Per-game
-profiles can override these four latency fields. `GdbStubEnabled` and `GdbStubPort` start,
+profiles can override these four latency fields, and `GameOverrides` can override
+`audio-sync` above the profile and global default. `GdbStubEnabled` and `GdbStubPort` start,
 stop, or rebind the loopback ARM60 GDB stub while emulation is running; invalid ports are
 rejected in the Settings dialog and persisted invalid values fall back to `1234`.
 

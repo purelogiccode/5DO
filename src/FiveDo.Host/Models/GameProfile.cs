@@ -17,6 +17,8 @@ namespace FiveDo.Host;
 /// </remarks>
 public sealed class GameProfile
 {
+    private static readonly uint KnownFixModeMask = ComputeKnownFixModeMask();
+
     /// <summary>Gets or sets the timing profile label recorded with the snapshot.</summary>
     public EmulationProfile Profile { get; set; } = EmulationProfile.Custom;
 
@@ -224,7 +226,10 @@ public sealed class GameProfile
         }
 
         BiosMd5 = NormalizeMd5(BiosMd5);
-        if (FixMode is { } fixMode && !Enum.IsDefined(fixMode))
+
+        // FixMode is a raw compatibility mask. Combined known flags are valid, but
+        // unknown bits are rejected.
+        if (FixMode is { } fixMode && !IsValidFixMode(fixMode))
         {
             FixMode = null;
         }
@@ -302,6 +307,20 @@ public sealed class GameProfile
         clone.InputDevices = new List<string>(InputDevices);
         return clone;
     }
+
+    private static uint ComputeKnownFixModeMask()
+    {
+        uint mask = 0;
+        foreach (FixMode mode in Enum.GetValues<FixMode>())
+        {
+            mask |= (uint)mode;
+        }
+
+        return mask;
+    }
+
+    private static bool IsValidFixMode(FixMode mode) =>
+        ((uint)mode & ~KnownFixModeMask) == 0;
 
     private static string NormalizeMd5(string? md5)
     {
