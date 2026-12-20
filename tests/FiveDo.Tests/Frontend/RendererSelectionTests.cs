@@ -13,7 +13,7 @@ public sealed class RendererSelectionTests
     {
         Assert.Equal(
             VideoRendererKind.Vulkan,
-            MainWindow.NormalizeRendererKind(kind, isMacOs: true));
+            DisplayRefreshController.NormalizeRendererKind(kind, isMacOs: true));
     }
 
     [Fact]
@@ -21,7 +21,7 @@ public sealed class RendererSelectionTests
     {
         Assert.Equal(
             VideoRendererKind.Software,
-            MainWindow.NormalizeRendererKind(VideoRendererKind.Software, isMacOs: true));
+            DisplayRefreshController.NormalizeRendererKind(VideoRendererKind.Software, isMacOs: true));
     }
 
     [Theory]
@@ -31,7 +31,7 @@ public sealed class RendererSelectionTests
     [InlineData(VideoRendererKind.Software)]
     public void NonMacOs_KeepsTheRequestedRenderer(VideoRendererKind kind)
     {
-        Assert.Equal(kind, MainWindow.NormalizeRendererKind(kind, isMacOs: false));
+        Assert.Equal(kind, DisplayRefreshController.NormalizeRendererKind(kind, isMacOs: false));
     }
 
     [Theory]
@@ -44,7 +44,7 @@ public sealed class RendererSelectionTests
         bool cpuFallback,
         bool expected)
     {
-        Assert.Equal(expected, MainWindow.UsesSourcePacedVrr(vrr, cpuFallback));
+        Assert.Equal(expected, DisplayRefreshController.UsesSourcePacedVrr(vrr, cpuFallback));
     }
 
     [Theory]
@@ -60,6 +60,6 @@ public sealed class RendererSelectionTests
     {
         Assert.Equal(
             expected,
-            MainWindow.UsesCompositorDisplayLoop(rate, vrr, cpuFallback));
+            DisplayRefreshController.UsesCompositorDisplayLoop(rate, vrr, cpuFallback));
     }
 }

@@ -417,7 +417,9 @@ lines from the current VDLP state for the optional multitask path.
 - `MainWindow.axaml.cs` owns shell startup, view/window switching, and shutdown; domain
   handlers live in `MainWindow.*.cs` partials (media, session, save-state, capture,
   library, dialogs, viewers, settings, overlay, presentation, machine, input, IPC,
-  netplay, debug). `AudioOutputController` owns live OpenAL output and device notices;
+  netplay, debug). `DisplayRefreshController` owns display refresh, VRR,
+  frame-interpolation state, and renderer policy; `AudioOutputController` owns live
+  OpenAL output and device notices;
   `ViewerSnapshotBroker<T>` owns viewer snapshot handoff; `PresentationController`,
   `PresentationFramePipeline`, `CpuFrameSurface`, and `OsdOverlayPresenter` own
   presentation state and loops.

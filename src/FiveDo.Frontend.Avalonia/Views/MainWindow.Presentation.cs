@@ -340,26 +340,7 @@ public partial class MainWindow
             GlBackend.Wgl or GlBackend.Angle => VideoRendererKind.OpenGl,
             _ => _settings.CreateEffectiveForGame(_gameId).Renderer,
         };
-        return NormalizeRendererKind(kind);
-    }
-
-    /// <summary>
-    /// Maps renderer kinds that cannot present on the current platform.
-    /// </summary>
-    /// <remarks>
-    /// Avalonia's macOS backend has no OpenGL control, so macOS uses the native Metal
-    /// surface (MoltenVK) through the same Vulkan video control Windows and Linux use.
-    /// </remarks>
-    private static VideoRendererKind NormalizeRendererKind(VideoRendererKind kind)
-    {
-        VideoRendererKind normalized = NormalizeRendererKind(kind, OperatingSystem.IsMacOS());
-        if (normalized != kind)
-        {
-            Program.Logger.Information(
-                "macOS has no Avalonia OpenGL presenter; using the native Vulkan/MoltenVK surface.");
-        }
-
-        return normalized;
+        return DisplayRefreshController.NormalizeRendererKind(kind);
     }
 
     /// <summary>Returns whether a key event is the Alt+Enter fullscreen toggle.</summary>
@@ -369,49 +350,6 @@ public partial class MainWindow
     internal static bool IsFullscreenShortcut(Key key, KeyModifiers modifiers)
     {
         return key == Key.Enter && modifiers.HasFlag(KeyModifiers.Alt);
-    }
-
-    /// <summary>
-    /// Returns whether VRR should present each emulated field directly instead of
-    /// re-presenting the latest frame from the compositor.
-    /// </summary>
-    /// <param name="vrr">Whether adaptive-sync presentation is requested.</param>
-    /// <param name="cpuFallback">Whether the CPU fallback owns the render loop.</param>
-    /// <returns><see langword="true"/> when source-paced VRR presentation is active.</returns>
-    internal static bool UsesSourcePacedVrr(bool vrr, bool cpuFallback)
-    {
-        return vrr && !cpuFallback;
-    }
-
-    /// <summary>
-    /// Returns whether presentation should follow the compositor animation-frame loop.
-    /// </summary>
-    /// <param name="rate">Configured display refresh rate; zero means match the compositor.</param>
-    /// <param name="vrr">Whether adaptive-sync presentation is requested.</param>
-    /// <param name="cpuFallback">Whether the CPU fallback owns the render loop.</param>
-    /// <returns><see langword="true"/> when the compositor loop should be started.</returns>
-    internal static bool UsesCompositorDisplayLoop(int rate, bool vrr, bool cpuFallback)
-    {
-        return !cpuFallback && !vrr && rate == 0;
-    }
-
-    /// <summary>Applies platform renderer constraints for a known operating system.</summary>
-    /// <param name="kind">Requested renderer.</param>
-    /// <param name="isMacOs">Whether the host is macOS.</param>
-    /// <returns>The renderer to use.</returns>
-    internal static VideoRendererKind NormalizeRendererKind(VideoRendererKind kind, bool isMacOs)
-    {
-        if (!isMacOs)
-        {
-            return kind;
-        }
-
-        return kind switch
-        {
-            VideoRendererKind.OpenGl => VideoRendererKind.Vulkan,
-            VideoRendererKind.Direct3D11 => VideoRendererKind.Vulkan,
-            _ => kind,
-        };
     }
 
     private void ApplyRendererSelection()
@@ -1001,126 +939,17 @@ public partial class MainWindow
     /// <summary>
     /// Applies the configured presentation refresh rate.
     /// </summary>
-    /// <remarks>
-    /// The default 60 Hz leaves the render-on-demand path untouched. Higher rates
-    /// re-present the latest mailbox frame on a timer so the swap chain runs at the
-    /// requested rate even though the 3DO only produces 60 fields per second. Zero
-    /// follows the compositor's animation frames instead of a fixed interval. VRR takes
-    /// precedence over both: it presents each new emulated field and does not start a
-    /// re-presentation loop.
-    /// </remarks>
     private void ApplyDisplayRefreshRate()
     {
-        StopDisplayRefresh();
-        _frameInterpolationActive = false;
-
-        AppSettings effective = _settings.CreateEffectiveForGame(_gameId);
-        int rate;
-        try
-        {
-            rate = effective.ResolveDisplayRefreshRate();
-        }
-        catch (ArgumentOutOfRangeException exception)
-        {
-            _logger.ForCategory(LogCategory.Host).Debug(
-                exception,
-                "The configured display refresh rate is out of range; using the default.");
-            rate = AppSettings.DefaultDisplayRefreshRate;
-        }
-
-        _vrrActive = UsesSourcePacedVrr(effective.Vrr, _cpuSurface.IsActive);
-        _configuredDisplayRefreshRate = rate;
-        if (_cpuSurface.IsActive)
-        {
-            // The CPU fallback owns its render loop; retime it instead of stacking a
-            // second timer on top. It stays at the 60 Hz cadence by default.
-            _cpuSurface.FrameInterval = rate > AppSettings.DefaultDisplayRefreshRate && !effective.Vrr
-                ? TimeSpan.FromSeconds(1.0 / rate)
-                : TimeSpan.FromMilliseconds(16);
-            SetFrameInterpolationState(effective, rate);
-            return;
-        }
-
-        if (!_running)
-        {
-            return;
-        }
-
-        if (effective.Vrr)
-        {
-            // The emulated field rate owns the cadence. Re-presenting the latest
-            // frame from the compositor would keep a VRR display at its maximum
-            // refresh instead of letting it follow the 3DO's ~59.94 Hz output.
-            _logger.ForCategory(LogCategory.Video).Information(
-                "Adaptive sync (VRR) presentation requested; swap interval is disabled and each new emulated field is presented without a compositor re-presentation loop.");
-            SetFrameInterpolationState(effective, rate);
-            return;
-        }
-
-        if (UsesCompositorDisplayLoop(rate, effective.Vrr, cpuFallback: _cpuSurface.IsActive))
-        {
-            _displayFrameLoop = true;
-            int generation = ++_displayFrameGeneration;
-            RequestDisplayFrame(generation);
-            _logger.ForCategory(LogCategory.Video).Information(
-                "Presentation refresh rate follows the compositor.");
-            SetFrameInterpolationState(effective, rate);
-            return;
-        }
-
-        if (rate <= AppSettings.DefaultDisplayRefreshRate)
-        {
-            SetFrameInterpolationState(effective, rate);
-            return;
-        }
-
-        _displayTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.0 / rate) };
-        _displayTimer.Tick += (_, _) => PresentLatestFrame();
-        _displayTimer.Start();
-        _logger.ForCategory(LogCategory.Video).Information(
-            "Presentation refresh rate set to {Rate} Hz.",
-            rate);
-        SetFrameInterpolationState(effective, rate);
+        _displayRefresh.Apply(
+            _settings.CreateEffectiveForGame(_gameId),
+            _running,
+            _cpuSurface.IsActive);
     }
 
-    private void SetFrameInterpolationState(AppSettings effective, int rate)
+    private void ScheduleDisplayAnimationFrame(Action callback)
     {
-        var active = rate > AppSettings.DefaultDisplayRefreshRate
-            && effective.ResolveFrameInterpolation();
-        if (active != _frameInterpolationWasActive)
-        {
-            if (active)
-            {
-                _logger.ForCategory(LogCategory.Video).Information(
-                    "Frame interpolation enabled: blending the last two completed frames at {Rate} Hz. Emulation, audio, and frame hashes stay at the native rate; the visible output lags the newest field by up to one field.",
-                    rate);
-            }
-            else
-            {
-                _logger.ForCategory(LogCategory.Video).Information(
-                    "Frame interpolation disabled; presenting the latest completed frame.");
-            }
-
-            _frameInterpolationWasActive = active;
-        }
-        else if (!active && effective.FrameInterpolation)
-        {
-            _logger.ForCategory(LogCategory.Video).Debug(
-                "Frame interpolation was requested but needs a fixed display rate above 60 Hz and VRR off.");
-        }
-
-        _frameInterpolationActive = active;
-    }
-
-    private void RequestDisplayFrame(int generation)
-    {
-        if (!_displayFrameLoop || generation != _displayFrameGeneration)
-        {
-            return;
-        }
-
-        PresentLatestFrame();
-        GetTopLevel(this)?.RequestAnimationFrame(_ => RequestDisplayFrame(generation));
+        GetTopLevel(this)?.RequestAnimationFrame(_ => callback());
     }
 
     private void PresentLatestFrame()
@@ -1166,9 +995,6 @@ public partial class MainWindow
 
     private void StopDisplayRefresh()
     {
-        _displayTimer?.Stop();
-        _displayTimer = null;
-        _displayFrameLoop = false;
-        _displayFrameGeneration++;
+        _displayRefresh.Stop();
     }
 }

@@ -84,10 +84,10 @@ public partial class MainWindow
         long presentNow = Stopwatch.GetTimestamp();
         double presentSeconds = (presentNow - _presentRateStartTicks) / (double)Stopwatch.Frequency;
         _presentRateStartTicks = presentNow;
-        var display = _configuredDisplayRefreshRate == AppSettings.DefaultDisplayRefreshRate && !_vrrActive
+        var display = _displayRefresh.ConfiguredRefreshRate == AppSettings.DefaultDisplayRefreshRate && !_displayRefresh.VrrActive
             ? string.Empty
             : $"  display {(presentSeconds > 0 ? presents / presentSeconds : 0):F0} Hz"
-                + (_frameInterpolationActive ? " interp" : _vrrActive ? " vrr" : string.Empty);
+                + (_displayRefresh.FrameInterpolationActive ? " interp" : _displayRefresh.VrrActive ? " vrr" : string.Empty);
         var skip = status.FrameSkipMode == FrameSkipMode.Off && status.FrameSkipCadence <= 1
             ? string.Empty
             : $" ({FrameSkipPolicy.Describe(status.FrameSkipMode, status.FrameSkipCadence)})";
@@ -214,8 +214,8 @@ public partial class MainWindow
             cadence.P95Milliseconds,
             cadence.P99Milliseconds,
             cadence.Samples,
-            _configuredDisplayRefreshRate,
-            _vrrActive,
+            _displayRefresh.ConfiguredRefreshRate,
+            _displayRefresh.VrrActive,
             ActiveRendererName(),
             input);
         _presentCadence.Reset();

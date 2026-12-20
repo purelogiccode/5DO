@@ -180,13 +180,7 @@ public partial class MainWindow : Window, IDisposable
     private string? _donationBannerMessage;
     private bool _donationCheckInProgress;
     private bool _donationBannerDismissed;
-    private DispatcherTimer? _displayTimer;
-    private bool _displayFrameLoop;
-    private int _displayFrameGeneration;
-    private bool _frameInterpolationActive;
-    private bool _frameInterpolationWasActive;
-    private bool _vrrActive;
-    private int _configuredDisplayRefreshRate = AppSettings.DefaultDisplayRefreshRate;
+    private readonly DisplayRefreshController _displayRefresh;
     private long _displayPresents;
     private long _presentRateStartTicks = Stopwatch.GetTimestamp();
     private readonly PresentCadenceMonitor _presentCadence = new();
@@ -253,6 +247,12 @@ public partial class MainWindow : Window, IDisposable
             ResolveOutputSize,
             (renderer, width, height) => Video.RenderSnapshot(renderer, width, height),
             RecordPresentedFrame);
+        _displayRefresh = new DisplayRefreshController(
+            _logger,
+            () => _cpuSurface.IsActive,
+            interval => _cpuSurface.FrameInterval = interval,
+            PresentLatestFrame,
+            ScheduleDisplayAnimationFrame);
         AutomationProperties.SetName(GridLibraryList, Localizer.Translate("ui.game_library"));
         AutomationProperties.SetName(ListLibraryList, Localizer.Translate("ui.game_library"));
         AutomationProperties.SetName(CoverlessListLibraryList, Localizer.Translate("ui.game_library"));
@@ -1355,13 +1355,7 @@ public partial class MainWindow : Window, IDisposable
             ShowOsd("Resumed after focus returned.");
         }
 
-        if (_displayFrameLoop)
-        {
-            // Restart the chain with a fresh generation so a stale callback that
-            // stalled while the window was minimized cannot duplicate it.
-            int generation = ++_displayFrameGeneration;
-            RequestDisplayFrame(generation);
-        }
+        _displayRefresh.RestartCompositorLoop();
     }
 
     private void OnDonationCheckActivated(object? sender, EventArgs e)
