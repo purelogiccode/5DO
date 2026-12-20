@@ -101,14 +101,14 @@ public partial class MainWindow
         LibraryFacetOptions options = LibraryFacetOptions.Create(
             _allGames.Select(item => item.Entry),
             _libraryState.AllCollections());
-        var window = new LibraryFiltersWindow(options, _libraryFacets);
+        var window = new LibraryFiltersWindow(options, _libraryController.Facets);
         LibraryFacets? result = await window.ShowDialog<LibraryFacets?>(this).ConfigureAwait(true);
         if (result is null)
         {
             return;
         }
 
-        _libraryFacets = result;
+        _libraryController.Facets = result;
         var filters = Localizer.Translate("ui.filters");
         LibraryFiltersButton.Content = result.IsEmpty ? filters : $"{filters} ({result.Count})";
         ApplyLibraryFilter();
@@ -200,13 +200,14 @@ public partial class MainWindow
 
     private void OnRandomGame(object? sender, RoutedEventArgs e)
     {
-        if (_filteredGames.Count == 0)
+        if (_libraryController.FilteredCount == 0)
         {
             StatusText.Text = "No games are available to choose from.";
             return;
         }
 
-        LibraryItem item = _filteredGames[Random.Shared.Next(_filteredGames.Count)];
+        LibraryItem item = _libraryController.FilteredItems[
+            Random.Shared.Next(_libraryController.FilteredCount)];
         AsyncEvent.Run(() => ShowLibraryDetailsForAsync(item), "showing a random game");
     }
 
@@ -421,12 +422,12 @@ public partial class MainWindow
 
     private void PersistLibraryViewMode()
     {
-        if (_settings.LibraryViewMode == _libraryViewMode)
+        if (_settings.LibraryViewMode == _libraryController.ViewMode)
         {
             return;
         }
 
-        _settings.LibraryViewMode = _libraryViewMode;
+        _settings.LibraryViewMode = _libraryController.ViewMode;
         if (!SettingsPersistence.Save(_settings))
         {
             _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
@@ -436,7 +437,7 @@ public partial class MainWindow
 
     private void SetLibraryMode(LibraryViewMode mode)
     {
-        _libraryViewMode = mode;
+        _libraryController.ViewMode = mode;
         var grid = mode == LibraryViewMode.Grid;
         var list = mode == LibraryViewMode.List;
         var coverless = mode == LibraryViewMode.CoverlessList;
@@ -457,7 +458,7 @@ public partial class MainWindow
 
     private void OnLibrarySelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_syncingSelection || sender is not ListBox source)
+        if (_libraryController.IsSyncingSelection || sender is not ListBox source)
         {
             return;
         }
@@ -468,12 +469,12 @@ public partial class MainWindow
             return;
         }
 
-        if (!ReferenceEquals(_pendingLibrarySelection, item))
+        if (!ReferenceEquals(_libraryController.PendingSelection, item))
         {
-            _pendingLibrarySelection = null;
+            _libraryController.ClearPendingSelection();
         }
 
-        _syncingSelection = true;
+        _libraryController.BeginSelectionSync();
         if (!ReferenceEquals(source, GridLibraryList))
         {
             GridLibraryList.SelectedItem = item;
@@ -489,7 +490,7 @@ public partial class MainWindow
             CoverlessListLibraryList.SelectedItem = item;
         }
 
-        _syncingSelection = false;
+        _libraryController.EndSelectionSync();
         UpdateSelectedStatus(item);
     }
 
@@ -521,7 +522,7 @@ public partial class MainWindow
 
     private LibraryItem? SelectedLibraryItem()
     {
-        LibraryItem? item = _libraryViewMode switch
+        LibraryItem? item = _libraryController.ViewMode switch
         {
             LibraryViewMode.Grid => GridLibraryList.SelectedItem as LibraryItem,
             LibraryViewMode.List => ListLibraryList.SelectedItem as LibraryItem,
@@ -536,11 +537,11 @@ public partial class MainWindow
 
     private void SelectLibraryItem(LibraryItem item)
     {
-        _syncingSelection = true;
+        _libraryController.BeginSelectionSync();
         GridLibraryList.SelectedItem = item;
         ListLibraryList.SelectedItem = item;
         CoverlessListLibraryList.SelectedItem = item;
-        _syncingSelection = false;
+        _libraryController.EndSelectionSync();
         UpdateSelectedStatus(item);
     }
 
@@ -554,7 +555,7 @@ public partial class MainWindow
 
     private void OnLibraryViewChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_libraryReady)
+        if (_libraryController.IsReady)
         {
             ApplyLibraryFilter();
         }
@@ -586,34 +587,31 @@ public partial class MainWindow
 
     private void ApplyLibraryFilter(bool resetPage = true)
     {
-        if (!_libraryReady)
+        if (!_libraryController.IsReady)
         {
             return;
         }
 
-        var stopwatch = Stopwatch.StartNew();
         var query = SearchBox.Text?.Trim() ?? string.Empty;
         LibraryFilter filter = CurrentLibraryFilter();
         LibrarySort sort = CurrentLibrarySort();
-        var selected = SelectedLibraryItem();
-        int previousPageCount = _visibleGames.Count;
-        var visible = _allGames
-            .Where(item => LibraryQuery.Matches(item.Entry, query, filter, _libraryFacets))
-            .ToList();
-        visible.Sort((left, right) => LibraryQuery.Compare(left.Entry, right.Entry, sort));
-        _filteredGames = visible;
+        LibraryItem? selected = SelectedLibraryItem();
+        LibraryPage page = _libraryController.ApplyFilter(
+            _allGames,
+            query,
+            filter,
+            sort,
+            resetPage,
+            _visibleGames.Count,
+            selected);
 
         _visibleGames.Clear();
-        int pageCount = resetPage
-            ? Math.Min(LibraryInitialPageSize, visible.Count)
-            : Math.Clamp(Math.Max(previousPageCount, LibraryInitialPageSize), 0, visible.Count);
-        for (var index = 0; index < pageCount; index++)
+        foreach (LibraryItem item in page.Items)
         {
-            _visibleGames.Add(visible[index]);
+            _visibleGames.Add(item);
         }
 
-        _pendingLibrarySelection = null;
-        _syncingSelection = true;
+        _libraryController.BeginSelectionSync();
         if (selected is not null && _visibleGames.Contains(selected))
         {
             GridLibraryList.SelectedItem = selected;
@@ -625,26 +623,12 @@ public partial class MainWindow
             GridLibraryList.SelectedItem = null;
             ListLibraryList.SelectedItem = null;
             CoverlessListLibraryList.SelectedItem = null;
-            if (selected is not null && visible.Contains(selected))
-            {
-                _pendingLibrarySelection = selected;
-            }
         }
 
-        _syncingSelection = false;
-
-        if (resetPage)
-        {
-            _libraryPageLoadMilliseconds = stopwatch.ElapsedMilliseconds;
-            _logger.ForCategory(LogCategory.Storage).Information(
-                "Library first page: {Page} of {Visible} items in {ElapsedMs} ms.",
-                pageCount,
-                visible.Count,
-                stopwatch.ElapsedMilliseconds);
-        }
+        _libraryController.EndSelectionSync();
 
         var hasGames = _allGames.Count > 0;
-        var hasVisible = visible.Count > 0;
+        var hasVisible = _libraryController.FilteredCount > 0;
         EmptyLibraryPanel.IsVisible = !hasVisible;
         if (!hasGames)
         {
@@ -658,7 +642,7 @@ public partial class MainWindow
             EmptyLibraryTitle.Text = "No matching games";
             EmptyLibraryText.Text = query.Length > 0
                 ? $"No game matches \"{query}\"."
-                : !_libraryFacets.IsEmpty
+                : !_libraryController.Facets.IsEmpty
                     ? "No game matches the selected filters."
                     : filter == LibraryFilter.Hidden
                         ? "No hidden games."
@@ -674,14 +658,6 @@ public partial class MainWindow
         }
 
         UpdateLibraryCountText(query, filter);
-        if (stopwatch.ElapsedMilliseconds >= 25)
-        {
-            _logger.ForCategory(LogCategory.Storage).Debug(
-                "Library filter: {Visible} visible of {Total} items in {ElapsedMs} ms.",
-                _visibleGames.Count,
-                _allGames.Count,
-                stopwatch.ElapsedMilliseconds);
-        }
     }
 
     private void UpdateLibraryCountText()
@@ -693,21 +669,21 @@ public partial class MainWindow
 
     private void UpdateLibraryCountText(string query, LibraryFilter filter)
     {
-        var narrowed = query.Length > 0 || filter != LibraryFilter.All || !_libraryFacets.IsEmpty;
+        var narrowed = query.Length > 0 || filter != LibraryFilter.All || !_libraryController.Facets.IsEmpty;
         LibraryCountText.Text = _allGames.Count == 0
             ? "0 games"
             : narrowed
-                ? $"{CountLabel(_filteredGames.Count)} of {CountLabel(_allGames.Count)}"
+                ? $"{CountLabel(_libraryController.FilteredCount)} of {CountLabel(_allGames.Count)}"
                 : _libraryImageCount > _allGames.Count
                     ? $"{CountLabel(_allGames.Count)} \u00b7 {_libraryImageCount:N0} images"
                     : CountLabel(_allGames.Count);
     }
 
-    private bool HasMoreLibraryItems => _visibleGames.Count < _filteredGames.Count;
+    private bool HasMoreLibraryItems => _libraryController.HasMore(_visibleGames.Count);
 
     private void OnLibraryScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
-        if (!_libraryReady || !HasMoreLibraryItems)
+        if (!_libraryController.IsReady || !HasMoreLibraryItems)
         {
             return;
         }
@@ -734,48 +710,22 @@ public partial class MainWindow
 
     private void LoadMoreLibraryItems()
     {
-        if (!_libraryReady || _loadingLibraryPage || !HasMoreLibraryItems)
+        LibraryPageLoad? page = _libraryController.LoadMore(_visibleGames.Count);
+        if (page is null)
         {
             return;
         }
 
-        _loadingLibraryPage = true;
-        try
+        foreach (LibraryItem item in page.Items)
         {
-            var stopwatch = Stopwatch.StartNew();
-            int start = _visibleGames.Count;
-            int end = Math.Min(start + LibraryPageSize, _filteredGames.Count);
-            for (var index = start; index < end; index++)
+            _visibleGames.Add(item);
+            if (ReferenceEquals(item, page.PendingSelectedItem))
             {
-                LibraryItem item = _filteredGames[index];
-                _visibleGames.Add(item);
-                if (ReferenceEquals(item, _pendingLibrarySelection))
-                {
-                    SelectLibraryItem(item);
-                    _pendingLibrarySelection = null;
-                }
+                SelectLibraryItem(item);
             }
+        }
 
-            UpdateLibraryCountText();
-            _libraryPageLoadMilliseconds += stopwatch.ElapsedMilliseconds;
-            _logger.ForCategory(LogCategory.Storage).Information(
-                "Library page loaded: {Added} new items, {Visible} of {Filtered} visible in {ElapsedMs} ms.",
-                end - start,
-                _visibleGames.Count,
-                _filteredGames.Count,
-                stopwatch.ElapsedMilliseconds);
-            if (!HasMoreLibraryItems)
-            {
-                _logger.ForCategory(LogCategory.Storage).Information(
-                    "Library staged load completed: {Visible} visible items in {ElapsedMs} ms of page work.",
-                    _visibleGames.Count,
-                    _libraryPageLoadMilliseconds);
-            }
-        }
-        finally
-        {
-            _loadingLibraryPage = false;
-        }
+        UpdateLibraryCountText();
     }
 
     private LibraryFilter CurrentLibraryFilter()
@@ -813,7 +763,7 @@ public partial class MainWindow
             item.Update(DecorateEntry(item.Entry));
         }
 
-        if (_libraryReady)
+        if (_libraryController.IsReady)
         {
             ApplyLibraryFilter(resetPage: false);
         }
@@ -829,7 +779,7 @@ public partial class MainWindow
     private void RefreshContinueShelf()
     {
         ContinueShelfPanel.Children.Clear();
-        IReadOnlyList<ContinueEntry> entries = _libraryReady
+        IReadOnlyList<ContinueEntry> entries = _libraryController.IsReady
             ? ContinueShelf.Build(
                 _allGames.Select(item => item.Entry),
                 _settings.SaveDirectory,
@@ -1534,20 +1484,18 @@ public partial class MainWindow
         }
         else
         {
-            _pendingLibrarySelection = reselect;
+            _libraryController.DeferSelection(reselect);
         }
     }
 
     private void ClearLibraryItems()
     {
-        _pendingLibrarySelection = null;
-        _filteredGames = [];
-        _libraryPageLoadMilliseconds = 0;
-        _syncingSelection = true;
+        _libraryController.Clear();
+        _libraryController.BeginSelectionSync();
         GridLibraryList.SelectedItem = null;
         ListLibraryList.SelectedItem = null;
         CoverlessListLibraryList.SelectedItem = null;
-        _syncingSelection = false;
+        _libraryController.EndSelectionSync();
         _visibleGames.Clear();
         LibraryDetailsButton.IsEnabled = false;
         foreach (var item in _allGames)

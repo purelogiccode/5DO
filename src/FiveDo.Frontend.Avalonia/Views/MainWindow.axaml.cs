@@ -60,9 +60,6 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class MainWindow : Window, IDisposable
 {
-    private const int LibraryInitialPageSize = 30;
-    private const int LibraryPageSize = 100;
-
     private NvramStore _nvramStore;
     private readonly AppSettings _settings;
     private readonly InMemorySerilogSink _logSink;
@@ -70,10 +67,7 @@ public partial class MainWindow : Window, IDisposable
     private readonly PlatformGamepadBackend? _gamepad;
     private readonly ObservableCollection<LibraryItem> _visibleGames = [];
     private readonly List<LibraryItem> _allGames = [];
-    private List<LibraryItem> _filteredGames = [];
-    private LibraryItem? _pendingLibrarySelection;
-    private LibraryFacets _libraryFacets = LibraryFacets.Empty;
-    private long _libraryPageLoadMilliseconds;
+    private readonly LibraryController _libraryController;
     private readonly LibraryState _libraryState;
     private LibraryMetadataCatalog _libraryMetadata;
     private DiscHealthCache _discHealth;
@@ -162,14 +156,10 @@ public partial class MainWindow : Window, IDisposable
     private string _biosMd5 = string.Empty;
     private string _bios2Md5 = string.Empty;
     private string _biosSelectionReason = string.Empty;
-    private LibraryViewMode _libraryViewMode = LibraryViewMode.Grid;
-    private bool _syncingSelection;
     private bool _logDockVisible;
     private int _lastLogEntryCount = -1;
     private DateTime _lastPlaytimeFlushUtc = DateTime.UtcNow;
     private int _scanGeneration;
-    private bool _libraryReady;
-    private bool _loadingLibraryPage;
     private int _libraryImageCount;
     private CancellationTokenSource? _libraryScanCts;
     private CoverService _coverService;
@@ -228,6 +218,7 @@ public partial class MainWindow : Window, IDisposable
         // The locale must be selected before XAML is realized so the first loaded pass
         // sees the same catalog as every later dialog. --locale wins for this launch.
         _settings = AppSettingsStore.Load();
+        _libraryController = new LibraryController(_logger, _settings.LibraryViewMode);
         _effectiveOutputResolution = _settings.OutputResolution;
         UiScaleManager.Initialize(_settings.UiScale);
         _logger.Information("Startup timing: settings loaded at {ElapsedMs} ms.", _startupClock.ElapsedMilliseconds);
@@ -447,7 +438,7 @@ public partial class MainWindow : Window, IDisposable
         SetLibraryMode(_settings.LibraryViewMode);
         LibraryFilterBox.SelectedIndex = 0;
         LibrarySortBox.SelectedIndex = 0;
-        _libraryReady = true;
+        _libraryController.MarkReady();
         ApplyLibraryFilter();
         RefreshContinueShelf();
         UpdateRecentMenu();
