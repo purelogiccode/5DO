@@ -39,6 +39,10 @@ public interface IAppLogger
     /// <param name="category">Subsystem category.</param>
     /// <returns>A logger carrying the category.</returns>
     IAppLogger ForCategory(LogCategory category);
+
+    /// <summary>Returns a logger that marks handled conditions as non-defect diagnostics.</summary>
+    /// <returns>A logger whose warnings do not reach the bug-report sink.</returns>
+    IAppLogger WithoutBugReport();
 }
 
 /// <summary>A logger that drops every event; useful for tests and headless defaults.</summary>
@@ -61,6 +65,9 @@ public sealed class NullAppLogger : IAppLogger
 
     /// <inheritdoc />
     public IAppLogger ForCategory(LogCategory category) => this;
+
+    /// <inheritdoc />
+    public IAppLogger WithoutBugReport() => this;
 }
 
 /// <summary>Convenience methods for <see cref="IAppLogger"/>.</summary>

@@ -199,15 +199,17 @@ public static class GameSessionBootstrapper
     /// <param name="frameSink">Optional per-frame sink invoked on the core thread.</param>
     /// <param name="statusSink">Optional low-rate status sink invoked on the core thread.</param>
     /// <param name="rewindOptions">Optional rewind configuration.</param>
+    /// <param name="logger">Optional logger; defaults to the process host machine logger.</param>
     /// <returns>A new core runner; the caller owns and disposes it.</returns>
     public static CoreRunner CreateRunner(
         FiveDoMachine machine,
         Action<VdlFrame>? frameSink = null,
         Action<CoreStatus>? statusSink = null,
-        RewindOptions? rewindOptions = null)
+        RewindOptions? rewindOptions = null,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(machine);
-        return new CoreRunner(machine, frameSink, statusSink, rewindOptions);
+        return new CoreRunner(machine, frameSink, statusSink, rewindOptions, logger);
     }
 
     /// <summary>

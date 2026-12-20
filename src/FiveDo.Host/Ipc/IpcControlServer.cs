@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host.Ipc;
 
@@ -28,6 +31,7 @@ namespace FiveDo.Host.Ipc;
 public sealed class IpcControlServer : IAsyncDisposable
 {
     private readonly IIpcSessionControl _session;
+    private readonly IAppLogger _logger;
     private readonly IpcListener _listener;
     private readonly string _token;
     private readonly string _version;
@@ -44,17 +48,20 @@ public sealed class IpcControlServer : IAsyncDisposable
     /// <param name="endpoint">The local endpoint to bind.</param>
     /// <param name="token">The bearer token clients must present.</param>
     /// <param name="version">Optional product version reported by <c>hello</c>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <exception cref="IpcEndpointUnavailableException">Another process owns the endpoint.</exception>
     public IpcControlServer(
         IIpcSessionControl session,
         IpcEndpoint endpoint,
         string token,
-        string? version = null)
+        string? version = null,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         _session = session;
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         Endpoint = endpoint;
         _token = token;
         _version = version ?? ResolveVersion();
@@ -84,9 +91,10 @@ public sealed class IpcControlServer : IAsyncDisposable
         }
 
         _acceptLoop = AcceptLoopAsync(_stop.Token);
-        Serilog.Log.Information(
-            "IPC control socket listening on {Endpoint} for the current user only.",
-            Endpoint.DisplayPath);
+        _logger.Information(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"IPC control socket listening on {Endpoint.DisplayPath} for the current user only."));
     }
 
     /// <summary>
@@ -112,7 +120,7 @@ public sealed class IpcControlServer : IAsyncDisposable
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException)
         {
-            Serilog.Log.Debug(exception, "The IPC listener could not be closed cleanly.");
+            _logger.Debug("The IPC listener could not be closed cleanly.", exception);
         }
 
         foreach (IpcConnection connection in _connections.Values)
@@ -123,11 +131,11 @@ public sealed class IpcControlServer : IAsyncDisposable
             }
             catch (Exception exception) when (exception is IOException or ObjectDisposedException)
             {
-                Serilog.Log.Debug(exception, "An IPC client stream could not be closed cleanly.");
+                _logger.Debug("An IPC client stream could not be closed cleanly.", exception);
             }
         }
 
-        Serilog.Log.Debug("IPC control socket stopped.");
+        _logger.Debug("IPC control socket stopped.");
     }
 
     /// <inheritdoc />
@@ -167,7 +175,7 @@ public sealed class IpcControlServer : IAsyncDisposable
             }
             catch (Exception exception) when (exception is IOException or SocketException)
             {
-                Serilog.Log.Debug(exception, "The IPC accept loop could not accept a connection.");
+                _logger.Debug("The IPC accept loop could not accept a connection.", exception);
                 continue;
             }
 
@@ -200,9 +208,10 @@ public sealed class IpcControlServer : IAsyncDisposable
                     }
                     catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                     {
-                        Serilog.Log.Debug(
-                            "Closing idle IPC connection {Connection}.",
-                            connection.Description);
+                        _logger.Debug(
+                            string.Create(
+                                CultureInfo.InvariantCulture,
+                                $"Closing idle IPC connection {connection.Description}."));
                         break;
                     }
                 }
@@ -224,7 +233,7 @@ public sealed class IpcControlServer : IAsyncDisposable
                 }
                 catch (JsonException exception)
                 {
-                    Serilog.Log.Debug(exception, "An IPC request line was not valid JSON.");
+                    _logger.Debug("An IPC request line was not valid JSON.", exception);
                     await WriteResponseAsync(
                         Failure(0, IpcErrorCodes.InvalidJson, "The request line is not valid JSON."),
                         connection,
@@ -246,9 +255,10 @@ public sealed class IpcControlServer : IAsyncDisposable
                     if (!IpcTokenStore.Matches(_token, request.Token))
                     {
                         authenticationFailures++;
-                        Serilog.Log.Debug(
-                            "An IPC client at {Connection} presented an invalid token.",
-                            connection.Description);
+                        _logger.Debug(
+                            string.Create(
+                                CultureInfo.InvariantCulture,
+                                $"An IPC client at {connection.Description} presented an invalid token."));
                         await WriteResponseAsync(
                             Failure(
                                 request.Id,
@@ -314,7 +324,7 @@ public sealed class IpcControlServer : IAsyncDisposable
         }
         catch (Exception exception)
         {
-            Serilog.Log.Warning(exception, "An IPC connection failed unexpectedly.");
+            _logger.Warning("An IPC connection failed unexpectedly.", exception);
         }
         finally
         {
@@ -423,7 +433,7 @@ public sealed class IpcControlServer : IAsyncDisposable
         }
         catch (Exception exception)
         {
-            Serilog.Log.Warning(exception, "The IPC command {Command} failed.", command);
+            _logger.Warning(string.Create(CultureInfo.InvariantCulture, $"The IPC command {command} failed."), exception);
             return Failure(
                 request.Id,
                 IpcErrorCodes.InternalError,

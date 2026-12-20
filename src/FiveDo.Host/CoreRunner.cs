@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading;
 using FiveDo.Core;
@@ -36,6 +37,7 @@ public sealed class CoreRunner : IDisposable
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(5);
 
     private readonly FiveDoMachine _machine;
+    private readonly IAppLogger _logger;
     private readonly Action<VdlFrame>? _frameSink;
     private readonly Action<CoreStatus>? _statusSink;
     private readonly RewindBuffer _rewind;
@@ -89,14 +91,17 @@ public sealed class CoreRunner : IDisposable
     /// <param name="frameSink">Optional per-frame sink, invoked on the core thread.</param>
     /// <param name="statusSink">Optional low-rate status sink, invoked on the core thread.</param>
     /// <param name="rewindOptions">Optional rewind-history configuration. Null uses the defaults.</param>
+    /// <param name="logger">Optional logger; defaults to the process host machine logger.</param>
     public CoreRunner(
         FiveDoMachine machine,
         Action<VdlFrame>? frameSink = null,
         Action<CoreStatus>? statusSink = null,
-        RewindOptions? rewindOptions = null)
+        RewindOptions? rewindOptions = null,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(machine);
         _machine = machine;
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Machine);
         _frameSink = frameSink;
         _statusSink = statusSink;
         _rewind = new RewindBuffer(machine, rewindOptions);
@@ -479,19 +484,17 @@ public sealed class CoreRunner : IDisposable
                     // A blocked disc read or audio-driver callback can delay the core
                     // thread past the join window. The frontend handles that condition
                     // and keeps the session intact, so it is not a defect report.
-                    Serilog.Log.ForContext<CoreRunner>()
-                        .WithoutBugReport()
-                        .Warning(
-                            "The core thread did not stop within {TimeoutSeconds} seconds (state {ThreadState}).",
-                            StopTimeout.TotalSeconds,
-                            thread.ThreadState);
+                    _logger.WithoutBugReport().Warning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"The core thread did not stop within {StopTimeout.TotalSeconds} seconds (state {thread.ThreadState})."));
                 }
                 else
                 {
-                    Serilog.Log.Debug(
-                        "The core thread did not stop within {TimeoutSeconds} seconds (state {ThreadState}).",
-                        StopTimeout.TotalSeconds,
-                        thread.ThreadState);
+                    _logger.Debug(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"The core thread did not stop within {StopTimeout.TotalSeconds} seconds (state {thread.ThreadState})."));
                 }
 
                 return false;
@@ -961,10 +964,8 @@ public sealed class CoreRunner : IDisposable
                             _runAheadOverruns = 0;
                             // Run-ahead auto-disable is a handled fallback shown in the
                             // status/OSD, not a defect report.
-                            Serilog.Log.ForContext<CoreRunner>()
-                                .WithoutBugReport()
-                                .Warning(
-                                    "Run-ahead disabled automatically after repeated frame overruns.");
+                            _logger.WithoutBugReport().Warning(
+                                "Run-ahead disabled automatically after repeated frame overruns.");
                         }
                     }
                     else
@@ -1051,7 +1052,7 @@ public sealed class CoreRunner : IDisposable
                 DiscPresent = _discPresent,
             });
             Faulted?.Invoke(this, new CoreFaultedEventArgs(exception));
-            Serilog.Log.Error(exception, "Core thread stopped.");
+            _logger.Error("Core thread stopped.", exception);
         }
         finally
         {
@@ -1072,12 +1073,11 @@ public sealed class CoreRunner : IDisposable
         {
             // A damaged or unreadable disc image is handled by returning the drive
             // error to the guest. Log it for diagnostics without filing a defect.
-            Serilog.Log.ForContext<CoreRunner>().WithoutBugReport().Warning(
-                exception,
-                "The optical disc could not be read at sector {Sector}; the drive returned a "
-                + "read error to the guest ({ErrorCount} failures).",
-                sector,
-                count);
+            _logger.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The optical disc could not be read at sector {sector}; the drive returned a read error to the guest ({count} failures)."),
+                exception);
         }
     }
 
@@ -1101,7 +1101,7 @@ public sealed class CoreRunner : IDisposable
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                Serilog.Log.Warning(exception, "A frame-completed handler failed.");
+                _logger.Warning("A frame-completed handler failed.", exception);
             }
         }
     }
@@ -1168,15 +1168,13 @@ public sealed class CoreRunner : IDisposable
         }
     }
 
-    private static void LogRunAheadSnapshotRejected(Exception exception)
+    private void LogRunAheadSnapshotRejected(Exception exception)
     {
         // Incompatible snapshot state falls back to the normal frame path and is
         // shown in the status/OSD, so it is not a defect report.
-        Serilog.Log.ForContext<CoreRunner>()
-            .WithoutBugReport()
-            .Warning(
-                exception,
-                "Run-ahead state snapshot was rejected; falling back to the normal frame path.");
+        _logger.WithoutBugReport().Warning(
+            "Run-ahead state snapshot was rejected; falling back to the normal frame path.",
+            exception);
     }
 
     private void ConfigureFrameDelay()

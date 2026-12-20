@@ -42,6 +42,12 @@ public sealed class SerilogAppLogger : IAppLogger
         return new SerilogAppLogger(_logger.ForCategory(category));
     }
 
+    /// <inheritdoc />
+    public IAppLogger WithoutBugReport()
+    {
+        return new SerilogAppLogger(_logger.WithoutBugReport());
+    }
+
     private static LogEventLevel Map(AppLogLevel level) => level switch
     {
         AppLogLevel.Debug => LogEventLevel.Debug,

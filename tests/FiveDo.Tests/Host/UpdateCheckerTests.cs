@@ -546,6 +546,8 @@ public sealed class UpdateCheckerTests
             Category = category;
             return this;
         }
+
+        public IAppLogger WithoutBugReport() => this;
     }
 
     private sealed class FailingHandler : HttpMessageHandler
