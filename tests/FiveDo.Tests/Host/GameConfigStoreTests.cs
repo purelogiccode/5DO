@@ -410,7 +410,7 @@ public sealed class GameConfigStoreTests
             """
             {
               "schemaVersion": 1,
-              "seedRevision": 2,
+              "seedRevision": 3,
               "gameId": "F172CAB6",
               "title": "The Eye of Typhoon",
               "recommended": {
@@ -418,7 +418,7 @@ public sealed class GameConfigStoreTests
                   "left": 4,
                   "top": 0,
                   "right": 9,
-                  "bottom": 4
+                  "bottom": 6
                 }
               }
             }
@@ -429,9 +429,9 @@ public sealed class GameConfigStoreTests
         GameConfigDocument migrated = GameConfigStore.DeserializeDocument(
             File.ReadAllText(userPath),
             "F172CAB6");
-        Assert.Equal(2, migrated.SeedRevision);
+        Assert.Equal(3, migrated.SeedRevision);
         Assert.False(string.IsNullOrWhiteSpace(migrated.SeedRecommendationHash));
-        Assert.Equal(new CropInsets(4, 0, 9, 4), migrated.Recommended!.Overscan);
+        Assert.Equal(new CropInsets(4, 0, 9, 6), migrated.Recommended!.Overscan);
         Assert.Contains("Keep this user note.", File.ReadAllText(userPath), StringComparison.Ordinal);
     }
 
@@ -466,7 +466,7 @@ public sealed class GameConfigStoreTests
             """
             {
               "schemaVersion": 1,
-              "seedRevision": 2,
+              "seedRevision": 3,
               "gameId": "F172CAB6",
               "title": "The Eye of Typhoon",
               "recommended": {
@@ -474,7 +474,7 @@ public sealed class GameConfigStoreTests
                   "left": 4,
                   "top": 0,
                   "right": 9,
-                  "bottom": 4
+                  "bottom": 6
                 }
               }
             }
@@ -488,6 +488,216 @@ public sealed class GameConfigStoreTests
         Assert.Null(untouched.SeedRevision);
         Assert.Null(untouched.SeedRecommendationHash);
         Assert.Equal(new CropInsets(4, 0, 5, 4), untouched.Recommended!.Overscan);
+    }
+
+    [Fact]
+    public void EnsureSeeded_CopiesSeedOverridesToFreshUserFile()
+    {
+        using var temp = new TemporaryDirectory();
+        string userDirectory = Path.Combine(temp.Path, "user");
+        string seedDirectory = Path.Combine(temp.Path, "seed");
+        Directory.CreateDirectory(seedDirectory);
+        File.WriteAllText(
+            Path.Combine(seedDirectory, "5282889F.json"),
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 2,
+              "gameId": "5282889F",
+              "title": "Super Street Fighter II Turbo",
+              "recommended": {
+                "celTiming": "FreeDoCompatible",
+                "overscan": { "left": 16, "top": 8, "right": 16, "bottom": 8 }
+              },
+              "overrides": {
+                "audioSyncMilliseconds": 250
+              }
+            }
+            """);
+
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+
+        GameConfigDocument seeded = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(Path.Combine(userDirectory, "5282889F.json")),
+            "5282889F");
+        Assert.Equal(2, seeded.SeedRevision);
+        Assert.Equal(250, seeded.Overrides?.AudioSyncMilliseconds);
+    }
+
+    [Fact]
+    public void EnsureSeeded_MergesNewSeedOverridesOnceWhenSeedRevisionIncreases()
+    {
+        using var temp = new TemporaryDirectory();
+        string userDirectory = Path.Combine(temp.Path, "user");
+        string seedDirectory = Path.Combine(temp.Path, "seed");
+        Directory.CreateDirectory(seedDirectory);
+        string seedPath = Path.Combine(seedDirectory, "ABC123.json");
+        File.WriteAllText(
+            seedPath,
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 1,
+              "gameId": "ABC123",
+              "title": "Test Game",
+              "recommended": {
+                "overscan": { "left": 4, "top": 0, "right": 4, "bottom": 0 }
+              }
+            }
+            """);
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+        string userPath = Path.Combine(userDirectory, "ABC123.json");
+        GameConfigDocument existing = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(userPath),
+            "ABC123");
+        existing.Overrides = new GameSettingsOverride { AudioVolume = 0.5f };
+        File.WriteAllText(userPath, GameConfigStore.SerializeDocument(existing));
+
+        File.WriteAllText(
+            seedPath,
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 2,
+              "gameId": "ABC123",
+              "title": "Test Game",
+              "recommended": {
+                "overscan": { "left": 4, "top": 0, "right": 4, "bottom": 0 }
+              },
+              "overrides": {
+                "audioSyncMilliseconds": 250
+              }
+            }
+            """);
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+
+        GameConfigDocument updated = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(userPath),
+            "ABC123");
+        Assert.Equal(2, updated.SeedRevision);
+        Assert.Equal(250, updated.Overrides?.AudioSyncMilliseconds);
+        Assert.Equal(0.5f, updated.Overrides?.AudioVolume);
+
+        updated.Overrides!.AudioSyncMilliseconds = null;
+        File.WriteAllText(userPath, GameConfigStore.SerializeDocument(updated));
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+
+        GameConfigDocument afterClear = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(userPath),
+            "ABC123");
+        Assert.Null(afterClear.Overrides?.AudioSyncMilliseconds);
+        Assert.Equal(0.5f, afterClear.Overrides?.AudioVolume);
+    }
+
+    [Fact]
+    public void EnsureSeeded_PreservesExistingUserOverrideWhenSeedAddsSameField()
+    {
+        using var temp = new TemporaryDirectory();
+        string userDirectory = Path.Combine(temp.Path, "user");
+        string seedDirectory = Path.Combine(temp.Path, "seed");
+        Directory.CreateDirectory(seedDirectory);
+        string seedPath = Path.Combine(seedDirectory, "ABC123.json");
+        File.WriteAllText(
+            seedPath,
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 1,
+              "gameId": "ABC123",
+              "title": "Test Game",
+              "recommended": {
+                "celTiming": "FreeDoCompatible",
+                "overscan": { "left": 16, "top": 8, "right": 16, "bottom": 8 }
+              }
+            }
+            """);
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+        string userPath = Path.Combine(userDirectory, "ABC123.json");
+        GameConfigDocument existing = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(userPath),
+            "ABC123");
+        existing.Overrides = new GameSettingsOverride { AudioSyncMilliseconds = -40 };
+        File.WriteAllText(userPath, GameConfigStore.SerializeDocument(existing));
+
+        File.WriteAllText(
+            seedPath,
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 2,
+              "gameId": "ABC123",
+              "title": "Test Game",
+              "recommended": {
+                "celTiming": "FreeDoCompatible",
+                "overscan": { "left": 16, "top": 8, "right": 16, "bottom": 8 }
+              },
+              "overrides": {
+                "audioSyncMilliseconds": 250
+              }
+            }
+            """);
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+
+        GameConfigDocument updated = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(userPath),
+            "ABC123");
+        Assert.Equal(2, updated.SeedRevision);
+        Assert.Equal(-40, updated.Overrides?.AudioSyncMilliseconds);
+    }
+
+    [Fact]
+    public void EnsureSeeded_AppliesSeedOverridesToUnmarkedMatchingConfig()
+    {
+        using var temp = new TemporaryDirectory();
+        string userDirectory = Path.Combine(temp.Path, "user");
+        string seedDirectory = Path.Combine(temp.Path, "seed");
+        Directory.CreateDirectory(userDirectory);
+        Directory.CreateDirectory(seedDirectory);
+        string userPath = Path.Combine(userDirectory, "5282889F.json");
+        File.WriteAllText(
+            userPath,
+            """
+            {
+              "schemaVersion": 1,
+              "gameId": "5282889F",
+              "title": "Super Street Fighter II Turbo",
+              "recommended": {
+                "celTiming": "FreeDoCompatible",
+                "overscan": { "left": 16, "top": 8, "right": 16, "bottom": 8 }
+              },
+              "overrides": {
+                "audioVolume": 0.5
+              },
+              "notes": "Keep user note."
+            }
+            """);
+        File.WriteAllText(
+            Path.Combine(seedDirectory, "5282889F.json"),
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 2,
+              "gameId": "5282889F",
+              "title": "Super Street Fighter II Turbo",
+              "recommended": {
+                "celTiming": "FreeDoCompatible",
+                "overscan": { "left": 16, "top": 8, "right": 16, "bottom": 8 }
+              },
+              "overrides": {
+                "audioSyncMilliseconds": 250
+              }
+            }
+            """);
+
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+
+        GameConfigDocument migrated = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(userPath),
+            "5282889F");
+        Assert.Equal(2, migrated.SeedRevision);
+        Assert.Equal(250, migrated.Overrides?.AudioSyncMilliseconds);
+        Assert.Equal(0.5f, migrated.Overrides?.AudioVolume);
+        Assert.Contains("Keep user note.", File.ReadAllText(userPath), StringComparison.Ordinal);
     }
 
     [Fact]

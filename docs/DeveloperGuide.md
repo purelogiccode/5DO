@@ -653,25 +653,33 @@ global settings saves.
 To add a new special-game seed:
 
 1. Create `<8-character-game-id>.json` containing `schemaVersion: 1`,
-   `seedRevision: 1`, `gameId`, `title`, optional `titleMatches`, and a `recommended`
-   object (`armTiming`, `celTiming`, and/or `overscan`). Include `notes` when useful.
+   `seedRevision: 1`, `gameId`, `title`, optional `titleMatches`, a `recommended`
+   object (`armTiming`, `celTiming`, and/or `overscan`), and optional `overrides` for a
+   seeded per-game default such as `audioSyncMilliseconds` (do not put user-specific
+   profiles in seeds). Include `notes` when useful.
 2. Add or update tests in `tests/FiveDo.Tests/Host/GameConfigStoreTests.cs` and
    `CompatibilityCatalogTests.cs`, and record the title in `docs/Compatibility.md` §5.1.1.
 3. Run the tests and confirm `GameTuningRecommendations.BundledFilePaths` finds the file.
 
 To change an existing bundled recommendation:
 
-1. Edit only that game's `recommended` section and increment `seedRevision`.
+1. Edit that game's `recommended` section and/or add newly seeded `overrides` fields,
+   then increment `seedRevision`. Use `overrides` for a default that should have
+   per-game-override precedence (for example the 250 ms Street Fighter II audio sync).
 2. User files store `seedRecommendationHash`, the hash of the recommendation last seeded
    into `recommended`. On startup, if the file's current `recommended` still matches
    that hash, the new seed replaces it and both markers advance. If the user edited or
-   removed `recommended`, their version is preserved; `overrides`, `profile`,
-   `inputProfile`, and `discPatchProfile` are always preserved.
+   removed `recommended`, their version is preserved. Newly seeded `overrides` fields are
+   merged into currently unset override slots; existing user-set override values,
+   `profile`, `inputProfile`, `discPatchProfile`, and unknown fields are preserved.
+   The override merge runs once per seed revision, so clearing an applied override stays
+   cleared until a future revision.
 3. Older user files without seed markers are left untouched unless they exactly match a
-   known pre-release seed recommendation recorded in
-   `GameConfigStore.LegacyUnmarkedRecommendations`; that narrow migration upgrades only
-   the matching untouched recommendation while preserving unknown fields and user
-   sections. Never decrement or remove the marker from an existing release seed.
+   known pre-release seed recommendation (recorded in
+   `GameConfigStore.LegacyUnmarkedRecommendations`) or the current seed recommendation;
+   that narrow migration upgrades the matching copy to the current revision and merges
+   new seeded overrides once while preserving unknown fields and user sections. Never
+   decrement or remove the marker from an existing release seed.
 
 ## 16. Known architectural debt
 

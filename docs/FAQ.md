@@ -145,11 +145,11 @@ settings, or set **ARM timing** and **CEL timing** in **Disc > Per-Game Settings
 ### Why does Eye of Typhoon show a narrow glitch on the left, right, or bottom edge?
 
 The game draws into outer pixels that a CRT's overscan normally hides; the snow stage's
-stale right strip extends 9 native pixels from the edge. 5DO recommends a **4-pixel left,
-9-pixel right, and 4-pixel bottom overscan crop** for The Eye of Typhoon when automatic
-fixes are enabled. Apply it from **Disc > Compatibility...** or adjust the per-game
-overscan in **Disc > Per-Game Settings...** (also available by right-clicking the game in
-the library).
+stale right strip extends 9 native pixels from the edge and the bottom strip extends 6
+native pixels. 5DO recommends a **4-pixel left, 9-pixel right, and 6-pixel bottom
+overscan crop** for The Eye of Typhoon when automatic fixes are enabled. Apply it from
+**Disc > Compatibility...** or adjust the per-game overscan in **Disc > Per-Game
+Settings...** (also available by right-clicking the game in the library).
 
 ### How do I fix a small audio/video synchronization mismatch?
 

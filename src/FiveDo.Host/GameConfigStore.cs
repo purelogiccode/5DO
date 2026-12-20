@@ -113,15 +113,27 @@ internal static class GameConfigStore
     internal const string DirectoryName = "game-configs";
     internal const int CurrentSchemaVersion = 1;
 
-    private static readonly Dictionary<string, GameTuningRecommendation> LegacyUnmarkedRecommendations =
-        new Dictionary<string, GameTuningRecommendation>(StringComparer.Ordinal)
+    private static readonly Dictionary<string, GameTuningRecommendation[]> LegacyUnmarkedRecommendations =
+        new Dictionary<string, GameTuningRecommendation[]>(StringComparer.Ordinal)
         {
             // Early 1.27 snapshots shipped these Eye of Typhoon seeds before seedRevision
-            // tracking existed. The right-edge crop was widened after frame captures showed
-            // the stale strip extends to native column 311.
-            ["11E49BBD"] = new GameTuningRecommendation(Overscan: new CropInsets(4, 0, 4, 4)),
-            ["52B81082"] = new GameTuningRecommendation(Overscan: new CropInsets(4, 0, 4, 4)),
-            ["F172CAB6"] = new GameTuningRecommendation(Overscan: new CropInsets(4, 0, 4, 4)),
+            // tracking existed. The right-edge crop was widened to 9 and the bottom crop
+            // later adjusted to 6 after frame captures showed the stale strip extents.
+            ["11E49BBD"] =
+            [
+                new GameTuningRecommendation(Overscan: new CropInsets(4, 0, 4, 4)),
+                new GameTuningRecommendation(Overscan: new CropInsets(4, 0, 9, 4)),
+            ],
+            ["52B81082"] =
+            [
+                new GameTuningRecommendation(Overscan: new CropInsets(4, 0, 4, 4)),
+                new GameTuningRecommendation(Overscan: new CropInsets(4, 0, 9, 4)),
+            ],
+            ["F172CAB6"] =
+            [
+                new GameTuningRecommendation(Overscan: new CropInsets(4, 0, 4, 4)),
+                new GameTuningRecommendation(Overscan: new CropInsets(4, 0, 9, 4)),
+            ],
         };
 
     internal static string GetDirectoryForSettingsPath(string settingsPath)
@@ -237,16 +249,20 @@ internal static class GameConfigStore
 
                 if (existing.SeedRevision is null && existing.SeedRecommendationHash is null)
                 {
-                    // Unmarked user files predate seed tracking. Upgrade only an exact match
-                    // to a known pre-release seed recommendation; preserve all other sections
-                    // and leave custom unmarked files untouched.
-                    if (source.Recommended is not null
-                        && LegacyUnmarkedRecommendations.TryGetValue(
-                            existing.GameId,
-                            out GameTuningRecommendation? legacy)
-                        && existing.Recommended == legacy)
+                    // Unmarked user files predate seed tracking. Upgrade only files whose
+                    // recommendation exactly matches a known pre-release seed value or the
+                    // current seed; preserve all other sections and leave custom unmarked
+                    // files untouched.
+                    bool matchesLegacy = LegacyUnmarkedRecommendations.TryGetValue(
+                        existing.GameId,
+                        out GameTuningRecommendation[]? legacy)
+                        && legacy.Any(candidate => existing.Recommended == candidate);
+                    bool matchesCurrent = source.Recommended is not null
+                        && existing.Recommended == source.Recommended;
+                    if (source.Recommended is not null && (matchesLegacy || matchesCurrent))
                     {
                         existing.Recommended = source.Recommended;
+                        _ = MergeSeedOverrides(existing, source);
                         existing.SeedRevision = sourceRevision;
                         existing.SeedRecommendationHash = source.SeedRecommendationHash;
                         _ = WriteDocument(userDirectory, existing);
@@ -280,6 +296,7 @@ internal static class GameConfigStore
                     existing.Recommended = source.Recommended;
                 }
 
+                _ = MergeSeedOverrides(existing, source);
                 existing.SeedRevision = sourceRevision;
                 existing.SeedRecommendationHash = source.SeedRecommendationHash;
                 _ = WriteDocument(userDirectory, existing);
@@ -594,7 +611,7 @@ internal static class GameConfigStore
                 }
                 else if (existing.Overrides is not null
                     && legacyOverrides is not null
-                    && MergeLegacyOverrides(existing.Overrides, legacyOverrides))
+                    && MergeMissingOverrides(existing.Overrides, legacyOverrides))
                 {
                     changed = true;
                 }
@@ -648,7 +665,25 @@ internal static class GameConfigStore
         }
     }
 
-    private static bool MergeLegacyOverrides(
+    private static bool MergeSeedOverrides(
+        GameConfigDocument target,
+        GameConfigDocument source)
+    {
+        if (source.Overrides is null)
+        {
+            return false;
+        }
+
+        if (target.Overrides is null)
+        {
+            target.Overrides = source.Overrides.Clone();
+            return true;
+        }
+
+        return MergeMissingOverrides(target.Overrides, source.Overrides);
+    }
+
+    private static bool MergeMissingOverrides(
         GameSettingsOverride target,
         GameSettingsOverride source)
     {

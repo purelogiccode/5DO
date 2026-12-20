@@ -32,9 +32,9 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
   Super Street Fighter II Turbo/X family apply their timing/overscan recommendations from
   the editable per-game files when **AutoGameFixes** is enabled (on by default). Street
   Fighter II gets a `16,8,16,8` native-pixel overscan crop hiding the 320x240 borders
-  around its 288x224 active image, and The Eye of Typhoon gets `4,0,9,4` to hide its
-  snow-stage stale right strip; **AutoGameFixes** remains changeable in Settings >
-  Emulation.
+  around its 288x224 active image, Street Fighter II seeds a 250 ms per-game audio
+  playback sync override, and The Eye of Typhoon gets `4,0,9,6` to hide its snow-stage
+  stale right/bottom strips; **AutoGameFixes** remains changeable in Settings > Emulation.
 - **Library, input, cover, and settings fixes.** Infinite-scroll library with persisted
   grid/list view; **Settings > Open Settings Folder**; default Enter/Backspace key names
   and legacy profile migration fix Street Fighter II's 3DO **P**/**X** controls; local
@@ -57,7 +57,7 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
   in JSON output, `state slots` text output prefixes the game directory when listing
   all games, and Enter/Backspace aliases normalize in preview and conflict checks.
 
-Validation: **3,553/3,553 tests** in both Debug and Release, Debug/Release build,
+Validation: **3,557/3,557 tests** in both Debug and Release, Debug/Release build,
 format, InspectCode (0 results), `mkdocs --strict` plus the compatibility-site data
 check, desktop smoke (`FRONTEND SMOKE OK 1.27.0`), and local five-RID bundle rebuild and
 checks from `580541f6` (loose `game-configs/*.json` hashes, bundle CLI selftest 15/15,

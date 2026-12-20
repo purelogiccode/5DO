@@ -71,7 +71,7 @@ Useful direct links:
   playable titles under the binary beyond-title rule, with 0 `Behind`/`Regression` rows.
 - The earlier 594-disc sweep has 593 loadable/rendered, 1 known no-video case, and 0
   not-loadable rows.
-- 3,553 tests in the current test assembly.
+- 3,557 tests in the current test assembly.
 - Windows x64, Linux x64, and macOS arm64 are validated GPU targets; Linux arm64 and
   Windows arm64 pass the native CLI/frontend runtime smoke. Intel macOS is unsupported.
 

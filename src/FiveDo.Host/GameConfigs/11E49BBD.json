@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "seedRevision": 2,
+  "seedRevision": 3,
   "gameId": "11E49BBD",
   "title": "The Eye of Typhoon",
   "titleMatches": [
@@ -11,8 +11,8 @@
       "left": 4,
       "top": 0,
       "right": 9,
-      "bottom": 4
+      "bottom": 6
     }
   },
-  "notes": "The outer 4 native pixels at the left and bottom edges and the outer 9 native pixels at the right edge contain stale or wrapped overscan content in the Jarkill and snow stages."
+  "notes": "The outer 4 native pixels at the left edge, the outer 6 native pixels at the bottom edge, and the outer 9 native pixels at the right edge contain stale or wrapped overscan content in the Jarkill and snow stages."
 }

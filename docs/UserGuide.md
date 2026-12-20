@@ -1107,7 +1107,7 @@ CLI exposes the same page:
 5do settings game set --game game.chd --renderer Vulkan --output Hd720 --volume 0.4
 5do settings game set --game game.chd --arm-timing Arm60Datasheet --cel-timing OperaBusy --cpu-clock 1.5
 5do settings game set --game game.chd --audio-sync -20
-5do settings game set --game F172CAB6 --overscan 4,0,9,4
+5do settings game set --game F172CAB6 --overscan 4,0,9,6
 5do settings game clear --game game.chd --all
 ```
 
@@ -1204,8 +1204,9 @@ screenshots default to the user's Pictures folder. Per-game settings, profiles,
 controller bindings, and disc-patch records are stored as one editable `<GAMEID>.json`
 file per game under `game-configs/`; older `settings.json` per-game entries migrate
 into that folder automatically. Each seeded file records `seedRevision` and
-`seedRecommendationHash` so later releases can update untouched recommendations without
-overwriting your edits. **Settings > Paths > Game configs** shows the current game's exact
+`seedRecommendationHash` so later releases can update untouched recommendations and merge
+newly seeded default overrides once into unset fields without overwriting your edits.
+Street Fighter II seed files ship a 250 ms per-game audio playback sync override. **Settings > Paths > Game configs** shows the current game's exact
 JSON path and has an **Open folder** shortcut; **Disc > Per-Game Settings...** also shows
 the path and has an **Open config file** button; the button creates the file for an
 unseeded game if it does not exist yet. Config files keep unknown fields and external

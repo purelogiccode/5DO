@@ -106,11 +106,14 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       sync, self-contained profile export/import, Compatibility panel configured
       recommendations, legacy save-state exact loading and CLI migration, and the
       deterministic encrypted netplay test; regression tests cover each fix.
-- [x] Corrected The Eye of Typhoon snow-stage right-edge overscan after the frame-3210
-      capture showed the stale strip through native column 311; seed revision 2 uses
-      `4,0,9,4` and a narrow migration upgrades untouched unmarked pre-release seed
-      copies while preserving custom files, unknown fields, and user sections.
-- [x] Full Debug and Release suites **3,553/3,553** each; Debug/Release `dotnet build`
+- [x] Corrected The Eye of Typhoon snow-stage overscan after the frame-3210 capture
+      showed the stale strip through native column 311; seed revision 3 uses `4,0,9,6`
+      and narrow migration upgrades untouched unmarked pre-release seed copies while
+      preserving custom files, unknown fields, and user sections. Added the 250 ms
+      per-game audio playback sync override to all five Street Fighter II seeds (seed
+      revision 2) and made seed revision increases merge newly seeded override fields
+      once into existing user files without replacing user-set values.
+- [x] Full Debug and Release suites **3,557/3,557** each; Debug/Release `dotnet build`
       0 warnings/0 errors, `dotnet format --verify-no-changes` clean,
       `jb inspectcode --severity=WARNING` (**0 results** with JetBrains ReSharper
       GlobalTools 2026.2.6; the host's 2026.3.0.2 install aborts on Windows with the known

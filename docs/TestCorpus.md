@@ -5778,3 +5778,25 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
   final-binary CLI validation, and legacy migration. CI run `50638490646`, Docs
   `50638490543`, CodeQL `50638490495`, Scorecard `50638490536`, and Platform runtime
   `50638490694` passed on `580541f6`; the tag has not been created.
+
+### 1.1dx Seeded SF2 audio sync and Eye bottom crop (2026-12-20)
+
+- **Seed defaults.** Added `audioSyncMilliseconds: 250` under `overrides` to all five
+  Street Fighter II Turbo/X seeds (`07C32F10`, `5282889F`, `CE57F905`, `DBB419FA`,
+  `7340307E`) with `seedRevision: 2`; positive 250 delays host audio playback by
+  250 ms. Adjusted The Eye of Typhoon seeds (`F172CAB6`, `52B81082`, `11E49BBD`) bottom
+  overscan to 6 with `seedRevision: 3` and refreshed their notes. The schema-valid
+  seed files were verified through the CLI (`audio-sync` effective 250; Eye effective
+  `4,0,9,6`).
+- **One-time propagation to existing users.** `GameConfigStore.EnsureSeeded` now merges
+  newly seeded override fields into existing user configs when `seedRevision` increases,
+  filling only unset override slots while preserving user-set values, profiles,
+  input/disc patch profiles, and unknown fields. The merge runs once per seed revision,
+  so clearing an applied override later is not undone until a future revision. Unmarked
+  pre-release configs whose recommendation matches a known legacy value (`4,0,4,4` or
+  `4,0,9,4` for Eye) or the current seed are upgraded once and receive the seeded
+  overrides; edited or custom unmarked recommendations remain untouched.
+- **Tests.** Added regression coverage for fresh seed overrides, one-time merge on
+  revision increase, preservation of existing user override values, unmarked matching
+  config upgrade, and the Eye `4,0,9,6` recommendation. Full Debug and Release suites
+  **3,557/3,557** each.

@@ -332,14 +332,19 @@ startup 5DO copies each missing seed to
 The user file is the editable source of truth for that game and contains `schemaVersion`,
 `gameId`, optional `title`, optional seed tracking (`seedRevision` and
 `seedRecommendationHash`), `recommended` (the built-in timing/overscan recommendation),
-`overrides` (per-game settings UI/CLI preferences), and optional `profile`,
-`inputProfile`, and `discPatchProfile` sections. Editing `recommended` changes the
-automatic recommendation for that game; removing it disables the bundled default for
-that game. When a later release increments `seedRevision`, startup updates `recommended`
-only if it still matches the stored seed hash; user edits to `recommended` and all other
-sections are preserved. Older unmarked user files are left untouched unless they
-exactly match a known pre-release seed recommendation; such untouched seed copies are
-upgraded while preserving unknown fields and all user sections.
+`overrides` (per-game settings UI/CLI preferences, which may also carry seeded defaults
+such as Street Fighter II's 250 ms audio sync), and optional `profile`, `inputProfile`,
+and `discPatchProfile` sections. Editing `recommended` changes the automatic
+recommendation for that game; removing it disables the bundled default for that game.
+When a later release increments `seedRevision`, startup updates `recommended` only if it
+still matches the stored seed hash and merges newly seeded `overrides` fields into any
+currently unset override slots. Existing user-set override values, `profile`,
+`inputProfile`, `discPatchProfile`, and unknown fields are preserved. The override merge
+runs once per seed revision, so clearing an applied override later is not undone until a
+future revision ships. Older unmarked user files are left untouched unless they exactly
+match a known pre-release seed recommendation or the current seed recommendation; such
+untouched copies are upgraded to the current revision and receive new seeded overrides
+once while preserving unknown fields and all user sections.
 
 `GameTuningRecommendations` loads the bundled seed files at startup for the
 Compatibility catalog and title matching. The runtime applies the loaded `<data>` file's
@@ -353,8 +358,8 @@ mutated by the automatic path.
 | Title | 4DO game ID(s) | Built-in setting |
 |---|---|---|
 | AutoBahn Tokio | `7DF1AD3E`, `634269C2` (demo) | ARM timing `Arm60Datasheet`; CEL timing `OperaBusy`; other timings default |
-| Eye of Typhoon, The | `F172CAB6`, `52B81082`, `11E49BBD` | Overscan `Left=4, Top=0, Right=9, Bottom=4` native pixels (the snow-stage stale strip reaches native column 311) |
-| Super Street Fighter II Turbo/X | `07C32F10`, `5282889F`, `CE57F905`, `DBB419FA`, `7340307E` | CEL timing `FreeDoCompatible` (keeps the character/title intro synced with its audio even under the Accuracy profile); Overscan `Left=16, Top=8, Right=16, Bottom=8` native pixels (hides the 320x240 frame borders around the 288x224 active game image) |
+| Eye of Typhoon, The | `F172CAB6`, `52B81082`, `11E49BBD` | Overscan `Left=4, Top=0, Right=9, Bottom=6` native pixels (the snow-stage stale strip reaches native column 311 on the right and extends to 6 bottom rows) |
+| Super Street Fighter II Turbo/X | `07C32F10`, `5282889F`, `CE57F905`, `DBB419FA`, `7340307E` | CEL timing `FreeDoCompatible` (keeps the character/title intro synced with its audio even under the Accuracy profile); Overscan `Left=16, Top=8, Right=16, Bottom=8` native pixels (hides the 320x240 frame borders around the 288x224 active game image); seeded per-game override `audioSyncMilliseconds=250` (delays host audio playback by 250 ms) |
 
 #### 5.1.2 Compatibility fix masks
 
@@ -467,12 +472,15 @@ The recommendation is deliberately conservative:
   II Turbo/X family uses `FreeDoCompatible` (§5.1.1).
 - **ARM timing** is `Arm60Datasheet` only for AutoBahn Tokio; all other titles keep the
   FreeDO-compatible default.
-- **Overscan** is a 4-pixel left, 9-pixel right, and 4-pixel bottom native-pixel crop for
+- **Overscan** is a 4-pixel left, 9-pixel right, and 6-pixel bottom native-pixel crop for
   The Eye of Typhoon variants (game IDs `F172CAB6`, `52B81082`, and `11E49BBD`), hiding
   the game's CRT overscan edge pixels (including the snow-stage stale strip across native
-  columns 311-319) without changing emulation. The Super Street
+  columns 311-319 and the bottom rows) without changing emulation. The Super Street
   Fighter II Turbo/X family uses a 16-pixel left, 8-pixel top, 16-pixel right, and
   8-pixel bottom crop, removing the black borders around the 288x224 active image.
+- **Audio playback sync** is seeded as a per-game override of `250` ms for the Super
+  Street Fighter II Turbo/X family (`07C32F10`, `5282889F`, `CE57F905`, `DBB419FA`,
+  `7340307E`); positive values delay host audio playback.
 - **Fix mode** comes from the existing game-ID database mapping.
 
 **Curated per-game recommendations** are loaded from the editable per-game JSON files in
@@ -2110,13 +2118,17 @@ made profile export/import self-contained, and made the Compatibility panel hono
 loaded `recommended` section and explicit overrides. A follow-up frame-capture pass
 widened The Eye of Typhoon's right-edge crop from 4 to 9 native pixels after the
 snow-stage snow-fight capture at frame 3210 showed stale content through native column
-311; the seed revision advanced to 2 and unmarked pre-release seed copies that match the
-old `4,0,4,4` recommendation migrate automatically. The v1.27.0 tag has not been created yet.
+311; the bottom crop was subsequently adjusted to 6 (seed revision 3), and unmarked
+pre-release seed copies matching earlier `4,0,4,4`/`4,0,9,4` or current recommendations
+migrate automatically. The five Street Fighter II seeds also ship a 250 ms per-game
+audio playback sync override (seed revision 2). Seed revision increases now merge newly
+seeded override fields into existing user configs once, filling only unset fields while
+preserving user-set overrides and all other sections. The v1.27.0 tag has not been created yet.
 
 | Check | Result |
 |---|---|
 | `dotnet build 5DO.sln -c Debug/Release` | 0 warnings, 0 errors |
-| Full Debug and Release suites | **3,553/3,553** each |
+| Full Debug and Release suites | **3,557/3,557** each |
 | `dotnet format --verify-no-changes` | clean |
 | `jb inspectcode --severity=WARNING` | 0 results (JetBrains ReSharper GlobalTools 2026.2.6; the host's 2026.3.0.2 install aborts on Windows with the known RSRP-505834 FileSystemWatcher disposal regression) |
 | `mkdocs build --strict` and compatibility-site data check | success |

@@ -1150,18 +1150,18 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   title already has a per-game profile; **Disc > Compatibility...** shows it and can
   persist it as a profile. Global timing defaults remain FreeDO-compatible, and a GPU
   CEL path remains `VID-21` for the default-timing path.
-- **Eye of Typhoon left/right/bottom edge pixels.** The Jarkill and snow stages leave the
-  outer 4 native pixels at the left and bottom edges with stale or wrapped content; the
-  snow stage's stale right strip extends through native columns 311-319, so the outer
-  **9 native pixels** on the right (18 pixels in 640x480 presentation) contain stale or
-  wrapped content. The Jarkill strip also appears in the OperaCore reference capture
-  (frame 2300), so these are the game's overscan region rather than a 5DO CEL/VDLP bug.
-  The per-game recommendation applies a presentation-only overscan crop of **4 native
-  pixels left, 0 top, 9 right, and 4 bottom** for the title's game IDs. **AutoGameFixes**
-  applies it automatically unless the title has a per-game profile, and the Compatibility
-  panel can persist it. Manual overscan values are native pixels and are doubled by
-  high-resolution presentation; the crop never changes frame hashes or save states.
-  Per-game settings can also set a custom crop from the four L/T/R/B fields or the CLI.
+- **Eye of Typhoon left/right/bottom edge pixels.** The Jarkill and snow stages leave
+  stale or wrapped content at the outer 4 native pixels on the left, the outer 6 native
+  pixels on the bottom, and native columns 311-319 on the right of the snow stage (outer
+  9 native pixels, 18 pixels in 640x480 presentation). The Jarkill strip also appears in
+  the OperaCore reference capture (frame 2300), so these are the game's overscan region
+  rather than a 5DO CEL/VDLP bug. The per-game recommendation applies a presentation-only
+  overscan crop of **4 native pixels left, 0 top, 9 right, and 6 bottom** for the
+  title's game IDs. **AutoGameFixes** applies it automatically unless the title has a
+  per-game profile, and the Compatibility panel can persist it. Manual overscan values
+  are native pixels and are doubled by high-resolution presentation; the crop never
+  changes frame hashes or save states. Per-game settings can also set a custom crop from
+  the four L/T/R/B fields or the CLI.
 - **Opera soft-reset path** (`--opera-soft-reset`, **Settings > Emulation**) remains
   opt-in and experimental. A JIT state-overwrite bug that could lose the reset PC/CPSR
   was fixed on 2026-11-21, but enabling the path without a guest CSTAT/DIPIR boot

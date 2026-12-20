@@ -13,9 +13,12 @@ Settings. A post-v1.26.0 deep review hardened per-game config persistence, exter
 edits, portable seeding, newer-schema backups, legacy override sync, self-contained
 export/import, Compatibility configured recommendations, and legacy save-state loading.
 A follow-up frame-capture fix widened The Eye of Typhoon's right-edge overscan crop to
-9 native pixels for the snow-stage stale strip (seed revision 2, with narrow legacy
-unmarked seed migration) and added regression coverage. The pre-tag gate passed: full
-Debug and Release suites **3,553/3,553** each,
+9 native pixels and adjusted the bottom crop to 6 (seed revision 3, with narrow legacy
+unmarked seed migration); the five Street Fighter II seeds also carry a 250 ms per-game
+audio playback sync override (seed revision 2), and seed revision increases merge newly
+seeded override fields once into existing user files without replacing user-set values.
+The pre-tag gate passed: full
+Debug and Release suites **3,557/3,557** each,
 Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes`, `jb
 inspectcode --severity=WARNING` (0 results), `mkdocs build --strict` plus the
 compatibility-site data check, and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.27.0`).

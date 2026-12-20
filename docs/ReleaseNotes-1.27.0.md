@@ -61,9 +61,12 @@ apphosts, create Start Menu/desktop shortcuts, and optionally register file asso
   per-game files when **AutoGameFixes** is enabled (on by default). The Street Fighter II
   family gets a `16,8,16,8` native-pixel overscan crop hiding the 320x240 frame borders
   around its centered 288x224 active image, verified from captures of all five releases.
-  The Eye of Typhoon gets a `4,0,9,4` native-pixel crop (the snow-stage stale right strip
-  extends through native column 311). **AutoGameFixes** remains changeable in
-  **Settings > Emulation**.
+  The Eye of Typhoon gets a `4,0,9,6` native-pixel crop (the snow-stage stale right strip
+  extends through native column 311 and the bottom strip extends 6 rows). The five
+  Street Fighter II variants also seed a 250 ms per-game audio playback sync override
+  (positive values delay host audio). Seed revision increases now merge newly seeded
+  override defaults once into existing user files without replacing user-set overrides.
+  **AutoGameFixes** remains changeable in **Settings > Emulation**.
 - **Library, input, cover, and settings fixes.** The game library uses infinite scroll
   with a persisted grid/list view; **Settings > Open Settings Folder** opens the active
   data directory; default Enter/Backspace key names and legacy profiles migrate so 3DO
@@ -91,7 +94,7 @@ beyond-title result carry forward from v1.26.0.
 
 ## Validation
 
-- Full Debug and Release suites: **3,553/3,553** each.
+- Full Debug and Release suites: **3,557/3,557** each.
 - `dotnet build 5DO.sln -c Debug/Release`: 0 warnings, 0 errors.
 - `dotnet format 5DO.sln --verify-no-changes` and
   `jb inspectcode 5DO.sln --severity=WARNING`: 0 results.
