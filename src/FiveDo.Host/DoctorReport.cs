@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Platform;
 using FiveDo.Storage;
 
@@ -74,14 +75,19 @@ public static class DoctorReport
     /// <summary>Collects a report for the current host.</summary>
     /// <param name="bios">Optional pre-collected BIOS discovery result.</param>
     /// <param name="dataDirectory">Optional data-folder override, used by tests.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The report.</returns>
-    public static DoctorResult Collect(BiosDiscoveryResult? bios = null, string? dataDirectory = null)
+    public static DoctorResult Collect(
+        BiosDiscoveryResult? bios = null,
+        string? dataDirectory = null,
+        IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var checks = new List<DoctorCheck>();
         string resolvedDataDirectory = ProbeDataDirectory(checks, dataDirectory, out bool writable);
         var session = ProbeSession(checks);
         ProbeDiskSpace(checks, resolvedDataDirectory);
-        ProbeNativeLibraries(checks);
+        ProbeNativeLibraries(checks, log);
         if (OperatingSystem.IsLinux())
         {
             ProbeLinuxInput(checks);
@@ -99,7 +105,7 @@ public static class DoctorReport
         BiosDiscoveryResult biosResult;
         try
         {
-            biosResult = bios ?? BiosDiscovery.DiscoverDefault();
+            biosResult = bios ?? BiosDiscovery.DiscoverDefault(logger: log);
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
@@ -322,13 +328,13 @@ public static class DoctorReport
         }
     }
 
-    private static void ProbeNativeLibraries(List<DoctorCheck> checks)
+    private static void ProbeNativeLibraries(List<DoctorCheck> checks, IAppLogger logger)
     {
         if (OperatingSystem.IsWindows())
         {
-            checks.Add(ProbeLibrary("OpenGL", "opengl32.dll"));
-            checks.Add(ProbeLibrary("Vulkan", "vulkan-1.dll"));
-            checks.Add(ProbeLibrary("OpenAL", "OpenAL32.dll"));
+            checks.Add(ProbeLibrary("OpenGL", logger, "opengl32.dll"));
+            checks.Add(ProbeLibrary("Vulkan", logger, "vulkan-1.dll"));
+            checks.Add(ProbeLibrary("OpenAL", logger, "OpenAL32.dll"));
             return;
         }
 
@@ -338,17 +344,17 @@ public static class DoctorReport
                 "OpenGL",
                 DoctorStatus.Info,
                 "Not used on macOS; the shell presents through Vulkan/MoltenVK"));
-            checks.Add(ProbeLibrary("Vulkan", "libvulkan.1.dylib", "libvulkan.dylib", "libMoltenVK.dylib"));
-            checks.Add(ProbeLibrary("OpenAL", "libopenal.dylib"));
+            checks.Add(ProbeLibrary("Vulkan", logger, "libvulkan.1.dylib", "libvulkan.dylib", "libMoltenVK.dylib"));
+            checks.Add(ProbeLibrary("OpenAL", logger, "libopenal.dylib"));
             return;
         }
 
-        checks.Add(ProbeLibrary("OpenGL", "libGL.so.1", "libGL.so"));
-        checks.Add(ProbeLibrary("Vulkan", "libvulkan.so.1", "libvulkan.so"));
-        checks.Add(ProbeLibrary("OpenAL", "libopenal.so.1", "libopenal.so"));
+        checks.Add(ProbeLibrary("OpenGL", logger, "libGL.so.1", "libGL.so"));
+        checks.Add(ProbeLibrary("Vulkan", logger, "libvulkan.so.1", "libvulkan.so"));
+        checks.Add(ProbeLibrary("OpenAL", logger, "libopenal.so.1", "libopenal.so"));
     }
 
-    private static DoctorCheck ProbeLibrary(string name, params string[] candidates)
+    private static DoctorCheck ProbeLibrary(string name, IAppLogger logger, params string[] candidates)
     {
         foreach (var candidate in candidates)
         {
@@ -365,7 +371,7 @@ public static class DoctorReport
                 or InvalidOperationException)
             {
                 // Try the next candidate.
-                Serilog.Log.Debug(exception, "Native runtime candidate {Candidate} could not be loaded.", candidate);
+                logger.Debug($"Native runtime candidate {candidate} could not be loaded.", exception);
             }
             finally
             {
@@ -377,7 +383,7 @@ public static class DoctorReport
                     }
                     catch (InvalidOperationException exception)
                     {
-                        Serilog.Log.Debug(exception, "The native runtime probe handle could not be freed.");
+                        logger.Debug("The native runtime probe handle could not be freed.", exception);
                     }
                 }
             }

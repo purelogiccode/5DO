@@ -68,7 +68,7 @@ public static class GameLibraryScanner
         IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
 
         HashSet<string> files = CollectFolders(folders, maximumDepth, log, cancellationToken);
-        LibraryCache cache = cachePath is null ? new LibraryCache() : LibraryCacheStore.Load(cachePath);
+        LibraryCache cache = cachePath is null ? new LibraryCache() : LibraryCacheStore.Load(cachePath, log);
         var cachedByPath = new Dictionary<string, CachedLibraryEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (CachedLibraryEntry cached in cache.Entries)
         {
@@ -168,7 +168,7 @@ public static class GameLibraryScanner
             return [];
         }
 
-        LibraryCache cache = LibraryCacheStore.Load(cachePath);
+        LibraryCache cache = LibraryCacheStore.Load(cachePath, log);
         var coverIndex = new CoverIndex(coverDirectory, log);
         var entries = new List<GameLibraryEntry>(cache.Entries.Count);
         foreach (CachedLibraryEntry cached in cache.Entries)
@@ -287,7 +287,7 @@ public static class GameLibraryScanner
 
         if (cachePath is not null && !cancellationToken.IsCancellationRequested)
         {
-            LibraryCache cache = LibraryCacheStore.Load(cachePath);
+            LibraryCache cache = LibraryCacheStore.Load(cachePath, log);
             var merged = new Dictionary<string, CachedLibraryEntry>(StringComparer.OrdinalIgnoreCase);
             foreach (CachedLibraryEntry cached in cache.Entries)
             {
@@ -308,7 +308,7 @@ public static class GameLibraryScanner
                 merged[pair.Key] = pair.Value;
             }
 
-            LibraryCacheStore.Save(cachePath, new LibraryCache { Entries = merged.Values.ToList() });
+            LibraryCacheStore.Save(cachePath, new LibraryCache { Entries = merged.Values.ToList() }, log);
         }
 
         var result = entries.ToList();

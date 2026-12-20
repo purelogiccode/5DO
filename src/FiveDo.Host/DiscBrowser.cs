@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Storage;
 
 namespace FiveDo.Host;
@@ -154,7 +155,7 @@ public sealed class DiscBrowser : IDisposable
     private readonly bool _ownsDisc;
     private bool _disposed;
 
-    private DiscBrowser(IDiscSource disc, string sourcePath, bool ownsDisc)
+    private DiscBrowser(IDiscSource disc, string sourcePath, bool ownsDisc, IAppLogger logger)
     {
         ArgumentNullException.ThrowIfNull(disc);
         _disc = disc;
@@ -164,7 +165,7 @@ public sealed class DiscBrowser : IDisposable
             : Path.GetFullPath(sourcePath);
         _fileSystem = OperaFileSystem.Mount(disc);
 
-        GameId = TryComputeGameId(disc);
+        GameId = TryComputeGameId(disc, logger);
         Root = BuildTree(_fileSystem);
         Nodes = Flatten(Root);
         Info = BuildInfo();
@@ -210,16 +211,18 @@ public sealed class DiscBrowser : IDisposable
 
     /// <summary>Opens a disc image and owns the resulting source.</summary>
     /// <param name="path">ISO, BIN, CUE, or CHD path.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>A mounted browser. The caller must dispose it.</returns>
     /// <exception cref="DiscImageException">Thrown when the image cannot be opened.</exception>
     /// <exception cref="InvalidDataException">Thrown when the Opera file system is malformed.</exception>
-    public static DiscBrowser Open(string path)
+    public static DiscBrowser Open(string path, IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         IDiscSource disc = DiscImageFactory.Open(path, chdReadAheadHunks: 0);
         try
         {
-            return new DiscBrowser(disc, path, ownsDisc: true);
+            return new DiscBrowser(disc, path, ownsDisc: true, log);
         }
         catch
         {
@@ -231,10 +234,15 @@ public sealed class DiscBrowser : IDisposable
     /// <summary>Mounts an already-open disc source without taking ownership.</summary>
     /// <param name="disc">Open disc source.</param>
     /// <param name="sourcePath">Optional display path.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>A mounted browser. The caller owns <paramref name="disc"/>.</returns>
-    public static DiscBrowser Create(IDiscSource disc, string sourcePath = "")
+    public static DiscBrowser Create(
+        IDiscSource disc,
+        string sourcePath = "",
+        IAppLogger? logger = null)
     {
-        return new DiscBrowser(disc, sourcePath, ownsDisc: false);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        return new DiscBrowser(disc, sourcePath, ownsDisc: false, log);
     }
 
     /// <summary>Extracts one file or directory below a destination folder.</summary>
@@ -344,7 +352,7 @@ public sealed class DiscBrowser : IDisposable
         }
     }
 
-    private static string TryComputeGameId(IDiscSource disc)
+    private static string TryComputeGameId(IDiscSource disc, IAppLogger logger)
     {
         if (disc.SectorCount < 2)
         {
@@ -357,7 +365,7 @@ public sealed class DiscBrowser : IDisposable
         }
         catch (DiscImageException exception)
         {
-            Serilog.Log.Debug(exception, "The disc game ID could not be computed.");
+            logger.Debug("The disc game ID could not be computed.", exception);
             return string.Empty;
         }
     }

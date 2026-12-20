@@ -65,7 +65,7 @@ public sealed class IpcControlServer : IAsyncDisposable
         Endpoint = endpoint;
         _token = token;
         _version = version ?? ResolveVersion();
-        _listener = IpcTransport.Create(endpoint);
+        _listener = IpcTransport.Create(endpoint, _logger);
     }
 
     /// <summary>Gets the bound endpoint.</summary>

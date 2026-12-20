@@ -45,6 +45,10 @@ public sealed class DependencyRuleTests
         @"\b(?:File|Directory)\.(?:Exists|ReadAll|ReadLines|WriteAll|AppendAll|Delete|Move|Copy|Open|Create|GetFiles|GetDirectories|Enumerate)",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
+    private static readonly Regex GlobalSerilogPattern = new(
+        @"\bSerilog\.Log\b",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
     [Fact]
     public void Core_HasNoProjectReferences()
     {
@@ -119,6 +123,20 @@ public sealed class DependencyRuleTests
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                 && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Where(path => DirectFilesystemPattern.IsMatch(File.ReadAllText(path)))
+            .Select(path => Path.GetRelativePath(root, path))
+            .ToArray();
+
+        Assert.Empty(offenders);
+    }
+
+    [Fact]
+    public void Host_ContainsNoDirectCallsToTheGlobalSerilogFacade()
+    {
+        string root = Path.Combine(FindRepositoryRoot(), "src", "FiveDo.Host");
+        string[] offenders = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(path => GlobalSerilogPattern.IsMatch(File.ReadAllText(path)))
             .Select(path => Path.GetRelativePath(root, path))
             .ToArray();
 

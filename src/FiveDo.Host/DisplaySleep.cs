@@ -1,9 +1,12 @@
 using System;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -32,8 +35,9 @@ public interface IDisplaySleepBackend
 public static class DisplaySleepBackend
 {
     /// <summary>Creates the backend for the current platform.</summary>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>A supported backend, or <see cref="NullDisplaySleepBackend.Instance"/>.</returns>
-    public static IDisplaySleepBackend Create()
+    public static IDisplaySleepBackend Create(IAppLogger? logger = null)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -42,7 +46,9 @@ public static class DisplaySleepBackend
 
         if (OperatingSystem.IsLinux())
         {
-            return LinuxDisplaySleepBackend.Instance;
+            return logger is null
+                ? LinuxDisplaySleepBackend.Instance
+                : new LinuxDisplaySleepBackend(logger);
         }
 
         return NullDisplaySleepBackend.Instance;
@@ -150,21 +156,22 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
         "except Exception:\n" +
         "    pass\n";
 
-    private static readonly Lazy<bool> Available = new(Probe);
+    private static readonly Lazy<bool> Available = new(
+        () => Probe(SerilogAppLogger.Create(LogCategory.Host)));
 
-    private static bool Probe()
+    private static bool Probe(IAppLogger logger)
     {
         if (!OperatingSystem.IsLinux())
         {
             return false;
         }
 
-        if (FindHelper() is not null)
+        if (FindHelper(logger) is not null)
         {
             return true;
         }
 
-        if (!FindOnPath(Python))
+        if (!FindOnPath(Python, logger))
         {
             return false;
         }
@@ -198,15 +205,22 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
             or InvalidOperationException
             or IOException)
         {
-            Serilog.Log.Debug(exception, "The D-Bus Python probe failed.");
+            logger.Debug("The D-Bus Python probe failed.", exception);
             return false;
         }
     }
 
+    private readonly IAppLogger _logger;
     private Process? _process;
 
     private LinuxDisplaySleepBackend()
+        : this(null)
     {
+    }
+
+    internal LinuxDisplaySleepBackend(IAppLogger? logger)
+    {
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
     }
 
     internal static LinuxDisplaySleepBackend Instance { get; } = new();
@@ -241,7 +255,7 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
-            if (FindHelper() is { } helper)
+            if (FindHelper(_logger) is { } helper)
             {
                 start.FileName = helper;
             }
@@ -270,16 +284,17 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
             }
 
             _process = process;
-            Serilog.Log.Information(
-                "Display-sleep inhibitor acquired (cookie {Cookie}).",
-                cookie);
+            _logger.Information(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Display-sleep inhibitor acquired (cookie {cookie})."));
             return true;
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception
             or InvalidOperationException
             or IOException)
         {
-            Serilog.Log.Debug(exception, "Screen-saver inhibit failed.");
+            _logger.Debug("Screen-saver inhibit failed.", exception);
             process?.Dispose();
             return false;
         }
@@ -295,7 +310,7 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
             return;
         }
 
-        Serilog.Log.Information("Display-sleep inhibitor released.");
+        _logger.Information("Display-sleep inhibitor released.");
         try
         {
             if (!process.HasExited)
@@ -314,7 +329,7 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
             or NotSupportedException
             or IOException)
         {
-            Serilog.Log.Debug(exception, "Screen-saver release failed.");
+            _logger.Debug("Screen-saver release failed.", exception);
         }
         finally
         {
@@ -322,7 +337,7 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
         }
     }
 
-    private static string? FindHelper()
+    private static string? FindHelper(IAppLogger logger)
     {
         foreach (var candidate in HelperCandidates)
         {
@@ -332,12 +347,12 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
             }
         }
 
-        return FindOnPathPath(HelperName);
+        return FindOnPathPath(HelperName, logger);
     }
 
-    private static bool FindOnPath(string name) => FindOnPathPath(name) is not null;
+    private static bool FindOnPath(string name, IAppLogger logger) => FindOnPathPath(name, logger) is not null;
 
-    private static string? FindOnPathPath(string name)
+    private static string? FindOnPathPath(string name, IAppLogger logger)
     {
         string? path = Environment.GetEnvironmentVariable("PATH");
         if (string.IsNullOrEmpty(path))
@@ -361,7 +376,11 @@ internal sealed class LinuxDisplaySleepBackend : IDisplaySleepBackend
                 or IOException
                 or UnauthorizedAccessException)
             {
-                Serilog.Log.Debug(exception, "PATH entry rejected while looking for {Name}.", name);
+                logger.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"PATH entry rejected while looking for {name}."),
+                    exception);
             }
         }
 

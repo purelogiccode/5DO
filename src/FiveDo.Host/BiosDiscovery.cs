@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Platform;
 using FiveDo.Storage;
 
@@ -76,17 +78,20 @@ public static class BiosDiscovery
     /// </param>
     /// <param name="userProfile">Home folder. Defaults to the current user's profile.</param>
     /// <param name="documentsDirectory">Documents folder. Defaults to the current user's Documents.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>Distinct folders in search order.</returns>
     public static IReadOnlyList<BiosDiscoveryLocation> DefaultFolders(
         string? overrideDirectory = null,
         string? dataDirectory = null,
         string? applicationDirectory = null,
         string? userProfile = null,
-        string? documentsDirectory = null)
+        string? documentsDirectory = null,
+        IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         overrideDirectory ??= Environment.GetEnvironmentVariable(BiosDirectoryEnvironmentVariable);
-        dataDirectory ??= SafeResolve(() => PortablePaths.DataDirectory);
-        applicationDirectory ??= SafeResolve(() => PortablePaths.ApplicationDirectory);
+        dataDirectory ??= SafeResolve(() => PortablePaths.DataDirectory, log);
+        applicationDirectory ??= SafeResolve(() => PortablePaths.ApplicationDirectory, log);
         userProfile ??= Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         documentsDirectory ??= Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 
@@ -97,25 +102,32 @@ public static class BiosDiscovery
         Add(candidates, string.IsNullOrEmpty(userProfile) ? null : Path.Combine(userProfile, "BIOS"), "home folder");
         Add(candidates, string.IsNullOrEmpty(documentsDirectory) ? null : Path.Combine(documentsDirectory, "BIOS"), "documents folder");
 
-        return Distinct(candidates);
+        return Distinct(candidates, log);
     }
 
     /// <summary>Scans the default folders.</summary>
     /// <param name="recursive">Whether subfolders are scanned.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The discovery result.</returns>
-    public static BiosDiscoveryResult DiscoverDefault(bool recursive = false) =>
-        Discover(DefaultFolders(), recursive);
+    public static BiosDiscoveryResult DiscoverDefault(bool recursive = false, IAppLogger? logger = null)
+    {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        return Discover(DefaultFolders(logger: log), recursive, log);
+    }
 
     /// <summary>Scans explicit folders.</summary>
     /// <param name="locations">Folders to scan, highest priority first.</param>
     /// <param name="recursive">Whether subfolders are scanned.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The discovery result.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="locations"/> is null.</exception>
     public static BiosDiscoveryResult Discover(
         IEnumerable<BiosDiscoveryLocation> locations,
-        bool recursive = false)
+        bool recursive = false,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(locations);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
 
         var folders = new List<BiosDiscoveryFolder>();
         foreach (BiosDiscoveryLocation location in locations)
@@ -132,7 +144,11 @@ public static class BiosDiscovery
             }
             catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
             {
-                Serilog.Log.Debug(exception, "Skipping an invalid BIOS discovery path {Path}.", location.Path);
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Skipping an invalid BIOS discovery path {location.Path}."),
+                    exception);
                 continue;
             }
 
@@ -188,7 +204,7 @@ public static class BiosDiscovery
         }
     }
 
-    private static List<BiosDiscoveryLocation> Distinct(List<BiosDiscoveryLocation> candidates)
+    private static List<BiosDiscoveryLocation> Distinct(List<BiosDiscoveryLocation> candidates, IAppLogger logger)
     {
         var seen = new HashSet<string>(PathComparer);
         var result = new List<BiosDiscoveryLocation>(candidates.Count);
@@ -201,7 +217,7 @@ public static class BiosDiscovery
             }
             catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
             {
-                Serilog.Log.Debug(exception, "Skipping a duplicate BIOS location that is not a valid path.");
+                logger.Debug("Skipping a duplicate BIOS location that is not a valid path.", exception);
                 continue;
             }
 
@@ -214,7 +230,7 @@ public static class BiosDiscovery
         return result;
     }
 
-    private static string? SafeResolve(Func<string> resolve)
+    private static string? SafeResolve(Func<string> resolve, IAppLogger logger)
     {
         try
         {
@@ -225,7 +241,7 @@ public static class BiosDiscovery
             or ArgumentException
             or InvalidOperationException)
         {
-            Serilog.Log.Debug(exception, "A default BIOS folder could not be resolved.");
+            logger.Debug("A default BIOS folder could not be resolved.", exception);
             return null;
         }
     }

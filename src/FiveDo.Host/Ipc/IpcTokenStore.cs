@@ -4,6 +4,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Platform;
 
 namespace FiveDo.Host.Ipc;
@@ -57,9 +58,11 @@ public static class IpcTokenStore
 
     /// <summary>Reads the stored token, or <see langword="null"/> when no token exists.</summary>
     /// <param name="dataDirectory">Data directory; defaults to <see cref="PortablePaths.DataDirectory"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The trimmed token, or <see langword="null"/>.</returns>
-    public static string? TryReadToken(string? dataDirectory = null)
+    public static string? TryReadToken(string? dataDirectory = null, IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         try
         {
             var path = GetTokenPath(dataDirectory);
@@ -73,24 +76,28 @@ public static class IpcTokenStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "The IPC control token could not be read.");
+            log.Debug("The IPC control token could not be read.", exception);
             return null;
         }
     }
 
     /// <summary>Reads the stored token or creates one when none exists.</summary>
     /// <param name="dataDirectory">Data directory; defaults to <see cref="PortablePaths.DataDirectory"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The existing or newly created token.</returns>
-    public static string EnsureToken(string? dataDirectory = null)
+    public static string EnsureToken(string? dataDirectory = null, IAppLogger? logger = null)
     {
-        return TryReadToken(dataDirectory) ?? RotateToken(dataDirectory);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        return TryReadToken(dataDirectory, log) ?? RotateToken(dataDirectory, log);
     }
 
     /// <summary>Replaces the stored token with a new random value.</summary>
     /// <param name="dataDirectory">Data directory; defaults to <see cref="PortablePaths.DataDirectory"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The new token.</returns>
-    public static string RotateToken(string? dataDirectory = null)
+    public static string RotateToken(string? dataDirectory = null, IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var directory = GetDirectory(dataDirectory);
         Directory.CreateDirectory(directory);
         HardenDirectory(directory);
@@ -117,15 +124,17 @@ public static class IpcTokenStore
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                Serilog.Log.Debug(exception, "The temporary IPC control token file could not be deleted.");
+                log.Debug("The temporary IPC control token file could not be deleted.", exception);
             }
         }
     }
 
     /// <summary>Deletes the stored token, if any.</summary>
     /// <param name="dataDirectory">Data directory; defaults to <see cref="PortablePaths.DataDirectory"/>.</param>
-    public static void Delete(string? dataDirectory = null)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public static void Delete(string? dataDirectory = null, IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         try
         {
             var path = GetTokenPath(dataDirectory);
@@ -136,7 +145,7 @@ public static class IpcTokenStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "The IPC control token could not be deleted.");
+            log.Debug("The IPC control token could not be deleted.", exception);
         }
     }
 

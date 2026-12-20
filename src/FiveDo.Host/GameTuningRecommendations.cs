@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -123,6 +124,7 @@ public static class GameTuningRecommendations
 
     private static Entry[] LoadBundled()
     {
+        IAppLogger log = SerilogAppLogger.Create(LogCategory.Host);
         IReadOnlyList<string> paths = BundledFilePaths();
         if (paths.Count == 0)
         {
@@ -150,10 +152,11 @@ public static class GameTuningRecommendations
                 // In portable mode the user-editable config directory is the same folder
                 // as the bundled seeds. User-created or hand-edited files must not poison
                 // this static initializer.
-                Serilog.Log.Debug(
-                    exception,
-                    "Per-game config file {Path} was skipped while loading curated recommendations.",
-                    path);
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Per-game config file {path} was skipped while loading curated recommendations."),
+                    exception);
             }
         }
 
@@ -317,6 +320,7 @@ public static class GameTuningRecommendations
 
     private static Dictionary<string, GameTuningRecommendation> BuildById(Entry[] entries)
     {
+        IAppLogger log = SerilogAppLogger.Create(LogCategory.Host);
         var byId = new Dictionary<string, GameTuningRecommendation>(StringComparer.Ordinal);
         foreach (Entry entry in entries)
         {
@@ -324,9 +328,10 @@ public static class GameTuningRecommendations
             {
                 if (!byId.TryAdd(gameId, entry.Recommendation))
                 {
-                    Serilog.Log.Debug(
-                        "Game ID {GameId} is listed by more than one per-game config file; the first entry is kept.",
-                        gameId);
+                    log.Debug(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Game ID {gameId} is listed by more than one per-game config file; the first entry is kept."));
                 }
             }
         }

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -93,16 +95,19 @@ public static class ContinueShelf
     /// </param>
     /// <param name="slotCount">Number of numbered slots to inspect per game.</param>
     /// <param name="maxEntries">Maximum number of games to return.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>Resumable games ordered by the most recent play time, then title.</returns>
     /// <exception cref="ArgumentNullException">Thrown when entries is null.</exception>
     public static IReadOnlyList<ContinueEntry> Build(
         IEnumerable<GameLibraryEntry> entries,
         string? saveDirectory,
         int slotCount = 10,
-        int maxEntries = DefaultMaxEntries)
+        int maxEntries = DefaultMaxEntries,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentOutOfRangeException.ThrowIfNegative(maxEntries);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         if (string.IsNullOrWhiteSpace(saveDirectory))
         {
             return [];
@@ -111,7 +116,7 @@ public static class ContinueShelf
         try
         {
             int clampedSlotCount = Math.Clamp(slotCount, 1, 100);
-            SaveStateLayout.MigrateLegacyLayout(saveDirectory);
+            SaveStateLayout.MigrateLegacyLayout(saveDirectory, log);
             IReadOnlyList<SaveStateSlotInfo> slots = SaveStateLayout.ListAllSlots(
                 saveDirectory,
                 clampedSlotCount);
@@ -123,7 +128,11 @@ public static class ContinueShelf
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "The Continue shelf could not inspect {Directory}.", saveDirectory);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The Continue shelf could not inspect {saveDirectory}."),
+                exception);
             return [];
         }
     }

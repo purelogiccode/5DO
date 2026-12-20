@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host.Updates;
 
@@ -37,6 +38,9 @@ public sealed record UpdateDownloadOptions
 
     /// <summary>Gets a value indicating whether loopback HTTP is accepted, for tests only.</summary>
     public bool AllowLoopbackHttp { get; init; }
+
+    /// <summary>Gets an optional logger; defaults to the process host logger.</summary>
+    public IAppLogger? Logger { get; init; }
 }
 
 /// <summary>A downloaded and checksum-verified update package.</summary>
@@ -90,6 +94,31 @@ public static class UpdateDownloader
         return DownloadAsync(info, new UpdateDownloadOptions(), Http, progress, cancellationToken);
     }
 
+    /// <summary>Downloads and verifies the package using an injected logger.</summary>
+    /// <param name="info">Release information with an asset and checksum manifest.</param>
+    /// <param name="progress">Optional progress receiver.</param>
+    /// <param name="logger">Logger for download diagnostics.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The verified package.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="info"/> or <paramref name="logger"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the release has no auto-update asset.</exception>
+    /// <exception cref="InvalidDataException">Thrown when the manifest or package is invalid.</exception>
+    /// <exception cref="HttpRequestException">Thrown when a download fails.</exception>
+    public static Task<UpdatePackage> DownloadAsync(
+        UpdateInfo info,
+        IProgress<UpdateDownloadProgress>? progress,
+        IAppLogger? logger,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        return DownloadAsync(
+            info,
+            new UpdateDownloadOptions { Logger = logger },
+            Http,
+            progress,
+            cancellationToken);
+    }
+
     /// <summary>Downloads and verifies a package using explicit options. Intended for tests.</summary>
     /// <param name="info">Release information.</param>
     /// <param name="options">Download options.</param>
@@ -107,6 +136,7 @@ public static class UpdateDownloader
         ArgumentNullException.ThrowIfNull(info);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(httpClient);
+        IAppLogger log = options.Logger ?? SerilogAppLogger.Create(LogCategory.Host);
         if (!info.UpdateAvailable)
         {
             throw new InvalidOperationException("There is no newer release to download.");
@@ -150,7 +180,7 @@ public static class UpdateDownloader
         Directory.CreateDirectory(options.Directory);
         var targetPath = Path.Combine(options.Directory, assetName);
         if (File.Exists(targetPath)
-            && await Sha256MatchesAsync(targetPath, expected, token).ConfigureAwait(false))
+            && await Sha256MatchesAsync(targetPath, expected, log, token).ConfigureAwait(false))
         {
             var cachedLength = new FileInfo(targetPath).Length;
             progress?.Report(new UpdateDownloadProgress(
@@ -180,7 +210,7 @@ public static class UpdateDownloader
         }
         catch
         {
-            TryDelete(partPath);
+            TryDelete(partPath, log);
             throw;
         }
 
@@ -347,6 +377,7 @@ public static class UpdateDownloader
     private static async Task<bool> Sha256MatchesAsync(
         string path,
         string expected,
+        IAppLogger logger,
         CancellationToken cancellationToken)
     {
         try
@@ -366,12 +397,12 @@ public static class UpdateDownloader
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "The cached update package could not be verified.");
+            logger.Debug("The cached update package could not be verified.", exception);
             return false;
         }
     }
 
-    private static void TryDelete(string path)
+    private static void TryDelete(string path, IAppLogger logger)
     {
         try
         {
@@ -382,7 +413,7 @@ public static class UpdateDownloader
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "The partial update package could not be removed.");
+            logger.Debug("The partial update package could not be removed.", exception);
         }
     }
 

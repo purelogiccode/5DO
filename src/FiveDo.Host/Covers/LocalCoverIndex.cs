@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Storage;
 
 namespace FiveDo.Host.Covers;
@@ -35,11 +37,13 @@ internal sealed class LocalCoverIndex
         new(StringComparer.Ordinal);
     private readonly List<LocalCandidate> _candidates = [];
     private readonly bool _stripAnnotations;
+    private readonly IAppLogger _logger;
 
-    private LocalCoverIndex(string directory, bool stripAnnotations)
+    private LocalCoverIndex(string directory, bool stripAnnotations, IAppLogger logger)
     {
         DirectoryPath = directory;
         _stripAnnotations = stripAnnotations;
+        _logger = logger;
     }
 
     /// <summary>Gets the indexed directory.</summary>
@@ -51,11 +55,16 @@ internal sealed class LocalCoverIndex
     /// <summary>Builds an index for one directory.</summary>
     /// <param name="directory">Directory to index.</param>
     /// <param name="stripAnnotations">Whether annotations are stripped before matching.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The index, which may be empty.</returns>
-    internal static LocalCoverIndex Build(string directory, bool stripAnnotations)
+    internal static LocalCoverIndex Build(
+        string directory,
+        bool stripAnnotations,
+        IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
-        var index = new LocalCoverIndex(Path.GetFullPath(directory), stripAnnotations);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        var index = new LocalCoverIndex(Path.GetFullPath(directory), stripAnnotations, log);
         try
         {
             foreach (var file in Directory.EnumerateFiles(index.DirectoryPath))
@@ -72,7 +81,7 @@ internal sealed class LocalCoverIndex
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Cover directory {Directory} could not be indexed.", directory);
+            log.Debug($"Cover directory {directory} could not be indexed.", exception);
         }
 
         return index;
@@ -183,7 +192,7 @@ internal sealed class LocalCoverIndex
             return;
         }
 
-        var parsed = ParseMetadata(file);
+        var parsed = ParseMetadata(file, _logger);
         var aliases = new List<string>(4) { baseName };
         if (!string.IsNullOrWhiteSpace(parsed.Name)
             && !string.Equals(parsed.Name, baseName, StringComparison.OrdinalIgnoreCase))
@@ -420,7 +429,7 @@ internal sealed class LocalCoverIndex
         return result;
     }
 
-    private static GameRecord ParseMetadata(string path)
+    private static GameRecord ParseMetadata(string path, IAppLogger logger)
     {
         try
         {
@@ -430,7 +439,7 @@ internal sealed class LocalCoverIndex
             or IOException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Cover file {Path} metadata could not be parsed.", path);
+            logger.Debug($"Cover file {path} metadata could not be parsed.", exception);
             return new GameRecord(string.Empty, ChecksumPlaceholder, Path.GetFileNameWithoutExtension(path), string.Empty, string.Empty, string.Empty);
         }
     }

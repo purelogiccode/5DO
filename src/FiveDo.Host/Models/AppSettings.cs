@@ -1552,13 +1552,15 @@ public sealed class AppSettings
 
     /// <summary>Creates a debounced store for the configured NVRAM image.</summary>
     /// <param name="gameId">4DO game ID. Required in per-game mode.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>A store over the resolved primary and migration fallback paths.</returns>
-    public NvramStore CreateNvramStore(string? gameId)
+    public NvramStore CreateNvramStore(string? gameId, IAppLogger? logger = null)
     {
         var directory = ResolveNvramDirectory();
         return new NvramStore(
             NvramLayout.Resolve(directory, NvramStorageMode, NvramVersion, gameId),
-            NvramLayout.GetFallbackPaths(directory, NvramStorageMode, NvramVersion, gameId));
+            NvramLayout.GetFallbackPaths(directory, NvramStorageMode, NvramVersion, gameId),
+            logger: logger);
     }
 
     /// <summary>Gets or sets the audio volume (0-1).</summary>

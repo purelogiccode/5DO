@@ -491,11 +491,13 @@ last millisecond; a >100 ms stall resyncs rather than chasing the past.
   files, the in-memory viewer, stderr (desktop), and the bug-report sink. The
   desktop uses `InMemorySerilogSink` (4000 entries). The CLI keeps stdout/stderr
   for its JSON/product contract and writes diagnostics to the file/API. Services
-  such as `UpdateChecker`, `CoreRunner`, `GameDataService`, the library
-  scanner, metadata/state stores, and metadata catalog client accept a
+  such as `UpdateChecker`, `CoreRunner`, `GameDataService`, the settings stack,
+  library scanner, metadata/state stores, metadata catalog client, BIOS/disc/NVRAM/
+  save-state helpers, update services, and IPC server accept a
   `FiveDo.Core.IAppLogger`; `SerilogAppLogger` is the adapter used at the host
-  composition edge. Remaining static Serilog call sites in the UI and lower-level
-  stores are being migrated incrementally.
+  composition edge. `FiveDo.Host` has no direct calls to the global Serilog facade
+  (enforced by architecture tests); remaining static call sites live in the UI,
+  audio, diagnostics, and lower-level library projects.
 - **State warnings:** `FiveDoMachine.StateWarnings` reports version/BIOS/unknown-section
   warnings; the CLI includes them in `run --json` and the UI logs them.
 - **Core faults:** `CoreRunner.Faulted` reports the exception; the thread stops and

@@ -4,6 +4,7 @@ using System.IO.Pipes;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using FiveDo.Core;
 
 namespace FiveDo.Host.Ipc;
 
@@ -66,13 +67,31 @@ public sealed class IpcControlClient : IAsyncDisposable
     /// <param name="cancellationToken">Cancels the connection attempt.</param>
     /// <returns>A connected client.</returns>
     /// <exception cref="IpcClientException">The session is not reachable or has no token.</exception>
-    public static async ValueTask<IpcControlClient> ConnectAsync(
+    public static ValueTask<IpcControlClient> ConnectAsync(
         IpcEndpoint? endpoint = null,
         string? token = null,
         CancellationToken cancellationToken = default)
     {
+        return ConnectAsync(endpoint, token, logger: null, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>
+    /// Connects to the endpoint using an optional logger for token diagnostics.
+    /// </summary>
+    /// <param name="endpoint">Endpoint to connect to. Defaults to <see cref="IpcEndpoint.Resolve"/>.</param>
+    /// <param name="token">Control token. Defaults to the token stored for the data directory.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    /// <param name="cancellationToken">Cancels the connection attempt.</param>
+    /// <returns>A connected client.</returns>
+    /// <exception cref="IpcClientException">The session is not reachable or has no token.</exception>
+    public static async ValueTask<IpcControlClient> ConnectAsync(
+        IpcEndpoint? endpoint,
+        string? token,
+        IAppLogger? logger,
+        CancellationToken cancellationToken = default)
+    {
         endpoint ??= IpcEndpoint.Resolve();
-        token ??= IpcTokenStore.TryReadToken()
+        token ??= IpcTokenStore.TryReadToken(logger: logger)
             ?? throw new IpcClientException(
                 "No IPC control token was found. Enable the control socket in 5DO settings first.");
 

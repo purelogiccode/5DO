@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -85,8 +88,9 @@ internal static class LibraryCacheStore
 
     /// <summary>Loads a cache, returning an empty cache when it is missing or invalid.</summary>
     /// <param name="path">Cache path.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The loaded cache.</returns>
-    internal static LibraryCache Load(string path)
+    internal static LibraryCache Load(string path, IAppLogger? logger = null)
     {
         try
         {
@@ -134,7 +138,12 @@ internal static class LibraryCacheStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            Serilog.Log.Debug(exception, "Library cache {Path} is unreadable; rebuilding it.", path);
+            IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Library cache {path} is unreadable; rebuilding it."),
+                exception);
             return new LibraryCache();
         }
     }
@@ -142,19 +151,28 @@ internal static class LibraryCacheStore
     /// <summary>Saves a cache atomically.</summary>
     /// <param name="path">Cache path.</param>
     /// <param name="cache">Cache to save.</param>
-    internal static void Save(string path, LibraryCache cache)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    internal static void Save(string path, LibraryCache cache, IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         try
         {
             var json = JsonSerializer.Serialize(cache, LibraryCacheJsonContext.Default.LibraryCache);
-            if (!AtomicFile.WriteAllText(path, json, "library cache"))
+            if (!AtomicFile.WriteAllText(path, json, "library cache", log))
             {
-                Serilog.Log.Debug("Library cache {Path} could not be written.", path);
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Library cache {path} could not be written."));
             }
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Library cache {Path} could not be serialized.", path);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Library cache {path} could not be serialized."),
+                exception);
         }
     }
 }

@@ -538,7 +538,7 @@ public sealed class GameDataService
 
         try
         {
-            SaveStateLayout.MigrateLegacyLayout(SaveDirectory);
+            SaveStateLayout.MigrateLegacyLayout(SaveDirectory, _logger);
             foreach (SaveStateSlotManager manager in SaveStateLayout.EnumerateAllSlotManagers(
                 SaveDirectory,
                 _slotCount))
@@ -634,7 +634,7 @@ public sealed class GameDataService
         {
             foreach (ScreenshotEntry entry in ScreenshotLibrary.List(ScreenshotDirectory))
             {
-                ScreenshotMetadata? metadata = ScreenshotMetadata.Load(entry.Path);
+                ScreenshotMetadata? metadata = ScreenshotMetadata.Load(entry.Path, _logger);
                 if (metadata is null && !ScreenshotLibrary.IsGeneratedFileName(entry.FileName))
                 {
                     continue;
@@ -800,7 +800,7 @@ public sealed class GameDataService
 
         try
         {
-            SaveStateLayout.MigrateLegacyLayout(SaveDirectory);
+            SaveStateLayout.MigrateLegacyLayout(SaveDirectory, _logger);
             foreach (SaveStateSlotManager manager in SaveStateLayout.EnumerateAllSlotManagers(
                 SaveDirectory,
                 _slotCount))
@@ -875,7 +875,7 @@ public sealed class GameDataService
         {
             foreach (ScreenshotEntry entry in ScreenshotLibrary.List(ScreenshotDirectory))
             {
-                ScreenshotMetadata? metadata = ScreenshotMetadata.Load(entry.Path);
+                ScreenshotMetadata? metadata = ScreenshotMetadata.Load(entry.Path, _logger);
                 if (metadata is null && !ScreenshotLibrary.IsGeneratedFileName(entry.FileName))
                 {
                     continue;

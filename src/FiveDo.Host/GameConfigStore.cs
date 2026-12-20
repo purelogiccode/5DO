@@ -206,9 +206,13 @@ internal static class GameConfigStore
         return NormalizeDocument(document, fallbackGameId);
     }
 
-    internal static void EnsureSeeded(string userDirectory, string? seedDirectory = null)
+    internal static void EnsureSeeded(
+        string userDirectory,
+        string? seedDirectory = null,
+        IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userDirectory);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         string sourceDirectory = string.IsNullOrWhiteSpace(seedDirectory)
             ? GetApplicationSeedDirectory()
             : seedDirectory;
@@ -223,7 +227,7 @@ internal static class GameConfigStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            LogWarning(exception, "Could not create the per-game config directory {Path}.", userDirectory);
+            LogWarning(exception, "Could not create the per-game config directory {Path}.", userDirectory, log);
             return;
         }
 
@@ -241,7 +245,7 @@ internal static class GameConfigStore
             or NotSupportedException
             or PathTooLongException)
         {
-            LogWarning(exception, "Could not enumerate bundled per-game config directory {Path}.", sourceDirectory);
+            LogWarning(exception, "Could not enumerate bundled per-game config directory {Path}.", sourceDirectory, log);
             return;
         }
 
@@ -262,7 +266,7 @@ internal static class GameConfigStore
                 string targetPath = GetConfigPath(userDirectory, source.GameId);
                 if (!File.Exists(targetPath))
                 {
-                    _ = WriteDocument(userDirectory, source);
+                    _ = WriteDocument(userDirectory, source, log);
                     continue;
                 }
 
@@ -290,7 +294,7 @@ internal static class GameConfigStore
                         _ = MergeSeedOverrides(existing, source);
                         existing.SeedRevision = sourceRevision;
                         existing.SeedRecommendationHash = source.SeedRecommendationHash;
-                        _ = WriteDocument(userDirectory, existing);
+                        _ = WriteDocument(userDirectory, existing, log);
                     }
 
                     continue;
@@ -304,7 +308,7 @@ internal static class GameConfigStore
                         // Portable installs use the shipped seed files as the user's initial
                         // files; stamp the hash without replacing the existing content.
                         existing.SeedRecommendationHash = source.SeedRecommendationHash;
-                        _ = WriteDocument(userDirectory, existing);
+                        _ = WriteDocument(userDirectory, existing, log);
                     }
 
                     continue;
@@ -324,7 +328,7 @@ internal static class GameConfigStore
                 _ = MergeSeedOverrides(existing, source);
                 existing.SeedRevision = sourceRevision;
                 existing.SeedRecommendationHash = source.SeedRecommendationHash;
-                _ = WriteDocument(userDirectory, existing);
+                _ = WriteDocument(userDirectory, existing, log);
             }
             catch (Exception exception) when (exception is JsonException
                 or ArgumentException
@@ -334,13 +338,15 @@ internal static class GameConfigStore
                 LogWarning(
                     exception,
                     "Could not seed per-game config file {Path}.",
-                    sourcePath);
+                    sourcePath,
+                    log);
             }
         }
     }
 
-    internal static Dictionary<string, GameConfigDocument> LoadDocuments(string directory)
+    internal static Dictionary<string, GameConfigDocument> LoadDocuments(string directory, IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var documents = new Dictionary<string, GameConfigDocument>(StringComparer.Ordinal);
         if (!Directory.Exists(directory))
         {
@@ -361,7 +367,7 @@ internal static class GameConfigStore
             or NotSupportedException
             or PathTooLongException)
         {
-            LogWarning(exception, "Could not enumerate per-game config directory {Path}.", directory);
+            LogWarning(exception, "Could not enumerate per-game config directory {Path}.", directory, log);
             return documents;
         }
 
@@ -375,8 +381,8 @@ internal static class GameConfigStore
                     Path.GetFileNameWithoutExtension(path));
                 if (document.IsNewerSchema)
                 {
-                    WarnNewerSchema(path, document.SchemaVersion);
-                    TryBackupNewerSchemaFile(path, document.SchemaVersion);
+                    WarnNewerSchema(path, document.SchemaVersion, log);
+                    TryBackupNewerSchemaFile(path, document.SchemaVersion, log);
                 }
 
                 bool canonical = string.Equals(
@@ -392,10 +398,8 @@ internal static class GameConfigStore
                         canonicalFiles[document.GameId] = true;
                     }
 
-                    Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                        "Duplicate per-game config file {Path} for game {GameId} was skipped.",
-                        path,
-                        document.GameId);
+                    log.WithoutBugReport().Warning(
+                        $"Duplicate per-game config file {path} for game {document.GameId} was skipped.");
                     continue;
                 }
 
@@ -410,23 +414,29 @@ internal static class GameConfigStore
                 LogWarning(
                     exception,
                     "Per-game config file {Path} could not be loaded and was skipped.",
-                    path);
+                    path,
+                    log);
             }
         }
 
         return documents;
     }
 
-    internal static void LoadInto(AppSettings settings, string directory, string? seedDirectory = null)
+    internal static void LoadInto(
+        AppSettings settings,
+        string directory,
+        string? seedDirectory = null,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         if (!string.IsNullOrWhiteSpace(seedDirectory))
         {
-            EnsureSeeded(directory, seedDirectory);
+            EnsureSeeded(directory, seedDirectory, log);
         }
 
-        Dictionary<string, GameConfigDocument> documents = LoadDocuments(directory);
-        MigrateLegacySettings(settings, documents, directory);
+        Dictionary<string, GameConfigDocument> documents = LoadDocuments(directory, log);
+        MigrateLegacySettings(settings, documents, directory, log);
         ApplyDocuments(settings, documents);
         settings.GameConfigBaselines = new Dictionary<string, GameConfigDocument>(
             documents,
@@ -434,15 +444,16 @@ internal static class GameConfigStore
         settings.GameConfigLoadedDirectory = Path.GetFullPath(directory);
     }
 
-    internal static bool SaveFromSettings(AppSettings settings, string directory)
+    internal static bool SaveFromSettings(AppSettings settings, string directory, IAppLogger? logger = null)
     {
-        GameConfigSavePlan plan = PrepareSave(settings, directory);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        GameConfigSavePlan plan = PrepareSave(settings, directory, log);
         var written = new List<GameConfigChange>();
         foreach (GameConfigChange change in plan.Changes)
         {
-            if (!WriteChange(change))
+            if (!WriteChange(change, log))
             {
-                RollbackChanges(written);
+                RollbackChanges(written, log);
                 return false;
             }
 
@@ -453,9 +464,10 @@ internal static class GameConfigStore
         return true;
     }
 
-    internal static GameConfigSavePlan PrepareSave(AppSettings settings, string directory)
+    internal static GameConfigSavePlan PrepareSave(AppSettings settings, string directory, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         string targetDirectory = Path.GetFullPath(directory);
         bool sameDirectory = !string.IsNullOrWhiteSpace(settings.GameConfigLoadedDirectory)
@@ -493,7 +505,7 @@ internal static class GameConfigStore
             string path = GetConfigPath(targetDirectory, gameId);
             string json = SerializeDocument(document);
             bool existed = File.Exists(path);
-            string? previousJson = existed ? TryReadText(path) : null;
+            string? previousJson = existed ? TryReadText(path, log) : null;
             if (existed && string.Equals(previousJson, json, StringComparison.Ordinal))
             {
                 updatedBaselines[gameId] = document;
@@ -507,9 +519,10 @@ internal static class GameConfigStore
         return new GameConfigSavePlan(targetDirectory, updatedBaselines, changes, fileIds);
     }
 
-    internal static bool WriteChange(GameConfigChange change)
+    internal static bool WriteChange(GameConfigChange change, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(change);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         try
         {
             if (File.Exists(change.Path)
@@ -520,15 +533,16 @@ internal static class GameConfigStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            LogWarning(exception, "Could not read per-game config file {Path} before saving.", change.Path);
+            LogWarning(exception, "Could not read per-game config file {Path} before saving.", change.Path, log);
         }
 
-        return AtomicFile.WriteAllText(change.Path, change.Json, "per-game config file");
+        return AtomicFile.WriteAllText(change.Path, change.Json, "per-game config file", log);
     }
 
-    internal static bool RollbackChange(GameConfigChange change)
+    internal static bool RollbackChange(GameConfigChange change, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(change);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         try
         {
             if (!change.Existed)
@@ -546,25 +560,27 @@ internal static class GameConfigStore
                 LogWarning(
                     new IOException("The previous per-game config contents could not be read."),
                     "Could not restore per-game config file {Path} after a failed settings save.",
-                    change.Path);
+                    change.Path,
+                    log);
                 return false;
             }
 
-            return AtomicFile.WriteAllText(change.Path, change.PreviousJson, "per-game config rollback");
+            return AtomicFile.WriteAllText(change.Path, change.PreviousJson, "per-game config rollback", log);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            LogWarning(exception, "Could not restore per-game config file {Path} after a failed settings save.", change.Path);
+            LogWarning(exception, "Could not restore per-game config file {Path} after a failed settings save.", change.Path, log);
             return false;
         }
     }
 
-    internal static void RollbackChanges(IReadOnlyList<GameConfigChange> changes)
+    internal static void RollbackChanges(IReadOnlyList<GameConfigChange> changes, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(changes);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         for (var index = changes.Count - 1; index >= 0; index--)
         {
-            _ = RollbackChange(changes[index]);
+            _ = RollbackChange(changes[index], log);
         }
     }
 
@@ -583,7 +599,7 @@ internal static class GameConfigStore
         settings.GameConfigLoadedDirectory = plan.TargetDirectory;
     }
 
-    private static string? TryReadText(string path)
+    private static string? TryReadText(string path, IAppLogger logger)
     {
         try
         {
@@ -591,7 +607,7 @@ internal static class GameConfigStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            LogWarning(exception, "Could not read per-game config file {Path} before saving.", path);
+            LogWarning(exception, "Could not read per-game config file {Path} before saving.", path, logger);
             return null;
         }
     }
@@ -600,9 +616,11 @@ internal static class GameConfigStore
         AppSettings settings,
         string directory,
         string gameId,
-        string? title = null)
+        string? title = null,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentException.ThrowIfNullOrWhiteSpace(gameId);
         string id = AppSettings.NormalizeGameId(gameId);
@@ -633,7 +651,7 @@ internal static class GameConfigStore
         }
 
         GameConfigDocument document = BuildDocument(settings, id, baseline);
-        if (!WriteDocument(targetDirectory, document))
+        if (!WriteDocument(targetDirectory, document, log))
         {
             return false;
         }
@@ -713,7 +731,8 @@ internal static class GameConfigStore
     private static void MigrateLegacySettings(
         AppSettings settings,
         Dictionary<string, GameConfigDocument> documents,
-        string directory)
+        string directory,
+        IAppLogger logger)
     {
         var legacyIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (string gameId in settings.EnumerateLegacyGameConfigIds())
@@ -762,7 +781,7 @@ internal static class GameConfigStore
 
                 if (changed)
                 {
-                    _ = WriteDocument(directory, existing);
+                    _ = WriteDocument(directory, existing, logger);
                 }
 
                 continue;
@@ -790,7 +809,7 @@ internal static class GameConfigStore
                 continue;
             }
 
-            if (WriteDocument(directory, document))
+            if (WriteDocument(directory, document, logger))
             {
                 documents[gameId] = document;
             }
@@ -1273,7 +1292,10 @@ internal static class GameConfigStore
         return document;
     }
 
-    private static bool WriteDocument(string directory, GameConfigDocument document)
+    private static bool WriteDocument(
+        string directory,
+        GameConfigDocument document,
+        IAppLogger logger)
     {
         string path = GetConfigPath(directory, document.GameId);
         string json = SerializeDocument(document);
@@ -1287,10 +1309,10 @@ internal static class GameConfigStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            LogWarning(exception, "Could not read per-game config file {Path} before saving.", path);
+            LogWarning(exception, "Could not read per-game config file {Path} before saving.", path, logger);
         }
 
-        return AtomicFile.WriteAllText(path, json, "per-game config file");
+        return AtomicFile.WriteAllText(path, json, "per-game config file", logger);
     }
 
     private static string NormalizeFileGameId(string gameId)
@@ -1315,18 +1337,15 @@ internal static class GameConfigStore
 
     private static string TrimToEmpty(string? value) => value?.Trim() ?? string.Empty;
 
-    private static void WarnNewerSchema(string path, int version)
+    private static void WarnNewerSchema(string path, int version, IAppLogger logger)
     {
-        Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-            "Per-game config file {Path} uses schema version {Version}; this build supports version {Supported}. "
-            + "The original is preserved as {Backup}.",
-            path,
-            version,
-            CurrentSchemaVersion,
-            $"{path}.v{version.ToString(CultureInfo.InvariantCulture)}.bak");
+        logger.WithoutBugReport().Warning(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"Per-game config file {path} uses schema version {version}; this build supports version {CurrentSchemaVersion}. The original is preserved as {path}.v{version.ToString(CultureInfo.InvariantCulture)}.bak."));
     }
 
-    private static void TryBackupNewerSchemaFile(string path, int version)
+    private static void TryBackupNewerSchemaFile(string path, int version, IAppLogger logger)
     {
         try
         {
@@ -1337,15 +1356,18 @@ internal static class GameConfigStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            LogWarning(exception, "Could not back up newer per-game config file {Path}.", path);
+            LogWarning(exception, "Could not back up newer per-game config file {Path}.", path, logger);
         }
     }
 
-    private static void LogWarning(Exception exception, string message, string path)
+    private static void LogWarning(
+        Exception exception,
+        string message,
+        string path,
+        IAppLogger logger)
     {
-        Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-            exception,
-            "{ConfigWarning}",
-            message.Replace("{Path}", path, StringComparison.Ordinal));
+        logger.WithoutBugReport().Warning(
+            message.Replace("{Path}", path, StringComparison.Ordinal),
+            exception);
     }
 }

@@ -7,6 +7,8 @@ using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host.Updates;
 
@@ -255,30 +257,35 @@ public static class UpdateInstaller
     /// <summary>Stages a verified package for installation.</summary>
     /// <param name="package">Verified update package.</param>
     /// <param name="targetPath">Optional target override for tests.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The install plan, or a manual fallback with a reason.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="package"/> is null.</exception>
     /// <exception cref="FileNotFoundException">Thrown when the package is missing.</exception>
     /// <exception cref="InvalidDataException">Thrown when the package hash or archive is invalid.</exception>
-    public static UpdateInstallPlan Prepare(UpdatePackage package, string? targetPath = null)
+    public static UpdateInstallPlan Prepare(
+        UpdatePackage package,
+        string? targetPath = null,
+        IAppLogger? logger = null)
     {
-        ValidatePackage(package);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        ValidatePackage(package, log);
 
         if (OperatingSystem.IsWindows())
         {
-            return PrepareWindows(package, targetPath);
+            return PrepareWindows(package, targetPath, log);
         }
 
         if (OperatingSystem.IsLinux())
         {
             var appImage = Environment.GetEnvironmentVariable("APPIMAGE");
             return string.IsNullOrWhiteSpace(appImage)
-                ? PrepareLinuxTarGz(package, targetPath)
-                : PrepareLinuxAppImage(package, appImage);
+                ? PrepareLinuxTarGz(package, targetPath, log)
+                : PrepareLinuxAppImage(package, appImage, log);
         }
 
         if (OperatingSystem.IsMacOS())
         {
-            return PrepareMacOs(package, targetPath);
+            return PrepareMacOs(package, targetPath, log);
         }
 
         return Manual("Automatic installation is not supported on this platform.");
@@ -288,26 +295,30 @@ public static class UpdateInstaller
     /// <param name="package">Verified update package.</param>
     /// <param name="targetPath">Optional target override.</param>
     /// <param name="kind">Install strategy to stage.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The install plan, or a manual fallback with a reason.</returns>
     internal static UpdateInstallPlan Prepare(
         UpdatePackage package,
         string? targetPath,
-        UpdateInstallKind kind)
+        UpdateInstallKind kind,
+        IAppLogger? logger = null)
     {
-        ValidatePackage(package);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        ValidatePackage(package, log);
         return kind switch
         {
-            UpdateInstallKind.WindowsZip => PrepareWindows(package, targetPath),
-            UpdateInstallKind.LinuxTarGz => PrepareLinuxTarGz(package, targetPath),
+            UpdateInstallKind.WindowsZip => PrepareWindows(package, targetPath, log),
+            UpdateInstallKind.LinuxTarGz => PrepareLinuxTarGz(package, targetPath, log),
             UpdateInstallKind.LinuxAppImage => PrepareLinuxAppImage(
                 package,
-                Environment.GetEnvironmentVariable("APPIMAGE") ?? string.Empty),
-            UpdateInstallKind.MacOsDmg => PrepareMacOs(package, targetPath),
+                Environment.GetEnvironmentVariable("APPIMAGE") ?? string.Empty,
+                log),
+            UpdateInstallKind.MacOsDmg => PrepareMacOs(package, targetPath, log),
             _ => Manual("Automatic installation is not supported on this platform."),
         };
     }
 
-    private static void ValidatePackage(UpdatePackage package)
+    private static void ValidatePackage(UpdatePackage package, IAppLogger logger)
     {
         ArgumentNullException.ThrowIfNull(package);
         if (!File.Exists(package.PackagePath))
@@ -320,10 +331,8 @@ public static class UpdateInstaller
             throw new InvalidDataException("The downloaded update package failed SHA-256 verification.");
         }
 
-        Serilog.Log.Information(
-            "Staging 5DO {Version} update from {ReleasePageUrl}.",
-            package.Version,
-            package.ReleasePageUrl);
+        logger.Information(
+            $"Staging 5DO {package.Version} update from {package.ReleasePageUrl}.");
     }
 
     /// <summary>Launches the detached helper for an install plan.</summary>
@@ -381,7 +390,10 @@ public static class UpdateInstaller
         return process is not null;
     }
 
-    private static UpdateInstallPlan PrepareWindows(UpdatePackage package, string? targetPath)
+    private static UpdateInstallPlan PrepareWindows(
+        UpdatePackage package,
+        string? targetPath,
+        IAppLogger logger)
     {
         var target = NormalizeDirectory(targetPath ?? AppContext.BaseDirectory);
         if (!File.Exists(Path.Combine(target, "FiveDo.exe"))
@@ -433,13 +445,16 @@ public static class UpdateInstaller
         }
         catch
         {
-            TryDeleteDirectory(staging);
-            TryDeleteDirectory(backup);
+            TryDeleteDirectory(staging, logger);
+            TryDeleteDirectory(backup, logger);
             throw;
         }
     }
 
-    private static UpdateInstallPlan PrepareLinuxAppImage(UpdatePackage package, string appImage)
+    private static UpdateInstallPlan PrepareLinuxAppImage(
+        UpdatePackage package,
+        string appImage,
+        IAppLogger logger)
     {
         if (!File.Exists(appImage))
         {
@@ -484,7 +499,10 @@ public static class UpdateInstaller
         }
     }
 
-    private static UpdateInstallPlan PrepareLinuxTarGz(UpdatePackage package, string? targetPath)
+    private static UpdateInstallPlan PrepareLinuxTarGz(
+        UpdatePackage package,
+        string? targetPath,
+        IAppLogger logger)
     {
         var target = NormalizeDirectory(targetPath ?? AppContext.BaseDirectory);
         if (!File.Exists(Path.Combine(target, "FiveDo"))
@@ -525,13 +543,16 @@ public static class UpdateInstaller
         }
         catch
         {
-            TryDeleteDirectory(staging);
-            TryDeleteDirectory(backup);
+            TryDeleteDirectory(staging, logger);
+            TryDeleteDirectory(backup, logger);
             throw;
         }
     }
 
-    private static UpdateInstallPlan PrepareMacOs(UpdatePackage package, string? targetPath)
+    private static UpdateInstallPlan PrepareMacOs(
+        UpdatePackage package,
+        string? targetPath,
+        IAppLogger logger)
     {
         var target = NormalizeDirectory(targetPath ?? FindMacAppBundle());
         if (target.Length == 0
@@ -568,7 +589,7 @@ public static class UpdateInstaller
             }
             finally
             {
-                DetachDmg(mount);
+                DetachDmg(mount, logger);
             }
 
             CreateBackup(staging, target, backup);
@@ -586,9 +607,9 @@ public static class UpdateInstaller
         }
         catch
         {
-            TryDeleteDirectory(staging);
-            TryDeleteDirectory(backup);
-            TryDeleteDirectory(mount);
+            TryDeleteDirectory(staging, logger);
+            TryDeleteDirectory(backup, logger);
+            TryDeleteDirectory(mount, logger);
             throw;
         }
     }
@@ -677,7 +698,7 @@ public static class UpdateInstaller
         }
     }
 
-    private static void DetachDmg(string mount)
+    private static void DetachDmg(string mount, IAppLogger logger)
     {
         try
         {
@@ -692,7 +713,7 @@ public static class UpdateInstaller
         catch (Exception exception) when (exception is InvalidOperationException
             or System.ComponentModel.Win32Exception)
         {
-            Serilog.Log.Debug(exception, "The update DMG could not be detached.");
+            logger.Debug("The update DMG could not be detached.", exception);
         }
     }
 
@@ -835,7 +856,7 @@ public static class UpdateInstaller
         return DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture);
     }
 
-    private static void TryDeleteDirectory(string path)
+    private static void TryDeleteDirectory(string path, IAppLogger logger)
     {
         try
         {
@@ -846,7 +867,7 @@ public static class UpdateInstaller
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "The update staging directory could not be removed.");
+            logger.Debug("The update staging directory could not be removed.", exception);
         }
     }
 }

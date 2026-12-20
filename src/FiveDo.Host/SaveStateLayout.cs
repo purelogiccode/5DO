@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -82,8 +84,9 @@ public static class SaveStateLayout
     /// directories. Existing destination files are left untouched.
     /// </summary>
     /// <param name="saveDirectory">Root save-state directory.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The number of legacy slot sets moved.</returns>
-    public static int MigrateLegacyLayout(string? saveDirectory)
+    public static int MigrateLegacyLayout(string? saveDirectory, IAppLogger? logger = null)
     {
         if (string.IsNullOrWhiteSpace(saveDirectory))
         {
@@ -107,6 +110,7 @@ public static class SaveStateLayout
             return 0;
         }
 
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.State);
         var migrated = 0;
         try
         {
@@ -115,14 +119,14 @@ public static class SaveStateLayout
                 StatePattern,
                 SearchOption.TopDirectoryOnly))
             {
-                string? gameId = ReadLegacyGameId(statePath);
+                string? gameId = ReadLegacyGameId(statePath, log);
                 if (string.IsNullOrEmpty(gameId))
                 {
                     continue;
                 }
 
                 string targetDirectory = GetGameDirectory(root, gameId);
-                if (MoveStateSet(statePath, targetDirectory))
+                if (MoveStateSet(statePath, targetDirectory, log))
                 {
                     migrated++;
                 }
@@ -132,7 +136,11 @@ public static class SaveStateLayout
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Legacy manual save-state migration could not complete for {Directory}.", root);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Legacy manual save-state migration could not complete for {root}."),
+                exception);
         }
 
         try
@@ -140,13 +148,13 @@ public static class SaveStateLayout
             string legacyAutoSave = Path.Combine(root, AutoSaveDirectoryName, AutoSaveStateFileName);
             if (File.Exists(legacyAutoSave))
             {
-                string? gameId = ReadLegacyGameId(legacyAutoSave);
+                string? gameId = ReadLegacyGameId(legacyAutoSave, log);
                 if (!string.IsNullOrEmpty(gameId))
                 {
                     string targetDirectory = Path.Combine(
                         GetGameDirectory(root, gameId),
                         AutoSaveDirectoryName);
-                    if (MoveStateSet(legacyAutoSave, targetDirectory))
+                    if (MoveStateSet(legacyAutoSave, targetDirectory, log))
                     {
                         migrated++;
                     }
@@ -157,7 +165,11 @@ public static class SaveStateLayout
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Legacy autosave migration could not complete for {Directory}.", root);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Legacy autosave migration could not complete for {root}."),
+                exception);
         }
 
         return migrated;
@@ -287,7 +299,7 @@ public static class SaveStateLayout
         return string.Equals(NormalizeGameId(name), name, StringComparison.Ordinal);
     }
 
-    private static string? ReadLegacyGameId(string statePath)
+    private static string? ReadLegacyGameId(string statePath, IAppLogger logger)
     {
         try
         {
@@ -304,7 +316,11 @@ public static class SaveStateLayout
             or ArgumentException)
         {
             // Fall back to the optional metadata sidecar below.
-            Serilog.Log.Debug(exception, "Legacy save-state header could not be read for {Path}.", statePath);
+            logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Legacy save-state header could not be read for {statePath}."),
+                exception);
         }
 
         string metadataPath = Path.ChangeExtension(statePath, ".json");
@@ -324,12 +340,16 @@ public static class SaveStateLayout
             or IOException
             or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Legacy save-state metadata could not be read for {Path}.", metadataPath);
+            logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Legacy save-state metadata could not be read for {metadataPath}."),
+                exception);
             return null;
         }
     }
 
-    private static bool MoveStateSet(string sourceStatePath, string targetDirectory)
+    private static bool MoveStateSet(string sourceStatePath, string targetDirectory, IAppLogger logger)
     {
         string targetStatePath = Path.Combine(targetDirectory, Path.GetFileName(sourceStatePath));
         if (File.Exists(targetStatePath))
@@ -347,11 +367,11 @@ public static class SaveStateLayout
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(
-                exception,
-                "Legacy save state {Source} could not be moved to {Destination}.",
-                sourceStatePath,
-                targetStatePath);
+            logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Legacy save state {sourceStatePath} could not be moved to {targetStatePath}."),
+                exception);
             return false;
         }
 
@@ -376,11 +396,11 @@ public static class SaveStateLayout
                 or ArgumentException
                 or NotSupportedException)
             {
-                Serilog.Log.Debug(
-                    exception,
-                    "Legacy save-state companion {Source} could not be moved to {Destination}.",
-                    source,
-                    target);
+                logger.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Legacy save-state companion {source} could not be moved to {target}."),
+                    exception);
             }
         }
 

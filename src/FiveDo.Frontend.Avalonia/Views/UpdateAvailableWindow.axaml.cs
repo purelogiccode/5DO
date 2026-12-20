@@ -152,7 +152,7 @@ public partial class UpdateAvailableWindow : Window
                     error: false);
             });
             UpdatePackage package = await UpdateDownloader
-                .DownloadAsync(_info, progress, _downloadCts.Token)
+                .DownloadAsync(_info, progress, cancellationToken: _downloadCts.Token)
                 .ConfigureAwait(true);
             if (_closed)
             {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -32,6 +33,7 @@ public sealed class SecureTokenStore
 
     private readonly string _service;
     private readonly string _account;
+    private readonly IAppLogger _logger;
 
     private static readonly Lazy<bool> LinuxSecretToolAvailable = new(ProbeSecretTool);
     private static readonly Lazy<bool> MacSecurityAvailable = new(ProbeMacSecurity);
@@ -48,8 +50,9 @@ public sealed class SecureTokenStore
 
     /// <summary>Initializes a token store at an explicit file path.</summary>
     /// <param name="filePath">DPAPI ciphertext path used on Windows.</param>
-    public SecureTokenStore(string filePath)
-        : this(filePath, Service, Account)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public SecureTokenStore(string filePath, IAppLogger? logger = null)
+        : this(filePath, Service, Account, logger)
     {
     }
 
@@ -57,9 +60,15 @@ public sealed class SecureTokenStore
     /// <param name="filePath">DPAPI ciphertext path used on Windows.</param>
     /// <param name="service">macOS keychain service or libsecret service label.</param>
     /// <param name="account">macOS keychain account or libsecret account.</param>
-    public SecureTokenStore(string filePath, string service, string account)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public SecureTokenStore(
+        string filePath,
+        string service,
+        string account,
+        IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         ArgumentException.ThrowIfNullOrWhiteSpace(service);
         ArgumentException.ThrowIfNullOrWhiteSpace(account);
         FilePath = Path.GetFullPath(filePath);
@@ -121,7 +130,7 @@ public sealed class SecureTokenStore
             or System.ComponentModel.Win32Exception
             or InvalidOperationException)
         {
-            Serilog.Log.Debug(exception, "The secure RetroAchievements token could not be read.");
+            _logger.Debug("The secure RetroAchievements token could not be read.", exception);
             return null;
         }
     }
@@ -156,9 +165,9 @@ public sealed class SecureTokenStore
             or System.ComponentModel.Win32Exception
             or InvalidOperationException)
         {
-            Serilog.Log.Logger.WithoutBugReport().Warning(
-                exception,
-                "The secure RetroAchievements token could not be written.");
+            _logger.WithoutBugReport().Warning(
+                "The secure RetroAchievements token could not be written.",
+                exception);
             return false;
         }
     }
@@ -191,7 +200,7 @@ public sealed class SecureTokenStore
             or System.ComponentModel.Win32Exception
             or InvalidOperationException)
         {
-            Serilog.Log.Debug(exception, "The secure RetroAchievements token could not be cleared.");
+            _logger.Debug("The secure RetroAchievements token could not be cleared.", exception);
             return false;
         }
     }
@@ -222,9 +231,10 @@ public sealed class SecureTokenStore
                     CryptProtectUiForbidden,
                     out DataBlob output))
             {
-                Serilog.Log.Debug(
-                    "CryptUnprotectData failed with Win32 error {Error}.",
-                    Marshal.GetLastWin32Error());
+                _logger.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"CryptUnprotectData failed with Win32 error {Marshal.GetLastWin32Error()}."));
                 return null;
             }
 
@@ -261,9 +271,10 @@ public sealed class SecureTokenStore
                     CryptProtectUiForbidden,
                     out DataBlob output))
             {
-                Serilog.Log.Logger.WithoutBugReport().Warning(
-                    "CryptProtectData failed with Win32 error {Error}.",
-                    Marshal.GetLastWin32Error());
+                _logger.WithoutBugReport().Warning(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"CryptProtectData failed with Win32 error {Marshal.GetLastWin32Error()}."));
                 return false;
             }
 

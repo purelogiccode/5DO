@@ -4,6 +4,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host.Covers;
 
@@ -69,11 +71,16 @@ public sealed class CoverCatalogIndex
     /// <summary>Builds an index and validates the catalog.</summary>
     /// <param name="catalog">Catalog to index.</param>
     /// <param name="stripAnnotations">Whether aliases are annotation-stripped before indexing.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The index.</returns>
     /// <exception cref="InvalidDataException">Thrown when the catalog is invalid.</exception>
-    public static CoverCatalogIndex Build(CoverCatalog catalog, bool stripAnnotations = true)
+    public static CoverCatalogIndex Build(
+        CoverCatalog catalog,
+        bool stripAnnotations = true,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         if (catalog.SchemaVersion != CoverDefaults.SchemaVersion)
         {
             throw new InvalidDataException(
@@ -119,9 +126,8 @@ public sealed class CoverCatalogIndex
 
                 if (!index._byGameId.TryAdd(normalizedId, entry))
                 {
-                    Serilog.Log.Debug(
-                        "Cover catalog maps game ID {GameId} to more than one cover; keeping the first.",
-                        normalizedId);
+                    log.Debug(
+                        $"Cover catalog maps game ID {normalizedId} to more than one cover; keeping the first.");
                 }
             }
         }

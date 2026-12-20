@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
+using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
@@ -36,10 +38,11 @@ public static class SettingsPersistence
     /// <summary>Saves settings and their per-game configuration files.</summary>
     /// <param name="settings">Settings to save.</param>
     /// <param name="path">Settings path. Defaults to <see cref="AppSettingsStore.DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when both stores were written; otherwise false.</returns>
-    public static bool Save(AppSettings settings, string? path = null)
+    public static bool Save(AppSettings settings, string? path = null, IAppLogger? logger = null)
     {
-        return SaveWithResult(settings, path).Succeeded;
+        return SaveWithResult(settings, path, logger: logger).Succeeded;
     }
 
     internal static SettingsSaveResult SaveWithResult(
@@ -47,15 +50,17 @@ public static class SettingsPersistence
         string? path = null,
         SecureTokenStore? tokenStore = null,
         SecureTokenStore? webApiKeyStore = null,
-        bool persistGameConfigs = true)
+        bool persistGameConfigs = true,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         tokenStore ??= SecureTokenStore.Default;
         webApiKeyStore ??= SecureTokenStore.DefaultWebApiKey;
         lock (Gate)
         {
             var resolved = path ?? AppSettingsStore.DefaultPath;
-            PersistSecrets(settings, resolved, tokenStore, webApiKeyStore);
+            PersistSecrets(settings, resolved, tokenStore, webApiKeyStore, log);
             settings.SettingsVersion = AppSettings.CurrentVersion;
             string settingsJson = JsonSerializer.Serialize(
                 settings,
@@ -63,16 +68,17 @@ public static class SettingsPersistence
             GameConfigSavePlan? plan = persistGameConfigs
                 ? GameConfigStore.PrepareSave(
                     settings,
-                    GameConfigStore.GetDirectoryForSettingsPath(resolved))
+                    GameConfigStore.GetDirectoryForSettingsPath(resolved),
+                    log)
                 : null;
             var written = new List<GameConfigChange>();
             if (plan is not null)
             {
                 foreach (GameConfigChange change in plan.Changes)
                 {
-                    if (!GameConfigStore.WriteChange(change))
+                    if (!GameConfigStore.WriteChange(change, log))
                     {
-                        GameConfigStore.RollbackChanges(written);
+                        GameConfigStore.RollbackChanges(written, log);
                         return new SettingsSaveResult(
                             Succeeded: false,
                             SettingsSaved: false,
@@ -84,11 +90,11 @@ public static class SettingsPersistence
                 }
             }
 
-            if (!AtomicFile.WriteAllText(resolved, settingsJson, "settings file"))
+            if (!AtomicFile.WriteAllText(resolved, settingsJson, "settings file", log))
             {
                 if (plan is not null)
                 {
-                    GameConfigStore.RollbackChanges(written);
+                    GameConfigStore.RollbackChanges(written, log);
                 }
 
                 return new SettingsSaveResult(
@@ -111,15 +117,17 @@ public static class SettingsPersistence
         AppSettings settings,
         string resolved,
         SecureTokenStore tokenStore,
-        SecureTokenStore webApiKeyStore)
+        SecureTokenStore webApiKeyStore,
+        IAppLogger logger)
     {
         if (!string.IsNullOrWhiteSpace(settings.RetroAchievementsToken))
         {
             if (!tokenStore.Save(settings.RetroAchievementsToken))
             {
-                Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                    "The RetroAchievements token could not be saved to {Backend}; it will not persist.",
-                    tokenStore.BackendName);
+                logger.WithoutBugReport().Warning(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The RetroAchievements token could not be saved to {tokenStore.BackendName}; it will not persist."));
             }
         }
         else if (PathsEqual(resolved, AppSettingsStore.DefaultPath))
@@ -131,9 +139,10 @@ public static class SettingsPersistence
         {
             if (!webApiKeyStore.Save(settings.RetroAchievementsWebApiKey))
             {
-                Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                    "The RetroAchievements web API key could not be saved to {Backend}; it will not persist.",
-                    webApiKeyStore.BackendName);
+                logger.WithoutBugReport().Warning(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The RetroAchievements web API key could not be saved to {webApiKeyStore.BackendName}; it will not persist."));
             }
         }
         else if (PathsEqual(resolved, AppSettingsStore.DefaultPath))

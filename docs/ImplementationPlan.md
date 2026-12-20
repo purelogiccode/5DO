@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-20
 **Release:** v1.27.0 (per-game configuration, per-game save states, and audio sync)
-**Suite:** 3,602/3,602
+**Suite:** 3,613/3,613
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -664,7 +664,7 @@ history remains in git history; the checklist below is the current record.
 
 Architecture review follow-up. All items preserve emulation behavior and compatibility
 output. Evidence: Debug and Release builds 0 warnings/0 errors; Debug and Release
-suites both 3,602/3,602; `dotnet restore 5DO.sln --locked-mode`;
+suites both 3,613/3,613; `dotnet restore 5DO.sln --locked-mode`;
 `dotnet format --verify-no-changes`; `python -m mkdocs build --strict`; review findings
 and implementation in `Architecture.md` and `DeveloperGuide.md`.
 
@@ -741,10 +741,15 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   one through the cover pipeline; `SaveStateSlotManager`, `CoreRunner`,
   `IpcControlServer`, `GameDataService`, `GameLibraryScanner`,
   `LibraryMetadataCatalog`/`LibraryMetadataStore`, `LibraryState`/`LibraryStateStore`,
-  `MetadataCatalogClient`, and `AtomicFile` accept or forward injected loggers, and
-  `IAppLogger.WithoutBugReport()` marks handled conditions for non-defect diagnostics.
-  `LibraryStoreLoggingTests` covers injected diagnostics and bug-report suppression for
-  library scanning, metadata/state stores, and metadata lookup.
+  `MetadataCatalogClient`, and `AtomicFile` accept or forward injected loggers.
+  The settings stack (`AppSettingsStore`, `GameConfigStore`, `SettingsPersistence`),
+  update services, BIOS/disc/NVRAM/save-state/continue-shelf/display-sleep/doctor
+  helpers, screenshot metadata, cover catalog/index, and IPC token/transport now route
+  diagnostics through `IAppLogger`; `IAppLogger.WithoutBugReport()` marks handled
+  conditions for non-defect diagnostics. No `FiveDo.Host` source calls `Serilog.Log`
+  directly (guarded by `DependencyRuleTests.Host_ContainsNoDirectCallsToTheGlobalSerilogFacade`).
+  `LibraryStoreLoggingTests` and `HostLoggingInjectionTests` cover injected diagnostics
+  and bug-report suppression.
   The process-wide logger remains configured only at entry points. `docs/Updates.md` records the
   HTTPS/SHA-256 trust anchor and the signed-manifest deferral under `REL-15`/`UX-16`.
 ---

@@ -461,7 +461,7 @@ internal static class Program
 
         Console.Error.WriteLine($"Downloading {info.AssetName}...");
         UpdatePackage package = UpdateDownloader
-            .DownloadAsync(info, progress: null, CancellationToken.None)
+            .DownloadAsync(info, progress: null, cancellationToken: CancellationToken.None)
             .GetAwaiter()
             .GetResult();
         Console.Error.WriteLine("SHA-256 verified.");

@@ -3,6 +3,8 @@ using System.IO;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host.Ipc;
 
@@ -36,7 +38,7 @@ internal abstract class IpcListener : IAsyncDisposable
 /// <summary>Creates the platform listener for an endpoint.</summary>
 internal static class IpcTransport
 {
-    public static IpcListener Create(IpcEndpoint endpoint)
+    public static IpcListener Create(IpcEndpoint endpoint, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         if (endpoint.Transport == IpcTransportKind.NamedPipe)
@@ -44,7 +46,8 @@ internal static class IpcTransport
             return new NamedPipeIpcListener(endpoint.Name);
         }
 
-        return new UnixSocketIpcListener(endpoint.Name);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        return new UnixSocketIpcListener(endpoint.Name, log);
     }
 }
 
@@ -94,10 +97,12 @@ internal sealed class UnixSocketIpcListener : IpcListener
 {
     private readonly Socket _socket;
     private readonly string _path;
+    private readonly IAppLogger _logger;
 
-    public UnixSocketIpcListener(string socketPath)
+    public UnixSocketIpcListener(string socketPath, IAppLogger logger)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(socketPath);
+        _logger = logger;
         _path = Path.GetFullPath(socketPath);
         PreparePath(_path);
         _socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
@@ -105,7 +110,7 @@ internal sealed class UnixSocketIpcListener : IpcListener
         {
             _socket.Bind(new UnixDomainSocketEndPoint(_path));
             _socket.Listen(backlog: 8);
-            HardenSocketFile(_path);
+            HardenSocketFile(_path, _logger);
         }
         catch
         {
@@ -141,7 +146,7 @@ internal sealed class UnixSocketIpcListener : IpcListener
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "The stale IPC socket file {Path} could not be removed.", _path);
+            _logger.Debug($"The stale IPC socket file {_path} could not be removed.", exception);
         }
 
         return ValueTask.CompletedTask;
@@ -188,7 +193,7 @@ internal sealed class UnixSocketIpcListener : IpcListener
         }
     }
 
-    private static void HardenSocketFile(string socketPath)
+    private static void HardenSocketFile(string socketPath, IAppLogger logger)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -203,7 +208,7 @@ internal sealed class UnixSocketIpcListener : IpcListener
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "The IPC socket file {Path} could not be hardened.", socketPath);
+            logger.Debug($"The IPC socket file {socketPath} could not be hardened.", exception);
         }
     }
 }

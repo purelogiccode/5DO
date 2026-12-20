@@ -123,12 +123,14 @@ public static class AppSettingsStore
 
     /// <summary>Loads, normalizes, and rewrites a settings file at the current schema version.</summary>
     /// <param name="path">Settings path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The schema version read before migration.</returns>
     /// <exception cref="FileNotFoundException">The settings file does not exist.</exception>
     /// <exception cref="InvalidDataException">The settings file is not valid JSON.</exception>
     /// <exception cref="IOException">The migrated settings file could not be written.</exception>
-    public static int Migrate(string? path = null)
+    public static int Migrate(string? path = null, IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var resolved = path ?? DefaultPath;
         SettingsFileInfo info = Inspect(resolved);
         if (!info.Exists)
@@ -141,8 +143,8 @@ public static class AppSettingsStore
             throw new InvalidDataException($"Settings file is not valid JSON: {info.Error}");
         }
 
-        AppSettings settings = Load(resolved);
-        if (!Save(settings, resolved))
+        AppSettings settings = Load(resolved, log);
+        if (!Save(settings, resolved, log))
         {
             throw new IOException($"Settings file '{resolved}' could not be written.");
         }
@@ -152,10 +154,11 @@ public static class AppSettingsStore
 
     /// <summary>Loads settings, creating defaults when the file does not exist or is invalid.</summary>
     /// <param name="path">Settings path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The loaded or default settings.</returns>
-    public static AppSettings Load(string? path = null)
+    public static AppSettings Load(string? path = null, IAppLogger? logger = null)
     {
-        return Load(path, includeGameConfigs: true);
+        return Load(path, includeGameConfigs: true, logger);
     }
 
     /// <summary>Loads settings and optionally the sibling per-game configuration directory.</summary>
@@ -165,23 +168,27 @@ public static class AppSettingsStore
     /// Profile import passes <see langword="false"/> so an arbitrary JSON file cannot read
     /// or write a sibling config folder.
     /// </param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The loaded or default settings.</returns>
-    public static AppSettings Load(string? path, bool includeGameConfigs)
+    public static AppSettings Load(string? path, bool includeGameConfigs, IAppLogger? logger = null)
     {
         return Load(
             path,
             SecureTokenStore.Default,
             SecureTokenStore.DefaultWebApiKey,
-            includeGameConfigs);
+            includeGameConfigs,
+            logger);
     }
 
     internal static AppSettings Load(
         string? path,
         SecureTokenStore tokenStore,
         SecureTokenStore? webApiKeyStore = null,
-        bool includeGameConfigs = true)
+        bool includeGameConfigs = true,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(tokenStore);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         webApiKeyStore ??= SecureTokenStore.DefaultWebApiKey;
         var resolved = path ?? DefaultPath;
         if (!File.Exists(resolved))
@@ -189,7 +196,7 @@ public static class AppSettingsStore
             AppSettings defaults = CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
             if (includeGameConfigs)
             {
-                LoadGameConfigs(defaults, resolved);
+                LoadGameConfigs(defaults, resolved, log);
             }
 
             return defaults;
@@ -207,24 +214,19 @@ public static class AppSettingsStore
             if (settings.SettingsVersion > AppSettings.CurrentVersion)
             {
                 int fileVersion = settings.SettingsVersion;
-                if (TryBackupNewerSchemaFile(resolved, fileVersion))
+                if (TryBackupNewerSchemaFile(resolved, fileVersion, log))
                 {
-                    Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                        "Settings file {Path} uses schema version {Version}; this build supports version {Supported}. "
-                        + "The original was preserved as {Backup}.",
-                        resolved,
-                        fileVersion,
-                        AppSettings.CurrentVersion,
-                        GetNewerSchemaBackupPath(resolved, fileVersion));
+                    log.WithoutBugReport().Warning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Settings file {resolved} uses schema version {fileVersion}; this build supports version {AppSettings.CurrentVersion}. The original was preserved as {GetNewerSchemaBackupPath(resolved, fileVersion)}."));
                 }
                 else
                 {
-                    Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                        "Settings file {Path} uses schema version {Version}; this build supports version {Supported}. "
-                        + "The original could not be backed up.",
-                        resolved,
-                        fileVersion,
-                        AppSettings.CurrentVersion);
+                    log.WithoutBugReport().Warning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Settings file {resolved} uses schema version {fileVersion}; this build supports version {AppSettings.CurrentVersion}. The original could not be backed up."));
                 }
             }
 
@@ -600,7 +602,7 @@ public static class AppSettingsStore
             settings.SettingsVersion = AppSettings.CurrentVersion;
             if (includeGameConfigs)
             {
-                LoadGameConfigs(settings, resolved);
+                LoadGameConfigs(settings, resolved, log);
             }
 
             // The token moved out of settings.json. Prefer an existing secure value,
@@ -617,7 +619,7 @@ public static class AppSettingsStore
                     && tokenStore.Save(settings.RetroAchievementsToken);
                 if (!migrated)
                 {
-                    Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
+                    log.WithoutBugReport().Warning(
                         "The legacy RetroAchievements token could not be moved to a secure store; "
                         + "it will not persist after this session.");
                 }
@@ -629,14 +631,16 @@ public static class AppSettingsStore
                         resolved,
                         tokenStore,
                         webApiKeyStore,
-                        persistGameConfigs: includeGameConfigs);
+                        persistGameConfigs: includeGameConfigs,
+                        logger: log);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
-                    Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                        exception,
-                        "The settings file {Path} could not be rewritten without the legacy token.",
-                        resolved);
+                    log.WithoutBugReport().Warning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"The settings file {resolved} could not be rewritten without the legacy token."),
+                        exception);
                 }
             }
 
@@ -644,30 +648,32 @@ public static class AppSettingsStore
         }
         catch (JsonException exception)
         {
-            TryBackupInvalidFile(resolved);
-            Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                exception,
-                "Settings file {Path} is invalid; using defaults.",
-                resolved);
+            TryBackupInvalidFile(resolved, log);
+            log.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Settings file {resolved} is invalid; using defaults."),
+                exception);
             AppSettings defaults = CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
             if (includeGameConfigs)
             {
-                LoadGameConfigs(defaults, resolved);
+                LoadGameConfigs(defaults, resolved, log);
             }
 
             return defaults;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            TryBackupInvalidFile(resolved);
-            Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                exception,
-                "Settings file {Path} could not be read; using defaults.",
-                resolved);
+            TryBackupInvalidFile(resolved, log);
+            log.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Settings file {resolved} could not be read; using defaults."),
+                exception);
             AppSettings defaults = CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
             if (includeGameConfigs)
             {
-                LoadGameConfigs(defaults, resolved);
+                LoadGameConfigs(defaults, resolved, log);
             }
 
             return defaults;
@@ -681,10 +687,15 @@ public static class AppSettingsStore
     /// </summary>
     /// <param name="settings">Settings to export.</param>
     /// <param name="path">Destination path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when the file was written; otherwise <see langword="false"/>.</returns>
-    public static bool ExportSettings(AppSettings settings, string? path = null)
+    public static bool ExportSettings(
+        AppSettings settings,
+        string? path = null,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var resolved = path ?? DefaultPath;
         string globalJson = JsonSerializer.Serialize(
             settings,
@@ -705,7 +716,7 @@ public static class AppSettingsStore
         }
 
         string json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
-        return AtomicFile.WriteAllText(resolved, json, "settings export");
+        return AtomicFile.WriteAllText(resolved, json, "settings export", log);
     }
 
     /// <summary>Creates a game's per-game configuration file when it does not exist.</summary>
@@ -713,19 +724,22 @@ public static class AppSettingsStore
     /// <param name="gameId">3DO game ID.</param>
     /// <param name="path">Settings path, or null for the default settings file.</param>
     /// <param name="title">Optional display title for a newly created document.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The per-game configuration file path.</returns>
     /// <exception cref="IOException">Thrown when the file could not be written.</exception>
     public static string EnsureGameConfigFile(
         AppSettings settings,
         string gameId,
         string? path = null,
-        string? title = null)
+        string? title = null,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         ArgumentException.ThrowIfNullOrWhiteSpace(gameId);
         var resolved = path ?? DefaultPath;
         string directory = GameConfigStore.GetDirectoryForSettingsPath(resolved);
-        if (!GameConfigStore.EnsureDocument(settings, directory, gameId, title))
+        if (!GameConfigStore.EnsureDocument(settings, directory, gameId, title, log))
         {
             throw new IOException($"The per-game configuration file for {gameId} could not be written.");
         }
@@ -791,13 +805,16 @@ public static class AppSettingsStore
         GameConfigStore.ApplyExportedDocuments(settings, legacy.GameConfigs);
     }
 
-    private static void LoadGameConfigs(AppSettings settings, string resolvedSettingsPath)
+    private static void LoadGameConfigs(
+        AppSettings settings,
+        string resolvedSettingsPath,
+        IAppLogger logger)
     {
         string directory = GameConfigStore.GetDirectoryForSettingsPath(resolvedSettingsPath);
         string? seedDirectory = PathsEqual(resolvedSettingsPath, DefaultPath)
             ? GameConfigStore.GetApplicationSeedDirectory()
             : null;
-        GameConfigStore.LoadInto(settings, directory, seedDirectory);
+        GameConfigStore.LoadInto(settings, directory, seedDirectory, logger);
     }
 
     private static AppSettings CreateDefaultsWithSecrets(
@@ -826,7 +843,7 @@ public static class AppSettingsStore
             .ToList();
     }
 
-    private static void TryBackupInvalidFile(string path)
+    private static void TryBackupInvalidFile(string path, IAppLogger logger)
     {
         try
         {
@@ -835,10 +852,11 @@ public static class AppSettingsStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                exception,
-                "Could not back up the invalid settings file {Path}.",
-                path);
+            logger.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Could not back up the invalid settings file {path}."),
+                exception);
         }
     }
 
@@ -847,7 +865,7 @@ public static class AppSettingsStore
         return $"{path}.v{version}.bak";
     }
 
-    private static bool TryBackupNewerSchemaFile(string path, int version)
+    private static bool TryBackupNewerSchemaFile(string path, int version, IAppLogger logger)
     {
         try
         {
@@ -856,10 +874,11 @@ public static class AppSettingsStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                exception,
-                "Could not back up the newer settings file {Path}.",
-                path);
+            logger.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Could not back up the newer settings file {path}."),
+                exception);
             return false;
         }
     }
@@ -893,10 +912,11 @@ public static class AppSettingsStore
     /// <summary>Saves settings, preferring an atomic replace.</summary>
     /// <param name="settings">Settings to save.</param>
     /// <param name="path">Settings path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when the file was written; otherwise <see langword="false"/>.</returns>
-    public static bool Save(AppSettings settings, string? path = null)
+    public static bool Save(AppSettings settings, string? path = null, IAppLogger? logger = null)
     {
-        return SettingsPersistence.Save(settings, path);
+        return SettingsPersistence.Save(settings, path, logger);
     }
 
     internal static bool Save(
@@ -904,14 +924,16 @@ public static class AppSettingsStore
         string? path,
         SecureTokenStore tokenStore,
         SecureTokenStore? webApiKeyStore = null,
-        bool persistGameConfigs = true)
+        bool persistGameConfigs = true,
+        IAppLogger? logger = null)
     {
         return SettingsPersistence.SaveWithResult(
             settings,
             path,
             tokenStore,
             webApiKeyStore,
-            persistGameConfigs).Succeeded;
+            persistGameConfigs,
+            logger).Succeeded;
     }
 
     private static bool PathsEqual(string left, string right)

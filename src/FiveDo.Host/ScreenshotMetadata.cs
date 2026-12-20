@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Video;
 
 namespace FiveDo.Host;
@@ -169,9 +170,11 @@ public sealed class ScreenshotMetadata
 
     /// <summary>Writes the sidecar beside a screenshot.</summary>
     /// <param name="screenshotPath">Screenshot image path.</param>
-    public void Save(string screenshotPath)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public void Save(string screenshotPath, IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(screenshotPath);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var path = GetSidecarPath(screenshotPath);
         var directory = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(directory))
@@ -189,11 +192,11 @@ public sealed class ScreenshotMetadata
         }
         finally
         {
-            TryDelete(temporary);
+            TryDelete(temporary, log);
         }
     }
 
-    private static void TryDelete(string path)
+    private static void TryDelete(string path, IAppLogger logger)
     {
         try
         {
@@ -204,16 +207,22 @@ public sealed class ScreenshotMetadata
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "The temporary screenshot metadata {Path} could not be deleted.", path);
+            logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The temporary screenshot metadata {path} could not be deleted."),
+                exception);
         }
     }
 
     /// <summary>Loads sidecar metadata for a screenshot.</summary>
     /// <param name="screenshotPath">Screenshot image path.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The metadata, or <see langword="null"/> when the sidecar is absent or invalid.</returns>
-    public static ScreenshotMetadata? Load(string screenshotPath)
+    public static ScreenshotMetadata? Load(string screenshotPath, IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(screenshotPath);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var path = GetSidecarPath(screenshotPath);
         if (!File.Exists(path))
         {
@@ -245,7 +254,11 @@ public sealed class ScreenshotMetadata
             or JsonException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Screenshot metadata beside {Path} could not be read.", path);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Screenshot metadata beside {path} could not be read."),
+                exception);
             return null;
         }
     }

@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Storage;
 
 namespace FiveDo.Host;
@@ -28,6 +29,7 @@ public static class LibraryHealthVerifier
     /// <param name="discPath">Disc path.</param>
     /// <param name="dat">Optional DAT used for the known-dump match.</param>
     /// <param name="maxErrors">Maximum read errors retained in the detail.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The health record. Read and open failures are reported, not thrown.</returns>
     /// <exception cref="ArgumentException">Thrown when the path is empty.</exception>
@@ -36,9 +38,11 @@ public static class LibraryHealthVerifier
         string discPath,
         RedumpDat? dat,
         int maxErrors = 8,
+        IAppLogger? logger = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(discPath);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         ArgumentOutOfRangeException.ThrowIfNegative(maxErrors);
         cancellationToken.ThrowIfCancellationRequested();
         var info = new FileInfo(discPath);
@@ -110,7 +114,7 @@ public static class LibraryHealthVerifier
         {
             // Corrupt images can surface arbitrary container errors; the library must
             // report them instead of terminating the scan.
-            Serilog.Log.Debug(exception, "Disc health check failed for {Path}.", discPath);
+            log.Debug($"Disc health check failed for {discPath}.", exception);
             return Fail(discPath, info, exception.Message);
         }
     }
@@ -119,15 +123,18 @@ public static class LibraryHealthVerifier
     /// <param name="entries">Library entries to check.</param>
     /// <param name="dat">Optional DAT used for the known-dump match.</param>
     /// <param name="progress">Optional progress receiver.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>One record per entry, in input order.</returns>
     public static IReadOnlyList<DiscHealthRecord> VerifyAll(
         IEnumerable<GameLibraryEntry> entries,
         RedumpDat? dat,
         IProgress<LibraryHealthProgress>? progress = null,
+        IAppLogger? logger = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entries);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var paths = new List<string>();
         foreach (GameLibraryEntry entry in entries)
         {
@@ -141,7 +148,7 @@ public static class LibraryHealthVerifier
         for (var i = 0; i < paths.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            records.Add(Verify(paths[i], dat, cancellationToken: cancellationToken));
+            records.Add(Verify(paths[i], dat, logger: log, cancellationToken: cancellationToken));
             progress?.Report(new LibraryHealthProgress(i + 1, paths.Count, paths[i]));
         }
 
