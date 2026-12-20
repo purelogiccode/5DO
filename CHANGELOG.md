@@ -1,9 +1,10 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.26.0, the four-player
-encrypted netplay, ARM60 GDB stub, GPU hardware-encoder recording, and TAS-quality
-release on top of v1.25.1, the deep-review bug-fix and packaging release on top of
-v1.25.0, the per-device controller mapping, live audio recovery, and
+All notable changes are recorded here. The project is at v1.27.0, the per-game
+configuration, per-game save states, and audio-sync release on top of v1.26.0, the
+four-player encrypted netplay, ARM60 GDB stub, GPU hardware-encoder recording, and
+TAS-quality release, which follows v1.25.1, the deep-review bug-fix and packaging release
+on top of v1.25.0, the per-device controller mapping, live audio recovery, and
 compatibility/performance release, which follows the v1.24.0 automatic-update,
 hardware-inspector, visual-patch-creator, and per-game-settings release, the v1.23.0
 runtime-patch, recording, notes, IPC, and CEL-profiling release, the v1.22.0 VRR and
@@ -12,7 +13,7 @@ archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
 
-## [Unreleased]
+## [1.27.0] - 2026-12-20
 
 ### Added
 
@@ -23,7 +24,9 @@ interpolation, void-bar, and live-clock features.
   saved `profile`, an optional per-game `inputProfile` from **Settings > Input
   Bindings...**, and an optional `discPatchProfile`; older `settings.json` per-game maps,
   input profiles, and disc-patch profiles migrate into these files. **Settings > Paths >
-  Game configs** shows the current game's file path and opens the folder.
+  Game configs** shows the current game's file path and opens the folder;
+  **Disc > Per-Game Settings...** adds an **Open config file** action, and
+  `settings game path --game <id>` prints the resolved path.
   Release bundles ship loose `game-configs/*.json` seed files only for games that need
   special configuration (source: `src/FiveDo.Host/GameConfigs/`) and copy missing seeds
   into the user settings folder on startup without overwriting user edits. Seed files

@@ -6,8 +6,9 @@ This is the short public roadmap. The authoritative active plan is
 
 ## Current phase
 
-The project is at **v1.26.0** (the four-player encrypted netplay, ARM60 GDB stub, GPU
-hardware-encoder recording, and TAS-quality release on top of v1.25.1).
+The project is at **v1.27.0** (the per-game configuration, per-game save-state, and
+audio-sync release on top of v1.26.0, the four-player encrypted netplay, ARM60 GDB stub,
+GPU hardware-encoder recording, and TAS-quality release).
 Windows x64 and Linux x64 are the validated desktop targets; macOS arm64 renders through
 Vulkan/MoltenVK; Linux arm64 and Windows arm64 pass native CLI/frontend runtime smoke.
 The compatibility program is complete on the current corpus:
@@ -20,6 +21,13 @@ The compatibility program is complete on the current corpus:
 - Five self-contained bundles are published (Windows/Linux x64+arm64 and macOS arm64);
   Linux also has `.deb`, `.rpm`, AppImage, and Flatpak assets. The .NET 11 runtime is
   embedded, so no separate runtime is required. Intel macOS is unsupported.
+- v1.27.0 moves per-game settings to editable `game-configs/<GAMEID>.json` files with
+  loose release seeds and seed-revision updates, stores save slots and autosaves under
+  per-game directories with legacy migration, expands per-game emulation overrides, and
+  widens audio playback sync to -512..512 ms. It also adds `settings game path`,
+  **Settings > Paths > Game configs**, **Open config file** in Per-Game Settings,
+  infinite-scroll library loading, and the Street Fighter II `16,8,16,8` overscan
+  recommendation.
 - v1.26.0 adds four-player netplay with read-only spectator slots and encrypted
   ECDH/AES-GCM transport (lobby protocol v2, signed UDP control, challenge-response relay
   auth, and optional `--netkey` direct-IP authentication), an opt-in loopback ARM60 GDB
@@ -78,7 +86,7 @@ The compatibility program is complete on the current corpus:
   containers, physical CD-DA and read-error recovery, the Steam Deck first-run layout,
   Arcade CRT, RetroAchievements, TAS movies, rewind/run-ahead, cheats, and the library.
 
-## Next (post-1.26.0)
+## Next (post-1.27.0)
 
 The full ordered backlog is in [ImplementationPlan.md](ImplementationPlan.md). The
 short version:
@@ -107,6 +115,9 @@ short version:
 
 **Product and UX**
 
+- Landed in 1.27.0: editable per-game config JSON files with loose release seeds and
+  seed-revision updates, per-game save-state/autosave directories, expanded per-game
+  emulation overrides, -512..512 ms audio sync, and Street Fighter II overscan.
 - Landed in 1.26.0: four-player netplay/spectators and encrypted transport, ARM60 GDB
   stub, Windows D3D11 GPU hardware-encoder MP4 recording, TAS movie quality pass, and
   netplay reconnect/hardening fixes.

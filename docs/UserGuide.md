@@ -1205,7 +1205,8 @@ file per game under `game-configs/`; older `settings.json` per-game entries migr
 into that folder automatically. Each seeded file records `seedRevision` and
 `seedRecommendationHash` so later releases can update untouched recommendations without
 overwriting your edits. **Settings > Paths > Game configs** shows the current game's exact
-JSON path and has an **Open folder** shortcut.
+JSON path and has an **Open folder** shortcut; **Disc > Per-Game Settings...** also shows
+the path and has an **Open config file** button.
 
 For a USB stick or self-contained folder, place an empty `portable.flag` next to the
 executable or start with `--portable`. Settings, NVRAM, save states, cheats, library

@@ -4,8 +4,10 @@
 Interactive Multiplayer**. It combines a deterministic managed emulation core with an
 Avalonia desktop app, a headless CLI, and a reproducible test harness.
 
-> **v1.26.0 is released.** Download the Windows, Linux, or macOS bundle or Windows setup
-> installer from
+> **v1.27.0 release preparation is in progress (not yet tagged).** It adds editable
+> per-game config JSON files with loose release seeds, per-game save-state directories,
+> expanded per-game emulation overrides, and -512..512 ms audio sync. Download the
+> current release from
 > [GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.26.0).
 > No BIOS ROMs or game images are included. Supply legally obtained files.
 
@@ -39,7 +41,8 @@ the next setup executable instead of the portable ZIP overlay.
 - [[Building-from-Source]] - build, test, and publish commands.
 - [[Contributing]] - issues, pull requests, and evidence.
 - [[Legal]] - license, donationware, and trademark rules.
-- [[Release-1.26.0]] - what changed in the current release.
+- [[Release-1.27.0]] - what changed in the current release preparation.
+- [[Release-1.26.0]] - previous release details.
 
 ## Full documentation
 
@@ -58,14 +61,17 @@ Useful direct links:
 
 ## Project status
 
-- **v1.26.0** four-player encrypted netplay, ARM60 GDB stub, Windows GPU
-  hardware-encoder recording, and TAS-quality release, published on GitHub; macOS ships
-  as a DMG and Linux ships `.deb`/`.rpm`/AppImage/Flatpak packages.
+- **v1.27.0** per-game config JSON files with loose release seeds and seed updates,
+  per-game save-state directories, expanded per-game overrides, audio sync, and Street
+  Fighter II overscan (release preparation; not yet tagged). v1.26.0 four-player
+  encrypted netplay, ARM60 GDB stub, Windows GPU hardware-encoder recording, and
+  TAS-quality release remain published; macOS ships as a DMG and Linux ships
+  `.deb`/`.rpm`/AppImage/Flatpak packages.
 - 414 unique titles across 1,371 library images; the 378-title game test set has 375
   playable titles under the binary beyond-title rule, with 0 `Behind`/`Regression` rows.
 - The earlier 594-disc sweep has 593 loadable/rendered, 1 known no-video case, and 0
   not-loadable rows.
-- 3,460 tests in the current test assembly.
+- 3,528 tests in the current test assembly.
 - Windows x64, Linux x64, and macOS arm64 are validated GPU targets; Linux arm64 and
   Windows arm64 pass the native CLI/frontend runtime smoke. Intel macOS is unsupported.
 

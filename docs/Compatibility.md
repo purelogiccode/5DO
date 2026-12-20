@@ -2,7 +2,17 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release (2026-12-18):** v1.26.0 is the four-player encrypted netplay, ARM60
+**Current release preparation (2026-12-20):** v1.27.0 is the per-game configuration,
+per-game save-state, and audio-sync release on top of v1.26.0. It adds editable
+`game-configs/<GAMEID>.json` files with loose release seeds and seed-revision update
+tracking, per-game save-state/autosave directories with legacy migration, expanded
+per-game emulation overrides, -512..512 ms audio sync, and the Street Fighter II
+`16,8,16,8` overscan recommendation. No save-state format or recorded compatibility
+baseline changed; the 414-title unique baseline, 50/50 differential panel, and 375/378
+beyond-title result carry forward. The v1.27.0 tag is not yet published. See §10.35 and
+[ReleaseNotes-1.27.0.md](ReleaseNotes-1.27.0.md).
+
+**Previous release (2026-12-18):** v1.26.0 is the four-player encrypted netplay, ARM60
 GDB stub, Windows Direct3D 11 GPU hardware-encoder recording, and TAS-quality release on
 top of v1.25.1. It adds lobby protocol v2 multi-player/spectator sessions, end-to-end
 ECDH/AES-GCM transport, the loopback GDB stub, the opt-in GPU MP4 backend with FFmpeg
@@ -11,7 +21,7 @@ accounting and netplay hardening. No save-state format changed; the 414-title un
 baseline, 50/50 differential panel, and 375/378 beyond-title result are unchanged. See
 §10.34 and [ReleaseNotes-1.26.0.md](ReleaseNotes-1.26.0.md).
 
-**Previous release (2026-12-16):** v1.25.1 is a deep-review bug-fix and packaging
+**Earlier release (2026-12-16):** v1.25.1 is a deep-review bug-fix and packaging
 maintenance release on top of v1.25.0. It fixes data-safety, emulation, audio, frontend
 lifecycle, input, networking, IPC, RetroAchievements, CLI, and installer/updater defects,
 publishes the unsigned Windows x64/arm64 setup installers with association backup/restore
@@ -2079,6 +2089,29 @@ release workflow's architecture and documentation checks covered win-x64, win-ar
 linux-x64, linux-arm64, and osx-arm64; Linux package builds and smoke tests covered both
 architectures. The AUR `PKGBUILD` carries `pkgver=1.26.0` with the published Linux
 tarball checksums.
+
+### 10.35 v1.27.0 per-game configuration, save states, and audio sync (2026-12-20)
+
+**Pre-tag validation:** v1.27.0 moves per-game settings to
+`<data-directory>/game-configs/<GAMEID>.json` with loose `game-configs/*.json` release
+seeds, seed-revision/hash updates that preserve user edits, and migration from older
+`settings.json` per-game maps, input profiles, and disc-patch profiles. Save slots and
+autosaves now live under `<save directory>/<GAMEID>/` with legacy migration. Per-game
+emulation overrides are expanded, audio playback sync spans -512..512 ms, and the
+Street Fighter II Turbo/X family gets a `16,8,16,8` overscan crop matched by captures of
+all five releases. The v1.27.0 tag has not been created yet.
+
+| Check | Result |
+|---|---|
+| `dotnet build 5DO.sln -c Debug/Release` | 0 warnings, 0 errors |
+| Full Debug and Release suites | **3,528/3,528** each |
+| `dotnet format --verify-no-changes` | clean |
+| `jb inspectcode --severity=WARNING` | 0 results (JetBrains ReSharper GlobalTools 2026.2.6; the host's 2026.3.0.2 install aborts on Windows with the known RSRP-505834 FileSystemWatcher disposal regression) |
+| `mkdocs build --strict` and compatibility-site data check | success |
+| Desktop `--smoke-test` | `FRONTEND SMOKE OK 1.27.0` (source tree and extracted win-x64 bundle) |
+| Local bundle archives | five RID archives (win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64) built; `PACKAGE.txt` 1.27.0, required docs/licenses, no stray PDB/XML, PE/ELF/Mach-O architectures, win-arm64 app-local runtime, and macOS MoltenVK/Vulkan loader verified; all ten loose `game-configs/*.json` hashes match in every archive |
+| Extracted win-x64 bundle | CLI reports `5DO 1.27.0`, passes `selftest` 15/15, and passed fresh-data seeding (10 files), edited recommendation/override persistence, seed-revision updates, and legacy `settings.json` migration; `settings game path --json` resolves the migrated config |
+| Native release assets | pending CI and `v1.27.0` tag: macOS DMG, Windows setup installers, Linux packages, `.zsync`, checksum manifests, and published-asset verification |
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

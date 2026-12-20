@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
@@ -55,10 +56,33 @@ public sealed class GameSettingsWindow : Window
         });
         panel.Children.Add(new TextBlock
         {
-            Text = "Choose an override or leave the setting on Use global. Per-game overrides take precedence over global settings, stored game profiles, and automatic recommendations. Changes are saved to settings.json and apply the next time the disc opens.",
+            Text = "Choose an override or leave the setting on Use global. Per-game overrides take precedence over global settings, stored game profiles, and automatic recommendations. Changes are saved to this game's per-game JSON configuration file and apply the next time the disc opens.",
             Opacity = 0.7,
             TextWrapping = TextWrapping.Wrap,
         });
+        var configRow = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Margin = new Thickness(0, 2, 0, 4),
+        };
+        configRow.Children.Add(new TextBlock
+        {
+            Text = AppSettingsStore.GetGameConfigPath(_gameId),
+            Opacity = 0.7,
+            FontSize = 11,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var openConfig = new Button
+        {
+            Content = "Open config file",
+            Margin = new Thickness(8, 0, 0, 0),
+        };
+        ToolTip.SetTip(openConfig, "Open this game's editable JSON configuration file.");
+        openConfig.Click += OnOpenConfigFile;
+        Grid.SetColumn(openConfig, 1);
+        configRow.Children.Add(openConfig);
+        panel.Children.Add(configRow);
 
         AddCombo(panel, "Renderer", "renderer", Enum.GetNames<VideoRendererKind>());
         AddCombo(panel, "Output resolution", "output", Enum.GetNames<OutputResolution>());
@@ -354,21 +378,53 @@ public sealed class GameSettingsWindow : Window
             or FormatException
             or InvalidOperationException)
         {
-            var dialog = new Window
-            {
-                Title = "Per-Game Settings",
-                Width = 480,
-                Height = 180,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Content = new TextBlock
-                {
-                    Text = exception.Message,
-                    TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(16),
-                },
-            };
-            _ = dialog.ShowDialog(this);
+            ShowError(exception.Message);
         }
+    }
+
+    private void OnOpenConfigFile(object? sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        try
+        {
+            string path = AppSettingsStore.GetGameConfigPath(_gameId);
+            if (!File.Exists(path) && !AppSettingsStore.Save(_settings))
+            {
+                throw new IOException("The per-game configuration file could not be created.");
+            }
+
+            if (!FileLauncher.TryOpen(path, out var error))
+            {
+                throw new InvalidOperationException(
+                    error ?? "The per-game configuration file could not be opened.");
+            }
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or InvalidOperationException
+            or System.ComponentModel.Win32Exception)
+        {
+            ShowError(exception.Message);
+        }
+    }
+
+    private void ShowError(string message)
+    {
+        var dialog = new Window
+        {
+            Title = "Per-Game Settings",
+            Width = 480,
+            Height = 180,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new TextBlock
+            {
+                Text = message,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(16),
+            },
+        };
+        _ = dialog.ShowDialog(this);
     }
 
     private void OnReset(object? sender, RoutedEventArgs e)

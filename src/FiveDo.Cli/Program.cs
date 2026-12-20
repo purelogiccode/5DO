@@ -3128,6 +3128,29 @@ internal static class Program
         }
 
         string path = options.Get("--path") ?? AppSettingsStore.DefaultPath;
+        if (string.Equals(subcommand, "path", StringComparison.OrdinalIgnoreCase))
+        {
+            string configPath = AppSettingsStore.GetGameConfigPath(gameId, path);
+            if (options.Json)
+            {
+                var result = new CliGameConfigPathResult(
+                    true,
+                    gameId,
+                    path,
+                    configPath,
+                    File.Exists(configPath));
+                Console.WriteLine(JsonSerializer.Serialize(
+                    result,
+                    CliJsonContext.Default.CliGameConfigPathResult));
+            }
+            else
+            {
+                Console.WriteLine(configPath);
+            }
+
+            return 0;
+        }
+
         AppSettings settings = AppSettingsStore.Load(path);
         if (string.Equals(subcommand, "show", StringComparison.OrdinalIgnoreCase))
         {
@@ -3194,7 +3217,7 @@ internal static class Program
         }
 
         throw new ArgumentException(
-            $"Unknown settings game subcommand '{subcommand}'; expected show, set, or clear.",
+            $"Unknown settings game subcommand '{subcommand}'; expected show, set, clear, or path.",
             nameof(options));
     }
 
@@ -9768,6 +9791,8 @@ internal static class Program
         Console.WriteLine("  settings migrate [path] [--path path] [--json]");
         Console.WriteLine("                                       Normalize and rewrite settings at the current version.");
         Console.WriteLine("  settings game show --game <gameId|disc> [--path path] [--json]");
+        Console.WriteLine("  settings game path --game <gameId|disc> [--path path] [--json]");
+        Console.WriteLine("                                       Print the game's editable per-game JSON configuration path.");
         Console.WriteLine("  settings game set --game <gameId|disc> [--renderer ...] [--output ...] [--filter ...] [--aspect ...]");
         Console.WriteLine("                    [--custom-aspect N] [--overscan left,top,right,bottom] [--vsync true|false]");
         Console.WriteLine("                    [--audio-device name|default] [--volume 0..1] [--input-devices joypad,...]");

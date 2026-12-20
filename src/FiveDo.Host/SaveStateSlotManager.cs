@@ -36,15 +36,13 @@ public sealed class SaveStateSlotManager
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentOutOfRangeException.ThrowIfLessThan(slotCount, 1);
         Directory = Path.GetFullPath(directory);
-        RootDirectory = Directory;
         GameId = string.Empty;
         SlotCount = slotCount;
     }
 
-    internal SaveStateSlotManager(string directory, int slotCount, string rootDirectory, string gameId)
+    internal SaveStateSlotManager(string directory, int slotCount, string gameId)
         : this(directory, slotCount)
     {
-        RootDirectory = Path.GetFullPath(rootDirectory);
         GameId = SaveStateLayout.NormalizeGameId(gameId);
     }
 
@@ -71,14 +69,11 @@ public sealed class SaveStateSlotManager
 
         string root = Path.GetFullPath(saveDirectory);
         string directory = SaveStateLayout.GetGameDirectory(root, normalized);
-        return new SaveStateSlotManager(directory, slotCount, root, normalized);
+        return new SaveStateSlotManager(directory, slotCount, normalized);
     }
 
     /// <summary>Gets the absolute slot directory.</summary>
     public string Directory { get; }
-
-    /// <summary>Gets the configured save-state root, or <see cref="Directory"/> for a raw manager.</summary>
-    public string RootDirectory { get; }
 
     /// <summary>Gets the normalized game ID for a scoped manager, or an empty string for a raw manager.</summary>
     public string GameId { get; }

@@ -52,6 +52,7 @@ namespace FiveDo.Cli;
 [JsonSerializable(typeof(CliSettingsProfilesResult))]
 [JsonSerializable(typeof(IReadOnlyList<CliSettingsProfile>))]
 [JsonSerializable(typeof(CliGameSettingsResult))]
+[JsonSerializable(typeof(CliGameConfigPathResult))]
 [JsonSerializable(typeof(CliGameSettingState))]
 [JsonSerializable(typeof(IReadOnlyList<CliGameSettingState>))]
 [JsonSerializable(typeof(CliMachineOptionsResult))]

@@ -49,3 +49,10 @@ internal sealed record CliGameSettingsResult(
     string GameId,
     string Path,
     IReadOnlyList<CliGameSettingState> Settings);
+
+internal sealed record CliGameConfigPathResult(
+    bool Ok,
+    string GameId,
+    string SettingsPath,
+    string ConfigPath,
+    bool Exists);

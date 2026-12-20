@@ -544,11 +544,11 @@ internal static class GameConfigStore
         document.InputProfile?.Normalize();
         if (document.DiscPatchProfile is { } discPatch)
         {
-            discPatch.GameName = discPatch.GameName?.Trim() ?? string.Empty;
-            discPatch.PatchPath = discPatch.PatchPath?.Trim() ?? string.Empty;
-            discPatch.OutputPath = discPatch.OutputPath?.Trim() ?? string.Empty;
-            discPatch.SourceSha256 = discPatch.SourceSha256?.Trim() ?? string.Empty;
-            discPatch.TargetSha256 = discPatch.TargetSha256?.Trim() ?? string.Empty;
+            discPatch.GameName = TrimToEmpty(discPatch.GameName);
+            discPatch.PatchPath = TrimToEmpty(discPatch.PatchPath);
+            discPatch.OutputPath = TrimToEmpty(discPatch.OutputPath);
+            discPatch.SourceSha256 = TrimToEmpty(discPatch.SourceSha256);
+            discPatch.TargetSha256 = TrimToEmpty(discPatch.TargetSha256);
         }
 
         return document;
@@ -594,10 +594,13 @@ internal static class GameConfigStore
         return new string(safe);
     }
 
+    private static string TrimToEmpty(string? value) => value?.Trim() ?? string.Empty;
+
     private static void LogWarning(Exception exception, string message, string path)
     {
         Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
             exception,
+            "{ConfigWarning}: {Path}",
             message,
             path);
     }

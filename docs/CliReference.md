@@ -100,7 +100,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `nvram list` | List global and per-game NVRAM images. |
 | `nvram export\|import\|reset` | Back up, restore, or clear an NVRAM image. |
 | `settings validate\|migrate` | Check or normalize a `settings.json` file. |
-| `settings game show\|set\|clear` | Show, set, or clear per-game presentation, input, and emulation overrides. |
+| `settings game show\|set\|clear\|path` | Show, set, or clear per-game presentation, input, and emulation overrides, or print the game's editable JSON configuration path. |
 | `settings profiles` | List named configuration profiles under the data directory. |
 | `settings options` | Print the validated machine-option registry as Markdown, text, or JSON. |
 | `cheat list\|add\|enable\|disable\|remove\|import\|export\|search` | Manage per-game RAM cheat files and search guest RAM for write codes. |
@@ -1198,6 +1198,8 @@ replay determinism still comes from the resulting movie. See [`Tas.md`](Tas.md) 
 5do settings validate "C:\Users\me\AppData\Local\5DO\settings.json" --json
 5do settings migrate --path settings.json
 5do settings game show --game "C:\3DO\Road Rash (USA).chd"
+5do settings game path --game ABC123
+5do settings game path --game ABC123 --json
 5do settings game set --game ABC123 --renderer Vulkan --output Hd720 --vsync false
 5do settings game set --game ABC123 --overscan 4,0,4,4 --audio-device Headphones --volume 0.4
 5do settings game set --game ABC123 --input-devices Joypad,Mouse,Joypad,Joypad
@@ -1222,6 +1224,8 @@ defaults to `AppSettingsStore.DefaultPath` (`%LOCALAPPDATA%\5DO\settings.json` o
 Windows). JSON output: `{ "ok", "path", "exists", "valid", "version", "error" }` for
 validate and `{ "ok", "path", "fromVersion", "toVersion", "changed" }` for migrate.
 
+`settings game path` prints the game's resolved `game-configs/<GAMEID>.json` path; with
+`--json` it returns `{ "ok", "gameId", "settingsPath", "configPath", "exists" }`.
 `settings game show` prints the global, per-game override, and effective value for
 every per-game key. Presentation keys are `renderer`, `output`, `filter`, `aspect`,
 `custom-aspect`, `overscan`, `vsync`, `audio-device`, `volume`, `cd-volume`, and `cd-mute`;

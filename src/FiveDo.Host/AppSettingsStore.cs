@@ -43,9 +43,21 @@ public static class AppSettingsStore
     /// <returns>The configuration folder or the game's editable JSON path.</returns>
     public static string GetGameConfigPath(string? gameId)
     {
-        return string.IsNullOrWhiteSpace(gameId)
+        return GetGameConfigPath(gameId, settingsPath: null);
+    }
+
+    /// <summary>Gets a game's JSON configuration path beside a settings file.</summary>
+    /// <param name="gameId">Game ID.</param>
+    /// <param name="settingsPath">Settings file path, or null for the active default settings file.</param>
+    /// <returns>The game's editable JSON configuration path.</returns>
+    public static string GetGameConfigPath(string? gameId, string? settingsPath)
+    {
+        string directory = string.IsNullOrWhiteSpace(settingsPath)
             ? GameConfigsDirectory
-            : GameConfigStore.GetConfigPath(GameConfigsDirectory, gameId);
+            : GameConfigStore.GetDirectoryForSettingsPath(settingsPath);
+        return string.IsNullOrWhiteSpace(gameId)
+            ? directory
+            : GameConfigStore.GetConfigPath(directory, gameId);
     }
 
     /// <summary>Lists named configuration profiles under the data directory.</summary>

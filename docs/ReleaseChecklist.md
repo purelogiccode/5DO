@@ -1,11 +1,13 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.26.0 is the current release**; five bundles (Windows/Linux
-x64+arm64 and macOS arm64), the unsigned Windows x64/arm64 setup installers, and Linux
-packages are built from the same gates used for v1.0.0, v1.1.0, and v1.2.x. macOS is
-published as a DMG. v1.26.0 is the four-player encrypted netplay, ARM60 GDB stub, GPU
-hardware-encoder recording, and TAS-quality release on top of v1.25.1. v1.25.1 was the
+**Release timing:** **v1.27.0 is the next release (preparation in progress; not yet
+tagged)**; five bundles (Windows/Linux x64+arm64 and macOS arm64), the unsigned Windows
+x64/arm64 setup installers, and Linux packages are built from the same gates used for
+v1.0.0, v1.1.0, and v1.2.x. macOS is published as a DMG. v1.27.0 is the per-game
+configuration, per-game save-state, and audio-sync release on top of v1.26.0. v1.26.0
+was the four-player encrypted netplay, ARM60 GDB stub, GPU hardware-encoder recording,
+and TAS-quality release on top of v1.25.1. v1.25.1 was the
 deep-review bug-fix and packaging release on top of v1.25.0: it fixed data-safety,
 emulation, audio, frontend lifecycle, input, networking, IPC, RetroAchievements, CLI, and
 installer/updater defects, published the setup installers with association backup/restore
@@ -89,6 +91,44 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 `docs/Compatibility.md`, `docs/KnownIssues.md`, and `CHANGELOG.md` as items complete.
 
 ---
+
+## 1.27.0 per-game configuration, save states, and audio-sync gate
+
+- [x] Implement user-editable per-game config JSON files, loose release seeds, seed
+      revision/hash updates, per-game save-state/autosave directories with migration,
+      expanded per-game emulation overrides, -512..512 ms audio sync, Street Fighter II
+      overscan, and the config-folder/per-game-file/CLI path shortcuts.
+- [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, release notes,
+      AppStream metadata, MkDocs navigation, changelog, what's-new, and active docs to
+      1.27.0; document the seed maintenance workflow in `DeveloperGuide.md`.
+- [x] Full Debug and Release suites **3,528/3,528** each; Debug/Release `dotnet build`
+      0 warnings/0 errors, `dotnet format --verify-no-changes` clean,
+      `jb inspectcode --severity=WARNING` (**0 results** with JetBrains ReSharper
+      GlobalTools 2026.2.6; the host's 2026.3.0.2 install aborts on Windows with the known
+      RSRP-505834 FileSystemWatcher disposal regression), `mkdocs build --strict` and
+      compatibility-site data check success, and desktop `--smoke-test`
+      (`FRONTEND SMOKE OK 1.27.0`) clean.
+- [x] Build all five local RID bundles (win-x64, win-arm64, linux-x64, linux-arm64,
+      osx-arm64) and verify loose `game-configs/*.json` files, first-run seeding, edited
+      config persistence, and legacy migration in the extracted bundles. All five
+      archives contain `PACKAGE.txt` 1.27.0, required docs/licenses, no stray PDB/XML
+      files, and ten loose `game-configs/*.json` files whose SHA-256 hashes match
+      `src/FiveDo.Host/GameConfigs/`. PE/ELF/Mach-O architecture checks passed;
+      win-arm64 app-local runtime DLLs and the macOS MoltenVK/Vulkan loader are present.
+      The extracted win-x64 bundle reports `5DO 1.27.0`, passes `selftest` 15/15 and
+      `FRONTEND SMOKE OK 1.27.0`, and passed fresh-data seeding, edited
+      recommendation/override persistence, seed-revision updates, and legacy
+      `settings.json` migration. Local copies are under
+      `src/FiveDo.Frontend.Avalonia/bin/Release`; the macOS archive is the tar.gz
+      intermediate pending the native DMG workflow.
+- [ ] CI, docs, and platform runtime workflows green on `master` before tagging.
+- [ ] Tag `v1.27.0`; release workflow publishes bundles, Windows setup installers, Linux
+      packages, `.zsync` files, and checksum manifests.
+- [ ] Download and verify every published asset/checksum; record results in
+      [Compatibility.md](Compatibility.md) and [Status.md](Status.md).
+- [ ] Update the AUR `PKGBUILD` checksums from the published Linux tarballs, refresh
+      [LinuxDistribution.md](LinuxDistribution.md), and copy the five published bundles
+      under `src/FiveDo.Frontend.Avalonia/bin/Release`.
 
 ## 1.26.0 netplay, GDB, GPU-recording, and TAS-quality gate
 
@@ -1503,8 +1543,8 @@ been validated.**
 | Renderer | OpenGL default, optional Vulkan/Direct3D 11, CPU fallback | Filter family is complete; high-refresh frame interpolation is implemented (`VID-22`) |
 | Packages | One bundle per system and architecture | `5do-<version>-win-x64.zip`, `5do-<version>-win-arm64.zip`, `5do-<version>-linux-x64.tar.gz`, `5do-<version>-linux-arm64.tar.gz`, `5do-<version>-osx-arm64.dmg`; each contains the CLI, desktop app, README/license/notices/whatsnew. The .NET 11 runtime is embedded. Windows also ships unsigned `5do-<version>-win-x64-setup.exe` / `win-arm64-setup.exe` installers; Linux ships `.deb`/`.rpm`/AppImage/Flatpak |
 | Distribution model | **Donationware** | Non-commercial, source-available; voluntary donations only, no sales. The 2026-11-25 `REL-13` decision retains the FreeDO modified GNU LGPL; the 4DO game database is GPL-2.0 |
-| Version | **`v1.26.0`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
-| Release timing | **Publishing 2026-12-18** | Five bundles, Windows setup installers, Linux packages, and `SHA256SUMS` are attached to the GitHub release |
+| Version | **`v1.27.0`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
+| Release timing | **Preparing 2026-12-20 (local gate passed; not tagged)** | Local Debug/Release gate and five-RID bundle verification passed; CI, tag, DMG, installers, Linux packages, and published-asset verification remain pending; `v1.27.0` has not been tagged or published |
 
 ---
 

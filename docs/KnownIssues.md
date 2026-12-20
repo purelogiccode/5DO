@@ -1,6 +1,10 @@
 # Known Issues
 
-**Snapshot:** 2026-12-18, v1.26.0. The 1.26.0 release adds four-player netplay with
+**Snapshot:** 2026-12-20, v1.27.0. The 1.27.0 release adds editable
+`game-configs/<GAMEID>.json` per-game files with loose release seeds and seed-revision
+updates, per-game save-state/autosave directories with legacy migration, expanded
+per-game emulation overrides, -512..512 ms audio sync, and the Street Fighter II
+`16,8,16,8` overscan recommendation. The 1.26.0 release adds four-player netplay with
 read-only spectator slots and encrypted transport (lobby protocol v2, signed UDP control,
 challenge-response relay authentication, and optional `--netkey` direct-IP
 authentication), an opt-in loopback ARM60 GDB stub, Windows Direct3D 11 GPU zero-copy

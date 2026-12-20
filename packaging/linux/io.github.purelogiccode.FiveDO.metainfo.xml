@@ -77,6 +77,17 @@
   </languages>
 
   <releases>
+    <release version="1.27.0" date="2026-12-20">
+       <description>
+         <p>
+           Per-game configuration, per-game save states, and audio-sync release:
+           user-editable game-configs JSON files with loose release seeds and seed update
+           tracking, per-game save slots and autosaves, expanded per-game emulation
+           overrides, -512..512 ms audio sync, and the 16/8/16/8 Street Fighter II
+           overscan recommendation.
+         </p>
+       </description>
+    </release>
     <release version="1.26.0" date="2026-12-18">
        <description>
          <p>

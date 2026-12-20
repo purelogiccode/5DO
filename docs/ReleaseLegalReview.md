@@ -1,7 +1,7 @@
 # Release Legal and Attribution Review
 
-**Date:** 2026-12-18
-**Release:** 1.26.0 (five self-contained bundles, Windows setup installers, and Linux packages)
+**Date:** 2026-12-20
+**Release:** 1.27.0 (five self-contained bundles, Windows setup installers, and Linux packages)
 **Status:** the 2026-11-25 `REL-13` license-compliance and relicense review is complete.
 The project **retains the FreeDO modified GNU LGPL** (non-commercial donationware) and
 resolves the 4DO game database as a separate **GPL-2.0** data component. Official Debian,
@@ -9,6 +9,14 @@ Ubuntu, Fedora, openSUSE, and Flathub channels remain **not eligible** under the
 terms.
 **Distribution model:** **donationware** - non-commercial, source-available, voluntary
 donations only (no sales). See [Licensing.md](Licensing.md).
+
+**1.27.0 scope:** per-game configuration, per-game save-state, and audio-sync release.
+It adds editable `game-configs/<GAMEID>.json` files with loose release seeds and
+seed-revision updates, per-game save-state/autosave directories, expanded per-game
+emulation overrides, -512..512 ms audio sync, and Street Fighter II overscan. No new
+third-party runtime packages or licenses are introduced; the only dependency-version
+adjustment is build-time Meziantou.Analyzer 3.0.359. The FreeDO modified LGPL and 4DO
+GPL-2.0 data component decisions are unchanged.
 
 **1.26.0 scope:** four-player encrypted netplay/spectator, ARM60 GDB stub, Windows
 Direct3D 11 GPU hardware-encoder MP4 recording, and TAS-quality release. It uses the

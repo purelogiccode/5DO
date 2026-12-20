@@ -1,5 +1,54 @@
 # What's new in 5DO
 
+## 1.27.0 - 2026-12-20
+
+**Released:** 2026-12-20
+
+5DO 1.27.0 is the per-game configuration, per-game save-state, and audio-sync release on
+top of 1.26.0. Save-state formats and recorded compatibility baselines are unchanged.
+
+- **User-editable per-game config files and loose release seeds.** Per-game settings now
+  live at `<data-directory>/game-configs/<GAMEID>.json` instead of inside `settings.json`.
+  Each file stores optional `recommended` settings, user `overrides`, an optional saved
+  `profile`, an optional per-game `inputProfile`, and an optional `discPatchProfile`.
+  Release bundles ship loose `game-configs/*.json` seeds only for games that need special
+  configuration and copy missing seeds into the user settings folder without overwriting
+  edits. `seedRevision` and `seedRecommendationHash` let future releases update untouched
+  recommendations while preserving edited recommendations and all other user sections.
+  **Settings > Paths > Game configs** shows the current game's path and opens the folder;
+  Per-Game Settings adds **Open config file**; CLI adds `settings game path --game <id>`.
+- **Per-game save states and autosaves.** Slots and the rolling autosave now live under
+  `<save directory>/<GAMEID>/slot-NN.*` and
+  `<save directory>/<GAMEID>/autosave/slot-00.*`. Operations are scoped to the current
+  game, loads reject states from another game, and legacy flat slots/autosaves migrate
+  without overwriting. CLI `state slots` supports per-game filtering with `--game`.
+- **Expanded per-game emulation overrides and audio sync.** **Disc > Per-Game Settings...**
+  and `settings game show|set|clear` expose every emulation/presentation override,
+  including ARM/CLIO/CEL/CD timing, CPU clock, memory layout, CPU backend, random seed,
+  fix mode, high-resolution/true 2x, deinterlace, Opera DIPIR/soft reset, SWI HLE, CD-DA
+  volume/mute, run-ahead, frame delay, VRR, audio sync, active input devices, NVRAM
+  storage/version, and BIOS MD5. Audio playback sync spans -512..512 ms everywhere.
+- **Curated special-game configuration.** AutoBahn Tokio, The Eye of Typhoon, and the
+  Super Street Fighter II Turbo/X family apply their timing/overscan recommendations from
+  the editable per-game files when **AutoGameFixes** is enabled (on by default). Street
+  Fighter II gets a `16,8,16,8` native-pixel overscan crop hiding the 320x240 borders
+  around its 288x224 active image; **AutoGameFixes** remains changeable in Settings >
+  Emulation.
+- **Library, input, cover, and settings fixes.** Infinite-scroll library with persisted
+  grid/list view; **Settings > Open Settings Folder**; default Enter/Backspace key names
+  and legacy profile migration fix Street Fighter II's 3DO **P**/**X** controls; local
+  cover images always beat downloaded covers and cover cache stays with the active
+  settings profile; Per-Game Settings opens for the selected library game; auto-crop
+  remains opt-in and off by default.
+
+Validation: **3,528/3,528 tests** in both Debug and Release, Debug/Release build,
+format, InspectCode (0 results), `mkdocs --strict` plus the compatibility-site data
+check, desktop smoke (`FRONTEND SMOKE OK 1.27.0`), and local five-RID bundle checks
+(loose `game-configs/*.json` hashes, bundle CLI selftest 15/15, first-run seeding,
+edited-config/seed-revision persistence, and legacy migration) passed. The tag, macOS
+DMG, setup installers, Linux packages, and checksum manifests remain for the native
+release workflow after tagging.
+
 ## 1.26.0 - 2026-12-18
 
 **Released:** 2026-12-18

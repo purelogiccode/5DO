@@ -640,7 +640,35 @@ CLI equivalents are in [`Diagnostics.md`](Diagnostics.md).
 
 ---
 
-## 15. Known architectural debt
+## 15. Per-game configuration files and seed updates
+
+Special-game seed files live in `src/FiveDo.Host/GameConfigs/<GAMEID>.json` and are
+copied loose (not embedded) into every release bundle's `game-configs/` directory by
+`packaging/package-bundle.ps1`. On startup `GameConfigStore.EnsureSeeded` copies each
+missing seed into `<data-directory>/game-configs/<GAMEID>.json` without overwriting an
+existing user file.
+
+To add a new special-game seed:
+
+1. Create `<8-character-game-id>.json` containing `schemaVersion: 1`,
+   `seedRevision: 1`, `gameId`, `title`, optional `titleMatches`, and a `recommended`
+   object (`armTiming`, `celTiming`, and/or `overscan`). Include `notes` when useful.
+2. Add or update tests in `tests/FiveDo.Tests/Host/GameConfigStoreTests.cs` and
+   `CompatibilityCatalogTests.cs`, and record the title in `docs/Compatibility.md` §5.1.1.
+3. Run the tests and confirm `GameTuningRecommendations.BundledFilePaths` finds the file.
+
+To change an existing bundled recommendation:
+
+1. Edit only that game's `recommended` section and increment `seedRevision`.
+2. User files store `seedRecommendationHash`, the hash of the recommendation last seeded
+   into `recommended`. On startup, if the file's current `recommended` still matches
+   that hash, the new seed replaces it and both markers advance. If the user edited or
+   removed `recommended`, their version is preserved; `overrides`, `profile`,
+   `inputProfile`, and `discPatchProfile` are always preserved.
+3. Older user files without seed markers are left untouched. Never decrement or remove
+   the marker from an existing release seed.
+
+## 16. Known architectural debt
 
 These are real, current limitations. Do not "fix" them casually without tests.
 
@@ -692,7 +720,7 @@ These are real, current limitations. Do not "fix" them casually without tests.
 
 ---
 
-## 16. Related documents
+## 17. Related documents
 
 - [`Architecture.md`](Architecture.md) - design goals, composition, pipelines.
 - [`BuildAndTest.md`](BuildAndTest.md) - build/test/publish/CI.

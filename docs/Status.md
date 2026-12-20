@@ -1,5 +1,33 @@
 # Project Status and Next Steps
 
+**2026-12-20, v1.27.0 per-game configuration, save states, and audio-sync release
+preparation:** 5DO 1.27.0 moves per-game settings into editable
+`<data-directory>/game-configs/<GAMEID>.json` files with loose `game-configs/*.json`
+release seeds, seed-revision/hash updates that preserve user edits, and migration from
+older `settings.json` per-game maps, input profiles, and disc-patch profiles. Save slots
+and autosaves move to `<save directory>/<GAMEID>/` with legacy migration. The release
+also expands per-game emulation overrides, widens audio playback sync to -512..512 ms,
+adds the Street Fighter II `16,8,16,8` overscan recommendation, and adds `settings game
+path`, **Settings > Paths > Game configs**, and **Open config file** in Per-Game
+Settings. The pre-tag gate passed: full Debug and Release suites **3,528/3,528** each,
+Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes`, `jb
+inspectcode --severity=WARNING` (0 results), `mkdocs build --strict` plus the
+compatibility-site data check, and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.27.0`).
+All five local RID archives (win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64)
+were built and verified: `PACKAGE.txt` 1.27.0, required docs/licenses, no stray
+PDB/XML files, PE/ELF/Mach-O architectures, win-arm64 app-local runtime DLLs, macOS
+MoltenVK/Vulkan loader, and ten loose `game-configs/*.json` files matching the source
+hashes in every archive. The extracted win-x64 bundle CLI reports `5DO 1.27.0`, passes
+`selftest` 15/15 and `FRONTEND SMOKE OK 1.27.0`, and passed fresh-data seeding,
+edited-recommendation/override persistence, seed-revision updates, and legacy
+`settings.json` migration; local copies are under
+`src/FiveDo.Frontend.Avalonia/bin/Release` (the macOS archive is the tar.gz intermediate
+pending the native DMG workflow). CI runs, the `v1.27.0` tag, and native release
+assets/packages remain pending; the tag has not been created yet. Details:
+[ReleaseNotes-1.27.0.md](ReleaseNotes-1.27.0.md),
+[ImplementationPlan.md](ImplementationPlan.md), [TestCorpus.md](TestCorpus.md),
+[Compatibility.md](Compatibility.md) §10.35, and [KnownIssues.md](KnownIssues.md).
+
 **2026-12-18, v1.26.0 netplay/debug/GPU-recording/TAS-quality release:** 5DO 1.26.0
 ships four-player netplay with read-only spectator slots and encrypted ECDH/AES-GCM
 transport (lobby protocol v2, signed UDP control datagrams, challenge-response TCP relay

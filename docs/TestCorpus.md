@@ -5677,3 +5677,35 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
   and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.26.0`) pass. CI and tag release
   workflow results are recorded in [Compatibility.md](Compatibility.md) §10.34 and
   [Status.md](Status.md).
+
+### 1.1du v1.27.0 per-game configuration and save-state evidence (2026-12-20)
+
+- **Per-game config files and seed tracking.** Added user-editable
+  `game-configs/<GAMEID>.json` loading/saving, loose `game-configs/*.json` bundle seeds,
+  legacy `settings.json` migration for profiles/overrides/input/disc-patch maps,
+  `seedRevision`/`seedRecommendationHash` untouched-versus-edited update handling, and
+  per-game save-state/autosave directories with legacy migration. Release bundles ship
+  loose seeds for AutoBahn Tokio (`7DF1AD3E`, `634269C2`), The Eye of Typhoon
+  (`F172CAB6`, `52B81082`, `11E49BBD`), and the Super Street Fighter II Turbo/X family
+  (`07C32F10`, `5282889F`, `CE57F905`, `DBB419FA`, `7340307E`).
+- **CLI/config coverage.** Added `CliGameSettingsPathTests` covering
+  `settings game path --game <id>` text and JSON output with an explicit `--path`; the
+  desktop Per-Game Settings path and **Open config file** action use
+  `AppSettingsStore.GetGameConfigPath`.
+- **Final validation.** Full Debug and Release suites **3,528/3,528** each;
+  Debug/Release build 0 warnings/0 errors; `dotnet format --verify-no-changes`, `jb
+  inspectcode --severity=WARNING` (0 results with JetBrains ReSharper GlobalTools
+  2026.2.6; the host's 2026.3.0.2 install aborts on Windows with the known RSRP-505834
+  FileSystemWatcher disposal regression, and the earlier 2026.2.6 pass caught and fixed
+  a CA2254 warning, five nullable conditional-access warnings in `GameConfigStore`, and
+  an unused `SaveStateSlotManager.RootDirectory` getter), `mkdocs build --strict`,
+  compatibility-site data check, and source/extracted-bundle desktop `--smoke-test`
+  (`FRONTEND SMOKE OK 1.27.0`) pass. All five local RID archives (win-x64, win-arm64,
+  linux-x64, linux-arm64, osx-arm64) built; each contains `PACKAGE.txt` 1.27.0,
+  required docs/licenses, no stray PDB/XML files, and ten loose `game-configs/*.json`
+  files whose SHA-256 hashes match the source. PE/ELF/Mach-O architectures, win-arm64
+  app-local runtime DLLs, and the macOS MoltenVK/Vulkan loader were verified. The
+  extracted win-x64 bundle CLI reports `5DO 1.27.0`, passes `selftest` 15/15, fresh-data
+  seeding (10 files), edited-recommendation/override persistence, seed-revision updates,
+  legacy `settings.json` migration, and `settings game path --json`. CI and tag release
+  workflow results remain pending; the tag has not been created.

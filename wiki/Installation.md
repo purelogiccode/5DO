@@ -3,15 +3,15 @@
 ## Download
 
 Download the bundle or installer for your system and architecture from
-[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.26.0):
+[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.27.0):
 
 | System | Bundle / installer |
 |---|---|
-| Windows x64 | `5do-1.26.0-win-x64-setup.exe` or `5do-1.26.0-win-x64.zip` |
-| Windows arm64 | `5do-1.26.0-win-arm64-setup.exe` or `5do-1.26.0-win-arm64.zip` |
-| Linux x64 | `5do-1.26.0-linux-x64.tar.gz` |
-| Linux arm64 | `5do-1.26.0-linux-arm64.tar.gz` |
-| macOS arm64 | `5do-1.26.0-osx-arm64.dmg` |
+| Windows x64 | `5do-1.27.0-win-x64-setup.exe` or `5do-1.27.0-win-x64.zip` |
+| Windows arm64 | `5do-1.27.0-win-arm64-setup.exe` or `5do-1.27.0-win-arm64.zip` |
+| Linux x64 | `5do-1.27.0-linux-x64.tar.gz` |
+| Linux arm64 | `5do-1.27.0-linux-arm64.tar.gz` |
+| macOS arm64 | `5do-1.27.0-osx-arm64.dmg` |
 
 Each bundle contains both the desktop app and the CLI. The bundles are self-contained:
 the **.NET 11 runtime is embedded** in the single-file apphosts, so no separate runtime
@@ -40,7 +40,7 @@ The .NET 11 SDK is only needed for source builds.
 Windows (portable ZIP):
 
 ```powershell
-Expand-Archive .\5do-1.26.0-win-x64.zip -DestinationPath 5do-win-x64
+Expand-Archive .\5do-1.27.0-win-x64.zip -DestinationPath 5do-win-x64
 .\5do-win-x64\FiveDo.exe
 ```
 
@@ -48,12 +48,12 @@ Linux:
 
 ```sh
 mkdir 5do-linux-x64
-tar -xzf 5do-1.26.0-linux-x64.tar.gz -C 5do-linux-x64
+tar -xzf 5do-1.27.0-linux-x64.tar.gz -C 5do-linux-x64
 cd 5do-linux-x64
 ./FiveDo
 ```
 
-macOS: open `5do-1.26.0-osx-arm64.dmg`, drag `5DO.app` to Applications, and launch it.
+macOS: open `5do-1.27.0-osx-arm64.dmg`, drag `5DO.app` to Applications, and launch it.
 The CLI is inside `5DO.app/Contents/MacOS/FiveDo.Cli`.
 
 If the extracted executable is not executable on Linux/macOS:

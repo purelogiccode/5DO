@@ -830,7 +830,8 @@ executable. It uses camelCase JSON:
   enabled and the game has no stored `profile`.
 - `overrides` holds the per-game preferences saved by **Disc > Per-Game Settings...**,
   the CLI, and the Compatibility panel. These always win over recommendations and global
-  settings.
+  settings. Per-Game Settings shows the exact JSON path and has an **Open config file**
+  button; `5do settings game path --game <id>` prints the same path.
 - `profile` holds an optional saved **Game profile** snapshot from
   **Settings > Emulation**. A profile overrides recommendations; explicit `overrides`
   still win.

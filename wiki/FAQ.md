@@ -13,8 +13,8 @@ M3U/M3U8 playlists for multi-disc games.
 
 ## Is there a download?
 
-Yes. **v1.26.0** is available on
-[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.26.0). There are
+Yes. **v1.27.0** is available on
+[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.27.0). There are
 five bundles (Windows x64/arm64, Linux x64/arm64, and macOS arm64), plus unsigned
 Windows x64/arm64 setup installers and Linux `.deb`, `.rpm`, AppImage, and Flatpak
 packages. Each bundle contains both the desktop app and the CLI. You can also build
