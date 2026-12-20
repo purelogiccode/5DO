@@ -703,8 +703,8 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   and host hooks; desktop, CLI run/trace/netplay/state helpers, and frontend audio soak
   use it, and no frontend or CLI project constructs `FiveDoMachine`/`CoreRunner`
   directly. `MainWindowIpcSession` separates the IPC session adapter from `MainWindow`;
-  CLI commands live in their own `internal static class *Command` classes
-  (`Run`/`Trace` still in `Program.cs`): `CoverCommand`, `MovieCommand`,
+  CLI commands live in their own `internal static class *Command` classes:
+  `RunCommand`, `TraceCommand`, `CoverCommand`, `MovieCommand`,
   `BiosCommand`, `NvramCommand`, `AudioCommand`, `DiagnosticsCommand`, `NetplayCommand`,
   `IpcCommand`, `UpdateCommand`, `FfmpegCommand`, `InfoCommand`, `GameDbCommand`,
   `SettingsCommand`, `MetadataCommand`, `LibraryCommand`, `PatchCommand`,

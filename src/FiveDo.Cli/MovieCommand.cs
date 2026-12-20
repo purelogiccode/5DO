@@ -148,7 +148,7 @@ internal static class MovieCommand
 
         forwarded.Add("--movie-record");
         forwarded.Add(output);
-        return Program.Run([.. forwarded]);
+        return RunCommand.Run([.. forwarded]);
     }
 
     private static int MoviePlay(string[] args, bool verify)
@@ -196,7 +196,7 @@ internal static class MovieCommand
             forwarded.Add("--movie-verify");
         }
 
-        return Program.Run([.. forwarded]);
+        return RunCommand.Run([.. forwarded]);
     }
 
     private static int MovieBranch(string[] args)

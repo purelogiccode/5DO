@@ -404,8 +404,9 @@ lines from the current VDLP state for the optional multitask path.
 
 ### CLI
 
-- `Program` dispatches commands to per-command `*Command` classes; `ParsedOptions` parses
-  `--name value`/flags. Shared parsing/session helpers stay in `Program`.
+- Every CLI command lives in its own `internal static class *Command` with
+  `using static FiveDo.Cli.Program;`; `Program` dispatches and keeps shared
+  parsing/session helpers. `ParsedOptions` parses `--name value`/flags.
 - JSON contracts are source-generated in `CliJsonModels.cs`.
 - Most JSON is camelCase; `state inspect`/`state slots` are PascalCase.
 - Exit codes 0/1/2; benchmark 3/4.
