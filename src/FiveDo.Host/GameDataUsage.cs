@@ -6,6 +6,8 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using FiveDo.Cheats;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -287,16 +289,19 @@ public sealed class GameDataService
     private static readonly string[] RecordingExtensions = [".gif", ".mp4", ".wav"];
 
     private readonly AppSettings _settings;
+    private readonly IAppLogger _logger;
     private readonly int _slotCount;
     private bool _settingsChanged;
 
     /// <summary>Creates a service over the configured data folders.</summary>
     /// <param name="options">Managed paths and settings.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <exception cref="ArgumentNullException">Thrown when options are null.</exception>
-    public GameDataService(GameDataOptions options)
+    public GameDataService(GameDataOptions options, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         _settings = options.Settings;
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         _slotCount = Math.Clamp(options.SlotCount > 0 ? options.SlotCount : _settings.SaveSlotCount, 1, 100);
         SaveDirectory = ResolvePath(
             options.SaveDirectory,
@@ -490,7 +495,7 @@ public sealed class GameDataService
                 or InvalidDataException)
             {
                 errors.Add($"{item.Path}: {exception.Message}");
-                Serilog.Log.Debug(exception, "Game data item {Path} could not be removed.", item.Path);
+                _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Game data item {item.Path} could not be removed."), exception);
             }
         }
 
@@ -558,7 +563,7 @@ public sealed class GameDataService
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Game data could not inspect save states.");
+            _logger.Debug("Game data could not inspect save states.", exception);
         }
     }
 
@@ -653,7 +658,7 @@ public sealed class GameDataService
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Game data could not inspect screenshots.");
+            _logger.Debug("Game data could not inspect screenshots.", exception);
         }
     }
 
@@ -851,7 +856,7 @@ public sealed class GameDataService
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Game data could not scan save states.");
+            _logger.Debug("Game data could not scan save states.", exception);
         }
     }
 
@@ -896,7 +901,7 @@ public sealed class GameDataService
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Game data could not scan screenshots.");
+            _logger.Debug("Game data could not scan screenshots.", exception);
         }
     }
 
@@ -1108,7 +1113,7 @@ public sealed class GameDataService
         return normalized;
     }
 
-    private static string? FindLibraryStateKey(LibraryState state, GameDataGame game)
+    private string? FindLibraryStateKey(LibraryState state, GameDataGame game)
     {
         if (!string.IsNullOrWhiteSpace(game.DiscPath))
         {
@@ -1178,7 +1183,7 @@ public sealed class GameDataService
         }
     }
 
-    private static void AddFile(
+    private void AddFile(
         List<GameDataItem> items,
         HashSet<string> seen,
         GameDataCategory category,
@@ -1223,11 +1228,11 @@ public sealed class GameDataService
             or PathTooLongException
             or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Game data could not inspect {Path}.", path);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Game data could not inspect {path}."), exception);
         }
     }
 
-    private static void AddOrphanFile(
+    private void AddOrphanFile(
         List<GameDataItem> items,
         HashSet<string> seen,
         GameDataCategory category,
@@ -1262,7 +1267,7 @@ public sealed class GameDataService
             CanDelete: true));
     }
 
-    private static string[] EnumerateFiles(string directory, IReadOnlyCollection<string> extensions)
+    private string[] EnumerateFiles(string directory, IReadOnlyCollection<string> extensions)
     {
         if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
         {
@@ -1280,7 +1285,7 @@ public sealed class GameDataService
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Game data could not enumerate {Directory}.", directory);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Game data could not enumerate {directory}."), exception);
             return [];
         }
     }
@@ -1451,7 +1456,7 @@ public sealed class GameDataService
             && names.Contains(gameName.Trim());
     }
 
-    private static string RecordKey(string? gameId, string? path)
+    private string RecordKey(string? gameId, string? path)
     {
         var normalizedId = NormalizeGameId(gameId);
         if (normalizedId.Length > 0)
@@ -1462,7 +1467,7 @@ public sealed class GameDataService
         return string.IsNullOrWhiteSpace(path) ? "invalid" : "path:" + NormalizePath(path);
     }
 
-    private static long EstimateMetadataSize(LibraryMetadataRecord record)
+    private long EstimateMetadataSize(LibraryMetadataRecord record)
     {
         try
         {
@@ -1473,12 +1478,12 @@ public sealed class GameDataService
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Game data could not size a metadata record.");
+            _logger.Debug("Game data could not size a metadata record.", exception);
             return 1;
         }
     }
 
-    private static long EstimateStateSize(string key, LibraryGameState state)
+    private long EstimateStateSize(string key, LibraryGameState state)
     {
         try
         {
@@ -1496,12 +1501,12 @@ public sealed class GameDataService
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Game data could not size a library-state record.");
+            _logger.Debug("Game data could not size a library-state record.", exception);
             return 1;
         }
     }
 
-    private static long EstimatePatchProfileSize(string key, DiscPatchProfile profile)
+    private long EstimatePatchProfileSize(string key, DiscPatchProfile profile)
     {
         try
         {
@@ -1512,7 +1517,7 @@ public sealed class GameDataService
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Game data could not size a patch profile.");
+            _logger.Debug("Game data could not size a patch profile.", exception);
             return 1;
         }
     }
@@ -1523,7 +1528,7 @@ public sealed class GameDataService
         return normalized.Length > 8 ? normalized[..8] : normalized;
     }
 
-    private static string NormalizePath(string path)
+    private string NormalizePath(string path)
     {
         try
         {
@@ -1533,7 +1538,7 @@ public sealed class GameDataService
             or NotSupportedException
             or PathTooLongException)
         {
-            Serilog.Log.Debug(exception, "Game data is using the unnormalized path {Path}.", path);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Game data is using the unnormalized path {path}."), exception);
             return path.Trim();
         }
     }
@@ -1553,7 +1558,7 @@ public sealed class GameDataService
         return new string(buffer).Trim();
     }
 
-    private static string ResolvePath(string explicitValue, Func<string> fallback, string defaultPath)
+    private string ResolvePath(string explicitValue, Func<string> fallback, string defaultPath)
     {
         string value;
         try
@@ -1564,7 +1569,7 @@ public sealed class GameDataService
             or NotSupportedException
             or PathTooLongException)
         {
-            Serilog.Log.Debug(exception, "Game data is using the default path {Path}.", defaultPath);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Game data is using the default path {defaultPath}."), exception);
             value = defaultPath;
         }
 
@@ -1586,7 +1591,7 @@ public sealed class GameDataService
             or NotSupportedException
             or PathTooLongException)
         {
-            Serilog.Log.Debug(exception, "Game data is using the default path {Path}.", defaultPath);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Game data is using the default path {defaultPath}."), exception);
             if (string.IsNullOrWhiteSpace(defaultPath))
             {
                 return string.Empty;
@@ -1600,7 +1605,7 @@ public sealed class GameDataService
                 or NotSupportedException
                 or PathTooLongException)
             {
-                Serilog.Log.Debug(fallbackException, "The default game-data path is invalid.");
+                _logger.Debug("The default game-data path is invalid.", fallbackException);
                 return string.Empty;
             }
         }

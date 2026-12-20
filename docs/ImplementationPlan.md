@@ -738,9 +738,9 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   accepts an injected logger through `UpdateCheckOptions.Logger` and is covered by
   `UpdateCheckerTests.CheckAsync_UsesTheInjectedLoggerForDiagnostics`;
   `CoverService`, `CoverDownloader`, and `CoverStore` accept injected loggers and pass
-  one through the cover pipeline; `SaveStateSlotManager`, `CoreRunner`, and
-  `IpcControlServer` accept injected loggers, and `IAppLogger.WithoutBugReport()` marks
-  handled conditions for non-defect diagnostics.
+  one through the cover pipeline; `SaveStateSlotManager`, `CoreRunner`,
+  `IpcControlServer`, and `GameDataService` accept injected loggers, and
+  `IAppLogger.WithoutBugReport()` marks handled conditions for non-defect diagnostics.
   The process-wide logger remains configured only at entry points. `docs/Updates.md` records the
   HTTPS/SHA-256 trust anchor and the signed-manifest deferral under `REL-15`/`UX-16`.
 ---
