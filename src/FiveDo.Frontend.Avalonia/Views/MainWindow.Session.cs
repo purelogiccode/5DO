@@ -1,0 +1,462 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using FiveDo.Achievements;
+using FiveDo.Achievements.Models;
+using FiveDo.Audio;
+using FiveDo.Cheats;
+using FiveDo.Core;
+using FiveDo.Diagnostics;
+using FiveDo.Diagnostics.Donations;
+using FiveDo.Diagnostics.Logging;
+using FiveDo.Frontend.Avalonia.Audio;
+using FiveDo.Frontend.Avalonia.Controls;
+using FiveDo.Frontend.Avalonia.Input;
+using FiveDo.Frontend.Avalonia.Localization;
+using FiveDo.Frontend.Avalonia.ViewModels;
+using FiveDo.Host;
+using FiveDo.Host.Osd;
+using FiveDo.Host.Presentation;
+using FiveDo.Host.Rewind;
+using FiveDo.Host.Session;
+using FiveDo.Input;
+using FiveDo.Localization;
+using FiveDo.Machine;
+using FiveDo.Storage;
+using FiveDo.Tas;
+using FiveDo.Video;
+using FiveDo.Video.Vulkan;
+using AvaloniaPixelFormat = Avalonia.Platform.PixelFormat;
+
+namespace FiveDo.Frontend.Avalonia.Views;
+
+/// <summary>
+/// Emulation start, pause, stop, reset, rewind, slow motion, and fast-forward controls.
+/// </summary>
+public partial class MainWindow
+{
+    private void OnPlayPause(object? sender, RoutedEventArgs e)
+    {
+        TogglePlayPause();
+    }
+
+    private void TogglePlayPause()
+    {
+        _focusPause.Clear();
+        if (_netplay is not null)
+        {
+            ShowOsd("Stop the netplay session before pausing.", OsdSeverity.Warning);
+            return;
+        }
+
+        if (_running)
+        {
+            PauseEmulation(showLibrary: false);
+        }
+        else
+        {
+            StartEmulation(showGameView: true);
+        }
+    }
+
+    private void StartEmulation(bool showGameView)
+    {
+        _focusPause.Clear();
+        _escapeQuit.Disarm();
+        if ((!_biosLoaded && _moviePlayback is null) || _machine is null || _runner is null)
+        {
+            StatusText.Text = "Open a 3DO BIOS before starting emulation.";
+            return;
+        }
+
+        SyncInputAssists(showNotice: true);
+        _gameSessionActive = true;
+        _ipcFaulted = false;
+        _gamepad?.ResetHotkeyState();
+        if (!_running)
+        {
+            if (showGameView && !_runner.IsRunning)
+            {
+                ShowLoadingOverlay();
+            }
+
+            _running = true;
+            _lastAutoSaveUtc = DateTimeOffset.UtcNow;
+            ApplyGdbStubSettings();
+            if (_runner.IsRunning)
+            {
+                _runner.Resume();
+            }
+            else
+            {
+                _runner.Start();
+            }
+
+            _logger.ForCategory(LogCategory.Host).Information("Emulation started.");
+            _presentCadence.Reset();
+            ResetOverlayStatistics();
+            _cadenceLogTimestamp = 0;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_settings.DiscPath))
+        {
+            _playtime.Start(_gameId, _settings.DiscPath);
+        }
+
+        SetPlayState(running: true);
+        ApplyDisplayRefreshRate();
+        if (showGameView)
+        {
+            ShowEmulationView();
+        }
+
+        if (_presentation.RendererKind == VideoRendererKind.OpenGl)
+        {
+            Video.RequestRedraw();
+        }
+        else if (_presentation.Direct3DPresenter)
+        {
+            Direct3DVideo.RequestRedraw();
+        }
+        else if (_presentation.VulkanPresenter)
+        {
+            VulkanVideo.RequestRedraw();
+        }
+
+        StatusText.Text = string.IsNullOrWhiteSpace(_gameName)
+            ? "Emulation running."
+            : $"Running {_gameName}.";
+    }
+
+    private void PauseEmulation(bool showLibrary)
+    {
+        if (_running)
+        {
+            _running = false;
+            StopGdbStub();
+            CancelFastForward();
+            StopDisplayRefresh();
+            _runner?.Pause();
+            ResetFrameInterpolation();
+            _playtime.Stop();
+            RefreshLibraryDecorations();
+            FlushNvram();
+            WriteAutoSave("pause");
+            _logger.ForCategory(LogCategory.Host).Information("Emulation paused.");
+        }
+
+        SetPlayState(running: false);
+        if (showLibrary)
+        {
+            ShowLibraryView();
+            StatusText.Text = "Emulation stopped.";
+        }
+        else
+        {
+            StatusText.Text = "Emulation paused.";
+        }
+    }
+
+    private void OnStop(object? sender, RoutedEventArgs e)
+    {
+        AsyncEvent.Run(StopEmulationAsync, "stopping emulation");
+    }
+
+    private async Task StopEmulationAsync()
+    {
+        StopGdbStub();
+        if (_netplay is not null)
+        {
+            await StopNetplayAsync().ConfigureAwait(true);
+        }
+
+        _focusPause.Clear();
+        _escapeQuit.Disarm();
+        _gamepad?.ResetHotkeyState();
+        HideLoadingOverlay();
+        StopAudioRecording();
+        StopGifRecording();
+        StopMp4Recording();
+        StopMovie(save: true);
+        StopInputRecording(save: true);
+        CancelFastForward();
+
+        // Stop, not pause: join the core thread and reset the machine so a later
+        // Start (or a new game selection) begins from a known state.
+        if (_runner?.StopAndWait() == false)
+        {
+            StatusText.Text = "The core thread did not stop; try again before resetting the machine.";
+            // A slow stop is a handled environmental condition (blocking disc read or
+            // audio-driver callback), not an emulator fault.
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
+                "Emulation stop timed out; the machine was not reset.");
+            return;
+        }
+
+        _gameSessionActive = false;
+        _ipcLastStatus = null;
+
+        _playtime.Stop();
+        RefreshLibraryDecorations();
+        FlushNvram();
+        _machine?.Memory.ClearRam();
+        _machine?.Reset();
+        _achievements?.EndGame();
+        _running = false;
+        StopDisplayRefresh();
+        _presentCadence.Reset();
+        ResetOverlayStatistics();
+        InvalidateMemorySnapshot();
+        InvalidateHardwareSnapshot();
+        _cadenceLogTimestamp = 0;
+        SetPlayState(running: false);
+        ShowLibraryView();
+        StatusText.Text = "Emulation stopped.";
+        _logger.ForCategory(LogCategory.Host).Information("Emulation stopped.");
+    }
+
+    private void SetPlayState(bool running)
+    {
+        _displaySleep.SetRunning(running);
+        var label = Localizer.Translate(running ? "ui.pause" : "ui.start");
+        PlayPauseText.Text = label;
+        PlayPauseMenuItem.Header = label;
+        HeaderPlayPauseText.Text = label;
+        if (this.FindResource(running ? "IconPause" : "IconPlay") is Geometry icon)
+        {
+            PlayPauseIcon.Data = icon;
+            HeaderPlayPauseIcon.Data = icon;
+        }
+    }
+
+    private void OnReset(object? sender, RoutedEventArgs e)
+    {
+        if (_netplay is not null)
+        {
+            ShowOsd("Stop the netplay session before resetting.", OsdSeverity.Warning);
+            return;
+        }
+
+        ResetMachine();
+    }
+
+    private void OnResetOdeSession(object? sender, RoutedEventArgs e)
+    {
+        if (_machine is null || !_machine.Cdrom.OdeEnabled)
+        {
+            ShowOsd("ODE is not configured.", OsdSeverity.Warning);
+            return;
+        }
+
+        FiveDoMachine machine = _machine;
+        string? root = machine.Cdrom.OdeRoot;
+        if (_runner is not null)
+        {
+            _runner.Invoke(() => machine.Cdrom.OdeRoot = root);
+        }
+        else
+        {
+            machine.Cdrom.OdeRoot = root;
+        }
+
+        UpdateOdeMenu();
+        StatusText.Text = "ODE session reset.";
+        ShowOsd("ODE session reset; save states are available.", OsdSeverity.Success);
+        _logger.ForCategory(LogCategory.Storage).Information(
+            "ODE session reset at {Root}.",
+            root);
+    }
+
+    private void UpdateOdeMenu()
+    {
+        ResetOdeSessionMenuItem.IsEnabled = _machine?.Cdrom.OdeEnabled == true;
+    }
+
+    private void OnRewind(object? sender, RoutedEventArgs e)
+    {
+        if (_netplay is not null)
+        {
+            ShowOsd("Rewind is disabled during netplay.", OsdSeverity.Warning);
+            return;
+        }
+
+        RewindSeconds(1);
+    }
+
+    private void OnRewindFrame(object? sender, RoutedEventArgs e)
+    {
+        if (_netplay is not null)
+        {
+            ShowOsd("Rewind is disabled during netplay.", OsdSeverity.Warning);
+            return;
+        }
+
+        RewindFrames(1);
+    }
+
+    private void OnFastForward(object? sender, RoutedEventArgs e)
+    {
+        if (_netplay is not null)
+        {
+            FastForwardMenuItem.IsChecked = false;
+            ShowOsd("Fast-forward is disabled during netplay.", OsdSeverity.Warning);
+            return;
+        }
+
+        if (FastForwardMenuItem.IsChecked)
+        {
+            StartFastForward();
+            if (!_fastForwardHeld)
+            {
+                FastForwardMenuItem.IsChecked = false;
+            }
+        }
+        else
+        {
+            StopFastForward();
+        }
+    }
+
+    private void OnSlowMotionHalf(object? sender, RoutedEventArgs e)
+    {
+        SetSlowMotion(SlowMotionHalfMenuItem.IsChecked ? 2 : 1);
+    }
+
+    private void OnSlowMotionQuarter(object? sender, RoutedEventArgs e)
+    {
+        SetSlowMotion(SlowMotionQuarterMenuItem.IsChecked ? 4 : 1);
+    }
+
+    private void SetSlowMotion(int factor)
+    {
+        if (factor is not (1 or 2 or 4))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(factor),
+                factor,
+                "The slow-motion factor must be 1 (off), 2 (half speed), or 4 (quarter speed).");
+        }
+
+        if (_netplay is not null)
+        {
+            UpdateSlowMotionUi();
+            ShowOsd("Slow motion is disabled during netplay.", OsdSeverity.Warning);
+            return;
+        }
+
+        if (_runner is null || _machine is null)
+        {
+            UpdateSlowMotionUi();
+            StatusText.Text = "Open a 3DO BIOS before using slow motion.";
+            ShowOsd("Open a 3DO BIOS before using slow motion.", OsdSeverity.Warning);
+            return;
+        }
+
+        if (factor > 1)
+        {
+            if (IsHardcoreBlocked("Slow motion"))
+            {
+                UpdateSlowMotionUi();
+                return;
+            }
+
+            CancelFastForward();
+            if (_mp4Recorder is not null)
+            {
+                StopMp4Recording();
+                ShowOsd("MP4 recording stopped for slow motion.", OsdSeverity.Warning);
+            }
+        }
+
+        _runner.SlowMotionFactor = factor;
+        UpdateSlowMotionUi();
+        bool stretchedAudio = factor == 2
+            && _audioController.IsTimeStretchActive;
+        switch (factor)
+        {
+            case 2:
+                StatusText.Text = "Slow motion 0.5x.";
+                ShowOsd(stretchedAudio
+                    ? "Slow motion 0.5x. Audio is time-stretched."
+                    : "Slow motion 0.5x. Audio is muted.");
+                break;
+            case 4:
+                StatusText.Text = "Slow motion 0.25x.";
+                ShowOsd("Slow motion 0.25x. Audio is muted.");
+                break;
+            default:
+                StatusText.Text = "Slow motion off.";
+                ShowOsd("Slow motion off.");
+                break;
+        }
+    }
+
+    private void CycleSlowMotion()
+    {
+        int current = _runner?.SlowMotionFactor ?? 1;
+        SetSlowMotion(current switch
+        {
+            2 => 4,
+            4 => 1,
+            _ => 2,
+        });
+    }
+
+    private void UpdateSlowMotionUi()
+    {
+        int factor = _runner?.SlowMotionFactor ?? 1;
+        if (SlowMotionHalfMenuItem is not null)
+        {
+            SlowMotionHalfMenuItem.IsChecked = factor == 2;
+        }
+
+        if (SlowMotionQuarterMenuItem is not null)
+        {
+            SlowMotionQuarterMenuItem.IsChecked = factor == 4;
+        }
+
+        if (QuickMenuSlowMotionButton is not null)
+        {
+            QuickMenuSlowMotionButton.Content = factor switch
+            {
+                2 => "Slow Motion (0.5x)",
+                4 => "Slow Motion (0.25x)",
+                _ => "Slow Motion",
+            };
+        }
+    }
+
+    private void ResetMachine()
+    {
+        CancelFastForward();
+        _runner?.Invoke(() =>
+        {
+            _machine?.Reset();
+            _achievements?.ResetRuntime();
+        });
+        StatusText.Text = "Reset.";
+        ShowOsd("Console reset.");
+        _logger.ForCategory(LogCategory.Machine).Information("Machine reset.");
+    }
+}

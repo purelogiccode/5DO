@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-20
 **Release:** v1.27.0 (per-game configuration, per-game save states, and audio sync)
-**Suite:** 3,621/3,621
+**Suite:** 3,642/3,642
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -664,7 +664,7 @@ history remains in git history; the checklist below is the current record.
 
 Architecture review follow-up. All items preserve emulation behavior and compatibility
 output. Evidence: Debug and Release builds 0 warnings/0 errors; Debug and Release
-suites both 3,621/3,621; `dotnet restore 5DO.sln --locked-mode`;
+suites both 3,642/3,642; `dotnet restore 5DO.sln --locked-mode`;
 `dotnet format --verify-no-changes`; `python -m mkdocs build --strict`; review findings
 and implementation in `Architecture.md` and `DeveloperGuide.md`.
 
@@ -712,10 +712,18 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   `MemoryCommand`, `BenchCommand`, `SelfTestCommand`, and `DisassembleCommand`, with
   shared `ParsedOptions`/`InlineProgress` helpers in `CliOptions.cs` and shared
   dispatch/parsing/session helpers left in `Program.cs`; `CpuFrameSurface` owns the CPU
-  bitmap/pixel/timer loop; `OsdOverlayPresenter` owns the OSD queue/rows/timer; and
+  bitmap/pixel/timer loop; `OsdOverlayPresenter` owns the OSD queue/rows/timer;
+  `AudioOutputController` owns the live OpenAL output lifecycle, device-notice
+  marshaling/deduplication, and the channel-swap/time-stretch live sink chain;
+  `ViewerSnapshotBroker<T>` owns the thread-safe memory/hardware viewer snapshot handoff;
+  `MainWindow` is split into domain partials (`Media`, `Session`, `SaveState`, `Capture`,
+  `Library`, `Dialogs`, `Viewers`, `Settings`, `Overlay`, `Presentation`, `Machine`,
+  `Input`, `Ipc`, `Netplay`, `Debug`), leaving `MainWindow.axaml.cs` at ~1,700 lines; and
   `ScreenshotNaming` owns unique-path/sanitize rules in Host. Headless lifecycle coverage:
-  `tests/FiveDo.Tests/Host/GameSessionBootstrapperTests.cs`. Remaining handler grouping
-  in `MainWindow`/`Program.cs` is incremental for future feature work.
+  `tests/FiveDo.Tests/Host/GameSessionBootstrapperTests.cs`,
+  `Frontend/AudioOutputControllerTests.cs`, and `Frontend/ViewerSnapshotBrokerTests.cs`.
+  Remaining handler grouping in `MainWindow`/`Program.cs` is incremental for future
+  feature work.
 - [X] **ARCH-06 - Host module boundaries, IPC decoupling, and Core file-I/O removal.**
   `FiveDo.Platform` now owns `PortablePaths` and `InstanceLock`; Core has no direct
   filesystem operations (guarded by `DependencyRuleTests`). Host modules have explicit
