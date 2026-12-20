@@ -25,19 +25,20 @@ Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes`, `j
 inspectcode --severity=WARNING` (0 results), `mkdocs build --strict` plus the
 compatibility-site data check, and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.27.0`).
 All five local RID archives (win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64)
-were rebuilt from final seed-update commit `415990ca` and verified: `PACKAGE.txt` 1.27.0,
-required docs/licenses, no stray PDB/XML files, PE/ELF/Mach-O architectures, win-arm64
-app-local runtime DLLs, macOS MoltenVK/Vulkan loader, and ten loose `game-configs/*.json`
-files matching the source hashes in every archive. The extracted win-x64 bundle CLI
-reports `5DO 1.27.0`, passes `selftest` 15/15 and `FRONTEND SMOKE OK 1.27.0`, and passed
-fresh-data seeding with the SF2 250 ms audio-sync override, external-edit/unknown-field
-persistence, seed-revision updates, the Eye of Typhoon legacy unmarked seed migration to
-`4,0,9,6`, final-binary CLI validation, and legacy `settings.json` migration; local
-copies and `SHA256SUMS.txt` are under `src/FiveDo.Frontend.Avalonia/bin/Release` (the
-macOS archive is the tar.gz intermediate pending the native DMG workflow). CI (run
-`50647258916`), Docs (`50647258907`), CodeQL (`50647258901`), Scorecard (`50647258900`),
-and Platform runtime validation (`50647258860`) passed on `415990ca`. The `v1.27.0` tag
-and native release
+were rebuilt from coverless-view commit `bf78635b` and verified: `PACKAGE.txt`
+1.27.0/`bf78635b`, required docs/licenses, no stray PDB/XML files, PE/ELF/Mach-O
+architectures, win-arm64 app-local runtime DLLs, macOS MoltenVK/Vulkan loader, and ten
+loose `game-configs/*.json` files matching the source hashes in every archive. The
+extracted win-x64 bundle CLI reports `5DO 1.27.0`, passes `selftest` 15/15 and
+`FRONTEND SMOKE OK 1.27.0`, and passed fresh-data seeding with the SF2 250 ms audio-sync
+override, external-edit/unknown-field persistence, seed-revision updates, the Eye of
+Typhoon legacy unmarked seed migration to `4,0,9,6`, final-binary CLI validation, and
+legacy `settings.json` migration; the source-tree smoke also passed with persisted
+`LibraryViewMode=CoverlessList`. Local copies and `SHA256SUMS.txt` are under
+`src/FiveDo.Frontend.Avalonia/bin/Release` (the macOS archive is the tar.gz intermediate
+pending the native DMG workflow). CI (run `50657689333`), Docs (`50657689175`), CodeQL
+(`50657689172`), Scorecard (`50657689121`), and Platform runtime validation
+(`50657689161`) passed on `bf78635b`. The `v1.27.0` tag and native release
 assets/packages remain pending; the tag has not been created yet. Details:
 [ReleaseNotes-1.27.0.md](ReleaseNotes-1.27.0.md),
 [ImplementationPlan.md](ImplementationPlan.md), [TestCorpus.md](TestCorpus.md),

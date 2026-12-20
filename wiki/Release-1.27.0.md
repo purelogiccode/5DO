@@ -36,11 +36,13 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
   InspectCode (0 results), `mkdocs --strict`, compatibility-site data check, and desktop
   smoke (`FRONTEND SMOKE OK 1.27.0`) passed.
 - All five local RID archives (win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64)
-  built and verified: ten loose `game-configs/*.json` hashes match in every archive,
-  architectures and macOS MoltenVK loader present, and the extracted win-x64 bundle CLI
-  reports `5DO 1.27.0`, passes `selftest` 15/15, fresh seeding, edited-config/seed
-  persistence, seed-revision updates, and legacy migration. The tag, native macOS DMG,
-  installers, Linux packages, checksums, and CI runs remain pending.
+  built from `bf78635b` and verified: ten loose `game-configs/*.json` hashes match in
+  every archive, architectures and macOS MoltenVK loader present, and the extracted
+  win-x64 bundle CLI reports `5DO 1.27.0`, passes `selftest` 15/15, fresh seeding,
+  edited-config/seed persistence, seed-revision updates, and legacy migration, plus
+  source-tree smoke with persisted `LibraryViewMode=CoverlessList`. CI, Docs, CodeQL,
+  Scorecard, and Platform runtime workflows passed on `bf78635b`; the tag, native macOS
+  DMG, installers, Linux packages, and checksums remain pending.
 
 See [WhatsNew](https://purelogiccode.github.io/5DO/WhatsNew.html) and
 [ReleaseNotes-1.27.0](https://purelogiccode.github.io/5DO/ReleaseNotes-1.27.0.html) for

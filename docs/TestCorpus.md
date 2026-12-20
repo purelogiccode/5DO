@@ -5833,4 +5833,15 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
   while the thumbnail list keeps its `Cover` binding. Full Debug and Release suites
   **3,560/3,560** each; Debug/Release build 0 warnings/0 errors, `dotnet format
   --verify-no-changes`, InspectCode (0 results), `mkdocs build --strict`,
-  compatibility-site data check, and desktop smoke passed.
+  compatibility-site data check, and desktop smoke passed; source-tree smoke also passed
+  with persisted `LibraryViewMode=CoverlessList`.
+- **Rebuilt bundles and CI (2026-12-20).** Rebuilt all five RID archives from
+  `bf78635b` and verified checksums (`7414488b...` win-x64, `a7372fa4...` win-arm64,
+  `5f460ad7...` linux-x64, `a6c50d6f...` linux-arm64, `f5745dd2...` osx-arm64),
+  `PACKAGE.txt` 1.27.0/`bf78635b`, required docs/licenses, no stray PDB/XML,
+  PE/ELF/Mach-O architectures, win-arm64 app-local runtime DLLs, macOS
+  MoltenVK/Vulkan loader, and all ten loose `game-configs/*.json` hashes. The extracted
+  win-x64 bundle passed `selftest` 15/15, `FRONTEND SMOKE OK 1.27.0`, seeding, CLI, and
+  legacy migration checks. CI run `50657689333`, Docs `50657689175`, CodeQL
+  `50657689172`, Scorecard `50657689121`, and Platform runtime `50657689161` passed on
+  `bf78635b`; the tag has not been created.
