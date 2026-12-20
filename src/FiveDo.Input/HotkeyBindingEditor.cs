@@ -189,9 +189,10 @@ public sealed class HotkeyBindingEditor
         ArgumentNullException.ThrowIfNull(profile);
         var conflicts = new List<string>();
         var keys = new Dictionary<string, HotkeyAction>(StringComparer.OrdinalIgnoreCase);
-        foreach ((HotkeyAction action, var key) in _bindings)
+        foreach ((HotkeyAction action, var rawKey) in _bindings)
         {
-            if (string.IsNullOrWhiteSpace(key))
+            string key = KeyNames.Normalize(rawKey);
+            if (key.Length == 0)
             {
                 continue;
             }
@@ -199,7 +200,7 @@ public sealed class HotkeyBindingEditor
             if (keys.TryGetValue(key, out HotkeyAction existing))
             {
                 conflicts.Add(
-                    $"Hotkey '{key}' is bound to both {GetDisplayName(existing)} and {GetDisplayName(action)}.");
+                    $"Hotkey '{KeyNames.DisplayName(key)}' is bound to both {GetDisplayName(existing)} and {GetDisplayName(action)}.");
             }
             else
             {
@@ -209,9 +210,10 @@ public sealed class HotkeyBindingEditor
 
         for (var i = 0; i < profile.Players.Length; i++)
         {
-            foreach ((var key, ControllerButton button) in profile.Players[i].Keyboard)
+            foreach ((var rawKey, ControllerButton button) in profile.Players[i].Keyboard)
             {
-                if (string.IsNullOrWhiteSpace(key)
+                string key = KeyNames.Normalize(rawKey);
+                if (key.Length == 0
                     || button == ControllerButton.None
                     || !keys.TryGetValue(key, out HotkeyAction action))
                 {
@@ -219,7 +221,7 @@ public sealed class HotkeyBindingEditor
                 }
 
                 conflicts.Add(
-                    $"Hotkey '{key}' ({GetDisplayName(action)}) is also bound to Player {i + 1} {button}.");
+                    $"Hotkey '{KeyNames.DisplayName(key)}' ({GetDisplayName(action)}) is also bound to Player {i + 1} {button}.");
             }
         }
 

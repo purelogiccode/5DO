@@ -334,16 +334,36 @@ public sealed class NetplayMultiplayerTests
         byte[] delays = [2, 3];
         byte[] secret = Enumerable.Range(1, 32).Select(static value => (byte)value).ToArray();
         byte spectatorSlot = LobbyProtocol.SpectatorSlot(0);
-        LockstepSession host = CreateEncryptedSession(hub, 0, 2, delays, false, 1, secret);
-        LockstepSession join = CreateEncryptedSession(hub, 1, 2, delays, false, 0, secret);
-        LockstepSession spectator = CreateEncryptedSession(
+        EncryptedNetplayTransport hostTransport = CreateEncryptedTransport(
+            hub,
+            0,
+            2,
+            false,
+            1,
+            secret);
+        EncryptedNetplayTransport joinTransport = CreateEncryptedTransport(
+            hub,
+            1,
+            2,
+            false,
+            0,
+            secret);
+        EncryptedNetplayTransport spectatorTransport = CreateEncryptedTransport(
             hub,
             spectatorSlot,
             2,
-            delays,
             true,
             0,
             secret);
+        CompleteEncryptedHandshakes(hostTransport, joinTransport, spectatorTransport);
+        LockstepSession host = CreateEncryptedSession(hostTransport, 0, 2, delays, false);
+        LockstepSession join = CreateEncryptedSession(joinTransport, 1, 2, delays, false);
+        LockstepSession spectator = CreateEncryptedSession(
+            spectatorTransport,
+            spectatorSlot,
+            2,
+            delays,
+            true);
         Assert.True(host.StartNegotiated());
         Assert.True(join.StartNegotiated());
         Assert.True(spectator.StartNegotiated());
@@ -616,15 +636,13 @@ public sealed class NetplayMultiplayerTests
             frame => InputFor(slot, frame));
     }
 
-    private static LockstepSession CreateEncryptedSession(
+    private static EncryptedNetplayTransport CreateEncryptedTransport(
         InMemoryHub hub,
         byte slot,
         int playerCount,
-        byte[] delays,
         bool isSpectator,
         byte defaultRemote,
-        byte[] secret,
-        long firstFrame = 0)
+        byte[] secret)
     {
         var context = new NetplaySecurityContext
         {
@@ -637,7 +655,63 @@ public sealed class NetplayMultiplayerTests
             SessionId = SessionId,
             ContentHash = ContentHash,
         };
-        var transport = new EncryptedNetplayTransport(hub.Add(slot), context);
+        return new EncryptedNetplayTransport(hub.Add(slot), context);
+    }
+
+    private static void CompleteEncryptedHandshakes(params EncryptedNetplayTransport[] transports)
+    {
+        ReadOnlySpan<byte> markerMagic = [0x54, 0x45, 0x53, 0x54, 0x4D, 0x53, 0x47];
+        var expected = new HashSet<(byte Source, byte Destination)>();
+        foreach (EncryptedNetplayTransport transport in transports)
+        {
+            byte local = transport.Context.LocalSlot;
+            foreach (byte peer in transport.Peers)
+            {
+                expected.Add((local, peer));
+                byte[] marker = new byte[markerMagic.Length + 2];
+                markerMagic.CopyTo(marker);
+                marker[^2] = local;
+                marker[^1] = peer;
+                transport.SendTo(peer, marker);
+            }
+        }
+
+        var received = new HashSet<(byte Source, byte Destination)>();
+        byte[] buffer = new byte[1024];
+        var timeout = System.Diagnostics.Stopwatch.StartNew();
+        while (received.Count < expected.Count && timeout.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            var progressed = false;
+            foreach (EncryptedNetplayTransport transport in transports)
+            {
+                while (transport.TryReceiveFrom(buffer, out int length, out byte source))
+                {
+                    if (length >= markerMagic.Length
+                        && buffer.AsSpan(0, markerMagic.Length).SequenceEqual(markerMagic))
+                    {
+                        received.Add((source, transport.Context.LocalSlot));
+                        progressed = true;
+                    }
+                }
+            }
+
+            if (!progressed)
+            {
+                Thread.Sleep(1);
+            }
+        }
+
+        Assert.Equal(expected.Count, received.Count);
+    }
+
+    private static LockstepSession CreateEncryptedSession(
+        EncryptedNetplayTransport transport,
+        byte slot,
+        int playerCount,
+        byte[] delays,
+        bool isSpectator,
+        long firstFrame = 0)
+    {
         return new LockstepSession(
             transport,
             new NetplayOptions

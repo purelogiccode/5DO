@@ -423,6 +423,266 @@ public sealed class GameConfigStoreTests
             reloaded.CreateEffectiveForGame("A1B2C3D4").ResolveOverscan());
     }
 
+    [Fact]
+    public void EnsureSeeded_PreservesNotesAndTitleMatchesFromBundledSeeds()
+    {
+        using var temp = new TemporaryDirectory();
+        string seedDirectory = Path.Combine(temp.Path, "seed");
+        string userDirectory = Path.Combine(temp.Path, "user");
+        Directory.CreateDirectory(seedDirectory);
+        File.WriteAllText(
+            Path.Combine(seedDirectory, "ABC123.json"),
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 1,
+              "gameId": "ABC123",
+              "title": "Test Game",
+              "titleMatches": [ "Test Game" ],
+              "recommended": {
+                "overscan": { "left": 4, "top": 0, "right": 4, "bottom": 4 }
+              },
+              "notes": "Keep this note."
+            }
+            """);
+
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+
+        string seededJson = File.ReadAllText(Path.Combine(userDirectory, "ABC123.json"));
+        Assert.Contains("\"notes\": \"Keep this note.\"", seededJson, StringComparison.Ordinal);
+        Assert.Contains("\"titleMatches\"", seededJson, StringComparison.Ordinal);
+        Assert.Contains("\"seedRecommendationHash\"", seededJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EnsureSeeded_SameSourceAndUserDirectory_StampsMarkersWithoutLosingFields()
+    {
+        using var temp = new TemporaryDirectory();
+        string configPath = Path.Combine(temp.Path, "ABC123.json");
+        File.WriteAllText(
+            configPath,
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 1,
+              "gameId": "ABC123",
+              "title": "Test Game",
+              "recommended": {
+                "overscan": { "left": 4, "top": 0, "right": 4, "bottom": 4 }
+              },
+              "notes": "Portable note."
+            }
+            """);
+
+        GameConfigStore.EnsureSeeded(temp.Path, temp.Path);
+
+        GameConfigDocument stamped = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(configPath),
+            "ABC123");
+        Assert.Equal(1, stamped.SeedRevision);
+        Assert.False(string.IsNullOrWhiteSpace(stamped.SeedRecommendationHash));
+        Assert.Contains("Portable note.", File.ReadAllText(configPath), StringComparison.Ordinal);
+
+        var settings = new AppSettings();
+        GameConfigStore.LoadInto(settings, temp.Path);
+        Assert.True(GameConfigStore.SaveFromSettings(settings, temp.Path));
+        GameConfigDocument afterSave = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(configPath),
+            "ABC123");
+        Assert.Equal(1, afterSave.SeedRevision);
+        Assert.Equal(stamped.SeedRecommendationHash, afterSave.SeedRecommendationHash, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void Save_LeavesExternallyEditedConfigAloneUntilThatGameChanges()
+    {
+        using var temp = new TemporaryDirectory();
+        string settingsPath = Path.Combine(temp.Path, "settings.json");
+        string configPath = Path.Combine(temp.Path, "game-configs", "ABC123.json");
+        var settings = new AppSettings();
+        GameSettingsOverrides.Set(settings, "ABC123", "renderer", "Vulkan");
+        Assert.True(AppSettingsStore.Save(settings, settingsPath));
+        Assert.True(File.Exists(configPath));
+
+        string external = File.ReadAllText(configPath).Replace(
+            "\"Vulkan\"",
+            "\"Software\"",
+            StringComparison.Ordinal);
+        File.WriteAllText(configPath, external);
+        settings.BiosPath = "changed.bin";
+        Assert.True(AppSettingsStore.Save(settings, settingsPath));
+
+        Assert.Equal(external, File.ReadAllText(configPath), StringComparer.Ordinal);
+
+        GameSettingsOverrides.Set(settings, "ABC123", "renderer", "OpenGl");
+        Assert.True(AppSettingsStore.Save(settings, settingsPath));
+        string updated = File.ReadAllText(configPath);
+        Assert.Contains("\"OpenGl\"", updated, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"Software\"", updated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Save_PreservesUnknownConfigFieldsWhenPerGameSettingsChange()
+    {
+        using var temp = new TemporaryDirectory();
+        string settingsPath = Path.Combine(temp.Path, "settings.json");
+        string configDirectory = Path.Combine(temp.Path, "game-configs");
+        Directory.CreateDirectory(configDirectory);
+        string configPath = Path.Combine(configDirectory, "ABC123.json");
+        File.WriteAllText(
+            configPath,
+            """
+            {
+              "schemaVersion": 1,
+              "gameId": "ABC123",
+              "title": "Test Game",
+              "notes": "User documentation.",
+              "overrides": {
+                "renderer": "Vulkan"
+              }
+            }
+            """);
+
+        AppSettings loaded = AppSettingsStore.Load(settingsPath);
+        GameSettingsOverrides.Set(loaded, "ABC123", "volume", "0.5");
+        Assert.True(AppSettingsStore.Save(loaded, settingsPath));
+
+        string saved = File.ReadAllText(configPath);
+        Assert.Contains("\"notes\": \"User documentation.\"", saved, StringComparison.Ordinal);
+        Assert.Contains("\"audioVolume\": 0.5", saved, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EnsureGameConfigFile_CreatesDocumentForUnseededGameAndKeepsExistingFile()
+    {
+        using var temp = new TemporaryDirectory();
+        string settingsPath = Path.Combine(temp.Path, "settings.json");
+        var settings = new AppSettings();
+
+        string configPath = AppSettingsStore.EnsureGameConfigFile(
+            settings,
+            "ABC123",
+            settingsPath,
+            title: "Test Game");
+
+        Assert.True(File.Exists(configPath));
+        GameConfigDocument document = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(configPath),
+            "ABC123");
+        Assert.Equal("ABC123", document.GameId);
+        Assert.Equal("Test Game", document.Title);
+        Assert.Null(document.Recommended);
+        Assert.Null(document.Overrides);
+
+        File.WriteAllText(configPath, "{\"schemaVersion\":1,\"gameId\":\"ABC123\",\"notes\":\"manual\"}");
+        AppSettingsStore.EnsureGameConfigFile(settings, "ABC123", settingsPath);
+        Assert.Contains("\"manual\"", File.ReadAllText(configPath), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_DuplicateGameIdPrefersCanonicalFileName()
+    {
+        using var temp = new TemporaryDirectory();
+        string configDirectory = Path.Combine(temp.Path, "game-configs");
+        Directory.CreateDirectory(configDirectory);
+        File.WriteAllText(
+            Path.Combine(configDirectory, "000-backup.json"),
+            """
+            {
+              "schemaVersion": 1,
+              "gameId": "ABC123",
+              "overrides": { "renderer": "Software" }
+            }
+            """);
+        File.WriteAllText(
+            Path.Combine(configDirectory, "ABC123.json"),
+            """
+            {
+              "schemaVersion": 1,
+              "gameId": "ABC123",
+              "overrides": { "renderer": "Vulkan" }
+            }
+            """);
+
+        AppSettings loaded = AppSettingsStore.Load(Path.Combine(temp.Path, "settings.json"));
+
+        Assert.Equal(VideoRendererKind.Vulkan, loaded.CreateEffectiveForGame("ABC123").Renderer);
+    }
+
+    [Fact]
+    public void Load_NewerSchemaConfigIsBackedUpAndNotRewritten()
+    {
+        using var temp = new TemporaryDirectory();
+        string settingsPath = Path.Combine(temp.Path, "settings.json");
+        string configDirectory = Path.Combine(temp.Path, "game-configs");
+        Directory.CreateDirectory(configDirectory);
+        string configPath = Path.Combine(configDirectory, "ABC123.json");
+        const string original = """
+            {
+              "schemaVersion": 2,
+              "gameId": "ABC123",
+              "title": "Future Game",
+              "recommended": {
+                "overscan": { "left": 1, "top": 2, "right": 3, "bottom": 4 }
+              },
+              "overrides": {
+                "renderer": "Vulkan"
+              },
+              "futureField": "keep"
+            }
+            """;
+        File.WriteAllText(configPath, original);
+
+        AppSettings loaded = AppSettingsStore.Load(settingsPath);
+        Assert.Equal(VideoRendererKind.Vulkan, loaded.CreateEffectiveForGame("ABC123").Renderer);
+        Assert.Equal(
+            new CropInsets(1, 2, 3, 4),
+            loaded.CreateEffectiveForGame("ABC123").ResolveOverscan());
+        string backupPath = configPath + ".v2.bak";
+        Assert.True(File.Exists(backupPath));
+        Assert.Equal(original, File.ReadAllText(backupPath));
+
+        loaded.BiosPath = "changed.bin";
+        Assert.True(AppSettingsStore.Save(loaded, settingsPath));
+        Assert.Equal(original, File.ReadAllText(configPath));
+    }
+
+    [Fact]
+    public void LegacySettings_MergeIntoExistingPartialOverrides()
+    {
+        using var temp = new TemporaryDirectory();
+        string settingsPath = Path.Combine(temp.Path, "settings.json");
+        string configDirectory = Path.Combine(temp.Path, "game-configs");
+        Directory.CreateDirectory(configDirectory);
+        File.WriteAllText(
+            Path.Combine(configDirectory, "ABC123.json"),
+            """
+            {
+              "schemaVersion": 1,
+              "gameId": "ABC123",
+              "overrides": { "renderer": "Vulkan" }
+            }
+            """);
+        File.WriteAllText(
+            settingsPath,
+            """
+            {
+              "SettingsVersion": 18,
+              "FixModeOverrides": { "ABC123": "BitTiming2" },
+              "BiosOverrides": { "ABC123": "0123456789abcdef0123456789abcdef" }
+            }
+            """);
+
+        AppSettings loaded = AppSettingsStore.Load(settingsPath);
+        AppSettings effective = loaded.CreateEffectiveForGame("ABC123");
+
+        Assert.Equal(VideoRendererKind.Vulkan, effective.Renderer);
+        Assert.Equal(FixMode.BitTiming2, loaded.GetFixModeOverride("ABC123"));
+        Assert.Equal(
+            "0123456789abcdef0123456789abcdef",
+            effective.GetBiosOverride("ABC123"));
+    }
+
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

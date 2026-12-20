@@ -74,6 +74,77 @@ public sealed class CliStateSlotsTests
         }
     }
 
+    [Fact]
+    public void StateSlots_TextOutputIncludesGameScopeForMultipleDirectories()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-cli-state-slots-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            WriteSlot(directory, "9F7D72BC", 0, "Alone in the Dark");
+            WriteSlot(directory, "D7672550", 0, "Road Rash");
+
+            CliResult result = Invoke("state", "slots", directory, "--count", "1");
+
+            Assert.Equal(0, result.Code);
+            Assert.Contains("[9F7D72BC] slot 00: Alone in the Dark", result.Output, StringComparison.Ordinal);
+            Assert.Contains("[D7672550] slot 00: Road Rash", result.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StateSlots_GameFilterMigratesLegacyRootSlot()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-cli-state-slots-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(directory, "slot-00.tdos"), [1, 2, 3, 4]);
+            File.WriteAllText(
+                Path.Combine(directory, "slot-00.json"),
+                JsonSerializer.Serialize(
+                    new SaveStateSlotMetadata(
+                        0,
+                        "9F7D72BC",
+                        "Alone in the Dark",
+                        DateTimeOffset.UtcNow,
+                        10),
+                    SaveStateSlotJsonContext.Default.SaveStateSlotMetadata));
+
+            CliResult result = Invoke(
+                "state",
+                "slots",
+                directory,
+                "--game",
+                "9F7D72BC",
+                "--count",
+                "1",
+                "--json");
+
+            Assert.Equal(0, result.Code);
+            using JsonDocument json = JsonDocument.Parse(result.Output);
+            JsonElement slot = Assert.Single(json.RootElement.EnumerateArray());
+            Assert.True(slot.GetProperty("Exists").GetBoolean());
+            Assert.Contains(
+                Path.Combine("9F7D72BC", "slot-00.tdos"),
+                slot.GetProperty("StatePath").GetString()!,
+                StringComparison.OrdinalIgnoreCase);
+            Assert.False(File.Exists(Path.Combine(directory, "slot-00.tdos")));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static void WriteSlot(string root, string gameId, int slot, string gameName)
     {
         string directory = SaveStateLayout.GetGameDirectory(root, gameId);

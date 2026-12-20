@@ -173,9 +173,21 @@ public sealed class SaveStateSlotManager
         ArgumentNullException.ThrowIfNull(machine);
         var target = slot ?? CurrentSlot;
         ValidateSlot(target);
-        if (string.IsNullOrWhiteSpace(gameId) && IsPerGame)
+        if (IsPerGame)
         {
-            gameId = GameId;
+            if (string.IsNullOrWhiteSpace(gameId))
+            {
+                gameId = GameId;
+            }
+            else if (!string.Equals(
+                    SaveSlotQuery.NormalizeGameId(gameId),
+                    GameId,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    $"Save slot {target + 1} belongs to game {GameId}, not {gameId}.",
+                    nameof(gameId));
+            }
         }
 
         System.IO.Directory.CreateDirectory(Directory);

@@ -3121,12 +3121,13 @@ internal static class Program
             throw new ArgumentException("settings game needs --game <gameId|disc>.", nameof(options));
         }
 
-        string? gameId = ResolveGameIdValue(gameValue);
-        if (gameId is null)
+        string? resolvedGameId = ResolveGameIdValue(gameValue);
+        if (resolvedGameId is null)
         {
             throw new ArgumentException($"Could not resolve a 3DO game ID from '{gameValue}'.", nameof(options));
         }
 
+        string gameId = NormalizePerGameId(resolvedGameId);
         string path = options.Get("--path") ?? AppSettingsStore.DefaultPath;
         if (string.Equals(subcommand, "path", StringComparison.OrdinalIgnoreCase))
         {
@@ -3204,7 +3205,9 @@ internal static class Program
 
             if (!all && cleared == 0)
             {
-                GameSettingsOverrides.Clear(settings, gameId);
+                throw new ArgumentException(
+                    "settings game clear needs --all or at least one override option.",
+                    nameof(options));
             }
 
             if (!AppSettingsStore.Save(settings, path))
@@ -5459,6 +5462,26 @@ internal static class Program
         return GamePatchStore.NormalizeGameId(text);
     }
 
+    private static string NormalizePerGameId(string gameId)
+    {
+        var normalized = gameId.Trim().ToUpperInvariant();
+        return normalized.Length > 8 ? normalized[..8] : normalized;
+    }
+
+    private static string DescribeSlotScope(string root, SaveStateSlotInfo slot)
+    {
+        string? slotDirectory = Path.GetDirectoryName(Path.GetFullPath(slot.StatePath));
+        if (string.IsNullOrWhiteSpace(slotDirectory))
+        {
+            return "root";
+        }
+
+        string relative = Path.GetRelativePath(Path.GetFullPath(root), slotDirectory);
+        return string.IsNullOrWhiteSpace(relative) || string.Equals(relative, ".", StringComparison.Ordinal)
+            ? "root"
+            : relative.Replace('\\', '/');
+    }
+
     private static CliGamePatchEntry ToCliGamePatchEntry(GamePatchEntry entry)
     {
         return new CliGamePatchEntry(
@@ -6463,6 +6486,7 @@ internal static class Program
             ParsedOptions slotOptions = Parse(args, startIndex: 2);
             var directory = slotOptions.Positional ?? throw new ArgumentException("state slots needs a directory.", nameof(args));
             var slotCount = slotOptions.GetInt("--count", 10);
+            SaveStateLayout.MigrateLegacyLayout(directory);
             IReadOnlyList<SaveStateSlotInfo> slots;
             if (!string.IsNullOrWhiteSpace(slotOptions.Get("--game")))
             {
@@ -6495,18 +6519,20 @@ internal static class Program
             }
             else
             {
+                bool filterByGame = !string.IsNullOrWhiteSpace(slotOptions.Get("--game"));
                 foreach (SaveStateSlotInfo slot in slots)
                 {
+                    string scope = filterByGame ? string.Empty : $"[{DescribeSlotScope(directory, slot)}] ";
                     if (!slot.Exists)
                     {
-                        Console.WriteLine($"slot {slot.Slot:D2}: empty");
+                        Console.WriteLine($"{scope}slot {slot.Slot:D2}: empty");
                         continue;
                     }
 
                     var savedAt = slot.SavedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "unknown";
                     var name = string.IsNullOrWhiteSpace(slot.GameName) ? "(unnamed)" : slot.GameName;
                     Console.WriteLine(
-                        $"slot {slot.Slot:D2}: {name}  frames={slot.FramesExecuted}  saved={savedAt}  "
+                        $"{scope}slot {slot.Slot:D2}: {name}  frames={slot.FramesExecuted}  saved={savedAt}  "
                         + $"size={slot.FileSize}{(slot.Error.Length > 0 ? $"  error={slot.Error}" : string.Empty)}");
                 }
             }
@@ -9588,8 +9614,11 @@ internal static class Program
     private static ParsedOptions ParseGameSettings(string[] args, int startIndex = 2)
     {
         var options = new ParsedOptions();
-        bool isClear = args.Length > startIndex
-            && string.Equals(args[startIndex], "clear", StringComparison.OrdinalIgnoreCase);
+        string subcommand = args.Length > startIndex && !args[startIndex].StartsWith("--", StringComparison.Ordinal)
+            ? args[startIndex].ToLowerInvariant()
+            : "show";
+        bool isClear = string.Equals(subcommand, "clear", StringComparison.OrdinalIgnoreCase);
+        bool isSet = string.Equals(subcommand, "set", StringComparison.OrdinalIgnoreCase);
         for (var i = startIndex; i < args.Length; i++)
         {
             string arg = args[i];
@@ -9601,23 +9630,48 @@ internal static class Program
 
             if (arg.StartsWith("--", StringComparison.Ordinal))
             {
-                if (isClear
-                    && (string.Equals(arg, "--all", StringComparison.OrdinalIgnoreCase)
-                        || Array.Exists(
-                            GameSettingOptions,
-                            item => string.Equals(item.Option, arg, StringComparison.OrdinalIgnoreCase))))
+                if (string.Equals(arg, "--game", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(arg, "--path", StringComparison.OrdinalIgnoreCase))
                 {
-                    options.Values[arg] = "true";
-                    continue;
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    {
+                        options.Values[arg] = args[++i];
+                        continue;
+                    }
+
+                    throw new ArgumentException($"Option '{arg}' requires a value.", nameof(args));
                 }
 
-                if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                bool isSettingOption = Array.Exists(
+                    GameSettingOptions,
+                    item => string.Equals(item.Option, arg, StringComparison.OrdinalIgnoreCase));
+                if (isClear)
                 {
-                    options.Values[arg] = args[++i];
-                    continue;
+                    if (string.Equals(arg, "--all", StringComparison.OrdinalIgnoreCase) || isSettingOption)
+                    {
+                        options.Values[arg] = "true";
+                        continue;
+                    }
+
+                    throw new ArgumentException(
+                        $"Unknown option '{arg}' for settings game clear.",
+                        nameof(args));
                 }
 
-                throw new ArgumentException($"Option '{arg}' requires a value.", nameof(args));
+                if (isSet && isSettingOption)
+                {
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    {
+                        options.Values[arg] = args[++i];
+                        continue;
+                    }
+
+                    throw new ArgumentException($"Option '{arg}' requires a value.", nameof(args));
+                }
+
+                throw new ArgumentException(
+                    $"Unknown option '{arg}' for settings game {subcommand}.",
+                    nameof(args));
             }
 
             options.Positional ??= arg;

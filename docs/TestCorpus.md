@@ -5709,3 +5709,26 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
   seeding (10 files), edited-recommendation/override persistence, seed-revision updates,
   legacy `settings.json` migration, and `settings game path --json`. CI and tag release
   workflow results remain pending; the tag has not been created.
+
+### 1.1dv Post-v1.26.0 deep review fixes (2026-12-20)
+
+- **Config/storage hardening.** Added baseline-aware per-game config saves that preserve
+  external edits, unknown fields (`notes`/`titleMatches`), and portable seed markers;
+  backed up newer-schema files and left them untouched; preferred canonical filenames
+  for duplicates; merged partial legacy overrides; skipped malformed configs without
+  poisoning bundled recommendations; and made export/import self-contained. Added
+  `EnsureGameConfigFile` for **Open config file** and synchronized legacy override
+  setters with `GameOverrides`.
+- **Save states, compatibility, and tests.** Normalized short/full game IDs for
+  autosave and per-game save validation, preserved existing companion files during
+  legacy migration, fixed Continue shelf and all-games Save Slots exact-slot loading,
+  migrated legacy slots in CLI `state slots --game`, honored configured `recommended`
+  sections in the Compatibility panel, and made the encrypted multi-peer netplay test
+  complete handshakes deterministically. CLI `settings game` rejects unknown options and
+  requires `--all` or a named flag for `clear`, normalizes `gameId` in JSON output,
+  `state slots` text output includes game-scope prefixes, and Enter/Backspace aliases
+  normalize in preview/conflict paths. Regression tests cover these fixes.
+- **Final validation.** Full Debug and Release suites **3,551/3,551** each; Debug/Release
+  build 0 warnings/0 errors; `dotnet format --verify-no-changes`, InspectCode
+  (0 results), `mkdocs build --strict`, compatibility-site data check, and desktop
+  smoke passed.

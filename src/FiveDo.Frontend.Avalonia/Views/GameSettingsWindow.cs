@@ -22,6 +22,7 @@ public sealed class GameSettingsWindow : Window
 
     private readonly AppSettings _settings;
     private readonly string _gameId;
+    private readonly string _gameName;
     private readonly Action? _changed;
     private readonly List<OverrideRow> _rows = [];
 
@@ -39,6 +40,7 @@ public sealed class GameSettingsWindow : Window
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
         _gameId = gameId;
+        _gameName = gameName;
         _changed = changed;
         Title = "Per-Game Settings";
         Width = 780;
@@ -324,7 +326,8 @@ public sealed class GameSettingsWindow : Window
                 "audio-sync" => overrides?.AudioSyncMilliseconds?.ToString(CultureInfo.InvariantCulture),
                 "nvram-storage" => overrides?.NvramStorageMode?.ToString(),
                 "nvram-version" => overrides?.NvramVersion?.ToString(CultureInfo.InvariantCulture),
-                "bios" => overrides?.BiosMd5 ?? _settings.GetBiosOverride(_gameId),
+                "bios" => FormatEditableBiosOverride(
+                    overrides?.BiosMd5 ?? _settings.GetBiosOverride(_gameId)),
                 _ => null,
             };
             row.Accessor.Set(value);
@@ -388,8 +391,11 @@ public sealed class GameSettingsWindow : Window
         _ = e;
         try
         {
-            string path = AppSettingsStore.GetGameConfigPath(_gameId);
-            if (!File.Exists(path) && !AppSettingsStore.Save(_settings))
+            string path = AppSettingsStore.EnsureGameConfigFile(
+                _settings,
+                _gameId,
+                title: _gameName);
+            if (!File.Exists(path))
             {
                 throw new IOException("The per-game configuration file could not be created.");
             }
@@ -407,6 +413,19 @@ public sealed class GameSettingsWindow : Window
         {
             ShowError(exception.Message);
         }
+    }
+
+    private static string? FormatEditableBiosOverride(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length == 32 && trimmed.All(char.IsAsciiHexDigit)
+            ? trimmed
+            : null;
     }
 
     private void ShowError(string message)

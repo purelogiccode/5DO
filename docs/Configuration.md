@@ -63,7 +63,8 @@ and isolated from each other.
 `5do settings profiles` lists existing profile directories; `FIVEDO_DATA_DIR` takes
 precedence over a named profile. Settings > Paths selects a profile and writes
 `<base>/default-profile.txt` for the next launch, creates a profile from the current
-settings, opens the profiles folder, and imports/exports settings JSON. The desktop
+settings, opens the profiles folder, and imports/exports a self-contained settings JSON
+(including per-game maps; it does not read or write a sibling `game-configs/` folder). The desktop
 acquires `<data>/5do.instance.lock` at startup; a second process using the same directory
 shows the owner and exits. `FIVEDO_ALLOW_MULTIPLE=1` disables that guard. Different
 profiles or data directories use different lock files and may run together.
@@ -844,7 +845,21 @@ The per-game settings UI, Game profiles, CLI, per-game Input Bindings profiles, 
 patch profiles write this file directly. Existing `settings.json` per-game dictionaries
 (`GameProfiles`, `GameOverrides`, `InputProfiles`, `DiscPatchProfiles`, and the legacy
 override maps) are migrated into `game-configs/<GAMEID>.json` when an older file is
-loaded and are omitted from new `settings.json` writes.
+loaded and are omitted from new `settings.json` writes; legacy partial overrides merge
+with existing per-game overrides and legacy save-state companion files are never
+overwritten.
+
+Config files preserve unrecognized fields (such as seed `notes`, `titleMatches`, or
+fields from a newer build). An unrelated global settings save does not rewrite a config
+file whose loaded values are unchanged, so edits made in an external editor survive
+until that game's settings change. A newer-schema config file is backed up as
+`<GAMEID>.json.v<version>.bak` and left untouched instead of being downgraded. Duplicate
+normalized game IDs prefer the canonical `<GAMEID>.json` filename, malformed files are
+skipped and logged, and a per-game config write failure does not prevent `settings.json`
+from being written. **Disc > Compatibility...** resolves its timing/overscan guidance from
+the loaded file's `recommended` section (falling back to bundled defaults only when no
+config file exists), and explicit overrides or a stored profile are reported as skipped
+rather than overwritten.
 
 `GameProfiles` stores a per-game snapshot keyed by game ID. `GetGameProfile` and
 `SetGameProfile` normalize the key case-insensitively; `ApplyGameProfile(gameId)` copies

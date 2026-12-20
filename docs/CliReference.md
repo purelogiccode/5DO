@@ -1244,7 +1244,10 @@ hexadecimal mask, `None`, or `automatic` to clear the override; `--bios-md5` acc
 32-character MD5 or `automatic`; and `--active-input-devices` accepts 0-8 or `automatic`.
 Boolean options accept `true`/`false` (also `on`/`off` and `enabled`/`disabled`). `set`
 accepts one or more matching options; `clear` removes the named overrides or every
-override with `--all`. `--game` accepts a game ID or a disc path. Any explicit override
+override with `--all`. Unknown options are rejected, and `clear` requires `--all` or at
+least one named override flag. `--game` accepts a game ID or a disc path; JSON output
+normalizes `gameId` to the 8-character uppercase ID used by `game-configs/`, even for
+full hashes or disc paths. Any explicit override
 wins over a stored profile snapshot, curated recommendations, and global settings;
 clearing it restores the underlying value. Per-game settings are stored in
 `<settings-directory>/game-configs/<GAMEID>.json`; the printed `path` is the settings
@@ -1324,8 +1327,12 @@ Text output prints the header fields, the stored file size, and one
 ```
 
 Lists `slot-00` through `slot-(count-1)` in each per-game subdirectory under the save
-root (or in a raw directory). `--game` restricts the listing to one game's normalized
-game ID and accepts a game ID or disc path; `--count` defaults to 10. JSON is a PascalCase
+root (or in a raw directory); legacy flat root slots are migrated into their per-game
+directories before listing, including with `--game`. `--game` restricts the listing to
+one game's normalized game ID and accepts a game ID or disc path; `--count` defaults to
+10. Without `--game`, text output prefixes each line with the relative game directory
+(for example `[9F7D72BC] slot 00: ...` or `[root]`) so slots from multiple games are
+distinguishable; with `--game`, lines keep the `slot NN:` prefix. JSON is a PascalCase
 array of `SaveStateSlotInfo`:
 
 ### `state import-4do` / `state export-4do`

@@ -809,6 +809,71 @@ public sealed class GameSettingsOverridesTests
     }
 
     [Fact]
+    public void LegacySetters_UpdateExistingGameOverrideAndPersistedConfig()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-game-settings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "settings.json");
+        try
+        {
+            var settings = new AppSettings();
+            GameSettingsOverrides.Set(settings, "ABC123", "filter", "Crt");
+            GameSettingsOverrides.Set(settings, "ABC123", "region", "Pal1");
+            GameSettingsOverrides.Set(settings, "ABC123", "fix-mode", "0x3");
+            GameSettingsOverrides.Set(
+                settings,
+                "ABC123",
+                "input-devices",
+                "Mouse,Joypad,Joypad,Joypad,Joypad,Joypad,Joypad,Joypad");
+            GameSettingsOverrides.Set(settings, "ABC123", "bios", new string('a', 32));
+
+            // These are the classic Settings and BIOS-manager paths.
+            settings.SetFilterOverride("ABC123", VideoFilter.Accurate);
+            settings.SetRegionOverride("ABC123", VideoRegion.Pal2);
+            settings.SetFixModeOverride("ABC123", FixMode.BitTiming5);
+            settings.SetInputDeviceOverride(
+                "ABC123",
+                ["Lightgun", "Joypad", "Joypad", "Joypad", "Joypad", "Joypad", "Joypad", "Joypad"]);
+            settings.SetBiosOverride("ABC123", new string('b', 32));
+
+            AppSettings effective = settings.CreateEffectiveForGame("ABC123");
+            Assert.Equal(VideoFilter.Accurate, effective.ResolveFilter("ABC123"));
+            Assert.Equal(VideoRegion.Pal2, effective.GetRegionOverride("ABC123"));
+            Assert.Equal(FixMode.BitTiming5, effective.ResolveFixMode("ABC123"));
+            Assert.Equal(InputDeviceType.Lightgun.ToString(), effective.ResolveInputDevices("ABC123")[0]);
+            Assert.Equal(new string('b', 32), effective.GetBiosOverride("ABC123"));
+
+            Assert.True(AppSettingsStore.Save(settings, path));
+            string configJson = File.ReadAllText(
+                Path.Combine(directory, "game-configs", "ABC123.json"));
+            Assert.Contains("\"filter\": \"Accurate\"", configJson, StringComparison.Ordinal);
+            Assert.Contains("\"region\": \"Pal2\"", configJson, StringComparison.Ordinal);
+            Assert.Contains("BitTiming5", configJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"Crt\"", configJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"Pal1\"", configJson, StringComparison.Ordinal);
+
+            AppSettings reloaded = AppSettingsStore.Load(path);
+            AppSettings reloadedEffective = reloaded.CreateEffectiveForGame("ABC123");
+            Assert.Equal(VideoFilter.Accurate, reloadedEffective.ResolveFilter("ABC123"));
+            Assert.Equal(VideoRegion.Pal2, reloadedEffective.GetRegionOverride("ABC123"));
+            Assert.Equal(FixMode.BitTiming5, reloadedEffective.ResolveFixMode("ABC123"));
+            Assert.Equal(
+                InputDeviceType.Lightgun.ToString(),
+                reloadedEffective.ResolveInputDevices("ABC123")[0]);
+            Assert.Equal(new string('b', 32), reloadedEffective.GetBiosOverride("ABC123"));
+
+            settings.SetFilterOverride("ABC123", null);
+            Assert.Null(settings.GetGameSettingsOverride("ABC123")?.Filter);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void InvalidValues_AreRejected()
     {
         var settings = new AppSettings();

@@ -172,6 +172,103 @@ public sealed class CliGameSettingsTests
         }
     }
 
+    [Fact]
+    public void GameSettings_ClearRejectsUnknownAndMissingOptionsWithoutClearing()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-cli-game-settings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "settings.json");
+        try
+        {
+            CliResult set = Invoke(
+                "settings", "game", "set",
+                "--game", "ABC123",
+                "--renderer", "Vulkan",
+                "--path", path,
+                "--json");
+            Assert.Equal(0, set.Code);
+
+            CliResult unknown = Invoke(
+                "settings", "game", "clear",
+                "--game", "ABC123",
+                "--rendrer",
+                "--path", path,
+                "--json");
+            Assert.NotEqual(0, unknown.Code);
+
+            CliResult missing = Invoke(
+                "settings", "game", "clear",
+                "--game", "ABC123",
+                "--path", path,
+                "--json");
+            Assert.NotEqual(0, missing.Code);
+
+            CliResult show = Invoke(
+                "settings", "game", "show",
+                "--game", "ABC123",
+                "--path", path,
+                "--json");
+            Assert.Equal(0, show.Code);
+            Assert.Equal("Vulkan", GetOverride(show.Output, "renderer"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void GameSettings_SetRejectsUnknownOptionsWithoutSaving()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-cli-game-settings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "settings.json");
+        try
+        {
+            CliResult result = Invoke(
+                "settings", "game", "set",
+                "--game", "ABC123",
+                "--rendrer", "Vulkan",
+                "--path", path,
+                "--json");
+            Assert.NotEqual(0, result.Code);
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void GameSettings_FullGameIdIsNormalizedInJsonOutput()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-cli-game-settings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "settings.json");
+        try
+        {
+            CliResult result = Invoke(
+                "settings", "game", "show",
+                "--game", "5282889f1a84cdd0d4656b83605bfb3e",
+                "--path", path,
+                "--json");
+            Assert.Equal(0, result.Code);
+            using JsonDocument document = JsonDocument.Parse(result.Output);
+            Assert.Equal("5282889F", document.RootElement.GetProperty("gameId").GetString());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static string? GetOverride(string json, string key)
     {
         using JsonDocument document = JsonDocument.Parse(json);

@@ -302,8 +302,11 @@ numbered slots and rolling autosave under `<save directory>/<GAMEID>/`:
 - On startup and before the first save-directory use, legacy flat files in the save root
   (`slot-NN.tdos` and `autosave/slot-00.tdos`) are migrated into the matching
   `<GAMEID>/` directory using the state header or sidecar game ID. Existing destination
-  files are never overwritten; unrecognized legacy files are left in place for inspection
-  or orphan cleanup.
+  states and companions are never overwritten; colliding legacy files remain in the root
+  for inspection, and the Continue shelf and all-games Save Slots view resolve those
+  exact paths instead of loading a same-numbered per-game slot. Unrecognized legacy files
+  are left in place for inspection or orphan cleanup. `state slots <dir> --game <id>`
+  performs the same migration before listing.
 - The rolling autosave lives in each game's own `autosave/` directory and never overwrites
   a manual slot (see section 10).
 
@@ -373,7 +376,8 @@ dotnet run --project src/FiveDo.Cli -- state slots artifacts/states --game 9F7D7
 ```
 
 Without `--game`, `state slots` lists every per-game directory (and any legacy root
-slots); with `--game`, it lists only that game's numbered slots.
+slots), prefixing text lines with the relative game directory (`[GAMEID] slot NN: ...` or
+`[root]`); with `--game`, it lists only that game's numbered slots.
 
 ### Save after a run
 

@@ -43,14 +43,18 @@ public sealed record CompatibilityApplyResult(
 /// </summary>
 public sealed class CompatibilityRecommendation
 {
+    private readonly bool _configDefined;
+
     private CompatibilityRecommendation(
         CompatibilityInfo info,
         FixMode? fixMode,
-        GameTuningRecommendation? tuning)
+        GameTuningRecommendation? tuning,
+        bool configDefined)
     {
         Info = info;
         RecommendedFixMode = fixMode;
         Tuning = tuning;
+        _configDefined = configDefined;
     }
 
     /// <summary>Gets the compatibility entry.</summary>
@@ -63,24 +67,49 @@ public sealed class CompatibilityRecommendation
     public FixMode? RecommendedFixMode { get; }
 
     /// <summary>Gets the recommended ARM timing, or null when the global value is fine.</summary>
-    public ArmTimingMode? RecommendedArmTiming => Info.RecommendedArmTiming ?? Tuning?.ArmTiming;
+    public ArmTimingMode? RecommendedArmTiming =>
+        Tuning?.ArmTiming ?? (_configDefined ? null : Info.RecommendedArmTiming);
 
     /// <summary>Gets the recommended CEL timing, or null when the global value is fine.</summary>
-    public CelTimingMode? RecommendedCelTiming => Info.RecommendedCelTiming ?? Tuning?.CelTiming;
+    public CelTimingMode? RecommendedCelTiming =>
+        Tuning?.CelTiming ?? (_configDefined ? null : Info.RecommendedCelTiming);
 
     /// <summary>Gets the recommended native-pixel presentation crop, or null when the global value is fine.</summary>
-    public CropInsets? RecommendedOverscan => Info.RecommendedOverscan ?? Tuning?.Overscan;
+    public CropInsets? RecommendedOverscan =>
+        Tuning?.Overscan ?? (_configDefined ? null : Info.RecommendedOverscan);
 
     /// <summary>Creates a recommendation for a game.</summary>
     /// <param name="info">Compatibility entry.</param>
     /// <param name="gameId">4DO game ID used for the automatic fix lookup and curated tuning.</param>
+    /// <param name="settings">
+    /// Optional loaded settings whose per-game config recommendation supersedes the
+    /// bundled defaults.
+    /// </param>
     /// <returns>The recommendation.</returns>
-    public static CompatibilityRecommendation Create(CompatibilityInfo info, string? gameId)
+    public static CompatibilityRecommendation Create(
+        CompatibilityInfo info,
+        string? gameId,
+        AppSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(info);
         FixMode mode = GameCompatibility.ForGameId(gameId).FixMode;
-        GameTuningRecommendation? tuning = GameTuningRecommendations.ForGameId(gameId);
-        return new CompatibilityRecommendation(info, mode == FixMode.None ? null : mode, tuning);
+        GameTuningRecommendation? tuning = null;
+        bool configDefined = false;
+        if (settings is not null)
+        {
+            configDefined = settings.TryGetGameConfigRecommendation(gameId, out tuning);
+        }
+
+        if (!configDefined)
+        {
+            tuning = GameTuningRecommendations.ForGameId(gameId);
+        }
+
+        return new CompatibilityRecommendation(
+            info,
+            mode == FixMode.None ? null : mode,
+            tuning,
+            configDefined);
     }
 
     /// <summary>Applies the recommendation to per-game overrides.</summary>
@@ -94,20 +123,8 @@ public sealed class CompatibilityRecommendation
         ArgumentException.ThrowIfNullOrWhiteSpace(gameId);
         var applied = new List<string>();
         var skipped = new List<string>();
-        if (Info.RecommendedRegion is { } region)
-        {
-            if (settings.GetRegionOverride(gameId) is null)
-            {
-                settings.SetRegionOverride(gameId, region);
-                applied.Add("region");
-            }
-            else
-            {
-                skipped.Add("region");
-            }
-        }
-
         GameProfile? profile = settings.GetGameProfile(gameId);
+        GameSettingsOverride? explicitOverride = settings.GetGameSettingsOverride(gameId);
         bool hadProfileAtStart = profile is not null;
         CropInsets? existingOverscanAtStart = profile?.Overscan;
         GameProfile EnsureProfile()
@@ -121,9 +138,29 @@ public sealed class CompatibilityRecommendation
             return profile;
         }
 
+        if (Info.RecommendedRegion is { } region)
+        {
+            if (settings.GetRegionOverride(gameId) is null
+                && explicitOverride?.Region is null
+                && profile is null)
+            {
+                settings.SetRegionOverride(gameId, region);
+                applied.Add("region");
+            }
+            else
+            {
+                skipped.Add("region");
+            }
+        }
+
         if (Info.RecommendedBiosMd5 is { } biosMd5)
         {
-            if (profile is not null)
+            if (settings.GetBiosOverride(gameId) is not null
+                || explicitOverride?.BiosMd5 is not null)
+            {
+                skipped.Add("BIOS");
+            }
+            else if (profile is not null)
             {
                 if (string.IsNullOrWhiteSpace(profile.BiosMd5))
                 {
@@ -135,20 +172,21 @@ public sealed class CompatibilityRecommendation
                     skipped.Add("BIOS");
                 }
             }
-            else if (settings.GetBiosOverride(gameId) is null)
+            else
             {
                 settings.SetBiosOverride(gameId, biosMd5);
                 applied.Add("BIOS");
-            }
-            else
-            {
-                skipped.Add("BIOS");
             }
         }
 
         if (Info.RecommendedInputDevices.Count > 0)
         {
-            if (profile is not null)
+            if (settings.GetInputDeviceOverride(gameId) is not null
+                || explicitOverride is { InputDevices.Count: > 0 })
+            {
+                skipped.Add("input devices");
+            }
+            else if (profile is not null)
             {
                 // JSON can deserialize null despite the non-nullable annotation.
                 // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
@@ -162,20 +200,21 @@ public sealed class CompatibilityRecommendation
                     skipped.Add("input devices");
                 }
             }
-            else if (settings.GetInputDeviceOverride(gameId) is null)
+            else
             {
                 settings.SetInputDeviceOverride(gameId, [.. Info.RecommendedInputDevices]);
                 applied.Add("input devices");
-            }
-            else
-            {
-                skipped.Add("input devices");
             }
         }
 
         if (RecommendedFixMode is { } fixMode)
         {
-            if (profile is not null)
+            if (settings.GetFixModeOverride(gameId) is not null
+                || explicitOverride?.FixMode is not null)
+            {
+                skipped.Add("fix mode");
+            }
+            else if (profile is not null)
             {
                 if (profile.FixMode is null)
                 {
@@ -187,53 +226,83 @@ public sealed class CompatibilityRecommendation
                     skipped.Add("fix mode");
                 }
             }
-            else if (settings.GetFixModeOverride(gameId) is null)
+            else
             {
                 settings.SetFixModeOverride(gameId, fixMode);
                 applied.Add("fix mode");
-            }
-            else
-            {
-                skipped.Add("fix mode");
             }
         }
 
         var timingChanged = false;
         if (RecommendedArmTiming is { } armTiming)
         {
-            GameProfile target = EnsureProfile();
-            if (target.ArmTiming == armTiming)
+            if (explicitOverride?.ArmTiming is not null)
             {
                 skipped.Add("ARM timing");
             }
-            else if (target.ArmTiming == ArmTimingMode.FreeDoCompatible)
+            else if (profile is not null)
             {
-                target.ArmTiming = armTiming;
-                applied.Add("ARM timing");
-                timingChanged = true;
+                if (profile.ArmTiming == armTiming)
+                {
+                    skipped.Add("ARM timing");
+                }
+                else if (profile.ArmTiming == ArmTimingMode.FreeDoCompatible)
+                {
+                    profile.ArmTiming = armTiming;
+                    applied.Add("ARM timing");
+                    timingChanged = true;
+                }
+                else
+                {
+                    skipped.Add("ARM timing");
+                }
+            }
+            else if (armTiming == ArmTimingMode.FreeDoCompatible)
+            {
+                skipped.Add("ARM timing");
             }
             else
             {
-                skipped.Add("ARM timing");
+                GameProfile target = EnsureProfile();
+                target.ArmTiming = armTiming;
+                applied.Add("ARM timing");
+                timingChanged = true;
             }
         }
 
         if (RecommendedCelTiming is { } celTiming)
         {
-            GameProfile target = EnsureProfile();
-            if (target.CelTiming == celTiming)
+            if (explicitOverride?.CelTiming is not null)
             {
                 skipped.Add("CEL timing");
             }
-            else if (target.CelTiming == CelTimingMode.FreeDoCompatible)
+            else if (profile is not null)
             {
-                target.CelTiming = celTiming;
-                applied.Add("CEL timing");
-                timingChanged = true;
+                if (profile.CelTiming == celTiming)
+                {
+                    skipped.Add("CEL timing");
+                }
+                else if (profile.CelTiming == CelTimingMode.FreeDoCompatible)
+                {
+                    profile.CelTiming = celTiming;
+                    applied.Add("CEL timing");
+                    timingChanged = true;
+                }
+                else
+                {
+                    skipped.Add("CEL timing");
+                }
+            }
+            else if (celTiming == CelTimingMode.FreeDoCompatible)
+            {
+                skipped.Add("CEL timing");
             }
             else
             {
-                skipped.Add("CEL timing");
+                GameProfile target = EnsureProfile();
+                target.CelTiming = celTiming;
+                applied.Add("CEL timing");
+                timingChanged = true;
             }
         }
 
@@ -244,16 +313,23 @@ public sealed class CompatibilityRecommendation
 
         if (RecommendedOverscan is { } overscan)
         {
-            GameProfile target = EnsureProfile();
-            CropInsets recommended = overscan.Clamp();
-            if (hadProfileAtStart && existingOverscanAtStart is not null)
+            if (explicitOverride?.Overscan is not null)
             {
                 skipped.Add("overscan");
             }
             else
             {
-                target.Overscan = recommended;
-                applied.Add("overscan");
+                GameProfile target = EnsureProfile();
+                CropInsets recommended = overscan.Clamp();
+                if (hadProfileAtStart && existingOverscanAtStart is not null)
+                {
+                    skipped.Add("overscan");
+                }
+                else
+                {
+                    target.Overscan = recommended;
+                    applied.Add("overscan");
+                }
             }
         }
 

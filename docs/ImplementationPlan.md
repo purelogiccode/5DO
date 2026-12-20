@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-20
 **Release:** v1.27.0 (per-game configuration, per-game save states, and audio sync)
-**Suite:** 3,528/3,528
+**Suite:** 3,551/3,551
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -216,8 +216,9 @@ neither is current work.
 
 **v1.27.0** is the current baseline (v1.26.0 features plus editable per-game config JSON
 files with loose release seeds and seed-revision updates, per-game save-state/autosave
-directories, expanded per-game emulation overrides, -512..512 ms audio sync, and Street
-Fighter II overscan). **v1.26.0** was the previous baseline (v1.25.1 features and fixes
+directories, expanded per-game emulation overrides, -512..512 ms audio sync, Street
+Fighter II overscan, and deep-review hardening for config persistence, export/import,
+legacy migration, and compatibility recommendations). **v1.26.0** was the previous baseline (v1.25.1 features and fixes
 plus four-player encrypted netplay, the ARM60 GDB stub, Windows D3D11 GPU hardware-encoder
 recording, and the TAS quality pass). **v1.25.1** was the prior baseline (v1.25.0
 features plus the deep-review bug fixes, per-game overscan/right-click library menus,

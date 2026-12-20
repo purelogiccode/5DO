@@ -260,9 +260,6 @@ public partial class MainWindow : Window, IDisposable
         AutomationProperties.SetName(GridLibraryList, Localizer.Translate("ui.game_library"));
         AutomationProperties.SetName(ListLibraryList, Localizer.Translate("ui.game_library"));
         AutomationProperties.SetName(VideoSurfaceHost, Localizer.Translate("ui.video"));
-        ToolTip.SetTip(
-            OpenSettingsFolderMenuItem,
-            $"Open {AppSettingsStore.DefaultDirectory} (settings.json, library state, NVRAM, save states, cheats, patches, and logs).");
         AutomationProperties.SetLiveSetting(StatusText, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(OsdList, AutomationLiveSetting.Polite);
         RestoreWindowSize();
@@ -1399,7 +1396,10 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        CompatibilityRecommendation recommendation = CompatibilityRecommendation.Create(info, _gameId);
+        CompatibilityRecommendation recommendation = CompatibilityRecommendation.Create(
+            info,
+            _gameId,
+            _settings);
         var window = new CompatibilityWindow(info, recommendation, _settings, _gameId);
         if (!await window.ShowDialog<bool>(this).ConfigureAwait(true))
         {
@@ -2940,7 +2940,7 @@ public partial class MainWindow : Window, IDisposable
         LoadSaveSlot(_slots.CurrentSlot);
     }
 
-    private void LoadSaveSlot(int slot)
+    private void LoadSaveSlot(int slot, SaveStateSlotManager? manager = null)
     {
         if (_netplay is not null)
         {
@@ -2955,7 +2955,8 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        if (_machine is null || !_slots.Exists(slot))
+        SaveStateSlotManager source = manager ?? _slots;
+        if (_machine is null || !source.Exists(slot))
         {
             StatusText.Text = $"Slot {slot + 1} is empty.";
             ShowOsd($"Slot {slot + 1} is empty.", OsdSeverity.Warning);
@@ -2967,7 +2968,7 @@ public partial class MainWindow : Window, IDisposable
         {
             try
             {
-                _slots.LoadWithProgress(
+                source.LoadWithProgress(
                     _machine,
                     slot,
                     _gameId,
@@ -3033,6 +3034,11 @@ public partial class MainWindow : Window, IDisposable
 
         // The slot manager now points at the loaded slot, so the quick-save shortcut and
         // the slot badge stay in sync with the state the user just resumed.
+        if (!ReferenceEquals(source, _slots))
+        {
+            _slots.Select(slot);
+        }
+
         UpdateSlotText();
         PersistSlot();
     }
@@ -3071,9 +3077,11 @@ public partial class MainWindow : Window, IDisposable
     /// Loads the rolling autosave when its disc and BIOS hashes match the current machine.
     /// </summary>
     /// <param name="announce">Whether to report success or refusal in the status line and OSD.</param>
+    /// <param name="source">Optional autosave manager to read instead of the current game's autosave.</param>
     /// <returns><see langword="true"/> when a state was loaded.</returns>
-    private bool TryResumeAutoSave(bool announce)
+    private bool TryResumeAutoSave(bool announce, AutoSaveManager? source = null)
     {
+        AutoSaveManager autoSave = source ?? _autoSave;
         if (_machine is null || _runner is null)
         {
             if (announce)
@@ -3095,7 +3103,7 @@ public partial class MainWindow : Window, IDisposable
             return false;
         }
 
-        if (!_autoSave.Exists)
+        if (!autoSave.Exists)
         {
             if (announce)
             {
@@ -3110,7 +3118,7 @@ public partial class MainWindow : Window, IDisposable
         {
             _runner.Invoke(() =>
             {
-                result = _autoSave.TryLoad(
+                result = autoSave.TryLoad(
                     _machine,
                     _gameId,
                     _biosMd5,
@@ -6505,14 +6513,42 @@ public partial class MainWindow : Window, IDisposable
 
         if (entry.IsAutoSave)
         {
-            TryResumeAutoSave(announce: true);
+            AutoSaveManager? source = null;
+            string? autoDirectory = Path.GetDirectoryName(entry.StatePath);
+            if (!string.IsNullOrWhiteSpace(autoDirectory)
+                && !PathsEqual(autoDirectory, _autoSave.Directory))
+            {
+                string legacyRoot = Path.GetFullPath(_settings.SaveDirectory);
+                if (PathsEqual(autoDirectory, Path.Combine(legacyRoot, "autosave")))
+                {
+                    source = new AutoSaveManager(legacyRoot);
+                }
+            }
+
+            TryResumeAutoSave(announce: true, source: source);
         }
         else
         {
-            LoadSaveSlot(entry.Slot);
+            SaveStateSlotManager? source = null;
+            string? stateDirectory = Path.GetDirectoryName(entry.StatePath);
+            if (!string.IsNullOrWhiteSpace(stateDirectory)
+                && !PathsEqual(stateDirectory, _slots.Directory))
+            {
+                source = new SaveStateSlotManager(stateDirectory, _settings.SaveSlotCount);
+            }
+
+            LoadSaveSlot(entry.Slot, source);
         }
 
         RefreshContinueShelf();
+    }
+
+    private static bool PathsEqual(string left, string right)
+    {
+        return string.Equals(
+            Path.GetFullPath(left),
+            Path.GetFullPath(right),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
     private static string CountLabel(int count)
@@ -7240,7 +7276,6 @@ public partial class MainWindow : Window, IDisposable
         var previousBiosFolder = _settings.BiosFolder;
         var previousCheatsDirectory = _settings.ResolveCheatsDirectory();
         var previousSaveDirectory = _settings.SaveDirectory;
-        var previousSaveSlotCount = _settings.SaveSlotCount;
         var previousAutoBios = _settings.AutoBios;
         var previousAllowUnsignedDiscs = _settings.AllowUnsignedDiscs;
         var previousOdeRoot = _settings.OdeRoot;
@@ -7278,12 +7313,11 @@ public partial class MainWindow : Window, IDisposable
         if (!string.Equals(
                 previousSaveDirectory,
                 _settings.SaveDirectory,
-                StringComparison.OrdinalIgnoreCase)
-            || previousSaveSlotCount != _settings.SaveSlotCount)
+                StringComparison.OrdinalIgnoreCase))
         {
             // The slot manager and autosave own the configured directory for the whole
-            // session. Recreate both when the path or slot count changes so quick save/load,
-            // the Continue shelf, and Game Details all read the same per-game states.
+            // session. Recreate both when the path changes so quick save/load, the
+            // Continue shelf, and Game Details all read the same per-game states.
             RefreshSaveStateManagers();
             RefreshContinueShelf();
         }
@@ -7598,7 +7632,8 @@ public partial class MainWindow : Window, IDisposable
 
     private async Task ShowSaveSlotsAsync()
     {
-        bool allowLoad = !IsRetroAchievementsHardcore;
+        bool allSlots = string.IsNullOrWhiteSpace(_gameId);
+        bool allowLoad = !allSlots && !IsRetroAchievementsHardcore;
         var window = new SaveSlotsWindow(
             _slots,
             slot =>
@@ -7677,10 +7712,37 @@ public partial class MainWindow : Window, IDisposable
             },
             slot => _slots.Delete(slot),
             allowLoad,
-            _gameId);
+            _gameId,
+            allSlots
+                ? () => SaveStateLayout
+                    .ListAllSlots(_settings.SaveDirectory, _settings.SaveSlotCount)
+                    .Where(slot => slot.Exists)
+                    .ToArray()
+                : null,
+            allSlots ? UpdateSaveSlotDetails : null,
+            allSlots ? DeleteSaveSlot : null);
         await window.ShowDialog(this).ConfigureAwait(true);
         PersistSlot();
         UpdateSlotText();
+    }
+
+    private SaveStateSlotInfo UpdateSaveSlotDetails(
+        SaveStateSlotInfo info,
+        string? name,
+        string? notes)
+    {
+        string directory = Path.GetDirectoryName(info.StatePath)
+            ?? throw new IOException("The save-state path has no directory.");
+        var manager = new SaveStateSlotManager(directory, _settings.SaveSlotCount);
+        return manager.UpdateMetadata(info.Slot, name, notes);
+    }
+
+    private void DeleteSaveSlot(SaveStateSlotInfo info)
+    {
+        string directory = Path.GetDirectoryName(info.StatePath)
+            ?? throw new IOException("The save-state path has no directory.");
+        var manager = new SaveStateSlotManager(directory, _settings.SaveSlotCount);
+        _ = manager.Delete(info.Slot);
     }
 
     private void OnInputBindingsAsync(object? sender, RoutedEventArgs e)
@@ -8233,6 +8295,25 @@ public partial class MainWindow : Window, IDisposable
             }
 
             _settings.SetGameProfile(_gameId, updated);
+            changed = true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_gameId)
+            && _settings.GetGameSettingsOverride(_gameId) is { } gameOverride
+            && (gameOverride.HighResolution is not null || gameOverride.TrueHighResolution is not null))
+        {
+            GameSettingsOverride updatedOverride = gameOverride.Clone();
+            if (updatedOverride.HighResolution is not null)
+            {
+                updatedOverride.HighResolution = enabled;
+            }
+
+            if (!enabled && updatedOverride.TrueHighResolution is true)
+            {
+                updatedOverride.TrueHighResolution = false;
+            }
+
+            _settings.SetGameSettingsOverride(_gameId, updatedOverride);
             changed = true;
         }
 

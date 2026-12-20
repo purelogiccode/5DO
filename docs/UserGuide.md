@@ -1180,8 +1180,9 @@ per-game overrides and keeps any explicit region, BIOS, input, fix, timing, or o
 override you already set. With **Apply built-in per-game fixes and configuration
 automatically** enabled (the default), curated per-game timing and overscan
 recommendations from the editable files in `<data-directory>/game-configs/<GAMEID>.json`
-are also applied at game start when the title has no per-game profile; explicit
-overrides and profiles always win. The release bundle ships loose seed files under
+are also applied at game start when the title has no per-game profile and are what the
+panel displays for configured games; explicit overrides and profiles always win and are
+reported as kept. The release bundle ships loose seed files under
 `game-configs/` for only the games that need special configuration, and missing seeds
 are copied into your settings directory on startup without overwriting your edits.
 Restart the game after applying saved settings; the panel never modifies the source
@@ -1206,7 +1207,12 @@ into that folder automatically. Each seeded file records `seedRevision` and
 `seedRecommendationHash` so later releases can update untouched recommendations without
 overwriting your edits. **Settings > Paths > Game configs** shows the current game's exact
 JSON path and has an **Open folder** shortcut; **Disc > Per-Game Settings...** also shows
-the path and has an **Open config file** button.
+the path and has an **Open config file** button; the button creates the file for an
+unseeded game if it does not exist yet. Config files keep unknown fields and external
+edits are not overwritten by unrelated global saves; a newer-schema file is backed up as
+`<GAMEID>.json.v<version>.bak`. **Settings > Save Slots...** before a disc is open shows
+all games' existing slots, and legacy flat slots can be migrated from the CLI with
+`state slots <dir> --game <id>`.
 
 For a USB stick or self-contained folder, place an empty `portable.flag` next to the
 executable or start with `--portable`. Settings, NVRAM, save states, cheats, library
@@ -1215,7 +1221,8 @@ data folder for separate instances. `--config-profile <name>` (or `FIVEDO_PROFIL
 uses `profiles/<name>/` under the data directory for an isolated named configuration;
 `5do settings profiles` lists them. **Settings > Paths** selects a profile, sets it as
 the next-launch default (`default-profile.txt`), creates a profile from the current
-settings, opens the profiles folder, and imports/exports settings JSON. The desktop takes an exclusive lock on the data
+settings, opens the profiles folder, and imports/exports a self-contained settings JSON
+that embeds per-game maps without reading or writing sibling config folders. The desktop takes an exclusive lock on the data
 directory, so a second window using the same profile reports the owning process and
 exits; start it with `--config-profile` or `FIVEDO_DATA_DIR` for an isolated second
 instance. `FIVEDO_ALLOW_MULTIPLE=1` bypasses the lock for automation.

@@ -102,6 +102,7 @@ public static class ContinueShelf
         int maxEntries = DefaultMaxEntries)
     {
         ArgumentNullException.ThrowIfNull(entries);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxEntries);
         if (string.IsNullOrWhiteSpace(saveDirectory))
         {
             return [];

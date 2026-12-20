@@ -95,6 +95,21 @@ public sealed class HotkeyBindingEditorTests
     }
 
     [Fact]
+    public void FindConflicts_NormalizesLegacyEnterKeyAgainstHotkeyAlias()
+    {
+        var profile = InputProfile.CreateDefault();
+        profile.Players[0].Keyboard["Enter"] = ControllerButton.P;
+        var editor = new HotkeyBindingEditor(profile);
+        editor.Rebind(HotkeyAction.Pause, KeyNames.ReturnKey);
+
+        IReadOnlyList<string> conflicts = editor.FindConflicts(profile);
+
+        Assert.Contains(
+            conflicts,
+            conflict => conflict.Contains("Player 1 P", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void GetGamepadControl_IsEmptyByDefault()
     {
         var editor = new HotkeyBindingEditor(InputProfile.CreateDefault());

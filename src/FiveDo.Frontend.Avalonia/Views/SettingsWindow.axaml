@@ -626,7 +626,7 @@
                                ToolTip.Tip="A rolling autosave written on pause, clean exit, and the configured interval. Numbered manual slots are never overwritten." />
                     <CheckBox x:Name="AutoSaveCheck" Grid.Row="39" Grid.Column="1" Margin="0,12,0,0"
                               Content="Write a rolling autosave"
-                              ToolTip.Tip="The autosave lives in the autosave subfolder of the save-state directory. Writing is disabled in RetroAchievements hardcore mode." />
+                              ToolTip.Tip="Each game's autosave lives in the autosave subfolder of its per-game save-state directory. Writing is disabled in RetroAchievements hardcore mode." />
                     <TextBlock Grid.Row="40" Grid.Column="0" Text="Autosave interval" VerticalAlignment="Center" Margin="0,8,0,0"
                                ToolTip.Tip="Minutes between interval autosaves (1-60). Pause and clean exit always write one." />
                     <StackPanel Grid.Row="40" Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">

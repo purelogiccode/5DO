@@ -9,7 +9,10 @@ and autosaves move to `<save directory>/<GAMEID>/` with legacy migration. The re
 also expands per-game emulation overrides, widens audio playback sync to -512..512 ms,
 adds the Street Fighter II `16,8,16,8` overscan recommendation, and adds `settings game
 path`, **Settings > Paths > Game configs**, and **Open config file** in Per-Game
-Settings. The pre-tag gate passed: full Debug and Release suites **3,528/3,528** each,
+Settings. A post-v1.26.0 deep review hardened per-game config persistence, external
+edits, portable seeding, newer-schema backups, legacy override sync, self-contained
+export/import, Compatibility configured recommendations, and legacy save-state loading.
+The pre-tag gate passed: full Debug and Release suites **3,551/3,551** each,
 Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes`, `jb
 inspectcode --severity=WARNING` (0 results), `mkdocs build --strict` plus the
 compatibility-site data check, and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.27.0`).
@@ -1942,7 +1945,8 @@ DMA, cutting Lemmings high-res from **2.42-2.47** to **1.30-1.43 ms/frame** (abo
 an identical high-res hash. See [`Performance.md`](Performance.md) 8.4 and 8.6.
 
 **Latency and AOT increment (2026-11-06):** VID-12 adds 0-2 frame run-ahead, 0-8 frame
-presentation delay, VRR-friendly compositor presentation, a −250…250 ms audio sync offset,
+presentation delay, VRR-friendly compositor presentation, a -250..250 ms audio sync offset
+(expanded to -512..512 ms in 1.27.0),
 per-game profile fields, and software input-latency telemetry. Run-ahead uses a reusable
 uncompressed `MachineStateSnapshot`; `bench --latency` measures a 9,348,438-byte snapshot,
 ~3.6-3.9 ms capture, and ~1.6-2.0 ms restore. AOT CLI/frontend win-x64 builds start, render,

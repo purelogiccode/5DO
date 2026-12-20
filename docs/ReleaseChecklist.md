@@ -101,7 +101,12 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 - [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, release notes,
       AppStream metadata, MkDocs navigation, changelog, what's-new, and active docs to
       1.27.0; document the seed maintenance workflow in `DeveloperGuide.md`.
-- [x] Full Debug and Release suites **3,528/3,528** each; Debug/Release `dotnet build`
+- [x] Post-v1.26.0 deep review fixed per-game config persistence/external edits,
+      portable seed markers, newer-schema/duplicate config handling, legacy override
+      sync, self-contained profile export/import, Compatibility panel configured
+      recommendations, legacy save-state exact loading and CLI migration, and the
+      deterministic encrypted netplay test; regression tests cover each fix.
+- [x] Full Debug and Release suites **3,551/3,551** each; Debug/Release `dotnet build`
       0 warnings/0 errors, `dotnet format --verify-no-changes` clean,
       `jb inspectcode --severity=WARNING` (**0 results** with JetBrains ReSharper
       GlobalTools 2026.2.6; the host's 2026.3.0.2 install aborts on Windows with the known

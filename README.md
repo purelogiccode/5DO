@@ -41,7 +41,8 @@
 > under per-game directories with legacy migration, expands per-game emulation overrides,
 > and widens audio playback sync to -512..512 ms. The release also adds `settings game
 > path`, **Settings > Paths > Game configs**, **Open config file** in Per-Game Settings,
-> infinite-scroll library loading, and input/cover/settings fixes. The 1.26.0 four-player
+> infinite-scroll library loading, review hardening for config edits/export/legacy
+> migration/compatibility recommendations, and input/cover/settings fixes. The 1.26.0 four-player
 > encrypted netplay, ARM60 GDB stub, Windows GPU hardware-encoder recording, TAS quality
 > pass, unsigned Windows setup installers, and earlier per-device mapping/live-audio
 > features remain included. **Windows x64, Linux x64, and macOS arm64** are validated
@@ -152,7 +153,7 @@ test harness designed for reproducible compatibility evidence.
 | Version | `1.27.0` release preparation (not yet tagged) |
 | Validated platform | **Windows x64, Linux x64, and macOS arm64 GPU**; Linux arm64 and Windows arm64 pass runtime smoke |
 | Build/publish targets | Windows/Linux x64+arm64 and macOS arm64 (DMG); Intel macOS is unsupported |
-| Automated tests | **3,528 tests** in the current test assembly |
+| Automated tests | **3,551 tests** in the current test assembly |
 | Optical media | 1,366 local CHDs opened and track-probed; **496 unique titles fully sector-verified**; 26-case BIOS matrix; 3 audio-only CHDs; `disc audio` exports CD-DA to WAV; physical Red Book CD-DA verified on a real drive |
 | Disc containers | ISO, BIN, CUE+BIN, CHD (parent/child), CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, and ISO/BIN/CUE+BIN inside ZIP/7z |
 | Save states | Per-game `<save>/<GAMEID>/slot-NN.*` directories with legacy migration, ten numbered slots plus a rolling autosave with validated startup resume; manual slots are never overwritten |

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -15,7 +16,7 @@ using FiveDo.Video;
 namespace FiveDo.Host;
 
 /// <summary>Identifies the bundled recommendation revision recorded in a user config file.</summary>
-internal readonly record struct GameConfigSeedMarker(int Revision, string RecommendationHash);
+internal readonly record struct GameConfigSeedMarker(int Revision, string? RecommendationHash);
 
 /// <summary>One user-editable per-game configuration file.</summary>
 internal sealed class GameConfigDocument
@@ -49,6 +50,14 @@ internal sealed class GameConfigDocument
 
     /// <summary>Gets or sets the game's saved disc-patch profile.</summary>
     public DiscPatchProfile? DiscPatchProfile { get; set; }
+
+    /// <summary>Gets or sets unrecognized properties preserved for forward compatibility.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the file was written by a newer schema.</summary>
+    [JsonIgnore]
+    internal bool IsNewerSchema { get; set; }
 }
 
 /// <summary>Legacy per-game dictionaries read from older settings.json files.</summary>
@@ -80,6 +89,9 @@ internal sealed class LegacyPerGameSettingsData
 
     /// <summary>Gets or sets legacy per-game disc-patch profiles.</summary>
     public IDictionary<string, DiscPatchProfile>? DiscPatchProfiles { get; set; }
+
+    /// <summary>Gets or sets full per-game documents embedded in a self-contained settings export.</summary>
+    public IDictionary<string, GameConfigDocument>? GameConfigs { get; set; }
 }
 
 /// <summary>Source-generated JSON metadata for per-game configuration files.</summary>
@@ -106,12 +118,6 @@ internal static class GameConfigStore
         ArgumentException.ThrowIfNullOrWhiteSpace(settingsPath);
         var directory = Path.GetDirectoryName(Path.GetFullPath(settingsPath));
         return Path.Combine(directory ?? string.Empty, DirectoryName);
-    }
-
-    internal static string GetDirectoryForDataDirectory(string dataDirectory)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
-        return Path.Combine(Path.GetFullPath(dataDirectory), DirectoryName);
     }
 
     internal static string GetApplicationSeedDirectory() =>
@@ -173,14 +179,35 @@ internal static class GameConfigStore
             return;
         }
 
-        foreach (string sourcePath in Directory
-                     .EnumerateFiles(sourceDirectory, "*.json", SearchOption.TopDirectoryOnly)
-                     .OrderBy(path => path, StringComparer.Ordinal))
+        IReadOnlyList<string> sourcePaths;
+        try
+        {
+            sourcePaths = Directory
+                .EnumerateFiles(sourceDirectory, "*.json", SearchOption.TopDirectoryOnly)
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .ToArray();
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException
+            or PathTooLongException)
+        {
+            LogWarning(exception, "Could not enumerate bundled per-game config directory {Path}.", sourceDirectory);
+            return;
+        }
+
+        foreach (string sourcePath in sourcePaths)
         {
             try
             {
                 string fallbackId = Path.GetFileNameWithoutExtension(sourcePath);
                 GameConfigDocument source = ReadDocument(sourcePath, fallbackId);
+                if (source.IsNewerSchema)
+                {
+                    continue;
+                }
+
                 int sourceRevision = source.SeedRevision ?? 1;
                 source.SeedRevision = sourceRevision;
                 source.SeedRecommendationHash = ComputeRecommendationHash(source.Recommended);
@@ -192,6 +219,11 @@ internal static class GameConfigStore
                 }
 
                 GameConfigDocument existing = ReadDocument(targetPath, source.GameId);
+                if (existing.IsNewerSchema)
+                {
+                    continue;
+                }
+
                 if (existing.SeedRevision is null && existing.SeedRecommendationHash is null)
                 {
                     // Unmarked user files predate seed tracking; never rewrite them.
@@ -200,6 +232,15 @@ internal static class GameConfigStore
 
                 if ((existing.SeedRevision ?? 0) >= sourceRevision)
                 {
+                    if (existing.SeedRevision == sourceRevision
+                        && string.IsNullOrWhiteSpace(existing.SeedRecommendationHash))
+                    {
+                        // Portable installs use the shipped seed files as the user's initial
+                        // files; stamp the hash without replacing the existing content.
+                        existing.SeedRecommendationHash = source.SeedRecommendationHash;
+                        _ = WriteDocument(userDirectory, existing);
+                    }
+
                     continue;
                 }
 
@@ -239,16 +280,60 @@ internal static class GameConfigStore
             return documents;
         }
 
-        foreach (string path in Directory
-                     .EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly)
-                     .OrderBy(path => path, StringComparer.Ordinal))
+        IReadOnlyList<string> paths;
+        try
+        {
+            paths = Directory
+                .EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly)
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .ToArray();
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException
+            or PathTooLongException)
+        {
+            LogWarning(exception, "Could not enumerate per-game config directory {Path}.", directory);
+            return documents;
+        }
+
+        var canonicalFiles = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (string path in paths)
         {
             try
             {
                 GameConfigDocument document = ReadDocument(
                     path,
                     Path.GetFileNameWithoutExtension(path));
+                if (document.IsNewerSchema)
+                {
+                    WarnNewerSchema(path, document.SchemaVersion);
+                    TryBackupNewerSchemaFile(path, document.SchemaVersion);
+                }
+
+                bool canonical = string.Equals(
+                    Path.GetFileName(path),
+                    document.GameId + ".json",
+                    StringComparison.OrdinalIgnoreCase);
+                if (documents.TryGetValue(document.GameId, out _))
+                {
+                    bool existingCanonical = canonicalFiles.TryGetValue(document.GameId, out bool value) && value;
+                    if (canonical && !existingCanonical)
+                    {
+                        documents[document.GameId] = document;
+                        canonicalFiles[document.GameId] = true;
+                    }
+
+                    Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
+                        "Duplicate per-game config file {Path} for game {GameId} was skipped.",
+                        path,
+                        document.GameId);
+                    continue;
+                }
+
                 documents[document.GameId] = document;
+                canonicalFiles[document.GameId] = canonical;
             }
             catch (Exception exception) when (exception is JsonException
                 or ArgumentException
@@ -276,56 +361,179 @@ internal static class GameConfigStore
         Dictionary<string, GameConfigDocument> documents = LoadDocuments(directory);
         MigrateLegacySettings(settings, documents, directory);
         ApplyDocuments(settings, documents);
+        settings.GameConfigBaselines = new Dictionary<string, GameConfigDocument>(
+            documents,
+            StringComparer.Ordinal);
+        settings.GameConfigLoadedDirectory = Path.GetFullPath(directory);
     }
 
     internal static bool SaveFromSettings(AppSettings settings, string directory)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        string targetDirectory = Path.GetFullPath(directory);
+        bool sameDirectory = !string.IsNullOrWhiteSpace(settings.GameConfigLoadedDirectory)
+            && PathsEqual(settings.GameConfigLoadedDirectory, targetDirectory);
+        IDictionary<string, GameConfigDocument> previousBaselines = settings.GameConfigBaselines;
+        var updatedBaselines = new Dictionary<string, GameConfigDocument>(StringComparer.Ordinal);
         var saved = true;
         foreach (string gameId in settings.EnumerateGameConfigIds().OrderBy(id => id, StringComparer.Ordinal))
         {
             settings.GameConfigFileIds.Add(gameId);
-            GameProfile? profile = settings.GetGameProfile(gameId)?.Clone();
-            GameSettingsOverride? overrides = BuildOverrides(settings, gameId);
-            GameTuningRecommendation? recommended;
-            if (!settings.TryGetGameConfigRecommendation(gameId, out recommended))
+            previousBaselines.TryGetValue(gameId, out GameConfigDocument? baseline);
+            GameConfigDocument document = BuildDocument(settings, gameId, baseline);
+            if (sameDirectory && baseline is not null)
             {
-                recommended = GameTuningRecommendations.ForGameId(gameId);
+                if (baseline.IsNewerSchema)
+                {
+                    updatedBaselines[gameId] = baseline;
+                    continue;
+                }
+
+                if (string.Equals(
+                        SerializeDocument(document),
+                        SerializeDocument(baseline),
+                        StringComparison.Ordinal))
+                {
+                    // The in-memory document is unchanged. Leave the file untouched so an
+                    // external edit made through the config-file editor is not overwritten
+                    // by an unrelated global settings save.
+                    updatedBaselines[gameId] = baseline;
+                    continue;
+                }
             }
 
-            string? title = settings.GetGameConfigTitle(gameId)
-                ?? GameDatabase.Default.FindById(gameId)?.Name
-                ?? GameTuningRecommendations.TitleForGameId(gameId);
-            int? seedRevision = null;
-            string? seedHash = null;
-            if (settings.GameConfigSeedMarkers.TryGetValue(
-                    gameId,
-                    out GameConfigSeedMarker marker))
+            if (WriteDocument(targetDirectory, document))
             {
-                seedRevision = marker.Revision;
-                seedHash = marker.RecommendationHash;
+                updatedBaselines[gameId] = document;
             }
-
-            var document = new GameConfigDocument
-            {
-                SchemaVersion = CurrentSchemaVersion,
-                GameId = gameId,
-                Title = title,
-                SeedRevision = seedRevision,
-                SeedRecommendationHash = seedHash,
-                Recommended = recommended,
-                Overrides = overrides,
-                Profile = profile,
-                InputProfile = settings.GetInputProfile(gameId)?.Clone(),
-                DiscPatchProfile = settings.GetDiscPatchProfile(gameId)?.Clone(),
-            };
-            if (!WriteDocument(directory, document))
+            else
             {
                 saved = false;
+                if (baseline is not null)
+                {
+                    updatedBaselines[gameId] = baseline;
+                }
             }
         }
 
+        settings.GameConfigBaselines = updatedBaselines;
+        settings.GameConfigLoadedDirectory = targetDirectory;
         return saved;
+    }
+
+    internal static bool EnsureDocument(
+        AppSettings settings,
+        string directory,
+        string gameId,
+        string? title = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(gameId);
+        string id = AppSettings.NormalizeGameId(gameId);
+        string targetDirectory = Path.GetFullPath(directory);
+        string path = GetConfigPath(targetDirectory, id);
+        if (File.Exists(path))
+        {
+            return true;
+        }
+
+        settings.GameConfigFileIds.Add(id);
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            settings.SetGameConfigTitle(id, title);
+        }
+
+        if (!settings.TryGetGameConfigRecommendation(id, out _))
+        {
+            settings.SetGameConfigRecommendation(id, GameTuningRecommendations.ForGameId(id));
+        }
+
+        bool sameDirectory = !string.IsNullOrWhiteSpace(settings.GameConfigLoadedDirectory)
+            && PathsEqual(settings.GameConfigLoadedDirectory, targetDirectory);
+        GameConfigDocument? baseline = null;
+        if (sameDirectory)
+        {
+            settings.GameConfigBaselines.TryGetValue(id, out baseline);
+        }
+
+        GameConfigDocument document = BuildDocument(settings, id, baseline);
+        if (!WriteDocument(targetDirectory, document))
+        {
+            return false;
+        }
+
+        var updatedBaselines = sameDirectory
+            ? new Dictionary<string, GameConfigDocument>(
+                settings.GameConfigBaselines,
+                StringComparer.Ordinal)
+            : new Dictionary<string, GameConfigDocument>(StringComparer.Ordinal);
+        updatedBaselines[id] = document;
+        settings.GameConfigBaselines = updatedBaselines;
+        settings.GameConfigLoadedDirectory = targetDirectory;
+        return true;
+    }
+
+    private static GameConfigDocument BuildDocument(
+        AppSettings settings,
+        string gameId,
+        GameConfigDocument? baseline)
+    {
+        GameProfile? profile = settings.GetGameProfile(gameId)?.Clone();
+        GameSettingsOverride? overrides = BuildOverrides(settings, gameId);
+        GameTuningRecommendation? recommended;
+        if (!settings.TryGetGameConfigRecommendation(gameId, out recommended))
+        {
+            recommended = GameTuningRecommendations.ForGameId(gameId);
+        }
+
+        string? title = settings.GetGameConfigTitle(gameId)
+            ?? baseline?.Title
+            ?? GameDatabase.Default.FindById(gameId)?.Name
+            ?? GameTuningRecommendations.TitleForGameId(gameId);
+        int? seedRevision = null;
+        string? seedHash = null;
+        if (settings.GameConfigSeedMarkers.TryGetValue(
+                gameId,
+                out GameConfigSeedMarker marker))
+        {
+            seedRevision = marker.Revision;
+            seedHash = marker.RecommendationHash;
+        }
+
+        return new GameConfigDocument
+        {
+            SchemaVersion = CurrentSchemaVersion,
+            GameId = gameId,
+            Title = title,
+            SeedRevision = seedRevision,
+            SeedRecommendationHash = seedHash,
+            Recommended = recommended,
+            Overrides = overrides,
+            Profile = profile,
+            InputProfile = settings.GetInputProfile(gameId)?.Clone(),
+            DiscPatchProfile = settings.GetDiscPatchProfile(gameId)?.Clone(),
+            ExtensionData = CopyExtensionData(baseline?.ExtensionData),
+        };
+    }
+
+    private static Dictionary<string, JsonElement>? CopyExtensionData(
+        Dictionary<string, JsonElement>? source)
+    {
+        return source is { Count: > 0 }
+            ? new Dictionary<string, JsonElement>(source, StringComparer.Ordinal)
+            : null;
+    }
+
+    private static bool PathsEqual(string left, string right)
+    {
+        return string.Equals(
+            Path.GetFullPath(left),
+            Path.GetFullPath(right),
+            OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal);
     }
 
     private static void MigrateLegacySettings(
@@ -357,6 +565,12 @@ internal static class GameConfigStore
                 if (existing.Overrides is null && legacyOverrides is not null)
                 {
                     existing.Overrides = legacyOverrides;
+                    changed = true;
+                }
+                else if (existing.Overrides is not null
+                    && legacyOverrides is not null
+                    && MergeLegacyOverrides(existing.Overrides, legacyOverrides))
+                {
                     changed = true;
                 }
 
@@ -409,6 +623,239 @@ internal static class GameConfigStore
         }
     }
 
+    private static bool MergeLegacyOverrides(
+        GameSettingsOverride target,
+        GameSettingsOverride source)
+    {
+        var changed = false;
+        if (target.Renderer is null && source.Renderer is not null)
+        {
+            target.Renderer = source.Renderer;
+            changed = true;
+        }
+
+        if (target.OutputResolution is null && source.OutputResolution is not null)
+        {
+            target.OutputResolution = source.OutputResolution;
+            changed = true;
+        }
+
+        if (target.Filter is null && source.Filter is not null)
+        {
+            target.Filter = source.Filter;
+            changed = true;
+        }
+
+        if (target.Aspect is null && source.Aspect is not null)
+        {
+            target.Aspect = source.Aspect;
+            changed = true;
+        }
+
+        if (target.CustomAspect is null && source.CustomAspect is not null)
+        {
+            target.CustomAspect = source.CustomAspect;
+            changed = true;
+        }
+
+        if (target.Overscan is null && source.Overscan is not null)
+        {
+            target.Overscan = source.Overscan;
+            changed = true;
+        }
+
+        if (target.Vsync is null && source.Vsync is not null)
+        {
+            target.Vsync = source.Vsync;
+            changed = true;
+        }
+
+        if (target.AudioDevice is null && source.AudioDevice is not null)
+        {
+            target.AudioDevice = source.AudioDevice;
+            changed = true;
+        }
+
+        if (target.AudioVolume is null && source.AudioVolume is not null)
+        {
+            target.AudioVolume = source.AudioVolume;
+            changed = true;
+        }
+
+        if (target.InputDevices.Count == 0 && source.InputDevices.Count > 0)
+        {
+            target.InputDevices = new List<string>(source.InputDevices);
+            changed = true;
+        }
+
+        if (target.ArmTiming is null && source.ArmTiming is not null)
+        {
+            target.ArmTiming = source.ArmTiming;
+            changed = true;
+        }
+
+        if (target.ClioTimers is null && source.ClioTimers is not null)
+        {
+            target.ClioTimers = source.ClioTimers;
+            changed = true;
+        }
+
+        if (target.CelTiming is null && source.CelTiming is not null)
+        {
+            target.CelTiming = source.CelTiming;
+            changed = true;
+        }
+
+        if (target.CdromTiming is null && source.CdromTiming is not null)
+        {
+            target.CdromTiming = source.CdromTiming;
+            changed = true;
+        }
+
+        if (target.CdSpeed is null && source.CdSpeed is not null)
+        {
+            target.CdSpeed = source.CdSpeed;
+            changed = true;
+        }
+
+        if (target.CpuClockMultiplier is null && source.CpuClockMultiplier is not null)
+        {
+            target.CpuClockMultiplier = source.CpuClockMultiplier;
+            changed = true;
+        }
+
+        if (target.MemoryConfiguration is null && source.MemoryConfiguration is not null)
+        {
+            target.MemoryConfiguration = source.MemoryConfiguration;
+            changed = true;
+        }
+
+        if (target.CpuBackend is null && source.CpuBackend is not null)
+        {
+            target.CpuBackend = source.CpuBackend;
+            changed = true;
+        }
+
+        if (!target.RandomSeedOverride
+            && target.RandomSeed is null
+            && (source.RandomSeedOverride || source.RandomSeed is not null))
+        {
+            target.RandomSeedOverride = source.RandomSeedOverride;
+            target.RandomSeed = source.RandomSeed;
+            changed = true;
+        }
+
+        if (target.Region is null && source.Region is not null)
+        {
+            target.Region = source.Region;
+            changed = true;
+        }
+
+        if (target.FixMode is null && source.FixMode is not null)
+        {
+            target.FixMode = source.FixMode;
+            changed = true;
+        }
+
+        if (target.HighResolution is null && source.HighResolution is not null)
+        {
+            target.HighResolution = source.HighResolution;
+            changed = true;
+        }
+
+        if (target.TrueHighResolution is null && source.TrueHighResolution is not null)
+        {
+            target.TrueHighResolution = source.TrueHighResolution;
+            changed = true;
+        }
+
+        if (target.Deinterlace is null && source.Deinterlace is not null)
+        {
+            target.Deinterlace = source.Deinterlace;
+            changed = true;
+        }
+
+        if (target.OperaDipir is null && source.OperaDipir is not null)
+        {
+            target.OperaDipir = source.OperaDipir;
+            changed = true;
+        }
+
+        if (target.OperaSoftReset is null && source.OperaSoftReset is not null)
+        {
+            target.OperaSoftReset = source.OperaSoftReset;
+            changed = true;
+        }
+
+        if (target.SwiHle is null && source.SwiHle is not null)
+        {
+            target.SwiHle = source.SwiHle;
+            changed = true;
+        }
+
+        if (target.CdAudioVolume is null && source.CdAudioVolume is not null)
+        {
+            target.CdAudioVolume = source.CdAudioVolume;
+            changed = true;
+        }
+
+        if (target.CdAudioMuted is null && source.CdAudioMuted is not null)
+        {
+            target.CdAudioMuted = source.CdAudioMuted;
+            changed = true;
+        }
+
+        if (target.RunAheadFrames is null && source.RunAheadFrames is not null)
+        {
+            target.RunAheadFrames = source.RunAheadFrames;
+            changed = true;
+        }
+
+        if (target.FrameDelayFrames is null && source.FrameDelayFrames is not null)
+        {
+            target.FrameDelayFrames = source.FrameDelayFrames;
+            changed = true;
+        }
+
+        if (target.Vrr is null && source.Vrr is not null)
+        {
+            target.Vrr = source.Vrr;
+            changed = true;
+        }
+
+        if (target.AudioSyncMilliseconds is null && source.AudioSyncMilliseconds is not null)
+        {
+            target.AudioSyncMilliseconds = source.AudioSyncMilliseconds;
+            changed = true;
+        }
+
+        if (target.NvramStorageMode is null && source.NvramStorageMode is not null)
+        {
+            target.NvramStorageMode = source.NvramStorageMode;
+            changed = true;
+        }
+
+        if (target.NvramVersion is null && source.NvramVersion is not null)
+        {
+            target.NvramVersion = source.NvramVersion;
+            changed = true;
+        }
+
+        if (target.ActiveInputDevices is null && source.ActiveInputDevices is not null)
+        {
+            target.ActiveInputDevices = source.ActiveInputDevices;
+            changed = true;
+        }
+
+        if (target.BiosMd5 is null && source.BiosMd5 is not null)
+        {
+            target.BiosMd5 = source.BiosMd5;
+            changed = true;
+        }
+
+        return changed;
+    }
+
     private static void ApplyDocuments(
         AppSettings settings,
         Dictionary<string, GameConfigDocument> documents)
@@ -417,8 +864,7 @@ internal static class GameConfigStore
                      .OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             settings.GameConfigFileIds.Add(gameId);
-            if (document.SeedRevision is { } seedRevision
-                && !string.IsNullOrWhiteSpace(document.SeedRecommendationHash))
+            if (document.SeedRevision is { } seedRevision)
             {
                 settings.GameConfigSeedMarkers[gameId] = new GameConfigSeedMarker(
                     seedRevision,
@@ -442,6 +888,79 @@ internal static class GameConfigStore
                     : null);
             settings.SetBiosOverride(gameId, overrides?.BiosMd5);
         }
+    }
+
+    internal static LegacyPerGameSettingsData BuildLegacyExport(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var overrides = new Dictionary<string, GameSettingsOverride>(StringComparer.Ordinal);
+        foreach (string gameId in settings.EnumerateLegacyGameConfigIds())
+        {
+            if (BuildOverrides(settings, gameId) is { } value)
+            {
+                overrides[gameId] = value;
+            }
+        }
+
+        var documents = new Dictionary<string, GameConfigDocument>(StringComparer.Ordinal);
+        foreach (string gameId in settings.EnumerateGameConfigIds().OrderBy(id => id, StringComparer.Ordinal))
+        {
+            settings.GameConfigBaselines.TryGetValue(gameId, out GameConfigDocument? baseline);
+            documents[gameId] = BuildDocument(settings, gameId, baseline);
+        }
+
+        return new LegacyPerGameSettingsData
+        {
+            BiosOverrides = new Dictionary<string, string>(settings.BiosOverrides, StringComparer.Ordinal),
+            FixModeOverrides = new Dictionary<string, FixMode>(settings.FixModeOverrides, StringComparer.Ordinal),
+            FilterOverrides = new Dictionary<string, VideoFilter>(settings.FilterOverrides, StringComparer.Ordinal),
+            RegionOverrides = new Dictionary<string, VideoRegion>(settings.RegionOverrides, StringComparer.Ordinal),
+            InputDeviceOverrides = settings.InputDeviceOverrides.ToDictionary(
+                pair => pair.Key,
+                pair => (IList<string>)new List<string>(pair.Value),
+                StringComparer.Ordinal),
+            GameProfiles = settings.GameProfiles.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value.Clone(),
+                StringComparer.Ordinal),
+            GameOverrides = overrides,
+            InputProfiles = new Dictionary<string, InputProfile>(settings.InputProfiles, StringComparer.Ordinal),
+            DiscPatchProfiles = new Dictionary<string, DiscPatchProfile>(
+                settings.DiscPatchProfiles,
+                StringComparer.Ordinal),
+            GameConfigs = documents,
+        };
+    }
+
+    internal static void ApplyExportedDocuments(
+        AppSettings settings,
+        IDictionary<string, GameConfigDocument>? documents)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (documents is null || documents.Count == 0)
+        {
+            return;
+        }
+
+        var normalized = new Dictionary<string, GameConfigDocument>(StringComparer.Ordinal);
+        foreach ((string gameId, GameConfigDocument document) in documents)
+        {
+            if (document is null || string.IsNullOrWhiteSpace(gameId))
+            {
+                continue;
+            }
+
+            document.GameId = string.IsNullOrWhiteSpace(document.GameId)
+                ? gameId
+                : document.GameId;
+            normalized[AppSettings.NormalizeGameId(gameId)] = document;
+        }
+
+        ApplyDocuments(settings, normalized);
+        settings.GameConfigBaselines = new Dictionary<string, GameConfigDocument>(
+            normalized,
+            StringComparer.Ordinal);
+        settings.GameConfigLoadedDirectory = null;
     }
 
     private static GameSettingsOverride? BuildOverrides(AppSettings settings, string gameId)
@@ -499,7 +1018,15 @@ internal static class GameConfigStore
             ? fallbackGameId
             : document.GameId;
         document.GameId = NormalizeFileGameId(rawGameId);
-        document.SchemaVersion = CurrentSchemaVersion;
+        if (document.SchemaVersion > CurrentSchemaVersion)
+        {
+            document.IsNewerSchema = true;
+        }
+        else
+        {
+            document.SchemaVersion = CurrentSchemaVersion;
+        }
+
         document.Title = string.IsNullOrWhiteSpace(document.Title)
             ? null
             : document.Title.Trim();
@@ -596,12 +1123,37 @@ internal static class GameConfigStore
 
     private static string TrimToEmpty(string? value) => value?.Trim() ?? string.Empty;
 
+    private static void WarnNewerSchema(string path, int version)
+    {
+        Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
+            "Per-game config file {Path} uses schema version {Version}; this build supports version {Supported}. "
+            + "The original is preserved as {Backup}.",
+            path,
+            version,
+            CurrentSchemaVersion,
+            $"{path}.v{version.ToString(CultureInfo.InvariantCulture)}.bak");
+    }
+
+    private static void TryBackupNewerSchemaFile(string path, int version)
+    {
+        try
+        {
+            File.Copy(
+                path,
+                $"{path}.v{version.ToString(CultureInfo.InvariantCulture)}.bak",
+                overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            LogWarning(exception, "Could not back up newer per-game config file {Path}.", path);
+        }
+    }
+
     private static void LogWarning(Exception exception, string message, string path)
     {
         Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
             exception,
-            "{ConfigWarning}: {Path}",
-            message,
-            path);
+            "{ConfigWarning}",
+            message.Replace("{Path}", path, StringComparison.Ordinal));
     }
 }

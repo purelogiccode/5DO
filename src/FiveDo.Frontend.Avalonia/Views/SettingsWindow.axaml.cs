@@ -808,7 +808,7 @@ public partial class SettingsWindow : Window
 
         try
         {
-            AppSettings imported = AppSettingsStore.Load(path);
+            AppSettings imported = AppSettingsStore.Load(path, includeGameConfigs: false);
             if (!AppSettingsStore.Save(imported, AppSettingsStore.GetProfilePath(name)))
             {
                 ProfileStatusText.Text = "Import failed: the profile settings file could not be written.";
@@ -850,7 +850,7 @@ public partial class SettingsWindow : Window
 
         try
         {
-            if (!AppSettingsStore.Save(_settings, path))
+            if (!AppSettingsStore.ExportSettings(_settings, path))
             {
                 ProfileStatusText.Text = "Export failed: the settings file could not be written.";
                 return;
@@ -2373,11 +2373,11 @@ public partial class SettingsWindow : Window
             : $"Covers cached: {DescribeCache(stats, store.RootDirectory)}";
     }
 
-    private static string DescribeCache(CoverCacheStats stats, string? directory = null)
+    private static string DescribeCache(CoverCacheStats stats, string directory)
     {
         return $"Cache: {stats.ImageCount} images, {FormatBytes(stats.Bytes)}"
                + (stats.PackPresent ? ", bulk pack present." : ".")
-               + (string.IsNullOrWhiteSpace(directory) ? string.Empty : $" Folder: {directory}");
+               + $" Folder: {directory}";
     }
 
     private static string FormatBytes(long bytes)

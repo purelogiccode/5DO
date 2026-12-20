@@ -1833,6 +1833,85 @@ public sealed class AppSettingsStoreTests
         Assert.Equal(invalid, File.ReadAllText(path));
     }
 
+    [Fact]
+    public void Save_GameConfigWriteFailureStillWritesSettingsJson()
+    {
+        using var temp = new TemporaryDirectory();
+        string path = Path.Combine(temp.Path, "settings.json");
+        Directory.CreateDirectory(Path.Combine(temp.Path, "game-configs", "ABC123.json"));
+        var settings = new AppSettings { BiosPath = "changed.bin" };
+        GameSettingsOverrides.Set(settings, "ABC123", "renderer", "Vulkan");
+
+        Assert.False(AppSettingsStore.Save(settings, path));
+
+        Assert.True(File.Exists(path));
+        Assert.Contains("\"BiosPath\": \"changed.bin\"", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExportSettings_IsSelfContainedAndDoesNotWriteSiblingGameConfigs()
+    {
+        using var temp = new TemporaryDirectory();
+        string exportPath = Path.Combine(temp.Path, "exported-settings.json");
+        string profilePath = Path.Combine(temp.Path, "profiles", "work", "settings.json");
+        var settings = new AppSettings { BiosPath = "bios.bin" };
+        GameSettingsOverrides.Set(settings, "ABC123", "renderer", "Vulkan");
+        settings.SetGameConfigRecommendation(
+            "ABC123",
+            new GameTuningRecommendation(Overscan: new CropInsets(1, 2, 3, 4)));
+        settings.SetGameProfile("ABC123", new GameProfile { ArmTiming = ArmTimingMode.Arm60Datasheet });
+        InputProfile inputProfile = InputProfile.CreateDefault();
+        inputProfile.Players[0].Keyboard["Q"] = ControllerButton.A;
+        settings.SetInputProfile("ABC123", inputProfile);
+        settings.SetDiscPatchProfile(
+            "ABC123",
+            new DiscPatchProfile { GameName = "Test Game", PatchPath = @"C:\patches\test.bps" });
+
+        Assert.True(AppSettingsStore.ExportSettings(settings, exportPath));
+        Assert.False(Directory.Exists(Path.Combine(temp.Path, "game-configs")));
+
+        AppSettings imported = AppSettingsStore.Load(exportPath, includeGameConfigs: false);
+        Assert.Equal("bios.bin", imported.BiosPath);
+        Assert.Equal(VideoRendererKind.Vulkan, imported.GetGameSettingsOverride("ABC123")?.Renderer);
+        Assert.Equal(ArmTimingMode.Arm60Datasheet, imported.GetGameProfile("ABC123")?.ArmTiming);
+        Assert.True(imported.TryGetGameConfigRecommendation("ABC123", out GameTuningRecommendation? recommendation));
+        Assert.Equal(new CropInsets(1, 2, 3, 4), recommendation!.Overscan);
+        Assert.Equal(ControllerButton.A, imported.GetInputProfile("ABC123")?.Players[0].Keyboard["Q"]);
+        Assert.Equal(@"C:\patches\test.bps", imported.GetDiscPatchProfile("ABC123")?.PatchPath);
+
+        Assert.True(AppSettingsStore.Save(imported, profilePath));
+        string profileConfig = Path.Combine(
+            temp.Path,
+            "profiles",
+            "work",
+            "game-configs",
+            "ABC123.json");
+        Assert.True(File.Exists(profileConfig));
+        Assert.Contains("\"recommended\"", File.ReadAllText(profileConfig), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_WithIncludeGameConfigsFalse_DoesNotCreateSiblingConfigFolder()
+    {
+        using var temp = new TemporaryDirectory();
+        string path = Path.Combine(temp.Path, "settings.json");
+        File.WriteAllText(
+            path,
+            """
+            {
+              "SettingsVersion": 18,
+              "GameOverrides": {
+                "ABC123": { "Renderer": "Vulkan" }
+              }
+            }
+            """);
+
+        AppSettings loaded = AppSettingsStore.Load(path, includeGameConfigs: false);
+
+        Assert.Equal(VideoRendererKind.Vulkan, loaded.GetGameSettingsOverride("ABC123")?.Renderer);
+        Assert.False(Directory.Exists(Path.Combine(temp.Path, "game-configs")));
+    }
+
     private sealed class TemporaryDirectory : IDisposable
     {
         internal TemporaryDirectory()

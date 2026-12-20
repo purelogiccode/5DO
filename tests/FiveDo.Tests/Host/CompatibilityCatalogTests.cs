@@ -466,6 +466,68 @@ public sealed class CompatibilityCatalogTests
     }
 
     [Fact]
+    public void CompatibilityPanel_UsesConfiguredRecommendationInsteadOfBundledDefault()
+    {
+        CompatibilityInfo info = Assert.IsType<CompatibilityInfo>(
+            CompatibilityCatalog.Default.Find("Super Street Fighter II Turbo", null));
+        var settings = new AppSettings();
+        settings.SetGameConfigRecommendation(
+            "5282889F",
+            new GameTuningRecommendation(
+                CelTiming: CelTimingMode.OperaBusy,
+                Overscan: new CropInsets(1, 2, 3, 4)));
+
+        CompatibilityRecommendation configured = CompatibilityRecommendation.Create(
+            info,
+            "5282889F",
+            settings);
+        Assert.Equal(CelTimingMode.OperaBusy, configured.RecommendedCelTiming);
+        Assert.Equal(new CropInsets(1, 2, 3, 4), configured.RecommendedOverscan);
+
+        settings.SetGameConfigRecommendation("5282889F", null);
+        CompatibilityRecommendation removed = CompatibilityRecommendation.Create(
+            info,
+            "5282889F",
+            settings);
+        Assert.Null(removed.RecommendedCelTiming);
+        Assert.Null(removed.RecommendedOverscan);
+    }
+
+    [Fact]
+    public void Recommendation_SkipsExplicitOverscanOverrideAndStoredProfileRegion()
+    {
+        CompatibilityInfo info = Assert.IsType<CompatibilityInfo>(
+            CompatibilityCatalog.Default.Find("Eye of Typhoon, The", null));
+        CompatibilityRecommendation recommendation = CompatibilityRecommendation.Create(
+            info,
+            "F172CAB6");
+        var settings = new AppSettings();
+        GameSettingsOverrides.Set(settings, "F172CAB6", "overscan", "0,0,0,0");
+
+        CompatibilityApplyResult result = recommendation.Apply(settings, "F172CAB6");
+
+        Assert.Contains("overscan", result.Skipped, StringComparer.Ordinal);
+        Assert.Null(settings.GetGameProfile("F172CAB6")?.Overscan);
+
+        CompatibilityInfo crashInfo = Assert.IsType<CompatibilityInfo>(
+            CompatibilityCatalog.Default.Find("Crash 'n Burn", null));
+        CompatibilityRecommendation crashRecommendation = CompatibilityRecommendation.Create(
+            crashInfo,
+            "F3AF1B13");
+        var withProfile = new AppSettings();
+        withProfile.SetGameProfile("F3AF1B13", new GameProfile { Region = VideoRegion.Pal1 });
+
+        CompatibilityApplyResult profileResult = crashRecommendation.Apply(withProfile, "F3AF1B13");
+
+        Assert.Contains("region", profileResult.Skipped, StringComparer.Ordinal);
+        Assert.Null(withProfile.GetRegionOverride("F3AF1B13"));
+        Assert.Equal(VideoRegion.Pal1, withProfile.GetGameProfile("F3AF1B13")!.Region);
+        Assert.Equal(
+            VideoRegion.Pal1,
+            withProfile.CreateEffectiveForGame("F3AF1B13").Region);
+    }
+
+    [Fact]
     public void ArcadeNotes_RecommendArcadeLightgun()
     {
         CompatibilityInfo? info = CompatibilityCatalog.Default.Find("Crime Patrol", null);

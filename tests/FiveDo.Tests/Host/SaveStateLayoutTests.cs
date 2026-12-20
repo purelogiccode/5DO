@@ -109,6 +109,47 @@ public sealed class SaveStateLayoutTests
     }
 
     [Fact]
+    public void AutoSaveManager_AcceptsShortExpectedGameIdForFullHashState()
+    {
+        using var directory = new TempDirectory();
+        AutoSaveManager manager = AutoSaveManager.ForGame(directory.Path, "9F7D72BC");
+        FiveDoMachine machine = CreateMachine();
+        machine.RunFrames(3);
+        manager.Save(
+            machine,
+            "9F7D72BC0123456789ABCDEF01234567",
+            "Alone in the Dark");
+        string biosHash = StateInspector.ReadHeader(manager.StatePath).BiosHash;
+
+        AutoSaveLoadResult result = manager.TryLoad(
+            CreateMachine(),
+            "9F7D72BC",
+            biosHash,
+            out _);
+
+        Assert.True(result.Loaded, result.Message);
+    }
+
+    [Fact]
+    public void MigrateLegacyLayout_DoesNotOverwriteExistingCompanionFiles()
+    {
+        using var directory = new TempDirectory();
+        var legacy = new SaveStateSlotManager(directory.Path, slotCount: 1);
+        FiveDoMachine machine = CreateMachine();
+        legacy.Save(machine, "9F7D72BC", "Alone in the Dark", slot: 0);
+        string targetDirectory = SaveStateLayout.GetGameDirectory(directory.Path, "9F7D72BC");
+        Directory.CreateDirectory(targetDirectory);
+        string targetThumbnail = Path.Combine(targetDirectory, "slot-00.png");
+        File.WriteAllBytes(targetThumbnail, [9, 9, 9]);
+
+        int migrated = SaveStateLayout.MigrateLegacyLayout(directory.Path);
+
+        Assert.Equal(1, migrated);
+        Assert.Equal(new byte[] { 9, 9, 9 }, File.ReadAllBytes(targetThumbnail));
+        Assert.True(File.Exists(Path.Combine(directory.Path, "slot-00.png")));
+    }
+
+    [Fact]
     public void EnumerateAllSlotManagers_IncludesPerGameDirectoriesAndSkipsUnrelatedFolders()
     {
         using var directory = new TempDirectory();

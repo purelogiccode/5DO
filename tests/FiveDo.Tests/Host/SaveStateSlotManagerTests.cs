@@ -99,6 +99,16 @@ public sealed class SaveStateSlotManagerTests
     }
 
     [Fact]
+    public void ForGame_RejectsSavingAStateForAnotherGameId()
+    {
+        using var directory = new TempDirectory();
+        SaveStateSlotManager manager = SaveStateSlotManager.ForGame(directory.Path, "9F7D72BC");
+
+        Assert.Throws<ArgumentException>(() => manager.Save(CreateMachine(), "D7672550", slot: 0));
+        Assert.False(manager.Exists(0));
+    }
+
+    [Fact]
     public void ForGame_RejectsAnEmptyOrInvalidGameId()
     {
         using var directory = new TempDirectory();

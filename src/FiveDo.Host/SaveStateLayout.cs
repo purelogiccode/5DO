@@ -362,14 +362,14 @@ public static class SaveStateLayout
         {
             string source = Path.Combine(sourceDirectory, sourceBaseName + extension);
             string target = Path.Combine(targetDirectory, targetBaseName + extension);
-            if (!File.Exists(source))
+            if (!File.Exists(source) || File.Exists(target))
             {
                 continue;
             }
 
             try
             {
-                File.Move(source, target, overwrite: true);
+                File.Move(source, target);
             }
             catch (Exception exception) when (exception is IOException
                 or UnauthorizedAccessException

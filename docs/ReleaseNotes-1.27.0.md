@@ -69,6 +69,16 @@ apphosts, create Start Menu/desktop shortcuts, and optionally register file asso
   covers and cover cache follows the active settings profile; **Disc > Per-Game
   Settings...** uses the selected library game; auto-crop remains opt-in and off by
   default.
+- **Deep-review hardening.** Config files preserve external edits and unknown fields,
+  portable seeding stamps its recommendation hash, newer-schema files are backed up,
+  duplicate IDs prefer the canonical filename, legacy override setters stay synchronized
+  with the JSON document, profile export/import is self-contained, the Compatibility
+  panel honors the configured `recommended` section, and legacy save-state migration/
+  exact-slot loading and the deterministic encrypted netplay test were fixed. CLI
+  `settings game` rejects unknown options and requires `--all` or a named flag for
+  `clear`, normalizes `gameId` in JSON output, `state slots` text output prefixes the
+  game directory when listing all games, and Enter/Backspace aliases normalize in
+  preview and conflict checks.
 
 ## Compatibility
 
@@ -79,7 +89,7 @@ beyond-title result carry forward from v1.26.0.
 
 ## Validation
 
-- Full Debug and Release suites: **3,528/3,528** each.
+- Full Debug and Release suites: **3,551/3,551** each.
 - `dotnet build 5DO.sln -c Debug/Release`: 0 warnings, 0 errors.
 - `dotnet format 5DO.sln --verify-no-changes` and
   `jb inspectcode 5DO.sln --severity=WARNING`: 0 results.

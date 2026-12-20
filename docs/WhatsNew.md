@@ -40,8 +40,21 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
   cover images always beat downloaded covers and cover cache stays with the active
   settings profile; Per-Game Settings opens for the selected library game; auto-crop
   remains opt-in and off by default.
+- **Review hardening for per-game configs and save states.** Per-game config files
+  preserve unknown fields such as `notes`/`titleMatches`, external edits survive unrelated
+  global saves, newer-schema files are backed up instead of rewritten, duplicate files
+  prefer the canonical filename, and legacy override setters stay synchronized with the
+  per-game JSON document. **Open config file** creates a file for unseeded games,
+  settings export/import is self-contained and no longer touches a sibling
+  `game-configs` folder, the Compatibility panel uses the configured `recommended`
+  section, the Continue shelf and all-games Save Slots view load the exact advertised
+  state, portable seed markers and malformed user configs are handled safely, and legacy
+  `state slots --game` runs the migration before listing. CLI `settings game` rejects
+  unknown options and requires `--all` or a named flag for `clear`, normalizes `gameId`
+  in JSON output, `state slots` text output prefixes the game directory when listing
+  all games, and Enter/Backspace aliases normalize in preview and conflict checks.
 
-Validation: **3,528/3,528 tests** in both Debug and Release, Debug/Release build,
+Validation: **3,551/3,551 tests** in both Debug and Release, Debug/Release build,
 format, InspectCode (0 results), `mkdocs --strict` plus the compatibility-site data
 check, desktop smoke (`FRONTEND SMOKE OK 1.27.0`), and local five-RID bundle checks
 (loose `game-configs/*.json` hashes, bundle CLI selftest 15/15, first-run seeding,

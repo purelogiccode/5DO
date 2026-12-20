@@ -31,16 +31,15 @@ public sealed class AutoSaveManager
     public AutoSaveManager(string saveDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(saveDirectory);
-        RootDirectory = Path.GetFullPath(saveDirectory);
-        Directory = Path.Combine(RootDirectory, "autosave");
+        string rootDirectory = Path.GetFullPath(saveDirectory);
+        Directory = Path.Combine(rootDirectory, "autosave");
         GameId = string.Empty;
         _slots = new SaveStateSlotManager(Directory, slotCount: 1);
     }
 
-    private AutoSaveManager(string directory, string rootDirectory, string gameId)
+    private AutoSaveManager(string directory, string gameId)
     {
         Directory = Path.GetFullPath(directory);
-        RootDirectory = Path.GetFullPath(rootDirectory);
         GameId = SaveStateLayout.NormalizeGameId(gameId);
         _slots = new SaveStateSlotManager(Directory, slotCount: 1);
     }
@@ -65,14 +64,11 @@ public sealed class AutoSaveManager
 
         string root = Path.GetFullPath(saveDirectory);
         string directory = SaveStateLayout.GetAutoSaveDirectory(root, normalized);
-        return new AutoSaveManager(directory, root, normalized);
+        return new AutoSaveManager(directory, normalized);
     }
 
     /// <summary>Gets the absolute autosave directory.</summary>
     public string Directory { get; }
-
-    /// <summary>Gets the configured save-state root, or the legacy parent root.</summary>
-    public string RootDirectory { get; }
 
     /// <summary>Gets the normalized game ID for a scoped manager, or an empty string for legacy storage.</summary>
     public string GameId { get; }
@@ -182,7 +178,10 @@ public sealed class AutoSaveManager
 
         if (!string.IsNullOrWhiteSpace(expectedGameId)
             && !string.IsNullOrWhiteSpace(header.DiscHash)
-            && !string.Equals(header.DiscHash, expectedGameId, StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(
+                SaveSlotQuery.NormalizeGameId(header.DiscHash),
+                SaveSlotQuery.NormalizeGameId(expectedGameId),
+                StringComparison.OrdinalIgnoreCase))
         {
             return new AutoSaveLoadResult(
                 false,

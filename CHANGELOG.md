@@ -78,6 +78,23 @@ interpolation, void-bar, and live-clock features.
 
 ### Fixed
 
+- **Deep review fixes after v1.26.0.** Per-game config persistence now tracks loaded
+  baselines so ordinary global saves do not overwrite external config edits, preserves
+  unknown fields (`notes`, `titleMatches`, future fields), skips malformed files without
+  poisoning the recommendation loader in portable mode, stamps portable seed markers,
+  backs up and leaves newer-schema files untouched, and prefers the canonical file on
+  duplicate game IDs. Legacy override setters (Settings, BIOS manager, compatibility
+  apply) update the per-game JSON model instead of being shadowed by stale `GameOverrides`.
+  **Open config file** creates a config for unseeded games, profile export/import is
+  self-contained, the Compatibility panel honors edited `recommended` sections and
+  explicit overrides, legacy migration merges partial overrides and preserves companion
+  files, CLI `state slots --game` migrates legacy root slots, and the Save Slots dialog
+  can list all games before a disc is opened. Save/autosave checks normalize short/full
+  game IDs, per-game saves reject mismatched IDs, and the encrypted multi-peer netplay
+  test completes its handshakes deterministically. CLI `settings game` rejects unknown
+  options and requires `--all` or a named flag for `clear`, normalizes `gameId` in JSON
+  output, `state slots` text output includes the game-scope prefix when listing all
+  games, and Enter/Backspace preview/conflict paths normalize key aliases.
 - **Built-in per-game configuration wording.** The Emulation setting now reads
   **Apply built-in per-game fixes and configuration automatically**, reflecting 5DO's
   own bundled per-game config files and fix mapping rather than attributing them to 4DO.

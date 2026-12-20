@@ -2099,12 +2099,16 @@ seeds, seed-revision/hash updates that preserve user edits, and migration from o
 autosaves now live under `<save directory>/<GAMEID>/` with legacy migration. Per-game
 emulation overrides are expanded, audio playback sync spans -512..512 ms, and the
 Street Fighter II Turbo/X family gets a `16,8,16,8` overscan crop matched by captures of
-all five releases. The v1.27.0 tag has not been created yet.
+all five releases. A post-v1.26.0 deep review hardened per-game config persistence
+(external edits and unknown fields preserved, portable seeding, newer-schema backups,
+duplicate handling), synchronized legacy override setters with the per-game JSON model,
+made profile export/import self-contained, and made the Compatibility panel honor the
+loaded `recommended` section and explicit overrides. The v1.27.0 tag has not been created yet.
 
 | Check | Result |
 |---|---|
 | `dotnet build 5DO.sln -c Debug/Release` | 0 warnings, 0 errors |
-| Full Debug and Release suites | **3,528/3,528** each |
+| Full Debug and Release suites | **3,551/3,551** each |
 | `dotnet format --verify-no-changes` | clean |
 | `jb inspectcode --severity=WARNING` | 0 results (JetBrains ReSharper GlobalTools 2026.2.6; the host's 2026.3.0.2 install aborts on Windows with the known RSRP-505834 FileSystemWatcher disposal regression) |
 | `mkdocs build --strict` and compatibility-site data check | success |

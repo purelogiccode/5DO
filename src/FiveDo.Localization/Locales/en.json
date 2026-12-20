@@ -1576,7 +1576,7 @@
     "ui.tip.minutes_between_interval_autosaves_1_60_pause_and_clea": "Minutes between interval autosaves (1-60). Pause and clean exit always write one.",
     "ui.tip.restore_the_rolling_autosave_for_the_current_disc_when": "Restore the rolling autosave for the current disc when its disc and BIOS match.",
     "ui.tip.remove_the_rolling_autosave_without_touching_numbered": "Remove the rolling autosave without touching numbered slots.",
-    "ui.tip.the_autosave_lives_in_the_autosave_subfolder_of_the_sav": "The autosave lives in the autosave subfolder of the save-state directory. Writing is disabled in RetroAchievements hardcore mode.",
+    "ui.tip.the_autosave_lives_in_the_autosave_subfolder_of_the_sav": "Each game's autosave lives in the autosave subfolder of its per-game save-state directory. Writing is disabled in RetroAchievements hardcore mode.",
     "ui.loading_game": "Loading game...",
     "ui.please_wait": "Please wait...",
     "ui.tip.loading_game": "Loading the game, BIOS, and renderer. This message disappears when the first frame is presented.",

@@ -181,6 +181,8 @@ public sealed class ContinueShelfTests
         Assert.Throws<ArgumentNullException>(() => ContinueShelf.Build(null!, [], null));
         Assert.Throws<ArgumentNullException>(() => ContinueShelf.Build([], null!, null));
         Assert.Throws<ArgumentOutOfRangeException>(() => ContinueShelf.Build([], [], null, maxEntries: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => ContinueShelf.Build([], saveDirectory: null, maxEntries: -1));
     }
 
     private static GameLibraryEntry CreateEntry(string fileName, string gameId, string name, DateTimeOffset? playedAt)

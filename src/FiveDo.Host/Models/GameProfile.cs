@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json.Serialization;
 using FiveDo.Core;
 using FiveDo.Video;
 
@@ -137,20 +136,6 @@ public sealed class GameProfile
 
     /// <summary>Gets or sets the named cheat bundle for the game, or an empty string.</summary>
     public string CheatBundle { get; set; } = string.Empty;
-
-    /// <summary>Gets a value indicating whether any safe per-game override is set.</summary>
-    [JsonIgnore]
-    public bool HasSafeOverrides =>
-        Renderer is not null
-        || OutputResolution is not null
-        || Aspect is not null
-        || CustomAspect is not null
-        || Vsync is not null
-        || AudioDevice is not null
-        || AudioVolume is not null
-        || Filter is not null
-        || Overscan is not null
-        || InputDevices.Count > 0;
 
     /// <summary>Repairs missing, null, and invalid members after deserialization.</summary>
     public void Normalize()

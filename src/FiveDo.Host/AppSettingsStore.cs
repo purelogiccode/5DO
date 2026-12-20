@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Host.Osd;
@@ -153,13 +154,31 @@ public static class AppSettingsStore
     /// <returns>The loaded or default settings.</returns>
     public static AppSettings Load(string? path = null)
     {
-        return Load(path, SecureTokenStore.Default, SecureTokenStore.DefaultWebApiKey);
+        return Load(path, includeGameConfigs: true);
+    }
+
+    /// <summary>Loads settings and optionally the sibling per-game configuration directory.</summary>
+    /// <param name="path">Settings path, or null for the default settings file.</param>
+    /// <param name="includeGameConfigs">
+    /// Whether to load, migrate, or seed <c>game-configs</c> beside <paramref name="path"/>.
+    /// Profile import passes <see langword="false"/> so an arbitrary JSON file cannot read
+    /// or write a sibling config folder.
+    /// </param>
+    /// <returns>The loaded or default settings.</returns>
+    public static AppSettings Load(string? path, bool includeGameConfigs)
+    {
+        return Load(
+            path,
+            SecureTokenStore.Default,
+            SecureTokenStore.DefaultWebApiKey,
+            includeGameConfigs);
     }
 
     internal static AppSettings Load(
         string? path,
         SecureTokenStore tokenStore,
-        SecureTokenStore? webApiKeyStore = null)
+        SecureTokenStore? webApiKeyStore = null,
+        bool includeGameConfigs = true)
     {
         ArgumentNullException.ThrowIfNull(tokenStore);
         webApiKeyStore ??= SecureTokenStore.DefaultWebApiKey;
@@ -167,7 +186,11 @@ public static class AppSettingsStore
         if (!File.Exists(resolved))
         {
             AppSettings defaults = CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
-            LoadGameConfigs(defaults, resolved);
+            if (includeGameConfigs)
+            {
+                LoadGameConfigs(defaults, resolved);
+            }
+
             return defaults;
         }
 
@@ -567,6 +590,12 @@ public static class AppSettingsStore
                 settings.Profile = detectedProfile;
             }
 
+            settings.SettingsVersion = AppSettings.CurrentVersion;
+            if (includeGameConfigs)
+            {
+                LoadGameConfigs(settings, resolved);
+            }
+
             // The token moved out of settings.json. Prefer an existing secure value,
             // otherwise migrate a legacy plaintext value and rewrite the file without it.
             string? legacyToken = TryReadLegacyToken(json);
@@ -588,7 +617,12 @@ public static class AppSettingsStore
 
                 try
                 {
-                    _ = Save(settings, resolved, tokenStore, webApiKeyStore);
+                    _ = Save(
+                        settings,
+                        resolved,
+                        tokenStore,
+                        webApiKeyStore,
+                        persistGameConfigs: includeGameConfigs);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
@@ -599,8 +633,6 @@ public static class AppSettingsStore
                 }
             }
 
-            settings.SettingsVersion = AppSettings.CurrentVersion;
-            LoadGameConfigs(settings, resolved);
             return settings;
         }
         catch (JsonException exception)
@@ -611,7 +643,11 @@ public static class AppSettingsStore
                 "Settings file {Path} is invalid; using defaults.",
                 resolved);
             AppSettings defaults = CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
-            LoadGameConfigs(defaults, resolved);
+            if (includeGameConfigs)
+            {
+                LoadGameConfigs(defaults, resolved);
+            }
+
             return defaults;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -622,9 +658,72 @@ public static class AppSettingsStore
                 "Settings file {Path} could not be read; using defaults.",
                 resolved);
             AppSettings defaults = CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
-            LoadGameConfigs(defaults, resolved);
+            if (includeGameConfigs)
+            {
+                LoadGameConfigs(defaults, resolved);
+            }
+
             return defaults;
         }
+    }
+
+    /// <summary>
+    /// Writes a self-contained settings export JSON without touching a sibling
+    /// <c>game-configs</c> directory. Per-game overrides, profiles, input profiles, and
+    /// disc-patch records are included in the export document.
+    /// </summary>
+    /// <param name="settings">Settings to export.</param>
+    /// <param name="path">Destination path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <returns><see langword="true"/> when the file was written; otherwise <see langword="false"/>.</returns>
+    public static bool ExportSettings(AppSettings settings, string? path = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var resolved = path ?? DefaultPath;
+        string globalJson = JsonSerializer.Serialize(
+            settings,
+            AppSettingsJsonContext.Default.AppSettings);
+        string legacyJson = JsonSerializer.Serialize(
+            GameConfigStore.BuildLegacyExport(settings),
+            AppSettingsJsonContext.Default.LegacyPerGameSettingsData);
+        if (JsonNode.Parse(globalJson) is not JsonObject root
+            || JsonNode.Parse(legacyJson) is not JsonObject legacy)
+        {
+            return false;
+        }
+
+        foreach ((string key, JsonNode? value) in legacy.ToArray())
+        {
+            legacy.Remove(key);
+            root[key] = value;
+        }
+
+        string json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        return AtomicFile.WriteAllText(resolved, json, "settings export");
+    }
+
+    /// <summary>Creates a game's per-game configuration file when it does not exist.</summary>
+    /// <param name="settings">Settings that own the game's configuration values.</param>
+    /// <param name="gameId">3DO game ID.</param>
+    /// <param name="path">Settings path, or null for the default settings file.</param>
+    /// <param name="title">Optional display title for a newly created document.</param>
+    /// <returns>The per-game configuration file path.</returns>
+    /// <exception cref="IOException">Thrown when the file could not be written.</exception>
+    public static string EnsureGameConfigFile(
+        AppSettings settings,
+        string gameId,
+        string? path = null,
+        string? title = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentException.ThrowIfNullOrWhiteSpace(gameId);
+        var resolved = path ?? DefaultPath;
+        string directory = GameConfigStore.GetDirectoryForSettingsPath(resolved);
+        if (!GameConfigStore.EnsureDocument(settings, directory, gameId, title))
+        {
+            throw new IOException($"The per-game configuration file for {gameId} could not be written.");
+        }
+
+        return GameConfigStore.GetConfigPath(directory, gameId);
     }
 
     private static void ApplyLegacyPerGameSettings(string json, AppSettings settings)
@@ -681,6 +780,8 @@ public static class AppSettingsStore
         {
             settings.DiscPatchProfiles = legacy.DiscPatchProfiles;
         }
+
+        GameConfigStore.ApplyExportedDocuments(settings, legacy.GameConfigs);
     }
 
     private static void LoadGameConfigs(AppSettings settings, string resolvedSettingsPath)
@@ -782,7 +883,8 @@ public static class AppSettingsStore
         AppSettings settings,
         string? path,
         SecureTokenStore tokenStore,
-        SecureTokenStore? webApiKeyStore = null)
+        SecureTokenStore? webApiKeyStore = null,
+        bool persistGameConfigs = true)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(tokenStore);
@@ -817,17 +919,15 @@ public static class AppSettingsStore
         }
 
         settings.SettingsVersion = AppSettings.CurrentVersion;
-        if (!GameConfigStore.SaveFromSettings(
+        bool configsSaved = !persistGameConfigs
+            || GameConfigStore.SaveFromSettings(
                 settings,
-                GameConfigStore.GetDirectoryForSettingsPath(resolved)))
-        {
-            return false;
-        }
-
-        return AtomicFile.WriteAllText(
+                GameConfigStore.GetDirectoryForSettingsPath(resolved));
+        bool settingsSaved = AtomicFile.WriteAllText(
             resolved,
             JsonSerializer.Serialize(settings, AppSettingsJsonContext.Default.AppSettings),
             "settings file");
+        return configsSaved && settingsSaved;
     }
 
     private static bool PathsEqual(string left, string right)

@@ -505,6 +505,15 @@ public sealed class AppSettings
     internal IDictionary<string, GameConfigSeedMarker> GameConfigSeedMarkers { get; } =
         new Dictionary<string, GameConfigSeedMarker>(StringComparer.Ordinal);
 
+    /// <summary>Gets the per-game config files last loaded or written by this settings instance.</summary>
+    [JsonIgnore]
+    internal IDictionary<string, GameConfigDocument> GameConfigBaselines { get; set; } =
+        new Dictionary<string, GameConfigDocument>(StringComparer.Ordinal);
+
+    /// <summary>Gets the directory that owns <see cref="GameConfigBaselines"/>.</summary>
+    [JsonIgnore]
+    internal string? GameConfigLoadedDirectory { get; set; }
+
     /// <summary>Gets per-game disc-patch profiles keyed by 4DO game ID.</summary>
     [JsonIgnore]
     public IDictionary<string, DiscPatchProfile> DiscPatchProfiles { get; set; } =
@@ -762,6 +771,7 @@ public sealed class AppSettings
 
         if (profile is null
             && AutoGameFixes
+            && !string.IsNullOrWhiteSpace(gameId)
             && ResolveGameConfigRecommendation(gameId)?.Overscan is { } recommended)
         {
             crop = recommended.Clamp();
@@ -1411,10 +1421,19 @@ public sealed class AppSettings
             }
         }
 
-        if (devices is not null)
+        List<string>? normalizedDevices = devices is null
+            ? null
+            : NormalizeInputDevices(devices).ToList();
+        if (normalizedDevices is not null)
         {
-            InputDeviceOverrides[normalized] = NormalizeInputDevices(devices).ToList();
+            InputDeviceOverrides[normalized] = normalizedDevices;
         }
+
+        UpdateExistingGameOverride(
+            normalized,
+            value => value.InputDevices = normalizedDevices is null
+                ? []
+                : new List<string>(normalizedDevices));
     }
 
     /// <summary>Resolves the devices for a game, honoring per-game overrides and the database.</summary>
@@ -1818,10 +1837,13 @@ public sealed class AppSettings
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(md5))
+        string? trimmed = string.IsNullOrWhiteSpace(md5) ? null : md5.Trim();
+        if (trimmed is not null)
         {
-            BiosOverrides[normalized] = md5.Trim().ToLowerInvariant();
+            BiosOverrides[normalized] = trimmed.ToLowerInvariant();
         }
+
+        UpdateExistingGameOverride(normalized, value => value.BiosMd5 = trimmed);
     }
 
     /// <summary>Gets the per-game fix-mode override, if one is configured.</summary>
@@ -1865,12 +1887,33 @@ public sealed class AppSettings
         {
             FixModeOverrides[normalized] = mode.Value;
         }
+
+        UpdateExistingGameOverride(normalized, value => value.FixMode = mode);
     }
 
     internal static string NormalizeGameId(string gameId)
     {
         var normalized = gameId.Trim().ToUpperInvariant();
         return normalized.Length > 8 ? normalized[..8] : normalized;
+    }
+
+    private void UpdateExistingGameOverride(string normalizedGameId, Action<GameSettingsOverride> update)
+    {
+        foreach ((var key, GameSettingsOverride value) in GameOverrides.ToArray())
+        {
+            if (!string.Equals(NormalizeGameId(key), normalizedGameId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            update(value);
+            if (!value.HasAny)
+            {
+                GameOverrides.Remove(key);
+            }
+
+            return;
+        }
     }
 
     internal void SetGameConfigRecommendation(string? gameId, GameTuningRecommendation? recommendation)
@@ -2058,6 +2101,8 @@ public sealed class AppSettings
         {
             FilterOverrides[normalized] = filter.Value;
         }
+
+        UpdateExistingGameOverride(normalized, value => value.Filter = filter);
     }
 
     /// <summary>Resolves the presentation filter for a game, honoring per-game overrides.</summary>
@@ -2167,6 +2212,8 @@ public sealed class AppSettings
         {
             RegionOverrides[normalized] = region.Value;
         }
+
+        UpdateExistingGameOverride(normalized, value => value.Region = region);
     }
 
     /// <summary>
@@ -2188,13 +2235,20 @@ public sealed class AppSettings
         copy.FilterOverrides = new Dictionary<string, VideoFilter>(FilterOverrides, StringComparer.Ordinal);
         copy.RegionOverrides = new Dictionary<string, VideoRegion>(RegionOverrides, StringComparer.Ordinal);
         copy.InputDeviceOverrides = new Dictionary<string, IList<string>>(InputDeviceOverrides, StringComparer.Ordinal);
-        copy.GameOverrides = new Dictionary<string, GameSettingsOverride>(GameOverrides, StringComparer.Ordinal);
+        copy.GameOverrides = GameOverrides.ToDictionary(
+            pair => pair.Key,
+            pair => pair.Value.Clone(),
+            StringComparer.Ordinal);
+        copy.GameConfigBaselines = new Dictionary<string, GameConfigDocument>(
+            GameConfigBaselines,
+            StringComparer.Ordinal);
         GameProfile? profile = GetGameProfile(gameId);
         if (profile is not null)
         {
             profile.ApplyTo(copy, gameId);
         }
         else if (AutoGameFixes
+            && !string.IsNullOrWhiteSpace(gameId)
             && ResolveGameConfigRecommendation(gameId) is { } recommendation)
         {
             var timingChanged = false;

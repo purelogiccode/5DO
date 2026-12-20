@@ -1668,7 +1668,7 @@ public partial class InputBindingsWindow : Window
         string? key = ControllerPreview.FindKeyboardKey(profile, _selectedButton);
         if (key is not null)
         {
-            parts.Add($"key {key}");
+            parts.Add($"key {KeyNames.DisplayName(key)}");
         }
 
         IReadOnlyList<string> gamepad = ControllerPreview.FindGamepadNames(profile, _selectedButton);

@@ -646,7 +646,9 @@ Special-game seed files live in `src/FiveDo.Host/GameConfigs/<GAMEID>.json` and 
 copied loose (not embedded) into every release bundle's `game-configs/` directory by
 `packaging/package-bundle.ps1`. On startup `GameConfigStore.EnsureSeeded` copies each
 missing seed into `<data-directory>/game-configs/<GAMEID>.json` without overwriting an
-existing user file.
+existing user file. Seeded copies and later saves preserve `notes`, `titleMatches`, and
+other unrecognized JSON fields; unchanged per-game files are not rewritten by unrelated
+global settings saves.
 
 To add a new special-game seed:
 

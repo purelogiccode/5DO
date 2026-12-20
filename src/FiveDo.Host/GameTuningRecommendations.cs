@@ -33,9 +33,6 @@ public static class GameTuningRecommendations
     private static readonly Entry[] Entries = LoadBundled();
     private static readonly Dictionary<string, GameTuningRecommendation> ById = BuildById(Entries);
 
-    /// <summary>Gets every curated recommendation keyed by game ID.</summary>
-    public static IReadOnlyCollection<GameTuningRecommendation> All => ById.Values;
-
     /// <summary>Gets the bundled seed directory next to the application.</summary>
     internal static string BundledDirectoryPath => GameConfigStore.GetApplicationSeedDirectory();
 
@@ -105,10 +102,21 @@ public static class GameTuningRecommendations
             return files;
         }
 
-        files.AddRange(Directory.EnumerateFiles(
-            BundledDirectoryPath,
-            "*.json",
-            SearchOption.TopDirectoryOnly));
+        try
+        {
+            files.AddRange(Directory.EnumerateFiles(
+                BundledDirectoryPath,
+                "*.json",
+                SearchOption.TopDirectoryOnly));
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException)
+        {
+            files.Clear();
+        }
+
         files.Sort(StringComparer.Ordinal);
         return files;
     }
@@ -124,19 +132,49 @@ public static class GameTuningRecommendations
         var entries = new List<Entry>(paths.Count);
         foreach (string path in paths)
         {
-            entries.Add(ParseEntry(path));
+            try
+            {
+                Entry? entry = ParseEntry(path);
+                if (entry is not null)
+                {
+                    entries.Add(entry);
+                }
+            }
+            catch (Exception exception) when (exception is JsonException
+                or InvalidDataException
+                or IOException
+                or UnauthorizedAccessException
+                or ArgumentException
+                or NotSupportedException)
+            {
+                // In portable mode the user-editable config directory is the same folder
+                // as the bundled seeds. User-created or hand-edited files must not poison
+                // this static initializer.
+                Serilog.Log.Debug(
+                    exception,
+                    "Per-game config file {Path} was skipped while loading curated recommendations.",
+                    path);
+            }
         }
 
         return entries.ToArray();
     }
 
-    private static Entry ParseEntry(string path)
+    private static Entry? ParseEntry(string path)
     {
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
         JsonElement root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object)
         {
-            throw Invalid(path, "the root must be a JSON object.");
+            return null;
+        }
+
+        if (!root.TryGetProperty("recommended", out JsonElement recommendedElement)
+            || recommendedElement.ValueKind != JsonValueKind.Object)
+        {
+            // Ordinary user config files omit "recommended" when the game has no seed
+            // or when the user removed the optional recommendation section.
+            return null;
         }
 
         string fallbackId = Path.GetFileNameWithoutExtension(path);
@@ -156,11 +194,6 @@ public static class GameTuningRecommendations
             ? titleElement.GetString()!.Trim()
             : gameId;
         List<string> titleMatches = ReadTitleMatches(root, title, path);
-        if (!root.TryGetProperty("recommended", out JsonElement recommendedElement)
-            || recommendedElement.ValueKind != JsonValueKind.Object)
-        {
-            throw Invalid(path, "a 'recommended' object is required.");
-        }
 
         ArmTimingMode? armTiming = ReadEnum<ArmTimingMode>(
             recommendedElement,
@@ -291,8 +324,9 @@ public static class GameTuningRecommendations
             {
                 if (!byId.TryAdd(gameId, entry.Recommendation))
                 {
-                    throw new InvalidDataException(
-                        $"Game ID '{gameId}' is listed by more than one bundled per-game config file.");
+                    Serilog.Log.Debug(
+                        "Game ID {GameId} is listed by more than one per-game config file; the first entry is kept.",
+                        gameId);
                 }
             }
         }

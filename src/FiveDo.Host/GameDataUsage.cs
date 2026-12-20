@@ -534,28 +534,6 @@ public sealed class GameDataService
         try
         {
             SaveStateLayout.MigrateLegacyLayout(SaveDirectory);
-            if (!string.IsNullOrWhiteSpace(game.GameId))
-            {
-                var manager = SaveStateSlotManager.ForGame(SaveDirectory, game.GameId, _slotCount);
-                foreach (SaveStateSlotInfo slot in manager.List())
-                {
-                    if (!slot.Exists || !SaveSlotQuery.MatchesGame(slot, game.GameId, game.GameName))
-                    {
-                        continue;
-                    }
-
-                    AddSaveSlotFiles(items, seen, manager, slot, "Save slot");
-                }
-
-                AddAutoSaveFiles(
-                    items,
-                    seen,
-                    AutoSaveManager.ForGame(SaveDirectory, game.GameId),
-                    game.GameId,
-                    game.GameName);
-                return;
-            }
-
             foreach (SaveStateSlotManager manager in SaveStateLayout.EnumerateAllSlotManagers(
                 SaveDirectory,
                 _slotCount))
@@ -740,7 +718,7 @@ public sealed class GameDataService
             seen,
             GameDataCategory.Patches,
             GameDataItemKind.PatchProfile,
-            AppSettingsStore.DefaultPath,
+            AppSettingsStore.GetGameConfigPath(game.GameId),
             key,
             EstimatePatchProfileSize(key, profile),
             "Disc patch profile");
@@ -984,7 +962,7 @@ public sealed class GameDataService
                 seen,
                 GameDataCategory.Patches,
                 GameDataItemKind.PatchProfile,
-                AppSettingsStore.DefaultPath,
+                AppSettingsStore.GetGameConfigPath(key),
                 key,
                 EstimatePatchProfileSize(key, profile),
                 "Orphaned disc patch profile");
