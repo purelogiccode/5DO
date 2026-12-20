@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using FiveDo.Core;
+using FiveDo.Platform;
 
 namespace FiveDo.Storage;
 

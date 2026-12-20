@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-20
 **Release:** v1.27.0 (per-game configuration, per-game save states, and audio sync)
-**Suite:** 3,560/3,560
+**Suite:** 3,594/3,594
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -21,7 +21,10 @@ measurement.
 
 ## 1. Recommended next work
 
-1. **Code:** `VID-20` true-2x completeness and `SYS-31` ODE virtual-disc guest API
+1. **Architecture hardening (P0, complete 2026-12-20):** `ARCH-01` through `ARCH-09` are
+   complete (§4.7). The review fixes landed on the `feat/architecture-hardening` branch,
+   with tests and documentation recorded in §4.7.
+2. **Code:** `VID-20` true-2x completeness and `SYS-31` ODE virtual-disc guest API
    (including the real ODE-aware homebrew browse/launch run) are shipped. The `VID-21`
    GPU CEL probe is explicitly deferred; it is not current release work. `UX-71`
    per-device controller mapping, `AUD-03` live audio-device recovery, `UX-68` ARM60
@@ -31,23 +34,23 @@ measurement.
    (Windows Direct3D 11 + Media Foundation NVENC/QSV/AMF with FFmpeg fallback) is complete.
    No bounded code candidate remains open; the remaining items are external, hardware, or
    deferred/blocked (§2, §5).
-2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io) and `REL-10`
+3. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io) and `REL-10`
    (EmuDeck/RetroDeck upstream) need accounts or upstream acceptance.
-3. **Hardware/evidence:** `REL-09` physical gamepad/audio inside the Flatpak;
+4. **Hardware/evidence:** `REL-09` physical gamepad/audio inside the Flatpak;
    `PLAT-05`/`PLAT-06`/`PLAT-17` when the named macOS/GLES hardware is available.
    `SYS-29` is deferred by owner decision (2026-12-17).
-4. **Release automation:** `REL-15` ships the unsigned download/verify/stage/restart path
+5. **Release automation:** `REL-15` ships the unsigned download/verify/stage/restart path
    for Windows ZIP, Linux AppImage/tarball, and macOS DMG, including rollback, the
    `update download|install` CLI, instance-lock refusal while the desktop is running, and
    1.22.9-to-1.23.0 plus 1.23.9-to-1.24.0 acceptance on Windows and Linux x64. Remaining:
    signed-manifest verification and silent/background apply, deferred by owner decision
    (2026-12-17) with `UX-16`.
-5. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
+6. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
    settings, `UX-55` per-game notes, `UX-59` visual patch creator, `UX-57` per-game
    settings, and `UX-67` hardware inspector are complete. `UX-53` CEL/VRAM inspector is
    deferred by owner decision (2026-12-12). `UX-58` library compatibility badges, filters,
    and sort are complete.
-6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
+7. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
    tracking, `UX-62` per-game data cleanup, `UX-65` local IPC control, `UX-68` ARM60 GDB
    stub, `UX-71` per-device controller mapping, `UX-66` four-player netplay/spectator
    mode, and `UX-69` encrypted netplay transport are complete. `UX-60` disc ripper is
@@ -657,6 +660,81 @@ history remains in git history; the checklist below is the current record.
 
 ---
 
+### 4.7 Architecture hardening (2026-12-20)
+
+Architecture review follow-up. All items preserve emulation behavior and compatibility
+output. Evidence: Debug and Release builds 0 warnings/0 errors; Debug and Release
+suites both 3,594/3,594; `dotnet restore 5DO.sln --locked-mode`;
+`dotnet format --verify-no-changes`; `python -m mkdocs build --strict`; review findings
+and implementation in `Architecture.md` and `DeveloperGuide.md`.
+
+- [X] **ARCH-01 - Presentation thread ownership and overscan race.**
+  `PresentationFramePipeline` now owns manual/auto crop state and the reused cropped frame
+  under one lock; the core thread submits through the pipeline into the presenter mailbox
+  and UI threads read only the immutable `PresentationFrameInfo` snapshot. `MainWindow`
+  no longer holds `_overscanFrame`, `_autoCrop`, or manual-crop fields; core-callback
+  fields (`_achievements`, `_netplay`, `_netplayEnding`) are volatile and snapshot
+  requests remain lock/Interlocked protected. Stress coverage:
+  `tests/FiveDo.Tests/Host/PresentationFramePipelineTests.cs` (concurrent configure and
+  submit, manual/high-resolution crop, capture copy, controller state).
+- [X] **ARCH-02 - Architecture documentation semantic drift.**
+  `docs/Architecture.md` and `docs/DeveloperGuide.md` now describe the v1.27.0 baseline,
+  portable mode, the optional managed IL JIT as implemented (`CpuBackendKind.Jit`), the
+  full project catalog (`FiveDo.Platform`, `FiveDo.Achievements`,
+  `FiveDo.Lobby.Protocol`, `FiveDo.Localization`, `FiveDo.Scripting`,
+  `FiveDo.Video.Direct3D`), and the module dependency graph.
+- [X] **ARCH-03 - Settings persistence single entry point and failure evidence.**
+  `SettingsPersistence` is the single save path for `settings.json` and
+  `game-configs/*.json`; writes roll back in reverse order on failure. Desktop and CLI
+  callers use `SettingsPersistence.Save` (no UI `AppSettingsStore.Save` call remains);
+  `AppSettingsStore.Save` is a compatibility wrapper for existing callers/tests.
+  Failure/rollback coverage: `tests/FiveDo.Tests/Host/SettingsPersistenceTests.cs`;
+  updated `AppSettingsStoreTests.Save_GameConfigWriteFailureRollsBackAndSkipsSettingsJson`.
+- [X] **ARCH-04 - Dependency-rule guard and package cleanup.**
+  `tests/FiveDo.Tests/Architecture/DependencyRuleTests.cs` guards Core references, chip
+  and renderer references, Host/Machine frontend isolation, Core filesystem operations,
+  Platform references, and the central package list. Unused
+  `Microsoft.Extensions.DependencyInjection` entries were removed from
+  `Directory.Packages.props`; lock files were refreshed and `--locked-mode` restore
+  passes.
+- [X] **ARCH-05 - Application layer and god-class reduction.**
+  `GameSessionBootstrapper`/`EmulationSession` centralize effective per-game tuning,
+  machine and runner construction, ODE-root resolution, CD-DA volume, interlace mode,
+  and host hooks; desktop, CLI run/trace/netplay/state helpers, and frontend audio soak
+  use it, and no frontend or CLI project constructs `FiveDoMachine`/`CoreRunner`
+  directly. `MainWindowIpcSession` separates the IPC session adapter from `MainWindow`;
+  the presentation pipeline/controller extraction is tracked under `ARCH-01`/`ARCH-07`.
+  Headless lifecycle coverage: `tests/FiveDo.Tests/Host/GameSessionBootstrapperTests.cs`.
+  Main-window/CLI handler grouping remains incremental for future feature work.
+- [X] **ARCH-06 - Host module boundaries, IPC decoupling, and Core file-I/O removal.**
+  `FiveDo.Platform` now owns `PortablePaths` and `InstanceLock`; Core has no direct
+  filesystem operations (guarded by `DependencyRuleTests`). Host modules have explicit
+  namespaces (`Ipc`, `Netplay`, `Debugging`, `Osd`, `Rewind`, `Presentation`, `Session`,
+  `Covers`, `Updates`); `MainWindowIpcSession` implements `IIpcSessionControl` outside
+  the window and the existing socket tests exercise the server against a headless
+  `FakeSession`.
+- [X] **ARCH-07 - Presentation controller and renderer lifecycle.**
+  `PresentationController` owns renderer kind, OpenGL/Vulkan/Direct3D presenter flags,
+  renderer label, CPU/offscreen renderer reference, and the frame pipeline; `MainWindow`
+  has no renderer selection/flag fields and dispatches frames through `Frames.Submit`.
+  Controller state coverage: `PresentationFramePipelineTests.Controller_*`.
+- [X] **ARCH-08 - Settings schema decomposition.**
+  `AppSettingsSchema` maps every persistent property (168 public settable/initializer
+  properties, including the legacy `PreferOpenGl` alias) to one of six cohesive sections
+  (`Application`, `PathsAndStorage`, `Online`, `EmulationAndPresentation`, `Input`,
+  `Recording`); `AppSettingsSchemaTests` verifies complete, disjoint coverage.
+  Migration/version-19 and game-config behavior remain covered by
+  `AppSettingsStoreTests`/`GameConfigStoreTests`; multi-file rollback is covered by
+  `SettingsPersistenceTests`.
+- [X] **ARCH-09 - Logging injection and update trust documentation.**
+  `FiveDo.Core.IAppLogger`/`NullAppLogger` define the service logging contract and
+  `FiveDo.Diagnostics.SerilogAppLogger` adapts it at the host edge. `UpdateChecker`
+  accepts an injected logger through `UpdateCheckOptions.Logger` and is covered by
+  `UpdateCheckerTests.CheckAsync_UsesTheInjectedLoggerForDiagnostics`; the process-wide
+  logger remains configured only at entry points. `docs/Updates.md` records the
+  HTTPS/SHA-256 trust anchor and the signed-manifest deferral under `REL-15`/`UX-16`.
+---
+
 ## 5. Blocked, residual, and not planned
 
 These are not actionable checklist items until the named condition changes. The blocked
@@ -747,6 +825,9 @@ its signed, silent-apply phase is deferred with `UX-16` (owner decision 2026-12-
 
 ## 6. Execution order
 
+**Architecture hardening:** `ARCH-01` through `ARCH-09` are complete (§4.7); no
+pre-tag architecture work remains open. The remaining order:
+
 1. **Compliance and evidence:** `REL-14` runs in parallel as an external review. Keep the
    completed 414-title `TEST-09` baseline current before changing emulation behavior; the
    1,371-image tier stays deferred.
@@ -781,8 +862,8 @@ its signed, silent-apply phase is deferred with `UX-16` (owner decision 2026-12-
     (2026-12-12) and `UX-70` CEL capture/replay (2026-12-17) are deferred by owner
     decision.
 
-**Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform
-smoke, or packaging gate is failing.
+**Stop rule:** do not start P2/P3 product work or new architecture refactors while a P0
+compliance item, a P1 platform smoke, or a packaging gate is failing.
 
 ---
 

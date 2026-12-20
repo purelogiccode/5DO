@@ -11,8 +11,10 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Core;
+using FiveDo.Host;
 using FiveDo.Host.Netplay;
 using FiveDo.Host.Netplay.Lobby;
+using FiveDo.Host.Session;
 using FiveDo.Input;
 using FiveDo.Lobby.Protocol;
 using FiveDo.Machine;
@@ -1301,7 +1303,7 @@ internal static class NetplayCommand
         IDiscSource disc,
         EmulatorTuning tuning)
     {
-        var machine = new FiveDoMachine(tuning);
+        var machine = GameSessionBootstrapper.CreateMachine(tuning);
         machine.LoadBios(bios1, bios2);
         machine.InsertDisc(disc);
         machine.Reset();

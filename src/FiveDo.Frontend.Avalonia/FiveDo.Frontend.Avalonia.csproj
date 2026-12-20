@@ -37,6 +37,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="FiveDo.Host.Covers" />
+    <Using Include="FiveDo.Host.Updates" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
 
@@ -68,6 +73,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FiveDo.Host\FiveDo.Host.csproj" />
+    <ProjectReference Include="..\FiveDo.Platform\FiveDo.Platform.csproj" />
     <ProjectReference Include="..\FiveDo.Lobby.Protocol\FiveDo.Lobby.Protocol.csproj" />
     <ProjectReference Include="..\FiveDo.Tas\FiveDo.Tas.csproj" />
     <ProjectReference Include="..\FiveDo.Video.OpenGL\FiveDo.Video.OpenGL.csproj" />

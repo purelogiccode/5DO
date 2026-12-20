@@ -10,6 +10,7 @@ using System.Text.Json.Serialization;
 using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Input;
+using FiveDo.Platform;
 using FiveDo.Storage;
 using FiveDo.Video;
 
@@ -17,6 +18,30 @@ namespace FiveDo.Host;
 
 /// <summary>Identifies the bundled recommendation revision recorded in a user config file.</summary>
 internal readonly record struct GameConfigSeedMarker(int Revision, string? RecommendationHash);
+
+/// <summary>One pending per-game configuration file change.</summary>
+/// <param name="GameId">Normalized game ID.</param>
+/// <param name="Path">Destination file path.</param>
+/// <param name="Json">Serialized replacement contents.</param>
+/// <param name="Existed">Whether the file existed when the plan was prepared.</param>
+/// <param name="PreviousJson">Previous file contents when readable; null for a new or unreadable file.</param>
+internal sealed record GameConfigChange(
+    string GameId,
+    string Path,
+    string Json,
+    bool Existed,
+    string? PreviousJson);
+
+/// <summary>Prepared per-game configuration writes and the baselines to apply on success.</summary>
+/// <param name="TargetDirectory">Absolute configuration directory.</param>
+/// <param name="UpdatedBaselines">Baselines to record after a successful save.</param>
+/// <param name="Changes">Ordered file changes to write.</param>
+/// <param name="FileIds">All game IDs represented by the settings object.</param>
+internal sealed record GameConfigSavePlan(
+    string TargetDirectory,
+    Dictionary<string, GameConfigDocument> UpdatedBaselines,
+    IReadOnlyList<GameConfigChange> Changes,
+    IReadOnlyList<string> FileIds);
 
 /// <summary>One user-editable per-game configuration file.</summary>
 internal sealed class GameConfigDocument
@@ -411,6 +436,25 @@ internal static class GameConfigStore
 
     internal static bool SaveFromSettings(AppSettings settings, string directory)
     {
+        GameConfigSavePlan plan = PrepareSave(settings, directory);
+        var written = new List<GameConfigChange>();
+        foreach (GameConfigChange change in plan.Changes)
+        {
+            if (!WriteChange(change))
+            {
+                RollbackChanges(written);
+                return false;
+            }
+
+            written.Add(change);
+        }
+
+        ApplyPlan(settings, plan);
+        return true;
+    }
+
+    internal static GameConfigSavePlan PrepareSave(AppSettings settings, string directory)
+    {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         string targetDirectory = Path.GetFullPath(directory);
@@ -418,10 +462,11 @@ internal static class GameConfigStore
             && PathsEqual(settings.GameConfigLoadedDirectory, targetDirectory);
         IDictionary<string, GameConfigDocument> previousBaselines = settings.GameConfigBaselines;
         var updatedBaselines = new Dictionary<string, GameConfigDocument>(StringComparer.Ordinal);
-        var saved = true;
+        var changes = new List<GameConfigChange>();
+        var fileIds = new List<string>();
         foreach (string gameId in settings.EnumerateGameConfigIds().OrderBy(id => id, StringComparer.Ordinal))
         {
-            settings.GameConfigFileIds.Add(gameId);
+            fileIds.Add(gameId);
             previousBaselines.TryGetValue(gameId, out GameConfigDocument? baseline);
             GameConfigDocument document = BuildDocument(settings, gameId, baseline);
             if (sameDirectory && baseline is not null)
@@ -445,23 +490,110 @@ internal static class GameConfigStore
                 }
             }
 
-            if (WriteDocument(targetDirectory, document))
+            string path = GetConfigPath(targetDirectory, gameId);
+            string json = SerializeDocument(document);
+            bool existed = File.Exists(path);
+            string? previousJson = existed ? TryReadText(path) : null;
+            if (existed && string.Equals(previousJson, json, StringComparison.Ordinal))
             {
                 updatedBaselines[gameId] = document;
+                continue;
             }
-            else
-            {
-                saved = false;
-                if (baseline is not null)
-                {
-                    updatedBaselines[gameId] = baseline;
-                }
-            }
+
+            changes.Add(new GameConfigChange(gameId, path, json, existed, previousJson));
+            updatedBaselines[gameId] = document;
         }
 
-        settings.GameConfigBaselines = updatedBaselines;
-        settings.GameConfigLoadedDirectory = targetDirectory;
-        return saved;
+        return new GameConfigSavePlan(targetDirectory, updatedBaselines, changes, fileIds);
+    }
+
+    internal static bool WriteChange(GameConfigChange change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        try
+        {
+            if (File.Exists(change.Path)
+                && string.Equals(File.ReadAllText(change.Path), change.Json, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            LogWarning(exception, "Could not read per-game config file {Path} before saving.", change.Path);
+        }
+
+        return AtomicFile.WriteAllText(change.Path, change.Json, "per-game config file");
+    }
+
+    internal static bool RollbackChange(GameConfigChange change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        try
+        {
+            if (!change.Existed)
+            {
+                if (File.Exists(change.Path))
+                {
+                    File.Delete(change.Path);
+                }
+
+                return true;
+            }
+
+            if (change.PreviousJson is null)
+            {
+                LogWarning(
+                    new IOException("The previous per-game config contents could not be read."),
+                    "Could not restore per-game config file {Path} after a failed settings save.",
+                    change.Path);
+                return false;
+            }
+
+            return AtomicFile.WriteAllText(change.Path, change.PreviousJson, "per-game config rollback");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            LogWarning(exception, "Could not restore per-game config file {Path} after a failed settings save.", change.Path);
+            return false;
+        }
+    }
+
+    internal static void RollbackChanges(IReadOnlyList<GameConfigChange> changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        for (var index = changes.Count - 1; index >= 0; index--)
+        {
+            _ = RollbackChange(changes[index]);
+        }
+    }
+
+    internal static void ApplyPlan(AppSettings settings, GameConfigSavePlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(plan);
+        foreach (string gameId in plan.FileIds)
+        {
+            settings.GameConfigFileIds.Add(gameId);
+        }
+
+        settings.GameConfigBaselines = new Dictionary<string, GameConfigDocument>(
+            plan.UpdatedBaselines,
+            StringComparer.Ordinal);
+        settings.GameConfigLoadedDirectory = plan.TargetDirectory;
+    }
+
+    private static string? TryReadText(string path)
+    {
+        try
+        {
+            return File.ReadAllText(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            LogWarning(exception, "Could not read per-game config file {Path} before saving.", path);
+            return null;
+        }
     }
 
     internal static bool EnsureDocument(

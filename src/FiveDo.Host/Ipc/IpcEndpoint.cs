@@ -3,6 +3,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using FiveDo.Core;
+using FiveDo.Platform;
 
 namespace FiveDo.Host.Ipc;
 

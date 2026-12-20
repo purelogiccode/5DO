@@ -23,7 +23,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// token in <c>ipc/control.token</c>. Every command runs on the Avalonia UI thread because
 /// it touches window state, the slot manager, and the machine, which is not thread-safe.
 /// </remarks>
-public partial class MainWindow : IIpcSessionControl
+public partial class MainWindow
 {
     private IpcControlServer? _ipcServer;
     private string? _ipcToken;
@@ -55,7 +55,7 @@ public partial class MainWindow : IIpcSessionControl
         try
         {
             IpcEndpoint endpoint = IpcEndpoint.Resolve();
-            var server = new IpcControlServer(this, endpoint, token);
+            var server = new IpcControlServer(new MainWindowIpcSession(this), endpoint, token);
             server.Start();
             _ipcServer = server;
             _ipcToken = token;
@@ -90,24 +90,24 @@ public partial class MainWindow : IIpcSessionControl
         _logger.ForCategory(LogCategory.Host).Information("IPC control socket stopped.");
     }
 
-    ValueTask<IpcStatusResult> IIpcSessionControl.GetStatusAsync(CancellationToken cancellationToken)
+    internal ValueTask<IpcStatusResult> GetIpcStatusAsync(CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(BuildIpcStatus, cancellationToken);
     }
 
-    ValueTask<IpcGameResult> IIpcSessionControl.GetGameAsync(CancellationToken cancellationToken)
+    internal ValueTask<IpcGameResult> GetIpcGameAsync(CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(BuildIpcGame, cancellationToken);
     }
 
-    ValueTask<IpcActionResult> IIpcSessionControl.StartAsync(
+    internal ValueTask<IpcActionResult> StartFromIpcAsync(
         string? discPath,
         CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(() => StartForIpc(discPath), cancellationToken);
     }
 
-    ValueTask<IpcActionResult> IIpcSessionControl.StopAsync(CancellationToken cancellationToken)
+    internal ValueTask<IpcActionResult> StopFromIpcAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
@@ -116,43 +116,43 @@ public partial class MainWindow : IIpcSessionControl
             : new ValueTask<IpcActionResult>(Dispatcher.UIThread.InvokeAsync(StopForIpcAsync));
     }
 
-    ValueTask<IpcActionResult> IIpcSessionControl.PauseAsync(CancellationToken cancellationToken)
+    internal ValueTask<IpcActionResult> PauseFromIpcAsync(CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(PauseForIpc, cancellationToken);
     }
 
-    ValueTask<IpcActionResult> IIpcSessionControl.ResumeAsync(CancellationToken cancellationToken)
+    internal ValueTask<IpcActionResult> ResumeFromIpcAsync(CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(ResumeForIpc, cancellationToken);
     }
 
-    ValueTask<IpcSlotResult> IIpcSessionControl.SaveAsync(
+    internal ValueTask<IpcSlotResult> SaveFromIpcAsync(
         int? slot,
         CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(() => SaveForIpc(slot), cancellationToken);
     }
 
-    ValueTask<IpcSlotResult> IIpcSessionControl.LoadAsync(
+    internal ValueTask<IpcSlotResult> LoadFromIpcAsync(
         int? slot,
         CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(() => LoadForIpc(slot), cancellationToken);
     }
 
-    ValueTask<IpcScreenshotResult> IIpcSessionControl.ScreenshotAsync(
+    internal ValueTask<IpcScreenshotResult> CaptureIpcScreenshotAsync(
         CancellationToken cancellationToken)
     {
         return CaptureScreenshotForIpcAsync(cancellationToken);
     }
 
-    ValueTask<IpcCheatResult[]> IIpcSessionControl.ListCheatsAsync(
+    internal ValueTask<IpcCheatResult[]> ListIpcCheatsAsync(
         CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(ListCheatsForIpc, cancellationToken);
     }
 
-    ValueTask<IpcCheatResult> IIpcSessionControl.SetCheatAsync(
+    internal ValueTask<IpcCheatResult> SetIpcCheatAsync(
         string id,
         bool enabled,
         CancellationToken cancellationToken)
@@ -160,13 +160,13 @@ public partial class MainWindow : IIpcSessionControl
         return InvokeIpcAsync(() => SetCheatForIpc(id, enabled), cancellationToken);
     }
 
-    ValueTask<IpcPatchResult[]> IIpcSessionControl.ListPatchesAsync(
+    internal ValueTask<IpcPatchResult[]> ListIpcPatchesAsync(
         CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(ListPatchesForIpc, cancellationToken);
     }
 
-    ValueTask<IpcPatchResult> IIpcSessionControl.SetPatchAsync(
+    internal ValueTask<IpcPatchResult> SetIpcPatchAsync(
         string id,
         bool enabled,
         CancellationToken cancellationToken)

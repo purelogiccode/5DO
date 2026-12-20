@@ -8,7 +8,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace FiveDo.Host;
+namespace FiveDo.Host.Updates;
 
 /// <summary>How a verified update package can be installed.</summary>
 public enum UpdateInstallKind

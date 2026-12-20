@@ -8,7 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace FiveDo.Host;
+namespace FiveDo.Host.Covers;
 
 /// <summary>
 /// Content-addressed local cache for online cover images and the catalog.

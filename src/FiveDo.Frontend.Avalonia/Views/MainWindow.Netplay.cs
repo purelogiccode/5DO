@@ -24,9 +24,9 @@ namespace FiveDo.Frontend.Avalonia.Views;
 
 public partial class MainWindow
 {
-    private NetplayRuntime? _netplay;
+    private volatile NetplayRuntime? _netplay;
     private NetplayControlListener? _netplayListener;
-    private bool _netplayEnding;
+    private volatile bool _netplayEnding;
     private bool _netplayHostMode;
     private ulong _netplayContentHash;
     private ulong _netplaySessionId;

@@ -72,15 +72,15 @@
       "fivedo.achievements": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )",
-          "FiveDo.Storage": "[1.26.0, )",
+          "FiveDo.Core": "[1.27.0, )",
+          "FiveDo.Storage": "[1.27.0, )",
           "Serilog": "[4.4.2, )"
         }
       },
       "fivedo.audio": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )",
+          "FiveDo.Core": "[1.27.0, )",
           "Serilog": "[4.4.2, )",
           "Silk.NET.OpenAL": "[2.23.0, )",
           "Silk.NET.OpenAL.Soft.Native": "[1.23.1, )"
@@ -89,20 +89,21 @@
       "fivedo.cdrom": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )"
+          "FiveDo.Core": "[1.27.0, )"
         }
       },
       "fivedo.cheats": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Input": "[1.26.0, )",
-          "FiveDo.Machine": "[1.26.0, )"
+          "FiveDo.Input": "[1.27.0, )",
+          "FiveDo.Machine": "[1.27.0, )",
+          "FiveDo.Platform": "[1.27.0, )"
         }
       },
       "fivedo.clio": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )"
+          "FiveDo.Core": "[1.27.0, )"
         }
       },
       "fivedo.core": {
@@ -111,14 +112,15 @@
       "fivedo.cpu": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )"
+          "FiveDo.Core": "[1.27.0, )"
         }
       },
       "fivedo.diagnostics": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )",
-          "FiveDo.Cpu": "[1.26.0, )",
+          "FiveDo.Core": "[1.27.0, )",
+          "FiveDo.Cpu": "[1.27.0, )",
+          "FiveDo.Platform": "[1.27.0, )",
           "Serilog": "[4.4.2, )",
           "Serilog.Sinks.Console": "[6.1.2, )",
           "Serilog.Sinks.File": "[8.0.0, )"
@@ -127,30 +129,32 @@
       "fivedo.dsp": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )"
+          "FiveDo.Core": "[1.27.0, )"
         }
       },
       "fivedo.host": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Achievements": "[1.26.0, )",
-          "FiveDo.Audio": "[1.26.0, )",
-          "FiveDo.Cheats": "[1.26.0, )",
-          "FiveDo.Core": "[1.26.0, )",
-          "FiveDo.Diagnostics": "[1.26.0, )",
-          "FiveDo.Input": "[1.26.0, )",
-          "FiveDo.Lobby.Protocol": "[1.26.0, )",
-          "FiveDo.Machine": "[1.26.0, )",
-          "FiveDo.Storage": "[1.26.0, )",
-          "FiveDo.Video": "[1.26.0, )",
-          "FiveDo.Video.Direct3D": "[1.26.0, )",
+          "FiveDo.Achievements": "[1.27.0, )",
+          "FiveDo.Audio": "[1.27.0, )",
+          "FiveDo.Cheats": "[1.27.0, )",
+          "FiveDo.Core": "[1.27.0, )",
+          "FiveDo.Diagnostics": "[1.27.0, )",
+          "FiveDo.Input": "[1.27.0, )",
+          "FiveDo.Lobby.Protocol": "[1.27.0, )",
+          "FiveDo.Machine": "[1.27.0, )",
+          "FiveDo.Platform": "[1.27.0, )",
+          "FiveDo.Storage": "[1.27.0, )",
+          "FiveDo.Video": "[1.27.0, )",
+          "FiveDo.Video.Direct3D": "[1.27.0, )",
           "Serilog": "[4.4.2, )"
         }
       },
       "fivedo.input": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )"
+          "FiveDo.Core": "[1.27.0, )",
+          "FiveDo.Platform": "[1.27.0, )"
         }
       },
       "fivedo.lobby.protocol": {
@@ -159,46 +163,53 @@
       "fivedo.machine": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Cdrom": "[1.26.0, )",
-          "FiveDo.Clio": "[1.26.0, )",
-          "FiveDo.Core": "[1.26.0, )",
-          "FiveDo.Cpu": "[1.26.0, )",
-          "FiveDo.Diagnostics": "[1.26.0, )",
-          "FiveDo.Dsp": "[1.26.0, )",
-          "FiveDo.Madam": "[1.26.0, )",
-          "FiveDo.Memory": "[1.26.0, )",
-          "FiveDo.Sport": "[1.26.0, )",
-          "FiveDo.Video": "[1.26.0, )",
-          "FiveDo.Xbus": "[1.26.0, )"
+          "FiveDo.Cdrom": "[1.27.0, )",
+          "FiveDo.Clio": "[1.27.0, )",
+          "FiveDo.Core": "[1.27.0, )",
+          "FiveDo.Cpu": "[1.27.0, )",
+          "FiveDo.Diagnostics": "[1.27.0, )",
+          "FiveDo.Dsp": "[1.27.0, )",
+          "FiveDo.Madam": "[1.27.0, )",
+          "FiveDo.Memory": "[1.27.0, )",
+          "FiveDo.Sport": "[1.27.0, )",
+          "FiveDo.Video": "[1.27.0, )",
+          "FiveDo.Xbus": "[1.27.0, )"
         }
       },
       "fivedo.madam": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )"
+          "FiveDo.Core": "[1.27.0, )"
         }
       },
       "fivedo.memory": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )"
+          "FiveDo.Core": "[1.27.0, )"
+        }
+      },
+      "fivedo.platform": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.27.0, )"
         }
       },
       "fivedo.sport": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )"
+          "FiveDo.Core": "[1.27.0, )"
         }
       },
       "fivedo.storage": {
         "type": "Project",
         "dependencies": {
           "CCDSharp": "[1.0.5, )",
-          "CDISharp": "[1.26.0, )",
+          "CDISharp": "[1.27.0, )",
           "CHDSharp": "[1.7.7, )",
-          "FiveDo.Core": "[1.26.0, )",
+          "FiveDo.Core": "[1.27.0, )",
+          "FiveDo.Platform": "[1.27.0, )",
           "MDSSharp": "[1.3.3, )",
-          "NRGSharp": "[1.26.0, )",
+          "NRGSharp": "[1.27.0, )",
           "Serilog": "[4.4.2, )",
           "SharpCompress": "[1.0.0, )"
         }
@@ -206,14 +217,14 @@
       "fivedo.video": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )"
+          "FiveDo.Core": "[1.27.0, )"
         }
       },
       "fivedo.video.direct3d": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )",
-          "FiveDo.Video": "[1.26.0, )",
+          "FiveDo.Core": "[1.27.0, )",
+          "FiveDo.Video": "[1.27.0, )",
           "Serilog": "[4.4.2, )",
           "Vortice.D3DCompiler": "[3.9.0, )",
           "Vortice.DXGI": "[3.9.0, )",
@@ -224,7 +235,7 @@
       "fivedo.xbus": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )"
+          "FiveDo.Core": "[1.27.0, )"
         }
       },
       "nrgsharp": {

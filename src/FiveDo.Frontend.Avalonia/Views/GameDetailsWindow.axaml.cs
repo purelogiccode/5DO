@@ -421,7 +421,7 @@ public partial class GameDetailsWindow : Window
         await window.ShowDialog(this).ConfigureAwait(true);
         if (service.ConsumeSettingsChanged())
         {
-            AppSettingsStore.Save(settings);
+            SettingsPersistence.Save(settings);
         }
 
         if (!window.ConsumeChanged())

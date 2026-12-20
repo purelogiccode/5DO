@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using FiveDo.Core;
+using FiveDo.Platform;
 
 namespace FiveDo.Tests.Core;
 

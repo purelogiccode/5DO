@@ -19,10 +19,12 @@ using FiveDo.Diagnostics.Logging;
 using FiveDo.Diagnostics.Statistics;
 using FiveDo.Host;
 using FiveDo.Host.Debugging;
+using FiveDo.Host.Session;
 using FiveDo.Input;
 using FiveDo.Localization;
 using FiveDo.Machine;
 using FiveDo.Madam;
+using FiveDo.Platform;
 using FiveDo.Scripting;
 using FiveDo.Storage;
 using FiveDo.Tas;
@@ -1115,7 +1117,7 @@ internal static class Program
                 + "use native if the game reads back VRAM or mixes 2D layers.");
         }
 
-        var machine = new FiveDoMachine(new EmulatorTuning
+        EmulatorTuning tuning = new()
         {
             HighResolution = HasFlag(args, "--high-res")
                 || profileTuning.HighResolution
@@ -1137,10 +1139,13 @@ internal static class Program
             RandomSeed = ParseRandomSeed(options.Get("--random-seed"), profileTuning.RandomSeed),
             FixMode = fixMode,
             CpuBackend = ParseCpuBackend(options.Get("--cpu-backend"), profileTuning.CpuBackend),
-        });
-        machine.Deinterlace = ParseDeinterlace(
-            options.Get("--deinterlace"),
-            gameProfile?.Deinterlace ?? DeinterlaceMode.Bob);
+        };
+        var machine = GameSessionBootstrapper.CreateMachine(
+            tuning,
+            new GameSessionOptions(
+                Deinterlace: ParseDeinterlace(
+                    options.Get("--deinterlace"),
+                    gameProfile?.Deinterlace ?? DeinterlaceMode.Bob)));
         if (biosLoad.Image is not null)
         {
             machine.LoadBios(biosLoad.Image.Bios1.Span, biosLoad.Image.Bios2.Span);
@@ -2336,7 +2341,7 @@ internal static class Program
                 + "use native if the game reads back VRAM or mixes 2D layers.");
         }
 
-        var machine = new FiveDoMachine(new EmulatorTuning
+        EmulatorTuning tuning = new()
         {
             HighResolution = HasFlag(args, "--high-res")
                 || profileTuning.HighResolution
@@ -2358,10 +2363,13 @@ internal static class Program
             RandomSeed = ParseRandomSeed(options.Get("--random-seed"), profileTuning.RandomSeed),
             FixMode = fixMode,
             CpuBackend = ParseCpuBackend(options.Get("--cpu-backend"), profileTuning.CpuBackend),
-        });
-        machine.Deinterlace = ParseDeinterlace(
-            options.Get("--deinterlace"),
-            gameProfile?.Deinterlace ?? DeinterlaceMode.Bob);
+        };
+        var machine = GameSessionBootstrapper.CreateMachine(
+            tuning,
+            new GameSessionOptions(
+                Deinterlace: ParseDeinterlace(
+                    options.Get("--deinterlace"),
+                    gameProfile?.Deinterlace ?? DeinterlaceMode.Bob)));
         if (biosLoad.Image is not null)
         {
             machine.LoadBios(biosLoad.Image.Bios1.Span, biosLoad.Image.Bios2.Span);
@@ -3181,7 +3189,7 @@ internal static class Program
                     nameof(options));
             }
 
-            if (!AppSettingsStore.Save(settings, path))
+            if (!SettingsPersistence.Save(settings, path))
             {
                 throw new IOException($"The settings file '{path}' could not be saved.");
             }
@@ -3210,7 +3218,7 @@ internal static class Program
                     nameof(options));
             }
 
-            if (!AppSettingsStore.Save(settings, path))
+            if (!SettingsPersistence.Save(settings, path))
             {
                 throw new IOException($"The settings file '{path}' could not be saved.");
             }
@@ -4697,7 +4705,7 @@ internal static class Program
             : service.CleanOrphans(scan);
         if (service.ConsumeSettingsChanged())
         {
-            AppSettingsStore.Save(settings);
+            SettingsPersistence.Save(settings);
         }
 
         CliLibraryCleanResult result = ToCliLibraryCleanResult(dryRun, scan, deletion);
@@ -6653,7 +6661,7 @@ internal static class Program
                 nameof(args));
         }
 
-        var machine = new FiveDoMachine();
+        var machine = GameSessionBootstrapper.CreateMachine(EmulatorTuning.Default);
         machine.LoadBios(bios.Image.Bios1.Span, bios.Image.Bios2.Span);
         machine.Reset();
         using var baseState = new MemoryStream();
@@ -6819,7 +6827,7 @@ internal static class Program
         var statePath = options.Get("--state")
             ?? throw new ArgumentException("memory needs --state <state-file>.", nameof(args));
         MemoryRegion region = ParseMemoryRegion(options.Get("--region") ?? "all");
-        var machine = new FiveDoMachine();
+        var machine = GameSessionBootstrapper.CreateMachine(EmulatorTuning.Default);
         machine.LoadStateFromFile(statePath);
         MemoryViewerSnapshot snapshot = MemoryViewerSnapshot.Capture(
             machine.Memory.Ram,
@@ -8253,7 +8261,7 @@ internal static class Program
             rom[(i * 4) + 3] = (byte)word;
         }
 
-        var machine = new FiveDoMachine(tuning);
+        var machine = GameSessionBootstrapper.CreateMachine(tuning ?? EmulatorTuning.Default);
         machine.LoadBios(rom);
         machine.Reset();
         return machine;

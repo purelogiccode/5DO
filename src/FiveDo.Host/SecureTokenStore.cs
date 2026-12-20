@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
+using FiveDo.Platform;
 
 namespace FiveDo.Host;
 

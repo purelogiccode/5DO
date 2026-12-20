@@ -20,6 +20,7 @@ using FiveDo.Host.Osd;
 using FiveDo.Host.Rewind;
 using FiveDo.Input;
 using FiveDo.Localization;
+using FiveDo.Platform;
 using FiveDo.Storage;
 using FiveDo.Video;
 
@@ -726,7 +727,7 @@ public partial class SettingsWindow : Window
         try
         {
             AppSettings target = _settings.CreateEffectiveForGame(_gameId);
-            if (!AppSettingsStore.Save(target, AppSettingsStore.GetProfilePath(name)))
+            if (!SettingsPersistence.Save(target, AppSettingsStore.GetProfilePath(name)))
             {
                 ProfileStatusText.Text = "Could not create the profile: the settings file could not be written.";
                 return;
@@ -809,7 +810,7 @@ public partial class SettingsWindow : Window
         try
         {
             AppSettings imported = AppSettingsStore.Load(path, includeGameConfigs: false);
-            if (!AppSettingsStore.Save(imported, AppSettingsStore.GetProfilePath(name)))
+            if (!SettingsPersistence.Save(imported, AppSettingsStore.GetProfilePath(name)))
             {
                 ProfileStatusText.Text = "Import failed: the profile settings file could not be written.";
                 return;

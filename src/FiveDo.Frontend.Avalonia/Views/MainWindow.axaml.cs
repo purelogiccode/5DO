@@ -36,7 +36,9 @@ using FiveDo.Frontend.Avalonia.Localization;
 using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Host;
 using FiveDo.Host.Osd;
+using FiveDo.Host.Presentation;
 using FiveDo.Host.Rewind;
+using FiveDo.Host.Session;
 using FiveDo.Input;
 using FiveDo.Localization;
 using FiveDo.Machine;
@@ -128,16 +130,13 @@ public partial class MainWindow : Window, IDisposable
     private Mp4Recorder? _mp4Recorder;
     private string? _mp4Path;
     private FrameSkipMode _mp4PreviousFrameSkip;
-    private VdlFrame? _overscanFrame;
-    private readonly AutoCropTracker _autoCrop = new();
-    private CropInsets _manualOverscan;
-    private bool _manualOverscanSet;
+    private readonly PresentationController _presentation = new();
     private WavAudioSink? _audioRecorder;
     private string? _audioRecordingPath;
     private float _meterPeak;
     private FiveDoMachine? _machine;
     private CoreRunner? _runner;
-    private RetroAchievementsService? _achievements;
+    private volatile RetroAchievementsService? _achievements;
     private bool _retroAchievementsGameNotified;
     private CheatSet? _cheats;
     private string _cheatPath = string.Empty;
@@ -155,13 +154,7 @@ public partial class MainWindow : Window, IDisposable
     private NvramStorageMode _nvramMode;
     private int _nvramVersion;
     private string _nvramDirectory;
-    private ICpuFrameRenderer? _cpuVideo;
-    private VideoRendererKind _rendererKind;
     private OutputResolution _effectiveOutputResolution;
-    private string _rendererLabel = string.Empty;
-    private volatile bool _vulkanPresenter;
-    private volatile bool _direct3DPresenter;
-    private bool _openGlDisabled;
     private WriteableBitmap? _cpuBitmap;
     private DispatcherTimer? _cpuTimer;
     private DispatcherTimer? _openGlRecoveryTimer;
@@ -302,7 +295,7 @@ public partial class MainWindow : Window, IDisposable
             _libraryState,
             () => LibraryStateStore.Save(_libraryState));
         _lastDonationCheckUtc = _settings.DonationLastCheckedUtc ?? DateTime.MinValue;
-        _rendererKind = ResolveRendererKind();
+        _presentation.RendererKind = ResolveRendererKind();
         _logSink = AppLogging.InMemorySink ?? new InMemorySerilogSink(4000);
         _logger = Serilog.Log.ForContext<MainWindow>();
         _logger.ForCategory(LogCategory.Host).Information(
@@ -360,17 +353,17 @@ public partial class MainWindow : Window, IDisposable
         InputDisplayPanel.IsVisible = _settings.ShowInputDisplay;
         InputDisplayMenuItem.IsChecked = _settings.ShowInputDisplay;
         Video.Settings = _settings.ToRendererSettings(_gameId);
-        if (_rendererKind != VideoRendererKind.OpenGl
+        if (_presentation.RendererKind != VideoRendererKind.OpenGl
             && (!Program.SmokeTest || Program.RequestedGlBackend != GlBackend.Auto))
         {
             // Software uses the CPU bitmap and Vulkan uses its native child surface.
             // Hide the OpenGL control so it never creates a WGL/ANGLE context.
-            _openGlDisabled = true;
+            _presentation.OpenGlDisabled = true;
             Video.IsVisible = false;
             StartCpuFallback(new NotSupportedException(
-                _rendererKind == VideoRendererKind.Vulkan
+                _presentation.RendererKind == VideoRendererKind.Vulkan
                     ? "Vulkan renderer selected."
-                    : _rendererKind == VideoRendererKind.Direct3D11
+                    : _presentation.RendererKind == VideoRendererKind.Direct3D11
                         ? "Direct3D 11 renderer selected."
                         : "Software renderer selected."));
         }
@@ -472,7 +465,7 @@ public partial class MainWindow : Window, IDisposable
             try
             {
                 SaveWindowGeometry();
-                if (!AppSettingsStore.Save(_settings))
+                if (!SettingsPersistence.Save(_settings))
                 {
                     _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                         "Window geometry could not be saved; check the data folder permissions.");
@@ -633,7 +626,7 @@ public partial class MainWindow : Window, IDisposable
                 if (firstRun)
                 {
                     _settings.FirstRunCompleted = true;
-                    AppSettingsStore.Save(_settings);
+                    SettingsPersistence.Save(_settings);
                 }
 
                 switch (welcome.Action)
@@ -896,7 +889,7 @@ public partial class MainWindow : Window, IDisposable
             }
 
             _settings.SetBiosOverride(_gameId, bios.Md5);
-            var settingsSaved = AppSettingsStore.Save(_settings);
+            var settingsSaved = SettingsPersistence.Save(_settings);
             StatusText.Text =
                 $"BIOS {bios.Md5[..8]} assigned to {_gameName}; restart the game to apply it.";
             if (!settingsSaved)
@@ -932,7 +925,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _settings.SetBiosOverride(_gameId, null);
-        var settingsSaved = AppSettingsStore.Save(_settings);
+        var settingsSaved = SettingsPersistence.Save(_settings);
         StatusText.Text = $"Automatic BIOS selection restored for {_gameName}; restart the game to apply it.";
         if (!settingsSaved)
         {
@@ -1347,7 +1340,7 @@ public partial class MainWindow : Window, IDisposable
                     });
                 try
                 {
-                    AppSettingsStore.Save(_settings);
+                    SettingsPersistence.Save(_settings);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
@@ -1412,7 +1405,7 @@ public partial class MainWindow : Window, IDisposable
 
         try
         {
-            if (!AppSettingsStore.Save(_settings))
+            if (!SettingsPersistence.Save(_settings))
             {
                 StatusText.Text = "Recommended settings could not be saved.";
                 return;
@@ -1474,7 +1467,7 @@ public partial class MainWindow : Window, IDisposable
             {
                 _settings.BiosPath = path;
                 _settings.Bios2Path = string.IsNullOrWhiteSpace(bios2Path) ? string.Empty : bios2Path;
-                settingsSaved = AppSettingsStore.Save(_settings);
+                settingsSaved = SettingsPersistence.Save(_settings);
             }
 
             var secondary = string.IsNullOrWhiteSpace(bios2Path)
@@ -1562,7 +1555,7 @@ public partial class MainWindow : Window, IDisposable
         _playlist = saved;
         _playlistPath = savedPath;
         _settings.DiscPath = savedPath;
-        AppSettingsStore.Save(_settings);
+        SettingsPersistence.Save(_settings);
         ShowOsd(
             $"Playlist saved: {Path.GetFileName(savedPath)} ({saved.Count} discs).",
             OsdSeverity.Success);
@@ -1622,7 +1615,7 @@ public partial class MainWindow : Window, IDisposable
             _playlist = loaded;
             _playlistPath = paths[0];
             _settings.DiscPath = paths[0];
-            AppSettingsStore.Save(_settings);
+            SettingsPersistence.Save(_settings);
             ShowOsd(
                 $"Loaded playlist: {loaded.Count} discs. Press F3 to swap.",
                 OsdSeverity.Success);
@@ -2133,7 +2126,7 @@ public partial class MainWindow : Window, IDisposable
             UpdatePatchSessionRetroAchievementsMode();
             _achievements?.BeginGame(disc, _gameName);
             RefreshOverscanSettings();
-            _autoCrop.Reset();
+            _presentation.Frames.ResetAutoCrop();
             ApplyFieldHandling(effective.Deinterlace);
             _libraryState.RecordLaunch(gameId, path);
             LibraryStateStore.Save(_libraryState);
@@ -2143,12 +2136,12 @@ public partial class MainWindow : Window, IDisposable
             Video.Settings = presentationSettings;
             Direct3DVideo.Settings = presentationSettings;
             VulkanVideo.Settings = presentationSettings;
-            if (_cpuVideo is not null)
+            if (_presentation.CpuRenderer is not null)
             {
-                _cpuVideo.Settings = presentationSettings;
+                _presentation.CpuRenderer.Settings = presentationSettings;
             }
 
-            if (ResolveRendererKind() != _rendererKind)
+            if (ResolveRendererKind() != _presentation.RendererKind)
             {
                 ApplyRendererSelection();
             }
@@ -2181,7 +2174,7 @@ public partial class MainWindow : Window, IDisposable
                 _settings.RecentDiscs.RemoveAt(_settings.RecentDiscs.Count - 1);
             }
 
-            var settingsSaved = AppSettingsStore.Save(_settings);
+            var settingsSaved = SettingsPersistence.Save(_settings);
             UpdateRecentMenu();
             _lastAutoSaveFrame = -1;
             _lastAutoSaveUtc = DateTimeOffset.UtcNow;
@@ -2511,15 +2504,15 @@ public partial class MainWindow : Window, IDisposable
             ShowEmulationView();
         }
 
-        if (_rendererKind == VideoRendererKind.OpenGl)
+        if (_presentation.RendererKind == VideoRendererKind.OpenGl)
         {
             Video.RequestRedraw();
         }
-        else if (_direct3DPresenter)
+        else if (_presentation.Direct3DPresenter)
         {
             Direct3DVideo.RequestRedraw();
         }
-        else if (_vulkanPresenter)
+        else if (_presentation.VulkanPresenter)
         {
             VulkanVideo.RequestRedraw();
         }
@@ -3169,7 +3162,7 @@ public partial class MainWindow : Window, IDisposable
         _lastAutoSaveFrame = _machine.FramesExecuted;
         _lastAutoSaveUtc = DateTimeOffset.UtcNow;
         RefreshOverscanSettings();
-        _autoCrop.Reset();
+        _presentation.Frames.ResetAutoCrop();
         UpdateAutoSaveMenu();
         if (announce)
         {
@@ -3375,7 +3368,7 @@ public partial class MainWindow : Window, IDisposable
     private void PersistSlot()
     {
         _settings.SaveSlot = _slots.CurrentSlot;
-        AppSettingsStore.Save(_settings);
+        SettingsPersistence.Save(_settings);
     }
 
     private void UpdateSlotText()
@@ -4170,7 +4163,7 @@ public partial class MainWindow : Window, IDisposable
         await window.ShowDialog(this).ConfigureAwait(true);
         if (service.ConsumeSettingsChanged())
         {
-            AppSettingsStore.Save(_settings);
+            SettingsPersistence.Save(_settings);
         }
 
         if (window.ConsumeChanged())
@@ -4391,7 +4384,7 @@ public partial class MainWindow : Window, IDisposable
         var nativePath = Path.Combine(
             directory,
             Path.GetFileNameWithoutExtension(path) + "-native" + extension);
-        if (_direct3DPresenter && Direct3DVideo.TryCapture(out byte[]? direct3DPixels, out int direct3DWidth, out int direct3DHeight))
+        if (_presentation.Direct3DPresenter && Direct3DVideo.TryCapture(out byte[]? direct3DPixels, out int direct3DWidth, out int direct3DHeight))
         {
             if (!TryWriteScreenshot(path, () => ScreenshotEncoder.WriteBgra(direct3DPixels, direct3DWidth, direct3DHeight, path, format)))
             {
@@ -4408,7 +4401,7 @@ public partial class MainWindow : Window, IDisposable
             return true;
         }
 
-        if (_rendererKind == VideoRendererKind.OpenGl && Video.IsOpenGlAvailable && !_openGlDisabled)
+        if (_presentation.RendererKind == VideoRendererKind.OpenGl && Video.IsOpenGlAvailable && !_presentation.OpenGlDisabled)
         {
             Video.CaptureCompleted += OnCaptured;
             Video.RequestCapture();
@@ -5075,18 +5068,7 @@ public partial class MainWindow : Window, IDisposable
         {
             try
             {
-                VdlFrame source = _machine.Frame;
-                if (TryResolvePresentationCrop(
-                        source,
-                        out var left,
-                        out var top,
-                        out var width,
-                        out var height))
-                {
-                    var cropped = new VdlFrame();
-                    cropped.CopyCroppedFrom(source, left, top, width, height);
-                    source = cropped;
-                }
+                VdlFrame source = _presentation.Frames.CropForCapture(_machine.Frame);
 
                 var frame = new FrameBuffer(source.SourceWidth, source.SourceHeight);
                 FrameAssembler.Assemble(source, frame, frame.Width, frame.Height);
@@ -5381,7 +5363,7 @@ public partial class MainWindow : Window, IDisposable
         UpdateEmulationHeader();
         LibraryView.IsVisible = false;
         EmulationView.IsVisible = true;
-        if (_direct3DPresenter)
+        if (_presentation.Direct3DPresenter)
         {
             if (!Direct3DVideo.IsRunning)
             {
@@ -5403,7 +5385,7 @@ public partial class MainWindow : Window, IDisposable
             Direct3DVideo.SetPresentationVisible(true);
             Direct3DVideo.RequestRedraw();
         }
-        else if (_vulkanPresenter)
+        else if (_presentation.VulkanPresenter)
         {
             // Hiding the emulation view can stop the embedded surface. Bring it back
             // before presenting the first frame of the restarted game.
@@ -5427,7 +5409,7 @@ public partial class MainWindow : Window, IDisposable
             VulkanVideo.SetPresentationVisible(true);
             VulkanVideo.RequestRedraw();
         }
-        else if (_rendererKind == VideoRendererKind.OpenGl && !_openGlDisabled && Video.Capabilities is null)
+        else if (_presentation.RendererKind == VideoRendererKind.OpenGl && !_presentation.OpenGlDisabled && Video.Capabilities is null)
         {
             // A stopped OpenGL surface is reattached to create a fresh context.
             ReattachOpenGlSurface();
@@ -5459,7 +5441,7 @@ public partial class MainWindow : Window, IDisposable
         text.AppendLine($"{FiveDoVersion.ProductName} {FiveDoVersion.Version}");
         text.AppendLine();
         text.AppendLine("A pure C# / .NET 3DO emulator with an Avalonia frontend and OpenGL, Vulkan, or software presentation.");
-        RendererCapabilities? renderer = Video.Capabilities ?? _cpuVideo?.Capabilities;
+        RendererCapabilities? renderer = Video.Capabilities ?? _presentation.CpuRenderer?.Capabilities;
         if (renderer is { } capabilities)
         {
             text.AppendLine(
@@ -5618,7 +5600,7 @@ public partial class MainWindow : Window, IDisposable
         _settings.HasDonated = false;
         _settings.DonationLastCheckedUtc = null;
         _donationBannerMessage = null;
-        AppSettingsStore.Save(_settings);
+        SettingsPersistence.Save(_settings);
         UpdateDonationBanner();
     }
 
@@ -5704,7 +5686,7 @@ public partial class MainWindow : Window, IDisposable
                 case DonationVerificationStatus.Donated:
                     _settings.HasDonated = true;
                     _settings.DonationLastCheckedUtc = DateTime.UtcNow;
-                    AppSettingsStore.Save(_settings);
+                    SettingsPersistence.Save(_settings);
                     _donationBannerMessage = null;
                     _logger.ForCategory(LogCategory.Host).Information(
                         "Donation confirmed for the saved email.");
@@ -5718,7 +5700,7 @@ public partial class MainWindow : Window, IDisposable
                 case DonationVerificationStatus.NotDonated:
                     _settings.HasDonated = false;
                     _settings.DonationLastCheckedUtc = DateTime.UtcNow;
-                    AppSettingsStore.Save(_settings);
+                    SettingsPersistence.Save(_settings);
                     if (showMessages)
                     {
                         _donationBannerMessage =
@@ -5843,7 +5825,7 @@ public partial class MainWindow : Window, IDisposable
 
         if (added)
         {
-            AppSettingsStore.Save(_settings);
+            SettingsPersistence.Save(_settings);
             await RefreshLibraryAsync().ConfigureAwait(true);
         }
         else if (folders.Count > 0)
@@ -5891,7 +5873,7 @@ public partial class MainWindow : Window, IDisposable
             if (!string.IsNullOrWhiteSpace(chosen))
             {
                 _settings.DiscDatPath = chosen;
-                AppSettingsStore.Save(_settings);
+                SettingsPersistence.Save(_settings);
                 datPath = chosen;
             }
         }
@@ -5997,7 +5979,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _settings.LibraryViewMode = _libraryViewMode;
-        if (!AppSettingsStore.Save(_settings))
+        if (!SettingsPersistence.Save(_settings))
         {
             _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 "Library view preference could not be saved; check the data folder permissions.");
@@ -7170,7 +7152,7 @@ public partial class MainWindow : Window, IDisposable
         clear.Click += (_, _) =>
         {
             _settings.RecentDiscs.Clear();
-            AppSettingsStore.Save(_settings);
+            SettingsPersistence.Save(_settings);
             UpdateRecentMenu();
         };
         RecentMenu.Items.Add(clear);
@@ -7310,7 +7292,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        if (!AppSettingsStore.Save(_settings))
+        if (!SettingsPersistence.Save(_settings))
         {
             StatusText.Text = "Settings could not be saved; check the data folder permissions.";
         }
@@ -7442,9 +7424,9 @@ public partial class MainWindow : Window, IDisposable
         Video.Settings = presentationSettings;
         Direct3DVideo.Settings = presentationSettings;
         VulkanVideo.Settings = presentationSettings;
-        if (_cpuVideo is not null)
+        if (_presentation.CpuRenderer is not null)
         {
-            _cpuVideo.Settings = presentationSettings;
+            _presentation.CpuRenderer.Settings = presentationSettings;
         }
 
         ApplyFieldHandling(effective.Deinterlace);
@@ -7469,7 +7451,7 @@ public partial class MainWindow : Window, IDisposable
         UpdateRendererText();
 
         ApplyAudioSettings();
-        if (ResolveRendererKind() != _rendererKind)
+        if (ResolveRendererKind() != _presentation.RendererKind)
         {
             ApplyRendererSelection();
         }
@@ -7594,7 +7576,7 @@ public partial class MainWindow : Window, IDisposable
 
         if (settingsChanged)
         {
-            AppSettingsStore.Save(_settings);
+            SettingsPersistence.Save(_settings);
         }
 
         var biosChanged =
@@ -7787,7 +7769,7 @@ public partial class MainWindow : Window, IDisposable
             }
         }
 
-        AppSettingsStore.Save(_settings);
+        SettingsPersistence.Save(_settings);
         StopMovie(save: true);
         _inputProfile = _settings.ResolveInputProfile(_gameId);
         _gamepad?.UpdateProfile(_inputProfile);
@@ -8342,7 +8324,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        AppSettingsStore.Save(_settings);
+        SettingsPersistence.Save(_settings);
         if (enabled)
         {
             _logger.ForCategory(LogCategory.Video).Information("High-resolution mode enabled.");
@@ -8478,7 +8460,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _settings.ApplyRetroAchievementsSettings(_achievements.Settings);
-        _ = AppSettingsStore.Save(_settings);
+        _ = SettingsPersistence.Save(_settings);
         _logger.ForCategory(LogCategory.Host).Information(
             "RetroAchievements login succeeded.");
 
@@ -8532,7 +8514,7 @@ public partial class MainWindow : Window, IDisposable
     private void SaveRetroAchievementsWebApiKey(string webApiKey)
     {
         _settings.RetroAchievementsWebApiKey = webApiKey;
-        if (!AppSettingsStore.Save(_settings))
+        if (!SettingsPersistence.Save(_settings))
         {
             StatusText.Text = "The RetroAchievements web API key could not be saved securely.";
         }
@@ -8566,7 +8548,7 @@ public partial class MainWindow : Window, IDisposable
         SyncInputAssists(showNotice: true);
         UpdateAutoSaveMenu();
 
-        if (save && !AppSettingsStore.Save(_settings))
+        if (save && !SettingsPersistence.Save(_settings))
         {
             StatusText.Text = "RetroAchievements settings could not be saved; check the data folder permissions.";
         }
@@ -9073,12 +9055,12 @@ public partial class MainWindow : Window, IDisposable
         FpsText.Text = $"{status.FramesPerSecond,5:F1} fps{display}{skip}";
         if (OverlayPanel.IsVisible)
         {
-            var gpu = _direct3DPresenter
+            var gpu = _presentation.Direct3DPresenter
                 ? Direct3DVideo.GpuMilliseconds
-                : _vulkanPresenter ? VulkanVideo.GpuMilliseconds : Video.GpuMilliseconds;
-            var present = _direct3DPresenter
+                : _presentation.VulkanPresenter ? VulkanVideo.GpuMilliseconds : Video.GpuMilliseconds;
+            var present = _presentation.Direct3DPresenter
                 ? Direct3DVideo.PresentMilliseconds
-                : _vulkanPresenter ? VulkanVideo.PresentMilliseconds : Video.PresentMilliseconds;
+                : _presentation.VulkanPresenter ? VulkanVideo.PresentMilliseconds : Video.PresentMilliseconds;
             var timing = gpu is null
                 ? $"present {present:F2} ms"
                 : $"gpu {gpu.Value:F2} ms  present {present:F2} ms";
@@ -9201,19 +9183,19 @@ public partial class MainWindow : Window, IDisposable
 
     private string ActiveRendererName()
     {
-        if (_direct3DPresenter)
+        if (_presentation.Direct3DPresenter)
         {
             return "Direct3D 11";
         }
 
-        if (_vulkanPresenter)
+        if (_presentation.VulkanPresenter)
         {
             return "Vulkan";
         }
 
         if (_cpuTimer is not null)
         {
-            return _cpuVideo is VulkanOffscreenRenderer ? "Vulkan (Metal)" : "CPU";
+            return _presentation.CpuRenderer is VulkanOffscreenRenderer ? "Vulkan (Metal)" : "CPU";
         }
 
         return "OpenGL";
@@ -9241,7 +9223,7 @@ public partial class MainWindow : Window, IDisposable
         _settings.ShowInputDisplay = enabled;
         InputDisplayMenuItem.IsChecked = enabled;
         InputDisplayPanel.IsVisible = enabled;
-        AppSettingsStore.Save(_settings);
+        SettingsPersistence.Save(_settings);
         ShowOsd(enabled ? "Input display on." : "Input display off.");
     }
 
@@ -9255,7 +9237,7 @@ public partial class MainWindow : Window, IDisposable
         _settings.ShowOverlay = enabled;
         OverlayPanel.IsVisible = enabled;
         OverlayMenuItem.IsChecked = enabled;
-        AppSettingsStore.Save(_settings);
+        SettingsPersistence.Save(_settings);
         ShowOsd(enabled ? "Performance overlay on." : "Performance overlay off.");
     }
 
@@ -9328,7 +9310,7 @@ public partial class MainWindow : Window, IDisposable
 
         _overlayDragging = false;
         e.Pointer.Capture(null);
-        AppSettingsStore.Save(_settings);
+        SettingsPersistence.Save(_settings);
         e.Handled = true;
     }
 
@@ -9354,7 +9336,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         ApplyOverlaySettings();
-        AppSettingsStore.Save(_settings);
+        SettingsPersistence.Save(_settings);
         e.Handled = true;
     }
 
@@ -9386,19 +9368,19 @@ public partial class MainWindow : Window, IDisposable
 
     private void SetRendererLabel(string label)
     {
-        _rendererLabel = label;
+        _presentation.RendererLabel = label;
         UpdateRendererText();
     }
 
     private void UpdateRendererText()
     {
-        if (_rendererLabel.Length == 0)
+        if (_presentation.RendererLabel.Length == 0)
         {
             return;
         }
 
         var filter = _settings.CreateEffectiveForGame(_gameId).ResolveFilter(_gameId);
-        var filterText = _cpuVideo switch
+        var filterText = _presentation.CpuRenderer switch
         {
             null => FormatVideoFilter(filter),
             VulkanOffscreenRenderer => $"{FormatVideoFilter(filter)} (GPU)",
@@ -9412,7 +9394,7 @@ public partial class MainWindow : Window, IDisposable
                 _ => "Bilinear (CPU)",
             },
         };
-        RendererText.Text = $"{_rendererLabel} · {filterText}";
+        RendererText.Text = $"{_presentation.RendererLabel} · {filterText}";
     }
 
     private static string FormatVideoFilter(VideoFilter filter)
@@ -9438,7 +9420,7 @@ public partial class MainWindow : Window, IDisposable
     private void OnOpenGlReady(object? sender, OpenGlReadyEventArgs e)
     {
         StopOpenGlRecoveryWatchdog();
-        if (_rendererKind != VideoRendererKind.OpenGl || _vulkanPresenter || _direct3DPresenter || _openGlDisabled)
+        if (_presentation.RendererKind != VideoRendererKind.OpenGl || _presentation.VulkanPresenter || _presentation.Direct3DPresenter || _presentation.OpenGlDisabled)
         {
             return;
         }
@@ -9459,7 +9441,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnVulkanStarted(object? sender, EventArgs e)
     {
-        if (_rendererKind != VideoRendererKind.Vulkan || !_vulkanPresenter)
+        if (_presentation.RendererKind != VideoRendererKind.Vulkan || !_presentation.VulkanPresenter)
         {
             return;
         }
@@ -9475,13 +9457,13 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnVulkanFailed(object? sender, VulkanFailedEventArgs e)
     {
-        if (_rendererKind != VideoRendererKind.Vulkan || !_vulkanPresenter)
+        if (_presentation.RendererKind != VideoRendererKind.Vulkan || !_presentation.VulkanPresenter)
         {
             return;
         }
 
         var exception = e.Exception;
-        _vulkanPresenter = false;
+        _presentation.VulkanPresenter = false;
         VulkanVideo.Stop();
         VulkanVideo.IsVisible = false;
         if (OperatingSystem.IsMacOS())
@@ -9496,8 +9478,8 @@ public partial class MainWindow : Window, IDisposable
         _logger.ForCategory(LogCategory.Video).Information(
             exception,
             "Vulkan surface failed; switching to OpenGL.");
-        _rendererKind = VideoRendererKind.OpenGl;
-        _openGlDisabled = false;
+        _presentation.RendererKind = VideoRendererKind.OpenGl;
+        _presentation.OpenGlDisabled = false;
         Video.IsVisible = true;
         ReattachOpenGlSurface();
         SetRendererLabel("OpenGL");
@@ -9506,7 +9488,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnDirect3DStarted(object? sender, EventArgs e)
     {
-        if (_rendererKind != VideoRendererKind.Direct3D11 || !_direct3DPresenter)
+        if (_presentation.RendererKind != VideoRendererKind.Direct3D11 || !_presentation.Direct3DPresenter)
         {
             return;
         }
@@ -9522,7 +9504,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnDirect3DFailed(object? sender, Direct3D11FailedEventArgs e)
     {
-        if (_rendererKind != VideoRendererKind.Direct3D11 || !_direct3DPresenter)
+        if (_presentation.RendererKind != VideoRendererKind.Direct3D11 || !_presentation.Direct3DPresenter)
         {
             return;
         }
@@ -9533,14 +9515,14 @@ public partial class MainWindow : Window, IDisposable
         _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
             exception,
             "Direct3D 11 surface failed; trying the OpenGL presenter.");
-        _direct3DPresenter = false;
+        _presentation.Direct3DPresenter = false;
         Direct3DVideo.Stop();
         Direct3DVideo.IsVisible = false;
 
         // OpenGL remains the default and the first fallback. If it also fails,
         // OnOpenGlFailed switches to the CPU presenter.
-        _rendererKind = VideoRendererKind.OpenGl;
-        _openGlDisabled = false;
+        _presentation.RendererKind = VideoRendererKind.OpenGl;
+        _presentation.OpenGlDisabled = false;
         Video.IsVisible = true;
         ReattachOpenGlSurface();
         SetRendererLabel("OpenGL");
@@ -9563,7 +9545,7 @@ public partial class MainWindow : Window, IDisposable
             // also what makes this safe to call when the control was only hidden (for
             // example after the software or Vulkan renderer was selected).
             parent.Children.Remove(Video);
-            if (_rendererKind == VideoRendererKind.OpenGl)
+            if (_presentation.RendererKind == VideoRendererKind.OpenGl)
             {
                 // The fallback is handled, so it must not create a bug report on every
                 // affected driver; the log still records the driver error.
@@ -9573,9 +9555,9 @@ public partial class MainWindow : Window, IDisposable
             }
         }
 
-        _openGlDisabled = true;
+        _presentation.OpenGlDisabled = true;
         Video.IsVisible = false;
-        if (_rendererKind == VideoRendererKind.OpenGl)
+        if (_presentation.RendererKind == VideoRendererKind.OpenGl)
         {
             StartCpuFallback(exception);
         }
@@ -9590,10 +9572,10 @@ public partial class MainWindow : Window, IDisposable
     /// <param name="e">Event arguments.</param>
     private void OnOpenGlLost(object? sender, EventArgs e)
     {
-        if (_rendererKind != VideoRendererKind.OpenGl
-            || _vulkanPresenter
-            || _direct3DPresenter
-            || _openGlDisabled
+        if (_presentation.RendererKind != VideoRendererKind.OpenGl
+            || _presentation.VulkanPresenter
+            || _presentation.Direct3DPresenter
+            || _presentation.OpenGlDisabled
             || _shuttingDown)
         {
             return;
@@ -9640,7 +9622,7 @@ public partial class MainWindow : Window, IDisposable
     private void OnOpenGlFailed(object? sender, OpenGlFailedEventArgs e)
     {
         StopOpenGlRecoveryWatchdog();
-        if (_rendererKind != VideoRendererKind.OpenGl || _openGlDisabled)
+        if (_presentation.RendererKind != VideoRendererKind.OpenGl || _presentation.OpenGlDisabled)
         {
             return;
         }
@@ -9744,28 +9726,28 @@ public partial class MainWindow : Window, IDisposable
 
     private void ApplyRendererSelection()
     {
-        var previousRenderer = _rendererKind;
-        _rendererKind = ResolveRendererKind();
+        var previousRenderer = _presentation.RendererKind;
+        _presentation.RendererKind = ResolveRendererKind();
         RendererSettings presentationSettings = _settings.ToRendererSettings(_gameId);
         Video.Settings = presentationSettings;
         Direct3DVideo.Settings = presentationSettings;
         VulkanVideo.Settings = presentationSettings;
-        if (_cpuVideo is not null)
+        if (_presentation.CpuRenderer is not null)
         {
-            _cpuVideo.Settings = presentationSettings;
+            _presentation.CpuRenderer.Settings = presentationSettings;
         }
 
-        if (_rendererKind == VideoRendererKind.OpenGl)
+        if (_presentation.RendererKind == VideoRendererKind.OpenGl)
         {
-            var hadCpuPresenter = _cpuVideo is not null || _vulkanPresenter || _direct3DPresenter;
+            var hadCpuPresenter = _presentation.CpuRenderer is not null || _presentation.VulkanPresenter || _presentation.Direct3DPresenter;
             if (hadCpuPresenter)
             {
                 StopCpuFallback();
             }
 
-            _openGlDisabled = false;
-            _vulkanPresenter = false;
-            _direct3DPresenter = false;
+            _presentation.OpenGlDisabled = false;
+            _presentation.VulkanPresenter = false;
+            _presentation.Direct3DPresenter = false;
             VulkanVideo.IsVisible = false;
             Direct3DVideo.IsVisible = false;
             Video.IsVisible = true;
@@ -9780,19 +9762,19 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        _openGlDisabled = true;
+        _presentation.OpenGlDisabled = true;
         Video.IsVisible = false;
         VulkanVideo.IsVisible = false;
         Direct3DVideo.IsVisible = false;
-        if (_cpuVideo is not null || _vulkanPresenter || _direct3DPresenter)
+        if (_presentation.CpuRenderer is not null || _presentation.VulkanPresenter || _presentation.Direct3DPresenter)
         {
             StopCpuFallback(showVideo: false);
         }
 
         StartCpuFallback(new NotSupportedException(
-            _rendererKind == VideoRendererKind.Vulkan
+            _presentation.RendererKind == VideoRendererKind.Vulkan
                 ? "Vulkan renderer selected in settings."
-                : _rendererKind == VideoRendererKind.Direct3D11
+                : _presentation.RendererKind == VideoRendererKind.Direct3D11
                     ? "Direct3D 11 renderer selected in settings."
                     : "Software renderer selected in settings."));
     }
@@ -9850,7 +9832,7 @@ public partial class MainWindow : Window, IDisposable
         bool allowNativeVulkan = true)
     {
         StopOpenGlRecoveryWatchdog();
-        if (_cpuVideo is not null || _vulkanPresenter || _direct3DPresenter || _shuttingDown)
+        if (_presentation.CpuRenderer is not null || _presentation.VulkanPresenter || _presentation.Direct3DPresenter || _shuttingDown)
         {
             return;
         }
@@ -9864,7 +9846,7 @@ public partial class MainWindow : Window, IDisposable
         var (width, height) = ResolveOutputSize(sourceWidth, sourceHeight);
         RendererSettings rendererSettings = _settings.ToRendererSettings(_gameId);
 
-        if (allowGpuPresenters && _rendererKind == VideoRendererKind.Direct3D11)
+        if (allowGpuPresenters && _presentation.RendererKind == VideoRendererKind.Direct3D11)
         {
             try
             {
@@ -9874,9 +9856,9 @@ public partial class MainWindow : Window, IDisposable
                     throw new InvalidOperationException("The embedded Direct3D 11 surface is unavailable.");
                 }
 
-                _direct3DPresenter = true;
-                _vulkanPresenter = false;
-                _cpuVideo = null;
+                _presentation.Direct3DPresenter = true;
+                _presentation.VulkanPresenter = false;
+                _presentation.CpuRenderer = null;
                 _cpuBitmap = null;
                 _cpuPixels = null;
                 CpuVideo.IsVisible = false;
@@ -9909,8 +9891,8 @@ public partial class MainWindow : Window, IDisposable
                 _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
                     direct3DException,
                     "Direct3D 11 is unavailable; trying OpenGL.");
-                _rendererKind = VideoRendererKind.OpenGl;
-                _openGlDisabled = false;
+                _presentation.RendererKind = VideoRendererKind.OpenGl;
+                _presentation.OpenGlDisabled = false;
                 Video.IsVisible = true;
                 ReattachOpenGlSurface();
                 SetRendererLabel("OpenGL");
@@ -9920,7 +9902,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         if (allowGpuPresenters
-            && _rendererKind == VideoRendererKind.Vulkan
+            && _presentation.RendererKind == VideoRendererKind.Vulkan
             && (allowNativeVulkan || !OperatingSystem.IsMacOS()))
         {
             try
@@ -9931,9 +9913,9 @@ public partial class MainWindow : Window, IDisposable
                     throw new InvalidOperationException("The embedded Vulkan surface is unavailable.");
                 }
 
-                _vulkanPresenter = true;
-                _direct3DPresenter = false;
-                _cpuVideo = null;
+                _presentation.VulkanPresenter = true;
+                _presentation.Direct3DPresenter = false;
+                _presentation.CpuRenderer = null;
                 _cpuBitmap = null;
                 _cpuPixels = null;
                 CpuVideo.IsVisible = false;
@@ -9975,8 +9957,8 @@ public partial class MainWindow : Window, IDisposable
                 _logger.ForCategory(LogCategory.Video).Information(
                     vulkanException,
                     "Vulkan is unavailable; switching to OpenGL.");
-                _rendererKind = VideoRendererKind.OpenGl;
-                _openGlDisabled = false;
+                _presentation.RendererKind = VideoRendererKind.OpenGl;
+                _presentation.OpenGlDisabled = false;
                 Video.IsVisible = true;
                 ReattachOpenGlSurface();
                 SetRendererLabel("OpenGL");
@@ -9988,7 +9970,7 @@ public partial class MainWindow : Window, IDisposable
         ICpuFrameRenderer renderer;
         if (allowGpuPresenters
             && OperatingSystem.IsMacOS()
-            && _rendererKind == VideoRendererKind.Vulkan)
+            && _presentation.RendererKind == VideoRendererKind.Vulkan)
         {
             renderer = CreateMacVulkanPresenter(rendererSettings, width, height);
         }
@@ -9998,7 +9980,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         renderer.Initialize(width, height);
-        _cpuVideo = renderer;
+        _presentation.CpuRenderer = renderer;
         var vulkanOffscreen = renderer is VulkanOffscreenRenderer;
         _cpuPixels = new byte[width * height * 4];
         _cpuBitmap = CreateBitmap(width, height);
@@ -10021,14 +10003,14 @@ public partial class MainWindow : Window, IDisposable
         {
             _logger.ForCategory(LogCategory.Video).Information(
                 "CPU presenter active ({Reason}).",
-                _rendererKind == VideoRendererKind.Software
+                _presentation.RendererKind == VideoRendererKind.Software
                     ? "software renderer selected"
                     : exception.Message);
         }
 
-        var softwareSelected = _rendererKind == VideoRendererKind.Software;
-        var vulkanSelected = _rendererKind == VideoRendererKind.Vulkan;
-        var direct3DSelected = _rendererKind == VideoRendererKind.Direct3D11;
+        var softwareSelected = _presentation.RendererKind == VideoRendererKind.Software;
+        var vulkanSelected = _presentation.RendererKind == VideoRendererKind.Vulkan;
+        var direct3DSelected = _presentation.RendererKind == VideoRendererKind.Direct3D11;
         SetRendererLabel(
             vulkanOffscreen
                 ? "Vulkan (Metal)"
@@ -10048,7 +10030,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void StopCpuFallback(bool showVideo = true)
     {
-        var hadPresenter = _cpuVideo is not null || _vulkanPresenter || _direct3DPresenter;
+        var hadPresenter = _presentation.CpuRenderer is not null || _presentation.VulkanPresenter || _presentation.Direct3DPresenter;
         _cpuTimer?.Stop();
         _cpuTimer = null;
         CpuVideo.IsVisible = false;
@@ -10059,10 +10041,10 @@ public partial class MainWindow : Window, IDisposable
         Direct3DVideo.IsVisible = false;
         Direct3DVideo.Stop();
         Video.IsVisible = showVideo;
-        _cpuVideo?.Dispose();
-        _cpuVideo = null;
-        _vulkanPresenter = false;
-        _direct3DPresenter = false;
+        _presentation.CpuRenderer?.Dispose();
+        _presentation.CpuRenderer = null;
+        _presentation.VulkanPresenter = false;
+        _presentation.Direct3DPresenter = false;
         _cpuBitmap = null;
         _cpuPixels = null;
         if (hadPresenter && showVideo)
@@ -10074,13 +10056,18 @@ public partial class MainWindow : Window, IDisposable
 
     private void RenderCpuFrame()
     {
-        if (_cpuVideo is null || _cpuBitmap is null || _cpuPixels is null)
+        if (_presentation.CpuRenderer is null || _cpuBitmap is null || _cpuPixels is null)
         {
             return;
         }
 
-        var sourceWidth = _overscanFrame?.SourceWidth ?? _machine?.Frame.SourceWidth ?? 0;
-        var sourceHeight = _overscanFrame?.SourceHeight ?? _machine?.Frame.SourceHeight ?? 0;
+        PresentationFrameInfo presentation = _presentation.Frames.CurrentInfo;
+        var sourceWidth = presentation.SourceWidth > 0
+            ? presentation.SourceWidth
+            : _machine?.Frame.SourceWidth ?? 0;
+        var sourceHeight = presentation.SourceHeight > 0
+            ? presentation.SourceHeight
+            : _machine?.Frame.SourceHeight ?? 0;
         if (sourceWidth <= 0 || sourceHeight <= 0)
         {
             sourceWidth = EmulatorConstants.VideoWidth;
@@ -10088,16 +10075,16 @@ public partial class MainWindow : Window, IDisposable
         }
 
         var (width, height) = ResolveOutputSize(sourceWidth, sourceHeight);
-        if (_cpuVideo.Frame.Width != width || _cpuVideo.Frame.Height != height)
+        if (_presentation.CpuRenderer.Frame.Width != width || _presentation.CpuRenderer.Frame.Height != height)
         {
-            _cpuVideo.Resize(width, height);
+            _presentation.CpuRenderer.Resize(width, height);
             _cpuPixels = new byte[width * height * 4];
             _cpuBitmap = CreateBitmap(width, height);
             CpuVideo.Source = _cpuBitmap;
         }
 
-        Video.RenderSnapshot(_cpuVideo, width, height);
-        var pixels = _cpuVideo.Frame.PixelSpan;
+        Video.RenderSnapshot(_presentation.CpuRenderer, width, height);
+        var pixels = _presentation.CpuRenderer.Frame.PixelSpan;
         if (pixels.Length != _cpuPixels.Length)
         {
             _cpuPixels = new byte[pixels.Length];
@@ -10292,27 +10279,7 @@ public partial class MainWindow : Window, IDisposable
         AppSettings effective,
         string? gameId)
     {
-        EmulatorTuning desired = effective.CreateEmulatorTuning() with
-        {
-            FixMode = effective.ResolveFixMode(gameId),
-        };
-        EmulatorTuning current = machine.Tuning;
-        return current.ArmClock == desired.ArmClock
-            && current.Region == desired.Region
-            && current.ArmTiming == desired.ArmTiming
-            && current.ClioTimers == desired.ClioTimers
-            && current.CelTiming == desired.CelTiming
-            && current.CdromTiming == desired.CdromTiming
-            && current.CdSpeed == desired.CdSpeed
-            && current.MemoryConfiguration == desired.MemoryConfiguration
-            && current.RandomSeed == desired.RandomSeed
-            && current.CpuBackend == desired.CpuBackend
-            && current.HighResolution == desired.HighResolution
-            && current.TrueHighResolution == desired.TrueHighResolution
-            && current.OperaDipir == desired.OperaDipir
-            && current.OperaSoftReset == desired.OperaSoftReset
-            && current.SwiHle == desired.SwiHle
-            && machine.Compatibility.FixMode == desired.FixMode;
+        return GameSessionBootstrapper.MatchesTuning(machine, effective, gameId);
     }
 
     private FiveDoMachine CreateMachine(string? gameId = null)
@@ -10321,11 +10288,12 @@ public partial class MainWindow : Window, IDisposable
         {
             AppSettings effective = _settings.CreateEffectiveForGame(gameId);
             EnsureAudioInitialized(effective);
-            EmulatorTuning tuning = effective.CreateEmulatorTuning() with
-            {
-                FixMode = effective.ResolveFixMode(gameId),
-            };
-            if (tuning.TrueHighResolution && !TrueHighResolutionCompatibility.IsValidated(gameId))
+            EmulationSession session = GameSessionBootstrapper.CreateFromEffective(
+                effective,
+                gameId,
+                _input,
+                ApplyCheats);
+            if (session.Tuning.TrueHighResolution && !TrueHighResolutionCompatibility.IsValidated(gameId))
             {
                 // The user explicitly opted into the experimental renderer; the notice
                 // is expected for every unvalidated title and is not a bug report.
@@ -10334,23 +10302,15 @@ public partial class MainWindow : Window, IDisposable
                     + "bitmap/SPORT content and framebuffer reads may render incorrectly.");
             }
 
-            _machine = new FiveDoMachine(tuning)
-            {
-                PbusSource = _input,
-                BeforeFrame = ApplyCheats,
-                CdAudioVolume = effective.CdAudioVolume,
-                CdAudioMuted = effective.CdAudioMuted,
-                Deinterlace = effective.Deinterlace,
-            };
+            _machine = session.Machine;
             UpdateAudioSinkCore();
-            if (effective.TryResolveOdeRoot(out string odeRoot))
+            if (session.OdeRoot is not null)
             {
-                _machine.Cdrom.OdeRoot = odeRoot;
                 _logger.ForCategory(LogCategory.Storage).Information(
                     "ODE virtual disc root: {Root}.",
-                    odeRoot);
+                    session.OdeRoot);
             }
-            else if (!string.IsNullOrWhiteSpace(effective.OdeRoot))
+            else if (session.OdeRootConfigured)
             {
                 // The saved folder can disappear (removable media, a renamed library).
                 // The next settings change or disc open retries the same path.
@@ -10360,17 +10320,15 @@ public partial class MainWindow : Window, IDisposable
             }
 
             UpdateOdeMenu();
-            _runner = new CoreRunner(
+            _runner = GameSessionBootstrapper.CreateRunner(
                 _machine,
                 frame => SubmitFrameToActiveRenderer(frame),
                 status => Dispatcher.UIThread.Post(() => OnCoreStatus(status)),
-                CreateRewindOptions())
-            {
-                FrameSkip = _settings.FrameSkip,
-                InputPlayer = _settings.InputDisplayPlayer,
-                RunAhead = effective.RunAheadFrames,
-                FrameDelay = effective.FrameDelayFrames,
-            };
+                CreateRewindOptions());
+            _runner.FrameSkip = _settings.FrameSkip;
+            _runner.InputPlayer = _settings.InputDisplayPlayer;
+            _runner.RunAhead = effective.RunAheadFrames;
+            _runner.FrameDelay = effective.FrameDelayFrames;
             _runner.Faulted += (_, args) => Dispatcher.UIThread.Post(() =>
             {
                 var exception = args.Exception;
@@ -10477,122 +10435,51 @@ public partial class MainWindow : Window, IDisposable
 
     private void SubmitFrameToActiveRenderer(VdlFrame frame)
     {
-        VdlFrame presented = ApplyOverscan(frame);
-        if (_waitingForFirstFrame
-            && !_firstVisibleFrameSubmitted
-            && HasVisibleContent(presented))
+        _presentation.Frames.Submit(frame, presented =>
         {
-            _firstVisibleFrameSubmitted = true;
-            Serilog.Log.Debug("First visible frame submitted while loading.");
-        }
-
-        if (_direct3DPresenter)
-        {
-            Direct3DVideo.SubmitFrame(presented);
-        }
-        else if (_vulkanPresenter)
-        {
-            VulkanVideo.SubmitFrame(presented);
-        }
-        else
-        {
-            Video.SubmitFrame(presented);
-        }
-    }
-
-    private VdlFrame ApplyOverscan(VdlFrame frame)
-    {
-        if (!_manualOverscanSet && _settings.AutoCrop)
-        {
-            _autoCrop.Consider(AutoCropDetector.Detect(frame), Environment.TickCount64);
-        }
-
-        if (!TryResolvePresentationCrop(
-                frame,
-                out var left,
-                out var top,
-                out var width,
-                out var height))
-        {
-            // Drop the cached cropped frame so pointer mapping, CPU presentation,
-            // and screenshot metadata fall back to the live source dimensions when
-            // auto-crop stops cropping or a manual crop is cleared.
-            _overscanFrame = null;
-            return frame;
-        }
-
-        _overscanFrame ??= new VdlFrame();
-        _overscanFrame.CopyCroppedFrom(frame, left, top, width, height);
-        return _overscanFrame;
-    }
-
-    private bool TryResolvePresentationCrop(
-        VdlFrame frame,
-        out int left,
-        out int top,
-        out int width,
-        out int height)
-    {
-        left = 0;
-        top = 0;
-        width = frame.SourceWidth;
-        height = frame.SourceHeight;
-
-        if (_manualOverscanSet)
-        {
-            // Overscan is stored in native pixels. High-resolution presentation doubles
-            // both dimensions, so scale the manual crop to keep the same visible region.
-            CropInsets manualCrop = ScaleManualOverscan(
-                _manualOverscan,
-                _machine?.Compatibility.HighResolution == true);
-            if (manualCrop.IsEmpty || !manualCrop.Fits(width, height))
+            if (_waitingForFirstFrame
+                && !_firstVisibleFrameSubmitted
+                && HasVisibleContent(presented))
             {
-                return false;
+                _firstVisibleFrameSubmitted = true;
+                Serilog.Log.Debug("First visible frame submitted while loading.");
             }
 
-            left = manualCrop.Left;
-            top = manualCrop.Top;
-            width -= manualCrop.Horizontal;
-            height -= manualCrop.Vertical;
-            return true;
-        }
-
-        if (!_settings.AutoCrop)
-        {
-            return false;
-        }
-
-        AutoCropInsets crop = _autoCrop.Current;
-        if (crop.IsEmpty || !crop.Fits(width, height))
-        {
-            return false;
-        }
-
-        left = crop.Left;
-        top = crop.Top;
-        width -= crop.Horizontal;
-        height -= crop.Vertical;
-        return true;
+            if (_presentation.Direct3DPresenter)
+            {
+                Direct3DVideo.SubmitFrame(presented);
+            }
+            else if (_presentation.VulkanPresenter)
+            {
+                VulkanVideo.SubmitFrame(presented);
+            }
+            else
+            {
+                Video.SubmitFrame(presented);
+            }
+        });
     }
 
     private void RefreshOverscanSettings()
     {
         // A per-game profile (including an explicit zero crop) is the manual override;
         // without one, a curated per-game recommendation applies while AutoGameFixes is on.
-        _manualOverscanSet = _settings.TryResolveManualCrop(_gameId, out _manualOverscan);
+        bool manualOverscanSet = _settings.TryResolveManualCrop(_gameId, out CropInsets manualOverscan);
+        _presentation.Frames.Configure(
+            autoCropEnabled: _settings.AutoCrop,
+            manualCropSet: manualOverscanSet,
+            manualCrop: manualOverscan,
+            highResolution: _machine?.Compatibility.HighResolution == true);
     }
 
     internal static CropInsets ScaleManualOverscan(CropInsets crop, bool highResolution)
     {
-        return highResolution
-            ? new CropInsets(crop.Left * 2, crop.Top * 2, crop.Right * 2, crop.Bottom * 2)
-            : crop;
+        return PresentationFramePipeline.ScaleManualOverscan(crop, highResolution);
     }
 
     private void ApplyVideoPresentationSettings()
     {
         RefreshOverscanSettings();
-        _autoCrop.Reset();
         int border = Math.Clamp(_settings.VideoBorderPixels, 0, 64);
         Color color;
         try
@@ -10927,11 +10814,11 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        if (_direct3DPresenter)
+        if (_presentation.Direct3DPresenter)
         {
             Direct3DVideo.RequestRedraw();
         }
-        else if (_vulkanPresenter)
+        else if (_presentation.VulkanPresenter)
         {
             VulkanVideo.RequestRedraw();
         }
@@ -10943,15 +10830,15 @@ public partial class MainWindow : Window, IDisposable
 
     private void RequestActiveRendererRedraw()
     {
-        if (_cpuVideo is not null)
+        if (_presentation.CpuRenderer is not null)
         {
             RenderCpuFrame();
         }
-        else if (_direct3DPresenter)
+        else if (_presentation.Direct3DPresenter)
         {
             Direct3DVideo.RequestRedraw();
         }
-        else if (_vulkanPresenter)
+        else if (_presentation.VulkanPresenter)
         {
             VulkanVideo.RequestRedraw();
         }
@@ -11063,7 +10950,7 @@ public partial class MainWindow : Window, IDisposable
         _achievements?.Dispose();
         _achievements = null;
         FlushNvram();
-        AppSettingsStore.Save(_settings);
+        SettingsPersistence.Save(_settings);
         if (_audio is not null)
         {
             _logger.ForCategory(LogCategory.Audio).Information(
@@ -11084,8 +10971,8 @@ public partial class MainWindow : Window, IDisposable
         _disc?.Dispose();
         _cpuTimer?.Stop();
         _cpuTimer = null;
-        _cpuVideo?.Dispose();
-        _cpuVideo = null;
+        _presentation.CpuRenderer?.Dispose();
+        _presentation.CpuRenderer = null;
         VulkanVideo.Dispose();
         Direct3DVideo.Dispose();
         // VideoSurface owns GL resources until Avalonia detaches it. Disposing it from
@@ -11183,10 +11070,11 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        int frameWidth = _overscanFrame?.SourceWidth
-            ?? (_machine?.Frame.SourceWidth ?? EmulatorConstants.VideoWidth);
-        int frameHeight = _overscanFrame?.SourceHeight
-            ?? (_machine?.Frame.SourceHeight ?? EmulatorConstants.VideoHeight);
+        PresentationFrameInfo presentation = _presentation.Frames.CurrentInfo;
+        int frameWidth = (presentation.SourceWidth > 0 ? presentation.SourceWidth : _machine?.Frame.SourceWidth)
+            ?? EmulatorConstants.VideoWidth;
+        int frameHeight = (presentation.SourceHeight > 0 ? presentation.SourceHeight : _machine?.Frame.SourceHeight)
+            ?? EmulatorConstants.VideoHeight;
         if (frameWidth <= 0)
         {
             frameWidth = EmulatorConstants.VideoWidth;
@@ -11198,7 +11086,9 @@ public partial class MainWindow : Window, IDisposable
         }
 
         RendererSettings rendererSettings = _settings.ToRendererSettings(_gameId);
-        double pixelAspect = _overscanFrame?.PixelAspect ?? _machine?.Frame.PixelAspect ?? 1.0;
+        double pixelAspect = presentation.SourceWidth > 0
+            ? presentation.PixelAspect
+            : _machine?.Frame.PixelAspect ?? 1.0;
         ViewportRect viewport = ViewportCalculator.Compute(
             frameWidth,
             frameHeight,

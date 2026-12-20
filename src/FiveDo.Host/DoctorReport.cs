@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using FiveDo.Core;
+using FiveDo.Platform;
 using FiveDo.Storage;
 
 namespace FiveDo.Host;

@@ -9,7 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Core;
 
-namespace FiveDo.Host;
+namespace FiveDo.Host.Updates;
 
 /// <summary>Progress reported while an update package is downloaded and verified.</summary>
 /// <param name="BytesReceived">Bytes downloaded so far.</param>

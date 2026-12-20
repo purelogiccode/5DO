@@ -7,6 +7,7 @@ using FiveDo.Core;
 using FiveDo.Host;
 using FiveDo.Input;
 using FiveDo.Machine;
+using FiveDo.Platform;
 using FiveDo.Storage;
 using FiveDo.Tests.Storage;
 

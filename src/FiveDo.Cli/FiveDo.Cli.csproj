@@ -26,6 +26,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="FiveDo.Host.Covers" />
+    <Using Include="FiveDo.Host.Updates" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Meziantou.Analyzer">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -40,6 +45,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FiveDo.Host\FiveDo.Host.csproj" />
+    <ProjectReference Include="..\FiveDo.Platform\FiveDo.Platform.csproj" />
     <ProjectReference Include="..\FiveDo.Scripting\FiveDo.Scripting.csproj" />
     <ProjectReference Include="..\FiveDo.Tas\FiveDo.Tas.csproj" />
     <ProjectReference Include="..\FiveDo.Localization\FiveDo.Localization.csproj" />

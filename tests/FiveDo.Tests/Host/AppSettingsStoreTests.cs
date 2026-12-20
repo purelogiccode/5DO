@@ -1860,7 +1860,7 @@ public sealed class AppSettingsStoreTests
     }
 
     [Fact]
-    public void Save_GameConfigWriteFailureStillWritesSettingsJson()
+    public void Save_GameConfigWriteFailureRollsBackAndSkipsSettingsJson()
     {
         using var temp = new TemporaryDirectory();
         string path = Path.Combine(temp.Path, "settings.json");
@@ -1870,8 +1870,7 @@ public sealed class AppSettingsStoreTests
 
         Assert.False(AppSettingsStore.Save(settings, path));
 
-        Assert.True(File.Exists(path));
-        Assert.Contains("\"BiosPath\": \"changed.bin\"", File.ReadAllText(path), StringComparison.Ordinal);
+        Assert.False(File.Exists(path));
     }
 
     [Fact]

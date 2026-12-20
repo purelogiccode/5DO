@@ -2,8 +2,9 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using FiveDo.Core;
 
-namespace FiveDo.Core;
+namespace FiveDo.Platform;
 
 /// <summary>
 /// A cross-process lock that prevents two instances from writing the same data directory.

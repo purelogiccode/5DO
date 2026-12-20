@@ -20,7 +20,14 @@
       "fivedo.input": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.26.0, )"
+          "FiveDo.Core": "[1.27.0, )",
+          "FiveDo.Platform": "[1.27.0, )"
+        }
+      },
+      "fivedo.platform": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.27.0, )"
         }
       }
     }

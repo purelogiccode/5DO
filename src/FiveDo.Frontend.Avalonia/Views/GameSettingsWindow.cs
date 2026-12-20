@@ -369,7 +369,7 @@ public sealed class GameSettingsWindow : Window
                 }
             }
 
-            if (!AppSettingsStore.Save(_settings))
+            if (!SettingsPersistence.Save(_settings))
             {
                 throw new InvalidOperationException("The settings file could not be saved.");
             }
@@ -451,7 +451,7 @@ public sealed class GameSettingsWindow : Window
         _ = sender;
         _ = e;
         GameSettingsOverrides.Clear(_settings, _gameId);
-        if (!AppSettingsStore.Save(_settings))
+        if (!SettingsPersistence.Save(_settings))
         {
             return;
         }
