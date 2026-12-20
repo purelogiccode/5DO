@@ -56,11 +56,13 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
 
 Validation: **3,551/3,551 tests** in both Debug and Release, Debug/Release build,
 format, InspectCode (0 results), `mkdocs --strict` plus the compatibility-site data
-check, desktop smoke (`FRONTEND SMOKE OK 1.27.0`), and local five-RID bundle checks
-(loose `game-configs/*.json` hashes, bundle CLI selftest 15/15, first-run seeding,
-edited-config/seed-revision persistence, and legacy migration) passed. The tag, macOS
-DMG, setup installers, Linux packages, and checksum manifests remain for the native
-release workflow after tagging.
+check, desktop smoke (`FRONTEND SMOKE OK 1.27.0`), and local five-RID bundle rebuild and
+checks from `5a8e856a` (loose `game-configs/*.json` hashes, bundle CLI selftest 15/15,
+first-run seeding, external-edit/seed-revision persistence, CLI validation, and legacy
+migration) passed, along with CI, Docs, CodeQL, Scorecard, Platform runtime validation,
+Differential harness, and Fuzz workflows on `5a8e856a`. The tag, macOS DMG, setup
+installers, Linux packages, and checksum manifests remain for the native release
+workflow after tagging.
 
 ## 1.26.0 - 2026-12-18
 

@@ -1,7 +1,7 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.27.0 is the next release (preparation in progress; not yet
+**Release timing:** **v1.27.0 is the next release (local and CI gates passed; not yet
 tagged)**; five bundles (Windows/Linux x64+arm64 and macOS arm64), the unsigned Windows
 x64/arm64 setup installers, and Linux packages are built from the same gates used for
 v1.0.0, v1.1.0, and v1.2.x. macOS is published as a DMG. v1.27.0 is the per-game
@@ -123,10 +123,20 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       The extracted win-x64 bundle reports `5DO 1.27.0`, passes `selftest` 15/15 and
       `FRONTEND SMOKE OK 1.27.0`, and passed fresh-data seeding, edited
       recommendation/override persistence, seed-revision updates, and legacy
-      `settings.json` migration. Local copies are under
+      `settings.json` migration. Rebuilt from final review commit `5a8e856a` after the
+      deep-review fixes and reverified with the same archive checks plus final-binary
+      CLI validation and seed-update persistence. Local copies are under
       `src/FiveDo.Frontend.Avalonia/bin/Release`; the macOS archive is the tar.gz
       intermediate pending the native DMG workflow.
-- [ ] CI, docs, and platform runtime workflows green on `master` before tagging.
+- [x] CI, docs, and platform runtime workflows green on `master` before tagging:
+      CI <https://github.com/purelogiccode/5DO/actions/runs/50596484601>, Docs
+      <https://github.com/purelogiccode/5DO/actions/runs/50596484531>, Platform
+      runtime validation <https://github.com/purelogiccode/5DO/actions/runs/50596484451>,
+      CodeQL <https://github.com/purelogiccode/5DO/actions/runs/50596484447>, and
+      Scorecard <https://github.com/purelogiccode/5DO/actions/runs/50596484460>; the
+      Differential harness (<https://github.com/purelogiccode/5DO/actions/runs/50610528000>)
+      and Fuzz (<https://github.com/purelogiccode/5DO/actions/runs/50606893194>) workflows
+      also passed on `5a8e856a`.
 - [ ] Tag `v1.27.0`; release workflow publishes bundles, Windows setup installers, Linux
       packages, `.zsync` files, and checksum manifests.
 - [ ] Download and verify every published asset/checksum; record results in
@@ -1549,7 +1559,7 @@ been validated.**
 | Packages | One bundle per system and architecture | `5do-<version>-win-x64.zip`, `5do-<version>-win-arm64.zip`, `5do-<version>-linux-x64.tar.gz`, `5do-<version>-linux-arm64.tar.gz`, `5do-<version>-osx-arm64.dmg`; each contains the CLI, desktop app, README/license/notices/whatsnew. The .NET 11 runtime is embedded. Windows also ships unsigned `5do-<version>-win-x64-setup.exe` / `win-arm64-setup.exe` installers; Linux ships `.deb`/`.rpm`/AppImage/Flatpak |
 | Distribution model | **Donationware** | Non-commercial, source-available; voluntary donations only, no sales. The 2026-11-25 `REL-13` decision retains the FreeDO modified GNU LGPL; the 4DO game database is GPL-2.0 |
 | Version | **`v1.27.0`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
-| Release timing | **Preparing 2026-12-20 (local gate passed; not tagged)** | Local Debug/Release gate and five-RID bundle verification passed; CI, tag, DMG, installers, Linux packages, and published-asset verification remain pending; `v1.27.0` has not been tagged or published |
+| Release timing | **Ready to tag (2026-12-20; not yet tagged)** | Local Debug/Release gate, five-RID bundle rebuild/verification, and CI/docs/platform workflows passed on `5a8e856a`; tag, DMG, installers, Linux packages, and published-asset verification remain pending; `v1.27.0` has not been tagged or published |
 
 ---
 

@@ -5732,3 +5732,14 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
   build 0 warnings/0 errors; `dotnet format --verify-no-changes`, InspectCode
   (0 results), `mkdocs build --strict`, compatibility-site data check, and desktop
   smoke passed.
+- **Rebuilt bundles and CI (2026-12-20).** Rebuilt all five RID archives from final
+  review commit `5a8e856a` and reverified checksums (`39e34384...` win-x64, `e97864a7...`
+  win-arm64, `64798039...` linux-x64, `028b79c5...` linux-arm64, `63c323c0...`
+  osx-arm64), `PACKAGE.txt`, required docs/licenses, no stray PDB/XML, PE/ELF/Mach-O
+  architectures, macOS MoltenVK/Vulkan loader, and all ten loose `game-configs/*.json`
+  hashes. The rebuilt win-x64 bundle passed `selftest` 15/15, `FRONTEND SMOKE OK 1.27.0`,
+  fresh seeding, external-edit/unknown-field preservation, seed-revision updates,
+  final-binary CLI validation, and legacy migration. CI run `50596484601`, Docs
+  `50596484531`, CodeQL `50596484447`, Scorecard `50596484460`, Platform runtime
+  `50596484451`, Differential harness `50610528000`, and Fuzz `50606893194` passed on
+  `5a8e856a`; the tag has not been created.
