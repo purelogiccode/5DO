@@ -1026,11 +1026,11 @@ public partial class InputBindingsWindow : Window
                 return;
             }
 
-            var key = e.Key.ToString();
+            var key = KeyNames.Normalize(e.Key.ToString());
             _hotkeyEditor.Rebind(hotkey, key);
             _pendingHotkey = null;
             StatusText.Text = ReportHotkeyStatus(
-                $"Bound {HotkeyBindingEditor.GetDisplayName(hotkey)} to {key}.");
+                $"Bound {HotkeyBindingEditor.GetDisplayName(hotkey)} to {KeyNames.DisplayName(key)}.");
             RefreshHotkeyRows();
             e.Handled = true;
             return;
@@ -1058,11 +1058,12 @@ public partial class InputBindingsWindow : Window
         }
 
         ControllerButton button = _pendingButton.Value;
-        var keyName = e.Key.ToString();
+        var keyName = KeyNames.Normalize(e.Key.ToString());
         _editor.Rebind(button, keyName);
         _pendingButton = null;
         _selectedButton = button;
-        StatusText.Text = $"Bound player {_playerIndex + 1} {button} to {keyName}.";
+        StatusText.Text =
+            $"Bound player {_playerIndex + 1} {button} to {KeyNames.DisplayName(keyName)}.";
         if (_settingAll)
         {
             StartNextSetAll();
@@ -1211,7 +1212,9 @@ public partial class InputBindingsWindow : Window
 
             var key = new TextBox
             {
-                Text = _editor.GetKey(button) ?? "(unbound)",
+                Text = _editor.GetKey(button) is { } boundKey
+                    ? KeyNames.DisplayName(boundKey)
+                    : "(unbound)",
                 IsReadOnly = true,
                 Margin = new global::Avalonia.Thickness(0, 0, 6, 0),
             };
@@ -1329,7 +1332,9 @@ public partial class InputBindingsWindow : Window
 
                 var key = new TextBox
                 {
-                    Text = _hotkeyEditor.GetKey(action) ?? "(unbound)",
+                    Text = _hotkeyEditor.GetKey(action) is { } boundHotkey
+                        ? KeyNames.DisplayName(boundHotkey)
+                        : "(unbound)",
                     IsReadOnly = true,
                     Margin = new global::Avalonia.Thickness(0, 0, 6, 0),
                 };

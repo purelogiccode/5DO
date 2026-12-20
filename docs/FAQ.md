@@ -127,6 +127,11 @@ game. This can look like a freeze in games such as *AutoBahn Tokio*, which waits
 Press **Enter**, then **Z** to choose a mode. Both bindings can be changed in
 **Settings > Input Bindings...**; see [Controls](UserGuide.md#controls).
 
+*Super Street Fighter II Turbo* and *Super Street Fighter II X* are different: the 3DO
+versions use the **X** button (**Backspace** by default) to bypass the demo and confirm
+menu selections; **P** pauses during a match. If only the P binding was changed, use
+**Backspace** (3DO X) at the title screen to open the mode menu.
+
 ### Why does AutoBahn Tokio slow down during its attract intro?
 
 The attract race scene is CEL-heavy and relies on the 3DO's CEL busy timing. With

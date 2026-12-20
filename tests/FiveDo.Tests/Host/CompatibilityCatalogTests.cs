@@ -334,12 +334,55 @@ public sealed class CompatibilityCatalogTests
         Assert.Contains("overscan", result.Applied, StringComparer.Ordinal);
     }
 
+    [Fact]
+    public void StreetFighterII_RecommendsFreeDoCelTimingForIntroSync()
+    {
+        CompatibilityInfo? info = CompatibilityCatalog.Default.Find(
+            "Super Street Fighter II Turbo",
+            null);
+        Assert.NotNull(info);
+        Assert.Equal(CelTimingMode.FreeDoCompatible, info.RecommendedCelTiming);
+
+        var settings = new AppSettings
+        {
+            Profile = EmulationProfile.Accuracy,
+            ArmTiming = ArmTimingMode.Arm60Datasheet,
+            ClioTimers = ClioTimerMode.OperaScheduler,
+            CelTiming = CelTimingMode.OperaBusy,
+            CdromTiming = CdromTimingMode.OperaCycleBased,
+        };
+        AppSettings effective = settings.CreateEffectiveForGame("5282889F");
+        Assert.Equal(CelTimingMode.FreeDoCompatible, effective.CelTiming);
+        Assert.Equal(ArmTimingMode.Arm60Datasheet, effective.ArmTiming);
+        Assert.Equal(ClioTimerMode.OperaScheduler, effective.ClioTimers);
+        Assert.Equal(CdromTimingMode.OperaCycleBased, effective.CdromTiming);
+        Assert.Equal(CelTimingMode.OperaBusy, settings.CelTiming);
+
+        settings.AutoGameFixes = false;
+        Assert.Equal(
+            CelTimingMode.OperaBusy,
+            settings.CreateEffectiveForGame("5282889F").CelTiming);
+
+        settings.AutoGameFixes = true;
+        settings.SetGameProfile(
+            "5282889F",
+            new GameProfile { CelTiming = CelTimingMode.OperaBusy });
+        Assert.Equal(
+            CelTimingMode.OperaBusy,
+            settings.CreateEffectiveForGame("5282889F").CelTiming);
+    }
+
     [Theory]
     [InlineData("7DF1AD3E")]
     [InlineData("7df1ad3e67c1a66c92899ef2d1da3161")]
     [InlineData("F172CAB6")]
     [InlineData("11E49BBD828306056AD018DF74A3752A")]
     [InlineData("52B81082D27AD5C313A5E7D963034273")]
+    [InlineData("07C32F10")]
+    [InlineData("5282889F1A84CDD0D4656B83605BFB3E")]
+    [InlineData("CE57F905")]
+    [InlineData("DBB419FA")]
+    [InlineData("7340307E")]
     public void GameTuningRecommendations_MatchesFullAndShortIds(string gameId)
     {
         Assert.NotNull(GameTuningRecommendations.ForGameId(gameId));

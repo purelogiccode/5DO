@@ -459,8 +459,8 @@ player-1 defaults. See section 3 for the full input structure.
           "C": "C",
           "A": "L",
           "S": "R",
-          "Enter": "P",
-          "Backspace": "X"
+          "Return": "P",
+          "Back": "X"
         },
         "Gamepad": {
           "South": "A",
@@ -568,7 +568,8 @@ Each `PlayerProfile`:
 | `Gamepad` | object | Physical control name to `ControllerButton`. |
 
 `ControllerButton` values: `None`, `A`, `B`, `C`, `P`, `X`, `L`, `R`, `Up`, `Down`,
-`Left`, `Right`.
+`Left`, `Right`. The main Enter and Backspace keys use their Avalonia names `Return` and
+`Back`; older `Enter` and `Backspace` entries are normalized on load.
 
 Gamepad binding names understood by `GamepadMapper`:
 
@@ -587,8 +588,8 @@ Default player-1 keyboard:
 | C | C |
 | L | A |
 | R | S |
-| P | Enter |
-| X | Backspace |
+| P | Enter (`Return`) |
+| X | Backspace (`Back`) |
 
 Default gamepad mapping:
 
@@ -785,10 +786,13 @@ existing player bindings intact. Settings schema 17 adds `GdbStubEnabled` and
 When `AutoGameFixes` is true and the title has no `GameProfiles` entry,
 `CreateEffectiveForGame` and `TryResolveManualCrop` also apply the curated
 `GameTuningRecommendations` for the 4DO game ID: AutoBahn Tokio (`7DF1AD3E`, demo
-`634269C2`) gets `Arm60Datasheet` + `OperaBusy` CEL timing, and The Eye of Typhoon
+`634269C2`) gets `Arm60Datasheet` + `OperaBusy` CEL timing, The Eye of Typhoon
 (`F172CAB6`, `52B81082`, `11E49BBD`) gets an overscan crop of 4 native pixels left, 4
-right, and 4 bottom. A per-game `GameOverrides` crop, a stored profile, or disabling
-`AutoGameFixes` opts out; live settings are never mutated by the automatic path.
+right, and 4 bottom, and the Super Street Fighter II Turbo/X family (`07C32F10`,
+`5282889F`, `CE57F905`, `DBB419FA`, `7340307E`) gets `FreeDoCompatible` CEL timing so
+the intro stays synchronized with its audio. A per-game `GameOverrides` crop, a stored
+profile, or disabling `AutoGameFixes` opts out; live settings are never mutated by the
+automatic path.
 `settings validate [path]` reports syntax and schema version; `settings migrate [path]`
 normalizes a file and rewrites it at the current version.
 

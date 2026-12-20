@@ -29,6 +29,24 @@ public sealed class HotkeyRouterTests
     }
 
     [Fact]
+    public void Resolve_MatchesLegacyAndCanonicalEnterAndBackspaceNames()
+    {
+        InputProfile profile = InputProfile.CreateDefault();
+        profile.Hotkeys["Pause"] = "Enter";
+        profile.Hotkeys["Reset"] = "Backspace";
+
+        Assert.Equal(HotkeyAction.Pause, HotkeyRouter.Resolve(profile, "Return"));
+        Assert.Equal(HotkeyAction.Reset, HotkeyRouter.Resolve(profile, "Back"));
+
+        profile.Hotkeys["Pause"] = "Return";
+        profile.Hotkeys["Reset"] = "Back";
+        profile.Normalize();
+
+        Assert.Equal(HotkeyAction.Pause, HotkeyRouter.Resolve(profile, "Enter"));
+        Assert.Equal(HotkeyAction.Reset, HotkeyRouter.Resolve(profile, "Backspace"));
+    }
+
+    [Fact]
     public void Resolve_IsCaseInsensitive()
     {
         InputProfile profile = InputProfile.CreateDefault();

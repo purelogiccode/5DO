@@ -11137,7 +11137,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        var keyName = e.Key.ToString();
+        var keyName = KeyNames.Normalize(e.Key.ToString());
         HotkeyAction hotkey = HotkeyRouter.Resolve(_inputProfile, keyName);
 
         if (_quickMenuOpen)
@@ -11793,7 +11793,8 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        HotkeyAction hotkey = HotkeyRouter.Resolve(_inputProfile, e.Key.ToString());
+        var keyName = KeyNames.Normalize(e.Key.ToString());
+        HotkeyAction hotkey = HotkeyRouter.Resolve(_inputProfile, keyName);
         if (hotkey == HotkeyAction.FastForward)
         {
             StopFastForward();
@@ -11801,7 +11802,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        if (_input.Keyboard.SetKey(e.Key.ToString(), pressed: false))
+        if (_input.Keyboard.SetKey(keyName, pressed: false))
         {
             e.Handled = true;
         }

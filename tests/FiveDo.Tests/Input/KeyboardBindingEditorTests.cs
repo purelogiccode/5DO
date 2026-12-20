@@ -12,7 +12,8 @@ public sealed class KeyboardBindingEditorTests
         var editor = new KeyboardBindingEditor(PlayerProfile.CreateDefault(1));
 
         Assert.Equal("Z", editor.GetKey(ControllerButton.A));
-        Assert.Equal("Enter", editor.GetKey(ControllerButton.P));
+        Assert.Equal(KeyNames.ReturnKey, editor.GetKey(ControllerButton.P));
+        Assert.Equal(KeyNames.BackKey, editor.GetKey(ControllerButton.X));
         Assert.Null(editor.GetKey(ControllerButton.None));
         Assert.Empty(editor.FindConflicts());
     }

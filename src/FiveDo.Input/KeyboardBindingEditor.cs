@@ -65,9 +65,13 @@ public sealed class KeyboardBindingEditor
             return;
         }
 
+        key = KeyNames.Normalize(key);
         foreach (ControllerButton existing in new List<ControllerButton>(_bindings.Keys))
         {
-            if (existing != button && string.Equals(_bindings[existing], key, StringComparison.OrdinalIgnoreCase))
+            if (existing != button && string.Equals(
+                    KeyNames.Normalize(_bindings[existing]),
+                    key,
+                    StringComparison.OrdinalIgnoreCase))
             {
                 _bindings.Remove(existing);
             }
@@ -148,9 +152,10 @@ public sealed class KeyboardBindingEditor
         _bindings.Clear();
         foreach ((var key, ControllerButton button) in profile.Keyboard)
         {
-            if (button != ControllerButton.None && !string.IsNullOrWhiteSpace(key))
+            var normalized = KeyNames.Normalize(key);
+            if (button != ControllerButton.None && normalized.Length > 0)
             {
-                _bindings[button] = key;
+                _bindings[button] = normalized;
             }
         }
     }

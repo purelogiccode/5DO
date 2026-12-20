@@ -184,6 +184,11 @@ Default player 1 keyboard bindings:
 Games that display **"Press P to start"** mean the 3DO **P** button, which is
 **Enter** by default. The keyboard **P** key is the emulator **Pause** hotkey, so it
 toggles pause/resume instead of reaching the game. Gamepad **Start** also maps to P.
+Some titles use the 3DO **X** button instead: for example, *Super Street Fighter II
+Turbo/X* uses **X** to bypass the attract demo and confirm menu selections while **P**
+pauses during a match. The default 3DO **X** binding is **Backspace** (or gamepad
+**Select**). Profiles store Enter as `Return` and Backspace as `Back`, matching the
+desktop key names; older `Enter`/`Backspace` profiles migrate automatically.
 
 **Input** opens the binding editor. Keyboard bindings can be captured for all six
 players. The **Gamepad** tab maps physical controls to 3DO buttons; left-stick
