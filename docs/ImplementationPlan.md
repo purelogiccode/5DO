@@ -703,9 +703,15 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   and host hooks; desktop, CLI run/trace/netplay/state helpers, and frontend audio soak
   use it, and no frontend or CLI project constructs `FiveDoMachine`/`CoreRunner`
   directly. `MainWindowIpcSession` separates the IPC session adapter from `MainWindow`;
-  `CoverCommand`, `MovieCommand`, `BiosCommand`, `NvramCommand`, `AudioCommand`, and
-  `DiagnosticsCommand` are separate CLI command classes with shared `ParsedOptions`/
-  `InlineProgress` helpers in `CliOptions.cs`; `CpuFrameSurface` owns the CPU
+  CLI commands live in their own `internal static class *Command` classes
+  (`Run`/`Trace` still in `Program.cs`): `CoverCommand`, `MovieCommand`,
+  `BiosCommand`, `NvramCommand`, `AudioCommand`, `DiagnosticsCommand`, `NetplayCommand`,
+  `IpcCommand`, `UpdateCommand`, `FfmpegCommand`, `InfoCommand`, `GameDbCommand`,
+  `SettingsCommand`, `MetadataCommand`, `LibraryCommand`, `PatchCommand`,
+  `DiscCommand`, `DiscPatchCommand`, `FsCommand`, `StateCommand`, `CheatCommand`,
+  `MemoryCommand`, `BenchCommand`, `SelfTestCommand`, and `DisassembleCommand`, with
+  shared `ParsedOptions`/`InlineProgress` helpers in `CliOptions.cs` and shared
+  dispatch/parsing/session helpers left in `Program.cs`; `CpuFrameSurface` owns the CPU
   bitmap/pixel/timer loop; `OsdOverlayPresenter` owns the OSD queue/rows/timer; and
   `ScreenshotNaming` owns unique-path/sanitize rules in Host. Headless lifecycle coverage:
   `tests/FiveDo.Tests/Host/GameSessionBootstrapperTests.cs`. Remaining handler grouping

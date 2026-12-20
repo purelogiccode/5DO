@@ -404,7 +404,8 @@ lines from the current VDLP state for the optional multitask path.
 
 ### CLI
 
-- `Program` dispatches commands; `ParsedOptions` parses `--name value`/flags.
+- `Program` dispatches commands to per-command `*Command` classes; `ParsedOptions` parses
+  `--name value`/flags. Shared parsing/session helpers stay in `Program`.
 - JSON contracts are source-generated in `CliJsonModels.cs`.
 - Most JSON is camelCase; `state inspect`/`state slots` are PascalCase.
 - Exit codes 0/1/2; benchmark 3/4.
