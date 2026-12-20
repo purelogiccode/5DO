@@ -703,9 +703,11 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   and host hooks; desktop, CLI run/trace/netplay/state helpers, and frontend audio soak
   use it, and no frontend or CLI project constructs `FiveDoMachine`/`CoreRunner`
   directly. `MainWindowIpcSession` separates the IPC session adapter from `MainWindow`;
-  the presentation pipeline/controller extraction is tracked under `ARCH-01`/`ARCH-07`.
-  Headless lifecycle coverage: `tests/FiveDo.Tests/Host/GameSessionBootstrapperTests.cs`.
-  Main-window/CLI handler grouping remains incremental for future feature work.
+  `CoverCommand`/`MovieCommand` are separate CLI command classes with shared
+  `ParsedOptions`/`InlineProgress` helpers in `CliOptions.cs`; `CpuFrameSurface` owns
+  the CPU bitmap/pixel/timer loop. Headless lifecycle coverage:
+  `tests/FiveDo.Tests/Host/GameSessionBootstrapperTests.cs`. Remaining handler grouping
+  in `MainWindow`/`Program.cs` is incremental for future feature work.
 - [X] **ARCH-06 - Host module boundaries, IPC decoupling, and Core file-I/O removal.**
   `FiveDo.Platform` now owns `PortablePaths` and `InstanceLock`; Core has no direct
   filesystem operations (guarded by `DependencyRuleTests`). Host modules have explicit
@@ -717,7 +719,9 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   `PresentationController` owns renderer kind, OpenGL/Vulkan/Direct3D presenter flags,
   renderer label, CPU/offscreen renderer reference, and the frame pipeline; `MainWindow`
   has no renderer selection/flag fields and dispatches frames through `Frames.Submit`.
-  Controller state coverage: `PresentationFramePipelineTests.Controller_*`.
+  `CpuFrameSurface` owns the CPU/offscreen bitmap, pixel buffer, render timer, resize,
+  and framebuffer copy path. Controller state coverage:
+  `PresentationFramePipelineTests.Controller_*`.
 - [X] **ARCH-08 - Settings schema decomposition.**
   `AppSettingsSchema` maps every persistent property (168 public settable/initializer
   properties, including the legacy `PreferOpenGl` alias) to one of six cohesive sections
@@ -730,8 +734,10 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   `FiveDo.Core.IAppLogger`/`NullAppLogger` define the service logging contract and
   `FiveDo.Diagnostics.SerilogAppLogger` adapts it at the host edge. `UpdateChecker`
   accepts an injected logger through `UpdateCheckOptions.Logger` and is covered by
-  `UpdateCheckerTests.CheckAsync_UsesTheInjectedLoggerForDiagnostics`; the process-wide
-  logger remains configured only at entry points. `docs/Updates.md` records the
+  `UpdateCheckerTests.CheckAsync_UsesTheInjectedLoggerForDiagnostics`;
+  `CoverService`, `CoverDownloader`, and `CoverStore` accept injected loggers and pass
+  one through the cover pipeline. The process-wide logger remains configured only at
+  entry points. `docs/Updates.md` records the
   HTTPS/SHA-256 trust anchor and the signed-manifest deferral under `REL-15`/`UX-16`.
 ---
 

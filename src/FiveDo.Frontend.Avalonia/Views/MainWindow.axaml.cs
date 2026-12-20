@@ -155,10 +155,8 @@ public partial class MainWindow : Window, IDisposable
     private int _nvramVersion;
     private string _nvramDirectory;
     private OutputResolution _effectiveOutputResolution;
-    private WriteableBitmap? _cpuBitmap;
-    private DispatcherTimer? _cpuTimer;
+    private readonly CpuFrameSurface _cpuSurface;
     private DispatcherTimer? _openGlRecoveryTimer;
-    private byte[]? _cpuPixels;
     private bool _running;
     private readonly EscapeQuitPolicy _escapeQuit = new();
     private readonly Stopwatch _startupClock = Stopwatch.StartNew();
@@ -251,6 +249,14 @@ public partial class MainWindow : Window, IDisposable
 
         ThemeManager.Apply(_settings.UiTheme);
         InitializeComponent();
+        _cpuSurface = new CpuFrameSurface(
+            CpuVideo,
+            () => _presentation.CpuRenderer,
+            () => _presentation.Frames.CurrentInfo,
+            () => (_machine?.Frame.SourceWidth ?? 0, _machine?.Frame.SourceHeight ?? 0),
+            ResolveOutputSize,
+            (renderer, width, height) => Video.RenderSnapshot(renderer, width, height),
+            RecordPresentedFrame);
         AutomationProperties.SetName(GridLibraryList, Localizer.Translate("ui.game_library"));
         AutomationProperties.SetName(ListLibraryList, Localizer.Translate("ui.game_library"));
         AutomationProperties.SetName(CoverlessListLibraryList, Localizer.Translate("ui.game_library"));
@@ -9193,7 +9199,7 @@ public partial class MainWindow : Window, IDisposable
             return "Vulkan";
         }
 
-        if (_cpuTimer is not null)
+        if (_cpuSurface.IsActive)
         {
             return _presentation.CpuRenderer is VulkanOffscreenRenderer ? "Vulkan (Metal)" : "CPU";
         }
@@ -9859,8 +9865,7 @@ public partial class MainWindow : Window, IDisposable
                 _presentation.Direct3DPresenter = true;
                 _presentation.VulkanPresenter = false;
                 _presentation.CpuRenderer = null;
-                _cpuBitmap = null;
-                _cpuPixels = null;
+                _cpuSurface.Stop();
                 CpuVideo.IsVisible = false;
                 Video.IsVisible = false;
                 VulkanVideo.IsVisible = false;
@@ -9916,8 +9921,7 @@ public partial class MainWindow : Window, IDisposable
                 _presentation.VulkanPresenter = true;
                 _presentation.Direct3DPresenter = false;
                 _presentation.CpuRenderer = null;
-                _cpuBitmap = null;
-                _cpuPixels = null;
+                _cpuSurface.Stop();
                 CpuVideo.IsVisible = false;
                 Video.IsVisible = false;
                 VulkanVideo.IsVisible = true;
@@ -9982,16 +9986,10 @@ public partial class MainWindow : Window, IDisposable
         renderer.Initialize(width, height);
         _presentation.CpuRenderer = renderer;
         var vulkanOffscreen = renderer is VulkanOffscreenRenderer;
-        _cpuPixels = new byte[width * height * 4];
-        _cpuBitmap = CreateBitmap(width, height);
-        CpuVideo.Source = _cpuBitmap;
-        CpuVideo.IsVisible = true;
+        _cpuSurface.Start(width, height);
         Video.IsVisible = false;
         VulkanVideo.IsVisible = false;
         Direct3DVideo.IsVisible = false;
-        _cpuTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        _cpuTimer.Tick += (_, _) => RenderCpuFrame();
-        _cpuTimer.Start();
         ApplyDisplayRefreshRate();
         if (vulkanOffscreen)
         {
@@ -10031,9 +10029,7 @@ public partial class MainWindow : Window, IDisposable
     private void StopCpuFallback(bool showVideo = true)
     {
         var hadPresenter = _presentation.CpuRenderer is not null || _presentation.VulkanPresenter || _presentation.Direct3DPresenter;
-        _cpuTimer?.Stop();
-        _cpuTimer = null;
-        CpuVideo.IsVisible = false;
+        _cpuSurface.Stop();
         VulkanVideo.SetPresentationVisible(false);
         VulkanVideo.IsVisible = false;
         VulkanVideo.Stop();
@@ -10045,73 +10041,11 @@ public partial class MainWindow : Window, IDisposable
         _presentation.CpuRenderer = null;
         _presentation.VulkanPresenter = false;
         _presentation.Direct3DPresenter = false;
-        _cpuBitmap = null;
-        _cpuPixels = null;
         if (hadPresenter && showVideo)
         {
             _logger.ForCategory(LogCategory.Video).Information("OpenGL presenter restored.");
             ApplyDisplayRefreshRate();
         }
-    }
-
-    private void RenderCpuFrame()
-    {
-        if (_presentation.CpuRenderer is null || _cpuBitmap is null || _cpuPixels is null)
-        {
-            return;
-        }
-
-        PresentationFrameInfo presentation = _presentation.Frames.CurrentInfo;
-        var sourceWidth = presentation.SourceWidth > 0
-            ? presentation.SourceWidth
-            : _machine?.Frame.SourceWidth ?? 0;
-        var sourceHeight = presentation.SourceHeight > 0
-            ? presentation.SourceHeight
-            : _machine?.Frame.SourceHeight ?? 0;
-        if (sourceWidth <= 0 || sourceHeight <= 0)
-        {
-            sourceWidth = EmulatorConstants.VideoWidth;
-            sourceHeight = EmulatorConstants.VideoHeight;
-        }
-
-        var (width, height) = ResolveOutputSize(sourceWidth, sourceHeight);
-        if (_presentation.CpuRenderer.Frame.Width != width || _presentation.CpuRenderer.Frame.Height != height)
-        {
-            _presentation.CpuRenderer.Resize(width, height);
-            _cpuPixels = new byte[width * height * 4];
-            _cpuBitmap = CreateBitmap(width, height);
-            CpuVideo.Source = _cpuBitmap;
-        }
-
-        Video.RenderSnapshot(_presentation.CpuRenderer, width, height);
-        var pixels = _presentation.CpuRenderer.Frame.PixelSpan;
-        if (pixels.Length != _cpuPixels.Length)
-        {
-            _cpuPixels = new byte[pixels.Length];
-        }
-
-        pixels.CopyTo(_cpuPixels);
-        using (var locked = _cpuBitmap.Lock())
-        {
-            var rowBytes = width * 4;
-            if (locked.RowBytes == rowBytes)
-            {
-                Marshal.Copy(_cpuPixels, 0, locked.Address, _cpuPixels.Length);
-            }
-            else
-            {
-                for (var y = 0; y < height; y++)
-                {
-                    Marshal.Copy(
-                        _cpuPixels,
-                        y * rowBytes,
-                        IntPtr.Add(locked.Address, y * locked.RowBytes),
-                        rowBytes);
-                }
-            }
-        }
-
-        RecordPresentedFrame();
     }
 
     private (int Width, int Height) ResolveOutputSize(int fallbackWidth, int fallbackHeight)
@@ -10122,15 +10056,6 @@ public partial class MainWindow : Window, IDisposable
                 out var height)
             ? (width, height)
             : (fallbackWidth, fallbackHeight);
-    }
-
-    private static WriteableBitmap CreateBitmap(int width, int height)
-    {
-        return new WriteableBitmap(
-            new global::Avalonia.PixelSize(width, height),
-            new Vector(96, 96),
-            AvaloniaPixelFormat.Bgra8888,
-            AlphaFormat.Premul);
     }
 
     private RewindOptions CreateRewindOptions()
@@ -10712,13 +10637,13 @@ public partial class MainWindow : Window, IDisposable
             rate = AppSettings.DefaultDisplayRefreshRate;
         }
 
-        _vrrActive = UsesSourcePacedVrr(effective.Vrr, _cpuTimer is not null);
+        _vrrActive = UsesSourcePacedVrr(effective.Vrr, _cpuSurface.IsActive);
         _configuredDisplayRefreshRate = rate;
-        if (_cpuTimer is not null)
+        if (_cpuSurface.IsActive)
         {
             // The CPU fallback owns its render loop; retime it instead of stacking a
             // second timer on top. It stays at the 60 Hz cadence by default.
-            _cpuTimer.Interval = rate > AppSettings.DefaultDisplayRefreshRate && !effective.Vrr
+            _cpuSurface.FrameInterval = rate > AppSettings.DefaultDisplayRefreshRate && !effective.Vrr
                 ? TimeSpan.FromSeconds(1.0 / rate)
                 : TimeSpan.FromMilliseconds(16);
             SetFrameInterpolationState(effective, rate);
@@ -10741,7 +10666,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        if (UsesCompositorDisplayLoop(rate, effective.Vrr, cpuFallback: _cpuTimer is not null))
+        if (UsesCompositorDisplayLoop(rate, effective.Vrr, cpuFallback: _cpuSurface.IsActive))
         {
             _displayFrameLoop = true;
             int generation = ++_displayFrameGeneration;
@@ -10832,7 +10757,7 @@ public partial class MainWindow : Window, IDisposable
     {
         if (_presentation.CpuRenderer is not null)
         {
-            RenderCpuFrame();
+            _cpuSurface.Render();
         }
         else if (_presentation.Direct3DPresenter)
         {
@@ -10969,8 +10894,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _disc?.Dispose();
-        _cpuTimer?.Stop();
-        _cpuTimer = null;
+        _cpuSurface.Dispose();
         _presentation.CpuRenderer?.Dispose();
         _presentation.CpuRenderer = null;
         VulkanVideo.Dispose();

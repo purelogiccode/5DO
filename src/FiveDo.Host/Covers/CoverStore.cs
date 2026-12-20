@@ -1,12 +1,15 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host.Covers;
 
@@ -23,13 +26,16 @@ public sealed class CoverStore
     private const int BufferSize = 64 * 1024;
 
     private readonly string _rootDirectory;
+    private readonly IAppLogger _logger;
 
     /// <summary>Creates a store rooted at the default or supplied directory.</summary>
     /// <param name="directory">Optional cache root; defaults to <see cref="DefaultDirectory"/>.</param>
-    public CoverStore(string? directory = null)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public CoverStore(string? directory = null, IAppLogger? logger = null)
     {
         _rootDirectory = Path.GetFullPath(
             string.IsNullOrWhiteSpace(directory) ? DefaultDirectory : directory);
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
     }
 
     /// <summary>Gets the default cover-cache root.</summary>
@@ -76,7 +82,7 @@ public sealed class CoverStore
         }
         catch (ArgumentException exception)
         {
-            Serilog.Log.Debug(exception, "The cover id {Id} is not a valid cache file name.", id);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"The cover id {id} is not a valid cache file name."), exception);
             path = string.Empty;
             return false;
         }
@@ -147,7 +153,7 @@ public sealed class CoverStore
             or UnauthorizedAccessException
             or JsonException)
         {
-            Serilog.Log.Debug(exception, "Cover catalog cache could not be read.");
+            _logger.Debug("Cover catalog cache could not be read.", exception);
             json = string.Empty;
             metadata = new CoverCatalogCacheMetadata();
             return false;
@@ -326,7 +332,7 @@ public sealed class CoverStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Cover cache statistics could not be read.");
+            _logger.Debug("Cover cache statistics could not be read.", exception);
         }
 
         return new CoverCacheStats(
@@ -383,10 +389,9 @@ public sealed class CoverStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(
-                exception,
-                "Cover cache {Directory} could not be fully enumerated while clearing.",
-                _rootDirectory);
+            _logger.Debug(
+                string.Create(CultureInfo.InvariantCulture, $"Cover cache {_rootDirectory} could not be fully enumerated while clearing."),
+                exception);
         }
 
         if (!TryDeleteDirectory(_rootDirectory, recursive: false))
@@ -396,10 +401,9 @@ public sealed class CoverStore
 
         if (remaining > 0)
         {
-            Serilog.Log.Debug(
-                "Cover cache {Directory} was partially cleared; {Remaining} entries are still in use and will be retried by the next clear.",
-                _rootDirectory,
-                remaining);
+            _logger.Debug(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Cover cache {_rootDirectory} was partially cleared; {remaining} entries are still in use and will be retried by the next clear."));
         }
     }
 
@@ -433,7 +437,7 @@ public sealed class CoverStore
         return Task.FromResult(deleted);
     }
 
-    private static async Task WriteTextAtomicAsync(
+    private async Task WriteTextAtomicAsync(
         string path,
         string text,
         CancellationToken cancellationToken)
@@ -483,7 +487,7 @@ public sealed class CoverStore
         }
     }
 
-    private static bool TryDelete(string path)
+    private bool TryDelete(string path)
     {
         try
         {
@@ -492,12 +496,12 @@ public sealed class CoverStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Cover cache file {Path} could not be deleted.", path);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Cover cache file {path} could not be deleted."), exception);
             return false;
         }
     }
 
-    private static bool TryDeleteDirectory(string path, bool recursive)
+    private bool TryDeleteDirectory(string path, bool recursive)
     {
         try
         {
@@ -506,7 +510,7 @@ public sealed class CoverStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Cover cache directory {Path} could not be deleted.", path);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Cover cache directory {path} could not be deleted."), exception);
             return false;
         }
     }

@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host.Covers;
 
@@ -21,6 +24,7 @@ public sealed class CoverService : IDisposable
     private readonly CoverServiceOptions _options;
     private readonly CoverStore _store;
     private readonly CoverDownloader _downloader;
+    private readonly IAppLogger _logger;
     private readonly SemaphoreSlim _catalogGate = new(1, 1);
     private readonly Lock _localGate = new();
     private readonly Dictionary<string, LocalCoverIndex> _directoryIndexes =
@@ -37,16 +41,20 @@ public sealed class CoverService : IDisposable
     /// <param name="options">Service options.</param>
     /// <param name="httpClient">Optional HTTP client for tests or a shared connection pool.</param>
     /// <param name="store">Optional cache store for tests.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     public CoverService(
         CoverServiceOptions options,
         HttpClient? httpClient = null,
-        CoverStore? store = null)
+        CoverStore? store = null,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         _store = store ?? new CoverStore(
-            string.IsNullOrWhiteSpace(options.CacheDirectory) ? null : options.CacheDirectory);
-        _downloader = new CoverDownloader(httpClient);
+            string.IsNullOrWhiteSpace(options.CacheDirectory) ? null : options.CacheDirectory,
+            _logger);
+        _downloader = new CoverDownloader(httpClient, _logger);
     }
 
     /// <summary>Gets the service options.</summary>
@@ -117,7 +125,7 @@ public sealed class CoverService : IDisposable
                 if (response.NotModified && _catalog is not null)
                 {
                     _metadata.FetchedUtc = DateTimeOffset.UtcNow;
-                    Serilog.Log.Debug("Cover catalog is unchanged (HTTP 304).");
+                    _logger.Debug("Cover catalog is unchanged (HTTP 304).");
                     return Success(fromCache: true, notModified: true, error: null);
                 }
 
@@ -140,10 +148,9 @@ public sealed class CoverService : IDisposable
                         response.ETag,
                         cancellationToken)
                     .ConfigureAwait(false);
-                Serilog.Log.Information(
-                    "Cover catalog loaded: {PackVersion}, {CoverCount} covers.",
-                    _catalog?.PackVersion,
-                    _catalog?.Covers.Count);
+                _logger.Information(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Cover catalog loaded: {_catalog?.PackVersion}, {_catalog?.Covers.Count} covers."));
                 return Success(fromCache: false, notModified: false, error: null);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -158,7 +165,7 @@ public sealed class CoverService : IDisposable
                 or InvalidDataException
                 or NotSupportedException)
             {
-                Serilog.Log.Debug(exception, "Cover catalog refresh failed; using the cached catalog when available.");
+                _logger.Debug("Cover catalog refresh failed; using the cached catalog when available.", exception);
                 return _catalog is not null
                     ? Success(fromCache: true, notModified: false, error: exception.Message)
                     : new CoverCatalogRefreshResult(
@@ -280,7 +287,7 @@ public sealed class CoverService : IDisposable
         }
         catch (InvalidDataException exception)
         {
-            Serilog.Log.Debug(exception, "Cover pack URI is invalid; using per-image downloads.");
+            _logger.Debug("Cover pack URI is invalid; using per-image downloads.", exception);
         }
 
         if (packUri is not null)
@@ -304,7 +311,7 @@ public sealed class CoverService : IDisposable
                 or UnauthorizedAccessException
                 or InvalidDataException)
             {
-                Serilog.Log.Debug(exception, "Cover pack download failed; falling back to per-image downloads.");
+                _logger.Debug("Cover pack download failed; falling back to per-image downloads.", exception);
             }
         }
 
@@ -472,7 +479,7 @@ public sealed class CoverService : IDisposable
                                 exception.Message));
                         }
 
-                        Serilog.Log.Debug(exception, "Cover download failed for {CoverId}.", target.Id);
+                        _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Cover download failed for {target.Id}."), exception);
                         ReportProgress(target.Name);
                     }
                 })
@@ -577,7 +584,7 @@ public sealed class CoverService : IDisposable
         }
         catch (InvalidDataException exception)
         {
-            Serilog.Log.Debug(exception, "Cover pack is not a valid ZIP archive; falling back.");
+            _logger.Debug("Cover pack is not a valid ZIP archive; falling back.", exception);
             return null;
         }
 
@@ -589,10 +596,9 @@ public sealed class CoverService : IDisposable
         var missing = _catalog.Covers.Count(entry => !_store.HasImage(entry.Id));
         if (missing > 0)
         {
-            Serilog.Log.Debug(
-                "Cover pack contained {Extracted} images but {Missing} catalog covers are still missing.",
-                extracted,
-                missing);
+            _logger.Debug(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Cover pack contained {extracted} images but {missing} catalog covers are still missing."));
             return null;
         }
 
@@ -828,10 +834,9 @@ public sealed class CoverService : IDisposable
                 _options.CatalogUri.AbsoluteUri,
                 StringComparison.OrdinalIgnoreCase))
         {
-            Serilog.Log.Debug(
-                "Ignoring cached cover catalog from {CachedSource}; the configured source is {ConfiguredSource}.",
-                metadata.SourceUrl,
-                _options.CatalogUri);
+            _logger.Debug(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Ignoring cached cover catalog from {metadata.SourceUrl}; the configured source is {_options.CatalogUri}."));
             return;
         }
 
@@ -841,7 +846,7 @@ public sealed class CoverService : IDisposable
             return;
         }
 
-        Serilog.Log.Debug("Cached cover catalog is invalid: {Error}", error);
+        _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Cached cover catalog is invalid: {error}"));
     }
 
     private bool TrySetCatalog(string json, string? etag, out string? error)
@@ -890,7 +895,7 @@ public sealed class CoverService : IDisposable
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
     }
 
-    private static long GetLength(string path)
+    private long GetLength(string path)
     {
         try
         {
@@ -898,7 +903,7 @@ public sealed class CoverService : IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "The cover length for {Path} could not be read.", path);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"The cover length for {path} could not be read."), exception);
             return 0;
         }
     }

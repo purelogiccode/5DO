@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -8,6 +9,8 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host.Covers;
 
@@ -53,11 +56,14 @@ public sealed class CoverDownloader : IDisposable
 
     private readonly HttpClient _http;
     private readonly bool _ownsClient;
+    private readonly IAppLogger _logger;
 
     /// <summary>Creates a downloader.</summary>
     /// <param name="httpClient">Optional HTTP client; a configured client is created when omitted.</param>
-    public CoverDownloader(HttpClient? httpClient = null)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public CoverDownloader(HttpClient? httpClient = null, IAppLogger? logger = null)
     {
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         if (httpClient is null)
         {
             var handler = new SocketsHttpHandler
@@ -261,7 +267,7 @@ public sealed class CoverDownloader : IDisposable
         }
     }
 
-    private static async Task<string> CopyPackAsync(
+    private async Task<string> CopyPackAsync(
         Stream source,
         string destination,
         long? expectedSize,
@@ -395,7 +401,7 @@ public sealed class CoverDownloader : IDisposable
         return source;
     }
 
-    private static async Task<T> ExecuteWithRetryAsync<T>(
+    private async Task<T> ExecuteWithRetryAsync<T>(
         Func<CancellationToken, Task<T>> action,
         TimeSpan timeout,
         CancellationToken cancellationToken)
@@ -409,20 +415,20 @@ public sealed class CoverDownloader : IDisposable
             }
             catch (TransientCoverHttpException exception) when (attempt < MaxAttempts)
             {
-                Serilog.Log.Debug(exception, "Transient cover download failure; retrying attempt {Attempt}.", attempt + 1);
+                _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Transient cover download failure; retrying attempt {attempt + 1}."), exception);
                 await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (HttpRequestException exception) when (attempt < MaxAttempts)
             {
-                Serilog.Log.Debug(exception, "Cover download failed; retrying attempt {Attempt}.", attempt + 1);
+                _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Cover download failed; retrying attempt {attempt + 1}."), exception);
                 await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested
                                                 && attempt < MaxAttempts)
             {
-                Serilog.Log.Debug(exception, "Cover download timed out; retrying attempt {Attempt}.", attempt + 1);
+                _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Cover download timed out; retrying attempt {attempt + 1}."), exception);
                 await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), cancellationToken)
                     .ConfigureAwait(false);
             }
@@ -437,7 +443,7 @@ public sealed class CoverDownloader : IDisposable
         }
     }
 
-    private static void TryDelete(string path)
+    private void TryDelete(string path)
     {
         try
         {
@@ -445,7 +451,7 @@ public sealed class CoverDownloader : IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Temporary cover file {Path} could not be deleted.", path);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Temporary cover file {path} could not be deleted."), exception);
         }
     }
 
