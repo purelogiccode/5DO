@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using FiveDo.Storage;
 
-namespace FiveDo.Host;
+namespace FiveDo.Host.Covers;
 
 /// <summary>One local cover match.</summary>
 /// <param name="Path">Cover file path.</param>

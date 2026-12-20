@@ -12,6 +12,7 @@ using FiveDo.Frontend.Avalonia.Accessibility;
 using FiveDo.Frontend.Avalonia.Localization;
 using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Frontend.Avalonia.Views;
+using FiveDo.Platform;
 
 namespace FiveDo.Frontend.Avalonia;
 

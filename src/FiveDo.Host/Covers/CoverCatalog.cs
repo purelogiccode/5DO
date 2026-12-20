@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 
-namespace FiveDo.Host;
+namespace FiveDo.Host.Covers;
 
 /// <summary>Result of loading a cover catalog.</summary>
 /// <param name="Catalog">Parsed catalog, or <see langword="null"/> on failure.</param>

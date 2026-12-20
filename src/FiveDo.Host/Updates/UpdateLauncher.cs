@@ -1,7 +1,7 @@
 using System;
 using System.Diagnostics;
 
-namespace FiveDo.Host;
+namespace FiveDo.Host.Updates;
 
 /// <summary>
 /// Opens a release or asset page in the user's default browser.

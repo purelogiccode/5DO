@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -9,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using FiveDo.Core;
 using FiveDo.Host;
 
 namespace FiveDo.Tests.Host;
@@ -454,6 +456,24 @@ public sealed class UpdateCheckerTests
         Assert.Null(result.Info.AssetName);
     }
 
+    [Fact]
+    public async Task CheckAsync_UsesTheInjectedLoggerForDiagnostics()
+    {
+        var logger = new RecordingLogger();
+        using var failingClient = new HttpClient(new FailingHandler());
+
+        UpdateCheckResult result = await UpdateChecker.CheckAsync(
+            new UpdateCheckOptions { CachePath = null, Logger = logger },
+            failingClient,
+            "1.1.0",
+            DateTimeOffset.UtcNow,
+            CancellationToken.None);
+
+        Assert.False(result.Ok);
+        Assert.Contains(logger.Messages, message => message.Contains("Update check failed.", StringComparison.Ordinal));
+        Assert.Equal(LogCategory.Host, logger.Category);
+    }
+
     private static string ReleaseJson(string tag, string name, string url, params string[] assetTokens)
     {
         var version = tag.TrimStart('v');
@@ -505,6 +525,26 @@ public sealed class UpdateCheckerTests
             {
                 Content = new StringContent(_json, Encoding.UTF8, "application/json"),
             });
+        }
+    }
+
+    private sealed class RecordingLogger : IAppLogger
+    {
+        internal List<string> Messages { get; } = [];
+
+        internal LogCategory Category { get; private set; } = LogCategory.Host;
+
+        public bool IsEnabled(AppLogLevel level) => true;
+
+        public void Write(AppLogLevel level, string message, Exception? exception = null)
+        {
+            Messages.Add(message);
+        }
+
+        public IAppLogger ForCategory(LogCategory category)
+        {
+            Category = category;
+            return this;
         }
     }
 

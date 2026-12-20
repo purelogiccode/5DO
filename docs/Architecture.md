@@ -1,6 +1,6 @@
 # 5DO Architecture
 
-**Status:** implemented through M9P desktop (M0-M8 complete; M9/M9R/M9P/M10 implemented as a working prototype). The dedicated core thread, two-stage presenter, persistent upload, physical-pixel sizing, FSR/xBR/HQx filters, and render-on-demand described below are implemented. GLES 3.1, DPI, Tier B timing, and the remaining M9P items are pending. Raspberry Pi, Android/iOS, and WebAssembly are out of scope. See [`Status.md`](Status.md) for the current position, [`DeveloperGuide.md`](DeveloperGuide.md) for the source map, and [documentation index](index.md) for the documentation map.
+**Status:** v1.27.0 baseline. The dedicated core thread, two-stage OpenGL/Vulkan/Direct3D 11 presenters, persistent texture upload, FSR/xBR/HQx/MMPX filters, physical-pixel sizing, optional managed IL JIT, platform abstraction, shared session bootstrapper, thread-safe presentation pipeline, and transactional settings persistence are implemented. Raspberry Pi, Android/iOS, and WebAssembly are out of scope. See [`Status.md`](Status.md) for the current position, [`DeveloperGuide.md`](DeveloperGuide.md) for the source map, and [documentation index](index.md) for the documentation map.
 **Reference:** the C# port was originally derived from FreeDOCore; since 2026-10-23, `References/opera-libretro-master/libopera` is the primary behavioral reference for new compatibility work. See [`ReferenceStrategy.md`](ReferenceStrategy.md).
 **Scope:** the emulator core, host layer, CLI, Avalonia frontend, tests, and build layout.
 
@@ -71,7 +71,8 @@
 
 | Project | Responsibility | Key types | References |
 |---|---|---|---|
-| `FiveDo.Core` | Contracts, shared value types, constants, compatibility flags, logging abstraction, state reader/writer interfaces | `IAddressBus`, `IRam`, `ICpuBackend`, `IPcAdjustSource`, `IInterruptSink`, `IFrameSink`, `IAudioSink`, `IPbusSource`, `IDiscSource`, `IXbusDevice`, `IVdlp`, `IMadamBus`, `VdlFrame`, `VdlLine`, `FrameBuffer`, `FixMode`, `EmulatorTuning`, `CompatibilityState`, `StateFormat`, `StateSectionIds`, `IStateReader/Writer` | none |
+| `FiveDo.Core` | Contracts, shared value types, constants, compatibility flags, logging abstraction, state reader/writer interfaces | `IAddressBus`, `IRam`, `ICpuBackend`, `IPcAdjustSource`, `IInterruptSink`, `IFrameSink`, `IAudioSink`, `IPbusSource`, `IDiscSource`, `IXbusDevice`, `IVdlp`, `IMadamBus`, `IAppLogger`, `VdlFrame`, `VdlLine`, `FrameBuffer`, `FixMode`, `EmulatorTuning`, `CompatibilityState`, `StateFormat`, `StateSectionIds`, `IStateReader/Writer` | none |
+| `FiveDo.Platform` | Host filesystem and process policy: portable/profile/data paths and cross-process instance lock | `PortablePaths`, `InstanceLock` | Core |
 | `FiveDo.Cpu` | ARM60 interpreter, optional managed IL JIT, condition codes, banked registers, cycle accounting, disassembler | `Arm60`, `Arm60State`, `ArmDecoder`, `ArmAlu`, `ArmBarrelShifter`, `ArmDisassembler` | Core |
 | `FiveDo.Memory` | Physical RAM/ROM/NVRAM, word-swapped representation, mirrors, byte/halfword/word helpers | `FiveDoMemory` | Core |
 | `FiveDo.Madam` | MADAM registers, CEL engine, pixel decoder/processor/projector, matrix engine, pixel bus, DMA | `Madam`, `CelEngine`, `CelBitReader`, `CelRasterizer`, `CelGeometry`, `CelMemory`, `CcbParser`, `PixelDecoder`, `PixelProcessor`, `Projector` | Core |
@@ -81,6 +82,7 @@
 | `FiveDo.Video` | VDLP display-list parser, line/frame assembly, palette expansion reference path, frame extraction, scaler contracts, CPU fallback presenter, mailbox, shared HQx rule table and CPU reference filter, MMPX CPU reference filter | `Vdlp`, `FrameAssembler`, `GpuPalette`, `VdlFrameUploader`, `VdlFrameMailbox`, `ViewportCalculator`, `IVideoRenderer`, `VideoFilter`, `RendererSettings`, `CpuVideoRenderer`, `HqxFilter`, `HqxRuleTable`, `MmpxFilter` | Core |
 | `FiveDo.Video.OpenGL` | **Required desktop renderer**: desktop GL 3.3 and GLES 3.0/3.1 context integration, two-stage native-resolution palette expansion + output upscaling, persistent texture upload, scaling/filter pipeline (including FSR/xBR/HQx), vsync presentation, screenshots | `OpenGlRenderer`, `OpenGlCapabilities`, `SwapInterval`, `Shaders`, `GlContextAdapter`, `OffscreenRenderTarget` | Core, Video, Silk.NET.OpenGL |
 | `FiveDo.Video.Vulkan` | **Optional Vulkan 1.0 renderer**: build-time SPIR-V palette/scale/HQx/MMPX/xBR/FSR shaders, sampled source textures, accurate/nearest/sharp-bilinear/bicubic/CRT/xBR/FSR/HQx/MMPX filters, timestamp queries, host readback, and a Win32 swapchain surface for the desktop child window | `VulkanOffscreenRenderer`, `VulkanShaders` (generated) | Core, Video, Silk.NET.Vulkan |
+| `FiveDo.Video.Direct3D` | Optional Windows Direct3D 11 renderer and Media Foundation hardware H.264 encoder used by GPU MP4 recording | `Direct3D11Renderer`, `Direct3D11GpuMp4Encoder` | Core, Video, Vortice |
 | `FiveDo.Xbus` | XBUS controller, device selection, poll/status/data FIFOs, device interface | `Xbus` | Core |
 | `FiveDo.Cdrom` | Mitsumi/MEI CD-ROM device, command state machine, TOC/MSF/LBA, sector streaming | `CdromDevice` | Core |
 | `FiveDo.Storage` | Disc image readers (ISO/BIN/CUE/CHD/CDI/NRG and ZIP/7z containers), bounded host prefetch, BIOS validation, NVRAM file format, game database, game ID | `IsoImage`, `BinImage`, `CueSheet`, `ChdDiscImage`, `CdiDiscImage`, `NrgDiscImage`, `ArchiveDiscImage`, `VirtualCueParser`, `PrefetchingDiscSource`, `DiscImageFactory`, `BiosImage`, `BiosCatalog`, `BiosLibrary`, `BiosProfile`, `NvramImage`, `VolumeHeader`, `GameDatabase`, `GameDatabaseScanner`, `GameId` | Core, CHDSharp, CDISharp, NRGSharp, SharpCompress |
@@ -92,9 +94,13 @@
 | `FiveDo.Machine` | Machine composition root, frame loop, Quartz scheduler, device wiring, state sections | `FiveDoMachine`, `Quartz` | Core + all chips + Diagnostics |
 | `FiveDo.Cheats` | Per-game cheat parser, typed/conditional/button code engine, atomic JSON document store | `CheatSet`, `CheatEntry`, `CheatDocument`, `CheatStore`, `CheatJsonContext` | Machine, Input |
 | `FiveDo.Tas` | Versioned TAS movie container, per-frame PBUS record/replay, branch/trim editor, frame/PC/state verifier | `MovieFile`, `Movie`, `MovieHeader`, `MovieRecorder`, `MoviePbusSource`, `MovieEditor`, `MovieVerifier` | Core, Input |
-| `FiveDo.Host` | Core thread lifecycle, audio-derived frame pacing, rewind/fast-forward/slow motion, BIOS/disc/NVRAM loading, audio/input backends, save slots, settings, library, disc browsing/extraction, BIOS/NVRAM inventory, fixes, autopilot, local IPC control | `CoreRunner`, `RewindBuffer`, `RewindOptions`, `AudioFramePacer`, `AppSettings`, `AppSettingsStore`, `BiosResolver`, `BiosInventory`, `NvramStore`, `NvramInventory`, `SaveStateSlotManager`, `StateInspector`, `HardwareInspectorSnapshot`, `GameLibraryScanner`, `DiscBrowser`, `DiscBrowserNode`, `DiscInfo`, `GameCompatibility`, `MemoryPatch`, `RoadRashAutopilot`, `IpcControlServer`, `IpcControlClient`, `IpcEndpoint`, `IpcTokenStore` | Machine, Storage, Audio, Input, Video, Diagnostics |
-| `FiveDo.Cli` | Headless command-line interface, JSON contracts | `Program`, `CliJsonModels` | Host |
-| `FiveDo.Frontend.Avalonia` | Cross-platform desktop UI, library/settings/input/slots/logs, disc browser/info, BIOS/NVRAM manager, donation banner, OpenGL video surface, embedded Vulkan video surface, GPU probes | `App`, `MainWindow`, `VideoSurface`, `VulkanVideoSurface`, `SettingsWindow`, `InputBindingsWindow`, `SaveSlotsWindow`, `CheatsWindow`, `DiscBrowserWindow`, `DiscInfoWindow`, `BiosNvramManagerWindow`, `LogsWindow`, `HardwareInspectorWindow`, `WelcomeWindow`, `DonationEmailWindow`, `GlProbeWindow`, `GlProbeOptions`, `VkProbeRunner`, `VkProbeOptions`, `GlBackendOption`, `PlatformGamepadBackend` | Host, Video.OpenGL, Video.Vulkan, Avalonia |
+| `FiveDo.Scripting` | Sandboxed Lua input scripting (MoonSharp) | `LuaInputScript` | Core, Input, Tas, MoonSharp |
+| `FiveDo.Lobby.Protocol` | Shared lobby protocol contracts and room/session wire types | lobby protocol models | none |
+| `FiveDo.Localization` | UI locale catalogs and translation lookup | localization catalogs | none |
+| `FiveDo.Achievements` | RetroAchievements client, managed rcheevos-compatible evaluator, durable offline queues, progress model | `RetroAchievementsService`, `RetroAchievementsClient`, `ThreeDoHasher` | Core, Storage |
+| `FiveDo.Host` | Core thread lifecycle, audio-derived frame pacing, rewind/fast-forward/slow motion, shared session bootstrapping, presentation controller, transactional settings persistence, BIOS/disc/NVRAM loading, audio/input backends, save slots, settings, library, covers, updates, netplay, disc browsing/extraction, BIOS/NVRAM inventory, fixes, autopilot, local IPC control | `CoreRunner`, `RewindBuffer`, `AudioFramePacer`, `GameSessionBootstrapper`, `EmulationSession`, `PresentationController`, `PresentationFramePipeline`, `SettingsPersistence`, `AppSettings`, `AppSettingsStore`, `BiosResolver`, `BiosInventory`, `SaveStateSlotManager`, `StateInspector`, `GameLibraryScanner`, `CoverService`, `UpdateChecker`, `UpdateInstaller`, `LockstepSession`, `IpcControlServer`, `IpcControlClient` | Platform, Core, Machine, Storage, Audio, Input, Video, Video.Direct3D, Achievements, Cheats, Lobby.Protocol, Diagnostics |
+| `FiveDo.Cli` | Headless command-line interface, JSON contracts | `Program`, `CliJsonModels`, `NetplayCommand`, `IpcCommand` | Host, Platform, Scripting, Tas, Localization |
+| `FiveDo.Frontend.Avalonia` | Cross-platform desktop UI, library/settings/input/slots/logs, disc browser/info, BIOS/NVRAM manager, donation banner, OpenGL/Vulkan/Direct3D 11 surfaces, GPU probes | `App`, `MainWindow`, `VideoSurface`, `VulkanVideoSurface`, `Direct3DVideoSurface`, `SettingsWindow`, `InputBindingsWindow`, `SaveSlotsWindow`, `CheatsWindow`, `DiscBrowserWindow`, `DiscInfoWindow`, `BiosNvramManagerWindow`, `LogsWindow`, `HardwareInspectorWindow`, `WelcomeWindow`, `DonationEmailWindow`, `GlProbeOptions`, `VkProbeRunner`, `D3dProbeRunner`, `PlatformGamepadBackend` | Host, Platform, Lobby.Protocol, Tas, Video.OpenGL, Video.Vulkan, Video.Direct3D, Localization, Avalonia |
 | `FiveDo.Tests` | Unit/integration/golden/CLI/frontend tests (subfolders per subsystem) | test fixtures, ARM assembler/rig, fake chips/MMIO, PNG writer | production projects |
 | `FiveDo.Benchmarks` | Frame benchmark, CI gate, baseline comparison | `Program` | Cpu, Madam, Dsp, Diagnostics, Machine, Storage, Video |
 
@@ -340,6 +346,13 @@ Framebuffer -> window / fullscreen (vsync, latest-frame mailbox)
 
 **Accuracy properties**
 
+- **Thread ownership:** `PresentationController` owns renderer selection and
+  `PresentationFramePipeline` owns presentation-only crop state and the reused cropped
+  frame under one lock. The core thread submits frames through the pipeline, which calls
+  the presenter mailbox while holding the lock; UI threads read only the immutable
+  `PresentationFrameInfo` snapshot. No UI-thread code mutates or reads the cropped
+  `VdlFrame`.
+
 - The palette-expansion shader is a direct port of `frame.cpp: Get_Frame_Bitmap`:
   - pixel `0` => 5-bit background B/G/R
   - `xOUTCONTROLL & 0x02000000` and pixel bit 15 => fixed grayscale CLUT
@@ -544,7 +557,9 @@ v4 records the expanded buffer.
 - **`AudioPipeline`** (`FiveDo.Audio`) - reusable ring sink; the live path uses `OpenAlAudioOutput`/`WavAudioSink` directly.
 - **`InputManager`** / **`KeyboardInputMapper`** / **`PlatformGamepadBackend`** - keyboard/gamepad mapping and PBUS encoding. `InputRecorder` optionally captures player-1 states as an `InputScript` document for replay.
 - **`SaveStateSlotManager` / `SaveStateLayout`** - per-game slots, metadata, thumbnails, atomic writes, and legacy flat-layout migration; **`StateInspector`** reads headers/sections.
-- **`AppSettings` / `AppSettingsStore`** - source-generated JSON settings and atomic writes.
+- **`AppSettings` / `AppSettingsStore` / `SettingsPersistence`** - source-generated JSON settings and the single transactional entry point for `settings.json` plus `game-configs/*.json`; failed multi-file saves roll back earlier writes.
+- **`GameSessionBootstrapper` / `EmulationSession`** - shared desktop/CLI machine construction, effective per-game tuning, ODE-root resolution, CD-DA volume, interlace mode, and host input hooks.
+- **`PresentationController` / `PresentationFramePipeline`** - thread-safe renderer selection and presentation crop state; the core thread submits frames through a locked pipeline and UI threads read an immutable `PresentationFrameInfo` snapshot instead of sharing a mutable `VdlFrame`.
 - **`GameLibraryScanner`** - scans folders for supported disc images and reads metadata.
 - **`MemoryPatch`** / **`RoadRashAutopilot`** - diagnostic RAM patches and the Road Rash test driver.
 
@@ -560,8 +575,10 @@ v4 records the expanded buffer.
 `nvram.ram` and `settings.json` live there. A save state is typically 0.6-2.0 MB on disk
 (the uncompressed payload is ~10 MB for the stock layout: live RAM/VRAM range, ROM, and
 VDL frame).
-**Portable mode is not implemented**; a `portable.flag` file has no effect.
-See [`Configuration.md`](Configuration.md) and [`SaveStates.md`](SaveStates.md).
+**Portable mode is implemented**: a `portable.flag` file next to the executable,
+`FIVEDO_PORTABLE=1`, `FIVEDO_DATA_DIR`, and named profiles under `profiles/` are
+resolved by `FiveDo.Platform.PortablePaths`; `InstanceLock` guards the active data
+directory. See [`Configuration.md`](Configuration.md) and [`SaveStates.md`](SaveStates.md).
 
 ---
 
@@ -599,7 +616,10 @@ See [`SaveStates.md`](SaveStates.md).
 - **Core thread:** CPU, memory, chips, scheduler, DSP, VDLP, CD. Dedicated, single-threaded, and deterministic. Implemented as `FiveDo.Host.CoreRunner` with an audio-derived `FramePacer` (60 Hz fallback); the UI thread never calls `RunFrame`, and machine-touching UI actions go through `CoreRunner.Invoke` (pause, action, resume).
 - **Render thread / UI thread:** Avalonia owns the GL/GLES context and presents frames. The renderer consumes the latest `VdlFrame` snapshot; it never calls into emulated state.
 - **Audio thread:** consumes the ring buffer and drives the OpenAL source; it never calls into the core. It makes the OpenAL context current on its own thread.
-- **No locks in the core hot path.** The only cross-thread state is the audio ring buffer, the latest-frame mailbox, and session lifecycle flags.
+- **No locks in the core hot path.** The only cross-thread state is the audio ring buffer,
+  the latest-frame mailbox, the presentation pipeline's crop lock, and session lifecycle
+  flags. The crop lock is held only while a completed frame is copied/submitted, never
+  during CPU execution.
 
 A `VdlFrameMailbox` holds the most recent completed `VdlFrame`. If the renderer is slow, old frames are dropped rather than queued, preventing latency growth. The renderer uploads the frame to a texture and applies the two-stage filter pipeline; the core does not wait for the GPU. The mailbox copies only the visible line width, and `Read(destination, reader)` copies into a caller-owned frame before invoking the renderer so the lock is not held during GPU submission. The present delegate is cached.
 
@@ -612,7 +632,7 @@ A `VdlFrameMailbox` holds the most recent completed `VdlFrame`. If the renderer 
 - **Fatal configuration errors** (missing BIOS, invalid disc, unsupported state version) throw host/storage exceptions (`InvalidDataException`, `DiscImageException`, `InvalidStateException`, `ArgumentException`); the CLI catches these and exits 1. `EmulationException` is the base type for fatal emulator errors.
 - **Non-fatal emulation anomalies** (unmapped MMIO read, unknown CD command, malformed CEL) are logged at `Warning`/`Debug` and the core continues with the same sentinel behavior as FreeDOCore (`0xBADACCE5`, zero, etc.).
 - **No exceptions in the hot path.** Device methods return values; diagnostics use Serilog level guards.
-- **Structured logging:** Serilog levels and `Category` properties; hosts configure the rolling file, console, in-memory viewer, and bug-report sinks.
+- **Structured logging:** Serilog levels and `Category` properties at the process entry point; application services accept the `FiveDo.Core.IAppLogger` abstraction and `FiveDo.Diagnostics.SerilogAppLogger` adapts it to the configured rolling file, console, in-memory viewer, and bug-report sinks. `UpdateChecker` accepts an injected logger for tests and headless callers; the global facade remains limited to host composition.
 - **Debug builds** can enable `CpuTracer`, `MemoryDumper`, `FrameDumper`, and the CLI trace/dump options.
 
 ---
@@ -627,7 +647,7 @@ A `VdlFrameMailbox` holds the most recent completed `VdlFrame`. If the renderer 
 | Disc format | `IDiscSource` | ISO, BIN, CUE, CHD, CDI, NRG, ZIP/7z, prefetch wrapper |
 | Save state format | `IStateReader/Writer`, `IStateSection` | native `.tdos` sections (no 4DO import in this release) |
 | Renderer/filter | `IVideoRenderer` / shader variants | nearest, sharp-bilinear, bicubic, CRT, xBR, HQx 2x/3x/4x, MMPX, FSR |
-| CPU backend | `ICpuBackend` | ARM60 interpreter; optional IL JIT (not implemented) |
+| CPU backend | `ICpuBackend` | ARM60 interpreter (default/accuracy oracle) and optional managed IL JIT (`Arm60.Jit.cs`) |
 | Diagnostics | `Serilog.ILogger`, `CpuTracer`, `FrameDumper` | rolling file, in-memory viewer, bug-report API, CLI `trace` |
 
 ---

@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 
-namespace FiveDo.Core;
+namespace FiveDo.Platform;
 
 /// <summary>
 /// Resolves the directory that owns settings, NVRAM, logs, cheats, and library state.

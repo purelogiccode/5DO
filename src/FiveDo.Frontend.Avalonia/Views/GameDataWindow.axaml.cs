@@ -147,7 +147,7 @@ public partial class GameDataWindow : Window
         GameDataDeleteResult result = _service.DeleteCategory(_game, category);
         if (_service.ConsumeSettingsChanged())
         {
-            AppSettingsStore.Save(_service.Settings);
+            SettingsPersistence.Save(_service.Settings);
         }
 
         if (result.Deleted > 0)
@@ -213,7 +213,7 @@ public partial class GameDataWindow : Window
         GameDataDeleteResult result = _service.CleanOrphans(_orphans);
         if (_service.ConsumeSettingsChanged())
         {
-            AppSettingsStore.Save(_service.Settings);
+            SettingsPersistence.Save(_service.Settings);
         }
 
         if (result.Deleted > 0)

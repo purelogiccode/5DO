@@ -9,6 +9,7 @@ using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Host.Osd;
 using FiveDo.Input;
+using FiveDo.Platform;
 using FiveDo.Video;
 
 namespace FiveDo.Host;
@@ -895,7 +896,7 @@ public static class AppSettingsStore
     /// <returns><see langword="true"/> when the file was written; otherwise <see langword="false"/>.</returns>
     public static bool Save(AppSettings settings, string? path = null)
     {
-        return Save(settings, path, SecureTokenStore.Default, SecureTokenStore.DefaultWebApiKey);
+        return SettingsPersistence.Save(settings, path);
     }
 
     internal static bool Save(
@@ -905,48 +906,12 @@ public static class AppSettingsStore
         SecureTokenStore? webApiKeyStore = null,
         bool persistGameConfigs = true)
     {
-        ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(tokenStore);
-        webApiKeyStore ??= SecureTokenStore.DefaultWebApiKey;
-        var resolved = path ?? DefaultPath;
-        if (!string.IsNullOrWhiteSpace(settings.RetroAchievementsToken))
-        {
-            if (!tokenStore.Save(settings.RetroAchievementsToken))
-            {
-                Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                    "The RetroAchievements token could not be saved to {Backend}; it will not persist.",
-                    tokenStore.BackendName);
-            }
-        }
-        else if (PathsEqual(resolved, DefaultPath))
-        {
-            _ = tokenStore.Clear();
-        }
-
-        if (!string.IsNullOrWhiteSpace(settings.RetroAchievementsWebApiKey))
-        {
-            if (!webApiKeyStore.Save(settings.RetroAchievementsWebApiKey))
-            {
-                Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                    "The RetroAchievements web API key could not be saved to {Backend}; it will not persist.",
-                    webApiKeyStore.BackendName);
-            }
-        }
-        else if (PathsEqual(resolved, DefaultPath))
-        {
-            _ = webApiKeyStore.Clear();
-        }
-
-        settings.SettingsVersion = AppSettings.CurrentVersion;
-        bool configsSaved = !persistGameConfigs
-            || GameConfigStore.SaveFromSettings(
-                settings,
-                GameConfigStore.GetDirectoryForSettingsPath(resolved));
-        bool settingsSaved = AtomicFile.WriteAllText(
-            resolved,
-            JsonSerializer.Serialize(settings, AppSettingsJsonContext.Default.AppSettings),
-            "settings file");
-        return configsSaved && settingsSaved;
+        return SettingsPersistence.SaveWithResult(
+            settings,
+            path,
+            tokenStore,
+            webApiKeyStore,
+            persistGameConfigs).Succeeded;
     }
 
     private static bool PathsEqual(string left, string right)

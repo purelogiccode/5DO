@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -7,8 +8,10 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
+using FiveDo.Platform;
 
-namespace FiveDo.Host;
+namespace FiveDo.Host.Updates;
 
 /// <summary>
 /// Checks the GitHub releases feed for a newer 5DO build.
@@ -105,8 +108,9 @@ public static class UpdateChecker
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(httpClient);
         ArgumentNullException.ThrowIfNull(currentVersion);
+        IAppLogger logger = options.Logger ?? SerilogAppLogger.Create(LogCategory.Host);
 
-        UpdateCacheEntry? cached = TryReadCache(options.CachePath);
+        UpdateCacheEntry? cached = TryReadCache(options.CachePath, logger);
         if (!options.Force
             && cached is { CacheVersion: >= CurrentCacheVersion }
             && IsFresh(cached, now, options.CacheDuration))
@@ -126,9 +130,9 @@ public static class UpdateChecker
                 .ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                Serilog.Log.Debug(
-                    "Update check returned HTTP {Status}; using the cached result when available.",
-                    (int)response.StatusCode);
+                logger.Debug(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Update check returned HTTP {(int)response.StatusCode}; using the cached result when available."));
                 return Fallback(cached, currentVersion, $"GitHub returned HTTP {(int)response.StatusCode}.");
             }
 
@@ -138,7 +142,7 @@ public static class UpdateChecker
                 now,
                 options.PlatformAssetToken ?? PlatformAssetToken,
                 options.AssetExtension ?? PreferredAssetExtension);
-            TryWriteCache(options.CachePath, entry);
+            TryWriteCache(options.CachePath, entry, logger);
             return new UpdateCheckResult(CreateInfo(entry, currentVersion), null, FromCache: false);
         }
         catch (Exception exception) when (exception is HttpRequestException
@@ -148,12 +152,12 @@ public static class UpdateChecker
             or NotSupportedException
             or FormatException)
         {
-            Serilog.Log.Debug(exception, "Update check failed.");
+            logger.Debug("Update check failed.", exception);
             return Fallback(cached, currentVersion, exception.Message);
         }
         catch (IOException exception)
         {
-            Serilog.Log.Debug(exception, "Update check cache read/write failed.");
+            logger.Debug("Update check cache read/write failed.", exception);
             return Fallback(cached, currentVersion, exception.Message);
         }
     }
@@ -398,7 +402,7 @@ public static class UpdateChecker
                    || string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal));
     }
 
-    private static UpdateCacheEntry? TryReadCache(string? path)
+    private static UpdateCacheEntry? TryReadCache(string? path, IAppLogger logger)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -423,12 +427,12 @@ public static class UpdateChecker
             or JsonException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Update check cache could not be read.");
+            logger.Debug("Update check cache could not be read.", exception);
             return null;
         }
     }
 
-    private static void TryWriteCache(string? path, UpdateCacheEntry entry)
+    private static void TryWriteCache(string? path, UpdateCacheEntry entry, IAppLogger logger)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -440,12 +444,18 @@ public static class UpdateChecker
             var json = JsonSerializer.Serialize(entry, UpdateCacheJsonContext.Default.UpdateCacheEntry);
             if (!AtomicFile.WriteAllText(path, json, "update check cache"))
             {
-                Serilog.Log.Debug("Update check cache {Path} could not be written.", path);
+                logger.Debug(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Update check cache {path} could not be written."));
             }
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Update check cache {Path} could not be serialized.", path);
+            logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Update check cache {path} could not be serialized."),
+                exception);
         }
     }
 
@@ -485,6 +495,9 @@ public sealed record UpdateCheckOptions
 
     /// <summary>Gets the package extension override, or <see langword="null"/> for the running platform.</summary>
     internal string? AssetExtension { get; init; }
+
+    /// <summary>Gets the logger used for update diagnostics, or <see langword="null"/> for the process default.</summary>
+    public IAppLogger? Logger { get; init; }
 }
 
 /// <summary>Cached GitHub release data.</summary>

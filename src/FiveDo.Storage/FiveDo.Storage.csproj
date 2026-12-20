@@ -29,6 +29,7 @@
   <ItemGroup>
     <ProjectReference Include="..\CDISharp\CDISharp.csproj" />
     <ProjectReference Include="..\FiveDo.Core\FiveDo.Core.csproj" />
+    <ProjectReference Include="..\FiveDo.Platform\FiveDo.Platform.csproj" />
     <ProjectReference Include="..\NRGSharp\NRGSharp.csproj" />
   </ItemGroup>
 

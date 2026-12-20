@@ -16,6 +16,12 @@
       },
       "fivedo.core": {
         "type": "Project"
+      },
+      "fivedo.platform": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.27.0, )"
+        }
       }
     }
   }

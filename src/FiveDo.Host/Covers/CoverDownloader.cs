@@ -9,7 +9,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace FiveDo.Host;
+namespace FiveDo.Host.Covers;
 
 /// <summary>Result of a conditional catalog request.</summary>
 /// <param name="NotModified">Whether the server returned HTTP 304.</param>

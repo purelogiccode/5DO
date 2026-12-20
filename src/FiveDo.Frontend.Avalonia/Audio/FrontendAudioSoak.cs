@@ -10,6 +10,7 @@ using FiveDo.Audio;
 using FiveDo.Core;
 using FiveDo.Host;
 using FiveDo.Host.Rewind;
+using FiveDo.Host.Session;
 using FiveDo.Input;
 using FiveDo.Machine;
 using FiveDo.Storage;
@@ -191,7 +192,7 @@ internal static class FrontendAudioSoak
             {
                 Region = region,
             };
-            var machine = new FiveDoMachine(tuning);
+            var machine = GameSessionBootstrapper.CreateMachine(tuning);
             machine.LoadBios(bios.Bios1.Span, bios.Bios2.Span);
             machine.InsertDisc(disc);
             machine.Reset();
@@ -204,7 +205,7 @@ internal static class FrontendAudioSoak
             result.FieldRate = machine.RegionProfile.FieldRate;
 
             Exception? fault = null;
-            using var runner = new CoreRunner(
+            using var runner = GameSessionBootstrapper.CreateRunner(
                 machine,
                 rewindOptions: new RewindOptions { Enabled = false });
             runner.Faulted += (_, args) => fault = args.Exception;
