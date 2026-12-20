@@ -36,7 +36,8 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
   playback sync override, and The Eye of Typhoon gets `4,0,9,6` to hide its snow-stage
   stale right/bottom strips; **AutoGameFixes** remains changeable in Settings > Emulation.
 - **Library, input, cover, and settings fixes.** Infinite-scroll library with persisted
-  grid/list view; **Settings > Open Settings Folder**; default Enter/Backspace key names
+  grid, list, and coverless-list layouts (`LibraryViewMode`); **Settings > Open Settings
+  Folder**; default Enter/Backspace key names
   and legacy profile migration fix Street Fighter II's 3DO **P**/**X** controls; local
   cover images always beat downloaded covers and cover cache stays with the active
   settings profile; Per-Game Settings opens for the selected library game; auto-crop
@@ -57,7 +58,7 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
   in JSON output, `state slots` text output prefixes the game directory when listing
   all games, and Enter/Backspace aliases normalize in preview and conflict checks.
 
-Validation: **3,557/3,557 tests** in both Debug and Release, Debug/Release build,
+Validation: **3,560/3,560 tests** in both Debug and Release, Debug/Release build,
 format, InspectCode (0 results), `mkdocs --strict` plus the compatibility-site data
 check, desktop smoke (`FRONTEND SMOKE OK 1.27.0`), and local five-RID bundle rebuild and
 checks from `415990ca` (loose `game-configs/*.json` hashes, bundle CLI selftest 15/15,

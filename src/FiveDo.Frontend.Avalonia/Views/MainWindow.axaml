@@ -163,6 +163,9 @@
                 <MenuItem x:Name="ListModeMenuItem" Header="List Mode" ToggleType="CheckBox"
                           Click="OnListView"
                           ToolTip.Tip="Show games as a compact list." />
+                <MenuItem x:Name="CoverlessListModeMenuItem" Header="Coverless List Mode"
+                          ToggleType="CheckBox" Click="OnCoverlessListView"
+                          ToolTip.Tip="Show games as a text-only list." />
                 <Separator />
                 <MenuItem x:Name="OverlayMenuItem" Header="Performance Overlay" ToggleType="CheckBox"
                           Click="OnOverlayChanged"
@@ -364,6 +367,14 @@
                             <TextBlock Text="Grid" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    <Button x:Name="CoverlessListViewButton" Classes="toolbar" Click="OnCoverlessListView"
+                            ToolTip.Tip="Switch the game list to coverless list mode">
+                        <StackPanel Spacing="2">
+                            <PathIcon Width="22" Height="22" HorizontalAlignment="Center"
+                                      Data="{StaticResource IconCoverlessList}" />
+                            <TextBlock Text="No Covers" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>
@@ -460,8 +471,8 @@
             </Border>
 
             <ListBox x:Name="GridLibraryList" Grid.Row="2" Classes="library libraryGrid"
-                     SelectionChanged="OnGridSelectionChanged"
-                     DoubleTapped="OnGridDoubleTapped"
+                     SelectionChanged="OnLibrarySelectionChanged"
+                     DoubleTapped="OnLibraryDoubleTapped"
                      KeyDown="OnLibraryKeyDown"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ToolTip.Tip="Select a game. Double-click or press Enter to boot it.">
@@ -540,8 +551,8 @@
 
             <ListBox x:Name="ListLibraryList" Grid.Row="2" Classes="library libraryList"
                      IsVisible="False"
-                     SelectionChanged="OnListSelectionChanged"
-                     DoubleTapped="OnListDoubleTapped"
+                     SelectionChanged="OnLibrarySelectionChanged"
+                     DoubleTapped="OnLibraryDoubleTapped"
                      KeyDown="OnLibraryKeyDown"
                      ToolTip.Tip="Select a game. Double-click or press Enter to boot it.">
                 <ListBox.ItemTemplate>
@@ -560,6 +571,67 @@
                                                 Margin="1" ToolTip.Tip="Add or remove this game from favorites." />
                                     </Panel>
                                 </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="9,0,8,0">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding MetadataText}" Classes="caption"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Path}" Classes="caption"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="{Binding Format}" Classes="caption"
+                                           VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                <TextBlock Grid.Column="3" Text="{Binding SectorText}" Classes="caption"
+                                           VerticalAlignment="Center" HorizontalAlignment="Right"
+                                           Margin="0,0,12,0" />
+                                <TextBlock Grid.Column="4" Text="{Binding PlaytimeText}" Classes="caption"
+                                           VerticalAlignment="Center" HorizontalAlignment="Right"
+                                           Margin="0,0,12,0" />
+                                <TextBlock Grid.Column="5" Text="{Binding CompatibilityBadge}" Classes="caption"
+                                           VerticalAlignment="Center" HorizontalAlignment="Right"
+                                           Margin="0,0,12,0" ToolTip.Tip="{Binding CompatibilityTip}" />
+                                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4"
+                                            VerticalAlignment="Center" HorizontalAlignment="Right">
+                                    <Border Classes="badge" IsVisible="{Binding HasCompletionBadge}"
+                                            ToolTip.Tip="{Binding CompletionTip}">
+                                        <TextBlock Text="{Binding CompletionBadge}" />
+                                    </Border>
+                                    <Border Classes="badge" IsVisible="{Binding HasDumpBadge}"
+                                            ToolTip.Tip="{Binding DumpTip}">
+                                        <TextBlock Text="{Binding DumpBadge}" />
+                                    </Border>
+                                    <Border Classes="badge known" IsVisible="{Binding Known}">
+                                        <TextBlock Text="4DO DB" />
+                                    </Border>
+                                    <Border Classes="badge" IsVisible="{Binding IsUnknown}">
+                                        <TextBlock Text="Unknown" />
+                                    </Border>
+                                    <Border Classes="badge patched" IsVisible="{Binding HasGamePatches}"
+                                            ToolTip.Tip="{Binding GamePatchTip}">
+                                        <TextBlock Text="{Binding GamePatchBadge}" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <ListBox x:Name="CoverlessListLibraryList" Grid.Row="2" Classes="library libraryList"
+                     IsVisible="False"
+                     SelectionChanged="OnLibrarySelectionChanged"
+                     DoubleTapped="OnLibraryDoubleTapped"
+                     KeyDown="OnLibraryKeyDown"
+                     ToolTip.Tip="Select a game. Double-click or press Enter to boot it.">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LibraryItem">
+                        <Border Classes="card" Padding="4" ToolTip.Tip="{Binding Tip}"
+                                ContextRequested="OnLibraryItemContextRequested">
+                            <Grid ColumnDefinitions="54,*,80,110,90,86,Auto">
+                                <Button Classes="favorite small" Content="{Binding FavoriteGlyph}"
+                                        Tag="{Binding Path}" Click="OnToggleFavorite"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        ToolTip.Tip="Add or remove this game from favorites." />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="9,0,8,0">
                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5"
                                                TextTrimming="CharacterEllipsis" />

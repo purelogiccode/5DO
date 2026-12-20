@@ -98,6 +98,11 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       revision/hash updates, per-game save-state/autosave directories with migration,
       expanded per-game emulation overrides, -512..512 ms audio sync, Street Fighter II
       overscan, and the config-folder/per-game-file/CLI path shortcuts.
+- [x] Added a third coverless library layout (`LibraryViewMode`: `Grid`, `List`,
+      `CoverlessList`, schema 19 with legacy `LibraryGridView` migration): toolbar
+      **No Covers**, **View > Coverless List Mode**, nine-locale view strings, no cover
+      binding in the coverless template, and `AppSettingsStoreTests`/`LibraryViewModesTests`
+      regression coverage.
 - [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, release notes,
       AppStream metadata, MkDocs navigation, changelog, what's-new, and active docs to
       1.27.0; document the seed maintenance workflow in `DeveloperGuide.md`.
@@ -113,7 +118,7 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       per-game audio playback sync override to all five Street Fighter II seeds (seed
       revision 2) and made seed revision increases merge newly seeded override fields
       once into existing user files without replacing user-set values.
-- [x] Full Debug and Release suites **3,557/3,557** each; Debug/Release `dotnet build`
+- [x] Full Debug and Release suites **3,560/3,560** each; Debug/Release `dotnet build`
       0 warnings/0 errors, `dotnet format --verify-no-changes` clean,
       `jb inspectcode --severity=WARNING` (**0 results** with JetBrains ReSharper
       GlobalTools 2026.2.6; the host's 2026.3.0.2 install aborts on Windows with the known

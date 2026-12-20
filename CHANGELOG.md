@@ -70,9 +70,11 @@ interpolation, void-bar, and live-clock features.
   audio/video offsets such as the slight delay in *Street Fighter II*.
 
 - **Infinite-scroll game library and persisted view mode.** The **Load more** footer is
-  removed; the library loads the next batch of games automatically as the grid or list
-  scrolls near the bottom. The chosen grid/list layout is stored in `settings.json`
-  (`LibraryGridView`, schema 19) and restored on the next launch.
+  removed; the library loads the next batch of games automatically as the active grid or
+  list scrolls near the bottom. Grid, list, and coverless-list layouts are available, and
+  the chosen layout is stored in `settings.json` (`LibraryViewMode`, schema 19, with
+  legacy `LibraryGridView` migration) and restored on the next launch. The coverless list
+  omits cover thumbnails.
 - **Open Settings Folder menu item.** **Settings > Open Settings Folder** opens the active
   5DO data directory (the folder containing `settings.json`) in the system file manager.
 

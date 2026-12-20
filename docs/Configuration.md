@@ -141,7 +141,7 @@ them only in the per-game files.
 | `AutoLoadLastManualSlot` | bool | `false` | Opt-in: when a disc opens, load the newest manual slot from that game's directory. It runs once per open, skips hardcore/netplay/movie/smoke runs, and suppresses autosave-resume for that open. |
 | `LibraryFolders` | string[] | `[]` | Folders scanned by the game library. |
 | `LibraryCardSize` | double | `176` | Game-card width in device-independent pixels for the grid library (128-384). Invalid values fall back to the default. |
-| `LibraryGridView` | bool | `true` | Persisted game-library layout: `true` opens the cover-card grid, `false` opens the compact list. |
+| `LibraryViewMode` | enum string | `"Grid"` | Persisted game-library layout: `Grid` opens the cover-card grid, `List` opens the compact list with cover thumbnails, `CoverlessList` opens the text-only list without covers. Invalid values fall back to `Grid`. |
 | `LibraryMetadataPath` | string | `""` | Optional offline metadata JSON; empty means `<LocalApplicationData>/5DO/library-metadata.json`. |
 | `DiscDatPath` | string | `""` | Optional Redump/No-Intro DAT used by the library disc-health check; empty disables the known-dump match. |
 | `OdeRoot` | string | `""` | Folder exposed to ODE-aware homebrew as the virtual disc root. Empty disables the ODE CD command set. The guest browses `.iso`/`.cue` files below it and is sandboxed to the tree. |
@@ -263,8 +263,9 @@ RetroAchievements window.
 The legacy `PreferOpenGl` boolean is still read when loading older files; `false` maps to
 `Renderer: "Software"`. New files write `Renderer` instead.
 
-Settings schema version 19 adds `LibraryGridView` for the persisted game-library grid/list
-layout (default `true`). Settings schema version 18 adds `Mp4Backend` for the
+Settings schema version 19 adds `LibraryViewMode` for the persisted game-library
+grid/list/coverless-list layout (default `Grid`; legacy pre-release `LibraryGridView`
+`false` values migrate to `List`). Settings schema version 18 adds `Mp4Backend` for the
 GPU/FFmpeg MP4 recording backend (default `Ffmpeg`; invalid values fall back to `Ffmpeg`).
 Settings schema version 17 adds
 the opt-in loopback ARM60 GDB stub fields
@@ -411,7 +412,7 @@ player-1 defaults. See section 3 for the full input structure.
   "DiscDatPath": "",
   "OdeRoot": "",
   "LibraryCardSize": 176,
-  "LibraryGridView": true,
+  "LibraryViewMode": "Grid",
   "AutoGameFixes": true,
   "Filter": "SharpBilinear",
   "Deinterlace": "Auto",
@@ -1133,13 +1134,16 @@ count (for example `653 games · 1,366 images`). Enable
 collapsed, a readable image with cover art is preferred. Audio-only CD-DA discs with no data
 track use a stable table-of-contents-derived ID instead.
 
-The **Library** view supports grid/list modes, search by title, path, game ID, format,
-metadata, or private note, an icon-size slider, All/Favorites/Playing/Completed/Abandoned/
-Played/Unplayed filters, and Title/Recently played/Most played/Completion/Release year/
-Publisher sorts. The first page loads 30 games and further batches of up to 100 load
-automatically as the grid or list scrolls near the bottom. The selected grid/list layout
-is stored as `LibraryGridView` and restored on the next launch. Double-click or Enter
-boots the selected disc. Star buttons toggle favorites.
+The **Library** view supports grid, list, and coverless list modes, search by title,
+path, game ID, format, metadata, or private note, an icon-size slider,
+All/Favorites/Playing/Completed/Abandoned/Played/Unplayed filters, and Title/Recently
+played/Most played/Completion/Release year/Publisher sorts. The first page loads 30 games
+and further batches of up to 100 load automatically as the active grid or list scrolls
+near the bottom. The selected layout is stored as `LibraryViewMode` (`Grid`, `List`, or
+`CoverlessList`) and restored on the next launch; **View > Grid Mode**,
+**View > List Mode**, and **View > Coverless List Mode** switch and persist it
+immediately. The coverless list omits cover thumbnails. Double-click or Enter boots the
+selected disc. Star buttons toggle favorites.
 
 The **Continue** shelf above the list shows the five most recently played games that have
 a save state. Each button boots the game and loads its newest manual slot or the rolling
@@ -1257,7 +1261,8 @@ Autosave:
 - RetroAchievements hardcore mode suppresses autosave writes and restores.
 - Settings schema version 11 adds `AutoSaveEnabled`, `AutoSaveIntervalSeconds`, and
   `AutoResumeEnabled`; older files load with the defaults shown above.
-- Settings schema version 19 adds `LibraryGridView` (default `true`). Version 17 adds
+- Settings schema version 19 adds `LibraryViewMode` (default `"Grid"`; legacy
+  `LibraryGridView` `false` becomes `"List"`). Version 17 adds
   `GdbStubEnabled` and `GdbStubPort` (the opt-in loopback ARM60 GDB stub, default off and
   port 1234). Version 16 adds
   `Input.DeviceProfiles` (per-device gamepad mapping profiles). Version 15 adds

@@ -283,7 +283,7 @@ public sealed class AppSettingsStoreTests
             CdAudioMuted = true,
             CheckForUpdates = false,
             LibraryCardSize = 256,
-            LibraryGridView = false,
+            LibraryViewMode = LibraryViewMode.CoverlessList,
             HideLightgunCrosshair = true,
             AllowUnsignedDiscs = true,
             RunAheadFrames = 2,
@@ -309,7 +309,7 @@ public sealed class AppSettingsStoreTests
         Assert.True(loaded.CdAudioMuted);
         Assert.False(loaded.CheckForUpdates);
         Assert.Equal(256, loaded.LibraryCardSize);
-        Assert.False(loaded.LibraryGridView);
+        Assert.Equal(LibraryViewMode.CoverlessList, loaded.LibraryViewMode);
         Assert.True(loaded.HideLightgunCrosshair);
         Assert.True(loaded.AllowUnsignedDiscs);
         Assert.Equal(2, loaded.RunAheadFrames);
@@ -324,17 +324,43 @@ public sealed class AppSettingsStoreTests
     }
 
     [Fact]
-    public void LibraryGridView_DefaultsToGridForOlderFilesAndRoundtripsList()
+    public void LibraryViewMode_DefaultsToGridForOlderFilesAndRoundtripsAllModes()
     {
         using var temp = new TemporaryDirectory();
         var path = Path.Combine(temp.Path, "settings.json");
         File.WriteAllText(path, """{"SettingsVersion":18,"LibraryCardSize":200}""");
 
-        Assert.True(AppSettingsStore.Load(path).LibraryGridView);
+        Assert.Equal(LibraryViewMode.Grid, AppSettingsStore.Load(path).LibraryViewMode);
 
-        var settings = new AppSettings { LibraryGridView = false };
-        Assert.True(AppSettingsStore.Save(settings, path));
-        Assert.False(AppSettingsStore.Load(path).LibraryGridView);
+        foreach (LibraryViewMode mode in Enum.GetValues<LibraryViewMode>())
+        {
+            var settings = new AppSettings { LibraryViewMode = mode };
+            Assert.True(AppSettingsStore.Save(settings, path));
+            string json = File.ReadAllText(path);
+            Assert.Contains($"\"LibraryViewMode\": \"{mode}\"", json, StringComparison.Ordinal);
+            Assert.DoesNotContain("LibraryGridView", json, StringComparison.Ordinal);
+            Assert.Equal(mode, AppSettingsStore.Load(path).LibraryViewMode);
+        }
+    }
+
+    [Fact]
+    public void LibraryViewMode_MigratesLegacyGridBoolAndNormalizesInvalidValues()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        File.WriteAllText(path, """{"SettingsVersion":19,"LibraryGridView":false}""");
+        Assert.Equal(LibraryViewMode.List, AppSettingsStore.Load(path).LibraryViewMode);
+
+        File.WriteAllText(path, """{"SettingsVersion":19,"LibraryGridView":true}""");
+        Assert.Equal(LibraryViewMode.Grid, AppSettingsStore.Load(path).LibraryViewMode);
+
+        File.WriteAllText(
+            path,
+            """{"SettingsVersion":19,"LibraryGridView":false,"LibraryViewMode":"CoverlessList"}""");
+        Assert.Equal(LibraryViewMode.CoverlessList, AppSettingsStore.Load(path).LibraryViewMode);
+
+        File.WriteAllText(path, """{"SettingsVersion":19,"LibraryViewMode":99}""");
+        Assert.Equal(LibraryViewMode.Grid, AppSettingsStore.Load(path).LibraryViewMode);
     }
 
     [Fact]

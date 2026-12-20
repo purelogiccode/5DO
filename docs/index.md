@@ -22,7 +22,8 @@
     tracking, stores save slots and autosaves under per-game directories with legacy
     migration, expands per-game emulation overrides, and widens audio playback sync to
     -512..512 ms. It also adds `settings game path`, **Settings > Paths > Game configs**,
-    **Open config file** in Per-Game Settings, infinite-scroll library loading, and
+    **Open config file** in Per-Game Settings, infinite-scroll library loading with
+    persisted grid, list, and coverless-list layouts, and
     input/cover/settings fixes. The 1.26.0 encrypted four-player netplay, ARM60 GDB stub,
     GPU recording, TAS quality pass, unsigned Windows x64/arm64 setup installers, and
     earlier per-device controller mapping and live audio recovery remain included.

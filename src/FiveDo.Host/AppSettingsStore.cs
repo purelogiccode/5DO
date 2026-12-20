@@ -228,6 +228,7 @@ public static class AppSettingsStore
             }
 
             ApplyLegacyRendererPreference(json, settings);
+            ApplyLegacyLibraryViewMode(json, settings);
             // JSON can deserialize null despite the non-nullable annotation.
             // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
             settings.Language = string.IsNullOrWhiteSpace(settings.Language)
@@ -325,6 +326,11 @@ public static class AppSettingsStore
             if (!Enum.IsDefined(settings.Renderer))
             {
                 settings.Renderer = VideoRendererKind.OpenGl;
+            }
+
+            if (!Enum.IsDefined(settings.LibraryViewMode))
+            {
+                settings.LibraryViewMode = LibraryViewMode.Grid;
             }
 
             if (!Enum.IsDefined(settings.UiTheme))
@@ -867,6 +873,19 @@ public static class AppSettingsStore
             && preferOpenGl.ValueKind == JsonValueKind.False)
         {
             settings.Renderer = VideoRendererKind.Software;
+        }
+    }
+
+    private static void ApplyLegacyLibraryViewMode(string json, AppSettings settings)
+    {
+        using var document = JsonDocument.Parse(json);
+        JsonElement root = document.RootElement;
+        if (root.ValueKind == JsonValueKind.Object
+            && !root.TryGetProperty(nameof(AppSettings.LibraryViewMode), out _)
+            && root.TryGetProperty("LibraryGridView", out JsonElement gridView)
+            && gridView.ValueKind == JsonValueKind.False)
+        {
+            settings.LibraryViewMode = LibraryViewMode.List;
         }
     }
 

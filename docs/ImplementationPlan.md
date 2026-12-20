@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-20
 **Release:** v1.27.0 (per-game configuration, per-game save states, and audio sync)
-**Suite:** 3,557/3,557
+**Suite:** 3,560/3,560
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -514,11 +514,12 @@ history remains in git history; the checklist below is the current record.
   [CliReference.md](CliReference.md), `GameSettingsOverridesTests`,
   `CliGameSettingsTests`.
 - [X] **Library infinite scroll, persisted view mode, and settings folder** - the
-  **Load more** footer is replaced by automatic scroll-near-end batch loading in both
-  grid and list modes (initial 30, batches of 100); `LibraryGridView` persists the
-  layout in `settings.json` (schema 19); **Settings > Open Settings Folder** opens the
+  **Load more** footer is replaced by automatic scroll-near-end batch loading in grid,
+  list, and coverless list modes (initial 30, batches of 100); `LibraryViewMode`
+  persists the layout (`Grid`, `List`, `CoverlessList`) in `settings.json` (schema 19,
+  with legacy `LibraryGridView` migration); **Settings > Open Settings Folder** opens the
   active data directory. Evidence: [UserGuide.md](UserGuide.md),
-  [Configuration.md](Configuration.md), `AppSettingsStoreTests`.
+  [Configuration.md](Configuration.md), `AppSettingsStoreTests`, `LibraryViewModesTests`.
 - [X] **UX-59** — Visual patch creator: the Game Patches window creates disc-file or
   RAM-code entries, edits metadata/order/kind, validates files and codes against the
   clean image, imports/exports patch documents, and applies RAM codes once at boot.

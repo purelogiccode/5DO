@@ -68,8 +68,9 @@ apphosts, create Start Menu/desktop shortcuts, and optionally register file asso
   override defaults once into existing user files without replacing user-set overrides.
   **AutoGameFixes** remains changeable in **Settings > Emulation**.
 - **Library, input, cover, and settings fixes.** The game library uses infinite scroll
-  with a persisted grid/list view; **Settings > Open Settings Folder** opens the active
-  data directory; default Enter/Backspace key names and legacy profiles migrate so 3DO
+  with persisted grid, list, and coverless-list layouts (`LibraryViewMode`);
+  **Settings > Open Settings Folder** opens the active data directory; default
+  Enter/Backspace key names and legacy profiles migrate so 3DO
   **P**/**X** work in Street Fighter II menus; local cover images always beat downloaded
   covers and cover cache follows the active settings profile; **Disc > Per-Game
   Settings...** uses the selected library game; auto-crop remains opt-in and off by
@@ -94,7 +95,7 @@ beyond-title result carry forward from v1.26.0.
 
 ## Validation
 
-- Full Debug and Release suites: **3,557/3,557** each.
+- Full Debug and Release suites: **3,560/3,560** each.
 - `dotnet build 5DO.sln -c Debug/Release`: 0 warnings, 0 errors.
 - `dotnet format 5DO.sln --verify-no-changes` and
   `jb inspectcode 5DO.sln --severity=WARNING`: 0 results.

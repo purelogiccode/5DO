@@ -5814,3 +5814,23 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
   legacy migration. CI run `50647258916`, Docs `50647258907`, CodeQL `50647258901`,
   Scorecard `50647258900`, and Platform runtime `50647258860` passed on `415990ca`; the
   tag has not been created.
+
+### 1.1dy Coverless library list view (2026-12-20)
+
+- **Feature.** Added `LibraryViewMode` (`Grid`, `List`, `CoverlessList`, schema 19) and a
+  third coverless text-only `ListBox` (`CoverlessListLibraryList`) that shares selection
+  synchronization, double-click/Enter boot, favorites, infinite scroll, filters, and
+  sorting with the grid and thumbnail list while omitting the cover frame and `Cover`
+  binding. **View > Coverless List Mode** and the toolbar **No Covers** button persist
+  the choice; the thumbnail list and grid remain unchanged. Legacy
+  `LibraryGridView` settings migrate (`false` -> `List`), explicit `LibraryViewMode`
+  values win over the legacy key, and invalid enum values normalize to `Grid`. Added the
+  new view, popup, button, and tooltip strings to all nine locale catalogs.
+- **Tests.** `AppSettingsStoreTests` covers `LibraryViewMode` round-trips for all three
+  modes, legacy boolean migration, explicit-value precedence, and invalid-value
+  normalization; `LibraryViewModesTests` verifies all three list selectors/event handlers
+  and asserts the coverless template has no `Image`, `coverFrame`, or `Cover` binding
+  while the thumbnail list keeps its `Cover` binding. Full Debug and Release suites
+  **3,560/3,560** each; Debug/Release build 0 warnings/0 errors, `dotnet format
+  --verify-no-changes`, InspectCode (0 results), `mkdocs build --strict`,
+  compatibility-site data check, and desktop smoke passed.

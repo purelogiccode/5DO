@@ -50,9 +50,10 @@ namespace FiveDo.Frontend.Avalonia.Views;
 
 /// <summary>
 /// The desktop shell: an RPCS3-style game library with a menu bar, icon toolbar, searchable
-/// grid/list views, log dock, and status bar. Booting a disc switches the central area to the
-/// video surface, where the machine runs on <see cref="CoreRunner"/>'s dedicated 60 Hz thread
-/// and the presenter renders the latest mailbox frame on the UI thread.
+/// grid, list, and coverless-list views, log dock, and status bar. Booting a disc switches
+/// the central area to the video surface, where the machine runs on
+/// <see cref="CoreRunner"/>'s dedicated 60 Hz thread and the presenter renders the latest
+/// mailbox frame on the UI thread.
 /// </summary>
 public partial class MainWindow : Window, IDisposable
 {
@@ -179,7 +180,7 @@ public partial class MainWindow : Window, IDisposable
     private string _biosMd5 = string.Empty;
     private string _bios2Md5 = string.Empty;
     private string _biosSelectionReason = string.Empty;
-    private bool _gridMode = true;
+    private LibraryViewMode _libraryViewMode = LibraryViewMode.Grid;
     private bool _syncingSelection;
     private bool _logDockVisible;
     private int _lastLogEntryCount = -1;
@@ -259,6 +260,7 @@ public partial class MainWindow : Window, IDisposable
         InitializeComponent();
         AutomationProperties.SetName(GridLibraryList, Localizer.Translate("ui.game_library"));
         AutomationProperties.SetName(ListLibraryList, Localizer.Translate("ui.game_library"));
+        AutomationProperties.SetName(CoverlessListLibraryList, Localizer.Translate("ui.game_library"));
         AutomationProperties.SetName(VideoSurfaceHost, Localizer.Translate("ui.video"));
         AutomationProperties.SetLiveSetting(StatusText, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(OsdList, AutomationLiveSetting.Polite);
@@ -411,8 +413,10 @@ public partial class MainWindow : Window, IDisposable
 
         GridLibraryList.ItemsSource = _visibleGames;
         ListLibraryList.ItemsSource = _visibleGames;
+        CoverlessListLibraryList.ItemsSource = _visibleGames;
         GridLibraryList.AddHandler(ScrollViewer.ScrollChangedEvent, OnLibraryScrollChanged);
         ListLibraryList.AddHandler(ScrollViewer.ScrollChangedEvent, OnLibraryScrollChanged);
+        CoverlessListLibraryList.AddHandler(ScrollViewer.ScrollChangedEvent, OnLibraryScrollChanged);
         _logTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _logTimer.Tick += (_, _) =>
         {
@@ -445,7 +449,7 @@ public partial class MainWindow : Window, IDisposable
         _movieTimer.Tick += (_, _) => UpdateMovieStatus();
         _movieTimer.Start();
         SetLogDockVisible(false);
-        SetLibraryMode(_settings.LibraryGridView);
+        SetLibraryMode(_settings.LibraryViewMode);
         LibraryFilterBox.SelectedIndex = 0;
         LibrarySortBox.SelectedIndex = 0;
         _libraryReady = true;
@@ -5969,24 +5973,30 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnGridView(object? sender, RoutedEventArgs e)
     {
-        SetLibraryMode(grid: true);
+        SetLibraryMode(LibraryViewMode.Grid);
         PersistLibraryViewMode();
     }
 
     private void OnListView(object? sender, RoutedEventArgs e)
     {
-        SetLibraryMode(grid: false);
+        SetLibraryMode(LibraryViewMode.List);
+        PersistLibraryViewMode();
+    }
+
+    private void OnCoverlessListView(object? sender, RoutedEventArgs e)
+    {
+        SetLibraryMode(LibraryViewMode.CoverlessList);
         PersistLibraryViewMode();
     }
 
     private void PersistLibraryViewMode()
     {
-        if (_settings.LibraryGridView == _gridMode)
+        if (_settings.LibraryViewMode == _libraryViewMode)
         {
             return;
         }
 
-        _settings.LibraryGridView = _gridMode;
+        _settings.LibraryViewMode = _libraryViewMode;
         if (!AppSettingsStore.Save(_settings))
         {
             _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
@@ -5994,29 +6004,35 @@ public partial class MainWindow : Window, IDisposable
         }
     }
 
-    private void SetLibraryMode(bool grid)
+    private void SetLibraryMode(LibraryViewMode mode)
     {
-        _gridMode = grid;
+        _libraryViewMode = mode;
+        var grid = mode == LibraryViewMode.Grid;
+        var list = mode == LibraryViewMode.List;
+        var coverless = mode == LibraryViewMode.CoverlessList;
         GridLibraryList.IsVisible = grid;
-        ListLibraryList.IsVisible = !grid;
+        ListLibraryList.IsVisible = list;
+        CoverlessListLibraryList.IsVisible = coverless;
         GridModeMenuItem.IsChecked = grid;
-        ListModeMenuItem.IsChecked = !grid;
+        ListModeMenuItem.IsChecked = list;
+        CoverlessListModeMenuItem.IsChecked = coverless;
         GridViewButton.Classes.Set("active", grid);
-        ListViewButton.Classes.Set("active", !grid);
-        if ((GridLibraryList.SelectedItem as LibraryItem) is { } selected)
+        ListViewButton.Classes.Set("active", list);
+        CoverlessListViewButton.Classes.Set("active", coverless);
+        if (SelectedLibraryItem() is { } selected)
         {
             SelectLibraryItem(selected);
         }
     }
 
-    private void OnGridSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private void OnLibrarySelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_syncingSelection)
+        if (_syncingSelection || sender is not ListBox source)
         {
             return;
         }
 
-        if (GridLibraryList.SelectedItem is not LibraryItem item)
+        if (source.SelectedItem is not LibraryItem item)
         {
             LibraryDetailsButton.IsEnabled = false;
             return;
@@ -6028,52 +6044,35 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _syncingSelection = true;
-        ListLibraryList.SelectedItem = item;
+        if (!ReferenceEquals(source, GridLibraryList))
+        {
+            GridLibraryList.SelectedItem = item;
+        }
+
+        if (!ReferenceEquals(source, ListLibraryList))
+        {
+            ListLibraryList.SelectedItem = item;
+        }
+
+        if (!ReferenceEquals(source, CoverlessListLibraryList))
+        {
+            CoverlessListLibraryList.SelectedItem = item;
+        }
+
         _syncingSelection = false;
         UpdateSelectedStatus(item);
     }
 
-    private void OnListSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private void OnLibraryDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (_syncingSelection)
-        {
-            return;
-        }
-
-        if (ListLibraryList.SelectedItem is not LibraryItem item)
-        {
-            LibraryDetailsButton.IsEnabled = false;
-            return;
-        }
-
-        if (!ReferenceEquals(_pendingLibrarySelection, item))
-        {
-            _pendingLibrarySelection = null;
-        }
-
-        _syncingSelection = true;
-        GridLibraryList.SelectedItem = item;
-        _syncingSelection = false;
-        UpdateSelectedStatus(item);
-    }
-
-    private void OnGridDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        BootLibrarySelection(GridLibraryList.SelectedItem as LibraryItem);
-    }
-
-    private void OnListDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        BootLibrarySelection(ListLibraryList.SelectedItem as LibraryItem);
+        BootLibrarySelection((sender as ListBox)?.SelectedItem as LibraryItem);
     }
 
     private void OnLibraryKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
         {
-            var item = ReferenceEquals(sender, ListLibraryList)
-                ? ListLibraryList.SelectedItem as LibraryItem
-                : GridLibraryList.SelectedItem as LibraryItem;
+            var item = (sender as ListBox)?.SelectedItem as LibraryItem;
             BootLibrarySelection(item);
             e.Handled = true;
         }
@@ -6092,12 +6091,17 @@ public partial class MainWindow : Window, IDisposable
 
     private LibraryItem? SelectedLibraryItem()
     {
-        var item = _gridMode
-            ? GridLibraryList.SelectedItem as LibraryItem
-            : ListLibraryList.SelectedItem as LibraryItem;
+        LibraryItem? item = _libraryViewMode switch
+        {
+            LibraryViewMode.Grid => GridLibraryList.SelectedItem as LibraryItem,
+            LibraryViewMode.List => ListLibraryList.SelectedItem as LibraryItem,
+            LibraryViewMode.CoverlessList => CoverlessListLibraryList.SelectedItem as LibraryItem,
+            _ => null,
+        };
         return item
             ?? GridLibraryList.SelectedItem as LibraryItem
-            ?? ListLibraryList.SelectedItem as LibraryItem;
+            ?? ListLibraryList.SelectedItem as LibraryItem
+            ?? CoverlessListLibraryList.SelectedItem as LibraryItem;
     }
 
     private void SelectLibraryItem(LibraryItem item)
@@ -6105,6 +6109,7 @@ public partial class MainWindow : Window, IDisposable
         _syncingSelection = true;
         GridLibraryList.SelectedItem = item;
         ListLibraryList.SelectedItem = item;
+        CoverlessListLibraryList.SelectedItem = item;
         _syncingSelection = false;
         UpdateSelectedStatus(item);
     }
@@ -6183,11 +6188,13 @@ public partial class MainWindow : Window, IDisposable
         {
             GridLibraryList.SelectedItem = selected;
             ListLibraryList.SelectedItem = selected;
+            CoverlessListLibraryList.SelectedItem = selected;
         }
         else
         {
             GridLibraryList.SelectedItem = null;
             ListLibraryList.SelectedItem = null;
+            CoverlessListLibraryList.SelectedItem = null;
             if (selected is not null && visible.Contains(selected))
             {
                 _pendingLibrarySelection = selected;
@@ -7109,6 +7116,7 @@ public partial class MainWindow : Window, IDisposable
         _syncingSelection = true;
         GridLibraryList.SelectedItem = null;
         ListLibraryList.SelectedItem = null;
+        CoverlessListLibraryList.SelectedItem = null;
         _syncingSelection = false;
         _visibleGames.Clear();
         LibraryDetailsButton.IsEnabled = false;
@@ -11631,7 +11639,9 @@ public partial class MainWindow : Window, IDisposable
             ? GridLibraryList
             : ListLibraryList.IsVisible
                 ? ListLibraryList
-                : SearchBox;
+                : CoverlessListLibraryList.IsVisible
+                    ? CoverlessListLibraryList
+                    : SearchBox;
         _ = FocusManager.Focus(target, NavigationMethod.Directional);
     }
 

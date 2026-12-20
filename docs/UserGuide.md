@@ -1024,9 +1024,11 @@ games automatically as you scroll near the bottom; there is no **Load more** but
 Loading more never changes the search, filter, or sort order. Cached entries are shown
 before the background folder scan completes, so a large or remote library does not leave
 the window blank while it is enumerated. The **Icon size** slider resizes the cover cards
-from 128 to 384 pixels. Both the grid/list view choice and the icon size are remembered
-between sessions; **View > Grid Mode** and **View > List Mode** also switch layouts and
-save the choice immediately.
+from 128 to 384 pixels. The grid, list, and coverless list layout choice and the icon
+size are remembered between sessions; **View > Grid Mode**, **View > List Mode**, and
+**View > Coverless List Mode** (and the toolbar **List**, **Grid**, and **No Covers**
+buttons) also switch layouts and save the choice immediately. The coverless list shows
+the same rows without cover thumbnails, so no cover images are displayed in that view.
 
 The **Continue** shelf above the list shows the five most recently played games that have
 a save state. Choosing one boots the disc and loads its newest manual slot or the rolling

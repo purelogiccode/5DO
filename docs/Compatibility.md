@@ -2004,7 +2004,7 @@ improving presentation configuration and Windows packaging:
   Precedence is per-game override > stored profile > curated recommendation > global;
   an explicit `0,0,0,0` disables the crop. Per-game renderer output selection also
   drives the desktop renderer and output-resolution paths. Right-click menus on library
-  cards (grid/list) and Continue-shelf buttons open **Per-Game Settings...** or **Game
+  cards (grid, list, and coverless list) and Continue-shelf buttons open **Per-Game Settings...** or **Game
   Details...**, and Game Details has a direct **Per-Game Settings...** button.
 - **Windows setup installers:** `packaging/windows/build-installer.ps1` validates bundle
   PE machine types and `PACKAGE.txt` rid/version before compiling with Inno Setup 6.7.1;
@@ -2128,7 +2128,7 @@ preserving user-set overrides and all other sections. The v1.27.0 tag has not be
 | Check | Result |
 |---|---|
 | `dotnet build 5DO.sln -c Debug/Release` | 0 warnings, 0 errors |
-| Full Debug and Release suites | **3,557/3,557** each |
+| Full Debug and Release suites | **3,560/3,560** each |
 | `dotnet format --verify-no-changes` | clean |
 | `jb inspectcode --severity=WARNING` | 0 results (JetBrains ReSharper GlobalTools 2026.2.6; the host's 2026.3.0.2 install aborts on Windows with the known RSRP-505834 FileSystemWatcher disposal regression) |
 | `mkdocs build --strict` and compatibility-site data check | success |

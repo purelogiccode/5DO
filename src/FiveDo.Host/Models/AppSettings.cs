@@ -44,7 +44,7 @@ public sealed class AppSettings
     /// per-device gamepad mapping profiles inside <c>Input.DeviceProfiles</c>. Version 17
     /// adds the opt-in loopback GDB stub switch and port. Version 18 adds the MP4 recording
     /// backend (<see cref="Mp4Backend"/>). Version 19 adds the persisted library view mode
-    /// (<see cref="LibraryGridView"/>). Older files load with the documented defaults for
+    /// (<see cref="LibraryViewMode"/>). Older files load with the documented defaults for
     /// new properties.
     /// </remarks>
     public const int CurrentVersion = 19;
@@ -341,8 +341,8 @@ public sealed class AppSettings
     /// <summary>Gets or sets the width in device-independent pixels of a game card in the grid library.</summary>
     public double LibraryCardSize { get; set; } = DefaultLibraryCardSize;
 
-    /// <summary>Gets or sets a value indicating whether the game library opens in grid view; false opens list view.</summary>
-    public bool LibraryGridView { get; set; } = true;
+    /// <summary>Gets or sets the persisted layout for the desktop game library.</summary>
+    public LibraryViewMode LibraryViewMode { get; set; } = LibraryViewMode.Grid;
 
     /// <summary>Gets the default width of a game card in the grid library.</summary>
     public const double DefaultLibraryCardSize = 176;

@@ -25,10 +25,14 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
 - **Street Fighter II overscan.** The Super Street Fighter II Turbo/X family gets a
   `16,8,16,8` native-pixel overscan crop around its centered 288x224 active image when
   **AutoGameFixes** is enabled (on by default).
+- **Persisted library layouts.** The infinite-scroll library remembers `Grid`, `List`,
+  and `CoverlessList` (`LibraryViewMode`, schema 19; legacy `LibraryGridView` migrates),
+  with a text-only coverless list selected from **View > Coverless List Mode** or the
+  toolbar **No Covers** button.
 
 ## Validation
 
-- Full Debug and Release suites **3,557/3,557** each; Debug/Release build, format,
+- Full Debug and Release suites **3,560/3,560** each; Debug/Release build, format,
   InspectCode (0 results), `mkdocs --strict`, compatibility-site data check, and desktop
   smoke (`FRONTEND SMOKE OK 1.27.0`) passed.
 - All five local RID archives (win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64)

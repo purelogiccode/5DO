@@ -17,8 +17,10 @@ A follow-up frame-capture fix widened The Eye of Typhoon's right-edge overscan c
 unmarked seed migration); the five Street Fighter II seeds also carry a 250 ms per-game
 audio playback sync override (seed revision 2), and seed revision increases merge newly
 seeded override fields once into existing user files without replacing user-set values.
-The pre-tag gate passed: full
-Debug and Release suites **3,557/3,557** each,
+The infinite-scroll library persists a third coverless list layout alongside the grid
+and thumbnail list (`LibraryViewMode`, schema 19, with legacy `LibraryGridView`
+migration). The pre-tag gate passed: full
+Debug and Release suites **3,560/3,560** each,
 Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes`, `jb
 inspectcode --severity=WARNING` (0 results), `mkdocs build --strict` plus the
 compatibility-site data check, and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.27.0`).
