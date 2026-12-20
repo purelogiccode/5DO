@@ -2133,16 +2133,16 @@ preserving user-set overrides and all other sections. The v1.27.0 tag has not be
 | `jb inspectcode --severity=WARNING` | 0 results (JetBrains ReSharper GlobalTools 2026.2.6; the host's 2026.3.0.2 install aborts on Windows with the known RSRP-505834 FileSystemWatcher disposal regression) |
 | `mkdocs build --strict` and compatibility-site data check | success |
 | Desktop `--smoke-test` | `FRONTEND SMOKE OK 1.27.0` (source tree and extracted win-x64 bundle) |
-| CI and repository workflows | green on `580541f6`: CI run <https://github.com/purelogiccode/5DO/actions/runs/50638490646>, Docs <https://github.com/purelogiccode/5DO/actions/runs/50638490543>, CodeQL <https://github.com/purelogiccode/5DO/actions/runs/50638490495>, Scorecard <https://github.com/purelogiccode/5DO/actions/runs/50638490536>, Platform runtime validation <https://github.com/purelogiccode/5DO/actions/runs/50638490694> |
-| Local bundle archives | five RID archives (win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64) rebuilt from `580541f6`; `PACKAGE.txt` 1.27.0/`580541f6`, required docs/licenses, no stray PDB/XML, PE/ELF/Mach-O architectures, win-arm64 app-local runtime, and macOS MoltenVK/Vulkan loader verified; all ten loose `game-configs/*.json` hashes match in every archive; `SHA256SUMS.txt` verified |
-| Extracted win-x64 bundle | CLI reports `5DO 1.27.0`, passes `selftest` 15/15 and `FRONTEND SMOKE OK 1.27.0`, and passed fresh-data seeding (10 files), external-edit/unknown-field preservation, seed-revision updates, the Eye of Typhoon legacy unmarked seed migration to `4,0,9,4`, final-binary CLI validation, and legacy `settings.json` migration; `settings game path --json` resolves the existing/migrated config |
+| CI and repository workflows | green on `415990ca`: CI run <https://github.com/purelogiccode/5DO/actions/runs/50647258916>, Docs <https://github.com/purelogiccode/5DO/actions/runs/50647258907>, CodeQL <https://github.com/purelogiccode/5DO/actions/runs/50647258901>, Scorecard <https://github.com/purelogiccode/5DO/actions/runs/50647258900>, Platform runtime validation <https://github.com/purelogiccode/5DO/actions/runs/50647258860> |
+| Local bundle archives | five RID archives (win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64) rebuilt from `415990ca`; `PACKAGE.txt` 1.27.0/`415990ca`, required docs/licenses, no stray PDB/XML, PE/ELF/Mach-O architectures, win-arm64 app-local runtime, and macOS MoltenVK/Vulkan loader verified; all ten loose `game-configs/*.json` hashes match in every archive; `SHA256SUMS.txt` verified |
+| Extracted win-x64 bundle | CLI reports `5DO 1.27.0`, passes `selftest` 15/15 and `FRONTEND SMOKE OK 1.27.0`, and passed fresh-data seeding (10 files) with the SF2 250 ms audio-sync override, external-edit/unknown-field preservation, seed-revision updates with one-time seed override merge, the Eye of Typhoon legacy unmarked seed migration to `4,0,9,6`, final-binary CLI validation, and legacy `settings.json` migration; `settings game path --json` resolves the existing/migrated config |
 | Native release assets | pending `v1.27.0` tag: macOS DMG, Windows setup installers, Linux packages, `.zsync`, checksum manifests, and published-asset verification |
 
-The five rebuilt bundle SHA-256 hashes are `65edde1569fecee1631b72f4326328885bc20b9713bd9cb9f493db03dcf9c07e`
-(win-x64), `02451e5914c0448e972c57c936c11522af3a20f5f0d0cb13700c70144fb04f10` (win-arm64),
-`ff9968d3f5fa87195d7b1af4bf190e0475ee3362862310aee52ebb71ab0a6a0d` (linux-x64),
-`d6fe71754fdda057293892d1fb36348d23ff753ed86248cf7306359ca96cae06` (linux-arm64), and
-`cd15c8ab37a72781e5b45f40a7f6926a66e335b18e7ccb64d62c22798eaff65e` (osx-arm64).
+The five rebuilt bundle SHA-256 hashes are `7444d41031155766652bf759781188330c7364a43d72c9ab2f64791b4ac27131`
+(win-x64), `5809e0a13f44101b68038465748c3e6f83138c5d50b42dd922379912ca9640d2` (win-arm64),
+`b8cf1ecd0bdc407b7f03617c1469fcaf9ab6c37af5df976803a6864044546eba` (linux-x64),
+`0482c946757c4b35facc980045e353d1425a5498653d48c077ebf292c766aa6f` (linux-arm64), and
+`bc45a5793519d88a070b826761d284ce28f2a4dd71caf1b98d51f211c0e0d8ce` (osx-arm64).
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

@@ -60,12 +60,12 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
 Validation: **3,557/3,557 tests** in both Debug and Release, Debug/Release build,
 format, InspectCode (0 results), `mkdocs --strict` plus the compatibility-site data
 check, desktop smoke (`FRONTEND SMOKE OK 1.27.0`), and local five-RID bundle rebuild and
-checks from `580541f6` (loose `game-configs/*.json` hashes, bundle CLI selftest 15/15,
-first-run seeding, external-edit/seed-revision persistence, Eye of Typhoon legacy
-unmarked seed migration, CLI validation, and legacy migration) passed, along with CI,
-Docs, CodeQL, Scorecard, and Platform runtime validation workflows on `580541f6`. The
-tag, macOS DMG, setup installers, Linux packages, and checksum manifests remain for the
-native release workflow after tagging.
+checks from `415990ca` (loose `game-configs/*.json` hashes, bundle CLI selftest 15/15,
+first-run seeding with SF2 250 ms audio sync, external-edit/seed-revision persistence,
+Eye of Typhoon legacy unmarked seed migration to `4,0,9,6`, CLI validation, and legacy
+migration) passed, along with CI, Docs, CodeQL, Scorecard, and Platform runtime
+validation workflows on `415990ca`. The tag, macOS DMG, setup installers, Linux packages,
+and checksum manifests remain for the native release workflow after tagging.
 
 ## 1.26.0 - 2026-12-18
 

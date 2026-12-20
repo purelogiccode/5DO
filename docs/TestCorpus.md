@@ -5799,4 +5799,18 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
 - **Tests.** Added regression coverage for fresh seed overrides, one-time merge on
   revision increase, preservation of existing user override values, unmarked matching
   config upgrade, and the Eye `4,0,9,6` recommendation. Full Debug and Release suites
-  **3,557/3,557** each.
+  **3,557/3,557** each; Debug/Release build 0 warnings/0 errors, `dotnet format
+  --verify-no-changes`, InspectCode (0 results), `mkdocs build --strict`,
+  compatibility-site data check, and desktop smoke passed.
+- **Rebuilt bundles and CI (2026-12-20).** Rebuilt all five RID archives from final
+  seed-update commit `415990ca` and reverified checksums (`7444d410...` win-x64,
+  `5809e0a1...` win-arm64, `b8cf1ecd...` linux-x64, `0482c946...` linux-arm64,
+  `bc45a579...` osx-arm64), `PACKAGE.txt` 1.27.0/`415990ca`, required docs/licenses, no
+  stray PDB/XML, PE/ELF/Mach-O architectures, macOS MoltenVK/Vulkan loader, and all ten
+  loose `game-configs/*.json` hashes. The rebuilt win-x64 bundle passed `selftest` 15/15,
+  `FRONTEND SMOKE OK 1.27.0`, fresh seeding with the SF2 250 ms audio-sync override,
+  external-edit/unknown-field preservation, seed-revision updates with one-time seed
+  override merge, the Eye of Typhoon legacy unmarked seed migration to `4,0,9,6`, and
+  legacy migration. CI run `50647258916`, Docs `50647258907`, CodeQL `50647258901`,
+  Scorecard `50647258900`, and Platform runtime `50647258860` passed on `415990ca`; the
+  tag has not been created.
