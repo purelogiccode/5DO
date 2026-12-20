@@ -36,6 +36,13 @@ the exact path rather than hard-coding one.
 | `nvram/per-game/<gameId>.<version>.ram` | Per-game NVRAM image. |
 | `nvram*.bad` | A corrupt NVRAM image moved aside on load; the app starts fresh. |
 | `states/` | Default save-state directory (`slot-NN.tdos`, sidecar JSON, PNG thumbnail). |
+| `library-cache.json` | Last-known library scan cache. |
+| `library-state.json` | Favorites, play time, completion, and private notes. |
+| `library-metadata.json` | Optional offline metadata overlay. |
+| `library-health.json` | Cached disc-health verification results. |
+| `cheats/` | Default per-game cheat JSON directory. |
+| `patches/` | Default per-game patch documents and imported patch files. |
+| `covers/` | Downloaded online cover catalog, WebP images, and optional bulk pack. |
 | `settings.json.tmp` | Temporary file used during atomic settings writes. |
 
 The screenshot directory defaults to the user's **Pictures** folder when
@@ -49,8 +56,9 @@ separate instances. Portable mode never writes to `%LOCALAPPDATA%`; the executab
 directory must be writable.
 
 **Named profiles.** `--config-profile <name>` (or `FIVEDO_PROFILE`) selects
-`<data-directory>/profiles/<name>/` for settings, NVRAM, save states, cheats, library
-state, and logs. Profiles are created on first launch and isolated from each other.
+`<data-directory>/profiles/<name>/` for settings, NVRAM, save states, cheats, patches,
+covers, library state, and logs. Profiles are created on first launch and isolated from
+each other.
 `5do settings profiles` lists existing profile directories; `FIVEDO_DATA_DIR` takes
 precedence over a named profile. Settings > Paths selects a profile and writes
 `<base>/default-profile.txt` for the next launch, creates a profile from the current
@@ -59,8 +67,19 @@ acquires `<data>/5do.instance.lock` at startup; a second process using the same 
 shows the owner and exits. `FIVEDO_ALLOW_MULTIPLE=1` disables that guard. Different
 profiles or data directories use different lock files and may run together.
 
+**Settings > Open Settings Folder** opens this effective data directory in the system
+file manager (the folder containing `settings.json`). By default the settings, library
+cache/state/metadata/health files, NVRAM, save states, cheats, patches, downloaded tools,
+and cover cache all live under this one user-data folder. Paths that can be redirected
+in **Settings > Paths** include save states, screenshots (default: the user's Pictures
+folder), local covers, cheats, patches, NVRAM, and library metadata. Named profiles keep
+all of the above, including `covers/`, inside `<base>/profiles/<name>/`, so everything
+for that profile stays in the same folder as its `settings.json`. Game folders and BIOS
+files stay wherever you keep them. Logs are written inside this folder on Windows and in
+the platform log directory on Linux/macOS (see `FIVEDO_LOG_DIR`).
+
 Settings are written through a temporary file and an atomic replace by default and carry
-`"SettingsVersion": 17`. An older file is loaded with defaults for new properties and
+`"SettingsVersion": 19`. An older file is loaded with defaults for new properties and
 rewritten at the current version on the next save. If a cloud-sync provider, read-only
 file, or another process denies the atomic replace, the store copies the completed
 temporary file over the destination; if even that write is denied, the application keeps
@@ -83,7 +102,7 @@ every serialized property in `AppSettings`.
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
-| `SettingsVersion` | int | `17` | Settings schema version. Unversioned files are migrated on load. |
+| `SettingsVersion` | int | `19` | Settings schema version. Unversioned files are migrated on load. |
 | `Language` | string | `"system"` | UI locale code (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-br`, `zh`) or `system`. Presentation-only; `--locale` overrides it for one launch. |
 | `UiTheme` | enum | `"Dark"` | Desktop palette: `Dark`, `Light`, or `HighContrast`. Presentation-only and applied without restart. |
 | `UiScale` | int | `100` | Desktop interface scale in percent (`100`–`200`). Applies on the next launch; emulation, input, audio, save states, and frame hashes are unchanged. |
@@ -116,6 +135,7 @@ every serialized property in `AppSettings`.
 | `AutoLoadLastManualSlot` | bool | `false` | Opt-in: when a disc opens, load the newest manual slot whose game ID matches. It runs once per open, skips hardcore/netplay/movie/smoke runs, and suppresses autosave-resume for that open. |
 | `LibraryFolders` | string[] | `[]` | Folders scanned by the game library. |
 | `LibraryCardSize` | double | `176` | Game-card width in device-independent pixels for the grid library (128-384). Invalid values fall back to the default. |
+| `LibraryGridView` | bool | `true` | Persisted game-library layout: `true` opens the cover-card grid, `false` opens the compact list. |
 | `LibraryMetadataPath` | string | `""` | Optional offline metadata JSON; empty means `<LocalApplicationData>/5DO/library-metadata.json`. |
 | `DiscDatPath` | string | `""` | Optional Redump/No-Intro DAT used by the library disc-health check; empty disables the known-dump match. |
 | `OdeRoot` | string | `""` | Folder exposed to ODE-aware homebrew as the virtual disc root. Empty disables the ODE CD command set. The guest browses `.iso`/`.cue` files below it and is sandboxed to the tree. |
@@ -237,8 +257,10 @@ RetroAchievements window.
 The legacy `PreferOpenGl` boolean is still read when loading older files; `false` maps to
 `Renderer: "Software"`. New files write `Renderer` instead.
 
-Settings schema version 18 adds `Mp4Backend` for the GPU/FFmpeg MP4 recording backend
-(default `Ffmpeg`; invalid values fall back to `Ffmpeg`). Settings schema version 17 adds
+Settings schema version 19 adds `LibraryGridView` for the persisted game-library grid/list
+layout (default `true`). Settings schema version 18 adds `Mp4Backend` for the
+GPU/FFmpeg MP4 recording backend (default `Ffmpeg`; invalid values fall back to `Ffmpeg`).
+Settings schema version 17 adds
 the opt-in loopback ARM60 GDB stub fields
 `GdbStubEnabled` (default `false`) and `GdbStubPort` (default `1234`, range `1-65535`).
 Settings schema version 16 adds `Input.DeviceProfiles` for per-device gamepad mapping
@@ -336,7 +358,7 @@ player-1 defaults. See section 3 for the full input structure.
 
 ```json
 {
-  "SettingsVersion": 17,
+  "SettingsVersion": 19,
   "FirstRunCompleted": true,
   "BiosPath": "C:\\3DO\\panafz1.bin",
   "Bios2Path": "",
@@ -383,6 +405,7 @@ player-1 defaults. See section 3 for the full input structure.
   "DiscDatPath": "",
   "OdeRoot": "",
   "LibraryCardSize": 176,
+  "LibraryGridView": true,
   "AutoGameFixes": true,
   "FixModeOverrides": {},
   "FilterOverrides": {},
@@ -797,8 +820,7 @@ combination of them) is accepted. `bios` accepts a 32-character MD5 or `automati
 `active-input-devices` accepts `automatic` or `0-8`. For `audio-sync`, a positive value
 delays host audio and a negative value advances it for that game only; clearing it restores
 the global `AudioSyncMilliseconds` default. Settings schema 15 adds this map; older files
-load with no overrides. Settings Settings
-schema 16 adds `Input.DeviceProfiles`; older files load with an empty map and their
+load with no overrides. Settings schema 16 adds `Input.DeviceProfiles`; older files load with an empty map and their
 existing player bindings intact. Settings schema 17 adds `GdbStubEnabled` and
 `GdbStubPort`; older files load with the stub disabled on port 1234.
 
@@ -945,7 +967,7 @@ written after the run when supplied.
 | `RecentDiscs` | Newest first, deduplicated case-insensitively, capped at 10. |
 | `SaveDirectory` | Default `.../5DO/states`; used by `SaveStateSlotManager`. |
 | `ScreenshotDirectory` | Empty means Pictures; screenshots are named `<game>-<yyyyMMdd-HHmmss>-f<frame>.<ext>` with the configured `ScreenshotFormat` extension. |
-| `CoverDirectory` | Optional shared folder for cover art named after the disc files. |
+| `CoverDirectory` | Optional folder for user-supplied cover art named after the disc files; local matches always take precedence over downloaded covers. |
 | `UseOnlineCovers` | Enables the online cover catalog (default `true`). |
 | `AutoDownloadCovers` | Downloads missing covers after a library scan (default `true`). |
 | `CoverCatalogUrl` | Catalog or base URL; empty uses the 5DO asset server. |
@@ -986,11 +1008,12 @@ Library entries are sorted by title then path. Cover art is matched by file name
 sibling image with the same base name and an extension of `.png`, `.jpg`, `.jpeg`, or
 `.webp` (for example `game.png` beside `game.chd`) takes precedence. If no sibling
 exists, `CoverDirectory` is searched for `<disc base name>.<ext>`; the folder is set
-under **Settings > General > Paths > Game covers**. Unknown discs use the file
-name as the title and show `Unknown`; known discs use the embedded 4DO database
-metadata. Covers are decoded once per file at a bounded height on background threads and
-shared by path, so the game list appears before cover art finishes loading and duplicate
-discs in different library folders reuse the same bitmap.
+under **Settings > Paths > Game covers**. Local sibling images and every local cover
+folder match (exact and fuzzy) are checked before any downloaded online cover. Unknown
+discs use the file name as the title and show `Unknown`; known discs use the embedded
+4DO database metadata. Covers are decoded once per file at a bounded height on background
+threads and shared by path, so the game list appears before cover art finishes loading
+and duplicate discs in different library folders reuse the same bitmap.
 
 Optional external metadata can be matched with `5do metadata lookup` and written into
 `library-metadata.json`; the downloaded catalog is cached deterministically at
@@ -1004,9 +1027,10 @@ matches the catalog locally, and fetches only the WebP images it needs. Known di
 a precomputed 4DO game-ID lookup; unknown discs fall back to exact, token, subtitle, and
 Jaro-Winkler name matching. The default threshold is 0.85. **Download all covers** fetches
 the optional bulk pack (about 27 MB) for offline use. The cache lives under
-`<LocalApplicationData>/5DO/covers` (or beside the executable in portable mode) and is
-shared by named profiles. See [`CoverArt.md`](CoverArt.md) for the catalog schema,
-matching rules, hosting, and takedown policy.
+`<data-directory>/covers` — by default `%LOCALAPPDATA%\5DO\covers` on Windows, beside the
+executable in portable mode, or inside the active `profiles/<name>/covers` directory for
+a named profile. See [`CoverArt.md`](CoverArt.md) for the catalog schema, matching rules,
+hosting, and takedown policy.
 
 Discs are listed immediately from the folder enumeration. Cover lookup enumerates each
 disc and cover directory once and indexes image base names, rather than probing every
@@ -1028,8 +1052,10 @@ track use a stable table-of-contents-derived ID instead.
 The **Library** view supports grid/list modes, search by title, path, game ID, format,
 metadata, or private note, an icon-size slider, All/Favorites/Playing/Completed/Abandoned/
 Played/Unplayed filters, and Title/Recently played/Most played/Completion/Release year/
-Publisher sorts. Double-click or Enter boots the selected disc. Star buttons toggle
-favorites.
+Publisher sorts. The first page loads 30 games and further batches of up to 100 load
+automatically as the grid or list scrolls near the bottom. The selected grid/list layout
+is stored as `LibraryGridView` and restored on the next launch. Double-click or Enter
+boots the selected disc. Star buttons toggle favorites.
 
 The **Continue** shelf above the list shows the five most recently played games that have
 a save state. Each button boots the game and loads its newest manual slot or the rolling
@@ -1141,8 +1167,9 @@ Autosave:
 - RetroAchievements hardcore mode suppresses autosave writes and restores.
 - Settings schema version 11 adds `AutoSaveEnabled`, `AutoSaveIntervalSeconds`, and
   `AutoResumeEnabled`; older files load with the defaults shown above.
-- Settings schema version 17 adds `GdbStubEnabled` and `GdbStubPort` (the opt-in
-  loopback ARM60 GDB stub, default off and port 1234). Version 16 adds
+- Settings schema version 19 adds `LibraryGridView` (default `true`). Version 17 adds
+  `GdbStubEnabled` and `GdbStubPort` (the opt-in loopback ARM60 GDB stub, default off and
+  port 1234). Version 16 adds
   `Input.DeviceProfiles` (per-device gamepad mapping profiles). Version 15 adds
   `GameOverrides` (per-game presentation, input, and emulation overrides). Version 14 added
   `IpcControlEnabled` (default off). Version 13 added `OdeRoot`, and version 12 added
@@ -1154,7 +1181,7 @@ same inventory is available from `5do library data --game <path>`; `5do library 
 --dry-run` lists orphan candidates and `--confirm` removes them. Deletion is scoped to
 the configured save, screenshot, cheat, and cover folders and to records in the JSON
 stores. Patch files, patched images, and local covers outside those folders are refused,
-and the shared content-addressed cover cache is cleared only through **Settings >
+and the content-addressed cover cache is cleared only through **Settings >
 Cover Art > Clear Cover Cache**.
 
 ---

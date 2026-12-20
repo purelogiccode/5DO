@@ -35,6 +35,13 @@ interpolation, void-bar, and live-clock features.
   it, and clearing restores the default. Use small values to correct title-specific
   audio/video offsets such as the slight delay in *Street Fighter II*.
 
+- **Infinite-scroll game library and persisted view mode.** The **Load more** footer is
+  removed; the library loads the next batch of games automatically as the grid or list
+  scrolls near the bottom. The chosen grid/list layout is stored in `settings.json`
+  (`LibraryGridView`, schema 19) and restored on the next launch.
+- **Open Settings Folder menu item.** **Settings > Open Settings Folder** opens the active
+  5DO data directory (the folder containing `settings.json`) in the system file manager.
+
 ### Fixed
 
 - **Default Enter/Backspace keyboard bindings (issue #26).** Player 1's default 3DO
@@ -48,6 +55,17 @@ interpolation, void-bar, and live-clock features.
   select `FreeDoCompatible` CEL timing for `07C32F10`, `5282889F`, `CE57F905`,
   `DBB419FA`, and `7340307E`, preventing `OperaBusy` CEL timing from stretching the
   character intro and title-logo transitions under the Accuracy profile.
+- **Local cover images always take priority over downloaded covers.** The configured
+  **Settings > Paths > Game covers** folder (exact and fuzzy local matches) and sibling
+  images beside a disc are now resolved before any online catalog/database match, and a
+  cached download path no longer shadows a local cover. Local cover-directory fuzzy
+  matches now beat catalog game-ID/exact matches.
+- **Per-profile cover cache.** Downloaded cover images now live under
+  `<data-directory>/covers` - the same folder as `settings.json`, including inside a named
+  profile - so settings, library state, and cover thumbnails stay together.
+- **Per-Game Settings uses the selected library game.** **Disc > Per-Game Settings...**
+  now opens for the game selected in the library, falling back to the current disc only
+  when no library game is selected.
 
 ## [1.26.0] - 2026-12-18
 

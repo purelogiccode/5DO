@@ -283,6 +283,7 @@ public sealed class AppSettingsStoreTests
             CdAudioMuted = true,
             CheckForUpdates = false,
             LibraryCardSize = 256,
+            LibraryGridView = false,
             HideLightgunCrosshair = true,
             AllowUnsignedDiscs = true,
             RunAheadFrames = 2,
@@ -308,6 +309,7 @@ public sealed class AppSettingsStoreTests
         Assert.True(loaded.CdAudioMuted);
         Assert.False(loaded.CheckForUpdates);
         Assert.Equal(256, loaded.LibraryCardSize);
+        Assert.False(loaded.LibraryGridView);
         Assert.True(loaded.HideLightgunCrosshair);
         Assert.True(loaded.AllowUnsignedDiscs);
         Assert.Equal(2, loaded.RunAheadFrames);
@@ -319,6 +321,20 @@ public sealed class AppSettingsStoreTests
         Assert.Equal(3, loaded.AudioTimeStretchMaxSpeed);
         Assert.True(loaded.AutoCrop);
         Assert.True(loaded.IpcControlEnabled);
+    }
+
+    [Fact]
+    public void LibraryGridView_DefaultsToGridForOlderFilesAndRoundtripsList()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        File.WriteAllText(path, """{"SettingsVersion":18,"LibraryCardSize":200}""");
+
+        Assert.True(AppSettingsStore.Load(path).LibraryGridView);
+
+        var settings = new AppSettings { LibraryGridView = false };
+        Assert.True(AppSettingsStore.Save(settings, path));
+        Assert.False(AppSettingsStore.Load(path).LibraryGridView);
     }
 
     [Fact]

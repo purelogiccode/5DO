@@ -609,7 +609,9 @@ public sealed class CoverService : IDisposable
     private CoverResolution ResolveEntry(GameLibraryEntry entry, LocalCoverIndex? coverDirectory)
     {
         var fileName = Path.GetFileNameWithoutExtension(entry.Path);
-        if (!string.IsNullOrWhiteSpace(entry.CoverPath) && File.Exists(entry.CoverPath))
+        if (!string.IsNullOrWhiteSpace(entry.CoverPath)
+            && File.Exists(entry.CoverPath)
+            && !IsCachedCoverPath(entry.CoverPath))
         {
             return new CoverResolution(
                 entry.Path,
@@ -643,36 +645,9 @@ public sealed class CoverService : IDisposable
                     localExact.Score,
                     localExact.MatchedAlias);
             }
-        }
 
-        if (_index is not null)
-        {
-            CoverCatalogEntry? byGameId = _index.FindByGameId(entry.GameId);
-            if (byGameId is not null)
-            {
-                return CatalogResolution(entry, byGameId, 1.0, "catalog-game-id", byGameId.Name);
-            }
-
-            CoverCatalogMatch? catalogExact = _index.FindByTitle(
-                entry.Name,
-                fileName,
-                _options.FuzzyThreshold,
-                fuzzy: false,
-                entry.Regions,
-                entry.ReleaseYear);
-            if (catalogExact is not null)
-            {
-                return CatalogResolution(
-                    entry,
-                    catalogExact.Entry,
-                    catalogExact.Score,
-                    "catalog-exact",
-                    catalogExact.MatchedAlias);
-            }
-        }
-
-        if (coverDirectory is not null)
-        {
+            // The configured image folder always outranks downloaded catalog covers, even
+            // when the local image only matches by the fuzzy title fallback.
             LocalCoverMatch? localFuzzy = coverDirectory.Find(
                 entry.Name,
                 fileName,
@@ -714,6 +689,29 @@ public sealed class CoverService : IDisposable
 
         if (_index is not null)
         {
+            CoverCatalogEntry? byGameId = _index.FindByGameId(entry.GameId);
+            if (byGameId is not null)
+            {
+                return CatalogResolution(entry, byGameId, 1.0, "catalog-game-id", byGameId.Name);
+            }
+
+            CoverCatalogMatch? catalogExact = _index.FindByTitle(
+                entry.Name,
+                fileName,
+                _options.FuzzyThreshold,
+                fuzzy: false,
+                entry.Regions,
+                entry.ReleaseYear);
+            if (catalogExact is not null)
+            {
+                return CatalogResolution(
+                    entry,
+                    catalogExact.Entry,
+                    catalogExact.Score,
+                    "catalog-exact",
+                    catalogExact.MatchedAlias);
+            }
+
             CoverCatalogMatch? catalogFuzzy = _index.FindByTitle(
                 entry.Name,
                 fileName,
@@ -733,6 +731,27 @@ public sealed class CoverService : IDisposable
         }
 
         return new CoverResolution(entry.Path, null, "none", 0.0, string.Empty);
+    }
+
+    private bool IsCachedCoverPath(string path)
+    {
+        try
+        {
+            var candidate = Path.GetFullPath(path);
+            var imagesDirectory = Path.GetFullPath(_store.ImagesDirectory);
+            StringComparison comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            return candidate.StartsWith(
+                imagesDirectory + Path.DirectorySeparatorChar,
+                comparison);
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or NotSupportedException
+            or PathTooLongException)
+        {
+            return false;
+        }
     }
 
     private CoverResolution CatalogResolution(

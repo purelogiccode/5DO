@@ -955,7 +955,8 @@ matches with their score, game IDs, and matched alias; the default threshold is 
 the command is useful for diagnosing a catalog entry without listing unrelated covers. `download` scans the configured
 library (or `--folder`) and fetches only the covers that are not cached; `--all` downloads
 the bulk pack instead. `verify` checks every cached image against its SHA-256; `--fix`
-deletes corrupt files. `cache path` and `cache clear` manage the shared cover cache.
+deletes corrupt files. `cache path` and `cache clear` manage the cover cache in the
+active data directory (or the active named profile).
 
 `--catalog <path>` accepts a local `catalog.json` and resolves relative image paths
 beside it, which makes the commands usable offline and in tests. `--url` overrides the

@@ -227,7 +227,8 @@ frames and save states are unchanged.
 ### Where are saves, screenshots, and logs?
 
 Under the 5DO data directory shown in **Settings > Paths** or **About**, unless portable
-mode is active. Typical Windows location:
+mode is active. **Settings > Open Settings Folder** opens the active data directory in
+your file manager. Typical Windows location:
 
 ```text
 %LOCALAPPDATA%\5DO\

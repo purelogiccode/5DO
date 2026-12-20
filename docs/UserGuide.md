@@ -987,10 +987,13 @@ every disc, so the list appears quickly even with a large cover collection.
 **Settings > Covers** enables the optional online cover catalog. Known discs use a
 precomputed 4DO game-ID lookup; other titles use exact, annotation-stripped, token,
 subtitle, and Jaro-Winkler matching. The default threshold is 0.85. Covers download in
-the background after a scan and are cached under `%LOCALAPPDATA%\5DO\covers` (or beside
-the executable in portable mode). **Settings > Cover Art** can refresh the catalog,
-download missing covers, download the full ~27 MB pack, or clear the cache. Local covers
-still take precedence when they match, and the library works offline with cached covers.
+the background after a scan and are cached under `%LOCALAPPDATA%\5DO\covers` — in portable
+mode beside the executable, and for named profiles inside the profile's `covers/`
+directory alongside `settings.json`. **Settings > Cover Art** can refresh the catalog,
+download missing covers, download the full ~27 MB pack, or clear the cache. Local sibling
+images and matches from the configured **Settings > Paths > Game covers** folder always
+take precedence over downloaded covers, including local fuzzy matches; the library works
+offline with cached covers.
 See [`CoverArt.md`](CoverArt.md) for hosting, the catalog format, and the takedown policy.
 
 Each disc is identified by a **game ID**: the MD5 of its first two 2048-byte data sectors,
@@ -1010,12 +1013,14 @@ catalog has a definite grade for the title; ungraded titles show no badge. List 
 the same grade as a column. The **Playable**/**Unplayable**/**No grade** filters and the
 **Compatibility** sort (playable first, then ungraded, then unplayable) use the same grade
 that **Disc > Compatibility...** displays; they never change game fixes or boot behavior.
-The grid opens with the first **30** games and a **Load more** footer; each additional
-page adds up to **100** rows without changing the search, filter, or sort order. Cached
-entries are shown before the background folder scan completes, so a large or remote
-library does not leave the window blank while it is enumerated.
-The **Icon size** slider resizes the cover cards from 128 to 384 pixels, and the chosen
-size is remembered between sessions.
+The grid opens with the first **30** games and loads additional batches of up to **100**
+games automatically as you scroll near the bottom; there is no **Load more** button.
+Loading more never changes the search, filter, or sort order. Cached entries are shown
+before the background folder scan completes, so a large or remote library does not leave
+the window blank while it is enumerated. The **Icon size** slider resizes the cover cards
+from 128 to 384 pixels. Both the grid/list view choice and the icon size are remembered
+between sessions; **View > Grid Mode** and **View > List Mode** also switch layouts and
+save the choice immediately.
 
 The **Continue** shelf above the list shows the five most recently played games that have
 a save state. Choosing one boots the disc and loads its newest manual slot or the rolling
@@ -1070,7 +1075,8 @@ listed but refused. Deleting **Metadata** also clears the game's favorite, play-
 completion, and private-note record, so use it when you want a clean slate for a removed
 game.
 
-**Disc > Per-Game Settings...** opens the per-game override page. Right-click a
+**Disc > Per-Game Settings...** opens the per-game override page for the game selected
+in the library, or for the current disc when no library game is selected. Right-click a
 game card in the library (grid or list), a Continue-shelf game button, or use the
 **Per-Game Settings...** button in Game Details to open it directly for that game.
 Renderer, output resolution, filter, aspect, custom aspect, overscan crop (L/T/R/B native
@@ -1080,14 +1086,14 @@ ARM timing, CLIO timers, CEL timing, CD timing, CD speed, CPU clock multiplier, 
 layout, CPU backend, random seed, fix-mode override, high-resolution and true 2x CEL
 modes, deinterlace mode, Opera DIPIR, Opera soft reset, SWI HLE, run-ahead, frame delay,
 VRR, audio playback sync (ms; negative advances audio, positive delays it), NVRAM
-storage/version, and BIOS override (MD5). Selecting another
-value writes an override for this game only and leaves the global settings untouched.
-Overrides take precedence over global settings, stored game profiles, and automatic
-recommendations; fields left on **Use global** keep following those sources. Leave all
-four overscan crop fields empty to use the global or recommended crop, or enter any value
-(including 0) to set an explicit per-game crop. **Reset All** removes every per-game
-override but keeps stored game profiles. The values are saved to `settings.json` and
-apply at the next disc boot. The CLI exposes the same page:
+storage/version, and BIOS override (MD5). Selecting another value writes an override for
+this game only and leaves the global settings untouched. Overrides take precedence over
+global settings, stored game profiles, and automatic recommendations; fields left on
+**Use global** keep following those sources. Leave all four overscan crop fields empty to
+use the global or recommended crop, or enter any value (including 0) to set an explicit
+per-game crop. **Reset All** removes every per-game override but keeps stored game
+profiles. The values are saved to `settings.json` and apply at the next disc boot. The
+CLI exposes the same page:
 
 ```powershell
 5do settings game show --game game.chd
@@ -1101,7 +1107,7 @@ apply at the next disc boot. The CLI exposes the same page:
 The same window can **Scan for Orphans**: it lists save states, screenshots, recordings,
 cheats, patch profiles, metadata records, and library-state records that no longer match
 a game in the library. The scan is always a dry run; **Delete Orphans...** asks for a
-second confirmation before removing the listed items. The shared online cover cache is
+second confirmation before removing the listed items. The online cover cache is
 not touched by orphan cleanup; clear it separately under **Settings > Cover Art**.
 Recordings are the GIF, MP4, and WAV files in the configured screenshot folder; a
 recording saved to another folder is not counted. Pause or stop the game before deleting
@@ -1178,6 +1184,12 @@ Settings persist under the user local application data folder:
 - Library metadata cache: `%LOCALAPPDATA%\5DO\library-cache.json`.
 - Library disc-health cache: `%LOCALAPPDATA%\5DO\library-health.json`.
 
+**Settings > Open Settings Folder** opens the active data directory (the folder holding
+`settings.json`) in the system file manager. Subfolders such as `states/`, `cheats/`,
+`patches/`, `nvram/`, and `covers/` live below that folder by default; individual
+directories can be redirected in **Settings > Paths**, and screenshots default to the
+user's Pictures folder.
+
 For a USB stick or self-contained folder, place an empty `portable.flag` next to the
 executable or start with `--portable`. Settings, NVRAM, save states, cheats, library
 state, and logs then stay beside the executable. `FIVEDO_DATA_DIR` selects an explicit
@@ -1201,7 +1213,7 @@ recreating it; a post-switch save state is deterministic and stock-speed runs ar
 unchanged. Per-game fix-mode overrides, automatic
 4DO fixes, audio enable/volume, high-resolution
 mode, the timing profile, ARM/CLIO/CEL/CD timing, CD speed, NVRAM storage/version,
-save/screenshot paths, input bindings, and the current slot are stored there.
+save/screenshot paths, input bindings, the library view mode, and the current slot are stored there.
 NVRAM defaults to `nvram.ram` in the same directory. Choose **Settings > Emulation >
 NVRAM storage > Per game** to keep each title's save data in
 `nvram/per-game/<gameId>.<version>.ram`, or pick a version 0-9 for independent save

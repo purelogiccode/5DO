@@ -281,6 +281,85 @@ public sealed class CoverTests
     }
 
     [Fact]
+    public async Task Service_LocalCoverDirectoryFuzzyMatchTakesPriorityOverCatalogGameId()
+    {
+        using var temp = new TempDirectory();
+        byte[] image = [66, 67, 68];
+        var id = Hash(image);
+        var catalog = CreateCatalog(image, "Battle Chess", "04116B14", "Battle Chess (USA)");
+        string json = JsonSerializer.Serialize(catalog, CoverCatalogJsonContext.Default.CoverCatalog);
+        var catalogPath = Path.Combine(temp.Path, "catalog.json");
+        await File.WriteAllTextAsync(catalogPath, json, CancellationToken.None);
+        var images = Path.Combine(temp.Path, "images");
+        Directory.CreateDirectory(images);
+        await File.WriteAllBytesAsync(Path.Combine(images, id + ".webp"), image, CancellationToken.None);
+
+        var covers = Path.Combine(temp.Path, "covers");
+        Directory.CreateDirectory(covers);
+        var localCover = Path.Combine(covers, "Battle Ches.png");
+        await File.WriteAllBytesAsync(localCover, [5, 6, 7], CancellationToken.None);
+        var options = new CoverServiceOptions
+        {
+            CatalogUri = new Uri(catalogPath),
+            UseOnlineCovers = true,
+            CoverDirectory = covers,
+            CacheDirectory = Path.Combine(temp.Path, "cache"),
+        };
+        using var service = new CoverService(options);
+        CoverCatalogRefreshResult refresh = await service.RefreshCatalogAsync(force: true);
+        Assert.True(refresh.Success, refresh.Error);
+
+        var entry = new GameLibraryEntry(
+            "C:\\games\\Battle Chess.chd",
+            "CHD",
+            100,
+            "04116B14ABCDEF0123456789ABCDEF01",
+            "Battle Chess",
+            true,
+            string.Empty);
+        IReadOnlyList<CoverResolution> resolutions = await service.ResolveAllAsync([entry]);
+        Assert.Single(resolutions);
+        Assert.Equal("local-fuzzy", resolutions[0].CoverSource);
+        Assert.Equal(localCover, resolutions[0].CoverPath);
+        Assert.False(resolutions[0].NeedsDownload);
+    }
+
+    [Fact]
+    public async Task Service_LocalCoverDirectoryTakesPriorityOverEntryCachedCoverPath()
+    {
+        using var temp = new TempDirectory();
+        byte[] image = [76, 77, 78];
+        var id = Hash(image);
+        var store = new CoverStore(Path.Combine(temp.Path, "cache"));
+        var cachedPath = await store.SaveImageAsync(id, image, CancellationToken.None);
+        var covers = Path.Combine(temp.Path, "covers");
+        Directory.CreateDirectory(covers);
+        var localCover = Path.Combine(covers, "Battle Chess.png");
+        await File.WriteAllBytesAsync(localCover, [8, 9, 10], CancellationToken.None);
+        var options = new CoverServiceOptions
+        {
+            UseOnlineCovers = false,
+            CoverDirectory = covers,
+            CacheDirectory = store.RootDirectory,
+        };
+        using var service = new CoverService(options);
+        var entry = new GameLibraryEntry(
+            "C:\\games\\Battle Chess.chd",
+            "CHD",
+            100,
+            "04116B14ABCDEF0123456789ABCDEF01",
+            "Battle Chess",
+            true,
+            string.Empty,
+            cachedPath);
+        IReadOnlyList<CoverResolution> resolutions = await service.ResolveAllAsync([entry]);
+        Assert.Single(resolutions);
+        Assert.Equal("local-exact", resolutions[0].CoverSource);
+        Assert.Equal(localCover, resolutions[0].CoverPath);
+        Assert.False(resolutions[0].NeedsDownload);
+    }
+
+    [Fact]
     public async Task Service_HandlesRemoteCatalogAndImage()
     {
         using var temp = new TempDirectory();
