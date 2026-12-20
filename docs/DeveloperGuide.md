@@ -377,8 +377,10 @@ lines from the current VDLP state for the optional multitask path.
 - `AudioFramePacer` derives the period from samples; 60 Hz fallback; 50-70 clamp.
 - `AppSettings`/`AppSettingsStore` are source-generated JSON, atomic writes.
 - `NvramStore` 250 ms debounce, atomic writes, `.bad` on corruption.
-- `SaveStateSlotManager` slots/metadata/thumbnails; state header authoritative.
-  `SaveSlotQuery` is the presentation-only filter/search/sort layer for the slot window.
+- `SaveStateSlotManager` manages slots/metadata/thumbnails per game under
+  `<save directory>/<GAMEID>/`; `StateInspector` reads headers, and `SaveStateLayout`
+  resolves scoped directories and migrates legacy flat slots. `SaveSlotQuery` is the
+  search/filter/sort layer for the slot window.
 - `GameLibraryScanner` extensions/depth/cover art.
 - `GameCompatibility` maps 4DO IDs to fix bits.
 - `RoadRashAutopilot` is a test harness; do not generalize it without evidence.
@@ -633,6 +635,7 @@ CLI equivalents are in [`Diagnostics.md`](Diagnostics.md).
 | `Filters/` | `FiveDo.Video.OpenGL` shaders/filters |
 | `Worker.cpp` | `FiveDo.Host/CoreRunner`, `AudioFramePacer` |
 | `GameDatabase.xml` | `FiveDo.Storage/GameDatabase` (embedded resource) |
+| `GameConfigs/*.json` | `FiveDo.Host/GameConfigStore` and `GameTuningRecommendations` (loose `game-configs/` bundle files seeded into the user settings directory) |
 | Opera/libopera | Behavioral reference, not a source port; see [`ReferenceStrategy.md`](ReferenceStrategy.md) |
 
 ---
@@ -650,8 +653,11 @@ These are real, current limitations. Do not "fix" them casually without tests.
    and the uncompressed payloads remain ~10 MB for the stock layout and ~26 MB for the
    largest. Version-1 states are still readable. Further reductions (trimming duplicate
    mirrors or the ROM) are a format change.
-3. **Disc hash is warned, not enforced.** Loading a state from a different disc adds
-   a `StateWarnings` entry but still loads; the CLI and desktop surface the warning.
+3. **Disc hash is scoped per game in the desktop and warned only on raw loads.**
+   Per-game slot managers live under `<save directory>/<GAMEID>/` and refuse a state
+   whose header belongs to another game. The low-level `FiveDoMachine.LoadState` path
+   used by raw `--state-in` and manual imports adds a `StateWarnings` entry but still
+   loads; the CLI and desktop surface that warning.
 4. **`Renderer` and `OutputResolution` are honored at startup and when Settings is
    applied.** The shell can use OpenGL, Vulkan, or the CPU renderer; changing the
    backend recreates the active presenter without restarting emulation. Fixed output

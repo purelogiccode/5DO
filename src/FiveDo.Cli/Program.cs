@@ -6440,8 +6440,29 @@ internal static class Program
             ParsedOptions slotOptions = Parse(args, startIndex: 2);
             var directory = slotOptions.Positional ?? throw new ArgumentException("state slots needs a directory.", nameof(args));
             var slotCount = slotOptions.GetInt("--count", 10);
-            var manager = new SaveStateSlotManager(directory, slotCount);
-            IReadOnlyList<SaveStateSlotInfo> slots = manager.List();
+            IReadOnlyList<SaveStateSlotInfo> slots;
+            if (!string.IsNullOrWhiteSpace(slotOptions.Get("--game")))
+            {
+                string? gameId = ResolveGameIdValue(slotOptions.Get("--game"));
+                if (gameId is null)
+                {
+                    throw new ArgumentException(
+                        "--game must be a 3DO game ID or disc path.",
+                        nameof(args));
+                }
+
+                slots = SaveStateSlotManager.ForGame(directory, gameId, slotCount).List();
+            }
+            else
+            {
+                IReadOnlyList<SaveStateSlotManager> managers = SaveStateLayout.EnumerateAllSlotManagers(
+                    directory,
+                    slotCount);
+                slots = managers.Count == 0
+                    ? new SaveStateSlotManager(directory, slotCount).List()
+                    : managers.SelectMany(manager => manager.List()).ToArray();
+            }
+
             if (slotOptions.Json)
             {
                 Console.WriteLine(JsonSerializer.Serialize(
@@ -8210,10 +8231,12 @@ internal static class Program
             }
 
             var audioSyncMilliseconds = options.GetInt("--audio-sync", 0);
-            if (audioSyncMilliseconds is < -250 or > 250)
+            if (audioSyncMilliseconds is < AppSettings.MinAudioSyncMilliseconds
+                or > AppSettings.MaxAudioSyncMilliseconds)
             {
                 throw new ArgumentException(
-                    "--audio-sync must be between -250 and 250 milliseconds.",
+                    $"--audio-sync must be between {AppSettings.MinAudioSyncMilliseconds} "
+                    + $"and {AppSettings.MaxAudioSyncMilliseconds} milliseconds.",
                     nameof(options));
             }
 
@@ -9629,7 +9652,7 @@ internal static class Program
         Console.WriteLine();
         Console.WriteLine(Localizer.Translate("cli.commands"));
         Console.WriteLine("  run [disc] [--bios path] [--bios2 path] [--bios-auto folder] [--allow-unsigned-discs] [--frames N] [--state-in path] [--state-out path]");
-        Console.WriteLine("             [--frame-out path] [--hardware-dump path] [--audio null|wav|openal] [--audio-device name] [--audio-buffer 20..500] [--audio-sync -250..250] [--audio-swap] [--wav-out path] [--volume 0..1] [--cd-volume 0..1] [--mute-cd] [--cd-trace path] [--cd-transcript path] [--cd-commands path] [--cd-register-trace path]");
+        Console.WriteLine("             [--frame-out path] [--hardware-dump path] [--audio null|wav|openal] [--audio-device name] [--audio-buffer 20..500] [--audio-sync -512..512] [--audio-swap] [--wav-out path] [--volume 0..1] [--cd-volume 0..1] [--mute-cd] [--cd-trace path] [--cd-transcript path] [--cd-commands path] [--cd-register-trace path]");
         Console.WriteLine("             [--clio-trace path] [--fiq-trace path] [--kprint path] [--kprint-pc path]");
         Console.WriteLine("             [--watch-lowmem path] [--watch-from-frame N] [--watch-start N] [--watch-end N]");
         Console.WriteLine("             [--dump-ram path] [--dump-ram-offset N] [--dump-ram-length N]");
@@ -9755,7 +9778,7 @@ internal static class Program
         Console.WriteLine("                    [--true-2x true|false] [--deinterlace ...] [--opera-dipir true|false]");
         Console.WriteLine("                    [--opera-soft-reset true|false] [--swi-hle true|false] [--cd-volume 0..1]");
         Console.WriteLine("                    [--cd-mute true|false] [--run-ahead 0..2] [--frame-delay 0..8] [--vrr true|false]");
-        Console.WriteLine("                    [--audio-sync -250..250] [--nvram-storage ...] [--nvram-version 0..9]");
+        Console.WriteLine("                    [--audio-sync -512..512] [--nvram-storage ...] [--nvram-version 0..9]");
         Console.WriteLine("                    [--bios-md5 HEX32|automatic] [--path path] [--json]");
         Console.WriteLine("  settings game clear --game <gameId|disc> [--all] [--renderer] [--output] [--filter] [--aspect]");
         Console.WriteLine("                      [--custom-aspect] [--overscan] [--vsync] [--audio-device] [--volume] [--input-devices]");
@@ -9799,8 +9822,8 @@ internal static class Program
         Console.WriteLine("                                       Import a 4DO .4dosav into a 5DO state.");
         Console.WriteLine("  state export-4do <state> [--out <file>]");
         Console.WriteLine("                                       Export a 5DO state as a 4DO .4dosav.");
-        Console.WriteLine("  state slots <dir> [--count N] [--json]");
-        Console.WriteLine("                                       List numbered save slots and metadata.");
+        Console.WriteLine("  state slots <dir> [--game <id>] [--count N] [--json]");
+        Console.WriteLine("                                       List per-game numbered save slots and metadata.");
         Console.WriteLine("  disasm <file> [--offset N] [--count N] [--base 0xADDR]");
         Console.WriteLine("                                       Disassemble raw little-endian ARM words.");
         Console.WriteLine("  bench [--frames N] [--profile P] [--cpu-clock C] [--memory M] [--swi-hle] [--latency] [--json]");

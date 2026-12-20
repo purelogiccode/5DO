@@ -236,7 +236,7 @@ Recovery policy:
 
 ### Audio/video sync offset
 
-`Settings > Emulation`, `Settings > Audio`, and `--audio-sync -250..250` apply a fixed
+`Settings > Emulation`, `Settings > Audio`, and `--audio-sync -512..512` apply a fixed
 audio offset relative to video; both desktop controls mirror each other, and **Disc >
 Per-Game Settings...** can set `audio-sync` as a per-game override above the global default
 and stored game profile. Positive values insert silence frames at the head of the OpenAL
@@ -418,7 +418,7 @@ fps.
 | `AudioEnabled` | Open OpenAL at startup. If no device is present, wait silently and start playback when one appears. |
 | `Volume` | OpenAL gain, 0..1. |
 | `AudioBufferMilliseconds` | Target OpenAL queue latency, 20-500 ms. |
-| `AudioSyncMilliseconds` | Host audio/video offset, -250..250 ms. Positive delays audio; negative advances it. |
+| `AudioSyncMilliseconds` | Host audio/video offset, -512..512 ms. Positive delays audio; negative advances it. |
 | `AudioTimeStretchEnabled` | Pitch-preserving live time stretch during fast-forward and 0.5x slow motion. |
 | `AudioTimeStretchMaxSpeed` | Highest fast-forward multiplier that is time-stretched, 1-4. Higher speeds are muted. |
 | `FIVEDO_AUDIO_TAP` | Enable the PCM/timing tap. |

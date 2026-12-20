@@ -45,6 +45,7 @@ vcruntime140.dll / msvcp140.dll
 vcruntime140_1.dll            x64 SEH helper for the MSVC runtime
 libopenal.so / libopenal.dylib
 libSkiaSharp.*, av_libglesv2.dll, ...
+game-configs/                 loose per-game seed JSON files for special titles
 5do.desktop                   portable launcher (Linux, Exec=FiveDo)
 packaging/                    packager reference files (Linux only)
   ├── 5do.desktop             installed launcher (Exec=5do)

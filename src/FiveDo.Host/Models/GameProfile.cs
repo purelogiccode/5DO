@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using FiveDo.Core;
 using FiveDo.Video;
 
@@ -138,6 +139,7 @@ public sealed class GameProfile
     public string CheatBundle { get; set; } = string.Empty;
 
     /// <summary>Gets a value indicating whether any safe per-game override is set.</summary>
+    [JsonIgnore]
     public bool HasSafeOverrides =>
         Renderer is not null
         || OutputResolution is not null

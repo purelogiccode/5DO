@@ -16,6 +16,7 @@ namespace FiveDo.Host;
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(AppSettings))]
 [JsonSerializable(typeof(DiscPatchProfile))]
+[JsonSerializable(typeof(LegacyPerGameSettingsData))]
 internal sealed partial class AppSettingsJsonContext : JsonSerializerContext;
 
 /// <summary>

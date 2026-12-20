@@ -13,10 +13,12 @@ namespace FiveDo.Host;
 /// Manages numbered quick-save slots under one directory.
 /// </summary>
 /// <remarks>
-/// Each slot is a native <c>.tdos</c> state plus an optional JSON sidecar with the game
-/// name and save time. The state header remains authoritative for the game ID and frame
-/// count; the sidecar is metadata only and may be missing for states copied from elsewhere.
-/// Writes are atomic and loading never mutates the slot index on failure.
+/// Use <see cref="ForGame"/> to scope the manager to a game's
+/// <c>&lt;save directory&gt;/&lt;GAMEID&gt;</c> directory. Each slot is a native
+/// <c>.tdos</c> state plus an optional JSON sidecar with the game name and save time.
+/// The state header remains authoritative for the game ID and frame count; the sidecar is
+/// metadata only and may be missing for states copied from elsewhere. Writes are atomic
+/// and loading never mutates the slot index on failure.
 /// </remarks>
 public sealed class SaveStateSlotManager
 {
@@ -34,11 +36,55 @@ public sealed class SaveStateSlotManager
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentOutOfRangeException.ThrowIfLessThan(slotCount, 1);
         Directory = Path.GetFullPath(directory);
+        RootDirectory = Directory;
+        GameId = string.Empty;
         SlotCount = slotCount;
+    }
+
+    internal SaveStateSlotManager(string directory, int slotCount, string rootDirectory, string gameId)
+        : this(directory, slotCount)
+    {
+        RootDirectory = Path.GetFullPath(rootDirectory);
+        GameId = SaveStateLayout.NormalizeGameId(gameId);
+    }
+
+    /// <summary>Creates a slot manager scoped to one game's subdirectory.</summary>
+    /// <param name="saveDirectory">Root save-state directory.</param>
+    /// <param name="gameId">4DO game ID; the first eight characters are used.</param>
+    /// <param name="slotCount">Number of slots. Defaults to ten.</param>
+    /// <returns>A manager whose directory is <c>&lt;saveDirectory&gt;/&lt;GAMEID&gt;</c>.</returns>
+    /// <exception cref="ArgumentException">Thrown when the directory or game ID is empty or invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the slot count is not positive.</exception>
+    public static SaveStateSlotManager ForGame(
+        string saveDirectory,
+        string? gameId,
+        int slotCount = 10)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(saveDirectory);
+        string normalized = SaveStateLayout.NormalizeGameId(gameId);
+        if (normalized.Length == 0)
+        {
+            throw new ArgumentException(
+                "A 3DO game ID is required for per-game save-state storage.",
+                nameof(gameId));
+        }
+
+        string root = Path.GetFullPath(saveDirectory);
+        string directory = SaveStateLayout.GetGameDirectory(root, normalized);
+        return new SaveStateSlotManager(directory, slotCount, root, normalized);
     }
 
     /// <summary>Gets the absolute slot directory.</summary>
     public string Directory { get; }
+
+    /// <summary>Gets the configured save-state root, or <see cref="Directory"/> for a raw manager.</summary>
+    public string RootDirectory { get; }
+
+    /// <summary>Gets the normalized game ID for a scoped manager, or an empty string for a raw manager.</summary>
+    public string GameId { get; }
+
+    /// <summary>Gets a value indicating whether this manager is scoped to one game ID.</summary>
+    public bool IsPerGame => GameId.Length > 0;
 
     /// <summary>Gets the number of slots.</summary>
     public int SlotCount { get; }
@@ -132,6 +178,11 @@ public sealed class SaveStateSlotManager
         ArgumentNullException.ThrowIfNull(machine);
         var target = slot ?? CurrentSlot;
         ValidateSlot(target);
+        if (string.IsNullOrWhiteSpace(gameId) && IsPerGame)
+        {
+            gameId = GameId;
+        }
+
         System.IO.Directory.CreateDirectory(Directory);
         SaveStateSlotMetadata? previous = ReadMetadata(target);
 
@@ -229,6 +280,25 @@ public sealed class SaveStateSlotManager
         }
 
         retroAchievementsState = null;
+        if (IsPerGame)
+        {
+            try
+            {
+                string stateGameId = SaveSlotQuery.NormalizeGameId(
+                    StateInspector.ReadHeader(path).DiscHash);
+                if (stateGameId.Length > 0
+                    && !string.Equals(stateGameId, GameId, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException(
+                        $"Save slot {target + 1} belongs to game {stateGameId}, not {GameId}.");
+                }
+            }
+            catch (InvalidStateException)
+            {
+                // Let the machine loader report the malformed state with its normal error.
+            }
+        }
+
         byte[] stateData = File.ReadAllBytes(path);
         try
         {

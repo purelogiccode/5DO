@@ -183,6 +183,10 @@ jobs:
               throw "The bundle is missing $relative."
             }
           }
+          $gameConfigs = @(Get-ChildItem -LiteralPath 'artifacts/bundle-smoke/game-configs' -File -Filter '*.json' -ErrorAction SilentlyContinue)
+          if ($gameConfigs.Count -eq 0) {
+            throw 'The bundle is missing the loose game-configs/*.json per-game configuration files.'
+          }
 
       - name: Verify bundle has no XML docs or separate runtime folder
         shell: pwsh

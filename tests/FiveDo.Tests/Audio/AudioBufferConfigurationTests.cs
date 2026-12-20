@@ -55,8 +55,10 @@ public sealed class AudioBufferConfigurationTests
     [InlineData(0, 0)]
     [InlineData(50, 2205)]
     [InlineData(-50, -2205)]
-    [InlineData(1000, 11025)]
-    [InlineData(-1000, -11025)]
+    [InlineData(512, 22579)]
+    [InlineData(-512, -22579)]
+    [InlineData(1000, 22579)]
+    [InlineData(-1000, -22579)]
     public void ComputeBufferConfiguration_ConvertsAndClampsTheSyncOffset(
         int requested,
         int expectedFrames)

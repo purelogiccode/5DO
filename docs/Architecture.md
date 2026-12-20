@@ -543,7 +543,7 @@ v4 records the expanded buffer.
 - **`DiscBrowser`** - read-only Opera file-system browser and extractor. `Open` owns the ISO/BIN/CUE/CHD/CDI/NRG/ZIP/7z source, `Create` borrows it, and extraction sanitizes names and checks that every target stays below the chosen destination. `DiscInfo` carries the volume and game-database metadata for the info dialog.
 - **`AudioPipeline`** (`FiveDo.Audio`) - reusable ring sink; the live path uses `OpenAlAudioOutput`/`WavAudioSink` directly.
 - **`InputManager`** / **`KeyboardInputMapper`** / **`PlatformGamepadBackend`** - keyboard/gamepad mapping and PBUS encoding. `InputRecorder` optionally captures player-1 states as an `InputScript` document for replay.
-- **`SaveStateSlotManager`** - slots, metadata, thumbnails, atomic writes; **`StateInspector`** reads headers/sections.
+- **`SaveStateSlotManager` / `SaveStateLayout`** - per-game slots, metadata, thumbnails, atomic writes, and legacy flat-layout migration; **`StateInspector`** reads headers/sections.
 - **`AppSettings` / `AppSettingsStore`** - source-generated JSON settings and atomic writes.
 - **`GameLibraryScanner`** - scans folders for supported disc images and reads metadata.
 - **`MemoryPatch`** / **`RoadRashAutopilot`** - diagnostic RAM patches and the Road Rash test driver.

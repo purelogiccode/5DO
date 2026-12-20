@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json.Serialization;
 using FiveDo.Achievements.Models;
+using FiveDo.Audio;
 using FiveDo.Cheats;
 using FiveDo.Core;
 using FiveDo.Host.Osd;
@@ -185,6 +186,7 @@ public sealed class AppSettings
     public bool AllowUnsignedDiscs { get; set; }
 
     /// <summary>Gets per-game BIOS overrides keyed by 4DO game ID. Values are BIOS MD5 hashes.</summary>
+    [JsonIgnore]
     public IDictionary<string, string> BiosOverrides { get; set; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
     /// <summary>Gets or sets the optional email used to recognize a donation.</summary>
@@ -202,7 +204,7 @@ public sealed class AppSettings
     /// <summary>Gets recent disc paths, newest first.</summary>
     public IList<string> RecentDiscs { get; set; } = new List<string>();
 
-    /// <summary>Gets or sets the save-state directory.</summary>
+    /// <summary>Gets or sets the save-state root directory. Each game uses a subdirectory named by its game ID.</summary>
     public string SaveDirectory { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the screenshot directory.</summary>
@@ -271,10 +273,10 @@ public sealed class AppSettings
         return GamePatchStore.ResolveDirectory(PatchesDirectory);
     }
 
-    /// <summary>Gets or sets the currently selected save slot.</summary>
+    /// <summary>Gets or sets the currently selected save slot number for the active game.</summary>
     public int SaveSlot { get; set; }
 
-    /// <summary>Gets or sets the number of save slots exposed by the shell.</summary>
+    /// <summary>Gets or sets the number of save slots exposed per game.</summary>
     public int SaveSlotCount { get; set; } = 10;
 
     /// <summary>
@@ -282,8 +284,8 @@ public sealed class AppSettings
     /// pause, on clean exit, and at <see cref="AutoSaveIntervalSeconds"/>.
     /// </summary>
     /// <remarks>
-    /// The autosave uses its own directory and never overwrites a numbered manual slot.
-    /// Writing is suppressed in RetroAchievements hardcore mode.
+    /// Each game stores the autosave in its own directory and it never overwrites a
+    /// numbered manual slot. Writing is suppressed in RetroAchievements hardcore mode.
     /// </remarks>
     public bool AutoSaveEnabled { get; set; } = true;
 
@@ -293,14 +295,14 @@ public sealed class AppSettings
     /// <summary>Gets or sets a value indicating whether the desktop restores the newest
     /// valid autosave when it reopens the last disc at startup.</summary>
     /// <remarks>
-    /// The restore is refused when the autosave records a different disc or BIOS hash.
-    /// Disabling this option leaves the autosave available through
-    /// <c>Emulation &gt; Resume Autosave</c>.
+    /// The current game's per-game autosave is restored; the restore is refused when it
+    /// records a different disc or BIOS hash. Disabling this option leaves the autosave
+    /// available through <c>Emulation &gt; Resume Autosave</c>.
     /// </remarks>
     public bool AutoResumeEnabled { get; set; } = true;
 
     /// <summary>Gets or sets a value indicating whether opening a disc loads the newest
-    /// manual save slot whose game ID matches.</summary>
+    /// manual save slot from the current game's per-game directory.</summary>
     /// <remarks>
     /// Opt-in and separate from <see cref="AutoResumeEnabled"/>. The load happens once
     /// when the disc opens, never while a session is already running, and never replaces
@@ -454,15 +456,19 @@ public sealed class AppSettings
     public bool AutoGameFixes { get; set; } = true;
 
     /// <summary>Gets per-game fix-mode overrides keyed by 4DO game ID.</summary>
+    [JsonIgnore]
     public IDictionary<string, FixMode> FixModeOverrides { get; set; } = new Dictionary<string, FixMode>(StringComparer.Ordinal);
 
     /// <summary>Gets per-game filter overrides keyed by 4DO game ID.</summary>
+    [JsonIgnore]
     public IDictionary<string, VideoFilter> FilterOverrides { get; set; } = new Dictionary<string, VideoFilter>(StringComparer.Ordinal);
 
     /// <summary>Gets per-game video-region overrides keyed by 4DO game ID.</summary>
+    [JsonIgnore]
     public IDictionary<string, VideoRegion> RegionOverrides { get; set; } = new Dictionary<string, VideoRegion>(StringComparer.Ordinal);
 
     /// <summary>Gets per-game PBUS device overrides keyed by 4DO game ID.</summary>
+    [JsonIgnore]
     public IDictionary<string, IList<string>> InputDeviceOverrides { get; set; } =
         new Dictionary<string, IList<string>>(StringComparer.Ordinal);
 
@@ -473,10 +479,26 @@ public sealed class AppSettings
     public bool AutoInputDevices { get; set; } = true;
 
     /// <summary>Gets per-game timing and CD-DA profiles keyed by 4DO game ID.</summary>
+    [JsonIgnore]
     public IDictionary<string, GameProfile> GameProfiles { get; set; } = new Dictionary<string, GameProfile>(StringComparer.Ordinal);
 
     /// <summary>Gets safe per-game presentation and audio overrides keyed by 4DO game ID.</summary>
+    [JsonIgnore]
     public IDictionary<string, GameSettingsOverride> GameOverrides { get; set; } = new Dictionary<string, GameSettingsOverride>(StringComparer.Ordinal);
+
+    /// <summary>Gets per-game config-file recommendations keyed by normalized game ID.</summary>
+    [JsonIgnore]
+    internal IDictionary<string, GameTuningRecommendation?> GameConfigRecommendations { get; } =
+        new Dictionary<string, GameTuningRecommendation?>(StringComparer.Ordinal);
+
+    /// <summary>Gets per-game display titles loaded from config files, keyed by normalized game ID.</summary>
+    [JsonIgnore]
+    internal IDictionary<string, string> GameConfigTitles { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>Gets game IDs that have a loaded or saved per-game config file.</summary>
+    [JsonIgnore]
+    internal HashSet<string> GameConfigFileIds { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Gets per-game disc-patch profiles keyed by 4DO game ID.</summary>
     public IDictionary<string, DiscPatchProfile> DiscPatchProfiles { get; set; } =
@@ -734,7 +756,7 @@ public sealed class AppSettings
 
         if (profile is null
             && AutoGameFixes
-            && GameTuningRecommendations.ForGameId(gameId)?.Overscan is { } recommended)
+            && ResolveGameConfigRecommendation(gameId)?.Overscan is { } recommended)
         {
             crop = recommended.Clamp();
             return true;
@@ -1557,7 +1579,7 @@ public sealed class AppSettings
     public int AudioBufferMilliseconds { get; set; } = 100;
 
     /// <summary>
-    /// Gets or sets the audio/video sync offset in milliseconds (-250 to 250).
+    /// Gets or sets the audio/video sync offset in milliseconds (-512 to 512).
     /// </summary>
     /// <remarks>
     /// Positive values delay audio by inserting silence at the head of the stream; negative
@@ -1568,10 +1590,10 @@ public sealed class AppSettings
     public int AudioSyncMilliseconds { get; set; }
 
     /// <summary>Gets the smallest supported audio sync offset.</summary>
-    public const int MinAudioSyncMilliseconds = -250;
+    public const int MinAudioSyncMilliseconds = OpenAlAudioOutput.MinSyncMilliseconds;
 
     /// <summary>Gets the largest supported audio sync offset.</summary>
-    public const int MaxAudioSyncMilliseconds = 250;
+    public const int MaxAudioSyncMilliseconds = OpenAlAudioOutput.MaxSyncMilliseconds;
 
     /// <summary>
     /// Gets or sets the controller port that receives host pointer input, or zero to
@@ -1730,7 +1752,7 @@ public sealed class AppSettings
 
     /// <summary>Validates and returns the audio sync offset.</summary>
     /// <returns>The configured offset in milliseconds.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when the offset is outside -250 to 250 ms.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the offset is outside -512 to 512 ms.</exception>
     public int ResolveAudioSyncMilliseconds()
     {
         if (AudioSyncMilliseconds is < MinAudioSyncMilliseconds or > MaxAudioSyncMilliseconds)
@@ -1838,10 +1860,150 @@ public sealed class AppSettings
         }
     }
 
-    private static string NormalizeGameId(string gameId)
+    internal static string NormalizeGameId(string gameId)
     {
         var normalized = gameId.Trim().ToUpperInvariant();
         return normalized.Length > 8 ? normalized[..8] : normalized;
+    }
+
+    internal void SetGameConfigRecommendation(string? gameId, GameTuningRecommendation? recommendation)
+    {
+        if (string.IsNullOrWhiteSpace(gameId))
+        {
+            return;
+        }
+
+        var normalized = NormalizeGameId(gameId);
+        foreach (var id in GameConfigRecommendations.Keys.ToArray())
+        {
+            if (string.Equals(NormalizeGameId(id), normalized, StringComparison.Ordinal))
+            {
+                GameConfigRecommendations.Remove(id);
+            }
+        }
+
+        GameConfigRecommendations[normalized] = recommendation;
+    }
+
+    internal bool TryGetGameConfigRecommendation(
+        string? gameId,
+        out GameTuningRecommendation? recommendation)
+    {
+        recommendation = null;
+        if (string.IsNullOrWhiteSpace(gameId))
+        {
+            return false;
+        }
+
+        var normalized = NormalizeGameId(gameId);
+        foreach ((var id, GameTuningRecommendation? value) in GameConfigRecommendations)
+        {
+            if (string.Equals(NormalizeGameId(id), normalized, StringComparison.Ordinal))
+            {
+                recommendation = value;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal GameTuningRecommendation? ResolveGameConfigRecommendation(string? gameId)
+    {
+        return TryGetGameConfigRecommendation(gameId, out GameTuningRecommendation? stored)
+            ? stored
+            : GameTuningRecommendations.ForGameId(gameId);
+    }
+
+    internal void SetGameConfigTitle(string? gameId, string? title)
+    {
+        if (string.IsNullOrWhiteSpace(gameId))
+        {
+            return;
+        }
+
+        var normalized = NormalizeGameId(gameId);
+        foreach (var id in GameConfigTitles.Keys.ToArray())
+        {
+            if (string.Equals(NormalizeGameId(id), normalized, StringComparison.Ordinal))
+            {
+                GameConfigTitles.Remove(id);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            GameConfigTitles[normalized] = title.Trim();
+        }
+    }
+
+    internal string? GetGameConfigTitle(string? gameId)
+    {
+        if (string.IsNullOrWhiteSpace(gameId))
+        {
+            return null;
+        }
+
+        var normalized = NormalizeGameId(gameId);
+        foreach ((var id, var title) in GameConfigTitles)
+        {
+            if (string.Equals(NormalizeGameId(id), normalized, StringComparison.Ordinal))
+            {
+                return title;
+            }
+        }
+
+        return null;
+    }
+
+    internal HashSet<string> EnumerateGameConfigIds()
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        AddKeys(GameProfiles.Keys);
+        AddKeys(GameOverrides.Keys);
+        AddKeys(GameConfigRecommendations.Keys);
+        AddKeys(GameConfigFileIds);
+        AddKeys(BiosOverrides.Keys);
+        AddKeys(FixModeOverrides.Keys);
+        AddKeys(FilterOverrides.Keys);
+        AddKeys(RegionOverrides.Keys);
+        AddKeys(InputDeviceOverrides.Keys);
+        return ids;
+
+        void AddKeys(IEnumerable<string> keys)
+        {
+            foreach (var key in keys)
+            {
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    ids.Add(NormalizeGameId(key));
+                }
+            }
+        }
+    }
+
+    internal HashSet<string> EnumerateLegacyGameConfigIds()
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        AddKeys(GameProfiles.Keys);
+        AddKeys(GameOverrides.Keys);
+        AddKeys(BiosOverrides.Keys);
+        AddKeys(FixModeOverrides.Keys);
+        AddKeys(FilterOverrides.Keys);
+        AddKeys(RegionOverrides.Keys);
+        AddKeys(InputDeviceOverrides.Keys);
+        return ids;
+
+        void AddKeys(IEnumerable<string> keys)
+        {
+            foreach (var key in keys)
+            {
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    ids.Add(NormalizeGameId(key));
+                }
+            }
+        }
     }
 
     /// <summary>Gets the per-game filter override, if one is configured.</summary>
@@ -2022,7 +2184,7 @@ public sealed class AppSettings
             profile.ApplyTo(copy, gameId);
         }
         else if (AutoGameFixes
-            && GameTuningRecommendations.ForGameId(gameId) is { } recommendation)
+            && ResolveGameConfigRecommendation(gameId) is { } recommendation)
         {
             var timingChanged = false;
             if (recommendation.ArmTiming is { } armTiming)

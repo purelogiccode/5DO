@@ -1,0 +1,268 @@
+using System;
+using System.IO;
+using System.Text.Json;
+using FiveDo.Core;
+using FiveDo.Host;
+
+namespace FiveDo.Tests.Host;
+
+/// <summary>Covers user-editable per-game JSON configuration files.</summary>
+public sealed class GameConfigStoreTests
+{
+    [Fact]
+    public void Save_WritesPerGameJsonAndOmitsLegacyMapsFromSettingsJson()
+    {
+        using var temp = new TemporaryDirectory();
+        string path = Path.Combine(temp.Path, "settings.json");
+        var settings = new AppSettings();
+        GameSettingsOverrides.Set(settings, "ABC123", "renderer", "Vulkan");
+        GameSettingsOverrides.Set(settings, "ABC123", "overscan", "4,0,4,4");
+        settings.SetGameProfile(
+            "ABC123",
+            new GameProfile { CelTiming = CelTimingMode.OperaBusy });
+
+        Assert.True(AppSettingsStore.Save(settings, path));
+
+        string configPath = Path.Combine(temp.Path, "game-configs", "ABC123.json");
+        Assert.True(File.Exists(configPath));
+        string configJson = File.ReadAllText(configPath);
+        Assert.DoesNotContain("\"isEmpty\"", configJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"horizontal\"", configJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"hasAny\"", configJson, StringComparison.Ordinal);
+        using (JsonDocument document = JsonDocument.Parse(configJson))
+        {
+            JsonElement root = document.RootElement;
+            Assert.Equal("ABC123", root.GetProperty("gameId").GetString());
+            Assert.Equal(
+                "Vulkan",
+                root.GetProperty("overrides").GetProperty("renderer").GetString());
+            Assert.Equal(
+                "OperaBusy",
+                root.GetProperty("profile").GetProperty("celTiming").GetString());
+        }
+
+        string settingsJson = File.ReadAllText(path);
+        Assert.DoesNotContain("\"GameOverrides\"", settingsJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"GameProfiles\"", settingsJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"FixModeOverrides\"", settingsJson, StringComparison.Ordinal);
+
+        AppSettings loaded = AppSettingsStore.Load(path);
+        Assert.Equal("Vulkan", loaded.GetGameSettingsOverride("ABC123")?.Renderer?.ToString());
+        Assert.Equal(
+            new CropInsets(4, 0, 4, 4),
+            loaded.CreateEffectiveForGame("ABC123").ResolveOverscan());
+        Assert.Equal(
+            CelTimingMode.OperaBusy,
+            loaded.GetGameProfile("ABC123")?.CelTiming);
+    }
+
+    [Fact]
+    public void Load_UsesEditedRecommendedSectionAndUserOverrides()
+    {
+        using var temp = new TemporaryDirectory();
+        string settingsPath = Path.Combine(temp.Path, "settings.json");
+        string configDirectory = Path.Combine(temp.Path, "game-configs");
+        Directory.CreateDirectory(configDirectory);
+        File.WriteAllText(
+            Path.Combine(configDirectory, "5282889F.json"),
+            """
+            {
+              "schemaVersion": 1,
+              "gameId": "5282889F",
+              "title": "Super Street Fighter II Turbo",
+              "recommended": {
+                "celTiming": "OperaBusy",
+                "overscan": {
+                  "left": 1,
+                  "top": 2,
+                  "right": 3,
+                  "bottom": 4
+                }
+              },
+              "overrides": {
+                "overscan": {
+                  "left": 5,
+                  "top": 6,
+                  "right": 7,
+                  "bottom": 8
+                }
+              }
+            }
+            """);
+
+        AppSettings loaded = AppSettingsStore.Load(settingsPath);
+        AppSettings effective = loaded.CreateEffectiveForGame("5282889F");
+
+        Assert.Equal(CelTimingMode.OperaBusy, effective.CelTiming);
+        Assert.Equal(new CropInsets(5, 6, 7, 8), effective.ResolveOverscan());
+        Assert.True(loaded.TryResolveManualCrop("5282889F", out CropInsets crop));
+        Assert.Equal(new CropInsets(5, 6, 7, 8), crop);
+
+        loaded.AutoGameFixes = false;
+        AppSettings withoutAutoFixes = loaded.CreateEffectiveForGame("5282889F");
+        Assert.Equal(CelTimingMode.FreeDoCompatible, withoutAutoFixes.CelTiming);
+        Assert.Equal(new CropInsets(5, 6, 7, 8), withoutAutoFixes.ResolveOverscan());
+    }
+
+    [Fact]
+    public void SaveAfterClearingOverride_UpdatesPerGameFile()
+    {
+        using var temp = new TemporaryDirectory();
+        string path = Path.Combine(temp.Path, "settings.json");
+        var settings = new AppSettings();
+        GameSettingsOverrides.Set(settings, "ABC123", "renderer", "Vulkan");
+        Assert.True(AppSettingsStore.Save(settings, path));
+        string configPath = Path.Combine(temp.Path, "game-configs", "ABC123.json");
+        Assert.Contains("\"Vulkan\"", File.ReadAllText(configPath), StringComparison.Ordinal);
+
+        GameSettingsOverrides.Clear(settings, "ABC123");
+        Assert.True(AppSettingsStore.Save(settings, path));
+        Assert.DoesNotContain(
+            "\"Vulkan\"",
+            File.ReadAllText(configPath),
+            StringComparison.Ordinal);
+
+        AppSettings loaded = AppSettingsStore.Load(path);
+        Assert.Null(loaded.GetGameSettingsOverride("ABC123"));
+        Assert.Equal(VideoRendererKind.OpenGl, loaded.CreateEffectiveForGame("ABC123").Renderer);
+    }
+
+    [Fact]
+    public void Load_RemovingRecommendedDisablesBundledSf2Defaults()
+    {
+        using var temp = new TemporaryDirectory();
+        string settingsPath = Path.Combine(temp.Path, "settings.json");
+        string configDirectory = Path.Combine(temp.Path, "game-configs");
+        Directory.CreateDirectory(configDirectory);
+        File.WriteAllText(
+            Path.Combine(configDirectory, "5282889F.json"),
+            """
+            {
+              "schemaVersion": 1,
+              "gameId": "5282889F",
+              "title": "Super Street Fighter II Turbo"
+            }
+            """);
+
+        AppSettings loaded = AppSettingsStore.Load(settingsPath);
+
+        Assert.Equal(
+            CelTimingMode.FreeDoCompatible,
+            loaded.CreateEffectiveForGame("5282889F").CelTiming);
+        Assert.Equal(
+            CropInsets.None,
+            loaded.CreateEffectiveForGame("5282889F").ResolveOverscan());
+        Assert.False(loaded.TryResolveManualCrop("5282889F", out _));
+    }
+
+    [Fact]
+    public void EnsureSeeded_CopiesBundledConfigsAndPreservesUserEdits()
+    {
+        using var temp = new TemporaryDirectory();
+        string configDirectory = Path.Combine(temp.Path, "game-configs");
+        Directory.CreateDirectory(configDirectory);
+        string editedPath = Path.Combine(configDirectory, "5282889F.json");
+        const string editedJson = """
+            {
+              "schemaVersion": 1,
+              "gameId": "5282889F",
+              "title": "My Street Fighter II",
+              "recommended": {
+                "overscan": {
+                  "left": 2,
+                  "top": 2,
+                  "right": 2,
+                  "bottom": 2
+                }
+              }
+            }
+            """;
+        File.WriteAllText(editedPath, editedJson);
+
+        GameConfigStore.EnsureSeeded(configDirectory, GameTuningRecommendations.BundledDirectoryPath);
+
+        Assert.Equal(10, Directory.GetFiles(configDirectory, "*.json").Length);
+        Assert.Equal(editedJson, File.ReadAllText(editedPath), StringComparer.Ordinal);
+        string seededPath = Path.Combine(configDirectory, "7DF1AD3E.json");
+        Assert.True(File.Exists(seededPath));
+        GameConfigDocument seeded = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(seededPath),
+            "7DF1AD3E");
+        Assert.Equal("7DF1AD3E", seeded.GameId);
+        Assert.NotNull(seeded.Recommended);
+        Assert.Equal(ArmTimingMode.Arm60Datasheet, seeded.Recommended.ArmTiming);
+        Assert.Equal(CelTimingMode.OperaBusy, seeded.Recommended.CelTiming);
+
+        var settings = new AppSettings();
+        GameConfigStore.LoadInto(settings, configDirectory);
+        Assert.Equal(
+            new CropInsets(2, 2, 2, 2),
+            settings.CreateEffectiveForGame("5282889F").ResolveOverscan());
+    }
+
+    [Fact]
+    public void LegacySettings_MigrateIntoPerGameJsonFiles()
+    {
+        using var temp = new TemporaryDirectory();
+        string path = Path.Combine(temp.Path, "settings.json");
+        File.WriteAllText(
+            path,
+            """
+            {
+              "SettingsVersion": 18,
+              "GameProfiles": {
+                "A1B2C3D4": {
+                  "ArmTiming": "Arm60Datasheet"
+                }
+              },
+              "GameOverrides": {
+                "A1B2C3D4": {
+                  "Overscan": {
+                    "Left": 4,
+                    "Top": 0,
+                    "Right": 4,
+                    "Bottom": 4
+                  }
+                }
+              }
+            }
+            """);
+
+        AppSettings loaded = AppSettingsStore.Load(path);
+        string configPath = Path.Combine(temp.Path, "game-configs", "A1B2C3D4.json");
+        Assert.True(File.Exists(configPath));
+        Assert.Equal(ArmTimingMode.Arm60Datasheet, loaded.GetGameProfile("A1B2C3D4")?.ArmTiming);
+
+        Assert.True(AppSettingsStore.Save(loaded, path));
+        string settingsJson = File.ReadAllText(path);
+        Assert.DoesNotContain("\"GameProfiles\"", settingsJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"GameOverrides\"", settingsJson, StringComparison.Ordinal);
+
+        AppSettings reloaded = AppSettingsStore.Load(path);
+        Assert.Equal(ArmTimingMode.Arm60Datasheet, reloaded.GetGameProfile("A1B2C3D4")?.ArmTiming);
+        Assert.Equal(
+            new CropInsets(4, 0, 4, 4),
+            reloaded.CreateEffectiveForGame("A1B2C3D4").ResolveOverscan());
+    }
+
+    private sealed class TemporaryDirectory : IDisposable
+    {
+        public TemporaryDirectory()
+        {
+            Path = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "fivedo-game-configs-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path);
+        }
+
+        public string Path { get; }
+
+        public void Dispose()
+        {
+            if (Directory.Exists(Path))
+            {
+                Directory.Delete(Path, recursive: true);
+            }
+        }
+    }
+}

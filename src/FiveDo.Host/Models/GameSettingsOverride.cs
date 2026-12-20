@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using FiveDo.Core;
 using FiveDo.Input;
 using FiveDo.Video;
@@ -130,6 +131,7 @@ public sealed class GameSettingsOverride
     public string? BiosMd5 { get; set; }
 
     /// <summary>Gets a value indicating whether any override is set.</summary>
+    [JsonIgnore]
     public bool HasAny =>
         Renderer is not null
         || OutputResolution is not null

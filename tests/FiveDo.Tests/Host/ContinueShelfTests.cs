@@ -128,6 +128,54 @@ public sealed class ContinueShelfTests
     }
 
     [Fact]
+    public void Build_ReadsPerGameSlotAndAutosaveDirectories()
+    {
+        using var directory = new TempDirectory();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        GameLibraryEntry first = CreateEntry("first.iso", "9F7D72BC", "Alone in the Dark", now);
+        GameLibraryEntry second = CreateEntry("second.iso", "D7672550", "Road Rash", now.AddMinutes(-1));
+        WriteSlot(
+            SaveStateLayout.GetGameDirectory(directory.Path, "9F7D72BC"),
+            slot: 0,
+            "9F7D72BC",
+            "Alone in the Dark",
+            now.AddMinutes(-5),
+            frames: 100);
+        WriteSlot(
+            SaveStateLayout.GetAutoSaveDirectory(directory.Path, "D7672550"),
+            slot: 0,
+            "D7672550",
+            "Road Rash",
+            now.AddMinutes(-2),
+            frames: 200);
+
+        IReadOnlyList<ContinueEntry> shelf = ContinueShelf.Build([first, second], directory.Path, slotCount: 2);
+
+        Assert.Equal(2, shelf.Count);
+        Assert.Equal("9F7D72BC", shelf[0].Entry.GameId);
+        Assert.False(shelf[0].IsAutoSave);
+        Assert.Equal("D7672550", shelf[1].Entry.GameId);
+        Assert.True(shelf[1].IsAutoSave);
+    }
+
+    private static void WriteSlot(
+        string directory,
+        int slot,
+        string gameId,
+        string gameName,
+        DateTimeOffset savedAt,
+        long frames)
+    {
+        Directory.CreateDirectory(directory);
+        File.WriteAllBytes(Path.Combine(directory, $"slot-{slot:D2}.tdos"), [1, 2, 3, 4]);
+        File.WriteAllText(
+            Path.Combine(directory, $"slot-{slot:D2}.json"),
+            System.Text.Json.JsonSerializer.Serialize(
+                new SaveStateSlotMetadata(slot, gameId, gameName, savedAt, frames),
+                SaveStateSlotJsonContext.Default.SaveStateSlotMetadata));
+    }
+
+    [Fact]
     public void Build_RejectsNullArguments()
     {
         Assert.Throws<ArgumentNullException>(() => ContinueShelf.Build(null!, [], null));

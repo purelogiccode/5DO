@@ -338,6 +338,39 @@ public sealed class AppSettingsStoreTests
     }
 
     [Fact]
+    public void AutoGameFixes_DefaultsToEnabledAndRoundtripsDisabled()
+    {
+        Assert.True(new AppSettings().AutoGameFixes);
+
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        File.WriteAllText(path, """{"SettingsVersion":19}""");
+        Assert.True(AppSettingsStore.Load(path).AutoGameFixes);
+
+        File.WriteAllText(path, """{"SettingsVersion":19,"AutoGameFixes":false}""");
+        Assert.False(AppSettingsStore.Load(path).AutoGameFixes);
+
+        var settings = new AppSettings();
+        Assert.True(AppSettingsStore.Save(settings, path));
+        Assert.True(AppSettingsStore.Load(path).AutoGameFixes);
+    }
+
+    [Fact]
+    public void AutoCrop_DefaultsToDisabledAndPreservesExplicitValues()
+    {
+        Assert.False(new AppSettings().AutoCrop);
+
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        File.WriteAllText(path, """{"SettingsVersion":19,"AutoCrop":true}""");
+        Assert.True(AppSettingsStore.Load(path).AutoCrop);
+
+        var settings = new AppSettings();
+        Assert.True(AppSettingsStore.Save(settings, path));
+        Assert.False(AppSettingsStore.Load(path).AutoCrop);
+    }
+
+    [Fact]
     public void IpcControlEnabled_DefaultsToOff()
     {
         using var temp = new TemporaryDirectory();
@@ -468,6 +501,22 @@ public sealed class AppSettingsStoreTests
         Assert.Equal(AppSettings.MaxRunAheadFrames, settings.RunAheadFrames);
         Assert.Equal(AppSettings.MaxFrameDelayFrames, settings.FrameDelayFrames);
         Assert.Equal(AppSettings.MaxAudioSyncMilliseconds, settings.AudioSyncMilliseconds);
+    }
+
+    [Fact]
+    public void ResolveAudioSyncMilliseconds_AllowsExpandedRangeAndRejectsOutsideValues()
+    {
+        var settings = new AppSettings { AudioSyncMilliseconds = AppSettings.MinAudioSyncMilliseconds };
+        Assert.Equal(-512, settings.ResolveAudioSyncMilliseconds());
+
+        settings.AudioSyncMilliseconds = AppSettings.MaxAudioSyncMilliseconds;
+        Assert.Equal(512, settings.ResolveAudioSyncMilliseconds());
+
+        settings.AudioSyncMilliseconds = AppSettings.MaxAudioSyncMilliseconds + 1;
+        Assert.Throws<ArgumentOutOfRangeException>(() => settings.ResolveAudioSyncMilliseconds());
+
+        settings.AudioSyncMilliseconds = AppSettings.MinAudioSyncMilliseconds - 1;
+        Assert.Throws<ArgumentOutOfRangeException>(() => settings.ResolveAudioSyncMilliseconds());
     }
 
     [Fact]

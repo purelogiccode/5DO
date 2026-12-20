@@ -16,6 +16,31 @@ interpolation, void-bar, and live-clock features.
 
 ### Added
 
+- **User-editable per-game config files and loose release seeds.** Per-game settings
+  now live as individual JSON files at `<data-directory>/game-configs/<GAMEID>.json`
+  instead of inside `settings.json`. Each file holds the game's optional `recommended`
+  settings, user `overrides` from **Disc > Per-Game Settings...**/the CLI, and an
+  optional saved `profile`; older `settings.json` per-game maps migrate into these files.
+  Release bundles ship loose `game-configs/*.json` seed files only for games that need
+  special configuration (source: `src/FiveDo.Host/GameConfigs/`) and copy missing seeds
+  into the user settings folder on startup without overwriting user edits.
+  `GameTuningRecommendations` applies the loaded file's `recommended` section when
+  **AutoGameFixes** is enabled and the game has no stored profile; overrides and profiles
+  always win. The Super Street Fighter II Turbo/X family (`07C32F10`, `5282889F`,
+  `CE57F905`, `DBB419FA`, `7340307E`) now also gets an overscan crop of `16,8,16,8`
+  native pixels, hiding the black borders around its centered 288x224 active image while
+  keeping the synced `FreeDoCompatible` CEL timing.
+
+- **Per-game save states and autosaves.** Numbered save slots and the rolling autosave
+  now live under `<save directory>/<GAMEID>/` using the normalized first eight
+  characters of the 3DO game ID. Saving, loading, deleting, auto-loading, and slot
+  selection are scoped to the current game, and a game's load refuses a state whose
+  header belongs to another game. The Continue shelf and Game Details inspect each
+  game's directory; the slot window lists only the current game. Legacy flat root slots
+  and `autosave/slot-00.*` files are migrated into the matching game directory at startup
+  without overwriting existing files. CLI `state slots` lists per-game directories or
+  accepts `--game <id>` for one game.
+
 - **Per-game emulation overrides.** **Disc > Per-Game Settings...** and
   `5do settings game show|set|clear` now expose the emulation core and related per-game
   controls in addition to presentation/audio: ARM timing, CLIO timers, CEL timing, CD
@@ -28,7 +53,7 @@ interpolation, void-bar, and live-clock features.
   fix masks.
 
 - **Audio playback sync in Emulation settings and per-game overrides.** **Settings >
-  Emulation** now exposes the -250..250 ms audio sync control alongside **Settings >
+  Emulation** now exposes the -512..512 ms audio sync control alongside **Settings >
   Audio** (both stay in sync). **Disc > Per-Game Settings...** and `settings game
   set --audio-sync` can apply `AudioSyncMilliseconds` per title above the global default
   and stored `GameProfiles` snapshot: positive values delay audio, negative values advance
@@ -43,6 +68,10 @@ interpolation, void-bar, and live-clock features.
   5DO data directory (the folder containing `settings.json`) in the system file manager.
 
 ### Fixed
+
+- **Built-in per-game configuration wording.** The Emulation setting now reads
+  **Apply built-in per-game fixes and configuration automatically**, reflecting 5DO's
+  own bundled per-game config files and fix mapping rather than attributing them to 4DO.
 
 - **Default Enter/Backspace keyboard bindings (issue #26).** Player 1's default 3DO
   **P** and **X** bindings stored `Enter` and `Backspace`, but the Avalonia desktop

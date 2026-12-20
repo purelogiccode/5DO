@@ -353,10 +353,19 @@ checksums are attached, and legal/attribution sign-off is recorded.
 - With **CEL timing = Opera busy**, the *Street Fighter II Turbo/X* character intro and
   title-logo transitions stretch (about 15 seconds on the USA revision and 8 seconds on
   the Europe revision) while the DSP music keeps its pace, so the intro is visibly out
-  of sync. `GameTuningRecommendations` now selects `FreeDoCompatible` CEL timing for
-  `07C32F10`, `5282889F`, `CE57F905`, `DBB419FA`, and `7340307E` when `AutoGameFixes` is
-  enabled, which restores the synced intro under the global Accuracy profile. An
-  explicit per-game profile still wins.
+  of sync. The per-game JSON files `game-configs/07C32F10.json`, `5282889F.json`,
+  `CE57F905.json`, `DBB419FA.json`, and `7340307E.json` (seeded from
+  `src/FiveDo.Host/GameConfigs/` into the user's settings directory) select
+  `FreeDoCompatible` CEL timing when `AutoGameFixes` is enabled, which restores the
+  synced intro under the global Accuracy profile. An explicit per-game profile still
+  wins.
+- All five *Super Street Fighter II Turbo/X* game IDs render a 288x224 active image
+  centered in the 320x240 frame, leaving 16-pixel left/right and 8-pixel top/bottom
+  borders. Captures from the EU, USA, Germany, USA/Canada, and Japan discs at frames
+  3,000 and 4,400 confirm the same bounds. The same per-game setting files apply an
+  overscan crop of `16,8,16,8` native pixels when `AutoGameFixes` is enabled; the crop is
+  presentation-only and changes no frame hashes or save states. A per-game overscan
+  override or stored profile still wins, and `0,0,0,0` shows the full frame.
 
 ## Windows gamepads (2026-11-28)
 
@@ -821,10 +830,13 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   states still load and remain ~25 MB. Ten compressed slots use a few MB. Older builds
   that only understand version 1 reject section versions they do not know with
   `Unsupported section N version M.`
-- The save-state header records the disc hash. Loading with a different disc now adds
-  a warning to `StateWarnings` (surfaced by the CLI and the desktop status line) but
-  still loads; only BIOS/emulator-version mismatches are otherwise warned about.
-  Verify slot metadata before continuing a run.
+- Desktop save slots and rolling autosaves are stored per game under
+  `<save directory>/<GAMEID>/`; a scoped slot manager refuses a state file whose header
+  belongs to another game, so slots cannot overwrite or load across titles. The
+  low-level `FiveDoMachine.LoadState` path used by raw CLI `--state-in` and manual
+  imports still records a disc-hash mismatch in `StateWarnings` rather than rejecting
+  it. Legacy flat slot files are migrated into the matching per-game directory without
+  overwriting existing destinations.
 - Some code comments are stale (for example `EmulatorTuning.HighResolution` says the
   mode is reserved even though it is implemented). Treat behavior/tests as authoritative.
 

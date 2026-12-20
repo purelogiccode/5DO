@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "gameId": "5282889F",
+  "title": "Super Street Fighter II Turbo",
+  "titleMatches": [
+    "Super Street Fighter II"
+  ],
+  "recommended": {
+    "celTiming": "FreeDoCompatible",
+    "overscan": {
+      "left": 16,
+      "top": 8,
+      "right": 16,
+      "bottom": 8
+    }
+  },
+  "notes": "The 288x224 active game image is centered inside the 320x240 frame, leaving 16-pixel left/right and 8-pixel top/bottom borders. FreeDO CEL timing keeps the character/title intro synced with its audio under the Accuracy profile."
+}

@@ -135,7 +135,7 @@ menu selections; **P** pauses during a match. If only the P binding was changed,
 ### Why does AutoBahn Tokio slow down during its attract intro?
 
 The attract race scene is CEL-heavy and relies on the 3DO's CEL busy timing. With
-**Apply the 4DO per-game fixes automatically** enabled (the default), 5DO applies a
+**Apply built-in per-game fixes and configuration automatically** enabled (the default), 5DO applies a
 per-game recommendation of **ARM60 datasheet timing + CEL Opera busy timing** for
 AutoBahn Tokio, which keeps the intro smooth at ~60 fps. If you disabled automatic fixes
 or saved a per-game profile, open **Disc > Compatibility...** and apply the recommended
@@ -153,7 +153,7 @@ Per-Game Settings...** (also available by right-clicking the game in the library
 ### How do I fix a small audio/video synchronization mismatch?
 
 Use **Settings > Emulation > Audio sync** (also in **Settings > Audio**) for a global host
-audio offset from -250 to 250 milliseconds. Positive values delay audio playback; negative
+audio offset from -512 to 512 milliseconds. Positive values delay audio playback; negative
 values advance it. For a single title, open **Disc > Per-Game Settings...** and set
 **Audio playback sync (ms)** (or run
 `5do settings game set --game <gameId|disc> --audio-sync -20`). If audio trails the video,

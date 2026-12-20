@@ -665,7 +665,7 @@ internal static class Program
         Console.WriteLine("  --smoke-test [--smoke-output <path>]");
         Console.WriteLine("  --gamepad-probe         List the active gamepad source and sample raw input for two seconds.");
         Console.WriteLine("  --audio-soak <seconds> [--audio-soak-output <json>] [--audio-device <name>]");
-        Console.WriteLine("                         [--audio-buffer 20..500] [--audio-sync -250..250] [--region auto|ntsc|pal1|pal2]");
+        Console.WriteLine("                         [--audio-buffer 20..500] [--audio-sync -512..512] [--region auto|ntsc|pal1|pal2]");
         Console.WriteLine("  --netplay-host | --netplay-join <host-or-code> [--netplay-port N] [--netplay-delay N]");
         Console.WriteLine("      [--netplay-lobby <url> [--netplay-code-out <path>] [--netplay-result <path>]]");
         Console.WriteLine("                         Start the desktop host/join flow automatically for acceptance runs.");

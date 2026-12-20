@@ -162,7 +162,7 @@ test harness designed for reproducible compatibility evidence.
 | Automated tests | **3,460 tests** in the current test assembly |
 | Optical media | 1,366 local CHDs opened and track-probed; **496 unique titles fully sector-verified**; 26-case BIOS matrix; 3 audio-only CHDs; `disc audio` exports CD-DA to WAV; physical Red Book CD-DA verified on a real drive |
 | Disc containers | ISO, BIN, CUE+BIN, CHD (parent/child), CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, and ISO/BIN/CUE+BIN inside ZIP/7z |
-| Save states | Ten numbered slots plus a rolling autosave with validated startup resume; manual slots are never overwritten |
+| Save states | Ten numbered slots per game plus a per-game rolling autosave with validated startup resume; manual slots are never overwritten |
 | macOS GPU runtime | Vulkan/MoltenVK bundled in the macOS arm64 DMG (CPU fallback if the bundled runtime is unavailable) |
 | Differential oracle | 50-title panel: **50/50 frame hashes** at frames 60/120/300; only CD cadence remains |
 | Library | **414 unique titles** across **1,371 images**; 3 audio-only CHDs catalogued |
@@ -258,7 +258,7 @@ app; it now reports the missing files by name instead of crashing inside Skia.
 - BIOS manager with region/Kanji/Anvil/patch detection, auto-selection, and per-game
   overrides.
 - Shared and per-game NVRAM with backup, import, reset, and delete.
-- Ten save slots with PNG thumbnails, state inspection, state diffing, and format v3.
+- Ten per-game save slots with PNG thumbnails, state inspection, state diffing, and format v3; legacy flat slots migrate automatically to per-game directories.
 - Library completion state with badges, filters, a Completion sort, and a **Continue**
   shelf that resumes the latest game from its newest manual slot or autosave; the
   embedded compatibility grade is also available as a badge, filter, and sort.
@@ -271,7 +271,7 @@ app; it now reports the missing files by name instead of crashing inside Skia.
 - Pitch-preserving audio time stretch for fast-forward and 0.5x slow motion, with a
   configurable mute threshold; WAV/MP4 capture and hashes keep the emulated samples.
 - Latency controls: 0-2 frame run-ahead, 0-8 frame presentation delay, VRR/adaptive-sync
-  presentation, a -250..250 ms audio sync offset, and software input-to-present telemetry.
+  presentation, a -512..512 ms audio sync offset, and software input-to-present telemetry.
 - Per-game cheats with raw/typed/conditional/button codes and a desktop manager.
 - RetroAchievements: managed rcheevos-compatible achievement evaluation, 3DO disc
   identification, measured progress, a durable offline unlock queue, hardcore rules,

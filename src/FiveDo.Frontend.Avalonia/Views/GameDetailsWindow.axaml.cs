@@ -177,7 +177,10 @@ public partial class GameDetailsWindow : Window
         {
             try
             {
-                slots = new SaveStateSlotManager(_saveDirectory, _slotCount).List();
+                SaveStateLayout.MigrateLegacyLayout(_saveDirectory);
+                slots = string.IsNullOrWhiteSpace(entry.GameId)
+                    ? SaveStateLayout.ListAllSlots(_saveDirectory, _slotCount)
+                    : SaveStateSlotManager.ForGame(_saveDirectory, entry.GameId, _slotCount).List();
             }
             catch (Exception exception) when (exception is IOException
                 or UnauthorizedAccessException

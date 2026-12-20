@@ -251,9 +251,12 @@ Information; warnings keep the warning toast and Warning log entry. The CLI `run
 exposes both `warnings` and `notes`.
 
 **Disc hash:** the header stores `discHash`, and the slot manager uses it as the
-displayed game ID. When the host supplies the inserted disc's game ID and it differs,
-the loader adds `State disc hash differs from the loaded disc.` to `StateWarnings` but
-still loads; verify the slot metadata/game ID before relying on the continuation. The BIOS hash mismatch is also a warning, not a rejection.
+displayed game ID. Desktop save slots are per game: each game's manager lives under its
+own normalized game-ID directory and refuses to load a state whose header belongs to a
+different game. The low-level `FiveDoMachine.LoadState` path still adds
+`State disc hash differs from the loaded disc.` to `StateWarnings` for raw or manually
+imported states rather than rejecting them. The BIOS hash mismatch is a warning, not a
+rejection.
 
 **NVRAM:** the Memory section includes NVRAM. Loading a state restores it in the
 machine; the host persists it through `NvramStore` on the next flush.
@@ -266,26 +269,43 @@ queue.
 
 ## 5. Slot layout
 
-The desktop shell uses `SaveStateSlotManager` with a directory and slot count:
+Desktop save slots are separated per game. `SaveStateSlotManager.ForGame` derives the
+normalized 4DO game ID (the first eight characters, uppercased) and stores that game's
+numbered slots and rolling autosave under `<save directory>/<GAMEID>/`:
 
 ```text
 <save directory>/
-  slot-00.tdos
-  slot-00.json
-  slot-00.png
-  slot-01.tdos
-  ...
+  9F7D72BC/
+    slot-00.tdos
+    slot-00.json
+    slot-00.png
+    slot-01.tdos
+    ...
+    autosave/
+      slot-00.tdos
+      slot-00.json
+      slot-00.png
+  D7672550/
+    slot-00.tdos
+    ...
 ```
 
 - `NN` is zero-based and zero-padded to two digits (`slot-00` through `slot-99`).
 - `slot-NN.tdos` is the native state.
 - `slot-NN.json` is an optional metadata sidecar.
 - `slot-NN.png` is an optional CPU-assembled thumbnail.
-- The default directory is `<LocalApplicationData>/5DO/states`.
-- The default slot count is 10; the shell clamps it to 1..100.
-- `SaveSlot` selects the current slot and is clamped to the count.
-- The rolling autosave lives beside the numbered files under `autosave/` and never
-  overwrites a manual slot (see section 10).
+- The default root is `<LocalApplicationData>/5DO/states`.
+- The default slot count is 10 per game; the shell clamps it to 1..100.
+- `SaveSlot` selects the current slot number for the shell and is clamped to the count.
+- Saving or loading in one game never touches another game's slot files. A per-game
+  manager also refuses a `slot-NN.tdos` whose header belongs to a different game.
+- On startup and before the first save-directory use, legacy flat files in the save root
+  (`slot-NN.tdos` and `autosave/slot-00.tdos`) are migrated into the matching
+  `<GAMEID>/` directory using the state header or sidecar game ID. Existing destination
+  files are never overwritten; unrecognized legacy files are left in place for inspection
+  or orphan cleanup.
+- The rolling autosave lives in each game's own `autosave/` directory and never overwrites
+  a manual slot (see section 10).
 
 ### Metadata sidecar
 
@@ -310,23 +330,24 @@ sidecar or thumbnail.
 
 - **Save:** writes the state atomically (`path + ".tmp"` then move), writes a PNG
   thumbnail from the current CPU frame (failure is non-fatal), writes the sidecar
-  atomically, and selects the slot.
-- **Load:** requires an existing `.tdos`; loads the state and selects the slot.
-- **Delete:** removes the `.tdos`, `.json`, and `.png`.
+  atomically, and selects the slot in the current game's directory.
+- **Load:** requires an existing `.tdos` in the current game's directory; validates the
+  state header game ID against the scoped manager, loads the state, and selects the slot.
+- **Delete:** removes the `.tdos`, `.json`, and `.png` from the current game's slot.
 - **Next/Previous:** wrap at the ends; the UI can skip empty slots.
-- **List:** returns every slot, including empty ones, with `Exists`, `GameId`,
-  `GameName`, `SavedAtUtc`, `FramesExecuted`, `FileSize`, `Error`, `ThumbnailPath`,
-  `Name`, and `Notes`.
+- **List:** returns every slot in the manager's scope, including empty ones, with
+  `Exists`, `GameId`, `GameName`, `SavedAtUtc`, `FramesExecuted`, `FileSize`, `Error`,
+  `ThumbnailPath`, `Name`, and `Notes`.
 - **Details:** the slot manager can update the optional `Name` and `Notes` without
   rewriting the state. The desktop slot window shows both fields below the thumbnail;
   the list uses `Name` when present, then `GameName`, then `(unnamed)`.
-- **Filter/search/sort:** the desktop slot window can show all slots or only the current
-  game's slots, search by name/game/notes/ID/slot number, and sort by slot, name, newest
-  save, or frame count. The filtering is presentation-only and does not move files.
+- **Search/sort:** the desktop slot window lists only the current game's slots, searches
+  by name/game/notes/ID/slot number, and sorts by slot, name, newest save, or frame count.
+  The filtering is presentation-only and does not move files.
 - **Open-time auto-load:** `AutoLoadLastManualSlot` (default false) loads the newest
-  manual slot whose game ID matches when a disc opens. It skips hardcore, netplay, movie,
-  and automated smoke runs, and suppresses the autosave restore for that open so the
-  manual slot wins.
+  manual slot in the current game's per-game directory when a disc opens. It skips
+  hardcore, netplay, movie, and automated smoke runs, and suppresses the autosave restore
+  for that open so the manual slot wins.
 
 ---
 
@@ -335,8 +356,8 @@ sidecar or thumbnail.
 ### Inspect a state
 
 ```powershell
-dotnet run --project src/FiveDo.Cli -- state inspect artifacts/states/slot-00.tdos
-dotnet run --project src/FiveDo.Cli -- state inspect artifacts/states/slot-00.tdos --json
+dotnet run --project src/FiveDo.Cli -- state inspect artifacts/states/9F7D72BC/slot-00.tdos
+dotnet run --project src/FiveDo.Cli -- state inspect artifacts/states/9F7D72BC/slot-00.tdos --json
 ```
 
 `state inspect` performs full CRC validation, including Brotli decompression. The text
@@ -348,7 +369,11 @@ size; `--json` includes `Compressed` and `StoredLength`. JSON is PascalCase (see
 
 ```powershell
 dotnet run --project src/FiveDo.Cli -- state slots artifacts/states --count 10 --json
+dotnet run --project src/FiveDo.Cli -- state slots artifacts/states --game 9F7D72BC --json
 ```
+
+Without `--game`, `state slots` lists every per-game directory (and any legacy root
+slots); with `--game`, it lists only that game's numbered slots.
 
 ### Save after a run
 
@@ -435,7 +460,7 @@ cross-version loads visible, not to guarantee compatibility.
 | `State BIOS hash differs...` warning | The loaded BIOS is not the one used to write the state. The load continues; expect possible divergence. |
 | `State was written by version ...` warning | Different emulator version. Verify the roundtrip before relying on it. |
 | State loads but audio is silent for a moment | Live OpenAL was reset to drop the old timeline; the DSP resumes on the next frames. |
-| State loads on the wrong game | The loader adds a `StateWarnings` entry when the recorded disc hash differs from the inserted disc, but still loads. Check the slot metadata/game ID. |
+| State loads on the wrong game | Desktop slots are scoped per game and refuse a state file whose header belongs to another game. Raw `FiveDoMachine.LoadState` imports still add a `StateWarnings` entry when the recorded disc hash differs from the inserted disc. |
 | Thumbnail missing | The CPU frame was unavailable or the PNG write failed; the state is still valid. |
 | Metadata shows `(unnamed)` or unknown time | The sidecar is missing/invalid; the state header still has the game ID and frame count. |
 
@@ -546,20 +571,23 @@ either direction.
 
 ## 10. Rolling autosave and startup resume (UX-37)
 
-The desktop shell keeps one rolling autosave in its own directory:
+The desktop shell keeps one rolling autosave per game in that game's directory:
 
 ```text
 <save directory>/
-  autosave/
-    slot-00.tdos
-    slot-00.json
-    slot-00.png
+  <GAMEID>/
+    autosave/
+      slot-00.tdos
+      slot-00.json
+      slot-00.png
 ```
 
 - The autosave is written on **pause**, on **clean exit**, and at the configured
-  **interval** while emulation is running. It never overwrites a numbered manual slot.
+  **interval** while emulation is running. It never overwrites a numbered manual slot,
+  and opening another game cannot overwrite this game's autosave.
 - `AutoSaveEnabled` (default on) controls writing. `AutoResumeEnabled` (default on)
-  controls whether the autosave is restored when the last disc reopens at startup.
+  controls whether the last disc's autosave is restored when that disc reopens at
+  startup.
 - `AutoSaveIntervalSeconds` defaults to **300** (5 minutes) and is clamped to
   **60-3600** (1-60 minutes). The Settings dialog edits it in minutes.
 - A restore is refused when the state header records a different disc game ID, a
@@ -568,15 +596,16 @@ The desktop shell keeps one rolling autosave in its own directory:
   renamed or re-burned disc from silently loading the wrong save.
 - RetroAchievements hardcore mode suppresses both autosave writes and autosave loads,
   matching the manual save-state restriction.
-- **Emulation > Resume Autosave** loads the autosave on demand (the startup prompt path
-  when auto-resume is disabled). **Emulation > Delete Autosave** removes only the
-  `autosave/` files.
+- **Emulation > Resume Autosave** loads the current game's autosave on demand (the
+  startup prompt path when auto-resume is disabled). **Emulation > Delete Autosave**
+  removes only the current game's `autosave/` files.
 - The interval timer runs from the shell's one-second tick, so it does not add a timer
   to the emulation thread. Writes use the same atomic state writer and metadata sidecar
   as manual slots.
 
-`AutoSaveManagerTests` covers a save/relaunch round-trip, disc-hash refusal, BIOS-hash
-refusal, a corrupt autosave, rolling overwrite, and delete. `AppSettingsStoreTests`
+`AutoSaveManagerTests` and `SaveStateLayoutTests` cover a save/relaunch round-trip,
+disc-hash refusal, BIOS-hash refusal, a corrupt autosave, rolling overwrite, separate
+per-game autosaves, legacy-layout migration, and delete. `AppSettingsStoreTests`
 covers the settings round-trip and interval clamping.
 
 Desktop acceptance (2026-11-22, Windows x64, Theme Park ISO, FZ-1 BIOS):

@@ -45,6 +45,69 @@ public sealed class SaveStateSlotManagerTests
     }
 
     [Fact]
+    public void ForGame_ScopesSlotsByNormalizedGameId()
+    {
+        using var directory = new TempDirectory();
+        SaveStateSlotManager first = SaveStateSlotManager.ForGame(
+            directory.Path,
+            "9f7d72bc0123456789abcdef01234567",
+            slotCount: 2);
+        SaveStateSlotManager second = SaveStateSlotManager.ForGame(
+            directory.Path,
+            "d7672550",
+            slotCount: 2);
+        FiveDoMachine firstMachine = CreateMachine();
+        FiveDoMachine secondMachine = CreateMachine();
+        firstMachine.RunFrames(3);
+        secondMachine.RunFrames(5);
+
+        first.Save(firstMachine, "9F7D72BC", "Alone in the Dark", slot: 0);
+        second.Save(secondMachine, "D7672550", "Road Rash", slot: 0);
+
+        Assert.True(first.IsPerGame);
+        Assert.Equal("9F7D72BC", first.GameId);
+        Assert.Equal(Path.Combine(directory.Path, "9F7D72BC"), first.Directory);
+        Assert.Equal(Path.Combine(directory.Path, "D7672550"), second.Directory);
+        Assert.True(File.Exists(Path.Combine(directory.Path, "9F7D72BC", "slot-00.tdos")));
+        Assert.True(File.Exists(Path.Combine(directory.Path, "D7672550", "slot-00.tdos")));
+
+        FiveDoMachine loadedFirst = CreateMachine();
+        FiveDoMachine loadedSecond = CreateMachine();
+        first.Load(loadedFirst, slot: 0, expectedGameId: "9F7D72BC");
+        second.Load(loadedSecond, slot: 0, expectedGameId: "D7672550");
+
+        Assert.Equal(3, loadedFirst.FramesExecuted);
+        Assert.Equal(5, loadedSecond.FramesExecuted);
+        Assert.Empty(loadedFirst.StateWarnings);
+        Assert.Empty(loadedSecond.StateWarnings);
+    }
+
+    [Fact]
+    public void ForGame_RefusesAStateFromAnotherGameInItsDirectory()
+    {
+        using var directory = new TempDirectory();
+        SaveStateSlotManager first = SaveStateSlotManager.ForGame(directory.Path, "9F7D72BC");
+        SaveStateSlotManager second = SaveStateSlotManager.ForGame(directory.Path, "D7672550");
+        FiveDoMachine machine = CreateMachine();
+        first.Save(machine, "9F7D72BC", "Alone in the Dark", slot: 0);
+        Directory.CreateDirectory(second.Directory);
+        File.Copy(first.GetStatePath(0), second.GetStatePath(0));
+
+        Assert.Throws<InvalidDataException>(
+            () => second.Load(CreateMachine(), slot: 0, expectedGameId: "D7672550"));
+        Assert.False(second.Exists(1));
+    }
+
+    [Fact]
+    public void ForGame_RejectsAnEmptyOrInvalidGameId()
+    {
+        using var directory = new TempDirectory();
+
+        Assert.Throws<ArgumentException>(() => SaveStateSlotManager.ForGame(directory.Path, null));
+        Assert.Throws<ArgumentException>(() => SaveStateSlotManager.ForGame(directory.Path, "../game"));
+    }
+
+    [Fact]
     public void SaveAndLoad_RoundtripsSlotNameAndNotes()
     {
         using var directory = new TempDirectory();

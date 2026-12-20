@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text.Json;
 using FiveDo.Core;
 
 namespace FiveDo.Host;
@@ -14,76 +17,27 @@ public sealed record GameTuningRecommendation(
     CropInsets? Overscan = null);
 
 /// <summary>
-/// Curated per-game recommendations keyed by the 4DO eight-character game ID.
+/// Curated per-game recommendations loaded from the bundled per-game JSON setting files
+/// under <c>game-configs/</c> and keyed by the 4DO eight-character game ID.
 /// </summary>
 /// <remarks>
-/// These recommendations are intentionally narrow. They are auto-applied only when
-/// <see cref="AppSettings.AutoGameFixes"/> is enabled and the game has no explicit
-/// per-game profile; the Compatibility panel can also persist them as a profile.
-/// Global timing defaults stay FreeDO-compatible.
+/// Each bundled file describes one game ID, the titles it covers, and the recommended
+/// settings. When a user config file exists under the settings directory, its editable
+/// <c>recommended</c> section is authoritative for that game. Recommendations are
+/// auto-applied only when <see cref="AppSettings.AutoGameFixes"/> is enabled and the game
+/// has no explicit per-game profile; the Compatibility panel can also persist them as a
+/// profile. Global timing defaults stay FreeDO-compatible.
 /// </remarks>
 public static class GameTuningRecommendations
 {
-    /// <summary>AutoBahn Tokio retail (Japan) 4DO game ID.</summary>
-    public const string AutoBahnTokioId = "7DF1AD3E";
+    private static readonly Entry[] Entries = LoadBundled();
+    private static readonly Dictionary<string, GameTuningRecommendation> ById = BuildById(Entries);
 
-    /// <summary>AutoBahn Tokio demo 4DO game ID.</summary>
-    public const string AutoBahnTokioDemoId = "634269C2";
-
-    /// <summary>The Eye of Typhoon (Korea) 4DO game ID.</summary>
-    public const string EyeOfTyphoonId = "F172CAB6";
-
-    /// <summary>The Eye of Typhoon variant 4DO game ID.</summary>
-    public const string EyeOfTyphoonVariantId = "52B81082";
-
-    /// <summary>The Eye of Typhoon (Korea) (Ko) (Disc 1) 4DO game ID.</summary>
-    public const string EyeOfTyphoonKoId = "11E49BBD";
-
-    /// <summary>Super Street Fighter II Turbo (USA) 4DO game ID.</summary>
-    public const string StreetFighterIIUsaId = "07C32F10";
-
-    /// <summary>Super Street Fighter II Turbo (Europe) 4DO game ID.</summary>
-    public const string StreetFighterIIEuropeId = "5282889F";
-
-    /// <summary>Super Street Fighter II Turbo (Germany) 4DO game ID.</summary>
-    public const string StreetFighterIIGermanyId = "CE57F905";
-
-    /// <summary>Super Street Fighter II Turbo (USA, Canada) 4DO game ID.</summary>
-    public const string StreetFighterIICanadaId = "DBB419FA";
-
-    /// <summary>Super Street Fighter II X - Grand Master Challenge (Japan) 4DO game ID.</summary>
-    public const string StreetFighterIIJapanId = "7340307E";
-
-    private static readonly GameTuningRecommendation AutoBahn = new(
-        ArmTiming: ArmTimingMode.Arm60Datasheet,
-        CelTiming: CelTimingMode.OperaBusy);
-
-    private static readonly GameTuningRecommendation EyeOfTyphoon = new(
-        Overscan: new CropInsets(4, 0, 4, 4));
-
-    // The CEL-busy deadline spins the CPU while the intro portraits and title logo
-    // animate, stretching the visual sequence relative to the fixed DSP music. The
-    // FreeDO synchronous CEL model keeps the intro in sync with its audio.
-    private static readonly GameTuningRecommendation StreetFighterII = new(
-        CelTiming: CelTimingMode.FreeDoCompatible);
-
-    private static readonly Dictionary<string, GameTuningRecommendation> ById =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            [AutoBahnTokioId] = AutoBahn,
-            [AutoBahnTokioDemoId] = AutoBahn,
-            [EyeOfTyphoonId] = EyeOfTyphoon,
-            [EyeOfTyphoonVariantId] = EyeOfTyphoon,
-            [EyeOfTyphoonKoId] = EyeOfTyphoon,
-            [StreetFighterIIUsaId] = StreetFighterII,
-            [StreetFighterIIEuropeId] = StreetFighterII,
-            [StreetFighterIIGermanyId] = StreetFighterII,
-            [StreetFighterIICanadaId] = StreetFighterII,
-            [StreetFighterIIJapanId] = StreetFighterII,
-        };
-
-    /// <summary>Gets every curated recommendation.</summary>
+    /// <summary>Gets every curated recommendation keyed by game ID.</summary>
     public static IReadOnlyCollection<GameTuningRecommendation> All => ById.Values;
+
+    /// <summary>Gets the bundled seed directory next to the application.</summary>
+    internal static string BundledDirectoryPath => GameConfigStore.GetApplicationSeedDirectory();
 
     /// <summary>Finds the recommendation for a 4DO game ID.</summary>
     /// <param name="gameId">Game ID, case-insensitive. A full MD5 is truncated to eight characters.</param>
@@ -104,19 +58,246 @@ public static class GameTuningRecommendations
             return null;
         }
 
-        if (title.Contains("AutoBahn Tokio", StringComparison.OrdinalIgnoreCase))
+        var trimmed = title.Trim();
+        foreach (Entry entry in Entries)
         {
-            return AutoBahn;
+            foreach (var match in entry.TitleMatches)
+            {
+                if (trimmed.Contains(match, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entry.Recommendation;
+                }
+            }
         }
 
-        if (title.Contains("Super Street Fighter II", StringComparison.OrdinalIgnoreCase))
+        return null;
+    }
+
+    /// <summary>Gets the bundled display title for a game ID, when one exists.</summary>
+    internal static string? TitleForGameId(string? gameId)
+    {
+        var normalized = NormalizeGameId(gameId);
+        if (normalized.Length == 0)
         {
-            return StreetFighterII;
+            return null;
         }
 
-        return title.Contains("Eye of Typhoon", StringComparison.OrdinalIgnoreCase)
-            ? EyeOfTyphoon
-            : null;
+        foreach (Entry entry in Entries)
+        {
+            foreach (var id in entry.GameIds)
+            {
+                if (string.Equals(id, normalized, StringComparison.Ordinal))
+                {
+                    return entry.Title;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Lists the bundled per-game config files loaded by the application.</summary>
+    internal static IReadOnlyList<string> BundledFilePaths()
+    {
+        var files = new List<string>();
+        if (!Directory.Exists(BundledDirectoryPath))
+        {
+            return files;
+        }
+
+        files.AddRange(Directory.EnumerateFiles(
+            BundledDirectoryPath,
+            "*.json",
+            SearchOption.TopDirectoryOnly));
+        files.Sort(StringComparer.Ordinal);
+        return files;
+    }
+
+    private static Entry[] LoadBundled()
+    {
+        IReadOnlyList<string> paths = BundledFilePaths();
+        if (paths.Count == 0)
+        {
+            return [];
+        }
+
+        var entries = new List<Entry>(paths.Count);
+        foreach (string path in paths)
+        {
+            entries.Add(ParseEntry(path));
+        }
+
+        return entries.ToArray();
+    }
+
+    private static Entry ParseEntry(string path)
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        JsonElement root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid(path, "the root must be a JSON object.");
+        }
+
+        string fallbackId = Path.GetFileNameWithoutExtension(path);
+        var rawGameId = root.TryGetProperty("gameId", out JsonElement gameIdElement)
+            && gameIdElement.ValueKind == JsonValueKind.String
+            ? gameIdElement.GetString() ?? fallbackId
+            : fallbackId;
+        var gameId = NormalizeGameId(rawGameId);
+        if (gameId.Length == 0)
+        {
+            throw Invalid(path, "a non-empty 'gameId' is required.");
+        }
+
+        var title = root.TryGetProperty("title", out JsonElement titleElement)
+            && titleElement.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(titleElement.GetString())
+            ? titleElement.GetString()!.Trim()
+            : gameId;
+        List<string> titleMatches = ReadTitleMatches(root, title, path);
+        if (!root.TryGetProperty("recommended", out JsonElement recommendedElement)
+            || recommendedElement.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid(path, "a 'recommended' object is required.");
+        }
+
+        ArmTimingMode? armTiming = ReadEnum<ArmTimingMode>(
+            recommendedElement,
+            "armTiming",
+            path);
+        CelTimingMode? celTiming = ReadEnum<CelTimingMode>(
+            recommendedElement,
+            "celTiming",
+            path);
+        CropInsets? overscan = ReadOverscan(recommendedElement, path);
+        if (armTiming is null && celTiming is null && overscan is null)
+        {
+            throw Invalid(
+                path,
+                "'recommended' must define at least one of armTiming, celTiming, or overscan.");
+        }
+
+        return new Entry(
+            title,
+            [gameId],
+            titleMatches,
+            new GameTuningRecommendation(armTiming, celTiming, overscan));
+    }
+
+    private static List<string> ReadTitleMatches(
+        JsonElement root,
+        string title,
+        string path)
+    {
+        if (!root.TryGetProperty("titleMatches", out JsonElement value)
+            || value.ValueKind == JsonValueKind.Null)
+        {
+            return [title];
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            throw Invalid(path, "'titleMatches' must be an array of strings.");
+        }
+
+        var matches = new List<string>();
+        foreach (JsonElement item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String
+                || string.IsNullOrWhiteSpace(item.GetString()))
+            {
+                throw Invalid(path, "'titleMatches' entries must be non-empty strings.");
+            }
+
+            matches.Add(item.GetString()!.Trim());
+        }
+
+        return matches.Count == 0
+            ? throw Invalid(path, "'titleMatches' must contain at least one title.")
+            : matches;
+    }
+
+    private static T? ReadEnum<T>(JsonElement element, string property, string path)
+        where T : struct, Enum
+    {
+        if (!element.TryGetProperty(property, out JsonElement value)
+            || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            throw Invalid(path, $"'{property}' must be a string enum value.");
+        }
+
+        var text = value.GetString()?.Trim() ?? string.Empty;
+        if (!Enum.TryParse(text, ignoreCase: true, out T parsed) || !Enum.IsDefined(parsed))
+        {
+            throw Invalid(
+                path,
+                $"'{text}' is not a valid {typeof(T).Name}. Supported values: "
+                + string.Join(", ", Enum.GetNames<T>()) + ".");
+        }
+
+        return parsed;
+    }
+
+    private static CropInsets? ReadOverscan(JsonElement recommended, string path)
+    {
+        if (!recommended.TryGetProperty("overscan", out JsonElement value)
+            || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid(path, "'overscan' must be an object with left/top/right/bottom.");
+        }
+
+        int left = ReadCropEdge(value, "left", path);
+        int top = ReadCropEdge(value, "top", path);
+        int right = ReadCropEdge(value, "right", path);
+        int bottom = ReadCropEdge(value, "bottom", path);
+        return new CropInsets(left, top, right, bottom);
+    }
+
+    private static int ReadCropEdge(JsonElement overscan, string property, string path)
+    {
+        if (!overscan.TryGetProperty(property, out JsonElement value)
+            || value.ValueKind != JsonValueKind.Number
+            || !value.TryGetInt32(out int pixels)
+            || pixels < 0
+            || pixels > CropInsets.MaxPixels)
+        {
+            throw Invalid(
+                path,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"overscan '{property}' must be an integer between 0 and {CropInsets.MaxPixels}."));
+        }
+
+        return pixels;
+    }
+
+    private static Dictionary<string, GameTuningRecommendation> BuildById(Entry[] entries)
+    {
+        var byId = new Dictionary<string, GameTuningRecommendation>(StringComparer.Ordinal);
+        foreach (Entry entry in entries)
+        {
+            foreach (var gameId in entry.GameIds)
+            {
+                if (!byId.TryAdd(gameId, entry.Recommendation))
+                {
+                    throw new InvalidDataException(
+                        $"Game ID '{gameId}' is listed by more than one bundled per-game config file.");
+                }
+            }
+        }
+
+        return byId;
     }
 
     private static string NormalizeGameId(string? gameId)
@@ -128,5 +309,31 @@ public static class GameTuningRecommendations
 
         var normalized = gameId.Trim().ToUpperInvariant();
         return normalized.Length > 8 ? normalized[..8] : normalized;
+    }
+
+    private static InvalidDataException Invalid(string path, string message) =>
+        new($"Invalid bundled per-game config file '{path}': {message}");
+
+    private sealed class Entry
+    {
+        public Entry(
+            string title,
+            IReadOnlyList<string> gameIds,
+            IReadOnlyList<string> titleMatches,
+            GameTuningRecommendation recommendation)
+        {
+            Title = title;
+            GameIds = gameIds;
+            TitleMatches = titleMatches;
+            Recommendation = recommendation;
+        }
+
+        public string Title { get; }
+
+        public IReadOnlyList<string> GameIds { get; }
+
+        public IReadOnlyList<string> TitleMatches { get; }
+
+        public GameTuningRecommendation Recommendation { get; }
     }
 }

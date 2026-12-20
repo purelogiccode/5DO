@@ -64,7 +64,14 @@ public partial class SaveSlotsWindow : Window, IDisposable
         _delete = delete;
         _allowLoad = allowLoad;
         _currentGameId = currentGameId;
-        FilterCombo.IsEnabled = !string.IsNullOrWhiteSpace(currentGameId);
+        if (manager.IsPerGame)
+        {
+            // A per-game manager only exposes this game's slots; keep the selector disabled
+            // instead of offering an "All games" view that would show the same list.
+            FilterCombo.SelectedIndex = 1;
+        }
+
+        FilterCombo.IsEnabled = !manager.IsPerGame && !string.IsNullOrWhiteSpace(currentGameId);
         LoadButton.IsEnabled = allowLoad;
         ToolTip.SetTip(
             LoadButton,
@@ -276,6 +283,11 @@ public partial class SaveSlotsWindow : Window, IDisposable
 
     private SaveSlotFilter CurrentFilter()
     {
+        if (_manager.IsPerGame)
+        {
+            return SaveSlotFilter.All;
+        }
+
         return FilterCombo.SelectedItem is ComboBoxItem { Tag: "Current" }
             ? SaveSlotFilter.CurrentGame
             : SaveSlotFilter.All;

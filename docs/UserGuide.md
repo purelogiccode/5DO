@@ -854,7 +854,7 @@ field without a compositor re-presentation loop, so a VRR display can follow the
 rate instead of staying at its maximum refresh. The monitor, GPU driver, and desktop must
 already support VRR. The FPS overlay shows the
 software input-poll-to-frame-submit time as `in mean/max ms` and the active `raN`/`fdN`
-settings. **Audio sync** (Settings > Emulation and Settings > Audio, -250 to 250 ms) shifts
+settings. **Audio sync** (Settings > Emulation and Settings > Audio, -512 to 512 ms) shifts
 the host audio stream against video; positive values delay audio and negative values
 advance it without changing emulated state. Set a per-game correction in **Disc > Per-Game
 Settings... > Audio playback sync (ms)** when only one title drifts, such as a small audio
@@ -893,26 +893,32 @@ fields and restarts the machine when toggled.
 
 ## Save states and screenshots
 
-The shell exposes ten numbered slots. **Save State** and **Load State** use the
-selected slot; **<** and **>** change slots. **Slots** lists, saves, loads, and deletes
-states. Each slot writes `slot-NN.tdos`, a JSON sidecar, and a PNG thumbnail. Writes are
-atomic. Large sections are Brotli-compressed, so a state is typically 0.6-2.0 MB on disk
-(the uncompressed payload is ~10 MB for the stock layout). Version-1 states still load;
-see [`SaveStates.md`](SaveStates.md) for the format and limits.
+The shell exposes ten numbered slots **per game**. **Save State** and **Load State** use
+the selected slot in the current game's directory; **<** and **>** change slots.
+**Slots** lists, saves, loads, and deletes only that game's states. Saving or loading one
+title never overwrites or selects another title's slot files. Each slot writes
+`states/<GAMEID>/slot-NN.tdos`, a JSON sidecar, and a PNG thumbnail, where `GAMEID` is
+the normalized uppercase first eight characters of the 3DO game ID. Writes are atomic.
+Legacy flat `states/slot-NN.*` and `states/autosave/slot-00.*` files are moved into the
+matching per-game directory on startup without overwriting existing files. Large
+sections are Brotli-compressed, so a state is typically 0.6-2.0 MB on disk (the
+uncompressed payload is ~10 MB for the stock layout). Version-1 states still load; see
+[`SaveStates.md`](SaveStates.md) for the format and limits.
 
-**Autosave and resume.** The shell also keeps one rolling autosave under
-`states/autosave/`. It is written when emulation pauses, when the app exits cleanly, and
-every five minutes while a game is running. Numbered manual slots are never touched.
-**Settings > Emulation > Autosave** enables or disables writing, sets the interval
-(1-60 minutes), and controls **Resume the newest autosave at startup**. On launch, the
-last disc is reopened and the autosave is restored only when its disc game ID and
-effective BIOS MD5 match; a renamed, re-burned, or different disc is refused with an
-actionable message instead of loading the wrong save. **Emulation > Resume Autosave**
-loads it on demand, and **Emulation > Delete Autosave** removes only the autosave files.
+**Autosave and resume.** The shell also keeps one rolling autosave per game under
+`states/<GAMEID>/autosave/`. It is written when emulation pauses, when the app exits
+cleanly, and every five minutes while a game is running. Numbered manual slots and other
+games' autosaves are never touched. **Settings > Emulation > Autosave** enables or
+disables writing, sets the interval (1-60 minutes), and controls **Resume the newest
+autosave at startup**. On launch, the last disc is reopened and its autosave is restored
+only when its disc game ID and effective BIOS MD5 match; a renamed, re-burned, or
+different disc is refused with an actionable message instead of loading the wrong save.
+**Emulation > Resume Autosave** loads the current game's autosave on demand, and
+**Emulation > Delete Autosave** removes only that game's autosave files.
 The slot manager also stores an optional **Name** and **Notes** next to each slot:
 select a slot, edit the fields below the thumbnail, and choose **Save Details**. Saving
-over a slot keeps its custom name and notes unless you change them. The toolbar filters
-the list to the current game, searches by name/game/notes/ID/slot number, and sorts by
+over a slot keeps its custom name and notes unless you change them. The slot window
+lists the current game's slots, searches by name/game/notes/ID/slot number, and sorts by
 slot, name, newest save, or frame count. **Settings > Emulation > Load the newest manual
 slot when a game opens** is an opt-in startup convenience; it runs once per disc open and
 skips hardcore, netplay, movie, and automated test sessions.
@@ -1066,8 +1072,9 @@ title, and points. The **Include unofficial** option activates unofficial achiev
 locally without adding them to official totals or awards.
 
 **Manage Game Data...** (in Game Details or **Disc > Manage Game Data...**) shows the
-disk usage of this game's save states, screenshots, recordings, cheats, patch files and
-profile, cover, offline metadata, and library-state record. Each category has **Open** to
+disk usage of this game's save states (including its per-game autosave), screenshots,
+recordings, cheats, patch files and profile, cover, offline metadata, and library-state
+record. Each category has **Open** to
 reveal its folder and **Delete...** to remove only this game's items after a second
 confirmation click. Files inside the managed save, screenshot, cheat, and cover folders
 are deleted directly; patch files, patched images, and covers outside those folders are
@@ -1170,9 +1177,13 @@ single-track ISO/IMG; convert BIN/CUE, CHD, CDI, NRG, MDS, or CCD first. CLI:
 known issues, and recommended BIOS, region, input devices, ARM and CEL timing, overscan
 crop, and fix mode for the current game. **Apply Recommended Settings** writes only
 per-game overrides and keeps any explicit region, BIOS, input, fix, timing, or overscan
-override you already set. With **Apply the 4DO per-game fixes automatically** enabled
-(the default), curated per-game timing and overscan recommendations are also applied at
-game start when the title has no per-game profile; a per-game profile always wins.
+override you already set. With **Apply built-in per-game fixes and configuration
+automatically** enabled (the default), curated per-game timing and overscan
+recommendations from the editable files in `<data-directory>/game-configs/<GAMEID>.json`
+are also applied at game start when the title has no per-game profile; explicit
+overrides and profiles always win. The release bundle ships loose seed files under
+`game-configs/` for only the games that need special configuration, and missing seeds
+are copied into your settings directory on startup without overwriting your edits.
 Restart the game after applying saved settings; the panel never modifies the source
 compatibility data. See
 [`Compatibility.md`](Compatibility.md) §5.1.
@@ -1185,10 +1196,12 @@ Settings persist under the user local application data folder:
 - Library disc-health cache: `%LOCALAPPDATA%\5DO\library-health.json`.
 
 **Settings > Open Settings Folder** opens the active data directory (the folder holding
-`settings.json`) in the system file manager. Subfolders such as `states/`, `cheats/`,
-`patches/`, `nvram/`, and `covers/` live below that folder by default; individual
-directories can be redirected in **Settings > Paths**, and screenshots default to the
-user's Pictures folder.
+`settings.json`) in the system file manager. Subfolders such as `game-configs/`,
+`states/`, `cheats/`, `patches/`, `nvram/`, and `covers/` live below that folder by
+default; individual directories can be redirected in **Settings > Paths**, and
+screenshots default to the user's Pictures folder. Per-game settings and profiles are
+stored as one editable `<GAMEID>.json` file per game under `game-configs/`; older
+`settings.json` per-game entries migrate into that folder automatically.
 
 For a USB stick or self-contained folder, place an empty `portable.flag` next to the
 executable or start with `--portable`. Settings, NVRAM, save states, cheats, library
@@ -1210,8 +1223,8 @@ or imports/exports the profile as JSON. A stored profile is applied the next tim
 machine is created; the dialog states when a restart is required. Changing the **CPU
 clock** multiplier for the running machine applies at the next frame boundary without
 recreating it; a post-switch save state is deterministic and stock-speed runs are
-unchanged. Per-game fix-mode overrides, automatic
-4DO fixes, audio enable/volume, high-resolution
+unchanged. Per-game fix-mode overrides, automatic built-in per-game fixes and
+configuration, audio enable/volume, high-resolution
 mode, the timing profile, ARM/CLIO/CEL/CD timing, CD speed, NVRAM storage/version,
 save/screenshot paths, input bindings, the library view mode, and the current slot are stored there.
 NVRAM defaults to `nvram.ram` in the same directory. Choose **Settings > Emulation >

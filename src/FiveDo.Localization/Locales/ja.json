@@ -471,7 +471,7 @@
     "ui.audio_sync": "オーディオ同期",
     "ui.the_audio_sync_offset_is_applied_when_openal_output_is_c": "オーディオ同期のオフセットは、OpenAL 出力の作成時またはリセット時に適用されます。正の値はすべてのサンプルに同じ固定遅延を加えます。エミュレーション速度やステートは変化しません。",
     "ui.openal_soft_1_23_1_44_1_khz_stereo": "OpenAL Soft 1.23.1 · 44.1 kHz ステレオ",
-    "ui.apply_the_4do_per_game_fixes_automatically": "4DO のゲーム別修正を自動適用",
+    "ui.apply_built_in_per_game_fixes_and_configuration_automatically": "組み込みのゲーム別修正と設定を自動適用",
     "ui.high_resolution_cel_mode_640x480_opt_in": "高解像度 CEL モード (640x480、オプトイン)",
     "ui.high_resolution_display_640x480_opt_in": "高解像度表示 (640x480、任意)",
     "ui.true_2x_cel_fields_experimental": "真の2倍CELフィールド（試験的）",

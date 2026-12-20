@@ -50,6 +50,12 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
     private const int PlayRestartFailureThreshold = 4;
     private const int StoppedWithQueuedFailureThreshold = 125;
 
+    /// <summary>The smallest supported audio sync offset in milliseconds.</summary>
+    public const int MinSyncMilliseconds = -512;
+
+    /// <summary>The largest supported audio sync offset in milliseconds.</summary>
+    public const int MaxSyncMilliseconds = 512;
+
     static OpenAlAudioOutput()
     {
         if (!OperatingSystem.IsLinux())
@@ -360,7 +366,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
     /// </summary>
     /// <param name="milliseconds">Requested target latency, clamped to 20-500 ms.</param>
     /// <param name="syncMilliseconds">
-    /// Audio sync offset, clamped to -250 to 250 ms. Positive values delay audio by
+    /// Audio sync offset, clamped to -512 to 512 ms. Positive values delay audio by
     /// inserting silence; negative values advance it by dropping initial samples.
     /// </param>
     /// <returns>Buffer frames, buffer count, prefill frames, ring capacity, and sync offset.</returns>
@@ -377,7 +383,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             32);
         int prefillFrames = Math.Max(bufferFrames, bufferCount * bufferFrames / 2);
         int syncFrames = (int)((long)SampleRate
-            * Math.Clamp(syncMilliseconds, -250, 250) / 1000);
+            * Math.Clamp(syncMilliseconds, MinSyncMilliseconds, MaxSyncMilliseconds) / 1000);
         int ringCapacity = Math.Max(targetFrames * 2, bufferCount * bufferFrames * 2);
         ringCapacity += Math.Abs(syncFrames);
         return new AudioBufferConfiguration(
@@ -438,7 +444,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
     /// <summary>Tries to open an OpenAL device with a requested latency and audio sync offset.</summary>
     /// <param name="bufferMilliseconds">Target buffer latency, 20-500 ms.</param>
     /// <param name="deviceName">Device name, or <see langword="null"/> for the default device.</param>
-    /// <param name="syncMilliseconds">Audio sync offset, -250 to 250 ms.</param>
+    /// <param name="syncMilliseconds">Audio sync offset, -512 to 512 ms.</param>
     /// <param name="error">Receives a diagnostic message when the result is null.</param>
     /// <returns>A running output, or <see langword="null"/> when OpenAL is unavailable.</returns>
     public static OpenAlAudioOutput? TryCreate(
@@ -470,7 +476,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
     /// Configured device name, or <see langword="null"/> for the system default. A configured
     /// device that is unavailable falls back to the default device and is retried.
     /// </param>
-    /// <param name="syncMilliseconds">Audio sync offset, -250 to 250 ms.</param>
+    /// <param name="syncMilliseconds">Audio sync offset, -512 to 512 ms.</param>
     /// <param name="error">Receives a diagnostic when the OpenAL runtime itself is unavailable.</param>
     /// <returns>
     /// A running or waiting output, or <see langword="null"/> only when the native OpenAL

@@ -131,10 +131,14 @@ public sealed class GameDataUsageTests
         using var folder = new TempFolder();
         Fixture fixture = CreateFixture(folder);
 
-        string orphanState = Path.Combine(fixture.SaveDirectory, "slot-02.tdos");
+        string orphanDirectory = SaveStateLayout.GetGameDirectory(
+            fixture.SaveDirectory,
+            "DEADBEEF");
+        Directory.CreateDirectory(orphanDirectory);
+        string orphanState = Path.Combine(orphanDirectory, "slot-02.tdos");
         File.WriteAllBytes(orphanState, new byte[32]);
         File.WriteAllText(
-            Path.Combine(fixture.SaveDirectory, "slot-02.json"),
+            Path.Combine(orphanDirectory, "slot-02.json"),
             JsonSerializer.Serialize(
                 new SaveStateSlotMetadata(
                     2,
@@ -277,10 +281,14 @@ public sealed class GameDataUsageTests
         File.WriteAllBytes(disc, new byte[4096]);
         string metadataPath = Path.Combine(root, "library-metadata.json");
         string libraryStatePath = Path.Combine(root, "library-state.json");
-        string statePath = Path.Combine(save, "slot-00.tdos");
+        string gameDirectory = SaveStateLayout.GetGameDirectory(save, "ABCD1234");
+        string otherGameDirectory = SaveStateLayout.GetGameDirectory(save, "0BADF00D");
+        Directory.CreateDirectory(gameDirectory);
+        Directory.CreateDirectory(otherGameDirectory);
+        string statePath = Path.Combine(gameDirectory, "slot-00.tdos");
         File.WriteAllBytes(statePath, new byte[128]);
         File.WriteAllText(
-            Path.Combine(save, "slot-00.json"),
+            Path.Combine(gameDirectory, "slot-00.json"),
             JsonSerializer.Serialize(
                 new SaveStateSlotMetadata(
                     0,
@@ -289,10 +297,10 @@ public sealed class GameDataUsageTests
                     DateTimeOffset.UtcNow,
                     100),
                 SaveStateSlotJsonContext.Default.SaveStateSlotMetadata));
-        File.WriteAllBytes(Path.Combine(save, "slot-00.png"), new byte[16]);
-        File.WriteAllBytes(Path.Combine(save, "slot-01.tdos"), new byte[32]);
+        File.WriteAllBytes(Path.Combine(gameDirectory, "slot-00.png"), new byte[16]);
+        File.WriteAllBytes(Path.Combine(otherGameDirectory, "slot-01.tdos"), new byte[32]);
         File.WriteAllText(
-            Path.Combine(save, "slot-01.json"),
+            Path.Combine(otherGameDirectory, "slot-01.json"),
             JsonSerializer.Serialize(
                 new SaveStateSlotMetadata(
                     1,
@@ -302,7 +310,7 @@ public sealed class GameDataUsageTests
                     20),
                 SaveStateSlotJsonContext.Default.SaveStateSlotMetadata));
 
-        string autoSaveDirectory = Path.Combine(save, "autosave");
+        string autoSaveDirectory = SaveStateLayout.GetAutoSaveDirectory(save, "ABCD1234");
         Directory.CreateDirectory(autoSaveDirectory);
         File.WriteAllBytes(Path.Combine(autoSaveDirectory, "slot-00.tdos"), new byte[96]);
         File.WriteAllText(

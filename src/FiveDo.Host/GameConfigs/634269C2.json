@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "gameId": "634269C2",
+  "title": "AutoBahn Tokio",
+  "titleMatches": [
+    "AutoBahn Tokio"
+  ],
+  "recommended": {
+    "armTiming": "Arm60Datasheet",
+    "celTiming": "OperaBusy"
+  },
+  "notes": "ARM60 datasheet timing with Opera-busy CEL timing matches the console race scene; other timing and CD settings stay at their FreeDO-compatible defaults."
+}

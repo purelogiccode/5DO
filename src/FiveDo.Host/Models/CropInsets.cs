@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Text.Json.Serialization;
 
 namespace FiveDo.Host;
 
@@ -33,12 +34,15 @@ public readonly record struct CropInsets(int Left, int Top, int Right, int Botto
     }
 
     /// <summary>Gets a value indicating whether every edge is zero.</summary>
+    [JsonIgnore]
     public bool IsEmpty => Left == 0 && Top == 0 && Right == 0 && Bottom == 0;
 
     /// <summary>Gets the total horizontal crop.</summary>
+    [JsonIgnore]
     public int Horizontal => Left + Right;
 
     /// <summary>Gets the total vertical crop.</summary>
+    [JsonIgnore]
     public int Vertical => Top + Bottom;
 
     /// <summary>Clamps every edge into the supported range.</summary>

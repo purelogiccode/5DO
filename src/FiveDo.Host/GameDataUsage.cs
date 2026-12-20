@@ -533,52 +533,47 @@ public sealed class GameDataService
 
         try
         {
-            var manager = new SaveStateSlotManager(SaveDirectory, _slotCount);
-            foreach (SaveStateSlotInfo slot in manager.List())
+            SaveStateLayout.MigrateLegacyLayout(SaveDirectory);
+            if (!string.IsNullOrWhiteSpace(game.GameId))
             {
-                if (!slot.Exists || !SaveSlotQuery.MatchesGame(slot, game.GameId, game.GameName))
+                var manager = SaveStateSlotManager.ForGame(SaveDirectory, game.GameId, _slotCount);
+                foreach (SaveStateSlotInfo slot in manager.List())
                 {
-                    continue;
+                    if (!slot.Exists || !SaveSlotQuery.MatchesGame(slot, game.GameId, game.GameName))
+                    {
+                        continue;
+                    }
+
+                    AddSaveSlotFiles(items, seen, manager, slot, "Save slot");
                 }
 
-                AddFile(
+                AddAutoSaveFiles(
                     items,
                     seen,
-                    GameDataCategory.SaveStates,
-                    slot.StatePath,
-                    $"Save slot {slot.DisplaySlot} state");
-                AddFile(
-                    items,
-                    seen,
-                    GameDataCategory.SaveStates,
-                    manager.GetMetadataPath(slot.Slot),
-                    $"Save slot {slot.DisplaySlot} metadata");
-                AddFile(
-                    items,
-                    seen,
-                    GameDataCategory.SaveStates,
-                    manager.GetThumbnailPath(slot.Slot),
-                    $"Save slot {slot.DisplaySlot} thumbnail");
+                    AutoSaveManager.ForGame(SaveDirectory, game.GameId),
+                    game.GameId,
+                    game.GameName);
+                return;
             }
 
-            var autoSave = new AutoSaveManager(SaveDirectory);
-            SaveStateSlotInfo auto = autoSave.Inspect();
-            if (auto.Exists && SaveSlotQuery.MatchesGame(auto, game.GameId, game.GameName))
+            foreach (SaveStateSlotManager manager in SaveStateLayout.EnumerateAllSlotManagers(
+                SaveDirectory,
+                _slotCount))
             {
-                var autoSlots = new SaveStateSlotManager(autoSave.Directory, 1);
-                AddFile(items, seen, GameDataCategory.SaveStates, autoSave.StatePath, "Autosave state");
-                AddFile(
-                    items,
-                    seen,
-                    GameDataCategory.SaveStates,
-                    autoSlots.GetMetadataPath(0),
-                    "Autosave metadata");
-                AddFile(
-                    items,
-                    seen,
-                    GameDataCategory.SaveStates,
-                    autoSave.ThumbnailPath,
-                    "Autosave thumbnail");
+                foreach (SaveStateSlotInfo slot in manager.List())
+                {
+                    if (!slot.Exists || !SaveSlotQuery.MatchesGame(slot, game.GameId, game.GameName))
+                    {
+                        continue;
+                    }
+
+                    AddSaveSlotFiles(items, seen, manager, slot, "Save slot");
+                }
+            }
+
+            foreach (AutoSaveManager autoSave in SaveStateLayout.EnumerateAllAutoSaveManagers(SaveDirectory))
+            {
+                AddAutoSaveFiles(items, seen, autoSave, game.GameId, game.GameName);
             }
         }
         catch (Exception exception) when (exception is IOException
@@ -587,6 +582,62 @@ public sealed class GameDataService
         {
             Serilog.Log.Debug(exception, "Game data could not inspect save states.");
         }
+    }
+
+    private void AddSaveSlotFiles(
+        List<GameDataItem> items,
+        HashSet<string> seen,
+        SaveStateSlotManager manager,
+        SaveStateSlotInfo slot,
+        string label)
+    {
+        AddFile(
+            items,
+            seen,
+            GameDataCategory.SaveStates,
+            slot.StatePath,
+            $"{label} {slot.DisplaySlot} state");
+        AddFile(
+            items,
+            seen,
+            GameDataCategory.SaveStates,
+            manager.GetMetadataPath(slot.Slot),
+            $"{label} {slot.DisplaySlot} metadata");
+        AddFile(
+            items,
+            seen,
+            GameDataCategory.SaveStates,
+            manager.GetThumbnailPath(slot.Slot),
+            $"{label} {slot.DisplaySlot} thumbnail");
+    }
+
+    private void AddAutoSaveFiles(
+        List<GameDataItem> items,
+        HashSet<string> seen,
+        AutoSaveManager autoSave,
+        string? gameId,
+        string? gameName)
+    {
+        SaveStateSlotInfo auto = autoSave.Inspect();
+        if (!auto.Exists || !SaveSlotQuery.MatchesGame(auto, gameId, gameName))
+        {
+            return;
+        }
+
+        var autoSlots = new SaveStateSlotManager(autoSave.Directory, 1);
+        AddFile(items, seen, GameDataCategory.SaveStates, autoSave.StatePath, "Autosave state");
+        AddFile(
+            items,
+            seen,
+            GameDataCategory.SaveStates,
+            autoSlots.GetMetadataPath(0),
+            "Autosave metadata");
+        AddFile(
+            items,
+            seen,
+            GameDataCategory.SaveStates,
+            autoSave.ThumbnailPath,
+            "Autosave thumbnail");
     }
 
     private void AddScreenshotItems(GameDataGame game, List<GameDataItem> items, HashSet<string> seen)
@@ -766,33 +817,42 @@ public sealed class GameDataService
 
         try
         {
-            var manager = new SaveStateSlotManager(SaveDirectory, _slotCount);
-            foreach (SaveStateSlotInfo slot in manager.List())
+            SaveStateLayout.MigrateLegacyLayout(SaveDirectory);
+            foreach (SaveStateSlotManager manager in SaveStateLayout.EnumerateAllSlotManagers(
+                SaveDirectory,
+                _slotCount))
             {
-                if (!slot.Exists || IsKnownGame(slot.GameId, slot.GameName, ids, names))
+                foreach (SaveStateSlotInfo slot in manager.List())
+                {
+                    if (!slot.Exists || IsKnownGame(slot.GameId, slot.GameName, ids, names))
+                    {
+                        continue;
+                    }
+
+                    AddOrphanFile(items, seen, GameDataCategory.SaveStates, slot.StatePath, "Orphaned save state");
+                    AddOrphanFile(
+                        items,
+                        seen,
+                        GameDataCategory.SaveStates,
+                        manager.GetMetadataPath(slot.Slot),
+                        "Orphaned save-state metadata");
+                    AddOrphanFile(
+                        items,
+                        seen,
+                        GameDataCategory.SaveStates,
+                        manager.GetThumbnailPath(slot.Slot),
+                        "Orphaned save-state thumbnail");
+                }
+            }
+
+            foreach (AutoSaveManager autoSave in SaveStateLayout.EnumerateAllAutoSaveManagers(SaveDirectory))
+            {
+                SaveStateSlotInfo auto = autoSave.Inspect();
+                if (!auto.Exists || IsKnownGame(auto.GameId, auto.GameName, ids, names))
                 {
                     continue;
                 }
 
-                AddOrphanFile(items, seen, GameDataCategory.SaveStates, slot.StatePath, "Orphaned save state");
-                AddOrphanFile(
-                    items,
-                    seen,
-                    GameDataCategory.SaveStates,
-                    manager.GetMetadataPath(slot.Slot),
-                    "Orphaned save-state metadata");
-                AddOrphanFile(
-                    items,
-                    seen,
-                    GameDataCategory.SaveStates,
-                    manager.GetThumbnailPath(slot.Slot),
-                    "Orphaned save-state thumbnail");
-            }
-
-            var autoSave = new AutoSaveManager(SaveDirectory);
-            SaveStateSlotInfo auto = autoSave.Inspect();
-            if (auto.Exists && !IsKnownGame(auto.GameId, auto.GameName, ids, names))
-            {
                 var autoSlots = new SaveStateSlotManager(autoSave.Directory, 1);
                 AddOrphanFile(items, seen, GameDataCategory.SaveStates, autoSave.StatePath, "Orphaned autosave");
                 AddOrphanFile(

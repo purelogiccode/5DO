@@ -6,13 +6,14 @@ using FiveDo.Storage;
 namespace FiveDo.Host;
 
 /// <summary>
-/// Maps 4DO game IDs to the per-game compatibility flags FreeDOCore expects.
+/// Maps game IDs to the per-game compatibility flags FreeDOCore expects.
 /// </summary>
 /// <remarks>
 /// <para>
-/// 4DO applies these fixes from <c>GameConsole.OpenGameSource</c> after the game source
-/// reports its ID. The mapping is deliberately kept in one place so the CLI and desktop
-/// shell apply the same behavior. Unknown IDs get no fixes.
+/// The flag names and behavior originate in 4DO's <c>GameConsole.OpenGameSource</c>; 5DO
+/// applies its bundled per-game mapping after the game source reports its ID. The mapping
+/// is deliberately kept in one place so the CLI and desktop shell apply the same behavior.
+/// Unknown IDs get no fixes.
 /// </para>
 /// <para>
 /// A host may override the automatic result (see <see cref="AppSettings.ResolveFixMode"/>);

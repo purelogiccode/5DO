@@ -471,7 +471,7 @@
     "ui.audio_sync": "Sincronización de audio",
     "ui.the_audio_sync_offset_is_applied_when_openal_output_is_c": "El desfase de sincronización de audio se aplica al crear o restablecer la salida OpenAL. Un valor positivo añade el mismo retardo fijo a todas las muestras; no cambia la velocidad ni el estado de la emulación.",
     "ui.openal_soft_1_23_1_44_1_khz_stereo": "OpenAL Soft 1.23.1 · 44,1 kHz estéreo",
-    "ui.apply_the_4do_per_game_fixes_automatically": "Aplicar automáticamente las correcciones por juego de 4DO",
+    "ui.apply_built_in_per_game_fixes_and_configuration_automatically": "Aplicar automáticamente las correcciones y configuración por juego integradas",
     "ui.high_resolution_cel_mode_640x480_opt_in": "Modo CEL de alta resolución (640x480, opcional)",
     "ui.high_resolution_display_640x480_opt_in": "Visualización de alta resolución (640x480, opcional)",
     "ui.true_2x_cel_fields_experimental": "Campos CEL 2x reales (experimental)",

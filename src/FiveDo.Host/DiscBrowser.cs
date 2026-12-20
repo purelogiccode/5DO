@@ -618,7 +618,7 @@ public sealed class DiscBrowser : IDisposable
 /// <param name="Regions">Database region text, when recognized.</param>
 /// <param name="Publisher">Database publisher, when recognized.</param>
 /// <param name="ReleaseYear">Database release year, when recognized.</param>
-/// <param name="Fixes">Automatic 4DO compatibility flags for the game ID.</param>
+/// <param name="Fixes">Automatic per-game compatibility flags for the game ID.</param>
 public sealed record DiscInfo(
     string SourcePath,
     string Format,

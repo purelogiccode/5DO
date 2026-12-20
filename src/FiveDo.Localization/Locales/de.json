@@ -471,7 +471,7 @@
     "ui.audio_sync": "Audio-Synchronisierung",
     "ui.the_audio_sync_offset_is_applied_when_openal_output_is_c": "Der Audio-Sync-Versatz wird beim Erstellen oder Zurücksetzen der OpenAL-Ausgabe angewendet. Ein positiver Wert fügt jedem Sample dieselbe feste Verzögerung hinzu; Emulationsgeschwindigkeit und Zustand bleiben unverändert.",
     "ui.openal_soft_1_23_1_44_1_khz_stereo": "OpenAL Soft 1.23.1 – 44,1 kHz Stereo",
-    "ui.apply_the_4do_per_game_fixes_automatically": "4DO-Korrekturen pro Spiel automatisch anwenden",
+    "ui.apply_built_in_per_game_fixes_and_configuration_automatically": "Eingebaute Korrekturen und Konfiguration pro Spiel automatisch anwenden",
     "ui.high_resolution_cel_mode_640x480_opt_in": "Hochauflösender CEL-Modus (640x480, optional)",
     "ui.high_resolution_display_640x480_opt_in": "Hochauflösende Anzeige (640x480, optional)",
     "ui.true_2x_cel_fields_experimental": "Echte 2x-CEL-Felder (experimentell)",

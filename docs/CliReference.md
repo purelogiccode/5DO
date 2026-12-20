@@ -114,7 +114,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `state diff <a> <b> [--json]` | Compare two states section by section (presence, version, length, hash, first difference). |
 | `audio analyze <wav>` | WAV format, peak, RMS, clipping, silence, DC offset. |
 | `state inspect <path>` | Save-state header and section table (full CRC validation, including Brotli sections). |
-| `state slots <dir>` | List numbered save slots and metadata. |
+| `state slots <dir> [--game <id>]` | List per-game numbered save slots and metadata. |
 | `state import-4do <file>` | Import a 4DO `.4dosav` into a native `.tdos` state. |
 | `state export-4do <state>` | Export a native `.tdos` state as a 4DO `.4dosav`. |
 | `disasm <file>` | Disassemble raw little-endian ARM words. |
@@ -150,8 +150,8 @@ the BIOS file.
 ### Order of operations
 
 1. Open the disc (if any) and compute its game ID.
-2. Resolve the fix mode: explicit `--fix-mode`, else `--no-game-fixes`, else the 4DO
-   database mapping for the game ID.
+2. Resolve the fix mode: explicit `--fix-mode`, else `--no-game-fixes`, else the
+   built-in per-game mapping for the game ID.
 3. Apply `--profile` (if any), then create the machine with `--high-res`,
    `--deinterlace`, `--arm-timing`, `--clio-timers`, `--cel-timing`, `--cd-timing`,
    `--cd-speed`, `--memory`, `--cpu-clock`, `--random-seed`, `--opera-dipir`,
@@ -220,7 +220,7 @@ the BIOS file.
 | `--swap-disc <path>` | none | Disc opened at `--swap-at`; the reported disc hash updates after the swap. |
 | `--ode-root <dir>` | none | Enable the Opera ODE virtual-disc guest API with `<dir>` as the root. The guest browses `.iso`/`.cue` files and subdirectories through CD commands `0x93`, `0xC0`-`0xC5`, `0xD1`, `0xE0`-`0xE8`, and `0xF0`; file paths are sandboxed to this tree. A `0xC5` playlist launch opens the selected image and cold-resets the machine. Once the guest issues an ODE command, save states are unavailable until the root is reset. |
 | `--fix-mode 0xMASK` | database | Explicit `FixMode` bits. Accepts hex with or without `0x`. Overrides `--no-game-fixes`. |
-| `--no-game-fixes` | off | Disable automatic 4DO fixes. |
+| `--no-game-fixes` | off | Disable automatic built-in per-game fixes. |
 | `--poke ADDR=HEX[;...]` | none | Patch RAM bytes after state load. Address decimal or `0x`; bytes hex with optional spaces/commas. |
 | `--cheat <path>` | none | Load a cheat document and apply its enabled entries every frame. The file must exist. |
 | `--cheat-code <code>` | none | Add a one-off enabled cheat. Can be combined with `--cheat` or `--cheat-auto`. |
@@ -245,7 +245,7 @@ the BIOS file.
 | `--volume 0..1` | 1.0 | OpenAL gain. Invalid values fail. |
 | `--audio-device <name>` | default | OpenAL playback device; use `audio devices` to list names. |
 | `--audio-buffer 20..500` | 100 | Target OpenAL buffer latency in milliseconds. |
-| `--audio-sync -250..250` | 0 | Host audio/video offset in milliseconds. Positive delays audio; negative advances it. |
+| `--audio-sync -512..512` | 0 | Host audio/video offset in milliseconds. Positive delays audio; negative advances it. |
 | `--audio-swap` | off | Swap left/right on the live `openal` output. The audio hash and WAV captures keep the emulated channel order. |
 | `--record-gif <path>` | off | Record emulated frames as an animated GIF. |
 | `--record-fps 1..60` | 30 | GIF capture rate (legacy alias of `--record-gif-fps`). The effective rate is clamped to 50 fps. |
@@ -1231,7 +1231,7 @@ input keys are `input-devices` and `active-input-devices`; emulation keys are `r
 `opera-dipir`, `opera-soft-reset`, `swi-hle`, `run-ahead`, `frame-delay`, `vrr`,
 `audio-sync`, `nvram-storage`, `nvram-version`, and `bios`. CLI option names mirror the
 keys (`--arm-timing`, `--cpu-clock`, `--high-res`, `--bios-md5`, and so on). `--audio-sync
--250..250` sets a per-game host audio playback offset in milliseconds: positive values
+-512..512` sets a per-game host audio playback offset in milliseconds: positive values
 delay audio and negative values advance it. `--overscan`
 takes four comma-separated native pixel values (`left,top,right,bottom`, each 0-32); an
 explicit `0,0,0,0` disables the crop. `--random-seed` accepts `default` to override the
@@ -1241,8 +1241,10 @@ hexadecimal mask, `None`, or `automatic` to clear the override; `--bios-md5` acc
 Boolean options accept `true`/`false` (also `on`/`off` and `enabled`/`disabled`). `set`
 accepts one or more matching options; `clear` removes the named overrides or every
 override with `--all`. `--game` accepts a game ID or a disc path. Any explicit override
-wins over a stored `GameProfiles` snapshot, curated recommendations, and global settings;
-clearing it restores the underlying value.
+wins over a stored profile snapshot, curated recommendations, and global settings;
+clearing it restores the underlying value. Per-game settings are stored in
+`<settings-directory>/game-configs/<GAMEID>.json`; the printed `path` is the settings
+file path and the per-game file sits in the sibling `game-configs/` folder.
 JSON output uses `{ "ok", "gameId", "path", "settings": [{ "key", "global", "override",
 "effective" }] }`.
 
@@ -1314,11 +1316,13 @@ Text output prints the header fields, the stored file size, and one
 
 ```powershell
 5do state slots artifacts/states
-5do state slots artifacts/states --count 10 --json
+5do state slots artifacts/states --game 9F7D72BC --count 10 --json
 ```
 
-Lists `slot-00` through `slot-(count-1)` in the directory. `--count` defaults to 10.
-JSON is a PascalCase array of `SaveStateSlotInfo`:
+Lists `slot-00` through `slot-(count-1)` in each per-game subdirectory under the save
+root (or in a raw directory). `--game` restricts the listing to one game's normalized
+game ID and accepts a game ID or disc path; `--count` defaults to 10. JSON is a PascalCase
+array of `SaveStateSlotInfo`:
 
 ### `state import-4do` / `state export-4do`
 
@@ -1699,7 +1703,7 @@ dotnet run --project src/FiveDo.Cli -- trace game.chd --bios panafz1.bin `
 ### Inspect a state and its slot metadata
 
 ```powershell
-dotnet run --project src/FiveDo.Cli -- state inspect artifacts/states/slot-00.tdos --json
+dotnet run --project src/FiveDo.Cli -- state inspect artifacts/states/9F7D72BC/slot-00.tdos --json
 dotnet run --project src/FiveDo.Cli -- state slots artifacts/states --count 10 --json
 ```
 

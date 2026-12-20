@@ -90,9 +90,11 @@ internal static class FrontendAudioSoak
         var syncText = Program.FindOptionValue(args, "--audio-sync");
         if (syncText is not null
             && (!int.TryParse(syncText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sync)
-                || sync is < -250 or > 250))
+                || sync is < AppSettings.MinAudioSyncMilliseconds
+                    or > AppSettings.MaxAudioSyncMilliseconds))
         {
-            error = "--audio-sync must be between -250 and 250 milliseconds.";
+            error = $"--audio-sync must be between {AppSettings.MinAudioSyncMilliseconds} "
+                + $"and {AppSettings.MaxAudioSyncMilliseconds} milliseconds.";
             return true;
         }
 

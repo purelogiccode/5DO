@@ -2342,9 +2342,9 @@ plan/next actions in [`ImplementationPlan.md`](ImplementationPlan.md).
   shared/per-game NVRAM images. The shell has a first-run
   guide, error dialogs, and an in-app diagnostic log viewer with level/category/search
   filters. The app accepts a positional disc path or `--disc <path>` and ships a Linux
-  `.desktop` entry; Windows/macOS associations remain installer work. Per-game 4DO fix
-  flags are applied automatically when a disc opens; explicit masks can be set in the
-  settings dialog. The shell dispatches the configurable `InputProfile.Hotkeys`
+  `.desktop` entry; Windows/macOS associations remain installer work. Per-game fix flags
+  and configuration are applied automatically when a disc opens; explicit masks can be
+  set in the settings dialog. The shell dispatches the configurable `InputProfile.Hotkeys`
   bindings (F5 save, F8 load, F6/F7 previous/next slot, F9 frame advance, F10
   reset, F11 fullscreen, F12 screenshot, Escape pause by default) before forwarding
   keys to the emulated pad. **Emulation > Record Input** captures player-1 input to
@@ -2365,7 +2365,7 @@ plan/next actions in [`ImplementationPlan.md`](ImplementationPlan.md).
   `and`/`or`/`not` combinations. Emulation > Cheats... and Settings > Paths > Cheats
   manage files; the CLI exposes `cheat list|add|enable|disable|remove|import|export` and
   `run --cheat`/`--cheat-code`/`--cheat-auto`. See [`Cheats.md`](Cheats.md).
-- **Per-game fixes:** `GameCompatibility` maps the 4DO game IDs to `FixMode` bits.
+- **Per-game fixes:** `GameCompatibility` maps the game IDs to `FixMode` bits.
   The CLI exposes `--fix-mode 0xMASK` and `--no-game-fixes`, and `run --json` /
   `info` report the applied mask. Alone in the Dark's `FIX_BIT_TIMING_6` is applied
   automatically; the current 3,000-frame boot keys are in

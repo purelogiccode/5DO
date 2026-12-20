@@ -471,7 +471,7 @@
     "ui.audio_sync": "音频同步",
     "ui.the_audio_sync_offset_is_applied_when_openal_output_is_c": "音频同步偏移在创建或重置 OpenAL 输出时应用。正值会为每个采样添加相同的固定延迟；不会改变模拟速度或状态。",
     "ui.openal_soft_1_23_1_44_1_khz_stereo": "OpenAL Soft 1.23.1 · 44.1 kHz 立体声",
-    "ui.apply_the_4do_per_game_fixes_automatically": "自动应用 4DO 针对各个游戏的修正",
+    "ui.apply_built_in_per_game_fixes_and_configuration_automatically": "自动应用内置的按游戏修正和配置",
     "ui.high_resolution_cel_mode_640x480_opt_in": "高分辨率 CEL 模式（640x480，可选）",
     "ui.high_resolution_display_640x480_opt_in": "高分辨率显示 (640x480，可选)",
     "ui.true_2x_cel_fields_experimental": "真正的 2 倍 CEL 场（实验性）",

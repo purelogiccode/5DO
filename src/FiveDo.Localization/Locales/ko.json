@@ -471,7 +471,7 @@
     "ui.audio_sync": "오디오 동기화",
     "ui.the_audio_sync_offset_is_applied_when_openal_output_is_c": "오디오 동기화 오프셋은 OpenAL 출력이 생성되거나 재설정될 때 적용됩니다. 양수 값은 모든 샘플에 동일한 고정 지연을 추가하며, 에뮬레이션 속도나 상태는 변경되지 않습니다.",
     "ui.openal_soft_1_23_1_44_1_khz_stereo": "OpenAL Soft 1.23.1 · 44.1kHz 스테레오",
-    "ui.apply_the_4do_per_game_fixes_automatically": "4DO 게임별 수정 사항 자동 적용",
+    "ui.apply_built_in_per_game_fixes_and_configuration_automatically": "내장 게임별 수정 사항 및 설정 자동 적용",
     "ui.high_resolution_cel_mode_640x480_opt_in": "고해상도 CEL 모드 (640x480, 선택 사항)",
     "ui.high_resolution_display_640x480_opt_in": "고해상도 표시 (640x480, 선택 사항)",
     "ui.true_2x_cel_fields_experimental": "실제 2배 CEL 필드(실험적)",

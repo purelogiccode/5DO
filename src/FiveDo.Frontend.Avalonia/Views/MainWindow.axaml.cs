@@ -335,6 +335,7 @@ public partial class MainWindow : Window, IDisposable
         ApplyVideoPresentationSettings();
         _settings.SaveDirectory = _settings.ResolveSaveDirectory();
         _settings.SaveSlotCount = Math.Clamp(_settings.SaveSlotCount, 1, 100);
+        SaveStateLayout.MigrateLegacyLayout(_settings.SaveDirectory);
         _slots = new SaveStateSlotManager(_settings.SaveDirectory, _settings.SaveSlotCount);
         _slots.Select(Math.Clamp(_settings.SaveSlot, 0, _slots.SlotCount - 1));
         _autoSave = new AutoSaveManager(_settings.SaveDirectory);
@@ -2123,6 +2124,7 @@ public partial class MainWindow : Window, IDisposable
             var displayName = Path.GetFileNameWithoutExtension(
                 path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             _gameName = record?.Name ?? (displayName.Length > 0 ? displayName : path);
+            RefreshSaveStateManagers();
             _retroAchievementsGameNotified = false;
             UpdatePatchSessionRetroAchievementsMode();
             _achievements?.BeginGame(disc, _gameName);
@@ -3367,6 +3369,36 @@ public partial class MainWindow : Window, IDisposable
     private void UpdateSlotText()
     {
         SlotText.Text = $"Slot {_slots.CurrentSlot + 1}/{_slots.SlotCount}";
+    }
+
+    /// <summary>
+    /// Recreates the slot and autosave managers for the current game after a disc open, a
+    /// save-directory change, or a slot-count change.
+    /// </summary>
+    private void RefreshSaveStateManagers()
+    {
+        _settings.SaveDirectory = _settings.ResolveSaveDirectory();
+        _settings.SaveSlotCount = Math.Clamp(_settings.SaveSlotCount, 1, 100);
+        SaveStateLayout.MigrateLegacyLayout(_settings.SaveDirectory);
+        if (string.IsNullOrWhiteSpace(_gameId))
+        {
+            _slots = new SaveStateSlotManager(_settings.SaveDirectory, _settings.SaveSlotCount);
+            _autoSave = new AutoSaveManager(_settings.SaveDirectory);
+        }
+        else
+        {
+            _slots = SaveStateSlotManager.ForGame(
+                _settings.SaveDirectory,
+                _gameId,
+                _settings.SaveSlotCount);
+            _autoSave = AutoSaveManager.ForGame(_settings.SaveDirectory, _gameId);
+        }
+
+        _slots.Select(Math.Clamp(_settings.SaveSlot, 0, _slots.SlotCount - 1));
+        _lastAutoSaveFrame = -1;
+        _lastAutoSaveUtc = DateTimeOffset.UtcNow;
+        UpdateSlotText();
+        UpdateAutoSaveMenu();
     }
 
     private void OnDiagnosticsBundleAsync(object? sender, RoutedEventArgs e)
@@ -7208,6 +7240,7 @@ public partial class MainWindow : Window, IDisposable
         var previousBiosFolder = _settings.BiosFolder;
         var previousCheatsDirectory = _settings.ResolveCheatsDirectory();
         var previousSaveDirectory = _settings.SaveDirectory;
+        var previousSaveSlotCount = _settings.SaveSlotCount;
         var previousAutoBios = _settings.AutoBios;
         var previousAllowUnsignedDiscs = _settings.AllowUnsignedDiscs;
         var previousOdeRoot = _settings.OdeRoot;
@@ -7245,18 +7278,13 @@ public partial class MainWindow : Window, IDisposable
         if (!string.Equals(
                 previousSaveDirectory,
                 _settings.SaveDirectory,
-                StringComparison.OrdinalIgnoreCase))
+                StringComparison.OrdinalIgnoreCase)
+            || previousSaveSlotCount != _settings.SaveSlotCount)
         {
             // The slot manager and autosave own the configured directory for the whole
-            // session. Recreate both when the path changes so quick save/load, the
-            // Continue shelf, and Game Details all read the same states.
-            _slots = new SaveStateSlotManager(_settings.SaveDirectory, _settings.SaveSlotCount);
-            _slots.Select(Math.Clamp(_settings.SaveSlot, 0, _slots.SlotCount - 1));
-            _autoSave = new AutoSaveManager(_settings.SaveDirectory);
-            _lastAutoSaveFrame = -1;
-            _lastAutoSaveUtc = DateTimeOffset.UtcNow;
-            UpdateSlotText();
-            UpdateAutoSaveMenu();
+            // session. Recreate both when the path or slot count changes so quick save/load,
+            // the Continue shelf, and Game Details all read the same per-game states.
+            RefreshSaveStateManagers();
             RefreshContinueShelf();
         }
 

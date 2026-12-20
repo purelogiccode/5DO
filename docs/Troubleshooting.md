@@ -207,7 +207,7 @@ See [`Audio.md`](Audio.md) for metric definitions and the tap workflow.
 | `failed its CRC check` | Corruption/partial copy; restore from backup. |
 | `missing sections` | Truncated/incomplete state. |
 | BIOS hash warning | The loaded BIOS differs from the one used to write the state; the load continues but may diverge. |
-| Different disc accepted | The loader records the disc hash but does not reject a mismatch; verify the slot metadata/game ID. |
+| Different disc accepted | Desktop slots are per game and reject a state whose header belongs to another game. Raw `--state-in`/manual state imports still record a disc-hash warning and load; verify the state's game ID. |
 | State loads but audio glitches | Live audio is reset on load; the DSP resumes. A WAV may span both timelines. |
 | Thumbnail missing | Optional; the state is still valid. |
 | Metadata missing | The sidecar is optional; the header has game ID/frame count. |

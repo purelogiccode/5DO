@@ -266,6 +266,18 @@ try {
     Copy-PublishTree -Source $cliPath -Destination $staging
     Copy-PublishTree -Source $frontendPath -Destination $staging
 
+    # Per-game config files are shipped as loose JSON files, not embedded resources.
+    # On first run 5DO copies missing files into the user's settings-directory
+    # game-configs/ folder so users can edit them without modifying the bundle.
+    $gameConfigSource = Join-Path $repoRoot 'src/FiveDo.Host/GameConfigs'
+    if (Test-Path -LiteralPath $gameConfigSource) {
+        $gameConfigStaging = Join-Path $staging 'game-configs'
+        New-Item -ItemType Directory -Path $gameConfigStaging -Force | Out-Null
+        foreach ($file in Get-ChildItem -LiteralPath $gameConfigSource -File -Filter '*.json') {
+            Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $gameConfigStaging $file.Name) -Force
+        }
+    }
+
     # Silk.NET loads the loader name (OpenAL32.dll on Windows, libopenal.so on
     # Linux, libopenal.dylib on macOS), not the NuGet package's soft_oal.dll. A
     # bundle that ships only the package name silently falls back to a system
@@ -462,6 +474,7 @@ try {
         "built: $([DateTimeOffset]::UtcNow.ToString('u'))"
         $runtimeNotice
         'apps: FiveDo.Cli and FiveDo (self-contained single-file apphosts)'
+        'per-game configs: game-configs/*.json (seeded into the user settings directory)'
         "launch: $launch"
         ''
         'BIOS ROMs and game images are not included.'

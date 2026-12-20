@@ -274,7 +274,7 @@ per-game profile when a specific title benefits. See `docs/Performance.md` §8.2
 
 ## 5. Game-specific fixes
 
-FreeDOCore carries a `fixmode` bitmask. 4DO maps known game IDs to flags. The C# port keeps the same names and behavior.
+FreeDOCore carries a `fixmode` bitmask for per-game compatibility fixes. 5DO maps game IDs to flags through the bundled database, `GameCompatibility`, and the built-in per-game config files; the original 4DO flag names and behavior are retained.
 
 | Flag | Value | Used for | Behavior |
 |---|---:|---|---|
@@ -283,18 +283,14 @@ FreeDOCore carries a `fixmode` bitmask. 4DO maps known game IDs to flags. The C#
 | `FIX_BIT_TIMING_3` | `0x00000004` | Dinopark Tycoon | `TexelDraw_Scale` multiplies Y by 5 |
 | `FIX_BIT_TIMING_4` | `0x00000008` | Reserved | No core use |
 | `FIX_BIT_TIMING_5` | `0x00000010` | Microcosm | VDLP current/previous bitmap offsets swapped |
-| `FIX_BIT_TIMING_6` | `0x00000020` | Alone in the Dark | Literal CEL Y step uses `(y >> 16) << 1` |
+| `FIX_BIT_TIMING_6` | `0x00000020` | Legacy mapping (no longer assigned) | Retained for old save states; generic CEL models cover the old cases |
 | `FIX_BIT_TIMING_7` | `0x00000040` | Reserved | No core use |
-| `FIX_BIT_GRAPHICS_STEP_Y` | `0x00080000` | Samurai Shodown (EU/US/JP) | Preserve Y instead of X between CELs |
+| `FIX_BIT_GRAPHICS_STEP_Y` | `0x00080000` | Legacy mapping (no longer assigned) | Retained for old save states; generic CEL models cover the old cases |
 
-The 4DO game database also maps:
-
-- `F3AF1B13`, `217344B0` -> `FIX_BIT_TIMING_1`
-- `DBB419FA`, `07C32F10`, `5282889F`, `7340307E` -> `FIX_BIT_TIMING_2`
-- `CB8EE795` -> `FIX_BIT_TIMING_3`
-- `1A370EBA`, `B35C911D` -> `FIX_BIT_TIMING_5`
-- `0511D3D2`, `9F7D72BC`, `E843C635` -> `FIX_BIT_TIMING_6`
-- `2AABA5B9`, `BF61BB32` -> `FIX_BIT_GRAPHICS_STEP_Y`
+The active fix masks are stored on `fixMode` records in `GameDatabase.xml` and mirrored
+by `GameCompatibility.ForGameId` as a fallback when a record does not carry the field.
+Section 5.1.2 lists every active per-ID mapping. Older `FIX_BIT_TIMING_6` and
+`FIX_BIT_GRAPHICS_STEP_Y` assignments are no longer applied.
 
 The game database is derived with attribution from the 4DO project and is distributed as a separate GPL-2.0 data component; the complete text is in [`GPL-2.0.txt`](GPL-2.0.txt). Unknown game IDs get the first 8 hex characters of the MD5, with collision avoidance, matching 4DO. `GameCompatibility` applies the mapping automatically when the CLI or desktop shell opens a disc; `--fix-mode`/`--no-game-fixes` and the per-game override in Settings provide explicit control. The 3,000-frame Alone boot hash is unchanged with `FIX_BIT_TIMING_6` applied.
 
@@ -308,7 +304,121 @@ bonus discs with no data track, not game images. See
 [`GameDatabase.md`](GameDatabase.md) for the schema and the `gamedb` contribution
 workflow.
 
-### 5.1 In-app compatibility panel (UX-40)
+### 5.1 Built-in per-game overrides
+
+5DO ships a small, curated set of per-game settings overrides. This section is the
+authoritative inventory of settings that ship with the application; user-created
+`GameProfiles` and `GameOverrides` are not listed here. For settings that support every
+layer, precedence is an explicit per-game override, then a stored game profile, then a
+built-in automatic override or recommendation, then the global setting.
+
+#### 5.1.1 Curated timing and presentation recommendations
+
+Release bundles ship loose seed files under `game-configs/` for only the titles that
+need special configuration: one `<GAMEID>.json` per covered game ID. Source seed files
+live in `src/FiveDo.Host/GameConfigs/` and are not embedded in the executable. On
+startup 5DO copies each missing seed to
+`<data-directory>/game-configs/<GAMEID>.json` without overwriting existing user files.
+The user file is the editable source of truth for that game and contains `schemaVersion`,
+`gameId`, optional `title`, `recommended` (the built-in timing/overscan recommendation),
+`overrides` (per-game settings UI/CLI preferences), and an optional `profile` (full game
+profile snapshot). Editing `recommended` changes the automatic recommendation for that
+game; removing it disables the bundled default for that game.
+
+`GameTuningRecommendations` loads the bundled seed files at startup for the
+Compatibility catalog and title matching. The runtime applies the loaded `<data>` file's
+`recommended` section when **AutoGameFixes** is enabled and the game has no stored
+`profile`; **AutoGameFixes** is on by default and can be changed in **Settings >
+Emulation > Apply built-in per-game fixes and configuration automatically**. The
+Compatibility panel shows and can persist the same values. A per-game `overrides` field,
+a stored profile, or disabling **AutoGameFixes** opts out; live settings are never
+mutated by the automatic path.
+
+| Title | 4DO game ID(s) | Built-in setting |
+|---|---|---|
+| AutoBahn Tokio | `7DF1AD3E`, `634269C2` (demo) | ARM timing `Arm60Datasheet`; CEL timing `OperaBusy`; other timings default |
+| Eye of Typhoon, The | `F172CAB6`, `52B81082`, `11E49BBD` | Overscan `Left=4, Top=0, Right=4, Bottom=4` native pixels |
+| Super Street Fighter II Turbo/X | `07C32F10`, `5282889F`, `CE57F905`, `DBB419FA`, `7340307E` | CEL timing `FreeDoCompatible` (keeps the character/title intro synced with its audio even under the Accuracy profile); Overscan `Left=16, Top=8, Right=16, Bottom=8` native pixels (hides the 320x240 frame borders around the 288x224 active game image) |
+
+#### 5.1.2 Compatibility fix masks
+
+`GameDatabase.xml` carries `fixMode` on these records, and `GameCompatibility` mirrors
+the same IDs in its fallback table. Flag behavior is defined in the table at the top of
+section 5.
+
+| Title | 4DO game ID(s) | Fix mode |
+|---|---|---|
+| Crash 'n Burn | `F3AF1B13` (JP), `217344B0` (US) | `BitTiming1` (`0x00000001`) |
+| Super Street Fighter II Turbo | `07C32F10` (US), `5282889F` (EU), `DBB419FA` (CA-US) | `BitTiming2` (`0x00000002`) |
+| Super Street Fighter II X - Grand Master Challenge | `7340307E` (JP) | `BitTiming2` (`0x00000002`) |
+| DinoPark Tycoon | `CB8EE795` (US) | `BitTiming3` (`0x00000004`) |
+| Microcosm | `1A370EBA` (JP), `B35C911D` (US) | `BitTiming5` (`0x00000010`) |
+
+#### 5.1.3 Input-device overrides
+
+`GameDatabase.xml` `inputDevices` values replace the default eight-joypad layout.
+Omitted ports remain joypads, and the layout is one-based (`1=...` is controller port 1).
+`GameControlDefaults` parses these specs and applies them before the global input layout.
+
+| Title | 4DO game ID(s) | Port layout |
+|---|---|---|
+| Corpse Killer | `4A39F30D` (US), `F47EE24A` (JP) | `1=joypad,2=lightgun` |
+| Crime Patrol | `E8FBE61C` (US) | `1=joypad,2=lightgun` |
+| Crime Patrol Arcade CD-ROM | `D49FDCB0` (US) | `1=arcade-lightgun` |
+| Demolition Man | `C50DEBA2` (JP), `CF43E695` (US) | `1=joypad` |
+| Drug Wars | `F3BB8F83` (US) | `1=joypad,2=lightgun` |
+| Last Bounty Hunter, The | `F59975A5` (US) | `1=joypad,2=lightgun` |
+| Mad Dog II - the Lost Gold | `A9444052`, `EB5821D5` (US) | `1=joypad,2=lightgun` |
+| Mad Dog II - the Lost Gold (Arcade) | `DAF9F54F` (US) | `1=arcade-lightgun` |
+| Mad Dog McCree | `9B55D282` (US) | `1=joypad,2=lightgun` |
+| Orbatak (Arcade) | `B6B3F5B2` (US) | `1=orbatak-trackball` |
+| Shootout at Old Tucson (Arcade) | `EA068273` (US) | `1=arcade-lightgun` |
+| Shootout at Old Tucson Arcade CD-ROM | `1E239D63` (US) | `1=arcade-lightgun` |
+| Space Pirates | `07D402D1` (US) | `1=joypad,2=lightgun` |
+| Who Shot Johnny Rock | `98440C80` (US) | `1=joypad,2=lightgun` |
+
+`GameControlDefaults` also has title-prefix fallbacks for alternate library titles that
+do not resolve to a database record: **Crime Patrol 2** uses
+`1=joypad,2=lightgun`, **Orbatak** uses an Orbatak trackball on port 1, and **The Last
+Bounty Hunter** uses `1=joypad,2=lightgun`. The other known prefixes mirror the database
+layouts above.
+
+#### 5.1.4 BIOS overrides
+
+A user BIOS override wins first. Otherwise `BiosLibrary.SelectForGame` uses the database
+`bios`/`bios2` fields, then the filename-based `BiosGameRequirements` rules. The table
+below lists every explicit title override.
+
+| Game | Match | BIOS |
+|---|---|---|
+| Powers Kingdom (Europe) | Database `bios` on `14F7638D` | Panasonic FZ-10E (Anvil) — `a48e6746bd7edec0f40cff078f0bb19f` |
+| Powers Kingdom (Europe) | Filename fallback | Same Panasonic FZ-10E (Anvil) BIOS |
+| Worldcup Super Stadium | Database `bios`/`bios2` on `56927592` | Panasonic FZ-10J — `20706f726c22d79d3c385e215d7428e2`; BIOS2 Panasonic FZ-1J Kanji font — `c23fb5d5e6bb1c240d02cf968972be37` |
+| Slayer (Europe) | Filename fallback | Panasonic FZ-1 — `f47264dd47fe30f73ab3c010015c155b` |
+| Slayer (USA) | Filename fallback | Panasonic FZ-10 — `51f2f43ae2f3508a14d9f56597e2d3ce` |
+
+Separately, titles whose database name or filename contains `Arcade` are eligible for
+patched/No-RSA arcade BIOS images during automatic selection.
+
+#### 5.1.5 Compatibility-panel-only recommendations
+
+The compatibility catalog (`docs/data/compatibility.json`) can show additional
+recommendations that are not automatic startup overrides. They are applied only when the
+user chooses **Apply Recommended Settings** in **Disc > Compatibility...**.
+
+- **Jurassic Park Interactive** — CEL timing `OperaBusy`.
+- **PAL1 region** — all-European catalog titles *Immercenary*, *John Madden NFL
+  Football*, *Remute 3D*, *Striker - World Cup Special*, *True Golf Classics - Pebble
+  Beach Golf Links*, and *We Got It*.
+- **Unanimous-evidence BIOS** — *Ishida Yoshio Kudan no Igo Seiha*, *Konpeki no Kantai*,
+  *Mirai Shounen Conan - Digital Library*, *Olympic Summer Games*, *Orbatak*, and
+  *Slayer* recommend Panasonic FZ-10 (`panafz10`); *Worldcup Super Stadium* recommends
+  Panasonic FZ-10J (`panafz10j.bin`).
+- **Catalog-note input inference** — *Crime Patrol*, *Mad Dog II - the Lost Gold*,
+  *Orbatak*, and *Shootout at Old Tucson*. The automatic database layouts in §5.1.3 are
+  more specific where both exist.
+
+### 5.2 In-app compatibility panel (UX-40)
 
 **Disc > Compatibility...** opens the panel for the current game. The data comes from the
 embedded copy of `docs/data/compatibility.json`, which carries the playability-ledger
@@ -337,26 +447,23 @@ The recommendation is deliberately conservative:
 - **Input** is inferred only from explicit lightgun, arcade-lightgun, mouse, flightstick,
   or trackball notes.
 - **CEL** is `OperaBusy` for Jurassic Park Interactive and for AutoBahn Tokio (with
-  `Arm60Datasheet`), matching [KnownIssues.md](KnownIssues.md).
+  `Arm60Datasheet`), matching [KnownIssues.md](KnownIssues.md); the Super Street Fighter
+  II Turbo/X family uses `FreeDoCompatible` (§5.1.1).
 - **ARM timing** is `Arm60Datasheet` only for AutoBahn Tokio; all other titles keep the
   FreeDO-compatible default.
 - **Overscan** is a 4-pixel left, 4-pixel right, and 4-pixel bottom native-pixel crop for
   The Eye of Typhoon variants (game IDs `F172CAB6`, `52B81082`, and `11E49BBD`), hiding
-  the game's CRT overscan edge pixels without changing emulation.
+  the game's CRT overscan edge pixels without changing emulation. The Super Street
+  Fighter II Turbo/X family uses a 16-pixel left, 8-pixel top, 16-pixel right, and
+  8-pixel bottom crop, removing the black borders around the 288x224 active image.
 - **Fix mode** comes from the existing game-ID database mapping.
 
-**Curated per-game recommendations** are keyed by 4DO game ID in
-`GameTuningRecommendations`:
-
-| Title | 4DO game ID(s) | Recommendation |
-|---|---|---|
-| AutoBahn Tokio | `7DF1AD3E`, `634269C2` (demo) | `Arm60Datasheet` + `OperaBusy` CEL timing; other timings default |
-| Eye of Typhoon, The | `F172CAB6`, `52B81082`, `11E49BBD` | Overscan `Left=4, Top=0, Right=4, Bottom=4` native pixels |
-| Super Street Fighter II Turbo/X | `07C32F10`, `5282889F`, `CE57F905`, `DBB419FA`, `7340307E` | `FreeDoCompatible` CEL timing (keeps the character/title intro synced with its audio even under the Accuracy profile) |
-
-When **AutoGameFixes** is enabled, these recommendations are applied at game start if the
-title has no per-game profile; an explicit profile always wins. The Compatibility panel
-shows the same values.
+**Curated per-game recommendations** are loaded from the editable per-game JSON files in
+`<data-directory>/game-configs/<GAMEID>.json` (seeded from the loose bundled
+`game-configs/` folder) and applied by game ID; §5.1.1 lists every entry. When
+**AutoGameFixes** is enabled, these recommendations are applied at game start if the
+title has no per-game profile; explicit overrides and profiles always win. The
+Compatibility panel shows the same values.
 
 **Apply Recommended Settings** writes only per-game overrides/profile fields. An explicit
 user region, BIOS, input-device, fix-mode, timing, or overscan override is kept and
@@ -545,7 +652,7 @@ Use this table when testing real discs. Record the disc hash/ID, BIOS, build, an
 | Alone in the Dark | USA | `9f7d72bc` | `panafz1` | 0.0.0 | **Pass** | **In-game staircase/room with an upright character; Begin/Resume menu and intro; A pulses leave the intro wait; scripted room movement with save/load roundtrip** | Non-silent DSP output; 10 s peak 20617, RMS ~1.9k | **Works**: D-pad/A change the scene; `Up, Left, A, Down` reaches the menu, A starts the intro; A every 300 frames advances the cutscene; `Up, Left, A, Down, Right` moves the character in the room | The CEL transposition fix restored the character's upright orientation. The media pulse alone does not advance the intro; A input does. The 39,800 movement state roundtrips (`0x44C7576B` -> `0xE490C8C7` twice) | Intro/loading 60 s |
 | Gex | USA/EU | `f73f7d08` | `panafz1` | 0.0.0 | **Pass** | **Attract/level renders at 12,000 frames (3D platform scene with HUD)** | Non-silent DSP output; 10 s peak 29733, RMS ~3.0k/3.1k, 0 clipped | Not yet scripted | 12,000-frame hash `0x6B8760C9`, `PC 0x000876E8`; 0/120-frame save-state roundtrips are deterministic | Not tested |
 | Need for Speed | USA/EU | `9ec810c5` | `panafz1` | 0.0.0 | **Pass** | **Attract/menu renders at 12,000 frames (car FMV and menu)** | Non-silent DSP output; 10 s peak 29951, RMS ~5.3k/5.0k, 0 clipped | Not yet scripted | 12,000-frame hash `0x95730015`, `PC 0x0001055C`; roundtrips deterministic | Not tested |
-| Super Street Fighter II Turbo | USA/EU/JP | `07c32f10`, `5282889f`, `ce57f905`, `dbb419fa`, `7340307e` | `panafz1` | 0.0.0 | **Pass** | **Attract demo plays a CPU match (title, character intro, fight, ending) at 2,000-10,000 frames; scripted X/A/D-pad menu sequence reaches Super Battle Round 1** | Non-silent DSP output; 10 s peak 21248, RMS ~1.6k/1.5k, 0 clipped | **Works**: X opens/bypasses the demo and confirms menus, A selects speed/characters, D-pad moves; `docs/scripts/ssf2x-super-battle.txt` reaches Round 1 at 4,080 frames | 12,000-frame transition hash `0x110E7DC5`, `PC 0x00010548`; the 4DO fix mask is `0x2`; curated recommendation keeps FreeDo CEL timing so the intro stays synced with audio under the Accuracy profile; roundtrips deterministic | Not tested |
+| Super Street Fighter II Turbo | USA/EU/JP | `07c32f10`, `5282889f`, `ce57f905`, `dbb419fa`, `7340307e` | `panafz1` | 0.0.0 | **Pass** | **Attract demo plays a CPU match (title, character intro, fight, ending) at 2,000-10,000 frames; scripted X/A/D-pad menu sequence reaches Super Battle Round 1** | Non-silent DSP output; 10 s peak 21248, RMS ~1.6k/1.5k, 0 clipped | **Works**: X opens/bypasses the demo and confirms menus, A selects speed/characters, D-pad moves; `docs/scripts/ssf2x-super-battle.txt` reaches Round 1 at 4,080 frames | 12,000-frame transition hash `0x110E7DC5`, `PC 0x00010548`; the compatibility fix mask is `0x2`; curated recommendation keeps FreeDo CEL timing so the intro stays synced with audio under the Accuracy profile and applies the `16,8,16,8` native-pixel overscan crop around the 288x224 active image; roundtrips deterministic | Not tested |
 | Total Eclipse | USA | `09c0efb1` | `panafz1` | 0.0.0 | **Pass** | **Intro/gameplay renders at 12,000 frames (spaceship over terrain)** | Non-silent DSP output; 10 s peak 16382, RMS ~2.8k (mono duplicated), 0 clipped | Not yet scripted | 12,000-frame hash `0x280E8346`, `PC 0x000106A4`; roundtrips deterministic | Not tested |
 | Killing Time | USA (RE1) | `2ddbb4aa` | `panafz1` | 0.0.0 | **Pass** | **Title menu (START/OPTIONS/LOAD GAME) renders at 12,000 frames** | Non-silent DSP output; 10 s peak 32333, RMS ~5.6k/6.4k, 0 clipped | Not yet scripted | 12,000-frame hash `0xF23DE48C`, `PC 0x000A4128`; static menu; roundtrips deterministic | Not tested |
 | Theme Park | USA | `33e5afe4` | `panafz1` | 0.0.0 | **Pass** | **Title/menu screen renders at 12,000 frames** | DSP runs, but the captured 10 s menu is silent (peak 0) | Not yet scripted | 12,000-frame hash `0x55B0AC11`, `PC 0x0002063C`; static menu; roundtrips deterministic | Not tested |
@@ -2010,7 +2117,7 @@ Local corpus (user-provided, not distributed; see [`TestCorpus.md`](TestCorpus.m
 Suggested additional coverage:
 
 - A CD-streaming title with FMV/audio.
-- A title with a known 4DO fix flag not represented above.
+- A title with a known fix flag not represented above.
 - A homebrew/test disc if available.
 
 ---

@@ -342,6 +342,7 @@ public sealed class CompatibilityCatalogTests
             null);
         Assert.NotNull(info);
         Assert.Equal(CelTimingMode.FreeDoCompatible, info.RecommendedCelTiming);
+        Assert.Equal(new CropInsets(16, 8, 16, 8), info.RecommendedOverscan);
 
         var settings = new AppSettings
         {
@@ -356,12 +357,13 @@ public sealed class CompatibilityCatalogTests
         Assert.Equal(ArmTimingMode.Arm60Datasheet, effective.ArmTiming);
         Assert.Equal(ClioTimerMode.OperaScheduler, effective.ClioTimers);
         Assert.Equal(CdromTimingMode.OperaCycleBased, effective.CdromTiming);
+        Assert.Equal(new CropInsets(16, 8, 16, 8), effective.ResolveOverscan());
         Assert.Equal(CelTimingMode.OperaBusy, settings.CelTiming);
 
         settings.AutoGameFixes = false;
-        Assert.Equal(
-            CelTimingMode.OperaBusy,
-            settings.CreateEffectiveForGame("5282889F").CelTiming);
+        AppSettings disabled = settings.CreateEffectiveForGame("5282889F");
+        Assert.Equal(CelTimingMode.OperaBusy, disabled.CelTiming);
+        Assert.Equal(CropInsets.None, disabled.ResolveOverscan());
 
         settings.AutoGameFixes = true;
         settings.SetGameProfile(
@@ -370,6 +372,80 @@ public sealed class CompatibilityCatalogTests
         Assert.Equal(
             CelTimingMode.OperaBusy,
             settings.CreateEffectiveForGame("5282889F").CelTiming);
+    }
+
+    [Fact]
+    public void StreetFighterII_AppliesOverscanCropForEveryRelease()
+    {
+        var expected = new CropInsets(16, 8, 16, 8);
+        string[] gameIds =
+        [
+            "07C32F10",
+            "5282889F",
+            "CE57F905",
+            "DBB419FA",
+            "7340307E",
+        ];
+
+        foreach (var gameId in gameIds)
+        {
+            GameTuningRecommendation? recommendation = GameTuningRecommendations.ForGameId(gameId);
+            Assert.NotNull(recommendation);
+            Assert.Equal(CelTimingMode.FreeDoCompatible, recommendation.CelTiming);
+            Assert.Equal(expected, recommendation.Overscan);
+
+            var settings = new AppSettings();
+            Assert.True(settings.TryResolveManualCrop(gameId, out CropInsets crop));
+            Assert.Equal(expected, crop);
+            Assert.Equal(expected, settings.CreateEffectiveForGame(gameId).ResolveOverscan());
+            Assert.Equal(CropInsets.None, settings.ResolveOverscan());
+
+            settings.AutoGameFixes = false;
+            Assert.False(settings.TryResolveManualCrop(gameId, out _));
+            Assert.Equal(CropInsets.None, settings.CreateEffectiveForGame(gameId).ResolveOverscan());
+
+            settings.AutoGameFixes = true;
+            GameSettingsOverrides.Set(settings, gameId, "overscan", "0,0,0,0");
+            Assert.True(settings.TryResolveManualCrop(gameId, out CropInsets disabled));
+            Assert.Equal(CropInsets.None, disabled);
+            Assert.Equal(CropInsets.None, settings.CreateEffectiveForGame(gameId).ResolveOverscan());
+        }
+    }
+
+    [Fact]
+    public void StreetFighterIIConfig_MatchesTurboAndXCatalogTitles()
+    {
+        var expected = new CropInsets(16, 8, 16, 8);
+        CompatibilityInfo? turbo = CompatibilityCatalog.Default.Find(
+            "Super Street Fighter II Turbo",
+            null);
+        CompatibilityInfo? x = CompatibilityCatalog.Default.Find(
+            "Super Street Fighter II X - Grand Master Challenge",
+            null);
+        Assert.NotNull(turbo);
+        Assert.NotNull(x);
+        Assert.Equal(expected, turbo.RecommendedOverscan);
+        Assert.Equal(expected, x.RecommendedOverscan);
+        Assert.Equal(
+            expected,
+            GameTuningRecommendations
+                .ForTitle("Super Street Fighter II X - Grand Master Challenge")?
+                .Overscan);
+    }
+
+    [Fact]
+    public void BundledGameConfigFiles_LoadEveryCuratedGameWithoutEmbedding()
+    {
+        var files = GameTuningRecommendations.BundledFilePaths();
+        Assert.Equal(10, files.Count);
+        Assert.Contains(files, path => path.EndsWith("7DF1AD3E.json", StringComparison.Ordinal));
+        Assert.Contains(files, path => path.EndsWith("634269C2.json", StringComparison.Ordinal));
+        Assert.Contains(files, path => path.EndsWith("F172CAB6.json", StringComparison.Ordinal));
+        Assert.Contains(files, path => path.EndsWith("5282889F.json", StringComparison.Ordinal));
+        Assert.Contains(files, path => path.EndsWith("7340307E.json", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            typeof(GameTuningRecommendations).Assembly.GetManifestResourceNames(),
+            name => name.StartsWith("FiveDo.Host.GameConfigs.", StringComparison.Ordinal));
     }
 
     [Theory]

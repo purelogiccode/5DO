@@ -138,7 +138,7 @@ public static class MachineOptionRegistry
         new(
             "fixMode",
             "fix mode",
-            "Per-game 4DO compatibility fix mask.",
+            "Per-game compatibility fix mask.",
             "None",
             "0x00000000-0xFFFFFFFF",
             "--fix-mode",

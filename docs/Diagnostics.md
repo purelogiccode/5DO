@@ -564,7 +564,8 @@ dotnet run --project src/FiveDo.Cli -- state slots artifacts/states --json
 ```
 
 `state inspect` validates every section CRC and reports the header/section table.
-`state slots` uses the fast header path and reports metadata/thumbnail paths.
+`state slots` uses the fast header path and reports metadata/thumbnail paths for each
+per-game directory under the save root (add `--game <id>` to select one game).
 
 For divergence:
 

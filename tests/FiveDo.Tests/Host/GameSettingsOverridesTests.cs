@@ -624,6 +624,17 @@ public sealed class GameSettingsOverridesTests
     }
 
     [Fact]
+    public void AudioSyncOverride_AcceptsExpandedRangeEndpoints()
+    {
+        var settings = new AppSettings();
+        GameSettingsOverrides.Set(settings, "ABC123", "audio-sync", "512");
+        Assert.Equal(512, settings.CreateEffectiveForGame("ABC123").AudioSyncMilliseconds);
+
+        GameSettingsOverrides.Set(settings, "ABC123", "audio-sync", "-512");
+        Assert.Equal(-512, settings.CreateEffectiveForGame("ABC123").AudioSyncMilliseconds);
+    }
+
+    [Fact]
     public void FixModeAutomatic_ClearsExplicitMaskInsteadOfForcingNone()
     {
         var settings = new AppSettings();
@@ -672,8 +683,8 @@ public sealed class GameSettingsOverridesTests
     [InlineData("cd-volume", "1.1")]
     [InlineData("run-ahead", "3")]
     [InlineData("frame-delay", "9")]
-    [InlineData("audio-sync", "251")]
-    [InlineData("audio-sync", "-251")]
+    [InlineData("audio-sync", "513")]
+    [InlineData("audio-sync", "-513")]
     [InlineData("nvram-version", "10")]
     [InlineData("active-input-devices", "9")]
     [InlineData("random-seed", "0xZZ")]

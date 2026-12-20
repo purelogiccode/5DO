@@ -103,7 +103,10 @@ public sealed class CliLibraryDataTests
             Assert.Equal(0, json.RootElement.GetProperty("deleted").GetInt32());
         }
 
-        Assert.True(File.Exists(Path.Combine(save, "slot-00.tdos")));
+        string orphanState = Path.Combine(
+            SaveStateLayout.GetGameDirectory(save, "DEADBEEF"),
+            "slot-00.tdos");
+        Assert.True(File.Exists(orphanState));
         Assert.True(File.Exists(orphanScreenshot));
         Assert.True(File.Exists(orphanCheat));
 
@@ -119,7 +122,7 @@ public sealed class CliLibraryDataTests
             Assert.True(json.RootElement.GetProperty("deleted").GetInt32() >= 3);
         }
 
-        Assert.False(File.Exists(Path.Combine(save, "slot-00.tdos")));
+        Assert.False(File.Exists(orphanState));
         Assert.False(File.Exists(orphanScreenshot));
         Assert.False(File.Exists(orphanCheat));
         Assert.Null(LibraryMetadataCatalog.Load(metadata).Find("DEADBEEF", string.Empty));
@@ -141,9 +144,11 @@ public sealed class CliLibraryDataTests
 
     private static void WriteState(string save, int slot, string gameId, string gameName)
     {
-        File.WriteAllBytes(Path.Combine(save, $"slot-{slot:D2}.tdos"), new byte[32]);
+        string gameDirectory = SaveStateLayout.GetGameDirectory(save, gameId);
+        Directory.CreateDirectory(gameDirectory);
+        File.WriteAllBytes(Path.Combine(gameDirectory, $"slot-{slot:D2}.tdos"), new byte[32]);
         File.WriteAllText(
-            Path.Combine(save, $"slot-{slot:D2}.json"),
+            Path.Combine(gameDirectory, $"slot-{slot:D2}.json"),
             JsonSerializer.Serialize(
                 new SaveStateSlotMetadata(
                     slot,

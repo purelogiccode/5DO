@@ -140,7 +140,9 @@ public static class AppSettingsStore
         var resolved = path ?? DefaultPath;
         if (!File.Exists(resolved))
         {
-            return CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
+            AppSettings defaults = CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
+            LoadGameConfigs(defaults, resolved);
+            return defaults;
         }
 
         try
@@ -150,6 +152,7 @@ public static class AppSettingsStore
                 json,
                 AppSettingsJsonContext.Default.AppSettings)
                 ?? throw new JsonException("The settings file root must be a JSON object.");
+            ApplyLegacyPerGameSettings(json, settings);
             int loadedVersion = settings.SettingsVersion;
             if (settings.SettingsVersion > AppSettings.CurrentVersion)
             {
@@ -571,6 +574,7 @@ public static class AppSettingsStore
             }
 
             settings.SettingsVersion = AppSettings.CurrentVersion;
+            LoadGameConfigs(settings, resolved);
             return settings;
         }
         catch (JsonException exception)
@@ -580,7 +584,9 @@ public static class AppSettingsStore
                 exception,
                 "Settings file {Path} is invalid; using defaults.",
                 resolved);
-            return CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
+            AppSettings defaults = CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
+            LoadGameConfigs(defaults, resolved);
+            return defaults;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -589,8 +595,65 @@ public static class AppSettingsStore
                 exception,
                 "Settings file {Path} could not be read; using defaults.",
                 resolved);
-            return CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
+            AppSettings defaults = CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
+            LoadGameConfigs(defaults, resolved);
+            return defaults;
         }
+    }
+
+    private static void ApplyLegacyPerGameSettings(string json, AppSettings settings)
+    {
+        LegacyPerGameSettingsData? legacy = JsonSerializer.Deserialize(
+            json,
+            AppSettingsJsonContext.Default.LegacyPerGameSettingsData);
+        if (legacy is null)
+        {
+            return;
+        }
+
+        if (legacy.BiosOverrides is not null)
+        {
+            settings.BiosOverrides = legacy.BiosOverrides;
+        }
+
+        if (legacy.FixModeOverrides is not null)
+        {
+            settings.FixModeOverrides = legacy.FixModeOverrides;
+        }
+
+        if (legacy.FilterOverrides is not null)
+        {
+            settings.FilterOverrides = legacy.FilterOverrides;
+        }
+
+        if (legacy.RegionOverrides is not null)
+        {
+            settings.RegionOverrides = legacy.RegionOverrides;
+        }
+
+        if (legacy.InputDeviceOverrides is not null)
+        {
+            settings.InputDeviceOverrides = legacy.InputDeviceOverrides;
+        }
+
+        if (legacy.GameProfiles is not null)
+        {
+            settings.GameProfiles = legacy.GameProfiles;
+        }
+
+        if (legacy.GameOverrides is not null)
+        {
+            settings.GameOverrides = legacy.GameOverrides;
+        }
+    }
+
+    private static void LoadGameConfigs(AppSettings settings, string resolvedSettingsPath)
+    {
+        string directory = GameConfigStore.GetDirectoryForSettingsPath(resolvedSettingsPath);
+        string? seedDirectory = PathsEqual(resolvedSettingsPath, DefaultPath)
+            ? GameConfigStore.GetApplicationSeedDirectory()
+            : null;
+        GameConfigStore.LoadInto(settings, directory, seedDirectory);
     }
 
     private static AppSettings CreateDefaultsWithSecrets(
@@ -718,6 +781,13 @@ public static class AppSettingsStore
         }
 
         settings.SettingsVersion = AppSettings.CurrentVersion;
+        if (!GameConfigStore.SaveFromSettings(
+                settings,
+                GameConfigStore.GetDirectoryForSettingsPath(resolved)))
+        {
+            return false;
+        }
+
         return AtomicFile.WriteAllText(
             resolved,
             JsonSerializer.Serialize(settings, AppSettingsJsonContext.Default.AppSettings),
