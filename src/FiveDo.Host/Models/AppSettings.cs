@@ -500,6 +500,11 @@ public sealed class AppSettings
     [JsonIgnore]
     internal HashSet<string> GameConfigFileIds { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Gets bundled seed markers loaded from per-game config files.</summary>
+    [JsonIgnore]
+    internal IDictionary<string, GameConfigSeedMarker> GameConfigSeedMarkers { get; } =
+        new Dictionary<string, GameConfigSeedMarker>(StringComparer.Ordinal);
+
     /// <summary>Gets per-game disc-patch profiles keyed by 4DO game ID.</summary>
     [JsonIgnore]
     public IDictionary<string, DiscPatchProfile> DiscPatchProfiles { get; set; } =

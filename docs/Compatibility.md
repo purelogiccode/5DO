@@ -320,10 +320,14 @@ live in `src/FiveDo.Host/GameConfigs/` and are not embedded in the executable. O
 startup 5DO copies each missing seed to
 `<data-directory>/game-configs/<GAMEID>.json` without overwriting existing user files.
 The user file is the editable source of truth for that game and contains `schemaVersion`,
-`gameId`, optional `title`, `recommended` (the built-in timing/overscan recommendation),
-`overrides` (per-game settings UI/CLI preferences), and an optional `profile` (full game
-profile snapshot). Editing `recommended` changes the automatic recommendation for that
-game; removing it disables the bundled default for that game.
+`gameId`, optional `title`, optional seed tracking (`seedRevision` and
+`seedRecommendationHash`), `recommended` (the built-in timing/overscan recommendation),
+`overrides` (per-game settings UI/CLI preferences), and optional `profile`,
+`inputProfile`, and `discPatchProfile` sections. Editing `recommended` changes the
+automatic recommendation for that game; removing it disables the bundled default for
+that game. When a later release increments `seedRevision`, startup updates `recommended`
+only if it still matches the stored seed hash; user edits to `recommended` and all other
+sections are preserved. Older unmarked user files are left untouched.
 
 `GameTuningRecommendations` loads the bundled seed files at startup for the
 Compatibility catalog and title matching. The runtime applies the loaded `<data>` file's

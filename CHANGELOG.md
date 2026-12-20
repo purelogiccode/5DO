@@ -26,7 +26,10 @@ interpolation, void-bar, and live-clock features.
   Game configs** shows the current game's file path and opens the folder.
   Release bundles ship loose `game-configs/*.json` seed files only for games that need
   special configuration (source: `src/FiveDo.Host/GameConfigs/`) and copy missing seeds
-  into the user settings folder on startup without overwriting user edits.
+  into the user settings folder on startup without overwriting user edits. Seed files
+  and user files carry `seedRevision` plus a recommendation hash so a later release can
+  update an untouched bundled recommendation while preserving any user-modified
+  recommendation and all other user sections.
   `GameTuningRecommendations` applies the loaded file's `recommended` section when
   **AutoGameFixes** is enabled and the game has no stored profile; overrides and profiles
   always win. The Super Street Fighter II Turbo/X family (`07C32F10`, `5282889F`,

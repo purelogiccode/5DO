@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FiveDo.Core;
@@ -11,6 +13,9 @@ using FiveDo.Storage;
 using FiveDo.Video;
 
 namespace FiveDo.Host;
+
+/// <summary>Identifies the bundled recommendation revision recorded in a user config file.</summary>
+internal readonly record struct GameConfigSeedMarker(int Revision, string RecommendationHash);
 
 /// <summary>One user-editable per-game configuration file.</summary>
 internal sealed class GameConfigDocument
@@ -23,6 +28,12 @@ internal sealed class GameConfigDocument
 
     /// <summary>Gets or sets the human-readable title recorded in the file.</summary>
     public string? Title { get; set; }
+
+    /// <summary>Gets or sets the bundled seed revision that last updated this file.</summary>
+    public int? SeedRevision { get; set; }
+
+    /// <summary>Gets or sets the hash of the bundled recommendation last seeded into this file.</summary>
+    public string? SeedRecommendationHash { get; set; }
 
     /// <summary>Gets or sets the bundled special-game recommendation, applied when AutoGameFixes is enabled.</summary>
     public GameTuningRecommendation? Recommended { get; set; }
@@ -79,6 +90,7 @@ internal sealed class LegacyPerGameSettingsData
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(GameConfigDocument))]
+[JsonSerializable(typeof(GameTuningRecommendation))]
 internal sealed partial class GameConfigJsonContext : JsonSerializerContext;
 
 /// <summary>
@@ -115,6 +127,15 @@ internal static class GameConfigStore
     {
         ArgumentNullException.ThrowIfNull(document);
         return JsonSerializer.Serialize(document, GameConfigJsonContext.Default.GameConfigDocument);
+    }
+
+    internal static string ComputeRecommendationHash(GameTuningRecommendation? recommendation)
+    {
+        string canonical = JsonSerializer.Serialize(
+            recommendation,
+            GameConfigJsonContext.Default.GameTuningRecommendation);
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
+        return Convert.ToHexStringLower(hash);
     }
 
     internal static GameConfigDocument DeserializeDocument(string json, string fallbackGameId)
@@ -159,14 +180,43 @@ internal static class GameConfigStore
             try
             {
                 string fallbackId = Path.GetFileNameWithoutExtension(sourcePath);
-                GameConfigDocument document = ReadDocument(sourcePath, fallbackId);
-                string targetPath = GetConfigPath(userDirectory, document.GameId);
-                if (File.Exists(targetPath))
+                GameConfigDocument source = ReadDocument(sourcePath, fallbackId);
+                int sourceRevision = source.SeedRevision ?? 1;
+                source.SeedRevision = sourceRevision;
+                source.SeedRecommendationHash = ComputeRecommendationHash(source.Recommended);
+                string targetPath = GetConfigPath(userDirectory, source.GameId);
+                if (!File.Exists(targetPath))
+                {
+                    _ = WriteDocument(userDirectory, source);
+                    continue;
+                }
+
+                GameConfigDocument existing = ReadDocument(targetPath, source.GameId);
+                if (existing.SeedRevision is null && existing.SeedRecommendationHash is null)
+                {
+                    // Unmarked user files predate seed tracking; never rewrite them.
+                    continue;
+                }
+
+                if ((existing.SeedRevision ?? 0) >= sourceRevision)
                 {
                     continue;
                 }
 
-                WriteDocument(userDirectory, document);
+                bool recommendationUntouched =
+                    !string.IsNullOrWhiteSpace(existing.SeedRecommendationHash)
+                    && string.Equals(
+                        ComputeRecommendationHash(existing.Recommended),
+                        existing.SeedRecommendationHash,
+                        StringComparison.OrdinalIgnoreCase);
+                if (recommendationUntouched)
+                {
+                    existing.Recommended = source.Recommended;
+                }
+
+                existing.SeedRevision = sourceRevision;
+                existing.SeedRecommendationHash = source.SeedRecommendationHash;
+                _ = WriteDocument(userDirectory, existing);
             }
             catch (Exception exception) when (exception is JsonException
                 or ArgumentException
@@ -246,11 +296,23 @@ internal static class GameConfigStore
             string? title = settings.GetGameConfigTitle(gameId)
                 ?? GameDatabase.Default.FindById(gameId)?.Name
                 ?? GameTuningRecommendations.TitleForGameId(gameId);
+            int? seedRevision = null;
+            string? seedHash = null;
+            if (settings.GameConfigSeedMarkers.TryGetValue(
+                    gameId,
+                    out GameConfigSeedMarker marker))
+            {
+                seedRevision = marker.Revision;
+                seedHash = marker.RecommendationHash;
+            }
+
             var document = new GameConfigDocument
             {
                 SchemaVersion = CurrentSchemaVersion,
                 GameId = gameId,
                 Title = title,
+                SeedRevision = seedRevision,
+                SeedRecommendationHash = seedHash,
                 Recommended = recommended,
                 Overrides = overrides,
                 Profile = profile,
@@ -355,6 +417,14 @@ internal static class GameConfigStore
                      .OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             settings.GameConfigFileIds.Add(gameId);
+            if (document.SeedRevision is { } seedRevision
+                && !string.IsNullOrWhiteSpace(document.SeedRecommendationHash))
+            {
+                settings.GameConfigSeedMarkers[gameId] = new GameConfigSeedMarker(
+                    seedRevision,
+                    document.SeedRecommendationHash);
+            }
+
             settings.SetGameConfigTitle(gameId, document.Title);
             settings.SetGameConfigRecommendation(gameId, document.Recommended);
             settings.SetGameProfile(gameId, document.Profile?.Clone());
@@ -433,6 +503,14 @@ internal static class GameConfigStore
         document.Title = string.IsNullOrWhiteSpace(document.Title)
             ? null
             : document.Title.Trim();
+        if (document.SeedRevision is <= 0)
+        {
+            document.SeedRevision = null;
+        }
+
+        document.SeedRecommendationHash = string.IsNullOrWhiteSpace(document.SeedRecommendationHash)
+            ? null
+            : document.SeedRecommendationHash.Trim().ToLowerInvariant();
 
         if (document.Recommended is { } recommended)
         {

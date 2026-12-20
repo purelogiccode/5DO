@@ -252,6 +252,133 @@ public sealed class GameConfigStoreTests
     }
 
     [Fact]
+    public void EnsureSeeded_UpdatesUntouchedRecommendationWhenSeedRevisionIncreases()
+    {
+        using var temp = new TemporaryDirectory();
+        string userDirectory = Path.Combine(temp.Path, "user");
+        string seedDirectory = Path.Combine(temp.Path, "seed");
+        Directory.CreateDirectory(seedDirectory);
+        string seedPath = Path.Combine(seedDirectory, "ABC123.json");
+        File.WriteAllText(
+            seedPath,
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 1,
+              "gameId": "ABC123",
+              "title": "Test Game",
+              "recommended": {
+                "overscan": {
+                  "left": 4,
+                  "top": 0,
+                  "right": 4,
+                  "bottom": 0
+                }
+              }
+            }
+            """);
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+        string userPath = Path.Combine(userDirectory, "ABC123.json");
+        GameConfigDocument first = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(userPath),
+            "ABC123");
+        Assert.Equal(1, first.SeedRevision);
+        Assert.False(string.IsNullOrWhiteSpace(first.SeedRecommendationHash));
+
+        File.WriteAllText(
+            seedPath,
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 2,
+              "gameId": "ABC123",
+              "title": "Test Game",
+              "recommended": {
+                "overscan": {
+                  "left": 8,
+                  "top": 2,
+                  "right": 8,
+                  "bottom": 2
+                }
+              }
+            }
+            """);
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+        GameConfigDocument updated = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(userPath),
+            "ABC123");
+        Assert.Equal(2, updated.SeedRevision);
+        Assert.Equal(new CropInsets(8, 2, 8, 2), updated.Recommended!.Overscan);
+        Assert.NotEqual(first.SeedRecommendationHash, updated.SeedRecommendationHash, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void EnsureSeeded_PreservesEditedRecommendationWhenSeedRevisionIncreases()
+    {
+        using var temp = new TemporaryDirectory();
+        string userDirectory = Path.Combine(temp.Path, "user");
+        string seedDirectory = Path.Combine(temp.Path, "seed");
+        Directory.CreateDirectory(seedDirectory);
+        string seedPath = Path.Combine(seedDirectory, "ABC123.json");
+        File.WriteAllText(
+            seedPath,
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 1,
+              "gameId": "ABC123",
+              "title": "Test Game",
+              "recommended": {
+                "overscan": {
+                  "left": 4,
+                  "top": 0,
+                  "right": 4,
+                  "bottom": 0
+                }
+              }
+            }
+            """);
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+        string userPath = Path.Combine(userDirectory, "ABC123.json");
+        GameConfigDocument edited = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(userPath),
+            "ABC123");
+        edited.Recommended = new GameTuningRecommendation(
+            Overscan: new CropInsets(6, 0, 6, 0));
+        File.WriteAllText(userPath, GameConfigStore.SerializeDocument(edited));
+
+        File.WriteAllText(
+            seedPath,
+            """
+            {
+              "schemaVersion": 1,
+              "seedRevision": 2,
+              "gameId": "ABC123",
+              "title": "Test Game",
+              "recommended": {
+                "overscan": {
+                  "left": 8,
+                  "top": 2,
+                  "right": 8,
+                  "bottom": 2
+                }
+              }
+            }
+            """);
+        GameConfigStore.EnsureSeeded(userDirectory, seedDirectory);
+        GameConfigDocument after = GameConfigStore.DeserializeDocument(
+            File.ReadAllText(userPath),
+            "ABC123");
+        Assert.Equal(2, after.SeedRevision);
+        Assert.Equal(new CropInsets(6, 0, 6, 0), after.Recommended!.Overscan);
+        Assert.Equal(
+            GameConfigStore.ComputeRecommendationHash(new GameTuningRecommendation(
+                Overscan: new CropInsets(8, 2, 8, 2))),
+            after.SeedRecommendationHash,
+            StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void LegacySettings_MigrateIntoPerGameJsonFiles()
     {
         using var temp = new TemporaryDirectory();

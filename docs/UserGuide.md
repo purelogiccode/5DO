@@ -1202,8 +1202,10 @@ default; individual directories can be redirected in **Settings > Paths**, and
 screenshots default to the user's Pictures folder. Per-game settings, profiles,
 controller bindings, and disc-patch records are stored as one editable `<GAMEID>.json`
 file per game under `game-configs/`; older `settings.json` per-game entries migrate
-into that folder automatically. **Settings > Paths > Game configs** shows the current
-game's exact JSON path and has an **Open folder** shortcut.
+into that folder automatically. Each seeded file records `seedRevision` and
+`seedRecommendationHash` so later releases can update untouched recommendations without
+overwriting your edits. **Settings > Paths > Game configs** shows the current game's exact
+JSON path and has an **Open folder** shortcut.
 
 For a USB stick or self-contained folder, place an empty `portable.flag` next to the
 executable or start with `--portable`. Settings, NVRAM, save states, cheats, library

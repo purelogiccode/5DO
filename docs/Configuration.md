@@ -802,6 +802,7 @@ executable. It uses camelCase JSON:
 ```json
 {
   "schemaVersion": 1,
+  "seedRevision": 1,
   "gameId": "5282889F",
   "title": "Super Street Fighter II Turbo",
   "recommended": {
@@ -814,6 +815,12 @@ executable. It uses camelCase JSON:
 }
 ```
 
+- `seedRevision` and `seedRecommendationHash` record the bundled seed revision and hash
+  of the recommendation last seeded. When a later release ships a higher `seedRevision`,
+  startup updates `recommended` only if the current recommendation still matches the
+  stored seed hash. If you edited or removed `recommended`, your version is preserved,
+  and `overrides`, `profile`, `inputProfile`, and `discPatchProfile` are never replaced
+  by a seed update. Older unmarked user files are left untouched.
 - `recommended` holds the built-in special-game recommendation (optional: `armTiming`,
   `celTiming`, `overscan`). Release bundles ship loose `game-configs/*.json` seed files
   for only the games that need special configuration; on startup 5DO copies any missing
