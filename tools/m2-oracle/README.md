@@ -68,10 +68,28 @@ outside `src/` and do not commit it.
 5. Record the capture commands, MAME build identity, hashes, and frame numbers in
    the research notes. Captures containing game content stay local.
 
-The current workspace has no `mame.exe`/`mamedbg.exe` on `PATH` or under `G:\MAME`;
-the M0 scaffolding and synthetic tests are complete, while the first real MAME
-trace/screenshot capture remains pending until a debugger-capable MAME build is
-available.
+## Local oracle capture
+
+A debugger-capable MAME 0.289 binary is available locally at
+`D:\Emulators\MAME\mame.exe`. The reproducible script is
+`tools/m2-oracle/capture-polystar.ps1`; it writes captures to the gitignored
+`artifacts/m2-oracle/polystar/` directory.
+
+The first M0 capture completed against `polystar` with the local ROM/CHD paths:
+
+- `polystar_ppc1_boot.tr` — 667,081 lines, 10 ms of power-on boot (SHA256
+  `59babd3a919fd58298716e73ecbdefc8742c6a58e28899b09a3df263323f96e7`)
+- `polystar_ppc2_boot.tr` — 285,025 lines, 10 ms of power-on boot (SHA256
+  `33666ad02187b16268f0f618c08fc178b22b46dd56876f0132ac8102c622ab4f`)
+- `polystar_1s.png` — 640x240, non-black boot screen (SHA256
+  `ab5cc1e9dde1f6595dcf37b58f4e822eabb0bbfe8eeca22e8237d4a3d19861b3`)
+- `polystar_3s.png` — 640x240 checkpoint (SHA256
+  `671c59a4f79842f259106908af1b5205ee298b0ee21945d6601496f173dd624d`)
+- `polystar_5s.png` — 640x240 checkpoint (SHA256
+  `cff330353ce2afdfaf57c0e1ac8cd27eda3fc5e1d2903f8e86936bcb084071d6`)
+
+The trace files are MAME's disassembly-format trace (`PC: instruction` per line);
+they are local-only and must not be committed because they contain game code.
 
 ## M0 scaffolding status
 
@@ -80,5 +98,6 @@ available.
   raw-frame interfaces, and input snapshot types.
 - `tests/FiveDo.Tests/M2` contains synthetic round-trip and validation tests and
   runs without copyrighted data.
-- The next implementation milestone is M1 (PowerPC 602 interpreter), using the
-  first boot trace produced by this harness.
+- M0 is complete: scaffolding, synthetic state test, local MAME boot traces, and
+  reference screenshots are captured. The next implementation milestone is M1
+  (PowerPC 602 interpreter), using the captured boot traces.
