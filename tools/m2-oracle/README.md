@@ -143,7 +143,7 @@ they are local-only and must not be committed because they contain game code.
 - `M2BoardConfig` provides factories for Polystars, Total Vice, Battle Tryst, Heat of
   Eleven '98, Evil Night, and Hell Night matching MAME's RAM/raster/DIP/optional-device/
   input profiles; synthetic tests construct each machine and verify its wiring.
-- `tests/FiveDo.Tests/M2` now has 84 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 86 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases,
   EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns, CDE DMA and
   unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list rendering,
@@ -227,6 +227,22 @@ they are local-only and must not be committed because they contain game code.
   track switch `211130, 211132, ...`). Remaining M4: MPEG audio, real-set YMZ280B
   validation, and CD-DA validation for the other Konami titles.
 
+### Total Vice local validation
+
+- `M2BoardConfig.CreateTotalVice()` with local `totlvice.zip` (boot `623b01.8q`,
+  EEPROM `93c46.7k`, YMZ ROM `639jaa02.bin`) and `totlvice/639eba01.chd` boots through
+  CD loading into the Konami logo and attract sequence. A C# frame at 15 s matches a
+  MAME 0.289 snapshot pixel-for-pixel (640x240 RGB, 0 differing pixels).
+- C# and MAME 25 s `-wavwrite` captures (44.1 kHz stereo) have matching CD-DA title
+  audio: after aligning MAME's stream by +1,862 frames (MAME's leading stream buffer /
+  startup transient is excluded), frames from ~19.0 s to ~24.25 s are bit-identical
+  across both channels (RMS ~33-45, peaks 207-264, later rising to ~586 as the next
+  cue arrives). Disabling the YMZ280B device in the C# build does not change this
+  window, confirming the audio is CD-DA; real-set YMZ280B game-audio validation is
+  still open. Attract scene timing diverges after ~24 s (MAME is already on the street
+  scene at 30 s while C# is still on the earlier car/character scene), consistent with
+  the game-task timing drift tracked under M6.
+
 ### M6 Polystars input smoke
 
 - A local headless C# run injecting coin at 16 s and start at 17 s through
@@ -235,6 +251,15 @@ they are local-only and must not be committed because they contain game code.
   This is a local-only smoke check (screenshots under gitignored `artifacts/`); it is
   not yet a committed media-gated test or MAME frame-parity checkpoint. Full gameplay
   loop, state/audio checkpoints, and performance tuning remain M6.
+
+### Performance note
+
+- A local headless 16 s Polystars run (`M2Trace pcm 16000`) measured ~31.3 s wall
+  before the bus/scheduler optimization and ~24.2 s after adding a 64 KB page-region
+  lookup cache in `M2Bus` and an inlined scheduler no-timer tick; captured audio
+  remained bit-identical and the M2 trace/boot tests pass. The remaining hotspot is
+  the interpreted `PowerPc602.Step`; a basic-block cache/JIT and batched scheduling are
+  the next M6 performance steps.
 
 ### M5 Triangle Engine oracle details
 

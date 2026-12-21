@@ -8,7 +8,16 @@ namespace FiveDo.M2;
 /// </summary>
 public sealed class M2Bus : IM2MemoryBus
 {
+    private const int PageShift = 16;
+    private const int PageCount = 1 << (32 - PageShift);
     private readonly List<M2BusRegion> _regions = [];
+    private readonly int[] _pageRegion = new int[PageCount];
+
+    /// <summary>Initializes an empty physical bus.</summary>
+    public M2Bus()
+    {
+        Array.Fill(_pageRegion, -1);
+    }
 
     /// <summary>Gets the number of mapped regions.</summary>
     public int RegionCount => _regions.Count;
@@ -63,6 +72,7 @@ public sealed class M2Bus : IM2MemoryBus
         }
 
         _regions.Add(new M2BusRegion(baseAddress, endAddress, device, name));
+        RebuildPageTable();
     }
 
     /// <inheritdoc />
@@ -183,6 +193,28 @@ public sealed class M2Bus : IM2MemoryBus
 
     private M2BusRegion? FindRegion(uint address, int width)
     {
+        int cached = _pageRegion[address >> PageShift];
+        if (cached >= 0)
+        {
+            M2BusRegion region = _regions[cached];
+            if (address < region.BaseAddress || address >= region.EndAddress)
+            {
+                return null;
+            }
+
+            if (address + (ulong)width > region.EndAddress)
+            {
+                throw CreateCrossBoundaryException(address, width, region);
+            }
+
+            return region;
+        }
+
+        if (cached == -1)
+        {
+            return null;
+        }
+
         ulong endAddress = address + (ulong)width;
         foreach (M2BusRegion region in _regions)
         {
@@ -190,11 +222,7 @@ public sealed class M2Bus : IM2MemoryBus
             {
                 if (endAddress > region.EndAddress)
                 {
-                    throw new M2BusAccessException(
-                        address,
-                        width,
-                        FormattableString.Invariant(
-                            $"M2 bus access of {width} byte(s) at 0x{address:X8} crosses the '{region.Name}' region boundary at 0x{region.EndAddress:X8}."));
+                    throw CreateCrossBoundaryException(address, width, region);
                 }
 
                 return region;
@@ -202,6 +230,38 @@ public sealed class M2Bus : IM2MemoryBus
         }
 
         return null;
+    }
+
+    private static M2BusAccessException CreateCrossBoundaryException(uint address, int width, M2BusRegion region)
+    {
+        return new M2BusAccessException(
+            address,
+            width,
+            FormattableString.Invariant(
+                $"M2 bus access of {width} byte(s) at 0x{address:X8} crosses the '{region.Name}' region boundary at 0x{region.EndAddress:X8}."));
+    }
+
+    private void RebuildPageTable()
+    {
+        Array.Fill(_pageRegion, -1);
+        for (int index = 0; index < _regions.Count; index++)
+        {
+            M2BusRegion region = _regions[index];
+            uint firstPage = region.BaseAddress >> PageShift;
+            uint lastPage = (uint)((region.EndAddress - 1) >> PageShift);
+            for (uint page = firstPage; page <= lastPage; page++)
+            {
+                ref int slot = ref _pageRegion[page];
+                if (slot == -1)
+                {
+                    slot = index;
+                }
+                else if (slot != index)
+                {
+                    slot = -2;
+                }
+            }
+        }
     }
 
     private readonly record struct M2BusRegion(

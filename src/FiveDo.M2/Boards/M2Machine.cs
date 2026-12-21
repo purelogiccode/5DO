@@ -228,7 +228,7 @@ public sealed class M2Machine
             Cpu1.Step();
             Cpu2.Step();
             Dspp.RunCycles(1);
-            Scheduler.AdvanceTo(Scheduler.Time + 1);
+            Scheduler.AdvanceOneTick();
         }
     }
 

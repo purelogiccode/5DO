@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using FiveDo.Core;
 
 namespace FiveDo.M2;
@@ -19,6 +20,7 @@ public sealed class M2Scheduler : IM2Stateful
     private readonly PriorityQueue<M2TimerEvent, M2TimerEvent> _queue = new(M2TimerEventComparer.Instance);
     private ulong _time;
     private ulong _sequence;
+    private ulong _nextExpiry = ulong.MaxValue;
 
     /// <summary>Gets the current scheduler time in CPU clock ticks.</summary>
     public ulong Time => _time;
@@ -77,6 +79,21 @@ public sealed class M2Scheduler : IM2Stateful
         }
 
         _time = targetTime;
+        _nextExpiry = _queue.TryPeek(out M2TimerEvent next, out _) ? next.Expiry : ulong.MaxValue;
+    }
+
+    /// <summary>Advances time by one CPU clock tick, taking the common no-timer path.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void AdvanceOneTick()
+    {
+        ulong target = _time + 1;
+        if (target >= _nextExpiry)
+        {
+            AdvanceTo(target);
+            return;
+        }
+
+        _time = target;
     }
 
     /// <inheritdoc />
@@ -134,6 +151,7 @@ public sealed class M2Scheduler : IM2Stateful
 
         _time = savedTime;
         _sequence = savedSequence;
+        _nextExpiry = _queue.TryPeek(out M2TimerEvent next, out _) ? next.Expiry : ulong.MaxValue;
     }
 
     internal void ScheduleAt(M2Timer timer, ulong expiry)
@@ -144,6 +162,10 @@ public sealed class M2Scheduler : IM2Stateful
         timer.IsScheduled = true;
         var item = new M2TimerEvent(expiry, timer.Order, timer.Id, timer.Generation);
         _queue.Enqueue(item, item);
+        if (expiry < _nextExpiry)
+        {
+            _nextExpiry = expiry;
+        }
     }
 
     internal void CancelTimer(M2Timer timer)

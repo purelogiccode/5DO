@@ -44,6 +44,46 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void Scheduler_AdvanceOneTickFiresDueTimersAndRestoresFromState()
+    {
+        var scheduler = new M2Scheduler();
+        var fired = new List<string>();
+        M2Timer first = scheduler.CreateTimer("first", _ => fired.Add($"first@{scheduler.Time}"));
+        M2Timer second = scheduler.CreateTimer("second", _ => fired.Add($"second@{scheduler.Time}"));
+        M2Timer cancelled = scheduler.CreateTimer("cancelled", _ => fired.Add("cancelled"));
+        first.Schedule(2);
+        second.Schedule(4);
+        cancelled.Schedule(3);
+        cancelled.Cancel();
+
+        for (int i = 0; i < 4; i++)
+        {
+            scheduler.AdvanceOneTick();
+        }
+
+        Assert.Equal(4ul, scheduler.Time);
+        Assert.Equal("first@2|second@4", string.Join('|', fired));
+        first.Schedule(2);
+        var writer = new StateWriter();
+        scheduler.Save(writer);
+        fired.Clear();
+
+        var restored = new M2Scheduler();
+        var restoredFired = new List<string>();
+        restored.CreateTimer("first", _ => restoredFired.Add($"first@{restored.Time}"));
+        restored.CreateTimer("second", _ => restoredFired.Add("second"));
+        restored.CreateTimer("cancelled", _ => restoredFired.Add("cancelled"));
+        restored.Load(new StateReader(writer.ToArray()));
+        for (int i = 0; i < 2; i++)
+        {
+            restored.AdvanceOneTick();
+        }
+
+        Assert.Equal(6ul, restored.Time);
+        Assert.Equal("first@6", string.Join('|', restoredFired));
+    }
+
+    [Fact]
     public void Scheduler_SavedArmedTimersRestoreAndFire()
     {
         var original = new M2Scheduler();
@@ -98,6 +138,26 @@ public sealed class M2DeviceTests
         Assert.Throws<ArgumentOutOfRangeException>(() => bus.Map(0x2000, 0, new M2Memory(4), "zero"));
         Assert.Throws<InvalidOperationException>(() => bus.Map(0x1008, 0x10, new M2Memory(0x10), "overlap"));
         Assert.Throws<ArgumentOutOfRangeException>(() => bus.Map(0xFFFF_FF00, 0x200, new M2Memory(0x200), "wrap"));
+    }
+
+    [Fact]
+    public void Bus_HandlesSharedPageRegionsAndRegionsCrossingPageBoundaries()
+    {
+        var bus = new M2Bus { ZeroFillUnmapped = true };
+        bus.Map(0x1000, 8, new M2Memory(8), "first");
+        bus.Map(0x2000, 8, new M2Memory(8), "second");
+        bus.Map(0x3FFF0, 0x20, new M2Memory(0x20), "cross-page");
+
+        bus.WriteUInt16(0x1000, 0x1234);
+        bus.WriteUInt16(0x2000, 0x5678);
+        bus.WriteUInt32(0x3FFFE, 0xDEAD_BEEF);
+
+        Assert.Equal(0x1234, bus.ReadUInt16(0x1000));
+        Assert.Equal(0x5678, bus.ReadUInt16(0x2000));
+        Assert.Equal(0u, bus.ReadUInt32(0x1800));
+        Assert.Equal(0xDEAD_BEEF, bus.ReadUInt32(0x3FFFE));
+        Assert.Equal(0u, bus.ReadUInt32(0x4F000));
+        Assert.Throws<M2BusAccessException>(() => bus.ReadUInt64(0x4000E));
     }
 
     [Fact]
