@@ -26,6 +26,24 @@ public sealed class M2Memory : IM2BusDevice
     /// <summary>Gets the memory size in bytes.</summary>
     public int Size => _data.Length;
 
+    /// <summary>Gets a read-only view of the memory contents.</summary>
+    public ReadOnlySpan<byte> Span => _data;
+
+    /// <summary>Copies bytes into the start of the memory.</summary>
+    /// <param name="source">Bytes to load.</param>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is larger than the memory.</exception>
+    public void Load(ReadOnlySpan<byte> source)
+    {
+        if (source.Length > _data.Length)
+        {
+            throw new ArgumentException(
+                FormattableString.Invariant($"Cannot load {source.Length} bytes into a {_data.Length}-byte memory."),
+                nameof(source));
+        }
+
+        source.CopyTo(_data);
+    }
+
     /// <inheritdoc />
     public byte ReadByte(uint offset)
     {
@@ -76,7 +94,7 @@ public sealed class M2Memory : IM2BusDevice
 
     private Span<byte> GetSpan(uint offset, int width)
     {
-        ulong end = (ulong)offset + (ulong)width;
+        ulong end = offset + (ulong)width;
         if (end > (ulong)_data.Length)
         {
             throw new M2BusAccessException(

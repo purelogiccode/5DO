@@ -34,7 +34,7 @@ public sealed class M2Bus : IM2MemoryBus
         ulong endAddress = (ulong)baseAddress + size;
         foreach (M2BusRegion region in _regions)
         {
-            if ((ulong)baseAddress < region.EndAddress && endAddress > region.BaseAddress)
+            if (baseAddress < region.EndAddress && endAddress > region.BaseAddress)
             {
                 throw new InvalidOperationException(
                     FormattableString.Invariant(
@@ -103,10 +103,10 @@ public sealed class M2Bus : IM2MemoryBus
 
     private M2BusRegion FindRegion(uint address, int width)
     {
-        ulong endAddress = (ulong)address + (ulong)width;
+        ulong endAddress = address + (ulong)width;
         foreach (M2BusRegion region in _regions)
         {
-            if ((ulong)address >= region.BaseAddress && (ulong)address < region.EndAddress)
+            if (address >= region.BaseAddress && address < region.EndAddress)
             {
                 if (endAddress > region.EndAddress)
                 {

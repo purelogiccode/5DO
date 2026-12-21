@@ -5,6 +5,10 @@ namespace FiveDo.M2;
 /// <summary>
 /// One completed M2 video frame in a raw pixel layout.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "Public raw-frame API consumed by the frontend and tests.")]
 public sealed class M2RawFrame
 {
     /// <summary>Initializes a new instance of the <see cref="M2RawFrame"/> class.</summary>

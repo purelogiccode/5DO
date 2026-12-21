@@ -6,6 +6,10 @@ namespace FiveDo.M2;
 /// <summary>
 /// Thrown when an M2 bus or memory access is unmapped, out of range, or crosses a region boundary.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "Public bus-access diagnostic API consumed by callers and tests.")]
 public sealed class M2BusAccessException : EmulationException
 {
     /// <summary>Initializes a new instance of the <see cref="M2BusAccessException"/> class.</summary>

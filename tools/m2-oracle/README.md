@@ -99,5 +99,17 @@ they are local-only and must not be committed because they contain game code.
 - `tests/FiveDo.Tests/M2` contains synthetic round-trip and validation tests and
   runs without copyrighted data.
 - M0 is complete: scaffolding, synthetic state test, local MAME boot traces, and
-  reference screenshots are captured. The next implementation milestone is M1
-  (PowerPC 602 interpreter), using the captured boot traces.
+  reference screenshots are captured. M1 (`PowerPc602` interpreter) is implemented
+  and validated against the 10 ms CPU1/CPU2 register traces plus the 8 MB Polystars
+  RAM snapshot; see `tests/FiveDo.Tests/M2/M2BootTraceTests.cs` and
+  `PowerPc602InstructionTests.cs`.
+
+### M1 oracle details
+
+The M1 replay uses MAME's disassembly trace with a per-instruction register action
+(`tracelog` of PC, R0-R31, CR, LR, CTR, XER, MSR, SRR0, SRR1, SPRG0-3, FPSCR).
+The local artifacts are `ppc1_10ms.tr`, `ppc2_10ms.tr`, and
+`polystar_ram_10ms.bin` under `artifacts/m2-oracle/regs/` (gitignored). The
+replay compares architectural state and the main RAM image without requiring
+copyrighted data in CI (the tests return cleanly when the local captures or ROM
+ZIP are absent).
