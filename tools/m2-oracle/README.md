@@ -110,9 +110,10 @@ they are local-only and must not be committed because they contain game code.
   routing and diagnostics, `PowerPc602` interrupt/POW/ESA/DSA/exception-vector
   support, `M2PowerBus`, `M2MemCtl`, `M2Vdu` register/timer/VDL-parser core, `M2Cde`
   DMA and interrupts, `M2Cr589` ATAPI/CR589 command subset with a tracked-disc adapter,
-  `M2Eeprom93C46`, `M2M48T58`, Konami I/O windows, TE register shell, board
-  config, and `M2Machine` wiring/state save/load (state version 4 adds VDU frame
-  sequence, DSPP core state, optional YMZ280B state, and CR589 CD-DA position).
+  `M2Eeprom93C46`, `M2M48T58`, Konami I/O windows, Triangle Engine rasterizer, board
+  config, and `M2Machine` wiring/state save/load (state version 5 adds Triangle Engine
+  state and retains VDU frame sequence, DSPP core state, optional YMZ280B state, and
+  CR589 CD-DA position).
   `M2Vdu` now also ports MAME's display-list parser/scanout, emits BGRA8888
   `M2RawFrame` snapshots with full raster and visible crop, and feeds an optional
   `IM2FrameSink` on frame boundaries. `M2Machine` supplies main RAM to the VDU
@@ -130,7 +131,15 @@ they are local-only and must not be committed because they contain game code.
   stereo). `M2Machine` averages two YMZ280B native frames per DAC tick and mixes them
   at 0.5 per channel (0.25 total) alongside DSPP and CD-DA, clamping the sum to 16-bit
   stereo.
-- `tests/FiveDo.Tests/M2` now has 70 passing tests covering scheduler ordering/state,
+- `M2TriangleEngine` now ports MAME's `m2_te_device`: register file/write modes,
+  TEICntl/TEDCntl, command-list fetch (write-register and short-vertex instructions,
+  strip/fan queue), setup/edge/span rasterization, texture mapper (TRAM/PIP, indexed/
+  literal/PIP texels, point/bilinear/perspective, MMDMA/PIPLOAD/compressed TEXLOAD),
+  destination blender/source reads/ALU/dither/Z-buffer/clip/discard/16-32 bpp writes,
+  interrupts, and the `TEST_TIMING` command-done timer. MAME's unsupported paths
+  (long/point vertices, regular TEXLOAD, flat-top fatalerror) throw
+  `NotSupportedException`.
+- `tests/FiveDo.Tests/M2` now has 78 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases,
   EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns, CDE DMA and
   unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list rendering,
@@ -138,20 +147,21 @@ they are local-only and must not be committed because they contain game code.
   BCD rollover, tracked-disc adapter behavior, CD-DA endianness/cross-sector streaming
   and mixer routing, machine state round-trip, M1 MAME trace replay, DSPP
   interpreter/register/branch/DMA/oscillator/SQXD/state tests, DAC/audio sink delivery,
-  YMZ280B register/ROM/PCM/state and machine bus/mixer/state tests, and
-  local-media-gated Polystars boot/500 ms render tests (skip cleanly without `G:\MAME`
-  media). The M1 trace replay stops at the first `MSR[POW]` sleep
+  YMZ280B register/ROM/PCM/state and machine bus/mixer/state tests, Triangle Engine
+  register/write-mode/interrupt/list-command/state tests, MAME-hash rendering tests for
+  solid/16-32 bpp/strip-fan/textured/perspective/bilinear/multiply/blend/Z/clip/dither/
+  compressed-TEXLOAD scenarios, and local-media-gated Polystars boot/500 ms render tests
+  (skip cleanly without `G:\MAME` media). The M1 trace replay stops at the first `MSR[POW]` sleep
   state because local MAME 0.289 executes the POW idle loop while the pinned reference
   tree sleeps until an interrupt; the C# core follows the pinned tree.
 - Local Polystars boot (`623b01.8q` + `93c46.7k` + `623jaa02.chd`) reaches the OS POW
   idle loop by ~9 s of emulated time with EEPROM protection passing, CDE DMA/CR589
   packet activity recorded, and both CPUs in the idle/task loop. Against the local
-  MAME 0.289 10 s RAM/oracle captures, the remaining large RAM differences are the
-  TE framebuffer/TE-rendered regions (`0x401C0000`-`0x4023FFFF` and
-  `0x40462000`-`0x4062FFFF`), which require M5 Triangle Engine rasterization; the
-  small remaining dynamic/heap differences reflect the current interpreter timing and
-  game-task scheduling. No ROMs, BIOS images, CHDs, captures, or game assets are
-  committed.
+  MAME 0.289 RAM snapshots at 3 s/5 s, the Triangle Engine is now active and the
+  remaining large differences are the task-timing-dependent framebuffer region around
+  `0x401CF000`-`0x401F1FFF` rather than missing TE output; the small dynamic/heap
+  differences reflect the current interpreter timing and game-task scheduling. No
+  ROMs, BIOS images, CHDs, captures, or game assets are committed.
 
 ### M3 VDU oracle details
 
@@ -175,8 +185,9 @@ they are local-only and must not be committed because they contain game code.
   `m_vtotal` derived from the visible area and MAME's row-pitch/doubling behavior;
   writes MAME would spill past a row are clipped per row, which leaves all rows that
   the next scanline overwrites identical and keeps unused rows black.
-- Remaining M3 gaps: title/attract comparisons need M5 TE output and the game-task
-  display-list setup; VDU interlace remains unimplemented as in MAME.
+- Remaining M3 gaps: title/attract comparisons need the game-task display-list setup
+  timing (TE rasterization is now implemented); VDU interlace remains unimplemented as
+  in MAME.
 
 ### M4 DSPP oracle details
 
@@ -202,6 +213,30 @@ they are local-only and must not be committed because they contain game code.
   per-channel route gains, covered by synthetic CR589/YMZ/mixer/state tests. No local
   real-set CD-DA/YMZ audio capture or non-silent title/gameplay audio validation has
   been done yet; that and WAV/capture output remain M4 follow-up.
+
+### M5 Triangle Engine oracle details
+
+- Synthetic local oracle scenarios live under gitignored
+  `artifacts/m2-oracle/tetests/<scenario>/` and are generated/run by the local
+  `artifacts/m2-teharness/` harness (debugger `fill`/`load` register and memory writes
+  at 0.5 s of Polystars; no copyrighted data is committed). Each scenario compares the
+  full 64 KB TE register dump and framebuffer bytes (and Z buffer where present)
+  byte-for-byte against MAME.
+- All 16 tested scenarios match MAME exactly: `tri32_simple`, `tri16_simple`,
+  `tri32_strip_fan` (strip + fan), `tri32_ccw` (reverse winding), `tri32_dspoff`,
+  `tex_point` (PIPLOAD + MMDMA TRAM, indexed PIP point sampling), `tex_bilinear_blend`,
+  `tex_perspective`, `tex_mult_alpha` (PIP alpha/SSB + multiply blend), `tex_mmdma_pip`
+  (MMDMA PIP + TRAM), `tex_compressed` (compressed TEXLOAD), `dest_blend32`,
+  `dest_blend16` (16 bpp source MSBREP + 16 bpp destination), `dest_blend_sub`
+  (coefficient complement, ALU subtract/clamp/divide, alpha select), `zbuf` (Z test +
+  buffer write), and `clip_dither` (FB/window clip, dither, status bits). The committed
+  `M2TriangleEngineTests` pin the MAME-derived framebuffer/Z-buffer FNV hashes without
+  requiring local media.
+- Remaining M5 gaps match MAME's documented hard stops/TODOs: long/point vertices,
+  regular (uncompressed) TEXLOAD, and the flat-top edge special case throw
+  `NotSupportedException`; compressed-TEXLOAD quirks and TODO LOD/linear/quasi-trilinear
+  behavior are mirrored, not fixed; real-game title/attract replay awaits game-task
+  timing parity and hot-loop performance optimization is not yet measured.
 
 ### M1 oracle details
 

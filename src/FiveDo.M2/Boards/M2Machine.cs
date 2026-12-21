@@ -15,7 +15,7 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 4;
+    private const uint StateVersion = 5;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
@@ -67,7 +67,7 @@ public sealed class M2Machine
         Vdu = new M2Vdu(Scheduler, Timing, Ram);
         CtrlPort = new M2CtrlPort();
         Mpeg = new M2Mpeg();
-        Te = new M2TriangleEngine();
+        Te = new M2TriangleEngine(Scheduler, Ram);
         Dspp = new M2Dspp();
         Ymz280B = config.HasYmz280b ? new M2Ymz280B(ymz280bRom) : null;
         Eeprom = new M2Eeprom93C46(Scheduler, eepromImage);
@@ -130,7 +130,7 @@ public sealed class M2Machine
     /// <summary>Gets the BDA MPEG register stub.</summary>
     public M2Mpeg Mpeg { get; }
 
-    /// <summary>Gets the Triangle Engine register shell and TRAM.</summary>
+    /// <summary>Gets the Triangle Engine register file, TRAM, and rasterizer.</summary>
     public M2TriangleEngine Te { get; }
 
     /// <summary>Gets the DSPP Bulldog core and host port.</summary>
