@@ -1586,7 +1586,7 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
                 length = 4 + 8;
                 break;
             case 2:
-                length = 4 + (11 * _disc.LastTrack);
+                length = 4 + (11 * (_disc.LastTrack + 3));
                 break;
             case 5:
                 length = 4;
@@ -2276,7 +2276,7 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
 
             case 2:
                 {
-                    int len = 2 + (11 * _disc.LastTrack);
+                    int len = 2 + (11 * (_disc.LastTrack + 3));
                     int dptr = 2;
                     PutU16Be(data, 0, len);
                     data[dptr++] = 1;

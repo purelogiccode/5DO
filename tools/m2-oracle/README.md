@@ -109,7 +109,7 @@ they are local-only and must not be committed because they contain game code.
 - `FiveDo.M2` now contains the deterministic `M2Scheduler`/timers, `M2Bus` zero-fill
   routing and diagnostics, `PowerPc602` interrupt/POW/ESA/DSA/exception-vector
   support, `M2PowerBus`, `M2MemCtl`, `M2Vdu` register/timer/VDL-parser core, `M2Cde`
-  DMA and interrupts, `M2Cr589` ATAPI/CR589 command subset with a tracked-disc adapter,
+  DMA and interrupts, `M2Cr589` ATAPI/CR589 command subset (including full READ TOC format 2 records) with a tracked-disc adapter,
   `M2Eeprom93C46`, `M2M48T58`, Konami I/O windows, Triangle Engine rasterizer, board
   config, and `M2Machine` wiring/state save/load (state version 7 adds light-gun
   Service2/Service3 input state alongside Triangle Engine state, DAC sample index and
@@ -144,7 +144,7 @@ they are local-only and must not be committed because they contain game code.
 - `M2BoardConfig` provides factories for Polystars, Total Vice, Battle Tryst, Heat of
   Eleven '98, Evil Night, and Hell Night matching MAME's RAM/raster/DIP/optional-device/
   input profiles; synthetic tests construct each machine and verify its wiring.
-- `tests/FiveDo.Tests/M2` now has 86 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 87 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases,
   EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns, CDE DMA and
   unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list rendering,

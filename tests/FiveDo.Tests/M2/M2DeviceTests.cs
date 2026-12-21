@@ -773,6 +773,34 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void Cr589_ReadTocFullFormatReportsLeadInLeadOutAndTrackRecords()
+    {
+        using var source = new FakeDisc();
+        var scheduler = new M2Scheduler();
+        var cr589 = new M2Cr589(scheduler, source);
+        scheduler.Advance(M2Timing.FromMilliseconds(10));
+
+        SendAtapiPacket(cr589, [0x43, 0x00, 0x02, 0, 0, 0, 0, 0x00, 0x3C, 0, 0, 0]);
+        Assert.Equal(1, cr589.TransferLength);
+
+        var dataScheduler = new M2Scheduler();
+        var dataCr589 = new M2Cr589(dataScheduler, source);
+        dataScheduler.Advance(M2Timing.FromMilliseconds(10));
+        SendAtapiPacket(dataCr589, [0x43, 0x00, 0x02, 0, 0, 0, 0, 0x00, 0x38, 0, 0, 0]);
+        byte[] toc = ReadAtapiData(dataCr589, 56);
+        byte[] expected =
+        [
+            0x00, 0x39, 0x01, 0x01,
+            0x01, 0x14, 0x00, 0xA0, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+            0x01, 0x10, 0x00, 0xA1, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00,
+            0x01, 0x10, 0x00, 0xA2, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x04,
+            0x01, 0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
+            0x01, 0x10, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00,
+        ];
+        Assert.Equal(expected, toc);
+    }
+
+    [Fact]
     public void Cr589_ModeSelectAudioPageSetsChannelGainsAndState()
     {
         using var source = new FakeDisc();
@@ -826,6 +854,22 @@ public sealed class M2DeviceTests
         Assert.True(sink.Samples.Count >= 2);
         Assert.Equal((int)(AudioSample(3, 0) * (0xCC / 255.0f * 0.5f)), sink.Samples[0]);
         Assert.Equal((int)(AudioSample(3, 2) * (0x66 / 255.0f * 0.5f)), sink.Samples[1]);
+    }
+
+    private static byte[] ReadAtapiData(M2Cr589 cr589, int length)
+    {
+        byte[] data = new byte[length];
+        for (int i = 0; i < length; i += 2)
+        {
+            ushort word = cr589.ReadUInt16(0);
+            data[i] = (byte)(word >> 8);
+            if (i + 1 < length)
+            {
+                data[i + 1] = (byte)word;
+            }
+        }
+
+        return data;
     }
 
     private static byte[] AudioModeSelectPage(byte leftVolume, byte rightVolume)
