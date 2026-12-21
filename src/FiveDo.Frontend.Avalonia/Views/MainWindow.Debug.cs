@@ -18,7 +18,7 @@ public partial class MainWindow
 
     private void ApplyGdbStubSettings()
     {
-        if (!_settings.GdbStubEnabled || _machine is null || _runner is null || !_running)
+        if (!_settings.GdbStubEnabled || _machine is null || _runner is null || !_gameSession.IsRunning)
         {
             StopGdbStub();
             return;

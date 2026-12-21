@@ -70,7 +70,7 @@ public partial class MainWindow
             snapshot = RamSearch.Snapshot(machine.Memory.Ram, machine.Memory.RamSize);
         }
 
-        if (_runner is not null && _running)
+        if (_runner is not null && _gameSession.IsRunning)
         {
             _runner.Invoke(Capture);
         }
@@ -113,7 +113,7 @@ public partial class MainWindow
             return;
         }
 
-        if (!_running || _runner is null)
+        if (!_gameSession.IsRunning || _runner is null)
         {
             if (_memorySnapshots.Peek() is { } cached
                 && cached.Frame == machine.FramesExecuted)
@@ -196,7 +196,7 @@ public partial class MainWindow
         var callbacks = new HardwareInspectorCallbacks(
             GetHardwareSnapshot,
             RequestHardwareSnapshot,
-            () => _machine is null || !_running,
+            () => _machine is null || !_gameSession.IsRunning,
             ToggleHardwarePause,
             AdvanceFrame,
             path => SaveNativeScreenshot(path, ScreenshotFormat.Png),
@@ -214,7 +214,7 @@ public partial class MainWindow
             return;
         }
 
-        if (_running)
+        if (_gameSession.IsRunning)
         {
             PauseEmulation(showLibrary: false);
         }
@@ -232,7 +232,7 @@ public partial class MainWindow
             return;
         }
 
-        if (!_running || _runner is null)
+        if (!_gameSession.IsRunning || _runner is null)
         {
             if (_runner is not null)
             {

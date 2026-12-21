@@ -656,7 +656,7 @@ public partial class MainWindow
     {
         StopMovie(save: true);
         StopInputRecording(save: true);
-        if (_running)
+        if (_gameSession.IsRunning)
         {
             PauseEmulation(showLibrary: false);
         }
@@ -830,7 +830,7 @@ public partial class MainWindow
     {
         if (paths.Length == 1 && IsPlaylistPath(paths[0]))
         {
-            if (!_running)
+            if (!_gameSession.IsRunning)
             {
                 OpenDiscPath(paths[0], autoStart: true, loadManualSlot: true);
                 ShowOsd(
@@ -881,7 +881,7 @@ public partial class MainWindow
         }
 
         DiscPlaylist dropped = DiscPlaylist.Create(entries);
-        if (_running)
+        if (_gameSession.IsRunning)
         {
             _playlist = dropped;
             _playlistPath = null;
@@ -1005,7 +1005,7 @@ public partial class MainWindow
     /// <param name="path">Absolute host path selected through the ODE playlist.</param>
     private void HandleOdeDiscLaunch(string path)
     {
-        if (!_running || _machine is null)
+        if (!_gameSession.IsRunning || _machine is null)
         {
             _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
                 "Ignored an ODE disc launch while emulation was not running: {Path}.",
@@ -1037,7 +1037,7 @@ public partial class MainWindow
         _pendingRamPatchCodes = [];
         StopMovie(save: true);
         StopInputRecording(save: true);
-        if (autoStart && _running)
+        if (autoStart && _gameSession.IsRunning)
         {
             PauseEmulation(showLibrary: false);
         }
@@ -1046,7 +1046,7 @@ public partial class MainWindow
         {
             // Replacing a disc ends the previous session. The new disc only becomes
             // autosave-eligible when it starts or restores a state.
-            _gameSessionActive = false;
+            _gameSession.MarkDiscReplacing();
             if (!preservePlaylist)
             {
                 _playlist = null;

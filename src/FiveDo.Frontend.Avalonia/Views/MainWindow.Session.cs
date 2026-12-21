@@ -70,7 +70,7 @@ public partial class MainWindow
             return;
         }
 
-        if (_running)
+        if (_gameSession.IsRunning)
         {
             PauseEmulation(showLibrary: false);
         }
@@ -82,66 +82,59 @@ public partial class MainWindow
 
     private void StartEmulation(bool showGameView)
     {
-        _focusPause.Clear();
-        _escapeQuit.Disarm();
-        if ((!_biosLoaded && _moviePlayback is null) || _machine is null || _runner is null)
+        bool started = _gameSession.Start(new GameSessionStartContext
+        {
+            BiosLoaded = _biosLoaded,
+            MoviePlaybackActive = _moviePlayback is not null,
+            HasMachine = _machine is not null,
+            HasRunner = _runner is not null,
+            RunnerIsRunning = _runner?.IsRunning == true,
+            ShowGameView = showGameView,
+            HasDiscPath = !string.IsNullOrWhiteSpace(_settings.DiscPath),
+            ClearFocusAndEscape = () =>
+            {
+                _focusPause.Clear();
+                _escapeQuit.Disarm();
+            },
+            SyncInputAssists = () => SyncInputAssists(showNotice: true),
+            ResetGamepadHotkeys = () => _gamepad?.ResetHotkeyState(),
+            ResetIpcFault = () => _ipcFaulted = false,
+            ShowLoadingOverlay = ShowLoadingOverlay,
+            MarkAutoSaveIntervalStart = () => _saveState.MarkAutoSaveIntervalStart(DateTimeOffset.UtcNow),
+            ApplyGdbStubSettings = ApplyGdbStubSettings,
+            ResumeRunner = () => _runner!.Resume(),
+            StartRunner = () => _runner!.Start(),
+            LogEmulationStarted = () => _logger.ForCategory(LogCategory.Host).Information("Emulation started."),
+            ResetRuntimeCounters = () =>
+            {
+                _presentCadence.Reset();
+                ResetOverlayStatistics();
+                _cadenceLogTimestamp = 0;
+            },
+            StartPlaytime = () => _playtime.Start(_gameId, _settings.DiscPath),
+            SetPlayState = SetPlayState,
+            ApplyDisplayRefreshRate = ApplyDisplayRefreshRate,
+            ShowEmulationView = ShowEmulationView,
+            RequestRedraw = () =>
+            {
+                if (_presentation.RendererKind == VideoRendererKind.OpenGl)
+                {
+                    Video.RequestRedraw();
+                }
+                else if (_presentation.Direct3DPresenter)
+                {
+                    Direct3DVideo.RequestRedraw();
+                }
+                else if (_presentation.VulkanPresenter)
+                {
+                    VulkanVideo.RequestRedraw();
+                }
+            },
+        });
+        if (!started)
         {
             StatusText.Text = "Open a 3DO BIOS before starting emulation.";
             return;
-        }
-
-        SyncInputAssists(showNotice: true);
-        _gameSessionActive = true;
-        _ipcFaulted = false;
-        _gamepad?.ResetHotkeyState();
-        if (!_running)
-        {
-            if (showGameView && !_runner.IsRunning)
-            {
-                ShowLoadingOverlay();
-            }
-
-            _running = true;
-            _saveState.MarkAutoSaveIntervalStart(DateTimeOffset.UtcNow);
-            ApplyGdbStubSettings();
-            if (_runner.IsRunning)
-            {
-                _runner.Resume();
-            }
-            else
-            {
-                _runner.Start();
-            }
-
-            _logger.ForCategory(LogCategory.Host).Information("Emulation started.");
-            _presentCadence.Reset();
-            ResetOverlayStatistics();
-            _cadenceLogTimestamp = 0;
-        }
-
-        if (!string.IsNullOrWhiteSpace(_settings.DiscPath))
-        {
-            _playtime.Start(_gameId, _settings.DiscPath);
-        }
-
-        SetPlayState(running: true);
-        ApplyDisplayRefreshRate();
-        if (showGameView)
-        {
-            ShowEmulationView();
-        }
-
-        if (_presentation.RendererKind == VideoRendererKind.OpenGl)
-        {
-            Video.RequestRedraw();
-        }
-        else if (_presentation.Direct3DPresenter)
-        {
-            Direct3DVideo.RequestRedraw();
-        }
-        else if (_presentation.VulkanPresenter)
-        {
-            VulkanVideo.RequestRedraw();
         }
 
         StatusText.Text = string.IsNullOrWhiteSpace(_gameName)
@@ -151,31 +144,23 @@ public partial class MainWindow
 
     private void PauseEmulation(bool showLibrary)
     {
-        if (_running)
+        _gameSession.Pause(new GameSessionPauseContext
         {
-            _running = false;
-            StopGdbStub();
-            CancelFastForward();
-            StopDisplayRefresh();
-            _runner?.Pause();
-            ResetFrameInterpolation();
-            _playtime.Stop();
-            RefreshLibraryDecorations();
-            FlushNvram();
-            WriteAutoSave("pause");
-            _logger.ForCategory(LogCategory.Host).Information("Emulation paused.");
-        }
-
-        SetPlayState(running: false);
-        if (showLibrary)
-        {
-            ShowLibraryView();
-            StatusText.Text = "Emulation stopped.";
-        }
-        else
-        {
-            StatusText.Text = "Emulation paused.";
-        }
+            ShowLibrary = showLibrary,
+            StopGdbStub = StopGdbStub,
+            CancelFastForward = CancelFastForward,
+            StopDisplayRefresh = StopDisplayRefresh,
+            PauseRunner = () => _runner?.Pause(),
+            ResetFrameInterpolation = ResetFrameInterpolation,
+            StopPlaytime = () => _playtime.Stop(),
+            RefreshLibraryDecorations = RefreshLibraryDecorations,
+            FlushNvram = FlushNvram,
+            WriteAutoSavePause = () => WriteAutoSave("pause"),
+            LogEmulationPaused = () => _logger.ForCategory(LogCategory.Host).Information("Emulation paused."),
+            SetPlayState = SetPlayState,
+            ShowLibraryView = ShowLibraryView,
+        });
+        StatusText.Text = showLibrary ? "Emulation stopped." : "Emulation paused.";
     }
 
     private void OnStop(object? sender, RoutedEventArgs e)
@@ -185,55 +170,57 @@ public partial class MainWindow
 
     private async Task StopEmulationAsync()
     {
-        StopGdbStub();
-        if (_netplay is not null)
+        bool stopped = await _gameSession.StopAsync(new GameSessionStopContext
         {
-            await StopNetplayAsync().ConfigureAwait(true);
-        }
-
-        _focusPause.Clear();
-        _escapeQuit.Disarm();
-        _gamepad?.ResetHotkeyState();
-        HideLoadingOverlay();
-        StopAudioRecording();
-        StopGifRecording();
-        StopMp4Recording();
-        StopMovie(save: true);
-        StopInputRecording(save: true);
-        CancelFastForward();
-
-        // Stop, not pause: join the core thread and reset the machine so a later
-        // Start (or a new game selection) begins from a known state.
-        if (_runner?.StopAndWait() == false)
+            HasNetplay = _netplay is not null,
+            StopGdbStub = StopGdbStub,
+            StopNetplayAsync = () => StopNetplayAsync(),
+            ClearFocusAndEscape = () =>
+            {
+                _focusPause.Clear();
+                _escapeQuit.Disarm();
+            },
+            ResetGamepadHotkeys = () => _gamepad?.ResetHotkeyState(),
+            HideLoadingOverlay = HideLoadingOverlay,
+            StopAudioRecording = StopAudioRecording,
+            StopGifRecording = StopGifRecording,
+            StopMp4Recording = StopMp4Recording,
+            StopMovie = () => StopMovie(save: true),
+            StopInputRecording = () => StopInputRecording(save: true),
+            CancelFastForward = CancelFastForward,
+            StopRunner = () => _runner?.StopAndWait() != false,
+            ClearIpcLastStatus = () => _ipcLastStatus = null,
+            StopPlaytime = () => _playtime.Stop(),
+            RefreshLibraryDecorations = RefreshLibraryDecorations,
+            FlushNvram = FlushNvram,
+            ResetMachineAndAchievements = () =>
+            {
+                _machine?.Memory.ClearRam();
+                _machine?.Reset();
+                _achievements?.EndGame();
+            },
+            StopDisplayRefresh = StopDisplayRefresh,
+            ResetRuntimeState = () =>
+            {
+                _presentCadence.Reset();
+                ResetOverlayStatistics();
+                InvalidateMemorySnapshot();
+                InvalidateHardwareSnapshot();
+                _cadenceLogTimestamp = 0;
+            },
+            SetPlayState = SetPlayState,
+            ShowLibraryView = ShowLibraryView,
+            SetStoppedStatus = () => StatusText.Text = "Emulation stopped.",
+            LogEmulationStopped = () => _logger.ForCategory(LogCategory.Host).Information("Emulation stopped."),
+        }).ConfigureAwait(true);
+        if (!stopped)
         {
             StatusText.Text = "The core thread did not stop; try again before resetting the machine.";
             // A slow stop is a handled environmental condition (blocking disc read or
             // audio-driver callback), not an emulator fault.
             _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 "Emulation stop timed out; the machine was not reset.");
-            return;
         }
-
-        _gameSessionActive = false;
-        _ipcLastStatus = null;
-
-        _playtime.Stop();
-        RefreshLibraryDecorations();
-        FlushNvram();
-        _machine?.Memory.ClearRam();
-        _machine?.Reset();
-        _achievements?.EndGame();
-        _running = false;
-        StopDisplayRefresh();
-        _presentCadence.Reset();
-        ResetOverlayStatistics();
-        InvalidateMemorySnapshot();
-        InvalidateHardwareSnapshot();
-        _cadenceLogTimestamp = 0;
-        SetPlayState(running: false);
-        ShowLibraryView();
-        StatusText.Text = "Emulation stopped.";
-        _logger.ForCategory(LogCategory.Host).Information("Emulation stopped.");
     }
 
     private void SetPlayState(bool running)
@@ -449,14 +436,20 @@ public partial class MainWindow
 
     private void ResetMachine()
     {
-        CancelFastForward();
-        _runner?.Invoke(() =>
+        _gameSession.Reset(new GameSessionResetContext
         {
-            _machine?.Reset();
-            _achievements?.ResetRuntime();
+            CancelFastForward = CancelFastForward,
+            ResetMachineAndAchievements = () =>
+            {
+                _runner?.Invoke(() =>
+                {
+                    _machine?.Reset();
+                    _achievements?.ResetRuntime();
+                });
+            },
+            SetResetStatus = () => StatusText.Text = "Reset.",
+            ShowResetOsd = () => ShowOsd("Console reset."),
+            LogMachineReset = () => _logger.ForCategory(LogCategory.Machine).Information("Machine reset."),
         });
-        StatusText.Text = "Reset.";
-        ShowOsd("Console reset.");
-        _logger.ForCategory(LogCategory.Machine).Information("Machine reset.");
     }
 }

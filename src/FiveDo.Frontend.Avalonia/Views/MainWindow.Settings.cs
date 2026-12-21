@@ -162,7 +162,7 @@ public partial class MainWindow
             return;
         }
 
-        _running = false;
+        _gameSession.MarkRebuilding();
         SetPlayState(running: false);
         if (_runner is not null)
         {
@@ -592,8 +592,8 @@ public partial class MainWindow
 
         _quickMenuOpen = true;
         _escapeQuit.Disarm();
-        _quickMenuResumeAfterClose = _running;
-        if (_running)
+        _quickMenuResumeAfterClose = _gameSession.IsRunning;
+        if (_gameSession.IsRunning)
         {
             PauseEmulation(showLibrary: false);
         }
@@ -640,7 +640,7 @@ public partial class MainWindow
                 "Fast-forward multiplier in settings is invalid; using the default.");
         }
 
-        QuickMenuResumeButton.Content = _running ? "Pause" : "Resume";
+        QuickMenuResumeButton.Content = _gameSession.IsRunning ? "Pause" : "Resume";
         QuickMenuFastForwardButton.Content = _fastForwardHeld
             ? "Stop Fast-Forward"
             : $"Fast-Forward ({multiplier}x)";
@@ -674,7 +674,7 @@ public partial class MainWindow
 
     private void OnQuickMenuResume(object? sender, RoutedEventArgs e)
     {
-        if (_running)
+        if (_gameSession.IsRunning)
         {
             PauseEmulation(showLibrary: false);
             CloseQuickMenu(resume: false);
@@ -708,7 +708,7 @@ public partial class MainWindow
     private void OnQuickMenuFastForward(object? sender, RoutedEventArgs e)
     {
         CloseQuickMenu();
-        if (!_running)
+        if (!_gameSession.IsRunning)
         {
             StartEmulation(showGameView: false);
         }
@@ -719,7 +719,7 @@ public partial class MainWindow
     private void OnQuickMenuSlowMotion(object? sender, RoutedEventArgs e)
     {
         CloseQuickMenu();
-        if (!_running)
+        if (!_gameSession.IsRunning)
         {
             StartEmulation(showGameView: false);
         }

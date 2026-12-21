@@ -441,7 +441,7 @@ public partial class MainWindow
 
     private async Task ShowBiosNvramManagerAsync()
     {
-        var wasRunning = _running;
+        var wasRunning = _gameSession.IsRunning;
         if (wasRunning)
         {
             // NVRAM reset/delete must not race the running store's next flush.
@@ -700,7 +700,7 @@ public partial class MainWindow
             return GamepadState.Empty;
         }
 
-        if (!_running)
+        if (!_gameSession.IsRunning)
         {
             _gamepad.Poll();
         }
@@ -715,7 +715,7 @@ public partial class MainWindow
             return [];
         }
 
-        if (!_running)
+        if (!_gameSession.IsRunning)
         {
             _gamepad.Poll();
         }

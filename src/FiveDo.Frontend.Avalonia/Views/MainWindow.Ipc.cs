@@ -193,8 +193,8 @@ public partial class MainWindow
         CoreStatus? core = _ipcLastStatus;
         long frames = _machine?.FramesExecuted ?? 0;
         return new IpcStatusResult(
-            Running: _running,
-            Paused: _machine is not null && !_running,
+            Running: _gameSession.IsRunning,
+            Paused: _machine is not null && !_gameSession.IsRunning,
             Faulted: _ipcFaulted,
             Game: string.IsNullOrWhiteSpace(_gameName) ? null : _gameName,
             Disc: string.IsNullOrWhiteSpace(_settings.DiscPath) ? null : _settings.DiscPath,
@@ -215,8 +215,8 @@ public partial class MainWindow
             DiscPath: string.IsNullOrWhiteSpace(_settings.DiscPath) ? null : _settings.DiscPath,
             GameId: string.IsNullOrWhiteSpace(_gameId) ? null : _gameId,
             Region: null,
-            Running: _running,
-            Paused: _machine is not null && !_running,
+            Running: _gameSession.IsRunning,
+            Paused: _machine is not null && !_gameSession.IsRunning,
             Frame: _machine?.FramesExecuted ?? 0);
     }
 
@@ -252,12 +252,12 @@ public partial class MainWindow
                 IpcErrorCodes.SessionNotRunning,
                 "No game is loaded. Pass 'disc' to open one.");
         }
-        else if (!_running)
+        else if (!_gameSession.IsRunning)
         {
             ResumeForIpc();
         }
 
-        return new IpcActionResult(Running: _running, Paused: _machine is not null && !_running);
+        return new IpcActionResult(Running: _gameSession.IsRunning, Paused: _machine is not null && !_gameSession.IsRunning);
     }
 
     private async Task<IpcActionResult> StopForIpcAsync()
@@ -267,7 +267,7 @@ public partial class MainWindow
             await StopEmulationAsync().ConfigureAwait(true);
         }
 
-        return new IpcActionResult(Running: _running, Paused: _machine is not null && !_running);
+        return new IpcActionResult(Running: _gameSession.IsRunning, Paused: _machine is not null && !_gameSession.IsRunning);
     }
 
     private IpcActionResult PauseForIpc()
@@ -277,12 +277,12 @@ public partial class MainWindow
             throw new IpcCommandException(IpcErrorCodes.SessionNotRunning, "No game is loaded.");
         }
 
-        if (_running)
+        if (_gameSession.IsRunning)
         {
             PauseEmulation(showLibrary: false);
         }
 
-        return new IpcActionResult(Running: _running, Paused: true);
+        return new IpcActionResult(Running: _gameSession.IsRunning, Paused: true);
     }
 
     private IpcActionResult ResumeForIpc()
@@ -299,12 +299,12 @@ public partial class MainWindow
                 "Open a 3DO BIOS before starting emulation.");
         }
 
-        if (!_running)
+        if (!_gameSession.IsRunning)
         {
             StartEmulation(showGameView: true);
         }
 
-        return new IpcActionResult(Running: _running, Paused: false);
+        return new IpcActionResult(Running: _gameSession.IsRunning, Paused: false);
     }
 
     private IpcSlotResult SaveForIpc(int? requestedSlot)

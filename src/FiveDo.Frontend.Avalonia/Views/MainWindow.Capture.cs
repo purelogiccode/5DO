@@ -114,7 +114,7 @@ public partial class MainWindow
                     StatePath = statePath,
                     FramePath = framePath,
                     HardwareSnapshotPath = hardwarePath,
-                    Notes = $"game={_gameName}; id={_gameId}; running={_running}; "
+                    Notes = $"game={_gameName}; id={_gameId}; running={_gameSession.IsRunning}; "
                         + $"frames={_machine?.FramesExecuted}; version={FiveDoVersion.Version}",
                 });
             StatusText.Text =
@@ -1038,7 +1038,7 @@ public partial class MainWindow
         });
 
         StopMovieMenuItem.IsEnabled = true;
-        StatusText.Text = _running
+        StatusText.Text = _gameSession.IsRunning
             ? $"Recording movie to {path}."
             : $"Movie armed for {path}; start emulation to record.";
         _logger.ForCategory(LogCategory.Host).Information("Movie recording started: {Path}.", path);
@@ -1162,7 +1162,7 @@ public partial class MainWindow
         }
 
         StopMovieMenuItem.IsEnabled = true;
-        if (!_running)
+        if (!_gameSession.IsRunning)
         {
             StartEmulation(showGameView: true);
         }

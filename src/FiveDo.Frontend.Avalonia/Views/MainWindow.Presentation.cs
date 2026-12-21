@@ -139,7 +139,7 @@ public partial class MainWindow
         _logger.ForCategory(LogCategory.Video).Information(
             "Vulkan renderer ready: {Device}.",
             VulkanVideo.DeviceName);
-        if (!_running)
+        if (!_gameSession.IsRunning)
         {
             StatusText.Text = "Vulkan renderer ready.";
         }
@@ -186,7 +186,7 @@ public partial class MainWindow
         _logger.ForCategory(LogCategory.Video).Information(
             "Direct3D 11 renderer ready: {Device}.",
             Direct3DVideo.DeviceName);
-        if (!_running)
+        if (!_gameSession.IsRunning)
         {
             StatusText.Text = "Direct3D 11 renderer ready.";
         }
@@ -943,7 +943,7 @@ public partial class MainWindow
     {
         _displayRefresh.Apply(
             _settings.CreateEffectiveForGame(_gameId),
-            _running,
+            _gameSession.IsRunning,
             _cpuSurface.IsActive);
     }
 
@@ -954,7 +954,7 @@ public partial class MainWindow
 
     private void PresentLatestFrame()
     {
-        if (!_running)
+        if (!_gameSession.IsRunning)
         {
             return;
         }

@@ -250,7 +250,7 @@ public partial class MainWindow
             ApplyState = ApplyNetplayState,
         };
 
-        bool resumeRunnerOnFailure = _running && _netplay is null;
+        bool resumeRunnerOnFailure = _gameSession.IsRunning && _netplay is null;
         _runner.Pause();
         NetplaySetup? setup;
         try
@@ -537,7 +537,7 @@ public partial class MainWindow
             _runner.Start();
         }
 
-        _running = true;
+        _gameSession.MarkNetplayRunning();
         SetPlayState(running: true);
 
         ShowEmulationView();
@@ -665,7 +665,7 @@ public partial class MainWindow
             UpdateSlowMotionUi();
         }
 
-        if (!keepListener && !_netplayEnding && _running && _runner?.IsRunning == true)
+        if (!keepListener && !_netplayEnding && _gameSession.IsRunning && _runner?.IsRunning == true)
         {
             _runner.Resume();
         }

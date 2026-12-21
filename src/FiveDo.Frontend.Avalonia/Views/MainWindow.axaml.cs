@@ -78,7 +78,7 @@ public partial class MainWindow : Window, IDisposable
     private InputManager _input;
     private InputProfile _inputProfile;
     private readonly SaveStateController _saveState;
-    private bool _gameSessionActive;
+    private readonly GameSessionController _gameSession = new();
     private bool _lastOpenLoadedManualSlot;
     private InputRecorder? _inputRecorder;
     private string? _inputRecordingPath;
@@ -139,7 +139,6 @@ public partial class MainWindow : Window, IDisposable
     private OutputResolution _effectiveOutputResolution;
     private readonly CpuFrameSurface _cpuSurface;
     private DispatcherTimer? _openGlRecoveryTimer;
-    private bool _running;
     private readonly EscapeQuitPolicy _escapeQuit = new();
     private readonly Stopwatch _startupClock = Stopwatch.StartNew();
     private readonly DispatcherTimer _loadingOverlayTimer = new() { Interval = TimeSpan.FromSeconds(30) };
@@ -831,13 +830,13 @@ public partial class MainWindow : Window, IDisposable
             return false;
         }
 
-        if (_escapeQuit.ShouldQuit(_running))
+        if (_escapeQuit.ShouldQuit(_gameSession.IsRunning))
         {
             Close();
             return true;
         }
 
-        if (_running)
+        if (_gameSession.IsRunning)
         {
             PauseEmulation(showLibrary: false);
         }
@@ -1323,7 +1322,7 @@ public partial class MainWindow : Window, IDisposable
         // state and intentionally survive a focus switch.
         _input.Keyboard.Reset();
 
-        if (_netplay is null && _focusPause.OnDeactivated(_settings.PauseOnFocusLoss, _running))
+        if (_netplay is null && _focusPause.OnDeactivated(_settings.PauseOnFocusLoss, _gameSession.IsRunning))
         {
             PauseEmulation(showLibrary: false);
         }
@@ -1331,7 +1330,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnWindowActivated()
     {
-        if (_focusPause.OnActivated(_running))
+        if (_focusPause.OnActivated(_gameSession.IsRunning))
         {
             StartEmulation(showGameView: false);
             ShowOsd("Resumed after focus returned.");

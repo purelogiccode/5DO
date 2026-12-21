@@ -407,7 +407,7 @@ public partial class MainWindow
             return;
         }
 
-        if (!_running)
+        if (!_gameSession.IsRunning)
         {
             // The core thread owns polling while a session is running. When paused or
             // stopped, the UI timer keeps the raw gamepad state and hotkey edges fresh.
@@ -741,7 +741,7 @@ public partial class MainWindow
             return;
         }
 
-        if (_running)
+        if (_gameSession.IsRunning)
         {
             PauseEmulation(showLibrary: false);
         }
@@ -903,7 +903,7 @@ public partial class MainWindow
     private void StopFastForward()
     {
         CancelFastForward();
-        if (_running)
+        if (_gameSession.IsRunning)
         {
             StatusText.Text = "Emulation running.";
             ShowOsd("Fast-forward off.");

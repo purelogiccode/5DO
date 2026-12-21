@@ -265,7 +265,7 @@ public partial class MainWindow
             _runner.Faulted += (_, args) => Dispatcher.UIThread.Post(() =>
             {
                 var exception = args.Exception;
-                _running = false;
+                _gameSession.MarkCoreFaulted();
                 StopGdbStub();
                 _ipcFaulted = true;
                 SetPlayState(running: false);

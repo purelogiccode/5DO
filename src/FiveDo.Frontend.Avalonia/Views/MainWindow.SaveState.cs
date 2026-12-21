@@ -264,7 +264,7 @@ public partial class MainWindow
 
     private void OnResumeAutoSave(object? sender, RoutedEventArgs e)
     {
-        if (TryResumeAutoSave(announce: true) && !_running)
+        if (TryResumeAutoSave(announce: true) && !_gameSession.IsRunning)
         {
             StartEmulation(showGameView: true);
         }
@@ -473,8 +473,8 @@ public partial class MainWindow
             trigger,
             _settings,
             DateTimeOffset.UtcNow,
-            _running,
-            _gameSessionActive,
+            _gameSession.IsRunning,
+            _gameSession.IsSessionActive,
             _machine is not null,
             _disc is not null,
             _runner is not null,
