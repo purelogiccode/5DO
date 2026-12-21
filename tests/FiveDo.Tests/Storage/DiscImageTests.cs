@@ -279,6 +279,85 @@ public sealed class DiscImageTests
     }
 
     [Fact]
+    public void ChdImage_MapsTrackPregapAndAlignmentPaddingLikeMame()
+    {
+        using var fixture = new DiscFixture(sectorCount: 10, audioSectorCount: 4);
+        string directory = Path.GetDirectoryName(fixture.MultiTrackBinPath)!;
+        string cuePath = Path.Combine(directory, "pregap.cue");
+        string chdPath = Path.Combine(directory, "pregap.chd");
+        File.WriteAllText(
+            cuePath,
+            $"FILE \"{Path.GetFileName(fixture.MultiTrackBinPath)}\" BINARY\n"
+            + "  TRACK 01 MODE1/2352\n"
+            + "    INDEX 01 00:00:00\n"
+            + "  TRACK 02 AUDIO\n"
+            + "    PREGAP 00:02:00\n"
+            + "    INDEX 01 00:00:10\n");
+        ChdEncoder.EncodeCd(cuePath, chdPath);
+
+        using var chd = FiveDo.Storage.Chd.ChdDiscImage.Open(chdPath);
+        Assert.Equal(2, chd.Tracks.Count);
+        Assert.Equal(0, chd.Tracks[0].StartLba);
+        Assert.Equal(10 + 150, chd.Tracks[0].SectorCount);
+        Assert.Equal(10 + 150, chd.Tracks[1].StartLba);
+        Assert.Equal(4, chd.Tracks[1].SectorCount);
+        Assert.Equal(10 + 150 + 4, chd.TotalSectorCount);
+
+        // Track 1 is 10 frames, padded to 12 frames in the CHD; the audio track
+        // data begins at raw frame 12 rather than frame 10.
+        var audioSector = new byte[2352];
+        Assert.Equal(2352, chd.ReadTrackSector(chd.Tracks[1].StartLba, audioSector));
+        Assert.Equal(DiscFixture.ExpectedAudio(0), audioSector);
+    }
+
+    [Fact]
+    public void ChdImage_IgnoresStoredTrackOnePregapLikeCueImage()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"fivedo-chdpregap-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string binPath = Path.Combine(directory, "disc.bin");
+            string cuePath = Path.Combine(directory, "disc.cue");
+            string chdPath = Path.Combine(directory, "disc.chd");
+            using (FileStream bin = File.Create(binPath))
+            {
+                bin.Write(new byte[150 * 2352]);
+                for (var lba = 0; lba < 16; lba++)
+                {
+                    var raw = new byte[2352];
+                    DiscFixture.Expected(lba).CopyTo(raw.AsSpan(16));
+                    bin.Write(raw);
+                }
+            }
+
+            File.WriteAllText(
+                cuePath,
+                $"FILE \"{Path.GetFileName(binPath)}\" BINARY\n"
+                + "  TRACK 01 MODE1/2352\n"
+                + "    INDEX 00 00:00:00\n"
+                + "    INDEX 01 00:02:00\n");
+            ChdEncoder.EncodeCd(cuePath, chdPath);
+
+            using var chd = FiveDo.Storage.Chd.ChdDiscImage.Open(chdPath);
+            DiscTrack track = Assert.Single(chd.Tracks);
+            Assert.Equal(0, track.StartLba);
+            Assert.Equal(16, track.SectorCount);
+            Assert.Equal(16, chd.TotalSectorCount);
+
+            var data = new byte[2048];
+            chd.ReadSector(0, data);
+            Assert.Equal(DiscFixture.Expected(0), data);
+            chd.ReadSector(15, data);
+            Assert.Equal(DiscFixture.Expected(15), data);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ChdImage_OpensFlat2048ByteIsoChd()
     {
         using var fixture = new DiscFixture(sectorCount: 24);

@@ -145,15 +145,20 @@ public sealed class M2TriangleEngineTests
         engine.WriteUInt32(0x6404, 0);
         Assert.Throws<NotSupportedException>(() => engine.WriteUInt32(0x0014, 1));
 
-        // Command-done timer sets INTSTAT_IMMEDIATE when TEICntl INT is set.
+        // Command-done timer sets INTSTAT_IMMEDIATE_INSTR when TEICntl INT is set.
         (M2Scheduler timerScheduler, M2Memory timerRam, M2TriangleEngine timerEngine) = CreateEngine();
+        var immediateAfterDone = new List<bool>();
+        timerEngine.ImmediateInstructionInterruptHandler = immediateAfterDone.Add;
         LoadList(timerRam, [0x1000_8054, 0x1234_5678]);
         timerEngine.WriteUInt32(0x0008, ListAddress);
         timerEngine.WriteUInt32(0x0018, ListAddress + 8);
         timerEngine.WriteUInt32(0x000C, 0x0000_0021); // STRT | INT
-        timerEngine.WriteUInt32(0x0024, 0);
+        Assert.Equal(0u, timerEngine.ReadUInt32(0x0024) & 0x0000_0200u);
+        Assert.False(immediateAfterDone[^1]);
         timerScheduler.Advance(1);
-        Assert.NotEqual(0u, timerEngine.ReadUInt32(0x0024) & 0x0008_0000u);
+        Assert.True(immediateAfterDone[^1]);
+        Assert.NotEqual(0u, timerEngine.ReadUInt32(0x0024) & 0x0000_0200u);
+        Assert.Equal(0u, timerEngine.ReadUInt32(0x0024) & 0x0008_0000u);
     }
 
     [Fact]

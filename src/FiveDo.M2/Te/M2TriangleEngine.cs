@@ -769,7 +769,7 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
     {
         if ((_gc[GcMasterMode] & TeiCntlInt) != 0)
         {
-            SetInterrupt(IntStatImmediate);
+            SetInterrupt(IntStatImmediateInstr);
         }
     }
 

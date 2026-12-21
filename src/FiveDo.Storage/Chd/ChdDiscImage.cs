@@ -31,13 +31,15 @@ public sealed class ChdDiscImage : ITrackedDiscSource
 
     private readonly ChdFile _chd;
     private readonly byte[] _rawSector = new byte[RawSectorSize];
+    private readonly int[]? _trackRawStart;
     private readonly bool _flat;
     private bool _disposed;
 
-    private ChdDiscImage(ChdFile chd, IReadOnlyList<DiscTrack> tracks, bool flat)
+    private ChdDiscImage(ChdFile chd, IReadOnlyList<DiscTrack> tracks, int[]? trackRawStart, bool flat)
     {
         _chd = chd;
         Tracks = tracks;
+        _trackRawStart = trackRawStart;
         _flat = flat;
         TotalSectorCount = tracks.Sum(static track => track.SectorCount);
     }
@@ -105,7 +107,11 @@ public sealed class ChdDiscImage : ITrackedDiscSource
             }
 
             var discTracks = new List<DiscTrack>(tracks.Count);
-            int startLba = 0;
+            var rawStarts = new List<int>(tracks.Count);
+            var logicalStarts = new List<int>(tracks.Count);
+            var validTracks = new List<ChdTrackInfo>(tracks.Count);
+            long logicalCursor = 0;
+            long chdCursor = 0;
             foreach (ChdTrackInfo track in tracks)
             {
                 if (track.Frames <= 0)
@@ -113,17 +119,68 @@ public sealed class ChdDiscImage : ITrackedDiscSource
                     continue;
                 }
 
+                validTracks.Add(track);
+
+                // Match MAME's cdrom_file CHD layout. Track pregaps without stored
+                // sector data advance the logical track start, while CHD physical
+                // frames advance by the track's own frame count plus 4-frame
+                // alignment padding ("extra" frames).
+                var isFirstTrack = validTracks.Count == 1;
+                int pregap = Math.Max(0, track.PreGap);
+                long logicalStart;
+                if (track.PreGapDataSize == 0)
+                {
+                    // Pregap data is not stored: reserve its logical sectors before the track.
+                    logicalCursor += pregap;
+                    logicalStart = logicalCursor;
+                }
+                else if (isFirstTrack)
+                {
+                    // A stored first-track pregap precedes the addressable track data in the
+                    // CHD frame stream but is not part of the logical LBA space.
+                    logicalStart = 0;
+                }
+                else
+                {
+                    // Stored pregap data belongs to the previous track's logical span; this
+                    // track's data starts after its pregap.
+                    logicalStart = logicalCursor + pregap;
+                }
+
+                logicalStarts.Add(checked((int)logicalStart));
+                rawStarts.Add(checked((int)(chdCursor + (track.PreGapDataSize > 0 ? pregap : 0))));
+
+                long postgap = Math.Max(0, track.PostGap);
+                logicalCursor += postgap;
+                chdCursor += (long)track.Frames + Math.Max(0, track.ExtraFrames);
+                if (track.PreGapDataSize > 0 && isFirstTrack)
+                {
+                    logicalCursor += Math.Max(0, track.Frames - pregap);
+                }
+                else
+                {
+                    logicalCursor += track.Frames;
+                }
+            }
+
+            for (var index = 0; index < logicalStarts.Count; index++)
+            {
+                ChdTrackInfo track = validTracks[index];
                 bool audio = track.TrackType == ChdTrackType.Audio;
                 int sectorSize = audio ? RawSectorSize : track.DataSize;
+                int startLba = logicalStarts[index];
+                int endLba = index + 1 < logicalStarts.Count
+                    ? logicalStarts[index + 1]
+                    : checked((int)logicalCursor);
+                int sectorCount = Math.Max(1, endLba - startLba);
                 var discTrack = new DiscTrack(
                     track.TrackNumber,
                     audio ? DiscTrackKind.Audio : DiscTrackKind.Data,
                     startLba,
-                    track.Frames,
+                    sectorCount,
                     sectorSize,
                     GetPayloadOffset(track));
                 discTracks.Add(discTrack);
-                startLba += track.Frames;
             }
 
             if (readAheadHunks > 0)
@@ -131,7 +188,7 @@ public sealed class ChdDiscImage : ITrackedDiscSource
                 chd.ConfigureReadAhead(readAheadHunks);
             }
 
-            return new ChdDiscImage(chd, discTracks, flat: false);
+            return new ChdDiscImage(chd, discTracks, rawStarts.ToArray(), flat: false);
         }
         catch
         {
@@ -170,7 +227,7 @@ public sealed class ChdDiscImage : ITrackedDiscSource
         }
 
         var track = new DiscTrack(1, DiscTrackKind.Data, 0, sectorCount, UserDataSectorSize);
-        return new ChdDiscImage(chd, [track], flat: true);
+        return new ChdDiscImage(chd, [track], null, flat: true);
     }
 
     /// <summary>Reads one 2048-byte user-data sector from a data track.</summary>
@@ -192,13 +249,13 @@ public sealed class ChdDiscImage : ITrackedDiscSource
             return;
         }
 
-        DiscTrack? track = LocateTrack(lba);
+        DiscTrack? track = LocateTrack(lba, out int rawLba);
         if (track is null || track.IsAudio)
         {
             throw new InvalidDataException($"LBA {lba} is not a data track sector.");
         }
 
-        ReadRawSector(lba);
+        ReadRawSector(rawLba);
         _rawSector.AsSpan(track.PayloadOffset, UserDataSectorSize).CopyTo(destination);
     }
 
@@ -211,8 +268,19 @@ public sealed class ChdDiscImage : ITrackedDiscSource
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentOutOfRangeException.ThrowIfNegative(lba);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(lba, TotalSectorCount);
-        DiscTrack track = LocateTrack(lba)
-            ?? throw new InvalidDataException($"LBA {lba} is outside the CHD track table.");
+        DiscTrack track;
+        int rawLba;
+        if (_flat)
+        {
+            track = Tracks[0];
+            rawLba = lba;
+        }
+        else
+        {
+            track = LocateTrack(lba, out rawLba)
+                ?? throw new InvalidDataException($"LBA {lba} is outside the CHD track table.");
+        }
+
         if (destination.Length < track.SectorSize)
         {
             throw new ArgumentException(
@@ -226,7 +294,7 @@ public sealed class ChdDiscImage : ITrackedDiscSource
             return track.SectorSize;
         }
 
-        ReadRawSector(lba);
+        ReadRawSector(rawLba);
         if (track.IsAudio)
         {
             // CHD stores Red Book audio byte-swapped (cdrom_file::track_info::swap).
@@ -253,25 +321,32 @@ public sealed class ChdDiscImage : ITrackedDiscSource
         }
     }
 
-    private DiscTrack? LocateTrack(int lba)
+    private DiscTrack? LocateTrack(int lba, out int rawLba)
     {
-        foreach (DiscTrack track in Tracks)
+        if (_trackRawStart is not null)
         {
-            if (track.Contains(lba))
+            for (var index = 0; index < Tracks.Count; index++)
             {
-                return track;
+                DiscTrack track = Tracks[index];
+                if (track.Contains(lba))
+                {
+                    rawLba = _trackRawStart[index] + (lba - track.StartLba);
+                    return track;
+                }
             }
         }
 
+        rawLba = lba;
         return null;
     }
 
-    private void ReadRawSector(int lba)
+    private void ReadRawSector(int rawLba)
     {
-        ChdError error = _chd.ReadSector((uint)lba, _rawSector, CancellationToken.None);
+        ulong byteOffset = (ulong)(uint)rawLba * _chd.UnitBytes;
+        ChdError error = _chd.Read(byteOffset, _rawSector, 0, RawSectorSize, CancellationToken.None);
         if (error != ChdError.Chderrnone)
         {
-            throw new IOException($"CHD sector read failed ({error.GetMessage()}) at LBA {lba}.");
+            throw new IOException($"CHD sector read failed ({error.GetMessage()}) at LBA {rawLba}.");
         }
     }
 
