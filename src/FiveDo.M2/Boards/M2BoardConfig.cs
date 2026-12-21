@@ -1,0 +1,65 @@
+namespace FiveDo.M2;
+
+/// <summary>
+/// Data-driven description of a Konami M2 / 3DO M2 board configuration.
+/// </summary>
+public sealed class M2BoardConfig
+{
+    /// <summary>Gets the MAME set name used for diagnostics.</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
+    public string SetName { get; init; } = "polystar";
+
+    /// <summary>Gets the size of RAM bank 0 in megabytes.</summary>
+    public int RamBank1Megabytes { get; init; } = 4;
+
+    /// <summary>Gets the size of RAM bank 1 in megabytes.</summary>
+    public int RamBank2Megabytes { get; init; } = 4;
+
+    /// <summary>Gets the raster timing preset.</summary>
+    public M2RasterPreset Raster { get; init; } = M2RasterPreset.Ntsc;
+
+    /// <summary>Gets a value indicating whether the video-resolution DIP selects low resolution.</summary>
+    public bool VideoResolutionLow { get; init; } = true;
+
+    /// <summary>Gets the default DIP switch port byte returned by Konami I/O 1.</summary>
+    public byte DefaultDipSwitches { get; init; } = 0xFF;
+
+    /// <summary>Gets a value indicating whether an M48T58 timekeeper is present.</summary>
+    public bool HasTimekeeper { get; init; }
+
+    /// <summary>Gets a value indicating whether a YMZ280B sound ROM/device is present.</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
+    public bool HasYmz280b { get; init; }
+
+    /// <summary>Gets the Konami I/O input port layout profile.</summary>
+    public M2InputProfile InputProfile { get; init; } = M2InputProfile.Polystar;
+
+    /// <summary>Gets the maximum light-gun X coordinate.</summary>
+    public int GunXMax { get; init; } = 639;
+
+    /// <summary>Gets the maximum light-gun Y coordinate.</summary>
+    public int GunYMax { get; init; } = 239;
+
+    /// <summary>Gets the CDE system configuration register value (arcade boards).</summary>
+    public uint SystemConfig { get; init; } = M2Cde.ArcadeSystemConfig;
+
+    /// <summary>Creates the Tobe! Polystars board configuration.</summary>
+    /// <returns>The Polystars configuration.</returns>
+    public static M2BoardConfig CreatePolystar()
+    {
+        return new M2BoardConfig
+        {
+            SetName = "polystar",
+            RamBank1Megabytes = 4,
+            RamBank2Megabytes = 4,
+            Raster = M2RasterPreset.Ntsc,
+            VideoResolutionLow = true,
+            DefaultDipSwitches = 0xFF,
+            HasTimekeeper = false,
+            HasYmz280b = false,
+            InputProfile = M2InputProfile.Polystar,
+            GunXMax = 639,
+            GunYMax = 239,
+        };
+    }
+}

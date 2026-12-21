@@ -3,13 +3,45 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using FiveDo.Core;
 using FiveDo.M2;
 using FiveDo.M2.Cpu;
+using FiveDo.Storage;
 
 namespace FiveDo.Tests.M2;
 
 public sealed class M2BootTraceTests
 {
+    [Fact]
+    public void Machine_PolystarBootsToIdleWithLocalMedia()
+    {
+        const string romZipPath = @"G:\MAME\MAME Roms\polystar.zip";
+        const string chdPath = @"G:\MAME\MAME CHDs\polystar\623jaa02.chd";
+        if (!File.Exists(romZipPath) || !File.Exists(chdPath))
+        {
+            return;
+        }
+
+        byte[]? bootRom = TryReadZipEntry(romZipPath, "623b01.8q");
+        byte[]? eepromImage = TryReadZipEntry(romZipPath, "93c46.7k");
+        if (bootRom is null || eepromImage is null)
+        {
+            return;
+        }
+
+        using ITrackedDiscSource disc = (ITrackedDiscSource)DiscImageFactory.Open(chdPath, null, false, chdReadAheadHunks: 2);
+        var machine = new M2Machine(M2BoardConfig.CreatePolystar(), bootRom, eepromImage, default, disc);
+        machine.RunMilliseconds(9000);
+
+        Assert.InRange(machine.Cpu1.Pc, 0x40011590u, 0x400115A4u);
+        Assert.NotEqual(0u, machine.Cpu1.Msr & 0x0004_0000u); // POW idle loop
+        Assert.NotEqual(0u, machine.Cpu2.Msr & 0x0004_0000u);
+        Assert.Equal(0x4758, machine.Eeprom.PeekWord(0));
+        Assert.Equal("InReset", machine.Eeprom.StateName);
+        Assert.True(machine.Cde.DmaTransferCount > 100_000ul);
+        Assert.True(machine.Cr589.PacketCommandCount > 300ul);
+    }
+
     [Fact]
     public void PowerPc602_ReplaysPolystarCpu1BootTrace()
     {
@@ -45,6 +77,14 @@ public sealed class M2BootTraceTests
             }
 
             AssertStateMatches(cpu, expected, index);
+            if ((cpu.Msr & 0x0004_0000u) != 0)
+            {
+                // MAME 0.289 (the local oracle) executes the MSR[POW] idle loop while
+                // the pinned reference tree sleeps until an interrupt; stop at the
+                // first sleep state so the replay validates everything before it.
+                break;
+            }
+
             cpu.Step();
             index++;
         }
@@ -101,6 +141,13 @@ public sealed class M2BootTraceTests
             }
 
             AssertStateMatches(cpu, expected, index);
+            if ((cpu.Msr & 0x0004_0000u) != 0)
+            {
+                // Local MAME 0.289 runs through the POW idle loop; our core follows the
+                // pinned reference and sleeps until an interrupt.
+                break;
+            }
+
             cpu.Step();
             index++;
         }
@@ -153,14 +200,18 @@ public sealed class M2BootTraceTests
 
     private static byte[]? TryReadBootRom()
     {
-        const string romPath = @"G:\MAME\MAME Roms\polystar.zip";
-        if (!File.Exists(romPath))
+        return TryReadZipEntry(@"G:\MAME\MAME Roms\polystar.zip", "623b01.8q");
+    }
+
+    private static byte[]? TryReadZipEntry(string zipPath, string entryName)
+    {
+        if (!File.Exists(zipPath))
         {
             return null;
         }
 
-        using ZipArchive archive = ZipFile.OpenRead(romPath);
-        ZipArchiveEntry? entry = archive.GetEntry("623b01.8q");
+        using ZipArchive archive = ZipFile.OpenRead(zipPath);
+        ZipArchiveEntry? entry = archive.GetEntry(entryName);
         if (entry is null)
         {
             return null;

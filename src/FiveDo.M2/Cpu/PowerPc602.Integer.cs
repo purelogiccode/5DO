@@ -45,7 +45,8 @@ public sealed partial class PowerPc602
             case 0x11: // SC
                 _spr[SprSrr0] = pc + 4;
                 _spr[SprSrr1] = _msr & MsrMask;
-                _pc = ExceptionVector(ExceptionSyscall);
+                _msr &= ~(MsrIr | MsrDr | MsrPr | MsrEe | MsrPow);
+                _pc = ExceptionVectorBase() | ExceptionVector(ExceptionSyscall);
                 return;
             case 0x12: // Bx
                 ExecuteBranch(op, pc);
@@ -410,6 +411,12 @@ public sealed partial class PowerPc602
             case 0x3D2: // TLBLD
             case 0x3F2: // TLBLI
                 return;
+            case 0x254: // ESA (PowerPC 602 enter supervisor access)
+                ExecuteEsa();
+                return;
+            case 0x274: // DSA (PowerPC 602 data supervisor access)
+                ExecuteDsa();
+                return;
             case 0x057: // LBZX
                 ExecuteLoadByteIndexed(op, update: false);
                 return;
@@ -692,6 +699,53 @@ public sealed partial class PowerPc602
     }
 
     private CpuException ProgramException(uint srr1Bits) => new(ExceptionProgram, srr1Bits, 0);
+
+    private void ExecuteEsa()
+    {
+        if ((_msr & MsrSa602) != 0)
+        {
+            throw ProgramException(0x20000);
+        }
+
+        uint saved = _spr[SprEsasrr602] & ~0xFu;
+        saved |= ((_msr >> 15) & 1) << 0;
+        saved |= ((_msr >> 22) & 1) << 1;
+        saved |= ((_msr >> 23) & 1) << 2;
+        saved |= ((_msr >> 14) & 1) << 3;
+        _spr[SprEsasrr602] = saved;
+        _msr &= ~(MsrAp602 | MsrEe | MsrPr);
+        _msr |= MsrSa602;
+    }
+
+    private void ExecuteDsa()
+    {
+        if ((_msr & MsrSa602) == 0)
+        {
+            throw ProgramException(0x20000);
+        }
+
+        uint saved = _spr[SprEsasrr602];
+        _msr &= ~(MsrEe | MsrSa602 | MsrAp602 | MsrPr);
+        if ((saved & 0x1) != 0)
+        {
+            _msr |= MsrEe;
+        }
+
+        if ((saved & 0x2) != 0)
+        {
+            _msr |= MsrSa602;
+        }
+
+        if ((saved & 0x4) != 0)
+        {
+            _msr |= MsrAp602;
+        }
+
+        if ((saved & 0x8) != 0)
+        {
+            _msr |= MsrPr;
+        }
+    }
 
     private void ExecuteSubfic(uint op)
     {
@@ -1111,7 +1165,6 @@ public sealed partial class PowerPc602
             case SprDsisr:
             case SprDar:
             case SprSdr1:
-            case SprDec:
             case SprTcr602:
             case SprIbr602:
             case SprEsasrr602:
@@ -1136,11 +1189,14 @@ public sealed partial class PowerPc602
             case SprPvr:
                 value = Pvr602;
                 break;
+            case SprDec:
+                value = Dec;
+                break;
             case SprTblRead:
-                value = (uint)_timeBase;
+                value = (uint)TimeBase;
                 break;
             case SprTbuRead:
-                value = (uint)(_timeBase >> 32) & 0x00FF_FFFF;
+                value = (uint)(TimeBase >> 32) & 0x00FF_FFFF;
                 break;
             default:
                 value = _spr[spr];
@@ -1154,8 +1210,8 @@ public sealed partial class PowerPc602
     {
         int spr = SprField(op);
         Gpr[Rd(op)] = spr == SprTbuRead
-            ? (uint)(_timeBase >> 32) & 0x00FF_FFFF
-            : (uint)_timeBase;
+            ? (uint)(TimeBase >> 32) & 0x00FF_FFFF
+            : (uint)TimeBase;
     }
 
     private void ExecuteMtspr(uint op)
@@ -1178,13 +1234,13 @@ public sealed partial class PowerPc602
             case SprIcmp603:
                 return;
             case SprTblWrite:
-                _timeBase = (_timeBase & 0xFFFF_FFFF_0000_0000ul) | value;
+                TimeBase = (TimeBase & 0xFFFF_FFFF_0000_0000ul) | value;
                 break;
             case SprTbuWrite:
-                _timeBase = (_timeBase & 0x0000_0000_FFFF_FFFFul) | ((ulong)value << 32);
+                TimeBase = (TimeBase & 0x0000_0000_FFFF_FFFFul) | ((ulong)value << 32);
                 break;
             case SprDec:
-                _spr[spr] = value;
+                Dec = value;
                 break;
             default:
                 _spr[spr] = value;

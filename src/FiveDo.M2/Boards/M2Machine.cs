@@ -1,0 +1,468 @@
+using System;
+using FiveDo.Core;
+using FiveDo.M2.Cpu;
+
+namespace FiveDo.M2;
+
+/// <summary>
+/// Complete M2 machine wiring for the Konami arcade boot path.
+/// </summary>
+/// <remarks>
+/// Includes both PowerPC 602 CPUs, shared RAM and boot ROM, the BDA register
+/// blocks (PowerBus, memory controller, VDU, Triangle Engine shell, DSPP shell,
+/// control port, MPEG stub), the CDE ASIC, CR589 ATAPI drive, 93C46 EEPROM,
+/// Konami I/O windows, and an optional M48T58 timekeeper.
+/// </remarks>
+public sealed class M2Machine
+{
+    private const uint StateVersion = 1;
+
+    private readonly M2EepromWritePort _eepromPort;
+    private bool _ataIrq;
+    private bool _videoResolutionLow;
+    private M2InputState _input;
+
+    /// <summary>Initializes a new instance of the <see cref="M2Machine"/> class.</summary>
+    /// <param name="config">Board configuration.</param>
+    /// <param name="bootRom">Boot ROM contents (up to 2 MB).</param>
+    /// <param name="eepromImage">Optional 128-byte default EEPROM image.</param>
+    /// <param name="timekeeperImage">Optional 8 KB default timekeeper image.</param>
+    /// <param name="disc">Optional tracked disc image attached to the CR589.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="config"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when the boot ROM is empty or too large.</exception>
+    public M2Machine(
+        M2BoardConfig config,
+        ReadOnlySpan<byte> bootRom,
+        ReadOnlySpan<byte> eepromImage = default,
+        ReadOnlySpan<byte> timekeeperImage = default,
+        ITrackedDiscSource? disc = null)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        if (bootRom.IsEmpty || bootRom.Length > M2Constants.BootRomSize)
+        {
+            throw new ArgumentException(
+                FormattableString.Invariant($"Boot ROM must contain 1 to {M2Constants.BootRomSize} bytes."),
+                nameof(bootRom));
+        }
+
+        Config = config;
+        _videoResolutionLow = config.VideoResolutionLow;
+        _input = new M2InputState { DipSwitches = config.DefaultDipSwitches };
+        Scheduler = new M2Scheduler();
+        Ram = new M2Memory((config.RamBank1Megabytes + config.RamBank2Megabytes) * 1024 * 1024);
+        BootRom = new M2Memory((int)M2Constants.BootRomSize);
+        BootRom.Load(bootRom);
+        BusCpu1 = new M2Bus { ZeroFillUnmapped = true };
+        BusCpu2 = new M2Bus { ZeroFillUnmapped = true };
+        PowerBus = new M2PowerBus();
+        MemCtl = new M2MemCtl(config.RamBank1Megabytes, config.RamBank2Megabytes);
+        Timing = M2ScreenTiming.Create(config.Raster);
+        Vdu = new M2Vdu(Scheduler, Timing);
+        CtrlPort = new M2CtrlPort();
+        Mpeg = new M2Mpeg();
+        Te = new M2TriangleEngine();
+        Dspp = new M2Dspp();
+        Eeprom = new M2Eeprom93C46(Scheduler, eepromImage);
+        Cde = new M2Cde(Scheduler, BusCpu1, config.SystemConfig);
+        Cr589 = new M2Cr589(Scheduler, disc);
+        Cr589.IrqHandler = state => _ataIrq = state;
+        Timekeeper = config.HasTimekeeper ? new M2M48T58(Scheduler, timekeeperImage) : null;
+        Io0 = new M2KonamiIo(M2KonamiIoWindow.Io0, () => _input, Eeprom, () => _ataIrq, config.InputProfile, config.GunXMax, config.GunYMax);
+        Sio = new M2KonamiIo(M2KonamiIoWindow.Sio, () => _input, Eeprom, () => _ataIrq, config.InputProfile, config.GunXMax, config.GunYMax);
+        Io1 = new M2KonamiIo(M2KonamiIoWindow.Io1, () => _input, Eeprom, () => _ataIrq, config.InputProfile, config.GunXMax, config.GunYMax);
+        _eepromPort = new M2EepromWritePort(this);
+        MapBus(BusCpu1, isCpu2: false);
+        MapBus(BusCpu2, isCpu2: true);
+        Cpu1 = new PowerPc602(BusCpu1);
+        Cpu2 = new PowerPc602(BusCpu2);
+        WireCallbacks();
+        Reset();
+    }
+
+    /// <summary>Gets the board configuration.</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
+    public M2BoardConfig Config { get; }
+
+    /// <summary>Gets the deterministic event scheduler.</summary>
+    public M2Scheduler Scheduler { get; }
+
+    /// <summary>Gets the shared 8/16/32 MB main RAM.</summary>
+    public M2Memory Ram { get; }
+
+    /// <summary>Gets the 2 MB boot ROM memory.</summary>
+    public M2Memory BootRom { get; }
+
+    /// <summary>Gets the CPU 1 physical address space.</summary>
+    public M2Bus BusCpu1 { get; }
+
+    /// <summary>Gets the CPU 2 physical address space.</summary>
+    public M2Bus BusCpu2 { get; }
+
+    /// <summary>Gets the primary PowerPC 602.</summary>
+    public PowerPc602 Cpu1 { get; }
+
+    /// <summary>Gets the secondary PowerPC 602.</summary>
+    public PowerPc602 Cpu2 { get; }
+
+    /// <summary>Gets the BDA PowerBus controller.</summary>
+    public M2PowerBus PowerBus { get; }
+
+    /// <summary>Gets the BDA memory controller.</summary>
+    public M2MemCtl MemCtl { get; }
+
+    /// <summary>Gets the raster timing model.</summary>
+    public M2ScreenTiming Timing { get; }
+
+    /// <summary>Gets the BDA VDU register block.</summary>
+    public M2Vdu Vdu { get; }
+
+    /// <summary>Gets the BDA control port.</summary>
+    public M2CtrlPort CtrlPort { get; }
+
+    /// <summary>Gets the BDA MPEG register stub.</summary>
+    public M2Mpeg Mpeg { get; }
+
+    /// <summary>Gets the Triangle Engine register shell and TRAM.</summary>
+    public M2TriangleEngine Te { get; }
+
+    /// <summary>Gets the DSPP host-port shell.</summary>
+    public M2Dspp Dspp { get; }
+
+    /// <summary>Gets the 93C46 serial EEPROM.</summary>
+    public M2Eeprom93C46 Eeprom { get; }
+
+    /// <summary>Gets the CDE ASIC.</summary>
+    public M2Cde Cde { get; }
+
+    /// <summary>Gets the Matsushita CR589 ATAPI CD drive.</summary>
+    public M2Cr589 Cr589 { get; }
+
+    /// <summary>Gets the optional M48T58 timekeeper.</summary>
+    public M2M48T58? Timekeeper { get; }
+
+    /// <summary>Gets the Konami I/O 0 window device.</summary>
+    public M2KonamiIo Io0 { get; }
+
+    /// <summary>Gets the Konami SIO window device.</summary>
+    public M2KonamiIo Sio { get; }
+
+    /// <summary>Gets the Konami I/O 1 window device.</summary>
+    public M2KonamiIo Io1 { get; }
+
+    /// <summary>Gets or sets the current board input snapshot.</summary>
+    public M2InputState Input
+    {
+        get => _input;
+        set => _input = value;
+    }
+
+    /// <summary>Gets or sets a value indicating whether the video-resolution DIP reads low resolution.</summary>
+    public bool VideoResolutionLow
+    {
+        get => _videoResolutionLow;
+        set => _videoResolutionLow = value;
+    }
+
+    /// <summary>Gets the current ATA interrupt request line state.</summary>
+    public bool AtaInterrupt => _ataIrq;
+
+    /// <summary>Resets the CPUs and devices without clearing RAM or NVRAM contents.</summary>
+    public void Reset()
+    {
+        Cpu1.Reset();
+        Cpu2.Reset();
+        PowerBus.Reset();
+        MemCtl.Reset();
+        Vdu.Reset();
+        Cde.Reset();
+        Te.Reset();
+        Dspp.Reset();
+        CtrlPort.Reset();
+        Mpeg.Reset();
+        Eeprom.Reset();
+        Cr589.Reset();
+        Io0.Reset();
+        Sio.Reset();
+        Io1.Reset();
+        Timekeeper?.Reset();
+        _ataIrq = false;
+    }
+
+    /// <summary>Runs both CPUs for a number of master clock ticks.</summary>
+    /// <param name="cycles">Number of CPU clock ticks to execute.</param>
+    public void RunCycles(ulong cycles)
+    {
+        RunUntilTime(checked(Scheduler.Time + cycles));
+    }
+
+    /// <summary>Runs both CPUs until the scheduler reaches an absolute time.</summary>
+    /// <param name="targetTime">Absolute CPU clock tick.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="targetTime"/> is in the past.</exception>
+    public void RunUntilTime(ulong targetTime)
+    {
+        if (targetTime < Scheduler.Time)
+        {
+            throw new ArgumentOutOfRangeException(nameof(targetTime), targetTime, "Machine time cannot move backwards.");
+        }
+
+        while (Scheduler.Time < targetTime)
+        {
+            Cpu1.Step();
+            Cpu2.Step();
+            Scheduler.AdvanceTo(Scheduler.Time + 1);
+        }
+    }
+
+    /// <summary>Runs the machine for a duration in microseconds.</summary>
+    /// <param name="microseconds">Duration in microseconds.</param>
+    public void RunMicroseconds(ulong microseconds)
+    {
+        RunCycles(M2Timing.FromMicroseconds(microseconds));
+    }
+
+    /// <summary>Runs the machine for a duration in milliseconds.</summary>
+    /// <param name="milliseconds">Duration in milliseconds.</param>
+    public void RunMilliseconds(ulong milliseconds)
+    {
+        RunCycles(M2Timing.FromMilliseconds(milliseconds));
+    }
+
+    /// <summary>Drives the Konami serial EEPROM write-strobe port.</summary>
+    /// <param name="data">
+    /// 16-bit strobe value: bit 7 chip select, bit 6 clock, bit 5 data input.
+    /// </param>
+    public void EepromWrite(ushort data)
+    {
+        Eeprom.CsWrite((data & 0x80) != 0 ? 1 : 0);
+        Eeprom.DiWrite((data & 0x20) != 0 ? 1 : 0);
+        Eeprom.ClkWrite((data & 0x40) != 0 ? 1 : 0);
+    }
+
+    /// <summary>Saves the complete machine state.</summary>
+    /// <param name="writer">State writer.</param>
+    public void SaveState(IStateWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteUInt32(StateVersion);
+        writer.WriteBoolean(_ataIrq);
+        writer.WriteBoolean(_videoResolutionLow);
+        WriteInput(writer, _input);
+        Scheduler.Save(writer);
+        Cpu1.Save(writer);
+        Cpu2.Save(writer);
+        PowerBus.Save(writer);
+        MemCtl.Save(writer);
+        Vdu.Save(writer);
+        Cde.Save(writer);
+        Cr589.Save(writer);
+        Eeprom.Save(writer);
+        Io0.Save(writer);
+        Sio.Save(writer);
+        Io1.Save(writer);
+        Te.Save(writer);
+        Dspp.Save(writer);
+        CtrlPort.Save(writer);
+        Mpeg.Save(writer);
+        writer.WriteBoolean(Timekeeper is not null);
+        Timekeeper?.Save(writer);
+        writer.WriteBytes(Ram.Span);
+        writer.WriteBytes(BootRom.Span);
+    }
+
+    /// <summary>Restores the complete machine state.</summary>
+    /// <param name="reader">State reader.</param>
+    /// <exception cref="InvalidOperationException">Thrown when the state version is not supported.</exception>
+    public void LoadState(IStateReader reader)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        uint version = reader.ReadUInt32();
+        if (version != StateVersion)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant($"Unsupported M2 machine state version {version}."));
+        }
+
+        _ataIrq = reader.ReadBoolean();
+        _videoResolutionLow = reader.ReadBoolean();
+        _input = ReadInput(reader);
+        Scheduler.Load(reader);
+        Cpu1.Load(reader);
+        Cpu2.Load(reader);
+        PowerBus.Load(reader);
+        MemCtl.Load(reader);
+        Vdu.Load(reader);
+        Cde.Load(reader);
+        Cr589.Load(reader);
+        Eeprom.Load(reader);
+        Io0.Load(reader);
+        Sio.Load(reader);
+        Io1.Load(reader);
+        Te.Load(reader);
+        Dspp.Load(reader);
+        CtrlPort.Load(reader);
+        Mpeg.Load(reader);
+        bool hasTimekeeper = reader.ReadBoolean();
+        if (hasTimekeeper)
+        {
+            Timekeeper?.Load(reader);
+        }
+
+        byte[] ram = new byte[Ram.Size];
+        reader.ReadBytes(ram);
+        Ram.Load(ram);
+        byte[] bootRom = new byte[BootRom.Size];
+        reader.ReadBytes(bootRom);
+        BootRom.Load(bootRom);
+    }
+
+    private static void WriteInput(IStateWriter writer, M2InputState input)
+    {
+        writer.WriteByte(input.DipSwitches);
+        writer.WriteBoolean(input.Service);
+        writer.WriteByte(input.CoinMask);
+        writer.WriteByte(input.StartMask);
+        WritePlayer(writer, input.Player1);
+        WritePlayer(writer, input.Player2);
+        WritePlayer(writer, input.Player3);
+        WritePlayer(writer, input.Player4);
+    }
+
+    private static M2InputState ReadInput(IStateReader reader)
+    {
+        return new M2InputState
+        {
+            DipSwitches = reader.ReadByte(),
+            Service = reader.ReadBoolean(),
+            CoinMask = reader.ReadByte(),
+            StartMask = reader.ReadByte(),
+            Player1 = ReadPlayer(reader),
+            Player2 = ReadPlayer(reader),
+            Player3 = ReadPlayer(reader),
+            Player4 = ReadPlayer(reader),
+        };
+    }
+
+    private static void WritePlayer(IStateWriter writer, M2PlayerInput player)
+    {
+        writer.WriteByte(unchecked((byte)player.StickX));
+        writer.WriteByte(unchecked((byte)player.StickY));
+        writer.WriteUInt16(player.Buttons);
+        writer.WriteUInt16(player.GunX);
+        writer.WriteUInt16(player.GunY);
+        writer.WriteBoolean(player.Trigger);
+        writer.WriteBoolean(player.Reload);
+        writer.WriteBoolean(player.AimUp);
+    }
+
+    private static M2PlayerInput ReadPlayer(IStateReader reader)
+    {
+        return new M2PlayerInput
+        {
+            StickX = unchecked((sbyte)reader.ReadByte()),
+            StickY = unchecked((sbyte)reader.ReadByte()),
+            Buttons = reader.ReadUInt16(),
+            GunX = reader.ReadUInt16(),
+            GunY = reader.ReadUInt16(),
+            Trigger = reader.ReadBoolean(),
+            Reload = reader.ReadBoolean(),
+            AimUp = reader.ReadBoolean(),
+        };
+    }
+
+    private void MapBus(M2Bus bus, bool isCpu2)
+    {
+        bus.Map(M2Constants.BootRomBaseAddress, M2Constants.BootRomSize, BootRom, "boot-rom");
+        bus.Map(M2Constants.BootRomMirrorBaseAddress, M2Constants.BootRomMirrorSize, BootRom, "boot-rom-mirror");
+        bus.Map(M2Constants.MainRamBaseAddress, (uint)Ram.Size, Ram, "main-ram");
+        bus.Map(0x000C_0000, 0x0000_4000, Te.Tram, "te-tram");
+        bus.Map(0x0001_0000, 0x0001_0000, PowerBus, "bda-powerbus");
+        bus.Map(0x0002_0000, 0x0001_0000, MemCtl, "bda-memctl");
+        bus.Map(0x0003_0000, 0x0001_0000, Vdu, "bda-vdu");
+        bus.Map(0x0004_0000, 0x0001_0000, Te, "bda-te");
+        bus.Map(0x0006_0000, 0x0001_0000, Dspp, "bda-dspp");
+        bus.Map(0x0007_0000, 0x0001_0000, CtrlPort, "bda-ctrlport");
+        bus.Map(0x0008_0000, 0x0001_0000, Mpeg, "bda-mpeg");
+        bus.Map(0x0400_0000, 0x0100_0000, Cde, "cde");
+        bus.Map(0x1000_0000, 0x0001_0000, new M2CpuId(isCpu2, () => _videoResolutionLow), "cpuid");
+        if (Timekeeper is not null)
+        {
+            bus.Map(0x36C0_0000, 0x0000_4000, Timekeeper, "m48t58");
+        }
+
+        bus.Map(0x3740_0000, 0x0000_0008, _eepromPort, "konami-eeprom");
+        bus.Map(0x37A0_0020, 0x0000_0020, Io0, "konami-io0");
+        bus.Map(0x37C0_0010, 0x0000_0010, Sio, "konami-sio");
+        bus.Map(0x37E0_0000, 0x0000_0010, Io1, "konami-io1");
+        bus.Map(0x3F00_0000, 0x0100_0000, Cr589, "ata-cr589");
+    }
+
+    private void WireCallbacks()
+    {
+        PowerBus.InterruptHandler = state => Cpu1.SetExternalInterrupt(state);
+        MemCtl.GpioOutputHandler = (line, state) =>
+        {
+            if (line == 3)
+            {
+                Cpu2.SetExternalInterrupt(!state);
+            }
+        };
+        Vdu.Vint0Handler = state => PowerBus.SetInterruptLine(24, state);
+        Vdu.Vint1Handler = state => PowerBus.SetInterruptLine(23, state);
+        Cde.InterruptHandler = state => PowerBus.SetInterruptLine(3, state);
+        Cde.ResetCpu1Handler = Cpu1.Reset;
+        Te.GeneralInterruptHandler = state => PowerBus.SetInterruptLine(27, state);
+        Te.DeferredInstructionInterruptHandler = state => PowerBus.SetInterruptLine(28, state);
+        Te.ImmediateInstructionInterruptHandler = state => PowerBus.SetInterruptLine(29, state);
+        Te.ListEndInterruptHandler = state => PowerBus.SetInterruptLine(30, state);
+        Te.WindowClipInterruptHandler = state => PowerBus.SetInterruptLine(31, state);
+    }
+
+    private sealed class M2EepromWritePort : IM2BusDevice
+    {
+        private readonly M2Machine _machine;
+
+        public M2EepromWritePort(M2Machine machine)
+        {
+            _machine = machine;
+        }
+
+        public byte ReadByte(uint offset) => 0;
+
+        public ushort ReadUInt16(uint offset) => 0;
+
+        public uint ReadUInt32(uint offset) => 0;
+
+        public ulong ReadUInt64(uint offset) => 0;
+
+        public void WriteByte(uint offset, byte value)
+        {
+            if (offset == 0)
+            {
+                _machine.EepromWrite((ushort)(value << 8));
+            }
+        }
+
+        public void WriteUInt16(uint offset, ushort value)
+        {
+            if (offset == 0)
+            {
+                _machine.EepromWrite(value);
+            }
+        }
+
+        public void WriteUInt32(uint offset, uint value)
+        {
+            if (offset == 0)
+            {
+                _machine.EepromWrite((ushort)(value >> 16));
+            }
+        }
+
+        public void WriteUInt64(uint offset, ulong value)
+        {
+            if (offset == 0)
+            {
+                _machine.EepromWrite((ushort)(value >> 48));
+            }
+        }
+    }
+}

@@ -1,0 +1,242 @@
+using System;
+using System.Collections.Generic;
+using FiveDo.Core;
+
+namespace FiveDo.M2;
+
+/// <summary>
+/// Deterministic single-threaded event scheduler for the M2 core.
+/// </summary>
+/// <remarks>
+/// Time is measured in PowerPC 602 clock ticks (<see cref="M2Constants.CpuClockHz"/>).
+/// Events expire in <c>(expiry, order)</c> sequence, so a given machine script always
+/// produces the same callback order. Callback delegates are host code and are never
+/// serialized; only the timer schedule is part of the save state.
+/// </remarks>
+public sealed class M2Scheduler : IM2Stateful
+{
+    private readonly List<M2Timer> _timers = [];
+    private readonly PriorityQueue<M2TimerEvent, M2TimerEvent> _queue = new(M2TimerEventComparer.Instance);
+    private ulong _time;
+    private ulong _sequence;
+
+    /// <summary>Gets the current scheduler time in CPU clock ticks.</summary>
+    public ulong Time => _time;
+
+    /// <summary>Gets the number of registered timers.</summary>
+    public int TimerCount => _timers.Count;
+
+    /// <summary>Creates and registers a timer.</summary>
+    /// <param name="name">Diagnostic timer name.</param>
+    /// <param name="callback">Callback invoked with the timer parameter when the timer fires.</param>
+    /// <returns>The registered timer.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="name"/> is empty.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="callback"/> is null.</exception>
+    public M2Timer CreateTimer(string name, Action<ulong> callback)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(callback);
+        var timer = new M2Timer(this, _timers.Count, name, callback);
+        _timers.Add(timer);
+        return timer;
+    }
+
+    /// <summary>Advances time by <paramref name="ticks"/> CPU clock ticks.</summary>
+    /// <param name="ticks">Number of ticks to advance.</param>
+    /// <exception cref="OverflowException">Thrown when the new time exceeds the scheduler range.</exception>
+    public void Advance(ulong ticks)
+    {
+        AdvanceTo(checked(_time + ticks));
+    }
+
+    /// <summary>Advances time to <paramref name="targetTime"/>, firing due timers in order.</summary>
+    /// <param name="targetTime">Absolute scheduler time in CPU clock ticks.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="targetTime"/> is in the past.</exception>
+    public void AdvanceTo(ulong targetTime)
+    {
+        if (targetTime < _time)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(targetTime),
+                targetTime,
+                FormattableString.Invariant(
+                    $"Scheduler time cannot move backwards from 0x{_time:X} to 0x{targetTime:X}."));
+        }
+
+        while (_queue.TryPeek(out M2TimerEvent pending, out _) && pending.Expiry <= targetTime)
+        {
+            _queue.Dequeue();
+            M2Timer timer = _timers[pending.TimerId];
+            if (!timer.IsScheduled || timer.Generation != pending.Generation || timer.Expiry != pending.Expiry)
+            {
+                continue;
+            }
+
+            _time = pending.Expiry;
+            timer.Fire(_time);
+        }
+
+        _time = targetTime;
+    }
+
+    /// <inheritdoc />
+    public void Save(IStateWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteUInt64(_time);
+        writer.WriteUInt64(_sequence);
+        writer.WriteInt32(_timers.Count);
+        foreach (M2Timer timer in _timers)
+        {
+            writer.WriteBoolean(timer.IsScheduled);
+            writer.WriteUInt64(timer.Expiry);
+            writer.WriteUInt64(timer.Order);
+            writer.WriteUInt64(timer.Param);
+            writer.WriteUInt64(unchecked((ulong)timer.Generation));
+        }
+    }
+
+    /// <inheritdoc />
+    public void Load(IStateReader reader)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        ulong savedTime = reader.ReadUInt64();
+        ulong savedSequence = reader.ReadUInt64();
+        int count = reader.ReadInt32();
+        if (count != _timers.Count)
+        {
+            throw new InvalidOperationException(
+                FormattableString.Invariant(
+                    $"Scheduler state contains {count} timers, but the machine has {_timers.Count}."));
+        }
+
+        _queue.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            M2Timer timer = _timers[i];
+            bool scheduled = reader.ReadBoolean();
+            ulong expiry = reader.ReadUInt64();
+            ulong order = reader.ReadUInt64();
+            ulong param = reader.ReadUInt64();
+            long generation = unchecked((long)reader.ReadUInt64());
+            timer.Generation = generation;
+            timer.Expiry = expiry;
+            timer.Order = order;
+            timer.Param = param;
+            timer.IsScheduled = scheduled;
+            if (scheduled)
+            {
+                _queue.Enqueue(
+                    new M2TimerEvent(expiry, order, i, generation),
+                    new M2TimerEvent(expiry, order, i, generation));
+            }
+        }
+
+        _time = savedTime;
+        _sequence = savedSequence;
+    }
+
+    internal void ScheduleAt(M2Timer timer, ulong expiry)
+    {
+        timer.Generation++;
+        timer.Expiry = expiry;
+        timer.Order = _sequence++;
+        timer.IsScheduled = true;
+        var item = new M2TimerEvent(expiry, timer.Order, timer.Id, timer.Generation);
+        _queue.Enqueue(item, item);
+    }
+
+    internal void CancelTimer(M2Timer timer)
+    {
+        timer.Generation++;
+        timer.IsScheduled = false;
+    }
+}
+
+/// <summary>
+/// A deterministic event timer owned by an <see cref="M2Scheduler"/>.
+/// </summary>
+public sealed class M2Timer
+{
+    private readonly M2Scheduler _scheduler;
+    private readonly int _id;
+    private readonly Action<ulong> _callback;
+
+    internal M2Timer(M2Scheduler scheduler, int id, string name, Action<ulong> callback)
+    {
+        _scheduler = scheduler;
+        _id = id;
+        Name = name;
+        _callback = callback;
+    }
+
+    /// <summary>Gets the diagnostic timer name.</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
+    public string Name { get; }
+
+    /// <summary>Gets a value indicating whether the timer is armed.</summary>
+    public bool IsScheduled { get; internal set; }
+
+    /// <summary>Gets the absolute expiry time when armed.</summary>
+    public ulong Expiry { get; internal set; }
+
+    /// <summary>Gets the scheduling order within the expiry tick.</summary>
+    public ulong Order { get; internal set; }
+
+    /// <summary>Gets the parameter passed to the most recent callback.</summary>
+    public ulong Param { get; internal set; }
+
+    internal int Id => _id;
+
+    internal long Generation { get; set; }
+
+    /// <summary>Arms the timer for <paramref name="delay"/> ticks from now.</summary>
+    /// <param name="delay">Delay in CPU clock ticks. Zero fires on the next scheduler advance.</param>
+    /// <param name="param">Callback parameter.</param>
+    public void Schedule(ulong delay, ulong param = 0)
+    {
+        Param = param;
+        _scheduler.ScheduleAt(this, checked(_scheduler.Time + delay));
+    }
+
+    /// <summary>Arms the timer for an absolute scheduler time.</summary>
+    /// <param name="absoluteTime">Absolute expiry time in CPU clock ticks.</param>
+    /// <param name="param">Callback parameter.</param>
+    public void ScheduleAt(ulong absoluteTime, ulong param = 0)
+    {
+        Param = param;
+        _scheduler.ScheduleAt(this, absoluteTime < _scheduler.Time ? _scheduler.Time : absoluteTime);
+    }
+
+    /// <summary>Disarms the timer.</summary>
+    public void Cancel()
+    {
+        _scheduler.CancelTimer(this);
+    }
+
+    internal void Fire(ulong time)
+    {
+        IsScheduled = false;
+        _callback(Param);
+    }
+}
+
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+internal readonly record struct M2TimerEvent(ulong Expiry, ulong Order, int TimerId, long Generation);
+
+internal sealed class M2TimerEventComparer : IComparer<M2TimerEvent>
+{
+    public static M2TimerEventComparer Instance { get; } = new();
+
+    public int Compare(M2TimerEvent x, M2TimerEvent y)
+    {
+        int result = x.Expiry.CompareTo(y.Expiry);
+        if (result != 0)
+        {
+            return result;
+        }
+
+        result = x.Order.CompareTo(y.Order);
+        return result != 0 ? result : x.TimerId.CompareTo(y.TimerId);
+    }
+}

@@ -104,6 +104,33 @@ they are local-only and must not be committed because they contain game code.
   RAM snapshot; see `tests/FiveDo.Tests/M2/M2BootTraceTests.cs` and
   `PowerPc602InstructionTests.cs`.
 
+### M2 device/machine implementation status
+
+- `FiveDo.M2` now contains the deterministic `M2Scheduler`/timers, `M2Bus` zero-fill
+  routing and diagnostics, `PowerPc602` interrupt/POW/ESA/DSA/exception-vector
+  support, `M2PowerBus`, `M2MemCtl`, `M2Vdu` register/timer/VDL-parser core, `M2Cde`
+  DMA and interrupts, `M2Cr589` ATAPI/CR589 command subset with a tracked-disc adapter,
+  `M2Eeprom93C46`, `M2M48T58`, Konami I/O windows, TE/DSPP register shells, board
+  config, and `M2Machine` wiring/state save/load.
+- `tests/FiveDo.Tests/M2` now has 48 passing tests covering scheduler ordering/state,
+  bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases,
+  EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns, CDE DMA and
+  unsupported paths, VDU timers/VDL parsers, M48T58 BCD rollover, tracked-disc adapter
+  behavior, machine state round-trip, M1 MAME trace replay, and a local-media-gated
+  Polystars boot test (skips cleanly without `G:\MAME` media). The M1 trace replay
+  stops at the first `MSR[POW]` sleep state because local MAME 0.289 executes the POW
+  idle loop while the pinned reference tree sleeps until an interrupt; the C# core
+  follows the pinned tree.
+- Local Polystars boot (`623b01.8q` + `93c46.7k` + `623jaa02.chd`) reaches the OS POW
+  idle loop by ~9 s of emulated time with EEPROM protection passing, CDE DMA/CR589
+  packet activity recorded, and both CPUs in the idle/task loop. Against the local
+  MAME 0.289 10 s RAM/oracle captures, the remaining large RAM differences are the
+  TE framebuffer/TE-rendered regions (`0x401C0000`-`0x4023FFFF` and
+  `0x40462000`-`0x4062FFFF`), which require M3 VDU scanout and M5 Triangle Engine
+  rasterization; the small remaining dynamic/heap differences reflect the current
+  interpreter timing and game-task scheduling. No ROMs, BIOS images, CHDs, captures,
+  or game assets are committed.
+
 ### M1 oracle details
 
 The M1 replay uses MAME's disassembly trace with a per-instruction register action

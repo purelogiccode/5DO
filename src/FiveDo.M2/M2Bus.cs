@@ -13,6 +13,21 @@ public sealed class M2Bus : IM2MemoryBus
     /// <summary>Gets the number of mapped regions.</summary>
     public int RegionCount => _regions.Count;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether accesses outside mapped regions read as zero
+    /// and ignore writes instead of throwing <see cref="M2BusAccessException"/>.
+    /// </summary>
+    /// <remarks>MAME's unmapped M2 program memory returns zero; the machine buses enable this.</remarks>
+    public bool ZeroFillUnmapped { get; set; }
+
+    /// <summary>Gets or sets an optional diagnostic callback invoked for unmapped zero-filled accesses.</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
+    public Action<uint, int>? UnmappedAccessHandler { get; set; }
+
+    /// <summary>Gets or sets an optional diagnostic callback invoked for every bus access as (address, width, isWrite).</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
+    public Action<uint, int, bool>? AccessObserver { get; set; }
+
     /// <summary>Maps a device into the physical address space.</summary>
     /// <param name="baseAddress">First physical address of the region.</param>
     /// <param name="size">Region size in bytes.</param>
@@ -32,6 +47,11 @@ public sealed class M2Bus : IM2MemoryBus
         }
 
         ulong endAddress = (ulong)baseAddress + size;
+        if (endAddress > 0x1_0000_0000UL)
+        {
+            throw new ArgumentOutOfRangeException(nameof(size), size, "Region extends past the 32-bit physical address space.");
+        }
+
         foreach (M2BusRegion region in _regions)
         {
             if (baseAddress < region.EndAddress && endAddress > region.BaseAddress)
@@ -48,60 +68,120 @@ public sealed class M2Bus : IM2MemoryBus
     /// <inheritdoc />
     public byte ReadByte(uint address)
     {
-        M2BusRegion region = FindRegion(address, sizeof(byte));
-        return region.Device.ReadByte(address - region.BaseAddress);
+        AccessObserver?.Invoke(address, sizeof(byte), false);
+        M2BusRegion? region = FindRegion(address, sizeof(byte));
+        return region is null ? ZeroRead<byte>(address, sizeof(byte)) : region.Value.Device.ReadByte(address - region.Value.BaseAddress);
     }
 
     /// <inheritdoc />
     public ushort ReadUInt16(uint address)
     {
-        M2BusRegion region = FindRegion(address, sizeof(ushort));
-        return region.Device.ReadUInt16(address - region.BaseAddress);
+        AccessObserver?.Invoke(address, sizeof(ushort), false);
+        M2BusRegion? region = FindRegion(address, sizeof(ushort));
+        return region is null ? ZeroRead<ushort>(address, sizeof(ushort)) : region.Value.Device.ReadUInt16(address - region.Value.BaseAddress);
     }
 
     /// <inheritdoc />
     public uint ReadUInt32(uint address)
     {
-        M2BusRegion region = FindRegion(address, sizeof(uint));
-        return region.Device.ReadUInt32(address - region.BaseAddress);
+        AccessObserver?.Invoke(address, sizeof(uint), false);
+        M2BusRegion? region = FindRegion(address, sizeof(uint));
+        return region is null ? ZeroRead<uint>(address, sizeof(uint)) : region.Value.Device.ReadUInt32(address - region.Value.BaseAddress);
     }
 
     /// <inheritdoc />
     public ulong ReadUInt64(uint address)
     {
-        M2BusRegion region = FindRegion(address, sizeof(ulong));
-        return region.Device.ReadUInt64(address - region.BaseAddress);
+        AccessObserver?.Invoke(address, sizeof(ulong), false);
+        M2BusRegion? region = FindRegion(address, sizeof(ulong));
+        return region is null ? ZeroRead<ulong>(address, sizeof(ulong)) : region.Value.Device.ReadUInt64(address - region.Value.BaseAddress);
     }
 
     /// <inheritdoc />
     public void WriteByte(uint address, byte value)
     {
-        M2BusRegion region = FindRegion(address, sizeof(byte));
-        region.Device.WriteByte(address - region.BaseAddress, value);
+        AccessObserver?.Invoke(address, sizeof(byte), true);
+        M2BusRegion? region = FindRegion(address, sizeof(byte));
+        if (region is null)
+        {
+            IgnoreWrite(address, sizeof(byte));
+            return;
+        }
+
+        region.Value.Device.WriteByte(address - region.Value.BaseAddress, value);
     }
 
     /// <inheritdoc />
     public void WriteUInt16(uint address, ushort value)
     {
-        M2BusRegion region = FindRegion(address, sizeof(ushort));
-        region.Device.WriteUInt16(address - region.BaseAddress, value);
+        AccessObserver?.Invoke(address, sizeof(ushort), true);
+        M2BusRegion? region = FindRegion(address, sizeof(ushort));
+        if (region is null)
+        {
+            IgnoreWrite(address, sizeof(ushort));
+            return;
+        }
+
+        region.Value.Device.WriteUInt16(address - region.Value.BaseAddress, value);
     }
 
     /// <inheritdoc />
     public void WriteUInt32(uint address, uint value)
     {
-        M2BusRegion region = FindRegion(address, sizeof(uint));
-        region.Device.WriteUInt32(address - region.BaseAddress, value);
+        AccessObserver?.Invoke(address, sizeof(uint), true);
+        M2BusRegion? region = FindRegion(address, sizeof(uint));
+        if (region is null)
+        {
+            IgnoreWrite(address, sizeof(uint));
+            return;
+        }
+
+        region.Value.Device.WriteUInt32(address - region.Value.BaseAddress, value);
     }
 
     /// <inheritdoc />
     public void WriteUInt64(uint address, ulong value)
     {
-        M2BusRegion region = FindRegion(address, sizeof(ulong));
-        region.Device.WriteUInt64(address - region.BaseAddress, value);
+        AccessObserver?.Invoke(address, sizeof(ulong), true);
+        M2BusRegion? region = FindRegion(address, sizeof(ulong));
+        if (region is null)
+        {
+            IgnoreWrite(address, sizeof(ulong));
+            return;
+        }
+
+        region.Value.Device.WriteUInt64(address - region.Value.BaseAddress, value);
     }
 
-    private M2BusRegion FindRegion(uint address, int width)
+    private T ZeroRead<T>(uint address, int width)
+        where T : struct
+    {
+        if (!ZeroFillUnmapped)
+        {
+            throw new M2BusAccessException(
+                address,
+                width,
+                FormattableString.Invariant($"No M2 bus region maps the {width}-byte access at 0x{address:X8}."));
+        }
+
+        UnmappedAccessHandler?.Invoke(address, width);
+        return default;
+    }
+
+    private void IgnoreWrite(uint address, int width)
+    {
+        if (!ZeroFillUnmapped)
+        {
+            throw new M2BusAccessException(
+                address,
+                width,
+                FormattableString.Invariant($"No M2 bus region maps the {width}-byte access at 0x{address:X8}."));
+        }
+
+        UnmappedAccessHandler?.Invoke(address, width);
+    }
+
+    private M2BusRegion? FindRegion(uint address, int width)
     {
         ulong endAddress = address + (ulong)width;
         foreach (M2BusRegion region in _regions)
@@ -121,10 +201,7 @@ public sealed class M2Bus : IM2MemoryBus
             }
         }
 
-        throw new M2BusAccessException(
-            address,
-            width,
-            FormattableString.Invariant($"No M2 bus region maps the {width}-byte access at 0x{address:X8}."));
+        return null;
     }
 
     private readonly record struct M2BusRegion(

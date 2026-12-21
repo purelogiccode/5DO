@@ -32,6 +32,8 @@ public sealed partial class PowerPc602 : IM2Stateful
     private const uint MsrPr = 0x0000_4000;
     private const uint MsrEe = 0x0000_8000;
     private const uint MsrPow = 0x0004_0000;
+    private const uint MsrSa602 = 0x0040_0000;
+    private const uint MsrAp602 = 0x0080_0000;
     private const uint MsrMask = 0x87C0_FFFF;
 
     private const uint Xerso = 0x8000_0000;
@@ -78,6 +80,8 @@ public sealed partial class PowerPc602 : IM2Stateful
     private const uint SprHid2 = 0x3F3;
     private const uint SprDabr = 0x3F5;
 
+    private const int TimeBaseDivisor = 8;
+
     private const uint Pvr602 = 0x0005_0200;
 
     private const uint DsisrNotFound = 0x4000_0000;
@@ -97,6 +101,7 @@ public sealed partial class PowerPc602 : IM2Stateful
     private const int ExceptionItlbMiss = 16;
     private const int ExceptionDtlbMissLoad = 17;
     private const int ExceptionDtlbMissStore = 18;
+    private const int ExceptionSmi = 20;
 
     private readonly IM2MemoryBus _bus;
     private readonly uint[] _gpr = new uint[32];
@@ -109,7 +114,10 @@ public sealed partial class PowerPc602 : IM2Stateful
     private uint _msr;
     private uint _xer;
     private uint _fpscr;
-    private ulong _timeBase;
+    private uint _irqPending;
+    private ulong _cycles;
+    private long _timeBaseZeroCycles;
+    private long _decrementerZeroCycles;
     private uint _reservationAddress;
     private bool _reservationValid;
 
@@ -197,18 +205,71 @@ public sealed partial class PowerPc602 : IM2Stateful
         set => _spr[SprSrr1] = value;
     }
 
-    /// <summary>Gets or sets the decrementer register.</summary>
+    /// <summary>Gets or sets the decrementer register value.</summary>
     public uint Dec
     {
-        get => _spr[SprDec];
-        set => _spr[SprDec] = value;
+        get
+        {
+            long cyclesUntilZero = _decrementerZeroCycles - unchecked((long)_cycles);
+            if (cyclesUntilZero < 0)
+            {
+                cyclesUntilZero = 0;
+            }
+
+            return (uint)((ulong)cyclesUntilZero / TimeBaseDivisor);
+        }
+        set
+        {
+            uint current = Dec;
+            ulong cyclesUntilDone = ((ulong)value + 1) * TimeBaseDivisor;
+            _decrementerZeroCycles = unchecked((long)_cycles + (long)cyclesUntilDone);
+            if ((int)current >= 0 && (int)value < 0)
+            {
+                _irqPending |= 0x02;
+            }
+        }
     }
 
-    /// <summary>Gets or sets the time base value.</summary>
+    /// <summary>Gets or sets the 56-bit time base value.</summary>
+    /// <remarks>The time base advances once per 8 CPU clock cycles, matching MAME's bus-clock / 4 rate.</remarks>
     public ulong TimeBase
     {
-        get => _timeBase;
-        set => _timeBase = value;
+        get => unchecked((ulong)(unchecked((long)_cycles) - _timeBaseZeroCycles)) / TimeBaseDivisor;
+        set => _timeBaseZeroCycles = unchecked((long)_cycles - unchecked((long)(value * TimeBaseDivisor)));
+    }
+
+    /// <summary>Gets the number of CPU clock cycles elapsed since reset.</summary>
+    public ulong CpuCycles => _cycles;
+
+    /// <summary>Gets the pending interrupt bits: bit 0 external, bit 1 decrementer, bit 2 system management.</summary>
+    public uint PendingInterrupts => _irqPending;
+
+    /// <summary>Asserts or clears the external interrupt input line.</summary>
+    /// <param name="asserted"><see langword="true"/> to assert the interrupt line.</param>
+    public void SetExternalInterrupt(bool asserted)
+    {
+        if (asserted)
+        {
+            _irqPending |= 0x01;
+        }
+        else
+        {
+            _irqPending &= ~0x01u;
+        }
+    }
+
+    /// <summary>Raises a system management interrupt.</summary>
+    /// <param name="asserted"><see langword="true"/> to assert the interrupt line.</param>
+    public void SetSystemManagementInterrupt(bool asserted)
+    {
+        if (asserted)
+        {
+            _irqPending |= 0x04;
+        }
+        else
+        {
+            _irqPending &= ~0x04u;
+        }
     }
 
     /// <summary>Resets the CPU to its power-on state.</summary>
@@ -223,15 +284,34 @@ public sealed partial class PowerPc602 : IM2Stateful
         _msr = MsrIp;
         _xer = 0;
         _fpscr = 0;
-        _timeBase = 0;
+        _irqPending = 0;
+        _cycles = 0;
+        _timeBaseZeroCycles = 0;
+        _decrementerZeroCycles = (long)TimeBaseDivisor << 32;
         _reservationAddress = 0;
         _reservationValid = false;
         _spr[SprHid0] = 1;
     }
 
-    /// <summary>Executes one instruction.</summary>
+    /// <summary>Executes one instruction or delivers a pending interrupt.</summary>
     public void Step()
     {
+        UpdateDecrementer();
+        if ((_irqPending & 0x07) != 0 && (_msr & MsrEe) != 0)
+        {
+            TakeInterrupt(_pc);
+            _cycles++;
+            return;
+        }
+
+        if ((_msr & MsrPow) != 0)
+        {
+            // MSR[POW] sleeps until an enabled interrupt is delivered; MAME saves
+            // the instruction after MTMSR as the resume PC.
+            _cycles++;
+            return;
+        }
+
         uint pc = _pc;
         uint instruction;
         try
@@ -241,6 +321,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         catch (CpuException exception)
         {
             TakeException(exception, pc);
+            _cycles++;
             return;
         }
 
@@ -254,7 +335,41 @@ public sealed partial class PowerPc602 : IM2Stateful
             TakeException(exception, pc);
         }
 
-        _timeBase++;
+        _cycles++;
+    }
+
+    private void UpdateDecrementer()
+    {
+        if (unchecked((long)_cycles) >= _decrementerZeroCycles)
+        {
+            _irqPending |= 0x02;
+            _decrementerZeroCycles = unchecked(_decrementerZeroCycles + ((long)TimeBaseDivisor << 32));
+        }
+    }
+
+    private void TakeInterrupt(uint pc)
+    {
+        uint srr1 = _msr & MsrMask;
+        int vector;
+        if ((_irqPending & 0x04) != 0)
+        {
+            vector = ExceptionSmi;
+            srr1 &= 0x0000_FFFF;
+        }
+        else if ((_irqPending & 0x01) != 0)
+        {
+            vector = ExceptionExternal;
+        }
+        else
+        {
+            vector = ExceptionDecrementer;
+            _irqPending &= ~0x02u;
+        }
+
+        _spr[SprSrr0] = pc;
+        _spr[SprSrr1] = srr1;
+        _msr &= ~(MsrIr | MsrDr | MsrPr | MsrEe | MsrPow);
+        _pc = ExceptionVectorBase() | ExceptionVector(vector);
     }
 
     /// <summary>Translates an effective address to a physical address.</summary>
@@ -316,7 +431,10 @@ public sealed partial class PowerPc602 : IM2Stateful
         writer.WriteUInt32(_cr);
         writer.WriteUInt32(_xer);
         writer.WriteUInt32(_fpscr);
-        writer.WriteUInt64(_timeBase);
+        writer.WriteUInt64(_cycles);
+        writer.WriteUInt64(unchecked((ulong)_timeBaseZeroCycles));
+        writer.WriteUInt64(unchecked((ulong)_decrementerZeroCycles));
+        writer.WriteUInt32(_irqPending);
         writer.WriteUInt32(_reservationAddress);
         writer.WriteBoolean(_reservationValid);
         for (int i = 0; i < _gpr.Length; i++)
@@ -349,7 +467,10 @@ public sealed partial class PowerPc602 : IM2Stateful
         _cr = reader.ReadUInt32();
         _xer = reader.ReadUInt32();
         _fpscr = reader.ReadUInt32();
-        _timeBase = reader.ReadUInt64();
+        _cycles = reader.ReadUInt64();
+        _timeBaseZeroCycles = unchecked((long)reader.ReadUInt64());
+        _decrementerZeroCycles = unchecked((long)reader.ReadUInt64());
+        _irqPending = reader.ReadUInt32();
         _reservationAddress = reader.ReadUInt32();
         _reservationValid = reader.ReadBoolean();
         for (int i = 0; i < _gpr.Length; i++)
@@ -408,8 +529,13 @@ public sealed partial class PowerPc602 : IM2Stateful
 
         _spr[SprSrr0] = pc;
         _spr[SprSrr1] = srr1;
-        _msr = (_msr & ~(MsrIr | MsrDr | MsrPr | MsrEe | MsrPow)) | (exception.Vector == ExceptionProgram ? MsrIr : 0);
-        _pc = ExceptionVector(exception.Vector);
+        _msr &= ~(MsrIr | MsrDr | MsrPr | MsrEe | MsrPow);
+        _pc = ExceptionVectorBase() | ExceptionVector(exception.Vector);
+    }
+
+    private uint ExceptionVectorBase()
+    {
+        return (_msr & MsrIp) != 0 ? 0xFFF0_0000u : _spr[SprIbr602];
     }
 
     private static uint ExceptionVector(int vector) => vector switch
@@ -427,6 +553,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         ExceptionItlbMiss => 0x0000_1000,
         ExceptionDtlbMissLoad => 0x0000_1100,
         ExceptionDtlbMissStore => 0x0000_1200,
+        ExceptionSmi => 0x0000_1400,
         _ => 0x0000_0700,
     };
 

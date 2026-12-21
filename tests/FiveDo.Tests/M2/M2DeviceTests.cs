@@ -1,0 +1,662 @@
+using System;
+using System.Collections.Generic;
+using FiveDo.Core;
+using FiveDo.M2;
+using FiveDo.M2.Cpu;
+
+namespace FiveDo.Tests.M2;
+
+public sealed class M2DeviceTests
+{
+    [Fact]
+    public void Scheduler_FiresTimersInOrderAndRoundTripsState()
+    {
+        var scheduler = new M2Scheduler();
+        var fired = new List<string>();
+        M2Timer first = scheduler.CreateTimer("first", param => fired.Add($"first:{param}"));
+        M2Timer second = scheduler.CreateTimer("second", param => fired.Add($"second:{param}"));
+        M2Timer cancelled = scheduler.CreateTimer("cancelled", _ => fired.Add("cancelled"));
+        first.Schedule(10, 1);
+        second.Schedule(10, 2);
+        cancelled.Schedule(5);
+        cancelled.Cancel();
+
+        scheduler.Advance(10);
+        Assert.Equal("first:1|second:2", string.Join('|', fired));
+        Assert.Equal(10ul, scheduler.Time);
+        Assert.Equal(3, scheduler.TimerCount);
+        Assert.False(cancelled.IsScheduled);
+
+        var writer = new StateWriter();
+        scheduler.Save(writer);
+        fired.Clear();
+
+        var restoredScheduler = new M2Scheduler();
+        var restoredFired = new List<string>();
+        restoredScheduler.CreateTimer("first", param => restoredFired.Add($"first:{param}")).Schedule(1);
+        restoredScheduler.CreateTimer("second", param => restoredFired.Add($"second:{param}")).Schedule(1);
+        restoredScheduler.CreateTimer("cancelled", _ => restoredFired.Add("cancelled")).Schedule(1);
+        restoredScheduler.Load(new StateReader(writer.ToArray()));
+        restoredScheduler.Advance(4);
+        Assert.Empty(restoredFired);
+    }
+
+    [Fact]
+    public void Scheduler_SavedArmedTimersRestoreAndFire()
+    {
+        var original = new M2Scheduler();
+        var firedOriginal = new List<string>();
+        original.CreateTimer("a", p => firedOriginal.Add($"a:{p}")).Schedule(5, 1);
+        var writer = new StateWriter();
+        original.Save(writer);
+
+        var restored = new M2Scheduler();
+        var firedRestored = new List<string>();
+        restored.CreateTimer("a", p => firedRestored.Add($"a:{p}")).Schedule(1, 9);
+        restored.Load(new StateReader(writer.ToArray()));
+        restored.Advance(5);
+        Assert.Single(firedRestored);
+        Assert.Equal("a:1", firedRestored[0]);
+    }
+
+    [Fact]
+    public void Timing_ConvertsWallClockUnitsAndSampleTicks()
+    {
+        Assert.Equal((ulong)M2Constants.CpuClockHz, M2Timing.FromMilliseconds(1000));
+        Assert.Equal((ulong)M2Constants.CpuClockHz, M2Timing.FromMicroseconds(1_000_000));
+        Assert.Equal((ulong)M2Constants.CpuClockHz, M2Timing.FromNanoseconds(1_000_000_000));
+        Assert.Equal(1ul, M2Timing.FromNanoseconds(1));
+        Assert.Equal(1512ul, M2Timing.PeriodForHertz(44_100));
+        Assert.Equal(0ul, M2Timing.TickForSample(0, 44_100));
+        Assert.Equal(1511ul, M2Timing.TickForSample(1, 44_100));
+        Assert.Throws<ArgumentOutOfRangeException>(() => M2Timing.PeriodForHertz(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => M2Timing.TickForSample(1, 0));
+    }
+
+    [Fact]
+    public void Bus_ZeroFilledUnmappedAccessesAndObservers()
+    {
+        var bus = new M2Bus { ZeroFillUnmapped = true };
+        int unmapped = 0;
+        bus.UnmappedAccessHandler = (_, _) => unmapped++;
+        var observed = new List<(uint Address, int Width, bool Write)>();
+        bus.AccessObserver = (address, width, write) => observed.Add((address, width, write));
+
+        bus.WriteUInt32(0x100, 0x1234_5678);
+        Assert.Equal(0u, bus.ReadUInt32(0x100));
+        Assert.Equal(2, unmapped);
+        Assert.Equal(0x100u, observed[0].Address);
+        Assert.Equal(4, observed[0].Width);
+        Assert.True(observed[0].Write);
+        Assert.False(observed[1].Write);
+
+        bus.Map(0x1000, 0x10, new M2Memory(0x10), "dev");
+        bus.WriteUInt16(0x1002, 0xABCD);
+        Assert.Equal(0xABCDu, bus.ReadUInt16(0x1002));
+        Assert.Throws<ArgumentOutOfRangeException>(() => bus.Map(0x2000, 0, new M2Memory(4), "zero"));
+        Assert.Throws<InvalidOperationException>(() => bus.Map(0x1008, 0x10, new M2Memory(0x10), "overlap"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => bus.Map(0xFFFF_FF00, 0x200, new M2Memory(0x200), "wrap"));
+    }
+
+    [Fact]
+    public void Cpu_ExceptionVectorsFollowIbrAndIp()
+    {
+        PowerPc602 cpu = CreateCpu(out M2Memory memory);
+        cpu.Spr[0x3DA] = 0x4000_0000;
+        cpu.Pc = 0;
+        Execute(cpu, memory, 0x4400_0002u);
+        Assert.Equal(0x4000_0C00u, cpu.Pc);
+        Assert.Equal(4u, cpu.Srr0);
+        Assert.Equal(0u, cpu.Srr1);
+
+        PowerPc602 high = CreateCpu(out M2Memory highMemory);
+        high.Spr[0x3DA] = 0x4000_0000;
+        high.Msr = 0x40;
+        high.Pc = 0;
+        Execute(high, highMemory, 0x4400_0002u);
+        Assert.Equal(0xFFF0_0C00u, high.Pc);
+        Assert.Equal(0x40u, high.Srr1);
+    }
+
+    [Fact]
+    public void Cpu_PowSleepWakesOnExternalInterrupt()
+    {
+        PowerPc602 cpu = CreateCpu(out _);
+        cpu.Pc = 0x4000_0000;
+        cpu.Msr = 0x0004_8000; // POW + EE
+        cpu.Step();
+        Assert.Equal(0x4000_0000u, cpu.Pc);
+        Assert.Equal(1ul, cpu.CpuCycles);
+
+        cpu.SetExternalInterrupt(true);
+        cpu.Step();
+        Assert.Equal(0x0000_0500u, cpu.Pc);
+        Assert.Equal(0x4000_0000u, cpu.Srr0);
+        Assert.Equal(0x0000_8000u, cpu.Srr1);
+        Assert.Equal(0u, cpu.Msr & 0x0004_8000u);
+        Assert.Equal(1u, cpu.PendingInterrupts & 0x01u);
+        cpu.SetExternalInterrupt(false);
+        Assert.Equal(0u, cpu.PendingInterrupts & 0x01u);
+    }
+
+    [Fact]
+    public void Cpu_DecrementerCrossingTakesDecrementerVector()
+    {
+        PowerPc602 cpu = CreateCpu(out M2Memory memory);
+        FillNops(memory, 0, 32);
+        cpu.Msr = 0x8000;
+        cpu.Dec = 0;
+        for (int i = 0; i < 8; i++)
+        {
+            cpu.Step();
+        }
+
+        Assert.Equal(8ul, cpu.CpuCycles);
+        Assert.Equal(32u, cpu.Pc);
+        cpu.Step();
+        Assert.Equal(0x0000_0900u, cpu.Pc);
+        Assert.Equal(32u, cpu.Srr0);
+        Assert.Equal(0x8000u, cpu.Srr1);
+        Assert.Equal(0u, cpu.PendingInterrupts & 0x02u);
+    }
+
+    [Fact]
+    public void Cpu_TimeBaseAdvancesEveryEightCycles()
+    {
+        PowerPc602 cpu = CreateCpu(out M2Memory memory);
+        FillNops(memory, 0, 32);
+        cpu.Msr = 0;
+        for (int i = 0; i < 16; i++)
+        {
+            cpu.Step();
+        }
+
+        Assert.Equal(16ul, cpu.CpuCycles);
+        Assert.Equal(2ul, cpu.TimeBase);
+    }
+
+    [Fact]
+    public void Cpu_EsaAndDsaSaveRestoreMSRAndRequireSA()
+    {
+        PowerPc602 esa = CreateCpu(out M2Memory esaMemory);
+        esa.Msr = 0x0000_8000 | 0x0000_4000 | 0x0080_0000; // EE + PR + AP, SA clear
+        esa.Pc = 0;
+        Execute(esa, esaMemory, 0x7C00_04A8u); // ESA enters supervisor access
+        Assert.Equal(0x0040_0000u, esa.Msr);
+        Assert.Equal(0xDu, esa.Spr[0x3DB] & 0xFu);
+
+        esa.Pc = 0;
+        Execute(esa, esaMemory, 0x7C00_04E8u); // DSA restores EE + PR + AP
+        Assert.Equal(0x0080_C000u, esa.Msr);
+
+        esa.Msr = 0x0040_0000; // already in supervisor access
+        esa.Pc = 0;
+        Execute(esa, esaMemory, 0x7C00_04A8u); // ESA requires SA clear
+        Assert.Equal(0x0000_0700u, esa.Pc);
+        Assert.Equal(0x0002_0000u, esa.Srr1 & 0x0007_0000u);
+
+        PowerPc602 dsa = CreateCpu(out M2Memory dsaMemory);
+        dsa.Msr = 0;
+        dsa.Pc = 0;
+        Execute(dsa, dsaMemory, 0x7C00_04E8u); // DSA requires SA set
+        Assert.Equal(0x0000_0700u, dsa.Pc);
+    }
+
+    [Fact]
+    public void Eeprom93C46_ReadsBigEndianWordsAndUnlocks()
+    {
+        byte[] image = new byte[128];
+        image[0] = 0x47;
+        image[1] = 0x58;
+        image[2] = 0x36;
+        image[3] = 0x32;
+        var scheduler = new M2Scheduler();
+        var eeprom = new M2Eeprom93C46(scheduler, image);
+        Assert.Equal(0x4758, eeprom.PeekWord(0));
+        Assert.Equal(0x3632, eeprom.PeekWord(1));
+        var exported = new byte[128];
+        eeprom.ExportImage(exported);
+        Assert.Equal(image.AsSpan(0, 4).ToArray(), exported.AsSpan(0, 4).ToArray());
+
+        Assert.Equal(0x4758, ReadEepromWord(eeprom, scheduler, 0));
+        Assert.Equal(0x3632, ReadEepromWord(eeprom, scheduler, 1));
+
+        Assert.True(eeprom.IsLocked);
+        SendEepromCommand(eeprom, scheduler, 0x30); // WRDS disable -> unlock (address bits 11xxxx)
+        Assert.False(eeprom.IsLocked);
+    }
+
+    [Fact]
+    public void KonamiIo_ExposesInputsAtaLineAndSioEcho()
+    {
+        var scheduler = new M2Scheduler();
+        var eeprom = new M2Eeprom93C46(scheduler);
+        var state = new M2InputState
+        {
+            DipSwitches = 0x5A,
+            Service = true,
+            CoinMask = 0b0001,
+            StartMask = 0b0010,
+            Player1 = new M2PlayerInput { StickX = -1, StickY = 1, Buttons = 0x01 },
+        };
+        bool ata = true;
+        var io1 = new M2KonamiIo(M2KonamiIoWindow.Io1, () => state, eeprom, () => ata);
+        Assert.Equal(0xFFFF, io1.PeekRegister(0));
+        Assert.Equal(0x5A, io1.PeekRegister(2));
+        ushort port3 = io1.PeekRegister(3);
+        Assert.Equal(0, port3 & 0x0001);
+        Assert.Equal(0, port3 & 0x0010);
+        Assert.NotEqual(0, port3 & 0x0100);
+        Assert.NotEqual(0, port3 & 0x2000);
+        Assert.Equal(0x1C00, port3 & 0x1C00);
+        Assert.Equal(0, io1.PeekRegister(6) & 0x0004); // service active low
+        ata = false;
+        Assert.Equal(0, io1.PeekRegister(3) & 0x2000);
+
+        var sio = new M2KonamiIo(M2KonamiIoWindow.Sio, () => state, eeprom, () => ata);
+        sio.WriteUInt16(0x0E, 0xAB00);
+        Assert.Equal(0xAB00, sio.ReadUInt16(0x0E));
+        Assert.Equal(0xAB, sio.ReadByte(0x0E));
+        Assert.Equal(0, sio.ReadByte(0x0F));
+        Assert.Equal(0, sio.ReadUInt16(0x0C));
+    }
+
+    [Fact]
+    public void KonamiIo_LightGunAndCpuIdRegisters()
+    {
+        var scheduler = new M2Scheduler();
+        var eeprom = new M2Eeprom93C46(scheduler);
+        var input = new M2InputState
+        {
+            Player1 = new M2PlayerInput { GunX = 320, GunY = 120, Trigger = true, AimUp = true },
+        };
+        var io0 = new M2KonamiIo(M2KonamiIoWindow.Io0, () => input, eeprom, () => false, M2InputProfile.LightGun, 639, 239);
+        Assert.Equal(0x4001, io0.PeekRegister(0)); // Swap16(320)
+        Assert.Equal(0x7800, io0.PeekRegister(4)); // Swap16(120)
+        Assert.Equal(0, io0.PeekRegister(8) & 0x0100);
+
+        bool low = true;
+        var cpu1 = new M2CpuId(false, () => low);
+        var cpu2 = new M2CpuId(true, () => low);
+        Assert.Equal(0x4000_0000u, cpu1.ReadUInt32(0));
+        Assert.Equal(0xC000_0000u, cpu2.ReadUInt32(0));
+        low = false;
+        Assert.Equal(0u, cpu1.Value);
+        Assert.Equal(0x8000_0000u, cpu2.Value);
+    }
+
+    [Fact]
+    public void Cde_ReportsIdsAndPerforms16BitDma()
+    {
+        var bus = new M2Bus();
+        var source = new M2Memory(0x20);
+        source.WriteUInt32(0, 0x1234_5678);
+        source.WriteUInt32(4, 0x9ABC_DEF0);
+        bus.Map(0x2000_0000, 0x20, source, "bio-slot0");
+        var dest = new M2Memory(0x20);
+        bus.Map(0x4000_0000, 0x20, dest, "ram");
+        var scheduler = new M2Scheduler();
+        var cde = new M2Cde(scheduler, bus);
+        bool? lastIrq = null;
+        cde.InterruptHandler = state => lastIrq = state;
+
+        Assert.Equal(0x0001_0000u, cde.ReadUInt32(0));
+        Assert.Equal(M2Cde.ArcadeSystemConfig, cde.ReadUInt32(0x280));
+        cde.WriteUInt32(0x1C, 0x80);
+        cde.WriteUInt32(0x240, 0x800);
+        cde.WriteUInt32(0x1004, 0x2000_0000);
+        cde.WriteUInt32(0x1008, 0x4000_0000);
+        cde.WriteUInt32(0x100C, 8);
+        cde.WriteUInt32(0x1000, 0x80);
+        Assert.Equal(4ul, cde.DmaTransferCount);
+        Assert.Equal(0x1234_5678u, dest.ReadUInt32(0));
+        Assert.Equal(0x9ABC_DEF0u, dest.ReadUInt32(4));
+
+        scheduler.Advance(2);
+        Assert.NotEqual(0u, cde.InterruptStatus & 0x80u);
+        Assert.True(lastIrq);
+        cde.WriteUInt32(0x418, 0x80);
+        Assert.Equal(0u, cde.InterruptStatus & 0x80u);
+        Assert.False(lastIrq);
+    }
+
+    [Fact]
+    public void Cde_RejectsUnsupportedDmaModes()
+    {
+        var bus = new M2Bus();
+        bus.Map(0x2000_0000, 0x20, new M2Memory(0x20), "bio-slot0");
+        bus.Map(0x4000_0000, 0x20, new M2Memory(0x20), "ram");
+
+        M2Cde CreateConfigured(ushort setup, uint count, uint destination)
+        {
+            var cde = new M2Cde(new M2Scheduler(), bus);
+            cde.WriteUInt32(0x240, setup);
+            cde.WriteUInt32(0x1004, 0x2000_0000);
+            cde.WriteUInt32(0x1008, destination);
+            cde.WriteUInt32(0x100C, count);
+            return cde;
+        }
+
+        Assert.Throws<NotSupportedException>(() => CreateConfigured(0x800, 4, 0x4000_0000).WriteUInt32(0x1000, 0x480));
+        Assert.Throws<NotSupportedException>(() => CreateConfigured(0, 4, 0x4000_0000).WriteUInt32(0x1000, 0x80));
+        Assert.Throws<NotSupportedException>(() => CreateConfigured(0x800, 3, 0x4000_0000).WriteUInt32(0x1000, 0x80));
+        Assert.Throws<NotSupportedException>(() => CreateConfigured(0x800, 4, 0x4000_0001).WriteUInt32(0x1000, 0x80));
+        M2Cde invalidAddress = CreateConfigured(0x800, 4, 0x4000_0000);
+        invalidAddress.WriteUInt32(0x1004, 0x1000_0000);
+        Assert.Throws<NotSupportedException>(() => invalidAddress.WriteUInt32(0x1000, 0x80));
+    }
+
+    [Fact]
+    public void Vdu_BeamPositionTimersAndVdlParsers()
+    {
+        var scheduler = new M2Scheduler();
+        var timing = M2ScreenTiming.Create(M2RasterPreset.Ntsc);
+        var vdu = new M2Vdu(scheduler, timing);
+        int vint0Count = 0;
+        bool vint0State = false;
+        int vint1Count = 0;
+        vdu.Vint0Handler = state =>
+        {
+            vint0State = state;
+            if (state)
+            {
+                vint0Count++;
+            }
+        };
+        vdu.Vint1Handler = state =>
+        {
+            if (state)
+            {
+                vint1Count++;
+            }
+        };
+
+        Assert.Equal(21u << 3, vdu.ReadVloc());
+        vdu.WriteUInt32(0x04, 100u << 20); // VLINE0 = 100
+        ulong frameTicks = (timing.FrameNumerator / timing.FrameDenominator) + 2;
+        scheduler.Advance(frameTicks);
+        Assert.True(vint0Count > 0);
+        Assert.True(vint0State);
+        Assert.NotEqual(0u, vdu.Vint & 0x8000_0000u);
+        Assert.Equal(0, vint1Count);
+        vdu.WriteUInt32(0x404, 0x8000_0000u);
+        Assert.Equal(0u, vdu.Vint & 0x8000_0000u);
+        Assert.False(vint0State);
+
+        uint dcWord = 0x8000_0000u | 0x0002_0000u | 0x0000_8000u | 0x0000_0800u | 0x0000_0200u;
+        vdu.ParseDisplayControlWord(dcWord);
+        Assert.Equal(0x0360_0000u, vdu.Vdc0);
+        vdu.ParseDisplayControlWord(0x8000_0000u);
+        Assert.Equal(0u, vdu.Vdc0);
+        vdu.ParseDisplayControlWord(0x9000_0000u | 0x0002_0000u);
+        Assert.Equal(0x0200_0000u, vdu.Vdc1);
+
+        uint avWord = 0xA000_0000u | (0x123u << 18) | 0x0002_0000u | (0x155u << 6) | 0x20u | 0x10u | 0x08u | 0x04u | 0x02u;
+        vdu.ParseAvWord(avWord);
+        Assert.Equal((0x123u << 21) | (0x155u << 7) | 0x0Cu, vdu.Avdi);
+
+        uint lcWord = 0xD000_0000u | 0x0080_0000u | 0x0004_0000u | 0x0008_0000u | 0x0000_2000u | 0x0000_1000u;
+        vdu.ParseListControlWord(lcWord);
+        Assert.Equal(0x1460_0000u, vdu.Vdli);
+        vdu.ParseListControlWord(0xC000_0000u | 0x0000_2000u | 0x0000_1000u);
+        Assert.Equal(0u, vdu.Vdli);
+    }
+
+    [Fact]
+    public void M48T58_ClockRollsOverBcdRegisters()
+    {
+        var scheduler = new M2Scheduler();
+        var timekeeper = new M2M48T58(scheduler, new byte[0x2000]);
+        timekeeper.WriteByteAt(0x1FF8, 0x80);
+        timekeeper.WriteByteAt(0x1FF9, 0x59);
+        timekeeper.WriteByteAt(0x1FFA, 0x59);
+        timekeeper.WriteByteAt(0x1FFB, 0x23);
+        timekeeper.WriteByteAt(0x1FFC, 0x07);
+        timekeeper.WriteByteAt(0x1FFD, 0x28);
+        timekeeper.WriteByteAt(0x1FFE, 0x02);
+        timekeeper.WriteByteAt(0x1FFF, 0x23);
+        timekeeper.WriteByteAt(0x1FF8, 0x00);
+        scheduler.Advance(M2Timing.TicksPerSecond);
+        Assert.Equal(0x00, timekeeper.ReadByteAt(0x1FF9));
+        Assert.Equal(0x00, timekeeper.ReadByteAt(0x1FFA));
+        Assert.Equal(0x00, timekeeper.ReadByteAt(0x1FFB));
+        Assert.Equal(0x01, timekeeper.ReadByteAt(0x1FFC));
+        Assert.Equal(0x01, timekeeper.ReadByteAt(0x1FFD));
+        Assert.Equal(0x03, timekeeper.ReadByteAt(0x1FFE));
+        Assert.Equal(0x23, timekeeper.ReadByteAt(0x1FFF));
+    }
+
+    [Fact]
+    public void DiscAdapter_ReportsTracksAndReadsUserData()
+    {
+        using var source = new FakeDisc();
+        var disc = new M2Disc(source);
+        Assert.True(disc.Exists);
+        Assert.Equal(2, disc.LastTrack);
+        Assert.Equal(4u, disc.TotalSectors);
+        Assert.Equal(0u, disc.GetTrack(0));
+        Assert.Equal(1u, disc.GetTrack(3));
+        Assert.Equal(M2TrackType.Mode1, disc.GetTrackType(0));
+        Assert.Equal(M2TrackType.Audio, disc.GetTrackType(1));
+        Assert.False(disc.IsAudio(0));
+        Assert.True(disc.IsAudio(3));
+        Assert.Equal(0x14u, disc.GetAdrControl(0));
+        Assert.Equal(0x10u, disc.GetAdrControl(1));
+        var destination = new byte[2048];
+        Assert.True(disc.ReadUserData(1, destination));
+        Assert.Equal(FakeDisc.DataByte(1, 0), destination[0]);
+        Assert.False(disc.ReadUserData(3, destination));
+        Assert.False(disc.ReadUserData(4, destination));
+        var raw = new byte[2352];
+        Assert.True(disc.ReadRawSector(3, raw));
+        Assert.Equal(2352, source.LastTrackSectorBytes);
+
+        var scheduler = new M2Scheduler();
+        var cr589 = new M2Cr589(scheduler, source);
+        Assert.True(cr589.MediaPresent);
+        Assert.Equal(2, cr589.TrackCount);
+        Assert.Equal(0x80, cr589.Status & 0x80);
+        scheduler.Advance(M2Timing.FromMilliseconds(10));
+        Assert.Equal(0, cr589.Status & 0x80);
+        var empty = new M2Cr589(new M2Scheduler(), disc: null);
+        Assert.False(empty.MediaPresent);
+        Assert.Equal(0, empty.TrackCount);
+    }
+
+    [Fact]
+    public void Machine_StateRoundTripsCpuRamInputAndDevices()
+    {
+        byte[] bootRom = new byte[0x200];
+        bootRom[0x100] = 0x60; // nop at reset vector 0xFFF00100
+        byte[] eepromImage = new byte[128];
+        eepromImage[0] = 0x47;
+        eepromImage[1] = 0x58;
+        M2BoardConfig config = M2BoardConfig.CreatePolystar();
+        var original = new M2Machine(config, bootRom, eepromImage);
+        original.RunCycles(100);
+        original.BusCpu1.WriteUInt32(0x4000_0000 + 0x200, 0xCAFE_BABE);
+        original.Input = new M2InputState
+        {
+            DipSwitches = 0x42,
+            Service = true,
+            CoinMask = 0x03,
+            StartMask = 0x01,
+            Player1 = new M2PlayerInput
+            {
+                StickX = -1,
+                StickY = 2,
+                Buttons = 0x0101,
+                GunX = 12,
+                GunY = 34,
+                Trigger = true,
+                Reload = true,
+                AimUp = true,
+            },
+        };
+        original.Cpu1.Gpr[7] = 0xDEAD_BEEF;
+        original.Cpu1.Pc = 0x4000_1234;
+        original.Cpu1.Msr = 0x0000_D030;
+        original.Scheduler.Advance(17);
+
+        var writer = new StateWriter();
+        original.SaveState(writer);
+        var restored = new M2Machine(config, bootRom, new byte[128]);
+        restored.LoadState(new StateReader(writer.ToArray()));
+
+        Assert.Equal(original.Scheduler.Time, restored.Scheduler.Time);
+        Assert.Equal(original.Cpu1.Pc, restored.Cpu1.Pc);
+        Assert.Equal(original.Cpu1.Msr, restored.Cpu1.Msr);
+        Assert.Equal(0xDEAD_BEEFu, restored.Cpu1.Gpr[7]);
+        Assert.Equal(0xCAFE_BABEu, restored.BusCpu1.ReadUInt32(0x4000_0200));
+        Assert.Equal(0x4758, restored.Eeprom.PeekWord(0));
+        Assert.Equal(0x60, restored.BusCpu1.ReadByte(0xFFF0_0100));
+        Assert.Equal(0x42, restored.Input.DipSwitches);
+        Assert.True(restored.Input.Service);
+        Assert.Equal(0x03, restored.Input.CoinMask);
+        Assert.Equal(0x01, restored.Input.StartMask);
+        Assert.Equal(-1, restored.Input.Player1.StickX);
+        Assert.Equal(2, restored.Input.Player1.StickY);
+        Assert.Equal(0x0101, restored.Input.Player1.Buttons);
+        Assert.Equal(12, restored.Input.Player1.GunX);
+        Assert.Equal(34, restored.Input.Player1.GunY);
+        Assert.True(restored.Input.Player1.Trigger);
+        Assert.True(restored.Input.Player1.Reload);
+        Assert.True(restored.Input.Player1.AimUp);
+    }
+
+    private static PowerPc602 CreateCpu(out M2Memory memory)
+    {
+        var bus = new M2Bus();
+        memory = new M2Memory(0x10000);
+        bus.Map(0, 0x10000, memory, "test");
+        return new PowerPc602(bus)
+        {
+            Pc = 0,
+            Msr = 0,
+        };
+    }
+
+    private static void Execute(PowerPc602 cpu, M2Memory memory, uint instruction)
+    {
+        memory.WriteUInt32(cpu.Pc, instruction);
+        cpu.Step();
+    }
+
+    private static void FillNops(M2Memory memory, uint address, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            memory.WriteUInt32(address + ((uint)i * 4), 0x6000_0000);
+        }
+    }
+
+    private static void StartEepromTransaction(M2Eeprom93C46 eeprom, M2Scheduler scheduler)
+    {
+        eeprom.CsWrite(0);
+        eeprom.ClkWrite(0);
+        eeprom.DiWrite(0);
+        eeprom.CsWrite(1);
+        scheduler.Advance(1);
+        eeprom.DiWrite(1);
+        eeprom.ClkWrite(1);
+        eeprom.ClkWrite(0);
+        scheduler.Advance(1);
+    }
+
+    private static void SendEepromCommand(M2Eeprom93C46 eeprom, M2Scheduler scheduler, int command)
+    {
+        StartEepromTransaction(eeprom, scheduler);
+        for (int bit = 7; bit >= 0; bit--)
+        {
+            eeprom.DiWrite((command >> bit) & 1);
+            eeprom.ClkWrite(1);
+            eeprom.ClkWrite(0);
+            scheduler.Advance(1);
+        }
+    }
+
+    private static ushort ReadEepromWord(M2Eeprom93C46 eeprom, M2Scheduler scheduler, int address)
+    {
+        int command = 0x80 | (address & 0x3F); // READ (10) + address
+        SendEepromCommand(eeprom, scheduler, command);
+        ushort value = 0;
+        for (int bit = 0; bit < 16; bit++)
+        {
+            eeprom.ClkWrite(1);
+            value = (ushort)((value << 1) | (eeprom.DoRead() & 1));
+            eeprom.ClkWrite(0);
+            scheduler.Advance(1);
+        }
+
+        eeprom.CsWrite(0);
+        scheduler.Advance(1);
+        return value;
+    }
+
+    private sealed class FakeDisc : ITrackedDiscSource
+    {
+        private const int DataSectors = 2;
+        private const int AudioSectors = 2;
+        private readonly DiscTrack[] _tracks =
+        [
+            new DiscTrack(1, DiscTrackKind.Data, 0, DataSectors, 2048, 0),
+            new DiscTrack(2, DiscTrackKind.Audio, DataSectors, AudioSectors, 2352, 0),
+        ];
+
+        public IReadOnlyList<DiscTrack> Tracks => _tracks;
+
+        public int TotalSectorCount => DataSectors + AudioSectors;
+
+        public int SectorCount => DataSectors + AudioSectors;
+
+        public int SectorSize => 2048;
+
+        public int LastTrackSectorBytes { get; private set; }
+
+        public static byte DataByte(int lba, int offset) => (byte)((lba * 31) + offset + 7);
+
+        public void ReadSector(int lba, Span<byte> destination)
+        {
+            if ((uint)lba >= DataSectors)
+            {
+                throw new ArgumentOutOfRangeException(nameof(lba));
+            }
+
+            for (int i = 0; i < destination.Length && i < 2048; i++)
+            {
+                destination[i] = DataByte(lba, i);
+            }
+        }
+
+        public int ReadTrackSector(int lba, Span<byte> destination)
+        {
+            DiscTrack? track = null;
+            foreach (DiscTrack candidate in _tracks)
+            {
+                if (candidate.Contains(lba))
+                {
+                    track = candidate;
+                    break;
+                }
+            }
+
+            if (track is null)
+            {
+                throw new ArgumentOutOfRangeException(nameof(lba));
+            }
+
+            int count = Math.Min(destination.Length, track.SectorSize);
+            for (int i = 0; i < count; i++)
+            {
+                destination[i] = (byte)((lba * 13) + i + 3);
+            }
+
+            LastTrackSectorBytes = count;
+            return count;
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}
