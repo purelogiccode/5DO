@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Runtime.InteropServices;
 using FiveDo.Core;
 
 namespace FiveDo.M2;
@@ -7,10 +9,10 @@ namespace FiveDo.M2;
 /// BDA Video Display Unit registers at physical address <c>0x00030000</c>.
 /// </summary>
 /// <remarks>
-/// Models MAME's <c>m2_vdu_device</c> register file, line-interrupt timers and
-/// <c>VLOC</c> beam position. Display-list scanout (the M3 video milestone) is not
-/// part of this class yet; <see cref="FrameBuffer0Address"/> and the display-list
-/// control registers are stored so the boot path can be validated.
+/// Models MAME's <c>m2_vdu_device</c> register file, line-interrupt timers,
+/// <c>VLOC</c> beam position, display-list parser and scanout. Rendering reads
+/// frame-buffer and display-list words through the physical main-RAM window and
+/// produces <see cref="M2RawFrame"/> snapshots in BGRA8888 layout.
 /// </remarks>
 public sealed class M2Vdu : IM2BusDevice, IM2Stateful
 {
@@ -80,12 +82,30 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
     private const uint VdlLcLdBypasstype = 0x0000_2000;
     private const uint VdlLcLdFbformat = 0x0000_1000;
 
+    private const uint VdlDmaModMask = 0xFF00_0000;
+    private const int VdlDmaModShift = 24;
+    private const uint VdlDmaEnable = 0x0020_0000;
+    private const uint VdlDmaNwordsMask = 0x0000_7E00;
+    private const int VdlDmaNwordsShift = 9;
+    private const uint VdlDmaNlinesMask = 0x0000_01FF;
+    private const uint VdlCommandTypeMask = 0xE000_0000;
+    private const uint VdlDcType = 0x8000_0000;
+    private const uint VdlAvType = 0xA000_0000;
+    private const uint VdlLcType = 0xC000_0000;
+    private const uint VdlNop = 0xE100_0000;
+    private const uint OpaqueBlack = 0xFF00_0000;
+
     private readonly M2Scheduler _scheduler;
+    private readonly M2Memory? _videoMemory;
     private readonly M2Timer _vint0Timer;
     private readonly M2Timer _vint1Timer;
+    private readonly M2Timer _frameTimer;
+    private readonly int _htotal;
     private readonly int _vstart;
     private readonly int _vtotal;
 
+    private IM2FrameSink? _frameSink;
+    private long _frameSequence;
     private uint _vint;
     private uint _vdc0;
     private uint _vdc1;
@@ -104,20 +124,63 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
     /// <param name="timing">Raster timing for the board.</param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     public M2Vdu(M2Scheduler scheduler, M2ScreenTiming timing)
+        : this(scheduler, timing, null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="M2Vdu"/> class.</summary>
+    /// <param name="scheduler">Deterministic event scheduler.</param>
+    /// <param name="timing">Raster timing for the board.</param>
+    /// <param name="videoMemory">Shared main RAM used for display-list and frame-buffer reads.</param>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    public M2Vdu(M2Scheduler scheduler, M2ScreenTiming timing, M2Memory? videoMemory)
     {
         ArgumentNullException.ThrowIfNull(scheduler);
         ArgumentNullException.ThrowIfNull(timing);
         _scheduler = scheduler;
+        _videoMemory = videoMemory;
         Timing = timing;
+        _htotal = timing.VisibleX + timing.VisibleWidth;
         _vstart = timing.VisibleY;
         _vtotal = timing.VisibleY + timing.VisibleHeight;
         _vint0Timer = scheduler.CreateTimer("vdu-vint0", OnVint0Timer);
         _vint1Timer = scheduler.CreateTimer("vdu-vint1", OnVint1Timer);
+        _frameTimer = scheduler.CreateTimer("vdu-frame", OnFrameTimer);
         Reset();
     }
 
     /// <summary>Gets the raster timing used by this VDU.</summary>
     public M2ScreenTiming Timing { get; }
+
+    /// <summary>Gets or sets the sink that receives one rendered frame per frame boundary.</summary>
+    /// <remarks>
+    /// Attaching a sink arms the frame timer; clearing it cancels the timer. The sink is host
+    /// state and is not serialized.
+    /// </remarks>
+    public IM2FrameSink? FrameSink
+    {
+        get => _frameSink;
+        set
+        {
+            if (ReferenceEquals(_frameSink, value))
+            {
+                return;
+            }
+
+            _frameSink = value;
+            if (value is null)
+            {
+                _frameTimer.Cancel();
+            }
+            else
+            {
+                ScheduleNextFrameTimer();
+            }
+        }
+    }
+
+    /// <summary>Gets the sequence number assigned to the next frame delivered to <see cref="FrameSink"/>.</summary>
+    public long FrameSequence => _frameSequence;
 
     /// <summary>Gets or sets the callback invoked with the VINT0 line state.</summary>
     public Action<bool>? Vint0Handler { get; set; }
@@ -161,7 +224,7 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
     /// <summary>Gets the VRST register.</summary>
     public uint Vrst => _vrst;
 
-    /// <summary>Resets the VDU registers and cancels line-interrupt timers.</summary>
+    /// <summary>Resets the VDU registers and cancels line-interrupt and frame timers.</summary>
     public void Reset()
     {
         _vint = 0;
@@ -176,8 +239,14 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         _dmt1 = 0;
         _lfsr = 0;
         _vrst = 0;
+        _frameSequence = 0;
         _vint0Timer.Cancel();
         _vint1Timer.Cancel();
+        _frameTimer.Cancel();
+        if (_frameSink is not null)
+        {
+            ScheduleNextFrameTimer();
+        }
     }
 
     /// <summary>Returns the VLOC register value (beam position) at the current scheduler time.</summary>
@@ -256,6 +325,7 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         writer.WriteUInt32(_dmt1);
         writer.WriteUInt32(_lfsr);
         writer.WriteUInt32(_vrst);
+        writer.WriteInt64(_frameSequence);
     }
 
     /// <inheritdoc />
@@ -274,6 +344,38 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         _dmt1 = reader.ReadUInt32();
         _lfsr = reader.ReadUInt32();
         _vrst = reader.ReadUInt32();
+        _frameSequence = reader.ReadInt64();
+    }
+
+    /// <summary>Renders one raw frame from the current VDU registers and main RAM.</summary>
+    /// <param name="sequence">Sequence number to attach to the resulting frame.</param>
+    /// <returns>A full-raster BGRA8888 frame with the visible area recorded as its crop.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the VDU was created without video memory.</exception>
+    /// <exception cref="InvalidDataException">Thrown when a display list is malformed or cannot cover the raster.</exception>
+    public M2RawFrame RenderFrame(long sequence)
+    {
+        int width = Timing.Width;
+        int height = Timing.Height;
+        byte[] bytes = new byte[checked(width * height * 4)];
+        Span<uint> pixels = MemoryMarshal.Cast<byte, uint>(bytes);
+        pixels.Fill(OpaqueBlack);
+
+        if ((_vrst & (VrstVidreset | VrstDvereset)) == 0 && _fv0a != 0)
+        {
+            RenderDisplayLists(pixels);
+        }
+
+        var crop = new M2FrameCrop(Timing.VisibleX, Timing.VisibleY, Timing.VisibleWidth, Timing.VisibleHeight);
+        return new M2RawFrame(width, height, width * 4, M2PixelFormat.Bgra8888, sequence, bytes, crop);
+    }
+
+    /// <summary>Schedules the frame timer after a state load when video output is attached.</summary>
+    internal void OnStateLoaded()
+    {
+        if (_frameSink is not null && !_frameTimer.IsScheduled)
+        {
+            ScheduleNextFrameTimer();
+        }
     }
 
     private uint ReadWritableLaneValue(uint alignedOffset)
@@ -385,6 +487,323 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         uint vadj = (v - 1 + (uint)(_vtotal - _vstart)) % (uint)_vtotal;
         ulong delay = Timing.TicksUntilPos(_scheduler.Time, (int)vadj);
         timer.Schedule(delay);
+    }
+
+    private void ScheduleNextFrameTimer()
+    {
+        ulong nextFrame = Timing.FrameAt(_scheduler.Time) + 1;
+        _frameTimer.ScheduleAt(Timing.FrameStartTick(nextFrame));
+    }
+
+    private void OnFrameTimer(ulong param)
+    {
+        if (_frameSink is null)
+        {
+            return;
+        }
+
+        M2RawFrame frame = RenderFrame(_frameSequence);
+        _frameSequence++;
+        _frameSink.Submit(frame);
+        if (_frameSink is not null)
+        {
+            ScheduleNextFrameTimer();
+        }
+    }
+
+    private void RenderDisplayLists(Span<uint> pixels)
+    {
+        uint address = _fv0a;
+        int v = 0;
+        while (v < _vtotal)
+        {
+            uint dmaControl = ReadBus32(address);
+            uint lower = ReadBus32(address + 4);
+            _ = ReadBus32(address + 8);
+            uint next = ReadBus32(address + 12);
+            address += 16;
+
+            uint wordCount = (dmaControl & VdlDmaNwordsMask) >> VdlDmaNwordsShift;
+            if (wordCount < 4)
+            {
+                throw new InvalidDataException(
+                    FormattableString.Invariant($"VDU display list at 0x{address - 16:X8} has invalid word count {wordCount}."));
+            }
+
+            int words = (int)(wordCount - 4);
+            int lines = (int)(dmaControl & VdlDmaNlinesMask);
+            if (lines > 0)
+            {
+                int end = v + lines;
+                if (end > _vtotal)
+                {
+                    lines = end - _vtotal;
+                }
+            }
+            else
+            {
+                lines = _vtotal - v;
+            }
+
+            for (int i = 0; i < words; i++)
+            {
+                uint command = ReadBus32(address);
+                address += 4;
+                switch (command & VdlCommandTypeMask)
+                {
+                    case VdlDcType:
+                        ParseDisplayControlWord(command);
+                        break;
+                    case VdlAvType:
+                        ParseAvWord(command);
+                        break;
+                    case VdlLcType:
+                        ParseListControlWord(command);
+                        break;
+                    default:
+                        if (command != VdlNop)
+                        {
+                            throw new InvalidDataException(
+                                FormattableString.Invariant($"VDU display list at 0x{address - 4:X8} contains unknown command 0x{command:X8}."));
+                        }
+
+                        break;
+                }
+            }
+
+            if ((dmaControl & VdlDmaEnable) != 0)
+            {
+                bool hdouble = (_avdi & AvdiHdouble) != 0;
+                bool vdouble = (_avdi & AvdiVdouble) != 0;
+                uint source = lower;
+                uint mod = ((dmaControl & VdlDmaModMask) >> VdlDmaModShift) << 5;
+                for (int line = 0; line < lines; line++)
+                {
+                    int repeats = vdouble ? 2 : 1;
+                    for (int y = 0; y < repeats; y++)
+                    {
+                        if (v >= Timing.Height)
+                        {
+                            throw new InvalidDataException(
+                                FormattableString.Invariant($"VDU display list at 0x{address - 16:X8} draws past raster row {Timing.Height}."));
+                        }
+
+                        if (hdouble)
+                        {
+                            DrawScanlineDouble(pixels, v, source);
+                        }
+                        else
+                        {
+                            DrawScanline(pixels, v, source);
+                        }
+
+                        v++;
+                    }
+
+                    source += mod;
+                }
+            }
+            else
+            {
+                int end = v + lines;
+                if (end > Timing.Height)
+                {
+                    throw new InvalidDataException(
+                        FormattableString.Invariant($"VDU display list at 0x{address - 16:X8} blanks past raster row {Timing.Height}."));
+                }
+
+                // Rows are pre-filled with opaque black; the blank block only consumes raster lines.
+                v = end;
+            }
+
+            address = next;
+        }
+    }
+
+    private void DrawScanline(Span<uint> pixels, int y, uint source)
+    {
+        Span<uint> row = pixels.Slice(y * Timing.Width, Timing.Width);
+        int hs = (int)((_avdi & AvdiHstartMask) >> AvdiHstartShift);
+        int hw = (int)((_avdi & AvdiHwidthMask) >> AvdiHwidthShift);
+        bool is32bpp = (_vdli & VdliFbformat) != 0;
+        int h = 0;
+        int x = 0;
+        while (h < hs)
+        {
+            if (x < row.Length)
+            {
+                row[x] = OpaqueBlack;
+            }
+
+            x++;
+            h++;
+        }
+
+        int vismax = Math.Min(h + hw, _htotal);
+        if (is32bpp)
+        {
+            while (h < vismax)
+            {
+                uint srcdata = ReadBus32(source);
+                source += 4;
+                if (x < row.Length)
+                {
+                    row[x] = srcdata;
+                }
+
+                x++;
+                h++;
+            }
+        }
+        else
+        {
+            while (h < vismax)
+            {
+                ushort srcdata = ReadBus16(source);
+                source += 2;
+                if (x < row.Length)
+                {
+                    row[x] = Pal555(srcdata);
+                }
+
+                x++;
+                h++;
+            }
+        }
+
+        while (h < _htotal)
+        {
+            if (x < row.Length)
+            {
+                row[x] = OpaqueBlack;
+            }
+
+            x++;
+            h++;
+        }
+    }
+
+    private void DrawScanlineDouble(Span<uint> pixels, int y, uint source)
+    {
+        Span<uint> row = pixels.Slice(y * Timing.Width, Timing.Width);
+        int hs = (int)((_avdi & AvdiHstartMask) >> AvdiHstartShift);
+        int hw = (int)((_avdi & AvdiHwidthMask) >> AvdiHwidthShift);
+        bool is32bpp = (_vdli & VdliFbformat) != 0;
+        int h = 0;
+        int x = 0;
+        while (h < hs)
+        {
+            if (x < row.Length)
+            {
+                row[x] = OpaqueBlack;
+            }
+
+            x++;
+            h++;
+        }
+
+        int vismax = Math.Min(h + hw, _htotal);
+        if (is32bpp)
+        {
+            while (h < vismax)
+            {
+                uint srcdata = ReadBus32(source);
+                source += 4;
+                if (x < row.Length)
+                {
+                    row[x] = srcdata;
+                }
+
+                x++;
+                if (x < row.Length)
+                {
+                    row[x] = srcdata;
+                }
+
+                x++;
+                h++;
+            }
+        }
+        else
+        {
+            while (h < vismax)
+            {
+                uint srcdata = Pal555(ReadBus16(source));
+                source += 2;
+                if (x < row.Length)
+                {
+                    row[x] = srcdata;
+                }
+
+                x++;
+                if (x < row.Length)
+                {
+                    row[x] = srcdata;
+                }
+
+                x++;
+                h++;
+            }
+        }
+
+        while (h < _htotal)
+        {
+            if (x < row.Length)
+            {
+                row[x] = OpaqueBlack;
+            }
+
+            x++;
+            h++;
+        }
+    }
+
+    private uint ReadBus32(uint address)
+    {
+        M2Memory memory = GetVideoMemory();
+        return memory.ReadUInt32(GetVideoOffset(memory, address, sizeof(uint)));
+    }
+
+    private ushort ReadBus16(uint address)
+    {
+        M2Memory memory = GetVideoMemory();
+        return memory.ReadUInt16(GetVideoOffset(memory, address, sizeof(ushort)));
+    }
+
+    private M2Memory GetVideoMemory()
+    {
+        return _videoMemory
+            ?? throw new InvalidOperationException("M2 VDU rendering requires main RAM to be supplied at construction.");
+    }
+
+    private static uint GetVideoOffset(M2Memory memory, uint address, int width)
+    {
+        uint baseAddress = M2Constants.MainRamBaseAddress;
+        uint size = (uint)memory.Size;
+        if (address < baseAddress || address - baseAddress >= size)
+        {
+            throw new M2BusAccessException(
+                address,
+                width,
+                FormattableString.Invariant(
+                    $"M2 VDU access of {width} byte(s) at 0x{address:X8} is outside the {size}-byte main RAM."));
+        }
+
+        return address - baseAddress;
+    }
+
+    private static uint Pal555(ushort data)
+    {
+        uint value = data;
+        uint red = Expand5((value >> 10) & 0x1Fu);
+        uint green = Expand5((value >> 5) & 0x1Fu);
+        uint blue = Expand5(value & 0x1Fu);
+        return OpaqueBlack | (red << 16) | (green << 8) | blue;
+    }
+
+    private static uint Expand5(uint value)
+    {
+        return (value << 3) | (value >> 2);
     }
 
     /// <summary>Applies a VDL display-control word to VDC0/VDC1, matching MAME's parser.</summary>

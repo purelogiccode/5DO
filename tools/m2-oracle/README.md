@@ -111,25 +111,55 @@ they are local-only and must not be committed because they contain game code.
   support, `M2PowerBus`, `M2MemCtl`, `M2Vdu` register/timer/VDL-parser core, `M2Cde`
   DMA and interrupts, `M2Cr589` ATAPI/CR589 command subset with a tracked-disc adapter,
   `M2Eeprom93C46`, `M2M48T58`, Konami I/O windows, TE/DSPP register shells, board
-  config, and `M2Machine` wiring/state save/load.
-- `tests/FiveDo.Tests/M2` now has 48 passing tests covering scheduler ordering/state,
+  config, and `M2Machine` wiring/state save/load (state version 2 adds VDU frame
+  sequence). `M2Vdu` now also ports MAME's display-list parser/scanout, emits
+  BGRA8888 `M2RawFrame` snapshots with full raster and visible crop, and feeds an
+  optional `IM2FrameSink` on frame boundaries. `M2Machine` supplies main RAM to the
+  VDU renderer for display-list and frame-buffer reads.
+- `tests/FiveDo.Tests/M2` now has 54 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases,
   EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns, CDE DMA and
-  unsupported paths, VDU timers/VDL parsers, M48T58 BCD rollover, tracked-disc adapter
-  behavior, machine state round-trip, M1 MAME trace replay, and a local-media-gated
-  Polystars boot test (skips cleanly without `G:\MAME` media). The M1 trace replay
-  stops at the first `MSR[POW]` sleep state because local MAME 0.289 executes the POW
-  idle loop while the pinned reference tree sleeps until an interrupt; the C# core
-  follows the pinned tree.
+  unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list rendering,
+  horizontal pixel doubling, Ntsc2/ArcRes raster shapes, frame-sink timing/state, M48T58
+  BCD rollover, tracked-disc adapter behavior, machine state round-trip, M1 MAME trace
+  replay, and local-media-gated Polystars boot/500 ms render tests (skip cleanly
+  without `G:\MAME` media). The M1 trace replay stops at the first `MSR[POW]` sleep
+  state because local MAME 0.289 executes the POW idle loop while the pinned reference
+  tree sleeps until an interrupt; the C# core follows the pinned tree.
 - Local Polystars boot (`623b01.8q` + `93c46.7k` + `623jaa02.chd`) reaches the OS POW
   idle loop by ~9 s of emulated time with EEPROM protection passing, CDE DMA/CR589
   packet activity recorded, and both CPUs in the idle/task loop. Against the local
   MAME 0.289 10 s RAM/oracle captures, the remaining large RAM differences are the
   TE framebuffer/TE-rendered regions (`0x401C0000`-`0x4023FFFF` and
-  `0x40462000`-`0x4062FFFF`), which require M3 VDU scanout and M5 Triangle Engine
-  rasterization; the small remaining dynamic/heap differences reflect the current
-  interpreter timing and game-task scheduling. No ROMs, BIOS images, CHDs, captures,
-  or game assets are committed.
+  `0x40462000`-`0x4062FFFF`), which require M5 Triangle Engine rasterization; the
+  small remaining dynamic/heap differences reflect the current interpreter timing and
+  game-task scheduling. No ROMs, BIOS images, CHDs, captures, or game assets are
+  committed.
+
+### M3 VDU oracle details
+
+- Local MAME captures used for M3 validation (all gitignored under
+  `artifacts/m2-oracle/`): `boot500/shot_500.png`, `boot1s/boot_1000ms.png`, and
+  `vducheck/vdu_*.bin` (debugger `save` of the VDU window at `0x30000` at 0.5, 1, 1.5,
+  2, 3, 5 and 8 s; only `VLOC`/`VINT` are processor-readable in MAME, matching the C#
+  register decode).
+- Rendering the C# Polystars machine at 500 ms and 1000 ms with `M2Vdu.RenderFrame`
+  and cropping the BGRA8888 full raster to `(126, 20, 640, 240)` reproduces MAME's
+  screenshots with **0 differing pixels** (RGB888, 56 colors at 500 ms). The boot VDL
+  uses 16 bpp RGB555 with pitch 2560 bytes at 500 ms/1 s; later game lists switch to
+  sources in the TE-rendered framebuffer region, which is expected to differ until M5.
+- `VLOC` checkpoint values match MAME exactly at all sampled times: `0x0628`,
+  `0x0388`, `0x0678`, `0x0138`, `0x0720`, `0x07C8` at 0.5/1/2/3/5/8 s. `VINT` matches
+  at 0.5 s (`0x00000000`), 1/2 s (`0x00000010`), and steady state 5/8 s
+  (`0x00100010`); at 3 s MAME already has game-written `VLINE0 = 1`
+  (`0x00100010`) while the C# task timing still reads `0x00000010`. This is a CPU
+  task-timing delta, not a VDU line-timer delta.
+- The C# renderer follows MAME's `screen_update` arithmetic, including `m_htotal`/
+  `m_vtotal` derived from the visible area and MAME's row-pitch/doubling behavior;
+  writes MAME would spill past a row are clipped per row, which leaves all rows that
+  the next scanline overwrites identical and keeps unused rows black.
+- Remaining M3 gaps: title/attract comparisons need M5 TE output and the game-task
+  display-list setup; VDU interlace remains unimplemented as in MAME.
 
 ### M1 oracle details
 

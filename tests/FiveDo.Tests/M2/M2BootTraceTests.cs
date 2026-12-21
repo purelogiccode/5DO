@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using FiveDo.Core;
 using FiveDo.M2;
 using FiveDo.M2.Cpu;
@@ -40,6 +41,51 @@ public sealed class M2BootTraceTests
         Assert.Equal("InReset", machine.Eeprom.StateName);
         Assert.True(machine.Cde.DmaTransferCount > 100_000ul);
         Assert.True(machine.Cr589.PacketCommandCount > 300ul);
+    }
+
+    [Fact]
+    public void Machine_PolystarRendersBootPatternWithLocalMedia()
+    {
+        const string romZipPath = @"G:\MAME\MAME Roms\polystar.zip";
+        const string chdPath = @"G:\MAME\MAME CHDs\polystar\623jaa02.chd";
+        if (!File.Exists(romZipPath) || !File.Exists(chdPath))
+        {
+            return;
+        }
+
+        byte[]? bootRom = TryReadZipEntry(romZipPath, "623b01.8q");
+        byte[]? eepromImage = TryReadZipEntry(romZipPath, "93c46.7k");
+        if (bootRom is null || eepromImage is null)
+        {
+            return;
+        }
+
+        using ITrackedDiscSource disc = (ITrackedDiscSource)DiscImageFactory.Open(chdPath, null, false, chdReadAheadHunks: 2);
+        var machine = new M2Machine(M2BoardConfig.CreatePolystar(), bootRom, eepromImage, default, disc);
+        machine.RunMilliseconds(500);
+        M2RawFrame frame = machine.Vdu.RenderFrame(0);
+
+        Assert.Equal(768, frame.Width);
+        Assert.Equal(262, frame.Height);
+        Assert.Equal(M2PixelFormat.Bgra8888, frame.PixelFormat);
+        Assert.Equal(new M2FrameCrop(126, 20, 640, 240), frame.Crop!.Value);
+        Assert.Equal(0x0FC1_4000u, machine.Vdu.Avdi);
+        Assert.Equal(0u, machine.Vdu.Vdli);
+        Span<uint> pixels = MemoryMarshal.Cast<byte, uint>(frame.Pixels.Span);
+        int nonBlack = 0;
+        for (int y = 20; y < 260; y++)
+        {
+            int row = y * 768;
+            for (int x = 126; x < 766; x++)
+            {
+                if (pixels[row + x] != 0xFF00_0000u)
+                {
+                    nonBlack++;
+                }
+            }
+        }
+
+        Assert.True(nonBlack > 100_000);
     }
 
     [Fact]

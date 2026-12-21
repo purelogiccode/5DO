@@ -15,7 +15,7 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 1;
+    private const uint StateVersion = 2;
 
     private readonly M2EepromWritePort _eepromPort;
     private bool _ataIrq;
@@ -57,7 +57,7 @@ public sealed class M2Machine
         PowerBus = new M2PowerBus();
         MemCtl = new M2MemCtl(config.RamBank1Megabytes, config.RamBank2Megabytes);
         Timing = M2ScreenTiming.Create(config.Raster);
-        Vdu = new M2Vdu(Scheduler, Timing);
+        Vdu = new M2Vdu(Scheduler, Timing, Ram);
         CtrlPort = new M2CtrlPort();
         Mpeg = new M2Mpeg();
         Te = new M2TriangleEngine();
@@ -312,6 +312,7 @@ public sealed class M2Machine
         byte[] bootRom = new byte[BootRom.Size];
         reader.ReadBytes(bootRom);
         BootRom.Load(bootRom);
+        Vdu.OnStateLoaded();
     }
 
     private static void WriteInput(IStateWriter writer, M2InputState input)

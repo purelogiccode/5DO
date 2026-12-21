@@ -1,6 +1,6 @@
 # Creating a pure C# 3DO M2 core for 5DO
 
-- **Status:** research/design document - M0 and M1 complete; M2 boot-path device core landed (PowerPC 602 interrupts/POW/ESA/DSA, deterministic scheduler, BDA PowerBus/MemCtl/VDU registers+timers+VDL parsers, TE/DSPP shells, CDE DMA, CR589 ATAPI subset + tracked-disc adapter, 93C46 EEPROM, M48T58 timekeeper, Konami I/O, machine wiring and save states). Polystars boots through CD loading and EEPROM protection to the OS idle/task loop against the local MAME oracle; real VDU raster (M3), DSPP audio (M4), and Triangle Engine rasterization (M5) remain stubs.
+- **Status:** research/design document - M0 and M1 complete; M2 boot-path device core and M3 VDU display-list scanout/raw-frame output landed (PowerPC 602 interrupts/POW/ESA/DSA, deterministic scheduler, BDA PowerBus/MemCtl/VDU registers+timers+display-list renderer+frame sink, TE/DSPP shells, CDE DMA, CR589 ATAPI subset + tracked-disc adapter, 93C46 EEPROM, M48T58 timekeeper, Konami I/O, machine wiring and save states). Polystars boots through CD loading and EEPROM protection to the OS idle/task loop against the local MAME oracle and renders its 500 ms/1000 ms boot pattern pixel-identically to MAME; DSPP audio (M4) and Triangle Engine rasterization (M5), plus title/attract rendering, remain incomplete.
 - **Date:** 2026-12-21
 - **Research branch:** `research/3do-m2-core` (worktree `D:\repos\CSharp_5DO-m2-research`)
 - **Scope:** a pure C# sibling core; Konami M2 arcade hardware is the first functional target, 3DO M2 home-console/prototype support is a separate track
@@ -308,8 +308,13 @@ each 16-byte header contains DMA control, lower/upper source addresses, and next
 pointer; following command words parse `DC`, `AV`, and `LC` control words. The renderer
 fills the whole raster (black borders included) and outputs 16-bit RGB555 expanded to
 MAME RGB32, or raw 32-bit pixels when `VDLI_FBFORMAT_32` is set. `VINT` line timers
-generate VINT0/VINT1; `VLOC` exposes the current line count. MAME has TODOs for
-interlace and some VDU behaviors.
+generate VINT0/VINT1; `VLOC` exposes the current line count. The C# `M2Vdu` ports this
+parser and scanout through the main-RAM window, including DC/AV/LC/NOP commands,
+16-bit RGB555 expansion, 32-bit direct pixels, horizontal/vertical doubling, blank
+blocks and VRST/zero-framebuffer blanking. It emits BGRA8888 `M2RawFrame` snapshots
+with the full raster and visible-crop metadata, and an optional scheduler frame timer
+publishes frames to `IM2FrameSink`. MAME's TODOs for interlace and some VDU behaviors
+remain out of scope.
 
 **CDE** (`m2_cde_device`): slot 4 registers for device ID/version, serial debug,
 interrupt status/enable, reset control, BIO bus device setup/cycle timing, system
@@ -893,6 +898,8 @@ significant engineering effort.
 - NVRAM persistence should be separate from save states: per-set EEPROM/M48T58 files
   with defaults loaded from the user's ROM set; support reset-to-defaults and
   portable-mode paths following 5DO's existing `NvramStore`/portable paths.
+- Current `M2Machine` state version 2 serializes both CPUs, scheduler time/timers,
+  VDU registers/frame sequence, all implemented devices, main RAM and boot ROM.
 - Determinism: no wall-clock/random dependence in emulation; the control port's
   random returns must use a deterministic PRNG seeded from state (MAME's
   `machine().rand()` is deterministic in its emulator; define equivalent behavior).
@@ -944,8 +951,8 @@ and local media are available for oracle captures.
 |---|---|---|
 | **M0 - Scaffolding and oracle (1-2 weeks)** | Create `FiveDo.M2` projects/tests; define memory/bus/state/frame/input interfaces; pin MAME oracle setup; generate initial MAME traces/screenshots from `polystar` boot ROM + CHD using local files. | Solution builds/tests with no copyrighted data; synthetic M2 state round-trip test; MAME boot trace and reference screenshot captured locally. **Complete:** scaffolding and 10 synthetic tests landed; local MAME 0.289 captured 10 ms CPU1/CPU2 boot traces and 1 s/3 s/5 s screenshots in `artifacts/m2-oracle/polystar/` (gitignored). |
 | **M1 - PPC602 interpreter (3-6 weeks)** | Port PPC602 interpreter + MMU/exceptions/FPU/SPRs; implement boot ROM mapping/memory; unit tests; replay power-on boot trace and per-frame traces (CPU1/CPU2). | Boot trace instruction/register/memory match (no differences on generated trace); random/directed PPC tests pass; save/load state stable. **Complete:** `PowerPc602` interpreter with integer/branch/load-store/system/FPU instructions, BAT translation, exceptions, SPRs, and state save/load; 17 directed/random tests pass; CPU1 and CPU2 10 ms MAME traces replay with matching registers, PC, and CR, and the 8 MB Polystars RAM snapshot matches byte-for-byte. Per-frame trace checkpoints remain to be captured during M2/M3 timing bring-up. |
-| **M2 - BDA + CDE + IO boot path (3-5 weeks)** | BDA units, interrupts/timers, VDU registers (stub raster), CDE registers/DMA, ATAPI/CR589 subset backed by `ChdDiscImage`, 93C46, M48T58, Konami I/O; run Polystars boot. | Polystars reaches OS load/title with frame/PC checkpoints matching MAME; CD command transcript matches; EEPROM protection passes; screenshots at checkpoints. **In progress:** `FiveDo.M2` now includes all listed devices, machine wiring, deterministic scheduler, and save states; 48 M2 tests pass (including local-media-gated Polystars boot to OS idle). With local Polystars ROM/EEPROM/CHD, the C# machine executes the ATAPI/CDE read path, reads the `GX623` EEPROM protection block, runs the boot ROM checksum, and reaches the OS POW idle loop with both CPUs matching MAME's task/idle phase; RAM matches MAME through 7.9 s outside the unimplemented TE framebuffer/TE-rendered regions. Remaining exit evidence (actual rendered frames/title screenshots and full game data load) depends on M3/M5 rasterization. |
-| **M3 — VDU video (1–2 weeks)** | Full VDU display-list/scanline renderer, timers/interrupts, both rasters, raw-frame output, frame hashing/screenshot writer. | Polystars boot/title/attract screenshots compare to MAME (pixel/tolerance policy documented); VINT/VLOC timing trace matches; Hell Night/Heat raster frame shape correct. |
+| **M2 - BDA + CDE + IO boot path (3-5 weeks)** | BDA units, interrupts/timers, VDU registers (stub raster), CDE registers/DMA, ATAPI/CR589 subset backed by `ChdDiscImage`, 93C46, M48T58, Konami I/O; run Polystars boot. | Polystars reaches OS load/title with frame/PC checkpoints matching MAME; CD command transcript matches; EEPROM protection passes; screenshots at checkpoints. **Complete for the boot path:** `FiveDo.M2` includes all listed devices, machine wiring, deterministic scheduler, and save states; 54 M2 tests pass (including local-media-gated Polystars boot-to-idle and 500 ms boot-frame render tests). With local Polystars ROM/EEPROM/CHD, the C# machine executes the ATAPI/CDE read path, reads the `GX623` EEPROM protection block, runs the boot ROM checksum, and reaches the OS POW idle loop with both CPUs matching MAME's task/idle phase; RAM matches MAME through 7.9 s outside the TE framebuffer/TE-rendered regions. Title/attract load and full game-task parity depend on M3/M5 follow-up. |
+| **M3 - VDU video (1-2 weeks)** | Full VDU display-list/scanline renderer, timers/interrupts, both rasters, raw-frame output, frame hashing/screenshot writer. | Polystars boot/title/attract screenshots compare to MAME (pixel/tolerance policy documented); VINT/VLOC timing trace matches; Hell Night/Heat raster frame shape correct. **In progress:** `M2Vdu` ports MAME's display-list parser/scanout (DMA headers/stride, DC/AV/LC/NOP commands, 16 bpp RGB555 expansion and 32 bpp direct pixels, horizontal/vertical doubling, borders/blank blocks, VRST and zero-framebuffer blanking), emits BGRA8888 `M2RawFrame` full-raster snapshots with visible crop, and presents at frame boundaries to `IM2FrameSink`. State version 2 includes VDU frame sequence. Synthetic Ntsc, Ntsc2 and ArcRes raster tests pass. Local Polystars frames at 500 ms and 1000 ms match MAME screenshots pixel-for-pixel (0 differing pixels in the 640x240 RGB888 crop; 56 colors at 500 ms); MAME VLOC checkpoints at 0.5/1/2/3/5/8 s match exactly and VINT matches except one game-written VLINE0 field near 3 s caused by CPU task timing. Title/attract screenshot comparisons remain blocked on M5 TE rasterization and game-task parity; interlace stays unimplemented (matching MAME's TODO). |
 | **M4 — DSPP + audio (2–4 weeks)** | DSPP interpreter/DMA/FIFOs/oscillator/IRQ; DAC pull timer; CD-DA + YMZ280B mixer; WAV capture. | Random DSPP programs and game DSP dumps match MAME traces; Polystars/Total Vice audio non-silent and matches MAME sample/RMS/peaks; YMZ280B tests match MAME port; audio ring pacing stable. |
 | **M5 — Triangle Engine bring-up (4–8 weeks)** | Port TE registers, list parser, setup/edge/span, TM/DB, TRAM/PIP, point/bilinear; replay/compare MAME TE dumps from Polystars lists. | Dumped TE lists produce byte-identical memory/register results vs MAME; Polystars attract/title/gameplay renders; frame rate benchmark recorded. |
 | **M6 — Polystars MVP + performance (2–4 weeks)** | Full game loop validation, input/coin/start, NVRAM defaults, save states, deterministic frame/audio checkpoints; optimize hot paths/JIT as measured. | Polystars boots and plays through attract/first stage in headless harness; frame/audio state checkpoints; target real-time performance on reference x64 host (or documented gap with plan). |
@@ -980,7 +987,12 @@ copying them):
   captures; cover textures/blending/Z/discards/compressed loads.
 - **VDU screenshots/frame checkpoints**: capture MAME screen output at frame numbers
   from power-on/title/attract for both raster configs; compare with a documented
-  pixel/format policy (MAME RGB32 expansion vs C# conversion).
+  pixel/format policy (MAME RGB32 expansion vs C# conversion). The C# renderer's
+  BGRA8888 output uses the same 5-bit-field expansion as MAME's `pal555(..., 10, 5, 0)`
+  and keeps 32-bit framebuffer words verbatim, so the visible 640x240 RGB888 crop is
+  compared with zero tolerance wherever the VDU/TE paths are implemented; any
+  remaining TE/game-state mismatch is documented per checkpoint rather than hidden by
+  a tolerance. Boot-pattern frames at 500 ms/1000 ms currently match 0 differing pixels.
 - **DSPP/audio**: random programs against MAME's `dspp.cpp` interpreter; actual
   game DSP program dumps; audio WAV comparison (sample values, RMS, spectral/peak
   checks) for DSPP, CD-DA, YMZ280B and the mix.
