@@ -21,7 +21,7 @@ measurement.
 
 ## 1. Recommended next work
 
-1. **Architecture hardening (P0, complete 2026-12-20):** `ARCH-01` through `ARCH-09` are
+1. **Architecture hardening (P0, complete 2026-12-20):** `ARCH-01` through `ARCH-10` are
    complete (§4.7). The review fixes landed on `master` (merged from
    `feat/architecture-hardening`), with tests and documentation recorded in §4.7.
 2. **Code:** `VID-20` true-2x completeness and `SYS-31` ODE virtual-disc guest API
@@ -870,7 +870,7 @@ its signed, silent-apply phase is deferred with `UX-16` (owner decision 2026-12-
 - [ ] **Full 594/1,371-image differential** — **Replaced** by the 414-title unique corpus;
   `TEST-09` is the accepted baseline.
 - [ ] **Top-100 audit and hardware ROM suite** — **Replaced** by the 378/50-title panels,
-  the differential oracle, the 3,013-test suite, and fuzz targets.
+  the differential oracle, the 3,755-test suite, and fuzz targets.
 - [ ] **WebAssembly/browser, Android/iOS, Raspberry Pi, libretro core** — **Out of scope**
   for the desktop product; Steam Deck is covered by the Linux packaging path (`REL-10`).
 - [ ] **Full debugger UI** — **Out of scope for 1.x**; CLI tracing/disassembly/diagnostics
@@ -897,7 +897,7 @@ its signed, silent-apply phase is deferred with `UX-16` (owner decision 2026-12-
 
 ## 6. Execution order
 
-**Architecture hardening:** `ARCH-01` through `ARCH-09` are complete (§4.7); no
+**Architecture hardening:** `ARCH-01` through `ARCH-10` are complete (§4.7); no
 pre-tag architecture work remains open. The remaining order:
 
 1. **Compliance and evidence:** `REL-14` runs in parallel as an external review. Keep the
