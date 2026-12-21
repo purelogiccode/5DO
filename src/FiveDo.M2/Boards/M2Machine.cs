@@ -15,7 +15,7 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 6;
+    private const uint StateVersion = 7;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
@@ -353,6 +353,8 @@ public sealed class M2Machine
     {
         writer.WriteByte(input.DipSwitches);
         writer.WriteBoolean(input.Service);
+        writer.WriteBoolean(input.Service2);
+        writer.WriteBoolean(input.Service3);
         writer.WriteByte(input.CoinMask);
         writer.WriteByte(input.StartMask);
         WritePlayer(writer, input.Player1);
@@ -367,6 +369,8 @@ public sealed class M2Machine
         {
             DipSwitches = reader.ReadByte(),
             Service = reader.ReadBoolean(),
+            Service2 = reader.ReadBoolean(),
+            Service3 = reader.ReadBoolean(),
             CoinMask = reader.ReadByte(),
             StartMask = reader.ReadByte(),
             Player1 = ReadPlayer(reader),

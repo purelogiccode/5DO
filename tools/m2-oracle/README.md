@@ -111,9 +111,10 @@ they are local-only and must not be committed because they contain game code.
   support, `M2PowerBus`, `M2MemCtl`, `M2Vdu` register/timer/VDL-parser core, `M2Cde`
   DMA and interrupts, `M2Cr589` ATAPI/CR589 command subset with a tracked-disc adapter,
   `M2Eeprom93C46`, `M2M48T58`, Konami I/O windows, Triangle Engine rasterizer, board
-  config, and `M2Machine` wiring/state save/load (state version 6 adds Triangle Engine
-  state, DAC sample index and CR589 MODE SELECT channel gains, and retains VDU frame
-  sequence, DSPP core state, and optional YMZ280B state).
+  config, and `M2Machine` wiring/state save/load (state version 7 adds light-gun
+  Service2/Service3 input state alongside Triangle Engine state, DAC sample index and
+  CR589 MODE SELECT channel gains, and retains VDU frame sequence, DSPP core state,
+  and optional YMZ280B state).
   `M2Vdu` now also ports MAME's display-list parser/scanout, emits BGRA8888
   `M2RawFrame` snapshots with full raster and visible crop, and feeds an optional
   `IM2FrameSink` on frame boundaries. `M2Machine` supplies main RAM to the VDU

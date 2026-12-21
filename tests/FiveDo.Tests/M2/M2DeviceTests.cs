@@ -315,6 +315,22 @@ public sealed class M2DeviceTests
         ata = false;
         Assert.Equal(0, io1.PeekRegister(3) & 0x2000);
 
+        var gunState = new M2InputState
+        {
+            Service2 = true,
+            Service3 = true,
+            CoinMask = 0b0100,
+            StartMask = 0b0111,
+        };
+        var gunIo1 = new M2KonamiIo(M2KonamiIoWindow.Io1, () => gunState, eeprom, () => false, M2InputProfile.LightGun);
+        ushort p4 = gunIo1.PeekRegister(4);
+        Assert.Equal(0, p4 & 0x0001);
+        Assert.Equal(0, p4 & 0x0002);
+        Assert.Equal(0, p4 & 0x0004);
+        Assert.Equal(0, p4 & 0x0008);
+        Assert.Equal(0, p4 & 0x0080);
+        Assert.Equal(0, p4 & 0x8000);
+
         var sio = new M2KonamiIo(M2KonamiIoWindow.Sio, () => state, eeprom, () => ata);
         sio.WriteUInt16(0x0E, 0xAB00);
         Assert.Equal(0xAB00, sio.ReadUInt16(0x0E));
@@ -903,6 +919,8 @@ public sealed class M2DeviceTests
         {
             DipSwitches = 0x42,
             Service = true,
+            Service2 = true,
+            Service3 = true,
             CoinMask = 0x03,
             StartMask = 0x01,
             Player1 = new M2PlayerInput
@@ -936,6 +954,8 @@ public sealed class M2DeviceTests
         Assert.Equal(0x60, restored.BusCpu1.ReadByte(0xFFF0_0100));
         Assert.Equal(0x42, restored.Input.DipSwitches);
         Assert.True(restored.Input.Service);
+        Assert.True(restored.Input.Service2);
+        Assert.True(restored.Input.Service3);
         Assert.Equal(0x03, restored.Input.CoinMask);
         Assert.Equal(0x01, restored.Input.StartMask);
         Assert.Equal(-1, restored.Input.Player1.StickX);

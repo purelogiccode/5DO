@@ -14,6 +14,12 @@ public readonly record struct M2InputState
     /// <summary>Gets a value indicating whether the service button is pressed.</summary>
     public bool Service { get; init; }
 
+    /// <summary>Gets a value indicating whether the second service button (light-gun sets) is pressed.</summary>
+    public bool Service2 { get; init; }
+
+    /// <summary>Gets a value indicating whether the third service button (light-gun sets) is pressed.</summary>
+    public bool Service3 { get; init; }
+
     /// <summary>Gets the coin-slot bit mask.</summary>
     public byte CoinMask { get; init; }
 

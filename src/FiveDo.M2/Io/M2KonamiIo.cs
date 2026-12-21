@@ -319,9 +319,24 @@ public sealed class M2KonamiIo : IM2BusDevice, IM2Stateful
                 value &= unchecked((ushort)~0x8000);
             }
 
+            if ((state.StartMask & 0x04) != 0)
+            {
+                value &= unchecked((ushort)~0x0004);
+            }
+
             if ((state.CoinMask & 0x04) != 0)
             {
                 value &= unchecked((ushort)~0x0008);
+            }
+
+            if (state.Service2)
+            {
+                value &= unchecked((ushort)~0x0001);
+            }
+
+            if (state.Service3)
+            {
+                value &= unchecked((ushort)~0x0002);
             }
 
             return value;
