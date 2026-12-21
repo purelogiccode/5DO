@@ -520,6 +520,7 @@ try {
     # deterministic intermediate used by the smoke-test extraction, while the
     # release workflow uploads the DMG.
     $extraArtifacts = @()
+    $precomputedHashes = @{}
     $onMacOS = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
         [System.Runtime.InteropServices.OSPlatform]::OSX)
     if ($Rid -like 'osx-*' -and $onMacOS) {
@@ -544,6 +545,18 @@ try {
 
         $extraArtifacts += $dmg.FullName
         Write-Output $dmg.FullName
+
+        # The shell packager already hashed the DMG before exiting. On macOS,
+        # diskimages-helper can keep the freshly created image open for longer than
+        # the retry window, so reuse that checksum instead of reopening the file.
+        $macChecksums = Join-Path $outputPath "SHA256SUMS-macos-$Rid.txt"
+        if (Test-Path -LiteralPath $macChecksums) {
+            foreach ($line in Get-Content -LiteralPath $macChecksums) {
+                if ($line -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
+                    $precomputedHashes[[System.IO.Path]::GetFileName($Matches[2].Trim())] = $Matches[1].ToLowerInvariant()
+                }
+            }
+        }
     }
 
     $checksumFile = Join-Path $outputPath 'SHA256SUMS.txt'
@@ -561,7 +574,13 @@ try {
 
     foreach ($artifact in $artifacts) {
         $artifactName = [System.IO.Path]::GetFileName($artifact)
-        $hash = (Get-FileHashWithRetry -LiteralPath $artifact).ToLowerInvariant()
+        $hash = if ($precomputedHashes.ContainsKey($artifactName)) {
+            $precomputedHashes[$artifactName]
+        }
+        else {
+            (Get-FileHashWithRetry -LiteralPath $artifact).ToLowerInvariant()
+        }
+
         $lines += "$hash  $artifactName"
     }
 
