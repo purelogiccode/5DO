@@ -15,12 +15,13 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 5;
+    private const uint StateVersion = 6;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
     private readonly short[] _audioSample = new short[2];
     private readonly float[] _ymzBuffer = new float[4];
+    private ulong _dacSampleIndex;
     private bool _ataIrq;
     private bool _videoResolutionLow;
     private M2InputState _input;
@@ -264,6 +265,7 @@ public sealed class M2Machine
         writer.WriteUInt32(StateVersion);
         writer.WriteBoolean(_ataIrq);
         writer.WriteBoolean(_videoResolutionLow);
+        writer.WriteUInt64(_dacSampleIndex);
         WriteInput(writer, _input);
         Scheduler.Save(writer);
         Cpu1.Save(writer);
@@ -303,6 +305,7 @@ public sealed class M2Machine
 
         _ataIrq = reader.ReadBoolean();
         _videoResolutionLow = reader.ReadBoolean();
+        _dacSampleIndex = reader.ReadUInt64();
         _input = ReadInput(reader);
         Scheduler.Load(reader);
         Cpu1.Load(reader);
@@ -487,8 +490,8 @@ public sealed class M2Machine
         float leftMix = unchecked((short)Dspp.ReadOutputFifo()) / 32768.0f;
         float rightMix = unchecked((short)Dspp.ReadOutputFifo()) / 32768.0f;
         Cr589.ReadCddaFrame(out short cddaLeft, out short cddaRight);
-        leftMix += cddaLeft * (0.5f / 32768.0f);
-        rightMix += cddaRight * (0.5f / 32768.0f);
+        leftMix += cddaLeft * (Cr589.AudioGainLeft * (0.5f / 32768.0f));
+        rightMix += cddaRight * (Cr589.AudioGainRight * (0.5f / 32768.0f));
 
         if (Ymz280B is not null)
         {
@@ -500,7 +503,9 @@ public sealed class M2Machine
         _audioSample[0] = ClampToInt16((int)(leftMix * 32768.0f));
         _audioSample[1] = ClampToInt16((int)(rightMix * 32768.0f));
         AudioSink?.Submit(_audioSample);
-        _dacTimer.Schedule(M2Timing.PeriodForHertz(M2Constants.AudioSampleRateHz));
+        _dacSampleIndex++;
+        _dacTimer.ScheduleAt(
+            InitialDacDelayTicks() + M2Timing.TickForSample(_dacSampleIndex, M2Constants.AudioSampleRateHz));
     }
 
     private static short ClampToInt16(int value)

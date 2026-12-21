@@ -195,6 +195,8 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
     private uint _cddaSectorsRemaining;
     private int _cddaSectorOffset;
     private bool _cddaSectorValid;
+    private byte _audioVolumeLeft;
+    private byte _audioVolumeRight;
 
     /// <summary>Initializes a new instance of the <see cref="M2Cr589"/> class.</summary>
     /// <param name="scheduler">Deterministic event scheduler.</param>
@@ -242,6 +244,12 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
 
     /// <summary>Gets the current transfer length in bytes for the last executed command.</summary>
     public int TransferLength => _dataSize;
+
+    /// <summary>Gets the left CD-DA output gain from the last MODE SELECT audio page.</summary>
+    internal float AudioGainLeft => _audioVolumeLeft / 255.0f;
+
+    /// <summary>Gets the right CD-DA output gain from the last MODE SELECT audio page.</summary>
+    internal float AudioGainRight => _audioVolumeRight / 255.0f;
 
     /// <summary>Gets a value indicating whether a disc image with at least one track is present.</summary>
     public bool MediaPresent => _disc.Exists;
@@ -312,6 +320,8 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
         _cddaSectorsRemaining = 0;
         _cddaSectorOffset = 0;
         _cddaSectorValid = false;
+        _audioVolumeLeft = 0xFF;
+        _audioVolumeRight = 0xFF;
         Array.Clear(_cddaSectorBuffer);
         Array.Clear(_buffer);
         Array.Clear(_command);
@@ -427,6 +437,8 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
         writer.WriteUInt32(_curSubblock);
         writer.WriteByte(_audioSense);
         writer.WriteByte(_sotc);
+        writer.WriteByte(_audioVolumeLeft);
+        writer.WriteByte(_audioVolumeRight);
         writer.WriteByte(_sectorSeconds);
         writer.WriteByte(_readCdFlags);
         writer.WriteInt32(_sectorBytes);
@@ -503,6 +515,8 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
         _curSubblock = reader.ReadUInt32();
         _audioSense = reader.ReadByte();
         _sotc = reader.ReadByte();
+        _audioVolumeLeft = reader.ReadByte();
+        _audioVolumeRight = reader.ReadByte();
         _sectorSeconds = reader.ReadByte();
         _readCdFlags = reader.ReadByte();
         _sectorBytes = reader.ReadInt32();
@@ -2516,9 +2530,11 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
                     {
                         int page = data[ptr] & 0x3F;
                         int pageLen = data[ptr + 1];
-                        if (page == 0x0E && ptr + 9 < data.Length)
+                        if (page == 0x0E && ptr + 11 < len && ptr + 11 < data.Length)
                         {
                             _sotc = (byte)((data[ptr + 2] >> 1) & 1);
+                            _audioVolumeLeft = data[ptr + 9];
+                            _audioVolumeRight = data[ptr + 11];
                         }
 
                         if (pageLen <= 0)
@@ -2590,8 +2606,8 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
         }
 
         int offset = _cddaSectorOffset * 4;
-        left = unchecked((short)((_cddaSectorBuffer[offset] << 8) | _cddaSectorBuffer[offset + 1]));
-        right = unchecked((short)((_cddaSectorBuffer[offset + 2] << 8) | _cddaSectorBuffer[offset + 3]));
+        left = unchecked((short)(_cddaSectorBuffer[offset] | (_cddaSectorBuffer[offset + 1] << 8)));
+        right = unchecked((short)(_cddaSectorBuffer[offset + 2] | (_cddaSectorBuffer[offset + 3] << 8)));
         _audioCurrentLba = _cddaReadLba;
         _audioElapsedSectors = _cddaReadLba - _audioStartLba;
         _cddaSectorOffset++;

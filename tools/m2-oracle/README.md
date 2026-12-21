@@ -111,9 +111,9 @@ they are local-only and must not be committed because they contain game code.
   support, `M2PowerBus`, `M2MemCtl`, `M2Vdu` register/timer/VDL-parser core, `M2Cde`
   DMA and interrupts, `M2Cr589` ATAPI/CR589 command subset with a tracked-disc adapter,
   `M2Eeprom93C46`, `M2M48T58`, Konami I/O windows, Triangle Engine rasterizer, board
-  config, and `M2Machine` wiring/state save/load (state version 5 adds Triangle Engine
-  state and retains VDU frame sequence, DSPP core state, optional YMZ280B state, and
-  CR589 CD-DA position).
+  config, and `M2Machine` wiring/state save/load (state version 6 adds Triangle Engine
+  state, DAC sample index and CR589 MODE SELECT channel gains, and retains VDU frame
+  sequence, DSPP core state, and optional YMZ280B state).
   `M2Vdu` now also ports MAME's display-list parser/scanout, emits BGRA8888
   `M2RawFrame` snapshots with full raster and visible crop, and feeds an optional
   `IM2FrameSink` on frame boundaries. `M2Machine` supplies main RAM to the VDU
@@ -125,12 +125,13 @@ they are local-only and must not be committed because they contain game code.
   MAME-style DAC pull timer (first at 16.9345 Hz, then 44.1 kHz) publishing stereo
   samples through `IM2AudioSink`.
 - `M2Cr589` streams CD-DA from raw 2352-byte audio sectors on the 44.1 kHz DAC tick
-  (588 big-endian 16-bit stereo frames per sector, 0.5 route gain per channel) and
-  `M2Ymz280B` ports MAME's `ymz280b_device` (register index/data port at
-  `0x3e800000`, ADPCM/PCM8/PCM16 voices, looping, status/IRQ, 88.2 kHz internal
-  stereo). `M2Machine` averages two YMZ280B native frames per DAC tick and mixes them
-  at 0.5 per channel (0.25 total) alongside DSPP and CD-DA, clamping the sum to 16-bit
-  stereo.
+  (588 little-endian BIN/WAV 16-bit stereo frames per sector, MODE SELECT audio-page
+  channel gains, 0.5 route gain per channel) and `M2Ymz280B` ports MAME's
+  `ymz280b_device` (register index/data port at `0x3e800000`, ADPCM/PCM8/PCM16 voices,
+  looping, status/IRQ, 88.2 kHz internal stereo). `M2Machine` uses exact rational
+  44,100 Hz sample times, averages two YMZ280B native frames per DAC tick and mixes
+  them at 0.5 per channel (0.25 total) alongside DSPP and CD-DA, clamping the sum to
+  16-bit stereo. `M2WavAudioSink` writes buffered 44.1 kHz 16-bit stereo WAV files.
 - `M2TriangleEngine` now ports MAME's `m2_te_device`: register file/write modes,
   TEICntl/TEDCntl, command-list fetch (write-register and short-vertex instructions,
   strip/fan queue), setup/edge/span rasterization, texture mapper (TRAM/PIP, indexed/
@@ -139,13 +140,14 @@ they are local-only and must not be committed because they contain game code.
   interrupts, and the `TEST_TIMING` command-done timer. MAME's unsupported paths
   (long/point vertices, regular TEXLOAD, flat-top fatalerror) throw
   `NotSupportedException`.
-- `tests/FiveDo.Tests/M2` now has 78 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 83 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases,
   EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns, CDE DMA and
   unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list rendering,
   horizontal pixel doubling, Ntsc2/ArcRes raster shapes, frame-sink timing/state, M48T58
-  BCD rollover, tracked-disc adapter behavior, CD-DA endianness/cross-sector streaming
-  and mixer routing, machine state round-trip, M1 MAME trace replay, DSPP
+  BCD rollover, tracked-disc adapter behavior, CD-DA little-endian/cross-sector
+  streaming, MODE SELECT volume gains, rational DAC cadence and mixer routing, WAV
+  capture writer, machine state round-trip, M1 MAME trace replay, DSPP
   interpreter/register/branch/DMA/oscillator/SQXD/state tests, DAC/audio sink delivery,
   YMZ280B register/ROM/PCM/state and machine bus/mixer/state tests, Triangle Engine
   register/write-mode/interrupt/list-command/state tests, MAME-hash rendering tests for
@@ -205,14 +207,22 @@ they are local-only and must not be committed because they contain game code.
   instruction except two data-dependent adds after `PC=021`/`PC=057`, caused by the
   game's `data[2]` frame counter differing (`0x2359` vs MAME `0x2965`) from host CPU
   task-timing skew before 8 s.
-- `M2Machine`'s DAC timer reproduces MAME's first pull at 16.9345 Hz then 44.1 kHz;
-  by 9 s the C# `IM2AudioSink` receives 394,222 stereo sample pairs. The boot DSPP
-  program writes zero samples while its channels remain disabled, matching the silent
-  pre-title state (`data[0]/data[1]` remain zero in the MAME data dump). CD-DA and
-  YMZ280B mixing are now implemented in the 44.1 kHz DAC tick with MAME's 0.5
-  per-channel route gains, covered by synthetic CR589/YMZ/mixer/state tests. No local
-  real-set CD-DA/YMZ audio capture or non-silent title/gameplay audio validation has
-  been done yet; that and WAV/capture output remain M4 follow-up.
+- `M2Machine`'s DAC timer reproduces MAME's first pull at 16.9345 Hz then exact
+  rational 44,100 Hz sample times; by 9 s the C# `IM2AudioSink` receives 394,222
+  stereo sample pairs. The boot DSPP program writes zero samples while its channels
+  remain disabled, matching the silent pre-title state (`data[0]/data[1]` remain zero
+  in the MAME data dump). CD-DA and YMZ280B mixing run in the 44.1 kHz DAC tick with
+  MAME's 0.5 per-channel route gains, covered by synthetic CR589/YMZ/mixer/state tests.
+- Local Polystars CD-DA validation: `polystar_16s.wav` (MAME 0.289, 44.1 kHz) contains
+  the 11.3 s title track started by the second `PLAY AUDIO` (LBA `0x338B8`, 1,995
+  blocks) after MODE SELECT volume `0xA8`; the earlier LBA `0x2F2E` track plays muted
+  for ~3 s. C# `M2WavAudioSink` capture aligned at that track start matches MAME for
+  all 205,079 overlapping frames (bit-identical samples). MAME's WAV additionally has
+  2,604 leading stream-silence frames and a 638-frame stale previous-track tail at the
+  volume unmute from its streaming buffer; C# starts at the first DAC tick. C#
+  `READ SUB-CHANNEL` LBA progression matches MAME (`12080, 12082, ...`; after the
+  track switch `211130, 211132, ...`). Remaining M4: MPEG audio, real-set YMZ280B
+  validation, and CD-DA validation for the other Konami titles.
 
 ### M5 Triangle Engine oracle details
 

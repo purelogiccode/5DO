@@ -660,7 +660,7 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
-    public void Cr589_CddaPlaybackStreamsBigEndianStereoAcrossSectors()
+    public void Cr589_CddaPlaybackStreamsLittleEndianStereoAcrossSectors()
     {
         using var source = new FakeDisc();
         var cr589 = new M2Cr589(new M2Scheduler(), source);
@@ -669,6 +669,8 @@ public sealed class M2DeviceTests
         Assert.Equal(2u, cr589.AudioLba);
 
         cr589.ReadCddaFrame(out short left, out short right);
+        Assert.Equal(unchecked((short)0x1E1D), left);
+        Assert.Equal(unchecked((short)0x201F), right);
         Assert.Equal(AudioSample(2, 0), left);
         Assert.Equal(AudioSample(2, 2), right);
 
@@ -695,6 +697,29 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void Cr589_ModeSelectAudioPageSetsChannelGainsAndState()
+    {
+        using var source = new FakeDisc();
+        var scheduler = new M2Scheduler();
+        var cr589 = new M2Cr589(scheduler, source);
+        scheduler.Advance(M2Timing.FromMilliseconds(10));
+        Assert.Equal(1.0f, cr589.AudioGainLeft);
+        Assert.Equal(1.0f, cr589.AudioGainRight);
+
+        SendAtapiPacket(cr589, [0x55, 0x10, 0, 0, 0, 0, 0, 0, 0x18, 0, 0, 0]);
+        SendAtapiDataOut(cr589, AudioModeSelectPage(0x80, 0x40));
+        Assert.Equal(0x80 / 255.0f, cr589.AudioGainLeft);
+        Assert.Equal(0x40 / 255.0f, cr589.AudioGainRight);
+
+        var writer = new StateWriter();
+        cr589.Save(writer);
+        var restored = new M2Cr589(new M2Scheduler(), source);
+        restored.Load(new StateReader(writer.ToArray()));
+        Assert.Equal(cr589.AudioGainLeft, restored.AudioGainLeft);
+        Assert.Equal(cr589.AudioGainRight, restored.AudioGainRight);
+    }
+
+    [Fact]
     public void Machine_AudioSinkMixesCr589CddaAtHalfGain()
     {
         using var source = new FakeDisc();
@@ -709,11 +734,80 @@ public sealed class M2DeviceTests
         Assert.Equal((int)(AudioSample(3, 2) * 0.5f), sink.Samples[1]);
     }
 
+    [Fact]
+    public void Machine_AudioSinkAppliesCr589ModeSelectVolume()
+    {
+        using var source = new FakeDisc();
+        var machine = new M2Machine(M2BoardConfig.CreatePolystar(), new byte[0x200], default, default, source);
+        var sink = new RecordingAudioSink();
+        machine.AudioSink = sink;
+        machine.Scheduler.Advance(M2Timing.FromMilliseconds(10));
+        SendAtapiPacket(machine.Cr589, [0x55, 0x10, 0, 0, 0, 0, 0, 0, 0x18, 0, 0, 0]);
+        SendAtapiDataOut(machine.Cr589, AudioModeSelectPage(0xCC, 0x66));
+        machine.Cr589.StartAudio(3, 1);
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(60));
+
+        Assert.True(sink.Samples.Count >= 2);
+        Assert.Equal((int)(AudioSample(3, 0) * (0xCC / 255.0f * 0.5f)), sink.Samples[0]);
+        Assert.Equal((int)(AudioSample(3, 2) * (0x66 / 255.0f * 0.5f)), sink.Samples[1]);
+    }
+
+    private static byte[] AudioModeSelectPage(byte leftVolume, byte rightVolume)
+    {
+        return
+        [
+            0x00, 0x16, 0, 0, 0, 0, 0, 0,
+            0x8E, 0x0E, 0x04, 0, 0, 0, 0, 0,
+            0x03, leftVolume, 0x03, rightVolume,
+            0x04, 0xFF, 0x08, 0xFF,
+        ];
+    }
+
+    private static void SendAtapiPacket(M2Cr589 cr589, byte[] command)
+    {
+        cr589.WriteByte(14, 0xA0);
+        SendAtapiDataOut(cr589, command);
+    }
+
+    private static void SendAtapiDataOut(M2Cr589 cr589, byte[] data)
+    {
+        for (int i = 0; i < data.Length; i += 2)
+        {
+            cr589.WriteUInt16(0, (ushort)((data[i] << 8) | data[i + 1]));
+        }
+    }
+
     private static short AudioSample(int lba, int byteOffset)
     {
-        byte high = unchecked((byte)((lba * 13) + byteOffset + 3));
-        byte low = unchecked((byte)((lba * 13) + byteOffset + 4));
-        return unchecked((short)((high << 8) | low));
+        byte low = unchecked((byte)((lba * 13) + byteOffset + 3));
+        byte high = unchecked((byte)((lba * 13) + byteOffset + 4));
+        return unchecked((short)(low | (high << 8)));
+    }
+
+    [Fact]
+    public void Machine_DacTimerRunsAtRational44100HzCadenceAndRoundTrips()
+    {
+        var config = M2BoardConfig.CreatePolystar();
+        var machine = new M2Machine(config, new byte[0x200]);
+        var sink = new TimedAudioSink(machine);
+        machine.AudioSink = sink;
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(60));
+
+        Assert.NotEmpty(sink.Times);
+        ulong first = sink.Times[0];
+        int before = sink.Times.Count;
+        machine.AudioSink = null;
+
+        var writer = new StateWriter();
+        machine.SaveState(writer);
+        var restored = new M2Machine(config, new byte[0x200]);
+        restored.LoadState(new StateReader(writer.ToArray()));
+        var restoredSink = new TimedAudioSink(restored);
+        restored.AudioSink = restoredSink;
+        restored.Scheduler.AdvanceTo(first + M2Timing.TicksPerSecond);
+
+        Assert.Equal((44_101 - before), restoredSink.Times.Count);
+        Assert.Equal(first + M2Timing.TicksPerSecond, restoredSink.Times[^1]);
     }
 
     [Fact]
@@ -855,6 +949,23 @@ public sealed class M2DeviceTests
             {
                 Samples.Add(samples[i]);
             }
+        }
+    }
+
+    private sealed class TimedAudioSink : IM2AudioSink
+    {
+        private readonly M2Machine _machine;
+
+        public TimedAudioSink(M2Machine machine)
+        {
+            _machine = machine;
+        }
+
+        public List<ulong> Times { get; } = [];
+
+        public void Submit(ReadOnlySpan<short> samples)
+        {
+            Times.Add(_machine.Scheduler.Time);
         }
     }
 
