@@ -660,6 +660,23 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void Machine_AudioSinkReceivesDspSamplesFromDacTimer()
+    {
+        var machine = new M2Machine(M2BoardConfig.CreatePolystar(), new byte[0x200]);
+        var sink = new RecordingAudioSink();
+        machine.AudioSink = sink;
+        machine.BusCpu1.WriteUInt32(0x60000 + (0x6E0 * 4), 0x1234);
+        machine.BusCpu1.WriteUInt32(0x60000 + (0x6E1 * 4), 0x5678);
+        machine.BusCpu1.WriteUInt32(0x60000 + (0x7D7 * 4), 1);
+        machine.Scheduler.AdvanceTo(M2Timing.TicksPerSecond / 10);
+
+        Assert.True(sink.Samples.Count >= 2);
+        Assert.Equal((short)0x1234, sink.Samples[0]);
+        Assert.Equal((short)0x5678, sink.Samples[1]);
+        Assert.Equal(0, sink.Samples.Count % 2);
+    }
+
+    [Fact]
     public void Machine_StateRoundTripsCpuRamInputAndDevices()
     {
         byte[] bootRom = new byte[0x200];
@@ -768,6 +785,19 @@ public sealed class M2DeviceTests
         public void Submit(M2RawFrame frame)
         {
             Frames.Add(frame);
+        }
+    }
+
+    private sealed class RecordingAudioSink : IM2AudioSink
+    {
+        public List<short> Samples { get; } = [];
+
+        public void Submit(ReadOnlySpan<short> samples)
+        {
+            for (int i = 0; i < samples.Length; i++)
+            {
+                Samples.Add(samples[i]);
+            }
         }
     }
 

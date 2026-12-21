@@ -110,19 +110,26 @@ they are local-only and must not be committed because they contain game code.
   routing and diagnostics, `PowerPc602` interrupt/POW/ESA/DSA/exception-vector
   support, `M2PowerBus`, `M2MemCtl`, `M2Vdu` register/timer/VDL-parser core, `M2Cde`
   DMA and interrupts, `M2Cr589` ATAPI/CR589 command subset with a tracked-disc adapter,
-  `M2Eeprom93C46`, `M2M48T58`, Konami I/O windows, TE/DSPP register shells, board
-  config, and `M2Machine` wiring/state save/load (state version 2 adds VDU frame
-  sequence). `M2Vdu` now also ports MAME's display-list parser/scanout, emits
-  BGRA8888 `M2RawFrame` snapshots with full raster and visible crop, and feeds an
-  optional `IM2FrameSink` on frame boundaries. `M2Machine` supplies main RAM to the
-  VDU renderer for display-list and frame-buffer reads.
-- `tests/FiveDo.Tests/M2` now has 54 passing tests covering scheduler ordering/state,
+  `M2Eeprom93C46`, `M2M48T58`, Konami I/O windows, TE register shell, board
+  config, and `M2Machine` wiring/state save/load (state version 3 adds VDU frame
+  sequence and DSPP core state). `M2Vdu` now also ports MAME's display-list
+  parser/scanout, emits BGRA8888 `M2RawFrame` snapshots with full raster and visible
+  crop, and feeds an optional `IM2FrameSink` on frame boundaries. `M2Machine` supplies
+  main RAM to the VDU renderer for display-list and frame-buffer reads.
+- `M2Dspp`/`DsppCore` now implement MAME's Bulldog DSPP core: 16-bit interpreter,
+  host word-port maps, DMA stack/ext controls, 32 FIFO channels with 8-bit/SQXD/16-bit
+  transfers, oscillator, output FIFO/audio-frame timer, and IRQ line 25. `M2Machine`
+  runs DSPP each master tick, wires DMA byte read/write to main RAM, and schedules the
+  MAME-style DAC pull timer (first at 16.9345 Hz, then 44.1 kHz) publishing stereo
+  samples through `IM2AudioSink`.
+- `tests/FiveDo.Tests/M2` now has 62 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases,
   EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns, CDE DMA and
   unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list rendering,
   horizontal pixel doubling, Ntsc2/ArcRes raster shapes, frame-sink timing/state, M48T58
   BCD rollover, tracked-disc adapter behavior, machine state round-trip, M1 MAME trace
-  replay, and local-media-gated Polystars boot/500 ms render tests (skip cleanly
+  replay, DSPP interpreter/register/branch/DMA/oscillator/SQXD/state tests, DAC/audio
+  sink delivery, and local-media-gated Polystars boot/500 ms render tests (skip cleanly
   without `G:\MAME` media). The M1 trace replay stops at the first `MSR[POW]` sleep
   state because local MAME 0.289 executes the POW idle loop while the pinned reference
   tree sleeps until an interrupt; the C# core follows the pinned tree.
@@ -160,6 +167,28 @@ they are local-only and must not be committed because they contain game code.
   the next scanline overwrites identical and keeps unused rows black.
 - Remaining M3 gaps: title/attract comparisons need M5 TE output and the game-task
   display-list setup; VDU interlace remains unimplemented as in MAME.
+
+### M4 DSPP oracle details
+
+- Local MAME artifacts (all gitignored under `artifacts/m2-oracle/`):
+  `dsppcheck/debug.log` (`m2 dump_dspp` at 0.5/2/5/8/10 s), `dsppcheck4/code8000.bin`
+  (DSPP program space at 8 s), `dsppdata/data.bin` (DSPP data space at 8 s), and
+  `dspptest2/dt.tr` (8 s + 1 ms DSPP trace with `focus :bda:dspp` and
+  `tracelog` PC/ACC actions). The command-register dump shows DSPP disabled before
+  5 s and `DSPX_CONTROL=1`, `DSPX_INT_ENABLE=0x101`, `CHANNEL_ENABLE=0` from 8 s on.
+- The C# Polystars machine at 8 s has code RAM **identical word-for-word** to MAME's
+  1,024-word DSPP code dump, and matches `DSPX_CONTROL=1`, `DSPX_INT_ENABLE=0x101`,
+  `CHANNEL_ENABLE=0`, output FIFO full (8 entries), and the 006/009 audio-wait loop
+  (`PC=0009`/`ACC=...0010` masked to 20 bits). The first complete audio frame executes
+  the same 60-instruction PC sequence as MAME; masked ACC values match at every
+  instruction except two data-dependent adds after `PC=021`/`PC=057`, caused by the
+  game's `data[2]` frame counter differing (`0x2359` vs MAME `0x2965`) from host CPU
+  task-timing skew before 8 s.
+- `M2Machine`'s DAC timer reproduces MAME's first pull at 16.9345 Hz then 44.1 kHz;
+  by 9 s the C# `IM2AudioSink` receives 394,222 stereo sample pairs. The boot DSPP
+  program writes zero samples while its channels remain disabled, matching the silent
+  pre-title state (`data[0]/data[1]` remain zero in the MAME data dump). Non-silent
+  title/gameplay audio validation and CD-DA/YMZ280B mixing remain M4 follow-up.
 
 ### M1 oracle details
 

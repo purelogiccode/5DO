@@ -41,6 +41,10 @@ public sealed class M2BootTraceTests
         Assert.Equal("InReset", machine.Eeprom.StateName);
         Assert.True(machine.Cde.DmaTransferCount > 100_000ul);
         Assert.True(machine.Cr589.PacketCommandCount > 300ul);
+        Assert.NotEqual(0u, machine.Dspp.DspxControl & 1u);
+        Assert.InRange(machine.Dspp.OutputFifoCount, 0, 8);
+        Assert.Equal(0x101u, machine.Dspp.DspxIntEnable);
+        Assert.NotEqual(0u, machine.Dspp.ReadHostWord(0));
     }
 
     [Fact]

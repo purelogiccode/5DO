@@ -7,190 +7,168 @@ namespace FiveDo.M2;
 /// DSPP Bulldog host port at physical address <c>0x00060000</c>.
 /// </summary>
 /// <remarks>
-/// This is the M2-phase storage stub: host writes to DSPP code memory, data
-/// memory, DMA registers, and extended control registers are retained so the
-/// boot path does not fault, and reads return the last written values. The real
-/// DSPP interpreter, FIFOs, and audio mixer land in milestone M4.
+/// Wraps <see cref="DsppCore"/>, MAME's <c>dspp_bulldog_device</c> core. Host word
+/// offsets map as follows: <c>0x0000-0x03FF</c> code RAM, <c>0x0400-0x07FF</c>
+/// data memory and data-map registers, <c>0x1400-0x17FF</c> DMA stack, and the
+/// remaining offsets to the external control register block.
 /// </remarks>
 public sealed class M2Dspp : IM2BusDevice, IM2Stateful
 {
-    private const int WordCount = 0x4000;
+    private readonly DsppCore _core = new();
 
-    private readonly ushort[] _code = new ushort[1024];
-    private readonly ushort[] _data = new ushort[1024];
-    private readonly uint[] _control = new uint[WordCount];
+    /// <summary>Gets or sets the callback invoked with the DSPP host interrupt line state.</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
+    public Action<bool>? InterruptHandler
+    {
+        get => _core.InterruptHandler;
+        set => _core.InterruptHandler = value;
+    }
 
-    /// <summary>Gets the number of host writes observed.</summary>
-    public ulong WriteCount { get; private set; }
+    /// <summary>Gets or sets the DSPP DMA byte-read callback into main RAM.</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
+    public Func<uint, byte>? DmaReadHandler
+    {
+        get => _core.DmaReadHandler;
+        set => _core.DmaReadHandler = value;
+    }
 
-    /// <summary>Gets the word offset of the last host write.</summary>
-    public uint LastWriteWordOffset { get; private set; }
+    /// <summary>Gets or sets the DSPP DMA byte-write callback into main RAM.</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
+    public Action<uint, byte>? DmaWriteHandler
+    {
+        get => _core.DmaWriteHandler;
+        set => _core.DmaWriteHandler = value;
+    }
 
-    /// <summary>Gets the value of the last host write.</summary>
-    public uint LastWriteValue { get; private set; }
+    /// <summary>Gets or sets the callback invoked when a DMA channel rolls to its next buffer.</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
+    public Action<int>? DmaRolloverHandler
+    {
+        get => _core.DmaRolloverHandler;
+        set => _core.DmaRolloverHandler = value;
+    }
 
-    /// <summary>Resets the host write counters and scratch storage.</summary>
+    /// <summary>Gets the DSPP program counter.</summary>
+    public ushort Pc => _core.Pc;
+
+    /// <summary>Gets the DSPP 20-bit accumulator register.</summary>
+    public uint Acc => _core.Acc;
+
+    /// <summary>Gets the DSPP external control register (<c>DSPX_CONTROL</c>).</summary>
+    public uint DspxControl => _core.DspxControl;
+
+    /// <summary>Gets the DSPP host interrupt enable mask.</summary>
+    public uint DspxIntEnable => _core.DspxIntEnable;
+
+    /// <summary>Gets the DSPP DMA channel enable mask.</summary>
+    public uint ChannelEnable => _core.ChannelEnable;
+
+    /// <summary>Gets the DSPP DMA channel complete mask.</summary>
+    public uint ChannelComplete => _core.ChannelComplete;
+
+    /// <summary>Gets the number of unread 16-bit entries in the output FIFO.</summary>
+    public int OutputFifoCount => _core.OutputFifoCount;
+
+    /// <summary>Resets the DSPP core registers and FIFOs, retaining internal memories.</summary>
     public void Reset()
     {
-        Array.Clear(_code);
-        Array.Clear(_data);
-        Array.Clear(_control);
-        WriteCount = 0;
-        LastWriteWordOffset = 0;
-        LastWriteValue = 0;
+        _core.Reset();
+    }
+
+    /// <summary>Advances the DSPP core by a number of master clock cycles.</summary>
+    /// <param name="cycles">Number of 66.6667 MHz cycles to execute.</param>
+    public void RunCycles(int cycles)
+    {
+        _core.RunCycles(cycles);
+    }
+
+    /// <summary>Pops one 16-bit sample from the output FIFO for the DAC timer.</summary>
+    /// <returns>The next output sample, or the stale head value on underflow.</returns>
+    public ushort ReadOutputFifo()
+    {
+        return _core.ReadOutputFifo();
+    }
+
+    /// <summary>Reads one host word at a DSPP word offset.</summary>
+    /// <param name="wordOffset">Host word offset (byte offset divided by four).</param>
+    /// <returns>The word read from code, data, DMA or control space.</returns>
+    public uint ReadHostWord(uint wordOffset)
+    {
+        return _core.HostRead(wordOffset);
+    }
+
+    /// <summary>Writes one host word at a DSPP word offset.</summary>
+    /// <param name="wordOffset">Host word offset (byte offset divided by four).</param>
+    /// <param name="value">Value to write.</param>
+    public void WriteHostWord(uint wordOffset, uint value)
+    {
+        _core.HostWrite(wordOffset, value);
     }
 
     /// <inheritdoc />
     public byte ReadByte(uint offset)
     {
-        return M2RegisterLane.ReadByte(ReadUInt32(offset & ~3u), offset);
+        uint value = _core.HostRead(offset >> 2);
+        return M2RegisterLane.ReadByte(value, offset);
     }
 
     /// <inheritdoc />
     public ushort ReadUInt16(uint offset)
     {
-        uint wordOffset = offset >> 2;
-        if (wordOffset < 0x400)
-        {
-            return _code[wordOffset];
-        }
-
-        if (wordOffset < 0x800)
-        {
-            return _data[wordOffset - 0x400];
-        }
-
-        return M2RegisterLane.ReadUInt16(ReadUInt32(offset & ~3u), offset);
+        uint value = _core.HostRead(offset >> 2);
+        return M2RegisterLane.ReadUInt16(value, offset);
     }
 
     /// <inheritdoc />
     public uint ReadUInt32(uint offset)
     {
-        uint wordOffset = offset >> 2;
-        if (wordOffset < WordCount)
-        {
-            return _control[wordOffset];
-        }
-
-        return 0;
+        return _core.HostRead(offset >> 2);
     }
 
     /// <inheritdoc />
     public ulong ReadUInt64(uint offset)
     {
-        return ((ulong)ReadUInt32(offset) << 32) | ReadUInt32(offset + 4);
+        return ((ulong)_core.HostRead(offset >> 2) << 32) | _core.HostRead((offset + 4) >> 2);
     }
 
     /// <inheritdoc />
     public void WriteByte(uint offset, byte value)
     {
         uint wordOffset = offset >> 2;
-        if (wordOffset >= WordCount)
-        {
-            return;
-        }
-
-        _control[wordOffset] = M2RegisterLane.InsertByte(ReadUInt32(wordOffset << 2), offset, value);
-        WriteCount++;
-        LastWriteWordOffset = wordOffset;
-        LastWriteValue = _control[wordOffset];
+        uint current = _core.HostRead(wordOffset);
+        _core.HostWrite(wordOffset, M2RegisterLane.InsertByte(current, offset, value));
     }
 
     /// <inheritdoc />
     public void WriteUInt16(uint offset, ushort value)
     {
         uint wordOffset = offset >> 2;
-        if (wordOffset < 0x400)
-        {
-            _code[wordOffset] = value;
-        }
-        else if (wordOffset < 0x800)
-        {
-            _data[wordOffset - 0x400] = value;
-        }
-        else if (wordOffset < WordCount)
-        {
-            _control[wordOffset] = M2RegisterLane.InsertUInt16(ReadUInt32(wordOffset << 2), offset, value);
-        }
-        else
-        {
-            return;
-        }
-
-        WriteCount++;
-        LastWriteWordOffset = wordOffset;
-        LastWriteValue = wordOffset < 0x400 ? _code[wordOffset] : wordOffset < 0x800 ? _data[wordOffset - 0x400] : _control[wordOffset];
+        uint current = _core.HostRead(wordOffset);
+        _core.HostWrite(wordOffset, M2RegisterLane.InsertUInt16(current, offset, value));
     }
 
     /// <inheritdoc />
     public void WriteUInt32(uint offset, uint value)
     {
-        uint wordOffset = offset >> 2;
-        if (wordOffset >= WordCount)
-        {
-            return;
-        }
-
-        if (wordOffset < 0x400)
-        {
-            _code[wordOffset] = (ushort)value;
-        }
-        else if (wordOffset < 0x800)
-        {
-            _data[wordOffset - 0x400] = (ushort)value;
-        }
-        else
-        {
-            _control[wordOffset] = value;
-        }
-
-        WriteCount++;
-        LastWriteWordOffset = wordOffset;
-        LastWriteValue = value;
+        _core.HostWrite(offset >> 2, value);
     }
 
     /// <inheritdoc />
     public void WriteUInt64(uint offset, ulong value)
     {
-        WriteUInt32(offset, (uint)(value >> 32));
-        WriteUInt32(offset + 4, (uint)value);
+        _core.HostWrite(offset >> 2, (uint)(value >> 32));
+        _core.HostWrite((offset + 4) >> 2, (uint)value);
     }
 
     /// <inheritdoc />
     public void Save(IStateWriter writer)
     {
-        ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteUInt64(WriteCount);
-        writer.WriteUInt32(LastWriteWordOffset);
-        writer.WriteUInt32(LastWriteValue);
-        for (int i = 0; i < _code.Length; i++)
-        {
-            writer.WriteUInt16(_code[i]);
-            writer.WriteUInt16(_data[i]);
-        }
-
-        for (int i = 0; i < _control.Length; i++)
-        {
-            writer.WriteUInt32(_control[i]);
-        }
+        _core.Save(writer);
     }
 
     /// <inheritdoc />
     public void Load(IStateReader reader)
     {
-        ArgumentNullException.ThrowIfNull(reader);
-        WriteCount = reader.ReadUInt64();
-        LastWriteWordOffset = reader.ReadUInt32();
-        LastWriteValue = reader.ReadUInt32();
-        for (int i = 0; i < _code.Length; i++)
-        {
-            _code[i] = reader.ReadUInt16();
-            _data[i] = reader.ReadUInt16();
-        }
-
-        for (int i = 0; i < _control.Length; i++)
-        {
-            _control[i] = reader.ReadUInt32();
-        }
+        _core.Load(reader);
     }
 }

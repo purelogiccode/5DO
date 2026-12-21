@@ -9,15 +9,17 @@ namespace FiveDo.M2;
 /// </summary>
 /// <remarks>
 /// Includes both PowerPC 602 CPUs, shared RAM and boot ROM, the BDA register
-/// blocks (PowerBus, memory controller, VDU, Triangle Engine shell, DSPP shell,
-/// control port, MPEG stub), the CDE ASIC, CR589 ATAPI drive, 93C46 EEPROM,
+/// blocks (PowerBus, memory controller, display-list VDU, Triangle Engine shell,
+/// DSPP Bulldog core, control port, MPEG stub), the CDE ASIC, CR589 ATAPI drive, 93C46 EEPROM,
 /// Konami I/O windows, and an optional M48T58 timekeeper.
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 2;
+    private const uint StateVersion = 3;
 
     private readonly M2EepromWritePort _eepromPort;
+    private readonly M2Timer _dacTimer;
+    private readonly short[] _audioSample = new short[2];
     private bool _ataIrq;
     private bool _videoResolutionLow;
     private M2InputState _input;
@@ -49,6 +51,8 @@ public sealed class M2Machine
         _videoResolutionLow = config.VideoResolutionLow;
         _input = new M2InputState { DipSwitches = config.DefaultDipSwitches };
         Scheduler = new M2Scheduler();
+        _dacTimer = Scheduler.CreateTimer("bda-dac", OnDacTimer);
+        _dacTimer.Schedule(InitialDacDelayTicks());
         Ram = new M2Memory((config.RamBank1Megabytes + config.RamBank2Megabytes) * 1024 * 1024);
         BootRom = new M2Memory((int)M2Constants.BootRomSize);
         BootRom.Load(bootRom);
@@ -125,7 +129,7 @@ public sealed class M2Machine
     /// <summary>Gets the Triangle Engine register shell and TRAM.</summary>
     public M2TriangleEngine Te { get; }
 
-    /// <summary>Gets the DSPP host-port shell.</summary>
+    /// <summary>Gets the DSPP Bulldog core and host port.</summary>
     public M2Dspp Dspp { get; }
 
     /// <summary>Gets the 93C46 serial EEPROM.</summary>
@@ -165,6 +169,10 @@ public sealed class M2Machine
 
     /// <summary>Gets the current ATA interrupt request line state.</summary>
     public bool AtaInterrupt => _ataIrq;
+
+    /// <summary>Gets or sets the sink that receives stereo samples pulled from the DSPP output FIFO.</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
+    public IM2AudioSink? AudioSink { get; set; }
 
     /// <summary>Resets the CPUs and devices without clearing RAM or NVRAM contents.</summary>
     public void Reset()
@@ -209,6 +217,7 @@ public sealed class M2Machine
         {
             Cpu1.Step();
             Cpu2.Step();
+            Dspp.RunCycles(1);
             Scheduler.AdvanceTo(Scheduler.Time + 1);
         }
     }
@@ -408,6 +417,9 @@ public sealed class M2Machine
         };
         Vdu.Vint0Handler = state => PowerBus.SetInterruptLine(24, state);
         Vdu.Vint1Handler = state => PowerBus.SetInterruptLine(23, state);
+        Dspp.InterruptHandler = state => PowerBus.SetInterruptLine(25, state);
+        Dspp.DmaReadHandler = ReadDspBusByte;
+        Dspp.DmaWriteHandler = WriteDspBusByte;
         Cde.InterruptHandler = state => PowerBus.SetInterruptLine(3, state);
         Cde.ResetCpu1Handler = Cpu1.Reset;
         Te.GeneralInterruptHandler = state => PowerBus.SetInterruptLine(27, state);
@@ -415,6 +427,50 @@ public sealed class M2Machine
         Te.ImmediateInstructionInterruptHandler = state => PowerBus.SetInterruptLine(29, state);
         Te.ListEndInterruptHandler = state => PowerBus.SetInterruptLine(30, state);
         Te.WindowClipInterruptHandler = state => PowerBus.SetInterruptLine(31, state);
+    }
+
+    private byte ReadDspBusByte(uint address)
+    {
+        return Ram.ReadByte(GetMainRamRelativeOffset(address, sizeof(byte)));
+    }
+
+    private void WriteDspBusByte(uint address, byte value)
+    {
+        Ram.WriteByte(GetMainRamRelativeOffset(address, sizeof(byte)), value);
+    }
+
+    private uint GetMainRamRelativeOffset(uint address, int width)
+    {
+        uint baseAddress = M2Constants.MainRamBaseAddress;
+        uint size = (uint)Ram.Size;
+        if (address < baseAddress || address - baseAddress >= size)
+        {
+            throw new M2BusAccessException(
+                address,
+                width,
+                FormattableString.Invariant(
+                    $"M2 DMA access of {width} byte(s) at 0x{address:X8} is outside the {size}-byte main RAM."));
+        }
+
+        return address - baseAddress;
+    }
+
+    private void OnDacTimer(ulong param)
+    {
+        _audioSample[0] = unchecked((short)Dspp.ReadOutputFifo());
+        _audioSample[1] = unchecked((short)Dspp.ReadOutputFifo());
+        AudioSink?.Submit(_audioSample);
+        _dacTimer.Schedule(M2Timing.PeriodForHertz(M2Constants.AudioSampleRateHz));
+    }
+
+    private static ulong InitialDacDelayTicks()
+    {
+        // MAME schedules the first DAC pull with attotime::from_hz(16.9345),
+        // then switches to 44.1 kHz for every subsequent sample pair.
+        const ulong hzNumerator = 169_345;
+        const ulong hzDenominator = 10_000;
+        UInt128 numerator = (UInt128)M2Timing.TicksPerSecond * hzDenominator;
+        return (ulong)((numerator + (hzNumerator / 2)) / hzNumerator);
     }
 
     private sealed class M2EepromWritePort : IM2BusDevice
