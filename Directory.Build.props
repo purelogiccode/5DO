@@ -12,6 +12,7 @@
                  or '$(MSBuildProjectName)' == 'FiveDo.Cpu'
                  or '$(MSBuildProjectName)' == 'FiveDo.Memory'
                  or '$(MSBuildProjectName)' == 'FiveDo.Machine'
+                 or '$(MSBuildProjectName)' == 'FiveDo.M2'
                  or '$(MSBuildProjectName)' == 'FiveDo.Madam'
                  or '$(MSBuildProjectName)' == 'FiveDo.Clio'
                  or '$(MSBuildProjectName)' == 'FiveDo.Dsp'

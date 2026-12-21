@@ -1,0 +1,37 @@
+using System.Runtime.InteropServices;
+
+namespace FiveDo.M2;
+
+/// <summary>
+/// One snapshot of M2 board inputs and DIP switches.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct M2InputState
+{
+    /// <summary>Gets the board DIP switch byte.</summary>
+    public byte DipSwitches { get; init; }
+
+    /// <summary>Gets a value indicating whether the service button is pressed.</summary>
+    public bool Service { get; init; }
+
+    /// <summary>Gets the coin-slot bit mask.</summary>
+    public byte CoinMask { get; init; }
+
+    /// <summary>Gets the start-button bit mask.</summary>
+    public byte StartMask { get; init; }
+
+    /// <summary>Gets player 1 input.</summary>
+    public M2PlayerInput Player1 { get; init; }
+
+    /// <summary>Gets player 2 input.</summary>
+    public M2PlayerInput Player2 { get; init; }
+
+    /// <summary>Gets player 3 input.</summary>
+    public M2PlayerInput Player3 { get; init; }
+
+    /// <summary>Gets player 4 input.</summary>
+    public M2PlayerInput Player4 { get; init; }
+
+    /// <summary>Gets a neutral input state with every button released.</summary>
+    public static M2InputState Empty => default;
+}

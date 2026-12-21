@@ -1,6 +1,6 @@
 # Creating a pure C# 3DO M2 core for 5DO
 
-- **Status:** research/design document — no M2 code implemented
+- **Status:** research/design document — M0 scaffolding landed (FiveDo.M2 project, interfaces, synthetic state tests); no emulation core implemented yet
 - **Date:** 2026-12-18
 - **Research branch:** `research/3do-m2-core` (worktree `D:\repos\CSharp_5DO-m2-research`)
 - **Scope:** a pure C# sibling core; Konami M2 arcade hardware is the first functional target, 3DO M2 home-console/prototype support is a separate track
@@ -939,7 +939,7 @@ and local media are available for oracle captures.
 
 | Milestone | Work | Exit criteria / evidence |
 |---|---|---|
-| **M0 — Scaffolding and oracle (1–2 weeks)** | Create `FiveDo.M2` projects/tests; define memory/bus/state/frame/input interfaces; pin MAME oracle setup; generate initial MAME traces/screenshots from `polystar` boot ROM + CHD using local files. | Solution builds/tests with no copyrighted data; synthetic M2 state round-trip test; MAME boot trace and reference screenshot captured locally. |
+| **M0 - Scaffolding and oracle (1-2 weeks)** | Create `FiveDo.M2` projects/tests; define memory/bus/state/frame/input interfaces; pin MAME oracle setup; generate initial MAME traces/screenshots from `polystar` boot ROM + CHD using local files. | Solution builds/tests with no copyrighted data; synthetic M2 state round-trip test; MAME boot trace and reference screenshot captured locally. (Scaffolding and synthetic tests landed; MAME capture pending a local debugger-capable MAME build.) |
 | **M1 — PPC602 interpreter (3–6 weeks)** | Port PPC602 interpreter + MMU/exceptions/FPU/SPRs; implement boot ROM mapping/memory; unit tests; replay power-on boot trace and per-frame traces (CPU1/CPU2). | Boot trace instruction/register/memory match (no differences on generated trace); random/directed PPC tests pass; save/load state stable. |
 | **M2 — BDA + CDE + IO boot path (3–5 weeks)** | BDA units, interrupts/timers, VDU registers (stub raster), CDE registers/DMA, ATAPI/CR589 subset backed by `ChdDiscImage`, 93C46, M48T58, Konami I/O; run Polystars boot. | Polystars reaches OS load/title with frame/PC checkpoints matching MAME; CD command transcript matches; EEPROM protection passes; screenshots at checkpoints. |
 | **M3 — VDU video (1–2 weeks)** | Full VDU display-list/scanline renderer, timers/interrupts, both rasters, raw-frame output, frame hashing/screenshot writer. | Polystars boot/title/attract screenshots compare to MAME (pixel/tolerance policy documented); VINT/VLOC timing trace matches; Hell Night/Heat raster frame shape correct. |

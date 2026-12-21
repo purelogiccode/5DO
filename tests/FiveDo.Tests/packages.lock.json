@@ -433,6 +433,12 @@
       "fivedo.localization": {
         "type": "Project"
       },
+      "fivedo.m2": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.25.1, )"
+        }
+      },
       "fivedo.machine": {
         "type": "Project",
         "dependencies": {
@@ -595,7 +601,7 @@
         "type": "CentralTransitive",
         "requested": "[1.7.7, )",
         "resolved": "1.7.7",
-        "contentHash": "cUp7Kk30PHJ9zvCY3xMyz+x9Ya5EVXKgI+UGp/1NgqB9Bl5ZtsD75rcFjN9mv9elxYqB9iVyHDDQndibnR8I+Q==",
+        "contentHash": "72DqBYbZPBBfotAFKmo0YuabMkCghDvUrmTKMLbglMJzsf6boBfNeKYwmM+hb7AQvqeL81rIq8Ef2aJv8OiKjw==",
         "dependencies": {
           "System.IO.Hashing": "11.0.1"
         }
