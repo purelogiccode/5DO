@@ -329,7 +329,7 @@ public partial class MainWindow
 
         if (_runner is not null)
         {
-            _runner.FrameSkip = _gifRecorder is not null || _mp4Recorder is not null
+            _runner.FrameSkip = _capture.IsGifRecording || _capture.IsMp4Recording
                 ? FrameSkipMode.Off
                 : _settings.FrameSkip;
             ApplyLatencySettings(effective);
@@ -571,7 +571,7 @@ public partial class MainWindow
                                 _gameId,
                                 out byte[]? achievementsProgress,
                                 _patchSetHash);
-                            _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                            _capture.InputRecorder?.ResetTimeline(_machine.FramesExecuted);
                             _input.Reset();
                             if (achievementsProgress is null
                                 || _achievements?.ImportProgress(achievementsProgress) != true)

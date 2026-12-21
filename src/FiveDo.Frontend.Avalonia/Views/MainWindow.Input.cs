@@ -780,7 +780,7 @@ public partial class MainWindow
             return;
         }
 
-        if (_mp4Recorder is not null)
+        if (_capture.IsMp4Recording)
         {
             StopMp4Recording();
             ShowOsd("MP4 recording stopped for rewind.", OsdSeverity.Warning);
@@ -788,7 +788,7 @@ public partial class MainWindow
 
         if (_runner.Rewind(frames))
         {
-            _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
+            _capture.InputRecorder?.ResetTimeline(_machine.FramesExecuted);
             _runner.Invoke(() => _achievements?.ResetRuntime());
             ResetFrameInterpolation();
             StatusText.Text = $"Rewound to frame {_machine.FramesExecuted}.";
@@ -815,7 +815,7 @@ public partial class MainWindow
         }
 
         _fastForwardHeld = true;
-        if (_mp4Recorder is not null)
+        if (_capture.IsMp4Recording)
         {
             StopMp4Recording();
             ShowOsd("MP4 recording stopped for fast-forward.", OsdSeverity.Warning);

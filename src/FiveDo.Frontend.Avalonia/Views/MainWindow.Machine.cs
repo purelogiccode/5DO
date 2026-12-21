@@ -312,7 +312,7 @@ public partial class MainWindow
         }
 
         int runAhead = effective.RunAheadFrames;
-        if (runAhead > 0 && (_movieRecorder is not null || _moviePlaybackSource is not null))
+        if (runAhead > 0 && _capture.HasMovieRecordingOrPlayback)
         {
             runAhead = 0;
             ShowOsd("Run-ahead is disabled while a movie is recording or playing.", OsdSeverity.Warning);

@@ -421,7 +421,9 @@ lines from the current VDLP state for the optional multitask path.
   frame-interpolation state, and renderer policy; `LibraryController` owns library
   filter/sort/paging state and selection sync; `SaveStateController` owns slot/autosave
   managers and scheduling decisions; `GameSessionController` owns run/session flags and
-  ordered start/pause/stop/reset transitions; `AudioOutputController` owns live
+  ordered start/pause/stop/reset transitions; `CaptureController` owns recording
+  state, capture gates, movie boundary decisions, and screenshot planning;
+  `AudioOutputController` owns live
   OpenAL output and device notices;
   `ViewerSnapshotBroker<T>` owns viewer snapshot handoff; `PresentationController`,
   `PresentationFramePipeline`, `CpuFrameSurface`, and `OsdOverlayPresenter` own

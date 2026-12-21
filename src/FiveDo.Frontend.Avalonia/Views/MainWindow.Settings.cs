@@ -616,7 +616,7 @@ public partial class MainWindow
         var shouldResume = resume
             && _quickMenuResumeAfterClose
             && _machine is not null
-            && (_biosLoaded || _moviePlayback is not null);
+            && (_biosLoaded || _capture.IsMoviePlayback);
         _quickMenuResumeAfterClose = false;
         if (shouldResume)
         {

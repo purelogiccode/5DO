@@ -56,6 +56,19 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class MainWindow
 {
+    private void ApplyCaptureGate(CaptureGate gate)
+    {
+        if (gate.ShowStatus)
+        {
+            StatusText.Text = gate.Message;
+        }
+
+        if (gate.ShowOsd)
+        {
+            ShowOsd(gate.Message, OsdSeverity.Warning);
+        }
+    }
+
     private void OnDiagnosticsBundleAsync(object? sender, RoutedEventArgs e)
     {
         AsyncEvent.Run(SaveDiagnosticsBundleAsync, "saving a diagnostics bundle");
@@ -200,15 +213,16 @@ public partial class MainWindow
 
     private async Task ToggleAudioRecordingAsync()
     {
-        if (_audioRecorder is not null)
+        CaptureGate gate = _capture.PlanToggleAudio(_machine is not null);
+        if (gate.Action == CaptureAction.Stop)
         {
             StopAudioRecording();
             return;
         }
 
-        if (_machine is null)
+        if (gate.IsRefused)
         {
-            ShowOsd("Boot a disc before recording audio.", OsdSeverity.Warning);
+            ApplyCaptureGate(gate);
             return;
         }
 
@@ -233,8 +247,7 @@ public partial class MainWindow
         try
         {
             recorder = new WavAudioSink(path);
-            _audioRecorder = recorder;
-            _audioRecordingPath = path;
+            _capture.MarkAudioRecordingStarted(recorder, path);
             UpdateAudioSink();
             RecordAudioMenuItem.Header = "Stop Audio Recording";
             StatusText.Text = $"Recording audio: {path}.";
@@ -246,8 +259,7 @@ public partial class MainWindow
             or ArgumentException
             or InvalidOperationException)
         {
-            _audioRecorder = null;
-            _audioRecordingPath = null;
+            _capture.ClearAudioRecording();
             recorder?.Dispose();
             RecordAudioMenuItem.Header = "Record Audio...";
             ShowError("Audio recording", exception.Message);
@@ -259,11 +271,8 @@ public partial class MainWindow
 
     private void StopAudioRecording()
     {
-        WavAudioSink? recorder = _audioRecorder;
-        var path = _audioRecordingPath;
-        _audioRecorder = null;
-        _audioRecordingPath = null;
-        if (recorder is null)
+        AudioRecordingSession? session = _capture.TakeAudioRecording();
+        if (session is null)
         {
             return;
         }
@@ -276,18 +285,18 @@ public partial class MainWindow
         {
             // The core thread is stopping; keep the sink attached until it is safe to
             // detach rather than disposing a recorder that may still be in use.
-            _audioRecorder = recorder;
-            _audioRecordingPath = path;
+            _capture.RestoreAudioRecording(session);
             _logger.ForCategory(LogCategory.Audio).WithoutBugReport().Warning(
                 exception,
                 "Audio recording could not be detached from the stopping core thread.");
             return;
         }
 
+        WavAudioSink recorder = session.Recorder;
         long frames = recorder.SampleCount;
         recorder.Dispose();
         RecordAudioMenuItem.Header = "Record Audio...";
-        if (path is not null)
+        if (session.Path is { } path)
         {
             var seconds = frames / (double)EmulatorConstants.SoundClock;
             StatusText.Text =
@@ -324,12 +333,12 @@ public partial class MainWindow
     private IAudioSink? BuildAudioOutputSink()
     {
         IAudioSink? live = _audioController.BuildLiveSink();
-        IAudioSink? capture = _audioRecorder;
-        if (_mp4Recorder is not null)
+        IAudioSink? capture = _capture.AudioRecorder;
+        if (_capture.Mp4Recorder is { } mp4Recorder)
         {
             capture = capture is null
-                ? _mp4Recorder.AudioSink
-                : new TeeAudioSink(capture, _mp4Recorder.AudioSink);
+                ? mp4Recorder.AudioSink
+                : new TeeAudioSink(capture, mp4Recorder.AudioSink);
         }
 
         return capture is null
@@ -344,24 +353,20 @@ public partial class MainWindow
 
     private async Task ToggleGifRecordingAsync()
     {
-        if (_gifRecorder is not null)
+        CaptureGate gate = _capture.PlanToggleGif(_machine is not null);
+        if (gate.Action == CaptureAction.Stop)
         {
             StopGifRecording();
             return;
         }
 
-        if (_mp4Recorder is not null)
+        if (gate.IsRefused)
         {
-            ShowOsd("Stop MP4 recording first.", OsdSeverity.Warning);
+            ApplyCaptureGate(gate);
             return;
         }
 
-        if (_machine is null)
-        {
-            ShowOsd("Boot a disc before recording.", OsdSeverity.Warning);
-            return;
-        }
-
+        FiveDoMachine machine = _machine!;
         var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : ScreenshotNaming.SanitizeFileName(_gameName);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
@@ -379,41 +384,39 @@ public partial class MainWindow
             return;
         }
 
+        FileStream? stream = null;
         try
         {
-            _gifStream = new FileStream(path, FileMode.Create, FileAccess.Write);
-            _gifRecorder = new GifRecorder(
-                _gifStream,
-                _machine.FramesPerSecond,
+            stream = new FileStream(path, FileMode.Create, FileAccess.Write);
+            var recorder = new GifRecorder(
+                stream,
+                machine.FramesPerSecond,
                 targetFramesPerSecond: _settings.ResolveGifFrameRate());
-            _gifPath = path;
-            _gifPreviousFrameSkip = _settings.FrameSkip;
+            _capture.MarkGifRecordingStarted(recorder, stream, path, _settings.FrameSkip);
             if (_runner is not null)
             {
                 _runner.FrameSkip = FrameSkipMode.Off;
-                _runner.Invoke(() => _machine.FrameSink = _gifRecorder);
+                _runner.Invoke(() => machine.FrameSink = recorder);
             }
             else
             {
-                _machine.FrameSink = _gifRecorder;
+                machine.FrameSink = recorder;
             }
 
             RecordGifMenuItem.Header = "Stop GIF Recording";
             ShowOsd($"Recording GIF: {Path.GetFileName(path)}", OsdSeverity.Success);
             StatusText.Text = string.Create(
                 CultureInfo.InvariantCulture,
-                $"Recording GIF: {path} ({_gifRecorder.CaptureFramesPerSecond:0.##} fps).");
+                $"Recording GIF: {path} ({recorder.CaptureFramesPerSecond:0.##} fps).");
             _logger.ForCategory(LogCategory.Video).Information(
                 "GIF recording started: {Path} ({FramesPerSecond} fps).",
                 path,
-                _gifRecorder.CaptureFramesPerSecond);
+                recorder.CaptureFramesPerSecond);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            _gifRecorder = null;
-            _gifStream?.Dispose();
-            _gifStream = null;
-            _gifPath = null;
+            _capture.ClearGifRecording();
+            stream?.Dispose();
             RecordGifMenuItem.Header = "Record GIF...";
             ShowError("GIF recording", exception.Message);
             _logger.ForCategory(LogCategory.Video).WithoutBugReport().Error(
@@ -424,17 +427,13 @@ public partial class MainWindow
 
     private void StopGifRecording()
     {
-        GifRecorder? recorder = _gifRecorder;
-        FileStream? stream = _gifStream;
-        var path = _gifPath;
-        _gifRecorder = null;
-        _gifStream = null;
-        _gifPath = null;
-        if (recorder is null)
+        GifRecordingSession? session = _capture.TakeGifRecording();
+        if (session is null)
         {
             return;
         }
 
+        GifRecorder recorder = session.Recorder;
         if (_machine is not null)
         {
             if (_runner is not null)
@@ -454,14 +453,14 @@ public partial class MainWindow
         }
 
         recorder.Complete();
-        stream?.Dispose();
+        session.Stream?.Dispose();
         if (_runner is not null)
         {
-            _runner.FrameSkip = _gifPreviousFrameSkip;
+            _runner.FrameSkip = session.PreviousFrameSkip;
         }
 
         RecordGifMenuItem.Header = "Record GIF...";
-        if (path is not null)
+        if (session.Path is { } path)
         {
             StatusText.Text = $"GIF saved: {path} ({recorder.CapturedFrames} frames, {recorder.Width}x{recorder.Height}).";
             ShowOsd($"GIF saved: {Path.GetFileName(path)}", OsdSeverity.Success);
@@ -479,24 +478,20 @@ public partial class MainWindow
 
     private async Task ToggleMp4RecordingAsync()
     {
-        if (_mp4Recorder is not null)
+        CaptureGate gate = _capture.PlanToggleMp4(_machine is not null);
+        if (gate.Action == CaptureAction.Stop)
         {
             StopMp4Recording();
             return;
         }
 
-        if (_gifRecorder is not null)
+        if (gate.IsRefused)
         {
-            ShowOsd("Stop GIF recording first.", OsdSeverity.Warning);
+            ApplyCaptureGate(gate);
             return;
         }
 
-        if (_machine is null)
-        {
-            ShowOsd("Boot a disc before recording.", OsdSeverity.Warning);
-            return;
-        }
-
+        FiveDoMachine machine = _machine!;
         if (Mp4Recorder.FindFfmpeg() is null)
         {
             string? installed = await FfmpegInstallWindow.ShowAsync(this).ConfigureAwait(true);
@@ -537,9 +532,9 @@ public partial class MainWindow
             };
             recorder = Mp4Recorder.Start(
                 path,
-                _machine.FramesPerSecond,
-                _machine.RegionProfile.FieldRateNumerator,
-                _machine.RegionProfile.FieldRateDenominator,
+                machine.FramesPerSecond,
+                machine.RegionProfile.FieldRateNumerator,
+                machine.RegionProfile.FieldRateDenominator,
                 0,
                 new VideoRecordingSettings
                 {
@@ -551,21 +546,19 @@ public partial class MainWindow
                     FrameRate = _settings.ResolveMp4FrameRate(),
                 },
                 rendererSettings: recordingRenderer);
-            _mp4Recorder = recorder;
-            _mp4Path = path;
-            _mp4PreviousFrameSkip = previousFrameSkip;
+            _capture.MarkMp4RecordingStarted(recorder, path, previousFrameSkip);
             if (_runner is not null)
             {
                 _runner.FrameSkip = FrameSkipMode.Off;
                 _runner.Invoke(() =>
                 {
-                    _machine.FrameSink = _mp4Recorder;
+                    machine.FrameSink = recorder;
                     UpdateAudioSinkCore();
                 });
             }
             else
             {
-                _machine.FrameSink = recorder;
+                machine.FrameSink = recorder;
                 UpdateAudioSinkCore();
             }
 
@@ -592,8 +585,7 @@ public partial class MainWindow
             or InvalidOperationException
             or System.ComponentModel.Win32Exception)
         {
-            _mp4Recorder = null;
-            _mp4Path = null;
+            _capture.ClearMp4Recording();
             if (_machine is not null)
             {
                 if (_runner is not null)
@@ -624,13 +616,13 @@ public partial class MainWindow
 
     private void StopMp4Recording()
     {
-        Mp4Recorder? recorder = _mp4Recorder;
-        var path = _mp4Path;
-        if (recorder is null)
+        Mp4RecordingSession? session = _capture.TakeMp4Recording();
+        if (session is null)
         {
             return;
         }
 
+        Mp4Recorder recorder = session.Recorder;
         if (_machine is not null)
         {
             try
@@ -652,6 +644,7 @@ public partial class MainWindow
             }
             catch (InvalidOperationException exception)
             {
+                _capture.RestoreMp4Recording(session);
                 _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
                     exception,
                     "MP4 recording could not be detached from the stopping core thread.");
@@ -659,11 +652,9 @@ public partial class MainWindow
             }
         }
 
-        _mp4Recorder = null;
-        _mp4Path = null;
         if (_runner is not null && _runner.IsRunning)
         {
-            _runner.FrameSkip = _mp4PreviousFrameSkip;
+            _runner.FrameSkip = session.PreviousFrameSkip;
         }
 
         try
@@ -672,8 +663,7 @@ public partial class MainWindow
         }
         catch (InvalidOperationException exception)
         {
-            _mp4Recorder = recorder;
-            _mp4Path = path;
+            _capture.RestoreMp4Recording(session);
             _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
                 exception,
                 "MP4 recording could not be detached from the stopping core thread.");
@@ -681,6 +671,7 @@ public partial class MainWindow
         }
 
         RecordMp4MenuItem.Header = "Record MP4...";
+        string? path = session.Path;
         if (recorder.CapturedFrames == 0)
         {
             recorder.Dispose();
@@ -757,32 +748,23 @@ public partial class MainWindow
     /// <returns><see langword="true"/> when a capture was started or written.</returns>
     private bool CaptureScreenshot(string? label, bool quiet, Action<string>? captured = null)
     {
-        if (_machine is null)
+        CaptureGate gate = CaptureController.PlanScreenshot(_machine is not null, quiet);
+        if (gate.IsRefused)
         {
-            if (!quiet)
-            {
-                ShowOsd("Boot a disc before taking a screenshot.", OsdSeverity.Warning);
-            }
-
+            ApplyCaptureGate(gate);
             return false;
         }
 
-        var directory = _settings.ResolveScreenshotDirectory();
-        var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : ScreenshotNaming.SanitizeFileName(_gameName);
-        var labelPart = string.IsNullOrWhiteSpace(label) ? string.Empty : $"-{ScreenshotNaming.SanitizeFileName(label)}";
-        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture);
-        ScreenshotFormat format = _settings.ScreenshotFormat;
-        var extension = format switch
-        {
-            ScreenshotFormat.Jpeg => ".jpg",
-            ScreenshotFormat.Webp => ".webp",
-            _ => ".png",
-        };
-        var baseName = $"{name}-{stamp}{labelPart}-f{_machine.FramesExecuted:D6}";
-        var path = ScreenshotNaming.ResolveUniquePath(directory, baseName, extension);
-        var nativePath = Path.Combine(
-            directory,
-            Path.GetFileNameWithoutExtension(path) + "-native" + extension);
+        ScreenshotTarget target = CaptureController.BuildScreenshotTarget(
+            _settings.ResolveScreenshotDirectory(),
+            _gameName,
+            label,
+            _machine!.FramesExecuted,
+            _settings.ScreenshotFormat,
+            DateTime.Now);
+        string path = target.Path;
+        string nativePath = target.NativePath;
+        ScreenshotFormat format = target.Format;
         if (_presentation.Direct3DPresenter && Direct3DVideo.TryCapture(out byte[]? direct3DPixels, out int direct3DWidth, out int direct3DHeight))
         {
             if (!TryWriteScreenshot(path, () => ScreenshotEncoder.WriteBgra(direct3DPixels, direct3DWidth, direct3DHeight, path, format)))
@@ -905,16 +887,14 @@ public partial class MainWindow
 
     private void StartInputRecording()
     {
-        if (IsHardcoreBlocked("Input recording"))
+        CaptureGate gate = CaptureController.PlanStartInputRecording(
+            IsRetroAchievementsHardcore,
+            _machine is not null,
+            _runner is not null);
+        if (gate.IsRefused)
         {
             RecordInputMenuItem.IsChecked = false;
-            return;
-        }
-
-        if (_machine is null || _runner is null)
-        {
-            RecordInputMenuItem.IsChecked = false;
-            StatusText.Text = "Open a 3DO BIOS before recording input.";
+            ApplyCaptureGate(gate);
             return;
         }
 
@@ -925,30 +905,30 @@ public partial class MainWindow
         var stamp = DateTime.Now.ToString(
             "yyyyMMdd-HHmmss",
             CultureInfo.InvariantCulture);
-        _inputRecordingPath = Path.Combine(directory, $"{name}-{stamp}-input.txt");
-        _inputRecorder = new InputRecorder();
+        var path = Path.Combine(directory, $"{name}-{stamp}-input.txt");
+        var recorder = new InputRecorder();
+        _capture.MarkInputRecordingStarted(recorder, path);
         _input.FrameProvider = () => _machine?.FramesExecuted ?? 0;
-        _input.Recorder = _inputRecorder;
-        StatusText.Text = $"Recording input to {_inputRecordingPath}.";
+        _input.Recorder = recorder;
+        StatusText.Text = $"Recording input to {path}.";
         _logger.ForCategory(LogCategory.Input).Information(
             "Input recording started: {Path}.",
-            _inputRecordingPath);
+            path);
     }
 
     private void StopInputRecording(bool save)
     {
         _input.Recorder = null;
         _input.FrameProvider = null;
-        InputRecorder? recorder = _inputRecorder;
-        var path = _inputRecordingPath;
-        _inputRecorder = null;
-        _inputRecordingPath = null;
+        InputRecordingSession? session = _capture.TakeInputRecording();
         RecordInputMenuItem.IsChecked = false;
-        if (!save || recorder is null || path is null)
+        if (!save || session is null || session.Path is null)
         {
             return;
         }
 
+        InputRecorder recorder = session.Recorder;
+        var path = session.Path;
         try
         {
             recorder.Save(path);
@@ -986,24 +966,19 @@ public partial class MainWindow
 
     private async Task StartMovieRecordingAsync()
     {
-        if (IsHardcoreBlocked("Movie recording"))
+        CaptureGate gate = CaptureController.PlanStartMovieRecording(
+            IsRetroAchievementsHardcore,
+            _machine is not null,
+            _runner is not null,
+            _runner?.RunAhead ?? 0);
+        if (gate.IsRefused)
         {
+            ApplyCaptureGate(gate);
             return;
         }
 
-        if (_machine is null || _runner is null)
-        {
-            StatusText.Text = "Open a 3DO BIOS before recording a movie.";
-            return;
-        }
-
-        if (_runner.RunAhead > 0)
-        {
-            StatusText.Text = "Disable run-ahead before recording a deterministic movie.";
-            ShowOsd("Disable run-ahead before recording a movie.", OsdSeverity.Warning);
-            return;
-        }
-
+        FiveDoMachine machine = _machine!;
+        CoreRunner runner = _runner!;
         StopMovie(save: true);
         var suffix = _gameId.Length > 0
             ? _gameId[..Math.Min(8, _gameId.Length)]
@@ -1024,17 +999,16 @@ public partial class MainWindow
             return;
         }
 
-        _movieRecorder = new MovieRecorder();
-        _movieRecordingPath = path;
-        MovieRecorder recorder = _movieRecorder;
-        _runner.Invoke(() =>
+        var recorder = new MovieRecorder();
+        _capture.MarkMovieRecordingStarted(recorder, path);
+        runner.Invoke(() =>
         {
-            _movieStartFrame = _machine.FramesExecuted;
+            long startFrame = machine.FramesExecuted;
             using var state = new MemoryStream();
-            _machine.SaveState(state, _gameId, patchSetHash: _patchSetHash);
-            _movieStartState = state.ToArray();
-            _movieRecordingSource = new MovieRecordingPbusSource(_input, recorder);
-            _machine.PbusSource = _movieRecordingSource;
+            machine.SaveState(state, _gameId, patchSetHash: _patchSetHash);
+            var source = new MovieRecordingPbusSource(_input, recorder);
+            _capture.CompleteMovieRecordingStart(startFrame, state.ToArray(), source);
+            machine.PbusSource = source;
         });
 
         StopMovieMenuItem.IsEnabled = true;
@@ -1046,24 +1020,19 @@ public partial class MainWindow
 
     private async Task PlayMovieAsync()
     {
-        if (IsHardcoreBlocked("Movie playback"))
+        CaptureGate gate = CaptureController.PlanStartMoviePlayback(
+            IsRetroAchievementsHardcore,
+            _machine is not null,
+            _runner is not null,
+            _runner?.RunAhead ?? 0);
+        if (gate.IsRefused)
         {
+            ApplyCaptureGate(gate);
             return;
         }
 
-        if (_machine is null || _runner is null)
-        {
-            StatusText.Text = "Open a 3DO BIOS before playing a movie.";
-            return;
-        }
-
-        if (_runner.RunAhead > 0)
-        {
-            StatusText.Text = "Disable run-ahead before playing a deterministic movie.";
-            ShowOsd("Disable run-ahead before playing a movie.", OsdSeverity.Warning);
-            return;
-        }
-
+        FiveDoMachine machine = _machine!;
+        CoreRunner runner = _runner!;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Play 5DO Movie",
@@ -1120,15 +1089,15 @@ public partial class MainWindow
         }
 
         Exception? movieStateError = null;
-        _runner.Invoke(() =>
+        runner.Invoke(() =>
         {
             if (movie.State is not null)
             {
                 try
                 {
                     using var state = new MemoryStream(movie.State);
-                    _machine.LoadState(state, _gameId, _patchSetHash);
-                    _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                    machine.LoadState(state, _gameId, _patchSetHash);
+                    _capture.InputRecorder?.ResetTimeline(machine.FramesExecuted);
                     _input.Reset();
                     _achievements?.ResetRuntime();
                 }
@@ -1144,12 +1113,13 @@ public partial class MainWindow
                 }
             }
 
-            _moviePlaybackStartFrame = _machine.FramesExecuted;
-            _moviePlaybackFrameSpan = movie.Header.EmulatedFrames ?? movie.FrameCount;
-            Interlocked.Exchange(ref _moviePlaybackCompletionPosted, 0);
-            _moviePlayback = movie;
-            _moviePlaybackSource = new MoviePbusSource(movie);
-            _machine.PbusSource = _moviePlaybackSource;
+            var source = new MoviePbusSource(movie);
+            _capture.StartMoviePlayback(
+                movie,
+                source,
+                machine.FramesExecuted,
+                movie.Header.EmulatedFrames ?? movie.FrameCount);
+            machine.PbusSource = source;
         });
         if (movieStateError is not null)
         {
@@ -1176,21 +1146,13 @@ public partial class MainWindow
 
     private void StopMovie(bool save)
     {
-        MovieRecorder? recorder = _movieRecorder;
-        MoviePbusSource? playback = _moviePlaybackSource;
-        MovieRecordingPbusSource? recording = _movieRecordingSource;
-        var recordingPath = _movieRecordingPath;
-        byte[]? startState = _movieStartState;
-        var startFrame = _movieStartFrame;
-        _movieRecorder = null;
-        _movieRecordingSource = null;
-        _moviePlaybackSource = null;
-        _moviePlayback = null;
-        _movieRecordingPath = null;
-        _movieStartState = null;
-        _moviePlaybackStartFrame = 0;
-        _moviePlaybackFrameSpan = 0;
-        Interlocked.Exchange(ref _moviePlaybackCompletionPosted, 0);
+        MovieStopSession session = _capture.TakeMovieForStop();
+        MovieRecorder? recorder = session.Recorder;
+        MoviePbusSource? playback = session.PlaybackSource;
+        MovieRecordingPbusSource? recording = session.RecordingSource;
+        var recordingPath = session.RecordingPath;
+        byte[]? startState = session.StartState;
+        var startFrame = session.StartFrame;
         StopMovieMenuItem.IsEnabled = false;
 
         void Detach()
@@ -1292,8 +1254,7 @@ public partial class MainWindow
 
     private void UpdateMovieStatus()
     {
-        MoviePbusSource? playback = _moviePlaybackSource;
-        if (playback is null)
+        if (!_capture.IsMoviePlayback)
         {
             return;
         }
@@ -1304,53 +1265,42 @@ public partial class MainWindow
             return;
         }
 
-        if (Volatile.Read(ref _moviePlaybackCompletionPosted) != 0)
+        MoviePlaybackProgress? progress = _capture.GetMoviePlaybackProgress(_machine.FramesExecuted);
+        if (progress is null)
         {
             return;
         }
 
-        int span = _moviePlaybackFrameSpan > 0 ? _moviePlaybackFrameSpan : playback.FrameCount;
-        long played = _machine.FramesExecuted - _moviePlaybackStartFrame;
-        if (played >= span && playback.IsFinished)
+        if (progress.Played >= progress.Span && progress.Finished)
         {
             return;
         }
 
+        MoviePbusSource playback = progress.Playback;
         ControllerState player1 = playback.CurrentControllers.Length > 0
             ? playback.CurrentControllers[0]
             : ControllerState.Empty;
         StatusText.Text =
-            $"Movie {played}/{span}: "
+            $"Movie {progress.Played}/{progress.Span}: "
             + $"{PbusDecoder.FormatButtons(player1)}";
     }
 
     private void CheckMoviePlaybackBoundaryOnCoreThread()
     {
-        MoviePbusSource? playback = _moviePlaybackSource;
-        Movie? movie = _moviePlayback;
-        if (playback is null
-            || movie is null
-            || _machine is null
-            || _runner is null
-            || Volatile.Read(ref _moviePlaybackCompletionPosted) != 0)
+        if (_machine is null || _runner is null)
         {
             return;
         }
 
-        int span = _moviePlaybackFrameSpan > 0 ? _moviePlaybackFrameSpan : playback.FrameCount;
-        long played = _machine.FramesExecuted - _moviePlaybackStartFrame;
-        if (!playback.IsFinished || played < span)
+        MoviePlaybackBoundary? boundary = _capture.EvaluateMoviePlaybackBoundary(_machine.FramesExecuted);
+        if (boundary is null)
         {
             return;
         }
 
-        if (Interlocked.Exchange(ref _moviePlaybackCompletionPosted, 1) != 0)
-        {
-            return;
-        }
-
+        Movie movie = boundary.Movie;
         MovieVerification? verification = null;
-        if (HasMovieCompletionEvidence(movie.Header))
+        if (boundary.HasCompletionEvidence)
         {
             try
             {
@@ -1360,7 +1310,7 @@ public partial class MainWindow
                     : HashMachineState(_machine);
                 verification = MovieVerifier.Verify(
                     header,
-                    (int)Math.Clamp(played, 0, int.MaxValue),
+                    (int)Math.Clamp(boundary.Played, 0, int.MaxValue),
                     FrameHasher.Hash(_machine.Frame),
                     _machine.Cpu.ProgramCounter,
                     finalStateHash,
@@ -1378,7 +1328,7 @@ public partial class MainWindow
         }
 
         _runner.RequestPause();
-        int capturedSpan = span;
+        int capturedSpan = boundary.Span;
         Dispatcher.UIThread.Post(() => CompleteMoviePlayback(
             movie,
             capturedSpan,
@@ -1390,7 +1340,7 @@ public partial class MainWindow
         int span,
         MovieVerification? verification)
     {
-        if (!ReferenceEquals(_moviePlayback, movie) || _moviePlaybackSource is null)
+        if (!_capture.IsCurrentMoviePlayback(movie))
         {
             return;
         }
@@ -1416,13 +1366,6 @@ public partial class MainWindow
                 "Movie playback verification failed: {Summary}.",
                 verification.Summary);
         }
-    }
-
-    private static bool HasMovieCompletionEvidence(MovieHeader header)
-    {
-        return header.FinalFrameHash is not null
-            || header.FinalProgramCounter is not null
-            || header.FinalStateHash is not null;
     }
 
     private static uint HashMachineState(FiveDoMachine machine)
@@ -1509,7 +1452,7 @@ public partial class MainWindow
                 });
             }
 
-            ScreenshotMetadata.Capture(
+            CaptureController.CaptureScreenshotMetadata(
                     _settings.CreateEffectiveForGame(_gameId),
                     _gameName,
                     _gameId,

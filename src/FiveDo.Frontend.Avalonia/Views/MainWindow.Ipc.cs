@@ -416,7 +416,7 @@ public partial class MainWindow
                     _gameId,
                     out byte[]? achievementsProgress,
                     _patchSetHash);
-                _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                _capture.InputRecorder?.ResetTimeline(_machine.FramesExecuted);
                 _input.Reset();
                 if (achievementsProgress is null
                     || _achievements?.ImportProgress(achievementsProgress) != true)

@@ -1226,7 +1226,7 @@ public partial class MainWindow
             }
 
             VideoRegion region = ResolveRegionForBios(resolved.PrimaryPath, gameId, effective);
-            if (_mp4Recorder is not null
+            if (_capture.IsMp4Recording
                 && _machine is not null
                 && _machine.RegionProfile.Region != region)
             {
@@ -1432,7 +1432,7 @@ public partial class MainWindow
                 && _settings.AutoLoadLastManualSlot
                 && !IsRetroAchievementsHardcore
                 && _netplay is null
-                && _moviePlayback is null
+                && !_capture.IsMoviePlayback
                 && !Program.SmokeTest)
             {
                 _lastOpenLoadedManualSlot = TryLoadLastManualSlot();

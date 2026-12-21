@@ -85,7 +85,7 @@ public partial class MainWindow
         bool started = _gameSession.Start(new GameSessionStartContext
         {
             BiosLoaded = _biosLoaded,
-            MoviePlaybackActive = _moviePlayback is not null,
+            MoviePlaybackActive = _capture.IsMoviePlayback,
             HasMachine = _machine is not null,
             HasRunner = _runner is not null,
             RunnerIsRunning = _runner?.IsRunning == true,
@@ -369,7 +369,7 @@ public partial class MainWindow
             }
 
             CancelFastForward();
-            if (_mp4Recorder is not null)
+            if (_capture.IsMp4Recording)
             {
                 StopMp4Recording();
                 ShowOsd("MP4 recording stopped for slow motion.", OsdSeverity.Warning);

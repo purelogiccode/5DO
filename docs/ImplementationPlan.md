@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-20
 **Release:** v1.27.0 (per-game configuration, per-game save states, and audio sync)
-**Suite:** 3,684/3,684
+**Suite:** 3,701/3,701
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -664,7 +664,7 @@ history remains in git history; the checklist below is the current record.
 
 Architecture review follow-up. All items preserve emulation behavior and compatibility
 output. Evidence: Debug and Release builds 0 warnings/0 errors; Debug and Release
-suites both 3,684/3,684; `dotnet restore 5DO.sln --locked-mode`;
+suites both 3,701/3,701; `dotnet restore 5DO.sln --locked-mode`;
 `dotnet format --verify-no-changes`; `python -m mkdocs build --strict`; review findings
 and implementation in `Architecture.md` and `DeveloperGuide.md`.
 
@@ -723,6 +723,9 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   selection, last autosave timing/frame, and save/load/autosave refusal and scheduling
   plans; `GameSessionController` owns the running/session-active flags and orders the
   start/pause/stop/reset lifecycle around the core runner and machine;
+  `CaptureController` owns input/audio/GIF/MP4/movie recording and playback state,
+  recording start/stop/conflict gates, movie boundary/completion decisions, and
+  screenshot path/metadata decisions;
   `MainWindow` is split into domain partials (`Media`, `Session`, `SaveState`, `Capture`,
   `Library`, `Dialogs`, `Viewers`, `Settings`, `Overlay`, `Presentation`, `Machine`,
   `Input`, `Ipc`, `Netplay`, `Debug`), leaving `MainWindow.axaml.cs` at ~1,700 lines; and
@@ -730,7 +733,8 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   `tests/FiveDo.Tests/Host/GameSessionBootstrapperTests.cs`,
   `Frontend/AudioOutputControllerTests.cs`, `Frontend/ViewerSnapshotBrokerTests.cs`,
   `Frontend/DisplayRefreshControllerTests.cs`, `Frontend/LibraryControllerTests.cs`, and
-  `Frontend/SaveStateControllerTests.cs`, and `Frontend/GameSessionControllerTests.cs`.
+  `Frontend/SaveStateControllerTests.cs`, `Frontend/GameSessionControllerTests.cs`, and
+  `Frontend/CaptureControllerTests.cs`.
   Remaining handler grouping in `MainWindow`/`Program.cs` is incremental for future
   feature work.
 - [X] **ARCH-06 - Host module boundaries, IPC decoupling, and Core file-I/O removal.**

@@ -193,7 +193,7 @@ public partial class MainWindow
                     _gameId,
                     out byte[]? achievementsProgress,
                     _patchSetHash);
-                _inputRecorder?.ResetTimeline(machine.FramesExecuted);
+                _capture.InputRecorder?.ResetTimeline(machine.FramesExecuted);
                 _input.Reset();
                 if (achievementsProgress is null
                     || _achievements?.ImportProgress(achievementsProgress) != true)
@@ -335,7 +335,7 @@ public partial class MainWindow
                     _patchSetHash);
                 if (result.Loaded)
                 {
-                    _inputRecorder?.ResetTimeline(machine.FramesExecuted);
+                    _capture.InputRecorder?.ResetTimeline(machine.FramesExecuted);
                     if (progress is null || _achievements?.ImportProgress(progress) != true)
                     {
                         _achievements?.ResetRuntime();
@@ -415,7 +415,7 @@ public partial class MainWindow
                     _gameId,
                     out byte[]? progress,
                     _patchSetHash);
-                _inputRecorder?.ResetTimeline(machine.FramesExecuted);
+                _capture.InputRecorder?.ResetTimeline(machine.FramesExecuted);
                 _input.Reset();
                 if (progress is null || _achievements?.ImportProgress(progress) != true)
                 {
@@ -479,7 +479,7 @@ public partial class MainWindow
             _disc is not null,
             _runner is not null,
             IsRetroAchievementsHardcore,
-            _movieRecorder is not null || _moviePlaybackSource is not null,
+            _capture.HasMovieRecordingOrPlayback,
             _machine?.Cdrom.OdeSaveStateBlocked == true,
             _machine?.FramesExecuted ?? 0));
         if (!decision.ShouldWrite)

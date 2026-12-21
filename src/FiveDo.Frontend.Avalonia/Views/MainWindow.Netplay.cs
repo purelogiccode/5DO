@@ -195,7 +195,7 @@ public partial class MainWindow
             return;
         }
 
-        if (_moviePlayback is not null || _movieRecorder is not null)
+        if (_capture.IsMoviePlayback || _capture.IsMovieRecording)
         {
             ShowError("Netplay", "Stop movie playback or recording before starting netplay.");
             return;
