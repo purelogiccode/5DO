@@ -140,7 +140,10 @@ they are local-only and must not be committed because they contain game code.
   interrupts, and the `TEST_TIMING` command-done timer. MAME's unsupported paths
   (long/point vertices, regular TEXLOAD, flat-top fatalerror) throw
   `NotSupportedException`.
-- `tests/FiveDo.Tests/M2` now has 83 passing tests covering scheduler ordering/state,
+- `M2BoardConfig` provides factories for Polystars, Total Vice, Battle Tryst, Heat of
+  Eleven '98, Evil Night, and Hell Night matching MAME's RAM/raster/DIP/optional-device/
+  input profiles; synthetic tests construct each machine and verify its wiring.
+- `tests/FiveDo.Tests/M2` now has 84 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases,
   EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns, CDE DMA and
   unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list rendering,
@@ -223,6 +226,15 @@ they are local-only and must not be committed because they contain game code.
   `READ SUB-CHANNEL` LBA progression matches MAME (`12080, 12082, ...`; after the
   track switch `211130, 211132, ...`). Remaining M4: MPEG audio, real-set YMZ280B
   validation, and CD-DA validation for the other Konami titles.
+
+### M6 Polystars input smoke
+
+- A local headless C# run injecting coin at 16 s and start at 17 s through
+  `M2Machine.Input` advances from the title/attract screen into `SELECT CONTROL!` at
+  ~23 s and `STAGE 1 START!` at ~30 s, with CD activity and TE render writes continuing.
+  This is a local-only smoke check (screenshots under gitignored `artifacts/`); it is
+  not yet a committed media-gated test or MAME frame-parity checkpoint. Full gameplay
+  loop, state/audio checkpoints, and performance tuning remain M6.
 
 ### M5 Triangle Engine oracle details
 

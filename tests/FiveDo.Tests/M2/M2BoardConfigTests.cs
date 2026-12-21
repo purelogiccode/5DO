@@ -1,0 +1,62 @@
+using FiveDo.M2;
+
+namespace FiveDo.Tests.M2;
+
+public sealed class M2BoardConfigTests
+{
+    [Fact]
+    public void BoardConfigs_MatchMameKonamiSetMatrixAndWireOptionalDevices()
+    {
+        (
+            string SetName,
+            M2BoardConfig Config,
+            int RamMegabytes,
+            M2RasterPreset Raster,
+            bool VideoResolutionLow,
+            byte DipSwitches,
+            bool HasTimekeeper,
+            bool HasYmz280b,
+            M2InputProfile Profile,
+            int GunXMax,
+            int GunYMax)[] cases =
+        [
+            ("polystar", M2BoardConfig.CreatePolystar(), 8, M2RasterPreset.Ntsc, true, 0xFF, false, false, M2InputProfile.Polystar, 639, 239),
+            ("totlvice", M2BoardConfig.CreateTotalVice(), 16, M2RasterPreset.Ntsc2, false, 0xFE, false, true, M2InputProfile.LightGun, 639, 239),
+            ("btltryst", M2BoardConfig.CreateBattleTryst(), 16, M2RasterPreset.Ntsc, true, 0xFF, true, false, M2InputProfile.Polystar, 639, 239),
+            ("heatof11", M2BoardConfig.CreateHeatOfEleven(), 16, M2RasterPreset.ArcRes, false, 0xFE, true, false, M2InputProfile.Polystar, 639, 239),
+            ("evilngt", M2BoardConfig.CreateEvilNight(), 16, M2RasterPreset.Ntsc, false, 0xFF, true, true, M2InputProfile.LightGun, 639, 239),
+            ("hellngt", M2BoardConfig.CreateHellNight(), 16, M2RasterPreset.ArcRes, false, 0xFF, true, true, M2InputProfile.LightGun, 511, 383),
+        ];
+
+        foreach (var item in cases)
+        {
+            M2BoardConfig config = item.Config;
+            Assert.Equal(item.SetName, config.SetName);
+            Assert.Equal(item.RamMegabytes / 2, config.RamBank1Megabytes);
+            Assert.Equal(item.RamMegabytes / 2, config.RamBank2Megabytes);
+            Assert.Equal(item.Raster, config.Raster);
+            Assert.Equal(item.VideoResolutionLow, config.VideoResolutionLow);
+            Assert.Equal(item.DipSwitches, config.DefaultDipSwitches);
+            Assert.Equal(item.HasTimekeeper, config.HasTimekeeper);
+            Assert.Equal(item.HasYmz280b, config.HasYmz280b);
+            Assert.Equal(item.Profile, config.InputProfile);
+            Assert.Equal(item.GunXMax, config.GunXMax);
+            Assert.Equal(item.GunYMax, config.GunYMax);
+
+            var machine = new M2Machine(config, new byte[0x200], ymz280bRom: new byte[4]);
+            Assert.Equal(item.RamMegabytes * 1024 * 1024, machine.Ram.Size);
+            Assert.Equal(item.Raster, machine.Timing.Preset);
+            Assert.Equal(item.VideoResolutionLow, machine.VideoResolutionLow);
+            Assert.Equal(item.DipSwitches, machine.Input.DipSwitches);
+            Assert.Equal(item.HasTimekeeper, machine.Timekeeper is not null);
+            Assert.Equal(item.HasYmz280b, machine.Ymz280B is not null);
+
+            machine.Input = new M2InputState
+            {
+                Player1 = new M2PlayerInput { GunX = 320, GunY = 120, Trigger = true },
+            };
+            Assert.Equal(item.Profile == M2InputProfile.LightGun ? 0x4001 : 0, machine.Io0.PeekRegister(0));
+            Assert.Equal(item.Profile == M2InputProfile.LightGun ? 0x7800 : 0, machine.Io0.PeekRegister(4));
+        }
+    }
+}

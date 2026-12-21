@@ -62,4 +62,104 @@ public sealed class M2BoardConfig
             GunYMax = 239,
         };
     }
+
+    /// <summary>Creates the Total Vice (ver EBA) board configuration.</summary>
+    /// <returns>The Total Vice configuration.</returns>
+    public static M2BoardConfig CreateTotalVice()
+    {
+        return new M2BoardConfig
+        {
+            SetName = "totlvice",
+            RamBank1Megabytes = 8,
+            RamBank2Megabytes = 8,
+            Raster = M2RasterPreset.Ntsc2,
+            VideoResolutionLow = false,
+            DefaultDipSwitches = 0xFE,
+            HasTimekeeper = false,
+            HasYmz280b = true,
+            InputProfile = M2InputProfile.LightGun,
+            GunXMax = 639,
+            GunYMax = 239,
+        };
+    }
+
+    /// <summary>Creates the Battle Tryst (ver JAC) board configuration.</summary>
+    /// <returns>The Battle Tryst configuration.</returns>
+    public static M2BoardConfig CreateBattleTryst()
+    {
+        return new M2BoardConfig
+        {
+            SetName = "btltryst",
+            RamBank1Megabytes = 8,
+            RamBank2Megabytes = 8,
+            Raster = M2RasterPreset.Ntsc,
+            VideoResolutionLow = true,
+            DefaultDipSwitches = 0xFF,
+            HasTimekeeper = true,
+            HasYmz280b = false,
+            InputProfile = M2InputProfile.Polystar,
+            GunXMax = 639,
+            GunYMax = 239,
+        };
+    }
+
+    /// <summary>Creates the Heat of Eleven '98 (ver EAA) board configuration.</summary>
+    /// <returns>The Heat of Eleven '98 configuration.</returns>
+    public static M2BoardConfig CreateHeatOfEleven()
+    {
+        return new M2BoardConfig
+        {
+            SetName = "heatof11",
+            RamBank1Megabytes = 8,
+            RamBank2Megabytes = 8,
+            Raster = M2RasterPreset.ArcRes,
+            VideoResolutionLow = false,
+            DefaultDipSwitches = 0xFE,
+            HasTimekeeper = true,
+            HasYmz280b = false,
+            InputProfile = M2InputProfile.Polystar,
+            GunXMax = 639,
+            GunYMax = 239,
+        };
+    }
+
+    /// <summary>Creates the Evil Night (ver UBA) board configuration.</summary>
+    /// <returns>The Evil Night configuration.</returns>
+    public static M2BoardConfig CreateEvilNight()
+    {
+        return new M2BoardConfig
+        {
+            SetName = "evilngt",
+            RamBank1Megabytes = 8,
+            RamBank2Megabytes = 8,
+            Raster = M2RasterPreset.Ntsc,
+            VideoResolutionLow = false,
+            DefaultDipSwitches = 0xFF,
+            HasTimekeeper = true,
+            HasYmz280b = true,
+            InputProfile = M2InputProfile.LightGun,
+            GunXMax = 639,
+            GunYMax = 239,
+        };
+    }
+
+    /// <summary>Creates the Hell Night (ver EAA) board configuration.</summary>
+    /// <returns>The Hell Night configuration.</returns>
+    public static M2BoardConfig CreateHellNight()
+    {
+        return new M2BoardConfig
+        {
+            SetName = "hellngt",
+            RamBank1Megabytes = 8,
+            RamBank2Megabytes = 8,
+            Raster = M2RasterPreset.ArcRes,
+            VideoResolutionLow = false,
+            DefaultDipSwitches = 0xFF,
+            HasTimekeeper = true,
+            HasYmz280b = true,
+            InputProfile = M2InputProfile.LightGun,
+            GunXMax = 511,
+            GunYMax = 383,
+        };
+    }
 }
