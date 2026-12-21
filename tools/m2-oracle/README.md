@@ -111,10 +111,11 @@ they are local-only and must not be committed because they contain game code.
   support, `M2PowerBus`, `M2MemCtl`, `M2Vdu` register/timer/VDL-parser core, `M2Cde`
   DMA and interrupts, `M2Cr589` ATAPI/CR589 command subset (including full READ TOC format 2 records) with a tracked-disc adapter,
   `M2Eeprom93C46`, `M2M48T58`, Konami I/O windows, Triangle Engine rasterizer, board
-  config, and `M2Machine` wiring/state save/load (state version 7 adds light-gun
-  Service2/Service3 input state alongside Triangle Engine state, DAC sample index and
-  CR589 MODE SELECT channel gains, and retains VDU frame sequence, DSPP core state,
-  and optional YMZ280B state).
+  config, and `M2Machine` wiring/state save/load (state version 8 adds PowerPC 602
+  instruction-cycle timing state - pending/unflushed cycles and previous CR-modified
+  tracking - on top of version 7's light-gun Service2/Service3 input state, Triangle
+  Engine state, DAC sample index, CR589 MODE SELECT channel gains, VDU frame sequence,
+  DSPP core state, and optional YMZ280B state).
   `M2Vdu` now also ports MAME's display-list parser/scanout, emits BGRA8888
   `M2RawFrame` snapshots with full raster and visible crop, and feeds an optional
   `IM2FrameSink` on frame boundaries. `M2Machine` supplies main RAM to the VDU
@@ -144,20 +145,22 @@ they are local-only and must not be committed because they contain game code.
 - `M2BoardConfig` provides factories for Polystars, Total Vice, Battle Tryst, Heat of
   Eleven '98, Evil Night, and Hell Night matching MAME's RAM/raster/DIP/optional-device/
   input profiles; synthetic tests construct each machine and verify its wiring.
-- `tests/FiveDo.Tests/M2` now has 87 passing tests covering scheduler ordering/state,
-  bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases,
-  EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns, CDE DMA and
-  unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list rendering,
-  horizontal pixel doubling, Ntsc2/ArcRes raster shapes, frame-sink timing/state, M48T58
-  BCD rollover, tracked-disc adapter behavior, CD-DA little-endian/cross-sector
-  streaming, MODE SELECT volume gains, rational DAC cadence and mixer routing, WAV
-  capture writer, machine state round-trip, M1 MAME trace replay, DSPP
-  interpreter/register/branch/DMA/oscillator/SQXD/state tests, DAC/audio sink delivery,
-  YMZ280B register/ROM/PCM/state and machine bus/mixer/state tests, Triangle Engine
-  register/write-mode/interrupt/list-command/state tests, MAME-hash rendering tests for
-  solid/16-32 bpp/strip-fan/textured/perspective/bilinear/multiply/blend/Z/clip/dither/
-  compressed-TEXLOAD scenarios, and local-media-gated Polystars boot/500 ms render tests
-  (skip cleanly without `G:\MAME` media). The M1 trace replay stops at the first `MSR[POW]` sleep
+- `tests/FiveDo.Tests/M2` now has 95 passing tests covering scheduler ordering/state,
+  bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
+  MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
+  state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
+  CDE DMA and unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list
+  rendering, horizontal pixel doubling, Ntsc2/ArcRes raster shapes, frame-sink
+  timing/state, M48T58 BCD rollover, tracked-disc adapter behavior, CD-DA
+  little-endian/cross-sector streaming, MODE SELECT volume gains, rational DAC cadence
+  and mixer routing, WAV capture writer, machine state round-trip, M1 MAME trace replay,
+  DSPP interpreter/register/branch/DMA/oscillator/SQXD/state tests, DAC/audio sink
+  delivery, YMZ280B register/ROM/PCM/state and machine bus/mixer/state tests including
+  the PPC 64-bit lane mask, Triangle Engine register/write-mode/interrupt/list-command/
+  state tests, MAME-hash rendering tests for solid/16-32 bpp/strip-fan/textured/
+  perspective/bilinear/multiply/blend/Z/clip/dither/compressed-TEXLOAD scenarios, and
+  local-media-gated Polystars boot/500 ms render tests (skip cleanly without `G:\MAME`
+  media). The M1 trace replay stops at the first `MSR[POW]` sleep
   state because local MAME 0.289 executes the POW idle loop while the pinned reference
   tree sleeps until an interrupt; the C# core follows the pinned tree.
 - Local Polystars boot (`623b01.8q` + `93c46.7k` + `623jaa02.chd`) reaches the OS POW
@@ -228,21 +231,65 @@ they are local-only and must not be committed because they contain game code.
   track switch `211130, 211132, ...`). Remaining M4: MPEG audio, real-set YMZ280B
   validation, and CD-DA validation for the other Konami titles.
 
+### PowerPC 602 cycle timing and input-injection oracle
+
+- `PowerPc602.Timing.cs` implements MAME's `ppcfe.cpp` PowerPC 602 cycle model:
+  default 1 cycle; `MULLI`, MULHW/MULHWU/MULLW/O and double FMUL/FSEL/FMA forms 2;
+  `SC`/`RFI` 3; `FDIVS` 17; `FDIV` 31; DIVW/U 33; variable LMW/STMW and LSWI/STSWI;
+  unconditional and CR-logical branches folding to 0; memory/string/SPR/MFTB/branch
+  flush points; and MAME's forced-1 cycle for zero-cycle branches at block start.
+  `Step()` preserves single-instruction stepping for trace replay, while
+  `StepCycle()` drives the machine tick loop with stalls. The timing fields are
+  serialized in machine state version 8.
+- With the cycle model, the C# Polystars 15 s title/attract frame is pixel-identical
+  to MAME's `boot_15000ms.png` at C# 15000-15005 ms (previously the match was at
+  15035 ms); 1 s/5 s/10 s frames remain exact. The residual <5 ms timing window over
+  15 s replaces the earlier ~35 ms offset and is separate from local MAME 0.289
+  running a POW idle loop where the pinned reference tree sleeps.
+- A local-only MAME Lua input plugin/probe lives under gitignored
+  `artifacts/m2-oracle/plugins/` (not part of the repository). It finds `:P1`/`:P4`/`:P5`
+  ioport fields in `emu.register_prestart`, drives `field:set_value(1)` /
+  `field:clear_value()` from `emu.register_periodic` using `emu.time()`, and can take
+  `screen:snapshot()` and DSPP memory/state dumps at scheduled times. MAME's Lua
+  `register_periodic` callbacks run once per `video_manager::frame_update()`; callbacks
+  fire during `machine.start()` before the scheduler is ready (`n < 4`), so the probe
+  gates on the callback count and avoids `emu.time()`/address-space access there.
+- With matching injected input times (coin 16 s, start 17 s, second start 28 s; 300 ms
+  holds), C# and MAME Total Vice frames are pixel-identical at 15/24/26/28/30/32/35/
+  36/38/40 s, covering level select, the `STORE ROBBERY` wait screen and gameplay.
+
 ### Total Vice local validation
 
 - `M2BoardConfig.CreateTotalVice()` with local `totlvice.zip` (boot `623b01.8q`,
   EEPROM `93c46.7k`, YMZ ROM `639jaa02.bin`) and `totlvice/639eba01.chd` boots through
   CD loading into the Konami logo and attract sequence. A C# frame at 15 s matches a
   MAME 0.289 snapshot pixel-for-pixel (640x240 RGB, 0 differing pixels).
-- C# and MAME 25 s `-wavwrite` captures (44.1 kHz stereo) have matching CD-DA title
-  audio: after aligning MAME's stream by +1,862 frames (MAME's leading stream buffer /
-  startup transient is excluded), frames from ~19.0 s to ~24.25 s are bit-identical
-  across both channels (RMS ~33-45, peaks 207-264, later rising to ~586 as the next
-  cue arrives). Disabling the YMZ280B device in the C# build does not change this
-  window, confirming the audio is CD-DA; real-set YMZ280B game-audio validation is
-  still open. Attract scene timing diverges after ~24 s (MAME is already on the street
-  scene at 30 s while C# is still on the earlier car/character scene), consistent with
-  the game-task timing drift tracked under M6.
+- C# and MAME 41 s captures (44.1 kHz stereo; MAME `-wavwrite`) have matching CD-DA
+  title audio: after aligning MAME's stream by +2,609 samples (MAME's leading stream
+  buffer/startup transient is excluded), frames from ~19.5 s to ~30.5 s match within
+  1 LSB across both channels (mean absolute difference ~0.0006, >99.9% exact samples;
+  the 19.0 s track-transition edge has a small buffer transient). Disabling the
+  YMZ280B device in the C# build does not change this window, confirming the audio is
+  CD-DA. An earlier capture made before the final cycle-timing edits aligned at +3,352
+  samples; the 743-sample (~16.8 ms) difference is consistent with a one-frame game
+  task/track-switch timing change at ~18.5 s. The 16-18.5 s opening jingle aligns at
+  +3,352 samples (correlation 0.996), and 35.5-40.5 s DSPP gameplay music aligns with
+  CDDA at +2,609 samples (correlation 0.981, RMS within ~1%).
+- Real-set YMZ280B validation: MAME's `ymz280b.cpp` logs only DSP-register writes, so
+  the three reset writes do not mean the chip is idle. Total Vice configures voices by
+  16-bit stores at `0x3e800000`/`0x3e800002`; MAME's 64-bit PPC lane mask
+  `0xff00ff0000000000` makes the high byte of those stores the active bytes at byte
+  offsets 0 and 2 (register select and data), ignoring the low bytes at offsets 1/3.
+  The C# YMZ280B initially used parity of every byte offset, so both high bytes
+  selected registers and wrote zero data. Modeling the MAME lanes fixed the device:
+  the 34.3-35.3 s gameplay sound effect is now emitted with matching RMS/peaks (for
+  example 34.4-35.3 s: C#/MAME RMS ~287/287, ~288/287, ~302/301, ~276/276, ~195/195,
+  ~128/128, ~63/63, ~36/36; peaks within ~1%), and waveform correlation ~0.93 after a
+  +7-sample alignment relative to CDDA (+2,616 vs +2,609). The residual is MAME's
+  default lofi 88.2-to-44.1 kHz stream resampler filter versus C#'s two-frame average.
+  DSPP gameplay audio after ~35.5 s remains mono in both, while the 34.3-35.3 s YMZ
+  effect is decorrelated stereo, making the source attribution unambiguous. Attract
+  scene timing without injected input still drifts after ~24 s.
 
 ### M6 Polystars input smoke
 
@@ -258,9 +305,11 @@ they are local-only and must not be committed because they contain game code.
 - A local headless 16 s Polystars run (`M2Trace pcm 16000`) measured ~31.3 s wall
   before the bus/scheduler optimization and ~24.2 s after adding a 64 KB page-region
   lookup cache in `M2Bus` and an inlined scheduler no-timer tick; captured audio
-  remained bit-identical and the M2 trace/boot tests pass. The remaining hotspot is
-  the interpreted `PowerPc602.Step`; a basic-block cache/JIT and batched scheduling are
-  the next M6 performance steps.
+  remained bit-identical and the M2 trace/boot tests pass. Adding the MAME PowerPC 602
+  cycle model (`StepCycle()` with per-instruction stalls/flush tracking) and the YMZ
+  lane fix measures ~27.4 s wall for the same 16 s run (~0.58x real time). The
+  remaining hotspot is the interpreted `PowerPc602.Step`; a basic-block cache/JIT and
+  batched scheduling are the next M6 performance steps.
 
 ### M5 Triangle Engine oracle details
 

@@ -9,8 +9,11 @@ namespace FiveDo.M2;
 /// <remarks>
 /// Ported from MAME's BSD-3-Clause <c>ymz280b_device</c>. The chip runs a 16.9344 MHz
 /// crystal and produces a two-channel float stream at 88,200 Hz internally. M2 boards
-/// expose the register index/data byte pair through 8-bit accesses and route the
-/// stereo output at 0.5 gain per channel into the speaker mix.
+/// route the stereo output at 0.5 gain per channel into the speaker mix. The PPC 64-bit
+/// bus lane mask (<c>0xff00ff0000000000</c>) makes only byte offsets 0 and 2 in each
+/// 8-byte block active: offset 0 selects the register and offset 2 writes its data, so
+/// the game's 16-bit stores at <c>0x3e800000</c> and <c>0x3e800002</c> carry the
+/// register index and data byte in their high bytes; the inactive low bytes are ignored.
 /// </remarks>
 public sealed class M2Ymz280B : IM2BusDevice, IM2Stateful
 {
@@ -117,22 +120,22 @@ public sealed class M2Ymz280B : IM2BusDevice, IM2Stateful
     /// <inheritdoc />
     public byte ReadByte(uint offset)
     {
-        return Read((offset & 1) != 0);
+        return ReadLaneByte(offset);
     }
 
     /// <inheritdoc />
     public ushort ReadUInt16(uint offset)
     {
-        return (ushort)((ReadByte(offset) << 8) | ReadByte(offset + 1));
+        return (ushort)((ReadLaneByte(offset) << 8) | ReadLaneByte(offset + 1));
     }
 
     /// <inheritdoc />
     public uint ReadUInt32(uint offset)
     {
-        return ((uint)ReadByte(offset) << 24)
-            | ((uint)ReadByte(offset + 1) << 16)
-            | ((uint)ReadByte(offset + 2) << 8)
-            | ReadByte(offset + 3);
+        return ((uint)ReadLaneByte(offset) << 24)
+            | ((uint)ReadLaneByte(offset + 1) << 16)
+            | ((uint)ReadLaneByte(offset + 2) << 8)
+            | ReadLaneByte(offset + 3);
     }
 
     /// <inheritdoc />
@@ -144,30 +147,59 @@ public sealed class M2Ymz280B : IM2BusDevice, IM2Stateful
     /// <inheritdoc />
     public void WriteByte(uint offset, byte value)
     {
-        Write((offset & 1) != 0, value);
+        WriteLaneByte(offset, value);
     }
 
     /// <inheritdoc />
     public void WriteUInt16(uint offset, ushort value)
     {
-        WriteByte(offset, (byte)(value >> 8));
-        WriteByte(offset + 1, (byte)value);
+        WriteLaneByte(offset, (byte)(value >> 8));
+        WriteLaneByte(offset + 1, (byte)value);
     }
 
     /// <inheritdoc />
     public void WriteUInt32(uint offset, uint value)
     {
-        WriteByte(offset, (byte)(value >> 24));
-        WriteByte(offset + 1, (byte)(value >> 16));
-        WriteByte(offset + 2, (byte)(value >> 8));
-        WriteByte(offset + 3, (byte)value);
+        WriteLaneByte(offset, (byte)(value >> 24));
+        WriteLaneByte(offset + 1, (byte)(value >> 16));
+        WriteLaneByte(offset + 2, (byte)(value >> 8));
+        WriteLaneByte(offset + 3, (byte)value);
     }
 
     /// <inheritdoc />
     public void WriteUInt64(uint offset, ulong value)
     {
-        WriteUInt32(offset, (uint)(value >> 32));
-        WriteUInt32(offset + 4, (uint)value);
+        WriteLaneByte(offset, (byte)(value >> 56));
+        WriteLaneByte(offset + 1, (byte)(value >> 48));
+        WriteLaneByte(offset + 2, (byte)(value >> 40));
+        WriteLaneByte(offset + 3, (byte)(value >> 32));
+        WriteLaneByte(offset + 4, (byte)(value >> 24));
+        WriteLaneByte(offset + 5, (byte)(value >> 16));
+        WriteLaneByte(offset + 6, (byte)(value >> 8));
+        WriteLaneByte(offset + 7, (byte)value);
+    }
+
+    private byte ReadLaneByte(uint offset)
+    {
+        return (offset & 7) switch
+        {
+            0 => Read(statusPort: false),
+            2 => Read(statusPort: true),
+            _ => 0,
+        };
+    }
+
+    private void WriteLaneByte(uint offset, byte value)
+    {
+        switch (offset & 7)
+        {
+            case 0:
+                Write(dataPort: false, value);
+                break;
+            case 2:
+                Write(dataPort: true, value);
+                break;
+        }
     }
 
     /// <inheritdoc />
