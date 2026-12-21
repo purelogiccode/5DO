@@ -15,11 +15,12 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 3;
+    private const uint StateVersion = 4;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
     private readonly short[] _audioSample = new short[2];
+    private readonly float[] _ymzBuffer = new float[4];
     private bool _ataIrq;
     private bool _videoResolutionLow;
     private M2InputState _input;
@@ -30,6 +31,7 @@ public sealed class M2Machine
     /// <param name="eepromImage">Optional 128-byte default EEPROM image.</param>
     /// <param name="timekeeperImage">Optional 8 KB default timekeeper image.</param>
     /// <param name="disc">Optional tracked disc image attached to the CR589.</param>
+    /// <param name="ymz280bRom">Optional YMZ280B sample ROM for boards that have the sound chip.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="config"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when the boot ROM is empty or too large.</exception>
     public M2Machine(
@@ -37,7 +39,8 @@ public sealed class M2Machine
         ReadOnlySpan<byte> bootRom,
         ReadOnlySpan<byte> eepromImage = default,
         ReadOnlySpan<byte> timekeeperImage = default,
-        ITrackedDiscSource? disc = null)
+        ITrackedDiscSource? disc = null,
+        ReadOnlySpan<byte> ymz280bRom = default)
     {
         ArgumentNullException.ThrowIfNull(config);
         if (bootRom.IsEmpty || bootRom.Length > M2Constants.BootRomSize)
@@ -66,6 +69,7 @@ public sealed class M2Machine
         Mpeg = new M2Mpeg();
         Te = new M2TriangleEngine();
         Dspp = new M2Dspp();
+        Ymz280B = config.HasYmz280b ? new M2Ymz280B(ymz280bRom) : null;
         Eeprom = new M2Eeprom93C46(Scheduler, eepromImage);
         Cde = new M2Cde(Scheduler, BusCpu1, config.SystemConfig);
         Cr589 = new M2Cr589(Scheduler, disc);
@@ -132,6 +136,10 @@ public sealed class M2Machine
     /// <summary>Gets the DSPP Bulldog core and host port.</summary>
     public M2Dspp Dspp { get; }
 
+    /// <summary>Gets the optional YMZ280B synthesizer when the board config includes it.</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
+    public M2Ymz280B? Ymz280B { get; }
+
     /// <summary>Gets the 93C46 serial EEPROM.</summary>
     public M2Eeprom93C46 Eeprom { get; }
 
@@ -185,6 +193,7 @@ public sealed class M2Machine
         Cde.Reset();
         Te.Reset();
         Dspp.Reset();
+        Ymz280B?.Reset();
         CtrlPort.Reset();
         Mpeg.Reset();
         Eeprom.Reset();
@@ -270,6 +279,8 @@ public sealed class M2Machine
         Io1.Save(writer);
         Te.Save(writer);
         Dspp.Save(writer);
+        writer.WriteBoolean(Ymz280B is not null);
+        Ymz280B?.Save(writer);
         CtrlPort.Save(writer);
         Mpeg.Save(writer);
         writer.WriteBoolean(Timekeeper is not null);
@@ -307,6 +318,17 @@ public sealed class M2Machine
         Io1.Load(reader);
         Te.Load(reader);
         Dspp.Load(reader);
+        bool hasYmz = reader.ReadBoolean();
+        if (hasYmz)
+        {
+            if (Ymz280B is null)
+            {
+                throw new InvalidOperationException("State contains YMZ280B data but the machine was configured without the sound chip.");
+            }
+
+            Ymz280B.Load(reader);
+        }
+
         CtrlPort.Load(reader);
         Mpeg.Load(reader);
         bool hasTimekeeper = reader.ReadBoolean();
@@ -398,6 +420,11 @@ public sealed class M2Machine
             bus.Map(0x36C0_0000, 0x0000_4000, Timekeeper, "m48t58");
         }
 
+        if (Ymz280B is not null)
+        {
+            bus.Map(0x3E80_0000, 0x0000_0010, Ymz280B, "ymz280b");
+        }
+
         bus.Map(0x3740_0000, 0x0000_0008, _eepromPort, "konami-eeprom");
         bus.Map(0x37A0_0020, 0x0000_0020, Io0, "konami-io0");
         bus.Map(0x37C0_0010, 0x0000_0010, Sio, "konami-sio");
@@ -457,10 +484,33 @@ public sealed class M2Machine
 
     private void OnDacTimer(ulong param)
     {
-        _audioSample[0] = unchecked((short)Dspp.ReadOutputFifo());
-        _audioSample[1] = unchecked((short)Dspp.ReadOutputFifo());
+        float leftMix = unchecked((short)Dspp.ReadOutputFifo()) / 32768.0f;
+        float rightMix = unchecked((short)Dspp.ReadOutputFifo()) / 32768.0f;
+        Cr589.ReadCddaFrame(out short cddaLeft, out short cddaRight);
+        leftMix += cddaLeft * (0.5f / 32768.0f);
+        rightMix += cddaRight * (0.5f / 32768.0f);
+
+        if (Ymz280B is not null)
+        {
+            Ymz280B.GenerateSamples(_ymzBuffer);
+            leftMix += (_ymzBuffer[0] + _ymzBuffer[2]) * 0.25f;
+            rightMix += (_ymzBuffer[1] + _ymzBuffer[3]) * 0.25f;
+        }
+
+        _audioSample[0] = ClampToInt16((int)(leftMix * 32768.0f));
+        _audioSample[1] = ClampToInt16((int)(rightMix * 32768.0f));
         AudioSink?.Submit(_audioSample);
         _dacTimer.Schedule(M2Timing.PeriodForHertz(M2Constants.AudioSampleRateHz));
+    }
+
+    private static short ClampToInt16(int value)
+    {
+        if (value < short.MinValue)
+        {
+            return short.MinValue;
+        }
+
+        return value > short.MaxValue ? short.MaxValue : (short)value;
     }
 
     private static ulong InitialDacDelayTicks()

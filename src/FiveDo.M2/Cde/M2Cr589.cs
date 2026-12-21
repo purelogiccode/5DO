@@ -125,12 +125,12 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
 
     private readonly M2Disc _disc;
     private readonly M2Timer _busyTimer;
-    private readonly M2Timer _cddaTimer;
     private readonly byte[] _buffer = new byte[AtapiBufferLength];
     private readonly byte[] _firmware = new byte[FirmwareBufferLength];
     private readonly ushort[] _identifyBuffer = new ushort[256];
     private readonly byte[] _command = new byte[32];
     private readonly byte[] _scratch = new byte[2352];
+    private readonly byte[] _cddaSectorBuffer = new byte[2352];
 
     private int _bufferSize;
     private byte _error;
@@ -191,6 +191,10 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
     private uint _audioCurrentLba;
     private uint _audioLengthSectors;
     private uint _audioElapsedSectors;
+    private uint _cddaReadLba;
+    private uint _cddaSectorsRemaining;
+    private int _cddaSectorOffset;
+    private bool _cddaSectorValid;
 
     /// <summary>Initializes a new instance of the <see cref="M2Cr589"/> class.</summary>
     /// <param name="scheduler">Deterministic event scheduler.</param>
@@ -201,7 +205,6 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
         ArgumentNullException.ThrowIfNull(scheduler);
         _disc = new M2Disc(disc);
         _busyTimer = scheduler.CreateTimer("cr589-busy", OnBusyTimer);
-        _cddaTimer = scheduler.CreateTimer("cr589-cdda", OnCddaTimer);
         InitializeIdentifyBuffer();
         Reset();
     }
@@ -305,10 +308,14 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
         _audioCurrentLba = 0;
         _audioLengthSectors = 0;
         _audioElapsedSectors = 0;
+        _cddaReadLba = 0;
+        _cddaSectorsRemaining = 0;
+        _cddaSectorOffset = 0;
+        _cddaSectorValid = false;
+        Array.Clear(_cddaSectorBuffer);
         Array.Clear(_buffer);
         Array.Clear(_command);
         Array.Clear(_firmware);
-        _cddaTimer.Cancel();
         _irq = false;
         _busyTimer.Cancel();
         SetDasp(false);
@@ -432,6 +439,9 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
         writer.WriteUInt32(_audioCurrentLba);
         writer.WriteUInt32(_audioLengthSectors);
         writer.WriteUInt32(_audioElapsedSectors);
+        writer.WriteUInt32(_cddaReadLba);
+        writer.WriteUInt32(_cddaSectorsRemaining);
+        writer.WriteInt32(_cddaSectorOffset);
         writer.WriteBytes(_buffer);
         writer.WriteBytes(_command);
         writer.WriteBytes(_firmware);
@@ -505,6 +515,10 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
         _audioCurrentLba = reader.ReadUInt32();
         _audioLengthSectors = reader.ReadUInt32();
         _audioElapsedSectors = reader.ReadUInt32();
+        _cddaReadLba = reader.ReadUInt32();
+        _cddaSectorsRemaining = reader.ReadUInt32();
+        _cddaSectorOffset = reader.ReadInt32();
+        _cddaSectorValid = false;
         reader.ReadBytes(_buffer);
         reader.ReadBytes(_command);
         reader.ReadBytes(_firmware);
@@ -2521,7 +2535,7 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
         }
     }
 
-    private void StartAudio(uint startLba, uint blocks)
+    internal void StartAudio(uint startLba, uint blocks)
     {
         _audioPlaying = true;
         _audioPaused = false;
@@ -2530,15 +2544,70 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
         _audioCurrentLba = startLba;
         _audioLengthSectors = blocks;
         _audioElapsedSectors = 0;
-        _cddaTimer.Cancel();
-        if (blocks > 0)
-        {
-            _cddaTimer.Schedule(M2Timing.PeriodForHertz(75));
-        }
-        else
+        _cddaReadLba = startLba;
+        _cddaSectorsRemaining = blocks;
+        _cddaSectorOffset = 0;
+        _cddaSectorValid = false;
+        if (blocks == 0)
         {
             _audioPlaying = false;
             _audioEndedNormally = true;
+        }
+    }
+
+    /// <summary>Reads the next 44.1 kHz stereo CD-DA frame for the DAC mixer.</summary>
+    /// <param name="left">Left signed 16-bit sample, or zero when silent.</param>
+    /// <param name="right">Right signed 16-bit sample, or zero when silent.</param>
+    internal void ReadCddaFrame(out short left, out short right)
+    {
+        left = 0;
+        right = 0;
+        if (!_audioPlaying || _audioPaused)
+        {
+            return;
+        }
+
+        if (_cddaSectorsRemaining == 0)
+        {
+            _audioPlaying = false;
+            _audioEndedNormally = true;
+            return;
+        }
+
+        if (!_cddaSectorValid)
+        {
+            Array.Clear(_cddaSectorBuffer);
+            if (_disc.Exists && _cddaReadLba < _disc.TotalSectors)
+            {
+                int track = (int)_disc.GetTrack(_cddaReadLba);
+                if (_disc.GetTrackType(track) == M2TrackType.Audio)
+                {
+                    _disc.ReadRawSector(_cddaReadLba, _cddaSectorBuffer);
+                }
+            }
+
+            _cddaSectorValid = true;
+        }
+
+        int offset = _cddaSectorOffset * 4;
+        left = unchecked((short)((_cddaSectorBuffer[offset] << 8) | _cddaSectorBuffer[offset + 1]));
+        right = unchecked((short)((_cddaSectorBuffer[offset + 2] << 8) | _cddaSectorBuffer[offset + 3]));
+        _audioCurrentLba = _cddaReadLba;
+        _audioElapsedSectors = _cddaReadLba - _audioStartLba;
+        _cddaSectorOffset++;
+        if (_cddaSectorOffset >= 588)
+        {
+            _cddaSectorOffset = 0;
+            _cddaSectorValid = false;
+            _cddaSectorsRemaining--;
+            _cddaReadLba++;
+            _audioCurrentLba = _cddaReadLba;
+            _audioElapsedSectors = _cddaReadLba - _audioStartLba;
+            if (_cddaSectorsRemaining == 0)
+            {
+                _audioPlaying = false;
+                _audioEndedNormally = true;
+            }
         }
     }
 
@@ -2546,25 +2615,11 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
     {
         _audioPlaying = false;
         _audioEndedNormally = true;
-        _cddaTimer.Cancel();
     }
 
     private void PauseAudio(bool pause)
     {
         _audioPaused = pause;
-        if (!_audioPlaying)
-        {
-            return;
-        }
-
-        if (pause)
-        {
-            _cddaTimer.Cancel();
-        }
-        else
-        {
-            _cddaTimer.Schedule(M2Timing.PeriodForHertz(75));
-        }
     }
 
     private void AbortAudio()
@@ -2574,30 +2629,5 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
             StopAudio();
             _audioSense = PlusSenseStoppedError;
         }
-    }
-
-    private void OnCddaTimer(ulong param)
-    {
-        if (!_audioPlaying)
-        {
-            return;
-        }
-
-        if (_audioPaused)
-        {
-            _cddaTimer.Schedule(M2Timing.PeriodForHertz(75));
-            return;
-        }
-
-        _audioElapsedSectors++;
-        _audioCurrentLba = _audioStartLba + _audioElapsedSectors;
-        if (_audioElapsedSectors >= _audioLengthSectors)
-        {
-            _audioPlaying = false;
-            _audioEndedNormally = true;
-            return;
-        }
-
-        _cddaTimer.Schedule(M2Timing.PeriodForHertz(75));
     }
 }

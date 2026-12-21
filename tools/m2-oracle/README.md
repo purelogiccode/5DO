@@ -111,26 +111,36 @@ they are local-only and must not be committed because they contain game code.
   support, `M2PowerBus`, `M2MemCtl`, `M2Vdu` register/timer/VDL-parser core, `M2Cde`
   DMA and interrupts, `M2Cr589` ATAPI/CR589 command subset with a tracked-disc adapter,
   `M2Eeprom93C46`, `M2M48T58`, Konami I/O windows, TE register shell, board
-  config, and `M2Machine` wiring/state save/load (state version 3 adds VDU frame
-  sequence and DSPP core state). `M2Vdu` now also ports MAME's display-list
-  parser/scanout, emits BGRA8888 `M2RawFrame` snapshots with full raster and visible
-  crop, and feeds an optional `IM2FrameSink` on frame boundaries. `M2Machine` supplies
-  main RAM to the VDU renderer for display-list and frame-buffer reads.
+  config, and `M2Machine` wiring/state save/load (state version 4 adds VDU frame
+  sequence, DSPP core state, optional YMZ280B state, and CR589 CD-DA position).
+  `M2Vdu` now also ports MAME's display-list parser/scanout, emits BGRA8888
+  `M2RawFrame` snapshots with full raster and visible crop, and feeds an optional
+  `IM2FrameSink` on frame boundaries. `M2Machine` supplies main RAM to the VDU
+  renderer for display-list and frame-buffer reads.
 - `M2Dspp`/`DsppCore` now implement MAME's Bulldog DSPP core: 16-bit interpreter,
   host word-port maps, DMA stack/ext controls, 32 FIFO channels with 8-bit/SQXD/16-bit
   transfers, oscillator, output FIFO/audio-frame timer, and IRQ line 25. `M2Machine`
   runs DSPP each master tick, wires DMA byte read/write to main RAM, and schedules the
   MAME-style DAC pull timer (first at 16.9345 Hz, then 44.1 kHz) publishing stereo
   samples through `IM2AudioSink`.
-- `tests/FiveDo.Tests/M2` now has 62 passing tests covering scheduler ordering/state,
+- `M2Cr589` streams CD-DA from raw 2352-byte audio sectors on the 44.1 kHz DAC tick
+  (588 big-endian 16-bit stereo frames per sector, 0.5 route gain per channel) and
+  `M2Ymz280B` ports MAME's `ymz280b_device` (register index/data port at
+  `0x3e800000`, ADPCM/PCM8/PCM16 voices, looping, status/IRQ, 88.2 kHz internal
+  stereo). `M2Machine` averages two YMZ280B native frames per DAC tick and mixes them
+  at 0.5 per channel (0.25 total) alongside DSPP and CD-DA, clamping the sum to 16-bit
+  stereo.
+- `tests/FiveDo.Tests/M2` now has 70 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases,
   EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns, CDE DMA and
   unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list rendering,
   horizontal pixel doubling, Ntsc2/ArcRes raster shapes, frame-sink timing/state, M48T58
-  BCD rollover, tracked-disc adapter behavior, machine state round-trip, M1 MAME trace
-  replay, DSPP interpreter/register/branch/DMA/oscillator/SQXD/state tests, DAC/audio
-  sink delivery, and local-media-gated Polystars boot/500 ms render tests (skip cleanly
-  without `G:\MAME` media). The M1 trace replay stops at the first `MSR[POW]` sleep
+  BCD rollover, tracked-disc adapter behavior, CD-DA endianness/cross-sector streaming
+  and mixer routing, machine state round-trip, M1 MAME trace replay, DSPP
+  interpreter/register/branch/DMA/oscillator/SQXD/state tests, DAC/audio sink delivery,
+  YMZ280B register/ROM/PCM/state and machine bus/mixer/state tests, and
+  local-media-gated Polystars boot/500 ms render tests (skip cleanly without `G:\MAME`
+  media). The M1 trace replay stops at the first `MSR[POW]` sleep
   state because local MAME 0.289 executes the POW idle loop while the pinned reference
   tree sleeps until an interrupt; the C# core follows the pinned tree.
 - Local Polystars boot (`623b01.8q` + `93c46.7k` + `623jaa02.chd`) reaches the OS POW
@@ -187,8 +197,11 @@ they are local-only and must not be committed because they contain game code.
 - `M2Machine`'s DAC timer reproduces MAME's first pull at 16.9345 Hz then 44.1 kHz;
   by 9 s the C# `IM2AudioSink` receives 394,222 stereo sample pairs. The boot DSPP
   program writes zero samples while its channels remain disabled, matching the silent
-  pre-title state (`data[0]/data[1]` remain zero in the MAME data dump). Non-silent
-  title/gameplay audio validation and CD-DA/YMZ280B mixing remain M4 follow-up.
+  pre-title state (`data[0]/data[1]` remain zero in the MAME data dump). CD-DA and
+  YMZ280B mixing are now implemented in the 44.1 kHz DAC tick with MAME's 0.5
+  per-channel route gains, covered by synthetic CR589/YMZ/mixer/state tests. No local
+  real-set CD-DA/YMZ audio capture or non-silent title/gameplay audio validation has
+  been done yet; that and WAV/capture output remain M4 follow-up.
 
 ### M1 oracle details
 

@@ -660,6 +660,63 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void Cr589_CddaPlaybackStreamsBigEndianStereoAcrossSectors()
+    {
+        using var source = new FakeDisc();
+        var cr589 = new M2Cr589(new M2Scheduler(), source);
+        cr589.StartAudio(2, 2);
+        Assert.True(cr589.AudioActive);
+        Assert.Equal(2u, cr589.AudioLba);
+
+        cr589.ReadCddaFrame(out short left, out short right);
+        Assert.Equal(AudioSample(2, 0), left);
+        Assert.Equal(AudioSample(2, 2), right);
+
+        for (int i = 0; i < 587; i++)
+        {
+            cr589.ReadCddaFrame(out _, out _);
+        }
+
+        Assert.True(cr589.AudioActive);
+        Assert.Equal(3u, cr589.AudioLba);
+        cr589.ReadCddaFrame(out left, out right);
+        Assert.Equal(AudioSample(3, 0), left);
+        Assert.Equal(AudioSample(3, 2), right);
+
+        for (int i = 0; i < 587; i++)
+        {
+            cr589.ReadCddaFrame(out _, out _);
+        }
+
+        Assert.False(cr589.AudioActive);
+        cr589.ReadCddaFrame(out left, out right);
+        Assert.Equal(0, left);
+        Assert.Equal(0, right);
+    }
+
+    [Fact]
+    public void Machine_AudioSinkMixesCr589CddaAtHalfGain()
+    {
+        using var source = new FakeDisc();
+        var machine = new M2Machine(M2BoardConfig.CreatePolystar(), new byte[0x200], default, default, source);
+        var sink = new RecordingAudioSink();
+        machine.AudioSink = sink;
+        machine.Cr589.StartAudio(3, 1);
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(60));
+
+        Assert.True(sink.Samples.Count >= 2);
+        Assert.Equal((int)(AudioSample(3, 0) * 0.5f), sink.Samples[0]);
+        Assert.Equal((int)(AudioSample(3, 2) * 0.5f), sink.Samples[1]);
+    }
+
+    private static short AudioSample(int lba, int byteOffset)
+    {
+        byte high = unchecked((byte)((lba * 13) + byteOffset + 3));
+        byte low = unchecked((byte)((lba * 13) + byteOffset + 4));
+        return unchecked((short)((high << 8) | low));
+    }
+
+    [Fact]
     public void Machine_AudioSinkReceivesDspSamplesFromDacTimer()
     {
         var machine = new M2Machine(M2BoardConfig.CreatePolystar(), new byte[0x200]);
