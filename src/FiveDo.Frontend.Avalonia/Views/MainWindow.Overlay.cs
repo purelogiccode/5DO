@@ -79,15 +79,11 @@ public partial class MainWindow
                 OsdSeverity.Warning);
         }
 
-        long presents = _displayPresents;
-        _displayPresents = 0;
-        long presentNow = Stopwatch.GetTimestamp();
-        double presentSeconds = (presentNow - _presentRateStartTicks) / (double)Stopwatch.Frequency;
-        _presentRateStartTicks = presentNow;
-        var display = _displayRefresh.ConfiguredRefreshRate == AppSettings.DefaultDisplayRefreshRate && !_displayRefresh.VrrActive
-            ? string.Empty
-            : $"  display {(presentSeconds > 0 ? presents / presentSeconds : 0):F0} Hz"
-                + (_displayRefresh.FrameInterpolationActive ? " interp" : _displayRefresh.VrrActive ? " vrr" : string.Empty);
+        string display = _overlayController.BuildDisplayStatus(
+            _displayRefresh.ConfiguredRefreshRate,
+            _displayRefresh.FrameInterpolationActive,
+            _displayRefresh.VrrActive,
+            Stopwatch.GetTimestamp());
         var skip = status.FrameSkipMode == FrameSkipMode.Off && status.FrameSkipCadence <= 1
             ? string.Empty
             : $" ({FrameSkipPolicy.Describe(status.FrameSkipMode, status.FrameSkipCadence)})";
@@ -107,7 +103,7 @@ public partial class MainWindow
             var audio = liveAudio is null
                 ? string.Empty
                 : $"  audio {liveAudio.LatencyMilliseconds:F0}ms {liveAudio.BufferedFrames}f q{liveAudio.QueuedBuffers} u{liveAudio.UnderrunBuffers} "
-                    + $"d{liveAudio.SamplesDropped} {FormatAudioMeter(liveAudio.TakePeakLevel())}"
+                    + $"d{liveAudio.SamplesDropped} {_overlayController.FormatAudioMeter(liveAudio.TakePeakLevel())}"
                     + (_audioController.TimeStretchSink is { StageLatencyMilliseconds: > 0 } stretch
                         ? $" st{stretch.StageLatencyMilliseconds:F0}ms"
                         : string.Empty);
@@ -125,36 +121,41 @@ public partial class MainWindow
                 latencyMode += $" fd{status.FrameDelayFrames}";
             }
 
-            OverlayText.Text =
-                $"{status.FramesPerSecond,5:F1}/{status.TargetFramesPerSecond:F2} fps{display}{shown}{skip}  "
-                + $"{status.Cycles,6} cyc  PC 0x{status.ProgramCounter:x8}  {timing}{audio}{latency}{latencyMode}";
+            OverlayText.Text = OverlayController.FormatOverlayStatus(
+                status,
+                display,
+                timing,
+                audio,
+                shown,
+                skip,
+                latency,
+                latencyMode);
 
             double targetMilliseconds = status.TargetFramesPerSecond > 0
                 ? 1000.0 / status.TargetFramesPerSecond
                 : 1000.0 / 60.0;
-            if (_presentCadence.TryGetSnapshot(targetMilliseconds, out PresentCadenceSnapshot cadence))
+            if (_overlayController.TryGetCadenceSnapshot(targetMilliseconds, out PresentCadenceSnapshot cadence))
             {
-                OverlayStatsText.Text =
-                    $"p50 {cadence.P50Milliseconds,5:F2}  p95 {cadence.P95Milliseconds,5:F2}  "
-                    + $"p99 {cadence.P99Milliseconds,5:F2}  max {cadence.Timing.MaxMs,5:F2} ms  "
-                    + $"drop {cadence.DroppedFrames,2}  {cadence.Hertz:F1} Hz";
+                OverlayStatsText.Text = OverlayController.FormatCadenceStats(cadence);
                 if (_settings.ShowOverlayGraph)
                 {
-                    int sampleCount = _presentCadence.CopySamples(_overlaySamples);
+                    int sampleCount = _overlayController.CopyCadenceSamples(out double[] samples);
                     OverlayGraph.SetSamples(
-                        _overlaySamples.AsSpan(0, sampleCount),
+                        samples.AsSpan(0, sampleCount),
                         targetMilliseconds);
                 }
 
                 if (_settings.ShowOverlayStages)
                 {
-                    var stageGpu = gpu is null ? string.Empty : $"gpu {gpu.Value,4:F2} ms  ";
                     var stageAudio = liveAudio is null
                         ? string.Empty
                         : $"  audio {liveAudio.LatencyMilliseconds,3:F0} ms q{liveAudio.QueuedBuffers} "
                             + $"u{liveAudio.UnderrunBuffers} d{liveAudio.SamplesDropped}";
-                    OverlayStagesText.Text =
-                        $"core {status.CoreMilliseconds,4:F2} ms  {stageGpu}present {present,4:F2} ms{stageAudio}";
+                    OverlayStagesText.Text = OverlayController.FormatCadenceStages(
+                        status,
+                        gpu,
+                        present,
+                        stageAudio);
                 }
             }
             else
@@ -166,15 +167,8 @@ public partial class MainWindow
 
         if (InputDisplayPanel.IsVisible)
         {
-            var disc = status.DiscPresent
-                ? "disc"
-                : status.TrayOpen ? "tray open" : "no disc";
-            InputFrameText.Text =
-                $"frame {status.Frames} · lag {status.LagFrames}"
-                + (status.IsLagFrame ? " LAG" : string.Empty)
-                + $" · skip {status.SkippedFrames} · {disc}";
-            InputButtonsText.Text =
-                $"P{status.InputPlayer} {PbusDecoder.FormatButtons(status.Player1)}";
+            InputFrameText.Text = OverlayController.FormatInputFrameText(status);
+            InputButtonsText.Text = OverlayController.FormatInputButtonsText(status);
         }
 
         LogPresentCadence(status);
@@ -183,25 +177,11 @@ public partial class MainWindow
     private void LogPresentCadence(CoreStatus status)
     {
         long now = Stopwatch.GetTimestamp();
-        if (_cadenceLogTimestamp == 0)
-        {
-            _cadenceLogTimestamp = now;
-            return;
-        }
-
-        // Keep the diagnostic low-rate: one entry per ten seconds is enough to see
-        // the cadence and input latency without flooding the log during gameplay.
-        if (now - _cadenceLogTimestamp < Stopwatch.Frequency * 10)
+        if (!_overlayController.TryBeginCadenceLog(now, out PresentCadenceSnapshot cadence))
         {
             return;
         }
 
-        if (!_presentCadence.TryGetSnapshot(out PresentCadenceSnapshot cadence))
-        {
-            return;
-        }
-
-        _cadenceLogTimestamp = now;
         string input = status.LatencySamples > 0
             ? $"{status.InputLatencyMilliseconds:F1}/{status.InputLatencyMaxMilliseconds:F1} ms "
                 + $"({status.LatencySamples} samples)"
@@ -218,7 +198,7 @@ public partial class MainWindow
             _displayRefresh.VrrActive,
             ActiveRendererName(),
             input);
-        _presentCadence.Reset();
+        _overlayController.ResetCadenceMonitor();
     }
 
     private string ActiveRendererName()
@@ -319,36 +299,35 @@ public partial class MainWindow
             return;
         }
 
-        _overlayDragging = true;
-        _overlayDragStart = e.GetPosition(this);
-        _overlayDragOffsetX = _settings.OverlayOffsetX;
-        _overlayDragOffsetY = _settings.OverlayOffsetY;
+        _overlayController.BeginOverlayDrag(
+            e.GetPosition(this),
+            _settings.OverlayOffsetX,
+            _settings.OverlayOffsetY);
         e.Pointer.Capture(OverlayPanel);
         e.Handled = true;
     }
 
     private void OnOverlayPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (!_overlayDragging)
+        if (!_overlayController.TryDragOverlay(
+                e.GetPosition(this),
+                out double offsetX,
+                out double offsetY))
         {
             return;
         }
 
-        Point position = e.GetPosition(this);
-        SetOverlayOffset(
-            _overlayDragOffsetX + position.X - _overlayDragStart.X,
-            _overlayDragOffsetY + position.Y - _overlayDragStart.Y);
+        SetOverlayOffset(offsetX, offsetY);
         e.Handled = true;
     }
 
     private void OnOverlayPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (!_overlayDragging)
+        if (!_overlayController.EndOverlayDrag())
         {
             return;
         }
 
-        _overlayDragging = false;
         e.Pointer.Capture(null);
         SettingsPersistence.Save(_settings);
         e.Handled = true;
@@ -382,27 +361,19 @@ public partial class MainWindow
 
     private void SetOverlayOffset(double x, double y)
     {
-        double maxX = Math.Max(
-            -8,
-            VideoSurfaceHost.Bounds.Width - OverlayPanel.Bounds.Width - 8);
-        double maxY = Math.Max(
-            -8,
-            VideoSurfaceHost.Bounds.Height - OverlayPanel.Bounds.Height - 8);
-        _settings.OverlayOffsetX = Math.Clamp(x, -8, maxX);
-        _settings.OverlayOffsetY = Math.Clamp(y, -8, maxY);
+        var (clampedX, clampedY) = OverlayController.ClampOverlayOffset(
+            x,
+            y,
+            VideoSurfaceHost.Bounds.Width,
+            VideoSurfaceHost.Bounds.Height,
+            OverlayPanel.Bounds.Width,
+            OverlayPanel.Bounds.Height);
+        _settings.OverlayOffsetX = clampedX;
+        _settings.OverlayOffsetY = clampedY;
         OverlayPanel.Margin = new Thickness(
             8 + _settings.OverlayOffsetX,
             8 + _settings.OverlayOffsetY,
             0,
             0);
-    }
-
-    private string FormatAudioMeter(float level)
-    {
-        // Decay the displayed peak so the bar follows the music instead of flickering
-        // with the buffer boundaries.
-        _meterPeak = Math.Max(level, _meterPeak * 0.85f);
-        var filled = Math.Clamp((int)MathF.Round(_meterPeak * 10f), 0, 10);
-        return $"{new string('█', filled)}{new string('░', 10 - filled)} {_meterPeak:F2}";
     }
 }

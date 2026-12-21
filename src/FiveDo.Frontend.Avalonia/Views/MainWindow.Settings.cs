@@ -641,7 +641,7 @@ public partial class MainWindow
         }
 
         QuickMenuResumeButton.Content = _gameSession.IsRunning ? "Pause" : "Resume";
-        QuickMenuFastForwardButton.Content = _fastForwardHeld
+        QuickMenuFastForwardButton.Content = _inputController.IsFastForwardHeld
             ? "Stop Fast-Forward"
             : $"Fast-Forward ({multiplier}x)";
         UpdateSlowMotionUi();

@@ -73,7 +73,6 @@ public partial class MainWindow : Window, IDisposable
     private DiscHealthCache _discHealth;
     private readonly LibraryPlaytimeTracker _playtime;
     private readonly DispatcherTimer _logTimer;
-    private readonly DesktopGamepadNavigator _desktopGamepad = new();
     private DispatcherTimer? _gamepadHotkeyTimer;
     private InputManager _input;
     private InputProfile _inputProfile;
@@ -87,15 +86,10 @@ public partial class MainWindow : Window, IDisposable
     private DispatcherTimer? _achievementUnlockTimer;
     private bool _quickMenuOpen;
     private bool _quickMenuResumeAfterClose;
-    private bool _fastForwardHeld;
-    private Point? _lastPointerPosition;
-    private bool _pointerLeftDown;
-    private bool _pointerMiddleDown;
-    private bool _pointerRightDown;
-    private readonly HashSet<Key> _heldToggleKeys = [];
     private readonly AudioOutputController _audioController;
     private readonly PresentationController _presentation = new();
-    private float _meterPeak;
+    private readonly OverlayController _overlayController = new();
+    private readonly InputController _inputController = new();
     private FiveDoMachine? _machine;
     private CoreRunner? _runner;
     private volatile RetroAchievementsService? _achievements;
@@ -147,20 +141,11 @@ public partial class MainWindow : Window, IDisposable
     private bool _donationCheckInProgress;
     private bool _donationBannerDismissed;
     private readonly DisplayRefreshController _displayRefresh;
-    private long _displayPresents;
-    private long _presentRateStartTicks = Stopwatch.GetTimestamp();
-    private readonly PresentCadenceMonitor _presentCadence = new();
-    private readonly double[] _overlaySamples = new double[PresentCadenceMonitor.WindowCapacity];
-    private long _cadenceLogTimestamp;
     private bool _runAheadAutoDisabledShown;
     private readonly ViewerSnapshotBroker<MemoryViewerSnapshot> _memorySnapshots = new();
     private MemoryViewerWindow? _memoryViewerWindow;
     private readonly ViewerSnapshotBroker<HardwareInspectorSnapshot> _hardwareSnapshots = new();
     private HardwareInspectorWindow? _hardwareInspectorWindow;
-    private bool _overlayDragging;
-    private Point _overlayDragStart;
-    private double _overlayDragOffsetX;
-    private double _overlayDragOffsetY;
     private readonly FocusPausePolicy _focusPause = new();
     private readonly DisplaySleepPolicy _displaySleep;
     private MacProcessActivity? _macActivity;
@@ -1293,7 +1278,7 @@ public partial class MainWindow : Window, IDisposable
     private void OnWindowDeactivated()
     {
         _escapeQuit.Disarm();
-        _heldToggleKeys.Clear();
+        _inputController.ClearHeldToggleKeys();
         CancelFastForward();
 
         // Release held keyboard bindings so a focus switch cannot leave a

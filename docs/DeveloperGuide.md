@@ -423,6 +423,8 @@ lines from the current VDLP state for the optional multitask path.
   managers and scheduling decisions; `GameSessionController` owns run/session flags and
   ordered start/pause/stop/reset transitions; `CaptureController` owns recording
   state, capture gates, movie boundary decisions, and screenshot planning;
+  `OverlayController` owns cadence/overlay windows and formatting; `InputController`
+  owns pointer/held-key/gamepad routing state;
   `AudioOutputController` owns live
   OpenAL output and device notices;
   `ViewerSnapshotBroker<T>` owns viewer snapshot handoff; `PresentationController`,

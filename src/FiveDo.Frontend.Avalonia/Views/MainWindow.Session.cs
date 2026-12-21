@@ -107,9 +107,8 @@ public partial class MainWindow
             LogEmulationStarted = () => _logger.ForCategory(LogCategory.Host).Information("Emulation started."),
             ResetRuntimeCounters = () =>
             {
-                _presentCadence.Reset();
+                _overlayController.ResetCadence();
                 ResetOverlayStatistics();
-                _cadenceLogTimestamp = 0;
             },
             StartPlaytime = () => _playtime.Start(_gameId, _settings.DiscPath),
             SetPlayState = SetPlayState,
@@ -202,11 +201,10 @@ public partial class MainWindow
             StopDisplayRefresh = StopDisplayRefresh,
             ResetRuntimeState = () =>
             {
-                _presentCadence.Reset();
+                _overlayController.ResetCadence();
                 ResetOverlayStatistics();
                 InvalidateMemorySnapshot();
                 InvalidateHardwareSnapshot();
-                _cadenceLogTimestamp = 0;
             },
             SetPlayState = SetPlayState,
             ShowLibraryView = ShowLibraryView,
@@ -314,7 +312,7 @@ public partial class MainWindow
         if (FastForwardMenuItem.IsChecked)
         {
             StartFastForward();
-            if (!_fastForwardHeld)
+            if (!_inputController.IsFastForwardHeld)
             {
                 FastForwardMenuItem.IsChecked = false;
             }

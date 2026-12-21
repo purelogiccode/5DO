@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-20
 **Release:** v1.27.0 (per-game configuration, per-game save states, and audio sync)
-**Suite:** 3,701/3,701
+**Suite:** 3,734/3,734
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -664,7 +664,7 @@ history remains in git history; the checklist below is the current record.
 
 Architecture review follow-up. All items preserve emulation behavior and compatibility
 output. Evidence: Debug and Release builds 0 warnings/0 errors; Debug and Release
-suites both 3,701/3,701; `dotnet restore 5DO.sln --locked-mode`;
+suites both 3,734/3,734; `dotnet restore 5DO.sln --locked-mode`;
 `dotnet format --verify-no-changes`; `python -m mkdocs build --strict`; review findings
 and implementation in `Architecture.md` and `DeveloperGuide.md`.
 
@@ -725,7 +725,10 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   start/pause/stop/reset lifecycle around the core runner and machine;
   `CaptureController` owns input/audio/GIF/MP4/movie recording and playback state,
   recording start/stop/conflict gates, movie boundary/completion decisions, and
-  screenshot path/metadata decisions;
+  screenshot path/metadata decisions; `OverlayController` owns presented-frame cadence,
+  overlay rate/log windows, drag/offset state, and status/cadence formatting;
+  `InputController` owns pointer/button state, held toggle keys, fast-forward latch,
+  key/hotkey resolution, and desktop gamepad navigation/focus rules;
   `MainWindow` is split into domain partials (`Media`, `Session`, `SaveState`, `Capture`,
   `Library`, `Dialogs`, `Viewers`, `Settings`, `Overlay`, `Presentation`, `Machine`,
   `Input`, `Ipc`, `Netplay`, `Debug`), leaving `MainWindow.axaml.cs` at ~1,700 lines; and
@@ -734,7 +737,8 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   `Frontend/AudioOutputControllerTests.cs`, `Frontend/ViewerSnapshotBrokerTests.cs`,
   `Frontend/DisplayRefreshControllerTests.cs`, `Frontend/LibraryControllerTests.cs`, and
   `Frontend/SaveStateControllerTests.cs`, `Frontend/GameSessionControllerTests.cs`, and
-  `Frontend/CaptureControllerTests.cs`.
+  `Frontend/CaptureControllerTests.cs`, `Frontend/OverlayControllerTests.cs`, and
+  `Frontend/InputControllerTests.cs`.
   Remaining handler grouping in `MainWindow`/`Program.cs` is incremental for future
   feature work.
 - [X] **ARCH-06 - Host module boundaries, IPC decoupling, and Core file-I/O removal.**

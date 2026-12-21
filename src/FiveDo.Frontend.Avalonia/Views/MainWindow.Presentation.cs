@@ -911,8 +911,7 @@ public partial class MainWindow
             HideLoadingOverlay();
         }
 
-        _displayPresents++;
-        _presentCadence.Add(Stopwatch.GetTimestamp());
+        _overlayController.RecordPresentedFrame(Stopwatch.GetTimestamp());
     }
 
     private static bool HasVisibleContent(VdlFrame frame)

@@ -77,9 +77,10 @@ public partial class MainWindow
         // another window, so hotkeys and pad bindings keep working alongside the mouse.
         FocusManager.Focus(this);
         PointerPointProperties properties = e.GetCurrentPoint(VideoSurfaceHost).Properties;
-        _pointerLeftDown = properties.IsLeftButtonPressed;
-        _pointerMiddleDown = properties.IsMiddleButtonPressed;
-        _pointerRightDown = properties.IsRightButtonPressed;
+        _inputController.SetPointerButtons(
+            properties.IsLeftButtonPressed,
+            properties.IsMiddleButtonPressed,
+            properties.IsRightButtonPressed);
         UpdatePointerState(e.GetPosition(VideoSurfaceHost));
         e.Handled = true;
     }
@@ -92,19 +93,17 @@ public partial class MainWindow
         }
 
         PointerPointProperties properties = e.GetCurrentPoint(VideoSurfaceHost).Properties;
-        _pointerLeftDown = properties.IsLeftButtonPressed;
-        _pointerMiddleDown = properties.IsMiddleButtonPressed;
-        _pointerRightDown = properties.IsRightButtonPressed;
+        _inputController.SetPointerButtons(
+            properties.IsLeftButtonPressed,
+            properties.IsMiddleButtonPressed,
+            properties.IsRightButtonPressed);
         UpdatePointerState(e.GetPosition(VideoSurfaceHost));
         e.Handled = true;
     }
 
     private void OnVideoPointerExited(object? sender, PointerEventArgs e)
     {
-        _lastPointerPosition = null;
-        _pointerLeftDown = false;
-        _pointerMiddleDown = false;
-        _pointerRightDown = false;
+        _inputController.ClearPointerState();
         for (var port = 0; port < PbusEncoder.MaxPorts; port++)
         {
             if (_input.Devices.GetDevice(port) == InputDeviceType.Lightgun)
@@ -176,7 +175,7 @@ public partial class MainWindow
             frameHeight);
         var deltaX = 0;
         var deltaY = 0;
-        if (_lastPointerPosition is { } last)
+        if (_inputController.LastPointerPosition is { } last)
         {
             double scaleX = viewport.Width > 0 ? (double)frameWidth / viewport.Width : 1.0;
             double scaleY = viewport.Height > 0 ? (double)frameHeight / viewport.Height : 1.0;
@@ -184,7 +183,10 @@ public partial class MainWindow
             deltaY = (int)Math.Round((position.Y - last.Y) * scaleY * _settings.PointerScale);
         }
 
-        _lastPointerPosition = position;
+        _inputController.SetLastPointerPosition(position);
+        bool pointerLeft = _inputController.PointerLeftDown;
+        bool pointerMiddle = _inputController.PointerMiddleDown;
+        bool pointerRight = _inputController.PointerRightDown;
         var lightgunVisible = false;
         for (var port = 0; port < PbusEncoder.MaxPorts; port++)
         {
@@ -202,9 +204,9 @@ public partial class MainWindow
                         new MouseState(
                             mouse.DeltaX + deltaX,
                             mouse.DeltaY + deltaY,
-                            _pointerLeftDown,
-                            _pointerMiddleDown,
-                            _pointerRightDown,
+                            pointerLeft,
+                            pointerMiddle,
+                            pointerRight,
                             false));
                     break;
                 case InputDeviceType.Lightgun:
@@ -213,9 +215,9 @@ public partial class MainWindow
                         new LightgunState(
                             screenX,
                             screenY,
-                            _pointerLeftDown,
-                            _pointerRightDown,
-                            _pointerMiddleDown,
+                            pointerLeft,
+                            pointerRight,
+                            pointerMiddle,
                             OffScreen: false));
                     lightgunVisible = true;
                     break;
@@ -225,10 +227,10 @@ public partial class MainWindow
                         new ArcadeLightgunState(
                             screenX,
                             screenY,
-                            Trigger: _pointerLeftDown,
+                            Trigger: pointerLeft,
                             Service: false,
-                            Coins: _pointerRightDown,
-                            Start: _pointerMiddleDown,
+                            Coins: pointerRight,
+                            Start: pointerMiddle,
                             Holster: false,
                             OffScreen: false));
                     lightgunVisible = true;
@@ -284,8 +286,9 @@ public partial class MainWindow
             return;
         }
 
-        var keyName = KeyNames.Normalize(e.Key.ToString());
-        HotkeyAction hotkey = HotkeyRouter.Resolve(_inputProfile, keyName);
+        ResolvedHotkey resolvedKey = InputController.ResolveKey(_inputProfile, e.Key);
+        var keyName = resolvedKey.KeyName;
+        HotkeyAction hotkey = resolvedKey.Action;
 
         if (_quickMenuOpen)
         {
@@ -374,11 +377,7 @@ public partial class MainWindow
             return;
         }
 
-        if ((hotkey is HotkeyAction.Pause
-                or HotkeyAction.ToggleFastForward
-                or HotkeyAction.SlowMotion
-                or HotkeyAction.ToggleGamegun)
-            && !_heldToggleKeys.Add(e.Key))
+        if (!_inputController.AcceptToggleHotkey(hotkey, e.Key))
         {
             // Ignore auto-repeat while the key is held; these actions toggle state.
             e.Handled = true;
@@ -428,13 +427,14 @@ public partial class MainWindow
 
     private bool ShouldUseDesktopGamepadNavigation()
     {
-        if (_machine is null || _quickMenuOpen || LibraryView.IsVisible)
-        {
-            return true;
-        }
-
-        Window? active = GetActiveDesktopWindow();
-        return active is not null && !ReferenceEquals(active, this);
+        Window? active = _machine is not null && !_quickMenuOpen && !LibraryView.IsVisible
+            ? GetActiveDesktopWindow()
+            : null;
+        return InputController.ShouldUseDesktopGamepadNavigation(
+            _machine is not null,
+            _quickMenuOpen,
+            LibraryView.IsVisible,
+            active is not null && !ReferenceEquals(active, this));
     }
 
     private static Window? GetActiveDesktopWindow()
@@ -470,7 +470,7 @@ public partial class MainWindow
         }
 
         Window active = GetActiveDesktopWindow() ?? this;
-        DesktopGamepadAction action = _desktopGamepad.Update(
+        DesktopGamepadAction action = _inputController.UpdateDesktopGamepad(
             _gamepad.GetRawState(0),
             Environment.TickCount64);
         if (action == DesktopGamepadAction.None)
@@ -478,7 +478,9 @@ public partial class MainWindow
             return;
         }
 
-        if (_quickMenuOpen && ReferenceEquals(active, this))
+        if (InputController.ShouldHandleQuickMenuGamepadAction(
+                _quickMenuOpen,
+                ReferenceEquals(active, this)))
         {
             HandleQuickMenuGamepadAction(action);
             return;
@@ -592,13 +594,16 @@ public partial class MainWindow
 
     private void FocusLibraryForController()
     {
-        Control target = GridLibraryList.IsVisible
-            ? GridLibraryList
-            : ListLibraryList.IsVisible
-                ? ListLibraryList
-                : CoverlessListLibraryList.IsVisible
-                    ? CoverlessListLibraryList
-                    : SearchBox;
+        Control target = InputController.ResolveLibraryFocusTarget(
+            GridLibraryList.IsVisible,
+            ListLibraryList.IsVisible,
+            CoverlessListLibraryList.IsVisible) switch
+        {
+            LibraryFocusTarget.Grid => GridLibraryList,
+            LibraryFocusTarget.List => ListLibraryList,
+            LibraryFocusTarget.CoverlessList => CoverlessListLibraryList,
+            _ => SearchBox,
+        };
         _ = FocusManager.Focus(target, NavigationMethod.Directional);
     }
 
@@ -803,7 +808,7 @@ public partial class MainWindow
 
     private void StartFastForward()
     {
-        if (_fastForwardHeld)
+        if (_inputController.IsFastForwardHeld)
         {
             return;
         }
@@ -814,7 +819,7 @@ public partial class MainWindow
             return;
         }
 
-        _fastForwardHeld = true;
+        _inputController.MarkFastForwardHeld();
         if (_capture.IsMp4Recording)
         {
             StopMp4Recording();
@@ -854,7 +859,7 @@ public partial class MainWindow
 
     private void ToggleFastForward()
     {
-        if (_fastForwardHeld)
+        if (_inputController.IsFastForwardHeld)
         {
             StopFastForward();
         }
@@ -912,7 +917,7 @@ public partial class MainWindow
 
     private void CancelFastForward()
     {
-        _fastForwardHeld = false;
+        _inputController.ClearFastForwardHeld();
         if (FastForwardMenuItem is not null)
         {
             FastForwardMenuItem.IsChecked = false;
@@ -927,7 +932,7 @@ public partial class MainWindow
     /// <inheritdoc />
     protected override void OnKeyUp(KeyEventArgs e)
     {
-        _heldToggleKeys.Remove(e.Key);
+        _inputController.ReleaseToggleKey(e.Key);
         if (_quickMenuOpen)
         {
             base.OnKeyUp(e);
@@ -941,8 +946,9 @@ public partial class MainWindow
             return;
         }
 
-        var keyName = KeyNames.Normalize(e.Key.ToString());
-        HotkeyAction hotkey = HotkeyRouter.Resolve(_inputProfile, keyName);
+        ResolvedHotkey resolvedKey = InputController.ResolveKey(_inputProfile, e.Key);
+        var keyName = resolvedKey.KeyName;
+        HotkeyAction hotkey = resolvedKey.Action;
         if (hotkey == HotkeyAction.FastForward)
         {
             StopFastForward();
