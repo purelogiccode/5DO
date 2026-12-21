@@ -1404,8 +1404,7 @@ public partial class MainWindow
 
             var settingsSaved = SettingsPersistence.Save(_settings);
             UpdateRecentMenu();
-            _lastAutoSaveFrame = -1;
-            _lastAutoSaveUtc = DateTimeOffset.UtcNow;
+            _saveState.ResetAutoSaveTracking(DateTimeOffset.UtcNow);
             UpdateAutoSaveMenu();
             UpdateEmulationHeader();
             var biosText = string.IsNullOrWhiteSpace(_biosMd5)

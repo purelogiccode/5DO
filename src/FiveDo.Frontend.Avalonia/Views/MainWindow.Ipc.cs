@@ -204,8 +204,8 @@ public partial class MainWindow
             TargetFps: core?.TargetFramesPerSecond ?? 0,
             PresentedFps: core?.PresentedFramesPerSecond ?? 0,
             Speed: _runner?.SpeedMultiplier ?? 1,
-            SaveSlot: _slots.CurrentSlot,
-            SaveSlotCount: _slots.SlotCount);
+            SaveSlot: _saveState.Slots.CurrentSlot,
+            SaveSlotCount: _saveState.Slots.SlotCount);
     }
 
     private IpcGameResult BuildIpcGame()
@@ -314,21 +314,21 @@ public partial class MainWindow
             throw new IpcCommandException(IpcErrorCodes.SessionNotRunning, "No game is loaded.");
         }
 
-        int slot = requestedSlot ?? _slots.CurrentSlot;
-        if (slot < 0 || slot >= _slots.SlotCount)
+        int slot = requestedSlot ?? _saveState.Slots.CurrentSlot;
+        if (slot < 0 || slot >= _saveState.Slots.SlotCount)
         {
             throw new IpcCommandException(
                 IpcErrorCodes.InvalidArgument,
-                $"The slot must be between 0 and {_slots.SlotCount - 1}.");
+                $"The slot must be between 0 and {_saveState.Slots.SlotCount - 1}.");
         }
 
-        _slots.Select(slot);
+        _saveState.SelectSlot(slot);
         try
         {
             _runner.Invoke(() =>
             {
                 var discHash = _disc is null ? string.Empty : GameId.Compute(_disc);
-                _slots.Save(
+                _saveState.Slots.Save(
                     _machine,
                     discHash,
                     _gameName,
@@ -365,7 +365,7 @@ public partial class MainWindow
             slot + 1,
             _gameName);
         RefreshContinueShelf();
-        return new IpcSlotResult(slot, _slots.GetStatePath(slot), _machine.FramesExecuted);
+        return new IpcSlotResult(slot, _saveState.Slots.GetStatePath(slot), _machine.FramesExecuted);
     }
 
     private IpcSlotResult LoadForIpc(int? requestedSlot)
@@ -389,15 +389,15 @@ public partial class MainWindow
             throw new IpcCommandException(IpcErrorCodes.SessionNotRunning, "No game is loaded.");
         }
 
-        int slot = requestedSlot ?? _slots.CurrentSlot;
-        if (slot < 0 || slot >= _slots.SlotCount)
+        int slot = requestedSlot ?? _saveState.Slots.CurrentSlot;
+        if (slot < 0 || slot >= _saveState.Slots.SlotCount)
         {
             throw new IpcCommandException(
                 IpcErrorCodes.InvalidArgument,
-                $"The slot must be between 0 and {_slots.SlotCount - 1}.");
+                $"The slot must be between 0 and {_saveState.Slots.SlotCount - 1}.");
         }
 
-        if (!_slots.Exists(slot))
+        if (!_saveState.Slots.Exists(slot))
         {
             throw new IpcCommandException(
                 IpcErrorCodes.SlotUnavailable,
@@ -410,7 +410,7 @@ public partial class MainWindow
         {
             try
             {
-                info = _slots.LoadWithProgress(
+                info = _saveState.Slots.LoadWithProgress(
                     _machine,
                     slot,
                     _gameId,
@@ -468,7 +468,7 @@ public partial class MainWindow
             slot + 1);
         UpdateSlotText();
         PersistSlot();
-        return new IpcSlotResult(slot, _slots.GetStatePath(slot), info?.FramesExecuted ?? 0);
+        return new IpcSlotResult(slot, _saveState.Slots.GetStatePath(slot), info?.FramesExecuted ?? 0);
     }
 
     private async ValueTask<IpcScreenshotResult> CaptureScreenshotForIpcAsync(

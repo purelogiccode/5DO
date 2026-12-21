@@ -903,7 +903,7 @@ public partial class MainWindow
             AutoSaveManager? source = null;
             string? autoDirectory = Path.GetDirectoryName(entry.StatePath);
             if (!string.IsNullOrWhiteSpace(autoDirectory)
-                && !PathsEqual(autoDirectory, _autoSave.Directory))
+                && !PathsEqual(autoDirectory, _saveState.AutoSave.Directory))
             {
                 string legacyRoot = Path.GetFullPath(_settings.SaveDirectory);
                 if (PathsEqual(autoDirectory, Path.Combine(legacyRoot, "autosave")))
@@ -919,7 +919,7 @@ public partial class MainWindow
             SaveStateSlotManager? source = null;
             string? stateDirectory = Path.GetDirectoryName(entry.StatePath);
             if (!string.IsNullOrWhiteSpace(stateDirectory)
-                && !PathsEqual(stateDirectory, _slots.Directory))
+                && !PathsEqual(stateDirectory, _saveState.Slots.Directory))
             {
                 source = new SaveStateSlotManager(stateDirectory, _settings.SaveSlotCount);
             }

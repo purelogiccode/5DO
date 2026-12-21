@@ -102,7 +102,7 @@ public partial class MainWindow
             }
 
             _running = true;
-            _lastAutoSaveUtc = DateTimeOffset.UtcNow;
+            _saveState.MarkAutoSaveIntervalStart(DateTimeOffset.UtcNow);
             ApplyGdbStubSettings();
             if (_runner.IsRunning)
             {

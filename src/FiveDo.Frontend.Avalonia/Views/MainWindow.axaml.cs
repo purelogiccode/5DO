@@ -77,10 +77,7 @@ public partial class MainWindow : Window, IDisposable
     private DispatcherTimer? _gamepadHotkeyTimer;
     private InputManager _input;
     private InputProfile _inputProfile;
-    private SaveStateSlotManager _slots;
-    private AutoSaveManager _autoSave;
-    private DateTimeOffset _lastAutoSaveUtc;
-    private long _lastAutoSaveFrame = -1;
+    private readonly SaveStateController _saveState;
     private bool _gameSessionActive;
     private bool _lastOpenLoadedManualSlot;
     private InputRecorder? _inputRecorder;
@@ -319,13 +316,7 @@ public partial class MainWindow : Window, IDisposable
         ];
         ApplyOsdSettings();
         ApplyVideoPresentationSettings();
-        _settings.SaveDirectory = _settings.ResolveSaveDirectory();
-        _settings.SaveSlotCount = Math.Clamp(_settings.SaveSlotCount, 1, 100);
-        SaveStateLayout.MigrateLegacyLayout(_settings.SaveDirectory);
-        _slots = new SaveStateSlotManager(_settings.SaveDirectory, _settings.SaveSlotCount);
-        _slots.Select(Math.Clamp(_settings.SaveSlot, 0, _slots.SlotCount - 1));
-        _autoSave = new AutoSaveManager(_settings.SaveDirectory);
-        _lastAutoSaveUtc = DateTimeOffset.UtcNow;
+        _saveState = new SaveStateController(_settings, DateTimeOffset.UtcNow);
         _inputProfile = _settings.Input;
         _gamepad = PlatformGamepadBackend.TryCreate(_inputProfile, _logger);
         _input = CreateInputManager();
@@ -750,14 +741,14 @@ public partial class MainWindow : Window, IDisposable
 
                 var resumed = !_lastOpenLoadedManualSlot
                     && _settings.AutoResumeEnabled
-                    && _autoSave.Exists
+                    && _saveState.AutoSave.Exists
                     && TryResumeAutoSave(announce: true);
                 if (resumed || _lastOpenLoadedManualSlot || startupDisc is not null)
                 {
                     StartEmulation(showGameView: true);
                     TryStartAutomatedNetplay();
                 }
-                else if (!_settings.AutoResumeEnabled && _autoSave.Exists)
+                else if (!_settings.AutoResumeEnabled && _saveState.AutoSave.Exists)
                 {
                     StatusText.Text = "Autosave available: Emulation > Resume Autosave.";
                     ShowOsd("Autosave available: Emulation > Resume Autosave.");

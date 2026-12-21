@@ -653,7 +653,7 @@ public partial class MainWindow
                 : "Connect Gamegun";
         QuickMenuSubtitleText.Text = _machine is null
             ? "No machine loaded."
-            : $"{_gameName} · frame {_machine.FramesExecuted} · slot {_slots.CurrentSlot + 1}";
+            : $"{_gameName} · frame {_machine.FramesExecuted} · slot {_saveState.CurrentSlot + 1}";
     }
 
     private void MoveQuickMenuFocus(int delta)

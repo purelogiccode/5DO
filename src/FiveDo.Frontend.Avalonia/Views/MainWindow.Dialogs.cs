@@ -521,7 +521,7 @@ public partial class MainWindow
         bool allSlots = string.IsNullOrWhiteSpace(_gameId);
         bool allowLoad = !allSlots && !IsRetroAchievementsHardcore;
         var window = new SaveSlotsWindow(
-            _slots,
+            _saveState.Slots,
             slot =>
             {
                 if (_machine is null)
@@ -532,7 +532,7 @@ public partial class MainWindow
                 try
                 {
                     SaveStateSlotInfo? result = null;
-                    _runner!.Invoke(() => result = _slots.Save(
+                    _runner!.Invoke(() => result = _saveState.Slots.Save(
                         _machine,
                         _gameId,
                         _gameName,
@@ -565,7 +565,7 @@ public partial class MainWindow
                     {
                         _runner!.Invoke(() =>
                         {
-                            _slots.LoadWithProgress(
+                            _saveState.Slots.LoadWithProgress(
                                 _machine,
                                 slot,
                                 _gameId,
@@ -596,7 +596,7 @@ public partial class MainWindow
                     }
                 }
             },
-            slot => _slots.Delete(slot),
+            slot => _saveState.Slots.Delete(slot),
             allowLoad,
             _gameId,
             allSlots

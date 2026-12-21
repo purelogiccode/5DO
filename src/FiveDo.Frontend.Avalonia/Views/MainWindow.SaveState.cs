@@ -100,21 +100,23 @@ public partial class MainWindow
 
     private void SaveStateToCurrentSlot()
     {
-        if (_machine is null)
+        SaveStateSavePlan plan = _saveState.PlanSaveState(_machine is not null);
+        if (!plan.Allowed)
         {
-            StatusText.Text = "Nothing to save.";
-            ShowOsd("Nothing to save.", OsdSeverity.Warning);
+            StatusText.Text = plan.Message;
+            ShowOsd(plan.Message, OsdSeverity.Warning);
             return;
         }
 
-        var slot = _slots.CurrentSlot;
+        FiveDoMachine machine = _machine!;
+        var slot = _saveState.CurrentSlot;
         try
         {
             _runner!.Invoke(() =>
             {
                 var discHash = _gameId;
-                _slots.Save(
-                    _machine,
+                _saveState.Slots.Save(
+                    machine,
                     discHash,
                     _gameName,
                     slot,
@@ -156,44 +158,42 @@ public partial class MainWindow
 
     private void LoadStateFromCurrentSlot()
     {
-        LoadSaveSlot(_slots.CurrentSlot);
+        LoadSaveSlot(_saveState.CurrentSlot);
     }
 
     private void LoadSaveSlot(int slot, SaveStateSlotManager? manager = null)
     {
-        if (_netplay is not null)
+        SaveStateLoadPlan plan = _saveState.PlanLoadSlot(
+            slot,
+            manager,
+            _netplay is not null,
+            IsRetroAchievementsHardcore,
+            _machine is not null);
+        if (!plan.Allowed)
         {
-            ShowOsd("Stop the netplay session before loading a state.", OsdSeverity.Warning);
+            if (plan.ReportStatus)
+            {
+                StatusText.Text = plan.Message;
+            }
+
+            ShowOsd(plan.Message, OsdSeverity.Warning);
             return;
         }
 
-        if (IsRetroAchievementsHardcore)
-        {
-            StatusText.Text = "Save states are disabled in RetroAchievements hardcore mode.";
-            ShowOsd("Save states are disabled in RetroAchievements hardcore mode.", OsdSeverity.Warning);
-            return;
-        }
-
-        SaveStateSlotManager source = manager ?? _slots;
-        if (_machine is null || !source.Exists(slot))
-        {
-            StatusText.Text = $"Slot {slot + 1} is empty.";
-            ShowOsd($"Slot {slot + 1} is empty.", OsdSeverity.Warning);
-            return;
-        }
-
+        SaveStateSlotManager source = plan.Source!;
+        FiveDoMachine machine = _machine!;
         Exception? loadError = null;
         _runner!.Invoke(() =>
         {
             try
             {
                 source.LoadWithProgress(
-                    _machine,
+                    machine,
                     slot,
                     _gameId,
                     out byte[]? achievementsProgress,
                     _patchSetHash);
-                _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                _inputRecorder?.ResetTimeline(machine.FramesExecuted);
                 _input.Reset();
                 if (achievementsProgress is null
                     || _achievements?.ImportProgress(achievementsProgress) != true)
@@ -223,18 +223,18 @@ public partial class MainWindow
         }
 
         ResetFrameInterpolation();
-        if (_machine.StateWarnings.Count > 0)
+        if (machine.StateWarnings.Count > 0)
         {
-            StatusText.Text = $"State loaded with warnings: {string.Join(" ", _machine.StateWarnings)}";
-            ShowOsd($"State loaded with warnings: {string.Join(" ", _machine.StateWarnings)}", OsdSeverity.Warning);
+            StatusText.Text = $"State loaded with warnings: {string.Join(" ", machine.StateWarnings)}";
+            ShowOsd($"State loaded with warnings: {string.Join(" ", machine.StateWarnings)}", OsdSeverity.Warning);
             // A state saved with a different BIOS, disc, option set, or clock loads
             // successfully with warnings; that is a user condition, not a defect.
             _logger.ForCategory(LogCategory.State).WithoutBugReport().Warning(
                 "State loaded from slot {Slot} with warnings: {Warnings}",
                 slot + 1,
-                string.Join(" ", _machine.StateWarnings));
+                string.Join(" ", machine.StateWarnings));
         }
-        else if (_machine.StateNotes.Count > 0)
+        else if (machine.StateNotes.Count > 0)
         {
             // Version drift is informational: the state loaded completely.
             StatusText.Text = $"State loaded: slot {slot + 1}.";
@@ -242,7 +242,7 @@ public partial class MainWindow
             _logger.ForCategory(LogCategory.State).Information(
                 "State loaded from slot {Slot} with notes: {Notes}",
                 slot + 1,
-                string.Join(" ", _machine.StateNotes));
+                string.Join(" ", machine.StateNotes));
         }
         else
         {
@@ -253,9 +253,9 @@ public partial class MainWindow
 
         // The slot manager now points at the loaded slot, so the quick-save shortcut and
         // the slot badge stay in sync with the state the user just resumed.
-        if (!ReferenceEquals(source, _slots))
+        if (!ReferenceEquals(source, _saveState.Slots))
         {
-            _slots.Select(slot);
+            _saveState.SelectSlot(slot);
         }
 
         UpdateSlotText();
@@ -274,8 +274,8 @@ public partial class MainWindow
     {
         try
         {
-            var removed = _autoSave.Delete();
-            _lastAutoSaveFrame = -1;
+            var removed = _saveState.AutoSave.Delete();
+            _saveState.ClearAutoSaveFrame();
             StatusText.Text = removed ? "Autosave deleted." : "There is no autosave to delete.";
             ShowOsd(StatusText.Text, removed ? OsdSeverity.Success : OsdSeverity.Warning);
         }
@@ -300,52 +300,42 @@ public partial class MainWindow
     /// <returns><see langword="true"/> when a state was loaded.</returns>
     private bool TryResumeAutoSave(bool announce, AutoSaveManager? source = null)
     {
-        AutoSaveManager autoSave = source ?? _autoSave;
-        if (_machine is null || _runner is null)
+        AutoSaveResumePlan plan = _saveState.PlanResumeAutoSave(
+            source,
+            IsRetroAchievementsHardcore,
+            _machine is not null,
+            _runner is not null);
+        if (!plan.Allowed)
         {
             if (announce)
             {
-                StatusText.Text = "Open a disc before resuming an autosave.";
+                StatusText.Text = plan.Message;
+                if (plan.ShowOsdWhenAnnounced)
+                {
+                    ShowOsd(plan.Message, OsdSeverity.Warning);
+                }
             }
 
             return false;
         }
 
-        if (IsRetroAchievementsHardcore)
-        {
-            if (announce)
-            {
-                StatusText.Text = "Autosave restore is disabled in RetroAchievements hardcore mode.";
-                ShowOsd(StatusText.Text, OsdSeverity.Warning);
-            }
-
-            return false;
-        }
-
-        if (!autoSave.Exists)
-        {
-            if (announce)
-            {
-                StatusText.Text = "No autosave is available.";
-            }
-
-            return false;
-        }
-
+        AutoSaveManager autoSave = plan.AutoSave;
+        FiveDoMachine machine = _machine!;
+        CoreRunner runner = _runner!;
         var result = new AutoSaveLoadResult(false, "The autosave could not be restored.");
         try
         {
-            _runner.Invoke(() =>
+            runner.Invoke(() =>
             {
                 result = autoSave.TryLoad(
-                    _machine,
+                    machine,
                     _gameId,
                     _biosMd5,
                     out byte[]? progress,
                     _patchSetHash);
                 if (result.Loaded)
                 {
-                    _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                    _inputRecorder?.ResetTimeline(machine.FramesExecuted);
                     if (progress is null || _achievements?.ImportProgress(progress) != true)
                     {
                         _achievements?.ResetRuntime();
@@ -381,8 +371,7 @@ public partial class MainWindow
             return false;
         }
 
-        _lastAutoSaveFrame = _machine.FramesExecuted;
-        _lastAutoSaveUtc = DateTimeOffset.UtcNow;
+        _saveState.MarkAutoSaveLoaded(machine.FramesExecuted, DateTimeOffset.UtcNow);
         RefreshOverscanSettings();
         _presentation.Frames.ResetAutoCrop();
         UpdateAutoSaveMenu();
@@ -391,46 +380,42 @@ public partial class MainWindow
             StatusText.Text = result.Message;
             ShowOsd(
                 result.Message,
-                _machine.StateWarnings.Count == 0 ? OsdSeverity.Success : OsdSeverity.Warning);
+                machine.StateWarnings.Count == 0 ? OsdSeverity.Success : OsdSeverity.Warning);
         }
 
         _logger.ForCategory(LogCategory.State).Information(
             "Autosave restored at frame {Frame} for {Game}.",
-            _machine.FramesExecuted,
+            machine.FramesExecuted,
             _gameName);
         return true;
     }
 
     private bool TryLoadLastManualSlot()
     {
-        if (_machine is null || string.IsNullOrWhiteSpace(_gameId))
+        if (_machine is null)
         {
             return false;
         }
 
-        SaveStateSlotInfo? newest = _slots.List()
-            .Where(slot => slot.Exists
-                && slot.SavedAtUtc is not null
-                && string.Equals(slot.GameId, _gameId, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(slot => slot.SavedAtUtc)
-            .FirstOrDefault();
+        SaveStateSlotInfo? newest = _saveState.FindNewestManualSlot(_gameId);
         if (newest is null)
         {
             return false;
         }
 
+        FiveDoMachine machine = _machine;
         SaveStateSlotInfo? loaded = null;
         try
         {
             _runner!.Invoke(() =>
             {
-                loaded = _slots.LoadWithProgress(
-                    _machine,
+                loaded = _saveState.Slots.LoadWithProgress(
+                    machine,
                     newest.Slot,
                     _gameId,
                     out byte[]? progress,
                     _patchSetHash);
-                _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                _inputRecorder?.ResetTimeline(machine.FramesExecuted);
                 _input.Reset();
                 if (progress is null || _achievements?.ImportProgress(progress) != true)
                 {
@@ -456,13 +441,12 @@ public partial class MainWindow
             return false;
         }
 
-        _lastAutoSaveFrame = _machine.FramesExecuted;
-        _lastAutoSaveUtc = DateTimeOffset.UtcNow;
+        _saveState.MarkAutoSaveLoaded(machine.FramesExecuted, DateTimeOffset.UtcNow);
         _logger.ForCategory(LogCategory.State).Information(
             "Loaded manual save slot {Slot} ({Name}) at frame {Frame} when {Game} opened.",
             loaded.Slot,
             loaded.DisplayName,
-            _machine.FramesExecuted,
+            machine.FramesExecuted,
             _gameName);
         ShowOsd($"Loaded slot {loaded.DisplaySlot} ({loaded.DisplayName}).");
         return true;
@@ -470,23 +454,6 @@ public partial class MainWindow
 
     private void TryWriteIntervalAutoSave()
     {
-        if (!_settings.AutoSaveEnabled
-            || !_running
-            || _machine is null
-            || _disc is null
-            || IsRetroAchievementsHardcore
-            || _movieRecorder is not null
-            || _moviePlaybackSource is not null)
-        {
-            return;
-        }
-
-        if (DateTimeOffset.UtcNow - _lastAutoSaveUtc
-            < TimeSpan.FromSeconds(_settings.ResolveAutoSaveIntervalSeconds()))
-        {
-            return;
-        }
-
         WriteAutoSave("interval");
     }
 
@@ -496,20 +463,26 @@ public partial class MainWindow
     /// <param name="reason">Short reason used in the log: pause, exit, or interval.</param>
     private void WriteAutoSave(string reason)
     {
-        if (!_settings.AutoSaveEnabled
-            || !_gameSessionActive
-            || _machine is null
-            || _disc is null
-            || _runner is null
-            || _machine.Cdrom.OdeSaveStateBlocked
-            || IsRetroAchievementsHardcore
-            || _movieRecorder is not null
-            || _moviePlaybackSource is not null)
+        AutoSaveTrigger trigger = reason switch
         {
-            return;
-        }
-
-        if (_machine.FramesExecuted == _lastAutoSaveFrame && _autoSave.Exists)
+            "interval" => AutoSaveTrigger.Interval,
+            "exit" => AutoSaveTrigger.Exit,
+            _ => AutoSaveTrigger.Pause,
+        };
+        AutoSaveDecision decision = _saveState.EvaluateAutoSave(new AutoSaveContext(
+            trigger,
+            _settings,
+            DateTimeOffset.UtcNow,
+            _running,
+            _gameSessionActive,
+            _machine is not null,
+            _disc is not null,
+            _runner is not null,
+            IsRetroAchievementsHardcore,
+            _movieRecorder is not null || _moviePlaybackSource is not null,
+            _machine?.Cdrom.OdeSaveStateBlocked == true,
+            _machine?.FramesExecuted ?? 0));
+        if (!decision.ShouldWrite)
         {
             return;
         }
@@ -517,20 +490,20 @@ public partial class MainWindow
         try
         {
             byte[]? progress = _achievements?.ExportProgress();
-            _runner.Invoke(() => _autoSave.Save(
-                _machine,
+            FiveDoMachine machine = _machine!;
+            _runner!.Invoke(() => _saveState.AutoSave.Save(
+                machine,
                 _gameId,
                 _gameName,
                 progress,
                 _patchSetHash));
-            _lastAutoSaveFrame = _machine.FramesExecuted;
-            _lastAutoSaveUtc = DateTimeOffset.UtcNow;
+            _saveState.RecordAutoSaveWritten(machine.FramesExecuted, DateTimeOffset.UtcNow);
             UpdateAutoSaveMenu();
             RefreshContinueShelf();
             _logger.ForCategory(LogCategory.State).Information(
                 "Autosave written on {Reason} at frame {Frame} for {Game}.",
                 reason,
-                _lastAutoSaveFrame,
+                _saveState.LastAutoSaveFrame,
                 _gameName);
         }
         catch (Exception exception) when (exception is InvalidStateException
@@ -542,7 +515,7 @@ public partial class MainWindow
             or InvalidOperationException)
         {
             // The autosave is a convenience copy. A failed write must never block a pause or exit.
-            _lastAutoSaveUtc = DateTimeOffset.UtcNow;
+            _saveState.RecordAutoSaveFailure(DateTimeOffset.UtcNow);
             _logger.ForCategory(LogCategory.State).WithoutBugReport().Warning(
                 exception,
                 "Autosave failed on {Reason}.",
@@ -552,7 +525,7 @@ public partial class MainWindow
 
     private void UpdateAutoSaveMenu()
     {
-        var available = _autoSave.Exists;
+        var available = _saveState.AutoSave.Exists;
         ResumeAutoSaveMenuItem.IsEnabled = available
             && _machine is not null
             && !IsRetroAchievementsHardcore;
@@ -566,11 +539,11 @@ public partial class MainWindow
 
     private void SelectPreviousSlot()
     {
-        _slots.Previous();
+        _saveState.SelectPreviousSlot();
         PersistSlot();
         UpdateSlotText();
-        StatusText.Text = $"Selected slot {_slots.CurrentSlot + 1}.";
-        ShowOsd($"Selected slot {_slots.CurrentSlot + 1}");
+        StatusText.Text = $"Selected slot {_saveState.CurrentSlot + 1}.";
+        ShowOsd($"Selected slot {_saveState.CurrentSlot + 1}");
     }
 
     private void OnNextSlot(object? sender, RoutedEventArgs e)
@@ -580,22 +553,22 @@ public partial class MainWindow
 
     private void SelectNextSlot()
     {
-        _slots.Next();
+        _saveState.SelectNextSlot();
         PersistSlot();
         UpdateSlotText();
-        StatusText.Text = $"Selected slot {_slots.CurrentSlot + 1}.";
-        ShowOsd($"Selected slot {_slots.CurrentSlot + 1}");
+        StatusText.Text = $"Selected slot {_saveState.CurrentSlot + 1}.";
+        ShowOsd($"Selected slot {_saveState.CurrentSlot + 1}");
     }
 
     private void PersistSlot()
     {
-        _settings.SaveSlot = _slots.CurrentSlot;
+        _settings.SaveSlot = _saveState.CurrentSlot;
         SettingsPersistence.Save(_settings);
     }
 
     private void UpdateSlotText()
     {
-        SlotText.Text = $"Slot {_slots.CurrentSlot + 1}/{_slots.SlotCount}";
+        SlotText.Text = $"Slot {_saveState.CurrentSlot + 1}/{_saveState.SlotCount}";
     }
 
     /// <summary>
@@ -604,26 +577,7 @@ public partial class MainWindow
     /// </summary>
     private void RefreshSaveStateManagers()
     {
-        _settings.SaveDirectory = _settings.ResolveSaveDirectory();
-        _settings.SaveSlotCount = Math.Clamp(_settings.SaveSlotCount, 1, 100);
-        SaveStateLayout.MigrateLegacyLayout(_settings.SaveDirectory);
-        if (string.IsNullOrWhiteSpace(_gameId))
-        {
-            _slots = new SaveStateSlotManager(_settings.SaveDirectory, _settings.SaveSlotCount);
-            _autoSave = new AutoSaveManager(_settings.SaveDirectory);
-        }
-        else
-        {
-            _slots = SaveStateSlotManager.ForGame(
-                _settings.SaveDirectory,
-                _gameId,
-                _settings.SaveSlotCount);
-            _autoSave = AutoSaveManager.ForGame(_settings.SaveDirectory, _gameId);
-        }
-
-        _slots.Select(Math.Clamp(_settings.SaveSlot, 0, _slots.SlotCount - 1));
-        _lastAutoSaveFrame = -1;
-        _lastAutoSaveUtc = DateTimeOffset.UtcNow;
+        _saveState.RefreshManagers(_settings, _gameId, DateTimeOffset.UtcNow);
         UpdateSlotText();
         UpdateAutoSaveMenu();
     }

@@ -419,7 +419,8 @@ lines from the current VDLP state for the optional multitask path.
   library, dialogs, viewers, settings, overlay, presentation, machine, input, IPC,
   netplay, debug). `DisplayRefreshController` owns display refresh, VRR,
   frame-interpolation state, and renderer policy; `LibraryController` owns library
-  filter/sort/paging state and selection sync; `AudioOutputController` owns live
+  filter/sort/paging state and selection sync; `SaveStateController` owns slot/autosave
+  managers and scheduling decisions; `AudioOutputController` owns live
   OpenAL output and device notices;
   `ViewerSnapshotBroker<T>` owns viewer snapshot handoff; `PresentationController`,
   `PresentationFramePipeline`, `CpuFrameSurface`, and `OsdOverlayPresenter` own
