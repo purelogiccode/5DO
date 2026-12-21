@@ -290,6 +290,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         _decrementerZeroCycles = (long)TimeBaseDivisor << 32;
         _reservationAddress = 0;
         _reservationValid = false;
+        ResetInstructionTimingState();
         _spr[SprHid0] = 1;
     }
 
@@ -300,6 +301,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         if ((_irqPending & 0x07) != 0 && (_msr & MsrEe) != 0)
         {
             TakeInterrupt(_pc);
+            ResetInstructionTimingState();
             _cycles++;
             return;
         }
@@ -308,6 +310,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         {
             // MSR[POW] sleeps until an enabled interrupt is delivered; MAME saves
             // the instruction after MTMSR as the resume PC.
+            ResetInstructionTimingState();
             _cycles++;
             return;
         }
@@ -321,11 +324,13 @@ public sealed partial class PowerPc602 : IM2Stateful
         catch (CpuException exception)
         {
             TakeException(exception, pc);
+            ResetInstructionTimingState();
             _cycles++;
             return;
         }
 
         _pc = pc + 4;
+        _instructionModifiedCr = false;
         try
         {
             ExecuteInstruction(instruction, pc);
@@ -333,9 +338,16 @@ public sealed partial class PowerPc602 : IM2Stateful
         catch (CpuException exception)
         {
             TakeException(exception, pc);
+            ResetInstructionTimingState();
+            _cycles++;
+            return;
         }
 
-        _cycles++;
+        int cycles = ApplyInstructionTiming(instruction, pc);
+        if (cycles > 0)
+        {
+            _cycles += (ulong)cycles;
+        }
     }
 
     private void UpdateDecrementer()
@@ -437,6 +449,9 @@ public sealed partial class PowerPc602 : IM2Stateful
         writer.WriteUInt32(_irqPending);
         writer.WriteUInt32(_reservationAddress);
         writer.WriteBoolean(_reservationValid);
+        writer.WriteInt32(_pendingCycles);
+        writer.WriteInt32(_unflushedCycles);
+        writer.WriteBoolean(_previousModifiedCr);
         for (int i = 0; i < _gpr.Length; i++)
         {
             writer.WriteUInt32(_gpr[i]);
@@ -473,6 +488,10 @@ public sealed partial class PowerPc602 : IM2Stateful
         _irqPending = reader.ReadUInt32();
         _reservationAddress = reader.ReadUInt32();
         _reservationValid = reader.ReadBoolean();
+        _pendingCycles = reader.ReadInt32();
+        _unflushedCycles = reader.ReadInt32();
+        _previousModifiedCr = reader.ReadBoolean();
+        _instructionModifiedCr = false;
         for (int i = 0; i < _gpr.Length; i++)
         {
             _gpr[i] = reader.ReadUInt32();

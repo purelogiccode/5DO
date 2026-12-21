@@ -276,6 +276,130 @@ public sealed class PowerPc602InstructionTests
     }
 
     [Fact]
+    public void StepCycle_ModelsMameMultiCycleInstructionStall()
+    {
+        PowerPc602 cpu = CreateCpu(out M2Memory memory);
+        memory.WriteUInt32(0x00, DForm(0x07, 3, 3, 2)); // mulli r3,r3,2 (2 cycles)
+        memory.WriteUInt32(0x04, DForm(0x0E, 4, 4, 1)); // addi r4,r4,1 (1 cycle)
+        cpu.Gpr[3] = 3;
+        cpu.Gpr[4] = 5;
+
+        cpu.StepCycle();
+        Assert.Equal(0x04u, cpu.Pc);
+        Assert.Equal(6u, cpu.Gpr[3]);
+        Assert.Equal(1ul, cpu.CpuCycles);
+
+        cpu.StepCycle();
+        Assert.Equal(0x04u, cpu.Pc);
+        Assert.Equal(2ul, cpu.CpuCycles);
+
+        cpu.StepCycle();
+        Assert.Equal(0x08u, cpu.Pc);
+        Assert.Equal(6u, cpu.Gpr[4]);
+        Assert.Equal(3ul, cpu.CpuCycles);
+    }
+
+    [Fact]
+    public void StepCycle_FoldsUnconditionalBranchAfterArithmetic()
+    {
+        PowerPc602 cpu = CreateCpu(out M2Memory memory);
+        memory.WriteUInt32(0x00, DForm(0x0E, 3, 3, 1)); // addi r3,r3,1 (1 cycle)
+        memory.WriteUInt32(0x04, 0x4800_0008); // b +8 -> 0x0c (folded, 0 cycles)
+        memory.WriteUInt32(0x08, 0x6000_0000); // nop (skipped)
+        memory.WriteUInt32(0x0C, DForm(0x0E, 4, 4, 1)); // addi r4,r4,1 (1 cycle)
+
+        cpu.StepCycle();
+        Assert.Equal(0x04u, cpu.Pc);
+        Assert.Equal(1ul, cpu.CpuCycles);
+
+        cpu.StepCycle();
+        Assert.Equal(0x10u, cpu.Pc);
+        Assert.Equal(1u, cpu.Gpr[3]);
+        Assert.Equal(1u, cpu.Gpr[4]);
+        Assert.Equal(2ul, cpu.CpuCycles);
+    }
+
+    [Fact]
+    public void StepCycle_ChargesBranchAtBlockStart()
+    {
+        PowerPc602 cpu = CreateCpu(out M2Memory memory);
+        memory.WriteUInt32(0x00, 0x4800_0008); // b +8 -> 0x08
+        memory.WriteUInt32(0x08, DForm(0x0E, 4, 4, 1));
+
+        cpu.StepCycle();
+        Assert.Equal(0x08u, cpu.Pc);
+        Assert.Equal(1ul, cpu.CpuCycles);
+
+        cpu.StepCycle();
+        Assert.Equal(0x0Cu, cpu.Pc);
+        Assert.Equal(1u, cpu.Gpr[4]);
+        Assert.Equal(2ul, cpu.CpuCycles);
+    }
+
+    [Fact]
+    public void StepCycle_FlushesUnflushedCyclesAtMemoryAccess()
+    {
+        PowerPc602 cpu = CreateCpu(out M2Memory memory);
+        memory.WriteUInt32(0x00, DForm(0x20, 3, 0, 0)); // lwz r3,0(r0) (flush point)
+        memory.WriteUInt32(0x04, 0x4800_0008); // b +8 -> 0x0c (forced 1 cycle after flush)
+        memory.WriteUInt32(0x0C, DForm(0x0E, 4, 4, 1)); // addi r4,r4,1 (1 cycle)
+
+        cpu.StepCycle();
+        Assert.Equal(0x04u, cpu.Pc);
+        Assert.Equal(1ul, cpu.CpuCycles);
+
+        cpu.StepCycle();
+        Assert.Equal(0x0Cu, cpu.Pc);
+        Assert.Equal(2ul, cpu.CpuCycles);
+
+        cpu.StepCycle();
+        Assert.Equal(0x10u, cpu.Pc);
+        Assert.Equal(1u, cpu.Gpr[4]);
+        Assert.Equal(3ul, cpu.CpuCycles);
+    }
+
+    [Fact]
+    public void StepCycle_FoldsCrLogicalOnlyAfterNonCrInstruction()
+    {
+        PowerPc602 cpu = CreateCpu(out M2Memory memory);
+        memory.WriteUInt32(0x00, DForm(0x0E, 3, 3, 1)); // addi r3,r3,1 (1 cycle)
+        memory.WriteUInt32(0x04, 0x4C00_0042); // crnor cr0,cr0,cr0 (folded after non-CR op)
+        memory.WriteUInt32(0x08, 0x4C00_0042); // crnor cr0,cr0,cr0 (not folded: prev modified CR)
+
+        cpu.StepCycle();
+        Assert.Equal(0x04u, cpu.Pc);
+        Assert.Equal(1ul, cpu.CpuCycles);
+
+        cpu.StepCycle();
+        Assert.Equal(0x0Cu, cpu.Pc);
+        Assert.Equal(2ul, cpu.CpuCycles);
+    }
+
+    [Fact]
+    public void StateSection_RoundTripsPendingCycleTiming()
+    {
+        PowerPc602 cpu = CreateCpu(out M2Memory memory);
+        memory.WriteUInt32(0x00, DForm(0x07, 3, 3, 2)); // mulli r3,r3,2 (2 cycles)
+        cpu.Gpr[3] = 4;
+        cpu.StepCycle();
+        Assert.Equal(1ul, cpu.CpuCycles);
+
+        var writer = new StateWriter();
+        cpu.Save(writer);
+        PowerPc602 restored = CreateCpu(out M2Memory restoredMemory);
+        restored.Load(new StateReader(writer.ToArray()));
+        Assert.Equal(0x04u, restored.Pc);
+        Assert.Equal(1ul, restored.CpuCycles);
+
+        cpu.StepCycle();
+        restored.StepCycle();
+        Assert.Equal(cpu.Pc, restored.Pc);
+        Assert.Equal(cpu.CpuCycles, restored.CpuCycles);
+        Assert.Equal(cpu.Gpr[3], restored.Gpr[3]);
+        Assert.Equal(0, restoredMemory.Span[0]);
+    }
+
+    [Fact]
     public void StateSection_RoundTripsFullCpuState()
     {
         PowerPc602 cpu = CreateCpu(out _);

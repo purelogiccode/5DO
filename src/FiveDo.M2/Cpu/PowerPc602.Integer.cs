@@ -593,6 +593,7 @@ public sealed partial class PowerPc602
     {
         int shift = 28 - (4 * field);
         _cr = (_cr & ~(0xFu << shift)) | ((value & 0xFu) << shift);
+        _instructionModifiedCr = true;
     }
 
     private uint CrBit(int bit) => (_cr & (0x8000_0000u >> bit)) != 0 ? 1u : 0u;
@@ -608,6 +609,8 @@ public sealed partial class PowerPc602
         {
             _cr &= ~mask;
         }
+
+        _instructionModifiedCr = true;
     }
 
     private uint SoBit => (_xer & Xerso) != 0 ? 1u : 0u;

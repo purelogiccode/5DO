@@ -15,7 +15,7 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 7;
+    private const uint StateVersion = 8;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
@@ -225,8 +225,8 @@ public sealed class M2Machine
 
         while (Scheduler.Time < targetTime)
         {
-            Cpu1.Step();
-            Cpu2.Step();
+            Cpu1.StepCycle();
+            Cpu2.StepCycle();
             Dspp.RunCycles(1);
             Scheduler.AdvanceOneTick();
         }
