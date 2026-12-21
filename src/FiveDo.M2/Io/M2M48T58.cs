@@ -10,6 +10,10 @@ namespace FiveDo.M2;
 /// Ported from MAME's BSD-3-Clause <c>timekeeper_device</c> for the M48T58
 /// configuration: control at <c>0x1ff8</c>, BCD seconds/minutes/hours/day/date/
 /// month/year at <c>0x1ff9..0x1fff</c>, 1 Hz tick, and write/read control bits.
+/// M2 boards wire the byte-wide device through the 64-bit PPC lane mask
+/// <c>0xff00ff00ff00ff00</c>: active byte lanes are the even offsets (0, 2, 4, 6)
+/// of each 8-byte block, so a physical bus offset maps to device byte
+/// <c>offset &gt;&gt; 1</c> while odd lanes read as zero and ignore writes.
 /// </remarks>
 public sealed class M2M48T58 : IM2BusDevice, IM2Stateful
 {
@@ -41,12 +45,15 @@ public sealed class M2M48T58 : IM2BusDevice, IM2Stateful
     private byte _month;
     private byte _year;
 
+    private static readonly DateTime DefaultClockTime = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
+
     /// <summary>Initializes a new instance of the <see cref="M2M48T58"/> class.</summary>
     /// <param name="scheduler">Deterministic event scheduler.</param>
     /// <param name="defaultImage">Optional 8 KB initial image; all ones when omitted.</param>
+    /// <param name="initialTime">Optional initial clock/calendar value; defaults to 2000-01-01 00:00:00.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="scheduler"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="defaultImage"/> is not 8 KB.</exception>
-    public M2M48T58(M2Scheduler scheduler, ReadOnlySpan<byte> defaultImage = default)
+    public M2M48T58(M2Scheduler scheduler, ReadOnlySpan<byte> defaultImage = default, DateTime? initialTime = null)
     {
         ArgumentNullException.ThrowIfNull(scheduler);
         if (!defaultImage.IsEmpty && defaultImage.Length != Size)
@@ -55,6 +62,7 @@ public sealed class M2M48T58 : IM2BusDevice, IM2Stateful
         }
 
         LoadDefaultImage(defaultImage);
+        InitializeClock(initialTime ?? DefaultClockTime);
         _tickTimer = scheduler.CreateTimer("m48t58-tick", OnTick);
         Reset();
     }
@@ -139,48 +147,79 @@ public sealed class M2M48T58 : IM2BusDevice, IM2Stateful
     }
 
     /// <inheritdoc />
-    public byte ReadByte(uint offset) => ReadByteAt(offset);
+    public byte ReadByte(uint offset) => ReadLaneByte(offset);
 
     /// <inheritdoc />
     public ushort ReadUInt16(uint offset)
     {
-        return (ushort)((ReadByteAt(offset) << 8) | ReadByteAt(offset + 1));
+        return (ushort)((ReadLaneByte(offset) << 8) | ReadLaneByte(offset + 1));
     }
 
     /// <inheritdoc />
     public uint ReadUInt32(uint offset)
     {
-        return ((uint)ReadUInt16(offset) << 16) | ReadUInt16(offset + 2);
+        return ((uint)ReadLaneByte(offset) << 24)
+            | ((uint)ReadLaneByte(offset + 1) << 16)
+            | ((uint)ReadLaneByte(offset + 2) << 8)
+            | ReadLaneByte(offset + 3);
     }
 
     /// <inheritdoc />
     public ulong ReadUInt64(uint offset)
     {
-        return ((ulong)ReadUInt32(offset) << 32) | ReadUInt32(offset + 4);
+        return ((ulong)ReadLaneByte(offset) << 56)
+            | ((ulong)ReadLaneByte(offset + 1) << 48)
+            | ((ulong)ReadLaneByte(offset + 2) << 40)
+            | ((ulong)ReadLaneByte(offset + 3) << 32)
+            | ((ulong)ReadLaneByte(offset + 4) << 24)
+            | ((ulong)ReadLaneByte(offset + 5) << 16)
+            | ((ulong)ReadLaneByte(offset + 6) << 8)
+            | ReadLaneByte(offset + 7);
     }
 
     /// <inheritdoc />
-    public void WriteByte(uint offset, byte value) => WriteByteAt(offset, value);
+    public void WriteByte(uint offset, byte value) => WriteLaneByte(offset, value);
 
     /// <inheritdoc />
     public void WriteUInt16(uint offset, ushort value)
     {
-        WriteByteAt(offset, (byte)(value >> 8));
-        WriteByteAt(offset + 1, (byte)value);
+        WriteLaneByte(offset, (byte)(value >> 8));
+        WriteLaneByte(offset + 1, (byte)value);
     }
 
     /// <inheritdoc />
     public void WriteUInt32(uint offset, uint value)
     {
-        WriteUInt16(offset, (ushort)(value >> 16));
-        WriteUInt16(offset + 2, (ushort)value);
+        WriteLaneByte(offset, (byte)(value >> 24));
+        WriteLaneByte(offset + 1, (byte)(value >> 16));
+        WriteLaneByte(offset + 2, (byte)(value >> 8));
+        WriteLaneByte(offset + 3, (byte)value);
     }
 
     /// <inheritdoc />
     public void WriteUInt64(uint offset, ulong value)
     {
-        WriteUInt32(offset, (uint)(value >> 32));
-        WriteUInt32(offset + 4, (uint)value);
+        WriteLaneByte(offset, (byte)(value >> 56));
+        WriteLaneByte(offset + 1, (byte)(value >> 48));
+        WriteLaneByte(offset + 2, (byte)(value >> 40));
+        WriteLaneByte(offset + 3, (byte)(value >> 32));
+        WriteLaneByte(offset + 4, (byte)(value >> 24));
+        WriteLaneByte(offset + 5, (byte)(value >> 16));
+        WriteLaneByte(offset + 6, (byte)(value >> 8));
+        WriteLaneByte(offset + 7, (byte)value);
+    }
+
+    private byte ReadLaneByte(uint offset)
+    {
+        return (offset & 1) != 0 ? (byte)0 : ReadByteAt(offset >> 1);
+    }
+
+    private void WriteLaneByte(uint offset, byte value)
+    {
+        if ((offset & 1) == 0)
+        {
+            WriteByteAt(offset >> 1, value);
+        }
     }
 
     /// <inheritdoc />
@@ -211,6 +250,19 @@ public sealed class M2M48T58 : IM2BusDevice, IM2Stateful
         _month = reader.ReadByte();
         _year = reader.ReadByte();
         reader.ReadBytes(_data);
+    }
+
+    private void InitializeClock(DateTime time)
+    {
+        _control = 0;
+        _seconds = ToBcd(time.Second);
+        _minutes = ToBcd(time.Minute);
+        _hours = ToBcd(time.Hour);
+        _day = ToBcd((int)time.DayOfWeek + 1);
+        _date = ToBcd(time.Day);
+        _month = ToBcd(time.Month);
+        _year = ToBcd(time.Year % 100);
+        CountersToRam();
     }
 
     private void OnTick(ulong param)

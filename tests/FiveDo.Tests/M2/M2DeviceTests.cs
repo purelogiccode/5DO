@@ -699,6 +699,35 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void M48T58_UsesMameBusLaneMaskAndDeterministicClock()
+    {
+        var scheduler = new M2Scheduler();
+        var timekeeper = new M2M48T58(scheduler, new byte[0x2000]);
+
+        Assert.Equal(0x00, timekeeper.ReadByteAt(0x1FF8));
+        Assert.Equal(0x00, timekeeper.ReadByteAt(0x1FF9));
+        Assert.Equal(0x07, timekeeper.ReadByteAt(0x1FFC));
+        Assert.Equal(0x01, timekeeper.ReadByteAt(0x1FFD));
+        Assert.Equal(0x01, timekeeper.ReadByteAt(0x1FFE));
+        Assert.Equal(0x00, timekeeper.ReadByteAt(0x1FFF));
+        scheduler.Advance(M2Timing.TicksPerSecond);
+        Assert.Equal(0x01, timekeeper.ReadByteAt(0x1FF9));
+
+        timekeeper.WriteUInt16(0x0000, 0x4700);
+        timekeeper.WriteUInt16(0x0002, 0x4E00);
+        timekeeper.WriteByte(0x0001, 0xAA);
+        Assert.Equal(0x47, timekeeper.ReadByte(0x0000));
+        Assert.Equal(0x00, timekeeper.ReadByte(0x0001));
+        Assert.Equal(0x4E, timekeeper.ReadByte(0x0002));
+        Assert.Equal(0x4700, timekeeper.ReadUInt16(0x0000));
+
+        timekeeper.WriteUInt16(0x3FF2, 0x4100);
+        Assert.Equal(0x41, timekeeper.ReadByte(0x3FF2));
+        Assert.Equal(0x41, timekeeper.ReadByteAt(0x1FF9));
+        Assert.Equal(0x00, timekeeper.ReadByteAt(0x1FFA));
+    }
+
+    [Fact]
     public void DiscAdapter_ReportsTracksAndReadsUserData()
     {
         using var source = new FakeDisc();

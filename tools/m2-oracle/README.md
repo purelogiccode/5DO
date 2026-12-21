@@ -115,7 +115,9 @@ they are local-only and must not be committed because they contain game code.
   instruction-cycle timing state - pending/unflushed cycles and previous CR-modified
   tracking - on top of version 7's light-gun Service2/Service3 input state, Triangle
   Engine state, DAC sample index, CR589 MODE SELECT channel gains, VDU frame sequence,
-  DSPP core state, and optional YMZ280B state).
+  DSPP core state, and optional YMZ280B state). `M2M48T58` applies MAME's
+  `0xff00ff00ff00ff00` even-byte lane mapping over the 16 KB window and initializes a
+  deterministic 2000-01-01 00:00:00 clock.
   `M2Vdu` now also ports MAME's display-list parser/scanout, emits BGRA8888
   `M2RawFrame` snapshots with full raster and visible crop, and feeds an optional
   `IM2FrameSink` on frame boundaries. `M2Machine` supplies main RAM to the VDU
@@ -145,13 +147,13 @@ they are local-only and must not be committed because they contain game code.
 - `M2BoardConfig` provides factories for Polystars, Total Vice, Battle Tryst, Heat of
   Eleven '98, Evil Night, and Hell Night matching MAME's RAM/raster/DIP/optional-device/
   input profiles; synthetic tests construct each machine and verify its wiring.
-- `tests/FiveDo.Tests/M2` now has 95 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 96 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
   CDE DMA and unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list
   rendering, horizontal pixel doubling, Ntsc2/ArcRes raster shapes, frame-sink
-  timing/state, M48T58 BCD rollover, tracked-disc adapter behavior, CD-DA
+  timing/state, M48T58 BCD rollover plus bus lane-mask/deterministic-clock mapping, tracked-disc adapter behavior, CD-DA
   little-endian/cross-sector streaming, MODE SELECT volume gains, rational DAC cadence
   and mixer routing, WAV capture writer, machine state round-trip, M1 MAME trace replay,
   DSPP interpreter/register/branch/DMA/oscillator/SQXD/state tests, DAC/audio sink
@@ -290,6 +292,43 @@ they are local-only and must not be committed because they contain game code.
   DSPP gameplay audio after ~35.5 s remains mono in both, while the 34.3-35.3 s YMZ
   effect is decorrelated stereo, making the source attribution unambiguous. Attract
   scene timing without injected input still drifts after ~24 s.
+
+### M7 remaining Konami set validation
+
+- The M48T58 is byte-wide on the upper byte lanes of the PPC 64-bit bus. MAME installs
+  the 16 KB window at `0x36c00000` with lane mask `0xff00ff00ff00ff00`, so only even
+  physical byte offsets are active and collapse to device byte `offset >> 1`; odd lanes
+  read zero and ignore writes. The C# device previously treated the window as linear
+  bytes, so 16-bit reads of Evil Night's NVRAM header returned the wrong byte sequence
+  and the boot stopped at `HARDWARE ERROR`. Modeling the MAME lanes fixed the shared
+  timekeeper path. The device now also clears the control byte and initializes a
+  deterministic 2000-01-01 00:00:00 (Saturday) clock copied into the clock registers
+  (matching MAME's startup RTC initialization without wall-clock dependence; an
+  optional `initialTime` constructor argument overrides it).
+- With local ROMs/CHDs and MAME 0.289 snapshots:
+  - Battle Tryst (ver JAC, `636a01.8q`, `636jac02.chd`): pixel-identical at
+    1/5/10/20/25/30 s (color bars, `MASK ROM CHECK 8Q OK`, the Japan-only `WARNING`
+    screen, transition screen content and black). At 15 s MAME's snapshot at 15010 ms
+    still shows the transition color-bar screen while C# at 15000 ms has already moved
+    to black; C# at 14.0/14.75 s shows the same screen content.
+  - Heat of Eleven '98 (ver EAA, `636a01.8q`, `703eaa02.chd`, `dallas.5e`):
+    pixel-identical at 1/5/10/15/20/25 s, including device check, KONAMI logo, warning
+    screens and the country-flag attract scene (3,709 colors at 25 s). At 30 s a small
+    crowd-animation phase difference remains (7,164 pixels, mean error 1.87 of 255).
+  - Evil Night (ver UBA, `636a01.8q`, `810uba02.chd`, `810a03.16h`): pixel-identical
+    at 5/10/15/20/25/30 s, including `RTC CHECK OK`, `MASK ROM CHECK 99 OK`, KONAMI
+    logo, credits screen and logo animation. At 1 s the only difference is MAME's
+    transient OSD light-gun crosshair overlay (a blended green reticle centered at
+    screen center; the framebuffer RAM and game output are identical).
+  - Hell Night (ver EAA, parent boot/YMZ from `evilngt.zip`, `hellngt.zip` EEPROM and
+    `m48t58y.9n`, `810eaa02.chd`): boots on the 512x384 ArcRes raster with
+    pixel-identical frames at 5/10/15/20 s; at 1 s only the MAME light-gun crosshair
+    overlay differs.
+- MAME's light-gun crosshair overlay is enabled briefly by default and appears in
+  screenshots of early boot checkpoints for Evil Night/Hell Night, but not in the
+  emulated framebuffer; compare framebuffer dumps or later checkpoints for exact game
+  parity. Battle Tryst, Heat of Eleven '98, Evil Night and Hell Night still need
+  service-menu, input/gameplay and MPEG intro/FMV validation.
 
 ### M6 Polystars input smoke
 
