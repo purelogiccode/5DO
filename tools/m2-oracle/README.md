@@ -23,9 +23,14 @@ No ROMs, BIOS images, CHDs, or captured game content are committed to the reposi
   `shootr2d`. These are not Konami arcade discs and have no working MAME machine.
 - `G:\MAME\MAME Bios Devices\3dobios.zip` (and the copy in `MAME Roms`) contains the
   original 3DO BIOS images (`goldstar.bin`, `panafz1.bin`, `panafz10.bin`,
-  `sanyotry.bin`). It does **not** contain the M2 home BIOS `fz35_jpn.bin`
-  (CRC `e1c5bfd3`, SHA1 `0a3e27d672be79eeee1d2dc2da60d82f6eba7934`), so the
-  `3do_m2` home prototypes cannot boot yet.
+  `sanyotry.bin`). It is not the M2 home BIOS.
+- The M2 home BIOS `fz35_jpn.bin` (1,048,576 bytes, CRC `e1c5bfd3`, SHA1
+  `0a3e27d672be79eeee1d2dc2da60d82f6eba7934`, SHA256
+  `7845d23b2b2d8be60e1117e1c21408c4e1dfd8ca11c292279e3ab9a8185c67bd`) was located in
+  `C:\Users\HomePC\Desktop\3DO_M2\3do_m2.zip` and verified against MAME's `3do_m2`
+  ROM definition. Copies are placed in `G:\MAME\MAME Roms\3do_m2.zip` and
+  `G:\MAME\MAME Bios Devices\3do_m2.zip`. MAME's `3do_m2` machine remains a disabled
+  `CONS` stub, so the home prototypes still need a home machine model.
 
 ## MAME oracle build
 

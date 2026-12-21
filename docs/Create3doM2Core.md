@@ -77,9 +77,11 @@ Verified status of the reference landscape at this snapshot:
   Eleven '98, which MAME still flags) with its own board builds and fixes, and it has
   a GPL-3 helper `m2mpegd` for Battle Tryst's MPEG video. It is not a general 3DO M2
   home-console emulator.
-- MAME's `3do_m2` home-console machine is a disabled `CONS` stub; its `fz35_jpn.bin`
-  BIOS is not in the reference tree or the local MAME sets. No general-purpose
-  home-console M2 emulator exists in these references.
+- MAME's `3do_m2` home-console machine is a disabled `CONS` stub. Its `fz35_jpn.bin`
+  BIOS has been located and verified locally (`C:\Users\HomePC\Desktop\3DO_M2\3do_m2.zip`,
+  1 MB, CRC `e1c5bfd3`, SHA1 `0a3e27d672be79eeee1d2dc2da60d82f6eba7934`; copied to the
+  local MAME ROM/BIOS folders), but the home machine configuration is still absent and
+  no general-purpose home-console M2 emulator exists in these references.
 - The local `G:\MAME\MAME Software List CHDs\3do_m2` discs are **unreleased home /
   prototype M2 titles** (`imsarcng`, `olds` disc 2, `shootr2d`), not Konami arcade
   games. The Konami M2 ROM ZIPs and CHDs are also present locally under
@@ -159,8 +161,9 @@ Important distinctions:
   and a supported home BIOS.
 - The 5DO storage stack can read the CHDs, but that does not make the console
   emulatable. MAME's disabled `3do_m2` stub references a 1 MB `fz35_jpn.bin`
-  (CRC `e1c5bfd3`, SHA1 `0a3e27d672be79eeee1d2dc2da60d82f6eba7934`). That BIOS and the
-  home machine configuration were not found locally.
+  (CRC `e1c5bfd3`, SHA1 `0a3e27d672be79eeee1d2dc2da60d82f6eba7934`). The BIOS is now
+  present locally and matches those hashes, but the home machine configuration is
+  still not implemented or documented.
 - `oldsmobile (disc 1)` is marked `nodump` in MAME's software list; only disc 2 is
   present locally.
 - The MIT IMSA recomp documentation describes `LaunchMe.m2`, `System/Scripts/startopera`,
@@ -470,7 +473,7 @@ direct RGB555/32bpp framebuffer output; a new raw frame type is required (§7).
 | `heatof11` | 2 × 8 MB, `set_arcres` | `636a01.8q` | M48T58 (`dallas.5e`) | not working, imperfect timing, imperfect graphics | yes (own build) |
 | `evilngt` | 2 × 8 MB, `set_ntsc` | `636a01.8q` | M48T58 (`m48t58y.9n`), YMZ280B `810a03.16h` | imperfect timing | yes |
 | `hellngt` (clone of evilngt) | 2 × 8 MB, `set_arcres` | parent `636a01.8q` | M48T58, YMZ280B | imperfect timing | yes (own build) |
-| `3do_m2` (home FZ-35S) | disabled `CONS` stub | `fz35_jpn.bin` (absent) | home hardware not implemented | not working stub | no |
+| `3do_m2` (home FZ-35S) | disabled `CONS` stub | `fz35_jpn.bin` (verified, local) | home hardware not implemented | not working stub | no |
 
 ROM/NVRAM CRCs/SHA1s are in `konamim2.cpp`'s `ROM_START` blocks and can be turned into a
 small C# M2 catalog when library integration starts. The local CHD dir has all active
@@ -948,7 +951,7 @@ and local media are available for oracle captures.
 | **M6 — Polystars MVP + performance (2–4 weeks)** | Full game loop validation, input/coin/start, NVRAM defaults, save states, deterministic frame/audio checkpoints; optimize hot paths/JIT as measured. | Polystars boots and plays through attract/first stage in headless harness; frame/audio state checkpoints; target real-time performance on reference x64 host (or documented gap with plan). |
 | **M7 — Remaining Konami sets (4–8+ weeks)** | Total Vice (YMZ + ntsc2), Evil Night/Hell Night (guns, M48T58, YMZ, arcres), Heat of Eleven (arcres/M48T58 + MAME soft-lock issue), Battle Tryst (compressed TE loads, M48T58, MPEG fallback then decoder); add MPEG unit/decoder workstream. | Each title reaches attract/playable state with documented compatibility; TE compressed loads validated; MPEG FMV/intro works or is explicitly documented as not yet; tests/checkpoints per game. |
 | **M8 — 5DO integration (4–8+ weeks)** | Session abstraction/raw-frame presenter, M2 runner, platform/catalog/library scanning, input UI/profiles, save/NVRAM UI, CLI commands, packaging/docs/licensing. | Launch/play M2 from 5DO UI and CLI without regressing existing 3DO tests/smoke; docs/notices updated. |
-| **M9 — Home FZ-35S/prototype research (unknown)** | Home BIOS (`fz35_jpn.bin` absent), home board/controller/CD differences, boot/OS path; IMSA/Olds/Shooter2d media parsing including IMSA volume. | Not promised; requires legal BIOS dump and hardware documentation; reuses BDA/TE/DSPP/VDU/CDE. |
+| **M9 — Home FZ-35S/prototype research (unknown)** | Home BIOS (`fz35_jpn.bin` present/verified), home board/controller/CD differences, boot/OS path; IMSA/Olds/Shooter2d media parsing including IMSA volume. | Not promised; requires legal BIOS dump and hardware documentation; reuses BDA/TE/DSPP/VDU/CDE. |
 
 Overall rough estimate for one developer: **6–12+ months** to a broad, tested Konami
 M2 implementation (comparable to the old estimate for a C# port), with M1–M6 being the
@@ -993,7 +996,7 @@ copying them):
 - Arcade: user-supplied `polystar`, `totlvice`, `evilngt`, `hellngt`, `btltryst`,
   `heatof11` ROM ZIPs + CHDs under `G:\MAME` (present locally; do not commit).
 - Home/prototype (separate track): `G:\MAME\MAME Software List CHDs\3do_m2` (present
-  locally, plus `oldsmobile` disc 1 missing, no home BIOS).
+  locally, plus `oldsmobile` disc 1 missing; verified `fz35_jpn.bin` BIOS present).
 - Synthetic/unit tests: random instruction programs, synthetic DSPP programs,
   synthetic TE lists and CHD/ISO fixtures built by tests (no copyrighted data).
 - Real hardware evidence remains the final arbiter for speed/timing and for features
@@ -1120,7 +1123,7 @@ without documenting it.
 | Pure C# speed for dual 66.67 MHz PPC + heavy TE | May not reach 60 fps / playable speed | Interpreter first, measure early (M1/M5); managed IL JIT; optimized TE/Span/Intrinsics; if needed reduce scope/optimize further; never introduce native sidecar without an explicit project decision |
 | MAME TE gaps/incompleteness (regular/long/point vertices, filters, LOD, compression) | Some titles may not boot/render identically; Battle Tryst/Heat flagged not working in MAME | Port MAME baseline; fill gaps from hardware docs and MiSTer behavioral oracle; add dumps/tests; document unsupported features honestly |
 | MPEG not implemented in MAME | Battle Tryst intro/FMV and home prototypes need new decoder/unit | Separate workstream; implement unit + ISO 11172-2 C# decoder; first allow non-MPEG boot/fallback, verify with oracle dumps/captures |
-| Home prototypes not supported by MAME/MiSTer | Local `3do_m2` CHDs cannot be expected to run soon; missing `fz35_jpn.bin`/disc 1 | Keep home track separate; confirm user priority; reuse BDA/TE/DSPP/VDU/CDE for later FZ-35S board work |
+| Home prototypes not supported by MAME/MiSTer | Local `3do_m2` CHDs cannot be expected to run soon; missing `oldsmobile` disc 1 and home machine model | Keep home track separate; BIOS is now verified; confirm user priority; reuse BDA/TE/DSPP/VDU/CDE for later FZ-35S board work |
 | Frontend coupling (CoreRunner/MainWindow/VdlFrame) | Large refactor, schedule/regression risk | Standalone core + CLI first; introduce narrow session/raw-frame abstraction; keep existing 3DO path intact and test it |
 | CPU semantic mismatch (MAME DRC vs real 602, floats, exceptions) | Boot/game incompatibilities; differential test failures | Replicate MAME-compatible semantics first; generate MAME traces; directed/random tests; document real-602 option later |
 | Timing/scheduling mismatch (TE sync, VDU timers, CPU2 DEC) | Game hangs, speed differences, unstable long runs | Deterministic fixed-point scheduler; validate traces/boot handshake; expose options for known MiSTer/MAME differences; long-run soak tests |
@@ -1135,8 +1138,9 @@ without documenting it.
 - **Target priority**: Konami arcade first is recommended because the references are
   strongest and the media is locally present; confirm whether the unreleased home
   prototypes (`imsa`, `oldsmobile`, `shootr2d`) are also a must-have near-term goal.
-  If home support is required, locate a legally dumped FZ-35S/FZ-21S BIOS and plan the
-  home boot/boot-ROM/controller/media track; MAME's stub is not enough.
+  The verified `fz35_jpn.bin` BIOS is now present locally; the home boot/boot-ROM,
+  controller, and media track still need hardware documentation and a plan; MAME's
+  stub is not enough.
 - **Minimum host target / performance bar**: what hardware must reach full speed for
   Polystars and other titles? This drives how aggressively to build the PPC JIT and
   TE optimizations before frontend integration.
@@ -1161,7 +1165,7 @@ without documenting it.
 |---|---|
 | Pure C# sibling core, no C++ sidecar/native dependencies | Explicit project direction; keeps 5DO managed, portable, and consistent with its existing architecture; avoids linking MAME GPL code |
 | Do not extend `FiveDoMachine` or reuse 3DO ARM/CEL types for M2 | Different CPU, bus, graphics, audio, OS, video frame format, and state model |
-| Konami M2 arcade first; home FZ-35S as separate track | MAME/MiSTer references and local arcade media exist; home console has no working reference/hardware model or local BIOS |
+| Konami M2 arcade first; home FZ-35S as separate track | MAME/MiSTer references and local arcade media exist; home console has no working reference/hardware model, though the BIOS is now verified locally |
 | MAME pinned commit as primary behavioral reference; port only BSD-3 components | Accurate, auditable source with permissive headers; whole MAME is GPL and not linked |
 | MiSTer GPL-3 as behavioral/oracle reference only | License boundary; no RTL/helper code translation into 5DO |
 | Port/interpreter first, managed IL JIT for performance | Correctness oracle and deterministic state first; pure C# JIT is the realistic path to dual-66 MHz speed |
