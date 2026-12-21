@@ -1,53 +1,18 @@
 using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Diagnostics;
-using System.Globalization;
-using System.IO;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
 using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
-using Avalonia.Platform.Storage;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
-using FiveDo.Achievements;
-using FiveDo.Achievements.Models;
-using FiveDo.Audio;
-using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Donations;
-using FiveDo.Diagnostics.Logging;
-using FiveDo.Frontend.Avalonia.Audio;
-using FiveDo.Frontend.Avalonia.Controls;
 using FiveDo.Frontend.Avalonia.Input;
-using FiveDo.Frontend.Avalonia.Localization;
-using FiveDo.Frontend.Avalonia.ViewModels;
-using FiveDo.Host;
 using FiveDo.Host.Osd;
 using FiveDo.Host.Presentation;
-using FiveDo.Host.Rewind;
-using FiveDo.Host.Session;
 using FiveDo.Input;
-using FiveDo.Localization;
-using FiveDo.Machine;
-using FiveDo.Storage;
-using FiveDo.Tas;
 using FiveDo.Video;
-using FiveDo.Video.Vulkan;
-using AvaloniaPixelFormat = Avalonia.Platform.PixelFormat;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -56,8 +21,10 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class MainWindow
 {
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnVideoPointerMoved(object? sender, PointerEventArgs e)
     {
+        _ = sender;
         if (_quickMenuOpen)
         {
             return;
@@ -66,8 +33,10 @@ public partial class MainWindow
         UpdatePointerState(e.GetPosition(VideoSurfaceHost));
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnVideoPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        _ = sender;
         if (_quickMenuOpen)
         {
             return;
@@ -85,8 +54,10 @@ public partial class MainWindow
         e.Handled = true;
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnVideoPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        _ = sender;
         if (_quickMenuOpen)
         {
             return;
@@ -101,8 +72,11 @@ public partial class MainWindow
         e.Handled = true;
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnVideoPointerExited(object? sender, PointerEventArgs e)
     {
+        _ = e;
+        _ = sender;
         _inputController.ClearPointerState();
         for (var port = 0; port < PbusEncoder.MaxPorts; port++)
         {
@@ -137,10 +111,13 @@ public partial class MainWindow
         }
 
         PresentationFrameInfo presentation = _presentation.Frames.CurrentInfo;
-        int frameWidth = (presentation.SourceWidth > 0 ? presentation.SourceWidth : _machine?.Frame.SourceWidth)
-            ?? EmulatorConstants.VideoWidth;
-        int frameHeight = (presentation.SourceHeight > 0 ? presentation.SourceHeight : _machine?.Frame.SourceHeight)
-            ?? EmulatorConstants.VideoHeight;
+        bool usePresentation = presentation.IsCropped
+            && presentation.SourceWidth > 0
+            && presentation.SourceHeight > 0;
+        int frameWidth = (usePresentation ? presentation.SourceWidth : _machine?.Frame.SourceWidth)
+            ?? (presentation.SourceWidth > 0 ? presentation.SourceWidth : EmulatorConstants.VideoWidth);
+        int frameHeight = (usePresentation ? presentation.SourceHeight : _machine?.Frame.SourceHeight)
+            ?? (presentation.SourceHeight > 0 ? presentation.SourceHeight : EmulatorConstants.VideoHeight);
         if (frameWidth <= 0)
         {
             frameWidth = EmulatorConstants.VideoWidth;
@@ -152,9 +129,10 @@ public partial class MainWindow
         }
 
         RendererSettings rendererSettings = _settings.ToRendererSettings(_gameId);
-        double pixelAspect = presentation.SourceWidth > 0
+        double pixelAspect = usePresentation
             ? presentation.PixelAspect
-            : _machine?.Frame.PixelAspect ?? 1.0;
+            : _machine?.Frame.PixelAspect
+                ?? (presentation.SourceWidth > 0 ? presentation.PixelAspect : 1.0);
         ViewportRect viewport = ViewportCalculator.Compute(
             frameWidth,
             frameHeight,

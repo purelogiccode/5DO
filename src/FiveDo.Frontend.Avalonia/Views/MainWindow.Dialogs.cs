@@ -1,53 +1,19 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Diagnostics;
-using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
-using Avalonia;
-using Avalonia.Automation;
-using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Controls.Primitives;
-using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
-using Avalonia.Platform.Storage;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
-using FiveDo.Achievements;
-using FiveDo.Achievements.Models;
-using FiveDo.Audio;
-using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Donations;
-using FiveDo.Diagnostics.Logging;
-using FiveDo.Frontend.Avalonia.Audio;
-using FiveDo.Frontend.Avalonia.Controls;
-using FiveDo.Frontend.Avalonia.Input;
 using FiveDo.Frontend.Avalonia.Localization;
 using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Host;
 using FiveDo.Host.Osd;
-using FiveDo.Host.Presentation;
-using FiveDo.Host.Rewind;
-using FiveDo.Host.Session;
 using FiveDo.Input;
 using FiveDo.Localization;
 using FiveDo.Machine;
-using FiveDo.Storage;
-using FiveDo.Tas;
 using FiveDo.Video;
-using FiveDo.Video.Vulkan;
-using AvaloniaPixelFormat = Avalonia.Platform.PixelFormat;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -56,13 +22,19 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class MainWindow
 {
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnGameMetadataAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(EditGameMetadataAsync, "editing game metadata");
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnGameSettingsAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowGameSettingsAsync, "editing per-game settings");
     }
 
@@ -105,13 +77,19 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnSettingsAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowSettingsAsync, "showing settings");
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnOpenSettingsFolder(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         string directory = AppSettingsStore.DefaultDirectory;
         if (!FolderLauncher.TryOpen(directory, out string? error))
         {
@@ -123,8 +101,11 @@ public partial class MainWindow
         StatusText.Text = $"Opened settings folder: {directory}";
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnInstallFfmpegAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(InstallFfmpegAsync, "installing FFmpeg");
     }
 
@@ -434,8 +415,11 @@ public partial class MainWindow
         _logger.ForCategory(LogCategory.Host).Information("Settings saved.");
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnBiosNvramManagerAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowBiosNvramManagerAsync, "showing the BIOS/NVRAM manager");
     }
 
@@ -511,8 +495,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnSaveSlotsAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowSaveSlotsAsync, "showing save slots");
     }
 
@@ -579,6 +566,9 @@ public partial class MainWindow
                                 _achievements?.ResetRuntime();
                             }
                         });
+                        RefreshOverscanSettings();
+                        _presentation.Frames.ResetAutoCrop();
+                        _presentation.Frames.InvalidateGeometry();
                     }
                     catch (Exception exception) when (exception is InvalidStateException
                         or IOException
@@ -631,8 +621,11 @@ public partial class MainWindow
         _ = manager.Delete(info.Slot);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnInputBindingsAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowInputBindingsAsync, "showing input bindings");
     }
 

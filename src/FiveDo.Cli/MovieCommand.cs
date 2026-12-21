@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using FiveDo.Core;
 using FiveDo.Input;
 using FiveDo.Tas;
 using static FiveDo.Cli.Program;

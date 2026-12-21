@@ -2,7 +2,7 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release preparation (2026-12-20):** v1.27.0 is the per-game configuration,
+**Current release (2026-12-20):** v1.27.0 is the per-game configuration,
 per-game save-state, and audio-sync release on top of v1.26.0. It adds editable
 `game-configs/<GAMEID>.json` files with loose release seeds and seed-revision update
 tracking, per-game save-state/autosave directories with legacy migration, expanded
@@ -2123,20 +2123,20 @@ pre-release seed copies matching earlier `4,0,4,4`/`4,0,9,4` or current recommen
 migrate automatically. The five Street Fighter II seeds also ship a 250 ms per-game
 audio playback sync override (seed revision 2). Seed revision increases now merge newly
 seeded override fields into existing user configs once, filling only unset fields while
-preserving user-set overrides and all other sections. The v1.27.0 tag has not been created yet.
+preserving user-set overrides and all other sections. The v1.27.0 tag is created and the release workflow publishes the release assets.
 
 | Check | Result |
 |---|---|
 | `dotnet build 5DO.sln -c Debug/Release` | 0 warnings, 0 errors |
-| Full Debug and Release suites | **3,560/3,560** each |
+| Full Debug and Release suites | **3,755/3,755** each |
 | `dotnet format --verify-no-changes` | clean |
-| `jb inspectcode --severity=WARNING` | 0 results (JetBrains ReSharper GlobalTools 2026.2.6; the host's 2026.3.0.2 install aborts on Windows with the known RSRP-505834 FileSystemWatcher disposal regression) |
+| `jb inspectcode --severity=WARNING` | 0 results (JetBrains Inspect Code 2026.3.2) |
 | `mkdocs build --strict` and compatibility-site data check | success |
 | Desktop `--smoke-test` | `FRONTEND SMOKE OK 1.27.0` (source tree with default and persisted `CoverlessList` settings, and extracted win-x64 bundle) |
 | CI and repository workflows | green on `bf78635b`: CI run <https://github.com/purelogiccode/5DO/actions/runs/50657689333>, Docs <https://github.com/purelogiccode/5DO/actions/runs/50657689175>, CodeQL <https://github.com/purelogiccode/5DO/actions/runs/50657689172>, Scorecard <https://github.com/purelogiccode/5DO/actions/runs/50657689121>, Platform runtime validation <https://github.com/purelogiccode/5DO/actions/runs/50657689161> |
 | Local bundle archives | five RID archives (win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64) rebuilt from `bf78635b`; `PACKAGE.txt` 1.27.0/`bf78635b`, required docs/licenses, no stray PDB/XML, PE/ELF/Mach-O architectures, win-arm64 app-local runtime, and macOS MoltenVK/Vulkan loader verified; all ten loose `game-configs/*.json` hashes match in every archive; `SHA256SUMS.txt` verified |
 | Extracted win-x64 bundle | CLI reports `5DO 1.27.0`, passes `selftest` 15/15 and `FRONTEND SMOKE OK 1.27.0`, and passed fresh-data seeding (10 files) with the SF2 250 ms audio-sync override, external-edit/unknown-field preservation, seed-revision updates with one-time seed override merge, the Eye of Typhoon legacy unmarked seed migration to `4,0,9,6`, final-binary CLI validation, and legacy `settings.json` migration; `settings game path --json` resolves the existing/migrated config |
-| Native release assets | pending `v1.27.0` tag: macOS DMG, Windows setup installers, Linux packages, `.zsync`, checksum manifests, and published-asset verification |
+| Native release assets | `v1.27.0` tag release workflow: macOS DMG, Windows setup installers, Linux packages, `.zsync`, checksum manifests, and published-asset verification |
 
 The five rebuilt bundle SHA-256 hashes are `7414488bf36618c4950168e84a41a63a814c1eb6091c8f51048b41742983a4ca`
 (win-x64), `a7372fa482cc827e2c7d126bad9a5ec38c0533c4e22455da8487d4eb5f6d0631` (win-arm64),

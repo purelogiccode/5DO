@@ -123,6 +123,19 @@ interpolation, void-bar, and live-clock features.
 - **Per-Game Settings uses the selected library game.** **Disc > Per-Game Settings...**
   now opens for the game selected in the library, falling back to the current disc only
   when no library game is selected.
+- **Architecture hardening and post-hardening review.** The desktop shell was split into
+  domain partials with extracted display, library, save-state, session, capture, overlay,
+  input, audio, and viewer controllers; CLI commands were extracted into dedicated
+  command classes; and logging was injected through `IAppLogger` with lazy resolution of
+  the configured process logger and Fatal crash severity. The final review fixed
+  presentation high-resolution/geometry refresh after state loads, machine retuning on
+  disc reopen/swap, per-game override precedence over stored profiles, true-2x flag
+  reconciliation, settings persistence partial saves/secret ordering/stale profile
+  pruning, profile import validation, exported config normalization, legacy seed/override
+  precedence, cleared-override persistence, newer-schema preservation, autosave game-ID
+  validation, normalized game IDs, local-cover cache invalidation, per-game settings
+  rollback on save failure, legacy BIOS override preservation, GPU/MP4/RetroAchievements/
+  CLI logger wiring, capture await-state validation, and library paging reentrancy.
 
 ## [1.26.0] - 2026-12-18
 

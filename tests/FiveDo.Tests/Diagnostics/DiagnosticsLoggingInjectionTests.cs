@@ -58,7 +58,7 @@ public sealed class DiagnosticsLoggingInjectionTests
                 && item.Message.Contains("Application stats recorded", StringComparison.Ordinal));
     }
 
-    private sealed record CapturedEvent(AppLogLevel Level, string Message, Exception? Exception);
+    private sealed record CapturedEvent(AppLogLevel Level, string Message);
 
     private sealed class CapturingLogger : IAppLogger
     {
@@ -82,9 +82,10 @@ public sealed class DiagnosticsLoggingInjectionTests
 
         public void Write(AppLogLevel level, string message, Exception? exception = null)
         {
+            _ = exception;
             lock (_gate)
             {
-                _events.Add(new CapturedEvent(level, message, exception));
+                _events.Add(new CapturedEvent(level, message));
             }
         }
 

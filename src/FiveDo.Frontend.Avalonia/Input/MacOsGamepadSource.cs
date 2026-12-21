@@ -44,17 +44,15 @@ internal sealed class MacOsGamepadSource : IRawGamepadSource
     private static readonly IntPtr ProductKey = CreateString("Product");
     private static readonly IntPtr SerialNumberKey = CreateString("SerialNumber");
 
-    private readonly IAppLogger _logger;
     private readonly IntPtr _manager;
     private readonly List<Device> _devices = [];
     private readonly GamepadState[] _states = new GamepadState[MaxControllers];
     private long _nextRescan;
     private bool _disposed;
 
-    private MacOsGamepadSource(IntPtr manager, IAppLogger logger)
+    private MacOsGamepadSource(IntPtr manager)
     {
         _manager = manager;
-        _logger = logger;
     }
 
     /// <summary>Creates the IOKit HID source when the platform and permissions allow it.</summary>
@@ -82,7 +80,7 @@ internal sealed class MacOsGamepadSource : IRawGamepadSource
                 return null;
             }
 
-            var source = new MacOsGamepadSource(manager, log);
+            var source = new MacOsGamepadSource(manager);
             source.Rescan();
             return source;
         }

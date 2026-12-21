@@ -310,7 +310,7 @@ public sealed class AudioOutputControllerTests
     public void Dispose_RetiresOutputAndIsIdempotent()
     {
         var settings = new AppSettings { AudioEnabled = true };
-        using var controller = CreateController(settings, out List<FakeLiveAudioOutput> outputs);
+        AudioOutputController controller = CreateController(settings, out List<FakeLiveAudioOutput> outputs);
         controller.EnsureInitialized(settings);
         FakeLiveAudioOutput output = outputs[0];
 
@@ -334,11 +334,11 @@ public sealed class AudioOutputControllerTests
         outputs = created;
         notices ??= [];
         LiveAudioOutputFactory factory = (
-            int bufferMilliseconds,
-            string? deviceName,
-            int syncMilliseconds,
-            out string? error,
-            IAppLogger logger) =>
+            bufferMilliseconds,
+            deviceName,
+            syncMilliseconds,
+            out error,
+            _) =>
         {
             if (failFirst || (failAfterFirst && created.Count > 0))
             {
@@ -389,8 +389,6 @@ public sealed class AudioOutputControllerTests
 
         public Action? OnDispose { get; set; }
 
-        public Action<bool>? OnEventSubscriptionChanged { get; set; }
-
         public bool HasEventSubscribers => _deviceNotice is not null;
 
         public float Volume { get; set; }
@@ -413,7 +411,7 @@ public sealed class AudioOutputControllerTests
 
         public long AlErrors => 5;
 
-        public string? LastAlError => "none";
+        public string LastAlError => "none";
 
         public bool TapEnabled => false;
 
@@ -423,16 +421,8 @@ public sealed class AudioOutputControllerTests
 
         public event EventHandler<AudioDeviceNoticeEventArgs>? DeviceNotice
         {
-            add
-            {
-                _deviceNotice += value;
-                OnEventSubscriptionChanged?.Invoke(true);
-            }
-            remove
-            {
-                _deviceNotice -= value;
-                OnEventSubscriptionChanged?.Invoke(false);
-            }
+            add => _deviceNotice += value;
+            remove => _deviceNotice -= value;
         }
 
         public void PushSample(uint packedSample)

@@ -57,7 +57,6 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
     private const byte LinuxControlDataTrack = 0x40;
 
     private readonly FileStream _stream;
-    private readonly IAppLogger _logger;
     private readonly Lock _gate = new();
     private readonly byte[] _audioSector = new byte[PhysicalDiscToc.AudioSectorBytes];
     private readonly IReadOnlyList<DiscTrack> _tracks;
@@ -67,11 +66,9 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
         string devicePath,
         FileStream stream,
         int cookedSectorCount,
-        IReadOnlyList<DiscTrack> tracks,
-        IAppLogger logger)
+        IReadOnlyList<DiscTrack> tracks)
     {
         DevicePath = devicePath;
-        _logger = logger;
         _stream = stream;
         CookedSectorCount = cookedSectorCount;
         _tracks = tracks.Count > 0
@@ -236,7 +233,7 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
                 throw new DiscImageException($"The optical drive '{path}' contains no readable media.");
             }
 
-            return new PhysicalDiscSource(devicePath, stream, cookedSectorCount, tracks, log);
+            return new PhysicalDiscSource(devicePath, stream, cookedSectorCount, tracks);
         }
         catch (DiscImageException)
         {

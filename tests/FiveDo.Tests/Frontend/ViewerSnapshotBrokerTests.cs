@@ -1,4 +1,3 @@
-using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Frontend.Avalonia.Views;
 
@@ -75,18 +74,18 @@ public sealed class ViewerSnapshotBrokerTests
     public async Task ConcurrentPublishAndGet_KeepSnapshotAndVersionConsistent()
     {
         var broker = new ViewerSnapshotBroker<Snapshot>();
-        using var started = new ManualResetEventSlim();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         Task publisher = Task.Run(() =>
         {
-            started.Set();
+            started.SetResult();
             for (var version = 1; version <= 2_000; version++)
             {
                 broker.Publish(new Snapshot(version));
             }
         });
 
-        started.Wait();
+        await started.Task;
         long previous = 0;
         while (!publisher.IsCompleted)
         {

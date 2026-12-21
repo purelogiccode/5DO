@@ -114,8 +114,15 @@ internal sealed class CpuFrameSurface : IDisposable
 
         PresentationFrameInfo presentation = _presentationInfo();
         (int fallbackWidth, int fallbackHeight) = _fallbackSourceSize();
-        var sourceWidth = presentation.SourceWidth > 0 ? presentation.SourceWidth : fallbackWidth;
-        var sourceHeight = presentation.SourceHeight > 0 ? presentation.SourceHeight : fallbackHeight;
+        bool usePresentation = presentation.IsCropped
+            && presentation.SourceWidth > 0
+            && presentation.SourceHeight > 0;
+        var sourceWidth = usePresentation
+            ? presentation.SourceWidth
+            : fallbackWidth > 0 ? fallbackWidth : presentation.SourceWidth;
+        var sourceHeight = usePresentation
+            ? presentation.SourceHeight
+            : fallbackHeight > 0 ? fallbackHeight : presentation.SourceHeight;
         if (sourceWidth <= 0 || sourceHeight <= 0)
         {
             sourceWidth = EmulatorConstants.VideoWidth;

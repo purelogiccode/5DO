@@ -1,6 +1,7 @@
 using System;
 using System.Text.Json;
 using FiveDo.Audio;
+using FiveDo.Core;
 using static FiveDo.Cli.Program;
 
 namespace FiveDo.Cli;
@@ -14,7 +15,7 @@ internal static class AudioCommand
             ParsedOptions deviceOptions = Parse(args, startIndex: 2);
             var devicesResult = new CliAudioDevicesResult(
                 Ok: true,
-                Devices: OpenAlAudioOutput.EnumerateDevices());
+                Devices: OpenAlAudioOutput.EnumerateDevices(Logger.ForCategory(LogCategory.Audio)));
             if (deviceOptions.Json)
             {
                 Console.WriteLine(JsonSerializer.Serialize(

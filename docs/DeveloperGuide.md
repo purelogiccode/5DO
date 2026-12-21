@@ -392,7 +392,7 @@ lines from the current VDLP state for the optional multitask path.
 
 - `CoreRunner` owns the core thread; all machine access goes through `Invoke`.
 - `AudioFramePacer` derives the period from samples; 60 Hz fallback; 50-70 clamp.
-- `AppSettings`/`AppSettingsStore` are source-generated JSON, atomic writes.
+- `AppSettings`/`AppSettingsStore`/`SettingsPersistence` are source-generated JSON with atomic writes; failed multi-file saves roll back config writes, settings.json still persists when one per-game file fails, secrets are written after the file transaction, profile imports can prune stale configs, and per-game seed/cleared-override precedence is preserved.
 - `NvramStore` 250 ms debounce, atomic writes, `.bad` on corruption.
 - `SaveStateSlotManager` manages slots/metadata/thumbnails per game under
   `<save directory>/<GAMEID>/`; `StateInspector` reads headers, and `SaveStateLayout`
@@ -512,8 +512,10 @@ last millisecond; a >100 ms stall resyncs rather than chasing the past.
   library scanner, metadata/state stores, metadata catalog client, BIOS/disc/NVRAM/
   save-state helpers, update services, and IPC server accept a
   `FiveDo.Core.IAppLogger`; `SerilogAppLogger` is the adapter used at the host
-  composition edge, and template overloads on `IAppLogger` preserve structured
-  Serilog-style messages without a Serilog logger type. No source outside
+  composition edge, resolves the process logger lazily so pre-initialization adapters
+  still reach configured sinks, maps Fatal crashes, and bug reports fall back to
+  `Category` when `SourceContext` is absent; template overloads on `IAppLogger` preserve
+  structured Serilog-style messages without a Serilog logger type. No source outside
   `FiveDo.Diagnostics/Logging` calls the global Serilog facade or imports the Serilog
   alias (enforced by architecture tests); only `FiveDo.Diagnostics` and the frontend
   log viewer reference Serilog packages. Entry points and UI windows default to

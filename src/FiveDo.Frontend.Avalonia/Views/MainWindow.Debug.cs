@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Net.Sockets;
 using FiveDo.Core;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Host.Debugging;
 using FiveDo.Host.Osd;
 

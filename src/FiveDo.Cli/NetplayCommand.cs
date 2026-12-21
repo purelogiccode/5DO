@@ -11,7 +11,6 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Core;
-using FiveDo.Host;
 using FiveDo.Host.Netplay;
 using FiveDo.Host.Netplay.Lobby;
 using FiveDo.Host.Session;
@@ -47,7 +46,7 @@ internal static class NetplayCommand
         };
         string discId;
         string discContentHash;
-        using (IDiscSource disc = DiscImageFactory.Open(options.DiscPath))
+        using (IDiscSource disc = DiscImageFactory.Open(options.DiscPath, logger: Program.Logger))
         {
             discId = GameId.Compute(disc);
             discContentHash = DiscContentHash.Compute(disc);
@@ -221,7 +220,7 @@ internal static class NetplayCommand
 
         using var listener = new NetplayControlListener(lobbyRoom is null ? options.Port : 0);
         int port = lobbyRoom?.Room.ControlRelay.Port ?? listener.LocalEndPoint.Port;
-        using IDiscSource disc = DiscImageFactory.Open(options.DiscPath);
+        using IDiscSource disc = DiscImageFactory.Open(options.DiscPath, logger: Program.Logger);
         FiveDoMachine machine = CreateMachine(bios1, bios2, disc, tuning);
         ulong sessionId = CreateSessionId();
         var totalFrames = 0L;
@@ -754,7 +753,7 @@ internal static class NetplayCommand
         }
 
         IPAddress address = lobbyRoom is null ? ResolveAddress(host) : IPAddress.Loopback;
-        using IDiscSource disc = DiscImageFactory.Open(options.DiscPath);
+        using IDiscSource disc = DiscImageFactory.Open(options.DiscPath, logger: Program.Logger);
         FiveDoMachine machine = CreateMachine(bios1, bios2, disc, tuning);
         var totalFrames = 0L;
         var reconnects = 0;

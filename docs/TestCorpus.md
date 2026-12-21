@@ -5845,3 +5845,27 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
   legacy migration checks. CI run `50657689333`, Docs `50657689175`, CodeQL
   `50657689172`, Scorecard `50657689121`, and Platform runtime `50657689161` passed on
   `bf78635b`; the tag has not been created.
+
+### 1.1dz Architecture hardening and final review (2026-12-20)
+
+- **Architecture.** Extracted CLI command classes from `Program.cs`, split `MainWindow`
+  into domain partials, and added `AudioOutputController`, `ViewerSnapshotBroker`,
+  `DisplayRefreshController`, `LibraryController`, `SaveStateController`,
+  `GameSessionController`, `CaptureController`, `OverlayController`, and
+  `InputController` with headless tests; injected `IAppLogger` across host/frontend/
+  storage/audio/achievements/renderers with lazy process-logger resolution and Fatal
+  severity.
+- **Review fixes.** Presentation high-resolution/geometry refresh after state loads,
+  machine retuning on disc reopen/swap, per-game override precedence over stored
+  profiles, true-2x reconciliation, settings persistence partial saves/secret ordering/
+  pruning, profile import validation, exported config normalization, legacy seed/override
+  precedence, cleared-override persistence, newer-schema preservation, autosave game-ID
+  validation, normalized game IDs, local-cover cache invalidation, per-game settings
+  rollback, legacy BIOS preservation, GPU/MP4/RetroAchievements/CLI logger wiring, capture
+  await-state validation, and library paging reentrancy guards; covered by
+  `ReviewRegressionTests`, `LoggingRegressionTests`, and updated host/frontend suites.
+- **Gate.** Full Debug and Release suites **3,755/3,755** each; Debug/Release build
+  0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode 2026.3.2
+  (0 results), `mkdocs build --strict`, compatibility-site data check, and desktop
+  smoke (`FRONTEND SMOKE OK 1.27.0`) passed. Tagged `v1.27.0`; CI and the native release
+  workflow run from the tagged commit.

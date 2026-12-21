@@ -4,7 +4,6 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using FiveDo.Core;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 
 namespace FiveDo.Frontend.Avalonia.Views;
@@ -12,7 +11,6 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// <summary>Shows two screenshots side by side for visual comparison.</summary>
 public partial class ScreenshotCompareWindow : Window
 {
-    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private Bitmap? _left;
     private Bitmap? _right;
 

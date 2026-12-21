@@ -1,7 +1,6 @@
 using System;
 using FiveDo.Audio;
 using FiveDo.Core;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 using FiveDo.Host.Osd;
 

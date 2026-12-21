@@ -93,8 +93,9 @@
 Editable `game-configs/<GAMEID>.json` files with loose release seeds; per-game save
 state and autosave directories with legacy migration; expanded per-game emulation
 overrides; -512..512 ms audio sync; Street Fighter II `16,8,16,8` overscan; and the
-supporting settings, input, cover, and library fixes. Release preparation is in progress
-and the tag has not yet been published.
+supporting settings, input, cover, and library fixes, plus the completed architecture
+hardening and final deep-review fixes. The v1.27.0 tag is created and the native release
+workflow publishes the release assets.
 
 **2026-12-18, v1.26.0 netplay, debugging, GPU-recording, and TAS-quality release.**
 Four-player encrypted netplay with read-only spectators, lobby protocol v2, the ARM60

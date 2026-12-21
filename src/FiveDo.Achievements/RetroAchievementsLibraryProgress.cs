@@ -53,7 +53,7 @@ public static class RetroAchievementsLibraryProgress
         try
         {
             using IDiscSource disc = DiscImageFactory.Open(discPath, logger: log);
-            if (!ThreeDoHasher.TryHash(disc, out var gameHash))
+            if (!ThreeDoHasher.TryHash(disc, out var gameHash, log))
             {
                 return Failure("The disc is not a recognizable 3DO image.");
             }

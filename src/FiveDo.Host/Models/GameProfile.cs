@@ -500,6 +500,11 @@ public sealed class GameProfile
             settings.TrueHighResolution = trueHighResolution;
         }
 
+        if (settings.TrueHighResolution)
+        {
+            settings.HighResolution = true;
+        }
+
         if (Overscan is { } overscan)
         {
             settings.SetOverscan(overscan);

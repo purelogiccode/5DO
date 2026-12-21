@@ -546,6 +546,11 @@ public sealed class GameSettingsOverride
         {
             settings.SetBiosOverride(gameId, BiosMd5);
         }
+
+        if (settings.TrueHighResolution)
+        {
+            settings.HighResolution = true;
+        }
     }
 
     private static uint ComputeKnownFixModeMask()

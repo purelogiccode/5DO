@@ -1,53 +1,24 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
-using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 using Avalonia.Platform.Storage;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
-using FiveDo.Achievements;
-using FiveDo.Achievements.Models;
-using FiveDo.Audio;
-using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Donations;
-using FiveDo.Diagnostics.Logging;
-using FiveDo.Frontend.Avalonia.Audio;
-using FiveDo.Frontend.Avalonia.Controls;
-using FiveDo.Frontend.Avalonia.Input;
-using FiveDo.Frontend.Avalonia.Localization;
 using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Host;
 using FiveDo.Host.Osd;
-using FiveDo.Host.Presentation;
-using FiveDo.Host.Rewind;
-using FiveDo.Host.Session;
-using FiveDo.Input;
 using FiveDo.Localization;
-using FiveDo.Machine;
 using FiveDo.Storage;
-using FiveDo.Tas;
-using FiveDo.Video;
-using FiveDo.Video.Vulkan;
-using AvaloniaPixelFormat = Avalonia.Platform.PixelFormat;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -56,8 +27,11 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class MainWindow
 {
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnManageLibraryDataAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ManageLibraryDataAsync, "managing game data");
     }
 
@@ -91,8 +65,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnLibraryFiltersAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowLibraryFiltersAsync, "editing library filters");
     }
 
@@ -114,8 +91,11 @@ public partial class MainWindow
         ApplyLibraryFilter();
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnLibraryDetailsAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowLibraryDetailsAsync, "showing game details");
     }
 
@@ -198,8 +178,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnRandomGame(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         if (_libraryController.FilteredCount == 0)
         {
             StatusText.Text = "No games are available to choose from.";
@@ -245,8 +228,11 @@ public partial class MainWindow
         ShowOsd("Game metadata saved.", OsdSeverity.Success);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnAddFolderAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(AddFolderAsync, "adding a game folder");
     }
 
@@ -283,13 +269,19 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnRefresh(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(RefreshLibraryAsync, "refreshing the game library");
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnVerifyLibraryHealthAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(VerifyLibraryHealthAsync, "verifying library disc health");
     }
 
@@ -379,13 +371,19 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnExit(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         Close();
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnSearchChanged(object? sender, TextChangedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         ApplyLibraryFilter();
     }
 
@@ -402,20 +400,29 @@ public partial class MainWindow
         Resources["LibraryCardImageHeight"] = Math.Max(80, width - 14);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnGridView(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         SetLibraryMode(LibraryViewMode.Grid);
         PersistLibraryViewMode();
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnListView(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         SetLibraryMode(LibraryViewMode.List);
         PersistLibraryViewMode();
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnCoverlessListView(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         SetLibraryMode(LibraryViewMode.CoverlessList);
         PersistLibraryViewMode();
     }
@@ -456,8 +463,10 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnLibrarySelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
+        _ = e;
         if (_libraryController.IsSyncingSelection || sender is not ListBox source)
         {
             return;
@@ -494,11 +503,14 @@ public partial class MainWindow
         UpdateSelectedStatus(item);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnLibraryDoubleTapped(object? sender, TappedEventArgs e)
     {
+        _ = e;
         BootLibrarySelection((sender as ListBox)?.SelectedItem as LibraryItem);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnLibraryKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
@@ -553,14 +565,18 @@ public partial class MainWindow
             : $"{item.Name} · {item.Entry.Error}";
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnLibraryViewChanged(object? sender, SelectionChangedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         if (_libraryController.IsReady)
         {
             ApplyLibraryFilter();
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnToggleFavorite(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string path })
@@ -710,22 +726,29 @@ public partial class MainWindow
 
     private void LoadMoreLibraryItems()
     {
-        LibraryPageLoad? page = _libraryController.LoadMore(_visibleGames.Count);
+        LibraryPageLoad? page = _libraryController.BeginLoadMore(_visibleGames.Count);
         if (page is null)
         {
             return;
         }
 
-        foreach (LibraryItem item in page.Items)
+        try
         {
-            _visibleGames.Add(item);
-            if (ReferenceEquals(item, page.PendingSelectedItem))
+            foreach (LibraryItem item in page.Items)
             {
-                SelectLibraryItem(item);
+                _visibleGames.Add(item);
+                if (ReferenceEquals(item, page.PendingSelectedItem))
+                {
+                    SelectLibraryItem(item);
+                }
             }
-        }
 
-        UpdateLibraryCountText();
+            UpdateLibraryCountText();
+        }
+        finally
+        {
+            _libraryController.EndLoadMore();
+        }
     }
 
     private LibraryFilter CurrentLibraryFilter()
@@ -802,6 +825,7 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnLibraryItemContextRequested(object? sender, ContextRequestedEventArgs e)
     {
         if (sender is not Control { DataContext: LibraryItem item } control)
@@ -1120,6 +1144,7 @@ public partial class MainWindow
         IReadOnlyList<GameLibraryEntry> entries,
         int generation)
     {
+        _coverService.ReloadLocalCovers();
         _coverCts?.Cancel();
         _coverCts?.Dispose();
         var cts = new CancellationTokenSource();
@@ -1312,8 +1337,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnRefreshCoverCatalogAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(RefreshCoverCatalogAsync, "refreshing the cover catalog");
     }
 
@@ -1336,8 +1364,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnDownloadMissingCoversAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(DownloadMissingCoversAsync, "downloading missing cover art");
     }
 
@@ -1381,8 +1412,11 @@ public partial class MainWindow
             .ConfigureAwait(true);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnDownloadAllCoversAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(DownloadAllCoversAsync, "downloading all cover art");
     }
 
@@ -1430,8 +1464,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnClearCoverCacheAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         if (!_coverCacheClearPending)
         {
             _coverCacheClearPending = true;

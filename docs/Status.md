@@ -1,7 +1,7 @@
 # Project Status and Next Steps
 
-**2026-12-20, v1.27.0 per-game configuration, save states, and audio-sync release
-preparation:** 5DO 1.27.0 moves per-game settings into editable
+**2026-12-20, v1.27.0 per-game configuration, save states, audio-sync, and architecture-hardening release:**
+5DO 1.27.0 moves per-game settings into editable
 `<data-directory>/game-configs/<GAMEID>.json` files with loose `game-configs/*.json`
 release seeds, seed-revision/hash updates that preserve user edits, and migration from
 older `settings.json` per-game maps, input profiles, and disc-patch profiles. Save slots
@@ -19,11 +19,19 @@ audio playback sync override (seed revision 2), and seed revision increases merg
 seeded override fields once into existing user files without replacing user-set values.
 The infinite-scroll library persists a third coverless list layout alongside the grid
 and thumbnail list (`LibraryViewMode`, schema 19, with legacy `LibraryGridView`
-migration). The pre-tag gate passed: full
-Debug and Release suites **3,560/3,560** each,
+migration). The architecture-hardening pass extracted the desktop controllers, CLI
+command classes, and injected logging, and a final deep review fixed presentation
+state-load refresh, disc reopen/swap tuning, per-game override precedence, true-2x
+reconciliation, settings persistence partial-save/secret ordering/pruning, profile
+import validation, exported config normalization, legacy seed precedence, cleared
+overrides, newer-schema preservation, autosave validation, game-ID normalization, local
+cover cache refresh, settings rollback, legacy BIOS preservation, logger wiring, capture
+await-state validation, and library paging reentrancy. The release gate passed: full
+Debug and Release suites **3,755/3,755** each,
 Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes`, `jb
-inspectcode --severity=WARNING` (0 results), `mkdocs build --strict` plus the
-compatibility-site data check, and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.27.0`).
+inspectcode --severity=WARNING` (0 results with Inspect Code 2026.3.2), `mkdocs build
+--strict` plus the compatibility-site data check, and desktop `--smoke-test`
+(`FRONTEND SMOKE OK 1.27.0`).
 All five local RID archives (win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64)
 were rebuilt from coverless-view commit `bf78635b` and verified: `PACKAGE.txt`
 1.27.0/`bf78635b`, required docs/licenses, no stray PDB/XML files, PE/ELF/Mach-O
@@ -38,8 +46,9 @@ legacy `settings.json` migration; the source-tree smoke also passed with persist
 `src/FiveDo.Frontend.Avalonia/bin/Release` (the macOS archive is the tar.gz intermediate
 pending the native DMG workflow). CI (run `50657689333`), Docs (`50657689175`), CodeQL
 (`50657689172`), Scorecard (`50657689121`), and Platform runtime validation
-(`50657689161`) passed on `bf78635b`. The `v1.27.0` tag and native release
-assets/packages remain pending; the tag has not been created yet. Details:
+(`50657689161`) passed on `bf78635b`. The v1.27.0 tag is created and the native
+release workflow publishes the five bundles, macOS DMG, Windows setup installers, Linux
+packages, and checksum manifests from the tagged commit. Details:
 [ReleaseNotes-1.27.0.md](ReleaseNotes-1.27.0.md),
 [ImplementationPlan.md](ImplementationPlan.md), [TestCorpus.md](TestCorpus.md),
 [Compatibility.md](Compatibility.md) §10.35, and [KnownIssues.md](KnownIssues.md).

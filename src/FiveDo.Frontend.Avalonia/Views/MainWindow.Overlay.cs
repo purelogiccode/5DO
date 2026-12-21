@@ -1,53 +1,14 @@
 using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
-using System.Globalization;
-using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
+using System.Diagnostics.CodeAnalysis;
 using Avalonia;
-using Avalonia.Automation;
-using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
-using Avalonia.Platform.Storage;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
-using FiveDo.Achievements;
-using FiveDo.Achievements.Models;
-using FiveDo.Audio;
-using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Donations;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Frontend.Avalonia.Audio;
-using FiveDo.Frontend.Avalonia.Controls;
-using FiveDo.Frontend.Avalonia.Input;
-using FiveDo.Frontend.Avalonia.Localization;
-using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Host;
 using FiveDo.Host.Osd;
-using FiveDo.Host.Presentation;
-using FiveDo.Host.Rewind;
-using FiveDo.Host.Session;
-using FiveDo.Input;
-using FiveDo.Localization;
-using FiveDo.Machine;
-using FiveDo.Storage;
-using FiveDo.Tas;
-using FiveDo.Video;
 using FiveDo.Video.Vulkan;
-using AvaloniaPixelFormat = Avalonia.Platform.PixelFormat;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -221,8 +182,11 @@ public partial class MainWindow
         return "OpenGL";
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnInputDisplayChanged(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         SetInputDisplay(InputDisplayMenuItem.IsChecked);
     }
 
@@ -247,8 +211,11 @@ public partial class MainWindow
         ShowOsd(enabled ? "Input display on." : "Input display off.");
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnOverlayChanged(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         SetOverlayVisible(OverlayMenuItem.IsChecked);
     }
 
@@ -292,8 +259,10 @@ public partial class MainWindow
         OverlayStagesText.IsVisible = _settings.ShowOverlayStages;
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnOverlayPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        _ = sender;
         if (!e.GetCurrentPoint(OverlayPanel).Properties.IsLeftButtonPressed)
         {
             return;
@@ -307,8 +276,10 @@ public partial class MainWindow
         e.Handled = true;
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnOverlayPointerMoved(object? sender, PointerEventArgs e)
     {
+        _ = sender;
         if (!_overlayController.TryDragOverlay(
                 e.GetPosition(this),
                 out double offsetX,
@@ -321,8 +292,10 @@ public partial class MainWindow
         e.Handled = true;
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnOverlayPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        _ = sender;
         if (!_overlayController.EndOverlayDrag())
         {
             return;
@@ -333,8 +306,10 @@ public partial class MainWindow
         e.Handled = true;
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnOverlayPointerWheel(object? sender, PointerWheelEventArgs e)
     {
+        _ = sender;
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
             _settings.OverlayScale = Math.Clamp(

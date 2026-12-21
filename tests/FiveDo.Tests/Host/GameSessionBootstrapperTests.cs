@@ -30,6 +30,8 @@ public sealed class GameSessionBootstrapperTests
         Assert.Equal(0.5f, session.Machine.CdAudioVolume);
         Assert.True(session.Machine.CdAudioMuted);
         Assert.Equal(session.Machine.Tuning.FixMode, session.Tuning.FixMode);
+        Assert.Equal("ABC123", session.GameId);
+        Assert.Equal(1.5, session.EffectiveSettings.CpuClockMultiplier);
         Assert.True(GameSessionBootstrapper.MatchesTuning(session.Machine, settings, "ABC123"));
     }
 

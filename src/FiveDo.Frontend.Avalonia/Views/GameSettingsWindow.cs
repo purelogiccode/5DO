@@ -24,6 +24,7 @@ public sealed class GameSettingsWindow : Window
     private readonly string _gameId;
     private readonly string _gameName;
     private readonly Action? _changed;
+    private readonly Dictionary<string, string?> _initialValues = new(StringComparer.Ordinal);
     private readonly List<OverrideRow> _rows = [];
 
     /// <summary>Creates the per-game settings page.</summary>
@@ -331,6 +332,7 @@ public sealed class GameSettingsWindow : Window
                 _ => null,
             };
             row.Accessor.Set(value);
+            _initialValues[row.Key] = value;
         }
     }
 
@@ -343,7 +345,18 @@ public sealed class GameSettingsWindow : Window
             var pending = new List<(string Key, string? Value)>(_rows.Count);
             foreach (OverrideRow row in _rows)
             {
-                pending.Add((row.Key, row.Accessor.GetValue()));
+                string? value = row.Accessor.GetValue();
+                _initialValues.TryGetValue(row.Key, out string? initial);
+                if (!string.Equals(value, initial, StringComparison.Ordinal))
+                {
+                    pending.Add((row.Key, value));
+                }
+            }
+
+            if (pending.Count == 0)
+            {
+                Close(true);
+                return;
             }
 
             // Validate every entered value before mutating the live settings object so a
@@ -357,6 +370,7 @@ public sealed class GameSettingsWindow : Window
                 }
             }
 
+            GameOverrideSnapshot snapshot = CaptureOverrideSnapshot();
             foreach ((string key, string? value) in pending)
             {
                 if (value is not null)
@@ -371,6 +385,7 @@ public sealed class GameSettingsWindow : Window
 
             if (!SettingsPersistence.Save(_settings))
             {
+                RestoreOverrideSnapshot(snapshot);
                 throw new InvalidOperationException("The settings file could not be saved.");
             }
 
@@ -383,6 +398,29 @@ public sealed class GameSettingsWindow : Window
         {
             ShowError(exception.Message);
         }
+    }
+
+    private GameOverrideSnapshot CaptureOverrideSnapshot()
+    {
+        return new GameOverrideSnapshot(
+            _settings.GetGameSettingsOverride(_gameId)?.Clone(),
+            _settings.GetFilterOverride(_gameId),
+            _settings.GetFixModeOverride(_gameId),
+            _settings.GetBiosOverride(_gameId),
+            _settings.GetRegionOverride(_gameId),
+            _settings.GetInputDeviceOverride(_gameId)?.ToList(),
+            _settings.GetClearedOverrideKeys(_gameId));
+    }
+
+    private void RestoreOverrideSnapshot(GameOverrideSnapshot snapshot)
+    {
+        _settings.SetFilterOverride(_gameId, snapshot.Filter);
+        _settings.SetFixModeOverride(_gameId, snapshot.FixMode);
+        _settings.SetBiosOverride(_gameId, snapshot.BiosMd5);
+        _settings.SetRegionOverride(_gameId, snapshot.Region);
+        _settings.SetInputDeviceOverride(_gameId, snapshot.InputDevices);
+        _settings.SetGameSettingsOverride(_gameId, snapshot.Override);
+        _settings.RestoreClearedOverrideKeys(_gameId, snapshot.ClearedKeys);
     }
 
     private void OnOpenConfigFile(object? sender, RoutedEventArgs e)
@@ -417,15 +455,7 @@ public sealed class GameSettingsWindow : Window
 
     private static string? FormatEditableBiosOverride(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        var trimmed = value.Trim();
-        return trimmed.Length == 32 && trimmed.All(char.IsAsciiHexDigit)
-            ? trimmed
-            : null;
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
     private void ShowError(string message)
@@ -450,9 +480,12 @@ public sealed class GameSettingsWindow : Window
     {
         _ = sender;
         _ = e;
+        GameOverrideSnapshot snapshot = CaptureOverrideSnapshot();
         GameSettingsOverrides.Clear(_settings, _gameId);
         if (!SettingsPersistence.Save(_settings))
         {
+            RestoreOverrideSnapshot(snapshot);
+            ShowError("The settings file could not be saved.");
             return;
         }
 
@@ -463,6 +496,15 @@ public sealed class GameSettingsWindow : Window
     private static string FormatBool(bool value) => value ? "true" : "false";
 
     private sealed record OverrideRow(string Key, IRowAccessor Accessor);
+
+    private sealed record GameOverrideSnapshot(
+        GameSettingsOverride? Override,
+        VideoFilter? Filter,
+        FixMode? FixMode,
+        string? BiosMd5,
+        VideoRegion? Region,
+        IReadOnlyList<string>? InputDevices,
+        IReadOnlyList<string> ClearedKeys);
 
     private interface IRowAccessor
     {

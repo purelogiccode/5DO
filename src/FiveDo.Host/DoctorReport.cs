@@ -95,7 +95,7 @@ public static class DoctorReport
 
         if (OperatingSystem.IsLinux() || OperatingSystem.IsWindows())
         {
-            ProbeOpticalDrives(checks);
+            ProbeOpticalDrives(checks, log);
         }
 
         ProbeSettings(checks);
@@ -423,9 +423,9 @@ public static class DoctorReport
                 : "/dev/uinput is missing (only needed for virtual pads and input tests)"));
     }
 
-    private static void ProbeOpticalDrives(List<DoctorCheck> checks)
+    private static void ProbeOpticalDrives(List<DoctorCheck> checks, IAppLogger logger)
     {
-        IReadOnlyList<string> drives = PhysicalDiscSource.GetOpticalDriveNames();
+        IReadOnlyList<string> drives = PhysicalDiscSource.GetOpticalDriveNames(logger);
         if (drives.Count > 0)
         {
             checks.Add(new DoctorCheck(

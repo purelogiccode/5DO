@@ -730,7 +730,10 @@ public partial class SettingsWindow : Window
         try
         {
             AppSettings target = _settings.CreateEffectiveForGame(_gameId);
-            if (!SettingsPersistence.Save(target, AppSettingsStore.GetProfilePath(name)))
+            if (!SettingsPersistence.Save(
+                    target,
+                    AppSettingsStore.GetProfilePath(name),
+                    pruneGameConfigs: true))
             {
                 ProfileStatusText.Text = "Could not create the profile: the settings file could not be written.";
                 return;
@@ -812,8 +815,16 @@ public partial class SettingsWindow : Window
 
         try
         {
-            AppSettings imported = AppSettingsStore.Load(path, includeGameConfigs: false);
-            if (!SettingsPersistence.Save(imported, AppSettingsStore.GetProfilePath(name)))
+            if (!AppSettingsStore.TryLoad(path, out AppSettings imported, includeGameConfigs: false))
+            {
+                ProfileStatusText.Text = "Import failed: the selected file is not a valid 5DO settings file.";
+                return;
+            }
+
+            if (!SettingsPersistence.Save(
+                    imported,
+                    AppSettingsStore.GetProfilePath(name),
+                    pruneGameConfigs: true))
             {
                 ProfileStatusText.Text = "Import failed: the profile settings file could not be written.";
                 return;
@@ -1291,7 +1302,7 @@ public partial class SettingsWindow : Window
         {
             new(null, "Default device"),
         };
-        foreach (var device in OpenAlAudioOutput.EnumerateDevices())
+        foreach (var device in OpenAlAudioOutput.EnumerateDevices(_logger.ForCategory(LogCategory.Audio)))
         {
             if (!options.Exists(option => string.Equals(option.Name, device, StringComparison.Ordinal)))
             {

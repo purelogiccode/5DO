@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using FiveDo.Core;
@@ -338,6 +337,36 @@ public sealed class LibraryControllerTests
         finally
         {
             item.Dispose();
+        }
+    }
+
+    [Fact]
+    public void BeginLoadMore_HoldsReentrancyGuardUntilEndLoadMore()
+    {
+        var controller = new LibraryController(NullAppLogger.Instance, LibraryViewMode.Grid);
+        controller.MarkReady();
+        List<LibraryItem> items = CreateItems(35);
+        try
+        {
+            LibraryPage first = controller.ApplyFilter(
+                items,
+                string.Empty,
+                LibraryFilter.All,
+                LibrarySort.Title,
+                resetPage: true,
+                previousVisibleCount: 0,
+                selected: null);
+            LibraryPageLoad? page = controller.BeginLoadMore(first.Items.Count);
+            Assert.NotNull(page);
+            Assert.Null(controller.BeginLoadMore(first.Items.Count));
+
+            controller.EndLoadMore();
+            Assert.NotNull(controller.BeginLoadMore(first.Items.Count));
+            controller.EndLoadMore();
+        }
+        finally
+        {
+            DisposeAll(items);
         }
     }
 

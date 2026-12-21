@@ -91,7 +91,6 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     private static readonly Lock MediaFoundationLock = new();
     private static int _mediaFoundationReferences;
 
-    private readonly IAppLogger _logger;
     private readonly Direct3D11Renderer _renderer;
     private readonly IMFDXGIDeviceManager? _deviceManager;
     private readonly IMFSinkWriter? _writer;
@@ -155,7 +154,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         RendererSettings? rendererSettings = null,
         IAppLogger? logger = null)
     {
-        _logger = logger ?? NullAppLogger.Instance;
+        IAppLogger log = logger ?? NullAppLogger.Instance;
         if (!OperatingSystem.IsWindows())
         {
             throw new PlatformNotSupportedException(
@@ -180,7 +179,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         _height = height;
         _frameRateNumerator = frameRateNumerator;
         _frameRateDenominator = frameRateDenominator;
-        _renderer = new Direct3D11Renderer(_logger)
+        _renderer = new Direct3D11Renderer(log)
         {
             Settings = rendererSettings ?? CreateDefaultRendererSettings(),
             CaptureToFrame = false,
@@ -195,7 +194,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
             _encoder = SelectHardwareEncoder(
                 adapterVendorId,
                 preferredVendor,
-                EnumerateHardwareH264Encoders(_logger));
+                EnumerateHardwareH264Encoders(log));
             _deviceManager = MediaFactory.MFCreateDXGIDeviceManager();
             _deviceManager.ResetDevice(_renderer.Device).CheckError();
 

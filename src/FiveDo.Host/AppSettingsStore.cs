@@ -180,6 +180,47 @@ public static class AppSettingsStore
             logger);
     }
 
+    /// <summary>Attempts to load a settings file, rejecting malformed or non-settings JSON.</summary>
+    /// <param name="path">Settings path, or null for the default settings file.</param>
+    /// <param name="settings">Loaded settings when successful.</param>
+    /// <param name="includeGameConfigs">Whether to load sibling per-game config files.</param>
+    /// <param name="logger">Optional logger.</param>
+    /// <returns><see langword="true"/> when the file is a readable 5DO settings document.</returns>
+    public static bool TryLoad(
+        string? path,
+        out AppSettings settings,
+        bool includeGameConfigs = true,
+        IAppLogger? logger = null)
+    {
+        settings = new AppSettings();
+        var resolved = path ?? DefaultPath;
+        if (!File.Exists(resolved))
+        {
+            return false;
+        }
+
+        try
+        {
+            string json = File.ReadAllText(resolved);
+            using JsonDocument document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !HasSettingsShape(document.RootElement))
+            {
+                return false;
+            }
+
+            settings = Load(path, includeGameConfigs, logger);
+            return true;
+        }
+        catch (Exception exception) when (exception is JsonException
+            or IOException
+            or UnauthorizedAccessException
+            or InvalidDataException)
+        {
+            return false;
+        }
+    }
+
     internal static AppSettings Load(
         string? path,
         SecureTokenStore tokenStore,
@@ -205,6 +246,8 @@ public static class AppSettingsStore
         try
         {
             var json = File.ReadAllText(resolved);
+            bool selfContainedExport = HasExportedGameConfigs(json);
+            bool loadSiblingGameConfigs = includeGameConfigs && !selfContainedExport;
             AppSettings settings = JsonSerializer.Deserialize(
                 json,
                 AppSettingsJsonContext.Default.AppSettings)
@@ -600,7 +643,7 @@ public static class AppSettingsStore
             }
 
             settings.SettingsVersion = AppSettings.CurrentVersion;
-            if (includeGameConfigs)
+            if (loadSiblingGameConfigs)
             {
                 LoadGameConfigs(settings, resolved, log);
             }
@@ -631,7 +674,7 @@ public static class AppSettingsStore
                         resolved,
                         tokenStore,
                         webApiKeyStore,
-                        persistGameConfigs: includeGameConfigs,
+                        persistGameConfigs: loadSiblingGameConfigs,
                         logger: log);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -745,6 +788,50 @@ public static class AppSettingsStore
         }
 
         return GameConfigStore.GetConfigPath(directory, gameId);
+    }
+
+    private static bool HasSettingsShape(JsonElement root)
+    {
+        string[] known =
+        [
+            "SettingsVersion",
+            "Renderer",
+            "Language",
+            "UiTheme",
+            "BiosPath",
+            "SaveDirectory",
+            "LibraryRoots",
+            "Input",
+            "AudioVolume",
+            "HighResolution",
+            "WindowWidth",
+            "RecentDiscs",
+        ];
+        foreach (string name in known)
+        {
+            if (root.TryGetProperty(name, out _))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasExportedGameConfigs(string json)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("GameConfigs", out JsonElement configs)
+                && configs.ValueKind == JsonValueKind.Object
+                && configs.EnumerateObject().Any();
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static void ApplyLegacyPerGameSettings(string json, AppSettings settings)

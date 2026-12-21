@@ -280,7 +280,7 @@ public static class UpdateInstaller
             var appImage = Environment.GetEnvironmentVariable("APPIMAGE");
             return string.IsNullOrWhiteSpace(appImage)
                 ? PrepareLinuxTarGz(package, targetPath, log)
-                : PrepareLinuxAppImage(package, appImage, log);
+                : PrepareLinuxAppImage(package, appImage);
         }
 
         if (OperatingSystem.IsMacOS())
@@ -311,8 +311,7 @@ public static class UpdateInstaller
             UpdateInstallKind.LinuxTarGz => PrepareLinuxTarGz(package, targetPath, log),
             UpdateInstallKind.LinuxAppImage => PrepareLinuxAppImage(
                 package,
-                Environment.GetEnvironmentVariable("APPIMAGE") ?? string.Empty,
-                log),
+                Environment.GetEnvironmentVariable("APPIMAGE") ?? string.Empty),
             UpdateInstallKind.MacOsDmg => PrepareMacOs(package, targetPath, log),
             _ => Manual("Automatic installation is not supported on this platform."),
         };
@@ -453,8 +452,7 @@ public static class UpdateInstaller
 
     private static UpdateInstallPlan PrepareLinuxAppImage(
         UpdatePackage package,
-        string appImage,
-        IAppLogger logger)
+        string appImage)
     {
         if (!File.Exists(appImage))
         {

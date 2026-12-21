@@ -246,7 +246,7 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
         _childHandle = CreateChildWindow(_parentHandle, windowWidth, windowHeight);
         try
         {
-            _renderer = new Direct3D11Renderer
+            _renderer = new Direct3D11Renderer(_logger)
             {
                 Settings = _settings,
                 CaptureToFrame = false,

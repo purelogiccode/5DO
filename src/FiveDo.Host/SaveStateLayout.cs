@@ -41,7 +41,7 @@ public static class SaveStateLayout
 
         foreach (char character in normalized)
         {
-            if (!char.IsAsciiLetterOrDigit(character))
+            if (!char.IsAsciiLetterOrDigit(character) && character is not ('-' or '_'))
             {
                 return string.Empty;
             }

@@ -41,11 +41,23 @@ public sealed class PresentationFramePipeline
     private readonly Lock _gate = new();
     private readonly AutoCropTracker _autoCrop = new();
     private readonly VdlFrame _croppedFrame = new();
+    private readonly Func<bool>? _highResolutionProvider;
     private bool _autoCropEnabled;
     private bool _manualCropSet;
     private CropInsets _manualCrop;
     private bool _highResolution;
     private PresentationFrameInfo _currentInfo;
+
+    /// <summary>Initializes a new frame pipeline.</summary>
+    /// <param name="highResolutionProvider">
+    /// Optional live query for high-resolution presentation state. When supplied it takes
+    /// precedence over the value captured by <see cref="Configure"/>, so a state load that
+    /// changes the machine's high-resolution flag is reflected on the next frame.
+    /// </param>
+    public PresentationFramePipeline(Func<bool>? highResolutionProvider = null)
+    {
+        _highResolutionProvider = highResolutionProvider;
+    }
 
     /// <summary>Gets the presentation dimensions of the most recently submitted frame.</summary>
     public PresentationFrameInfo CurrentInfo
@@ -109,6 +121,19 @@ public sealed class PresentationFramePipeline
         lock (_gate)
         {
             _autoCrop.Reset();
+        }
+    }
+
+    /// <summary>
+    /// Clears the last published presentation geometry. Call after loading a state or
+    /// replacing the machine so UI consumers fall back to the live machine frame until the
+    /// next frame is submitted.
+    /// </summary>
+    public void InvalidateGeometry()
+    {
+        lock (_gate)
+        {
+            _currentInfo = default;
         }
     }
 
@@ -205,7 +230,8 @@ public sealed class PresentationFramePipeline
 
         if (_manualCropSet)
         {
-            CropInsets manualCrop = ScaleManualOverscan(_manualCrop, _highResolution);
+            bool highResolution = _highResolutionProvider?.Invoke() ?? _highResolution;
+            CropInsets manualCrop = ScaleManualOverscan(_manualCrop, highResolution);
             if (manualCrop.IsEmpty || !manualCrop.Fits(width, height))
             {
                 return false;

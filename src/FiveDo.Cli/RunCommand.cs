@@ -6,23 +6,15 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.Json;
 using System.Threading;
-using System.Threading.Tasks;
 using FiveDo.Audio;
 using FiveDo.Cdrom;
 using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Cpu;
-using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 using FiveDo.Host.Debugging;
 using FiveDo.Host.Session;
 using FiveDo.Input;
-using FiveDo.Machine;
-using FiveDo.Madam;
-using FiveDo.Platform;
 using FiveDo.Scripting;
 using FiveDo.Storage;
 using FiveDo.Tas;
@@ -911,7 +903,8 @@ internal static class RunCommand
                 machine.RegionProfile.FieldRateNumerator,
                 machine.RegionProfile.FieldRateDenominator,
                 options.GetInt("--record-frames", 0),
-                recordingSettings);
+                recordingSettings,
+                logger: Logger.ForCategory(LogCategory.Video));
             if (mp4Recorder.FallbackReason is { } fallbackReason)
             {
                 Console.Error.WriteLine($"mp4: {fallbackReason} Using FFmpeg.");
@@ -977,7 +970,8 @@ internal static class RunCommand
                     {
                         IDiscSource swapDisc = DiscImageFactory.Open(
                             swapDiscPath!,
-                            prefetch: HasFlag(args, "--prefetch"));
+                            prefetch: HasFlag(args, "--prefetch"),
+                            logger: Logger);
                         machine.InsertDisc(swapDisc);
                         disc?.Dispose();
                         disc = swapDisc;
@@ -995,7 +989,8 @@ internal static class RunCommand
                         long launchFrame = machine.FramesExecuted;
                         IDiscSource launched = DiscImageFactory.Open(
                             odeLaunchPath,
-                            prefetch: HasFlag(args, "--prefetch"));
+                            prefetch: HasFlag(args, "--prefetch"),
+                            logger: Logger);
                         machine.InsertDisc(launched);
                         machine.Memory.ClearRam();
                         machine.Reset();

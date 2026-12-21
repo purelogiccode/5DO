@@ -255,11 +255,11 @@ internal static class Program
         {
             if (eventArgs.ExceptionObject is Exception exception)
             {
-                _logger.Error("Unhandled application exception.", exception);
+                _logger.Fatal("Unhandled application exception.", exception);
             }
             else
             {
-                _logger.Error(
+                _logger.Fatal(
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"Unhandled application exception: {eventArgs.ExceptionObject}."));
@@ -526,7 +526,7 @@ internal static class Program
                 return;
             }
 
-            _logger.Error("Desktop frontend terminated unexpectedly.", exception);
+            _logger.Fatal("Desktop frontend terminated unexpectedly.", exception);
             Environment.ExitCode = 1;
         }
         finally

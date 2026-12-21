@@ -39,10 +39,15 @@ public static class SettingsPersistence
     /// <param name="settings">Settings to save.</param>
     /// <param name="path">Settings path. Defaults to <see cref="AppSettingsStore.DefaultPath"/>.</param>
     /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    /// <param name="pruneGameConfigs">Whether stale per-game files not represented by the settings are removed.</param>
     /// <returns><see langword="true"/> when both stores were written; otherwise false.</returns>
-    public static bool Save(AppSettings settings, string? path = null, IAppLogger? logger = null)
+    public static bool Save(
+        AppSettings settings,
+        string? path = null,
+        IAppLogger? logger = null,
+        bool pruneGameConfigs = false)
     {
-        return SaveWithResult(settings, path, logger: logger).Succeeded;
+        return SaveWithResult(settings, path, logger: logger, pruneGameConfigs: pruneGameConfigs).Succeeded;
     }
 
     internal static SettingsSaveResult SaveWithResult(
@@ -51,7 +56,8 @@ public static class SettingsPersistence
         SecureTokenStore? tokenStore = null,
         SecureTokenStore? webApiKeyStore = null,
         bool persistGameConfigs = true,
-        IAppLogger? logger = null)
+        IAppLogger? logger = null,
+        bool pruneGameConfigs = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
         IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
@@ -60,7 +66,6 @@ public static class SettingsPersistence
         lock (Gate)
         {
             var resolved = path ?? AppSettingsStore.DefaultPath;
-            PersistSecrets(settings, resolved, tokenStore, webApiKeyStore, log);
             settings.SettingsVersion = AppSettings.CurrentVersion;
             string settingsJson = JsonSerializer.Serialize(
                 settings,
@@ -72,6 +77,8 @@ public static class SettingsPersistence
                     log)
                 : null;
             var written = new List<GameConfigChange>();
+            var configsSaved = true;
+            string? configError = null;
             if (plan is not null)
             {
                 foreach (GameConfigChange change in plan.Changes)
@@ -79,17 +86,19 @@ public static class SettingsPersistence
                     if (!GameConfigStore.WriteChange(change, log))
                     {
                         GameConfigStore.RollbackChanges(written, log);
-                        return new SettingsSaveResult(
-                            Succeeded: false,
-                            SettingsSaved: false,
-                            GameConfigsSaved: false,
-                            Error: $"The per-game configuration file '{change.Path}' could not be saved.");
+                        written.Clear();
+                        configsSaved = false;
+                        configError = $"The per-game configuration file '{change.Path}' could not be saved.";
+                        break;
                     }
 
                     written.Add(change);
                 }
             }
 
+            // The settings file is still written when a per-game config cannot be saved:
+            // a single bad/unwritable game file must not block unrelated global settings
+            // (window geometry, recent discs, library view mode, etc.) from persisting.
             if (!AtomicFile.WriteAllText(resolved, settingsJson, "settings file", log))
             {
                 if (plan is not null)
@@ -100,16 +109,23 @@ public static class SettingsPersistence
                 return new SettingsSaveResult(
                     Succeeded: false,
                     SettingsSaved: false,
-                    GameConfigsSaved: false,
+                    GameConfigsSaved: configsSaved,
                     Error: $"The settings file '{resolved}' could not be saved.");
             }
 
-            if (plan is not null)
+            if (plan is not null && configsSaved)
             {
                 GameConfigStore.ApplyPlan(settings, plan);
+                if (pruneGameConfigs)
+                {
+                    GameConfigStore.PruneStaleFiles(plan.TargetDirectory, plan.FileIds, log);
+                }
             }
 
-            return new SettingsSaveResult(true, true, true, null);
+            // Persist secure secrets only after the file transaction succeeds so a failed
+            // save cannot mutate the token stores out of sync with settings.json.
+            PersistSecrets(settings, resolved, tokenStore, webApiKeyStore, log);
+            return new SettingsSaveResult(configsSaved, true, configsSaved, configError);
         }
     }
 

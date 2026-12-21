@@ -1,7 +1,6 @@
 using System;
 using FiveDo.Core;
 using FiveDo.Host.Rewind;
-using FiveDo.Input;
 using FiveDo.Machine;
 using FiveDo.Video;
 

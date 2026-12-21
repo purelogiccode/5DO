@@ -1,53 +1,20 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Diagnostics;
-using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
-using Avalonia;
-using Avalonia.Automation;
-using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 using Avalonia.Platform.Storage;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
-using FiveDo.Achievements;
 using FiveDo.Achievements.Models;
-using FiveDo.Audio;
-using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Donations;
-using FiveDo.Diagnostics.Logging;
-using FiveDo.Frontend.Avalonia.Audio;
-using FiveDo.Frontend.Avalonia.Controls;
-using FiveDo.Frontend.Avalonia.Input;
-using FiveDo.Frontend.Avalonia.Localization;
-using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Host;
 using FiveDo.Host.Osd;
-using FiveDo.Host.Presentation;
-using FiveDo.Host.Rewind;
-using FiveDo.Host.Session;
 using FiveDo.Input;
-using FiveDo.Localization;
 using FiveDo.Machine;
 using FiveDo.Storage;
-using FiveDo.Tas;
 using FiveDo.Video;
-using FiveDo.Video.Vulkan;
-using AvaloniaPixelFormat = Avalonia.Platform.PixelFormat;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -56,8 +23,11 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class MainWindow
 {
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnOpenBiosAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(() => OpenBiosAsync(), "opening a BIOS");
     }
 
@@ -76,8 +46,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnAssignBiosToGameAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(AssignBiosToGameAsync, "assigning a BIOS to the current game");
     }
 
@@ -144,8 +117,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnClearBiosAssignment(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         if (string.IsNullOrWhiteSpace(_gameId))
         {
             StatusText.Text = "Load a game before clearing a BIOS assignment.";
@@ -166,8 +142,11 @@ public partial class MainWindow
             _gameName);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnExportNvramAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ExportNvramAsync, "exporting NVRAM");
     }
 
@@ -223,8 +202,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnImportNvramAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ImportNvramAsync, "importing NVRAM");
     }
 
@@ -281,8 +263,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnResetNvram(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         if (_machine is null)
         {
             StatusText.Text = "Start a game before resetting NVRAM.";
@@ -313,11 +298,16 @@ public partial class MainWindow
 
     private void OnOpenDiscAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(OpenDiscAsync, "opening a disc");
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnOpenOpticalDriveAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(OpenOpticalDriveAsync, "opening an optical drive");
     }
 
@@ -334,7 +324,7 @@ public partial class MainWindow
             }
         }
 
-        IReadOnlyList<string> drives = PhysicalDiscSource.GetOpticalDriveNames();
+        IReadOnlyList<string> drives = PhysicalDiscSource.GetOpticalDriveNames(_logger);
         if (drives.Count == 0)
         {
             StatusText.Text = "No optical drive with media was found.";
@@ -382,8 +372,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnDiscBrowserAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowDiscBrowserAsync, "opening the disc browser");
     }
 
@@ -400,8 +393,11 @@ public partial class MainWindow
         await window.ShowDialog(this).ConfigureAwait(true);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnDiscInfoAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowDiscInfoAsync, "reading disc information");
     }
 
@@ -419,7 +415,7 @@ public partial class MainWindow
         {
             info = await Task.Run(() =>
             {
-                using DiscBrowser browser = DiscBrowser.Open(path);
+                using DiscBrowser browser = DiscBrowser.Open(path, _logger);
                 return browser.Info;
             }).ConfigureAwait(true);
         }
@@ -444,13 +440,19 @@ public partial class MainWindow
         await window.ShowDialog(this).ConfigureAwait(true);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnApplyDiscPatchAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ApplyDiscPatchAsync, "applying a disc patch");
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnGamePatchesAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowGamePatchesAsync, "managing game patches");
     }
 
@@ -605,8 +607,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnCompatibilityAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowCompatibilityAsync, "showing compatibility data");
     }
 
@@ -736,13 +741,19 @@ public partial class MainWindow
             || string.Equals(extension, ".m3u8", StringComparison.OrdinalIgnoreCase);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnSwapDiscAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(SwapDiscAsync, "swapping discs");
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnPlaylistEditorAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowPlaylistEditorAsync, "editing the disc playlist");
     }
 
@@ -1234,11 +1245,7 @@ public partial class MainWindow
                 ShowOsd("MP4 recording stopped for a region change.", OsdSeverity.Warning);
             }
 
-            bool coldStart = _disc is null
-                || (autoStart
-                    && !string.Equals(_gameId, gameId, StringComparison.OrdinalIgnoreCase));
-            if (coldStart
-                && _machine is not null
+            if (_machine is not null
                 && !MachineTuningMatches(_machine, effective, gameId))
             {
                 // The configured BIOS is loaded before the disc, so the first machine was
@@ -1355,6 +1362,7 @@ public partial class MainWindow
             _achievements?.BeginGame(disc, _gameName);
             RefreshOverscanSettings();
             _presentation.Frames.ResetAutoCrop();
+            _presentation.Frames.InvalidateGeometry();
             ApplyFieldHandling(effective.Deinterlace);
             _libraryState.RecordLaunch(gameId, path);
             LibraryStateStore.Save(_libraryState);

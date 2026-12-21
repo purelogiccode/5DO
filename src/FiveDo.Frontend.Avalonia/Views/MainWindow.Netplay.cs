@@ -10,7 +10,6 @@ using System.Threading.Tasks;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using FiveDo.Core;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 using FiveDo.Host.Netplay;
 using FiveDo.Host.Netplay.Lobby;

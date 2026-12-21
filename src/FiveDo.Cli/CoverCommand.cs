@@ -5,8 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using FiveDo.Host;
-using FiveDo.Host.Covers;
-using FiveDo.Storage;
 using static FiveDo.Cli.Program;
 
 namespace FiveDo.Cli;

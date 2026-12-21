@@ -673,10 +673,11 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
     }
 
     /// <summary>Enumerates the OpenAL playback devices visible to the process.</summary>
+    /// <param name="logger">Optional logger for enumeration diagnostics.</param>
     /// <returns>Device names; the list may contain only the default device when enumeration is unsupported.</returns>
-    public static IReadOnlyList<string> EnumerateDevices()
+    public static IReadOnlyList<string> EnumerateDevices(IAppLogger? logger = null)
     {
-        return OpenAlSoftBackend.Instance.EnumerateDevices();
+        return BackendFor(logger).EnumerateDevices();
     }
 
     /// <summary>Drops buffered and queued samples after a machine reset or state load.</summary>

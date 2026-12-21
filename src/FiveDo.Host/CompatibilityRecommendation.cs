@@ -127,11 +127,23 @@ public sealed class CompatibilityRecommendation
         GameSettingsOverride? explicitOverride = settings.GetGameSettingsOverride(gameId);
         bool hadProfileAtStart = profile is not null;
         CropInsets? existingOverscanAtStart = profile?.Overscan;
+        var skippedDefaultArm = false;
+        var skippedDefaultCel = false;
         GameProfile EnsureProfile()
         {
             if (profile is null)
             {
                 profile = GameProfile.FromSettings(settings, gameId);
+                if (skippedDefaultArm && RecommendedArmTiming is { } recommendedArm)
+                {
+                    profile.ArmTiming = recommendedArm;
+                }
+
+                if (skippedDefaultCel && RecommendedCelTiming is { } recommendedCel)
+                {
+                    profile.CelTiming = recommendedCel;
+                }
+
                 settings.SetGameProfile(gameId, profile);
             }
 
@@ -259,6 +271,7 @@ public sealed class CompatibilityRecommendation
             }
             else if (armTiming == ArmTimingMode.FreeDoCompatible)
             {
+                skippedDefaultArm = true;
                 skipped.Add("ARM timing");
             }
             else
@@ -295,6 +308,7 @@ public sealed class CompatibilityRecommendation
             }
             else if (celTiming == CelTimingMode.FreeDoCompatible)
             {
+                skippedDefaultCel = true;
                 skipped.Add("CEL timing");
             }
             else

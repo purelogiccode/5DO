@@ -1,7 +1,10 @@
 using System;
 using System.IO;
+using FiveDo.Core;
 using FiveDo.Frontend.Avalonia.Views;
 using FiveDo.Host;
+using FiveDo.Machine;
+using FiveDo.Tests.TestUtilities;
 
 namespace FiveDo.Tests.Frontend;
 
@@ -295,7 +298,6 @@ public sealed class SaveStateControllerTests
         AutoSaveDecision decision = controller.EvaluateAutoSave(Context(
             settings,
             Start,
-            AutoSaveTrigger.Pause,
             running: false));
 
         Assert.True(decision.ShouldWrite);
@@ -340,6 +342,60 @@ public sealed class SaveStateControllerTests
         Assert.Null(controller.FindNewestManualSlot(null));
         Assert.Null(controller.FindNewestManualSlot("  "));
         Assert.Null(controller.FindNewestManualSlot("ABCD1234"));
+    }
+
+    [Fact]
+    public void FindNewestManualSlot_NormalizesFullGameIdAgainstShortHeader()
+    {
+        using var directory = new TempDirectory();
+        var settings = CreateSettings(directory.Path, slotCount: 3, saveSlot: 0);
+        SaveStateSlotManager manager = SaveStateSlotManager.ForGame(directory.Path, "9F7D72BC", 3);
+        FiveDoMachine machine = CreateMachine();
+        machine.RunFrames(2);
+        manager.Save(machine, "9F7D72BC", "Alone in the Dark");
+        var controller = new SaveStateController(settings, Start);
+        controller.RefreshManagers(settings, "9F7D72BC11223344556677889900AABB", Start);
+
+        SaveStateSlotInfo? newest = controller.FindNewestManualSlot("9F7D72BC11223344556677889900AABB");
+
+        Assert.NotNull(newest);
+        Assert.Equal(0, newest.Slot);
+    }
+
+    private static FiveDoMachine CreateMachine()
+    {
+        var machine = new FiveDoMachine();
+        machine.LoadBios(BuildSyntheticRom());
+        machine.Reset();
+        return machine;
+    }
+
+    private static byte[] BuildSyntheticRom()
+    {
+        var program = new[]
+        {
+            ArmTestAssembler.Mov(0, 0x03300000),
+            ArmTestAssembler.Mov(1, 0xb0000),
+            ArmTestAssembler.StrImmediate(1, 0, 0x580),
+            ArmTestAssembler.Mov(2, 0x03200000),
+            ArmTestAssembler.AddImmediate(2, 2, 0x2000),
+            ArmTestAssembler.Mvn(3, 0),
+            ArmTestAssembler.StrImmediate(3, 2),
+            ArmTestAssembler.Branch(0x03000018, 0x03000018),
+        };
+
+        var rom = new byte[EmulatorConstants.RomBankSize];
+        for (var i = 0; i < program.Length; i++)
+        {
+            var offset = i * 4;
+            var word = program[i];
+            rom[offset] = (byte)(word >> 24);
+            rom[offset + 1] = (byte)(word >> 16);
+            rom[offset + 2] = (byte)(word >> 8);
+            rom[offset + 3] = (byte)word;
+        }
+
+        return rom;
     }
 
     private sealed class TempDirectory : IDisposable

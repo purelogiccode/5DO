@@ -1,53 +1,24 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
-using Avalonia;
-using Avalonia.Automation;
-using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Controls.Primitives;
-using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
-using FiveDo.Achievements;
-using FiveDo.Achievements.Models;
 using FiveDo.Audio;
-using FiveDo.Cheats;
 using FiveDo.Core;
 using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Donations;
 using FiveDo.Diagnostics.Logging;
-using FiveDo.Frontend.Avalonia.Audio;
 using FiveDo.Frontend.Avalonia.Controls;
-using FiveDo.Frontend.Avalonia.Input;
-using FiveDo.Frontend.Avalonia.Localization;
-using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Host;
 using FiveDo.Host.Osd;
-using FiveDo.Host.Presentation;
-using FiveDo.Host.Rewind;
-using FiveDo.Host.Session;
 using FiveDo.Input;
-using FiveDo.Localization;
 using FiveDo.Machine;
-using FiveDo.Storage;
 using FiveDo.Tas;
 using FiveDo.Video;
-using FiveDo.Video.Vulkan;
-using AvaloniaPixelFormat = Avalonia.Platform.PixelFormat;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -69,8 +40,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnDiagnosticsBundleAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(SaveDiagnosticsBundleAsync, "saving a diagnostics bundle");
     }
 
@@ -174,8 +148,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnMovieEditorAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowMovieEditorAsync, "showing the movie editor");
     }
 
@@ -190,8 +167,11 @@ public partial class MainWindow
         await window.ShowDialog(this).ConfigureAwait(true);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnInputTimelineAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowInputTimelineAsync, "showing the input timeline");
     }
 
@@ -206,8 +186,11 @@ public partial class MainWindow
         await window.ShowDialog(this).ConfigureAwait(true);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnRecordAudioAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ToggleAudioRecordingAsync, "recording audio");
     }
 
@@ -346,8 +329,11 @@ public partial class MainWindow
             : new LiveCaptureAudioSink(live, capture);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnRecordGifAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ToggleGifRecordingAsync, "recording a GIF");
     }
 
@@ -366,7 +352,6 @@ public partial class MainWindow
             return;
         }
 
-        FiveDoMachine machine = _machine!;
         var name = string.IsNullOrWhiteSpace(_gameName) ? "5do" : ScreenshotNaming.SanitizeFileName(_gameName);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
@@ -384,6 +369,13 @@ public partial class MainWindow
             return;
         }
 
+        if (_machine is null)
+        {
+            return;
+        }
+
+        FiveDoMachine machine = _machine;
+        CoreRunner? runner = _runner;
         FileStream? stream = null;
         try
         {
@@ -393,10 +385,10 @@ public partial class MainWindow
                 machine.FramesPerSecond,
                 targetFramesPerSecond: _settings.ResolveGifFrameRate());
             _capture.MarkGifRecordingStarted(recorder, stream, path, _settings.FrameSkip);
-            if (_runner is not null)
+            if (runner is not null)
             {
-                _runner.FrameSkip = FrameSkipMode.Off;
-                _runner.Invoke(() => machine.FrameSink = recorder);
+                runner.FrameSkip = FrameSkipMode.Off;
+                runner.Invoke(() => machine.FrameSink = recorder);
             }
             else
             {
@@ -471,8 +463,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnRecordMp4Async(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ToggleMp4RecordingAsync, "recording an MP4");
     }
 
@@ -491,7 +486,6 @@ public partial class MainWindow
             return;
         }
 
-        FiveDoMachine machine = _machine!;
         if (Mp4Recorder.FindFfmpeg() is null)
         {
             string? installed = await FfmpegInstallWindow.ShowAsync(this).ConfigureAwait(true);
@@ -518,8 +512,15 @@ public partial class MainWindow
             return;
         }
 
+        if (_machine is null)
+        {
+            return;
+        }
+
+        FiveDoMachine machine = _machine;
+        CoreRunner? runner = _runner;
         Mp4Recorder? recorder = null;
-        var previousFrameSkip = _runner?.FrameSkip ?? _settings.FrameSkip;
+        var previousFrameSkip = runner?.FrameSkip ?? _settings.FrameSkip;
         try
         {
             RendererSettings presented = _settings.ToRendererSettings(_gameId);
@@ -545,20 +546,22 @@ public partial class MainWindow
                     Resolution = _settings.ResolveMp4Resolution(),
                     FrameRate = _settings.ResolveMp4FrameRate(),
                 },
-                rendererSettings: recordingRenderer);
+                rendererSettings: recordingRenderer,
+                logger: _logger.ForCategory(LogCategory.Video));
             _capture.MarkMp4RecordingStarted(recorder, path, previousFrameSkip);
-            if (_runner is not null)
+            Mp4Recorder startedRecorder = recorder;
+            if (runner is not null)
             {
-                _runner.FrameSkip = FrameSkipMode.Off;
-                _runner.Invoke(() =>
+                runner.FrameSkip = FrameSkipMode.Off;
+                runner.Invoke(() =>
                 {
-                    machine.FrameSink = recorder;
+                    machine.FrameSink = startedRecorder;
                     UpdateAudioSinkCore();
                 });
             }
             else
             {
-                machine.FrameSink = recorder;
+                machine.FrameSink = startedRecorder;
                 UpdateAudioSinkCore();
             }
 
@@ -586,23 +589,20 @@ public partial class MainWindow
             or System.ComponentModel.Win32Exception)
         {
             _capture.ClearMp4Recording();
-            if (_machine is not null)
+            if (runner is not null)
             {
-                if (_runner is not null)
+                runner.Invoke(() =>
                 {
-                    _runner.Invoke(() =>
+                    if (machine.FrameSink is Mp4Recorder)
                     {
-                        if (_machine.FrameSink is Mp4Recorder)
-                        {
-                            _machine.FrameSink = null;
-                        }
-                    });
-                    _runner.FrameSkip = previousFrameSkip;
-                }
-                else if (_machine.FrameSink is Mp4Recorder)
-                {
-                    _machine.FrameSink = null;
-                }
+                        machine.FrameSink = null;
+                    }
+                });
+                runner.FrameSkip = previousFrameSkip;
+            }
+            else if (machine.FrameSink is Mp4Recorder)
+            {
+                machine.FrameSink = null;
             }
 
             recorder?.Dispose();
@@ -718,8 +718,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnScreenshotGalleryAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(ShowScreenshotGalleryAsync, "showing the screenshot gallery");
     }
 
@@ -729,8 +732,11 @@ public partial class MainWindow
         await window.ShowDialog(this).ConfigureAwait(true);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnScreenshot(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         CaptureScreenshot();
     }
 
@@ -873,8 +879,11 @@ public partial class MainWindow
             path);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnRecordInput(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         if (RecordInputMenuItem.IsChecked)
         {
             StartInputRecording();
@@ -949,18 +958,27 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnRecordMovieAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(StartMovieRecordingAsync, "starting movie recording");
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnPlayMovieAsync(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(PlayMovieAsync, "playing a movie");
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnStopMovie(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         StopMovie(save: true);
     }
 
@@ -977,8 +995,6 @@ public partial class MainWindow
             return;
         }
 
-        FiveDoMachine machine = _machine!;
-        CoreRunner runner = _runner!;
         StopMovie(save: true);
         var suffix = _gameId.Length > 0
             ? _gameId[..Math.Min(8, _gameId.Length)]
@@ -999,6 +1015,13 @@ public partial class MainWindow
             return;
         }
 
+        if (_machine is null || _runner is null)
+        {
+            return;
+        }
+
+        FiveDoMachine machine = _machine;
+        CoreRunner runner = _runner;
         var recorder = new MovieRecorder();
         _capture.MarkMovieRecordingStarted(recorder, path);
         runner.Invoke(() =>
@@ -1031,8 +1054,6 @@ public partial class MainWindow
             return;
         }
 
-        FiveDoMachine machine = _machine!;
-        CoreRunner runner = _runner!;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Play 5DO Movie",
@@ -1064,6 +1085,13 @@ public partial class MainWindow
         }
 
         StopMovie(save: true);
+        if (_machine is null || _runner is null)
+        {
+            return;
+        }
+
+        FiveDoMachine machine = _machine;
+        CoreRunner runner = _runner;
         if (!string.Equals(
                 movie.Header.PatchSetHash ?? string.Empty,
                 _patchSetHash,
@@ -1121,6 +1149,13 @@ public partial class MainWindow
                 movie.Header.EmulatedFrames ?? movie.FrameCount);
             machine.PbusSource = source;
         });
+        if (movieStateError is null)
+        {
+            RefreshOverscanSettings();
+            _presentation.Frames.ResetAutoCrop();
+            _presentation.Frames.InvalidateGeometry();
+        }
+
         if (movieStateError is not null)
         {
             StatusText.Text = $"Movie state could not be loaded: {movieStateError.Message}";

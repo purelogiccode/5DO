@@ -1,29 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
 using FiveDo.Audio;
-using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
-using FiveDo.Host.Debugging;
-using FiveDo.Host.Session;
-using FiveDo.Input;
-using FiveDo.Machine;
-using FiveDo.Madam;
-using FiveDo.Platform;
 using FiveDo.Storage;
-using FiveDo.Video;
-using static FiveDo.Cli.PatchCommand;
 using static FiveDo.Cli.Program;
 
 namespace FiveDo.Cli;
@@ -90,7 +75,7 @@ internal static class DiscCommand
                 Console.Error.WriteLine($"Opening {verifyPath}...");
             }
 
-            using IDiscSource source = DiscImageFactory.Open(verifyPath);
+            using IDiscSource source = DiscImageFactory.Open(verifyPath, logger: Logger);
             int totalSectors = source is ITrackedDiscSource trackedSource
                 ? trackedSource.TotalSectorCount
                 : source.SectorCount;
@@ -239,10 +224,10 @@ internal static class DiscCommand
                 }
             }
 
-            using IDiscSource convertSource = DiscImageFactory.Open(convertSourcePath);
+            using IDiscSource convertSource = DiscImageFactory.Open(convertSourcePath, logger: Logger);
             var sourceHash = GameId.Compute(convertSource);
             int sectors = DiscImageWriter.Write(convertSource, convertOutputPath, format);
-            using IDiscSource converted = DiscImageFactory.Open(convertOutputPath);
+            using IDiscSource converted = DiscImageFactory.Open(convertOutputPath, logger: Logger);
             var outputHash = GameId.Compute(converted);
             var convertResult = new CliDiscConvertResult(
                 string.Equals(sourceHash, outputHash, StringComparison.OrdinalIgnoreCase),
@@ -278,7 +263,7 @@ internal static class DiscCommand
         {
             ParsedOptions options = Parse(args, startIndex: 2);
             var trackPath = options.Positional ?? throw new ArgumentException("disc tracks needs a disc path.", nameof(args));
-            using IDiscSource source = DiscImageFactory.Open(trackPath);
+            using IDiscSource source = DiscImageFactory.Open(trackPath, logger: Logger);
             var format = Path.GetExtension(trackPath).TrimStart('.').ToLowerInvariant();
             var tracks = new List<CliDiscTrackResult>();
             if (source is ITrackedDiscSource tracked)
@@ -336,7 +321,7 @@ internal static class DiscCommand
                 : options.GetInt("--track", 1);
             var wavPath = options.Get("--out")
                 ?? throw new ArgumentException("disc audio needs --out <path.wav>.", nameof(args));
-            using IDiscSource source = DiscImageFactory.Open(audioPath);
+            using IDiscSource source = DiscImageFactory.Open(audioPath, logger: Logger);
             if (source is not ITrackedDiscSource tracked)
             {
                 throw new ArgumentException("The disc has no native track table.", nameof(args));
@@ -429,7 +414,7 @@ internal static class DiscCommand
         var sector = dumpOptions.GetInt("--sector", 0);
         var count = dumpOptions.GetInt("--count", 1);
         var output = dumpOptions.Get("--out") ?? throw new ArgumentException("disc dump needs --out <path>.", nameof(args));
-        using IDiscSource disc = DiscImageFactory.Open(path);
+        using IDiscSource disc = DiscImageFactory.Open(path, logger: Logger);
         var buffer = new byte[2048 * count];
         for (var i = 0; i < count; i++)
         {

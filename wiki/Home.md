@@ -4,11 +4,11 @@
 Interactive Multiplayer**. It combines a deterministic managed emulation core with an
 Avalonia desktop app, a headless CLI, and a reproducible test harness.
 
-> **v1.27.0 release preparation is in progress (not yet tagged).** It adds editable
-> per-game config JSON files with loose release seeds, per-game save-state directories,
-> expanded per-game emulation overrides, and -512..512 ms audio sync. Download the
-> current release from
-> [GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.26.0).
+> **v1.27.0 is released (2026-12-20).** It adds editable per-game config JSON files with
+> loose release seeds, per-game save-state directories, expanded per-game emulation
+> overrides, -512..512 ms audio sync, architecture hardening, and final deep-review
+> fixes. Download the current release from
+> [GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.27.0).
 > No BIOS ROMs or game images are included. Supply legally obtained files.
 
 ## Download
@@ -19,11 +19,11 @@ also has `.deb`, `.rpm`, AppImage, and Flatpak downloads:
 
 | System | Bundle / installer |
 |---|---|
-| Windows x64 | `5do-1.26.0-win-x64-setup.exe` or `5do-1.26.0-win-x64.zip` |
-| Windows arm64 | `5do-1.26.0-win-arm64-setup.exe` or `5do-1.26.0-win-arm64.zip` |
-| Linux x64 | `5do-1.26.0-linux-x64.tar.gz` |
-| Linux arm64 | `5do-1.26.0-linux-arm64.tar.gz` |
-| macOS arm64 | `5do-1.26.0-osx-arm64.dmg` |
+| Windows x64 | `5do-1.27.0-win-x64-setup.exe` or `5do-1.27.0-win-x64.zip` |
+| Windows arm64 | `5do-1.27.0-win-arm64-setup.exe` or `5do-1.27.0-win-arm64.zip` |
+| Linux x64 | `5do-1.27.0-linux-x64.tar.gz` |
+| Linux arm64 | `5do-1.27.0-linux-arm64.tar.gz` |
+| macOS arm64 | `5do-1.27.0-osx-arm64.dmg` |
 
 The apps are self-contained single-file executables with the **.NET 11 runtime
 embedded** and the Windows MSVC runtime app-local; no separate runtime install is
@@ -41,7 +41,7 @@ the next setup executable instead of the portable ZIP overlay.
 - [[Building-from-Source]] - build, test, and publish commands.
 - [[Contributing]] - issues, pull requests, and evidence.
 - [[Legal]] - license, donationware, and trademark rules.
-- [[Release-1.27.0]] - what changed in the current release preparation.
+- [[Release-1.27.0]] - what changed in the current release.
 - [[Release-1.26.0]] - previous release details.
 
 ## Full documentation
@@ -62,8 +62,8 @@ Useful direct links:
 ## Project status
 
 - **v1.27.0** per-game config JSON files with loose release seeds and seed updates,
-  per-game save-state directories, expanded per-game overrides, audio sync, and Street
-  Fighter II overscan (release preparation; not yet tagged). v1.26.0 four-player
+  per-game save-state directories, expanded per-game overrides, audio sync, Street
+  Fighter II overscan, architecture hardening, and final deep-review fixes. v1.26.0 four-player
   encrypted netplay, ARM60 GDB stub, Windows GPU hardware-encoder recording, and
   TAS-quality release remain published; macOS ships as a DMG and Linux ships
   `.deb`/`.rpm`/AppImage/Flatpak packages.
@@ -71,7 +71,7 @@ Useful direct links:
   playable titles under the binary beyond-title rule, with 0 `Behind`/`Regression` rows.
 - The earlier 594-disc sweep has 593 loadable/rendered, 1 known no-video case, and 0
   not-loadable rows.
-- 3,560 tests in the current test assembly.
+- 3,755 tests in the current test assembly.
 - Windows x64, Linux x64, and macOS arm64 are validated GPU targets; Linux arm64 and
   Windows arm64 pass the native CLI/frontend runtime smoke. Intel macOS is unsupported.
 

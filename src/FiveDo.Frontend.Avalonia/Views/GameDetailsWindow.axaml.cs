@@ -461,7 +461,7 @@ public partial class GameDetailsWindow : Window
         try
         {
             LibraryAchievementProgress progress = await RetroAchievementsLibraryProgress
-                .LoadAsync(_details.Entry.Path, _achievementSettings)
+                .LoadAsync(_details.Entry.Path, _achievementSettings, logger: _logger)
                 .ConfigureAwait(true);
             if (!progress.Success)
             {

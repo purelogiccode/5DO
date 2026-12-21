@@ -31,7 +31,7 @@ internal static class NvramCommand
         string? gameId = null;
         if (discPath is not null)
         {
-            using IDiscSource disc = DiscImageFactory.Open(discPath);
+            using IDiscSource disc = DiscImageFactory.Open(discPath, logger: Logger);
             gameId = GameId.Compute(disc);
         }
 

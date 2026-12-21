@@ -230,8 +230,8 @@ public static class UpdateChecker
         DateTimeOffset? publishedAt = null;
         if (DateTimeOffset.TryParse(
                 GetString(root, "published_at"),
-                System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.AssumeUniversal,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal,
                 out var published))
         {
             publishedAt = published.ToUniversalTime();

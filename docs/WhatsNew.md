@@ -57,16 +57,31 @@ top of 1.26.0. Save-state formats and recorded compatibility baselines are uncha
   unknown options and requires `--all` or a named flag for `clear`, normalizes `gameId`
   in JSON output, `state slots` text output prefixes the game directory when listing
   all games, and Enter/Backspace aliases normalize in preview and conflict checks.
+- **Architecture hardening and final review.** The desktop shell is split into cohesive
+  domain partials with extracted `DisplayRefreshController`, `LibraryController`,
+  `SaveStateController`, `GameSessionController`, `CaptureController`,
+  `OverlayController`, `InputController`, `AudioOutputController`, and
+  `ViewerSnapshotBroker`; CLI commands are separate command classes; and services accept
+  injected `IAppLogger` instances through a lazy process-logger adapter. The post-
+  hardening review fixed presentation high-resolution/geometry refresh after state loads,
+  machine retuning when reopening or swapping discs, per-game override precedence over
+  stored profiles, true-2x flag reconciliation, settings persistence partial-save and
+  secret-order behavior, profile import validation/stale-config pruning, exported config
+  normalization, legacy seed/override precedence, cleared-override persistence, newer-
+  schema preservation, autosave game validation, normalized game IDs, local-cover cache
+  invalidation, per-game settings rollback on save failure, legacy BIOS override
+  preservation, lazy/fatal logging behavior, GPU renderer/MP4/RetroAchievements/CLI
+  logger wiring, capture await-state validation, and library paging reentrancy guards.
 
-Validation: **3,560/3,560 tests** in both Debug and Release, Debug/Release build,
-format, InspectCode (0 results), `mkdocs --strict` plus the compatibility-site data
-check, desktop smoke (`FRONTEND SMOKE OK 1.27.0`), and local five-RID bundle rebuild and
-checks from `bf78635b` (loose `game-configs/*.json` hashes, bundle CLI selftest 15/15,
-first-run seeding with SF2 250 ms audio sync, external-edit/seed-revision persistence,
-Eye of Typhoon legacy unmarked seed migration to `4,0,9,6`, CLI validation, and legacy
-migration) passed, along with CI, Docs, CodeQL, Scorecard, and Platform runtime
-validation workflows on `bf78635b`. The tag, macOS DMG, setup installers, Linux packages,
-and checksum manifests remain for the native release workflow after tagging.
+Validation: **3,755/3,755 tests** in both Debug and Release, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode 2026.3.2
+(0 results), `mkdocs --strict` plus the compatibility-site data check, and desktop
+`--smoke-test` (`FRONTEND SMOKE OK 1.27.0`) passed. The five-RID bundle verification
+from `bf78635b` (loose `game-configs/*.json` hashes, bundle CLI selftest 15/15, first-run
+seeding with SF2 250 ms audio sync, external-edit/seed-revision persistence, Eye of
+Typhoon legacy unmarked seed migration to `4,0,9,6`, CLI validation, and legacy
+migration) carries forward; the tagged v1.27.0 release workflow publishes the five
+bundles, macOS DMG, Windows setup installers, Linux packages, and checksum manifests.
 
 ## 1.26.0 - 2026-12-18
 

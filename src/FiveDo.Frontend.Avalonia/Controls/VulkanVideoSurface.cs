@@ -219,7 +219,7 @@ public sealed class VulkanVideoSurface : Control, IDisposable
 
         try
         {
-            _renderer = new VulkanOffscreenRenderer
+            _renderer = new VulkanOffscreenRenderer(_logger)
             {
                 Settings = _settings,
                 CaptureToFrame = false,

@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-20
 **Release:** v1.27.0 (per-game configuration, per-game save states, and audio sync)
-**Suite:** 3,734/3,734
+**Suite:** 3,755/3,755
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -664,7 +664,7 @@ history remains in git history; the checklist below is the current record.
 
 Architecture review follow-up. All items preserve emulation behavior and compatibility
 output. Evidence: Debug and Release builds 0 warnings/0 errors; Debug and Release
-suites both 3,734/3,734; `dotnet restore 5DO.sln --locked-mode`;
+suites both 3,755/3,755; `dotnet restore 5DO.sln --locked-mode`;
 `dotnet format --verify-no-changes`; `python -m mkdocs build --strict`; review findings
 and implementation in `Architecture.md` and `DeveloperGuide.md`.
 
@@ -763,6 +763,17 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   Migration/version-19 and game-config behavior remain covered by
   `AppSettingsStoreTests`/`GameConfigStoreTests`; multi-file rollback is covered by
   `SettingsPersistenceTests`.
+- [X] **ARCH-10 - Post-hardening deep review.** Review of every commit after v1.26.0
+  fixed presentation high-resolution/geometry refresh after state loads, machine
+  retuning on disc reopen/swap, per-game override precedence over stored profiles,
+  true-2x flag reconciliation, settings persistence partial-save/secret ordering/pruning,
+  profile import validation, exported config normalization, legacy seed/override
+  precedence, cleared-override persistence, newer-schema preservation, autosave game-ID
+  validation, normalized game IDs, local-cover cache invalidation, per-game settings
+  rollback, legacy BIOS preservation, lazy/fatal logging, GPU/MP4/RetroAchievements/CLI
+  logger wiring, capture await-state validation, and library paging reentrancy guards.
+  Regression tests: `ReviewRegressionTests`, `LoggingRegressionTests`, and the updated
+  host/frontend suites (3,755/3,755).
 - [X] **ARCH-09 - Logging injection and update trust documentation.**
   `FiveDo.Core.IAppLogger`/`NullAppLogger` define the service logging contract and
   `FiveDo.Diagnostics.SerilogAppLogger` adapts it at the host edge. `UpdateChecker`

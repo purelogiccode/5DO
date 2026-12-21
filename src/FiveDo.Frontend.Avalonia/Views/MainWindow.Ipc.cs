@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 using FiveDo.Host.Ipc;
 using FiveDo.Host.Osd;
@@ -450,6 +449,9 @@ public partial class MainWindow
         }
 
         ResetFrameInterpolation();
+        RefreshOverscanSettings();
+        _presentation.Frames.ResetAutoCrop();
+        _presentation.Frames.InvalidateGeometry();
         if (_machine.StateWarnings.Count > 0)
         {
             StatusText.Text = $"State loaded with warnings: {string.Join(" ", _machine.StateWarnings)}";

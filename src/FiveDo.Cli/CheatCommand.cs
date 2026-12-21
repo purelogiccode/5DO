@@ -1,26 +1,10 @@
 using System;
-using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
-using FiveDo.Audio;
 using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Logging;
-using FiveDo.Host;
-using FiveDo.Host.Debugging;
-using FiveDo.Host.Session;
-using FiveDo.Input;
-using FiveDo.Machine;
-using FiveDo.Madam;
-using FiveDo.Platform;
 using FiveDo.Storage;
-using FiveDo.Video;
 using static FiveDo.Cli.Program;
 
 namespace FiveDo.Cli;
@@ -47,7 +31,7 @@ internal static class CheatCommand
         var gameId = options.Get("--game");
         if (string.IsNullOrWhiteSpace(gameId) && options.Positional is not null)
         {
-            using IDiscSource disc = DiscImageFactory.Open(options.Positional);
+            using IDiscSource disc = DiscImageFactory.Open(options.Positional, logger: Logger);
             gameId = GameId.Compute(disc);
         }
 

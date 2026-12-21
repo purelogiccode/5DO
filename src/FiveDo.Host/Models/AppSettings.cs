@@ -505,6 +505,11 @@ public sealed class AppSettings
     internal IDictionary<string, GameConfigSeedMarker> GameConfigSeedMarkers { get; } =
         new Dictionary<string, GameConfigSeedMarker>(StringComparer.Ordinal);
 
+    /// <summary>Gets override keys explicitly cleared per game so seed updates do not restore them.</summary>
+    [JsonIgnore]
+    internal IDictionary<string, HashSet<string>> GameConfigClearedOverrides { get; } =
+        new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+
     /// <summary>Gets the per-game config files last loaded or written by this settings instance.</summary>
     [JsonIgnore]
     internal IDictionary<string, GameConfigDocument> GameConfigBaselines { get; set; } =
@@ -1896,7 +1901,96 @@ public sealed class AppSettings
     internal static string NormalizeGameId(string gameId)
     {
         var normalized = gameId.Trim().ToUpperInvariant();
-        return normalized.Length > 8 ? normalized[..8] : normalized;
+        if (normalized.Length > 8)
+        {
+            normalized = normalized[..8];
+        }
+
+        if (normalized.Length == 0)
+        {
+            return normalized;
+        }
+
+        var safe = new char[normalized.Length];
+        for (var index = 0; index < normalized.Length; index++)
+        {
+            char character = normalized[index];
+            safe[index] = char.IsLetterOrDigit(character) || character is '-' or '_'
+                ? character
+                : '_';
+        }
+
+        return new string(safe);
+    }
+
+    internal void AddGameConfigClearedOverride(string gameId, string key)
+    {
+        var normalized = NormalizeGameId(gameId);
+        if (normalized.Length == 0 || string.IsNullOrWhiteSpace(key))
+        {
+            return;
+        }
+
+        if (!GameConfigClearedOverrides.TryGetValue(normalized, out HashSet<string>? keys))
+        {
+            keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            GameConfigClearedOverrides[normalized] = keys;
+        }
+
+        keys.Add(key.Trim().ToLowerInvariant());
+    }
+
+    internal void RemoveGameConfigClearedOverride(string gameId, string key)
+    {
+        var normalized = NormalizeGameId(gameId);
+        if (normalized.Length == 0 || string.IsNullOrWhiteSpace(key)
+            || !GameConfigClearedOverrides.TryGetValue(normalized, out HashSet<string>? keys))
+        {
+            return;
+        }
+
+        keys.Remove(key.Trim().ToLowerInvariant());
+        if (keys.Count == 0)
+        {
+            GameConfigClearedOverrides.Remove(normalized);
+        }
+    }
+
+    /// <summary>Gets the override keys explicitly cleared for a game.</summary>
+    /// <param name="gameId">Game ID.</param>
+    /// <returns>Cleared override keys.</returns>
+    public IReadOnlyList<string> GetClearedOverrideKeys(string gameId)
+    {
+        var normalized = NormalizeGameId(gameId);
+        return normalized.Length > 0
+            && GameConfigClearedOverrides.TryGetValue(normalized, out HashSet<string>? keys)
+            ? keys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToList()
+            : [];
+    }
+
+    /// <summary>Replaces the override keys explicitly cleared for a game.</summary>
+    /// <param name="gameId">Game ID.</param>
+    /// <param name="keys">Cleared override keys.</param>
+    public void RestoreClearedOverrideKeys(string gameId, IEnumerable<string> keys)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        var normalized = NormalizeGameId(gameId);
+        if (normalized.Length == 0)
+        {
+            return;
+        }
+
+        var set = new HashSet<string>(
+            keys.Where(key => !string.IsNullOrWhiteSpace(key)).Select(key => key.Trim().ToLowerInvariant()),
+            StringComparer.OrdinalIgnoreCase);
+        if (set.Count == 0)
+        {
+            GameConfigClearedOverrides.Remove(normalized);
+        }
+        else
+        {
+            GameConfigClearedOverrides[normalized] = set;
+        }
     }
 
     private void UpdateExistingGameOverride(string normalizedGameId, Action<GameSettingsOverride> update)
@@ -2244,6 +2338,7 @@ public sealed class AppSettings
         copy.GameConfigBaselines = new Dictionary<string, GameConfigDocument>(
             GameConfigBaselines,
             StringComparer.Ordinal);
+        GameSettingsOverride? gameOverride = GetGameSettingsOverride(gameId)?.Clone();
         GameProfile? profile = GetGameProfile(gameId);
         if (profile is not null)
         {
@@ -2277,9 +2372,14 @@ public sealed class AppSettings
             }
         }
 
-        if (GetGameSettingsOverride(gameId) is { } gameOverride)
+        if (gameOverride is not null)
         {
             gameOverride.ApplyTo(copy, NormalizeGameId(gameId!));
+        }
+
+        if (copy.TrueHighResolution)
+        {
+            copy.HighResolution = true;
         }
 
         return copy;

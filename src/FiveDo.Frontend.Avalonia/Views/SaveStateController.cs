@@ -317,10 +317,14 @@ internal sealed class SaveStateController
             return null;
         }
 
+        var normalizedGameId = SaveSlotQuery.NormalizeGameId(gameId);
         return _slots.List()
             .Where(slot => slot.Exists
                 && slot.SavedAtUtc is not null
-                && string.Equals(slot.GameId, gameId, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(
+                    SaveSlotQuery.NormalizeGameId(slot.GameId),
+                    normalizedGameId,
+                    StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(slot => slot.SavedAtUtc)
             .FirstOrDefault();
     }

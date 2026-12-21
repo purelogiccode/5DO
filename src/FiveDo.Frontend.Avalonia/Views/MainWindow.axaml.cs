@@ -4,27 +4,20 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 using FiveDo.Achievements;
-using FiveDo.Achievements.Models;
-using FiveDo.Audio;
 using FiveDo.Cheats;
 using FiveDo.Core;
 using FiveDo.Diagnostics;
@@ -33,21 +26,15 @@ using FiveDo.Diagnostics.Logging;
 using FiveDo.Frontend.Avalonia.Audio;
 using FiveDo.Frontend.Avalonia.Controls;
 using FiveDo.Frontend.Avalonia.Input;
-using FiveDo.Frontend.Avalonia.Localization;
 using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Host;
 using FiveDo.Host.Osd;
 using FiveDo.Host.Presentation;
-using FiveDo.Host.Rewind;
-using FiveDo.Host.Session;
 using FiveDo.Input;
 using FiveDo.Localization;
 using FiveDo.Machine;
 using FiveDo.Storage;
-using FiveDo.Tas;
 using FiveDo.Video;
-using FiveDo.Video.Vulkan;
-using AvaloniaPixelFormat = Avalonia.Platform.PixelFormat;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -87,7 +74,7 @@ public partial class MainWindow : Window, IDisposable
     private bool _quickMenuOpen;
     private bool _quickMenuResumeAfterClose;
     private readonly AudioOutputController _audioController;
-    private readonly PresentationController _presentation = new();
+    private readonly PresentationController _presentation;
     private readonly OverlayController _overlayController = new();
     private readonly InputController _inputController = new();
     private FiveDoMachine? _machine;
@@ -175,6 +162,7 @@ public partial class MainWindow : Window, IDisposable
     public MainWindow(IAppLogger? logger)
     {
         _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        _presentation = new PresentationController(() => _machine?.Compatibility.HighResolution == true);
         _displaySleep = new DisplaySleepPolicy(DisplaySleepBackend.Create(_logger));
         // The locale must be selected before XAML is realized so the first loaded pass
         // sees the same catalog as every later dialog. --locale wins for this launch.
@@ -201,7 +189,6 @@ public partial class MainWindow : Window, IDisposable
             RecordPresentedFrame);
         _displayRefresh = new DisplayRefreshController(
             _logger,
-            () => _cpuSurface.IsActive,
             interval => _cpuSurface.FrameInterval = interval,
             PresentLatestFrame,
             ScheduleDisplayAnimationFrame);

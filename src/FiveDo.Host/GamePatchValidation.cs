@@ -23,11 +23,13 @@ public static class GamePatchValidation
     /// <param name="directory">Patch directory.</param>
     /// <param name="entry">Entry to validate.</param>
     /// <param name="discPath">Optional clean ISO/IMG used for source/target validation.</param>
+    /// <param name="logger">Optional logger for disc diagnostics.</param>
     /// <returns>The validation result.</returns>
     public static GamePatchValidationResult Validate(
         string directory,
         GamePatchEntry entry,
-        string? discPath = null)
+        string? discPath = null,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.Kind == GamePatchKind.Ram)
@@ -65,7 +67,7 @@ public static class GamePatchValidation
 
         try
         {
-            using IDiscSource disc = DiscImageFactory.Open(discPath);
+            using IDiscSource disc = DiscImageFactory.Open(discPath, logger: logger);
             byte[] patch = File.ReadAllBytes(verification.Path);
             DiscPatchOverlayResult applied = DiscPatch.ApplyOverlay(
                 disc,

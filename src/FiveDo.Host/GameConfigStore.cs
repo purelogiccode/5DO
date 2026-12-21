@@ -20,13 +20,11 @@ namespace FiveDo.Host;
 internal readonly record struct GameConfigSeedMarker(int Revision, string? RecommendationHash);
 
 /// <summary>One pending per-game configuration file change.</summary>
-/// <param name="GameId">Normalized game ID.</param>
 /// <param name="Path">Destination file path.</param>
 /// <param name="Json">Serialized replacement contents.</param>
 /// <param name="Existed">Whether the file existed when the plan was prepared.</param>
 /// <param name="PreviousJson">Previous file contents when readable; null for a new or unreadable file.</param>
 internal sealed record GameConfigChange(
-    string GameId,
     string Path,
     string Json,
     bool Existed,
@@ -63,6 +61,9 @@ internal sealed class GameConfigDocument
 
     /// <summary>Gets or sets the bundled special-game recommendation, applied when AutoGameFixes is enabled.</summary>
     public GameTuningRecommendation? Recommended { get; set; }
+
+    /// <summary>Gets or sets override keys the user explicitly cleared, preventing seed updates from restoring them.</summary>
+    public List<string>? ClearedOverrides { get; set; }
 
     /// <summary>Gets or sets the user's per-game overrides.</summary>
     public GameSettingsOverride? Overrides { get; set; }
@@ -249,6 +250,7 @@ internal static class GameConfigStore
             return;
         }
 
+        bool sameDirectory = PathsEqual(userDirectory, sourceDirectory);
         foreach (string sourcePath in sourcePaths)
         {
             try
@@ -278,6 +280,13 @@ internal static class GameConfigStore
 
                 if (existing.SeedRevision is null && existing.SeedRecommendationHash is null)
                 {
+                    if (sameDirectory)
+                    {
+                        // Portable mode uses the user's folder as the seed source; never
+                        // stamp seed markers onto a custom file that has no markers.
+                        continue;
+                    }
+
                     // Unmarked user files predate seed tracking. Upgrade only files whose
                     // recommendation exactly matches a known pre-release seed value or the
                     // current seed; preserve all other sections and leave custom unmarked
@@ -314,12 +323,19 @@ internal static class GameConfigStore
                     continue;
                 }
 
+                bool legacyUnmarkedSeed =
+                    string.IsNullOrWhiteSpace(existing.SeedRecommendationHash)
+                    && LegacyUnmarkedRecommendations.TryGetValue(
+                        existing.GameId,
+                        out GameTuningRecommendation[]? legacyRecommendations)
+                    && legacyRecommendations.Any(candidate => existing.Recommended == candidate);
                 bool recommendationUntouched =
-                    !string.IsNullOrWhiteSpace(existing.SeedRecommendationHash)
-                    && string.Equals(
-                        ComputeRecommendationHash(existing.Recommended),
-                        existing.SeedRecommendationHash,
-                        StringComparison.OrdinalIgnoreCase);
+                    legacyUnmarkedSeed
+                    || (existing.SeedRecommendationHash is not null
+                        && string.Equals(
+                            ComputeRecommendationHash(existing.Recommended),
+                            existing.SeedRecommendationHash,
+                            StringComparison.OrdinalIgnoreCase));
                 if (recommendationUntouched)
                 {
                     existing.Recommended = source.Recommended;
@@ -430,13 +446,14 @@ internal static class GameConfigStore
     {
         ArgumentNullException.ThrowIfNull(settings);
         IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        Dictionary<string, GameConfigDocument> documents = LoadDocuments(directory, log);
+        MigrateLegacySettings(settings, documents, directory, log);
         if (!string.IsNullOrWhiteSpace(seedDirectory))
         {
             EnsureSeeded(directory, seedDirectory, log);
+            documents = LoadDocuments(directory, log);
         }
 
-        Dictionary<string, GameConfigDocument> documents = LoadDocuments(directory, log);
-        MigrateLegacySettings(settings, documents, directory, log);
         ApplyDocuments(settings, documents);
         settings.GameConfigBaselines = new Dictionary<string, GameConfigDocument>(
             documents,
@@ -503,6 +520,28 @@ internal static class GameConfigStore
             }
 
             string path = GetConfigPath(targetDirectory, gameId);
+            if (!sameDirectory && File.Exists(path))
+            {
+                try
+                {
+                    GameConfigDocument onDisk = ReadDocument(path, gameId);
+                    if (onDisk.IsNewerSchema)
+                    {
+                        WarnNewerSchema(path, onDisk.SchemaVersion, log);
+                        TryBackupNewerSchemaFile(path, onDisk.SchemaVersion, log);
+                        updatedBaselines[gameId] = onDisk;
+                        continue;
+                    }
+                }
+                catch (Exception exception) when (exception is JsonException
+                    or ArgumentException
+                    or IOException
+                    or UnauthorizedAccessException)
+                {
+                    LogWarning(exception, "Existing per-game config file {Path} could not be inspected before saving.", path, log);
+                }
+            }
+
             string json = SerializeDocument(document);
             bool existed = File.Exists(path);
             string? previousJson = existed ? TryReadText(path, log) : null;
@@ -512,7 +551,7 @@ internal static class GameConfigStore
                 continue;
             }
 
-            changes.Add(new GameConfigChange(gameId, path, json, existed, previousJson));
+            changes.Add(new GameConfigChange(path, json, existed, previousJson));
             updatedBaselines[gameId] = document;
         }
 
@@ -680,10 +719,12 @@ internal static class GameConfigStore
             recommended = GameTuningRecommendations.ForGameId(gameId);
         }
 
-        string? title = settings.GetGameConfigTitle(gameId)
-            ?? baseline?.Title
-            ?? GameDatabase.Default.FindById(gameId)?.Name
-            ?? GameTuningRecommendations.TitleForGameId(gameId);
+        string? title = settings.GetGameConfigTitle(gameId);
+        if (title is null && baseline is null)
+        {
+            title = GameDatabase.Default.FindById(gameId)?.Name
+                ?? GameTuningRecommendations.TitleForGameId(gameId);
+        }
         int? seedRevision = null;
         string? seedHash = null;
         if (settings.GameConfigSeedMarkers.TryGetValue(
@@ -702,6 +743,10 @@ internal static class GameConfigStore
             SeedRevision = seedRevision,
             SeedRecommendationHash = seedHash,
             Recommended = recommended,
+            ClearedOverrides = settings.GameConfigClearedOverrides.TryGetValue(gameId, out HashSet<string>? cleared)
+                && cleared.Count > 0
+                ? cleared.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToList()
+                : null,
             Overrides = overrides,
             Profile = profile,
             InputProfile = settings.GetInputProfile(gameId)?.Clone(),
@@ -748,6 +793,11 @@ internal static class GameConfigStore
             DiscPatchProfile? legacyDiscPatchProfile = settings.GetDiscPatchProfile(gameId);
             if (documents.TryGetValue(gameId, out GameConfigDocument? existing))
             {
+                if (existing.IsNewerSchema)
+                {
+                    continue;
+                }
+
                 var changed = false;
                 if (existing.Profile is null && legacyProfile is not null)
                 {
@@ -825,18 +875,85 @@ internal static class GameConfigStore
             return false;
         }
 
+        HashSet<string>? cleared = target.ClearedOverrides is { Count: > 0 }
+            ? new HashSet<string>(target.ClearedOverrides, StringComparer.OrdinalIgnoreCase)
+            : null;
         if (target.Overrides is null)
         {
             target.Overrides = source.Overrides.Clone();
-            return true;
+            ApplyClearedOverrideKeys(target.Overrides, cleared);
+            if (target.Profile?.AudioSyncMilliseconds is not null)
+            {
+                target.Overrides.AudioSyncMilliseconds = null;
+            }
+
+            if (!target.Overrides.HasAny)
+            {
+                target.Overrides = null;
+            }
+
+            return target.Overrides is not null;
         }
 
-        return MergeMissingOverrides(target.Overrides, source.Overrides);
+        return MergeMissingOverrides(target.Overrides, source.Overrides, cleared, target.Profile);
+    }
+
+    private static void ApplyClearedOverrideKeys(GameSettingsOverride overrides, HashSet<string>? cleared)
+    {
+        if (cleared is null || cleared.Count == 0)
+        {
+            return;
+        }
+
+        if (cleared.Contains("renderer")) overrides.Renderer = null;
+        if (cleared.Contains("output")) overrides.OutputResolution = null;
+        if (cleared.Contains("filter")) overrides.Filter = null;
+        if (cleared.Contains("aspect")) overrides.Aspect = null;
+        if (cleared.Contains("custom-aspect")) overrides.CustomAspect = null;
+        if (cleared.Contains("overscan")) overrides.Overscan = null;
+        if (cleared.Contains("vsync")) overrides.Vsync = null;
+        if (cleared.Contains("audio-device")) overrides.AudioDevice = null;
+        if (cleared.Contains("volume")) overrides.AudioVolume = null;
+        if (cleared.Contains("input-devices")) overrides.InputDevices.Clear();
+        if (cleared.Contains("region")) overrides.Region = null;
+        if (cleared.Contains("arm-timing")) overrides.ArmTiming = null;
+        if (cleared.Contains("clio-timers")) overrides.ClioTimers = null;
+        if (cleared.Contains("cel-timing")) overrides.CelTiming = null;
+        if (cleared.Contains("cd-timing")) overrides.CdromTiming = null;
+        if (cleared.Contains("cd-speed")) overrides.CdSpeed = null;
+        if (cleared.Contains("cpu-clock")) overrides.CpuClockMultiplier = null;
+        if (cleared.Contains("memory")) overrides.MemoryConfiguration = null;
+        if (cleared.Contains("cpu-backend")) overrides.CpuBackend = null;
+        if (cleared.Contains("random-seed"))
+        {
+            overrides.RandomSeedOverride = false;
+            overrides.RandomSeed = null;
+        }
+
+        if (cleared.Contains("fix-mode")) overrides.FixMode = null;
+        if (cleared.Contains("high-res")) overrides.HighResolution = null;
+        if (cleared.Contains("true-2x")) overrides.TrueHighResolution = null;
+        if (cleared.Contains("deinterlace")) overrides.Deinterlace = null;
+        if (cleared.Contains("opera-dipir")) overrides.OperaDipir = null;
+        if (cleared.Contains("opera-soft-reset")) overrides.OperaSoftReset = null;
+        if (cleared.Contains("swi-hle")) overrides.SwiHle = null;
+        if (cleared.Contains("cd-volume")) overrides.CdAudioVolume = null;
+        if (cleared.Contains("cd-mute")) overrides.CdAudioMuted = null;
+        if (cleared.Contains("run-ahead")) overrides.RunAheadFrames = null;
+        if (cleared.Contains("frame-delay")) overrides.FrameDelayFrames = null;
+        if (cleared.Contains("vrr")) overrides.Vrr = null;
+        if (cleared.Contains("audio-sync")) overrides.AudioSyncMilliseconds = null;
+        if (cleared.Contains("nvram-storage")) overrides.NvramStorageMode = null;
+        if (cleared.Contains("nvram-version")) overrides.NvramVersion = null;
+        if (cleared.Contains("active-input-devices")) overrides.ActiveInputDevices = null;
+        if (cleared.Contains("bios")) overrides.BiosMd5 = null;
     }
 
     private static bool MergeMissingOverrides(
         GameSettingsOverride target,
-        GameSettingsOverride source)
+        GameSettingsOverride source,
+        HashSet<string>? cleared = null,
+        GameProfile? profile = null)
     {
         var changed = false;
         if (target.Renderer is null && source.Renderer is not null)
@@ -1034,7 +1151,10 @@ internal static class GameConfigStore
             changed = true;
         }
 
-        if (target.AudioSyncMilliseconds is null && source.AudioSyncMilliseconds is not null)
+        if (target.AudioSyncMilliseconds is null
+            && source.AudioSyncMilliseconds is not null
+            && (cleared is null || !cleared.Contains("audio-sync"))
+            && profile?.AudioSyncMilliseconds is null)
         {
             target.AudioSyncMilliseconds = source.AudioSyncMilliseconds;
             changed = true;
@@ -1089,6 +1209,17 @@ internal static class GameConfigStore
             settings.SetDiscPatchProfile(gameId, document.DiscPatchProfile?.Clone());
             GameSettingsOverride? overrides = document.Overrides?.Clone();
             settings.SetGameSettingsOverride(gameId, overrides);
+            if (document.ClearedOverrides is { Count: > 0 })
+            {
+                settings.GameConfigClearedOverrides[gameId] = new HashSet<string>(
+                    document.ClearedOverrides,
+                    StringComparer.OrdinalIgnoreCase);
+            }
+            else
+            {
+                settings.GameConfigClearedOverrides.Remove(gameId);
+            }
+
             settings.SetFilterOverride(gameId, overrides?.Filter);
             settings.SetRegionOverride(gameId, overrides?.Region);
             settings.SetFixModeOverride(gameId, overrides?.FixMode);
@@ -1161,10 +1292,8 @@ internal static class GameConfigStore
                 continue;
             }
 
-            document.GameId = string.IsNullOrWhiteSpace(document.GameId)
-                ? gameId
-                : document.GameId;
-            normalized[AppSettings.NormalizeGameId(gameId)] = document;
+            NormalizeDocument(document, gameId);
+            normalized[document.GameId] = document;
         }
 
         ApplyDocuments(settings, normalized);
@@ -1228,7 +1357,11 @@ internal static class GameConfigStore
         string rawGameId = string.IsNullOrWhiteSpace(document.GameId)
             ? fallbackGameId
             : document.GameId;
-        document.GameId = NormalizeFileGameId(rawGameId);
+        document.GameId = AppSettings.NormalizeGameId(rawGameId);
+        if (document.GameId.Length == 0)
+        {
+            throw new ArgumentException("The game ID is empty.", nameof(fallbackGameId));
+        }
         if (document.SchemaVersion > CurrentSchemaVersion)
         {
             document.IsNewerSchema = true;
@@ -1249,6 +1382,16 @@ internal static class GameConfigStore
         document.SeedRecommendationHash = string.IsNullOrWhiteSpace(document.SeedRecommendationHash)
             ? null
             : document.SeedRecommendationHash.Trim().ToLowerInvariant();
+        if (document.ClearedOverrides is { } clearedOverrides)
+        {
+            List<string> normalizedCleared = clearedOverrides
+                .Where(key => !string.IsNullOrWhiteSpace(key))
+                .Select(key => key.Trim().ToLowerInvariant())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(key => key, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            document.ClearedOverrides = normalizedCleared.Count == 0 ? null : normalizedCleared;
+        }
 
         if (document.Recommended is { } recommended)
         {
@@ -1323,16 +1466,50 @@ internal static class GameConfigStore
             throw new ArgumentException("The game ID is empty.", nameof(gameId));
         }
 
-        var safe = new char[normalized.Length];
-        for (var index = 0; index < normalized.Length; index++)
+        return normalized;
+    }
+
+    internal static void PruneStaleFiles(
+        string directory,
+        IReadOnlyList<string> keepIds,
+        IAppLogger? logger = null)
+    {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        if (!Directory.Exists(directory))
         {
-            char character = normalized[index];
-            safe[index] = char.IsLetterOrDigit(character) || character is '-' or '_'
-                ? character
-                : '_';
+            return;
         }
 
-        return new string(safe);
+        var keep = new HashSet<string>(
+            keepIds.Select(id => NormalizeFileGameId(id) + ".json"),
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        try
+        {
+            foreach (string path in Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly))
+            {
+                if (keep.Contains(Path.GetFileName(path)))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    LogWarning(exception, "Stale per-game config file {Path} could not be removed.", path, log);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException
+            or PathTooLongException)
+        {
+            LogWarning(exception, "Could not enumerate per-game config directory {Path} for cleanup.", directory, log);
+        }
     }
 
     private static string TrimToEmpty(string? value) => value?.Trim() ?? string.Empty;

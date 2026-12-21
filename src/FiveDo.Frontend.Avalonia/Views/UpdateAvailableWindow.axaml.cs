@@ -5,7 +5,6 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
-using FiveDo.Host;
 using FiveDo.Localization;
 
 namespace FiveDo.Frontend.Avalonia.Views;

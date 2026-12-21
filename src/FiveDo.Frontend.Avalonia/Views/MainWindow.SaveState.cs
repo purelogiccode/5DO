@@ -1,53 +1,11 @@
 using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Diagnostics;
-using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
-using Avalonia;
-using Avalonia.Automation;
-using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Controls.Primitives;
-using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
-using Avalonia.Platform.Storage;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
-using FiveDo.Achievements;
-using FiveDo.Achievements.Models;
-using FiveDo.Audio;
-using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Donations;
-using FiveDo.Diagnostics.Logging;
-using FiveDo.Frontend.Avalonia.Audio;
-using FiveDo.Frontend.Avalonia.Controls;
-using FiveDo.Frontend.Avalonia.Input;
-using FiveDo.Frontend.Avalonia.Localization;
-using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Host;
 using FiveDo.Host.Osd;
-using FiveDo.Host.Presentation;
-using FiveDo.Host.Rewind;
-using FiveDo.Host.Session;
-using FiveDo.Input;
-using FiveDo.Localization;
 using FiveDo.Machine;
-using FiveDo.Storage;
-using FiveDo.Tas;
-using FiveDo.Video;
-using FiveDo.Video.Vulkan;
-using AvaloniaPixelFormat = Avalonia.Platform.PixelFormat;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -56,8 +14,11 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class MainWindow
 {
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnSaveState(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         SaveStateToCurrentSlot();
     }
 
@@ -151,8 +112,11 @@ public partial class MainWindow
         RefreshContinueShelf();
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnLoadState(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         LoadStateFromCurrentSlot();
     }
 
@@ -223,6 +187,9 @@ public partial class MainWindow
         }
 
         ResetFrameInterpolation();
+        RefreshOverscanSettings();
+        _presentation.Frames.ResetAutoCrop();
+        _presentation.Frames.InvalidateGeometry();
         if (machine.StateWarnings.Count > 0)
         {
             StatusText.Text = $"State loaded with warnings: {string.Join(" ", machine.StateWarnings)}";
@@ -262,16 +229,22 @@ public partial class MainWindow
         PersistSlot();
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnResumeAutoSave(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         if (TryResumeAutoSave(announce: true) && !_gameSession.IsRunning)
         {
             StartEmulation(showGameView: true);
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnDeleteAutoSave(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         try
         {
             var removed = _saveState.AutoSave.Delete();
@@ -374,6 +347,7 @@ public partial class MainWindow
         _saveState.MarkAutoSaveLoaded(machine.FramesExecuted, DateTimeOffset.UtcNow);
         RefreshOverscanSettings();
         _presentation.Frames.ResetAutoCrop();
+        _presentation.Frames.InvalidateGeometry();
         UpdateAutoSaveMenu();
         if (announce)
         {
@@ -442,6 +416,9 @@ public partial class MainWindow
         }
 
         _saveState.MarkAutoSaveLoaded(machine.FramesExecuted, DateTimeOffset.UtcNow);
+        RefreshOverscanSettings();
+        _presentation.Frames.ResetAutoCrop();
+        _presentation.Frames.InvalidateGeometry();
         _logger.ForCategory(LogCategory.State).Information(
             "Loaded manual save slot {Slot} ({Name}) at frame {Frame} when {Game} opened.",
             loaded.Slot,
@@ -532,8 +509,11 @@ public partial class MainWindow
         DeleteAutoSaveMenuItem.IsEnabled = available;
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnPreviousSlot(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         SelectPreviousSlot();
     }
 
@@ -546,8 +526,11 @@ public partial class MainWindow
         ShowOsd($"Selected slot {_saveState.CurrentSlot + 1}");
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnNextSlot(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         SelectNextSlot();
     }
 

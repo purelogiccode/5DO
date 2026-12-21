@@ -630,7 +630,7 @@ public sealed class CoverService : IDisposable
         if (coverDirectory is not null)
         {
             var exact = coverDirectory.FindExact(fileName);
-            if (exact is not null)
+            if (exact is not null && File.Exists(exact))
             {
                 return new CoverResolution(entry.Path, exact, "local-exact", 1.0, Path.GetFileName(exact));
             }
@@ -642,7 +642,7 @@ public sealed class CoverService : IDisposable
                 fuzzy: false,
                 entry.Regions,
                 entry.ReleaseYear);
-            if (localExact is not null)
+            if (localExact is not null && File.Exists(localExact.Path))
             {
                 return new CoverResolution(
                     entry.Path,
@@ -661,7 +661,7 @@ public sealed class CoverService : IDisposable
                 _options.FuzzyMatching,
                 entry.Regions,
                 entry.ReleaseYear);
-            if (localFuzzy is not null)
+            if (localFuzzy is not null && File.Exists(localFuzzy.Path))
             {
                 return new CoverResolution(
                     entry.Path,
@@ -682,7 +682,7 @@ public sealed class CoverService : IDisposable
                 _options.FuzzyMatching,
                 entry.Regions,
                 entry.ReleaseYear);
-            if (siblingFuzzy is not null)
+            if (siblingFuzzy is not null && File.Exists(siblingFuzzy.Path))
             {
                 return new CoverResolution(
                     entry.Path,

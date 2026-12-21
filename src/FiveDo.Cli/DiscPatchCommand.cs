@@ -1,27 +1,7 @@
 using System;
-using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Text;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
-using FiveDo.Audio;
-using FiveDo.Cheats;
-using FiveDo.Core;
-using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Logging;
-using FiveDo.Host;
-using FiveDo.Host.Debugging;
-using FiveDo.Host.Session;
-using FiveDo.Input;
-using FiveDo.Machine;
-using FiveDo.Madam;
-using FiveDo.Platform;
 using FiveDo.Storage;
-using FiveDo.Video;
-using static FiveDo.Cli.PatchCommand;
 using static FiveDo.Cli.Program;
 
 namespace FiveDo.Cli;
@@ -50,7 +30,8 @@ internal static class DiscPatchCommand
             outputPath,
             options.Get("--source-sha256"),
             options.Get("--target-sha256"),
-            options.Get("--chd-parent"));
+            options.Get("--chd-parent"),
+            logger: Logger);
         var patchResult = new CliDiscPatchResult(
             Ok: true,
             Source: Path.GetFullPath(sourcePath),

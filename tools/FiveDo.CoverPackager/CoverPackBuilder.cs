@@ -8,7 +8,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
-using FiveDo.Host;
 using FiveDo.Host.Covers;
 using FiveDo.Storage;
 using SkiaSharp;

@@ -61,6 +61,7 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
     private readonly double _sourceFramesPerSecond;
     private readonly bool _decimateFrames;
     private readonly WavAudioSink _audio;
+    private readonly IAppLogger _logger;
     private bool _useGpu;
     private string? _fallbackReason;
     private string _encoder;
@@ -94,7 +95,8 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         bool useGpu,
         string? fallbackReason,
         string? gpuEncoderName,
-        RendererSettings? rendererSettings)
+        RendererSettings? rendererSettings,
+        IAppLogger? logger)
     {
         _outputPath = outputPath;
         _ffmpegPath = ffmpegPath;
@@ -106,6 +108,7 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         _fallbackReason = fallbackReason;
         _gpuEncoderName = gpuEncoderName;
         _rendererSettings = rendererSettings;
+        _logger = logger ?? NullAppLogger.Instance;
         _decimateFrames = settings.FrameRate > VideoRecordingSettings.SourceFrameRate
             && settings.FrameRate < sourceFramesPerSecond;
         if (_decimateFrames)
@@ -261,6 +264,7 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
     /// <param name="maxFrames">Maximum frames to capture, or zero for unlimited.</param>
     /// <param name="quality">Encoder quality preset.</param>
     /// <param name="ffmpegPath">Optional explicit FFmpeg path; otherwise auto-detected.</param>
+    /// <param name="logger">Optional logger for GPU encoder diagnostics.</param>
     /// <returns>A recorder ready to receive frames and audio.</returns>
     /// <exception cref="ArgumentException">The output path is missing.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A frame rate or frame limit is invalid.</exception>
@@ -272,7 +276,8 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         int frameRateDenominator,
         int maxFrames = 0,
         VideoRecordingQuality quality = VideoRecordingQuality.Medium,
-        string? ffmpegPath = null)
+        string? ffmpegPath = null,
+        IAppLogger? logger = null)
     {
         return Start(
             outputPath,
@@ -281,7 +286,8 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
             frameRateDenominator,
             maxFrames,
             new VideoRecordingSettings { Quality = quality },
-            ffmpegPath);
+            ffmpegPath,
+            logger: logger);
     }
 
     /// <summary>
@@ -299,6 +305,7 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
     /// Optional presentation settings for the GPU backend's offscreen Direct3D 11 renderer;
     /// the default is the accurate full-frame nearest output.
     /// </param>
+    /// <param name="logger">Optional logger for GPU encoder diagnostics.</param>
     /// <returns>A recorder ready to receive frames and audio.</returns>
     /// <exception cref="ArgumentException">The output path is missing.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A setting is invalid.</exception>
@@ -314,7 +321,8 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         int maxFrames,
         VideoRecordingSettings settings,
         string? ffmpegPath = null,
-        RendererSettings? rendererSettings = null)
+        RendererSettings? rendererSettings = null,
+        IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
         ArgumentNullException.ThrowIfNull(settings);
@@ -345,7 +353,7 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
             }
             else
             {
-                GpuVideoEncoderInfo? probe = Direct3D11GpuMp4Encoder.Probe(preferredVendor.Value, out string? probeError);
+                GpuVideoEncoderInfo? probe = Direct3D11GpuMp4Encoder.Probe(preferredVendor.Value, out string? probeError, logger);
                 if (probe is null)
                 {
                     fallbackReason = probeError
@@ -390,7 +398,8 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
                 useGpu,
                 fallbackReason,
                 gpuEncoderName,
-                rendererSettings);
+                rendererSettings,
+                logger);
         }
         catch
         {
@@ -538,7 +547,8 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
                 _frameRateDenominator,
                 bitrate,
                 vendor,
-                _rendererSettings);
+                _rendererSettings,
+                _logger);
             _width = width;
             _height = height;
             return true;

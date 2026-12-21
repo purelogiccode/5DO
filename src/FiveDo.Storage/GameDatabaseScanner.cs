@@ -114,24 +114,28 @@ public static class GameDatabaseScanner
     /// <param name="folder">Folder to scan.</param>
     /// <param name="database">Existing database used to keep curated records.</param>
     /// <param name="recursive">Whether to recurse into subdirectories.</param>
+    /// <param name="logger">Optional logger for disc diagnostics.</param>
     /// <returns>Scan results.</returns>
     public static GameDatabaseScanResult ScanFolder(
         string folder,
         GameDatabase database,
-        bool recursive = true)
+        bool recursive = true,
+        IAppLogger? logger = null)
     {
-        return Scan(FindDiscs(folder, recursive), database);
+        return Scan(FindDiscs(folder, recursive), database, logger: logger);
     }
 
     /// <summary>Scans disc images and derives database records.</summary>
     /// <param name="paths">Disc paths.</param>
     /// <param name="database">Existing database used to keep curated records.</param>
     /// <param name="maxParallelism">Maximum concurrent disc reads; zero uses the processor count.</param>
+    /// <param name="logger">Optional logger for disc diagnostics.</param>
     /// <returns>Scan results.</returns>
     public static GameDatabaseScanResult Scan(
         IEnumerable<string> paths,
         GameDatabase database,
-        int maxParallelism = 0)
+        int maxParallelism = 0,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(database);
@@ -165,7 +169,7 @@ public static class GameDatabaseScanner
         {
             try
             {
-                using IDiscSource disc = DiscImageFactory.Open(path);
+                using IDiscSource disc = DiscImageFactory.Open(path, logger: logger);
                 string checkSum = GameId.Compute(disc).ToUpperInvariant();
                 GameRecord? known = database.FindByChecksum(checkSum);
                 GameRecord record = known ?? Enrich(GameDatabaseNameParser.Describe(path, checkSum), byName);

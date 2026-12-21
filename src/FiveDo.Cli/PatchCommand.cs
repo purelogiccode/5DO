@@ -1,26 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
-using FiveDo.Audio;
-using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
-using FiveDo.Host.Debugging;
-using FiveDo.Host.Session;
-using FiveDo.Input;
-using FiveDo.Machine;
-using FiveDo.Madam;
-using FiveDo.Platform;
 using FiveDo.Storage;
-using FiveDo.Video;
 using static FiveDo.Cli.Program;
 
 namespace FiveDo.Cli;
@@ -416,7 +401,7 @@ internal static class PatchCommand
         var setHash = GamePatchStore.ComputeSetHash(resolution.Entries);
         if (!string.IsNullOrWhiteSpace(sourcePath))
         {
-            using IDiscSource disc = DiscImageFactory.Open(sourcePath);
+            using IDiscSource disc = DiscImageFactory.Open(sourcePath, logger: Logger);
             sourceSha = DiscContentHash.Compute(disc);
             sourceBytes = (long)disc.SectorCount * disc.SectorSize;
             if (errors.Count == 0)
@@ -596,7 +581,7 @@ internal static class PatchCommand
         var text = value.Trim();
         if (File.Exists(text))
         {
-            using IDiscSource disc = DiscImageFactory.Open(text);
+            using IDiscSource disc = DiscImageFactory.Open(text, logger: Logger);
             if (disc.SectorCount < 2)
             {
                 throw new ArgumentException(

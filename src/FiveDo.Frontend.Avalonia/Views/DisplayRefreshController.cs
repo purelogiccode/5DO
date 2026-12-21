@@ -1,9 +1,7 @@
 using System;
 using Avalonia.Threading;
 using FiveDo.Core;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
-using FiveDo.Video;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -51,7 +49,6 @@ internal sealed class DispatcherDisplayRefreshTimer : IDisplayRefreshTimer
 internal sealed class DisplayRefreshController
 {
     private readonly IAppLogger _logger;
-    private readonly Func<bool> _cpuSurfaceActive;
     private readonly Action<TimeSpan> _setCpuFrameInterval;
     private readonly Action _presentLatestFrame;
     private readonly Action<Action> _requestAnimationFrame;
@@ -66,26 +63,22 @@ internal sealed class DisplayRefreshController
 
     /// <summary>Initializes the display-refresh controller.</summary>
     /// <param name="logger">Logger for display and presentation diagnostics.</param>
-    /// <param name="cpuSurfaceActive">Returns whether the CPU fallback owns its render loop.</param>
     /// <param name="setCpuFrameInterval">Updates the CPU surface render-timer interval.</param>
     /// <param name="presentLatestFrame">Requests the active presenter to re-present the latest frame.</param>
     /// <param name="requestAnimationFrame">Schedules a compositor animation-frame callback.</param>
     /// <param name="createTimer">Optional timer factory for tests.</param>
     public DisplayRefreshController(
         IAppLogger logger,
-        Func<bool> cpuSurfaceActive,
         Action<TimeSpan> setCpuFrameInterval,
         Action presentLatestFrame,
         Action<Action> requestAnimationFrame,
         Func<TimeSpan, Action, IDisplayRefreshTimer>? createTimer = null)
     {
         ArgumentNullException.ThrowIfNull(logger);
-        ArgumentNullException.ThrowIfNull(cpuSurfaceActive);
         ArgumentNullException.ThrowIfNull(setCpuFrameInterval);
         ArgumentNullException.ThrowIfNull(presentLatestFrame);
         ArgumentNullException.ThrowIfNull(requestAnimationFrame);
         _logger = logger;
-        _cpuSurfaceActive = cpuSurfaceActive;
         _setCpuFrameInterval = setCpuFrameInterval;
         _presentLatestFrame = presentLatestFrame;
         _requestAnimationFrame = requestAnimationFrame;

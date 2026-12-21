@@ -1,53 +1,14 @@
 using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Diagnostics;
-using System.Globalization;
-using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks;
-using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Controls.Primitives;
-using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
-using Avalonia.Platform.Storage;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
-using FiveDo.Achievements;
-using FiveDo.Achievements.Models;
-using FiveDo.Audio;
-using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Donations;
-using FiveDo.Diagnostics.Logging;
-using FiveDo.Frontend.Avalonia.Audio;
-using FiveDo.Frontend.Avalonia.Controls;
-using FiveDo.Frontend.Avalonia.Input;
-using FiveDo.Frontend.Avalonia.Localization;
-using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Host;
 using FiveDo.Host.Osd;
-using FiveDo.Host.Presentation;
-using FiveDo.Host.Rewind;
-using FiveDo.Host.Session;
-using FiveDo.Input;
 using FiveDo.Localization;
 using FiveDo.Machine;
-using FiveDo.Storage;
-using FiveDo.Tas;
-using FiveDo.Video;
-using FiveDo.Video.Vulkan;
-using AvaloniaPixelFormat = Avalonia.Platform.PixelFormat;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -56,8 +17,11 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class MainWindow
 {
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnPlayPause(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         TogglePlayPause();
     }
 
@@ -162,8 +126,11 @@ public partial class MainWindow
         StatusText.Text = showLibrary ? "Emulation stopped." : "Emulation paused.";
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnStop(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         AsyncEvent.Run(StopEmulationAsync, "stopping emulation");
     }
 
@@ -235,8 +202,11 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnReset(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         if (_netplay is not null)
         {
             ShowOsd("Stop the netplay session before resetting.", OsdSeverity.Warning);
@@ -246,8 +216,11 @@ public partial class MainWindow
         ResetMachine();
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnResetOdeSession(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         if (_machine is null || !_machine.Cdrom.OdeEnabled)
         {
             ShowOsd("ODE is not configured.", OsdSeverity.Warning);
@@ -278,8 +251,11 @@ public partial class MainWindow
         ResetOdeSessionMenuItem.IsEnabled = _machine?.Cdrom.OdeEnabled == true;
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnRewind(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         if (_netplay is not null)
         {
             ShowOsd("Rewind is disabled during netplay.", OsdSeverity.Warning);
@@ -289,8 +265,11 @@ public partial class MainWindow
         RewindSeconds(1);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnRewindFrame(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         if (_netplay is not null)
         {
             ShowOsd("Rewind is disabled during netplay.", OsdSeverity.Warning);
@@ -300,8 +279,11 @@ public partial class MainWindow
         RewindFrames(1);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnFastForward(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         if (_netplay is not null)
         {
             FastForwardMenuItem.IsChecked = false;
@@ -323,13 +305,19 @@ public partial class MainWindow
         }
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnSlowMotionHalf(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         SetSlowMotion(SlowMotionHalfMenuItem.IsChecked ? 2 : 1);
     }
 
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
     private void OnSlowMotionQuarter(object? sender, RoutedEventArgs e)
     {
+        _ = e;
+        _ = sender;
         SetSlowMotion(SlowMotionQuarterMenuItem.IsChecked ? 4 : 1);
     }
 

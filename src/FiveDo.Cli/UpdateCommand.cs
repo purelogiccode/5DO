@@ -1,10 +1,7 @@
 using System;
-using System.IO;
 using System.Text.Json;
 using System.Threading;
 using FiveDo.Core;
-using FiveDo.Diagnostics.Logging;
-using FiveDo.Host;
 using FiveDo.Platform;
 using static FiveDo.Cli.Program;
 

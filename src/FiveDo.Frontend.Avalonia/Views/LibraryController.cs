@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using FiveDo.Core;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Host;
 
@@ -193,6 +192,23 @@ internal sealed class LibraryController
     /// <returns>The page to append, or <see langword="null"/> when no page is available.</returns>
     public LibraryPageLoad? LoadMore(int currentVisibleCount)
     {
+        LibraryPageLoad? page = BeginLoadMore(currentVisibleCount);
+        if (page is not null)
+        {
+            EndLoadMore();
+        }
+
+        return page;
+    }
+
+    /// <summary>
+    /// Loads the next incremental page and holds the reentrancy guard until
+    /// <see cref="EndLoadMore"/> is called by the UI after applying the page.
+    /// </summary>
+    /// <param name="currentVisibleCount">Number of items currently shown.</param>
+    /// <returns>The page to append, or <see langword="null"/> when no page is available.</returns>
+    public LibraryPageLoad? BeginLoadMore(int currentVisibleCount)
+    {
         if (!IsReady
             || _loadingPage
             || currentVisibleCount < 0
@@ -238,10 +254,17 @@ internal sealed class LibraryController
 
             return new LibraryPageLoad(items, pendingSelectedItem);
         }
-        finally
+        catch
         {
             _loadingPage = false;
+            throw;
         }
+    }
+
+    /// <summary>Releases the guard acquired by <see cref="BeginLoadMore"/>.</summary>
+    public void EndLoadMore()
+    {
+        _loadingPage = false;
     }
 
     /// <summary>Clears filtered items, deferred selection, and page timing state.</summary>

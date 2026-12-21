@@ -63,7 +63,7 @@ public partial class DiscBrowserWindow : Window
         StatusText.Text = "Reading disc...";
         try
         {
-            DiscBrowser browser = await Task.Run(() => DiscBrowser.Open(_discPath)).ConfigureAwait(true);
+            DiscBrowser browser = await Task.Run(() => DiscBrowser.Open(_discPath, _logger)).ConfigureAwait(true);
             if (_closed)
             {
                 browser.Dispose();

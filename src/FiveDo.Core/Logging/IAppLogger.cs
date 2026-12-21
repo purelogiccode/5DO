@@ -16,6 +16,9 @@ public enum AppLogLevel
 
     /// <summary>Operation failed.</summary>
     Error,
+
+    /// <summary>Unrecoverable crash or termination.</summary>
+    Fatal,
 }
 
 /// <summary>
@@ -111,6 +114,16 @@ public static class AppLoggerExtensions
     {
         ArgumentNullException.ThrowIfNull(logger);
         logger.Write(AppLogLevel.Error, message, exception);
+    }
+
+    /// <summary>Writes a fatal crash event.</summary>
+    /// <param name="logger">Target logger.</param>
+    /// <param name="message">Formatted message.</param>
+    /// <param name="exception">Optional exception.</param>
+    public static void Fatal(this IAppLogger logger, string message, Exception? exception = null)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        logger.Write(AppLogLevel.Fatal, message, exception);
     }
 
     /// <summary>Writes a debug event using a Serilog-style message template.</summary>
@@ -279,5 +292,47 @@ public static class AppLoggerExtensions
         }
 
         logger.Write(AppLogLevel.Error, AppLogTemplate.Format(template, args), exception);
+    }
+
+    /// <summary>Writes a fatal crash event using a Serilog-style message template.</summary>
+    /// <param name="logger">Target logger.</param>
+    /// <param name="template">Message template with named placeholders.</param>
+    /// <param name="arg0">First template argument.</param>
+    /// <param name="args">Further template arguments.</param>
+    public static void Fatal(
+        this IAppLogger logger,
+        string template,
+        object? arg0,
+        params object?[] args)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (!logger.IsEnabled(AppLogLevel.Fatal))
+        {
+            return;
+        }
+
+        logger.Write(
+            AppLogLevel.Fatal,
+            AppLogTemplate.Format(template, args.Length == 0 ? [arg0] : [arg0, .. args]));
+    }
+
+    /// <summary>Writes a fatal crash event with an exception using a message template.</summary>
+    /// <param name="logger">Target logger.</param>
+    /// <param name="exception">Exception associated with the event.</param>
+    /// <param name="template">Message template with named placeholders.</param>
+    /// <param name="args">Template arguments.</param>
+    public static void Fatal(
+        this IAppLogger logger,
+        Exception? exception,
+        string template,
+        params object?[] args)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (!logger.IsEnabled(AppLogLevel.Fatal))
+        {
+            return;
+        }
+
+        logger.Write(AppLogLevel.Fatal, AppLogTemplate.Format(template, args), exception);
     }
 }

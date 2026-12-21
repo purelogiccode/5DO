@@ -386,6 +386,7 @@ public static class GameSettingsOverrides
                 throw new ArgumentException($"Unknown per-game setting '{key}'.", nameof(key));
         }
 
+        settings.RemoveGameConfigClearedOverride(id, key);
         settings.SetGameSettingsOverride(id, profile);
     }
 
@@ -404,6 +405,21 @@ public static class GameSettingsOverrides
         }
 
         bool Is(string name) => all || string.Equals(target, name, StringComparison.Ordinal);
+        if (all)
+        {
+            foreach (string name in Keys)
+            {
+                settings.AddGameConfigClearedOverride(id, name);
+            }
+        }
+        else
+        {
+            settings.AddGameConfigClearedOverride(id, target);
+            if (string.Equals(target, "aspect", StringComparison.Ordinal))
+            {
+                settings.AddGameConfigClearedOverride(id, "custom-aspect");
+            }
+        }
 
         if (Is("renderer"))
         {
@@ -863,7 +879,6 @@ public static class GameSettingsOverrides
     private static string NormalizeGameId(string gameId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gameId);
-        var normalized = gameId.Trim().ToUpperInvariant();
-        return normalized.Length > 8 ? normalized[..8] : normalized;
+        return AppSettings.NormalizeGameId(gameId);
     }
 }

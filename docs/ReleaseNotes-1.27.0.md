@@ -85,6 +85,20 @@ apphosts, create Start Menu/desktop shortcuts, and optionally register file asso
   `clear`, normalizes `gameId` in JSON output, `state slots` text output prefixes the
   game directory when listing all games, and Enter/Backspace aliases normalize in
   preview and conflict checks.
+- **Architecture hardening and final review.** The architecture-hardening pass extracts
+  CLI command classes and MainWindow domain controllers (`DisplayRefreshController`,
+  `LibraryController`, `SaveStateController`, `GameSessionController`,
+  `CaptureController`, `OverlayController`, `InputController`, `AudioOutputController`,
+  and `ViewerSnapshotBroker`) and injects `IAppLogger` throughout the host, frontend,
+  storage, audio, achievements, and renderers. The final review fixed presentation
+  high-resolution/geometry refresh after state loads, machine retuning on disc reopen
+  and swap, per-game override precedence over stored profiles, true-2x reconciliation,
+  settings persistence partial saves/pruning/secret ordering, profile import validation,
+  exported config normalization, legacy seed/override precedence, cleared-override
+  persistence, newer-schema preservation, autosave game validation, normalized game IDs,
+  local-cover cache invalidation, per-game settings rollback, legacy BIOS preservation,
+  lazy/fatal logging behavior, GPU renderer/MP4/RetroAchievements/CLI logger wiring,
+  capture await-state validation, and library paging reentrancy guards.
 
 ## Compatibility
 
@@ -95,10 +109,10 @@ beyond-title result carry forward from v1.26.0.
 
 ## Validation
 
-- Full Debug and Release suites: **3,560/3,560** each.
+- Full Debug and Release suites: **3,755/3,755** each.
 - `dotnet build 5DO.sln -c Debug/Release`: 0 warnings, 0 errors.
 - `dotnet format 5DO.sln --verify-no-changes` and
-  `jb inspectcode 5DO.sln --severity=WARNING`: 0 results.
+  `jb inspectcode 5DO.sln --severity=WARNING`: 0 results (Inspect Code 2026.3.2).
 - `mkdocs build --strict` and the compatibility-site data check: success.
 - Desktop `--smoke-test`: `FRONTEND SMOKE OK 1.27.0` (source tree with default and
   persisted `CoverlessList` settings, and extracted win-x64 bundle).
@@ -113,8 +127,9 @@ beyond-title result carry forward from v1.26.0.
   legacy `settings.json` migration checks.
 - CI (run `50657689333`), Docs (`50657689175`), CodeQL (`50657689172`), Scorecard
   (`50657689121`), and Platform runtime validation (`50657689161`) passed on `bf78635b`.
-  The macOS DMG, Windows setup installers, Linux packages, checksums, and tag release
-  remain for the native release workflow after tagging.
+  The v1.27.0 tag triggers the native release workflow, which builds and publishes the
+  macOS DMG, Windows setup installers, Linux packages, checksums, and all release assets
+  from the tagged commit.
 
 ## Known issues
 

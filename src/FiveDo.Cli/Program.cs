@@ -5,29 +5,21 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using FiveDo.Audio;
 using FiveDo.Cdrom;
-using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Cpu;
 using FiveDo.Diagnostics;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Diagnostics.Statistics;
 using FiveDo.Host;
-using FiveDo.Host.Debugging;
 using FiveDo.Host.Session;
 using FiveDo.Input;
 using FiveDo.Localization;
 using FiveDo.Machine;
 using FiveDo.Madam;
-using FiveDo.Platform;
-using FiveDo.Scripting;
 using FiveDo.Storage;
-using FiveDo.Tas;
 using FiveDo.Video;
 
 namespace FiveDo.Cli;
@@ -227,7 +219,7 @@ internal static class Program
             }
             catch (Exception exception)
             {
-                logger.Error(
+                logger.Fatal(
                     string.Create(CultureInfo.InvariantCulture, $"CLI command {args[0]} terminated unexpectedly."),
                     exception);
                 if (json)

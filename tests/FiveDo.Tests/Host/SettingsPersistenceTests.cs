@@ -25,8 +25,11 @@ public sealed class SettingsPersistenceTests
             new SecureTokenStore(Path.Combine(temp.Path, "web-api-key.dat")));
 
         Assert.False(result.Succeeded);
+        Assert.True(result.SettingsSaved);
+        Assert.False(result.GameConfigsSaved);
+        Assert.NotNull(result.Error);
         Assert.False(File.Exists(Path.Combine(configDirectory, "AAA111.json")));
-        Assert.False(File.Exists(settingsPath));
+        Assert.True(File.Exists(settingsPath));
     }
 
     [Fact]

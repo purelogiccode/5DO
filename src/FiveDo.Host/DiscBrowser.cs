@@ -163,7 +163,7 @@ public sealed class DiscBrowser : IDisposable
         SourcePath = string.IsNullOrWhiteSpace(sourcePath)
             ? string.Empty
             : Path.GetFullPath(sourcePath);
-        _fileSystem = OperaFileSystem.Mount(disc);
+        _fileSystem = OperaFileSystem.Mount(disc, logger);
 
         GameId = TryComputeGameId(disc, logger);
         Root = BuildTree(_fileSystem);

@@ -182,7 +182,7 @@ internal static class BiosCommand
         var folder = options.Get("--folder")
             ?? throw new ArgumentException("bios select needs --folder <path>.", nameof(args));
         var recursive = HasFlag(args, "--recursive");
-        using IDiscSource disc = DiscImageFactory.Open(discPath);
+        using IDiscSource disc = DiscImageFactory.Open(discPath, logger: Logger);
         var gameId = disc.SectorCount >= 2 ? GameId.Compute(disc) : string.Empty;
         GameRecord? record = gameId.Length == 0 ? null : GameDatabase.Default.FindByChecksum(gameId);
         BiosLibrary library = BiosLibrary.Scan(folder, recursive: recursive);

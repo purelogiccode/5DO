@@ -3,7 +3,6 @@ using System.Globalization;
 using System.IO;
 using System.Threading;
 using FiveDo.Audio;
-using FiveDo.Core;
 using FiveDo.Host;
 using FiveDo.Input;
 using FiveDo.Tas;

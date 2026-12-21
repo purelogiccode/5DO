@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using FiveDo.Core;
-using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -14,7 +13,6 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class DonationEmailWindow : Window
 {
-    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     /// <summary>Creates the dialog.</summary>
     public DonationEmailWindow()
     {

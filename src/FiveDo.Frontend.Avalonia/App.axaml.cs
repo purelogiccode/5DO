@@ -49,7 +49,7 @@ public class App : Application
         }
         catch (Exception exception)
         {
-            _logger.Error("Avalonia XAML resources could not be loaded.", exception);
+            _logger.Fatal("Avalonia XAML resources could not be loaded.", exception);
             throw;
         }
     }
@@ -135,7 +135,7 @@ public class App : Application
         }
         catch (Exception exception)
         {
-            _logger.Error("Desktop shell initialization failed.", exception);
+            _logger.Fatal("Desktop shell initialization failed.", exception);
             throw;
         }
     }

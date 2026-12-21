@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
-using FiveDo.Core;
 using FiveDo.Host;
 using static FiveDo.Cli.Program;
 

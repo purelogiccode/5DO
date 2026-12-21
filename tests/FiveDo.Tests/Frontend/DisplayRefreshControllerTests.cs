@@ -167,7 +167,6 @@ public sealed class DisplayRefreshControllerTests
         {
             Controller = new DisplayRefreshController(
                 NullAppLogger.Instance,
-                () => true,
                 interval => CpuIntervals.Add(interval),
                 () => PresentCount++,
                 callback => AnimationFrames.Add(callback),

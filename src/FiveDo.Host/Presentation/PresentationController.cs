@@ -16,6 +16,16 @@ namespace FiveDo.Host.Presentation;
 public sealed class PresentationController
 {
     private readonly Lock _gate = new();
+
+    /// <summary>Initializes a new presentation controller.</summary>
+    /// <param name="highResolutionProvider">
+    /// Optional live query for high-resolution presentation state used by the frame crop pipeline.
+    /// </param>
+    public PresentationController(Func<bool>? highResolutionProvider = null)
+    {
+        Frames = new PresentationFramePipeline(highResolutionProvider);
+    }
+
     private VideoRendererKind _rendererKind = VideoRendererKind.OpenGl;
     private bool _openGlDisabled;
     private bool _vulkanPresenter;
@@ -24,7 +34,7 @@ public sealed class PresentationController
     private ICpuFrameRenderer? _cpuRenderer;
 
     /// <summary>Gets the frame crop pipeline.</summary>
-    public PresentationFramePipeline Frames { get; } = new();
+    public PresentationFramePipeline Frames { get; }
 
     /// <summary>Gets or sets the selected renderer kind.</summary>
     public VideoRendererKind RendererKind

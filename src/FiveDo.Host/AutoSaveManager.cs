@@ -108,9 +108,21 @@ public sealed class AutoSaveManager
         byte[]? achievementsProgress = null,
         string? patchSetHash = null)
     {
-        if (string.IsNullOrWhiteSpace(gameId) && IsPerGame)
+        if (IsPerGame)
         {
-            gameId = GameId;
+            if (string.IsNullOrWhiteSpace(gameId))
+            {
+                gameId = GameId;
+            }
+            else if (!string.Equals(
+                    SaveSlotQuery.NormalizeGameId(gameId),
+                    GameId,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    $"Autosave belongs to game {GameId}, not {gameId}.",
+                    nameof(gameId));
+            }
         }
 
         return _slots.Save(

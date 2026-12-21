@@ -11,7 +11,6 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Core;
-using FiveDo.Host;
 
 namespace FiveDo.Tests.Host;
 

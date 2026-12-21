@@ -13,7 +13,6 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 internal sealed class OsdOverlayPresenter
 {
-    private readonly ItemsControl _list;
     private readonly Func<bool> _enabled;
     private readonly OsdNotifications _notifications = new();
     private readonly ObservableCollection<OsdEntry> _entries = [];
@@ -27,10 +26,9 @@ internal sealed class OsdOverlayPresenter
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(enabled);
-        _list = list;
         _enabled = enabled;
         _notifications.Lifetime = lifetime;
-        _list.ItemsSource = _entries;
+        list.ItemsSource = _entries;
     }
 
     /// <summary>Gets or sets the lifetime applied to new OSD messages.</summary>

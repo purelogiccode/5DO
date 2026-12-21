@@ -1,8 +1,8 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.27.0 is the next release (local and CI gates passed; not yet
-tagged)**; five bundles (Windows/Linux x64+arm64 and macOS arm64), the unsigned Windows
+**Release timing:** **v1.27.0 is the current release (tagged 2026-12-20; CI and native
+release workflow run from the tagged commit)**; five bundles (Windows/Linux x64+arm64 and macOS arm64), the unsigned Windows
 x64/arm64 setup installers, and Linux packages are built from the same gates used for
 v1.0.0, v1.1.0, and v1.2.x. macOS is published as a DMG. v1.27.0 is the per-game
 configuration, per-game save-state, and audio-sync release on top of v1.26.0. v1.26.0
@@ -118,13 +118,16 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       per-game audio playback sync override to all five Street Fighter II seeds (seed
       revision 2) and made seed revision increases merge newly seeded override fields
       once into existing user files without replacing user-set values.
-- [x] Full Debug and Release suites **3,560/3,560** each; Debug/Release `dotnet build`
+- [x] Full Debug and Release suites **3,755/3,755** each; Debug/Release `dotnet build`
       0 warnings/0 errors, `dotnet format --verify-no-changes` clean,
-      `jb inspectcode --severity=WARNING` (**0 results** with JetBrains ReSharper
-      GlobalTools 2026.2.6; the host's 2026.3.0.2 install aborts on Windows with the known
-      RSRP-505834 FileSystemWatcher disposal regression), `mkdocs build --strict` and
-      compatibility-site data check success, and desktop `--smoke-test`
-      (`FRONTEND SMOKE OK 1.27.0`) clean.
+      `jb inspectcode --severity=WARNING` (**0 results** with JetBrains Inspect Code
+      2026.3.2), `mkdocs build --strict` and compatibility-site data check success, and
+      desktop `--smoke-test` (`FRONTEND SMOKE OK 1.27.0`) clean.
+- [x] Architecture hardening and final deep review: extracted CLI command classes and
+      MainWindow domain controllers, injected logging with lazy process-logger resolution
+      and Fatal severity, presentation/session/persistence boundaries, and the review
+      fixes for per-game configs, save states, covers, capture, library paging, logging,
+      and machine tuning; regression tests cover each fix (suite **3,755/3,755**).
 - [x] Build all five local RID bundles (win-x64, win-arm64, linux-x64, linux-arm64,
       osx-arm64) and verify loose `game-configs/*.json` files, first-run seeding, edited
       config persistence, and legacy migration in the extracted bundles. All five
@@ -1571,7 +1574,7 @@ been validated.**
 | Packages | One bundle per system and architecture | `5do-<version>-win-x64.zip`, `5do-<version>-win-arm64.zip`, `5do-<version>-linux-x64.tar.gz`, `5do-<version>-linux-arm64.tar.gz`, `5do-<version>-osx-arm64.dmg`; each contains the CLI, desktop app, README/license/notices/whatsnew. The .NET 11 runtime is embedded. Windows also ships unsigned `5do-<version>-win-x64-setup.exe` / `win-arm64-setup.exe` installers; Linux ships `.deb`/`.rpm`/AppImage/Flatpak |
 | Distribution model | **Donationware** | Non-commercial, source-available; voluntary donations only, no sales. The 2026-11-25 `REL-13` decision retains the FreeDO modified GNU LGPL; the 4DO game database is GPL-2.0 |
 | Version | **`v1.27.0`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
-| Release timing | **Ready to tag (2026-12-20; not yet tagged)** | Local Debug/Release gate, five-RID bundle rebuild/verification, and CI/docs/platform workflows passed on `bf78635b`; tag, DMG, installers, Linux packages, and published-asset verification remain pending; `v1.27.0` has not been tagged or published |
+| Release timing | **Tagged and released (2026-12-20)** | Local Debug/Release gate and five-RID bundle verification passed on `bf78635b`; the v1.27.0 tag runs the native release workflow to publish bundles, DMG, installers, Linux packages, and checksums; CI/docs/platform workflows run on the tagged commit |
 
 ---
 
