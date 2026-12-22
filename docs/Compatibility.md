@@ -2,7 +2,19 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release (2026-12-22):** v1.28.1 is a maintenance release on top of v1.28.0.
+**Current release (2026-12-22):** v1.28.2 fixes ReShade overlay mouse input on the
+default Windows DXGI flip-model OpenGL path (#34). The local `opengl32.dll` proxy's WGL
+drawable is now a visible child of the Avalonia top-level at the game-surface bounds
+immediately behind the DXGI present window, so ReShade resolves its render HWND with
+`EnumChildWindows` and maps cursor coordinates with `ScreenToClient`; overlay mouse
+movement, cursor drawing, and clicks work on the default path as they do with
+`FIVEDO_GL_PRESENT=wgl`. The window procedure also uses `DefWindowProcW`. The 1.28.1
+three-step Escape flow and crash-report fixes remain included. No save-state format or
+recorded compatibility baseline changed; the 414-title unique baseline, 50/50
+differential panel, and 375/378 beyond-title result carry forward. See §10.39 and
+[ReleaseNotes-1.28.2.md](ReleaseNotes-1.28.2.md).
+
+**Previous release (2026-12-22):** v1.28.1 is a maintenance release on top of v1.28.0.
 It changes Escape to a three-step shortcut (exit fullscreen and pause, stop the game and
 open the library, then close 5DO), fixes save/load while the core thread is stopping
 (#71232) across save-state, save-slots dialog, and IPC paths, and handles CHD/sector read
@@ -12,7 +24,7 @@ No save-state format or recorded compatibility baseline changed; the 414-title u
 baseline, 50/50 differential panel, and 375/378 beyond-title result carry forward. See
 §10.38 and [ReleaseNotes-1.28.1.md](ReleaseNotes-1.28.1.md).
 
-**Previous release (2026-12-22):** v1.28.0 is the Windows OpenGL presentation, pacing,
+**Earlier release (2026-12-22):** v1.28.0 is the Windows OpenGL presentation, pacing,
 and maintenance release on top of v1.27.0. It adds a native click-through WGL child
 surface and DXGI flip-model presentation (`WGL_NV_DX_interop`, with WGL `SwapBuffers`
 fallback and local ReShade-style `opengl32.dll` proxy support), the `--library` launch
@@ -2265,9 +2277,37 @@ differential panel, and 375/378 beyond-title result carry forward.
 | Inspect Code | `jb inspectcode 5DO.sln --severity=WARNING` 0 findings |
 | Docs | `mkdocs build --strict` and `python tools/generate-compat-site.py --check` success |
 | Desktop smoke | `FRONTEND SMOKE OK 1.28.1` |
+| CI/docs/CodeQL/Scorecard | CI run [`51139525478`](https://github.com/purelogiccode/5DO/actions/runs/51139525478), Docs [`51139525509`](https://github.com/purelogiccode/5DO/actions/runs/51139525509), CodeQL [`51139525349`](https://github.com/purelogiccode/5DO/actions/runs/51139525349), and Scorecard [`51139525179`](https://github.com/purelogiccode/5DO/actions/runs/51139525179) passed on `740da42b` |
+| Platform runtime | [`51139525213`](https://github.com/purelogiccode/5DO/actions/runs/51139525213) passed on `740da42b` (Linux arm64, Windows arm64, macOS arm64) |
+| Release assets | [`v1.28.1`](https://github.com/purelogiccode/5DO/releases/tag/v1.28.1) release workflow [`51139531773`](https://github.com/purelogiccode/5DO/actions/runs/51139531773) published 19 assets (five bundles, macOS DMG, both Windows setup installers, Linux `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak, both checksum manifests); **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64 bundle reports `5DO 1.28.1`, passes `selftest` (`ok=true`) and `FRONTEND SMOKE OK 1.28.1`, and contains 0 PDB/XML files |
+
+The published 1.28.1 Linux tarball SHA-256 values are
+`2fae95c2cc87b888770f1487525ed1fcf5b4b5eeaf1714e489b5b413fa4878fc` (linux-x64) and
+`5da5182261e4ee4b57159ff30ab47735f3d5964db979ee56d8e8494bbfec12ff` (linux-arm64).
+
+### 10.39 v1.28.2 release validation (2026-12-22)
+
+**Pre-tag validation:** v1.28.2 fixes ReShade overlay mouse input on the default Windows
+DXGI flip-model OpenGL path (#34). The local `opengl32.dll` proxy's WGL drawable is now
+a visible child of the Avalonia top-level at the game-surface bounds immediately behind
+the DXGI present window, so ReShade resolves its render HWND with `EnumChildWindows` and
+maps cursor coordinates with `ScreenToClient`; the custom window procedure also uses
+`DefWindowProcW`. No save-state format or recorded compatibility baseline changed; the
+414-title unique baseline, 50/50 differential panel, and 375/378 beyond-title result
+carry forward.
+
+| Check | Result |
+|---|---|
+| Debug/Release build | 0 warnings, 0 errors |
+| Unit/integration suites | **3,792/3,792** in Debug and **3,792/3,792** in Release |
+| Formatting | `dotnet format 5DO.sln --verify-no-changes` clean |
+| Inspect Code | `jb inspectcode 5DO.sln --severity=WARNING` 0 findings |
+| Docs | `mkdocs build --strict` and `python tools/generate-compat-site.py --check` success |
+| Windows ReShade proxy probe | `--gl-probe` with ReShade 6.9.0 as local `opengl32.dll`: `ok=true`, `DXGI flip-model + WGL swap hook`, 0 renderer bytes/frame; the WGL drawable is a visible child of the Avalonia top-level at the same bounds as the present child and behind it in Z-order |
+| Desktop smoke | `FRONTEND SMOKE OK 1.28.2` |
 | CI/docs/CodeQL/Scorecard | pending |
 | Platform runtime | pending |
-| Release assets | `v1.28.1` tag release workflow pending |
+| Release assets | `v1.28.2` tag release workflow pending |
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

@@ -1,7 +1,7 @@
 # 5DO Implementation Plan
 
 **Snapshot:** 2026-12-22
-**Release:** v1.28.1 (three-step Escape and crash-report maintenance)
+**Release:** v1.28.2 (Windows ReShade overlay mouse-input fix)
 **Suite:** 3,792/3,792
 
 This is the single plan and completed-feature record. Open work is listed first. Each
@@ -217,9 +217,12 @@ neither is current work.
 
 ## 3. Completed baseline
 
-**v1.28.1** is the current baseline (v1.28.0 features plus the three-step Escape
-shortcut, stopping-core save/load handling, netplay corrupt-disc error reporting, and the
-OpenAL shutdown-warning classification). **v1.28.0** was the prior baseline (v1.27.0
+**v1.28.2** is the current baseline (v1.28.1 features plus the Windows ReShade overlay
+mouse-input fix on the DXGI flip-model OpenGL path, with the WGL drawable placed behind
+the present window as a surface-sized child so ReShade resolves its render HWND and
+cursor coordinates, plus `DefWindowProcW`). **v1.28.1** was the prior baseline (v1.28.0
+features plus the three-step Escape shortcut, stopping-core save/load handling, netplay
+corrupt-disc error reporting, and the OpenAL shutdown-warning classification). **v1.28.0** was the prior baseline (v1.27.0
 features plus the native Windows OpenGL child surface with DXGI flip-model presentation
 and WGL fallback, `--library`, frame submission before rewind/host capture work, background
 DirectInput hot-plug enumeration, and review fixes for IPC framing, orphan cheat cleanup,
@@ -609,6 +612,14 @@ history remains in git history; the checklist below is the current record.
   shutdown-warning confirmation (#71231). Evidence:
   [Compatibility.md](Compatibility.md) §10.38, [WhatsNew.md](WhatsNew.md),
   `EscapeQuitPolicyTests`, `NetplayDiscIdentityTests`.
+- [X] **VID-27** - Windows ReShade overlay mouse input on the DXGI flip-model OpenGL path
+  (#34): keep the local `opengl32.dll` proxy's WGL drawable as a visible child of the
+  Avalonia top-level at the game-surface bounds behind the flip-model present window so
+  ReShade resolves its render HWND with `EnumChildWindows` and maps cursor coordinates
+  with `ScreenToClient`; use `DefWindowProcW` for Unicode captions. Evidence:
+  [Compatibility.md](Compatibility.md) §10.39, [WhatsNew.md](WhatsNew.md), Windows
+  `--gl-probe` with the local ReShade proxy (`ok=true`, `DXGI flip-model + WGL swap
+  hook`).
 
 ### 4.5 Netplay
 

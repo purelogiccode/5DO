@@ -5893,3 +5893,25 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
 - **Gate.** Full Debug and Release suites **3,792/3,792** each; Debug/Release build
   0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode 0 results,
   `mkdocs build --strict`, and compatibility-site data check passed.
+
+### 1.1eb Windows ReShade overlay mouse input on the DXGI flip-model path (2026-12-22, issue #34)
+
+- **Fix.** The Windows OpenGL presenter's WGL drawable used by a local `opengl32.dll`
+  proxy is now a visible child of the Avalonia top-level window, positioned at the
+  game-surface bounds immediately behind the DXGI flip-model present window instead of a
+  separate `-32000,-32000` popup. ReShade 6.9.0 routes input by locating its render HWND
+  with `EnumChildWindows` from the top-level message target and converting cursor
+  coordinates with `ScreenToClient(renderHwnd)` (source verified against ReShade
+  `source/windows/user32_input.cpp`), so the hidden popup received no mouse messages and
+  produced out-of-range coordinates. `UpdateOffscreenBounds` moves/shows/hides the child
+  with the present window and places it behind it with `SetWindowPos`; the custom window
+  procedure now calls `DefWindowProcW` so Unicode caption queries return the full title.
+- **Validation.** `--gl-probe` with ReShade 6.9.0 extracted from `ReShade_Setup_6.9.0.exe`
+  as local `opengl32.dll` reports `ok=true` on `DXGI flip-model + WGL swap hook`; window
+  enumeration confirms both `FiveDoOpenGlVideoSurface` children (`5DO OpenGL video` and
+  `5DO OpenGL drawable`) are visible direct children of the Avalonia top-level with
+  identical 320x180 client bounds, with the WGL drawable immediately behind the present
+  child. Full Debug and Release suites **3,792/3,792** each; Debug/Release build
+  0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode 0 results,
+  `mkdocs build --strict`, compatibility-site data check, and desktop smoke
+  (`FRONTEND SMOKE OK 1.28.2`) passed.

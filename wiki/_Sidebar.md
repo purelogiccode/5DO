@@ -9,6 +9,7 @@
 - [[Building-from-Source]]
 - [[Contributing]]
 - [[Legal]]
+- [[Release-1.28.2]]
 - [[Release-1.28.1]]
 - [[Release-1.28.0]]
 - [[Release-1.27.0]]

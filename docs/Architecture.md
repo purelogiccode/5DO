@@ -1,6 +1,6 @@
 # 5DO Architecture
 
-**Status:** v1.28.1 baseline. The dedicated core thread, two-stage OpenGL/Vulkan/Direct3D 11 presenters, persistent texture upload, FSR/xBR/HQx/MMPX filters, physical-pixel sizing, optional managed IL JIT, platform abstraction, shared session bootstrapper, thread-safe presentation pipeline, and transactional settings persistence are implemented. Raspberry Pi, Android/iOS, and WebAssembly are out of scope. See [`Status.md`](Status.md) for the current position, [`DeveloperGuide.md`](DeveloperGuide.md) for the source map, and [documentation index](index.md) for the documentation map.
+**Status:** v1.28.2 baseline. The dedicated core thread, two-stage OpenGL/Vulkan/Direct3D 11 presenters, persistent texture upload, FSR/xBR/HQx/MMPX filters, physical-pixel sizing, optional managed IL JIT, platform abstraction, shared session bootstrapper, thread-safe presentation pipeline, and transactional settings persistence are implemented. Raspberry Pi, Android/iOS, and WebAssembly are out of scope. See [`Status.md`](Status.md) for the current position, [`DeveloperGuide.md`](DeveloperGuide.md) for the source map, and [documentation index](index.md) for the documentation map.
 **Reference:** the C# port was originally derived from FreeDOCore; since 2026-10-23, `References/opera-libretro-master/libopera` is the primary behavioral reference for new compatibility work. See [`ReferenceStrategy.md`](ReferenceStrategy.md).
 **Scope:** the emulator core, host layer, CLI, Avalonia frontend, tests, and build layout.
 

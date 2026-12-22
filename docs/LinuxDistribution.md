@@ -5,7 +5,7 @@ else can move Linux adoption. It is the working reference for
 [Installers.md](Installers.md) and the Linux rows in
 [ImplementationPlan.md](ImplementationPlan.md) §3.3.
 
-**Snapshot:** 2026-12-22, v1.28.1. Linux x64 is a validated target (hardware
+**Snapshot:** 2026-12-22, v1.28.2. Linux x64 is a validated target (hardware
 OpenGL/Vulkan, real-device audio, evdev gamepads, display-sleep inhibit, full
 acceptance pass); Linux arm64 passes native runtime smoke. Release downloads are
 validated with `SHA256SUMS` only; the project does not publish GPG signatures or a
@@ -261,7 +261,7 @@ descriptors a client needs:
 ```sh
 bash packaging/linux/build-flatpak-repo.sh \
   --bundle artifacts/bundle/linux-x64 --rid linux-x64 \
-  --version 1.28.1 --repo-url https://mirror.example.internal/5do \
+  --version 1.28.2 --repo-url https://mirror.example.internal/5do \
   --output /srv/5do/flatpak --gpg-key <fingerprint>
 ```
 
@@ -307,7 +307,7 @@ bash packaging/linux/build-flatpak.sh --bundle artifacts/bundle/linux-x64 --rid 
 ( cd artifacts/installers && find . -maxdepth 1 -type f \
     \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.flatpak' \) \
     -printf '%f\n' | sort | xargs -r sha256sum > SHA256SUMS-linux.txt )
-sudo apt install ./artifacts/installers/5do_1.28.1_amd64.deb
+sudo apt install ./artifacts/installers/5do_1.28.2_amd64.deb
 ```
 
 CI (`linux-packages.yml`, called by `release.yml`) already:

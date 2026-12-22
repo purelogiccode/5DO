@@ -1,6 +1,11 @@
 # Known Issues
 
-**Snapshot:** 2026-12-22, v1.28.1. The 1.28.1 maintenance release changes Escape to a
+**Snapshot:** 2026-12-22, v1.28.2. The 1.28.2 maintenance release fixes ReShade overlay
+mouse input on the default Windows DXGI flip-model OpenGL path (#34) by keeping the local
+`opengl32.dll` proxy's WGL drawable as a visible child of the Avalonia top-level at the
+game-surface bounds behind the flip-model present window, so ReShade resolves its render
+HWND with `EnumChildWindows` and maps cursor coordinates with `ScreenToClient`; the
+window procedure also uses `DefWindowProcW`. The 1.28.1 maintenance release changes Escape to a
 three-step shortcut (exit fullscreen and pause, stop the game and open the library, then
 close 5DO), fixes save/load while the core thread is stopping (#71232) across
 save-state/dialog/IPC paths, catches CHD/sector read failures during netplay disc hashing

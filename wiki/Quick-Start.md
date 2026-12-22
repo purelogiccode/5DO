@@ -3,7 +3,7 @@
 ## From the release bundle
 
 1. Download the bundle (or the Windows setup installer) for your system from
-   [GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.28.1) and
+   [GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.28.2) and
    extract it. The bundles are self-contained; no separate .NET runtime install is
    required.
 2. Start the desktop app:

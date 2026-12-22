@@ -1,5 +1,33 @@
 # What's new in 5DO
 
+## 1.28.2 - 2026-12-22
+
+**Released:** 2026-12-22
+
+5DO 1.28.2 is a maintenance release on top of 1.28.1. Save-state formats and recorded
+compatibility baselines are unchanged.
+
+- **ReShade overlay mouse input on the DXGI flip-model OpenGL path (#34).** The WGL
+  drawable used by a local `opengl32.dll` proxy is now a visible child of the Avalonia
+  top-level window at the game-surface bounds, immediately behind the DXGI flip-model
+  present window. ReShade finds its render HWND among the top-level children with
+  `EnumChildWindows` and maps cursor coordinates with `ScreenToClient`, so moving the
+  mouse, drawing the overlay cursor, and clicking tabs or settings now work on the default
+  DXGI path as they do with `FIVEDO_GL_PRESENT=wgl`. The custom window procedure also uses
+  the Unicode `DefWindowProcW` entry point.
+- **Escape and crash-report fixes from 1.28.1 remain included.** The three-step Escape
+  flow, stopping-core save/load handling (#71232), and Netplay corrupt-disc error dialog
+  (#71195) carry forward, as does the OpenAL shutdown-warning classification (#71231).
+
+Validation: **3,792/3,792 tests** in both Debug and Release, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode (0 results),
+`mkdocs --strict` plus the compatibility-site data check, Windows `--gl-probe` with the
+local ReShade `opengl32.dll` proxy (`ok=true` on the DXGI flip-model + WGL swap-hook
+path), and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.28.2`). CI, Docs, CodeQL,
+Scorecard, and Platform runtime workflows pass on the release commit; the v1.28.2 tag
+triggers the native release workflow that publishes the five bundles, macOS DMG, Windows
+setup installers, Linux packages, and checksum manifests.
+
 ## 1.28.1 - 2026-12-22
 
 **Released:** 2026-12-22

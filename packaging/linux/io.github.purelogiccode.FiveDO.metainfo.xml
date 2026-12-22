@@ -77,6 +77,17 @@
   </languages>
 
   <releases>
+    <release version="1.28.2" date="2026-12-22">
+       <description>
+         <p>
+           Windows ReShade overlay mouse-input fix: the local opengl32 proxy's WGL
+           drawable is now a visible child of the Avalonia top-level at the game-surface
+           bounds behind the DXGI flip-model present window, so ReShade resolves its
+           render HWND and mouse coordinates correctly; the custom window procedure also
+           uses DefWindowProcW.
+         </p>
+       </description>
+    </release>
     <release version="1.28.1" date="2026-12-22">
        <description>
          <p>

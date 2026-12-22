@@ -1,10 +1,11 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.28.1 is the current release (tagged 2026-12-22; CI and native
+**Release timing:** **v1.28.2 is the current release (tagged 2026-12-22; CI and native
 release workflow run from the tagged commit)**; five bundles (Windows/Linux x64+arm64 and macOS arm64), the unsigned Windows
 x64/arm64 setup installers, and Linux packages are built from the same gates used for
-v1.0.0, v1.1.0, and v1.2.x. macOS is published as a DMG. v1.28.1 is the three-step Escape
+v1.0.0, v1.1.0, and v1.2.x. macOS is published as a DMG. v1.28.2 is the Windows ReShade
+overlay mouse-input fix release on top of v1.28.1. v1.28.1 is the three-step Escape
 and crash-report maintenance release on top of v1.28.0. v1.28.0 is the Windows OpenGL
 presentation, pacing, and maintenance release on top of v1.27.0. v1.27.0 is the per-game
 configuration, per-game save-state, and audio-sync release on top of v1.26.0. v1.26.0
@@ -94,6 +95,36 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 
 ---
 
+## 1.28.2 Windows ReShade overlay mouse-input fix gate
+
+- [x] Fix ReShade overlay mouse input on the default DXGI flip-model OpenGL path (#34):
+      keep the local `opengl32.dll` proxy's WGL drawable as a visible child of the
+      Avalonia top-level at the game-surface bounds immediately behind the flip-model
+      present window, so ReShade resolves its render HWND with `EnumChildWindows` and
+      maps cursor coordinates with `ScreenToClient`; use `DefWindowProcW` for Unicode
+      window captions.
+- [x] Validate the Windows ReShade proxy path: `--gl-probe` with ReShade 6.9.0 as the
+      local `opengl32.dll` reports `ok=true` on `DXGI flip-model + WGL swap hook`; child
+      window enumeration shows the WGL drawable as a visible child of the Avalonia
+      top-level at the same bounds as the present child and behind it in Z-order; the
+      overlay input router's child lookup and coordinate conversion resolve correctly.
+- [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, lock files, README, release
+      notes, AppStream metadata, MkDocs navigation, changelog, what's-new, wiki, and
+      active docs to 1.28.2.
+- [x] Full Debug and Release suites **3,792/3,792** each; Debug/Release build
+      0 warnings/0 errors, `dotnet format --verify-no-changes` clean,
+      `jb inspectcode --severity=WARNING` 0 results, `mkdocs build --strict` and
+      compatibility-site data check success, and desktop `--smoke-test`
+      (`FRONTEND SMOKE OK 1.28.2`) clean.
+- [ ] CI, docs, CodeQL, Scorecard, and platform runtime workflows green on `master` before
+      tagging.
+- [ ] Tag `v1.28.2`; release workflow publishes bundles, Windows setup installers, Linux
+      packages, `.zsync` files, and checksum manifests.
+- [ ] Download and verify every published asset/checksum; record results in
+      [Compatibility.md](Compatibility.md) §10.39 and [Status.md](Status.md).
+- [ ] Update the AUR `PKGBUILD` checksums from the published Linux tarballs and refresh
+      [LinuxDistribution.md](LinuxDistribution.md).
+
 ## 1.28.1 three-step Escape and crash-report maintenance gate
 
 - [x] Implement the three-step Escape shortcut: first press exits fullscreen and pauses
@@ -116,14 +147,25 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       `jb inspectcode --severity=WARNING` 0 results, `mkdocs build --strict` and
       compatibility-site data check success, and desktop `--smoke-test`
       (`FRONTEND SMOKE OK 1.28.1`) clean.
-- [ ] CI, docs, CodeQL, Scorecard, and platform runtime workflows green on `master` before
-      tagging.
-- [ ] Tag `v1.28.1`; release workflow publishes bundles, Windows setup installers, Linux
-      packages, `.zsync` files, and checksum manifests.
-- [ ] Download and verify every published asset/checksum; record results in
+- [x] CI, docs, CodeQL, Scorecard, and platform runtime workflows green on `master` before
+      tagging: CI [`51139525478`](https://github.com/purelogiccode/5DO/actions/runs/51139525478),
+      Docs [`51139525509`](https://github.com/purelogiccode/5DO/actions/runs/51139525509),
+      CodeQL [`51139525349`](https://github.com/purelogiccode/5DO/actions/runs/51139525349),
+      Scorecard [`51139525179`](https://github.com/purelogiccode/5DO/actions/runs/51139525179),
+      Platform runtime [`51139525213`](https://github.com/purelogiccode/5DO/actions/runs/51139525213)
+      passed on `740da42b`.
+- [x] Tag `v1.28.1`; release workflow
+      [`51139531773`](https://github.com/purelogiccode/5DO/actions/runs/51139531773)
+      published 19 assets: five bundles, macOS DMG, both Windows setup installers, Linux
+      `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak packages, and both checksum manifests.
+- [x] Download and verify every published asset/checksum: **17/17** `SHA256SUMS.txt` and
+      **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64
+      bundle reports `5DO 1.28.1`, passes `selftest` (`ok=true`) and
+      `FRONTEND SMOKE OK 1.28.1`, and contains 0 PDB/XML files; results recorded in
       [Compatibility.md](Compatibility.md) §10.38 and [Status.md](Status.md).
-- [ ] Update the AUR `PKGBUILD` checksums from the published Linux tarballs and refresh
-      [LinuxDistribution.md](LinuxDistribution.md).
+- [x] AUR `PKGBUILD` checksums refreshed in the follow-up 1.28.2 release; the published
+      1.28.1 Linux tarball checksums are recorded in
+      [Compatibility.md](Compatibility.md) §10.38.
 
 ## 1.28.0 Windows OpenGL presentation, pacing, and maintenance gate
 
@@ -1652,8 +1694,8 @@ been validated.**
 | Renderer | OpenGL default, optional Vulkan/Direct3D 11, CPU fallback | Filter family is complete; high-refresh frame interpolation is implemented (`VID-22`) |
 | Packages | One bundle per system and architecture | `5do-<version>-win-x64.zip`, `5do-<version>-win-arm64.zip`, `5do-<version>-linux-x64.tar.gz`, `5do-<version>-linux-arm64.tar.gz`, `5do-<version>-osx-arm64.dmg`; each contains the CLI, desktop app, README/license/notices/whatsnew. The .NET 11 runtime is embedded. Windows also ships unsigned `5do-<version>-win-x64-setup.exe` / `win-arm64-setup.exe` installers; Linux ships `.deb`/`.rpm`/AppImage/Flatpak |
 | Distribution model | **Donationware** | Non-commercial, source-available; voluntary donations only, no sales. The 2026-11-25 `REL-13` decision retains the FreeDO modified GNU LGPL; the 4DO game database is GPL-2.0 |
-| Version | **`v1.28.1`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
-| Release timing | **Tagged and released (2026-12-22)** | Local Debug/Release gate, docs checks, and smoke passed; the v1.28.1 tag runs the native release workflow to publish bundles, DMG, installers, Linux packages, and checksums; CI/docs/platform workflows run on the tagged commit |
+| Version | **`v1.28.2`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
+| Release timing | **Tagged and released (2026-12-22)** | Local Debug/Release gate, docs checks, ReShade proxy probe, and smoke passed; the v1.28.2 tag runs the native release workflow to publish bundles, DMG, installers, Linux packages, and checksums; CI/docs/platform workflows run on the tagged commit |
 
 ---
 

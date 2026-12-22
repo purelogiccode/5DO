@@ -16,18 +16,20 @@
   <a href="https://github.com/purelogiccode/5DO/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License"></a>
 </p>
 
-!!! important "v1.28.1 three-step Escape and crash-report maintenance release"
-    5DO is at v1.28.1. Escape now leaves fullscreen and pauses on the first press, stops
-    the game and opens the library on the second, and closes 5DO on the third. This
-    release fixes save/load while the core thread is stopping (#71232) and corrupt-disc
-    errors during netplay joins (#71195), and confirms the OpenAL shutdown warning
-    (#71231) already avoids crash reports. The 1.28.0 Windows native OpenGL child surface
-    with DXGI flip-model presentation (WGL fallback and local ReShade-style
-    `opengl32.dll` proxy support), `--library`, pacing fixes, and deep-review fixes remain
-    included, along with the 1.27.0 editable per-game config files and save-state
-    directories, 1.26.0 encrypted four-player netplay, ARM60 GDB stub, GPU recording, TAS
-    quality pass, unsigned Windows x64/arm64 setup installers, and earlier per-device
-    controller mapping and live audio recovery.
+!!! important "v1.28.2 Windows ReShade overlay mouse-input fix"
+    5DO is at v1.28.2. On the default Windows DXGI flip-model OpenGL path, the local
+    `opengl32.dll` proxy's WGL drawable is now a visible child of the Avalonia top-level
+    at the game-surface bounds behind the flip-model present window, so ReShade resolves
+    its render window and receives mouse movement, cursor drawing, and clicks (#34); the
+    window procedure also uses the Unicode `DefWindowProcW`. The 1.28.1 three-step Escape
+    shortcut (fullscreen exit and pause, stop the game and open the library, close 5DO)
+    and crash-report fixes (#71232, #71195, #71231) remain included, along with the
+    1.28.0 Windows native OpenGL child surface with DXGI flip-model presentation (WGL
+    fallback and local `opengl32.dll` proxy support), `--library`, pacing fixes,
+    deep-review fixes, and the 1.27.0 editable per-game config files and save-state
+    directories, 1.26.0 encrypted four-player netplay, ARM60 GDB stub, GPU recording,
+    TAS quality pass, unsigned Windows x64/arm64 setup installers, and earlier
+    per-device controller mapping and live audio recovery.
     **Windows x64, Linux x64, and macOS arm64** are validated targets; Linux arm64 and
     Windows arm64 pass the native runtime smoke. No BIOS ROMs, game images, or extracted
     game assets are distributed here; supply legally obtained files.
@@ -85,10 +87,20 @@
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
-| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.28.1.md) |
+| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.28.2.md) |
 | Read the license and attribution rules | [Licensing](Licensing.md), [project license](https://github.com/purelogiccode/5DO/blob/master/LICENSE), [third-party notices](https://github.com/purelogiccode/5DO/blob/master/THIRD-PARTY-NOTICES.md) |
 
 ## Current snapshot
+
+**2026-12-22, v1.28.2 Windows ReShade overlay mouse-input fix.** The Windows OpenGL
+presenter keeps the local `opengl32.dll` proxy's WGL drawable as a visible child of the
+Avalonia top-level at the game-surface bounds, immediately behind the DXGI flip-model
+present window, so ReShade's input router finds its render HWND via `EnumChildWindows`
+and maps cursor coordinates via `ScreenToClient`; overlay mouse movement, cursor
+drawing, and clicks now work on the default DXGI path as well as
+`FIVEDO_GL_PRESENT=wgl` (#34). The custom window procedure also uses `DefWindowProcW`.
+The v1.28.2 tag triggers the native release workflow that publishes the five bundles,
+macOS DMG, Windows setup installers, Linux packages, and checksum manifests.
 
 **2026-12-22, v1.28.1 three-step Escape and crash-report maintenance release.**
 Escape exits fullscreen and pauses on the first press, stops the game and opens the

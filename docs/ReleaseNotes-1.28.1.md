@@ -63,9 +63,16 @@ forward from v1.28.0.
   `jb inspectcode 5DO.sln --severity=WARNING`: 0 results.
 - `mkdocs build --strict` and the compatibility-site data check: success.
 - Desktop `--smoke-test` reports `FRONTEND SMOKE OK 1.28.1`.
-- CI, Docs, CodeQL, Scorecard, and Platform runtime workflows pass on the release
-  commit; the v1.28.1 tag release workflow publishes the five bundles, macOS DMG, Windows
-  setup installers, Linux packages, and checksum manifests.
+- CI ([`51139525478`](https://github.com/purelogiccode/5DO/actions/runs/51139525478)),
+  Docs ([`51139525509`](https://github.com/purelogiccode/5DO/actions/runs/51139525509)),
+  CodeQL ([`51139525349`](https://github.com/purelogiccode/5DO/actions/runs/51139525349)),
+  Scorecard ([`51139525179`](https://github.com/purelogiccode/5DO/actions/runs/51139525179)),
+  and Platform runtime ([`51139525213`](https://github.com/purelogiccode/5DO/actions/runs/51139525213))
+  workflows passed on `740da42b`; the v1.28.1 tag release workflow
+  ([`51139531773`](https://github.com/purelogiccode/5DO/actions/runs/51139531773))
+  published 19 assets including the five bundles, macOS DMG, Windows setup installers,
+  Linux packages, and checksum manifests (17/17 `SHA256SUMS.txt` and 8/8
+  `SHA256SUMS-linux.txt` verified).
 
 ## Known issues
 

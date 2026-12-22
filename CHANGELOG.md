@@ -1,19 +1,34 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.28.1, the three-step Escape
-and crash-report maintenance release on top of v1.28.0, the Windows OpenGL presentation,
-pacing, and maintenance release, which follows v1.27.0, the per-game configuration,
-per-game save states, and audio-sync release, which follows v1.26.0, the four-player
-encrypted netplay, ARM60 GDB stub, GPU hardware-encoder recording, and TAS-quality
-release, which follows v1.25.1, the deep-review bug-fix and packaging release on top of
-v1.25.0, the per-device controller mapping, live audio recovery, and
-compatibility/performance release, which follows the v1.24.0 automatic-update,
-hardware-inspector, visual-patch-creator, and per-game-settings release, the v1.23.0
-runtime-patch, recording, notes, IPC, and CEL-profiling release, the v1.22.0 VRR and
-paged library release, the 1.21.3 disc-browser maintenance release, the 1.21.2
-archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop lobby,
-the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
-interpolation, void-bar, and live-clock features.
+All notable changes are recorded here. The project is at v1.28.2, the Windows ReShade
+overlay mouse-input fix release on top of v1.28.1, the three-step Escape and crash-report
+maintenance release, which follows v1.28.0, the Windows OpenGL presentation, pacing, and
+maintenance release, which follows v1.27.0, the per-game configuration, per-game save
+states, and audio-sync release, which follows v1.26.0, the four-player encrypted netplay,
+ARM60 GDB stub, GPU hardware-encoder recording, and TAS-quality release, which follows
+v1.25.1, the deep-review bug-fix and packaging release on top of v1.25.0, the per-device
+controller mapping, live audio recovery, and compatibility/performance release, which
+follows the v1.24.0 automatic-update, hardware-inspector, visual-patch-creator, and
+per-game-settings release, the v1.23.0 runtime-patch, recording, notes, IPC, and
+CEL-profiling release, the v1.22.0 VRR and paged library release, the 1.21.3
+disc-browser maintenance release, the 1.21.2 archive-scan release, the 1.21.1 desktop
+maintenance release, the 1.21.0 desktop lobby, the 1.20.0 VPS/CLI lobby, the 1.19.0
+direct-IP netplay, and the 1.18.x MDS/CCD, MP4, interpolation, void-bar, and live-clock
+features.
+
+## [1.28.2] - 2026-12-22
+
+### Fixed
+
+- **ReShade overlay mouse input on the Windows DXGI flip-model OpenGL path (#34).** The
+  separate WGL drawable used by a local `opengl32.dll` proxy is now a visible child of
+  the Avalonia top-level window, positioned at the game-surface bounds immediately behind
+  the DXGI flip-model present window. ReShade routes input by locating its render HWND
+  among the top-level window's children with `EnumChildWindows` and converting cursor
+  coordinates with `ScreenToClient(renderHwnd)`, so the drawable now covers the real
+  surface instead of hiding at `-32000,-32000`; overlay mouse movement, cursor drawing,
+  and clicks now work on the default DXGI path as well as `FIVEDO_GL_PRESENT=wgl`. The
+  window procedure also uses `DefWindowProcW`, fixing the Unicode caption query.
 
 ## [1.28.1] - 2026-12-22
 

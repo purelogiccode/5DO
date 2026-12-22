@@ -55,7 +55,7 @@
       "fivedo.platform": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.28.1, )"
+          "FiveDo.Core": "[1.28.2, )"
         }
       },
       "nrgsharp": {

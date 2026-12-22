@@ -31,15 +31,14 @@ namespace FiveDo.Frontend.Avalonia.Controls;
 /// presenters. If interop is unavailable or fails, the surface falls back to WGL
 /// <c>SwapBuffers</c> on the child window. A locally loaded <c>opengl32.dll</c> proxy
 /// (for example ReShade) is kept in the loop by rendering through WGL
-/// <c>SwapBuffers</c> on an off-screen drawable before copying the front buffer into the
-/// flip-model swapchain.
+/// <c>SwapBuffers</c> on a child drawable behind the present window before copying the
+/// front buffer into the flip-model swapchain.
 /// </para>
 /// </remarks>
 internal sealed class WindowsOpenGlPresenter : IDisposable
 {
     private const uint WsChild = 0x40000000;
     private const uint WsPopup = 0x80000000;
-    private const uint WsVisible = 0x10000000;
     private const uint WsClipSiblings = 0x04000000;
     private const uint WsClipChildren = 0x02000000;
     private const uint WsExNoActivate = 0x08000000;
@@ -49,7 +48,6 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
     private const uint SwpShowWindow = 0x0040;
     private const int SwHide = 0;
     private const int SwShow = 5;
-    private const int SwShowNoActivate = 4;
     private const int CsOwnDc = 0x0020;
     private const int WmEraseBkgnd = 0x0014;
     private const int WmNcHitTest = 0x0084;
@@ -103,6 +101,7 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
         OperatingSystem.IsWindows() && NativeSurfaceSupport.Value;
 
     private readonly IAppLogger _logger;
+    private nint _parentHandle;
     private nint _presentHandle;
     private nint _offscreenHandle;
     private nint _wglHandle;
@@ -314,6 +313,8 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
             {
                 _ = ShowWindow(_presentHandle, SwHide);
             }
+
+            UpdateOffscreenBounds(x, y, width, height, visible);
         }
         else if (visible != _visible && _presentHandle != 0)
         {
@@ -324,18 +325,6 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
         if (!sizeChanged)
         {
             return false;
-        }
-
-        if (_offscreenHandle != 0)
-        {
-            _ = SetWindowPos(
-                _offscreenHandle,
-                0,
-                -32000,
-                -32000,
-                width,
-                height,
-                SwpNoZOrder | SwpNoActivate);
         }
 
         if (_swapChain is not null)
@@ -353,6 +342,32 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
         }
 
         return true;
+    }
+
+    private void UpdateOffscreenBounds(int x, int y, int width, int height, bool visible)
+    {
+        if (_offscreenHandle == 0)
+        {
+            return;
+        }
+
+        // Keep the WGL drawable as a direct child of the Avalonia top-level at the
+        // game-surface bounds and immediately behind the flip-model present window.
+        // ReShade routes mouse input by finding its render HWND among the top-level
+        // window's children and converting the cursor with ScreenToClient(renderHwnd),
+        // so the drawable must cover the real surface instead of hiding at -32000.
+        _ = SetWindowPos(
+            _offscreenHandle,
+            _presentHandle,
+            x,
+            y,
+            width,
+            height,
+            SwpNoActivate | (visible ? SwpShowWindow : 0));
+        if (!visible)
+        {
+            _ = ShowWindow(_offscreenHandle, SwHide);
+        }
     }
 
     /// <summary>
@@ -487,6 +502,7 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
         _windowWidth = Math.Max(1, windowWidth);
         _windowHeight = Math.Max(1, windowHeight);
         _vsync = vsync;
+        _parentHandle = parentHandle;
         _presentHandle = CreateChildWindow(parentHandle, _windowWidth, _windowHeight);
 
         string extensions = QueryWglExtensions();
@@ -604,7 +620,7 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
         nint hwnd;
         if (offscreenDrawable)
         {
-            _offscreenHandle = CreateOffscreenWindow(_windowWidth, _windowHeight);
+            _offscreenHandle = CreateOffscreenWindow(_parentHandle, _windowWidth, _windowHeight);
             hwnd = _offscreenHandle;
         }
         else
@@ -1313,20 +1329,20 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
         return handle;
     }
 
-    private static nint CreateOffscreenWindow(int width, int height)
+    private static nint CreateOffscreenWindow(nint parent, int width, int height)
     {
         nint instance = GetModuleHandle(null);
         EnsureClassRegistered(instance);
         nint handle = CreateWindowEx(
             WsExNoActivate | WsExToolWindow,
             WindowClassName,
-            "5DO OpenGL offscreen drawable",
-            WsPopup | WsVisible | WsClipSiblings | WsClipChildren,
-            -32000,
-            -32000,
+            "5DO OpenGL drawable",
+            WsChild | WsClipSiblings | WsClipChildren,
+            0,
+            0,
             width,
             height,
-            0,
+            parent,
             0,
             instance,
             0);
@@ -1336,7 +1352,6 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
                 $"CreateWindowEx for the offscreen WGL drawable failed with Win32 error {Marshal.GetLastWin32Error()}.");
         }
 
-        _ = ShowWindow(handle, SwShowNoActivate);
         return handle;
     }
 
@@ -1569,7 +1584,7 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
     [DllImport("user32.dll")]
     private static extern int FillRect(nint hdc, ref Rect rect, nint brush);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern nint DefWindowProc(nint hwnd, uint message, nint wParam, nint lParam);
 
     [DllImport("gdi32.dll", SetLastError = true)]

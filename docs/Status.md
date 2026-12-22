@@ -1,5 +1,23 @@
 # Project Status and Next Steps
 
+**2026-12-22, v1.28.2 Windows ReShade overlay mouse-input fix:**
+5DO 1.28.2 fixes ReShade overlay mouse input on the default Windows DXGI flip-model
+OpenGL path (#34). The local `opengl32.dll` proxy's WGL drawable is now a visible child
+of the Avalonia top-level window, positioned at the game-surface bounds immediately
+behind the DXGI flip-model present window, so ReShade locates its render HWND with
+`EnumChildWindows` and converts cursor coordinates with `ScreenToClient`; movement,
+cursor drawing, and clicks work on the default path as they do with
+`FIVEDO_GL_PRESENT=wgl`. The custom window procedure also uses `DefWindowProcW`. Local
+validation: Debug and Release suites **3,792/3,792** each, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, `jb inspectcode
+--severity=WARNING` (0 results), `mkdocs build --strict` and compatibility-site data
+check, Windows `--gl-probe` with the local ReShade 6.9.0 `opengl32.dll` proxy
+(`ok=true`, `DXGI flip-model + WGL swap hook`), and desktop `--smoke-test`
+(`FRONTEND SMOKE OK 1.28.2`). Details: [ReleaseNotes-1.28.2.md](ReleaseNotes-1.28.2.md),
+[Compatibility.md](Compatibility.md) §10.39, [TestCorpus.md](TestCorpus.md),
+[ImplementationPlan.md](ImplementationPlan.md), and
+[ReleaseChecklist.md](ReleaseChecklist.md).
+
 **2026-12-22, v1.28.1 three-step Escape and crash-report maintenance release:**
 5DO 1.28.1 changes Escape to a three-step system shortcut: the first press exits
 fullscreen (when active) and pauses the game, the second stops the game and opens the
@@ -12,7 +30,18 @@ failures during netplay disc identity/content hashing with a Netplay error dialo
 **3,792/3,792** each, Debug/Release build 0 warnings/0 errors,
 `dotnet format --verify-no-changes`, `jb inspectcode --severity=WARNING` (0 results),
 `mkdocs build --strict` and compatibility-site data check, and desktop `--smoke-test`
-(`FRONTEND SMOKE OK 1.28.1`). Details: [ReleaseNotes-1.28.1.md](ReleaseNotes-1.28.1.md),
+(`FRONTEND SMOKE OK 1.28.1`). CI
+([`51139525478`](https://github.com/purelogiccode/5DO/actions/runs/51139525478)), Docs
+([`51139525509`](https://github.com/purelogiccode/5DO/actions/runs/51139525509)), CodeQL
+([`51139525349`](https://github.com/purelogiccode/5DO/actions/runs/51139525349)),
+Scorecard ([`51139525179`](https://github.com/purelogiccode/5DO/actions/runs/51139525179)),
+and Platform runtime ([`51139525213`](https://github.com/purelogiccode/5DO/actions/runs/51139525213))
+passed on `740da42b`; release workflow
+[`51139531773`](https://github.com/purelogiccode/5DO/actions/runs/51139531773) published
+19 assets with **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` verified,
+and the extracted win-x64 bundle reports `5DO 1.28.1`, passes `selftest` (`ok=true`) and
+`FRONTEND SMOKE OK 1.28.1`, and contains 0 PDB/XML files. Details:
+[ReleaseNotes-1.28.1.md](ReleaseNotes-1.28.1.md),
 [Compatibility.md](Compatibility.md) §10.38, [TestCorpus.md](TestCorpus.md),
 [ImplementationPlan.md](ImplementationPlan.md), and
 [ReleaseChecklist.md](ReleaseChecklist.md).

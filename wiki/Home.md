@@ -4,15 +4,16 @@
 Interactive Multiplayer**. It combines a deterministic managed emulation core with an
 Avalonia desktop app, a headless CLI, and a reproducible test harness.
 
-> **v1.28.1 is released (2026-12-22).** Escape now exits fullscreen and pauses on the
-> first press, stops the game and opens the library on the second, and closes 5DO on the
-> third. The release fixes save/load while the core thread is stopping (#71232) and
-> corrupt-disc errors during netplay joins (#71195), and confirms the OpenAL shutdown
-> warning (#71231) already avoids crash reports. The 1.28.0 Windows native OpenGL child
-> surface with DXGI flip-model presentation (WGL fallback and local ReShade-style
-> `opengl32.dll` proxy support), `--library`, pacing fixes, and deep-review fixes remain
-> included. Download the current release from
-> [GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.28.1).
+> **v1.28.2 is released (2026-12-22).** It fixes ReShade overlay mouse input on the
+> Windows DXGI flip-model OpenGL path (#34): the local `opengl32.dll` proxy's WGL
+> drawable is now a visible child of the Avalonia top-level at the game-surface bounds
+> behind the flip-model present window, so ReShade resolves its render HWND and cursor
+> coordinates. The 1.28.1 three-step Escape shortcut (fullscreen exit and pause, stop the
+> game and open the library, close 5DO) and crash-report fixes (#71232, #71195), plus the
+> 1.28.0 native Windows OpenGL child surface with DXGI flip-model presentation (WGL
+> fallback and local ReShade-style proxy support), `--library`, pacing fixes, and
+> deep-review fixes remain included. Download the current release from
+> [GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.28.2).
 > No BIOS ROMs or game images are included. Supply legally obtained files.
 
 ## Download
@@ -23,11 +24,11 @@ also has `.deb`, `.rpm`, AppImage, and Flatpak downloads:
 
 | System | Bundle / installer |
 |---|---|
-| Windows x64 | `5do-1.28.1-win-x64-setup.exe` or `5do-1.28.1-win-x64.zip` |
-| Windows arm64 | `5do-1.28.1-win-arm64-setup.exe` or `5do-1.28.1-win-arm64.zip` |
-| Linux x64 | `5do-1.28.1-linux-x64.tar.gz` |
-| Linux arm64 | `5do-1.28.1-linux-arm64.tar.gz` |
-| macOS arm64 | `5do-1.28.1-osx-arm64.dmg` |
+| Windows x64 | `5do-1.28.2-win-x64-setup.exe` or `5do-1.28.2-win-x64.zip` |
+| Windows arm64 | `5do-1.28.2-win-arm64-setup.exe` or `5do-1.28.2-win-arm64.zip` |
+| Linux x64 | `5do-1.28.2-linux-x64.tar.gz` |
+| Linux arm64 | `5do-1.28.2-linux-arm64.tar.gz` |
+| macOS arm64 | `5do-1.28.2-osx-arm64.dmg` |
 
 The apps are self-contained single-file executables with the **.NET 11 runtime
 embedded** and the Windows MSVC runtime app-local; no separate runtime install is
@@ -45,7 +46,8 @@ the next setup executable instead of the portable ZIP overlay.
 - [[Building-from-Source]] - build, test, and publish commands.
 - [[Contributing]] - issues, pull requests, and evidence.
 - [[Legal]] - license, donationware, and trademark rules.
-- [[Release-1.28.1]] - what changed in the current release.
+- [[Release-1.28.2]] - what changed in the current release.
+- [[Release-1.28.1]] - previous release details.
 - [[Release-1.28.0]] - previous release details.
 - [[Release-1.27.0]] - previous release details.
 - [[Release-1.26.0]] - previous release details.
@@ -67,6 +69,11 @@ Useful direct links:
 
 ## Project status
 
+- **v1.28.2** fixes ReShade overlay mouse input on the Windows DXGI flip-model OpenGL
+  path (#34) by keeping the local `opengl32.dll` proxy's WGL drawable as a visible child
+  of the Avalonia top-level at the game-surface bounds behind the flip-model present
+  window; ReShade now resolves its render HWND and mouse coordinates for movement,
+  cursor drawing, and clicks.
 - **v1.28.1** three-step Escape shortcut (fullscreen exit and pause, then stop game and
   open library, then close 5DO), save/load/IPC handling when the core thread is still
   stopping (#71232), Netplay error dialog for corrupt-disc hash failures (#71195), and
