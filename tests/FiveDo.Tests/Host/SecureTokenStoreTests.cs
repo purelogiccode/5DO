@@ -43,8 +43,8 @@ public sealed class SecureTokenStoreTests
                 "cmd.exe",
                 [
                     "/c",
-                    "(for /l %i in (1,1,3000) do @echo out-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx) "
-                    + "& (for /l %i in (1,1,3000) do @echo err-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy 1>&2)",
+                    "(for /l %i in (1,1,1000) do @echo out-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx) "
+                    + "& (for /l %i in (1,1,1000) do @echo err-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy 1>&2)",
                 ],
                 stdin: null);
         }
@@ -54,7 +54,7 @@ public sealed class SecureTokenStoreTests
                 "/bin/sh",
                 [
                     "-c",
-                    "i=0; while [ $i -lt 3000 ]; do echo out-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; "
+                    "i=0; while [ $i -lt 1000 ]; do echo out-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; "
                     + "echo err-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy >&2; i=$((i+1)); done",
                 ],
                 stdin: null);

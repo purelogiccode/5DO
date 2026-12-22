@@ -437,7 +437,7 @@ public sealed class SecureTokenStore
         // even when the child never closes stdout.
         Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
         Task<string> errorTask = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(5000))
+        if (!process.WaitForExit(10000))
         {
             try
             {
