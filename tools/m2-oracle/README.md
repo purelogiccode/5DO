@@ -374,14 +374,27 @@ they are local-only and must not be committed because they contain game code.
   does not mount because its sector-0 volume header is shifted by 16 bytes (old dump
   padding artifact), not because of an OperaFS parser gap.
 
-### M6 Polystars input smoke
+### M6 Polystars/Total Vice gameplay validation and checkpoints
 
-- A local headless C# run injecting coin at 16 s and start at 17 s through
-  `M2Machine.Input` advances from the title/attract screen into `SELECT CONTROL!` at
-  ~23 s and `STAGE 1 START!` at ~30 s, with CD activity and TE render writes continuing.
-  This is a local-only smoke check (screenshots under gitignored `artifacts/`); it is
-  not yet a committed media-gated test or MAME frame-parity checkpoint. Full gameplay
-  loop, state/audio checkpoints, and performance tuning remain M6.
+- Local MAME input-injection oracle runs and C# `M2BoardConfig.CreatePolystar()`
+  runs use the same schedule: coin at 16 s (300 ms hold), start at 17 s (300 ms),
+  button 1 at 24 s (300 ms) to move the SELECT CONTROL cursor to `Start Game`, and
+  right stick held from 40 s to 41 s during the town stage. The sequence advances from
+  title/attract through SELECT CONTROL (~23 s) and STAGE 1 START (~30 s) into gameplay
+  (~35 s). C# and MAME frames are pixel-identical (0 differing pixels) at 15/28/30 s
+  and at 40.1/40.5/41/41.5/42 s with the stick input, confirming the control path and
+  player movement.
+- Total Vice with coin at 16 s, start at 17 s and second start press at 28 s advances
+  through level select and STORE ROBBERY into gameplay; C# and MAME frames are
+  pixel-identical at 15/24/26/28/30/32/35/36/38/40 s (including the YMZ280B effect
+  and DSPP gameplay audio noted above).
+- Committed media-gated tests in `tests/FiveDo.Tests/M2/M2GameplayCheckpointTests.cs`
+  pin deterministic crop FNV frame hashes for both scripts (Polystars 15 s through
+  42 s including stick movement; Total Vice 15 s through 40 s). Each test saves machine
+  state at 35 s, loads it into a fresh machine with a freshly opened disc source, runs
+  both to the end, and asserts identical final frame hash, identical PCM stream
+  (sample count and FNV-64 hash), and byte-identical full serialized state. Tests skip
+  cleanly when local media is absent; no copyrighted data is committed.
 
 ### Performance note
 
