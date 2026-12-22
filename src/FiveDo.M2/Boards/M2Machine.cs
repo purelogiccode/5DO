@@ -82,8 +82,11 @@ public sealed class M2Machine
         _eepromPort = new M2EepromWritePort(this);
         MapBus(BusCpu1, isCpu2: false);
         MapBus(BusCpu2, isCpu2: true);
-        Cpu1 = new PowerPc602(BusCpu1);
-        Cpu2 = new PowerPc602(BusCpu2);
+        byte[] ramCodePageFlags = new byte[0x1000];
+        Cpu1 = new PowerPc602(BusCpu1, Ram, BootRom, ramCodePageFlags, Scheduler);
+        Cpu2 = new PowerPc602(BusCpu2, Ram, BootRom, ramCodePageFlags, Scheduler);
+        BusCpu1.CodeWriteObserver += Cpu2.NotifyCodeWrite;
+        BusCpu2.CodeWriteObserver += Cpu1.NotifyCodeWrite;
         WireCallbacks();
         Reset();
     }
@@ -223,12 +226,26 @@ public sealed class M2Machine
             throw new ArgumentOutOfRangeException(nameof(targetTime), targetTime, "Machine time cannot move backwards.");
         }
 
+        const ulong MaxBatchCycles = 16;
         while (Scheduler.Time < targetTime)
         {
-            Cpu1.StepCycle();
-            Cpu2.StepCycle();
-            Dspp.RunCycles(1);
-            Scheduler.AdvanceOneTick();
+            ulong remaining = targetTime - Scheduler.Time;
+            ulong batch = remaining < MaxBatchCycles ? remaining : MaxBatchCycles;
+            ulong untilTimer = Scheduler.TicksUntilNextTimer;
+            if (untilTimer < batch)
+            {
+                batch = untilTimer;
+            }
+
+            if (batch == 0)
+            {
+                batch = 1;
+            }
+
+            Cpu1.RunCycles(batch);
+            Cpu2.RunCycles(batch);
+            Dspp.RunCycles((int)batch);
+            Scheduler.Advance(batch);
         }
     }
 
@@ -346,6 +363,8 @@ public sealed class M2Machine
         byte[] bootRom = new byte[BootRom.Size];
         reader.ReadBytes(bootRom);
         BootRom.Load(bootRom);
+        Cpu1.InvalidateCodeCache();
+        Cpu2.InvalidateCodeCache();
         Vdu.OnStateLoaded();
     }
 
@@ -471,6 +490,8 @@ public sealed class M2Machine
     private void WriteDspBusByte(uint address, byte value)
     {
         Ram.WriteByte(GetMainRamRelativeOffset(address, sizeof(byte)), value);
+        Cpu1.NotifyCodeWrite(address, sizeof(byte));
+        Cpu2.NotifyCodeWrite(address, sizeof(byte));
     }
 
     private uint GetMainRamRelativeOffset(uint address, int width)

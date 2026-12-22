@@ -37,6 +37,9 @@ public sealed class M2Bus : IM2MemoryBus
     // ReSharper disable once UnusedAutoPropertyAccessor.Global
     public Action<uint, int, bool>? AccessObserver { get; set; }
 
+    /// <summary>Gets or sets an optional callback invoked after every bus write for code-cache invalidation.</summary>
+    internal Action<uint, int>? CodeWriteObserver { get; set; }
+
     /// <summary>Maps a device into the physical address space.</summary>
     /// <param name="baseAddress">First physical address of the region.</param>
     /// <param name="size">Region size in bytes.</param>
@@ -111,6 +114,7 @@ public sealed class M2Bus : IM2MemoryBus
     public void WriteByte(uint address, byte value)
     {
         AccessObserver?.Invoke(address, sizeof(byte), true);
+        NotifyCodeWrite(address, sizeof(byte));
         M2BusRegion? region = FindRegion(address, sizeof(byte));
         if (region is null)
         {
@@ -125,6 +129,7 @@ public sealed class M2Bus : IM2MemoryBus
     public void WriteUInt16(uint address, ushort value)
     {
         AccessObserver?.Invoke(address, sizeof(ushort), true);
+        NotifyCodeWrite(address, sizeof(ushort));
         M2BusRegion? region = FindRegion(address, sizeof(ushort));
         if (region is null)
         {
@@ -139,6 +144,7 @@ public sealed class M2Bus : IM2MemoryBus
     public void WriteUInt32(uint address, uint value)
     {
         AccessObserver?.Invoke(address, sizeof(uint), true);
+        NotifyCodeWrite(address, sizeof(uint));
         M2BusRegion? region = FindRegion(address, sizeof(uint));
         if (region is null)
         {
@@ -153,6 +159,7 @@ public sealed class M2Bus : IM2MemoryBus
     public void WriteUInt64(uint address, ulong value)
     {
         AccessObserver?.Invoke(address, sizeof(ulong), true);
+        NotifyCodeWrite(address, sizeof(ulong));
         M2BusRegion? region = FindRegion(address, sizeof(ulong));
         if (region is null)
         {
@@ -161,6 +168,15 @@ public sealed class M2Bus : IM2MemoryBus
         }
 
         region.Value.Device.WriteUInt64(address - region.Value.BaseAddress, value);
+    }
+
+    private void NotifyCodeWrite(uint address, int width)
+    {
+        Action<uint, int>? observer = CodeWriteObserver;
+        if (observer is not null)
+        {
+            observer(address, width);
+        }
     }
 
     private T ZeroRead<T>(uint address, int width)

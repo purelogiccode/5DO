@@ -528,10 +528,64 @@ public sealed partial class M2TriangleEngine
 
     private void WalkEdges(uint wrange)
     {
-        bool dspOff = (_es[EsCntl] & EsCntlDspOff) != 0;
-        bool duScan = (_es[EsCntl] & EsCntlDuscan) != 0;
+        uint[] es = _es;
+        uint[] gc = _gc;
+        uint esCntl = es[EsCntl];
+        bool dspOff = (esCntl & EsCntlDspOff) != 0;
+        bool duScan = (esCntl & EsCntlDuscan) != 0;
         bool omitRight = true;
-        bool scanLr = _es[EsR2L] == 0;
+        bool scanLr = es[EsR2L] == 0;
+        bool shadeOn = (gc[GcMasterMode] & MasterModeDshade) == 0;
+        bool textOn = (esCntl & MasterModeDtext) == 0;
+        bool perspectiveOn = (esCntl & EsCntlPerspectiveOff) == 0;
+        uint esXystep0 = es[EsXystep0];
+        uint esXystep1 = es[EsXystep1];
+        uint esXstep0 = es[EsXstep0];
+        uint esXstep1 = es[EsXstep1];
+        uint esDy0 = es[EsDy0];
+        uint esDy1 = es[EsDy1];
+        uint esXystepLong = es[EsXystepLong];
+        uint esXstepLong = es[EsXstepLong];
+        uint esDyLong = es[EsDyLong];
+        uint esX1 = es[EsX1];
+        uint esX2 = es[EsX2];
+        uint esY2 = es[EsY2];
+        uint esY3 = es[EsY3];
+        uint slopeR = es[EsSlopeR];
+        uint slopeG = es[EsSlopeG];
+        uint slopeB = es[EsSlopeB];
+        uint slopeA = es[EsSlopeA];
+        uint slopeUw = es[EsSlopeUw];
+        uint slopeVw = es[EsSlopeVw];
+        uint slopeW = es[EsSlopeW];
+        uint ddxR = es[EsDdxR];
+        uint ddxG = es[EsDdxG];
+        uint ddxB = es[EsDdxB];
+        uint ddxA = es[EsDdxA];
+        uint ddxUw = es[EsDdxUw];
+        uint ddxVw = es[EsDdxVw];
+        uint ddxW = es[EsDdxW];
+        int slopeRPlusDdx = unchecked((int)(slopeR + ddxR));
+        int slopeGPlusDdx = unchecked((int)(slopeG + ddxG));
+        int slopeBPlusDdx = unchecked((int)(slopeB + ddxB));
+        int slopeAPlusDdx = unchecked((int)(slopeA + ddxA));
+        int slopeUwPlusDdx = unchecked((int)(slopeUw + ddxUw));
+        int slopeVwPlusDdx = unchecked((int)(slopeVw + ddxVw));
+        int slopeWPlusDdx = unchecked((int)(slopeW + ddxW));
+        int slopeRMinusDdx = unchecked((int)(slopeR - ddxR));
+        int slopeGMinusDdx = unchecked((int)(slopeG - ddxG));
+        int slopeBMinusDdx = unchecked((int)(slopeB - ddxB));
+        int slopeAMinusDdx = unchecked((int)(slopeA - ddxA));
+        int slopeUwMinusDdx = unchecked((int)(slopeUw - ddxUw));
+        int slopeVwMinusDdx = unchecked((int)(slopeVw - ddxVw));
+        int slopeWMinusDdx = unchecked((int)(slopeW - ddxW));
+        int slopeRStep = unchecked((int)slopeR);
+        int slopeGStep = unchecked((int)slopeG);
+        int slopeBStep = unchecked((int)slopeB);
+        int slopeAStep = unchecked((int)slopeA);
+        int slopeUwStep = unchecked((int)slopeUw);
+        int slopeVwStep = unchecked((int)slopeVw);
+        int slopeWStep = unchecked((int)slopeW);
         uint cfLong = 0;
         uint cfShort = 0;
         uint xystep;
@@ -547,40 +601,40 @@ public sealed partial class M2TriangleEngine
         int vw;
         int w;
 
-        uint y = _es[EsY1];
-        if (_es[EsY1] == _es[EsY2])
+        uint y = es[EsY1];
+        if (es[EsY1] == es[EsY2])
         {
-            xystep = _es[EsXystep1];
-            xstep = _es[EsXstep1];
-            dy = _es[EsDy1];
-            if (scanLr ^ (_es[EsX1] < _es[EsX2]))
+            xystep = esXystep1;
+            xstep = esXstep1;
+            dy = esDy1;
+            if (scanLr ^ (esX1 < esX2))
             {
                 throw new NotSupportedException("M2 Triangle Engine flat-top walk_edges special case is unimplemented in MAME.");
             }
 
-            r = unchecked((int)_es[EsR1]);
-            g = unchecked((int)_es[EsG1]);
-            b = unchecked((int)_es[EsB1]);
-            a = unchecked((int)_es[EsA1]);
-            uw = unchecked((int)_es[EsUw1]);
-            vw = unchecked((int)_es[EsVw1]);
-            w = unchecked((int)_es[EsW1]);
-            xs = _es[EsX1];
-            xe = _es[EsX2];
+            r = unchecked((int)es[EsR1]);
+            g = unchecked((int)es[EsG1]);
+            b = unchecked((int)es[EsB1]);
+            a = unchecked((int)es[EsA1]);
+            uw = unchecked((int)es[EsUw1]);
+            vw = unchecked((int)es[EsVw1]);
+            w = unchecked((int)es[EsW1]);
+            xs = esX1;
+            xe = esX2;
         }
         else
         {
-            xystep = _es[EsXystep0];
-            xstep = _es[EsXstep0];
-            dy = _es[EsDy0];
-            r = unchecked((int)_es[EsR1]);
-            g = unchecked((int)_es[EsG1]);
-            b = unchecked((int)_es[EsB1]);
-            a = unchecked((int)_es[EsA1]);
-            uw = unchecked((int)_es[EsUw1]);
-            vw = unchecked((int)_es[EsVw1]);
-            w = unchecked((int)_es[EsW1]);
-            xs = _es[EsX1];
+            xystep = esXystep0;
+            xstep = esXstep0;
+            dy = esDy0;
+            r = unchecked((int)es[EsR1]);
+            g = unchecked((int)es[EsG1]);
+            b = unchecked((int)es[EsB1]);
+            a = unchecked((int)es[EsA1]);
+            uw = unchecked((int)es[EsUw1]);
+            vw = unchecked((int)es[EsVw1]);
+            w = unchecked((int)es[EsW1]);
+            xs = esX1;
             xe = xs;
         }
 
@@ -589,16 +643,16 @@ public sealed partial class M2TriangleEngine
             WalkSpan(wrange, omitRight, y, xs, xe, r, g, b, a, unchecked((uint)uw), unchecked((uint)vw), unchecked((uint)w));
             omitRight = false;
             cfShort = unchecked(cfShort + xystep);
-            cfLong = unchecked(cfLong + _es[EsXystepLong]);
+            cfLong = unchecked(cfLong + esXystepLong);
             bool stepBack = false;
             if (scanLr)
             {
-                xs = unchecked(xs + _es[EsXstepLong]);
+                xs = unchecked(xs + esXstepLong);
                 xe = unchecked(xe + xstep);
                 if (!Inside(scanLr, unchecked((int)cfLong)))
                 {
                     stepBack = true;
-                    cfLong = unchecked(cfLong + _es[EsDyLong]);
+                    cfLong = unchecked(cfLong + esDyLong);
                     xs = unchecked(xs + XyOneU);
                 }
 
@@ -611,7 +665,7 @@ public sealed partial class M2TriangleEngine
             else
             {
                 xe = unchecked(xe + xstep);
-                xs = unchecked(xs + _es[EsXstepLong]);
+                xs = unchecked(xs + esXstepLong);
                 if (!Inside(scanLr, unchecked((int)cfShort)))
                 {
                     cfShort = unchecked(cfShort + dy);
@@ -621,73 +675,80 @@ public sealed partial class M2TriangleEngine
                 if (dspOff ? !Inside(scanLr, unchecked((int)cfLong)) : !EdgeInside(scanLr, unchecked((int)cfLong)))
                 {
                     stepBack = true;
-                    cfLong = unchecked(cfLong - _es[EsDyLong]);
+                    cfLong = unchecked(cfLong - esDyLong);
                     xs = unchecked(xs - XyOneU);
                 }
             }
 
-            if ((_gc[GcMasterMode] & MasterModeDshade) == 0)
+            if (shadeOn)
             {
+                int dr;
+                int dg;
+                int db;
+                int da;
                 if (scanLr)
                 {
-                    r = unchecked(r + (stepBack ? unchecked((int)(_es[EsSlopeR] + _es[EsDdxR])) : unchecked((int)_es[EsSlopeR])));
-                    g = unchecked(g + (stepBack ? unchecked((int)(_es[EsSlopeG] + _es[EsDdxG])) : unchecked((int)_es[EsSlopeG])));
-                    b = unchecked(b + (stepBack ? unchecked((int)(_es[EsSlopeB] + _es[EsDdxB])) : unchecked((int)_es[EsSlopeB])));
-                    a = unchecked(a + (stepBack ? unchecked((int)(_es[EsSlopeA] + _es[EsDdxA])) : unchecked((int)_es[EsSlopeA])));
+                    dr = stepBack ? slopeRPlusDdx : slopeRStep;
+                    dg = stepBack ? slopeGPlusDdx : slopeGStep;
+                    db = stepBack ? slopeBPlusDdx : slopeBStep;
+                    da = stepBack ? slopeAPlusDdx : slopeAStep;
                 }
                 else
                 {
-                    r = unchecked(r + (stepBack ? unchecked((int)(_es[EsSlopeR] - _es[EsDdxR])) : unchecked((int)_es[EsSlopeR])));
-                    g = unchecked(g + (stepBack ? unchecked((int)(_es[EsSlopeG] - _es[EsDdxG])) : unchecked((int)_es[EsSlopeG])));
-                    b = unchecked(b + (stepBack ? unchecked((int)(_es[EsSlopeB] - _es[EsDdxB])) : unchecked((int)_es[EsSlopeB])));
-                    a = unchecked(a + (stepBack ? unchecked((int)(_es[EsSlopeA] - _es[EsDdxA])) : unchecked((int)_es[EsSlopeA])));
+                    dr = stepBack ? slopeRMinusDdx : slopeRStep;
+                    dg = stepBack ? slopeGMinusDdx : slopeGStep;
+                    db = stepBack ? slopeBMinusDdx : slopeBStep;
+                    da = stepBack ? slopeAMinusDdx : slopeAStep;
                 }
 
+                r = unchecked(r + dr);
+                g = unchecked(g + dg);
+                b = unchecked(b + db);
+                a = unchecked(a + da);
                 r = Math.Clamp(r, 0, 0x0007_FFFF);
                 g = Math.Clamp(g, 0, 0x0007_FFFF);
                 b = Math.Clamp(b, 0, 0x0007_FFFF);
                 a = Math.Clamp(a, 0, 0x0007_FFFF);
             }
 
-            if ((_es[EsCntl] & MasterModeDtext) == 0)
+            if (textOn)
             {
+                int duw;
+                int dvw;
                 if (scanLr)
                 {
-                    uw = unchecked(uw + (stepBack ? unchecked((int)(_es[EsSlopeUw] + _es[EsDdxUw])) : unchecked((int)_es[EsSlopeUw])));
-                    vw = unchecked(vw + (stepBack ? unchecked((int)(_es[EsSlopeVw] + _es[EsDdxVw])) : unchecked((int)_es[EsSlopeVw])));
+                    duw = stepBack ? slopeUwPlusDdx : slopeUwStep;
+                    dvw = stepBack ? slopeVwPlusDdx : slopeVwStep;
                 }
                 else
                 {
-                    uw = unchecked(uw + (stepBack ? unchecked((int)(_es[EsSlopeUw] - _es[EsDdxUw])) : unchecked((int)_es[EsSlopeUw])));
-                    vw = unchecked(vw + (stepBack ? unchecked((int)(_es[EsSlopeVw] - _es[EsDdxVw])) : unchecked((int)_es[EsSlopeVw])));
+                    duw = stepBack ? slopeUwMinusDdx : slopeUwStep;
+                    dvw = stepBack ? slopeVwMinusDdx : slopeVwStep;
                 }
 
+                uw = unchecked(uw + duw);
+                vw = unchecked(vw + dvw);
                 uw = Math.Clamp(uw, 0, 0x007F_FFFF);
                 vw = Math.Clamp(vw, 0, 0x007F_FFFF);
             }
 
-            if ((_es[EsCntl] & EsCntlPerspectiveOff) == 0)
+            if (perspectiveOn)
             {
-                if (scanLr)
-                {
-                    w = unchecked(w + (stepBack ? unchecked((int)(_es[EsSlopeW] + _es[EsDdxW])) : unchecked((int)_es[EsSlopeW])));
-                }
-                else
-                {
-                    w = unchecked(w + (stepBack ? unchecked((int)(_es[EsSlopeW] - _es[EsDdxW])) : unchecked((int)_es[EsSlopeW])));
-                }
-
+                int dw = scanLr
+                    ? (stepBack ? slopeWPlusDdx : slopeWStep)
+                    : (stepBack ? slopeWMinusDdx : slopeWStep);
+                w = unchecked(w + dw);
                 w = Math.Clamp(w, 0, 0x007F_FFFF);
             }
 
             uint nextY = unchecked(y + (duScan ? 0xFFFF_FFFFu : 1u));
-            if (nextY == _es[EsY2])
+            if (nextY == esY2)
             {
                 cfShort = 0;
-                xystep = _es[EsXystep1];
-                xstep = _es[EsXstep1];
-                dy = _es[EsDy1];
-                xe = _es[EsX2];
+                xystep = esXystep1;
+                xstep = esXstep1;
+                dy = esDy1;
+                xe = esX2;
                 if (scanLr)
                 {
                     omitRight = true;
@@ -696,7 +757,7 @@ public sealed partial class M2TriangleEngine
 
             y = nextY;
         }
-        while (y != _es[EsY3]);
+        while (y != esY3);
     }
 
     private static bool Inside(bool lr, int v)
@@ -723,7 +784,30 @@ public sealed partial class M2TriangleEngine
         uint vw,
         uint w)
     {
-        bool scanLr = _es[EsR2L] == 0;
+        uint[] es = _es;
+        uint[] gc = _gc;
+        uint[] tm = _tm;
+        bool scanLr = es[EsR2L] == 0;
+        bool textureEnabled = (gc[GcMasterMode] & MasterModeDtext) == 0
+            && (tm[TmTexAddrCntl] & TxtAddrCntlLookupEn) != 0;
+        bool shadingEnabled = (gc[GcMasterMode] & MasterModeDshade) == 0;
+        bool zEnabled = (gc[GcMasterMode] & MasterModeDzbuf) == 0
+            && (_db[DbUserGenCtrl] & DbUserGenCtrlZBufEn) != 0;
+        bool updateW = zEnabled || (textureEnabled && (es[EsCntl] & EsCntlPerspectiveOff) == 0);
+        uint texdepth = textureEnabled ? GetTramBitdepth() : 0u;
+        uint textureFilter = textureEnabled ? ((tm[TmTexAddrCntl] >> TxtAddrCntlR12FilterSelShift) & TxtAddrCntlFilterSelMask) : 0u;
+        int depthShift = DepthShift[wrange];
+        uint ddxR = es[EsDdxR];
+        uint ddxG = es[EsDdxG];
+        uint ddxB = es[EsDdxB];
+        uint ddxA = es[EsDdxA];
+        uint ddxUw = es[EsDdxUw];
+        uint ddxVw = es[EsDdxVw];
+        uint ddxW = es[EsDdxW];
+        int ddxRi = unchecked((int)ddxR);
+        int ddxGi = unchecked((int)ddxG);
+        int ddxBi = unchecked((int)ddxB);
+        int ddxAi = unchecked((int)ddxA);
         xe = scanLr ? unchecked(xe + 1u) : unchecked(xe - 1u);
         if (omitRight)
         {
@@ -734,13 +818,13 @@ public sealed partial class M2TriangleEngine
             else
             {
                 xs = unchecked(xs - 1u);
-                r = unchecked(r - unchecked((int)_es[EsDdxR]));
-                g = unchecked(g - unchecked((int)_es[EsDdxG]));
-                b = unchecked(b - unchecked((int)_es[EsDdxB]));
-                a = unchecked(a - unchecked((int)_es[EsDdxA]));
-                uw = unchecked(uw - _es[EsDdxUw]);
-                vw = unchecked(vw - _es[EsDdxVw]);
-                w = unchecked(w - _es[EsDdxW]);
+                r = unchecked(r - ddxRi);
+                g = unchecked(g - ddxGi);
+                b = unchecked(b - ddxBi);
+                a = unchecked(a - ddxAi);
+                uw = unchecked(uw - ddxUw);
+                vw = unchecked(vw - ddxVw);
+                w = unchecked(w - ddxW);
             }
         }
 
@@ -754,16 +838,21 @@ public sealed partial class M2TriangleEngine
             uint at;
             uint ssbt;
             uint w16;
+            if (zEnabled)
             {
-                uint normalizedW = w >> DepthShift[wrange];
+                uint normalizedW = w >> depthShift;
                 w16 = (normalizedW >> 7) & 0xFFFF;
             }
+            else
+            {
+                w16 = 0;
+            }
 
-            if ((_gc[GcMasterMode] & MasterModeDtext) == 0 && (_tm[TmTexAddrCntl] & TxtAddrCntlLookupEn) != 0)
+            if (textureEnabled)
             {
                 TexCoordGen(wrange, uw, vw, w, out uint u, out uint v);
                 uint lod = LodCalc();
-                GetTextureColor(u, v, lod, out rt, out gt, out bt, out at, out ssbt);
+                GetTextureColor(u, v, lod, texdepth, textureFilter, out rt, out gt, out bt, out at, out ssbt);
             }
             else
             {
@@ -778,7 +867,7 @@ public sealed partial class M2TriangleEngine
             uint gi;
             uint bi;
             uint ai;
-            if ((_gc[GcMasterMode] & MasterModeDshade) == 0)
+            if (shadingEnabled)
             {
                 ri = unchecked((uint)(r >> 11));
                 gi = unchecked((uint)(g >> 11));
@@ -806,34 +895,69 @@ public sealed partial class M2TriangleEngine
 
             if (scanLr)
             {
+                if (shadingEnabled)
+                {
+                    r = unchecked(r + ddxRi);
+                    g = unchecked(g + ddxGi);
+                    b = unchecked(b + ddxBi);
+                    a = unchecked(a + ddxAi);
+                }
+
+                if (textureEnabled)
+                {
+                    uw = unchecked(uw + ddxUw);
+                    vw = unchecked(vw + ddxVw);
+                }
+
+                if (updateW)
+                {
+                    w = unchecked(w + ddxW);
+                }
+
                 xs = unchecked(xs + 1u);
-                r = unchecked(r + unchecked((int)_es[EsDdxR]));
-                g = unchecked(g + unchecked((int)_es[EsDdxG]));
-                b = unchecked(b + unchecked((int)_es[EsDdxB]));
-                a = unchecked(a + unchecked((int)_es[EsDdxA]));
-                uw = unchecked(uw + _es[EsDdxUw]);
-                vw = unchecked(vw + _es[EsDdxVw]);
-                w = unchecked(w + _es[EsDdxW]);
             }
             else
             {
+                if (shadingEnabled)
+                {
+                    r = unchecked(r - ddxRi);
+                    g = unchecked(g - ddxGi);
+                    b = unchecked(b - ddxBi);
+                    a = unchecked(a - ddxAi);
+                }
+
+                if (textureEnabled)
+                {
+                    uw = unchecked(uw - ddxUw);
+                    vw = unchecked(vw - ddxVw);
+                }
+
+                if (updateW)
+                {
+                    w = unchecked(w - ddxW);
+                }
+
                 xs = unchecked(xs - 1u);
-                r = unchecked(r - unchecked((int)_es[EsDdxR]));
-                g = unchecked(g - unchecked((int)_es[EsDdxG]));
-                b = unchecked(b - unchecked((int)_es[EsDdxB]));
-                a = unchecked(a - unchecked((int)_es[EsDdxA]));
-                uw = unchecked(uw - _es[EsDdxUw]);
-                vw = unchecked(vw - _es[EsDdxVw]);
-                w = unchecked(w - _es[EsDdxW]);
             }
 
-            r = Math.Clamp(r, 0, 0x0007_FFFF);
-            g = Math.Clamp(g, 0, 0x0007_FFFF);
-            b = Math.Clamp(b, 0, 0x0007_FFFF);
-            a = Math.Clamp(a, 0, 0x0007_FFFF);
-            uw = ClampUnsignedAsSigned(uw, 0x007F_FFFF);
-            vw = ClampUnsignedAsSigned(vw, 0x007F_FFFF);
-            w = ClampUnsignedAsSigned(w, 0x007F_FFFF);
+            if (shadingEnabled)
+            {
+                r = Math.Clamp(r, 0, 0x0007_FFFF);
+                g = Math.Clamp(g, 0, 0x0007_FFFF);
+                b = Math.Clamp(b, 0, 0x0007_FFFF);
+                a = Math.Clamp(a, 0, 0x0007_FFFF);
+            }
+
+            if (textureEnabled)
+            {
+                uw = ClampUnsignedAsSigned(uw, 0x007F_FFFF);
+                vw = ClampUnsignedAsSigned(vw, 0x007F_FFFF);
+            }
+
+            if (updateW)
+            {
+                w = ClampUnsignedAsSigned(w, 0x007F_FFFF);
+            }
         }
     }
 

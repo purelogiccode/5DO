@@ -39,3 +39,22 @@ Options:
 - `polystar` / `totlvice` — local-media boot/attract runs (hash/PC checksum, emulated real-time ratio, allocation count).
 
 No ROMs, CHDs, ISO images or captures are committed; local-media modes read user-supplied files only.
+
+## Measured baseline (dev x64 host, 2026-12-22)
+
+Host timing is noisy; use longer local/TE runs for comparisons. Representative
+pre-optimization vs post-optimization (`PPC602` block cache/IL JIT, batched scheduler,
+VDU/TE hot-loop work) numbers:
+
+| Workload | Before | After |
+|---|---:|---:|
+| `cpu` 10M cycles `StepCycle` | ~225 ms | ~230-247 ms (interpreter path unchanged) |
+| `te` solid 600 frames | ~495 ms (0.825 ms/frame) | ~435 ms (0.725 ms/frame, ~12% faster) |
+| `te` textured 600 frames | ~359 ms (0.598 ms/frame) | ~309 ms (0.515 ms/frame, ~14% faster) |
+| `machine` 180 frames | 7.11 s (`0.43x` real-time) | ~2.0-2.1 s (`1.44x` real-time) |
+| `polystar` 950 frames (local media) | 30.15 s (`0.53x` real-time) | ~17-18 s (`0.91-0.95x` real-time) |
+| `totlvice` 950 frames (local media) | — | ~14.5 s (`1.10x` real-time) |
+
+TE framebuffer hashes and the synthetic-machine checksum are unchanged; the local
+Polystars 950-frame frame hash is unchanged (`1DBCA925`). Save-state version remains 8
+and JIT/block-cache data stay host-only.

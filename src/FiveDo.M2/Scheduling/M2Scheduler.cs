@@ -21,12 +21,33 @@ public sealed class M2Scheduler : IM2Stateful
     private ulong _time;
     private ulong _sequence;
     private ulong _nextExpiry = ulong.MaxValue;
+    private ulong _executionOffset;
 
     /// <summary>Gets the current scheduler time in CPU clock ticks.</summary>
-    public ulong Time => _time;
+    public ulong Time => _time + _executionOffset;
+
+    /// <summary>Sets a temporary per-batch execution time offset used by batched CPU reads.</summary>
+    internal void SetExecutionOffset(ulong offset)
+    {
+        _executionOffset = offset;
+    }
 
     /// <summary>Gets the number of registered timers.</summary>
     public int TimerCount => _timers.Count;
+
+    /// <summary>Gets the number of CPU ticks until the next scheduled timer expiry, or <see cref="ulong.MaxValue"/> when idle.</summary>
+    internal ulong TicksUntilNextTimer
+    {
+        get
+        {
+            if (_nextExpiry == ulong.MaxValue)
+            {
+                return ulong.MaxValue;
+            }
+
+            return _nextExpiry > _time ? _nextExpiry - _time : 0;
+        }
+    }
 
     /// <summary>Creates and registers a timer.</summary>
     /// <param name="name">Diagnostic timer name.</param>
@@ -56,6 +77,7 @@ public sealed class M2Scheduler : IM2Stateful
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="targetTime"/> is in the past.</exception>
     public void AdvanceTo(ulong targetTime)
     {
+        _executionOffset = 0;
         if (targetTime < _time)
         {
             throw new ArgumentOutOfRangeException(
@@ -151,6 +173,7 @@ public sealed class M2Scheduler : IM2Stateful
 
         _time = savedTime;
         _sequence = savedSequence;
+        _executionOffset = 0;
         _nextExpiry = _queue.TryPeek(out M2TimerEvent next, out _) ? next.Expiry : ulong.MaxValue;
     }
 

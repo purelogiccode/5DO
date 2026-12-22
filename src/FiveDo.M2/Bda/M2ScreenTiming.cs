@@ -31,6 +31,10 @@ public enum M2RasterPreset
 /// </remarks>
 public sealed class M2ScreenTiming
 {
+    private readonly ulong _vposNumeratorFactor;
+    private readonly ulong _vposDenominator;
+    private readonly bool _vposCanUse64;
+
     private M2ScreenTiming(
         M2RasterPreset preset,
         int width,
@@ -51,6 +55,10 @@ public sealed class M2ScreenTiming
         VisibleHeight = visibleHeight;
         FrameNumerator = frameNumerator;
         FrameDenominator = frameDenominator;
+        _vposCanUse64 = frameNumerator <= ulong.MaxValue / (ulong)width
+            && frameDenominator <= ulong.MaxValue / ((ulong)height * (ulong)width);
+        _vposNumeratorFactor = frameDenominator * (ulong)height * (ulong)width;
+        _vposDenominator = frameNumerator * (ulong)width;
     }
 
     /// <summary>Gets the raster preset.</summary>
@@ -146,6 +154,15 @@ public sealed class M2ScreenTiming
     /// <returns>Absolute CPU tick of the frame boundary, rounded up.</returns>
     public ulong FrameStartTick(ulong frame)
     {
+        if (frame <= ulong.MaxValue / FrameNumerator)
+        {
+            ulong product = frame * FrameNumerator;
+            if (product <= ulong.MaxValue - (FrameDenominator - 1))
+            {
+                return (product + FrameDenominator - 1) / FrameDenominator;
+            }
+        }
+
         UInt128 numerator = (UInt128)frame * FrameNumerator;
         return (ulong)((numerator + FrameDenominator - 1) / FrameDenominator);
     }
@@ -155,8 +172,10 @@ public sealed class M2ScreenTiming
     /// <returns>Zero-based frame index.</returns>
     public ulong FrameAt(ulong tick)
     {
-        ulong frame = (ulong)(((UInt128)tick * FrameDenominator) / FrameNumerator);
-        while (FrameStartTick(frame + 1) <= tick)
+        ulong frame = tick <= ulong.MaxValue / FrameDenominator
+            ? (tick * FrameDenominator) / FrameNumerator
+            : (ulong)(((UInt128)tick * FrameDenominator) / FrameNumerator);
+        while (frame != ulong.MaxValue && FrameStartTick(frame + 1) <= tick)
         {
             frame++;
         }
@@ -175,10 +194,25 @@ public sealed class M2ScreenTiming
     public int Vpos(ulong tick)
     {
         ulong frame = FrameAt(tick);
-        ulong delta = tick - FrameStartTick(frame);
-        UInt128 numerator = (UInt128)delta * FrameDenominator * (ulong)Height * (ulong)Width + (FrameNumerator / 2);
-        UInt128 denominator = (UInt128)FrameNumerator * (ulong)Width;
-        ulong line = (ulong)(numerator / denominator) % (ulong)Height;
+        return VposFromFrameStart(tick, FrameStartTick(frame));
+    }
+
+    internal int VposFromFrameStart(ulong tick, ulong frameStart)
+    {
+        ulong delta = tick - frameStart;
+        ulong line;
+        if (_vposCanUse64 && delta <= (ulong.MaxValue - (FrameNumerator / 2)) / _vposNumeratorFactor)
+        {
+            ulong numerator = (delta * _vposNumeratorFactor) + (FrameNumerator / 2);
+            line = (numerator / _vposDenominator) % (ulong)Height;
+        }
+        else
+        {
+            UInt128 numerator = (UInt128)delta * FrameDenominator * (ulong)Height * (ulong)Width + (FrameNumerator / 2);
+            UInt128 denominator = (UInt128)FrameNumerator * (ulong)Width;
+            line = (ulong)(numerator / denominator) % (ulong)Height;
+        }
+
         return (int)(((ulong)(VisibleY + VisibleHeight) + line) % (ulong)Height);
     }
 

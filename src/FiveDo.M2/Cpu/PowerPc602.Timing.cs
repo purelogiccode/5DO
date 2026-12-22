@@ -17,6 +17,7 @@ public sealed partial class PowerPc602
     /// </summary>
     public void StepCycle()
     {
+        _runCycleBase = _cycles;
         UpdateDecrementer();
         if ((_irqPending & 0x07) != 0 && (_msr & MsrEe) != 0)
         {

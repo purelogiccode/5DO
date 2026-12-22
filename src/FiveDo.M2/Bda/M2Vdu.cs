@@ -96,6 +96,9 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
     private const uint OpaqueBlack = 0xFF00_0000;
 
     private readonly M2Scheduler _scheduler;
+    private bool _vlocCacheValid;
+    private ulong _vlocCacheStart;
+    private ulong _vlocCacheEnd;
     private readonly M2Memory? _videoMemory;
     private readonly M2Timer _vint0Timer;
     private readonly M2Timer _vint1Timer;
@@ -240,6 +243,7 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         _lfsr = 0;
         _vrst = 0;
         _frameSequence = 0;
+        _vlocCacheValid = false;
         _vint0Timer.Cancel();
         _vint1Timer.Cancel();
         _frameTimer.Cancel();
@@ -253,7 +257,16 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
     /// <returns>The VLOC register value.</returns>
     public uint ReadVloc()
     {
-        uint screenPos = (uint)Timing.Vpos(_scheduler.Time);
+        ulong tick = _scheduler.Time;
+        if (!_vlocCacheValid || tick < _vlocCacheStart || tick >= _vlocCacheEnd)
+        {
+            ulong frame = Timing.FrameAt(tick);
+            _vlocCacheStart = Timing.FrameStartTick(frame);
+            _vlocCacheEnd = frame == ulong.MaxValue ? ulong.MaxValue : Timing.FrameStartTick(frame + 1);
+            _vlocCacheValid = true;
+        }
+
+        uint screenPos = (uint)Timing.VposFromFrameStart(tick, _vlocCacheStart);
         uint vpos = ((screenPos + (uint)_vstart) % (uint)_vtotal) + 1;
         return (vpos << VlocVCountShift) & VlocVCountMask;
     }
@@ -345,6 +358,7 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         _lfsr = reader.ReadUInt32();
         _vrst = reader.ReadUInt32();
         _frameSequence = reader.ReadInt64();
+        _vlocCacheValid = false;
     }
 
     /// <summary>Renders one raw frame from the current VDU registers and main RAM.</summary>

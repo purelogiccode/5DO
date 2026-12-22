@@ -366,6 +366,8 @@ public sealed partial class M2TriangleEngine
         uint u,
         uint v,
         uint lod,
+        uint texdepth,
+        uint filter,
         out uint r,
         out uint g,
         out uint b,
@@ -377,8 +379,6 @@ public sealed partial class M2TriangleEngine
         b = 0;
         a = 0;
         s = 0;
-        uint texdepth = GetTramBitdepth();
-        uint filter = (_tm[TmTexAddrCntl] >> TxtAddrCntlR12FilterSelShift) & TxtAddrCntlFilterSelMask;
         switch (filter)
         {
             case TxtAddrCntlFilterSelPoint:
@@ -645,6 +645,7 @@ public sealed partial class M2TriangleEngine
         out uint bo,
         out uint ao)
     {
+        uint texTabCntl = _tm[TmTexTabCntl];
         uint rbl;
         uint gbl;
         uint bbl;
@@ -659,7 +660,7 @@ public sealed partial class M2TriangleEngine
         uint tg;
         uint tb;
         SelectLerp(
-            (_tm[TmTexTabCntl] & TxtTabCntlCAselMask) >> TxtTabCntlCAselShift,
+            (texTabCntl & TxtTabCntlCAselMask) >> TxtTabCntlCAselShift,
             ri,
             gi,
             bi,
@@ -673,7 +674,7 @@ public sealed partial class M2TriangleEngine
             out ag,
             out ab);
         SelectLerp(
-            (_tm[TmTexTabCntl] & TxtTabCntlCBselMask) >> TxtTabCntlCBselShift,
+            (texTabCntl & TxtTabCntlCBselMask) >> TxtTabCntlCBselShift,
             ri,
             gi,
             bi,
@@ -687,7 +688,7 @@ public sealed partial class M2TriangleEngine
             out bg,
             out bb);
         SelectLerp(
-            (_tm[TmTexTabCntl] & TxtTabCntlCTselMask) >> TxtTabCntlCTselShift,
+            (texTabCntl & TxtTabCntlCTselMask) >> TxtTabCntlCTselShift,
             ri,
             gi,
             bi,
@@ -701,7 +702,7 @@ public sealed partial class M2TriangleEngine
             out tg,
             out tb);
 
-        if (((_tm[TmTexTabCntl] & TxtTabCntlBlendOpMask) >> TxtTabCntlBlendOpShift) == TxtTabCntlBlendOpLerp)
+        if (((texTabCntl & TxtTabCntlBlendOpMask) >> TxtTabCntlBlendOpShift) == TxtTabCntlBlendOpLerp)
         {
             rbl = Lerp((byte)ar, (byte)br, (byte)tr);
             gbl = Lerp((byte)ag, (byte)bg, (byte)tg);
@@ -710,13 +711,13 @@ public sealed partial class M2TriangleEngine
         else
         {
             SelectMul(
-                (_tm[TmTexTabCntl] & TxtTabCntlAAselMask) >> TxtTabCntlAAselShift,
+                (texTabCntl & TxtTabCntlAAselMask) >> TxtTabCntlAAselShift,
                 ai,
                 at,
                 ssbt,
                 out uint aa);
             SelectMul(
-                (_tm[TmTexTabCntl] & TxtTabCntlABselMask) >> TxtTabCntlABselShift,
+                (texTabCntl & TxtTabCntlABselMask) >> TxtTabCntlABselShift,
                 ai,
                 at,
                 ssbt,
@@ -727,7 +728,7 @@ public sealed partial class M2TriangleEngine
             abl = Multiply((byte)aa, (byte)ba);
         }
 
-        switch ((_tm[TmTexTabCntl] & TxtTabCntlCOselMask) >> TxtTabCntlCOselShift)
+        switch ((texTabCntl & TxtTabCntlCOselMask) >> TxtTabCntlCOselShift)
         {
             case TxtTabCntlCOSelCiter:
                 ro = ri;
@@ -751,7 +752,7 @@ public sealed partial class M2TriangleEngine
                 break;
         }
 
-        switch ((_tm[TmTexTabCntl] & TxtTabCntlAOselMask) >> TxtTabCntlAOselShift)
+        switch ((texTabCntl & TxtTabCntlAOselMask) >> TxtTabCntlAOselShift)
         {
             case TxtTabCntlAOSelAiter:
                 ao = ai;

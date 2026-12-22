@@ -48,6 +48,11 @@ Landed on the branch:
 - **Home seed:** `CreateHomeFz35s()`, `M2RasterPreset.HomeNtsc`, and
   `M2Cde.HomeSystemConfig` boot the verified FZ-35S BIOS to `Please Wait . . .`; home
   prototype ISOs mount with the existing `OperaFileSystem`.
+- **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
+  PPC602 decoded block cache/managed IL JIT, 16-cycle machine batching with per-cycle
+  scheduler time reporting, shared cross-CPU code-page invalidation, VDU raster fast
+  paths, and TE span/blend hot-loop hoisting. Differential JIT tests live in
+  `PowerPc602BlockJitTests`; 106 M2 tests and 3,561 solution tests pass.
 
 Already-known gaps are tracked in `docs/Create3doM2Core.md` and
 `tools/m2-oracle/README.md`.
@@ -92,7 +97,13 @@ checkpoint tests, save/resume parity, and documented NVRAM behavior.
 
 ## 5. Workstream B — Performance and Benchmarking (P0/P1)
 
-Current local baseline: 16 s Polystars headless run ~27.4 s wall (~0.58× real time).
+Before this pass, a 16 s Polystars headless run took ~27.4 s wall (~0.58x real time).
+After the 2026-12-22 optimization pass, 950-frame Polystars runs in ~17-18 s
+(~0.91-0.95x real time) versus 30.15 s (~0.53x) before; 950-frame Total Vice measured
+14.50 s (~1.10x); synthetic machine 180 frames improved from 7.11 s (~0.43x) to
+~2.0-2.1 s; and steady-state 600-frame TE runs improved ~12-14% (~495 ms to ~435 ms
+solid, ~359 ms to ~309 ms textured) with unchanged hashes. All 106 M2 tests and 3,561
+solution tests pass, including the new JIT differential and shared code-page tests.
 
 ### B1. Committed benchmark path
 - Add deterministic M2 modes to `benchmarks/FiveDo.Benchmarks` or a sibling
@@ -125,6 +136,11 @@ Current local baseline: 16 s Polystars headless run ~27.4 s wall (~0.58× real t
 
 **Done when:** benchmark gate is committed, interpreter vs optimized execution is
 differentially clean, and speedup is documented with remaining bottlenecks.
+
+**Status (2026-12-22):** B1 is committed; B2's decoded block cache and managed IL JIT
+are implemented and differential-tested; the B3 TE/bus/scheduler hot-loop pass is
+complete and measured. Remaining work is interpreter fallback/per-block dispatch
+optimization, audio/CDE DMA batching evaluation, and broader real-time title coverage.
 
 ## 6. Workstream C — M4/M5/M7 Completeness and MPEG (P1)
 

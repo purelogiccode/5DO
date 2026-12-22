@@ -104,6 +104,9 @@ public sealed partial class PowerPc602 : IM2Stateful
     private const int ExceptionSmi = 20;
 
     private readonly IM2MemoryBus _bus;
+    private readonly M2Scheduler? _scheduler;
+    private readonly M2Memory? _fastRam;
+    private readonly M2Memory? _fastBootRom;
     private readonly uint[] _gpr = new uint[32];
     private readonly double[] _fpr = new double[32];
     private readonly uint[] _spr = new uint[1024];
@@ -124,10 +127,24 @@ public sealed partial class PowerPc602 : IM2Stateful
 
     /// <summary>Initializes a new PowerPC 602 interpreter.</summary>
     /// <param name="bus">Physical memory bus.</param>
-    public PowerPc602(IM2MemoryBus bus)
+    /// <param name="mainRam">Optional main RAM used for fast non-side-effecting reads and instruction fetches.</param>
+    /// <param name="bootRom">Optional boot ROM used for fast instruction fetches.</param>
+    /// <param name="ramCodePageFlags">Optional shared main-RAM code-page bitmap for JIT stores.</param>
+    /// <param name="scheduler">Optional scheduler used to report per-cycle time during batched execution.</param>
+    public PowerPc602(IM2MemoryBus bus, M2Memory? mainRam = null, M2Memory? bootRom = null, byte[]? ramCodePageFlags = null, M2Scheduler? scheduler = null)
     {
         ArgumentNullException.ThrowIfNull(bus);
         _bus = bus;
+        _scheduler = scheduler;
+        _fastRam = mainRam;
+        _fastBootRom = bootRom;
+        _ramCodePageFlags = ramCodePageFlags ?? new byte[0x1000];
+        _blockCacheEnabled = bus is M2Bus;
+        if (bus is M2Bus m2Bus)
+        {
+            m2Bus.CodeWriteObserver += NotifyCodeWrite;
+        }
+
         Reset();
     }
 
@@ -297,11 +314,15 @@ public sealed partial class PowerPc602 : IM2Stateful
         _reservationValid = false;
         ResetInstructionTimingState();
         _spr[SprHid0] = 1;
+        _jitTicksBeforeInstruction = 0;
+        _jitCyclesBeforeInstruction = 0;
+        InvalidateCodeCache();
     }
 
     /// <summary>Executes one instruction or delivers a pending interrupt.</summary>
     public void Step()
     {
+        _runCycleBase = _cycles;
         UpdateDecrementer();
         if ((_irqPending & 0x07) != 0 && (_msr & MsrEe) != 0)
         {
@@ -386,6 +407,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         _spr[SprSrr0] = pc;
         _spr[SprSrr1] = srr1;
         _msr &= ~(MsrIr | MsrDr | MsrPr | MsrEe | MsrPow);
+        UpdateTranslationSignature();
         _pc = ExceptionVectorBase() | ExceptionVector(vector);
     }
 
@@ -531,7 +553,7 @@ public sealed partial class PowerPc602 : IM2Stateful
     private uint FetchInstruction(uint pc)
     {
         uint physical = TranslateAddress(pc, M2CpuAccessType.Fetch);
-        return _bus.ReadUInt32(physical);
+        return ReadInstructionWord(physical);
     }
 
     private void TakeException(CpuException exception, uint pc)
@@ -554,6 +576,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         _spr[SprSrr0] = pc;
         _spr[SprSrr1] = srr1;
         _msr &= ~(MsrIr | MsrDr | MsrPr | MsrEe | MsrPow);
+        UpdateTranslationSignature();
         _pc = ExceptionVectorBase() | ExceptionVector(exception.Vector);
     }
 

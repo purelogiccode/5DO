@@ -403,9 +403,21 @@ they are local-only and must not be committed because they contain game code.
   lookup cache in `M2Bus` and an inlined scheduler no-timer tick; captured audio
   remained bit-identical and the M2 trace/boot tests pass. Adding the MAME PowerPC 602
   cycle model (`StepCycle()` with per-instruction stalls/flush tracking) and the YMZ
-  lane fix measures ~27.4 s wall for the same 16 s run (~0.58x real time). The
-  remaining hotspot is the interpreted `PowerPc602.Step`; a basic-block cache/JIT and
-  batched scheduling are the next M6 performance steps.
+  lane fix measures ~27.4 s wall for the same 16 s run (~0.58x real time).
+- M6 performance pass (2026-12-22): added a host-only PowerPC 602 decoded block cache
+  and managed IL JIT with shared cross-CPU code-page invalidation, 16-cycle machine
+  batching with per-cycle scheduler time reporting and timer-boundary clipping, VDU
+  raster fast paths, and TE span/blend hot-loop hoisting. Save-state version remains 8
+  (caches and flags are host-only); all 106 M2 tests including gameplay checkpoints
+  pass, and MAME pixel parity at the committed checkpoints is unchanged. On the local
+  dev x64 host, 950-frame Polystars improved from 30.15 s to ~17-18 s (~0.53x to
+  ~0.91-0.95x real time), 950-frame Total Vice measured ~14.5 s (~1.10x), synthetic
+  machine 180 frames improved from 7.11 s to ~2.0-2.1 s, and 600-frame TE steady-state
+  runs improved ~12-14% with unchanged hashes. Host timing is noisy; use longer
+  `--frames` runs for comparisons. Remaining hotspots are interpreter fallback,
+  per-block JIT dispatch, raster register polling, and TE per-pixel texture/blend work.
+  Benchmark commands and baseline comparison are documented in
+  `benchmarks/FiveDo.M2.Benchmarks/README.md`.
 
 ### M5 Triangle Engine oracle details
 
@@ -429,7 +441,8 @@ they are local-only and must not be committed because they contain game code.
   regular (uncompressed) TEXLOAD, and the flat-top edge special case throw
   `NotSupportedException`; compressed-TEXLOAD quirks and TODO LOD/linear/quasi-trilinear
   behavior are mirrored, not fixed; real-game title/attract replay awaits game-task
-  timing parity and hot-loop performance optimization is not yet measured.
+  timing parity and hot-loop hoisting/Span optimization is measured by the committed M2
+  benchmark project (~12-14% on 600-frame synthetic TE workloads).
 
 ### M1 oracle details
 

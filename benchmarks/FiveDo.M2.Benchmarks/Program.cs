@@ -9,7 +9,6 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FiveDo.Core;
-using FiveDo.M2;
 using FiveDo.M2.Cpu;
 using FiveDo.Storage;
 
@@ -208,7 +207,7 @@ internal static class Program
             ElapsedMs = Round(elapsedMs, 3),
             Units = (long)cycles,
             Unit = "cycle",
-            MsPerUnit = Round(elapsedMs / (double)cycles, 9),
+            MsPerUnit = Round(elapsedMs / cycles, 9),
             UnitsPerSecond = Round(cycles / seconds, 1),
             AllocatedBytes = allocatedBytes,
             Instructions = instructions,
@@ -374,7 +373,7 @@ internal static class Program
         byte[] bootRom = ReadZipEntry(zipPath, "623b01.8q");
         byte[] eeprom = ReadZipEntry(zipPath, "93c46.7k");
         byte[]? ymz = set == "totlvice" ? ReadZipEntry(zipPath, "639jaa02.bin") : null;
-        using ITrackedDiscSource disc = (ITrackedDiscSource)DiscImageFactory.Open(chdPath, null, false, chdReadAheadHunks: 2);
+        using ITrackedDiscSource disc = (ITrackedDiscSource)DiscImageFactory.Open(chdPath, chdReadAheadHunks: 2);
         M2BoardConfig config = set == "polystar" ? M2BoardConfig.CreatePolystar() : M2BoardConfig.CreateTotalVice();
         var machine = new M2Machine(config, bootRom, eeprom, default, disc, ymz ?? []);
         var sink = new CountingFrameSink();
@@ -800,6 +799,7 @@ internal static class Program
         return Math.Round(value, digits, MidpointRounding.AwayFromZero);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local", Justification = "Serialized by System.Text.Json.")]
     private sealed class M2BenchmarkReport
     {
         public bool Ok { get; init; }
@@ -807,6 +807,7 @@ internal static class Program
         public List<M2BenchmarkResult> Results { get; init; } = [];
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local", Justification = "Serialized by System.Text.Json.")]
     private sealed class M2BenchmarkResult
     {
         public string Mode { get; init; } = string.Empty;
