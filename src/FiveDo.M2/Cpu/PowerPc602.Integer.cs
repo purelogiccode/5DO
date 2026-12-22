@@ -4,6 +4,7 @@ public sealed partial class PowerPc602
 {
     private void ExecuteInstruction(uint op, uint pc)
     {
+        _instructionsExecuted++;
         uint opcode = op >> 26;
         switch (opcode)
         {

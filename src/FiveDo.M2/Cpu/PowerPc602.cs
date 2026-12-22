@@ -120,6 +120,7 @@ public sealed partial class PowerPc602 : IM2Stateful
     private long _decrementerZeroCycles;
     private uint _reservationAddress;
     private bool _reservationValid;
+    private long _instructionsExecuted;
 
     /// <summary>Initializes a new PowerPC 602 interpreter.</summary>
     /// <param name="bus">Physical memory bus.</param>
@@ -241,6 +242,9 @@ public sealed partial class PowerPc602 : IM2Stateful
     /// <summary>Gets the number of CPU clock cycles elapsed since reset.</summary>
     public ulong CpuCycles => _cycles;
 
+    /// <summary>Gets the number of fetched instructions executed since the last reset (telemetry only).</summary>
+    public long InstructionsExecuted => _instructionsExecuted;
+
     /// <summary>Gets the pending interrupt bits: bit 0 external, bit 1 decrementer, bit 2 system management.</summary>
     public uint PendingInterrupts => _irqPending;
 
@@ -286,6 +290,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         _fpscr = 0;
         _irqPending = 0;
         _cycles = 0;
+        _instructionsExecuted = 0;
         _timeBaseZeroCycles = 0;
         _decrementerZeroCycles = (long)TimeBaseDivisor << 32;
         _reservationAddress = 0;

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>FiveDo.M2.Benchmarks</RootNamespace>
+    <AssemblyName>FiveDo.M2.Benchmarks</AssemblyName>
+    <LangVersion>15</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FiveDo.M2\FiveDo.M2.csproj" />
+    <ProjectReference Include="..\..\src\FiveDo.Storage\FiveDo.Storage.csproj" />
+  </ItemGroup>
+
+</Project>
