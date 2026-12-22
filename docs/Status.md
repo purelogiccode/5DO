@@ -1,5 +1,22 @@
 # Project Status and Next Steps
 
+**2026-12-22, v1.28.1 three-step Escape and crash-report maintenance release:**
+5DO 1.28.1 changes Escape to a three-step system shortcut: the first press exits
+fullscreen (when active) and pauses the game, the second stops the game and opens the
+library, and the third closes 5DO; resuming, a non-Escape stop, opening the quick menu,
+or losing focus resets the sequence. It fixes save/load while the core thread is stopping
+(#71232) in save-state, save-slots dialog, and IPC paths, and catches CHD/sector read
+failures during netplay disc identity/content hashing with a Netplay error dialog
+(#71195). The OpenAL fill-thread shutdown warning (#71231) is confirmed routed through
+`WithoutBugReport()` since v1.26.0. Local validation: Debug and Release suites
+**3,792/3,792** each, Debug/Release build 0 warnings/0 errors,
+`dotnet format --verify-no-changes`, `jb inspectcode --severity=WARNING` (0 results),
+`mkdocs build --strict` and compatibility-site data check, and desktop `--smoke-test`
+(`FRONTEND SMOKE OK 1.28.1`). Details: [ReleaseNotes-1.28.1.md](ReleaseNotes-1.28.1.md),
+[Compatibility.md](Compatibility.md) §10.38, [TestCorpus.md](TestCorpus.md),
+[ImplementationPlan.md](ImplementationPlan.md), and
+[ReleaseChecklist.md](ReleaseChecklist.md).
+
 **2026-12-22, v1.28.0 Windows OpenGL presentation, pacing, and maintenance release:**
 5DO 1.28.0 gives the Windows OpenGL renderer its own native click-through WGL child
 surface and DXGI flip-model presentation (with WGL `SwapBuffers` fallback, local

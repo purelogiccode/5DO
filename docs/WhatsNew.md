@@ -1,5 +1,36 @@
 # What's new in 5DO
 
+## 1.28.1 - 2026-12-22
+
+**Released:** 2026-12-22
+
+5DO 1.28.1 is a maintenance release on top of 1.28.0. Save-state formats and recorded
+compatibility baselines are unchanged.
+
+- **Three-step Escape shortcut.** The first press exits fullscreen (when active) and
+  pauses the game; the second stops the game and opens the game library; the third closes
+  5DO. The sequence resets on resume, a non-Escape stop, opening the quick menu, or
+  losing focus, and Escape in the library without the sequence still does nothing.
+- **Save/load while the core is stopping (#71232).** F5 save state, load state, the
+  save-slots dialog, and IPC save/load now catch `InvalidOperationException` from the
+  stopping core runner and report the failure in the status line/OSD instead of raising
+  an unhandled UI exception.
+- **Netplay disc hashing failures (#71195).** A CHD/sector read error while computing
+  netplay identity or content hash now shows a Netplay error dialog instead of escaping
+  the join handler as an unhandled exception. `NetplayDiscIdentity` covers readable and
+  failing discs with regression tests.
+- **OpenAL shutdown warning (#71231).** Already handled since v1.26.0: the one-second
+  fill-thread shutdown guard logs locally with `WithoutBugReport()` and no longer files a
+  crash report.
+
+Validation: **3,792/3,792 tests** in both Debug and Release, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode (0 results),
+`mkdocs --strict` plus the compatibility-site data check, and desktop `--smoke-test`
+(`FRONTEND SMOKE OK 1.28.1`). CI, Docs, CodeQL, Scorecard, and Platform runtime workflows
+pass on the release commit; the v1.28.1 tag triggers the native release workflow that
+publishes the five bundles, macOS DMG, Windows setup installers, Linux packages, and
+checksum manifests.
+
 ## 1.28.0 - 2026-12-22
 
 **Released:** 2026-12-22

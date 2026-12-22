@@ -1,8 +1,8 @@
 # 5DO Implementation Plan
 
 **Snapshot:** 2026-12-22
-**Release:** v1.28.0 (Windows OpenGL presentation, pacing, and maintenance)
-**Suite:** 3,788/3,788
+**Release:** v1.28.1 (three-step Escape and crash-report maintenance)
+**Suite:** 3,792/3,792
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -217,11 +217,14 @@ neither is current work.
 
 ## 3. Completed baseline
 
-**v1.28.0** is the current baseline (v1.27.0 features plus the native Windows OpenGL
-child surface with DXGI flip-model presentation and WGL fallback, `--library`, frame
-submission before rewind/host capture work, background DirectInput hot-plug enumeration,
-and review fixes for IPC framing, orphan cheat cleanup, secure-token process handling,
-and soak/true-2x tooling). **v1.27.0** was the prior baseline (v1.26.0 features plus editable per-game config JSON
+**v1.28.1** is the current baseline (v1.28.0 features plus the three-step Escape
+shortcut, stopping-core save/load handling, netplay corrupt-disc error reporting, and the
+OpenAL shutdown-warning classification). **v1.28.0** was the prior baseline (v1.27.0
+features plus the native Windows OpenGL child surface with DXGI flip-model presentation
+and WGL fallback, `--library`, frame submission before rewind/host capture work, background
+DirectInput hot-plug enumeration, and review fixes for IPC framing, orphan cheat cleanup,
+secure-token process handling, and soak/true-2x tooling). **v1.27.0** was the prior
+baseline (v1.26.0 features plus editable per-game config JSON
 files with loose release seeds and seed-revision updates, per-game save-state/autosave
 directories, expanded per-game emulation overrides, -512..512 ms audio sync, Street
 Fighter II overscan, and deep-review hardening for config persistence, export/import,
@@ -600,6 +603,12 @@ history remains in git history; the checklist below is the current record.
   tooling, and macOS packaging errors. Evidence: [Compatibility.md](Compatibility.md)
   §10.37, [KnownIssues.md](KnownIssues.md), and the regression tests added in this
   release.
+- [X] **VID-26** - Post-v1.28.0 maintenance: three-step Escape shortcut (exit fullscreen
+  and pause, stop the game and open the library, close 5DO), stopping-core save/load
+  handling (#71232), netplay corrupt-disc error dialog (#71195), and OpenAL
+  shutdown-warning confirmation (#71231). Evidence:
+  [Compatibility.md](Compatibility.md) §10.38, [WhatsNew.md](WhatsNew.md),
+  `EscapeQuitPolicyTests`, `NetplayDiscIdentityTests`.
 
 ### 4.5 Netplay
 

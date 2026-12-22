@@ -6,9 +6,10 @@ This is the short public roadmap. The authoritative active plan is
 
 ## Current phase
 
-The project is at **v1.28.0** (the Windows OpenGL presentation, pacing, and maintenance
-release on top of v1.27.0, the per-game configuration, per-game save-state, and
-audio-sync release).
+The project is at **v1.28.1** (the three-step Escape and crash-report maintenance release
+on top of v1.28.0, the Windows OpenGL presentation, pacing, and maintenance release,
+which follows v1.27.0, the per-game configuration, per-game save-state, and audio-sync
+release).
 Windows x64 and Linux x64 are the validated desktop targets; macOS arm64 renders through
 Vulkan/MoltenVK; Linux arm64 and Windows arm64 pass native CLI/frontend runtime smoke.
 The compatibility program is complete on the current corpus:
@@ -21,6 +22,11 @@ The compatibility program is complete on the current corpus:
 - Five self-contained bundles are published (Windows/Linux x64+arm64 and macOS arm64);
   Linux also has `.deb`, `.rpm`, AppImage, and Flatpak assets. The .NET 11 runtime is
   embedded, so no separate runtime is required. Intel macOS is unsupported.
+- v1.28.1 changes Escape to a three-step shortcut (exit fullscreen and pause, stop the
+  game and open the library, then close 5DO), fixes save/load while the core thread is
+  stopping (#71232) across save-state/dialog/IPC paths, catches CHD/sector read failures
+  during netplay disc hashing (#71195) with a Netplay error dialog, and confirms the
+  OpenAL shutdown warning (#71231) is routed through `WithoutBugReport()`.
 - v1.28.0 adds the native Windows OpenGL child surface with DXGI flip-model presentation
   (`WGL_NV_DX_interop`, WGL `SwapBuffers` fallback, local ReShade-style `opengl32.dll`
   proxy support, and UI ANGLE isolation), the `--library` launch flag, frame submission
@@ -93,7 +99,7 @@ The compatibility program is complete on the current corpus:
   containers, physical CD-DA and read-error recovery, the Steam Deck first-run layout,
   Arcade CRT, RetroAchievements, TAS movies, rewind/run-ahead, cheats, and the library.
 
-## Next (post-1.28.0)
+## Next (post-1.28.1)
 
 The full ordered backlog is in [ImplementationPlan.md](ImplementationPlan.md). The
 short version:
@@ -122,6 +128,9 @@ short version:
 
 **Product and UX**
 
+- Landed in 1.28.1: three-step Escape shortcut, stopping-core save/load handling
+  (#71232), netplay corrupt-disc error dialog (#71195), and confirmation that the OpenAL
+  shutdown warning no longer files a crash report (#71231).
 - Landed in 1.28.0: native Windows OpenGL child surface with DXGI flip-model
   presentation, `--library`, presentation/input pacing fixes, and deep-review fixes for
   IPC framing, orphan cheat cleanup, secure-token process handling, and soak/true-2x

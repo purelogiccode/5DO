@@ -1,7 +1,7 @@
 # Release Legal and Attribution Review
 
 **Date:** 2026-12-22
-**Release:** 1.28.0 (five self-contained bundles, Windows setup installers, and Linux packages)
+**Release:** 1.28.1 (five self-contained bundles, Windows setup installers, and Linux packages)
 **Status:** the 2026-11-25 `REL-13` license-compliance and relicense review is complete.
 The project **retains the FreeDO modified GNU LGPL** (non-commercial donationware) and
 resolves the 4DO game database as a separate **GPL-2.0** data component. Official Debian,
@@ -9,6 +9,13 @@ Ubuntu, Fedora, openSUSE, and Flathub channels remain **not eligible** under the
 terms.
 **Distribution model:** **donationware** - non-commercial, source-available, voluntary
 donations only (no sales). See [Licensing.md](Licensing.md).
+
+**1.28.1 scope:** three-step Escape shortcut and crash-report maintenance release. It
+changes the system Escape flow, fixes save/load while the core thread is stopping
+(#71232) and corrupt-disc errors during netplay joins (#71195), and confirms the OpenAL
+shutdown warning (#71231) is routed through `WithoutBugReport()`. No new third-party
+runtime packages, licenses, or dependency versions are introduced. The FreeDO modified
+LGPL and 4DO GPL-2.0 data component decisions are unchanged. The 1.28.0 scope follows.
 
 **1.28.0 scope:** Windows OpenGL presentation, pacing, and maintenance release. It adds
 a native Windows WGL child surface with DXGI flip-model presentation (`WGL_NV_DX_interop`
@@ -257,7 +264,7 @@ attribution portion.
 |---|---|---|---|
 | Release owner | Project owner (purelogiccode) | 2026-11-02 | Initial v1.0 donationware release |
 | Legal / distribution | Approved: FreeDO modified GNU LGPL, donationware | 2026-11-02 | Initial v1.0 release |
-| Attribution check | FreeDO/4DO/Opera, OpenAL Soft, Microsoft Visual C++, CHDSharp, MDSSharp, CCDSharp, SharpCompress, HQx, the 4DO database GPL-2.0 text, and NuGet notices shipped; .NET 11 embedded | 2026-12-22 | 1.28.0 bundle layout and dependency versions (XenoAtom 2.0.0, CHDSharp 1.7.9, MDSSharp 1.3.3, CCDSharp 1.0.5) |
+| Attribution check | FreeDO/4DO/Opera, OpenAL Soft, Microsoft Visual C++, CHDSharp, MDSSharp, CCDSharp, SharpCompress, HQx, the 4DO database GPL-2.0 text, and NuGet notices shipped; .NET 11 embedded | 2026-12-22 | 1.28.1 bundle layout and dependency versions (XenoAtom 2.0.0, CHDSharp 1.7.9, MDSSharp 1.3.3, CCDSharp 1.0.5) |
 | Bundle layout | Self-contained single-file CLI + desktop app; no separate runtime folder; Windows MSVC runtime app-local | 2026-11-20 | 1.17.x bundles |
 | License/relicense review | Retain FreeDO modified GNU LGPL; non-commercial donationware | 2026-11-25 | `REL-13`; no new license committed |
 | 4DO database provenance | GPL-2.0 data component; text in `docs/GPL-2.0.txt`; XML header added | 2026-11-25 | `REL-13`; database distribution resolved |

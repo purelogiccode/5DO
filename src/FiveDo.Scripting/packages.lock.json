@@ -26,21 +26,21 @@
       "fivedo.input": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.28.0, )",
-          "FiveDo.Platform": "[1.28.0, )"
+          "FiveDo.Core": "[1.28.1, )",
+          "FiveDo.Platform": "[1.28.1, )"
         }
       },
       "fivedo.platform": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.28.0, )"
+          "FiveDo.Core": "[1.28.1, )"
         }
       },
       "fivedo.tas": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.28.0, )",
-          "FiveDo.Input": "[1.28.0, )"
+          "FiveDo.Core": "[1.28.1, )",
+          "FiveDo.Input": "[1.28.1, )"
         }
       }
     }

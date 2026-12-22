@@ -1,11 +1,12 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.28.0, the Windows OpenGL
-presentation, pacing, and maintenance release on top of v1.27.0, the per-game
-configuration, per-game save states, and audio-sync release, which follows v1.26.0, the
-four-player encrypted netplay, ARM60 GDB stub, GPU hardware-encoder recording, and
-TAS-quality release, which follows v1.25.1, the deep-review bug-fix and packaging release
-on top of v1.25.0, the per-device controller mapping, live audio recovery, and
+All notable changes are recorded here. The project is at v1.28.1, the three-step Escape
+and crash-report maintenance release on top of v1.28.0, the Windows OpenGL presentation,
+pacing, and maintenance release, which follows v1.27.0, the per-game configuration,
+per-game save states, and audio-sync release, which follows v1.26.0, the four-player
+encrypted netplay, ARM60 GDB stub, GPU hardware-encoder recording, and TAS-quality
+release, which follows v1.25.1, the deep-review bug-fix and packaging release on top of
+v1.25.0, the per-device controller mapping, live audio recovery, and
 compatibility/performance release, which follows the v1.24.0 automatic-update,
 hardware-inspector, visual-patch-creator, and per-game-settings release, the v1.23.0
 runtime-patch, recording, notes, IPC, and CEL-profiling release, the v1.22.0 VRR and
@@ -13,6 +14,32 @@ paged library release, the 1.21.3 disc-browser maintenance release, the 1.21.2
 archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop lobby,
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
+
+## [1.28.1] - 2026-12-22
+
+### Changed
+
+- **Three-step Escape shortcut.** The first Escape press exits fullscreen (when active)
+  and pauses the game; the second press stops the emulation session and opens the game
+  library; the third press closes 5DO. The sequence resets when emulation resumes or
+  stops through another action, the quick menu opens, or the window loses focus; Escape
+  in the library without the sequence remains inert. README, UserGuide, Configuration,
+  DeveloperGuide, and TestCorpus were updated.
+
+### Fixed
+
+- **Save or load state while the core is stopping (#71232).** `SaveStateToCurrentSlot`
+  and `LoadSaveSlot` now catch `InvalidOperationException` from `CoreRunner.Invoke` and
+  report the failure in the status line and OSD instead of raising an unhandled UI
+  exception. The save-slots dialog and IPC save/load paths handle the same condition.
+- **Netplay disc hashing failures (#71195).** Netplay disc identity and content
+  fingerprint calculation now run through `NetplayDiscIdentity.TryCompute`, which catches
+  CHD/sector read errors and shows a Netplay error dialog instead of letting an
+  `IOException` escape the join handler.
+- **OpenAL fill-thread shutdown warning (#71231).** Confirmed already handled since
+  v1.26.0: the defensive warning when the fill thread cannot stop within one second is
+  routed through `WithoutBugReport()` and no longer files a crash report; the shutdown
+  guard itself is unchanged.
 
 ## [1.28.0] - 2026-12-22
 

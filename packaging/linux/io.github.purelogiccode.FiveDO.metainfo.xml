@@ -77,6 +77,18 @@
   </languages>
 
   <releases>
+    <release version="1.28.1" date="2026-12-22">
+       <description>
+         <p>
+           Three-step Escape shortcut and crash-report maintenance release: Escape exits
+           fullscreen and pauses, then stops the game and opens the library, then closes
+           5DO; save/load paths and IPC handle a stopping core thread without an
+           unhandled exception (#71232); netplay disc hashing reports corrupt-disc read
+           errors in a dialog (#71195); and the OpenAL shutdown warning is confirmed
+           non-reporting (#71231).
+         </p>
+       </description>
+    </release>
     <release version="1.28.0" date="2026-12-22">
        <description>
          <p>

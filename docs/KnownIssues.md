@@ -1,6 +1,11 @@
 # Known Issues
 
-**Snapshot:** 2026-12-22, v1.28.0. The 1.28.0 release adds the native Windows OpenGL
+**Snapshot:** 2026-12-22, v1.28.1. The 1.28.1 maintenance release changes Escape to a
+three-step shortcut (exit fullscreen and pause, stop the game and open the library, then
+close 5DO), fixes save/load while the core thread is stopping (#71232) across
+save-state/dialog/IPC paths, catches CHD/sector read failures during netplay disc hashing
+(#71195) with a Netplay error dialog, and confirms the OpenAL shutdown warning (#71231)
+is routed through `WithoutBugReport()`. The 1.28.0 release adds the native Windows OpenGL
 child surface with DXGI flip-model presentation (`WGL_NV_DX_interop`, WGL fallback, and
 local ReShade-style `opengl32.dll` proxy support), the `--library` launch flag, frame
 submission before rewind/host capture work, background DirectInput hot-plug enumeration,

@@ -2,7 +2,17 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release (2026-12-22):** v1.28.0 is the Windows OpenGL presentation, pacing,
+**Current release (2026-12-22):** v1.28.1 is a maintenance release on top of v1.28.0.
+It changes Escape to a three-step shortcut (exit fullscreen and pause, stop the game and
+open the library, then close 5DO), fixes save/load while the core thread is stopping
+(#71232) across save-state, save-slots dialog, and IPC paths, and handles CHD/sector read
+errors during netplay disc hashing (#71195) with a Netplay error dialog; the OpenAL
+shutdown warning (#71231) is confirmed routed through `WithoutBugReport()` since v1.26.0.
+No save-state format or recorded compatibility baseline changed; the 414-title unique
+baseline, 50/50 differential panel, and 375/378 beyond-title result carry forward. See
+§10.38 and [ReleaseNotes-1.28.1.md](ReleaseNotes-1.28.1.md).
+
+**Previous release (2026-12-22):** v1.28.0 is the Windows OpenGL presentation, pacing,
 and maintenance release on top of v1.27.0. It adds a native click-through WGL child
 surface and DXGI flip-model presentation (`WGL_NV_DX_interop`, with WGL `SwapBuffers`
 fallback and local ReShade-style `opengl32.dll` proxy support), the `--library` launch
@@ -2237,6 +2247,27 @@ differential panel, and 375/378 beyond-title result carry forward.
 | CI/docs/CodeQL/Scorecard | CI run [`51083743737`](https://github.com/purelogiccode/5DO/actions/runs/51083743737), Docs [`51083743248`](https://github.com/purelogiccode/5DO/actions/runs/51083743248), CodeQL [`51083743109`](https://github.com/purelogiccode/5DO/actions/runs/51083743109), and Scorecard [`51083743220`](https://github.com/purelogiccode/5DO/actions/runs/51083743220) passed on `a3be3ce5` |
 | Platform runtime | [`51083743512`](https://github.com/purelogiccode/5DO/actions/runs/51083743512) passed on `a3be3ce5` (Linux arm64, Windows arm64, macOS arm64) |
 | Release assets | [`v1.28.0`](https://github.com/purelogiccode/5DO/releases/tag/v1.28.0) release workflow [`51091341962`](https://github.com/purelogiccode/5DO/actions/runs/51091341962) published 19 assets (five bundles, macOS DMG, both Windows setup installers, Linux `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak, both checksum manifests); **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64 bundle reports `5DO 1.28.0`, passes `selftest` (`ok=true`) and `FRONTEND SMOKE OK 1.28.0`, and contains 0 PDB/XML files; AUR `PKGBUILD` updated to 1.28.0 checksums (`288485f5...` x64, `a8362ea4...` arm64) |
+
+### 10.38 v1.28.1 release validation (2026-12-22)
+
+**Pre-tag validation:** v1.28.1 is a maintenance release on top of v1.28.0. It changes
+Escape to a three-step shortcut, fixes save/load while the core thread is stopping
+(#71232) and corrupt-disc errors during netplay joins (#71195), and confirms the OpenAL
+shutdown warning (#71231) is routed through `WithoutBugReport()`. No save-state format or
+recorded compatibility baseline changed; the 414-title unique baseline, 50/50
+differential panel, and 375/378 beyond-title result carry forward.
+
+| Check | Result |
+|---|---|
+| Debug/Release build | 0 warnings, 0 errors |
+| Unit/integration suites | **3,792/3,792** in Debug and **3,792/3,792** in Release |
+| Formatting | `dotnet format 5DO.sln --verify-no-changes` clean |
+| Inspect Code | `jb inspectcode 5DO.sln --severity=WARNING` 0 findings |
+| Docs | `mkdocs build --strict` and `python tools/generate-compat-site.py --check` success |
+| Desktop smoke | `FRONTEND SMOKE OK 1.28.1` |
+| CI/docs/CodeQL/Scorecard | pending |
+| Platform runtime | pending |
+| Release assets | `v1.28.1` tag release workflow pending |
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

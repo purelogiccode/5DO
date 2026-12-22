@@ -16,19 +16,18 @@
   <a href="https://github.com/purelogiccode/5DO/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License"></a>
 </p>
 
-!!! important "v1.28.0 Windows OpenGL presentation, pacing, and maintenance release"
-    5DO is at v1.28.0. The Windows OpenGL renderer now hosts a native click-through WGL
-    child surface with its own swapchain and DXGI flip-model presentation (when
-    `WGL_NV_DX_interop` is available, with WGL `SwapBuffers` fallback), keeping local
-    ReShade-style `opengl32.dll` injectors off the library UI and enabling Independent
-    Flip/VRR fullscreen presentation. It adds the `--library` launch flag, submits
-    frames before rewind/host capture work, moves DirectInput hot-plug enumeration off
-    the emulation thread, and fixes IPC response framing, orphan cheat cleanup,
-    secure-token process handling, and soak/true-2x tooling. The 1.27.0 editable
-    per-game config files and save-state directories, 1.26.0 encrypted four-player
-    netplay, ARM60 GDB stub, GPU recording, TAS quality pass, unsigned Windows
-    x64/arm64 setup installers, and earlier per-device controller mapping and live
-    audio recovery remain included.
+!!! important "v1.28.1 three-step Escape and crash-report maintenance release"
+    5DO is at v1.28.1. Escape now leaves fullscreen and pauses on the first press, stops
+    the game and opens the library on the second, and closes 5DO on the third. This
+    release fixes save/load while the core thread is stopping (#71232) and corrupt-disc
+    errors during netplay joins (#71195), and confirms the OpenAL shutdown warning
+    (#71231) already avoids crash reports. The 1.28.0 Windows native OpenGL child surface
+    with DXGI flip-model presentation (WGL fallback and local ReShade-style
+    `opengl32.dll` proxy support), `--library`, pacing fixes, and deep-review fixes remain
+    included, along with the 1.27.0 editable per-game config files and save-state
+    directories, 1.26.0 encrypted four-player netplay, ARM60 GDB stub, GPU recording, TAS
+    quality pass, unsigned Windows x64/arm64 setup installers, and earlier per-device
+    controller mapping and live audio recovery.
     **Windows x64, Linux x64, and macOS arm64** are validated targets; Linux arm64 and
     Windows arm64 pass the native runtime smoke. No BIOS ROMs, game images, or extracted
     game assets are distributed here; supply legally obtained files.
@@ -86,10 +85,21 @@
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
-| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.28.0.md) |
+| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.28.1.md) |
 | Read the license and attribution rules | [Licensing](Licensing.md), [project license](https://github.com/purelogiccode/5DO/blob/master/LICENSE), [third-party notices](https://github.com/purelogiccode/5DO/blob/master/THIRD-PARTY-NOTICES.md) |
 
 ## Current snapshot
+
+**2026-12-22, v1.28.1 three-step Escape and crash-report maintenance release.**
+Escape exits fullscreen and pauses on the first press, stops the game and opens the
+library on the second, and closes 5DO on the third, resetting on resume, a non-Escape
+stop, quick-menu open, or focus loss. Save/load state paths, the save-slots dialog, and
+IPC save/load handle a stopping core thread cleanly (#71232); netplay disc identity and
+content hashing report CHD/sector read errors through a Netplay error dialog (#71195);
+and the OpenAL shutdown warning (#71231) is confirmed routed through `WithoutBugReport()`
+since v1.26.0. The v1.28.1 tag triggers the native release workflow that publishes the
+five bundles, macOS DMG, Windows setup installers, Linux packages, and checksum
+manifests.
 
 **2026-12-22, v1.28.0 Windows OpenGL presentation, pacing, and maintenance release.**
 The Windows OpenGL renderer hosts a native click-through WGL child surface with a DXGI
