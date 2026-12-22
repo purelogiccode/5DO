@@ -43,6 +43,27 @@ public sealed class M2BoardConfig
     /// <summary>Gets the CDE system configuration register value (arcade boards).</summary>
     public uint SystemConfig { get; init; } = M2Cde.ArcadeSystemConfig;
 
+    /// <summary>Creates the 3DO M2 home FZ-35S/FZ-21S board configuration.</summary>
+    /// <returns>The home M2 configuration.</returns>
+    public static M2BoardConfig CreateHomeFz35s()
+    {
+        return new M2BoardConfig
+        {
+            SetName = "3do_m2",
+            RamBank1Megabytes = 4,
+            RamBank2Megabytes = 4,
+            Raster = M2RasterPreset.HomeNtsc,
+            VideoResolutionLow = false,
+            DefaultDipSwitches = 0xFF,
+            HasTimekeeper = false,
+            HasYmz280b = false,
+            InputProfile = M2InputProfile.Polystar,
+            GunXMax = 639,
+            GunYMax = 239,
+            SystemConfig = M2Cde.HomeSystemConfig,
+        };
+    }
+
     /// <summary>Creates the Tobe! Polystars board configuration.</summary>
     /// <returns>The Polystars configuration.</returns>
     public static M2BoardConfig CreatePolystar()

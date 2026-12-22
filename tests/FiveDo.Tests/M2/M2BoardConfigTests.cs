@@ -59,4 +59,30 @@ public sealed class M2BoardConfigTests
             Assert.Equal(item.Profile == M2InputProfile.LightGun ? 0x7800 : 0, machine.Io0.PeekRegister(4));
         }
     }
+
+    [Fact]
+    public void HomeFz35sConfigMatchesHomeBiosConstants()
+    {
+        M2BoardConfig config = M2BoardConfig.CreateHomeFz35s();
+        Assert.Equal("3do_m2", config.SetName);
+        Assert.Equal(4, config.RamBank1Megabytes);
+        Assert.Equal(4, config.RamBank2Megabytes);
+        Assert.Equal(M2RasterPreset.HomeNtsc, config.Raster);
+        Assert.False(config.VideoResolutionLow);
+        Assert.False(config.HasTimekeeper);
+        Assert.False(config.HasYmz280b);
+        Assert.Equal(M2Cde.HomeSystemConfig, config.SystemConfig);
+        Assert.Equal(0xFFFF_F7FBu, config.SystemConfig);
+
+        var machine = new M2Machine(config, new byte[0x200]);
+        Assert.Equal(8 * 1024 * 1024, machine.Ram.Size);
+        Assert.Equal(0xFFFF_F7FBu, machine.Cde.SystemConfig);
+        Assert.True(machine.Timing.RefreshRateHz is > 59.939 and < 59.941);
+        Assert.Equal(M2RasterPreset.HomeNtsc, machine.Timing.Preset);
+        Assert.Equal(768, machine.Timing.Width);
+        Assert.Equal(262, machine.Timing.Height);
+        Assert.Equal(new M2FrameCrop(112, 18, 640, 240),
+            new M2FrameCrop(machine.Timing.VisibleX, machine.Timing.VisibleY, machine.Timing.VisibleWidth, machine.Timing.VisibleHeight));
+    }
+
 }

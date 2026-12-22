@@ -17,6 +17,12 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     /// <summary>Arcade board system configuration value used by the Konami M2 sets.</summary>
     public const uint ArcadeSystemConfig = 0x6365_9000;
 
+    /// <summary>
+    /// 3DO M2 home FZ-35S active-low system configuration: player system, Japanese
+    /// language, BT9103 NTSC video encoder, and Asahi DAC audio configuration.
+    /// </summary>
+    public const uint HomeSystemConfig = 0xFFFF_F7FB;
+
     private const uint RegDeviceId = 0x000;
     private const uint RegVersion = 0x004;
     private const uint RegSdbgCntl = 0x00C;

@@ -31,6 +31,17 @@ No ROMs, BIOS images, CHDs, or captured game content are committed to the reposi
   ROM definition. Copies are placed in `G:\MAME\MAME Roms\3do_m2.zip` and
   `G:\MAME\MAME Bios Devices\3do_m2.zip`. MAME's `3do_m2` machine remains a disabled
   `CONS` stub, so the home prototypes still need a home machine model.
+- Additional user collection at `J:\3DO_M2` (2026-12-22): `3do_m2.zip` (same verified
+  `fz35_jpn.bin`), home/prototype OperaFS ISOs `multimega.iso` (15 MB, 358 entries),
+  `poly-wip4.iso` in `poly-wip4.iso.zip` (20 MB, 354 entries), and `ponponland.iso`
+  (629 MB, 1,370 entries); `MESS_0.149_CHD_3do_m2.zip` (old 487 MB IMSA CHD duplicate);
+  `Minerva_Myrient/.../3DO M2 Portfolio OS (World) (v3.0).zip` (local reference source
+  snapshot: `m2 src pre-release.zip` + `portfolio_os_m2-master.zip`); physical-model
+  packs (`3DO_M2_3D_Logo...`, `3DO_M2_Kiosk...`) and standard GMC/Pontiac ISO9660/UDF
+  DVD images; arcade raw BIN/CUE/TOC dumps for Battle Tryst AAA/JAA/JAC, Tobe Polystars
+  JAA, Heat of Eleven EAA, Hell Night EAA, Total Vice AAB/AAC/EAC/EBA/UAC and JAD.rar,
+  `World Soccer Championship JAA`, and `Evil Night to Hell Night Conversion`.
+  None of these files are committed.
 
 ## MAME oracle build
 
@@ -147,7 +158,10 @@ they are local-only and must not be committed because they contain game code.
 - `M2BoardConfig` provides factories for Polystars, Total Vice, Battle Tryst, Heat of
   Eleven '98, Evil Night, and Hell Night matching MAME's RAM/raster/DIP/optional-device/
   input profiles; synthetic tests construct each machine and verify its wiring.
-- `tests/FiveDo.Tests/M2` now has 96 passing tests covering scheduler ordering/state,
+  `CreateHomeFz35s()` adds the separate home FZ-35S/FZ-21S configuration (8 MB RAM,
+  `M2RasterPreset.HomeNtsc` 59.94 Hz 640x240 field preview, and
+  `M2Cde.HomeSystemConfig` active-low straps).
+- `tests/FiveDo.Tests/M2` now has 99 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
@@ -161,8 +175,9 @@ they are local-only and must not be committed because they contain game code.
   the PPC 64-bit lane mask, Triangle Engine register/write-mode/interrupt/list-command/
   state tests, MAME-hash rendering tests for solid/16-32 bpp/strip-fan/textured/
   perspective/bilinear/multiply/blend/Z/clip/dither/compressed-TEXLOAD scenarios, and
-  local-media-gated Polystars boot/500 ms render tests (skip cleanly without `G:\MAME`
-  media). The M1 trace replay stops at the first `MSR[POW]` sleep
+  local-media-gated Polystars boot/500 ms render tests, FZ-35S BIOS boot-screen test,
+  and home-prototype ISO mount tests (skip cleanly without local media). The M1 trace
+  replay stops at the first `MSR[POW]` sleep
   state because local MAME 0.289 executes the POW idle loop while the pinned reference
   tree sleeps until an interrupt; the C# core follows the pinned tree.
 - Local Polystars boot (`623b01.8q` + `93c46.7k` + `623jaa02.chd`) reaches the OS POW
@@ -329,6 +344,35 @@ they are local-only and must not be committed because they contain game code.
   emulated framebuffer; compare framebuffer dumps or later checkpoints for exact game
   parity. Battle Tryst, Heat of Eleven '98, Evil Night and Hell Night still need
   service-menu, input/gameplay and MPEG intro/FMV validation.
+- `World Soccer Championship JAA` raw cue/bin mounts as OperaFS (9 entries, 7,758,673-byte
+  `launchMe.m2`) and with the `heatof11` configuration matches MAME 0.289 at 5 s
+  `DEVICE CHECK` (`VER.: JAA`) and at the subsequent black screen (10 s); both stop at
+  the same point, so this Japanese variant needs matching board protection/boot media
+  or shares a MAME limitation.
+
+### Home FZ-35S prototype research (M9)
+
+- `M2BoardConfig.CreateHomeFz35s()` + `M2RasterPreset.HomeNtsc` reproduce the home
+  bootcode's 59.94 Hz NTSC field timing (`BV_NTSC` 640x240 active within 768x262) and
+  home CDE active-low system straps (`0xFFFFF7FB`: player, Japanese, BT9103 NTSC,
+  Asahi DAC). With `J:\3DO_M2\3do_m2.zip` expanded to `fz35_jpn.bin` (1 MB), the
+  FZ-35S BIOS reaches its `Please Wait . . .` boot screen in `<1 s` of emulated time;
+  BootGlobals at `0x40002000` reports BusClock 33,333,333 Hz, CPUClock 66,666,667 Hz,
+  TicksPerSec 8,333,333, 8 MB RAM, and a 0x96000-byte 640x480x16 framebuffer. The
+  unmodified Ntsc 59.36 Hz preset had caused the bootcode to measure 34/68 MHz (and an
+  invalid CDE SystemConfig caused an early `b .` panic after `BootGlobals` setup).
+- The local BIOS-gated test asserts the clock fields, the 768x262/`(112,18,640,240)`
+  boot-field crop, and a non-empty `Please Wait . . .` frame. Full 480-line interlace
+  (alternating VDL0/VDL1 fields) is not implemented by the current VDU model; the
+  committed preset is a 240-line field preview.
+- New home/prototype OperaFS images (`multimega.iso`, `poly-wip4.iso`, `ponponland.iso`)
+  mount with the existing parser, and `portfolio_os_m2-master.zip` / `m2 src
+  pre-release.zip` locally document the bootcode, Portfolio OS, hardware registers and
+  LCCD CD protocol. The next boot blocker is home CD: CDE `CDE_CD_CMD_WRT` /
+  `CDE_CD_STS_RD` command/status FIFOs, CD DMA channels, CDSFL/DMAC interrupts, and
+  esoteric LCCD drive commands used by DIPIR to load `System.m2`/OS. `imsa racing.chd`
+  does not mount because its sector-0 volume header is shifted by 16 bytes (old dump
+  padding artifact), not because of an OperaFS parser gap.
 
 ### M6 Polystars input smoke
 

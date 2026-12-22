@@ -48,6 +48,86 @@ public sealed class M2BootTraceTests
     }
 
     [Fact]
+    public void Machine_HomeFz35sBiosBootsToWaitScreenWithLocalBios()
+    {
+        string? biosPath = null;
+        if (File.Exists(@"J:\3DO_M2\3do_m2.zip"))
+        {
+            biosPath = @"J:\3DO_M2\3do_m2.zip";
+        }
+        else if (File.Exists(@"G:\MAME\MAME Roms\3do_m2.zip"))
+        {
+            biosPath = @"G:\MAME\MAME Roms\3do_m2.zip";
+        }
+
+        if (biosPath is null)
+        {
+            return;
+        }
+
+        byte[]? bootRom = TryReadZipEntry(biosPath, "fz35_jpn.bin");
+        if (bootRom is null)
+        {
+            return;
+        }
+
+        var machine = new M2Machine(M2BoardConfig.CreateHomeFz35s(), bootRom);
+        machine.RunMilliseconds(2000);
+        Assert.Equal(M2RasterPreset.HomeNtsc, machine.Timing.Preset);
+        Assert.Equal(33_333_333u, machine.Ram.ReadUInt32(0x2010));
+        Assert.Equal(66_666_667u, machine.Ram.ReadUInt32(0x2014));
+        Assert.Equal(8_333_333u, machine.Ram.ReadUInt32(0x2018));
+        Assert.Equal(8u * 1024 * 1024, machine.Ram.ReadUInt32(0x2020));
+        Assert.InRange(machine.Cpu1.Pc, 0x2000_0000u, 0x200F_FFFFu);
+
+        M2RawFrame frame = machine.Vdu.RenderFrame(0);
+        Assert.Equal(768, frame.Width);
+        Assert.Equal(262, frame.Height);
+        Assert.Equal(M2PixelFormat.Bgra8888, frame.PixelFormat);
+        Assert.Equal(new M2FrameCrop(112, 18, 640, 240), frame.Crop!.Value);
+        Span<uint> pixels = MemoryMarshal.Cast<byte, uint>(frame.Pixels.Span);
+        int nonBlack = 0;
+        for (int y = 18; y < 258; y++)
+        {
+            int row = y * 768;
+            for (int x = 112; x < 752; x++)
+            {
+                if (pixels[row + x] != 0xFF00_0000u)
+                {
+                    nonBlack++;
+                }
+            }
+        }
+
+        Assert.InRange(nonBlack, 700, 900);
+    }
+
+    [Fact]
+    public void HomePrototypeIsos_MountWithOperaFileSystem()
+    {
+        const string multimegaPath = @"J:\3DO_M2\multimega.iso";
+        const string ponponlandPath = @"J:\3DO_M2\ponponland.iso";
+        if (!File.Exists(multimegaPath) || !File.Exists(ponponlandPath))
+        {
+            return;
+        }
+
+        using IDiscSource multimega = DiscImageFactory.Open(multimegaPath);
+        OperaFileSystem multimegaFs = OperaFileSystem.Mount(multimega);
+        Assert.Equal("CD-ROM", multimegaFs.Label);
+        Assert.True(multimegaFs.Entries.Count >= 300);
+        Assert.Contains(multimegaFs.Entries, e => string.Equals(e.Path, @"\LaunchMe.m2", StringComparison.Ordinal) && !e.IsDirectory && e.Size == 32305);
+        Assert.Contains(multimegaFs.Entries, e => string.Equals(e.Path, @"\System\Audio\aiff\sinewave.aiff", StringComparison.Ordinal) && !e.IsDirectory);
+
+        using IDiscSource ponponland = DiscImageFactory.Open(ponponlandPath);
+        OperaFileSystem ponponlandFs = OperaFileSystem.Mount(ponponland);
+        Assert.Equal("CD-ROM", ponponlandFs.Label);
+        Assert.True(ponponlandFs.Entries.Count >= 1000);
+        Assert.Contains(ponponlandFs.Entries, e => string.Equals(e.Path, @"\LaunchMe.m2", StringComparison.Ordinal) && !e.IsDirectory && e.Size == 2_093_955);
+        Assert.Contains(ponponlandFs.Entries, e => string.Equals(e.Path, @"\System.m2\Audio\dsp\add.dsp", StringComparison.Ordinal) && !e.IsDirectory);
+    }
+
+    [Fact]
     public void Machine_PolystarRendersBootPatternWithLocalMedia()
     {
         const string romZipPath = @"G:\MAME\MAME Roms\polystar.zip";

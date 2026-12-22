@@ -13,6 +13,13 @@ public enum M2RasterPreset
 
     /// <summary>512x384 high-resolution raster from Heat of Eleven '98 / Hell Night.</summary>
     ArcRes,
+
+    /// <summary>
+    /// 3DO M2 home FZ-35S/FZ-21S 59.94 Hz NTSC field timing used by the Portfolio
+    /// boot code (<c>BV_NTSC_*</c>): 640x240 active pixels within a 768x262 raster.
+    /// Full 480-line interlace is a later video-model step.
+    /// </summary>
+    HomeNtsc,
 }
 
 /// <summary>
@@ -120,6 +127,16 @@ public sealed class M2ScreenTiming
                 384,
                 CpuClock * 684ul * 416ul,
                 16_934_500ul),
+            M2RasterPreset.HomeNtsc => new M2ScreenTiming(
+                preset,
+                768,
+                262,
+                112,
+                18,
+                640,
+                240,
+                CpuClock * 1_000_000ul,
+                59_940_000ul),
             _ => throw new ArgumentOutOfRangeException(nameof(preset), preset, "Unknown M2 raster preset."),
         };
     }
