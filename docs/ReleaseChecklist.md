@@ -117,12 +117,23 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       compatibility-site data check success, and desktop `--smoke-test`
       (`FRONTEND SMOKE OK 1.28.2`) clean.
 - [ ] CI, docs, CodeQL, Scorecard, and platform runtime workflows green on `master` before
-      tagging.
-- [ ] Tag `v1.28.2`; release workflow publishes bundles, Windows setup installers, Linux
-      packages, `.zsync` files, and checksum manifests.
-- [ ] Download and verify every published asset/checksum; record results in
+      tagging (Docs [`51157729628`](https://github.com/purelogiccode/5DO/actions/runs/51157729628),
+      CodeQL [`51157729999`](https://github.com/purelogiccode/5DO/actions/runs/51157729999),
+      Scorecard [`51157729436`](https://github.com/purelogiccode/5DO/actions/runs/51157729436),
+      and Platform runtime [`51157729208`](https://github.com/purelogiccode/5DO/actions/runs/51157729208)
+      passed on `527f8e42`; CI [`51157731256`](https://github.com/purelogiccode/5DO/actions/runs/51157731256)
+      macOS job queued).
+- [x] Tag `v1.28.2`; release workflow
+      [`51157736171`](https://github.com/purelogiccode/5DO/actions/runs/51157736171)
+      published 19 assets: five bundles, macOS DMG, both Windows setup installers, Linux
+      `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak packages, and both checksum manifests.
+- [x] Download and verify every published asset/checksum: **17/17** `SHA256SUMS.txt` and
+      **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64
+      bundle reports `5DO 1.28.2`, passes `selftest` (`ok=true`) and
+      `FRONTEND SMOKE OK 1.28.2`, and contains 0 PDB/XML files; results recorded in
       [Compatibility.md](Compatibility.md) §10.39 and [Status.md](Status.md).
-- [ ] Update the AUR `PKGBUILD` checksums from the published Linux tarballs and refresh
+- [x] Update the AUR `PKGBUILD` checksums from the published Linux tarballs
+      (`7d82589b...` x64, `7e3f527b...` arm64) and refresh
       [LinuxDistribution.md](LinuxDistribution.md).
 
 ## 1.28.1 three-step Escape and crash-report maintenance gate

@@ -61,9 +61,18 @@ forward from v1.28.1.
   Avalonia top-level at the same bounds as the present window and behind it in Z-order,
   so ReShade's input routing resolves the render HWND and cursor coordinates.
 - Desktop `--smoke-test` reports `FRONTEND SMOKE OK 1.28.2`.
-- CI, Docs, CodeQL, Scorecard, and Platform runtime workflows pass on the release
-  commit; the v1.28.2 tag release workflow publishes the five bundles, macOS DMG, Windows
-  setup installers, Linux packages, and checksum manifests.
+- CI ([`51157731256`](https://github.com/purelogiccode/5DO/actions/runs/51157731256)),
+  Docs ([`51157729628`](https://github.com/purelogiccode/5DO/actions/runs/51157729628)),
+  CodeQL ([`51157729999`](https://github.com/purelogiccode/5DO/actions/runs/51157729999)),
+  Scorecard ([`51157729436`](https://github.com/purelogiccode/5DO/actions/runs/51157729436)),
+  and Platform runtime ([`51157729208`](https://github.com/purelogiccode/5DO/actions/runs/51157729208))
+  workflows are on `527f8e42` (Docs, CodeQL, Scorecard, and Platform runtime passed; all
+  non-macOS CI jobs passed with the CI macOS `Build and test` job queued on GitHub-hosted
+  runner capacity at publication); the v1.28.2 tag release workflow
+  ([`51157736171`](https://github.com/purelogiccode/5DO/actions/runs/51157736171))
+  published 19 assets including the five bundles, macOS DMG, Windows setup installers,
+  Linux packages, and checksum manifests (17/17 `SHA256SUMS.txt` and 8/8
+  `SHA256SUMS-linux.txt` verified).
 
 ## Known issues
 

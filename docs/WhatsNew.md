@@ -23,10 +23,11 @@ Validation: **3,792/3,792 tests** in both Debug and Release, Debug/Release build
 0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode (0 results),
 `mkdocs --strict` plus the compatibility-site data check, Windows `--gl-probe` with the
 local ReShade `opengl32.dll` proxy (`ok=true` on the DXGI flip-model + WGL swap-hook
-path), and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.28.2`). CI, Docs, CodeQL,
-Scorecard, and Platform runtime workflows pass on the release commit; the v1.28.2 tag
-triggers the native release workflow that publishes the five bundles, macOS DMG, Windows
-setup installers, Linux packages, and checksum manifests.
+path), and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.28.2`). Docs, CodeQL, Scorecard,
+and Platform runtime workflows passed on the release commit, and the CI run's macOS job
+was queued on GitHub-hosted runner capacity while all other CI jobs passed; the v1.28.2
+tag triggers the native release workflow that publishes the five bundles, macOS DMG,
+Windows setup installers, Linux packages, and checksum manifests.
 
 ## 1.28.1 - 2026-12-22
 

@@ -432,10 +432,10 @@ demand; do not start with it. The maintained reference copy, with build and subm
 steps, is `packaging/linux/aur/` in this repository.
 
 ```bash
-# PKGBUILD sketch for 5do-bin (checksums from the published v1.28.0 release).
+# PKGBUILD sketch for 5do-bin (checksums from the published v1.28.2 release).
 # The maintained copy is packaging/linux/aur/PKGBUILD.
 pkgname=5do-bin
-pkgver=1.28.0
+pkgver=1.28.2
 pkgrel=1
 pkgdesc="3DO Interactive Multiplayer emulator"
 arch=('x86_64' 'aarch64')
@@ -455,8 +455,8 @@ _asset="5do-$pkgver-$_rid.tar.gz"
 
 source=("$url/releases/download/v$pkgver/$_asset")
 noextract=("$_asset")
-sha256sums_x86_64=('288485f5a408fed8b4b6c6f08641234b3969311515470a69a25b9ac4e1fbf399')
-sha256sums_aarch64=('a8362ea4c57eabb32d2c70de992ac0c6f5748b51fa5f8927e18b3aa54ecb4474')
+sha256sums_x86_64=('7d82589b82e6ed56d788f729031c7df3e3fbe748d1b1224bdceacab781cfb107')
+sha256sums_aarch64=('7e3f527b28026be281204b4771337b3f89d9bc733c2e47d544fa874c9f866cb3')
 
 package() {
   install -d "$pkgdir/opt/5do"

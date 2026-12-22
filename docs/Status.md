@@ -13,7 +13,21 @@ validation: Debug and Release suites **3,792/3,792** each, Debug/Release build
 --severity=WARNING` (0 results), `mkdocs build --strict` and compatibility-site data
 check, Windows `--gl-probe` with the local ReShade 6.9.0 `opengl32.dll` proxy
 (`ok=true`, `DXGI flip-model + WGL swap hook`), and desktop `--smoke-test`
-(`FRONTEND SMOKE OK 1.28.2`). Details: [ReleaseNotes-1.28.2.md](ReleaseNotes-1.28.2.md),
+(`FRONTEND SMOKE OK 1.28.2`). Docs
+([`51157729628`](https://github.com/purelogiccode/5DO/actions/runs/51157729628)), CodeQL
+([`51157729999`](https://github.com/purelogiccode/5DO/actions/runs/51157729999)), and
+Scorecard ([`51157729436`](https://github.com/purelogiccode/5DO/actions/runs/51157729436))
+passed on `527f8e42`, and Platform runtime
+([`51157729208`](https://github.com/purelogiccode/5DO/actions/runs/51157729208)) passed;
+CI run [`51157731256`](https://github.com/purelogiccode/5DO/actions/runs/51157731256) has
+all non-macOS jobs passed with the macOS `Build and test` job queued on GitHub-hosted
+runner capacity at publication. Release workflow
+[`51157736171`](https://github.com/purelogiccode/5DO/actions/runs/51157736171) published
+19 assets with **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` verified,
+and the extracted win-x64 bundle reports `5DO 1.28.2`, passes `selftest` (`ok=true`) and
+`FRONTEND SMOKE OK 1.28.2`, and contains 0 PDB/XML files. The AUR `PKGBUILD` carries the
+published Linux tarball checksums (`7d82589b...` x64, `7e3f527b...` arm64). Details:
+[ReleaseNotes-1.28.2.md](ReleaseNotes-1.28.2.md),
 [Compatibility.md](Compatibility.md) §10.39, [TestCorpus.md](TestCorpus.md),
 [ImplementationPlan.md](ImplementationPlan.md), and
 [ReleaseChecklist.md](ReleaseChecklist.md).

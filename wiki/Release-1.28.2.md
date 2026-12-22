@@ -21,10 +21,19 @@ compatibility baselines are unchanged.
   build, format, InspectCode (0 results), `mkdocs --strict`, compatibility-site data
   check, Windows `--gl-probe` with the local ReShade 6.9.0 `opengl32.dll` proxy
   (`ok=true`, `DXGI flip-model + WGL swap hook`), and desktop smoke
-  (`FRONTEND SMOKE OK 1.28.2`) passed. CI, Docs, CodeQL, Scorecard, and Platform runtime
-  workflows pass on the release commit; the v1.28.2 tag release workflow publishes the
-  five bundles, macOS DMG, Windows setup installers, Linux packages, and checksum
-  manifests.
+  (`FRONTEND SMOKE OK 1.28.2`) passed. Docs
+  ([`51157729628`](https://github.com/purelogiccode/5DO/actions/runs/51157729628)), CodeQL
+  ([`51157729999`](https://github.com/purelogiccode/5DO/actions/runs/51157729999)),
+  Scorecard ([`51157729436`](https://github.com/purelogiccode/5DO/actions/runs/51157729436)),
+  and Platform runtime ([`51157729208`](https://github.com/purelogiccode/5DO/actions/runs/51157729208))
+  passed on `527f8e42`; CI
+  ([`51157731256`](https://github.com/purelogiccode/5DO/actions/runs/51157731256)) had all
+  non-macOS jobs passed with the macOS `Build and test` job queued on GitHub-hosted runner
+  capacity at publication. The v1.28.2 tag release workflow
+  ([`51157736171`](https://github.com/purelogiccode/5DO/actions/runs/51157736171))
+  published 19 assets including the five bundles, macOS DMG, Windows setup installers,
+  Linux packages, and checksum manifests (17/17 `SHA256SUMS.txt` and 8/8
+  `SHA256SUMS-linux.txt` verified).
 
 See [WhatsNew](https://purelogiccode.github.io/5DO/WhatsNew.html) and
 [ReleaseNotes-1.28.2](https://purelogiccode.github.io/5DO/ReleaseNotes-1.28.2.html) for

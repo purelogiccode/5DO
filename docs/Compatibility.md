@@ -2305,9 +2305,9 @@ carry forward.
 | Docs | `mkdocs build --strict` and `python tools/generate-compat-site.py --check` success |
 | Windows ReShade proxy probe | `--gl-probe` with ReShade 6.9.0 as local `opengl32.dll`: `ok=true`, `DXGI flip-model + WGL swap hook`, 0 renderer bytes/frame; the WGL drawable is a visible child of the Avalonia top-level at the same bounds as the present child and behind it in Z-order |
 | Desktop smoke | `FRONTEND SMOKE OK 1.28.2` |
-| CI/docs/CodeQL/Scorecard | pending |
-| Platform runtime | pending |
-| Release assets | `v1.28.2` tag release workflow pending |
+| CI/docs/CodeQL/Scorecard | Docs [`51157729628`](https://github.com/purelogiccode/5DO/actions/runs/51157729628), CodeQL [`51157729999`](https://github.com/purelogiccode/5DO/actions/runs/51157729999), and Scorecard [`51157729436`](https://github.com/purelogiccode/5DO/actions/runs/51157729436) passed on `527f8e42`; CI [`51157731256`](https://github.com/purelogiccode/5DO/actions/runs/51157731256) has all non-macOS jobs passed with the macOS `Build and test` job queued on GitHub-hosted runner capacity at publication |
+| Platform runtime | [`51157729208`](https://github.com/purelogiccode/5DO/actions/runs/51157729208) passed on `527f8e42` (Linux arm64, Windows arm64, macOS arm64) |
+| Release assets | [`v1.28.2`](https://github.com/purelogiccode/5DO/releases/tag/v1.28.2) release workflow [`51157736171`](https://github.com/purelogiccode/5DO/actions/runs/51157736171) published 19 assets (five bundles, macOS DMG, both Windows setup installers, Linux `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak, both checksum manifests); **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64 bundle reports `5DO 1.28.2`, passes `selftest` (`ok=true`) and `FRONTEND SMOKE OK 1.28.2`, and contains 0 PDB/XML files; AUR `PKGBUILD` updated to 1.28.2 checksums (`7d82589b...` x64, `7e3f527b...` arm64) |
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
