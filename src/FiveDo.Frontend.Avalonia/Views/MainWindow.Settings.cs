@@ -767,7 +767,7 @@ public partial class MainWindow
         _ = e;
         _ = sender;
         CloseQuickMenu(resume: false);
-        AsyncEvent.Run(StopEmulationAsync, "stopping emulation");
+        AsyncEvent.Run(() => StopEmulationAsync(), "stopping emulation");
     }
 
     [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]

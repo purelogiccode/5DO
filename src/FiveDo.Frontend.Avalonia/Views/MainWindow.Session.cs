@@ -121,7 +121,7 @@ public partial class MainWindow
             WriteAutoSavePause = () => WriteAutoSave("pause"),
             LogEmulationPaused = () => _logger.ForCategory(LogCategory.Host).Information("Emulation paused."),
             SetPlayState = SetPlayState,
-            ShowLibraryView = ShowLibraryView,
+            ShowLibraryView = () => ShowLibraryView(),
         });
         StatusText.Text = showLibrary ? "Emulation stopped." : "Emulation paused.";
     }
@@ -131,10 +131,10 @@ public partial class MainWindow
     {
         _ = e;
         _ = sender;
-        AsyncEvent.Run(StopEmulationAsync, "stopping emulation");
+        AsyncEvent.Run(() => StopEmulationAsync(), "stopping emulation");
     }
 
-    private async Task StopEmulationAsync()
+    private async Task StopEmulationAsync(bool preserveEscapeSequence = false)
     {
         bool stopped = await _gameSession.StopAsync(new GameSessionStopContext
         {
@@ -144,7 +144,10 @@ public partial class MainWindow
             ClearFocusAndEscape = () =>
             {
                 _focusPause.Clear();
-                _escapeQuit.Disarm();
+                if (!preserveEscapeSequence)
+                {
+                    _escapeQuit.Disarm();
+                }
             },
             ResetGamepadHotkeys = () => _gamepad?.ResetHotkeyState(),
             HideLoadingOverlay = HideLoadingOverlay,
@@ -174,17 +177,26 @@ public partial class MainWindow
                 InvalidateHardwareSnapshot();
             },
             SetPlayState = SetPlayState,
-            ShowLibraryView = ShowLibraryView,
-            SetStoppedStatus = () => StatusText.Text = "Emulation stopped.",
+            ShowLibraryView = () => ShowLibraryView(disarmEscape: !preserveEscapeSequence),
+            SetStoppedStatus = () => StatusText.Text = preserveEscapeSequence
+                ? "Emulation stopped. Press Escape again to close 5DO."
+                : "Emulation stopped.",
             LogEmulationStopped = () => _logger.ForCategory(LogCategory.Host).Information("Emulation stopped."),
         }).ConfigureAwait(true);
         if (!stopped)
         {
+            _escapeQuit.Disarm();
             StatusText.Text = "The core thread did not stop; try again before resetting the machine.";
             // A slow stop is a handled environmental condition (blocking disc read or
             // audio-driver callback), not an emulator fault.
             _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 "Emulation stop timed out; the machine was not reset.");
+            return;
+        }
+
+        if (preserveEscapeSequence)
+        {
+            ShowOsd("Game stopped. Press Escape again to close 5DO.");
         }
     }
 

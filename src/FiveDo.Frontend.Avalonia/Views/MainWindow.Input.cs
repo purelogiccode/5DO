@@ -326,8 +326,9 @@ public partial class MainWindow
             ToggleFullscreen();
         }
 
-        // Escape pauses on the first press and closes 5DO on the second. This runs
-        // before the configurable Pause hotkey so Escape cannot resume the game.
+        // Escape pauses on the first press, stops the game and opens the library on the
+        // second, and closes 5DO on the third. This runs before the configurable Pause
+        // hotkey so Escape cannot resume the game.
         if (e.Key == Key.Escape && HandleEscape())
         {
             e.Handled = true;

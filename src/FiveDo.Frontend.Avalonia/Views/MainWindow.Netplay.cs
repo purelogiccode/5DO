@@ -16,7 +16,6 @@ using FiveDo.Host.Netplay.Lobby;
 using FiveDo.Host.Osd;
 using FiveDo.Input;
 using FiveDo.Lobby.Protocol;
-using FiveDo.Storage;
 using FiveDo.Video;
 
 namespace FiveDo.Frontend.Avalonia.Views;
@@ -211,14 +210,25 @@ public partial class MainWindow
         }
 
         _netplayHostMode = host;
-        _netplayDiscId = GameId.Compute(_disc);
-        _netplayContentHash = NetplayContentHash.Compute(
-            _biosBytes,
-            _biosBytes2 ?? [],
-            _netplayDiscId,
-            DiscContentHash.Compute(_disc),
-            _machine.Tuning,
-            _patchSetHash);
+        if (!NetplayDiscIdentity.TryCompute(
+                _disc,
+                _biosBytes,
+                _biosBytes2 ?? [],
+                _machine.Tuning,
+                _patchSetHash,
+                out string discId,
+                out ulong contentHash,
+                out string hashError))
+        {
+            _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
+                "Netplay disc identity could not be computed: {Error}",
+                hashError);
+            ShowError("Netplay", $"The disc could not be read for netplay: {hashError}");
+            return;
+        }
+
+        _netplayDiscId = discId;
+        _netplayContentHash = contentHash;
 
         var mode = reconnect
             ? host ? NetplayDialogMode.ReconnectHost : NetplayDialogMode.ReconnectJoin

@@ -685,9 +685,10 @@ and F10 (reset). Alt+Enter also
 toggles fullscreen. The shell dispatches these bindings before forwarding a key to the
 emulated pad; F11 and Alt+Enter also work from the library (after a game is loaded), and
 Escape leaves fullscreen before it reaches the pause action. Escape remains a system
-pause/quit shortcut independent of the configured Pause key. While paused, a second
-Escape closes 5DO; resuming, stopping, opening the quick menu, or losing window focus
-disarms that second press.
+pause/stop/quit shortcut independent of the configured Pause key: the first press pauses,
+the second stops the game and opens the library, and the third closes 5DO. Resuming,
+stopping through another action, opening the quick menu, or losing window focus restarts
+the sequence.
 `HotkeyRouter` resolves the persisted action names case-insensitively, so a custom key
 assignment in the profile is honored. Unknown action names and unbound keys are ignored.
 

@@ -533,7 +533,8 @@ public partial class MainWindow
                     or InvalidDataException
                     or UnauthorizedAccessException
                     or ArgumentException
-                    or NotSupportedException)
+                    or NotSupportedException
+                    or InvalidOperationException)
                 {
                     StatusText.Text = $"State could not be saved: {exception.Message}";
                     ShowOsd($"State save failed: {exception.Message}", OsdSeverity.Warning);
@@ -575,7 +576,8 @@ public partial class MainWindow
                         or InvalidDataException
                         or UnauthorizedAccessException
                         or ArgumentException
-                        or NotSupportedException)
+                        or NotSupportedException
+                        or InvalidOperationException)
                     {
                         StatusText.Text = $"State could not be loaded: {exception.Message}";
                         ShowOsd($"State load failed: {exception.Message}", OsdSeverity.Warning);

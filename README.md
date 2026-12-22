@@ -249,9 +249,10 @@ app; it now reports the missing files by name instead of crashing inside Skia.
 - External library-metadata lookup with a deterministic offline cache and manual media
   attachments, plus nine embedded UI catalogs (`--locale`, Settings > General) that
   switch back to English without a restart.
-- Two-step **Escape** shortcut: the first press pauses the game, the second closes 5DO.
-  Fullscreen exit, the quick menu, text entry, resume/stop, and focus changes keep the
-  shortcut from closing the app by surprise.
+- Three-step **Escape** shortcut: the first press exits fullscreen and pauses the game,
+  the second stops the game and opens the library, and the third closes 5DO. The quick
+  menu, text entry, resume/stop, and focus changes keep the shortcut from closing the
+  app by surprise.
 - BIOS manager with region/Kanji/Anvil/patch detection, auto-selection, and per-game
   overrides.
 - Shared and per-game NVRAM with backup, import, reset, and delete.

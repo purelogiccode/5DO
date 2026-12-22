@@ -769,17 +769,28 @@ public partial class MainWindow : Window, IDisposable
     }
 
     /// <summary>
-    /// Handles the two-step Escape shortcut: when a game is running, the first press
-    /// exits fullscreen (when active) and pauses emulation, and the next press closes
-    /// the application. The quick menu, the library, and text-entry focus keep priority
-    /// over this shortcut.
+    /// Handles the three-step Escape shortcut: when a game is running, the first press
+    /// exits fullscreen (when active) and pauses emulation; the second stops the game and
+    /// opens the library; the third closes the application. The quick menu, the library,
+    /// and text-entry focus keep priority over this shortcut.
     /// </summary>
     /// <returns><see langword="true"/> when the key was consumed.</returns>
     private bool HandleEscape()
     {
-        if (LibraryView.IsVisible || FocusManager.GetFocusedElement() is TextBox)
+        if (FocusManager.GetFocusedElement() is TextBox)
         {
             return false;
+        }
+
+        if (LibraryView.IsVisible)
+        {
+            if (_escapeQuit.Next(running: false, libraryVisible: true) != EscapeAction.QuitApplication)
+            {
+                return false;
+            }
+
+            Close();
+            return true;
         }
 
         if (!EmulationView.IsVisible || _machine is null)
@@ -787,20 +798,30 @@ public partial class MainWindow : Window, IDisposable
             return false;
         }
 
-        if (_escapeQuit.ShouldQuit(_gameSession.IsRunning))
+        EscapeAction action = _escapeQuit.Next(_gameSession.IsRunning, libraryVisible: false);
+        switch (action)
         {
-            Close();
-            return true;
-        }
+            case EscapeAction.PauseGame:
+                if (_gameSession.IsRunning)
+                {
+                    PauseEmulation(showLibrary: false);
+                }
 
-        if (_gameSession.IsRunning)
-        {
-            PauseEmulation(showLibrary: false);
+                StatusText.Text = "Paused. Press Escape again to stop the game.";
+                ShowOsd("Paused. Press Escape again to stop the game.");
+                return true;
+            case EscapeAction.StopGameAndShowLibrary:
+                StatusText.Text = "Stopping the game...";
+                AsyncEvent.Run(
+                    () => StopEmulationAsync(preserveEscapeSequence: true),
+                    "stopping emulation");
+                return true;
+            case EscapeAction.QuitApplication:
+                Close();
+                return true;
+            default:
+                return true;
         }
-
-        StatusText.Text = "Paused. Press Escape again to quit.";
-        ShowOsd("Paused. Press Escape again to quit.");
-        return true;
     }
 
     private void ShowLoadingOverlay()
@@ -994,9 +1015,12 @@ public partial class MainWindow : Window, IDisposable
         ShowLibraryView();
     }
 
-    private void ShowLibraryView()
+    private void ShowLibraryView(bool disarmEscape = true)
     {
-        _escapeQuit.Disarm();
+        if (disarmEscape)
+        {
+            _escapeQuit.Disarm();
+        }
         HideLoadingOverlay();
         if (WindowState == WindowState.FullScreen)
         {

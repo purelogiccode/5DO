@@ -367,9 +367,10 @@ lines from the current VDLP state for the optional multitask path.
   fast-forward, Space toggles fast-forward, and F1 connects or disconnects the Gamegun.
   F11 and Alt+Enter work from the library,
   and Escape leaves fullscreen before the pause action runs. `EscapeQuitPolicy`
-  turns Escape into a two-step shortcut: pause first, close the shell on the next
-  press while still paused. It is disarmed when emulation resumes or stops, when the
-  quick menu opens, and when the window loses focus. F6/F7 change slots;
+  tracks the three-step shortcut: pause first, stop the game and open the library on the
+  second press, and close the shell on the third. It is disarmed when emulation resumes or
+  stops through another action, when the quick menu opens, and when the window loses
+  focus. F6/F7 change slots;
   F9 steps one frame through `CoreRunner.StepFrame` and leaves emulation paused.
 
 ### Diagnostics

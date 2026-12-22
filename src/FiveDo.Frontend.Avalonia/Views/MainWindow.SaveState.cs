@@ -90,7 +90,8 @@ public partial class MainWindow
             or InvalidDataException
             or UnauthorizedAccessException
             or ArgumentException
-            or NotSupportedException)
+            or NotSupportedException
+            or InvalidOperationException)
         {
             StatusText.Text = $"State could not be saved: {exception.Message}";
             ShowOsd($"State save failed: {exception.Message}", OsdSeverity.Warning);
@@ -147,34 +148,41 @@ public partial class MainWindow
         SaveStateSlotManager source = plan.Source!;
         FiveDoMachine machine = _machine!;
         Exception? loadError = null;
-        _runner!.Invoke(() =>
+        try
         {
-            try
+            _runner!.Invoke(() =>
             {
-                source.LoadWithProgress(
-                    machine,
-                    slot,
-                    _gameId,
-                    out byte[]? achievementsProgress,
-                    _patchSetHash);
-                _capture.InputRecorder?.ResetTimeline(machine.FramesExecuted);
-                _input.Reset();
-                if (achievementsProgress is null
-                    || _achievements?.ImportProgress(achievementsProgress) != true)
+                try
                 {
-                    _achievements?.ResetRuntime();
+                    source.LoadWithProgress(
+                        machine,
+                        slot,
+                        _gameId,
+                        out byte[]? achievementsProgress,
+                        _patchSetHash);
+                    _capture.InputRecorder?.ResetTimeline(machine.FramesExecuted);
+                    _input.Reset();
+                    if (achievementsProgress is null
+                        || _achievements?.ImportProgress(achievementsProgress) != true)
+                    {
+                        _achievements?.ResetRuntime();
+                    }
                 }
-            }
-            catch (Exception exception) when (exception is InvalidStateException
-                or IOException
-                or InvalidDataException
-                or UnauthorizedAccessException
-                or ArgumentException
-                or NotSupportedException)
-            {
-                loadError = exception;
-            }
-        });
+                catch (Exception exception) when (exception is InvalidStateException
+                    or IOException
+                    or InvalidDataException
+                    or UnauthorizedAccessException
+                    or ArgumentException
+                    or NotSupportedException)
+                {
+                    loadError = exception;
+                }
+            });
+        }
+        catch (InvalidOperationException exception)
+        {
+            loadError = exception;
+        }
         if (loadError is not null)
         {
             StatusText.Text = $"State could not be loaded: {loadError.Message}";

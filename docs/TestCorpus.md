@@ -5869,3 +5869,27 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
   (0 results), `mkdocs build --strict`, compatibility-site data check, and desktop
   smoke (`FRONTEND SMOKE OK 1.27.0`) passed. Tagged `v1.27.0`; CI and the native release
   workflow run from the tagged commit.
+
+### 1.1ea Three-step Escape and crash-report fixes (2026-12-22)
+
+- **Three-step Escape.** `EscapeQuitPolicy` now returns an `EscapeAction` for a three-step
+  sequence: the first Escape exits fullscreen when active and pauses the game; the second
+  stops the emulation session and opens the library; the third closes 5DO. The sequence
+  survives the Escape-driven stop (`StopEmulationAsync(preserveEscapeSequence: true)`) and
+  is disarmed by resuming, a non-Escape stop, opening the quick menu, or losing focus.
+  Escape in the library without the sequence remains inert. README, UserGuide,
+  Configuration, and DeveloperGuide updated; `EscapeQuitPolicyTests` covers the full
+  sequence, disarm, already-paused, library-without-sequence, and stop-in-progress cases.
+- **Crash report #71232.** `SaveStateToCurrentSlot` (F5 while the core thread is stopping)
+  now catches `InvalidOperationException` from `CoreRunner.Invoke`; the save-slots dialog
+  and IPC save/load paths handle the same stopping-core condition.
+- **Crash report #71195.** Netplay disc identity and content hashing now run through
+  `NetplayDiscIdentity.TryCompute`, catching CHD/sector read failures and showing a
+  Netplay error dialog instead of letting an `IOException` escape the join handler;
+  `NetplayDiscIdentityTests` covers readable and failing discs.
+- **Crash report #71231.** The OpenAL fill-thread shutdown timeout remains a defensive
+  local warning, already routed through `WithoutBugReport()` since v1.26.0 so it no longer
+  files a crash report; the shutdown guard is unchanged.
+- **Gate.** Full Debug and Release suites **3,792/3,792** each; Debug/Release build
+  0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode 0 results,
+  `mkdocs build --strict`, and compatibility-site data check passed.

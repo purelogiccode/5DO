@@ -319,10 +319,10 @@ is widened.
 - **F2** toggles the input display (frame, lag, skip counters, and the selected
   controller's buttons) or use **View > Input Display**. Choose the controller port in
   **Settings > Video > Input display player**.
-- **Escape** pauses emulation; press **Escape** again while paused to close 5DO. When a
-  running game is fullscreen, the first press leaves fullscreen and pauses together, and
-  the second press closes 5DO. Resuming or stopping emulation, opening the quick menu, or
-  switching away from the window disarms the second press.
+- **Escape** is a three-step system shortcut: the first press leaves fullscreen (when
+  active) and pauses the game; the second stops the game and opens the game library; the
+  third closes 5DO. Resuming or stopping emulation through another action, opening the
+  quick menu, or switching away from the window restarts the sequence.
 - **Save State**, **Load State**, **Screenshot**, **Reset**, **Slow Motion**, slot
   changes, and fullscreen are also available from the toolbar and the **Emulation** menu.
 
@@ -335,8 +335,8 @@ without the keyboard. Gamepad hotkeys are opt-in and edge-triggered; they also w
 while emulation is paused, and holding a control bound to **Fast forward** starts it
 while releasing stops it. Custom key assignments are
 resolved case-insensitively; an unbound key falls through to the emulated pad. **P** is
-the default Pause binding. **Escape** remains a system shortcut: it pauses and arms the
-second-press quit, independent of the configured Pause key.
+the default Pause binding. **Escape** remains a system shortcut: it pauses, then stops
+the game and opens the library, then closes 5DO, independent of the configured Pause key.
 
 **Turbo and macros.** **Settings > Input Bindings... > Turbo & Macros** adds
 per-button autofire and recorded button macros for the player selected at the top of the
