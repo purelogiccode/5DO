@@ -1,0 +1,249 @@
+# 3DO M2 Core Implementation Plan
+
+**Branch:** `research/3do-m2-core`  
+**Baseline commit:** `e413a5be` — home FZ-35S boot scaffold and `J:\3DO_M2` media catalogue  
+**Date:** 2026-12-22
+
+## 1. Purpose and Boundaries
+
+Implement a pure C# 3DO M2 core (`FiveDo.M2`) as a standalone sibling to the existing
+3DO core. Do not extend `FiveDoMachine` or reuse 3DO ARM/CEL types for M2 execution.
+
+Two tracks share the same hardware core:
+
+1. **Konami M2 arcade** — primary product target (`polystar`, `totlvice`, `btltryst`,
+   `heatof11`, `evilngt`, `hellngt`).
+2. **Home FZ-35S / FZ-21S prototypes** — separate research track; reuse BDA, VDU, TE,
+   DSPP, CDE, and PPC602 but do not block arcade delivery on it.
+
+Rules:
+
+- Do not commit ROMs, BIOS files, CHDs, game assets, source archives, or local
+  MAME/video/audio captures. Keep copyrighted or user-supplied material under the
+  gitignored `artifacts/` tree.
+- Tests must build and pass without copyrighted data; local-media tests skip cleanly.
+- Port only audited BSD-3-Clause MAME code. MiSTer GPL-3 material is behavioral
+  reference only. Do not copy Portfolio OS source into the repository.
+- Keep `dotnet build 5DO.sln -c Debug`, `dotnet test`, `dotnet format --verify-no-changes`,
+  and `jb inspectcode --severity=WARNING` clean.
+- Bump machine state version whenever serialized state changes and add round-trip tests.
+
+## 2. Current Baseline
+
+Landed on the branch:
+
+- **M0–M2 boot path:** deterministic scheduler, bus, BDA PowerBus/MemCtl/VDU, CDE DMA,
+  CR589 ATAPI + CD-DA, 93C46 EEPROM, M48T58 timekeeper, Konami I/O and light guns,
+  board configs for all six arcade sets.
+- **PPC602:** interpreter, MMU/BAT/exceptions/FPU/SPRs, MAME-compatible PowerPC 602
+  instruction cycle timing and branch folding, state version 8.
+- **Video:** VDU display-list parser/scanout and raw-frame sink; Triangle Engine
+  register/list/raster/texture/blend core with MAME-unsupported paths throwing
+  `NotSupportedException`.
+- **Audio:** DSPP Bulldog core, YMZ280B, CD-DA, WAV capture, deterministic 44.1 kHz
+  mixer.
+- **Validation:** 99 M2 tests and 3,554 solution tests passing; all six arcade sets
+  reach attract/boot checkpoints with MAME frame parity; Total Vice gameplay audio and
+  frames validated through 40 s; YMZ280B real-set audio and M48T58 lane mapping fixed.
+- **Home seed:** `CreateHomeFz35s()`, `M2RasterPreset.HomeNtsc`, and
+  `M2Cde.HomeSystemConfig` boot the verified FZ-35S BIOS to `Please Wait . . .`; home
+  prototype ISOs mount with the existing `OperaFileSystem`.
+
+Already-known gaps are tracked in `docs/Create3doM2Core.md` and
+`tools/m2-oracle/README.md`.
+
+## 3. Priority Order and Exit Criteria
+
+| Order | Workstream | Goal / exit criteria |
+|---:|---|---|
+| 1 | Playable arcade MVP + deterministic checkpoints | Polystars and Total Vice gameplay reproducible from save states with committed frame/audio/state checks. |
+| 2 | Performance and benchmark gate | Committed benchmark path, measured baseline, block cache/JIT or equivalent speedup; no state/trace regressions. |
+| 3 | Remaining arcade depth + MPEG | Per-title gameplay/service/audio validation; MPEG device and decoder unblock Battle Tryst FMV and home reuse. |
+| 4 | 5DO product integration | M2 launches from UI/CLI with input, saves, NVRAM, packaging, docs, and no 3DO regressions. |
+| 5 | Optional hardware extensions / home track | Decide and implement only after arcade MVP is stable; LCCD CD and 480i unlock home OS boot. |
+
+## 4. Workstream A — Playable Arcade MVP and Deterministic Checkpoints (P0)
+
+### A1. Polystars gameplay parity
+- Extend local MAME input injection oracle runs from title/attract through coin, start,
+  control select, stage start, active gameplay, pause, game over/continue, and reset.
+- Capture matching checkpoints: PC/CPU state, frame hash, RAM hash, audio RMS/hash.
+- Fix remaining timing/task differences instead of hiding them behind tolerances.
+- Validate NVRAM/EEPROM defaults, writes, persistence, and reset-to-default behavior.
+- Convert local-only checks into media-gated tests under `tests/FiveDo.Tests/M2/`.
+
+### A2. Deterministic save/resume checkpoints
+- Add reusable checkpoint utilities for machine state + external disc/NVRAM state.
+- Test save at fixed time, continue original vs restored, compare frames/audio/PC/RAM
+  for long windows.
+- Cover both CPUs, scheduler timers, VDU/TE, DSPP, YMZ280B, CR589/CD-DA, and input state.
+- Keep checkpoint fixtures synthetic or derived without copyrighted assets in the repo.
+
+### A3. Total Vice and other sets playable loops
+- Extend Total Vice validation beyond 40 s through menus/gameplay transitions and
+  stage/continue paths with light-gun input.
+- Repeat a minimal gameplay smoke for Evil Night/Hell Night (guns), Heat of Eleven
+  (soft-lock/team selection), and Battle Tryst (FMV/fallback and fighting loop).
+- Record per-title compatibility evidence in `docs/Create3doM2Core.md` and summarize
+  user-facing status in `docs/Compatibility.md` / `docs/KnownIssues.md` at integration.
+
+**Done when:** Polystars and Total Vice have committed local-media-gated gameplay
+checkpoint tests, save/resume parity, and documented NVRAM behavior.
+
+## 5. Workstream B — Performance and Benchmarking (P0/P1)
+
+Current local baseline: 16 s Polystars headless run ~27.4 s wall (~0.58× real time).
+
+### B1. Committed benchmark path
+- Add deterministic M2 modes to `benchmarks/FiveDo.Benchmarks` or a sibling
+  `FiveDo.M2.Benchmarks` project:
+  - synthetic PPC602 instruction/timing mix,
+  - synthetic TE triangle/texture/blend workload,
+  - full synthetic M2 machine tick loop,
+  - optional local-media Polystars/Total Vice timeline run.
+- Emit JSON with per-frame CPU/TE/bus/audio timing, allocation counts, and hash
+  fingerprints; support baseline comparison/gates like existing 3DO benchmarks.
+
+### B2. Optimize CPU execution
+- Profile `PowerPc602.StepCycle`, `ApplyInstructionTiming`, bus address translation,
+  and scheduler dispatch.
+- Implement a pure-C# basic-block cache or managed IL/JIT execution path for the 602:
+  - decode once into compact host-side block representation;
+  - preserve MAME-compatible arithmetic, FPU, exception, cycle/folding semantics;
+  - keep JIT/block caches out of save states;
+  - invalidate blocks on code-memory writes.
+- Provide interpreter fallback and differential tests comparing interpreter vs cached
+  execution on the same traces/states.
+
+### B3. Optimize TE, bus, and scheduling
+- Remove per-span allocations and virtual-call overhead in hot TE paths; use typed
+  spans/pointers only where safe and benchmarked.
+- Batch scheduler ticks/timers and fast-path common tick paths without changing
+  deterministic ordering.
+- Reduce per-tick audio/bookkeeping overhead; evaluate batched CDE/DMA processing.
+- Record before/after CPU samples and wall-clock results.
+
+**Done when:** benchmark gate is committed, interpreter vs optimized execution is
+differentially clean, and speedup is documented with remaining bottlenecks.
+
+## 6. Workstream C — M4/M5/M7 Completeness and MPEG (P1)
+
+### C1. MPEG device and decoder workstream
+- Implement M2 MPEG unit register/DMA/control behavior in C#.
+- Implement or integrate an independently licensed pure-C# MPEG-1 video decoder and
+  MPEG audio Layer II decoder; decide source/license strategy before coding.
+- Route decoded video into VDU/TE output path and decoded audio into mixer/audio sink.
+- Validate against synthetic streams and local Battle Tryst/home captures; add unit
+  vectors without copyrighted media.
+- Provide non-MPEG fallback paths only where MAME does, and document behavior honestly.
+
+### C2. Audio parity
+- Match MAME's default YMZ280B stream resampling (lofi/HQ configuration as applicable)
+  and DSPP DAC/output filtering instead of raw frame averaging.
+- Validate CD-DA, DSPP, YMZ280B, and mixed output across title/gameplay windows for
+  other sets.
+- Add deterministic audio hash/RMS tests and mixer/state coverage.
+
+### C3. Per-title functionality
+- **Battle Tryst:** compressed TE loads, attract/gameplay/service menus, FMV/intro
+  with MPEG, save/NVRAM.
+- **Heat of Eleven '98:** Japanese team/team-select soft-lock behavior, service menu,
+  longer gameplay, residual animation-phase differences.
+- **Evil Night / Hell Night:** attract timing without inputs, gun mapping/gameplay,
+  service menus, YMZ audio, 512×384 ArcRes checks.
+- **Total Vice:** regional sets (JAD/AAB/AAC/EAC/UAC as applicable), long-run
+  gameplay, audio transitions.
+- **World Soccer Championship JAA:** identify matching boot/protection media or record
+  the confirmed shared MAME/C# stopping point as a documented limitation.
+- Add parent/clone ROM/EEPROM/catalog resolution and regional-media parity tests.
+
+### C4. Hardware-accurate extensions (decision-gated)
+Matching MAME is the baseline; implement beyond MAME only when needed by a title or
+explicitly prioritized:
+- TE long/point vertices, regular TEXLOAD, flat-top edge case, LOD/filter/compression
+  variants, Z/blend/color corrections, TE timing/DMA/cache model.
+- CDE PowerBus↔BioBus DMA and 8-bit DMA, gap registers.
+- Control-port hardware model; VDU interlace/PAL/raw raster timing/VLOC readback.
+
+## 7. Workstream D — 5DO Integration and Productization (P1/P2, M8)
+
+- Define a narrow M2 session/runner abstraction and raw-frame presenter; integrate with
+  Avalonia `MainWindow` without rewriting or regressing 3DO paths.
+- Add M2 platform/catalog/library metadata separated from the 3DO game database.
+- Expose input configuration/profiles (arcade sticks, light guns, home controller when
+  applicable), save-state/NVRAM UI, and portable-mode storage paths.
+- Add CLI commands for running, verifying media, smoke tests, state save/load, and
+  diagnostics.
+- Package all five release bundles (`win-x64`, `win-arm64`, `linux-x64`,
+  `linux-arm64`, `osx-arm64`) as self-contained single-file apphosts; include legal
+  notices, remove PDB/XML docs, and run cross-platform smoke/validation gates.
+- Update compatibility/known-issues/release documentation and licensing notices.
+
+## 8. Workstream E — Home FZ-35S / Prototype Track (P2/P3, M9)
+
+Coordinate with Workstream C MPEG and reuse existing BDA/VDU/TE/DSPP/PPC.
+
+### E1. LCCD CD hardware emulation in CDE
+- Model `CDE_CD_CMD_WRT`, `CDE_CD_STS_RD`, status-ready/status-flush bits and command
+  write-done interrupts.
+- Model CD DMA channels, CDSFL/DMAC interrupts, DMA reset/valid/next descriptors.
+- Implement the LCCD drive protocol sufficient for DIPIR: device ID, mechanism type,
+  drive/switch/Q reports, pause/play, speed/format, TOC/disc info, seek/read Mode 1
+  sectors and audio, backed by `ITrackedDiscSource`.
+- Use Portfolio OS docs/source only as behavioral reference; implement original C#.
+
+### E2. Home video and boot completion
+- Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
+  `HomeNtsc` field preview coherent.
+- Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.
+- Add home I/O, controller, PCMCIA/MicroCard save storage, EEPROM/NVRAM behavior.
+- Validate `multimega`, `poly-wip4`, `ponponland`, Olds disc 2, Shooter 2D; document
+  `imsa racing.chd` 16-byte dump offset and missing Oldsmobile disc 1.
+- Record home tests as local-media-gated; do not commit BIOS/ISO assets.
+
+## 9. Test, State, and Quality Gates
+
+Every merge/commit should pass:
+
+1. `dotnet build 5DO.sln -c Debug` with zero warnings/errors.
+2. `dotnet test 5DO.sln -c Debug --no-build --no-restore`.
+3. `dotnet format 5DO.sln --verify-no-changes --no-restore`.
+4. `jb inspectcode 5DO.sln --severity=WARNING --no-updates --no-build`.
+5. M2 media-gated tests pass locally when media exists and skip cleanly otherwise.
+6. State round-trip tests for any state changes; version bump documented.
+7. No copyrighted/game data added to tracked files.
+
+Test expansion targets:
+- PPC602 directed/random/differential tests for interpreter vs cached/JIT path.
+- TE synthetic golden tests for supported and newly added features.
+- MPEG bitstream unit tests with generated/synthetic streams.
+- Mixer/resampler exactness tests.
+- Deterministic checkpoint tests for arcade titles and home boot.
+- Benchmark regression baselines.
+
+## 10. Risks and Decisions
+
+- **Performance risk:** pure C# must reach usable speed; prioritize block cache/JIT and
+  TE hot paths early and measure continuously.
+- **MPEG licensing/implementation:** choose independent implementation or permissive
+  source before work; avoid GPL/unknown code.
+- **MAME gaps:** some TE/CDE/VDU/MPEG behavior is unimplemented in MAME; decide whether
+  to mirror MAME or extend using hardware/MiSTer behavioral evidence.
+- **Home hardware uncertainty:** LCCD protocol and 480i timing must be validated from
+  Portfolio OS references and prototype media; keep home track isolated from arcade MVP.
+- **Copyright/license boundary:** never commit media, BIOS, CHDs, captures, or borrowed
+  source; preserve BSD/MIT notices where required.
+- **State drift:** caches/JIT must never leak into serialized state; maintain versioned
+  sections and round-trip parity.
+
+## 11. Immediate Next Sprint
+
+1. Build a repeatable local Polystars gameplay checkpoint + save/resume validation
+   script and convert it into media-gated tests.
+2. Add committed M2 benchmark modes and record a baseline JSON/report.
+3. Prototype the PPC602 cached/basic-block execution path behind a switch and measure
+   against interpreter on boot traces and benchmark workload.
+4. Start the MPEG device/decoder design note and evaluate a pure-C# ISO 11172-2/audio
+   implementation approach.
+5. Keep home LCCD work queued after arcade MVP or in parallel only with dedicated
+   ownership.
