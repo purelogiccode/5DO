@@ -1,7 +1,7 @@
 # Release Legal and Attribution Review
 
-**Date:** 2026-12-20
-**Release:** 1.27.0 (five self-contained bundles, Windows setup installers, and Linux packages)
+**Date:** 2026-12-22
+**Release:** 1.28.0 (five self-contained bundles, Windows setup installers, and Linux packages)
 **Status:** the 2026-11-25 `REL-13` license-compliance and relicense review is complete.
 The project **retains the FreeDO modified GNU LGPL** (non-commercial donationware) and
 resolves the 4DO game database as a separate **GPL-2.0** data component. Official Debian,
@@ -9,6 +9,16 @@ Ubuntu, Fedora, openSUSE, and Flathub channels remain **not eligible** under the
 terms.
 **Distribution model:** **donationware** - non-commercial, source-available, voluntary
 donations only (no sales). See [Licensing.md](Licensing.md).
+
+**1.28.0 scope:** Windows OpenGL presentation, pacing, and maintenance release. It adds
+a native Windows WGL child surface with DXGI flip-model presentation (`WGL_NV_DX_interop`
+and WGL fallback), `--library`, frame-submission ordering and background DirectInput
+enumeration fixes, and review fixes in IPC framing, orphan cheat cleanup, secure-token
+process handling, and soak/true-2x tooling. No new third-party runtime packages or
+licenses are introduced. Dependency updates are the build-time
+XenoAtom.ShaderCompiler.Build 2.0.0, CHDSharp 1.7.9, mkdocs-material 9.8.3, and the
+pinned GitHub Actions; all existing licenses are unchanged. The FreeDO modified LGPL and
+4DO GPL-2.0 data component decisions are unchanged. The 1.27.0 scope follows.
 
 **1.27.0 scope:** per-game configuration, per-game save-state, and audio-sync release.
 It adds editable `game-configs/<GAMEID>.json` files with loose release seeds and
@@ -116,9 +126,9 @@ the self-contained apphosts.
       bundle, and `src/FiveDo.Storage/Data/GameDatabase.xml` carries the
       copyright/license header.
 - [x] `THIRD-PARTY-NOTICES.md` covers FreeDO, 4DO, Opera/libopera, xBR-lv2, HQx,
-      CHDSharp 1.7.5, MDSSharp 1.3.2, CCDSharp 1.0.4, SharpCompress, Avalonia,
+      CHDSharp 1.7.9, MDSSharp 1.3.3, CCDSharp 1.0.5, SharpCompress, Avalonia,
       CommunityToolkit.Mvvm, Microsoft.Extensions.*, System.CommandLine,
-      Silk.NET/OpenAL/Vulkan, XenoAtom.ShaderCompiler.Build, xUnit, BenchmarkDotNet,
+      Silk.NET/OpenAL/Vulkan, XenoAtom.ShaderCompiler.Build 2.0.0, xUnit, BenchmarkDotNet,
       the embedded .NET 11 runtime, the bundled OpenAL Soft 1.23.1 runtime, and the
       Windows app-local Microsoft Visual C++ runtime.
 - [x] The OpenAL Soft native runtime is included in every Windows/Linux/macOS bundle
@@ -247,7 +257,7 @@ attribution portion.
 |---|---|---|---|
 | Release owner | Project owner (purelogiccode) | 2026-11-02 | Initial v1.0 donationware release |
 | Legal / distribution | Approved: FreeDO modified GNU LGPL, donationware | 2026-11-02 | Initial v1.0 release |
-| Attribution check | FreeDO/4DO/Opera, OpenAL Soft, Microsoft Visual C++, CHDSharp, MDSSharp, CCDSharp, SharpCompress, HQx, the 4DO database GPL-2.0 text, and NuGet notices shipped; .NET 11 embedded | 2026-12-16 | 1.25.1 bundle layout and dependency versions (unchanged from 1.25.0) |
+| Attribution check | FreeDO/4DO/Opera, OpenAL Soft, Microsoft Visual C++, CHDSharp, MDSSharp, CCDSharp, SharpCompress, HQx, the 4DO database GPL-2.0 text, and NuGet notices shipped; .NET 11 embedded | 2026-12-22 | 1.28.0 bundle layout and dependency versions (XenoAtom 2.0.0, CHDSharp 1.7.9, MDSSharp 1.3.3, CCDSharp 1.0.5) |
 | Bundle layout | Self-contained single-file CLI + desktop app; no separate runtime folder; Windows MSVC runtime app-local | 2026-11-20 | 1.17.x bundles |
 | License/relicense review | Retain FreeDO modified GNU LGPL; non-commercial donationware | 2026-11-25 | `REL-13`; no new license committed |
 | 4DO database provenance | GPL-2.0 data component; text in `docs/GPL-2.0.txt`; XML header added | 2026-11-25 | `REL-13`; database distribution resolved |

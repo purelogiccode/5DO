@@ -1,6 +1,11 @@
 # Known Issues
 
-**Snapshot:** 2026-12-20, v1.27.0. The 1.27.0 release adds editable
+**Snapshot:** 2026-12-22, v1.28.0. The 1.28.0 release adds the native Windows OpenGL
+child surface with DXGI flip-model presentation (`WGL_NV_DX_interop`, WGL fallback, and
+local ReShade-style `opengl32.dll` proxy support), the `--library` launch flag, frame
+submission before rewind/host capture work, background DirectInput hot-plug enumeration,
+and review fixes for IPC framing, orphan cheat cleanup, secure-token process handling,
+and soak/true-2x tooling. The 1.27.0 release added editable
 `game-configs/<GAMEID>.json` per-game files with loose release seeds and seed-revision
 updates, per-game save-state/autosave directories with legacy migration, expanded
 per-game emulation overrides, -512..512 ms audio sync, and the Street Fighter II
@@ -344,7 +349,7 @@ checksums are attached, and legal/attribution sign-off is recorded.
 
 ## Input defaults and Street Fighter II (2026-12-19)
 
-- **Fixed in Unreleased:** the default player-1 keyboard bindings stored `Enter` and
+- **Fixed in 1.28.0:** the default player-1 keyboard bindings stored `Enter` and
   `Backspace`, but the desktop shell reports those physical keys as `Return` and `Back`,
   so the default 3DO **P** and **X** bindings never matched. Profiles now store the
   desktop key names and migrate legacy `Enter`/`Backspace` entries on load; the binding

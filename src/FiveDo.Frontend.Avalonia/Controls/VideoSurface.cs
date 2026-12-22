@@ -74,8 +74,10 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
     private int _nativePresentPending;
     private bool _disposed;
 
-    private static bool UsesNativeWindowsSurface =>
-        OperatingSystem.IsWindows() && Program.RequestedGlBackend != GlBackend.Angle;
+    internal static bool UsesNativeWindowsSurface =>
+        OperatingSystem.IsWindows()
+        && Program.RequestedGlBackend is GlBackend.Auto or GlBackend.Wgl
+        && WindowsOpenGlPresenter.IsNativeSurfaceSupported;
 
     /// <summary>Initializes a new instance of the <see cref="VideoSurface"/> class.</summary>
     public VideoSurface()
@@ -653,6 +655,21 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
         };
         try
         {
+            // Validate the version before OpenGlRenderer.Initialize calls GL 3.x/GLES 3
+            // entry points that do not exist on a legacy WGL 1.1 context.
+            string version = gl.GetStringS(StringName.Version) ?? string.Empty;
+            RendererCapabilities probeCapabilities = OpenGlCapabilities.Detect(
+                version,
+                0,
+                supportsVsync: presenter.SwapIntervalBackend is not null);
+            if (!probeCapabilities.SupportsIntegerTextures
+                || (!probeCapabilities.SupportsOpenGl33 && !probeCapabilities.IsOpenGlEs))
+            {
+                throw new NotSupportedException(
+                    $"The context reports {probeCapabilities.Name} {probeCapabilities.MajorVersion}.{probeCapabilities.MinorVersion}; "
+                    + "desktop OpenGL 3.3 or OpenGL ES 3.0 with integer textures is required.");
+            }
+
             var (windowWidth, windowHeight) = GetPixelSize();
             var (width, height) = ResolveOutputSize((windowWidth, windowHeight));
             renderer.Initialize(width, height);
@@ -830,7 +847,7 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
         UpdateNativeBounds();
     }
 
-    private void UpdateNativeBounds()
+    private void UpdateNativeBounds(bool requestPresent = true)
     {
         if (_nativePresenter is null)
         {
@@ -844,10 +861,11 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
             return;
         }
 
+        var resized = false;
         WindowsOpenGlPresenter.GetCurrentContext(out nint previousDc, out nint previousContext);
         try
         {
-            _nativePresenter?.SetBounds(x, y, width, height, IsEffectivelyVisible);
+            resized = _nativePresenter?.SetBounds(x, y, width, height, IsEffectivelyVisible) ?? false;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -856,6 +874,15 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
         finally
         {
             WindowsOpenGlPresenter.RestoreCurrentContext(previousDc, previousContext);
+        }
+
+        if (resized)
+        {
+            _renderedSequence = -1;
+            if (requestPresent)
+            {
+                RequestNativePresent();
+            }
         }
     }
 
@@ -890,6 +917,11 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
             return;
         }
 
+        if (!IsEffectivelyVisible && !_captureRequested)
+        {
+            return;
+        }
+
         if (Interlocked.Exchange(ref _nativePresentPending, 1) != 0)
         {
             return;
@@ -907,11 +939,17 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
             return;
         }
 
+        var visible = IsEffectivelyVisible;
+        if (!visible && !_captureRequested)
+        {
+            return;
+        }
+
         WindowsOpenGlPresenter.GetCurrentContext(out nint previousDc, out nint previousContext);
         try
         {
             presenter.MakeCurrent();
-            UpdateNativeBounds();
+            UpdateNativeBounds(requestPresent: false);
             presenter = _nativePresenter;
             if (presenter is null || _renderer is null)
             {
@@ -931,6 +969,14 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
                 // limited to the renderer pass instead of copying an unused back buffer.
                 _presentMilliseconds = drawMilliseconds;
                 FramePresented?.Invoke(this, new FramePresentedEventArgs(_presentMilliseconds, GpuMilliseconds));
+                return;
+            }
+
+            if (!visible)
+            {
+                // A hidden capture still renders/reads the frame, but does not present
+                // into a hidden swapchain or feed the cadence statistics.
+                _presentMilliseconds = drawMilliseconds;
                 return;
             }
 
@@ -957,15 +1003,20 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
 
     private void HandleNativeFailure(Exception exception)
     {
+        var visible = IsEffectivelyVisible;
         _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
             exception,
             "The native Windows OpenGL surface failed; recreating it.");
         StopNativeSurface();
-        OpenGlLost?.Invoke(this, EventArgs.Empty);
+        if (visible)
+        {
+            OpenGlLost?.Invoke(this, EventArgs.Empty);
+        }
+
         Dispatcher.UIThread.Post(
             () =>
             {
-                if (_disposed || !UsesNativeWindowsSurface || _nativePresenter is not null)
+                if (_disposed || !UsesNativeWindowsSurface || _nativePresenter is not null || !IsEffectivelyVisible)
                 {
                     return;
                 }
@@ -1037,7 +1088,7 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
     /// <inheritdoc />
     protected override void OnOpenGlLost()
     {
-        if (UsesNativeWindowsSurface && _nativePresenter is not null)
+        if (UsesNativeWindowsSurface)
         {
             // The native WGL context is independent of Avalonia's compositor context.
             return;

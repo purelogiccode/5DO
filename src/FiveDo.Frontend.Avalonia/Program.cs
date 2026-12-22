@@ -942,18 +942,21 @@ internal static class Program
     // Avalonia configuration, don't remove; also used by visual designer.
     public static AppBuilder BuildAvaloniaApp()
     {
+        var nativeOpenGlSupported = Controls.WindowsOpenGlPresenter.IsNativeSurfaceSupported;
         var isolateUi = OperatingSystem.IsWindows()
             && RequestedGlBackend is (GlBackend.Auto or GlBackend.Wgl)
             && Controls.GlPresentationOptions.HasLocalOpenGlProxy(AppContext.BaseDirectory);
+        var preferAngle = isolateUi
+            || (RequestedGlBackend == GlBackend.Auto && !nativeOpenGlSupported);
         return AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .With(new Win32PlatformOptions
             {
                 // Desktop WGL is the primary path; ANGLE is the GLES fallback. The
                 // --gl-backend option forces a single backend for validation. When a
-                // local opengl32.dll injector is present, the UI prefers ANGLE so the
-                // injected OpenGL effect only sees the game's native WGL child surface.
-                RenderingMode = GlBackendOption.ToRenderingModes(RequestedGlBackend, isolateUi),
+                // local opengl32.dll injector is present, or when native desktop WGL
+                // is unavailable for the game surface, the UI prefers ANGLE.
+                RenderingMode = GlBackendOption.ToRenderingModes(RequestedGlBackend, preferAngle),
             })
             .WithInterFont()
             .LogToTrace();

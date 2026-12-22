@@ -68,6 +68,18 @@ public sealed class PrefetchingDiscSource : ITrackedDiscSource
         _worker.Start();
     }
 
+    /// <summary>Gets the wrapped source. The wrapper owns it.</summary>
+    internal IDiscSource InnerSource
+    {
+        get
+        {
+            lock (_innerGate)
+            {
+                return _inner;
+            }
+        }
+    }
+
     /// <summary>Gets the number of sectors to read ahead.</summary>
     public int Ahead { get; }
 
@@ -240,7 +252,11 @@ public sealed class PrefetchingDiscSource : ITrackedDiscSource
         _wake.Set();
         _ = _worker.Join(TimeSpan.FromSeconds(2));
         _wake.Dispose();
-        _inner.Dispose();
+        lock (_innerGate)
+        {
+            _inner.Dispose();
+        }
+
         lock (_gate)
         {
             _cache.Clear();

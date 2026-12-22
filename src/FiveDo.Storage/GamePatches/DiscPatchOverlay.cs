@@ -39,14 +39,15 @@ public static partial class DiscPatch
         string? expectedPatchSha256 = null)
     {
         ArgumentNullException.ThrowIfNull(source);
-        if (source.SectorSize != DiscSourceStream.SectorBytes)
+        IDiscSource rawSource = UnwrapPrefetch(source);
+        if (rawSource.SectorSize != DiscSourceStream.SectorBytes)
         {
             throw new DiscPatchException(
                 $"In-memory game patches need a 2048-byte cooked image, not a "
-                + $"{source.SectorSize}-byte source.");
+                + $"{rawSource.SectorSize}-byte source.");
         }
 
-        if (source is ITrackedDiscSource)
+        if (rawSource is ITrackedDiscSource)
         {
             throw new DiscPatchException(
                 "In-memory game patches currently support single-track ISO/IMG sources. "
@@ -134,6 +135,17 @@ public static partial class DiscPatch
     public static bool SupportsInMemoryPatch(IDiscSource source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return source.SectorSize == DiscSourceStream.SectorBytes && source is not ITrackedDiscSource;
+        IDiscSource rawSource = UnwrapPrefetch(source);
+        return rawSource.SectorSize == DiscSourceStream.SectorBytes && rawSource is not ITrackedDiscSource;
+    }
+
+    private static IDiscSource UnwrapPrefetch(IDiscSource source)
+    {
+        while (source is PrefetchingDiscSource prefetch)
+        {
+            source = prefetch.InnerSource;
+        }
+
+        return source;
     }
 }

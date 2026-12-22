@@ -14,6 +14,93 @@ public sealed class GamePatchTests
     private const int SectorCount = 24;
 
     [Fact]
+    public void PrefetchedIso_SupportsAndAppliesInMemoryPatch()
+    {
+        string directory = CreateDirectory();
+        try
+        {
+            byte[] sourceBytes = BuildSource();
+            string sourcePath = Path.Combine(directory, "clean.iso");
+            File.WriteAllBytes(sourcePath, sourceBytes);
+            var source = new PrefetchingDiscSource(new IsoImage(sourcePath), ahead: 2, capacity: 4);
+            Assert.True(DiscPatch.SupportsInMemoryPatch(source));
+            byte[] patch = BuildIps((17, new byte[] { 0xDE, 0xAD }));
+
+            DiscPatchOverlayResult result = DiscPatch.ApplyOverlay(source, patch);
+
+            using (result.Disc)
+            {
+                byte[] actual = ReadAllSectors(result.Disc);
+                Assert.Equal(0xDE, actual[17]);
+                Assert.Equal(0xAD, actual[18]);
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Resolve_PerGameEntryOverridesGlobalDuplicateAndGlobalTargetLoadsOnce()
+    {
+        string directory = CreateDirectory();
+        try
+        {
+            string patchRoot = Path.Combine(directory, "patches");
+            string patchPath = Path.Combine(directory, "shared.ips");
+            File.WriteAllBytes(patchPath, BuildIps((10, new byte[] { 1 })));
+            GamePatchEntry global = GamePatchStore.Import(
+                patchRoot,
+                patchPath,
+                gameId: null,
+                new GamePatchImportOptions { Enabled = true });
+            GamePatchDocument perGame = GamePatchDocument.Create("ABC123");
+            perGame.Patches.Add(global.Clone());
+            GamePatchStore.Save(patchRoot, perGame);
+
+            GamePatchResolution resolved = GamePatchStore.Resolve(patchRoot, "ABC123", verifyFiles: true);
+            GamePatchEntry entry = Assert.Single(resolved.Entries);
+            Assert.Equal("game", entry.Origin);
+            Assert.True(resolved.IsValid);
+
+            GamePatchResolution globalResolved = GamePatchStore.Resolve(patchRoot, "global", verifyFiles: true);
+            Assert.Single(globalResolved.Entries);
+            Assert.True(globalResolved.IsValid);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Verify_ReturnsAnErrorForAnEntryWithNoFile()
+    {
+        string directory = CreateDirectory();
+        try
+        {
+            string patchRoot = Path.Combine(directory, "patches");
+            var entry = new GamePatchEntry
+            {
+                Id = "missing-file",
+                Name = "Missing file",
+                File = string.Empty,
+                Format = DiscPatchFormat.Ips,
+                Sha256 = new string('a', 64),
+                Enabled = true,
+            };
+            GamePatchVerification verification = GamePatchStore.Verify(patchRoot, entry);
+            Assert.False(verification.Exists);
+            Assert.False(verification.HashMatches);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void IpsOverlay_AppliesOnlyChangedBytesAndLeavesTheSourceUntouched()
     {
         string directory = CreateDirectory();

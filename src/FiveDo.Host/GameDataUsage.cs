@@ -1389,7 +1389,7 @@ public sealed class GameDataService
         }
 
         var trimmed = stem.Trim();
-        if (trimmed.Length != 8)
+        if (trimmed.Length is < 8 or > 64)
         {
             return false;
         }

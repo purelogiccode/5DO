@@ -55,7 +55,7 @@ public sealed class IpcControlClient : IAsyncDisposable
     private IpcControlClient(Stream stream, string? token)
     {
         _stream = stream;
-        _reader = new IpcFrameReader(stream);
+        _reader = new IpcFrameReader(stream, IpcProtocol.MaxResponseBytes);
         _token = token;
     }
 

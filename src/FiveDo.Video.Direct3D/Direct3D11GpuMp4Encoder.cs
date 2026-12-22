@@ -105,6 +105,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     private readonly SemaphoreSlim _frameAvailable = new(0);
     private readonly Lock _gate = new();
     private readonly Lock _submitLock = new();
+    private readonly Lock _lifecycleLock = new();
     private readonly Thread _worker;
     private readonly GpuVideoEncoderInfo _encoder;
 
@@ -623,17 +624,31 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     /// </exception>
     public void Complete()
     {
-        if (_completed)
+        lock (_lifecycleLock)
         {
-            if (Volatile.Read(ref _failure) is { } repeatedFailure)
+            CompleteLocked();
+        }
+    }
+
+    private void CompleteLocked()
+    {
+        lock (_submitLock)
+        {
+            if (_completed)
             {
-                throw new InvalidOperationException("The Media Foundation hardware encoder failed: " + repeatedFailure);
+                if (Volatile.Read(ref _failure) is { } repeatedFailure)
+                {
+                    throw new InvalidOperationException("The Media Foundation hardware encoder failed: " + repeatedFailure);
+                }
+
+                return;
             }
 
-            return;
+            // Block new Present calls before draining the worker and releasing the
+            // renderer/ring resources those calls use.
+            _completed = true;
         }
 
-        _completed = true;
         lock (_gate)
         {
             _stopping = true;
@@ -679,34 +694,37 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed)
+        lock (_lifecycleLock)
         {
-            return;
-        }
-
-        if (!_completed)
-        {
-            try
+            if (_disposed)
             {
-                Complete();
+                return;
             }
-            catch (Exception exception) when (exception is InvalidOperationException
-                or SharpGenException
-                or IOException)
+
+            if (!_completed)
             {
-                Volatile.Write(ref _failure, exception.Message);
-                if (!_worker.IsAlive)
+                try
                 {
-                    DisposeResources();
+                    CompleteLocked();
+                }
+                catch (Exception exception) when (exception is InvalidOperationException
+                    or SharpGenException
+                    or IOException)
+                {
+                    Volatile.Write(ref _failure, exception.Message);
+                    if (!_worker.IsAlive)
+                    {
+                        DisposeResources();
+                    }
                 }
             }
-        }
-        else if (!_worker.IsAlive)
-        {
-            DisposeResources();
-        }
+            else if (!_worker.IsAlive)
+            {
+                DisposeResources();
+            }
 
-        _disposed = true;
+            _disposed = true;
+        }
     }
 
     private static RendererSettings CreateDefaultRendererSettings()

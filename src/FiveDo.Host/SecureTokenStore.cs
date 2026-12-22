@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading.Tasks;
 using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Platform;
@@ -30,6 +31,12 @@ public sealed class SecureTokenStore
     private const string Service = "5DO RetroAchievements";
     private const string Account = "5do";
     private const int CryptProtectUiForbidden = 0x1;
+    private const int ErrSecSuccess = 0;
+    private const int ErrSecItemNotFound = -25300;
+    private const string CoreFoundationFramework =
+        "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
+    private const string SecurityFramework =
+        "/System/Library/Frameworks/Security.framework/Security";
 
     private readonly string _service;
     private readonly string _account;
@@ -186,9 +193,7 @@ public sealed class SecureTokenStore
             return Backend switch
             {
                 TokenBackend.WindowsDpapi => ClearDpapi(),
-                TokenBackend.MacKeychain => RunMacSecurity(
-                    ["delete-generic-password", "-a", _account, "-s", _service],
-                    stdin: null).ExitCode == 0,
+                TokenBackend.MacKeychain => ClearMacKeychain(),
                 TokenBackend.LinuxSecret => RunSecretTool(
                     ["clear", "service", _service, "account", _account],
                     stdin: null).ExitCode == 0,
@@ -314,6 +319,11 @@ public sealed class SecureTokenStore
 
     private string? LoadMacKeychain()
     {
+        if (TryLoadMacKeychainNative(_service, _account, out string? token))
+        {
+            return token;
+        }
+
         CommandResult result = RunMacSecurity(
             ["find-generic-password", "-a", _account, "-s", _service, "-w"],
             stdin: null);
@@ -322,10 +332,29 @@ public sealed class SecureTokenStore
 
     private bool SaveMacKeychain(string token)
     {
+        if (TrySaveMacKeychainNative(_service, _account, token))
+        {
+            return true;
+        }
+
+        // Fallback for hosts where the Security framework binding is unavailable.
+        // The native path above keeps the token out of process arguments.
         CommandResult result = RunMacSecurity(
             ["add-generic-password", "-U", "-a", _account, "-s", _service, "-w", token],
             stdin: null);
         return result.ExitCode == 0;
+    }
+
+    private bool ClearMacKeychain()
+    {
+        if (TryClearMacKeychainNative(_service, _account))
+        {
+            return true;
+        }
+
+        return RunMacSecurity(
+            ["delete-generic-password", "-a", _account, "-s", _service],
+            stdin: null).ExitCode == 0;
     }
 
     private string? LoadSecretTool()
@@ -377,7 +406,7 @@ public sealed class SecureTokenStore
         return Run("secret-tool", arguments, stdin);
     }
 
-    private static CommandResult Run(
+    internal static CommandResult Run(
         string fileName,
         IReadOnlyList<string> arguments,
         string? stdin)
@@ -403,8 +432,11 @@ public sealed class SecureTokenStore
             process.StandardInput.Close();
         }
 
-        string output = process.StandardOutput.ReadToEnd();
-        _ = process.StandardError.ReadToEnd();
+        // Read both pipes concurrently so a child that fills stderr cannot deadlock the
+        // parent while it blocks in stdout ReadToEnd, and keep the timeout effective
+        // even when the child never closes stdout.
+        Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+        Task<string> errorTask = process.StandardError.ReadToEndAsync();
         if (!process.WaitForExit(5000))
         {
             try
@@ -416,10 +448,310 @@ public sealed class SecureTokenStore
                 // The process already exited between the timeout and the kill.
             }
 
-            return new CommandResult(-1, output);
+            process.WaitForExit(1000);
+            string partial = outputTask.IsCompletedSuccessfully ? outputTask.Result : string.Empty;
+            return new CommandResult(-1, partial);
         }
 
-        return new CommandResult(process.ExitCode, output);
+        if (!Task.WaitAll([outputTask, errorTask], 2000))
+        {
+            // The process exited but a descendant may still hold the pipe handles.
+            return new CommandResult(
+                process.ExitCode,
+                outputTask.IsCompletedSuccessfully ? outputTask.Result : string.Empty);
+        }
+
+        return new CommandResult(process.ExitCode, outputTask.Result);
+    }
+
+    private static bool TryLoadMacKeychainNative(
+        string service,
+        string account,
+        out string? token)
+    {
+        token = null;
+        IntPtr query = IntPtr.Zero;
+        IntPtr result = IntPtr.Zero;
+        IntPtr serviceString = IntPtr.Zero;
+        IntPtr accountString = IntPtr.Zero;
+        try
+        {
+            IntPtr security = NativeLibrary.Load(SecurityFramework);
+            IntPtr coreFoundation = NativeLibrary.Load(CoreFoundationFramework);
+            IntPtr kSecClass = ReadSymbolPointer(security, "kSecClass");
+            IntPtr kSecClassGenericPassword = ReadSymbolPointer(security, "kSecClassGenericPassword");
+            IntPtr kSecAttrService = ReadSymbolPointer(security, "kSecAttrService");
+            IntPtr kSecAttrAccount = ReadSymbolPointer(security, "kSecAttrAccount");
+            IntPtr kSecReturnData = ReadSymbolPointer(security, "kSecReturnData");
+            IntPtr kSecMatchLimit = ReadSymbolPointer(security, "kSecMatchLimit");
+            IntPtr kSecMatchLimitOne = ReadSymbolPointer(security, "kSecMatchLimitOne");
+            IntPtr kCFBooleanTrue = ReadSymbolPointer(coreFoundation, "kCFBooleanTrue");
+
+            serviceString = CreateCfString(service);
+            accountString = CreateCfString(account);
+            if (serviceString == IntPtr.Zero || accountString == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            query = CreateCfDictionary(
+                coreFoundation,
+                [kSecClass, kSecAttrService, kSecAttrAccount, kSecReturnData, kSecMatchLimit],
+                [
+                    kSecClassGenericPassword,
+                    serviceString,
+                    accountString,
+                    kCFBooleanTrue,
+                    kSecMatchLimitOne,
+                ]);
+            if (query == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            int status = SecItemCopyMatching(query, out result);
+            if (status == ErrSecItemNotFound)
+            {
+                return true;
+            }
+
+            if (status != ErrSecSuccess || result == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            nint length = CFDataGetLength(result);
+            if (length <= 0)
+            {
+                return true;
+            }
+
+            IntPtr bytes = CFDataGetBytePtr(result);
+            if (bytes == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            var buffer = new byte[checked((int)length)];
+            Marshal.Copy(bytes, buffer, 0, buffer.Length);
+            token = Encoding.UTF8.GetString(buffer);
+            return true;
+        }
+        catch (Exception exception) when (exception is DllNotFoundException
+            or EntryPointNotFoundException
+            or BadImageFormatException
+            or InvalidOperationException
+            or OverflowException)
+        {
+            _ = exception;
+            return false;
+        }
+        finally
+        {
+            if (result != IntPtr.Zero)
+            {
+                CFRelease(result);
+            }
+
+            if (query != IntPtr.Zero)
+            {
+                CFRelease(query);
+            }
+
+            if (serviceString != IntPtr.Zero)
+            {
+                CFRelease(serviceString);
+            }
+
+            if (accountString != IntPtr.Zero)
+            {
+                CFRelease(accountString);
+            }
+        }
+    }
+
+    private static bool TrySaveMacKeychainNative(string service, string account, string token)
+    {
+        IntPtr query = IntPtr.Zero;
+        IntPtr update = IntPtr.Zero;
+        IntPtr add = IntPtr.Zero;
+        IntPtr serviceString = IntPtr.Zero;
+        IntPtr accountString = IntPtr.Zero;
+        IntPtr data = IntPtr.Zero;
+        try
+        {
+            IntPtr security = NativeLibrary.Load(SecurityFramework);
+            IntPtr coreFoundation = NativeLibrary.Load(CoreFoundationFramework);
+            IntPtr kSecClass = ReadSymbolPointer(security, "kSecClass");
+            IntPtr kSecClassGenericPassword = ReadSymbolPointer(security, "kSecClassGenericPassword");
+            IntPtr kSecAttrService = ReadSymbolPointer(security, "kSecAttrService");
+            IntPtr kSecAttrAccount = ReadSymbolPointer(security, "kSecAttrAccount");
+            IntPtr kSecValueData = ReadSymbolPointer(security, "kSecValueData");
+
+            serviceString = CreateCfString(service);
+            accountString = CreateCfString(account);
+            byte[] bytes = Encoding.UTF8.GetBytes(token);
+            data = CFDataCreate(IntPtr.Zero, bytes, bytes.Length);
+            if (serviceString == IntPtr.Zero || accountString == IntPtr.Zero || data == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            query = CreateCfDictionary(
+                coreFoundation,
+                [kSecClass, kSecAttrService, kSecAttrAccount],
+                [kSecClassGenericPassword, serviceString, accountString]);
+            update = CreateCfDictionary(coreFoundation, [kSecValueData], [data]);
+            if (query == IntPtr.Zero || update == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            int status = SecItemUpdate(query, update);
+            if (status == ErrSecItemNotFound)
+            {
+                add = CreateCfDictionary(
+                    coreFoundation,
+                    [kSecClass, kSecAttrService, kSecAttrAccount, kSecValueData],
+                    [kSecClassGenericPassword, serviceString, accountString, data]);
+                if (add == IntPtr.Zero)
+                {
+                    return false;
+                }
+
+                IntPtr result;
+                status = SecItemAdd(add, out result);
+                if (result != IntPtr.Zero)
+                {
+                    CFRelease(result);
+                }
+            }
+
+            return status == ErrSecSuccess;
+        }
+        catch (Exception exception) when (exception is DllNotFoundException
+            or EntryPointNotFoundException
+            or BadImageFormatException
+            or InvalidOperationException)
+        {
+            _ = exception;
+            return false;
+        }
+        finally
+        {
+            if (add != IntPtr.Zero)
+            {
+                CFRelease(add);
+            }
+
+            if (update != IntPtr.Zero)
+            {
+                CFRelease(update);
+            }
+
+            if (query != IntPtr.Zero)
+            {
+                CFRelease(query);
+            }
+
+            if (data != IntPtr.Zero)
+            {
+                CFRelease(data);
+            }
+
+            if (serviceString != IntPtr.Zero)
+            {
+                CFRelease(serviceString);
+            }
+
+            if (accountString != IntPtr.Zero)
+            {
+                CFRelease(accountString);
+            }
+        }
+    }
+
+    private static bool TryClearMacKeychainNative(string service, string account)
+    {
+        IntPtr query = IntPtr.Zero;
+        IntPtr serviceString = IntPtr.Zero;
+        IntPtr accountString = IntPtr.Zero;
+        try
+        {
+            IntPtr security = NativeLibrary.Load(SecurityFramework);
+            IntPtr coreFoundation = NativeLibrary.Load(CoreFoundationFramework);
+            IntPtr kSecClass = ReadSymbolPointer(security, "kSecClass");
+            IntPtr kSecClassGenericPassword = ReadSymbolPointer(security, "kSecClassGenericPassword");
+            IntPtr kSecAttrService = ReadSymbolPointer(security, "kSecAttrService");
+            IntPtr kSecAttrAccount = ReadSymbolPointer(security, "kSecAttrAccount");
+
+            serviceString = CreateCfString(service);
+            accountString = CreateCfString(account);
+            if (serviceString == IntPtr.Zero || accountString == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            query = CreateCfDictionary(
+                coreFoundation,
+                [kSecClass, kSecAttrService, kSecAttrAccount],
+                [kSecClassGenericPassword, serviceString, accountString]);
+            if (query == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            int status = SecItemDelete(query);
+            return status is ErrSecSuccess or ErrSecItemNotFound;
+        }
+        catch (Exception exception) when (exception is DllNotFoundException
+            or EntryPointNotFoundException
+            or BadImageFormatException
+            or InvalidOperationException)
+        {
+            _ = exception;
+            return false;
+        }
+        finally
+        {
+            if (query != IntPtr.Zero)
+            {
+                CFRelease(query);
+            }
+
+            if (serviceString != IntPtr.Zero)
+            {
+                CFRelease(serviceString);
+            }
+
+            if (accountString != IntPtr.Zero)
+            {
+                CFRelease(accountString);
+            }
+        }
+    }
+
+    private static IntPtr CreateCfString(string value)
+    {
+        return CFStringCreateWithCString(IntPtr.Zero, value, 0x08000100);
+    }
+
+    private static IntPtr CreateCfDictionary(IntPtr coreFoundation, IntPtr[] keys, IntPtr[] values)
+    {
+        IntPtr keyCallbacks = NativeLibrary.GetExport(coreFoundation, "kCFTypeDictionaryKeyCallBacks");
+        IntPtr valueCallbacks = NativeLibrary.GetExport(coreFoundation, "kCFTypeDictionaryValueCallBacks");
+        return CFDictionaryCreate(
+            IntPtr.Zero,
+            keys,
+            values,
+            keys.Length,
+            keyCallbacks,
+            valueCallbacks);
+    }
+
+    private static IntPtr ReadSymbolPointer(IntPtr library, string name)
+    {
+        return Marshal.ReadIntPtr(NativeLibrary.GetExport(library, name));
     }
 
     [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -447,6 +779,45 @@ public sealed class SecureTokenStore
     [DllImport("kernel32.dll")]
     private static extern IntPtr LocalFree(IntPtr handle);
 
+    [DllImport(CoreFoundationFramework, EntryPoint = "CFStringCreateWithCString")]
+    private static extern IntPtr CFStringCreateWithCString(
+        IntPtr allocator,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string value,
+        uint encoding);
+
+    [DllImport(CoreFoundationFramework, EntryPoint = "CFDataCreate")]
+    private static extern IntPtr CFDataCreate(IntPtr allocator, byte[] bytes, nint length);
+
+    [DllImport(CoreFoundationFramework, EntryPoint = "CFDataGetLength")]
+    private static extern nint CFDataGetLength(IntPtr data);
+
+    [DllImport(CoreFoundationFramework, EntryPoint = "CFDataGetBytePtr")]
+    private static extern IntPtr CFDataGetBytePtr(IntPtr data);
+
+    [DllImport(CoreFoundationFramework, EntryPoint = "CFDictionaryCreate")]
+    private static extern IntPtr CFDictionaryCreate(
+        IntPtr allocator,
+        IntPtr[] keys,
+        IntPtr[] values,
+        nint count,
+        IntPtr keyCallbacks,
+        IntPtr valueCallbacks);
+
+    [DllImport(CoreFoundationFramework, EntryPoint = "CFRelease")]
+    private static extern void CFRelease(IntPtr value);
+
+    [DllImport(SecurityFramework, EntryPoint = "SecItemCopyMatching")]
+    private static extern int SecItemCopyMatching(IntPtr query, out IntPtr result);
+
+    [DllImport(SecurityFramework, EntryPoint = "SecItemAdd")]
+    private static extern int SecItemAdd(IntPtr attributes, out IntPtr result);
+
+    [DllImport(SecurityFramework, EntryPoint = "SecItemUpdate")]
+    private static extern int SecItemUpdate(IntPtr query, IntPtr attributesToUpdate);
+
+    [DllImport(SecurityFramework, EntryPoint = "SecItemDelete")]
+    private static extern int SecItemDelete(IntPtr query);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct DataBlob
     {
@@ -454,7 +825,7 @@ public sealed class SecureTokenStore
         public IntPtr pbData;
     }
 
-    private readonly record struct CommandResult(int ExitCode, string Output);
+    internal readonly record struct CommandResult(int ExitCode, string Output);
 
     private enum TokenBackend
     {

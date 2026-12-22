@@ -34,6 +34,37 @@ public sealed class SecureTokenStoreTests
     }
 
     [Fact]
+    public void Run_DrainsLargeStdoutAndStderrWithoutDeadlock()
+    {
+        SecureTokenStore.CommandResult result;
+        if (OperatingSystem.IsWindows())
+        {
+            result = SecureTokenStore.Run(
+                "cmd.exe",
+                [
+                    "/c",
+                    "(for /l %i in (1,1,3000) do @echo out-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx) "
+                    + "& (for /l %i in (1,1,3000) do @echo err-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy 1>&2)",
+                ],
+                stdin: null);
+        }
+        else
+        {
+            result = SecureTokenStore.Run(
+                "/bin/sh",
+                [
+                    "-c",
+                    "i=0; while [ $i -lt 3000 ]; do echo out-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; "
+                    + "echo err-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy >&2; i=$((i+1)); done",
+                ],
+                stdin: null);
+        }
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("out-", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LoadWithoutASettingsFileRestoresTheSecureToken()
     {
         if (!OperatingSystem.IsWindows())

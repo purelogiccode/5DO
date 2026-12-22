@@ -195,6 +195,39 @@ public sealed class ArchiveDiscImageTests
     }
 
     [Fact]
+    public void ArchiveCue_ProbeRejectsAudioOnlyAndAudioAtTheGameIdSectors()
+    {
+        using var temp = new TempDirectory();
+        string audioOnly = Path.Combine(temp.Path, "audio.zip");
+        CreateZip(
+            audioOnly,
+            ("game.bin", BuildBin()),
+            (
+                "game.cue",
+                Encoding.UTF8.GetBytes(
+                    "FILE \"game.bin\" BINARY\n"
+                    + "  TRACK 01 AUDIO\n"
+                    + "    INDEX 01 00:00:00\n")
+            ));
+        Assert.Throws<DiscImageException>(() => ArchiveDiscImage.Probe(audioOnly));
+
+        string mixed = Path.Combine(temp.Path, "mixed.zip");
+        CreateZip(
+            mixed,
+            ("game.bin", BuildBin()),
+            (
+                "game.cue",
+                Encoding.UTF8.GetBytes(
+                    "FILE \"game.bin\" BINARY\n"
+                    + "  TRACK 01 MODE1/2352\n"
+                    + "    INDEX 01 00:00:00\n"
+                    + "  TRACK 02 AUDIO\n"
+                    + "    INDEX 01 00:00:01\n")
+            ));
+        Assert.Throws<DiscImageException>(() => ArchiveDiscImage.Probe(mixed));
+    }
+
+    [Fact]
     public void ArchiveCue_RejectsPregapWithAnActionableMessage()
     {
         using var temp = new TempDirectory();

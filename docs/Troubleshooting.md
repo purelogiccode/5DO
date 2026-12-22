@@ -194,7 +194,7 @@ See [`Audio.md`](Audio.md) for metric definitions and the tap workflow.
 | Duplicate entries | A CUE and its BIN may both be scanned; use the CUE or remove the duplicate. |
 | Wrong title | Check `info <disc> --json`; the database is keyed by the two-sector MD5. |
 | Library slow | Large folders/CHDs are scanned on a background task; narrow the folders or use list mode. |
-| `Not a valid Win32 FileTime` | A removable or network volume reported a timestamp outside the `DateTime` range. Fixed in Unreleased: the disc stays listed and is cached with an unknown stamp. |
+| `Not a valid Win32 FileTime` | A removable or network volume reported a timestamp outside the `DateTime` range. Fixed in 1.28.0: the disc stays listed and is cached with an unknown stamp. |
 
 ---
 

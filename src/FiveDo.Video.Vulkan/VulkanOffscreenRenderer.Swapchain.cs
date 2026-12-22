@@ -558,7 +558,22 @@ public sealed unsafe partial class VulkanOffscreenRenderer
             return;
         }
 
-        if (acquire is Result.Timeout or Result.NotReady or Result.ErrorSurfaceLostKhr)
+        if (acquire == Result.ErrorSurfaceLostKhr)
+        {
+            _vk!.DeviceWaitIdle(_device);
+            DestroySwapchainResources();
+            DestroySurfaceResources();
+            CreateSurface();
+            if (!_vk.TryGetDeviceExtension(_instance, _device, out _khrSwapchain))
+            {
+                throw new NotSupportedException("VK_KHR_swapchain is unavailable.");
+            }
+
+            CreateSwapchainResources();
+            return;
+        }
+
+        if (acquire is Result.Timeout or Result.NotReady)
         {
             // Never block the UI thread indefinitely on an occluded or minimized surface.
             return;

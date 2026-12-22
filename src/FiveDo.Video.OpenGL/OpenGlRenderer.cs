@@ -202,6 +202,7 @@ public sealed class OpenGlRenderer : IVideoRenderer, IRendererTiming
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        _initialized = false;
         DisposeResources();
         GL gl = _adapter.Gl;
         _outputWidth = width;
@@ -368,7 +369,9 @@ public sealed class OpenGlRenderer : IVideoRenderer, IRendererTiming
         var allocationStart = measureAlloc ? GC.GetAllocatedBytesForCurrentThread() : 0;
         if (!_initialized)
         {
-            Initialize(EmulatorConstants.VideoWidth, EmulatorConstants.VideoHeight);
+            Initialize(
+                _outputWidth > 0 ? _outputWidth : EmulatorConstants.VideoWidth,
+                _outputHeight > 0 ? _outputHeight : EmulatorConstants.VideoHeight);
         }
 
         ApplyVsync();
@@ -1110,6 +1113,7 @@ public sealed class OpenGlRenderer : IVideoRenderer, IRendererTiming
 
     private void DisposeResources()
     {
+        _initialized = false;
         GL gl = _adapter.Gl;
         if (_paletteProgram != 0)
         {

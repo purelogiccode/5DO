@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
+using System.Linq;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -363,6 +364,32 @@ public sealed class IpcControlSocketTests
     }
 
     [Fact]
+    public async Task Server_AcceptsLargeResponsesAboveRequestLimit()
+    {
+        using var directory = new TempDirectory();
+        var session = new FakeSession
+        {
+            Cheats = Enumerable.Range(0, 1500)
+                .Select(index => new IpcCheatResult(
+                    $"Cheat {index}",
+                    $"Cheat {index}",
+                    new string('x', 64),
+                    index % 2 == 0))
+                .ToArray(),
+        };
+        await using IpcControlServer server = StartServer(directory.Path, session);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await using IpcControlClient client = await ConnectClientAsync(server.Endpoint, Token, cts.Token);
+
+        IpcResponse response = await SendAsync(client, "cheats", cts.Token);
+
+        Assert.True(response.Ok);
+        IpcCheatResult[]? cheats = Deserialize(response.Result, IpcJsonContext.Default.IpcCheatResultArray);
+        Assert.NotNull(cheats);
+        Assert.Equal(1500, cheats.Length);
+    }
+
+    [Fact]
     public async Task Server_RejectsOversizedRequestLine()
     {
         using var directory = new TempDirectory();
@@ -579,6 +606,8 @@ public sealed class IpcControlSocketTests
 
         public IpcCommandException? SaveError { get; set; }
 
+        public IpcCheatResult[]? Cheats { get; set; }
+
         public IpcCommandException? PatchError { get; set; }
 
         public ValueTask<IpcStatusResult> GetStatusAsync(CancellationToken cancellationToken)
@@ -650,8 +679,8 @@ public sealed class IpcControlSocketTests
         public ValueTask<IpcCheatResult[]> ListCheatsAsync(CancellationToken cancellationToken)
         {
             Calls.Add("cheats");
-            return ValueTask.FromResult<IpcCheatResult[]>(
-                [new IpcCheatResult("Infinite Cash", "Infinite Cash", "Test", true)]);
+            return ValueTask.FromResult(
+                Cheats ?? [new IpcCheatResult("Infinite Cash", "Infinite Cash", "Test", true)]);
         }
 
         public ValueTask<IpcCheatResult> SetCheatAsync(

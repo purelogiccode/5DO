@@ -1,5 +1,60 @@
 # What's new in 5DO
 
+## 1.28.0 - 2026-12-22
+
+**Released:** 2026-12-22
+
+5DO 1.28.0 is the Windows OpenGL presentation, pacing, and maintenance release on top of
+1.27.0. Save-state formats and recorded compatibility baselines are unchanged.
+
+- **Native Windows OpenGL child surface and DXGI flip-model presentation (issue #33).**
+  The Windows WGL renderer now owns a click-through native child HWND and its own WGL
+  3.3 context instead of sharing Avalonia's library window swapchain. When
+  `WGL_NV_DX_interop` is available, frames are copied into a shared Direct3D 11 texture
+  and presented through a `DXGI_SWAP_EFFECT_FLIP_DISCARD` swapchain (tearing enabled when
+  vsync is off, with a full-screen D3D11 blit that flips the bottom-up WGL framebuffer);
+  otherwise presentation falls back to WGL `SwapBuffers` on the child window. Local
+  `opengl32.dll` injectors such as ReShade keep their WGL swap hook through an off-screen
+  visible drawable while the processed frame is copied into the flip swapchain, and the
+  library UI prefers ANGLE when a local proxy is present so the effect only targets the
+  game surface. `FIVEDO_GL_PRESENT=auto|wgl|dxgi` overrides the path; `--gl-backend angle`
+  keeps the Avalonia ANGLE control.
+- **`--library` launch flag.** Opens the game library without auto-resuming the configured
+  last disc when no explicit disc argument is supplied; an explicit positional or
+  `--disc` path still opens and starts that disc.
+- **Presentation cadence and periodic input stalls.** `CoreRunner` submits each completed
+  frame before rewind-history/keyframe capture and `FrameCompleted` callbacks on both
+  normal and run-ahead paths. Windows DirectInput hot-plug re-enumeration every 10 seconds
+  now runs on a background worker and is applied on the next poll instead of blocking
+  `GetPbusData` on the emulation thread, removing the periodic ~45-50 ms long frame
+  without changing emulation, input state, or frame hashes.
+- **Deep-review fixes.** The IPC client accepts responses up to the 1 MiB response limit
+  instead of applying the 64 KiB request limit; orphan cheat cleanup recognizes the
+  32-character MD5 game-ID filenames the application writes; the secure-token helper
+  drains stdout and stderr concurrently with an effective timeout, and macOS Keychain
+  operations use the Security framework directly so the token is not exposed in process
+  arguments (with CLI fallback retained); `soak-to-docs.py` omits empty image links; and
+  `true2x-sweep.py` records the run mode and requires the requested captures when
+  resuming. Additional review fixes cover native OpenGL resize/visibility/ANGLE-fallback
+  lifecycle, ODE run-ahead/rewind startup, GPU renderer re-init/resize/Vulkan surface-loss
+  and GPU MP4 lifecycle races, MARIA packed-scale repeats, prefetched game patches and
+  patch precedence/validation, disc-cache cleanup, archive CUE probing, OpenAL fallback
+  switching and ring-reset synchronization, WAV tap overflow handling, diagnostics path
+  scrubbing, and macOS packaging Homebrew errors.
+- **Dependencies.** XenoAtom.ShaderCompiler.Build 2.0.0 (BSD-2-Clause), CHDSharp 1.7.9,
+  mkdocs-material 9.8.3, and pinned GitHub Actions updates (`github/codeql-action`
+  4.39.7, `actions/upload-pages-artifact` 5.0.1), with refreshed RID-agnostic package lock
+  files for 1.28.0.
+
+Validation: **3,788/3,788 tests** in both Debug and Release, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode (0 results),
+`mkdocs --strict` plus the compatibility-site data check, Windows `--gl-probe` parity for
+the DXGI flip-model, WGL fallback, local `opengl32.dll` proxy, and ANGLE paths, and
+desktop `--smoke-test` (`FRONTEND SMOKE OK 1.28.0`). CI, Docs, CodeQL, Scorecard, and
+Platform runtime workflows pass on the release commit; the v1.28.0 tag triggers the native
+release workflow that publishes the five bundles, macOS DMG, Windows setup installers,
+Linux packages, and checksum manifests.
+
 ## 1.27.0 - 2026-12-20
 
 **Released:** 2026-12-20

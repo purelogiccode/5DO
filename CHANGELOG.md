@@ -1,7 +1,8 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.27.0, the per-game
-configuration, per-game save states, and audio-sync release on top of v1.26.0, the
+All notable changes are recorded here. The project is at v1.28.0, the Windows OpenGL
+presentation, pacing, and maintenance release on top of v1.27.0, the per-game
+configuration, per-game save states, and audio-sync release, which follows v1.26.0, the
 four-player encrypted netplay, ARM60 GDB stub, GPU hardware-encoder recording, and
 TAS-quality release, which follows v1.25.1, the deep-review bug-fix and packaging release
 on top of v1.25.0, the per-device controller mapping, live audio recovery, and
@@ -13,7 +14,7 @@ archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
 
-## [Unreleased]
+## [1.28.0] - 2026-12-22
 
 ### Added
 
@@ -30,8 +31,9 @@ interpolation, void-bar, and live-clock features.
   when a local proxy is present. Set
   `FIVEDO_GL_PRESENT=auto|wgl|dxgi` to override the path. `--gl-backend angle` keeps the
   Avalonia ANGLE control. New `GlPresentationOptions`, `WindowsOpenGlPresenter` and the
-  related frontend tests cover path selection, proxy detection, parity, resize, fullscreen,
-  and the `--library` launch flag.
+  related frontend tests cover path selection, proxy detection, and the `--library`
+  launch flag; GPU probes and OS-level captures cover parity, resize, fullscreen, and
+  DXGI flip-model presentation.
 - **`--library` launch flag.** Opens the game library without auto-resuming the configured
   last disc when no explicit disc argument is supplied; an explicit disc argument still
   opens and starts that disc.
@@ -40,11 +42,60 @@ interpolation, void-bar, and live-clock features.
 
 - **Presentation cadence and periodic input stalls (issue #33).** `CoreRunner` now submits
   each completed frame before rewind-history/keyframe capture and `FrameCompleted` host
-  callbacks, so variable capture work no longer stretches the presentation interval
-  between frames. DirectInput hot-plug re-enumeration (every 10 s on Windows) now runs on
-  a background worker and is applied on the next poll instead of blocking `GetPbusData`
-  on the emulation thread; this removes the periodic ~45-50 ms long frame without changing
-  emulation, input state, or frame hashes.
+  callbacks on both the normal and run-ahead paths, so variable capture work no longer
+  stretches the presentation interval between frames. DirectInput hot-plug re-enumeration
+  (every 10 s on Windows) now runs on a background worker and is applied on the next poll
+  instead of blocking `GetPbusData` on the emulation thread; this removes the periodic
+  ~45-50 ms long frame without changing emulation, input state, or frame hashes.
+- **IPC response framing.** The IPC client now reads responses up to the 1 MiB
+  `IpcProtocol.MaxResponseBytes` limit instead of applying the 64 KiB request-line limit,
+  so valid large responses such as full cheat lists no longer fault the connection.
+- **Orphan cheat cleanup.** `library clean` and the data manager now recognize the
+  32-character MD5 game-ID cheat filenames written by the application (as well as legacy
+  8-character IDs), so stale per-game cheat files are reported and removed.
+- **Secure-token process handling.** The external secure-store helper now drains stdout
+  and stderr concurrently and enforces its timeout even when the child never closes a
+  pipe, avoiding a potential deadlock during token load/save. macOS Keychain load/save/clear
+  now use the Security framework directly so the RetroAchievements token is no longer
+  placed in `security` process arguments (the CLI fallback remains for hosts where the
+  framework binding is unavailable).
+- **Tooling resume checks.** `soak-to-docs.py` no longer emits broken image links for
+  rows without evidence, and `true2x-sweep.py` records the run mode and requires the
+  requested mode's captures before skipping a resumed title.
+- **Native OpenGL surface lifecycle.** The Windows OpenGL surface now redraws the latest
+  frame after resize, DPI, or fullscreen changes while paused; skips presentation while
+  the emulation view is hidden (screenshots still render); validates the WGL context
+  version before initializing the renderer; and falls back to Avalonia ANGLE/GLES when
+  desktop WGL 3.3 is unavailable under `--gl-backend auto` instead of dropping to the CPU
+  presenter. Non-OpenGL backends no longer enter the native WGL surface.
+- **Run-ahead, rewind, and core lifecycle.** Run-ahead falls back to the normal frame
+  path when an ODE session blocks state capture, `RewindBuffer.ResetHistory` no longer
+  throws at startup for ODE sessions, `CoreRunner.Dispose` retries rewind cleanup after
+  a timed-out stop, and DirectInput enumeration startup/shutdown and DirectInput object
+  access are guarded.
+- **GPU renderer robustness.** OpenGL clears its initialized state before re-init; the
+  OpenGL, Direct3D 11, and Vulkan renderers preserve a `Resize` made before lazy
+  initialization; Vulkan clears destroyed image/buffer handles, destroys the MMPX
+  pipeline, releases instance/surface resources on failed initialization, and recreates
+  the swapchain/surface on `VK_ERROR_SURFACE_LOST_KHR`; and the Direct3D 11 GPU MP4
+  encoder serializes `Complete`/`Dispose` with `Present`.
+- **CEL, storage, audio, diagnostics, and packaging review fixes.** MARIA packed-scale
+  repeat runs draw every repeated texel; prefetched ISO/IMG sources support in-memory
+  game patches; per-game patch entries override duplicate global IDs and a `global`
+  target loads its document once; malformed patch entries report verification errors
+  instead of throwing; disc preparation cache cleanup never deletes the directory it
+  returns; archive CUE probing rejects audio-only layouts and audio sectors in the game-ID
+  window; OpenAL failed device switches preserve the fallback session and ring resets are
+  synchronized with the producer; the WAV audio tap uses unsigned RIFF sizes and cannot
+  stop the audio fill thread; diagnostics settings read failures are fully scrubbed; and
+  macOS bundle packaging reports missing Homebrew Vulkan packages cleanly.
+
+### Changed
+
+- **Dependencies.** Updated XenoAtom.ShaderCompiler.Build 1.2.2 to 2.0.0 (BSD-2-Clause),
+  CHDSharp 1.7.7 to 1.7.9, mkdocs-material 9.8.2 to 9.8.3, and the pinned GitHub Actions
+  (`github/codeql-action` 4.39.7, `actions/upload-pages-artifact` 5.0.1). Refreshed the
+  RID-agnostic package lock files for 1.28.0 and removed stale project dependency entries.
 
 ## [1.27.0] - 2026-12-20
 

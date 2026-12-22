@@ -251,7 +251,9 @@ public partial class MainWindow
         timer.Tick += (_, _) =>
         {
             StopOpenGlRecoveryWatchdog();
-            if (_shuttingDown || Video.IsOpenGlAvailable)
+            if (_shuttingDown
+                || Video.IsOpenGlAvailable
+                || (VideoSurface.UsesNativeWindowsSurface && !Video.IsEffectivelyVisible))
             {
                 return;
             }

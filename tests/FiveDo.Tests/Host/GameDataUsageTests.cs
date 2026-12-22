@@ -126,6 +126,23 @@ public sealed class GameDataUsageTests
     }
 
     [Fact]
+    public void ScanOrphans_ReportsThirtyTwoCharacterCheatFiles()
+    {
+        using var folder = new TempFolder();
+        Fixture fixture = CreateFixture(folder);
+        string orphanCheat = Path.Combine(
+            fixture.CheatsDirectory,
+            "0123456789ABCDEF0123456789ABCDEF.json");
+        File.WriteAllText(orphanCheat, "{}");
+
+        GameDataOrphanScan scan = fixture.Service.ScanOrphans([fixture.Game]);
+
+        Assert.Contains(
+            scan.Items,
+            item => string.Equals(item.Path, orphanCheat, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void ScanOrphans_IsDryRunAndCleanRemovesOnlyOrphanedData()
     {
         using var folder = new TempFolder();

@@ -205,7 +205,9 @@ public sealed unsafe partial class Direct3D11Renderer : ICpuFrameRenderer, IRend
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_initialized)
         {
-            Initialize(EmulatorConstants.VideoWidth, EmulatorConstants.VideoHeight);
+            Initialize(
+                _outputWidth > 0 ? _outputWidth : EmulatorConstants.VideoWidth,
+                _outputHeight > 0 ? _outputHeight : EmulatorConstants.VideoHeight);
         }
 
         // Read the previous frame's timestamp queries before issuing a new pair.

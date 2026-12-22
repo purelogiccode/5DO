@@ -3,7 +3,7 @@
   <a href="https://github.com/purelogiccode/5DO/actions/workflows/build-bundle.yml"><img src="https://github.com/purelogiccode/5DO/actions/workflows/build-bundle.yml/badge.svg?branch=master" alt="Bundle build"></a>
   <img src="https://img.shields.io/badge/.NET-11.0-512BD4?logo=dotnet&logoColor=white" alt=".NET 11">
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License"></a>
-  <a href="../CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.27.0-orange" alt="Version 1.27.0"></a>
+  <a href="../CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.28.0-orange" alt="Version 1.28.0"></a>
 </p>
 
 # Desktop packaging
@@ -19,8 +19,8 @@ per component. Each bundle contains both the desktop app and the headless CLI:
 | Linux arm64 | `5do-<version>-linux-arm64.tar.gz` |
 | macOS arm64 | `5do-<version>-osx-arm64.dmg` |
 
-For example, version `1.27.0` produces `5do-1.27.0-win-arm64.zip` or
-`5do-1.27.0-osx-arm64.dmg`. The version is read from `Directory.Build.props` by default;
+For example, version `1.28.0` produces `5do-1.28.0-win-arm64.zip` or
+`5do-1.28.0-osx-arm64.dmg`. The version is read from `Directory.Build.props` by default;
 pass `-Version` to `package-bundle.ps1` to override it. On macOS the script also builds a
 `.pkg`; the internal `.tar.gz` remains the CI extraction/smoke intermediate.
 
@@ -159,7 +159,7 @@ to `HKCU` and an elevated install writes to `HKLM`.
 
 ```powershell
 # Extract the win-x64 bundle built by package-bundle.ps1 into a clean folder first
-Expand-Archive -LiteralPath artifacts/bundles/5do-1.27.0-win-x64.zip `
+Expand-Archive -LiteralPath artifacts/bundles/5do-1.28.0-win-x64.zip `
   -DestinationPath artifacts/bundle-smoke
 
 pwsh -NoProfile -File packaging/windows/build-installer.ps1 `

@@ -596,7 +596,7 @@ Key properties in `Directory.Build.props`:
 | `ImplicitUsings` | `disable` |
 | `TreatWarningsAsErrors` | `true` |
 | `Deterministic` | `true` |
-| `Version` | `1.27.0` |
+| `Version` | `1.28.0` |
 | `InvariantGlobalization` | `true` |
 | `EnableNETAnalyzers` | `true` |
 | `AnalysisLevel` | `latest-recommended` |
@@ -604,7 +604,7 @@ Key properties in `Directory.Build.props`:
 
 Central package versions live in `Directory.Packages.props`. The notable dependencies
 are Avalonia 12.2.2, CommunityToolkit.Mvvm 8.4.2, System.CommandLine 3.0.1,
-Silk.NET.OpenGL/OpenAL 2.23.0, CHDSharp 1.7.5, Microsoft.NET.Test.Sdk 18.13.0, xUnit,
+Silk.NET.OpenGL/OpenAL 2.23.0, CHDSharp 1.7.9, Microsoft.NET.Test.Sdk 18.13.0, xUnit,
 and BenchmarkDotNet (present but the current benchmark harness is custom).
 The 3DO Opera file-system reader used by `5do fs` is first-party
 (`FiveDo.Storage.OperaFileSystem`).

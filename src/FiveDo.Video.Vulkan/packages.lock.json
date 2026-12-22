@@ -45,9 +45,9 @@
       },
       "XenoAtom.ShaderCompiler.Build": {
         "type": "Direct",
-        "requested": "[1.2.2, )",
-        "resolved": "1.2.2",
-        "contentHash": "5k0gQaRqo/hzQjvMAHkPrbxinVE+FG5BLS4kYsXqWvOXwcPbiuNCy1INSJOMmlMXQ9M9IEPwhZMiGLklpCBjow=="
+        "requested": "[2.0.0, )",
+        "resolved": "2.0.0",
+        "contentHash": "rCUJh3dVKSzruEYxXd2Iz/4FCplRgfE52Isda1DCGOyHWFNO4AAb9iqbf2acTLgtPts9ClAP5UxmqPUDg1aAUw=="
       },
       "Microsoft.DotNet.PlatformAbstractions": {
         "type": "Transitive",
@@ -74,7 +74,7 @@
       "fivedo.video": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.27.0, )"
+          "FiveDo.Core": "[1.28.0, )"
         }
       }
     }

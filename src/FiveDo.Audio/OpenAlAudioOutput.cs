@@ -91,6 +91,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
     private readonly int _healthCheckIntervalMs;
     private readonly int _retryIntervalMs;
     private readonly AudioRingBuffer _ring;
+    private readonly Lock _ringGate = new();
     private readonly AudioTap? _tap;
     private readonly string? _tapPath;
     private readonly string? _tapError;
@@ -311,7 +312,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
     public string? TapError => _tapError;
 
     /// <summary>Gets the number of stereo frames waiting in the emulation ring.</summary>
-    public int BufferedFrames => _ring.FramesAvailable;
+    public int BufferedFrames => RingFramesAvailable();
 
     /// <summary>Gets the approximate output latency from the ring and queued buffers.</summary>
     public double LatencyMilliseconds =>
@@ -708,7 +709,13 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         {
             _pushFrame[0] = 0f;
             _pushFrame[1] = 0f;
-            if (_ring.Write(_pushFrame) == 1)
+            int written;
+            lock (_ringGate)
+            {
+                written = _ring.Write(_pushFrame);
+            }
+
+            if (written == 1)
             {
                 Interlocked.Increment(ref _samplesPushed);
                 _silenceFramesRemaining--;
@@ -722,7 +729,13 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         var sample = AudioSample.FromPacked(packedSample);
         _pushFrame[0] = sample.Left / 32768f;
         _pushFrame[1] = sample.Right / 32768f;
-        if (_ring.Write(_pushFrame) == 1)
+        int sampleWritten;
+        lock (_ringGate)
+        {
+            sampleWritten = _ring.Write(_pushFrame);
+        }
+
+        if (sampleWritten == 1)
         {
             Interlocked.Increment(ref _samplesPushed);
         }
@@ -864,7 +877,11 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             {
                 _lastAlError = error ?? "alSourceUnqueueBuffers failed.";
                 Interlocked.Increment(ref _alErrors);
-                _ring.Clear();
+                lock (_ringGate)
+                {
+                    _ring.Clear();
+                }
+
                 return false;
             }
 
@@ -881,7 +898,11 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             Interlocked.Exchange(ref _queuedFrames, 0);
         }
 
-        _ring.Clear();
+        lock (_ringGate)
+        {
+            _ring.Clear();
+        }
+
         return true;
     }
 
@@ -979,7 +1000,23 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             if (!candidate.MakeCurrent() || candidate.Buffers.Length != _bufferCount)
             {
                 DisposeSessionSafely(candidate, _logger);
-                HandleSwitchBackFailure(previousDevice, previousFallback, "The OpenAL context could not be made current.");
+                // The existing fallback session was never replaced; restore its context
+                // and keep its state so the configured-device retry can continue.
+                if (active is not null)
+                {
+                    try
+                    {
+                        if (!active.Session.MakeCurrent())
+                        {
+                            _logger.Debug("The fallback OpenAL context could not be restored after a failed device switch.");
+                        }
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        _logger.Debug("Restoring the fallback OpenAL context failed.", exception);
+                    }
+                }
+
                 return;
             }
 
@@ -1140,6 +1177,14 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
         _lastAlError = error ?? "OpenAL call failed.";
     }
 
+    private int RingFramesAvailable()
+    {
+        lock (_ringGate)
+        {
+            return _ring.FramesAvailable;
+        }
+    }
+
     private bool ProcessActiveSession(ref ActiveSession? active)
     {
         ActiveSession? state = active;
@@ -1198,7 +1243,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             // device drains steadily, so build a lead in the ring before the first
             // block is queued. Without it the ring empties between bursts and the
             // device plays a gap.
-            if (!state.Started && _ring.FramesAvailable < _prefillFrames)
+            if (!state.Started && RingFramesAvailable() < _prefillFrames)
             {
                 break;
             }
@@ -1217,7 +1262,12 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             // block size would insert audible silence on nearly every block.
             // OpenAL accepts variable-size buffers, so concatenate the samples
             // as they arrive and never synthesise gaps.
-            var frames = _ring.Read(_floatFrames);
+            int frames;
+            lock (_ringGate)
+            {
+                frames = _ring.Read(_floatFrames);
+            }
+
             var underrun = false;
             if (frames == 0)
             {
@@ -1312,7 +1362,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             _tap?.Write(
                 _samples.AsSpan(0, frames * 2),
                 frames,
-                _ring.FramesAvailable,
+                RingFramesAvailable(),
                 state.Queued,
                 state.QueuedFrames,
                 underrun,

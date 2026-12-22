@@ -75,6 +75,7 @@ public sealed class CoreRunner : IDisposable
     private int _autoBehindFrames;
     private int _autoRecoverFrames;
     private bool _disposed;
+    private bool _rewindDisposed;
     private ControllerState _lastPlayer1;
     private bool _trayOpen;
     private bool _discPresent;
@@ -694,7 +695,7 @@ public sealed class CoreRunner : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed)
+        if (_rewindDisposed)
         {
             return;
         }
@@ -703,6 +704,7 @@ public sealed class CoreRunner : IDisposable
         if (TryStop())
         {
             _rewind.Dispose();
+            _rewindDisposed = true;
         }
     }
 
@@ -894,6 +896,12 @@ public sealed class CoreRunner : IDisposable
                         }
 
                         Interlocked.Increment(ref _frames);
+                        // Present before capture/host callbacks so variable bookkeeping
+                        // cannot stretch the visible frame interval on the run-ahead path.
+                        Interlocked.Increment(ref _presentedFrames);
+                        SubmitPresentedFrame(_machine.Frame, bypassDelay: false);
+                        statusPresentedFrames++;
+                        _lastPresentedMachineFrame = _machine.FramesExecuted;
                         CaptureFrameState();
                         // Rewind history cannot follow the speculative timeline. The
                         // frontend disables it while run-ahead is active; keep the
@@ -901,10 +909,6 @@ public sealed class CoreRunner : IDisposable
                         _rewind.Clear();
                         presentedAudioSamples += visibleSamples;
                         audioPacer.FrameCompleted(presentedAudioSamples);
-                        Interlocked.Increment(ref _presentedFrames);
-                        SubmitPresentedFrame(_machine.Frame, bypassDelay: false);
-                        statusPresentedFrames++;
-                        _lastPresentedMachineFrame = _machine.FramesExecuted;
                         RaiseFrameCompleted();
                     }
                     else
@@ -1126,6 +1130,12 @@ public sealed class CoreRunner : IDisposable
             if (!_runAheadSnapshot.IsValid)
             {
                 _runAheadSnapshot.Capture(_machine);
+                if (!_runAheadSnapshot.IsValid)
+                {
+                    // ODE sessions block state capture; fall back to the normal frame path
+                    // instead of throwing from Restore and faulting the core thread.
+                    return false;
+                }
             }
 
             // Hidden frames must be silent and must not reach the host frame sink.

@@ -1,10 +1,11 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.27.0 is the current release (tagged 2026-12-20; CI and native
+**Release timing:** **v1.28.0 is the current release (tagged 2026-12-22; CI and native
 release workflow run from the tagged commit)**; five bundles (Windows/Linux x64+arm64 and macOS arm64), the unsigned Windows
 x64/arm64 setup installers, and Linux packages are built from the same gates used for
-v1.0.0, v1.1.0, and v1.2.x. macOS is published as a DMG. v1.27.0 is the per-game
+v1.0.0, v1.1.0, and v1.2.x. macOS is published as a DMG. v1.28.0 is the Windows OpenGL
+presentation, pacing, and maintenance release on top of v1.27.0. v1.27.0 is the per-game
 configuration, per-game save-state, and audio-sync release on top of v1.26.0. v1.26.0
 was the four-player encrypted netplay, ARM60 GDB stub, GPU hardware-encoder recording,
 and TAS-quality release on top of v1.25.1. v1.25.1 was the
@@ -91,6 +92,41 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 `docs/Compatibility.md`, `docs/KnownIssues.md`, and `CHANGELOG.md` as items complete.
 
 ---
+
+## 1.28.0 Windows OpenGL presentation, pacing, and maintenance gate
+
+- [x] Implement the Windows native OpenGL child surface with DXGI flip-model presentation
+      (`WGL_NV_DX_interop` with WGL `SwapBuffers` fallback, local `opengl32.dll` proxy
+      swap-hook path, ANGLE UI isolation, `FIVEDO_GL_PRESENT` override), the `--library`
+      launch flag, frame submission before rewind/host capture work on normal and
+      run-ahead paths, and background DirectInput hot-plug enumeration (issue #33).
+- [x] Deep-review fixes: IPC response framing up to 1 MiB, 32-character orphan cheat file
+      detection, secure-token stdout/stderr drain and timeout, macOS Keychain Security
+      framework access without token argv, `soak-to-docs.py` empty image links,
+      `true2x-sweep.py` mode-aware resume, native OpenGL resize/hidden/ANGLE-fallback
+      lifecycle, ODE run-ahead/rewind startup, GPU renderer/Vulkan/MP4 lifecycle fixes,
+      MARIA packed-scale repeats, prefetched game patches and patch precedence/validation,
+      disc-cache cleanup, archive CUE probing, OpenAL fallback/ring reset, WAV tap
+      overflow, diagnostics scrubbing, and macOS packaging errors; regression tests cover
+      the new run-ahead, IPC, orphan cheat, secure-token, ODE, patch, audio, diagnostics,
+      and archive-probe fixes.
+- [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, README, release notes,
+      AppStream metadata, MkDocs navigation, changelog, what's-new, and active docs to
+      1.28.0; update dependency notices and lock files.
+- [x] Full Debug and Release suites **3,788/3,788** each; Debug/Release build
+      0 warnings/0 errors, `dotnet format --verify-no-changes` clean,
+      `jb inspectcode --severity=WARNING` 0 results (2026.3.1 with `--no-swea`),
+      `mkdocs build --strict` and compatibility-site data check success, Windows
+      `--gl-probe` parity for DXGI/WGL/proxy/ANGLE paths, and desktop `--smoke-test`
+      (`FRONTEND SMOKE OK 1.28.0`) clean.
+- [ ] CI, docs, CodeQL, Scorecard, and platform runtime workflows green on `master` before
+      tagging.
+- [ ] Tag `v1.28.0`; release workflow publishes bundles, Windows setup installers, Linux
+      packages, `.zsync` files, and checksum manifests.
+- [ ] Download and verify every published asset/checksum; record results in
+      [Compatibility.md](Compatibility.md) §10.37 and [Status.md](Status.md).
+- [ ] Update the AUR `PKGBUILD` checksums from the published Linux tarballs and refresh
+      [LinuxDistribution.md](LinuxDistribution.md).
 
 ## 1.27.0 per-game configuration, save states, and audio-sync gate
 
@@ -1573,8 +1609,8 @@ been validated.**
 | Renderer | OpenGL default, optional Vulkan/Direct3D 11, CPU fallback | Filter family is complete; high-refresh frame interpolation is implemented (`VID-22`) |
 | Packages | One bundle per system and architecture | `5do-<version>-win-x64.zip`, `5do-<version>-win-arm64.zip`, `5do-<version>-linux-x64.tar.gz`, `5do-<version>-linux-arm64.tar.gz`, `5do-<version>-osx-arm64.dmg`; each contains the CLI, desktop app, README/license/notices/whatsnew. The .NET 11 runtime is embedded. Windows also ships unsigned `5do-<version>-win-x64-setup.exe` / `win-arm64-setup.exe` installers; Linux ships `.deb`/`.rpm`/AppImage/Flatpak |
 | Distribution model | **Donationware** | Non-commercial, source-available; voluntary donations only, no sales. The 2026-11-25 `REL-13` decision retains the FreeDO modified GNU LGPL; the 4DO game database is GPL-2.0 |
-| Version | **`v1.27.0`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
-| Release timing | **Tagged and released (2026-12-20)** | Local Debug/Release gate and five-RID bundle verification passed on `bf78635b`; the v1.27.0 tag runs the native release workflow to publish bundles, DMG, installers, Linux packages, and checksums; CI/docs/platform workflows run on the tagged commit |
+| Version | **`v1.28.0`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
+| Release timing | **Tagged and released (2026-12-22)** | Local Debug/Release gate, Windows GPU probe parity, and smoke passed; the v1.28.0 tag runs the native release workflow to publish bundles, DMG, installers, Linux packages, and checksums; CI/docs/platform workflows run on the tagged commit |
 
 ---
 

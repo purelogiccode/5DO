@@ -1,5 +1,29 @@
 # Project Status and Next Steps
 
+**2026-12-22, v1.28.0 Windows OpenGL presentation, pacing, and maintenance release:**
+5DO 1.28.0 gives the Windows OpenGL renderer its own native click-through WGL child
+surface and DXGI flip-model presentation (with WGL `SwapBuffers` fallback, local
+ReShade-style `opengl32.dll` proxy support, and UI ANGLE isolation), adds the `--library`
+launch flag, submits frames before rewind/host capture work on normal and run-ahead
+paths, and moves Windows DirectInput hot-plug enumeration off the emulation thread.
+The post-v1.27.0 deep review fixed IPC responses above 64 KiB, 32-character orphan cheat
+file detection, secure-token process pipe draining/timeouts, macOS Keychain token argv
+exposure, native OpenGL resize/hidden/ANGLE-fallback lifecycle, ODE run-ahead/rewind
+startup, GPU renderer re-init/resize/Vulkan surface-loss/GPU MP4 lifecycle races, MARIA
+packed-scale repeats, prefetched ISO/IMG game patches and patch precedence/validation,
+disc preparation cache cleanup, archive CUE probing, OpenAL failed-switch fallback and
+ring-reset synchronization, WAV tap overflow handling, diagnostics path scrubbing, and
+soak/true-2x tooling and macOS packaging errors. Dependency updates: XenoAtom
+ShaderCompiler.Build 2.0.0, CHDSharp 1.7.9, mkdocs-material 9.8.3, and pinned GitHub
+Actions updates. Local validation: Debug and Release suites **3,788/3,788** each,
+Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes`,
+`jb inspectcode --severity=WARNING` (0 results), `mkdocs build --strict` and
+compatibility-site data check, Windows `--gl-probe` parity for the DXGI flip-model, WGL
+fallback, local `opengl32.dll` proxy, and ANGLE paths, and desktop `--smoke-test`
+(`FRONTEND SMOKE OK 1.28.0`). Details: [ReleaseNotes-1.28.0.md](ReleaseNotes-1.28.0.md),
+[Compatibility.md](Compatibility.md) §10.36/§10.37, [KnownIssues.md](KnownIssues.md),
+[ImplementationPlan.md](ImplementationPlan.md), and [ReleaseChecklist.md](ReleaseChecklist.md).
+
 **2026-12-20, v1.27.0 per-game configuration, save states, audio-sync, and architecture-hardening release:**
 5DO 1.27.0 moves per-game settings into editable
 `<data-directory>/game-configs/<GAMEID>.json` files with loose `game-configs/*.json`

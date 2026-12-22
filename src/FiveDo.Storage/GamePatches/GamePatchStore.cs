@@ -441,27 +441,42 @@ public static class GamePatchStore
         bool verifyFiles = false)
     {
         string normalized = NormalizeGameId(gameId);
-        GamePatchDocument perGame = Load(directory, normalized);
+        bool sharedTarget = string.Equals(normalized, "global", StringComparison.Ordinal);
+        GamePatchDocument perGame = sharedTarget ? new GamePatchDocument() : Load(directory, normalized);
         GamePatchDocument global = Load(directory, null);
         var entries = new List<GamePatchEntry>();
-        foreach (GamePatchEntry entry in global.Patches)
-        {
-            if (entry.Games.Count == 0
-                || entry.Games.Any(id => string.Equals(
-                    NormalizeGameId(id),
-                    normalized,
-                    StringComparison.Ordinal)))
-            {
-                GamePatchEntry copy = entry.Clone();
-                copy.Origin = "global";
-                entries.Add(copy);
-            }
-        }
-
+        var perGameIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (GamePatchEntry entry in perGame.Patches)
         {
             GamePatchEntry copy = entry.Clone();
             copy.Origin = "game";
+            entries.Add(copy);
+            if (!string.IsNullOrWhiteSpace(copy.Id))
+            {
+                perGameIds.Add(copy.Id);
+            }
+        }
+
+        foreach (GamePatchEntry entry in global.Patches)
+        {
+            if (!sharedTarget
+                && entry.Games.Count != 0
+                && !entry.Games.Any(id => string.Equals(
+                    NormalizeGameId(id),
+                    normalized,
+                    StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            // A per-game document overrides a shared entry with the same ID.
+            if (!string.IsNullOrWhiteSpace(entry.Id) && perGameIds.Contains(entry.Id))
+            {
+                continue;
+            }
+
+            GamePatchEntry copy = entry.Clone();
+            copy.Origin = "global";
             entries.Add(copy);
         }
 
@@ -703,7 +718,11 @@ public static class GamePatchStore
         {
             path = ResolvePatchPath(directory, entry);
         }
-        catch (InvalidDataException exception)
+        catch (Exception exception) when (exception is InvalidDataException
+            or ArgumentException
+            or IOException
+            or UnauthorizedAccessException
+            or NotSupportedException)
         {
             return new GamePatchVerification(
                 entry,
@@ -726,9 +745,22 @@ public static class GamePatchStore
         }
 
         string actual;
-        using (FileStream stream = File.OpenRead(path))
+        try
         {
+            using FileStream stream = File.OpenRead(path);
             actual = Convert.ToHexStringLower(SHA256.HashData(stream));
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or NotSupportedException)
+        {
+            return new GamePatchVerification(
+                entry,
+                path,
+                Exists: true,
+                HashMatches: false,
+                ActualSha256: string.Empty,
+                exception.Message);
         }
 
         string expected = NormalizeHash(entry.Sha256) ?? string.Empty;

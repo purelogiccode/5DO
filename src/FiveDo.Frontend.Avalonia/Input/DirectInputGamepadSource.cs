@@ -531,6 +531,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     private readonly List<GamepadDeviceInfo> _sampleInfos = [];
     private readonly long _reenumerationTicks = Stopwatch.Frequency * ReenumerationMilliseconds / 1000;
     private readonly Lock _enumerationGate = new();
+    private readonly Lock _directInputGate = new();
     private List<(Guid Id, string InstanceName, string ProductName)>? _pendingDiscovery;
     private Thread? _enumerationThread;
     private bool _enumerationRunning;
@@ -689,7 +690,16 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
                 Name = "5DO DirectInput enumeration",
             };
             _enumerationThread = thread;
-            thread.Start();
+            try
+            {
+                thread.Start();
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _enumerationRunning = false;
+                _enumerationThread = null;
+                _logger.Debug("DirectInput background enumeration could not start.", exception);
+            }
         }
     }
 
@@ -747,10 +757,16 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             worker = _enumerationThread;
         }
 
-        if (worker is not null && worker != Thread.CurrentThread)
+        var workerStopped = true;
+        if (worker is not null)
         {
             // Do not release DirectInput while the worker is still using it.
-            worker.Join();
+            workerStopped = worker != Thread.CurrentThread && worker.Join(TimeSpan.FromSeconds(2));
+            if (!workerStopped)
+            {
+                _logger.WithoutBugReport().Warning(
+                    "The DirectInput enumeration worker did not stop within the shutdown timeout; keeping its native state alive.");
+            }
         }
 
         foreach (Device device in _devices.Values)
@@ -762,13 +778,16 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         _samples.Clear();
         _sampleInfos.Clear();
         _count = 0;
-        Release(_directInput);
-        if (_library != IntPtr.Zero)
+        if (workerStopped)
         {
-            NativeLibrary.Free(_library);
-        }
+            Release(_directInput);
+            if (_library != IntPtr.Zero)
+            {
+                NativeLibrary.Free(_library);
+            }
 
-        _dataFormat.Dispose();
+            _dataFormat.Dispose();
+        }
     }
 
     private void Enumerate()
@@ -800,12 +819,16 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             return 1;
         };
 
-        int result = GetDelegate<NativeMethods.EnumDevicesDelegate>(_directInput, 4)(
-            _directInput,
-            Di8DevClassGameControl,
-            Marshal.GetFunctionPointerForDelegate(callback),
-            IntPtr.Zero,
-            DiEDflAttachedOnly);
+        int result;
+        lock (_directInputGate)
+        {
+            result = GetDelegate<NativeMethods.EnumDevicesDelegate>(_directInput, 4)(
+                _directInput,
+                Di8DevClassGameControl,
+                Marshal.GetFunctionPointerForDelegate(callback),
+                IntPtr.Zero,
+                DiEDflAttachedOnly);
+        }
 
         // The native enumerator calls through a function pointer that the GC cannot
         // see. Keep the delegate rooted until EnumDevices returns.
@@ -862,11 +885,15 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     {
         device = null;
         IntPtr handle;
-        int result = GetDelegate<NativeMethods.CreateDeviceDelegate>(_directInput, 3)(
-            _directInput,
-            ref id,
-            out handle,
-            IntPtr.Zero);
+        int result;
+        lock (_directInputGate)
+        {
+            result = GetDelegate<NativeMethods.CreateDeviceDelegate>(_directInput, 3)(
+                _directInput,
+                ref id,
+                out handle,
+                IntPtr.Zero);
+        }
         if (result < 0 || handle == IntPtr.Zero)
         {
             _logger.Debug(

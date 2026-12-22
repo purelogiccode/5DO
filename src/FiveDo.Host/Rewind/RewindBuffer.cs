@@ -152,6 +152,15 @@ public sealed class RewindBuffer : IDisposable
             }
 
             var frame = _machine.FramesExecuted;
+            if (_machine.Cdrom.OdeSaveStateBlocked)
+            {
+                // ODE sessions block state capture; keep the rewind buffer empty until
+                // the guest session resets instead of throwing from Start().
+                _lastCapturedFrame = frame;
+                _newestFrame = frame;
+                return;
+            }
+
             AddKeyframe(frame);
             CaptureInput(frame);
             _newestFrame = frame;

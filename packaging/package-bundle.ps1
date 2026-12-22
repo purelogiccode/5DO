@@ -334,8 +334,17 @@ try {
             throw 'Homebrew is required to stage the macOS MoltenVK runtime.'
         }
 
-        $moltenPrefix = (& $brew.Source --prefix molten-vk 2>$null).Trim()
-        $loaderPrefix = (& $brew.Source --prefix vulkan-loader 2>$null).Trim()
+        $moltenPrefix = & $brew.Source --prefix molten-vk 2>$null
+        $loaderPrefix = & $brew.Source --prefix vulkan-loader 2>$null
+        if ($LASTEXITCODE -ne 0 -or
+            [string]::IsNullOrWhiteSpace(($moltenPrefix -join '')) -or
+            [string]::IsNullOrWhiteSpace(($loaderPrefix -join ''))) {
+            throw ('Install the macOS Vulkan runtime before packaging: ' +
+                'brew install molten-vk vulkan-loader.')
+        }
+
+        $moltenPrefix = (($moltenPrefix -join "`n").Trim())
+        $loaderPrefix = (($loaderPrefix -join "`n").Trim())
         $loaderLibrary = Join-Path $loaderPrefix 'lib/libvulkan.1.dylib'
         $moltenLibrary = Join-Path $moltenPrefix 'lib/libMoltenVK.dylib'
         if (-not (Test-Path -LiteralPath $loaderLibrary) -or

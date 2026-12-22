@@ -281,9 +281,7 @@ public static class ArchiveDiscImage
 
             if (tracks.All(static entry => entry.Track.IsAudio))
             {
-                return new DiscProbeInfo(
-                    startLba,
-                    GameId.ComputeFromTracks(tracks.Select(static entry => entry.Track).ToList()));
+                throw new DiscImageException("CUE sheet has no data track.");
             }
 
             if (tracks[0].Track.IsAudio)
@@ -302,6 +300,13 @@ public static class ArchiveDiscImage
             for (var lba = 0; lba < 2; lba++)
             {
                 (DiscTrack track, CdTrack info) = tracks.Find(entry => entry.Track.Contains(lba));
+                if (track.IsAudio)
+                {
+                    throw new DiscImageException(
+                        $"Sector {lba} of CUE sheet '{cueEntry}' belongs to an audio track and has no "
+                        + "2048-byte user data.");
+                }
+
                 string fileName = info.FileName!;
                 long offset = info.FileOffset
                     + ((long)(lba - track.StartLba) * (track.SectorSize + info.SubSize));

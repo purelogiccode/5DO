@@ -14,6 +14,49 @@ public sealed class OpenAlAudioOutputRecoveryTests
     private const string Hdmi = "OpenAL Soft on HDMI";
 
     [Fact]
+    public void FailedSwitchToConfigured_KeepsFallbackSessionActive()
+    {
+        var environment = new FakeOpenAlEnvironment
+        {
+            DefaultDevice = Speakers,
+        };
+        environment.AddDevice(Speakers);
+        environment.AddDevice(Headphones, connected: false);
+
+        OpenAlAudioOutput? output = CreateOutput(
+            environment,
+            requestedDevice: Headphones,
+            retryWhenUnavailable: true);
+        Assert.NotNull(output);
+        Assert.True(output.HasDevice);
+        Assert.True(output.IsUsingFallbackDevice);
+        Assert.Equal(Speakers, output.CurrentDeviceName);
+        PushConstantFrames(output, 5000);
+        Assert.True(WaitUntil(output, target => target.QueuedBuffers > 0), "Fallback device did not queue audio.");
+
+        environment.FailMakeCurrentForSession = 2;
+        environment.SetConnected(Headphones, connected: true);
+        Assert.True(
+            WaitUntil(() => environment.SessionsOpened >= 2),
+            "The configured-device retry did not open a candidate session.");
+        Thread.Sleep(80);
+        Assert.True(output.HasDevice);
+        Assert.True(output.IsUsingFallbackDevice);
+        Assert.Equal(Speakers, output.CurrentDeviceName);
+        Assert.False(output.DeviceFailed);
+
+        environment.FailMakeCurrentForSession = 0;
+        Assert.True(
+            WaitUntil(
+                output,
+                target => IsOnDevice(target, Headphones) && !target.IsUsingFallbackDevice),
+            "Output did not switch after the candidate context failure cleared.");
+
+        output.Dispose();
+        AssertNoLeaks(environment);
+    }
+
+    [Fact]
     public void DefaultDeviceChange_SwitchesSessionAndKeepsRawAudioHash()
     {
         var environment = new FakeOpenAlEnvironment
@@ -528,6 +571,8 @@ public sealed class OpenAlAudioOutputRecoveryTests
 
         public int FailSourceStateForSession { get; set; }
 
+        public int FailMakeCurrentForSession { get; set; }
+
         public void AddDevice(string name, bool connected = true)
         {
             lock (_gate)
@@ -692,7 +737,9 @@ public sealed class OpenAlAudioOutputRecoveryTests
 
         public bool IsConnected => _environment.IsDeviceConnected(_device);
 
-        public bool MakeCurrent() => true;
+        public bool MakeCurrent() =>
+            _environment.FailMakeCurrentForSession == 0
+            || _ordinal < _environment.FailMakeCurrentForSession;
 
         public string? GetDefaultDeviceName() =>
             _environment.ReportedDefaultDevice ?? _environment.DefaultDevice;

@@ -2,14 +2,25 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release (2026-12-20):** v1.27.0 is the per-game configuration,
-per-game save-state, and audio-sync release on top of v1.26.0. It adds editable
+**Current release (2026-12-22):** v1.28.0 is the Windows OpenGL presentation, pacing,
+and maintenance release on top of v1.27.0. It adds a native click-through WGL child
+surface and DXGI flip-model presentation (`WGL_NV_DX_interop`, with WGL `SwapBuffers`
+fallback and local ReShade-style `opengl32.dll` proxy support), the `--library` launch
+flag, frame submission before rewind/host capture work, background DirectInput hot-plug
+enumeration, and review fixes for IPC framing, orphan cheat cleanup, secure-token
+process handling, and soak/true-2x tooling. No save-state format or recorded
+compatibility baseline changed; the 414-title unique baseline, 50/50 differential panel,
+and 375/378 beyond-title result carry forward. See §10.36, §10.37, and
+[ReleaseNotes-1.28.0.md](ReleaseNotes-1.28.0.md).
+
+**Previous release (2026-12-20):** v1.27.0 is the per-game configuration, per-game
+save-state, and audio-sync release on top of v1.26.0. It adds editable
 `game-configs/<GAMEID>.json` files with loose release seeds and seed-revision update
 tracking, per-game save-state/autosave directories with legacy migration, expanded
 per-game emulation overrides, -512..512 ms audio sync, and the Street Fighter II
 `16,8,16,8` overscan recommendation. No save-state format or recorded compatibility
 baseline changed; the 414-title unique baseline, 50/50 differential panel, and 375/378
-beyond-title result carry forward. The v1.27.0 tag is not yet published. See §10.35 and
+beyond-title result carry forward. See §10.35 and
 [ReleaseNotes-1.27.0.md](ReleaseNotes-1.27.0.md).
 
 **Previous release (2026-12-18):** v1.26.0 is the four-player encrypted netplay, ARM60
@@ -2205,6 +2216,26 @@ swapchain and `Present` parameters before the blit change; the blit only replace
 back-buffer copy, and post-change cadence logs match the same ~59.9 Hz / p99 18-20 ms
 pacing. Window resize regenerates the interop texture, shader resource view, and back
 buffer render target view without a presenter failure.
+
+### 10.37 v1.28.0 release validation (2026-12-22)
+
+**Pre-tag validation:** v1.28.0 ships the Windows native OpenGL child surface and DXGI
+flip-model presentation (issue #33), `--library`, frame-submission and DirectInput
+pacing fixes, dependency updates, and the post-v1.27.0 deep-review fixes. No save-state
+format or recorded compatibility baseline changed; the 414-title unique baseline, 50/50
+differential panel, and 375/378 beyond-title result carry forward.
+
+| Check | Result |
+|---|---|
+| Debug/Release build | 0 warnings, 0 errors |
+| Unit/integration suites | **3,788/3,788** in Debug and **3,788/3,788** in Release |
+| Formatting | `dotnet format 5DO.sln --verify-no-changes` clean |
+| Inspect Code | `jb inspectcode 5DO.sln --severity=WARNING` 0 findings |
+| Docs | `mkdocs build --strict` and `python tools/generate-compat-site.py --check` success |
+| Windows `--gl-probe` | default DXGI flip-model, `FIVEDO_GL_PRESENT=wgl`, local `opengl32.dll` proxy, and `--gl-backend angle` paths all `ok=true`, zero different pixels against the CPU oracle |
+| Desktop smoke | `FRONTEND SMOKE OK 1.28.0` |
+| CI/docs/runtime | CI, Docs, CodeQL, Scorecard, and Platform runtime workflows pending the release commit |
+| Release assets | `v1.28.0` tag release workflow pending |
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

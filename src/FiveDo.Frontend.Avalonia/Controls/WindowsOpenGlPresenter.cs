@@ -58,6 +58,7 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
     private const int MaNoActivate = 3;
     private const int BlackBrush = 4;
     private const int ErrorClassAlreadyExists = 1410;
+    private const uint GlVersion = 0x1F02;
     private const string WindowClassName = "FiveDoOpenGlVideoSurface";
     private const uint GlTexture2D = 0x0DE1;
     private const uint WglAccessReadWriteNv = 0x0001;
@@ -91,7 +92,15 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
         """;
 
     private static readonly WndProc WindowProcedure = ChildWindowProcedure;
+    private static readonly Lazy<bool> NativeSurfaceSupport = new(ProbeNativeSurfaceSupport);
     private static bool _classRegistered;
+
+    /// <summary>
+    /// Gets a value indicating whether this Windows host has a desktop OpenGL 3.3
+    /// context suitable for the native WGL child surface.
+    /// </summary>
+    internal static bool IsNativeSurfaceSupported =>
+        OperatingSystem.IsWindows() && NativeSurfaceSupport.Value;
 
     private readonly IAppLogger _logger;
     private nint _presentHandle;
@@ -267,7 +276,8 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
     /// <param name="width">Surface width in physical pixels.</param>
     /// <param name="height">Surface height in physical pixels.</param>
     /// <param name="visible">Whether the emulation picture should be visible.</param>
-    internal void SetBounds(int x, int y, int width, int height, bool visible)
+    /// <returns><see langword="true"/> when the surface dimensions changed and the swapchain was resized.</returns>
+    internal bool SetBounds(int x, int y, int width, int height, bool visible)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         width = Math.Max(1, width);
@@ -313,7 +323,7 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
 
         if (!sizeChanged)
         {
-            return;
+            return false;
         }
 
         if (_offscreenHandle != 0)
@@ -341,6 +351,8 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
                 RestoreCurrentContext(previousDc, previousContext);
             }
         }
+
+        return true;
     }
 
     /// <summary>
@@ -1089,6 +1101,62 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
         _ = swap(interval);
     }
 
+    private static bool ProbeNativeSurfaceSupport()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        nint window = 0;
+        nint hdc = 0;
+        nint context = 0;
+        try
+        {
+            window = CreateHiddenWindow();
+            hdc = GetDC(window);
+            if (hdc == 0)
+            {
+                return false;
+            }
+
+            EnsurePixelFormat(hdc);
+            context = wglCreateContext(hdc);
+            if (context == 0 || wglMakeCurrent(hdc, context) == 0)
+            {
+                return false;
+            }
+
+            nint versionAddress = glGetString(GlVersion);
+            string version = versionAddress == 0
+                ? string.Empty
+                : Marshal.PtrToStringAnsi(versionAddress) ?? string.Empty;
+            return OpenGlCapabilities.Detect(version, 0).SupportsOpenGl33;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return false;
+        }
+        finally
+        {
+            _ = wglMakeCurrent(0, 0);
+            if (context != 0)
+            {
+                _ = wglDeleteContext(context);
+            }
+
+            if (hdc != 0)
+            {
+                _ = ReleaseDC(window, hdc);
+            }
+
+            if (window != 0)
+            {
+                _ = DestroyWindow(window);
+            }
+        }
+    }
+
     private static bool HasDxInterop(string extensions)
     {
         return extensions.Contains("WGL_NV_DX_interop2", StringComparison.Ordinal)
@@ -1512,6 +1580,9 @@ internal sealed class WindowsOpenGlPresenter : IDisposable
 
     [DllImport("gdi32.dll")]
     private static extern nint GetStockObject(int index);
+
+    [DllImport("opengl32.dll")]
+    private static extern nint glGetString(uint name);
 
     [DllImport("opengl32.dll", SetLastError = true)]
     private static extern nint wglCreateContext(nint hdc);

@@ -16,17 +16,19 @@
   <a href="https://github.com/purelogiccode/5DO/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License"></a>
 </p>
 
-!!! important "v1.27.0 per-game configuration, save states, and audio-sync release"
-    5DO is at v1.27.0. This release moves per-game settings into user-editable
-    `game-configs/<GAMEID>.json` files with loose release seeds and seed-revision update
-    tracking, stores save slots and autosaves under per-game directories with legacy
-    migration, expands per-game emulation overrides, and widens audio playback sync to
-    -512..512 ms. It also adds `settings game path`, **Settings > Paths > Game configs**,
-    **Open config file** in Per-Game Settings, infinite-scroll library loading with
-    persisted grid, list, and coverless-list layouts, and
-    input/cover/settings fixes. The 1.26.0 encrypted four-player netplay, ARM60 GDB stub,
-    GPU recording, TAS quality pass, unsigned Windows x64/arm64 setup installers, and
-    earlier per-device controller mapping and live audio recovery remain included.
+!!! important "v1.28.0 Windows OpenGL presentation, pacing, and maintenance release"
+    5DO is at v1.28.0. The Windows OpenGL renderer now hosts a native click-through WGL
+    child surface with its own swapchain and DXGI flip-model presentation (when
+    `WGL_NV_DX_interop` is available, with WGL `SwapBuffers` fallback), keeping local
+    ReShade-style `opengl32.dll` injectors off the library UI and enabling Independent
+    Flip/VRR fullscreen presentation. It adds the `--library` launch flag, submits
+    frames before rewind/host capture work, moves DirectInput hot-plug enumeration off
+    the emulation thread, and fixes IPC response framing, orphan cheat cleanup,
+    secure-token process handling, and soak/true-2x tooling. The 1.27.0 editable
+    per-game config files and save-state directories, 1.26.0 encrypted four-player
+    netplay, ARM60 GDB stub, GPU recording, TAS quality pass, unsigned Windows
+    x64/arm64 setup installers, and earlier per-device controller mapping and live
+    audio recovery remain included.
     **Windows x64, Linux x64, and macOS arm64** are validated targets; Linux arm64 and
     Windows arm64 pass the native runtime smoke. No BIOS ROMs, game images, or extracted
     game assets are distributed here; supply legally obtained files.
@@ -84,10 +86,24 @@
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
-| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.27.0.md) |
+| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.28.0.md) |
 | Read the license and attribution rules | [Licensing](Licensing.md), [project license](https://github.com/purelogiccode/5DO/blob/master/LICENSE), [third-party notices](https://github.com/purelogiccode/5DO/blob/master/THIRD-PARTY-NOTICES.md) |
 
 ## Current snapshot
+
+**2026-12-22, v1.28.0 Windows OpenGL presentation, pacing, and maintenance release.**
+The Windows OpenGL renderer hosts a native click-through WGL child surface with a DXGI
+flip-model swapchain (`WGL_NV_DX_interop`, with WGL `SwapBuffers` fallback) so the game
+has its own swapchain, ReShade-style local `opengl32.dll` proxies stay on the game
+surface while the UI prefers ANGLE, and fullscreen presentation can use Independent
+Flip/VRR. The release adds `--library`, submits frames before rewind/host capture work
+on normal and run-ahead paths, moves Windows DirectInput hot-plug enumeration to a
+background worker, fixes IPC response framing above 64 KiB, 32-character orphan cheat
+file detection, secure-token process pipe draining/timeouts, and soak/true-2x resume
+tooling, and updates XenoAtom.ShaderCompiler.Build 2.0.0, CHDSharp 1.7.9,
+mkdocs-material 9.8.3, and the pinned GitHub Actions. The v1.28.0 tag triggers the native
+release workflow that publishes the five bundles, macOS DMG, Windows setup installers,
+Linux packages, and checksum manifests.
 
 **2026-12-20, v1.27.0 per-game configuration, save states, and audio-sync release.**
 Editable `game-configs/<GAMEID>.json` files with loose release seeds; per-game save

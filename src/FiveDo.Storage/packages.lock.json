@@ -10,9 +10,9 @@
       },
       "CHDSharp": {
         "type": "Direct",
-        "requested": "[1.7.7, )",
-        "resolved": "1.7.7",
-        "contentHash": "72DqBYbZPBBfotAFKmo0YuabMkCghDvUrmTKMLbglMJzsf6boBfNeKYwmM+hb7AQvqeL81rIq8Ef2aJv8OiKjw==",
+        "requested": "[1.7.9, )",
+        "resolved": "1.7.9",
+        "contentHash": "l/isedHbaaizc4MQfBaeM/WjyVVFRbybG7cbzr/ZOihtihfMdjXWbF3Eq2XlgdRySTkqvroLCnsNq8PKrP6Ymw==",
         "dependencies": {
           "System.IO.Hashing": "11.0.1"
         }
@@ -55,7 +55,7 @@
       "fivedo.platform": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.27.0, )"
+          "FiveDo.Core": "[1.28.0, )"
         }
       },
       "nrgsharp": {

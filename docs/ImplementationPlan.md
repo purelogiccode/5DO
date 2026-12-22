@@ -1,8 +1,8 @@
 # 5DO Implementation Plan
 
-**Snapshot:** 2026-12-20
-**Release:** v1.27.0 (per-game configuration, per-game save states, and audio sync)
-**Suite:** 3,755/3,755
+**Snapshot:** 2026-12-22
+**Release:** v1.28.0 (Windows OpenGL presentation, pacing, and maintenance)
+**Suite:** 3,788/3,788
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -217,7 +217,11 @@ neither is current work.
 
 ## 3. Completed baseline
 
-**v1.27.0** is the current baseline (v1.26.0 features plus editable per-game config JSON
+**v1.28.0** is the current baseline (v1.27.0 features plus the native Windows OpenGL
+child surface with DXGI flip-model presentation and WGL fallback, `--library`, frame
+submission before rewind/host capture work, background DirectInput hot-plug enumeration,
+and review fixes for IPC framing, orphan cheat cleanup, secure-token process handling,
+and soak/true-2x tooling). **v1.27.0** was the prior baseline (v1.26.0 features plus editable per-game config JSON
 files with loose release seeds and seed-revision updates, per-game save-state/autosave
 directories, expanded per-game emulation overrides, -512..512 ms audio sync, Street
 Fighter II overscan, and deep-review hardening for config persistence, export/import,
@@ -587,6 +591,15 @@ history remains in git history; the checklist below is the current record.
   [KnownIssues.md](KnownIssues.md), [UserGuide.md](UserGuide.md),
   [Configuration.md](Configuration.md), `GlPresentationOptionsTests`,
   `GlBackendOptionTests`, `FrontendStartupTests`.
+- [X] **VID-25** - Post-v1.27.0 deep review: fixed native OpenGL resize/hidden/ANGLE
+  fallback lifecycle, ODE run-ahead/rewind startup, GPU renderer re-init/resize/Vulkan
+  surface-loss and GPU MP4 lifecycle races, MARIA packed-scale repeats, prefetched game
+  patches and precedence/validation, disc-cache cleanup, archive CUE probing, IPC
+  response framing, orphan cheat detection, secure-token process/Keychain handling,
+  OpenAL fallback/ring reset, WAV tap overflow, diagnostics scrubbing, soak/true-2x
+  tooling, and macOS packaging errors. Evidence: [Compatibility.md](Compatibility.md)
+  §10.37, [KnownIssues.md](KnownIssues.md), and the regression tests added in this
+  release.
 
 ### 4.5 Netplay
 
@@ -688,7 +701,7 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
   `tests/FiveDo.Tests/Host/PresentationFramePipelineTests.cs` (concurrent configure and
   submit, manual/high-resolution crop, capture copy, controller state).
 - [X] **ARCH-02 - Architecture documentation semantic drift.**
-  `docs/Architecture.md` and `docs/DeveloperGuide.md` now describe the v1.27.0 baseline,
+  `docs/Architecture.md` and `docs/DeveloperGuide.md` now describe the v1.28.0 baseline,
   portable mode, the optional managed IL JIT as implemented (`CpuBackendKind.Jit`), the
   full project catalog (`FiveDo.Platform`, `FiveDo.Achievements`,
   `FiveDo.Lobby.Protocol`, `FiveDo.Localization`, `FiveDo.Scripting`,
