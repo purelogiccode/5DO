@@ -67,6 +67,12 @@ internal static class Program
     internal static byte NetplayDelay { get; private set; } = 4;
 
     /// <summary>
+    /// Gets a value indicating whether this launch should open the library instead of
+    /// auto-resuming the configured last disc. Set by <c>--library</c>.
+    /// </summary>
+    internal static bool StartInLibrary { get; private set; }
+
+    /// <summary>
     /// Gets a value indicating whether `--fullscreen`, `-fullscreen`, or `-f` requested
     /// a fullscreen launch. Used by launchers and emulator frontends.
     /// </summary>
@@ -444,6 +450,7 @@ internal static class Program
             }
 
             StartFullscreen = IsFullscreenRequested(args);
+            StartInLibrary = IsLibraryRequested(args);
             var biosOption = FindOptionValue(args, "--bios");
             if (biosOption is not null && StartupBiosPath is null)
             {
@@ -661,6 +668,7 @@ internal static class Program
         Console.WriteLine("  --disc <path>           Same as the positional disc path.");
         Console.WriteLine("  --bios <path>           Use this BIOS image for this launch.");
         Console.WriteLine("  -f, -fullscreen, --fullscreen  Start in fullscreen.");
+        Console.WriteLine("  --library               Open the game library instead of auto-resuming the last disc.");
         Console.WriteLine("  --portable              Store settings, NVRAM, cheats, and logs beside the executable.");
         Console.WriteLine("  --config-profile <name> Use profiles/<name> for settings, NVRAM, cheats, and logs.");
         Console.WriteLine("  --locale <code>         UI locale (for example en, de, ja, or pt-br); overrides the saved setting.");
@@ -805,6 +813,17 @@ internal static class Program
                || HasFlag(args, "-f");
     }
 
+    /// <summary>
+    /// Gets a value indicating whether the arguments request opening the library instead of
+    /// auto-resuming the configured last disc.
+    /// </summary>
+    /// <param name="args">Command-line arguments.</param>
+    /// <returns><see langword="true"/> when <c>--library</c> is present.</returns>
+    internal static bool IsLibraryRequested(string[] args)
+    {
+        return HasFlag(args, "--library");
+    }
+
     internal static string? FindOptionValue(string[] args, string option)
     {
         for (var i = 0; i < args.Length - 1; i++)
@@ -923,13 +942,18 @@ internal static class Program
     // Avalonia configuration, don't remove; also used by visual designer.
     public static AppBuilder BuildAvaloniaApp()
     {
+        var isolateUi = OperatingSystem.IsWindows()
+            && RequestedGlBackend is (GlBackend.Auto or GlBackend.Wgl)
+            && Controls.GlPresentationOptions.HasLocalOpenGlProxy(AppContext.BaseDirectory);
         return AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .With(new Win32PlatformOptions
             {
                 // Desktop WGL is the primary path; ANGLE is the GLES fallback. The
-                // --gl-backend option forces a single backend for validation.
-                RenderingMode = GlBackendOption.ToRenderingModes(RequestedGlBackend),
+                // --gl-backend option forces a single backend for validation. When a
+                // local opengl32.dll injector is present, the UI prefers ANGLE so the
+                // injected OpenGL effect only sees the game's native WGL child surface.
+                RenderingMode = GlBackendOption.ToRenderingModes(RequestedGlBackend, isolateUi),
             })
             .WithInterFont()
             .LogToTrace();

@@ -641,10 +641,10 @@ public sealed class CoreRunner : IDisposable
             _machine.RunFrame(false, DebugStub?.InstructionHook);
             Interlocked.Increment(ref _frames);
             Interlocked.Increment(ref _presentedFrames);
+            SubmitPresentedFrame(_machine.Frame, bypassDelay: false);
             CaptureFrameState();
             _rewind.Capture(_machine.FramesExecuted);
             RaiseFrameCompleted();
-            SubmitPresentedFrame(_machine.Frame, bypassDelay: false);
             _lastPresentedMachineFrame = _machine.FramesExecuted;
             _frameSkipIndex = 0;
             _runAheadSnapshot.Invalidate();
@@ -915,20 +915,23 @@ public sealed class CoreRunner : IDisposable
                             long audioBefore = _machine.AudioSamplesProduced;
                             _machine.RunFrame(!presentStep, debugStub?.InstructionHook);
                             Interlocked.Increment(ref _frames);
+                            if (presentStep)
+                            {
+                                // Submit before rewind/history and frame-completed host
+                                // callbacks so presentation is paced by the emulation work
+                                // itself rather than by variable keyframe capture or netplay
+                                // bookkeeping on the same thread.
+                                Interlocked.Increment(ref _presentedFrames);
+                                SubmitPresentedFrame(_machine.Frame, bypassDelay: speed > 1);
+                                statusPresentedFrames++;
+                                _lastPresentedMachineFrame = _machine.FramesExecuted;
+                            }
+
                             CaptureFrameState();
                             _rewind.Capture(_machine.FramesExecuted);
                             RaiseFrameCompleted();
                             presentedAudioSamples += _machine.AudioSamplesProduced - audioBefore;
                             audioPacer.FrameCompleted(presentedAudioSamples);
-                            if (!presentStep)
-                            {
-                                continue;
-                            }
-
-                            Interlocked.Increment(ref _presentedFrames);
-                            SubmitPresentedFrame(_machine.Frame, bypassDelay: speed > 1);
-                            statusPresentedFrames++;
-                            _lastPresentedMachineFrame = _machine.FramesExecuted;
                         }
                     }
                 }

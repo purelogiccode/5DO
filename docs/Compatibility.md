@@ -2144,6 +2144,68 @@ The five rebuilt bundle SHA-256 hashes are `7414488bf36618c4950168e84a41a63a814c
 `a6c50d6f2d23f7b5a6c58249e36e4002041973471a9589b04912c5d1316f0023` (linux-arm64), and
 `f5745dd2abfe7ee7d7ff716b488c17b1c4839a91e800fac4a209a8d53b1dbcf8` (osx-arm64).
 
+### 10.36 Windows native OpenGL child surface and flip-model presentation (2026-12-22, issue #33)
+
+**Host:** Windows 11 Pro (build 26300), Ryzen 9 7900, NVIDIA RTX 4070 (driver 621.47,
+OpenGL 3.3 core context from `WGL_ARB_create_context`, 165 Hz display), 2026-12-22.
+
+The issue #33 reproduction had two WGL consumers inside one Avalonia window: the
+library UI and the emulated picture shared Avalonia's single WGL swapchain, so an
+injected `opengl32.dll` (ReShade-style) post-processed the library, and fullscreen
+present was GDI-composed. The Windows OpenGL presenter now owns a native click-through
+child HWND and WGL context. When `WGL_NV_DX_interop` is available (verified
+`WGL_NV_DX_interop2` on the RTX 4070), the frame is copied into a shared Direct3D 11
+texture and presented through `DXGI_SWAP_EFFECT_FLIP_DISCARD` (`vsync` uses sync
+interval 1; VRR/`Vsync=false` uses interval 0 with `AllowTearing`). The WGL
+`SwapBuffers` child-window and off-screen injector-hook paths remain as fallbacks; a
+local `opengl32.dll` proxy keeps its WGL swap hook, and the UI prefers Avalonia ANGLE
+in that case.
+
+| Check | Result |
+|---|---|
+| `--gl-probe` 320x240 Accurate, default Windows path | `ok=true`, `DXGI flip-model`, 0 different pixels, CPU/GPU hash `0xF84185C5` (`4165043653`), no vertical flip in the GL capture, present mean 0.45-0.51 ms, 0 renderer bytes/frame |
+| `--gl-probe` 320x240 Accurate, `FIVEDO_GL_PRESENT=wgl` | `ok=true`, `WGL_EXT_swap_control`, child-window `SwapBuffers`, 0 different pixels, hash `0xF84185C5`, present mean 0.26-0.29 ms, 0 renderer bytes/frame |
+| `--gl-probe` 320x240 Accurate, local `opengl32.dll` proxy present | `ok=true`, `DXGI flip-model + WGL swap hook`, 0 different pixels, 0 renderer bytes/frame |
+| `--gl-probe` 320x240 Accurate, `--gl-backend angle` | `ok=true`, OpenGL ES 3.0, `EGL_KHR_swap_interval`, 0 different pixels, hash `0xF84185C5`, present mean 0.19-0.22 ms, 0 renderer bytes/frame |
+| `--gl-probe` 3840x2160 sharp-bilinear, offscreen | `ok=true`, present mean 0.087-0.126 ms / p99 0.128-0.322 ms, GPU mean 0.142-0.145 ms / p99 0.147 ms, 0 renderer bytes/frame |
+| `--gl-probe` 640x480 sharp-bilinear, on-screen flip-model | `ok=true`, present mean 0.42-0.87 ms (includes the WGL/WGL-DXGI/d3d11 copy and Present), p99 0.55 ms, 0 renderer bytes/frame |
+| Theme Park (US ISO, `panafz1.bin`), fullscreen desktop runs, clean host | Child surface starts (`DXGI flip-model`, `WGL_DX_interop True`), game renders upright in an OS-level fullscreen capture (`theme PARK` logo readable), live window resize, `--fullscreen`, and `--library` runs complete without presenter failure; display cadence 59.91-59.95 Hz across consecutive 300-present windows, p50 16.56-16.73 ms, p95 17.40-19.34 ms, p99 18.04-21.44 ms; no long frame at the 10 s DirectInput re-enumeration |
+| PresentMon 2.6.1, Theme Park `--fullscreen`, vsync (12 s) | 713/716 presents `Hardware Composed: Independent Flip`, 3 startup `Composed: Flip`; `SyncInterval=1`, `PresentFlags=0`, `AllowsTearing=0`; `MsBetweenPresents` mean 16.68 ms, std 1.84, p99 20.16; `MsBetweenDisplayChange` p50 18.19 ms (18.2/12.1 ms snapping); `MsUntilDisplayed` p50 4.77 ms |
+| PresentMon 2.6.1, Theme Park `--fullscreen`, VRR (12 s) | 717/717 presents `Hardware: Independent Flip`, `SyncInterval=0`, `PresentFlags=512`, `AllowsTearing=1`; `MsBetweenPresents` mean 16.69 ms, std 1.23, p99 19.39; `MsBetweenDisplayChange` mean 16.69 ms, p50 16.64, p95 19.18, p99 20.58 (smooth, no 18.2/12.1 ms snapping); `MsUntilDisplayed` p50 3.59 ms |
+| `--library` with `DiscPath` configured | library opens with no `Disc opened`/`Emulation started` lines; an explicit disc argument still starts |
+
+The native OpenGL surface retries an intermittent NVidia `wglMakeCurrent` failure once
+before rebuilding the context, and a geometry/visibility update that fails triggers the
+existing OpenGL recovery path (watchdog/CPU fallback). The child surface is outside
+Avalonia's compositor, so overlays drawn over the video rectangle are obscured (same
+limitation as the native Direct3D 11 and Vulkan child surfaces). The `--gl-probe`
+off-screen path intentionally skips presentation so its present statistic measures the
+renderer pass.
+
+The Theme Park pacing pass also removed two host-side stalls without touching emulation:
+`CoreRunner` submits the completed frame before rewind-history capture and
+`FrameCompleted` callbacks, and the Windows DirectInput source performs its 10 s hot-plug
+re-enumeration on a background worker. Per-frame diagnostics before the input change
+measured a 44.4 ms `PbusSource.GetPbusData` call on the 10 s boundary (the synchronous
+`IDirectInput8::EnumDevices` call); after the change, clean fullscreen runs show no
+corresponding frame spike. Debug/Release builds complete with 0 warnings, the full suite
+passes 3,777/3,777 in both configurations, `dotnet format --verify-no-changes` is clean,
+and `jb inspectcode --severity=WARNING` reports 0 findings.
+
+The first DXGI bridge revision used `CopyResource` from the interop texture into the
+flip-model back buffer. Because the WGL default framebuffer is bottom-up while the DXGI
+back buffer is top-down, that displayed the picture upside down even though the GL
+readback parity probe reported `verticalFlip: false` (the probe read the GL framebuffer,
+not the DXGI back buffer). `PresentFlipSwapchain` now runs a point-sampled full-screen
+D3D11 blit with flipped V into the back buffer before `Present`; an OS-level fullscreen
+screen capture of Theme Park after the change shows the intro upright, presentation stays
+on the DXGI flip-model path, and the 320x240 GL parity capture remains pixel-identical
+(`0xF84185C5`). The PresentMon 2.6.1 rows above were recorded on the same flip-model
+swapchain and `Present` parameters before the blit change; the blit only replaces the
+back-buffer copy, and post-change cadence logs match the same ~59.9 Hz / p99 18-20 ms
+pacing. Window resize regenerates the interop texture, shader resource view, and back
+buffer render target view without a presenter failure.
+
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
 The data track of each CHD was extracted to ISO with `5do disc dump`, then run with

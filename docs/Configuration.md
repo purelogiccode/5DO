@@ -1324,6 +1324,7 @@ See [`Audio.md`](Audio.md) for the full pipeline and diagnostics.
 | `FIVEDO_VULKAN_TESTS` | Tests | Set to `1` to run the opt-in Vulkan renderer and window-probe integration tests. |
 | `FIVEDO_BUG_REPORTS` | Desktop/CLI | Set to `0` to disable bug-report submissions. Automated smoke/probe runs disable them automatically. |
 | `FIVEDO_GAMES` | `tools/release-soak.ps1` | Disc corpus root. |
+| `FIVEDO_GL_PRESENT` | Desktop Windows OpenGL | `auto` (default), `wgl` (child-window WGL `SwapBuffers`), or `dxgi` (DXGI flip-model bridge when `WGL_NV_DX_interop` is available). |
 
 The CLI does not read any of these except `FIVEDO_AUDIO_TAP` (through the OpenAL
 backend) and `ALSOFT_DRIVERS` (through OpenAL Soft).
@@ -1333,7 +1334,7 @@ backend) and `ALSOFT_DRIVERS` (through OpenAL Soft).
 ## 10. Precedence summary
 
 ```text
-frontend launch arguments (--disc, --bios, --fullscreen/-fullscreen/-f, --gl-backend)
+frontend launch arguments (--disc, --bios, --fullscreen/-fullscreen/-f, --library, --gl-backend)
   > CLI flags
   > per-game BIOS override (MD5)
   > known title BIOS requirement

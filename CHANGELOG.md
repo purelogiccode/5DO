@@ -13,6 +13,39 @@ archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop
 the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
 interpolation, void-bar, and live-clock features.
 
+## [Unreleased]
+
+### Added
+
+- **Windows native OpenGL child surface and DXGI flip-model presentation (issue #33).**
+  The Windows WGL presenter now owns a click-through native child HWND and WGL 3.3
+  context instead of rendering inside Avalonia's library window swapchain. When
+  `WGL_NV_DX_interop` is available, frames are copied into a shared Direct3D 11 texture
+  and presented through a `DXGI_SWAP_EFFECT_FLIP_DISCARD` swapchain (tearing enabled when
+  vsync is off, with a point-sampled full-screen D3D11 blit flipping the shared texture
+  into the back buffer because the WGL framebuffer is bottom-up); otherwise presentation
+  falls back to WGL `SwapBuffers` on the child window. Local `opengl32.dll` injectors
+  such as ReShade keep their WGL swap hook via an off-screen visible drawable while the
+  processed frame is copied into the flip swapchain, and the library UI prefers ANGLE
+  when a local proxy is present. Set
+  `FIVEDO_GL_PRESENT=auto|wgl|dxgi` to override the path. `--gl-backend angle` keeps the
+  Avalonia ANGLE control. New `GlPresentationOptions`, `WindowsOpenGlPresenter` and the
+  related frontend tests cover path selection, proxy detection, parity, resize, fullscreen,
+  and the `--library` launch flag.
+- **`--library` launch flag.** Opens the game library without auto-resuming the configured
+  last disc when no explicit disc argument is supplied; an explicit disc argument still
+  opens and starts that disc.
+
+### Fixed
+
+- **Presentation cadence and periodic input stalls (issue #33).** `CoreRunner` now submits
+  each completed frame before rewind-history/keyframe capture and `FrameCompleted` host
+  callbacks, so variable capture work no longer stretches the presentation interval
+  between frames. DirectInput hot-plug re-enumeration (every 10 s on Windows) now runs on
+  a background worker and is applied on the next poll instead of blocking `GetPbusData`
+  on the emulation thread; this removes the periodic ~45-50 ms long frame without changing
+  emulation, input state, or frame hashes.
+
 ## [1.27.0] - 2026-12-20
 
 ### Added

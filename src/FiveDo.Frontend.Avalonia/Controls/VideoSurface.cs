@@ -1,11 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Threading;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.OpenGL;
 using Avalonia.OpenGL.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Video;
@@ -18,10 +22,19 @@ namespace FiveDo.Frontend.Avalonia.Controls;
 /// Avalonia OpenGL host for the required 3DO presenter.
 /// </summary>
 /// <remarks>
+/// <para>
+/// On Windows the control hosts a native Win32 child window with its own WGL context and
+/// presentation path (DXGI flip model through <c>WGL_NV_DX_interop</c> when available,
+/// otherwise WGL <c>SwapBuffers</c>), so the emulated picture has its own swapchain and
+/// never shares Avalonia's library window image. Other platforms keep using Avalonia's
+/// <see cref="OpenGlControlBase"/>.
+/// </para>
+/// <para>
 /// The emulation thread calls <see cref="SubmitFrame"/>; this control reads the latest snapshot
 /// on the UI thread. A GL 3.3 context uses <see cref="OpenGlRenderer"/>; when the context or an
 /// integer-texture feature is unavailable the host should swap in <see cref="CpuVideoRenderer"/>
 /// (the control exposes <see cref="IsOpenGlAvailable"/> for that decision).
+/// </para>
 /// </remarks>
 public sealed class VideoSurface : OpenGlControlBase, IDisposable
 {
@@ -31,6 +44,7 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
     private readonly FrameInterpolator _interpolator = new();
     private readonly Action _requestRender;
     private readonly Action _requestRenderFromCore;
+    private readonly Action _nativePresentAction;
     private int _renderRequestPending;
     private GL? _gl;
     private string? _glVendor;
@@ -55,6 +69,13 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
     private double _presentMilliseconds;
     private long _rendererAllocatedBytes;
     private long _rendererOnlyAllocatedBytes;
+    private readonly List<Visual> _nativeVisibilityParents = [];
+    private WindowsOpenGlPresenter? _nativePresenter;
+    private int _nativePresentPending;
+    private bool _disposed;
+
+    private static bool UsesNativeWindowsSurface =>
+        OperatingSystem.IsWindows() && Program.RequestedGlBackend != GlBackend.Angle;
 
     /// <summary>Initializes a new instance of the <see cref="VideoSurface"/> class.</summary>
     public VideoSurface()
@@ -70,8 +91,9 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
         // Cache the method-group delegates: SubmitFrame is called once per emulated
         // frame, and allocating a new delegate on every frame violates the presenter's
         // zero-allocation steady-state contract.
-        _requestRender = RequestNextFrameRendering;
+        _requestRender = RequestFrameRender;
         _requestRenderFromCore = RequestRenderFromCore;
+        _nativePresentAction = PresentNativeLatest;
     }
 
     /// <summary>Gets the CPU time spent presenting the most recent GL frame, in milliseconds.</summary>
@@ -161,7 +183,7 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
             value.Validate();
             _settings = value;
             _renderedSequence = -1;
-            RequestNextFrameRendering();
+            RequestFrameRender();
         }
     }
 
@@ -194,7 +216,7 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
     public void RequestRedraw()
     {
         _renderedSequence = -1;
-        RequestNextFrameRendering();
+        RequestFrameRender();
     }
 
     /// <summary>Requests a GL readback of the next rendered output frame.</summary>
@@ -206,7 +228,7 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
         }
 
         _captureRequested = true;
-        RequestNextFrameRendering();
+        RequestFrameRender();
     }
 
     /// <summary>Drops the interpolation pair after a pause, step, rewind, state load, or disc change.</summary>
@@ -236,7 +258,7 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
             return;
         }
 
-        if (global::Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        if (Dispatcher.UIThread.CheckAccess())
         {
             _requestRender();
             return;
@@ -247,8 +269,19 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
         // holds the latest frame, so one pending request is sufficient.
         if (Interlocked.Exchange(ref _renderRequestPending, 1) == 0)
         {
-            global::Avalonia.Threading.Dispatcher.UIThread.Post(_requestRenderFromCore);
+            Dispatcher.UIThread.Post(_requestRenderFromCore);
         }
+    }
+
+    private void RequestFrameRender()
+    {
+        if (UsesNativeWindowsSurface)
+        {
+            RequestNativePresent();
+            return;
+        }
+
+        RequestNextFrameRendering();
     }
 
     private void RequestRenderFromCore()
@@ -256,7 +289,7 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
         Interlocked.Exchange(ref _renderRequestPending, 0);
         if (_renderer is not null)
         {
-            RequestNextFrameRendering();
+            RequestFrameRender();
         }
     }
 
@@ -320,12 +353,59 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
     }
 
     /// <inheritdoc />
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (!UsesNativeWindowsSurface)
+        {
+            return;
+        }
+
+        LayoutUpdated += OnNativeLayoutUpdated;
+        SubscribeNativeVisibility();
+        TryStartNativeSurface();
+        UpdateNativeBounds();
+    }
+
+    /// <inheritdoc />
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        if (UsesNativeWindowsSurface)
+        {
+            LayoutUpdated -= OnNativeLayoutUpdated;
+            UnsubscribeNativeVisibility();
+            StopNativeSurface();
+        }
+
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    /// <inheritdoc />
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (UsesNativeWindowsSurface
+            && change.Property == IsVisibleProperty
+            && _nativePresenter is not null)
+        {
+            OnNativeVisibilityChanged();
+        }
+    }
+
+    /// <inheritdoc />
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
         Justification = "Any GL context or driver failure must fall back to the CPU presenter instead of crashing the app.")]
     protected override void OnOpenGlInit(GlInterface gl)
     {
+        if (UsesNativeWindowsSurface)
+        {
+            // The Windows path owns a native WGL child surface in OnAttachedToVisualTree;
+            // Avalonia's compositor context is only used for the library UI.
+            return;
+        }
+
         try
         {
             _gl = GL.GetApi(gl.GetProcAddress);
@@ -369,9 +449,20 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
     /// <inheritdoc />
     protected override void OnOpenGlRender(GlInterface gl, int fb)
     {
-        if (_renderer is null)
+        if (UsesNativeWindowsSurface)
         {
             return;
+        }
+
+        _ = RenderCurrentFrame(fb, fireEvent: true, out _);
+    }
+
+    private bool RenderCurrentFrame(int framebuffer, bool fireEvent, out double renderMilliseconds)
+    {
+        renderMilliseconds = 0;
+        if (_renderer is null)
+        {
+            return false;
         }
 
         (int Width, int Height) windowSize = GetPixelSize();
@@ -386,12 +477,12 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
             && windowSize.Width == _renderedWindowWidth
             && windowSize.Height == _renderedWindowHeight)
         {
-            return;
+            return false;
         }
 
         if (_adapter is null)
         {
-            return;
+            return false;
         }
 
         var useOutputTarget = !UseOffscreenProbe
@@ -428,7 +519,7 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
             {
                 _outputTarget?.Dispose();
                 _outputTarget = null;
-                _adapter.Framebuffer = fb;
+                _adapter.Framebuffer = framebuffer;
             }
         }
         catch (Exception exception)
@@ -438,12 +529,12 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
             _renderer = null;
             _present = null;
             OpenGlFailed?.Invoke(this, new OpenGlFailedEventArgs(exception));
-            return;
+            return false;
         }
 
         if (_renderer is null)
         {
-            return;
+            return false;
         }
 
         _renderedWidth = width;
@@ -480,24 +571,408 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
             // that callback.
             if (_adapter is null || _renderer is null)
             {
-                return;
+                return false;
             }
         }
 
         if (UseOffscreenProbe)
         {
             // Leave the default framebuffer bound for Avalonia's compositor.
-            _adapter.Framebuffer = fb;
+            _adapter.Framebuffer = framebuffer;
         }
         else if (useOutputTarget)
         {
-            BlitOutputToWindow(fb, width, height, windowSize.Width, windowSize.Height);
-            _adapter.Framebuffer = fb;
+            BlitOutputToWindow(framebuffer, width, height, windowSize.Width, windowSize.Height);
+            _adapter.Framebuffer = framebuffer;
         }
 
         _presentMilliseconds =
             (Stopwatch.GetTimestamp() - presentStart) * 1000.0 / Stopwatch.Frequency;
-        FramePresented?.Invoke(this, new FramePresentedEventArgs(_presentMilliseconds, GpuMilliseconds));
+        renderMilliseconds = _presentMilliseconds;
+        if (fireEvent)
+        {
+            FramePresented?.Invoke(this, new FramePresentedEventArgs(_presentMilliseconds, GpuMilliseconds));
+        }
+
+        return true;
+    }
+
+    private void TryStartNativeSurface()
+    {
+        if (!UsesNativeWindowsSurface || _disposed || _nativePresenter is not null || !IsEffectivelyVisible)
+        {
+            return;
+        }
+
+        TopLevel? topLevel = TopLevel.GetTopLevel(this);
+        nint parentHandle = topLevel?.TryGetPlatformHandle()?.Handle ?? 0;
+        if (topLevel is null || parentHandle == 0)
+        {
+            return;
+        }
+
+        var bounds = TryGetNativeBounds(topLevel, out int x, out int y, out int width, out int height)
+            ? (x, y, width, height)
+            : (0, 0, 1, 1);
+        WindowsOpenGlPresenter.GetCurrentContext(out nint previousDc, out nint previousContext);
+        WindowsOpenGlPresenter? presenter = null;
+        try
+        {
+            presenter = WindowsOpenGlPresenter.Start(
+                _logger,
+                parentHandle,
+                bounds.Item3,
+                bounds.Item4,
+                _settings.Vsync);
+            presenter.SetBounds(bounds.Item1, bounds.Item2, bounds.Item3, bounds.Item4, IsEffectivelyVisible);
+            AttachNativePresenter(presenter);
+            presenter = null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            StopNativeSurface();
+            presenter?.Dispose();
+            _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
+                exception,
+                "The native Windows OpenGL surface could not start; falling back to the CPU presenter.");
+            OpenGlFailed?.Invoke(this, new OpenGlFailedEventArgs(exception));
+        }
+        finally
+        {
+            WindowsOpenGlPresenter.RestoreCurrentContext(previousDc, previousContext);
+        }
+    }
+
+    private void AttachNativePresenter(WindowsOpenGlPresenter presenter)
+    {
+        GL gl = presenter.Gl;
+        var adapter = new GlContextAdapter(gl);
+        var renderer = new OpenGlRenderer(adapter, presenter.SwapIntervalBackend)
+        {
+            Settings = _settings,
+        };
+        try
+        {
+            var (windowWidth, windowHeight) = GetPixelSize();
+            var (width, height) = ResolveOutputSize((windowWidth, windowHeight));
+            renderer.Initialize(width, height);
+            RendererCapabilities capabilities = renderer.Capabilities;
+            if (!capabilities.SupportsIntegerTextures
+                || (!capabilities.SupportsOpenGl33 && !capabilities.IsOpenGlEs))
+            {
+                throw new NotSupportedException(
+                    $"The context reports {capabilities.Name} {capabilities.MajorVersion}.{capabilities.MinorVersion}; "
+                    + "desktop OpenGL 3.3 or OpenGL ES 3.0 with integer textures is required.");
+            }
+
+            _nativePresenter = presenter;
+            _adapter = adapter;
+            _renderer = renderer;
+            _present = renderer.Present;
+            _gl = gl;
+            _glVendor = presenter.Vendor;
+            _glRenderer = presenter.Renderer;
+            _renderedSequence = -1;
+            _interpolator.Reset();
+            _interpolationSequence = -1;
+            _interpolationFrameLogged = false;
+            _lastSubmitTimestamp = 0;
+            _submitIntervalTicks = 0;
+            _renderedWidth = 0;
+            _renderedHeight = 0;
+            _renderedWindowWidth = 0;
+            _renderedWindowHeight = 0;
+        }
+        catch
+        {
+            renderer.Dispose();
+            throw;
+        }
+
+        OpenGlReady?.Invoke(this, new OpenGlReadyEventArgs(renderer.Capabilities));
+        RequestNativePresent();
+    }
+
+    private void StopNativeSurface()
+    {
+        Interlocked.Exchange(ref _nativePresentPending, 0);
+        WindowsOpenGlPresenter? presenter = _nativePresenter;
+        _nativePresenter = null;
+        if (presenter is not null)
+        {
+            WindowsOpenGlPresenter.GetCurrentContext(out nint previousDc, out nint previousContext);
+            var current = false;
+            try
+            {
+                presenter.MakeCurrent();
+                current = true;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _logger.Debug("Native OpenGL context was unavailable during surface teardown.", exception);
+            }
+
+            try
+            {
+                if (current)
+                {
+                    try
+                    {
+                        _offscreen?.Dispose();
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        _logger.Debug("Offscreen probe target teardown failed.", exception);
+                    }
+
+                    try
+                    {
+                        _outputTarget?.Dispose();
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        _logger.Debug("Output target teardown failed.", exception);
+                    }
+
+                    try
+                    {
+                        _renderer?.Dispose();
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        _logger.Debug("OpenGL renderer teardown failed.", exception);
+                    }
+                }
+            }
+            finally
+            {
+                presenter.Dispose();
+                WindowsOpenGlPresenter.RestoreCurrentContext(previousDc, previousContext);
+            }
+        }
+
+        _offscreen = null;
+        _outputTarget = null;
+        _renderer = null;
+        _adapter = null;
+        _present = null;
+        _gl = null;
+        _glVendor = null;
+        _glRenderer = null;
+        _renderedSequence = -1;
+        _interpolator.Reset();
+        _interpolationSequence = -1;
+        _interpolationFrameLogged = false;
+        _lastSubmitTimestamp = 0;
+        _submitIntervalTicks = 0;
+        _renderedWidth = 0;
+        _renderedHeight = 0;
+        _renderedWindowWidth = 0;
+        _renderedWindowHeight = 0;
+    }
+
+    private void SubscribeNativeVisibility()
+    {
+        UnsubscribeNativeVisibility();
+        for (Visual? parent = this.GetVisualParent(); parent is not null; parent = parent.GetVisualParent())
+        {
+            parent.PropertyChanged += OnNativeParentPropertyChanged;
+            _nativeVisibilityParents.Add(parent);
+        }
+    }
+
+    private void UnsubscribeNativeVisibility()
+    {
+        foreach (Visual parent in _nativeVisibilityParents)
+        {
+            parent.PropertyChanged -= OnNativeParentPropertyChanged;
+        }
+
+        _nativeVisibilityParents.Clear();
+    }
+
+    private void OnNativeParentPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == IsVisibleProperty)
+        {
+            OnNativeVisibilityChanged();
+        }
+    }
+
+    private void OnNativeLayoutUpdated(object? sender, EventArgs e)
+    {
+        if (!UsesNativeWindowsSurface)
+        {
+            return;
+        }
+
+        TryStartNativeSurface();
+        UpdateNativeBounds();
+    }
+
+    private void OnNativeVisibilityChanged()
+    {
+        if (!UsesNativeWindowsSurface)
+        {
+            return;
+        }
+
+        if (IsEffectivelyVisible)
+        {
+            TryStartNativeSurface();
+            if (_nativePresenter is not null)
+            {
+                _renderedSequence = -1;
+                RequestNativePresent();
+            }
+        }
+
+        UpdateNativeBounds();
+    }
+
+    private void UpdateNativeBounds()
+    {
+        if (_nativePresenter is null)
+        {
+            return;
+        }
+
+        TopLevel? topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel is null
+            || !TryGetNativeBounds(topLevel, out int x, out int y, out int width, out int height))
+        {
+            return;
+        }
+
+        WindowsOpenGlPresenter.GetCurrentContext(out nint previousDc, out nint previousContext);
+        try
+        {
+            _nativePresenter?.SetBounds(x, y, width, height, IsEffectivelyVisible);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            HandleNativeFailure(exception);
+        }
+        finally
+        {
+            WindowsOpenGlPresenter.RestoreCurrentContext(previousDc, previousContext);
+        }
+    }
+
+    private bool TryGetNativeBounds(
+        TopLevel topLevel,
+        out int x,
+        out int y,
+        out int width,
+        out int height)
+    {
+        x = 0;
+        y = 0;
+        width = 1;
+        height = 1;
+        Point? point = this.TranslatePoint(new Point(0, 0), topLevel);
+        if (point is null)
+        {
+            return false;
+        }
+
+        var scaling = topLevel.RenderScaling;
+        x = (int)Math.Round(point.Value.X * scaling, MidpointRounding.AwayFromZero);
+        y = (int)Math.Round(point.Value.Y * scaling, MidpointRounding.AwayFromZero);
+        (width, height) = PixelSize.Compute(Bounds.Width, Bounds.Height, scaling);
+        return true;
+    }
+
+    private void RequestNativePresent()
+    {
+        if (!UsesNativeWindowsSurface || _nativePresenter is null || _disposed)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _nativePresentPending, 1) != 0)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(_nativePresentAction, DispatcherPriority.Render);
+    }
+
+    private void PresentNativeLatest()
+    {
+        Interlocked.Exchange(ref _nativePresentPending, 0);
+        WindowsOpenGlPresenter? presenter = _nativePresenter;
+        if (!UsesNativeWindowsSurface || presenter is null || _renderer is null || _disposed)
+        {
+            return;
+        }
+
+        WindowsOpenGlPresenter.GetCurrentContext(out nint previousDc, out nint previousContext);
+        try
+        {
+            presenter.MakeCurrent();
+            UpdateNativeBounds();
+            presenter = _nativePresenter;
+            if (presenter is null || _renderer is null)
+            {
+                return;
+            }
+
+            presenter.MakeCurrent();
+            var start = Stopwatch.GetTimestamp();
+            if (!RenderCurrentFrame(0, fireEvent: false, out double drawMilliseconds))
+            {
+                return;
+            }
+
+            if (UseOffscreenProbe)
+            {
+                // The offscreen probe never presents to the window; keep the timing
+                // limited to the renderer pass instead of copying an unused back buffer.
+                _presentMilliseconds = drawMilliseconds;
+                FramePresented?.Invoke(this, new FramePresentedEventArgs(_presentMilliseconds, GpuMilliseconds));
+                return;
+            }
+
+            presenter = _nativePresenter;
+            if (presenter is null)
+            {
+                return;
+            }
+
+            presenter.MakeCurrent();
+            presenter.PresentFrame();
+            _presentMilliseconds = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
+            FramePresented?.Invoke(this, new FramePresentedEventArgs(_presentMilliseconds, GpuMilliseconds));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            HandleNativeFailure(exception);
+        }
+        finally
+        {
+            WindowsOpenGlPresenter.RestoreCurrentContext(previousDc, previousContext);
+        }
+    }
+
+    private void HandleNativeFailure(Exception exception)
+    {
+        _logger.ForCategory(LogCategory.Video).WithoutBugReport().Warning(
+            exception,
+            "The native Windows OpenGL surface failed; recreating it.");
+        StopNativeSurface();
+        OpenGlLost?.Invoke(this, EventArgs.Empty);
+        Dispatcher.UIThread.Post(
+            () =>
+            {
+                if (_disposed || !UsesNativeWindowsSurface || _nativePresenter is not null)
+                {
+                    return;
+                }
+
+                TryStartNativeSurface();
+            },
+            DispatcherPriority.Background);
     }
 
     private (int Width, int Height) GetPixelSize()
@@ -562,6 +1037,12 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
     /// <inheritdoc />
     protected override void OnOpenGlLost()
     {
+        if (UsesNativeWindowsSurface && _nativePresenter is not null)
+        {
+            // The native WGL context is independent of Avalonia's compositor context.
+            return;
+        }
+
         // The context is already gone here, so calling GL deletion functions would
         // try to resolve entry points from a dead context and can crash the process.
         // Avalonia calls OnOpenGlDeinit with a current context for normal teardown;
@@ -578,6 +1059,11 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
     /// <inheritdoc />
     protected override void OnOpenGlDeinit(GlInterface gl)
     {
+        if (UsesNativeWindowsSurface)
+        {
+            return;
+        }
+
         _offscreen?.Dispose();
         _offscreen = null;
         _outputTarget?.Dispose();
@@ -592,10 +1078,16 @@ public sealed class VideoSurface : OpenGlControlBase, IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        _disposed = true;
+        if (UsesNativeWindowsSurface)
+        {
+            StopNativeSurface();
+        }
+
         // Avalonia invokes OnOpenGlDeinit with the context current during visual-tree
         // teardown; that is where the GL programs and textures are released. This method
-        // must stay GL-free because callers (window close/probe shutdown) can run after
-        // the context has already gone away.
+        // must stay GL-free on non-Windows because callers (window close/probe shutdown)
+        // can run after the context has already gone away.
         _offscreen = null;
         _outputTarget = null;
         _renderer = null;

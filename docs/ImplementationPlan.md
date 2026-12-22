@@ -577,6 +577,16 @@ history remains in git history; the checklist below is the current record.
   [CliReference.md](CliReference.md), [Configuration.md](Configuration.md),
   [UserGuide.md](UserGuide.md), [KnownIssues.md](KnownIssues.md),
   `GpuMp4RecorderTests`, `Mp4RecorderTests`, `CliRecordingTests`, `AppSettingsStoreTests`.
+- [X] **VID-24** - Windows native OpenGL child surface and flip-model presentation
+  (issue #33): a click-through Win32 child HWND owns a separate WGL 3.3 context and
+  presents through a DXGI `FLIP_DISCARD` swapchain when `WGL_NV_DX_interop` is available
+  (WGL `SwapBuffers` fallback, local `opengl32.dll` ReShade-style injector swap-hook
+  path, and ANGLE UI isolation when a local proxy is present). `FIVEDO_GL_PRESENT`
+  overrides the path; `--library` opens the library without auto-resuming the last disc.
+  Evidence: [Compatibility.md](Compatibility.md) §10.36, [Video.md](Video.md),
+  [KnownIssues.md](KnownIssues.md), [UserGuide.md](UserGuide.md),
+  [Configuration.md](Configuration.md), `GlPresentationOptionsTests`,
+  `GlBackendOptionTests`, `FrontendStartupTests`.
 
 ### 4.5 Netplay
 

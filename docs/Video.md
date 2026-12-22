@@ -419,23 +419,44 @@ frame into a fixed output buffer.
 
 | Backend | API / shader | Platforms | Notes |
 |---|---|---|---|
-| Desktop GL | OpenGL 3.3 core / GLSL 330 | Windows WGL, Linux GLX/EGL, macOS 4.1 core | Primary desktop path; `R16UI`, `usampler2D`, `texelFetch`. |
+| Desktop GL | OpenGL 3.3 core / GLSL 330 | Windows WGL, Linux GLX/EGL, macOS 4.1 core | Primary desktop path; `R16UI`, `usampler2D`, `texelFetch`. On Windows the WGL context/presenter runs in its own native Win32 child surface (DXGI flip-model bridge when `WGL_NV_DX_interop` is available, otherwise WGL `SwapBuffers`), separate from Avalonia's library UI swapchain. |
 | GLES | OpenGL ES 3.0/3.1 / GLSL ES 300 | Windows ANGLE, other desktop GLES contexts | Same two-stage pipeline. |
 | Vulkan | Vulkan 1.0 / SPIR-V 1.0 | Windows/Linux native surfaces; macOS via MoltenVK offscreen | Optional backend and probe; embedded Win32 child surface for the Windows desktop path; macOS uses offscreen Vulkan plus a bitmap readback; CPU readback fallback. |
 | Direct3D 11 | Direct3D 11 / HLSL SM 5.0 | Windows 10/11 with feature level 11_0 | Optional Windows backend and probe; embedded Win32 child swapchain; OpenGL remains the default. |
 | CPU | `WriteableBitmap` + `FrameAssembler` | Any | Fallback when no usable GL/GLES/Vulkan/Direct3D context; accuracy oracle. |
 
 On Windows, `--gl-backend auto|wgl|angle|software|vulkan` selects the Avalonia rendering
-mode:
+mode and the game presenter:
 
-- `auto` (default): WGL, then ANGLE/EGL, then software.
-- `wgl`: force desktop OpenGL.
-- `angle`: force ANGLE/GLES.
+- `auto` (default): the game uses the native Windows WGL child surface below; the
+  library UI prefers WGL, then ANGLE/EGL, then software. When a local `opengl32.dll`
+  injector (for example ReShade) is present next to the executable, the UI prefers ANGLE
+  first so the OpenGL effect only hooks the game's WGL context.
+- `wgl`: force desktop OpenGL. On Windows this uses the native WGL child surface, not
+  Avalonia's `OpenGlControlBase`, so the emulated picture has its own swapchain and is
+  not composited with the library UI.
+- `angle`: force ANGLE/GLES through Avalonia's OpenGL control.
 - `software`: force Avalonia software rendering (no GL surface).
 - `vulkan`: hide the OpenGL surface and use the optional embedded Vulkan Win32 child
   surface; platforms without a Win32 surface fall back to the offscreen/readback path.
 - `d3d11` (Windows): hide the OpenGL surface and use the optional embedded Direct3D 11
   Win32 child swapchain. Other platforms normalize this selection to OpenGL.
+
+Windows native OpenGL presentation uses a click-through child HWND with its own WGL
+context on a separate drawable. When `WGL_NV_DX_interop` is available, the rendered
+frame is copied into a shared Direct3D 11 texture and presented through a
+`DXGI_SWAP_EFFECT_FLIP_DISCARD` swapchain (`DXGI` flip model), with tearing enabled when
+vsync is off. A point-sampled full-screen Direct3D 11 blit flips the shared texture into
+the back buffer on each present so the bottom-up WGL framebuffer displays upright. If
+interop is unavailable or fails, the surface falls back to WGL
+`SwapBuffers` on the child window. A locally loaded `opengl32.dll` proxy keeps working:
+the WGL drawable is an off-screen visible popup, the frame renders through
+`wglSwapBuffers` so the injector can apply its effect, and the processed front buffer is
+copied into the flip-model swapchain. `FIVEDO_GL_PRESENT=auto|wgl|dxgi` overrides the
+selection (`wgl` forces child-window WGL `SwapBuffers`; `dxgi` requires the flip bridge
+when available). The child surface is outside Avalonia's compositor, so Avalonia-drawn
+overlays over the video rectangle are obscured, matching the Vulkan and Direct3D 11
+child surfaces.
 
 `GlBackendOption` also accepts aliases: `default`, `desktop`, `gl`, `angleegl`, `egl`,
 `gles`, `cpu`, `vk`, `dx11`, `directx`, and `d3d`. The option is wired through `Win32PlatformOptions.RenderingMode`;
@@ -562,13 +583,17 @@ context's `GetProcAddress`:
 
 The renderer reports `VsyncActive` and `VsyncBackend`. A missing extension is not an
 error; `SupportsVsync` is false and the platform keeps its default presentation
-behavior. The Avalonia compositor may pace the window independently, so a requested
-vsync may not cap presentation at 60 Hz; the probe reports renderer/present cost
+behavior. The Windows native OpenGL child surface uses the DXGI flip-model present
+interval (or WGL `SwapBuffers` when interop is unavailable); the Avalonia compositor may
+pace the library window and non-Windows GL paths independently, so a requested vsync
+there may not cap presentation at 60 Hz. The probe reports renderer/present cost
 separately.
 
 Frame pacing is audio-derived on the core thread (44.1 kHz, 59.94 Hz fallback); the UI
-renders on demand when the mailbox sequence or output size changes. Status/FPS updates
-run at 4 Hz.
+renders on demand when the mailbox sequence or output size changes. The core thread
+submits each completed frame immediately after `RunFrame`, before rewind-history
+keyframe capture and `FrameCompleted` host callbacks, so variable host bookkeeping does
+not stretch the presentation interval. Status/FPS updates run at 4 Hz.
 
 ### Latency presentation options
 
@@ -588,9 +613,10 @@ run at 4 Hz.
   the GPU driver, monitor, and desktop must already support it. The default remains vsync
   on with no VRR. In VRR mode the 3DO field rate (~59.94 Hz NTSC) owns the cadence; the
   shell does not keep re-presenting the latest frame at the monitor's maximum refresh.
-  The OpenGL path still runs inside Avalonia's compositor, so actual adaptive-sync
-  engagement remains best-effort there; the native D3D11/Vulkan presenters are the
-  reliable path.
+  The Windows OpenGL child surface presents through the DXGI flip model (or WGL
+  `SwapBuffers` when interop is unavailable), so it can use the same adaptive-sync path
+  as Direct3D 11 and Vulkan; the non-Windows OpenGL/Avalonia path remains best-effort for
+  actual adaptive-sync engagement.
 
 The FPS overlay reports the rolling input-poll-to-frame-submit time and the active
 `raN`/`fdN` values. See `Performance.md` §8.7.
@@ -844,7 +870,8 @@ See [`Performance.md`](Performance.md) for the full budget and methodology.
 - GLES 3.1, Tier B desktop timing, and DPI validation are not complete. Raspberry Pi is out of scope.
 - Linux OpenGL launch validation is complete on the 2026-11-16 bare-metal host; macOS
   has no Avalonia OpenGL launch path and uses Vulkan/MoltenVK offscreen instead.
-- The Avalonia compositor may pace presentation independently of the requested vsync.
+- Windows OpenGL presentation now uses a native child surface; the Avalonia compositor
+  still paces the non-Windows OpenGL path and the library window independently.
 - The GPU probe's residual ~2.3 KB/frame allocation is outside
   `OpenGlRenderer.Present` and comes from the Avalonia UI/compositor loop; the
   renderer/mailbox path is zero-allocation after warm-up.

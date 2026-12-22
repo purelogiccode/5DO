@@ -671,6 +671,11 @@ public partial class MainWindow : Window, IDisposable
             TryLoadConfiguredBios();
 
             var startupDisc = Program.StartupDiscPath;
+            if (Program.StartInLibrary && startupDisc is null)
+            {
+                return;
+            }
+
             var discPath = startupDisc ?? _settings.DiscPath;
             if (File.Exists(discPath))
             {

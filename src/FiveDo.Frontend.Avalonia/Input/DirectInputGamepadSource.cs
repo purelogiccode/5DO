@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Threading;
 using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Input;
@@ -529,6 +530,11 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     private readonly List<GamepadState> _samples = [];
     private readonly List<GamepadDeviceInfo> _sampleInfos = [];
     private readonly long _reenumerationTicks = Stopwatch.Frequency * ReenumerationMilliseconds / 1000;
+    private readonly Lock _enumerationGate = new();
+    private List<(Guid Id, string InstanceName, string ProductName)>? _pendingDiscovery;
+    private Thread? _enumerationThread;
+    private bool _enumerationRunning;
+    private bool _disposed;
     private long _lastEnumeration;
     private int _count;
 
@@ -612,12 +618,37 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     /// <inheritdoc />
     public void Poll()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        List<(Guid Id, string InstanceName, string ProductName)>? discovered = null;
+        lock (_enumerationGate)
+        {
+            if (_pendingDiscovery is not null)
+            {
+                discovered = _pendingDiscovery;
+                _pendingDiscovery = null;
+            }
+        }
+
+        if (discovered is not null)
+        {
+            ApplyDiscovery(discovered);
+        }
+
         _samples.Clear();
         _sampleInfos.Clear();
         var now = Stopwatch.GetTimestamp();
         if (now - _lastEnumeration >= _reenumerationTicks)
         {
-            Enumerate();
+            // IDirectInput8::EnumDevices can take tens of milliseconds on some
+            // systems (notably with no pads attached). Run it on a worker so the
+            // emulation thread never stalls a presentation frame; the result is
+            // applied on the next poll.
+            _lastEnumeration = now;
+            StartDiscovery();
         }
 
         var stale = new List<Guid>();
@@ -642,6 +673,52 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         _count = _samples.Count;
     }
 
+    private void StartDiscovery()
+    {
+        lock (_enumerationGate)
+        {
+            if (_enumerationRunning || _disposed)
+            {
+                return;
+            }
+
+            _enumerationRunning = true;
+            var thread = new Thread(DiscoverOnWorker)
+            {
+                IsBackground = true,
+                Name = "5DO DirectInput enumeration",
+            };
+            _enumerationThread = thread;
+            thread.Start();
+        }
+    }
+
+    private void DiscoverOnWorker()
+    {
+        try
+        {
+            List<(Guid Id, string InstanceName, string ProductName)>? discovered = DiscoverDevices();
+            lock (_enumerationGate)
+            {
+                if (!_disposed)
+                {
+                    _pendingDiscovery = discovered;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.Debug("DirectInput background enumeration failed.", exception);
+        }
+        finally
+        {
+            lock (_enumerationGate)
+            {
+                _enumerationRunning = false;
+            }
+        }
+    }
+
     /// <inheritdoc />
     public GamepadState Read(int index)
     {
@@ -657,6 +734,25 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     /// <inheritdoc />
     public void Dispose()
     {
+        Thread? worker;
+        lock (_enumerationGate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _pendingDiscovery = null;
+            worker = _enumerationThread;
+        }
+
+        if (worker is not null && worker != Thread.CurrentThread)
+        {
+            // Do not release DirectInput while the worker is still using it.
+            worker.Join();
+        }
+
         foreach (Device device in _devices.Values)
         {
             device.Dispose();
@@ -678,6 +774,15 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     private void Enumerate()
     {
         _lastEnumeration = Stopwatch.GetTimestamp();
+        List<(Guid Id, string InstanceName, string ProductName)>? discovered = DiscoverDevices();
+        if (discovered is not null)
+        {
+            ApplyDiscovery(discovered);
+        }
+    }
+
+    private List<(Guid Id, string InstanceName, string ProductName)>? DiscoverDevices()
+    {
         var found = new List<(Guid Id, string InstanceName, string ProductName)>();
         NativeMethods.EnumCallbackDelegate callback = (instance, _) =>
         {
@@ -709,11 +814,11 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"DirectInput enumeration returned 0x{result:X8} with {found.Count} device(s)."));
-        if (result < 0)
-        {
-            return;
-        }
+        return result < 0 ? null : found;
+    }
 
+    private void ApplyDiscovery(List<(Guid Id, string InstanceName, string ProductName)> found)
+    {
         foreach ((Guid id, string instanceName, string productName) in found)
         {
             if (!_devices.ContainsKey(id)

@@ -29,6 +29,16 @@ public class FrontendStartupTests
     }
 
     [Fact]
+    public void IsLibraryRequested_AcceptsTheLibraryFlagOnly()
+    {
+        Assert.True(Program.IsLibraryRequested(["--library"]));
+        Assert.True(Program.IsLibraryRequested(["--LIBRARY"]));
+        Assert.False(Program.IsLibraryRequested([]));
+        Assert.False(Program.IsLibraryRequested(["--library=1"]));
+        Assert.False(Program.IsLibraryRequested(["--disc", "game.chd"]));
+    }
+
+    [Fact]
     public void IsAutomatedRun_DetectsSmokeAndProbeModes()
     {
         Assert.True(Program.IsAutomatedRun(["--smoke-test"]));

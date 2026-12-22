@@ -667,6 +667,25 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
 
 ## Renderer
 
+- **Windows OpenGL child surface (2026-12-22, issue #33).** The Windows WGL presenter
+  no longer renders inside Avalonia's shared window swapchain. It hosts a click-through
+  native child HWND with its own WGL 3.3 context, and when `WGL_NV_DX_interop` is
+  advertised it copies the frame into a shared Direct3D 11 texture and presents through a
+  `DXGI_SWAP_EFFECT_FLIP_DISCARD` swapchain (`DXGI` flip model, tearing allowed when
+  vsync is disabled, with a point-sampled full-screen D3D11 flip blit into the back buffer
+  so the bottom-up WGL framebuffer displays upright); otherwise it falls back to WGL
+  `SwapBuffers` on the child window.
+  Library UI and game now have separate swapchains, and the flip-model path provides the
+  Independent Flip/VRR presentation mode. Local `opengl32.dll` proxies (ReShade-style)
+  are kept functional by rendering through an off-screen visible WGL popup's
+  `wglSwapBuffers` hook before copying the processed front buffer into the flip swapchain;
+  the UI prefers Avalonia ANGLE in that case so the OpenGL effect no longer targets the
+  library. `FIVEDO_GL_PRESENT=auto|wgl|dxgi` overrides the path. `--gl-backend angle`
+  keeps using Avalonia's ANGLE control. Avalonia-drawn overlays over the video rectangle
+  are obscured by the native child window, like the Direct3D 11 and Vulkan surfaces.
+- **`--library` launch flag.** Opens the game library instead of auto-resuming the
+  configured last disc when no explicit disc argument is given. An explicit positional
+  or `--disc` path still opens and starts that disc.
 - HQx 2x/3x/4x are GPU rule-table passes over the palette texture, followed by
   sharp-bilinear finishing, in OpenGL, Direct3D 11, and Vulkan. The 256x32
   `RG32UI`/`R32G32_UInt` rule table is uploaded once. 4K HQx now costs 0.14-0.34 ms
@@ -723,8 +742,10 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   and deterministic movie recording/playback is refused while run-ahead is active. Frame
   delay above zero intentionally increases input-to-photon latency. VRR removes the
   blocking swap interval and avoids re-presenting the latest frame at the compositor rate;
-  the driver, monitor, and desktop must enable adaptive sync. The OpenGL/Avalonia path
-  remains best-effort for actual adaptive-sync engagement.
+  the driver, monitor, and desktop must enable adaptive sync. The Windows OpenGL child
+  surface uses the DXGI flip model (or WGL `SwapBuffers` when interop is unavailable), so
+  it can use the same adaptive-sync path as Direct3D 11 and Vulkan; the non-Windows
+  OpenGL/Avalonia path remains best-effort for actual adaptive-sync engagement.
 - The GPU probe's residual ~2.3 KB/frame allocation is outside `OpenGlRenderer.Present`
   and comes from the Avalonia UI/compositor loop; the renderer/mailbox path itself is
   zero-allocation after warm-up.
@@ -770,10 +791,16 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   only; frame hashes, audio, input, and save states are untouched.
 - The optional Vulkan backend (`--gl-backend vulkan` / `--vk-probe`) hosts a native
   Win32 child window inside the Avalonia window on Windows, so the desktop path has no
-  CPU readback. The child window is outside Avalonia's compositor, so Avalonia-drawn
-  overlays over the video rectangle are obscured. The X11 and Metal surfaces are
-  validated; native Wayland Vulkan is deferred until Avalonia officially supports
-  Wayland (plan §4).
+  CPU readback. The Windows OpenGL, Direct3D 11, and Vulkan child windows are outside
+  Avalonia's compositor, so Avalonia-drawn overlays over the video rectangle (loading
+  caption, OSD, performance overlay, lightgun preview) are obscured; the toolbar, header,
+  and status bar remain visible. The OpenGL child surface uses a DXGI flip-model
+  swapchain when `WGL_NV_DX_interop` is available and falls back to child-window WGL
+  `SwapBuffers` otherwise; `FIVEDO_GL_PRESENT=wgl|dxgi` selects the path explicitly.
+  ReShade-style local `opengl32.dll` proxies are kept on the WGL swap hook while the UI
+  prefers ANGLE, so the injected effect is not applied to the library UI. The X11 and
+  Metal surfaces are validated; native Wayland Vulkan is deferred until Avalonia
+  officially supports Wayland (plan §4).
   The offscreen/readback path remains for probes, screenshots, and non-Windows fallback.
   xBR-lv2, FSR 1.0
   (EASU + RCAS), and HQx 2x/3x/4x are GPU passes. See [`Vulkan.md`](Vulkan.md).

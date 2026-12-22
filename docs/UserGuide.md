@@ -119,6 +119,7 @@ FiveDo.exe "D:\Games\Road Rash (USA).chd" `
 | `--disc <path>` | Explicit disc path; same behavior as the positional form. |
 | `--bios <path>` | BIOS image for this launch; overrides the saved BIOS path. A missing file prints an error and exits with code 1. |
 | `-f`, `-fullscreen`, `--fullscreen` | Start in fullscreen. Works with a disc or with the library view. F11 toggles fullscreen; Escape exits fullscreen and pauses a running game. |
+| `--library` | Open the game library without auto-resuming the configured last disc when no disc argument is given. An explicit disc argument still opens and starts that disc. |
 | `--gl-backend <mode>` | `auto` (default), `wgl`, `angle`, `software`, `vulkan`, or `d3d11`. Direct3D is Windows-only. |
 | `--gl-probe-backend <mode>` | Alias for `--gl-backend` retained for the GPU probe. |
 | `--no-update-check` | Skip the startup GitHub release check for this launch. |
@@ -868,7 +869,11 @@ starting the app from the IDE should stay near Release speed.
 
 On Windows, the frontend accepts `--gl-backend auto|wgl|angle|software|vulkan|d3d11` to
 force a renderer backend for troubleshooting or validation. `auto` is the default
-(desktop WGL, then ANGLE/GLES, then software). The developer probes use the same option
+(desktop WGL, then ANGLE/GLES, then software). The default Windows OpenGL path hosts a
+native WGL child surface with its own swapchain and uses a DXGI flip-model presentation
+when `WGL_NV_DX_interop` is available (with child-window WGL `SwapBuffers` fallback and
+an off-screen WGL swap hook for local `opengl32.dll` injectors such as ReShade;
+`FIVEDO_GL_PRESENT=wgl|dxgi` selects the path). The developer probes use the same option
 and can capture a 1:1 Accurate frame for CPU/GPU parity; see
 [`Performance.md`](Performance.md).
 
