@@ -38,10 +38,16 @@
   smoke (`FRONTEND SMOKE OK 1.28.0`) passed.
 - Windows `--gl-probe` verified the DXGI flip-model, WGL fallback, local `opengl32.dll`
   proxy, and ANGLE paths with zero different pixels against the CPU oracle.
-- CI, Docs, CodeQL, Scorecard, and Platform runtime workflows passed on the release
-  commit; the CI Release bundles job built all five RID bundles, and the v1.28.0 tag
-  release workflow publishes the five bundles, macOS DMG, Windows setup installers, Linux
-  packages, and checksum manifests.
+- CI ([`51083743737`](https://github.com/purelogiccode/5DO/actions/runs/51083743737)), Docs
+  ([`51083743248`](https://github.com/purelogiccode/5DO/actions/runs/51083743248)), CodeQL
+  ([`51083743109`](https://github.com/purelogiccode/5DO/actions/runs/51083743109)), and
+  Scorecard ([`51083743220`](https://github.com/purelogiccode/5DO/actions/runs/51083743220)),
+  and Platform runtime ([`51083743512`](https://github.com/purelogiccode/5DO/actions/runs/51083743512))
+  workflows passed on `a3be3ce5`; the CI Release bundles job built all five RID bundles,
+  and the v1.28.0 tag release workflow
+  ([`51091341962`](https://github.com/purelogiccode/5DO/actions/runs/51091341962))
+  published 19 assets including the five bundles, macOS DMG, Windows setup installers,
+  Linux packages, and checksum manifests.
 
 See [WhatsNew](https://purelogiccode.github.io/5DO/WhatsNew.html) and
 [ReleaseNotes-1.28.0](https://purelogiccode.github.io/5DO/ReleaseNotes-1.28.0.html) for

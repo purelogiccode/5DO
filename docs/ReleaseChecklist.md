@@ -119,13 +119,24 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       `mkdocs build --strict` and compatibility-site data check success, Windows
       `--gl-probe` parity for DXGI/WGL/proxy/ANGLE paths, and desktop `--smoke-test`
       (`FRONTEND SMOKE OK 1.28.0`) clean.
-- [ ] CI, docs, CodeQL, Scorecard, and platform runtime workflows green on `master` before
-      tagging.
-- [ ] Tag `v1.28.0`; release workflow publishes bundles, Windows setup installers, Linux
-      packages, `.zsync` files, and checksum manifests.
-- [ ] Download and verify every published asset/checksum; record results in
+- [x] CI, docs, CodeQL, Scorecard, and platform runtime workflows green on `master` before
+      tagging: CI [`51083743737`](https://github.com/purelogiccode/5DO/actions/runs/51083743737),
+      Docs [`51083743248`](https://github.com/purelogiccode/5DO/actions/runs/51083743248),
+      CodeQL [`51083743109`](https://github.com/purelogiccode/5DO/actions/runs/51083743109),
+      Scorecard [`51083743220`](https://github.com/purelogiccode/5DO/actions/runs/51083743220),
+      Platform runtime [`51083743512`](https://github.com/purelogiccode/5DO/actions/runs/51083743512)
+      passed on `a3be3ce5`.
+- [x] Tag `v1.28.0`; release workflow
+      [`51091341962`](https://github.com/purelogiccode/5DO/actions/runs/51091341962)
+      published 19 assets: five bundles, macOS DMG, both Windows setup installers, Linux
+      `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak packages, and both checksum manifests.
+- [x] Download and verify every published asset/checksum: **17/17** `SHA256SUMS.txt` and
+      **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64
+      bundle reports `5DO 1.28.0`, passes `selftest` and `FRONTEND SMOKE OK 1.28.0`, and
+      contains 0 PDB/XML files; results recorded in
       [Compatibility.md](Compatibility.md) §10.37 and [Status.md](Status.md).
-- [ ] Update the AUR `PKGBUILD` checksums from the published Linux tarballs and refresh
+- [x] Update the AUR `PKGBUILD` checksums from the published Linux tarballs
+      (`288485f5...` x64, `a8362ea4...` arm64) and refresh
       [LinuxDistribution.md](LinuxDistribution.md).
 
 ## 1.27.0 per-game configuration, save states, and audio-sync gate

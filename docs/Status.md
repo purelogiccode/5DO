@@ -20,7 +20,17 @@ Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes`,
 `jb inspectcode --severity=WARNING` (0 results), `mkdocs build --strict` and
 compatibility-site data check, Windows `--gl-probe` parity for the DXGI flip-model, WGL
 fallback, local `opengl32.dll` proxy, and ANGLE paths, and desktop `--smoke-test`
-(`FRONTEND SMOKE OK 1.28.0`). Details: [ReleaseNotes-1.28.0.md](ReleaseNotes-1.28.0.md),
+(`FRONTEND SMOKE OK 1.28.0`). CI ([`51083743737`](https://github.com/purelogiccode/5DO/actions/runs/51083743737)), Docs
+([`51083743248`](https://github.com/purelogiccode/5DO/actions/runs/51083743248)), CodeQL
+([`51083743109`](https://github.com/purelogiccode/5DO/actions/runs/51083743109)), and
+Scorecard ([`51083743220`](https://github.com/purelogiccode/5DO/actions/runs/51083743220)),
+and Platform runtime ([`51083743512`](https://github.com/purelogiccode/5DO/actions/runs/51083743512))
+passed on `a3be3ce5`; release workflow
+[`51091341962`](https://github.com/purelogiccode/5DO/actions/runs/51091341962) published
+19 assets with 17/17 `SHA256SUMS.txt` and 8/8 `SHA256SUMS-linux.txt` verified and the
+extracted win-x64 bundle passing `selftest` and `FRONTEND SMOKE OK 1.28.0`. The AUR
+`PKGBUILD` carries the published Linux tarball checksums (`288485f5...` x64,
+`a8362ea4...` arm64). Details: [ReleaseNotes-1.28.0.md](ReleaseNotes-1.28.0.md),
 [Compatibility.md](Compatibility.md) §10.36/§10.37, [KnownIssues.md](KnownIssues.md),
 [ImplementationPlan.md](ImplementationPlan.md), and [ReleaseChecklist.md](ReleaseChecklist.md).
 

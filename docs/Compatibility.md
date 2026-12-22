@@ -2234,8 +2234,9 @@ differential panel, and 375/378 beyond-title result carry forward.
 | Docs | `mkdocs build --strict` and `python tools/generate-compat-site.py --check` success |
 | Windows `--gl-probe` | default DXGI flip-model, `FIVEDO_GL_PRESENT=wgl`, local `opengl32.dll` proxy, and `--gl-backend angle` paths all `ok=true`, zero different pixels against the CPU oracle |
 | Desktop smoke | `FRONTEND SMOKE OK 1.28.0` |
-| CI/docs/runtime | CI, Docs, CodeQL, Scorecard, and Platform runtime workflows pending the release commit |
-| Release assets | `v1.28.0` tag release workflow pending |
+| CI/docs/CodeQL/Scorecard | CI run [`51083743737`](https://github.com/purelogiccode/5DO/actions/runs/51083743737), Docs [`51083743248`](https://github.com/purelogiccode/5DO/actions/runs/51083743248), CodeQL [`51083743109`](https://github.com/purelogiccode/5DO/actions/runs/51083743109), and Scorecard [`51083743220`](https://github.com/purelogiccode/5DO/actions/runs/51083743220) passed on `a3be3ce5` |
+| Platform runtime | [`51083743512`](https://github.com/purelogiccode/5DO/actions/runs/51083743512) passed on `a3be3ce5` (Linux arm64, Windows arm64, macOS arm64) |
+| Release assets | [`v1.28.0`](https://github.com/purelogiccode/5DO/releases/tag/v1.28.0) release workflow [`51091341962`](https://github.com/purelogiccode/5DO/actions/runs/51091341962) published 19 assets (five bundles, macOS DMG, both Windows setup installers, Linux `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak, both checksum manifests); **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64 bundle reports `5DO 1.28.0`, passes `selftest` (`ok=true`) and `FRONTEND SMOKE OK 1.28.0`, and contains 0 PDB/XML files; AUR `PKGBUILD` updated to 1.28.0 checksums (`288485f5...` x64, `a8362ea4...` arm64) |
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

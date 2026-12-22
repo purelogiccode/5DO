@@ -432,7 +432,7 @@ demand; do not start with it. The maintained reference copy, with build and subm
 steps, is `packaging/linux/aur/` in this repository.
 
 ```bash
-# PKGBUILD sketch for 5do-bin (checksums from the published v1.26.0 release).
+# PKGBUILD sketch for 5do-bin (checksums from the published v1.28.0 release).
 # The maintained copy is packaging/linux/aur/PKGBUILD.
 pkgname=5do-bin
 pkgver=1.28.0
@@ -455,8 +455,8 @@ _asset="5do-$pkgver-$_rid.tar.gz"
 
 source=("$url/releases/download/v$pkgver/$_asset")
 noextract=("$_asset")
-sha256sums_x86_64=('3db3ce3d4f7fcd96210c49042d6543dfbfa811904b8dd13c43f6cc8c93949eb5')
-sha256sums_aarch64=('2a6f52afdc532c4cff6267ba401247391bf6fe2d3ecf03d550b8b7e3326afd3e')
+sha256sums_x86_64=('288485f5a408fed8b4b6c6f08641234b3969311515470a69a25b9ac4e1fbf399')
+sha256sums_aarch64=('a8362ea4c57eabb32d2c70de992ac0c6f5748b51fa5f8927e18b3aa54ecb4474')
 
 package() {
   install -d "$pkgdir/opt/5do"
