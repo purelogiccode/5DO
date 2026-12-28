@@ -1,5 +1,26 @@
 # Project Status and Next Steps
 
+**2026-12-27, v1.28.3 crash-report maintenance release:**
+5DO 1.28.3 fixes the Windows desktop DirectInput enumeration-worker shutdown crash
+(#71391) and the CLI `--hardware-dump` crash when trace writers were already closed
+(#71386). The DirectInput source now stores its background worker only after
+`Thread.Start()` succeeds, resets its running flag on any start failure, treats an
+unstarted worker as stopped during shutdown, and keeps native state alive if disposal
+runs on the worker itself. `RunCommand` detaches every machine trace observer (CLIO,
+CD, CEL, FIQ, KPRINT, and RAM watch) before closing trace streams, so
+`HardwareInspectorSnapshot.Capture` can read CLIO registers without writing to a disposed
+`StreamWriter`. The release also hardens the secure-token process drain timeout/fixture
+and updates CHDSharp 1.7.10, Meziantou.Analyzer 3.0.365, and Roslynator.Analyzers 5.1.1.
+Local validation: Debug and Release suites **3,797/3,797** each, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, `jb inspectcode
+--severity=WARNING` (0 results), `mkdocs build --strict` and compatibility-site data
+check, and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.28.3`). CI, Docs, CodeQL,
+Scorecard, Platform runtime, and the v1.28.3 tag release workflow run on the release
+commit; details: [ReleaseNotes-1.28.3.md](ReleaseNotes-1.28.3.md),
+[Compatibility.md](Compatibility.md) §10.40, [TestCorpus.md](TestCorpus.md),
+[ImplementationPlan.md](ImplementationPlan.md), and
+[ReleaseChecklist.md](ReleaseChecklist.md).
+
 **2026-12-22, v1.28.2 Windows ReShade overlay mouse-input fix:**
 5DO 1.28.2 fixes ReShade overlay mouse input on the default Windows DXGI flip-model
 OpenGL path (#34). The local `opengl32.dll` proxy's WGL drawable is now a visible child

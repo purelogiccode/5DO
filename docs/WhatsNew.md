@@ -1,5 +1,41 @@
 # What's new in 5DO
 
+## 1.28.3 - 2026-12-27
+
+**Released:** 2026-12-27
+
+5DO 1.28.3 is a crash-report and dependency maintenance release on top of 1.28.2.
+Save-state formats and recorded compatibility baselines are unchanged.
+
+- **DirectInput shutdown crash (#71391).** The Windows DirectInput gamepad source now
+  records its background enumeration worker only after the thread has started, resets its
+  enumeration state if a start fails, and treats an unstarted worker as stopped when the
+  desktop shell shuts down. A worker that is the current thread still counts as running
+  so native DirectInput state is kept alive.
+- **CLI hardware dump with trace writers (#71386).** `run --hardware-dump` now detaches
+  every machine trace observer (CLIO read/timer/trace writers, CD and register traces, CEL
+  trace, FIQ trace handlers, KPRINT, and the RAM watch observer) before closing the trace
+  files, so the hardware snapshot can read CLIO registers without writing to a disposed
+  stream. The combined trace-writer and hardware-dump case is covered by a CLI regression
+  test.
+- **Secure-token process drain stability.** The secure-token helper allows 10 seconds for
+  a child process to finish while draining stdout and stderr concurrently, and its
+  regression fixture emits fewer lines to avoid slow-runner timeouts.
+- **Dependencies.** CHDSharp 1.7.10, Meziantou.Analyzer 3.0.365, and
+  Roslynator.Analyzers 5.1.1, with refreshed RID-agnostic lock files.
+- **1.28.2 fixes remain included.** The ReShade overlay mouse-input fix on the default
+  Windows DXGI flip-model OpenGL path (#34), the 1.28.1 three-step Escape flow and
+  crash-report fixes (#71232, #71195, #71231), and earlier 1.28.0/1.27.0 features carry
+  forward.
+
+Validation: **3,797/3,797 tests** in both Debug and Release, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode (0 results),
+`mkdocs --strict` plus the compatibility-site data check, and desktop `--smoke-test`
+(`FRONTEND SMOKE OK 1.28.3`). CI, Docs, CodeQL, Scorecard, and Platform runtime workflows
+run on the release commit; the v1.28.3 tag triggers the native release workflow that
+publishes the five bundles, macOS DMG, Windows setup installers, Linux packages, and
+checksum manifests.
+
 ## 1.28.2 - 2026-12-22
 
 **Released:** 2026-12-22

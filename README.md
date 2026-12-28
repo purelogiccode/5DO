@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/UI-Avalonia-8B44AC" alt="Avalonia">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey" alt="Windows, Linux, and macOS">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License: FreeDO modified LGPL"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.28.2-orange" alt="Version 1.28.2"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.28.3-orange" alt="Version 1.28.3"></a>
 </p>
 
 <p align="center">
@@ -35,20 +35,23 @@
 </p>
 
 > [!IMPORTANT]
-> 5DO is at **v1.28.2**, the Windows ReShade overlay mouse-input fix release on top of
-> v1.28.1. On the default DXGI flip-model OpenGL path, the local `opengl32.dll` proxy's
-> WGL drawable is now a visible child of the Avalonia top-level at the game-surface
-> bounds behind the flip-model present window, so ReShade resolves its render window and
-> receives mouse movement, cursor drawing, and clicks (#34); `FIVEDO_GL_PRESENT=wgl` also
-> remains available. The 1.28.1 three-step Escape shortcut (exit fullscreen and pause,
-> stop the game and open the library, close 5DO) and crash-report fixes (#71232, #71195)
-> remain included. The 1.28.0 Windows native OpenGL child surface with DXGI flip-model
-> presentation (WGL fallback and local ReShade-style `opengl32.dll` proxy support),
-> `--library`, frame-submission/DirectInput pacing fixes, and post-v1.27.0 deep-review
-> fixes remain included. The 1.27.0 per-game configuration files and save-state
-> directories, 1.26.0 encrypted four-player netplay, ARM60 GDB stub, Windows GPU
-> recording, TAS quality pass, unsigned Windows setup installers, and earlier per-device
-> mapping/live-audio features remain included.
+> 5DO is at **v1.28.3**, the crash-report maintenance release on top of v1.28.2. It fixes
+> the Windows desktop DirectInput enumeration-worker shutdown crash (#71391) and the CLI
+> `--hardware-dump` crash when trace writers were already closed (#71386), refreshes
+> CHDSharp 1.7.10 and the analyzer packages, and keeps the 1.28.2 ReShade overlay mouse
+> input fix on the default Windows DXGI flip-model OpenGL path (#34). The 1.28.2 fix
+> keeps the local `opengl32.dll` proxy's WGL drawable as a visible child of the Avalonia
+> top-level at the game-surface bounds behind the flip-model present window, so ReShade
+> resolves its render window and receives mouse movement, cursor drawing, and clicks
+> (`FIVEDO_GL_PRESENT=wgl` also remains available). The 1.28.1 three-step Escape shortcut
+> (exit fullscreen and pause, stop the game and open the library, close 5DO) and
+> crash-report fixes (#71232, #71195, #71231) remain included. The 1.28.0 Windows native
+> OpenGL child surface with DXGI flip-model presentation (WGL fallback and local
+> ReShade-style `opengl32.dll` proxy support), `--library`, frame-submission/DirectInput
+> pacing fixes, and post-v1.27.0 deep-review fixes remain included. The 1.27.0 per-game
+> configuration files and save-state directories, 1.26.0 encrypted four-player netplay,
+> ARM60 GDB stub, Windows GPU recording, TAS quality pass, unsigned Windows setup
+> installers, and earlier per-device mapping/live-audio features remain included.
 > **Windows x64, Linux x64, and macOS arm64** are validated targets; Linux arm64 and
 > Windows arm64 pass the native runtime smoke. No BIOS ROMs, game images, or extracted
 > game assets are distributed here; supply legally obtained files.
@@ -69,10 +72,11 @@
 > GPL-2.0 data component.
 
 > [!NOTE]
-> v1.28.2 retains the 1.28.1 three-step Escape and crash-report fixes, the 1.28.0 native
-> Windows OpenGL child surface with DXGI flip-model presentation and deep-review fixes,
-> the 1.27.0 per-game config JSON files and per-game save-state directories, and
-> audio-sync features; the 1.26.0 encrypted netplay, GDB stub, GPU recording, and TAS
+> v1.28.3 retains the 1.28.2 ReShade overlay mouse-input fix and the 1.28.1 three-step
+> Escape and crash-report fixes, the 1.28.0 native Windows OpenGL child surface with DXGI
+> flip-model presentation and deep-review fixes, the 1.27.0 per-game config JSON files
+> and per-game save-state directories, and audio-sync features; the 1.26.0 encrypted
+> netplay, GDB stub, GPU recording, and TAS
 > quality pass; the 1.25.1 setup installers and deep-review fixes; the 1.25.0 per-device
 > controller mapping, live audio recovery, curated compatibility recommendations, and
 > CEL fast path; and the 1.24.0 automatic updates, hardware inspector, patch creator,
@@ -157,10 +161,10 @@ test harness designed for reproducible compatibility evidence.
 
 | Area | Current state |
 |---|---|
-| Version | `1.28.2` (released 2026-12-22) |
+| Version | `1.28.3` (released 2026-12-27) |
 | Validated platform | **Windows x64, Linux x64, and macOS arm64 GPU**; Linux arm64 and Windows arm64 pass runtime smoke |
 | Build/publish targets | Windows/Linux x64+arm64 and macOS arm64 (DMG); Intel macOS is unsupported |
-| Automated tests | **3,792 tests** in the current test assembly |
+| Automated tests | **3,797 tests** in the current test assembly |
 | Optical media | 1,366 local CHDs opened and track-probed; **496 unique titles fully sector-verified**; 26-case BIOS matrix; 3 audio-only CHDs; `disc audio` exports CD-DA to WAV; physical Red Book CD-DA verified on a real drive |
 | Disc containers | ISO, BIN, CUE+BIN, CHD (parent/child), CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, and ISO/BIN/CUE+BIN inside ZIP/7z |
 | Save states | Per-game `<save>/<GAMEID>/slot-NN.*` directories with legacy migration, ten numbered slots plus a rolling autosave with validated startup resume; manual slots are never overwritten |
@@ -185,11 +189,11 @@ One bundle per system and architecture, each containing both the desktop app and
 
 | System | Bundle / installer |
 |---|---|
-| Windows x64 | [`5do-1.28.2-win-x64-setup.exe`](https://github.com/purelogiccode/5DO/releases/download/v1.28.2/5do-1.28.2-win-x64-setup.exe) (unsigned installer) or [`5do-1.28.2-win-x64.zip`](https://github.com/purelogiccode/5DO/releases/download/v1.28.2/5do-1.28.2-win-x64.zip) |
-| Windows arm64 | [`5do-1.28.2-win-arm64-setup.exe`](https://github.com/purelogiccode/5DO/releases/download/v1.28.2/5do-1.28.2-win-arm64-setup.exe) (unsigned installer) or [`5do-1.28.2-win-arm64.zip`](https://github.com/purelogiccode/5DO/releases/download/v1.28.2/5do-1.28.2-win-arm64.zip) |
-| Linux x64 | [`5do-1.28.2-linux-x64.tar.gz`](https://github.com/purelogiccode/5DO/releases/download/v1.28.2/5do-1.28.2-linux-x64.tar.gz) |
-| Linux arm64 | [`5do-1.28.2-linux-arm64.tar.gz`](https://github.com/purelogiccode/5DO/releases/download/v1.28.2/5do-1.28.2-linux-arm64.tar.gz) |
-| macOS arm64 | [`5do-1.28.2-osx-arm64.dmg`](https://github.com/purelogiccode/5DO/releases/download/v1.28.2/5do-1.28.2-osx-arm64.dmg) |
+| Windows x64 | [`5do-1.28.3-win-x64-setup.exe`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-win-x64-setup.exe) (unsigned installer) or [`5do-1.28.3-win-x64.zip`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-win-x64.zip) |
+| Windows arm64 | [`5do-1.28.3-win-arm64-setup.exe`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-win-arm64-setup.exe) (unsigned installer) or [`5do-1.28.3-win-arm64.zip`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-win-arm64.zip) |
+| Linux x64 | [`5do-1.28.3-linux-x64.tar.gz`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-linux-x64.tar.gz) |
+| Linux arm64 | [`5do-1.28.3-linux-arm64.tar.gz`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-linux-arm64.tar.gz) |
+| macOS arm64 | [`5do-1.28.3-osx-arm64.dmg`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-osx-arm64.dmg) |
 
 The Windows bundles contain both `OpenAL32.dll` and `soft_oal.dll`, so the bundled
 OpenAL Soft 1.23.1 runtime is loaded instead of a system copy. The Linux bundles ship
@@ -197,20 +201,20 @@ the same OpenAL Soft runtime and do not require a system OpenAL install.
 
 The apps are **self-contained single-file executables**: the .NET 11 runtime is
 embedded, so no separate runtime install is required. See the
-[release page](https://github.com/purelogiccode/5DO/releases/tag/v1.28.2)
+[release page](https://github.com/purelogiccode/5DO/releases/tag/v1.28.3)
 for `SHA256SUMS.txt` and [what's new](https://purelogiccode.github.io/5DO/WhatsNew.html).
 
 Linux users can also install the `.deb`/`.rpm` packages, run the portable AppImage, or
 install the single-file Flatpak bundle; all four are built for x64 and arm64 from the
 same bundles. The Linux files carry the platform and version in their names, for example
-`5do_1.28.2_amd64.deb`, `5do-1.28.2-1.linux.x86_64.rpm`,
-`5do-1.28.2-linux-x86_64.AppImage`, and `5do-1.28.2-linux-x86_64.flatpak`; the release
+`5do_1.28.3_amd64.deb`, `5do-1.28.3-1.linux.x86_64.rpm`,
+`5do-1.28.3-linux-x86_64.AppImage`, and `5do-1.28.3-linux-x86_64.flatpak`; the release
 page opens with a table that maps each system to the one file it needs. Verification
 commands, the checksum policy, and the optional mirror setup are in the
 [Linux distribution guide](https://purelogiccode.github.io/5DO/LinuxDistribution.html).
 
-Bundles are versioned and published for x64 and arm64, for example `5do-1.28.2-win-arm64.zip`
-or `5do-1.28.2-osx-arm64.dmg`.
+Bundles are versioned and published for x64 and arm64, for example `5do-1.28.3-win-arm64.zip`
+or `5do-1.28.3-osx-arm64.dmg`.
 
 Extract a bundle to a folder before running it. The apphosts load `libSkiaSharp`,
 `libHarfBuzzSharp`, OpenAL, and (on Windows) ANGLE from the same folder, so running
@@ -343,7 +347,7 @@ app; it now reports the missing files by name instead of crashing inside Skia.
 - No system OpenAL installation is required; the build bundles OpenAL Soft 1.23.1.
 
 > [!NOTE]
-> v1.28.2 is prepared as five bundles (Windows/Linux x64+arm64 and macOS arm64), plus
+> v1.28.3 is prepared as five bundles (Windows/Linux x64+arm64 and macOS arm64), plus
 > unsigned Windows x64/arm64 setup installers and Linux packages, with SHA-256 checksums
 > when the release is tagged. The .NET 11 runtime is embedded in each self-contained
 > single-file apphost, so no separate runtime install is required. Build from source below

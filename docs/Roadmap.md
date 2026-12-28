@@ -6,10 +6,11 @@ This is the short public roadmap. The authoritative active plan is
 
 ## Current phase
 
-The project is at **v1.28.2** (the Windows ReShade overlay mouse-input fix release on top
-of v1.28.1, the three-step Escape and crash-report maintenance release, which follows
-v1.28.0, the Windows OpenGL presentation, pacing, and maintenance release, which follows
-v1.27.0, the per-game configuration, per-game save-state, and audio-sync release).
+The project is at **v1.28.3** (the crash-report and dependency maintenance release on top
+of v1.28.2, the Windows ReShade overlay mouse-input fix release, which follows v1.28.1,
+the three-step Escape and crash-report maintenance release, which follows v1.28.0, the
+Windows OpenGL presentation, pacing, and maintenance release, which follows v1.27.0, the
+per-game configuration, per-game save-state, and audio-sync release).
 Windows x64 and Linux x64 are the validated desktop targets; macOS arm64 renders through
 Vulkan/MoltenVK; Linux arm64 and Windows arm64 pass native CLI/frontend runtime smoke.
 The compatibility program is complete on the current corpus:
@@ -22,6 +23,10 @@ The compatibility program is complete on the current corpus:
 - Five self-contained bundles are published (Windows/Linux x64+arm64 and macOS arm64);
   Linux also has `.deb`, `.rpm`, AppImage, and Flatpak assets. The .NET 11 runtime is
   embedded, so no separate runtime is required. Intel macOS is unsupported.
+- v1.28.3 fixes the Windows desktop DirectInput enumeration-worker shutdown crash
+  (#71391) and the CLI `--hardware-dump` crash with closed trace writers (#71386),
+  hardens the secure-token process drain test, and updates CHDSharp 1.7.10 with
+  Meziantou.Analyzer 3.0.365 and Roslynator.Analyzers 5.1.1.
 - v1.28.2 fixes ReShade overlay mouse input on the default Windows DXGI flip-model
   OpenGL path (#34) by keeping the local `opengl32.dll` proxy's WGL drawable as a visible
   child of the Avalonia top-level at the game-surface bounds behind the flip-model
@@ -104,7 +109,7 @@ The compatibility program is complete on the current corpus:
   containers, physical CD-DA and read-error recovery, the Steam Deck first-run layout,
   Arcade CRT, RetroAchievements, TAS movies, rewind/run-ahead, cheats, and the library.
 
-## Next (post-1.28.2)
+## Next (post-1.28.3)
 
 The full ordered backlog is in [ImplementationPlan.md](ImplementationPlan.md). The
 short version:
@@ -133,6 +138,9 @@ short version:
 
 **Product and UX**
 
+- Landed in 1.28.3: DirectInput enumeration-worker shutdown crash fix (#71391), CLI
+  trace-observer detachment before hardware dump (#71386), secure-token drain-test
+  hardening, and CHDSharp 1.7.10 plus analyzer package updates.
 - Landed in 1.28.2: Windows ReShade overlay mouse-input fix on the DXGI flip-model OpenGL
   path (#34), with the WGL drawable positioned as a surface-sized child behind the
   present window and `DefWindowProcW` for Unicode captions.

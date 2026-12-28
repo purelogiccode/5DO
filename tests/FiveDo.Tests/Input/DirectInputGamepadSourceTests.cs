@@ -12,6 +12,12 @@ public sealed class DirectInputGamepadSourceTests
     }
 
     [Fact]
+    public void TryJoinWorker_CurrentThread_ReturnsFalse()
+    {
+        Assert.False(DirectInputGamepadSource.TryJoinWorker(Thread.CurrentThread));
+    }
+
+    [Fact]
     public void TryJoinWorker_UnstartedThread_IsTreatedAsStopped()
     {
         var worker = new Thread(static () => { });

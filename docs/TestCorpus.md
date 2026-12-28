@@ -5915,3 +5915,37 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
   0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode 0 results,
   `mkdocs build --strict`, compatibility-site data check, and desktop smoke
   (`FRONTEND SMOKE OK 1.28.2`) passed.
+
+### 1.1ec Crash-report fixes #71391 and #71386 and dependency refresh (2026-12-27)
+
+- **Review of post-1.28.2 commits.** `be2b12e3` increased the secure-token child-process
+  completion window to 10 seconds and reduced the drain fixture to 1,000 lines per stream
+  without changing the concurrent stdout/stderr draining contract. `77f7d55b` recorded
+  the v1.28.2 release verification and updated AUR/Linux distribution checksums. The
+  crash-fix commit `bebb6c97` was also reviewed: `TryJoinWorker` initially returned
+  `true` when passed the current thread, which would have released native DirectInput
+  state while that worker was still running; it now returns `false` for the current
+  thread and the regression suite covers that case.
+- **Crash report #71391.** `DirectInputGamepadSource` stores `_enumerationThread` only
+  after `Thread.Start()` succeeds and resets `_enumerationRunning` on any start failure
+  (rethrowing `OutOfMemoryException`). `TryJoinWorker` treats an unstarted thread as
+  stopped instead of calling `Thread.Join` and throwing `ThreadStateException`, and keeps
+  native DirectInput state alive when the worker is the current thread.
+  `DirectInputGamepadSourceTests` covers null, current-thread, unstarted, and started
+  workers.
+- **Crash report #71386.** `RunCommand.DetachTraceObservers` clears CLIO trace/read/timer
+  writers, CD trace/register writers, CEL trace, KPRINT, the RAM write observer, and FIQ
+  trace event handlers before any trace stream is disposed on both success and failure
+  paths. `HardwareInspectorSnapshot.Capture` can then read CLIO registers via
+  `Clio.Peek` without writing to a closed `StreamWriter`; the
+  `Run_HardwareDumpWithTraceWriters_WritesBothOutputs` CLI test covers all trace writers
+  combined with `--hardware-dump`.
+- **Dependencies and version.** `Directory.Build.props` and `FiveDoVersion` move to
+  1.28.3; CHDSharp 1.7.10, Meziantou.Analyzer 3.0.365, and Roslynator.Analyzers 5.1.1
+  are recorded with refreshed RID-agnostic lock files. `dotnet restore 5DO.sln
+  --locked-mode` passes.
+- **Gate.** Full Debug and Release suites **3,797/3,797** each; Debug/Release build
+  0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode (0 results),
+  `mkdocs build --strict`, compatibility-site data check, and desktop smoke
+  (`FRONTEND SMOKE OK 1.28.3`) passed. CI, Docs, CodeQL, Scorecard, Platform runtime,
+  and the v1.28.3 tag release workflow run on the release commit.

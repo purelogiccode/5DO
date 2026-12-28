@@ -77,6 +77,17 @@
   </languages>
 
   <releases>
+    <release version="1.28.3" date="2026-12-27">
+       <description>
+         <p>
+           Crash-report maintenance release: the Windows DirectInput enumeration worker
+           shutdown no longer throws ThreadStateException for a worker that never
+           started, and CLI trace observers are detached before trace writers close so
+           --hardware-dump can capture the machine snapshot without writing to a closed
+           stream. Updates CHDSharp to 1.7.10 and refreshes the analyzer packages.
+         </p>
+       </description>
+    </release>
     <release version="1.28.2" date="2026-12-22">
        <description>
          <p>

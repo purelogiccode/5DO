@@ -1,8 +1,8 @@
 # 5DO Implementation Plan
 
-**Snapshot:** 2026-12-22
-**Release:** v1.28.2 (Windows ReShade overlay mouse-input fix)
-**Suite:** 3,792/3,792
+**Snapshot:** 2026-12-27
+**Release:** v1.28.3 (crash-report and dependency maintenance)
+**Suite:** 3,797/3,797
 
 This is the single plan and completed-feature record. Open work is listed first. Each
 top-level feature has one checkbox:
@@ -217,7 +217,10 @@ neither is current work.
 
 ## 3. Completed baseline
 
-**v1.28.2** is the current baseline (v1.28.1 features plus the Windows ReShade overlay
+**v1.28.3** is the current baseline (v1.28.2 features plus DirectInput enumeration-worker
+shutdown crash handling (#71391), CLI trace-observer detachment before hardware dump
+(#71386), secure-token process drain hardening, and CHDSharp 1.7.10/analyzer updates).
+**v1.28.2** was the prior baseline (v1.28.1 features plus the Windows ReShade overlay
 mouse-input fix on the DXGI flip-model OpenGL path, with the WGL drawable placed behind
 the present window as a surface-sized child so ReShade resolves its render HWND and
 cursor coordinates, plus `DefWindowProcW`). **v1.28.1** was the prior baseline (v1.28.0
@@ -620,6 +623,14 @@ history remains in git history; the checklist below is the current record.
   [Compatibility.md](Compatibility.md) §10.39, [WhatsNew.md](WhatsNew.md), Windows
   `--gl-probe` with the local ReShade proxy (`ok=true`, `DXGI flip-model + WGL swap
   hook`).
+- [X] **VID-28** - Post-v1.28.2 crash-report maintenance: DirectInput enumeration-worker
+  shutdown stores a worker only after `Start()` succeeds and treats unstarted threads as
+  stopped (#71391); CLI trace observers and FIQ handlers detach before trace writers close
+  so `--hardware-dump` can snapshot CLIO without writing to a disposed stream (#71386);
+  secure-token drain timeout/fixture hardening; CHDSharp 1.7.10 and analyzer updates.
+  Evidence: [Compatibility.md](Compatibility.md) §10.40, [WhatsNew.md](WhatsNew.md),
+  [TestCorpus.md](TestCorpus.md) 1.1ec, `DirectInputGamepadSourceTests`,
+  `Run_HardwareDumpWithTraceWriters_WritesBothOutputs`.
 
 ### 4.5 Netplay
 

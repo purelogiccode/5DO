@@ -2,7 +2,17 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release (2026-12-22):** v1.28.2 fixes ReShade overlay mouse input on the
+**Current release (2026-12-27):** v1.28.3 is a crash-report and dependency maintenance
+release on top of v1.28.2. It fixes the Windows desktop DirectInput enumeration-worker
+shutdown `ThreadStateException` (#71391) and the CLI `--hardware-dump`
+`ObjectDisposedException` when trace writers were already closed (#71386), hardens the
+secure-token process drain test, and updates CHDSharp 1.7.10 plus the analyzer packages.
+No save-state format or recorded compatibility baseline changed; the 414-title unique
+baseline, 50/50 differential panel, and 375/378 beyond-title result carry forward. The
+1.28.2 ReShade overlay mouse-input fix and 1.28.1 three-step Escape and crash-report
+fixes remain included. See §10.40 and [ReleaseNotes-1.28.3.md](ReleaseNotes-1.28.3.md).
+
+**Previous release (2026-12-22):** v1.28.2 fixes ReShade overlay mouse input on the
 default Windows DXGI flip-model OpenGL path (#34). The local `opengl32.dll` proxy's WGL
 drawable is now a visible child of the Avalonia top-level at the game-surface bounds
 immediately behind the DXGI present window, so ReShade resolves its render HWND with
@@ -14,7 +24,7 @@ recorded compatibility baseline changed; the 414-title unique baseline, 50/50
 differential panel, and 375/378 beyond-title result carry forward. See §10.39 and
 [ReleaseNotes-1.28.2.md](ReleaseNotes-1.28.2.md).
 
-**Previous release (2026-12-22):** v1.28.1 is a maintenance release on top of v1.28.0.
+**Earlier release (2026-12-22):** v1.28.1 is a maintenance release on top of v1.28.0.
 It changes Escape to a three-step shortcut (exit fullscreen and pause, stop the game and
 open the library, then close 5DO), fixes save/load while the core thread is stopping
 (#71232) across save-state, save-slots dialog, and IPC paths, and handles CHD/sector read
@@ -2308,6 +2318,29 @@ carry forward.
 | CI/docs/CodeQL/Scorecard | Docs [`51157729628`](https://github.com/purelogiccode/5DO/actions/runs/51157729628), CodeQL [`51157729999`](https://github.com/purelogiccode/5DO/actions/runs/51157729999), and Scorecard [`51157729436`](https://github.com/purelogiccode/5DO/actions/runs/51157729436) passed on `527f8e42`; CI [`51157731256`](https://github.com/purelogiccode/5DO/actions/runs/51157731256) has all non-macOS jobs passed with the macOS `Build and test` job queued on GitHub-hosted runner capacity at publication |
 | Platform runtime | [`51157729208`](https://github.com/purelogiccode/5DO/actions/runs/51157729208) passed on `527f8e42` (Linux arm64, Windows arm64, macOS arm64) |
 | Release assets | [`v1.28.2`](https://github.com/purelogiccode/5DO/releases/tag/v1.28.2) release workflow [`51157736171`](https://github.com/purelogiccode/5DO/actions/runs/51157736171) published 19 assets (five bundles, macOS DMG, both Windows setup installers, Linux `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak, both checksum manifests); **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64 bundle reports `5DO 1.28.2`, passes `selftest` (`ok=true`) and `FRONTEND SMOKE OK 1.28.2`, and contains 0 PDB/XML files; AUR `PKGBUILD` updated to 1.28.2 checksums (`7d82589b...` x64, `7e3f527b...` arm64) |
+
+### 10.40 v1.28.3 release validation (2026-12-27)
+
+**Pre-tag validation:** v1.28.3 is a crash-report and dependency maintenance release on
+top of v1.28.2. It fixes the Windows desktop DirectInput enumeration-worker shutdown
+`ThreadStateException` (#71391) and the CLI `--hardware-dump` `ObjectDisposedException`
+when trace writers were already closed (#71386), hardens the secure-token process drain
+for slow runners, and updates CHDSharp 1.7.10, Meziantou.Analyzer 3.0.365, and
+Roslynator.Analyzers 5.1.1. No save-state format or recorded compatibility baseline
+changed; the 414-title unique baseline, 50/50 differential panel, and 375/378
+beyond-title result carry forward.
+
+| Check | Result |
+|---|---|
+| Debug/Release build | 0 warnings, 0 errors |
+| Unit/integration suites | **3,797/3,797** in Debug and **3,797/3,797** in Release |
+| Formatting | `dotnet format 5DO.sln --verify-no-changes` clean |
+| Inspect Code | `jb inspectcode 5DO.sln --severity=WARNING` 0 findings |
+| Docs | `mkdocs build --strict` and `python tools/generate-compat-site.py --check` success |
+| Desktop smoke | `FRONTEND SMOKE OK 1.28.3` |
+| CI/docs/CodeQL/Scorecard | pending |
+| Platform runtime | pending |
+| Release assets | v1.28.3 tag release workflow pending |
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

@@ -1,8 +1,12 @@
 # Known Issues
 
-**Snapshot:** 2026-12-22, v1.28.2. The 1.28.2 maintenance release fixes ReShade overlay
-mouse input on the default Windows DXGI flip-model OpenGL path (#34) by keeping the local
-`opengl32.dll` proxy's WGL drawable as a visible child of the Avalonia top-level at the
+**Snapshot:** 2026-12-27, v1.28.3. The 1.28.3 maintenance release fixes the desktop
+DirectInput enumeration-worker shutdown failure (#71391) and the CLI `--hardware-dump`
+failure when trace writers were already closed (#71386), and updates CHDSharp 1.7.10,
+Meziantou.Analyzer 3.0.365, and Roslynator.Analyzers 5.1.1. The 1.28.2 release fixes
+ReShade overlay mouse input on the default Windows DXGI flip-model OpenGL path (#34) by
+keeping the local `opengl32.dll` proxy's WGL drawable as a visible child of the Avalonia
+top-level at the
 game-surface bounds behind the flip-model present window, so ReShade resolves its render
 HWND with `EnumChildWindows` and maps cursor coordinates with `ScreenToClient`; the
 window procedure also uses `DefWindowProcW`. The 1.28.1 maintenance release changes Escape to a

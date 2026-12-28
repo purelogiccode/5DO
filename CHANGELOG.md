@@ -1,12 +1,13 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.28.2, the Windows ReShade
-overlay mouse-input fix release on top of v1.28.1, the three-step Escape and crash-report
-maintenance release, which follows v1.28.0, the Windows OpenGL presentation, pacing, and
-maintenance release, which follows v1.27.0, the per-game configuration, per-game save
-states, and audio-sync release, which follows v1.26.0, the four-player encrypted netplay,
-ARM60 GDB stub, GPU hardware-encoder recording, and TAS-quality release, which follows
-v1.25.1, the deep-review bug-fix and packaging release on top of v1.25.0, the per-device
+All notable changes are recorded here. The project is at v1.28.3, the crash-report
+maintenance release on top of v1.28.2, the Windows ReShade overlay mouse-input fix
+release, which follows v1.28.1, the three-step Escape and crash-report maintenance
+release, which follows v1.28.0, the Windows OpenGL presentation, pacing, and maintenance
+release, which follows v1.27.0, the per-game configuration, per-game save states, and
+audio-sync release, which follows v1.26.0, the four-player encrypted netplay, ARM60 GDB
+stub, GPU hardware-encoder recording, and TAS-quality release, which follows v1.25.1,
+the deep-review bug-fix and packaging release on top of v1.25.0, the per-device
 controller mapping, live audio recovery, and compatibility/performance release, which
 follows the v1.24.0 automatic-update, hardware-inspector, visual-patch-creator, and
 per-game-settings release, the v1.23.0 runtime-patch, recording, notes, IPC, and
@@ -15,6 +16,31 @@ disc-browser maintenance release, the 1.21.2 archive-scan release, the 1.21.1 de
 maintenance release, the 1.21.0 desktop lobby, the 1.20.0 VPS/CLI lobby, the 1.19.0
 direct-IP netplay, and the 1.18.x MDS/CCD, MP4, interpolation, void-bar, and live-clock
 features.
+
+## [1.28.3] - 2026-12-27
+
+### Fixed
+
+- **Desktop DirectInput shutdown crash (#71391).** `DirectInputGamepadSource` now stores
+  its background enumeration worker only after `Thread.Start()` succeeds, resets the
+  running flag on any start failure, and treats an unstarted thread as stopped during
+  `Dispose()` instead of calling `Thread.Join` and throwing `ThreadStateException`. A
+  worker that is the current thread is still considered running so the native DirectInput
+  state stays alive. Added `DirectInputGamepadSourceTests`.
+- **CLI hardware dump with trace writers (#71386).** `RunCommand` now detaches all machine
+  trace observers (CLIO trace/read/timer writers, CD/register trace, CEL trace, FIQ
+  handlers, KPRINT, and the RAM write observer) before closing the trace streams, so
+  `--hardware-dump` can read CLIO registers through `HardwareInspectorSnapshot.Capture`
+  without writing to a disposed `StreamWriter`. Added a CLI regression test covering the
+  combined trace writers and hardware dump.
+- **Secure-token process drain stability.** The helper now allows 10 seconds for a child
+  process to finish while draining stdout/stderr concurrently, and the regression fixture
+  emits fewer lines, avoiding slow-runner timeouts.
+
+### Changed
+
+- **Dependencies.** CHDSharp 1.7.10, Meziantou.Analyzer 3.0.365, and Roslynator.Analyzers
+  5.1.1, with refreshed RID-agnostic lock files.
 
 ## [1.28.2] - 2026-12-22
 

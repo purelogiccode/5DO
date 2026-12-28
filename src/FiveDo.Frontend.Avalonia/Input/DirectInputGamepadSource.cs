@@ -798,9 +798,14 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     /// <returns><see langword="true"/> when the worker is not running.</returns>
     internal static bool TryJoinWorker(Thread? worker)
     {
-        if (worker is null || worker == Thread.CurrentThread)
+        if (worker is null)
         {
             return true;
+        }
+
+        if (worker == Thread.CurrentThread)
+        {
+            return false;
         }
 
         try

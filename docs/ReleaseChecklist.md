@@ -1,10 +1,11 @@
 # Release Checklist
 
 **Adopted:** 2026-10-26
-**Release timing:** **v1.28.2 is the current release (tagged 2026-12-22; CI and native
+**Release timing:** **v1.28.3 is the current release (tagged 2026-12-27; CI and native
 release workflow run from the tagged commit)**; five bundles (Windows/Linux x64+arm64 and macOS arm64), the unsigned Windows
 x64/arm64 setup installers, and Linux packages are built from the same gates used for
-v1.0.0, v1.1.0, and v1.2.x. macOS is published as a DMG. v1.28.2 is the Windows ReShade
+v1.0.0, v1.1.0, and v1.2.x. macOS is published as a DMG. v1.28.3 is the crash-report and
+dependency maintenance release on top of v1.28.2. v1.28.2 is the Windows ReShade
 overlay mouse-input fix release on top of v1.28.1. v1.28.1 is the three-step Escape
 and crash-report maintenance release on top of v1.28.0. v1.28.0 is the Windows OpenGL
 presentation, pacing, and maintenance release on top of v1.27.0. v1.27.0 is the per-game
@@ -94,6 +95,37 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 `docs/Compatibility.md`, `docs/KnownIssues.md`, and `CHANGELOG.md` as items complete.
 
 ---
+
+## 1.28.3 crash-report and dependency maintenance gate
+
+- [x] Fix the desktop DirectInput enumeration-worker shutdown crash (#71391): store the
+      worker only after `Thread.Start()` succeeds, reset enumeration state on any start
+      failure, treat an unstarted thread as stopped instead of calling `Thread.Join`, and
+      keep native DirectInput state alive if disposal runs on the worker itself.
+- [x] Fix the CLI `--hardware-dump` crash with trace writers (#71386): detach CLIO,
+      CD-ROM, MADAM/CEL, KPRINT, RAM-watch, and FIQ trace observers before disposing trace
+      streams on both success and failure paths, so `HardwareInspectorSnapshot.Capture`
+      cannot write CLIO reads to a closed `StreamWriter`; cover the combined trace
+      writers and hardware dump with a CLI regression test.
+- [x] Harden the secure-token process drain helper/test (10-second completion window,
+      1,000-line fixture), and update CHDSharp 1.7.10, Meziantou.Analyzer 3.0.365, and
+      Roslynator.Analyzers 5.1.1 with refreshed RID-agnostic lock files.
+- [x] Bump `FiveDoVersion.Version`, `Directory.Build.props`, lock files, README, release
+      notes, AppStream metadata, MkDocs navigation, changelog, what's-new, wiki, and
+      active docs to 1.28.3.
+- [x] Full Debug and Release suites **3,797/3,797** each; Debug/Release build
+      0 warnings/0 errors, `dotnet format --verify-no-changes` clean,
+      `jb inspectcode --severity=WARNING` 0 results, `mkdocs build --strict` and
+      compatibility-site data check success, and desktop `--smoke-test`
+      (`FRONTEND SMOKE OK 1.28.3`) clean.
+- [ ] CI, docs, CodeQL, Scorecard, and platform runtime workflows green on `master` before
+      tagging.
+- [ ] Tag `v1.28.3`; release workflow publishes bundles, Windows setup installers, Linux
+      packages, `.zsync` files, and checksum manifests.
+- [ ] Download and verify every published asset/checksum; record results in
+      [Compatibility.md](Compatibility.md) §10.40 and [Status.md](Status.md).
+- [ ] Update the AUR `PKGBUILD` checksums from the published Linux tarballs and refresh
+      [LinuxDistribution.md](LinuxDistribution.md).
 
 ## 1.28.2 Windows ReShade overlay mouse-input fix gate
 
@@ -1705,8 +1737,8 @@ been validated.**
 | Renderer | OpenGL default, optional Vulkan/Direct3D 11, CPU fallback | Filter family is complete; high-refresh frame interpolation is implemented (`VID-22`) |
 | Packages | One bundle per system and architecture | `5do-<version>-win-x64.zip`, `5do-<version>-win-arm64.zip`, `5do-<version>-linux-x64.tar.gz`, `5do-<version>-linux-arm64.tar.gz`, `5do-<version>-osx-arm64.dmg`; each contains the CLI, desktop app, README/license/notices/whatsnew. The .NET 11 runtime is embedded. Windows also ships unsigned `5do-<version>-win-x64-setup.exe` / `win-arm64-setup.exe` installers; Linux ships `.deb`/`.rpm`/AppImage/Flatpak |
 | Distribution model | **Donationware** | Non-commercial, source-available; voluntary donations only, no sales. The 2026-11-25 `REL-13` decision retains the FreeDO modified GNU LGPL; the 4DO game database is GPL-2.0 |
-| Version | **`v1.28.2`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
-| Release timing | **Tagged and released (2026-12-22)** | Local Debug/Release gate, docs checks, ReShade proxy probe, and smoke passed; the v1.28.2 tag runs the native release workflow to publish bundles, DMG, installers, Linux packages, and checksums; CI/docs/platform workflows run on the tagged commit |
+| Version | **`v1.28.3`** | Bump `FiveDoVersion.Version` and `Directory.Build.props`; earlier releases are historical |
+| Release timing | **Tagged and released (2026-12-27)** | Local Debug/Release gate, docs checks, and smoke passed; the v1.28.3 tag runs the native release workflow to publish bundles, DMG, installers, Linux packages, and checksums; CI/docs/platform workflows run on the tagged commit |
 
 ---
 
