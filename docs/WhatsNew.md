@@ -31,10 +31,16 @@ Save-state formats and recorded compatibility baselines are unchanged.
 Validation: **3,797/3,797 tests** in both Debug and Release, Debug/Release build
 0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode (0 results),
 `mkdocs --strict` plus the compatibility-site data check, and desktop `--smoke-test`
-(`FRONTEND SMOKE OK 1.28.3`). CI, Docs, CodeQL, Scorecard, and Platform runtime workflows
-run on the release commit; the v1.28.3 tag triggers the native release workflow that
-publishes the five bundles, macOS DMG, Windows setup installers, Linux packages, and
-checksum manifests.
+(`FRONTEND SMOKE OK 1.28.3`). CI ([`52212232491`](https://github.com/purelogiccode/5DO/actions/runs/52212232491)),
+Docs ([`52212232489`](https://github.com/purelogiccode/5DO/actions/runs/52212232489)),
+CodeQL ([`52212232361`](https://github.com/purelogiccode/5DO/actions/runs/52212232361)),
+Scorecard ([`52212232358`](https://github.com/purelogiccode/5DO/actions/runs/52212232358)),
+and Platform runtime ([`52212232377`](https://github.com/purelogiccode/5DO/actions/runs/52212232377))
+passed on `d6c6a616`; the v1.28.3 tag release workflow
+([`52217462428`](https://github.com/purelogiccode/5DO/actions/runs/52217462428))
+published 19 assets including the five bundles, macOS DMG, Windows setup installers,
+Linux packages, and checksum manifests (17/17 `SHA256SUMS.txt` and 8/8
+`SHA256SUMS-linux.txt` verified).
 
 ## 1.28.2 - 2026-12-22
 

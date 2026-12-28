@@ -118,13 +118,25 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       `jb inspectcode --severity=WARNING` 0 results, `mkdocs build --strict` and
       compatibility-site data check success, and desktop `--smoke-test`
       (`FRONTEND SMOKE OK 1.28.3`) clean.
-- [ ] CI, docs, CodeQL, Scorecard, and platform runtime workflows green on `master` before
-      tagging.
-- [ ] Tag `v1.28.3`; release workflow publishes bundles, Windows setup installers, Linux
-      packages, `.zsync` files, and checksum manifests.
-- [ ] Download and verify every published asset/checksum; record results in
+- [x] CI, docs, CodeQL, Scorecard, and platform runtime workflows green on `master` before
+      tagging: CI [`52212232491`](https://github.com/purelogiccode/5DO/actions/runs/52212232491),
+      Docs [`52212232489`](https://github.com/purelogiccode/5DO/actions/runs/52212232489),
+      CodeQL [`52212232361`](https://github.com/purelogiccode/5DO/actions/runs/52212232361),
+      Scorecard [`52212232358`](https://github.com/purelogiccode/5DO/actions/runs/52212232358),
+      and Platform runtime [`52212232377`](https://github.com/purelogiccode/5DO/actions/runs/52212232377)
+      passed on `d6c6a616`.
+- [x] Tag `v1.28.3`; release workflow
+      [`52217462428`](https://github.com/purelogiccode/5DO/actions/runs/52217462428)
+      (attempt 2 after a macOS runner queue cancellation) published 19 assets: five
+      bundles, macOS DMG, both Windows setup installers, Linux
+      `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak packages, and both checksum manifests.
+- [x] Download and verify every published asset/checksum: **17/17** `SHA256SUMS.txt` and
+      **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64
+      bundle reports `5DO 1.28.3`, passes `selftest` (`ok=true`) and
+      `FRONTEND SMOKE OK 1.28.3`, and contains 0 PDB/XML files; results recorded in
       [Compatibility.md](Compatibility.md) §10.40 and [Status.md](Status.md).
-- [ ] Update the AUR `PKGBUILD` checksums from the published Linux tarballs and refresh
+- [x] Update the AUR `PKGBUILD` checksums from the published Linux tarballs
+      (`2aaec119...` x64, `21b10dc2...` arm64) and refresh
       [LinuxDistribution.md](LinuxDistribution.md).
 
 ## 1.28.2 Windows ReShade overlay mouse-input fix gate

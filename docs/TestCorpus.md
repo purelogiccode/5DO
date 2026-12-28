@@ -5947,5 +5947,12 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
 - **Gate.** Full Debug and Release suites **3,797/3,797** each; Debug/Release build
   0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode (0 results),
   `mkdocs build --strict`, compatibility-site data check, and desktop smoke
-  (`FRONTEND SMOKE OK 1.28.3`) passed. CI, Docs, CodeQL, Scorecard, Platform runtime,
-  and the v1.28.3 tag release workflow run on the release commit.
+  (`FRONTEND SMOKE OK 1.28.3`) passed. CI [`52212232491`](https://github.com/purelogiccode/5DO/actions/runs/52212232491),
+  Docs [`52212232489`](https://github.com/purelogiccode/5DO/actions/runs/52212232489),
+  CodeQL [`52212232361`](https://github.com/purelogiccode/5DO/actions/runs/52212232361),
+  Scorecard [`52212232358`](https://github.com/purelogiccode/5DO/actions/runs/52212232358),
+  and Platform runtime [`52212232377`](https://github.com/purelogiccode/5DO/actions/runs/52212232377)
+  passed on `d6c6a616`; release workflow
+  [`52217462428`](https://github.com/purelogiccode/5DO/actions/runs/52217462428) published
+  19 assets (17/17 `SHA256SUMS.txt` and 8/8 `SHA256SUMS-linux.txt` verified; win-x64
+  bundle `5DO 1.28.3`, `selftest` `ok=true`, `FRONTEND SMOKE OK 1.28.3`, 0 PDB/XML).

@@ -33,10 +33,15 @@ Save-state formats and recorded compatibility baselines are unchanged.
 
 Full Debug and Release suites **3,797/3,797** each; Debug/Release build, format,
 InspectCode (0 results), `mkdocs --strict`, compatibility-site data check, and desktop
-smoke (`FRONTEND SMOKE OK 1.28.3`) passed. CI, Docs, CodeQL, Scorecard, and Platform
-runtime workflows run on the release commit; the v1.28.3 tag release workflow publishes
-the five bundles, macOS DMG, Windows setup installers, Linux packages, and checksum
-manifests.
+smoke (`FRONTEND SMOKE OK 1.28.3`) passed. CI
+([`52212232491`](https://github.com/purelogiccode/5DO/actions/runs/52212232491)), Docs
+([`52212232489`](https://github.com/purelogiccode/5DO/actions/runs/52212232489)), CodeQL
+([`52212232361`](https://github.com/purelogiccode/5DO/actions/runs/52212232361)),
+Scorecard ([`52212232358`](https://github.com/purelogiccode/5DO/actions/runs/52212232358)),
+and Platform runtime ([`52212232377`](https://github.com/purelogiccode/5DO/actions/runs/52212232377))
+passed on `d6c6a616`; the v1.28.3 tag release workflow
+([`52217462428`](https://github.com/purelogiccode/5DO/actions/runs/52217462428))
+published 19 assets (17/17 `SHA256SUMS.txt` and 8/8 `SHA256SUMS-linux.txt` verified).
 
 See [WhatsNew](https://purelogiccode.github.io/5DO/WhatsNew.html) and
 [ReleaseNotes-1.28.3](https://purelogiccode.github.io/5DO/ReleaseNotes-1.28.3.html) for

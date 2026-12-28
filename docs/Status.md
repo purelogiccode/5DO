@@ -14,9 +14,22 @@ and updates CHDSharp 1.7.10, Meziantou.Analyzer 3.0.365, and Roslynator.Analyzer
 Local validation: Debug and Release suites **3,797/3,797** each, Debug/Release build
 0 warnings/0 errors, `dotnet format --verify-no-changes`, `jb inspectcode
 --severity=WARNING` (0 results), `mkdocs build --strict` and compatibility-site data
-check, and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.28.3`). CI, Docs, CodeQL,
-Scorecard, Platform runtime, and the v1.28.3 tag release workflow run on the release
-commit; details: [ReleaseNotes-1.28.3.md](ReleaseNotes-1.28.3.md),
+check, and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.28.3`). Docs
+([`52212232489`](https://github.com/purelogiccode/5DO/actions/runs/52212232489)), CodeQL
+([`52212232361`](https://github.com/purelogiccode/5DO/actions/runs/52212232361)),
+Scorecard ([`52212232358`](https://github.com/purelogiccode/5DO/actions/runs/52212232358)),
+and Platform runtime
+([`52212232377`](https://github.com/purelogiccode/5DO/actions/runs/52212232377)) passed on
+`d6c6a616`, and CI
+([`52212232491`](https://github.com/purelogiccode/5DO/actions/runs/52212232491)) passed
+all jobs including macOS and Linux packages. Release workflow
+[`52217462428`](https://github.com/purelogiccode/5DO/actions/runs/52217462428) (attempt 2
+after a macOS runner queue cancellation) published 19 assets with **17/17**
+`SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` verified; the extracted win-x64
+bundle reports `5DO 1.28.3`, passes `selftest` (`ok=true`) and
+`FRONTEND SMOKE OK 1.28.3`, and contains 0 PDB/XML files. The AUR `PKGBUILD` carries the
+published Linux tarball checksums (`2aaec119...` x64, `21b10dc2...` arm64). Details:
+[ReleaseNotes-1.28.3.md](ReleaseNotes-1.28.3.md),
 [Compatibility.md](Compatibility.md) §10.40, [TestCorpus.md](TestCorpus.md),
 [ImplementationPlan.md](ImplementationPlan.md), and
 [ReleaseChecklist.md](ReleaseChecklist.md).

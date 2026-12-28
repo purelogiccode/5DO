@@ -2338,9 +2338,13 @@ beyond-title result carry forward.
 | Inspect Code | `jb inspectcode 5DO.sln --severity=WARNING` 0 findings |
 | Docs | `mkdocs build --strict` and `python tools/generate-compat-site.py --check` success |
 | Desktop smoke | `FRONTEND SMOKE OK 1.28.3` |
-| CI/docs/CodeQL/Scorecard | pending |
-| Platform runtime | pending |
-| Release assets | v1.28.3 tag release workflow pending |
+| CI/docs/CodeQL/Scorecard | CI [`52212232491`](https://github.com/purelogiccode/5DO/actions/runs/52212232491), Docs [`52212232489`](https://github.com/purelogiccode/5DO/actions/runs/52212232489), CodeQL [`52212232361`](https://github.com/purelogiccode/5DO/actions/runs/52212232361), and Scorecard [`52212232358`](https://github.com/purelogiccode/5DO/actions/runs/52212232358) passed on `d6c6a616` |
+| Platform runtime | [`52212232377`](https://github.com/purelogiccode/5DO/actions/runs/52212232377) passed on `d6c6a616` (Linux arm64, Windows arm64, macOS arm64) |
+| Release assets | [`v1.28.3`](https://github.com/purelogiccode/5DO/releases/tag/v1.28.3) release workflow [`52217462428`](https://github.com/purelogiccode/5DO/actions/runs/52217462428) (attempt 2 after a macOS runner queue cancellation) published 19 assets (five bundles, macOS DMG, both Windows setup installers, Linux `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak, both checksum manifests); **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64 bundle reports `5DO 1.28.3`, passes `selftest` (`ok=true`) and `FRONTEND SMOKE OK 1.28.3`, and contains 0 PDB/XML files; AUR `PKGBUILD` updated to 1.28.3 checksums (`2aaec119...` x64, `21b10dc2...` arm64) |
+
+The published 1.28.3 Linux tarball SHA-256 values are
+`2aaec11940f04f560c9480959e2980a9b07d86465b2b71fff8d75ebcb3d4526e` (linux-x64) and
+`21b10dc2788607c22f592fb14a494614e17de47d2ec1b9c8130e25dbf5ac4dac` (linux-arm64).
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
