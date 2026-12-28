@@ -689,15 +689,22 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
                 IsBackground = true,
                 Name = "5DO DirectInput enumeration",
             };
-            _enumerationThread = thread;
             try
             {
                 thread.Start();
+
+                // Only store a started thread: Dispose joins this reference, and Join
+                // throws ThreadStateException for a thread whose Start never ran.
+                _enumerationThread = thread;
             }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
+            catch (Exception exception)
             {
                 _enumerationRunning = false;
-                _enumerationThread = null;
+                if (exception is OutOfMemoryException)
+                {
+                    throw;
+                }
+
                 _logger.Debug("DirectInput background enumeration could not start.", exception);
             }
         }
@@ -757,16 +764,12 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             worker = _enumerationThread;
         }
 
-        var workerStopped = true;
-        if (worker is not null)
+        // Do not release DirectInput while the worker is still using it.
+        var workerStopped = TryJoinWorker(worker);
+        if (!workerStopped)
         {
-            // Do not release DirectInput while the worker is still using it.
-            workerStopped = worker != Thread.CurrentThread && worker.Join(TimeSpan.FromSeconds(2));
-            if (!workerStopped)
-            {
-                _logger.WithoutBugReport().Warning(
-                    "The DirectInput enumeration worker did not stop within the shutdown timeout; keeping its native state alive.");
-            }
+            _logger.WithoutBugReport().Warning(
+                "The DirectInput enumeration worker did not stop within the shutdown timeout; keeping its native state alive.");
         }
 
         foreach (Device device in _devices.Values)
@@ -787,6 +790,27 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             }
 
             _dataFormat.Dispose();
+        }
+    }
+
+    /// <summary>Waits briefly for the enumeration worker without failing on an unstarted thread.</summary>
+    /// <param name="worker">The worker thread, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the worker is not running.</returns>
+    internal static bool TryJoinWorker(Thread? worker)
+    {
+        if (worker is null || worker == Thread.CurrentThread)
+        {
+            return true;
+        }
+
+        try
+        {
+            return worker.Join(TimeSpan.FromSeconds(2));
+        }
+        catch (ThreadStateException)
+        {
+            // A worker whose Start failed was never scheduled, so there is nothing to wait for.
+            return true;
         }
     }
 

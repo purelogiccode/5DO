@@ -172,6 +172,67 @@ public sealed class CliProcessTests
     }
 
     [Fact]
+    public void Run_HardwareDumpWithTraceWriters_WritesBothOutputs()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-cli-hardware-trace-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var biosPath = Path.Combine(directory, "bios.bin");
+            var hardwarePath = Path.Combine(directory, "hardware.json");
+            var clioReadTracePath = Path.Combine(directory, "clio-read.txt");
+            var clioTracePath = Path.Combine(directory, "clio.txt");
+            var clioTimerTracePath = Path.Combine(directory, "clio-timer.txt");
+            var fiqTracePath = Path.Combine(directory, "fiq.txt");
+            var cdTracePath = Path.Combine(directory, "cd.txt");
+            var cdRegisterTracePath = Path.Combine(directory, "cd-register.txt");
+            var celTracePath = Path.Combine(directory, "cel.txt");
+            var kprintPath = Path.Combine(directory, "kprint.txt");
+            var watchLowMemPath = Path.Combine(directory, "watch.txt");
+            File.WriteAllBytes(biosPath, new byte[1_048_576]);
+
+            CliResult result = Invoke(
+                "run",
+                "--bios",
+                biosPath,
+                "--frames",
+                "0",
+                "--clio-read-trace",
+                clioReadTracePath,
+                "--clio-trace",
+                clioTracePath,
+                "--clio-timer-trace",
+                clioTimerTracePath,
+                "--fiq-trace",
+                fiqTracePath,
+                "--cd-trace",
+                cdTracePath,
+                "--cd-register-trace",
+                cdRegisterTracePath,
+                "--cel-trace",
+                celTracePath,
+                "--kprint",
+                kprintPath,
+                "--watch-lowmem",
+                watchLowMemPath,
+                "--hardware-dump",
+                hardwarePath,
+                "--json");
+
+            Assert.Equal(0, result.Code);
+            Assert.True(File.Exists(hardwarePath));
+            Assert.Contains("\"clio\"", File.ReadAllText(hardwarePath), StringComparison.Ordinal);
+            Assert.True(File.Exists(clioReadTracePath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Run_ArmTimingOption_IsReportedInJson()
     {
         var biosPath = Path.Combine(Path.GetTempPath(), $"fivedo-cli-bios-{Guid.NewGuid():N}.bin");

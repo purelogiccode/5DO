@@ -15,6 +15,7 @@ using FiveDo.Host;
 using FiveDo.Host.Debugging;
 using FiveDo.Host.Session;
 using FiveDo.Input;
+using FiveDo.Machine;
 using FiveDo.Scripting;
 using FiveDo.Storage;
 using FiveDo.Tas;
@@ -549,6 +550,8 @@ internal static class RunCommand
             ParseActiveDevices(options.Get("--active-devices")));
         ApplyPbusFormat(machine.PbusSource, pbusFormat);
 
+        Action<FiqRequest>? fiqRequestedHandler = null;
+        Action<FiqEntry>? fiqEnteredHandler = null;
         StreamWriter? fiqTraceWriter = null;
         if (fiqTrace is not null)
         {
@@ -559,11 +562,13 @@ internal static class RunCommand
             }
 
             fiqTraceWriter = new StreamWriter(fiqTrace);
-            machine.FiqRequested += request =>
+            fiqRequestedHandler = request =>
                 fiqTraceWriter.WriteLine(
                     FormatFiqRequest(machine.FramesExecuted, machine.Cpu.ProgramCounter, request));
-            machine.FiqEntered += entry =>
+            fiqEnteredHandler = entry =>
                 fiqTraceWriter.WriteLine(FormatFiqEntry(machine.FramesExecuted, entry));
+            machine.FiqRequested += fiqRequestedHandler;
+            machine.FiqEntered += fiqEnteredHandler;
         }
 
         StreamWriter? clioTraceWriter = null;
@@ -1119,6 +1124,7 @@ internal static class RunCommand
 
             gifStream?.Dispose();
             mp4Recorder?.Dispose();
+            DetachTraceObservers(machine, fiqRequestedHandler, fiqEnteredHandler);
             fiqTraceWriter?.Dispose();
             clioTraceWriter?.Dispose();
             cdTraceWriter?.Dispose();
@@ -1228,6 +1234,7 @@ internal static class RunCommand
             DumpDsp(machine, dumpDspPrefix);
         }
 
+        DetachTraceObservers(machine, fiqRequestedHandler, fiqEnteredHandler);
         fiqTraceWriter?.Dispose();
         clioTraceWriter?.Dispose();
         cdTraceWriter?.Dispose();
@@ -1547,6 +1554,31 @@ internal static class RunCommand
         disc?.Dispose();
         WriteRunResult(result, json);
         return mp4Error is not null || movieVerification is { Ok: false } ? 2 : 0;
+    }
+
+    private static void DetachTraceObservers(
+        FiveDoMachine machine,
+        Action<FiqRequest>? fiqRequested,
+        Action<FiqEntry>? fiqEntered)
+    {
+        if (fiqRequested is not null)
+        {
+            machine.FiqRequested -= fiqRequested;
+        }
+
+        if (fiqEntered is not null)
+        {
+            machine.FiqEntered -= fiqEntered;
+        }
+
+        machine.Clio.TraceWriter = null;
+        machine.Clio.ReadTraceWriter = null;
+        machine.Clio.TimerTraceWriter = null;
+        machine.Cdrom.TraceWriter = null;
+        machine.Cdrom.RegisterTraceWriter = null;
+        machine.Madam.CelTraceWriter = null;
+        machine.Madam.KPrint = null;
+        machine.Memory.RamWriteObserver = null;
     }
 
     private static class RealtimeTimer

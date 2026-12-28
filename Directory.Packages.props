@@ -10,8 +10,8 @@
     <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.2" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <!-- Host services -->
-    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.359" />
-    <PackageVersion Include="Roslynator.Analyzers" Version="5.1.0" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.365" />
+    <PackageVersion Include="Roslynator.Analyzers" Version="5.1.1" />
     <PackageVersion Include="Serilog" Version="4.4.2" />
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
     <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
@@ -28,7 +28,7 @@
     <PackageVersion Include="Vortice.DXGI" Version="3.9.0" />
     <PackageVersion Include="Vortice.MediaFoundation" Version="3.9.0" />
     <PackageVersion Include="XenoAtom.ShaderCompiler.Build" Version="2.0.0" />
-    <PackageVersion Include="CHDSharp" Version="1.7.9" />
+    <PackageVersion Include="CHDSharp" Version="1.7.10" />
     <PackageVersion Include="CCDSharp" Version="1.0.5" />
     <PackageVersion Include="MDSSharp" Version="1.3.3" />
     <PackageVersion Include="SharpCompress" Version="1.0.0" />
