@@ -100,6 +100,39 @@ public sealed class M2BootTraceTests
         }
 
         Assert.InRange(nonBlack, 700, 900);
+
+        M2RawFrame interlaced = machine.Vdu.RenderInterlacedFrame(1);
+        Assert.Equal(768, interlaced.Width);
+        Assert.Equal(524, interlaced.Height);
+        Assert.Equal(new M2FrameCrop(112, 36, 640, 480), interlaced.Crop!.Value);
+        Span<uint> interlacedPixels = MemoryMarshal.Cast<byte, uint>(interlaced.Pixels.Span);
+        int interlacedNonBlack = 0;
+        int differingPairs = 0;
+        for (int y = 36; y < 516; y += 2)
+        {
+            int row = y * 768;
+            int nextRow = (y + 1) * 768;
+            for (int x = 112; x < 752; x++)
+            {
+                if (interlacedPixels[row + x] != 0xFF00_0000u)
+                {
+                    interlacedNonBlack++;
+                }
+
+                if (interlacedPixels[nextRow + x] != 0xFF00_0000u)
+                {
+                    interlacedNonBlack++;
+                }
+
+                if (interlacedPixels[row + x] != interlacedPixels[nextRow + x])
+                {
+                    differingPairs++;
+                }
+            }
+        }
+
+        Assert.InRange(interlacedNonBlack, 1200, 2000);
+        Assert.True(differingPairs > 0);
     }
 
     [Fact]
@@ -149,6 +182,26 @@ public sealed class M2BootTraceTests
         }
 
         Assert.InRange(nonBlack, 100_000, 640 * 240);
+
+        M2RawFrame interlaced = machine.Vdu.RenderInterlacedFrame(1);
+        Assert.Equal(768, interlaced.Width);
+        Assert.Equal(524, interlaced.Height);
+        Assert.Equal(new M2FrameCrop(112, 36, 640, 480), interlaced.Crop!.Value);
+        Span<uint> interlacedPixels = MemoryMarshal.Cast<byte, uint>(interlaced.Pixels.Span);
+        int interlacedNonBlack = 0;
+        for (int y = 36; y < 516; y++)
+        {
+            int row = y * 768;
+            for (int x = 112; x < 752; x++)
+            {
+                if (interlacedPixels[row + x] != 0xFF00_0000u)
+                {
+                    interlacedNonBlack++;
+                }
+            }
+        }
+
+        Assert.InRange(interlacedNonBlack, 250_000, 640 * 480);
     }
 
     [Fact]

@@ -10,9 +10,11 @@ namespace FiveDo.M2;
 /// </summary>
 /// <remarks>
 /// Models MAME's <c>m2_vdu_device</c> register file, line-interrupt timers,
-/// <c>VLOC</c> beam position, display-list parser and scanout. Rendering reads
-/// frame-buffer and display-list words through the physical main-RAM window and
-/// produces <see cref="M2RawFrame"/> snapshots in BGRA8888 layout.
+/// <c>VLOC</c> beam position, display-list parser and scanout, and extends it for
+/// the home two-field 480i timing with <c>VLOC</c> video-field readback, alternating
+/// <c>FV0A</c>/<c>FV1A</c> field display lists, and combined interlaced frames.
+/// Rendering reads frame-buffer and display-list words through the physical main-RAM
+/// window and produces <see cref="M2RawFrame"/> snapshots in BGRA8888 layout.
 /// </remarks>
 public sealed class M2Vdu : IM2BusDevice, IM2Stateful
 {
@@ -25,6 +27,7 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
 
     private const uint VlocVCountMask = 0x0000_3FF8;
     private const int VlocVCountShift = 3;
+    private const uint VlocVideoField = 0x0000_4000;
 
     private const uint VintVint0 = 0x8000_0000;
     private const uint VintVline0Mask = 0x7FF0_0000;
@@ -97,6 +100,7 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
 
     private readonly M2Scheduler _scheduler;
     private bool _vlocCacheValid;
+    private bool _vlocCacheVideoField;
     private ulong _vlocCacheStart;
     private ulong _vlocCacheEnd;
     private readonly M2Memory? _videoMemory;
@@ -155,10 +159,12 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
     /// <summary>Gets the raster timing used by this VDU.</summary>
     public M2ScreenTiming Timing { get; }
 
-    /// <summary>Gets or sets the sink that receives one rendered frame per frame boundary.</summary>
+    /// <summary>Gets or sets the sink that receives rendered frames.</summary>
     /// <remarks>
-    /// Attaching a sink arms the frame timer; clearing it cancels the timer. The sink is host
-    /// state and is not serialized.
+    /// Progressive timings submit one field-sized frame per timing period. Two-field
+    /// timings submit one combined interlaced frame after each field pair. Attaching a
+    /// sink arms the frame timer; clearing it cancels the timer. The sink is host state
+    /// and is not serialized.
     /// </remarks>
     public IM2FrameSink? FrameSink
     {
@@ -244,6 +250,7 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         _vrst = 0;
         _frameSequence = 0;
         _vlocCacheValid = false;
+        _vlocCacheVideoField = false;
         _vint0Timer.Cancel();
         _vint1Timer.Cancel();
         _frameTimer.Cancel();
@@ -263,12 +270,14 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
             ulong frame = Timing.FrameAt(tick);
             _vlocCacheStart = Timing.FrameStartTick(frame);
             _vlocCacheEnd = frame == ulong.MaxValue ? ulong.MaxValue : Timing.FrameStartTick(frame + 1);
+            _vlocCacheVideoField = Timing.FieldsPerFrame == 2 && (frame & 1) != 0;
             _vlocCacheValid = true;
         }
 
         uint screenPos = (uint)Timing.VposFromFrameStart(tick, _vlocCacheStart);
         uint vpos = ((screenPos + (uint)_vstart) % (uint)_vtotal) + 1;
-        return (vpos << VlocVCountShift) & VlocVCountMask;
+        uint value = (vpos << VlocVCountShift) & VlocVCountMask;
+        return _vlocCacheVideoField ? value | VlocVideoField : value;
     }
 
     /// <inheritdoc />
@@ -359,11 +368,18 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         _vrst = reader.ReadUInt32();
         _frameSequence = reader.ReadInt64();
         _vlocCacheValid = false;
+        _vlocCacheVideoField = false;
     }
 
-    /// <summary>Renders one raw frame from the current VDU registers and main RAM.</summary>
+    /// <summary>Renders one field-sized raw frame from the current VDU registers and main RAM.</summary>
     /// <param name="sequence">Sequence number to attach to the resulting frame.</param>
-    /// <returns>A full-raster BGRA8888 frame with the visible area recorded as its crop.</returns>
+    /// <returns>A full-raster BGRA8888 field frame with the visible area recorded as its crop.</returns>
+    /// <remarks>
+    /// On interlaced timings this renders the current field's VDL: FV0A while
+    /// <c>VLOC</c>'s video-field bit is clear and FV1A while it is set. The
+    /// result is the coherent field preview; use <see cref="RenderInterlacedFrame"/>
+    /// to interleave both fields into a full-height 480i frame.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">Thrown when the VDU was created without video memory.</exception>
     /// <exception cref="InvalidDataException">Thrown when a display list is malformed or cannot cover the raster.</exception>
     public M2RawFrame RenderFrame(long sequence)
@@ -374,12 +390,61 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         Span<uint> pixels = MemoryMarshal.Cast<byte, uint>(bytes);
         pixels.Fill(OpaqueBlack);
 
-        if ((_vrst & (VrstVidreset | VrstDvereset)) == 0 && _fv0a != 0)
+        uint vdlAddress = CurrentVideoField() == 0 ? _fv0a : _fv1a;
+        if ((_vrst & (VrstVidreset | VrstDvereset)) == 0 && vdlAddress != 0)
         {
-            RenderDisplayLists(pixels);
+            RenderDisplayLists(pixels, vdlAddress, 0, 1);
         }
 
         var crop = new M2FrameCrop(Timing.VisibleX, Timing.VisibleY, Timing.VisibleWidth, Timing.VisibleHeight);
+        return new M2RawFrame(width, height, width * 4, M2PixelFormat.Bgra8888, sequence, bytes, crop);
+    }
+
+    /// <summary>Renders a complete interlaced frame from both field display lists.</summary>
+    /// <param name="sequence">Sequence number to attach to the resulting frame.</param>
+    /// <returns>A full-raster BGRA8888 frame with the 480-line visible area recorded as its crop.</returns>
+    /// <remarks>
+    /// Hardware field 0 scans FV0A into odd frame lines and hardware field 1 scans
+    /// FV1A into even frame lines; this matches the field phase used by the
+    /// Portfolio graphics folio and the retail FZ-35S boot VDLs. The two field
+    /// display lists are parsed and rasterized in field order.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown for a non-interlaced timing preset or when the VDU was created
+    /// without video memory.
+    /// </exception>
+    /// <exception cref="InvalidDataException">Thrown when a display list is malformed or cannot cover the raster.</exception>
+    public M2RawFrame RenderInterlacedFrame(long sequence)
+    {
+        if (Timing.FieldsPerFrame != 2)
+        {
+            throw new InvalidOperationException("Interlaced frame rendering requires a two-field timing preset.");
+        }
+
+        int width = Timing.Width;
+        int height = checked(Timing.Height * 2);
+        byte[] bytes = new byte[checked(width * height * 4)];
+        Span<uint> pixels = MemoryMarshal.Cast<byte, uint>(bytes);
+        pixels.Fill(OpaqueBlack);
+
+        if ((_vrst & (VrstVidreset | VrstDvereset)) == 0)
+        {
+            if (_fv0a != 0)
+            {
+                RenderDisplayLists(pixels, _fv0a, 1, 2);
+            }
+
+            if (_fv1a != 0)
+            {
+                RenderDisplayLists(pixels, _fv1a, 0, 2);
+            }
+        }
+
+        var crop = new M2FrameCrop(
+            Timing.VisibleX,
+            Timing.VisibleY * 2,
+            Timing.VisibleWidth,
+            Timing.VisibleHeight * 2);
         return new M2RawFrame(width, height, width * 4, M2PixelFormat.Bgra8888, sequence, bytes, crop);
     }
 
@@ -509,6 +574,11 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         _frameTimer.ScheduleAt(Timing.FrameStartTick(nextFrame));
     }
 
+    private int CurrentVideoField()
+    {
+        return Timing.FieldsPerFrame == 2 ? (int)(Timing.FrameAt(_scheduler.Time) & 1) : 0;
+    }
+
     private void OnFrameTimer(ulong param)
     {
         if (_frameSink is null)
@@ -516,18 +586,33 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
             return;
         }
 
-        M2RawFrame frame = RenderFrame(_frameSequence);
-        _frameSequence++;
-        _frameSink.Submit(frame);
+        if (Timing.FieldsPerFrame == 2)
+        {
+            // Emit one combined 480i frame after each completed field pair.
+            ulong frame = Timing.FrameAt(_scheduler.Time);
+            if (frame > 0 && (frame & 1) == 0)
+            {
+                M2RawFrame interlaced = RenderInterlacedFrame(_frameSequence);
+                _frameSequence++;
+                _frameSink.Submit(interlaced);
+            }
+        }
+        else
+        {
+            M2RawFrame frame = RenderFrame(_frameSequence);
+            _frameSequence++;
+            _frameSink.Submit(frame);
+        }
+
         if (_frameSink is not null)
         {
             ScheduleNextFrameTimer();
         }
     }
 
-    private void RenderDisplayLists(Span<uint> pixels)
+    private void RenderDisplayLists(Span<uint> pixels, uint vdlAddress, int rowBase, int rowStep)
     {
-        uint address = _fv0a;
+        uint address = vdlAddress;
         int v = 0;
         while (v < _vtotal)
         {
@@ -588,7 +673,11 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
             if ((dmaControl & VdlDmaEnable) != 0)
             {
                 bool hdouble = (_avdi & AvdiHdouble) != 0;
-                bool vdouble = (_avdi & AvdiVdouble) != 0;
+                // On the two-field home timing the graphics folio uses VDOUBLE
+                // as a vertical-averaging marker alongside VDC VINT; vertical
+                // doubling there comes from interleaving FV0A/FV1A fields, not
+                // from repeating a scanline inside one 240-line field.
+                bool vdouble = Timing.FieldsPerFrame == 1 && (_avdi & AvdiVdouble) != 0;
                 uint source = lower;
                 uint mod = ((dmaControl & VdlDmaModMask) >> VdlDmaModShift) << 5;
                 for (int line = 0; line < lines; line++)
@@ -604,11 +693,11 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
 
                         if (hdouble)
                         {
-                            DrawScanlineDouble(pixels, v, source);
+                            DrawScanlineDouble(pixels, v, source, rowBase, rowStep);
                         }
                         else
                         {
-                            DrawScanline(pixels, v, source);
+                            DrawScanline(pixels, v, source, rowBase, rowStep);
                         }
 
                         v++;
@@ -634,9 +723,9 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         }
     }
 
-    private void DrawScanline(Span<uint> pixels, int y, uint source)
+    private void DrawScanline(Span<uint> pixels, int y, uint source, int rowBase, int rowStep)
     {
-        Span<uint> row = pixels.Slice(y * Timing.Width, Timing.Width);
+        Span<uint> row = pixels.Slice((rowBase + (y * rowStep)) * Timing.Width, Timing.Width);
         int hs = (int)((_avdi & AvdiHstartMask) >> AvdiHstartShift);
         int hw = (int)((_avdi & AvdiHwidthMask) >> AvdiHwidthShift);
         bool is32bpp = (_vdli & VdliFbformat) != 0;
@@ -697,9 +786,9 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         }
     }
 
-    private void DrawScanlineDouble(Span<uint> pixels, int y, uint source)
+    private void DrawScanlineDouble(Span<uint> pixels, int y, uint source, int rowBase, int rowStep)
     {
-        Span<uint> row = pixels.Slice(y * Timing.Width, Timing.Width);
+        Span<uint> row = pixels.Slice((rowBase + (y * rowStep)) * Timing.Width, Timing.Width);
         int hs = (int)((_avdi & AvdiHstartMask) >> AvdiHstartShift);
         int hw = (int)((_avdi & AvdiHwidthMask) >> AvdiHwidthShift);
         bool is32bpp = (_vdli & VdliFbformat) != 0;

@@ -16,8 +16,9 @@ public enum M2RasterPreset
 
     /// <summary>
     /// 3DO M2 home FZ-35S/FZ-21S 59.94 Hz NTSC field timing used by the Portfolio
-    /// boot code (<c>BV_NTSC_*</c>): 640x240 active pixels within a 768x262 raster.
-    /// Full 480-line interlace is a later video-model step.
+    /// boot code (<c>BV_NTSC_*</c>): 640x240 active pixels within a 768x262 field
+    /// raster. Each timing period is one field; two alternating fields form a
+    /// 640x480 interlaced frame.
     /// </summary>
     HomeNtsc,
 }
@@ -43,6 +44,7 @@ public sealed class M2ScreenTiming
         int visibleY,
         int visibleWidth,
         int visibleHeight,
+        int fieldsPerFrame,
         ulong frameNumerator,
         ulong frameDenominator)
     {
@@ -53,6 +55,7 @@ public sealed class M2ScreenTiming
         VisibleY = visibleY;
         VisibleWidth = visibleWidth;
         VisibleHeight = visibleHeight;
+        FieldsPerFrame = fieldsPerFrame;
         FrameNumerator = frameNumerator;
         FrameDenominator = frameDenominator;
         _vposCanUse64 = frameNumerator <= ulong.MaxValue / (ulong)width
@@ -85,13 +88,22 @@ public sealed class M2ScreenTiming
     /// <summary>Gets the visible height in scanlines.</summary>
     public int VisibleHeight { get; }
 
-    /// <summary>Gets the rational frame period numerator in CPU clock ticks.</summary>
+    /// <summary>
+    /// Gets the number of interlaced fields in a display frame: 2 for the home
+    /// 480i field timing, or 1 for progressive arcade field rasters.
+    /// </summary>
+    public int FieldsPerFrame { get; }
+
+    /// <summary>
+    /// Gets the rational field-period numerator in CPU clock ticks. For
+    /// <see cref="FieldsPerFrame"/> of 1 this is also the frame period.
+    /// </summary>
     public ulong FrameNumerator { get; }
 
-    /// <summary>Gets the rational frame period denominator.</summary>
+    /// <summary>Gets the rational field-period denominator.</summary>
     public ulong FrameDenominator { get; }
 
-    /// <summary>Gets the nominal refresh rate in hertz.</summary>
+    /// <summary>Gets the nominal field refresh rate in hertz.</summary>
     public double RefreshRateHz => (double)M2Constants.CpuClockHz * FrameDenominator / FrameNumerator;
 
     /// <summary>Creates the timing model for a raster preset.</summary>
@@ -113,6 +125,7 @@ public sealed class M2ScreenTiming
                 20,
                 640,
                 240,
+                1,
                 CpuClock * RefreshDenominator,
                 RefreshNumerator),
             M2RasterPreset.Ntsc2 => new M2ScreenTiming(
@@ -123,6 +136,7 @@ public sealed class M2ScreenTiming
                 20,
                 640,
                 240,
+                1,
                 CpuClock * RefreshDenominator,
                 RefreshNumerator),
             M2RasterPreset.ArcRes => new M2ScreenTiming(
@@ -133,6 +147,7 @@ public sealed class M2ScreenTiming
                 26,
                 512,
                 384,
+                1,
                 CpuClock * 684ul * 416ul,
                 16_934_500ul),
             M2RasterPreset.HomeNtsc => new M2ScreenTiming(
@@ -143,6 +158,7 @@ public sealed class M2ScreenTiming
                 18,
                 640,
                 240,
+                2,
                 CpuClock * 1_000_000ul,
                 59_940_000ul),
             _ => throw new ArgumentOutOfRangeException(nameof(preset), preset, "Unknown M2 raster preset."),

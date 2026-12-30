@@ -46,6 +46,7 @@ public sealed class M2BoardConfigTests
             var machine = new M2Machine(config, new byte[0x200], ymz280bRom: new byte[4]);
             Assert.Equal(item.RamMegabytes * 1024 * 1024, machine.Ram.Size);
             Assert.Equal(item.Raster, machine.Timing.Preset);
+            Assert.Equal(1, machine.Timing.FieldsPerFrame);
             Assert.Equal(item.VideoResolutionLow, machine.VideoResolutionLow);
             Assert.Equal(item.DipSwitches, machine.Input.DipSwitches);
             Assert.Equal(item.HasTimekeeper, machine.Timekeeper is not null);
@@ -81,6 +82,7 @@ public sealed class M2BoardConfigTests
         Assert.Equal(M2RasterPreset.HomeNtsc, machine.Timing.Preset);
         Assert.Equal(768, machine.Timing.Width);
         Assert.Equal(262, machine.Timing.Height);
+        Assert.Equal(2, machine.Timing.FieldsPerFrame);
         Assert.Equal(new M2FrameCrop(112, 18, 640, 240),
             new M2FrameCrop(machine.Timing.VisibleX, machine.Timing.VisibleY, machine.Timing.VisibleWidth, machine.Timing.VisibleHeight));
     }

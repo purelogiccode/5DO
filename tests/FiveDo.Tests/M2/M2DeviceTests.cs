@@ -629,6 +629,171 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void Vdu_HomeInterlaceAlternatesFieldsAndCombines480Frame()
+    {
+        var scheduler = new M2Scheduler();
+        var timing = M2ScreenTiming.Create(M2RasterPreset.HomeNtsc);
+        Assert.Equal(2, timing.FieldsPerFrame);
+        var ram = new M2Memory(4 * 1024 * 1024);
+        var vdu = new M2Vdu(scheduler, timing, ram);
+        const uint frameBuffer = 0x4010_0000;
+        const uint field0Vdl = 0x4000_0100;
+        const uint field1Vdl = 0x4000_0140;
+        const uint rowBytes = 640u * 2u;
+        uint frameOffset = frameBuffer - M2Constants.MainRamBaseAddress;
+        for (uint y = 0; y < 480; y++)
+        {
+            ushort color = (y & 1) == 0 ? (ushort)0x001F : (ushort)0x7C00;
+            uint rowOffset = frameOffset + (y * rowBytes);
+            for (uint x = 0; x < 640; x++)
+            {
+                ram.WriteUInt16(rowOffset + (x * 2), color);
+            }
+        }
+
+        uint avWord = 0xA000_0000u | (112u << 18) | 0x0002_0000u | (640u << 6) | 0x20u;
+        const uint lcWord = 0xC000_1000u;
+        WriteHomeFieldVdl(ram, field0Vdl, frameBuffer + rowBytes, 0x50u, avWord, lcWord, 0x8000_0000u, 0x9000_0000u);
+        WriteHomeFieldVdl(ram, field1Vdl, frameBuffer, 0x50u, avWord, lcWord, 0x8000_0000u, 0x9000_0000u);
+        vdu.WriteUInt32(0x10, field0Vdl);
+        vdu.WriteUInt32(0x14, field1Vdl);
+
+        Assert.Equal(0u, vdu.ReadVloc() & 0x0000_4000u);
+        M2RawFrame oddField = vdu.RenderFrame(0);
+        Assert.Equal(0xFFFF_0000u, ReadPixel(oddField, 112, 18));
+        Assert.Equal(0xFFFF_0000u, ReadPixel(oddField, 751, 257));
+        Assert.Equal(0xFF00_0000u, ReadPixel(oddField, 111, 18));
+
+        scheduler.AdvanceTo(timing.FrameStartTick(1));
+        Assert.NotEqual(0u, vdu.ReadVloc() & 0x0000_4000u);
+        M2RawFrame evenField = vdu.RenderFrame(1);
+        Assert.Equal(0xFF00_00FFu, ReadPixel(evenField, 112, 18));
+        Assert.Equal(0xFF00_00FFu, ReadPixel(evenField, 751, 257));
+
+        scheduler.AdvanceTo(timing.FrameStartTick(2));
+        Assert.Equal(0u, vdu.ReadVloc() & 0x0000_4000u);
+
+        M2RawFrame interlaced = vdu.RenderInterlacedFrame(9);
+        Assert.Equal(768, interlaced.Width);
+        Assert.Equal(524, interlaced.Height);
+        Assert.Equal(3072, interlaced.Stride);
+        Assert.Equal(9, interlaced.Sequence);
+        Assert.Equal(new M2FrameCrop(112, 36, 640, 480), interlaced.Crop!.Value);
+        for (int row = 0; row < 480; row++)
+        {
+            uint expected = (row & 1) == 0 ? 0xFF00_00FFu : 0xFFFF_0000u;
+            Assert.Equal(expected, ReadPixel(interlaced, 112, 36 + row));
+            Assert.Equal(expected, ReadPixel(interlaced, 751, 36 + row));
+        }
+
+        Assert.Equal(0xFF00_0000u, ReadPixel(interlaced, 112, 35));
+        Assert.Equal(0xFF00_0000u, ReadPixel(interlaced, 112, 516));
+
+        var ntsc = new M2Vdu(new M2Scheduler(), M2ScreenTiming.Create(M2RasterPreset.Ntsc), ram);
+        Assert.Throws<InvalidOperationException>(() => ntsc.RenderInterlacedFrame(0));
+    }
+
+    [Fact]
+    public void Vdu_HomeInterlaceTreatsVerticalDoubleAsInterpolationFlag()
+    {
+        var scheduler = new M2Scheduler();
+        var timing = M2ScreenTiming.Create(M2RasterPreset.HomeNtsc);
+        var ram = new M2Memory(4 * 1024 * 1024);
+        var vdu = new M2Vdu(scheduler, timing, ram);
+        const uint frameBuffer = 0x4010_0000;
+        const uint listAddress = 0x4000_0100;
+        const uint rowBytes = 640u * 2u;
+        uint frameOffset = frameBuffer - M2Constants.MainRamBaseAddress;
+        for (uint y = 0; y < 240; y++)
+        {
+            uint rowOffset = frameOffset + (y * rowBytes);
+            for (uint x = 0; x < 640; x++)
+            {
+                ram.WriteUInt16(rowOffset + (x * 2), 0x001F);
+            }
+        }
+
+        uint avWord = 0xA000_0000u | (112u << 18) | 0x0002_0000u | (640u << 6) | 0x20u | 0x08u | 0x02u;
+        WriteHomeFieldVdl(ram, listAddress, frameBuffer, 0x28u, avWord, 0xC000_1000u, 0x8000_8000u, 0x9000_8000u);
+        vdu.WriteUInt32(0x14, listAddress);
+        scheduler.AdvanceTo(timing.FrameStartTick(1));
+
+        M2RawFrame frame = vdu.RenderFrame(0);
+        Assert.Equal(0xFF00_00FFu, ReadPixel(frame, 112, 18));
+        Assert.Equal(0xFF00_00FFu, ReadPixel(frame, 751, 257));
+        Assert.NotEqual(0u, vdu.Vdc0 & 0x0100_0000u);
+        Assert.NotEqual(0u, vdu.Avdi & 0x0000_0004u);
+
+        var ntscRam = new M2Memory(4 * 1024 * 1024);
+        var ntsc = new M2Vdu(new M2Scheduler(), M2ScreenTiming.Create(M2RasterPreset.Ntsc), ntscRam);
+        const uint ntscBuffer = 0x4010_0000;
+        const uint ntscList = 0x4000_0100;
+        uint ntscOffset = ntscBuffer - M2Constants.MainRamBaseAddress;
+        for (uint x = 0; x < 4; x++)
+        {
+            ntscRam.WriteUInt16(ntscOffset + (x * 2), 0x7C00);
+            ntscRam.WriteUInt16(ntscOffset + rowBytes + (x * 2), 0x001F);
+        }
+
+        uint ntscAvWord = 0xA000_0000u | (126u << 18) | 0x0002_0000u | (2u << 6) | 0x20u | 0x08u | 0x02u;
+        const uint ntscBlock = ntscList + 0x30;
+        WriteDisplayList(
+            ntscRam,
+            ntscList,
+            0x2821_1002u,
+            ntscBuffer,
+            ntscBuffer,
+            ntscBlock,
+            0x8000_0000u,
+            0x9000_0000u,
+            ntscAvWord,
+            0xC000_1000u);
+        WriteDisplayList(ntscRam, ntscBlock, 0x0000_0800u, ntscBuffer, ntscBuffer, 0);
+        ntsc.WriteUInt32(0x10, ntscList);
+
+        M2RawFrame ntscFrame = ntsc.RenderFrame(0);
+        Assert.Equal(0xFFFF_0000u, ReadPixel(ntscFrame, 126, 0));
+        Assert.Equal(0xFFFF_0000u, ReadPixel(ntscFrame, 126, 1));
+        Assert.Equal(0xFF00_00FFu, ReadPixel(ntscFrame, 126, 2));
+        Assert.Equal(0xFF00_00FFu, ReadPixel(ntscFrame, 126, 3));
+    }
+
+    [Fact]
+    public void Vdu_HomeInterlacedFrameSinkPublishesFieldPairs()
+    {
+        var scheduler = new M2Scheduler();
+        var timing = M2ScreenTiming.Create(M2RasterPreset.HomeNtsc);
+        var ram = new M2Memory(4 * 1024 * 1024);
+        var vdu = new M2Vdu(scheduler, timing, ram);
+        var sink = new RecordingFrameSink();
+        vdu.FrameSink = sink;
+
+        scheduler.AdvanceTo(timing.FrameStartTick(1));
+        Assert.Empty(sink.Frames);
+        scheduler.AdvanceTo(timing.FrameStartTick(2));
+        Assert.Single(sink.Frames);
+        M2RawFrame first = sink.Frames[0];
+        Assert.Equal(0, first.Sequence);
+        Assert.Equal(768, first.Width);
+        Assert.Equal(524, first.Height);
+        Assert.Equal(new M2FrameCrop(112, 36, 640, 480), first.Crop!.Value);
+        AssertFrameIsOpaqueBlack(first);
+
+        scheduler.AdvanceTo(timing.FrameStartTick(3));
+        Assert.Single(sink.Frames);
+        scheduler.AdvanceTo(timing.FrameStartTick(4));
+        Assert.Equal(2, sink.Frames.Count);
+        Assert.Equal(1, sink.Frames[1].Sequence);
+        Assert.Equal(2, vdu.FrameSequence);
+
+        var writer = new StateWriter();
+        vdu.Save(writer);
+        var restored = new M2Vdu(new M2Scheduler(), timing, ram);
+        restored.Load(new StateReader(writer.ToArray()));
+        Assert.Equal(2, restored.FrameSequence);
+    }
+
+    [Fact]
     public void Vdu_RendersOpaqueBlackWhenDisabledOrFramebufferIsZero()
     {
         var scheduler = new M2Scheduler();
@@ -1060,6 +1225,35 @@ public sealed class M2DeviceTests
         Assert.True(restored.Input.Player1.Trigger);
         Assert.True(restored.Input.Player1.Reload);
         Assert.True(restored.Input.Player1.AimUp);
+    }
+
+    private static void WriteHomeFieldVdl(
+        M2Memory ram,
+        uint listAddress,
+        uint lower,
+        uint modField,
+        uint avWord,
+        uint lcWord,
+        uint dc0Word,
+        uint dc1Word)
+    {
+        uint topBlank = listAddress;
+        uint active = listAddress + 0x10;
+        uint bottom = listAddress + 0x30;
+        uint dmaControl = (modField << 24) | 0x0021_90F0u;
+        WriteDisplayList(ram, topBlank, 0x0000_0812u, lower, lower, active);
+        WriteDisplayList(
+            ram,
+            active,
+            dmaControl,
+            lower,
+            lower,
+            bottom,
+            dc0Word,
+            dc1Word,
+            avWord,
+            lcWord);
+        WriteDisplayList(ram, bottom, 0x0000_0800u, lower, lower, topBlank);
     }
 
     private static void WriteDisplayList(

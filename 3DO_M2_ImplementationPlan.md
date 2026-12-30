@@ -48,7 +48,7 @@ Landed on the branch:
   compensation, 16/32 bpp CSC/dither output, interrupts lines 26/20).
 - **Audio:** DSPP Bulldog core, YMZ280B, CD-DA, WAV capture, deterministic 44.1 kHz
   mixer.
-- **Validation:** 123 M2 tests passing (7 new CDE/LCCD tests since the MPEG pass; 3,578 solution tests passing); all six arcade sets reach
+- **Validation:** 126 M2 tests passing (3 new VDU interlace tests since the home CD pass; 3,581 solution tests passing); all six arcade sets reach
   attract/boot checkpoints with MAME frame parity; Total Vice gameplay audio and frames
   validated through 40 s; YMZ280B real-set audio and M48T58 lane mapping fixed. Battle
   Tryst MPEG-1 FMV video decodes live from ~15.2 s at ~30 pictures/s with zero decode
@@ -59,8 +59,11 @@ Landed on the branch:
   `M2Cde.HomeSystemConfig` boot the verified FZ-35S BIOS through DIPIR; the new CDE CD
   command/status FIFO, CD DMA channels, and original-C# LCCD drive model load the signed
   `ponponland.iso` prototype through OperaFS/`System.m2` to a full 640x240 banner frame
-  (`M2Machine` state version 10). Home prototype ISOs also mount with `OperaFileSystem`;
-  480i interlace, home I/O/storage, and other prototype media remain open.
+  (`M2Machine` state version 10). Two-field 480i interlace alternates `FV0A`/`FV1A`
+  fields (`VLOC` VIDEOFIELD) and renders combined 768x524/640x480 frames while keeping
+  the 640x240 field preview; the BIOS `Please Wait` screen and banner both produce full
+  480-line frames (no serialized-state change). Home prototype ISOs also mount with
+  `OperaFileSystem`; home I/O/storage and other prototype media remain open.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
   PPC602 decoded block cache/managed IL JIT, 16-cycle machine batching with per-cycle
   scheduler time reporting, shared cross-CPU code-page invalidation, VDU raster fast
@@ -78,7 +81,7 @@ Already-known gaps are tracked in `docs/Create3doM2Core.md` and
 | 2 | Performance and benchmark gate | Committed benchmark path, measured baseline, block cache/JIT or equivalent speedup; no state/trace regressions. |
 | 3 | Remaining arcade depth + MPEG | Per-title gameplay/service/audio validation; MPEG device and decoder unblock Battle Tryst FMV and home reuse. |
 | 4 | 5DO product integration | M2 launches from UI/CLI with input, saves, NVRAM, packaging, docs, and no 3DO regressions. |
-| 5 | Optional hardware extensions / home track | Decide and implement only after arcade MVP is stable; LCCD CD and DIPIR OS loading are landed, while 480i interlace and home I/O remain. |
+| 5 | Optional hardware extensions / home track | Decide and implement only after arcade MVP is stable; LCCD CD, DIPIR OS loading, and two-field 480i interlace are landed, while home I/O remains. |
 
 ## 4. Workstream A — Playable Arcade MVP and Deterministic Checkpoints (P0)
 
@@ -203,7 +206,8 @@ explicitly prioritized:
 - TE long/point vertices, regular TEXLOAD, flat-top edge case, LOD/filter/compression
   variants, Z/blend/color corrections, TE timing/DMA/cache model.
 - CDE PowerBus↔BioBus DMA and 8-bit DMA, gap registers.
-- Control-port hardware model; VDU interlace/PAL/raw raster timing/VLOC readback.
+- Control-port hardware model; VDU PAL/raw raster timing/VLOC readback and vertical
+  interpolation filtering (home two-field 480i interlace is now implemented).
 
 ## 7. Workstream D — 5DO Integration and Productization (P1/P2, M8)
 
@@ -238,8 +242,21 @@ energy, sector DMA, and round-trip state. Portfolio OS docs/source were used onl
 behavioral reference; the implementation is original C#.
 
 ### E2. Home video and boot completion
-- Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
-  `HomeNtsc` field preview coherent.
+- ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
+  `HomeNtsc` field preview coherent.~~ **Done 2026-12-30.** `HomeNtsc` is a two-field
+  timing (`FieldsPerFrame == 2`); `VLOC` bit 14 reports the hardware video field,
+  `FV0A`/`FV1A` alternate per field, `RenderFrame` remains a coherent 768x262/640x240
+  field preview, and `RenderInterlacedFrame` combines both field display lists into a
+  768x524 raster with a 640x480 visible crop (field 0/`FV0A` on odd frame rows, field
+  1/`FV1A` on even rows). The scheduler frame sink emits one combined 480i frame per
+  field pair. On two-field timings `VDOUBLE` acts as the graphics folio's
+  vertical-averaging marker rather than intra-field line repetition, preventing
+  `System.m2` banner fields from overrunning the raster; progressive arcade presets
+  keep MAME's line doubling. No serialized state changed (state version stays 10).
+  Unit tests cover field alternation/VLOC/combined 480i output, the `VDOUBLE` behavior
+  on home versus arcade rasters, and field-pair frame-sink timing; media-gated FZ-35S
+  tests verify combined 480-line frames for the BIOS `Please Wait` screen and the
+  signed `ponponland` banner.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
@@ -277,8 +294,9 @@ Test expansion targets:
   source before work; avoid GPL/unknown code.
 - **MAME gaps:** some TE/CDE/VDU/MPEG behavior is unimplemented in MAME; decide whether
   to mirror MAME or extend using hardware/MiSTer behavioral evidence.
-- **Home hardware uncertainty:** LCCD protocol and 480i timing must be validated from
-  Portfolio OS references and prototype media; keep home track isolated from arcade MVP.
+- **Home hardware uncertainty:** LCCD protocol, home I/O, and remaining video
+  filtering/PAL details must be validated from Portfolio OS references and prototype
+  media; keep home track isolated from arcade MVP.
 - **Copyright/license boundary:** never commit media, BIOS, CHDs, captures, or borrowed
   source; preserve BSD/MIT notices where required.
 - **State drift:** caches/JIT must never leak into serialized state; maintain versioned
@@ -297,6 +315,6 @@ Test expansion targets:
    audio and end-to-end Battle Tryst FMV display checkpoints.
 5. ~~Keep home LCCD work queued after arcade MVP or in parallel only with dedicated
    ownership; home MPEG reuse can now build on `M2Mpeg`/`M2Mpeg1VideoDecoder`.~~
-   Done 2026-12-30: LCCD/CDE CD path lands with signed prototype boot; next home work
-   is 480i interlace, home I/O/controller/storage, and broader prototype media
-   validation.
+   Done 2026-12-30: LCCD/CDE CD path lands with signed prototype boot, followed by
+   two-field 480i interlace; next home work is home I/O/controller/storage and broader
+   prototype media validation.

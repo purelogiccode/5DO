@@ -159,15 +159,17 @@ they are local-only and must not be committed because they contain game code.
   Eleven '98, Evil Night, and Hell Night matching MAME's RAM/raster/DIP/optional-device/
   input profiles; synthetic tests construct each machine and verify its wiring.
   `CreateHomeFz35s()` adds the separate home FZ-35S/FZ-21S configuration (8 MB RAM,
-  `M2RasterPreset.HomeNtsc` 59.94 Hz 640x240 field preview, and
-  `M2Cde.HomeSystemConfig` active-low straps).
-- `tests/FiveDo.Tests/M2` now has 99 passing tests covering scheduler ordering/state,
+  two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
+  combined 640x480 480i frames, and `M2Cde.HomeSystemConfig` active-low straps).
+- `tests/FiveDo.Tests/M2` now has 126 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
   CDE DMA and unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list
   rendering, horizontal pixel doubling, Ntsc2/ArcRes raster shapes, frame-sink
-  timing/state, M48T58 BCD rollover plus bus lane-mask/deterministic-clock mapping, tracked-disc adapter behavior, CD-DA
+  timing/state, home two-field 480i field alternation/VLOC/combined raster, `VDOUBLE`
+  handling on home versus arcade rasters, field-pair frame-sink delivery, M48T58 BCD
+  rollover plus bus lane-mask/deterministic-clock mapping, tracked-disc adapter behavior, CD-DA
   little-endian/cross-sector streaming, MODE SELECT volume gains, rational DAC cadence
   and mixer routing, WAV capture writer, machine state round-trip, M1 MAME trace replay,
   DSPP interpreter/register/branch/DMA/oscillator/SQXD/state tests, DAC/audio sink
@@ -213,8 +215,10 @@ they are local-only and must not be committed because they contain game code.
   writes MAME would spill past a row are clipped per row, which leaves all rows that
   the next scanline overwrites identical and keeps unused rows black.
 - Remaining M3 gaps: title/attract comparisons need the game-task display-list setup
-  timing (TE rasterization is now implemented); VDU interlace remains unimplemented as
-  in MAME.
+  timing (TE rasterization is now implemented). MAME's interlace TODO remains for the
+  arcade presets; the separate home two-field timing now implements `VLOC` VIDEOFIELD,
+  alternating `FV0A`/`FV1A` field display lists, and combined 768x524/640x480 480i
+  frames, with PAL/raw raster timing and exact vertical filtering still open.
 
 ### M4 DSPP oracle details
 
@@ -365,9 +369,19 @@ they are local-only and must not be committed because they contain game code.
   unmodified Ntsc 59.36 Hz preset had caused the bootcode to measure 34/68 MHz (and an
   invalid CDE SystemConfig caused an early `b .` panic after `BootGlobals` setup).
 - The local BIOS-gated test asserts the clock fields, the 768x262/`(112,18,640,240)`
-  boot-field crop, and a non-empty `Please Wait . . .` frame. Full 480-line interlace
-  (alternating VDL0/VDL1 fields) is not implemented by the current VDU model; the
-  committed preset is a 240-line field preview.
+  boot-field crop, a non-empty `Please Wait . . .` frame, and the combined 480-line
+  interlaced frame (768x524 raster, `(112,36,640,480)` crop) with interleaved field
+  content. The retail boot VDLs confirm the Portfolio field phase: `FV0A` starts one
+  scanline below `FV1A` with a 2-line DMA stride (odd frame rows) while `FV1A` starts at
+  row zero (even frame rows), each covering 240 lines after 18 top-blank lines. The
+  C# VDU alternates fields at 59.94 Hz, reports `VLOC` bit 14 (`VIDEOFIELD`), keeps
+  `RenderFrame` as the coherent 640x240 field preview, and combines both field display
+  lists with `RenderInterlacedFrame` (hardware field 0 on odd frame lines, field 1 on
+  even lines). The `System.m2` banner uses two 240-line fields whose field-1 VDL sets
+  `VDOUBLE` alongside `VDC` VINT for vertical averaging; on two-field timings `VDOUBLE`
+  is treated as that interpolation marker rather than intra-field line repetition, so
+  the field renders without overrunning the raster and combines to a full 640x480
+  frame. Progressive arcade presets retain MAME's `VDOUBLE` line-doubling behavior.
 - New home/prototype OperaFS images (`multimega.iso`, `poly-wip4.iso`, `ponponland.iso`)
   mount with the existing parser, and `portfolio_os_m2-master.zip` / `m2 src
   pre-release.zip` locally document the bootcode, Portfolio OS, hardware registers and
@@ -377,9 +391,10 @@ they are local-only and must not be committed because they contain game code.
   reports, TOC/Q reports, sector DMA, GET_WDATA). The verified FZ-35S BIOS boots the
   RSA-signed `ponponland.iso` prototype through DIPIR/OperaFS/`System.m2` to a full
   640x240 banner frame at 10 s emulated (media-gated test); unsigned `multimega.iso`
-  is rejected by the retail RSA check. State version 10 covers the new CDE/LCCD state.
-  Remaining home work: 480i interlace, home I/O/PCMCIA storage, and other prototype
-  media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
+  is rejected by the retail RSA check. State version 10 covers the new CDE/LCCD state;
+  two-field 480i interlace adds no serialized state. Remaining home work: home
+  I/O/PCMCIA storage, controller/audio validation, PAL/vertical-interpolation
+  refinement, and other prototype media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
   by 16 bytes (old dump padding artifact), not because of an OperaFS parser gap.
 
 ### M6 Polystars/Total Vice gameplay validation and checkpoints
