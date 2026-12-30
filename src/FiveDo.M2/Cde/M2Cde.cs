@@ -33,6 +33,8 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     private const uint RegIntStatus = 0x018;
     private const uint RegIntEnable = 0x01C;
     private const uint RegResetCntl = 0x020;
+    private const uint RegGpio1 = 0x030;
+    private const uint RegGpio2 = 0x034;
     private const uint RegCdCmdWrt = 0x028;
     private const uint RegCdStsRd = 0x02C;
     private const uint RegDevDetect = 0x200;
@@ -94,6 +96,16 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     private const uint IntCdCmdWrtDone = 0x0000_0020;
     private const uint IntCdStsRdDone = 0x0000_0010;
     private const uint IntCdStsFlDone = 0x0000_0008;
+    private const uint IntGpio1Int = 0x0000_0004;
+    private const uint IntGpio2Int = 0x0000_0002;
+    private const uint GpioOutValue = 0x0000_0001;
+    private const uint GpioDirection = 0x0000_0002;
+    private const uint GpioOutputSelect = 0x0000_0004;
+    private const uint GpioInterruptNeg = 0x0000_0008;
+    private const uint GpioInterruptPos = 0x0000_0010;
+    private const uint GpioReadValue = 0x0000_0020;
+    private const uint GpioWritableMask =
+        GpioOutValue | GpioDirection | GpioOutputSelect | GpioInterruptNeg | GpioInterruptPos;
     private const uint MicroStatusArcadeInFull = 0x0000_0020;
     private const uint CdStatusReady = 0x0000_0100;
     private const uint CdStatusFifoEmptyHandshake = 0x0000_0180;
@@ -145,6 +157,10 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     private uint _bblockEn;
     private uint _syscfg;
     private uint _visaDis;
+    private uint _gpio1;
+    private uint _gpio2;
+    private bool _gpio1Input;
+    private bool _gpio2Input;
     private int _statusFifoOffset;
     private int _statusFifoCount;
     private int _statusChunkCount;
@@ -246,6 +262,10 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         _bblock = 0x80;
         _bblockEn = 1;
         _visaDis = 0;
+        _gpio1 = 0;
+        _gpio2 = 0;
+        _gpio1Input = false;
+        _gpio2Input = false;
         Array.Clear(_bioSetup);
         Array.Clear(_bioCycleTime);
         _pendingCdCommands.Clear();
@@ -289,6 +309,34 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     {
         _intStatus |= mask;
         UpdateInterrupts();
+    }
+
+    /// <summary>
+    /// Sets the external input level on a CDE GPIO pin and evaluates edge-triggered
+    /// GPIO interrupts when the pin is configured as an input.
+    /// </summary>
+    /// <param name="gpio">GPIO pin number (1 or 2).</param>
+    /// <param name="value">External pin level.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="gpio"/> is not 1 or 2.</exception>
+    public void SetGpioInput(int gpio, bool value)
+    {
+        if (gpio == 1)
+        {
+            bool previous = _gpio1Input;
+            _gpio1Input = value;
+            HandleGpioEdge(_gpio1, previous, value, IntGpio1Int);
+            return;
+        }
+
+        if (gpio == 2)
+        {
+            bool previous = _gpio2Input;
+            _gpio2Input = value;
+            HandleGpioEdge(_gpio2, previous, value, IntGpio2Int);
+            return;
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(gpio), gpio, "CDE GPIO pin must be 1 or 2.");
     }
 
     /// <inheritdoc />
@@ -354,6 +402,10 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         writer.WriteUInt32(_bblockEn);
         writer.WriteUInt32(_syscfg);
         writer.WriteUInt32(_visaDis);
+        writer.WriteUInt32(_gpio1);
+        writer.WriteUInt32(_gpio2);
+        writer.WriteBoolean(_gpio1Input);
+        writer.WriteBoolean(_gpio2Input);
         writer.WriteUInt64(DmaTransferCount);
         for (int i = 0; i < 8; i++)
         {
@@ -417,6 +469,10 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         _bblockEn = reader.ReadUInt32();
         _syscfg = reader.ReadUInt32();
         _visaDis = reader.ReadUInt32();
+        _gpio1 = reader.ReadUInt32() & GpioWritableMask;
+        _gpio2 = reader.ReadUInt32() & GpioWritableMask;
+        _gpio1Input = reader.ReadBoolean();
+        _gpio2Input = reader.ReadBoolean();
         DmaTransferCount = reader.ReadUInt64();
         for (int i = 0; i < 8; i++)
         {
@@ -522,6 +578,10 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
                 return ReadCdStatusByte();
             case RegIntEnable:
                 return _intEnable;
+            case RegGpio1:
+                return ReadGpio(_gpio1, _gpio1Input);
+            case RegGpio2:
+                return ReadGpio(_gpio2, _gpio2Input);
             case RegDevDetect:
                 return _pcmcia.ReadDeviceDetect();
             case RegBblock:
@@ -613,6 +673,28 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         return clear ? oldValue & ~data : oldValue | data;
     }
 
+    private static uint ReadGpio(uint gpio, bool externalInput)
+    {
+        bool isOutput = (gpio & GpioDirection) != 0;
+        bool pinHigh = isOutput ? (gpio & GpioOutValue) != 0 : externalInput;
+        return gpio | (pinHigh ? GpioReadValue : 0);
+    }
+
+    private void HandleGpioEdge(uint gpio, bool previous, bool value, uint interruptBit)
+    {
+        if (previous == value || (gpio & GpioDirection) != 0)
+        {
+            return;
+        }
+
+        bool rising = value;
+        if ((rising && (gpio & GpioInterruptPos) != 0) ||
+            (!rising && (gpio & GpioInterruptNeg) != 0))
+        {
+            SetInterrupt(interruptBit);
+        }
+    }
+
     private void WriteRegister(uint offset, uint data)
     {
         uint raw = offset & ~3u;
@@ -635,6 +717,12 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
             case RegIntEnable:
                 _intEnable = WriteMode(data, _intEnable, clear);
                 UpdateInterrupts();
+                break;
+            case RegGpio1:
+                _gpio1 = WriteMode(data, _gpio1, clear) & GpioWritableMask;
+                break;
+            case RegGpio2:
+                _gpio2 = WriteMode(data, _gpio2, clear) & GpioWritableMask;
                 break;
             case RegResetCntl:
                 if ((data & 1) != 0)

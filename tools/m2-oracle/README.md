@@ -166,11 +166,12 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 155 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 158 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
-  CDE DMA in both directions with next-descriptor chaining/readback and validation
+  CDE DMA in both directions with next-descriptor chaining/readback, CDE GPIO
+  register/input/edge-interrupt/state tests, and validation
   paths, VDU timers/VDL parsers, 16/32 bpp display-list
   rendering, horizontal pixel doubling, Ntsc2/ArcRes raster shapes, frame-sink
   timing/state, home two-field 480i field alternation/VLOC/combined raster, `VDOUBLE`
@@ -414,7 +415,8 @@ they are local-only and must not be committed because they contain game code.
   state version 14 adds home PCMCIA slot configuration, VISA download state, and
   optional synthetic card memory images; state version 15 adds control-port output
   capture and virtual M2 pad audio-channel state; state version 16 adds the pad count
-  and per-pad audio channel state for 1-4 daisy-chained M2 pads.
+  and per-pad audio channel state for 1-4 daisy-chained M2 pads; state version 17 adds
+  CDE GPIO1/GPIO2 registers and external input levels.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -517,6 +519,14 @@ they are local-only and must not be committed because they contain game code.
   test covers input/output encoding, channel parsing, validation/reset, and the
   machine-state test round-trips two-pad state; machine state version 16 serializes
   pad count and all four channel values.
+- CDE GPIO evidence: the FZ-35S boot code writes `CDE_GPIO1` as a positive-edge
+  interrupt (slot-7 UART) and `CDE_GPIO2` to select the motherboard/slot-5 audio
+  input. `M2Cde` implements `CDE_GPIO1`/`CDE_GPIO2` output/direction/read-value bits,
+  external input levels via `SetGpioInput`, rising/falling edge interrupt selection
+  into `CDE_GPIO1_INT`/`CDE_GPIO2_INT`, and interrupt-enable gating. Three committed
+  tests cover output/input register readback, polarity/interrupt gating, and home
+  machine state round-trip; machine state version 17 serializes registers and input
+  levels.
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
   persistence, additional non-pad control-port pod types (splitter/mouse/keyboard/
   glasses), host-side pad audio routing, PAL/vertical-interpolation refinement, and

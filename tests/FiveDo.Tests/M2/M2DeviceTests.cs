@@ -495,6 +495,83 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void Cde_GpioRegistersReflectOutputAndInputPins()
+    {
+        var cde = new M2Cde(new M2Scheduler(), new M2Bus());
+        Assert.Equal(0u, cde.ReadUInt32(0x30));
+        Assert.Equal(0u, cde.ReadUInt32(0x34));
+
+        cde.WriteUInt32(0x34, 0x02);
+        Assert.Equal(0x02u, cde.ReadUInt32(0x34));
+        cde.WriteUInt32(0x34, 0x01);
+        Assert.Equal(0x23u, cde.ReadUInt32(0x34));
+        cde.WriteUInt32(0x400 + 0x34, 0x01);
+        Assert.Equal(0x02u, cde.ReadUInt32(0x34));
+
+        cde.WriteUInt32(0x30, 0x10);
+        cde.SetGpioInput(1, true);
+        Assert.Equal(0x30u, cde.ReadUInt32(0x30));
+        cde.SetGpioInput(1, false);
+        Assert.Equal(0x10u, cde.ReadUInt32(0x30));
+        Assert.Throws<ArgumentOutOfRangeException>(() => cde.SetGpioInput(0, true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => cde.SetGpioInput(3, true));
+    }
+
+    [Fact]
+    public void Cde_GpioInterruptEdgesRespectPolarityAndEnable()
+    {
+        var cde = new M2Cde(new M2Scheduler(), new M2Bus());
+        bool? interruptLine = null;
+        cde.InterruptHandler = state => interruptLine = state;
+        cde.WriteUInt32(0x30, 0x10);
+        cde.WriteUInt32(0x34, 0x08);
+
+        cde.SetGpioInput(1, true);
+        Assert.NotEqual(0u, cde.ReadUInt32(0x18) & 0x04u);
+        Assert.Equal(false, interruptLine);
+        cde.WriteUInt32(0x1C, 0x04);
+        Assert.Equal(true, interruptLine);
+        cde.WriteUInt32(0x418, 0x04);
+        Assert.Equal(0u, cde.ReadUInt32(0x18) & 0x04u);
+        Assert.Equal(false, interruptLine);
+
+        cde.SetGpioInput(2, true);
+        Assert.Equal(0u, cde.ReadUInt32(0x18) & 0x02u);
+        cde.SetGpioInput(2, false);
+        Assert.NotEqual(0u, cde.ReadUInt32(0x18) & 0x02u);
+        cde.WriteUInt32(0x418, 0x02);
+
+        cde.WriteUInt32(0x30, 0x02);
+        cde.SetGpioInput(1, false);
+        cde.SetGpioInput(1, true);
+        Assert.Equal(0u, cde.ReadUInt32(0x18) & 0x04u);
+    }
+
+    [Fact]
+    public void Cde_GpioMachineStateRoundTripsRegistersAndInputs()
+    {
+        var config = M2BoardConfig.CreateHomeFz35s();
+        var machine = new M2Machine(config, new byte[0x200]);
+        machine.Cde.WriteUInt32(0x30, 0x10);
+        machine.Cde.WriteUInt32(0x34, 0x03);
+        machine.Cde.SetGpioInput(1, true);
+        Assert.NotEqual(0u, machine.Cde.ReadUInt32(0x18) & 0x04u);
+
+        var writer = new StateWriter();
+        machine.SaveState(writer);
+        var restored = new M2Machine(config, new byte[0x200]);
+        restored.LoadState(new StateReader(writer.ToArray()));
+        Assert.Equal(0x30u, restored.Cde.ReadUInt32(0x30));
+        Assert.Equal(0x23u, restored.Cde.ReadUInt32(0x34));
+        Assert.NotEqual(0u, restored.Cde.ReadUInt32(0x18) & 0x04u);
+
+        restored.Cde.WriteUInt32(0x418, 0x04);
+        restored.Cde.SetGpioInput(1, false);
+        Assert.Equal(0u, restored.Cde.ReadUInt32(0x18) & 0x04u);
+        Assert.Equal(0x10u, restored.Cde.ReadUInt32(0x30));
+    }
+
+    [Fact]
     public void Cde_RejectsUnsupportedDmaModes()
     {
         var bus = new M2Bus();
