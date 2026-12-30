@@ -166,7 +166,7 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 152 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 154 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
@@ -175,8 +175,8 @@ they are local-only and must not be committed because they contain game code.
   rendering, horizontal pixel doubling, Ntsc2/ArcRes raster shapes, frame-sink
   timing/state, home two-field 480i field alternation/VLOC/combined raster, `VDOUBLE`
   handling on home versus arcade rasters, field-pair frame-sink delivery, control-port
-  registers/`CPST`-timed DMA/pad wire-format decoding/interrupt gating/pending-transfer
-  state round-trip, M48T58 BCD
+  registers/`CPST`-timed DMA/pad wire-format decoding/interrupt gating/output
+  capture/pad audio-channel state/pending-transfer state round-trip, M48T58 BCD
   rollover plus bus lane-mask/deterministic-clock mapping, SplitterJr RTC/NVRAM serial
   protocol/clock tests, MicroSlot status/DIPIR/storage-card read-write/state tests,
   PCMCIA detect/window/VISA-download/state tests,
@@ -411,7 +411,8 @@ they are local-only and must not be committed because they contain game code.
   SplitterJr battery-backed RTC/NVRAM state; state version 13 adds the home CDE
   MicroSlot controller, input FIFO, card parser, and optional card image state;
   state version 14 adds home PCMCIA slot configuration, VISA download state, and
-  optional synthetic card memory images.
+  optional synthetic card memory images; state version 15 adds control-port output
+  capture and virtual M2 pad audio-channel state.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -498,12 +499,19 @@ they are local-only and must not be committed because they contain game code.
   holds the BioBus address fixed when `CDE_READ_SETUP_IO` is nonzero. Four committed
   tests cover 8/16-bit PowerBus-to-BioBus writes and address/count readback, chained
   next descriptors, PCMCIA card-memory DMA writes with fixed I/O addressing, and
-  machine state round-trip of a pending chained write; machine state remains version
-  14.
+  machine state round-trip of a pending chained write; machine state remained version
+  14 for that pass.
+- Control-port output evidence: Portfolio's `EventBroker`/`ControlPadDriver` pack the
+  M2 pad two-bit audio channel setting into the final output byte of the `CPOA` buffer,
+  and `ControlPadDriver` checks input byte 2 bit 0 for audio-controller capability.
+  `M2CtrlPort` captures the `CPOA` bytes on each completed DMA, exposes the capture
+  buffer, advertises the audio-controller bit, and decodes the M2 pad channel setting
+  (`Mute`/right-to-both/left-to-both/`Stereo`). Two committed tests cover output
+  capture/audio parsing/reset and machine state round-trip of capture and channel
+  state; machine state version 15 serializes both.
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
-  persistence, additional control-port pod types and
-  pad audio-output commands, PAL/vertical-interpolation refinement, and other prototype
-  media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
+  persistence, additional control-port pod types, host-side pad audio routing,
+  PAL/vertical-interpolation refinement, and other prototype media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
   by 16 bytes (old dump padding artifact), not because of an OperaFS parser gap.
 
 ### M6 Polystars/Total Vice gameplay validation and checkpoints

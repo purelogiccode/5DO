@@ -8,13 +8,15 @@ namespace FiveDo.M2;
 /// </summary>
 /// <remarks>
 /// Models the eight control-port registers, a line-timed DMA transfer that
-/// copies an input stream into main RAM and latches the DMA-complete status, and
-/// a single virtual M2 control pad on the daisy chain. The Portfolio OS
-/// <c>controlport</c> driver and <c>EventBroker</c>/<c>ControlPadDriver</c>
-/// sources were used only as behavioral reference; the implementation is original
-/// C#. The pad input stream follows the M2 pad wire format decoded by
-/// <c>ControlPadDriver</c>: 0xA0 device byte, two button bytes, four analog
-/// bytes, and one padding byte, followed by 0xFF chain-end bytes.
+/// captures the <c>CPOA</c> output stream and copies an input stream into main RAM
+/// while latching the DMA-complete status, and a single audio-capable virtual M2
+/// control pad on the daisy chain. The Portfolio OS <c>controlport</c> driver and
+/// <c>EventBroker</c>/<c>ControlPadDriver</c> sources were used only as behavioral
+/// reference; the implementation is original C#. The pad input stream follows the
+/// M2 pad wire format decoded by <c>ControlPadDriver</c>: 0xA0 device byte, two
+/// button bytes (byte 2 bit 0 advertises the pad audio output), four analog bytes,
+/// and one padding byte, followed by 0xFF chain-end bytes. The final captured output
+/// byte carries the pad audio-channel setting in bits 7-6.
 /// </remarks>
 public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
 {
@@ -34,8 +36,21 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     private const uint MaxTransferBytes = 0x10000u;
     private const int M2PadStreamBytes = 8;
     private const byte M2PadId = 0xA0;
+    private const byte AudioControllerFlag = 0x01;
     private const byte ChainEnd = 0xFF;
     private const byte AnalogCenter = 0x80;
+
+    /// <summary>Audio channel setting that mutes the M2 pad audio output.</summary>
+    public const byte AudioChannelsMute = 0;
+
+    /// <summary>Audio channel setting that routes the right channel to both outputs.</summary>
+    public const byte AudioChannelsRightToBoth = 1;
+
+    /// <summary>Audio channel setting that routes the left channel to both outputs.</summary>
+    public const byte AudioChannelsLeftToBoth = 2;
+
+    /// <summary>Audio channel setting for normal stereo output.</summary>
+    public const byte AudioChannelsStereo = 3;
 
     private readonly M2Scheduler _scheduler;
     private readonly M2ScreenTiming _timing;
@@ -55,6 +70,9 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     private bool _interruptLine;
     private ulong _readCount;
     private ulong _dmaTransferCount;
+    private byte[] _outputCapture = [];
+    private int _outputLength;
+    private byte _padAudioChannels = AudioChannelsStereo;
 
     /// <summary>Initializes a new instance of the <see cref="M2CtrlPort"/> class.</summary>
     /// <param name="scheduler">Machine scheduler used for the DMA-completion timer.</param>
@@ -104,6 +122,16 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     /// <summary>Gets a value indicating whether a DMA transfer is armed or in progress.</summary>
     public bool IsTransferRunning => _running;
 
+    /// <summary>Gets the output bytes read from <c>CPOA</c> by the most recent completed transfer.</summary>
+    public ReadOnlySpan<byte> OutputCapture => _outputCapture.AsSpan(0, _outputLength);
+
+    /// <summary>
+    /// Gets the virtual M2 pad's two-bit audio channel setting decoded from the M2 pad
+    /// output byte packed by Portfolio's <c>ControlPadDriver</c> (bits 7-6 of the final
+    /// output byte).
+    /// </summary>
+    public byte PadAudioChannels => _padAudioChannels;
+
     /// <summary>Resets the control-port registers and cancels any pending DMA timer.</summary>
     public void Reset()
     {
@@ -120,6 +148,9 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         _interruptLine = false;
         _readCount = 0;
         _dmaTransferCount = 0;
+        _outputCapture = [];
+        _outputLength = 0;
+        _padAudioChannels = AudioChannelsStereo;
         _dmaTimer.Cancel();
         UpdateInterrupt();
     }
@@ -191,6 +222,9 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         writer.WriteBoolean(_running);
         writer.WriteUInt64(_readCount);
         writer.WriteUInt64(_dmaTransferCount);
+        writer.WriteInt32(_outputLength);
+        writer.WriteBytes(_outputCapture.AsSpan(0, _outputLength));
+        writer.WriteByte(_padAudioChannels);
     }
 
     /// <inheritdoc />
@@ -209,6 +243,21 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         _running = reader.ReadBoolean();
         _readCount = reader.ReadUInt64();
         _dmaTransferCount = reader.ReadUInt64();
+        int outputLength = reader.ReadInt32();
+        if (outputLength < 0 || outputLength > (int)MaxTransferBytes)
+        {
+            throw new InvalidOperationException("M2 control-port output capture length is out of range.");
+        }
+
+        _outputCapture = new byte[outputLength];
+        reader.ReadBytes(_outputCapture);
+        _outputLength = outputLength;
+        _padAudioChannels = reader.ReadByte();
+        if (_padAudioChannels > AudioChannelsStereo)
+        {
+            throw new InvalidOperationException("M2 control-port pad audio channel setting is out of range.");
+        }
+
         _interruptLine = false;
         UpdateInterrupt();
     }
@@ -358,10 +407,43 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         }
 
         _running = false;
+        CaptureOutputBuffer();
         WriteInputBuffer();
         _dmaTransferCount++;
         _intStatus |= StatusDmaComplete;
         UpdateInterrupt();
+    }
+
+    private void CaptureOutputBuffer()
+    {
+        _outputLength = 0;
+        uint ramBase = M2Constants.MainRamBaseAddress;
+        if (_outputAddress < ramBase)
+        {
+            return;
+        }
+
+        uint startOffset = _outputAddress - ramBase;
+        uint ramSize = (uint)_ram.Size;
+        if (startOffset >= ramSize)
+        {
+            return;
+        }
+
+        int available = (int)Math.Min(_transferCount, ramSize - startOffset);
+        if (available <= 0)
+        {
+            return;
+        }
+
+        if (_outputCapture.Length < available)
+        {
+            _outputCapture = new byte[available];
+        }
+
+        _ram.Span.Slice((int)startOffset, available).CopyTo(_outputCapture);
+        _outputLength = available;
+        _padAudioChannels = (byte)((_outputCapture[available - 1] >> 6) & 0x03);
     }
 
     private void WriteInputBuffer()
@@ -423,7 +505,7 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
                 | (start ? 0x04 : 0)
                 | (trigger ? 0x02 : 0)
                 | (rightShift ? 0x01 : 0)),
-            2 => (byte)(leftShift ? 0x80 : 0),
+            2 => (byte)((leftShift ? 0x80 : 0) | AudioControllerFlag),
             3 => ArrowToAnalog(player.StickX),
             4 => ArrowToAnalog(player.StickY),
             5 => (byte)((rightShift ? 0xF0 : 0) | (leftShift ? 0x0F : 0)),

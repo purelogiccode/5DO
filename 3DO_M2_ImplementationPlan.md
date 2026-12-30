@@ -98,9 +98,12 @@ Landed on the branch:
   channels, readable current/next descriptor registers, fixed BioBus addressing for
   `CDE_READ_SETUP_IO`, and next-descriptor chaining; four tests cover 8/16-bit writes,
   chained descriptors, PCMCIA card DMA writes, and pending-chain machine state
-  round-trip (machine state remains version 14). Home prototype ISOs also mount with
-  `OperaFileSystem`; physical/signed card media validation remains open, along with
-  other prototype media.
+  round-trip (machine state remains version 14). The control-port output pass adds
+  `CPOA` output capture, M2 pad audio-controller advertisement, two-bit pad audio
+  channel decoding from the final output byte, and state version 15 serialization;
+  two tests cover capture/audio parsing/reset and machine-state round-trip. Home
+  prototype ISOs also mount with `OperaFileSystem`; physical/signed card media
+  validation remains open, along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
   PPC602 decoded block cache/managed IL JIT, 16-cycle machine batching with per-cycle
   scheduler time reporting, shared cross-CPU code-page invalidation, VDU raster fast
@@ -246,8 +249,9 @@ explicitly prioritized:
   implemented).
 - CDE DMA gap registers and remaining control/timing quirks (PowerBus↔BioBus DMA,
   8-bit DMA, and current/next descriptor chaining are now implemented).
-- Control-port additional pod types and pad audio-output commands (registers, DMA,
-  interrupt line 22, and a virtual M2 control pad are now implemented); VDU PAL/raw
+- Control-port additional pod types and host-side pad audio routing (registers, DMA,
+  interrupt line 22, virtual M2 audio-capable control pad, output capture, and audio
+  channel setting are now implemented); VDU PAL/raw
   raster timing/VLOC readback and vertical interpolation filtering (home two-field
   480i interlace is now implemented).
 
@@ -377,6 +381,14 @@ behavioral reference; the implementation is original C#.
   and counts must be word aligned. Four tests cover 8/16-bit writes,
   chained descriptors, PCMCIA card DMA writes/fixed addressing, and machine state
   round-trip of a pending chained write; machine state remains version 14.
+- ~~Implement control-port output capture and M2 pad audio-output channel state.~~
+  **Done 2026-12-30.** `M2CtrlPort` reads the `CPOA` output buffer at each completed
+  transfer and stores the captured bytes, advertises the M2 pad audio-controller bit
+  in input byte 2 bit 0, and decodes the two-bit pad audio channel setting packed by
+  Portfolio's `ControlPadDriver` in bits 7-6 of the final output byte. Capture bytes
+  and channel state are serialized in machine state version 15. Two tests cover
+  output capture/audio-channel parsing/reset and machine state round-trip; additional
+  pod types and host-side pad audio routing remain open.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
@@ -442,6 +454,7 @@ Test expansion targets:
    `TEXLOAD`/literal-sampling support, SplitterJr home RTC/NVRAM, and the CDE
    MicroSlot/MicroCard storage protocol; local probing reaches the prototype
    startup-disk menu/loading/title and no-input attract sequence, plus PCMCIA
-   slots 5-7 registers/memory windows/VISA download and CDE PowerBus-to-BioBus
-   DMA/chaining. Next home work is physical/signed card media and persistence
-   validation, and broader prototype media validation.
+   slots 5-7 registers/memory windows/VISA download, CDE PowerBus-to-BioBus
+   DMA/chaining, and control-port output capture/pad audio channel state (state
+   version 15). Next home work is physical/signed card media and persistence
+   validation, additional pod types, and broader prototype media validation.
