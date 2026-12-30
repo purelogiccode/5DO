@@ -86,7 +86,7 @@ shared main-RAM window are skipped.
 ### Save state
 
 MPEG fields were added in `M2Machine` state version 9 (the current machine state is
-version 22 after the later CDE/LCCD, control-port, PCMCIA, DMA, output-capture, multi-pad chain, CDE GPIO, mouse/stereo-glasses pod, VDU readback, CDE unique-ID, YMZ280B lofi-resampler, DSPP DAC/lofi-stream, and YMZ280B stream-update passes). `M2Mpeg.Save`/`Load` serializes all
+version 23 after the later CDE/LCCD, control-port, PCMCIA, DMA, output-capture, multi-pad chain, CDE GPIO, mouse/stereo-glasses pod, VDU readback, CDE unique-ID, YMZ280B lofi-resampler, DSPP DAC/lofi-stream, YMZ280B stream-update, and extended analog-stick/steering-wheel pod passes). `M2Mpeg.Save`/`Load` serializes all
 registers, parser state/read-ahead, collected picture bytes, quant tables,
 diagnostic counters, and the page-keyed decoded/reference pictures. The parser
 delay timer is part of the scheduler state. Round-trip tests cover parser,

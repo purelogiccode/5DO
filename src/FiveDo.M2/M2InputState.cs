@@ -44,6 +44,12 @@ public readonly record struct M2InputState
     /// <summary>Gets control-port mouse input.</summary>
     public M2MouseInput Mouse { get; init; }
 
+    /// <summary>Gets control-port analog joystick input when the extended 0x01 pod is enabled.</summary>
+    public M2StickInput AnalogStick { get; init; }
+
+    /// <summary>Gets control-port steering wheel input when the extended 0x06 pod is enabled.</summary>
+    public M2StickInput SteeringWheel { get; init; }
+
     /// <summary>Gets a neutral input state with every button released.</summary>
     public static M2InputState Empty => default;
 }

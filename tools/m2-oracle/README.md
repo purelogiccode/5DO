@@ -180,7 +180,7 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 177 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 178 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
@@ -485,7 +485,8 @@ they are local-only and must not be committed because they contain game code.
   Dallas/LoneStar unique-ID command/read state; state version 20 adds YMZ280B lofi
   resampler phase and four stereo history taps; state version 21 adds the DSPP DAC
   held-value timeline, source cursor, lofi phase, and four stereo history taps; state
-  version 22 adds the M2Ymz280Stream source-update chunk/ring/speculation state.
+  version 22 adds the M2Ymz280Stream source-update chunk/ring/speculation state; state
+  version 23 adds extended analog-stick/steering-wheel control-port pod settings.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -613,6 +614,16 @@ they are local-only and must not be committed because they contain game code.
   pad and optional mouse output bits. `M2Machine` state version 18 serializes mouse
   input state and both pod settings; two new tests cover pod encoding/output decoding
   and delta clamping, with state round-trip coverage expanded.
+- Extended analog-stick/steering-wheel control-port pod evidence: Portfolio's
+  `StickDriver.c` and `SteeringWheelDriver.c` decode the EventBroker extended-ID
+  nine-byte stream (`0x01` analog joystick or `0x06` steering wheel, `0x70` length
+  header, `8` payload-length byte, then six data bytes) into two packed ten-bit
+  positions per byte pair plus upper button bits. `M2CtrlPort.AnalogStickEnabled` and
+  `SteeringWheelEnabled` append those streams after the pad/mouse/glasses pods from
+  `M2InputState.AnalogStick`/`SteeringWheel` (`M2StickInput`, X/Y/Z clamped to
+  0..1023, buttons bits 31-18); both settings serialize in machine state version 23.
+  One committed test covers both nine-byte streams, axis clamping, Portfolio driver
+  decoding, and machine-state round-trip coverage was expanded.
 - CDE unique-ID evidence: Portfolio's `kernel.init/uniqueid.c` resets a Dallas
   ("LoneStar") 1-wire chip through `CDE_UNIQ_ID_CMD`, verifies presence by
   `CDE_UNIQ_ID_RD == 0`, sends the eight-timing READ ROM command (`0x33`), and clocks 64
@@ -625,7 +636,7 @@ they are local-only and must not be committed because they contain game code.
   and 64-bit read sequence, absent-chip behavior, ROM CRC values, and mid-write/mid-read
   state round-trips. Local FZ-35S BIOS boot/banner tests remain passing.
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
-  persistence, splitter and keyboard control-port pod types, host-side pad audio
+  persistence, splitter/light-gun/keyboard control-port pod types, host-side pad audio
   routing, PAL/vertical-interpolation refinement, and
   other prototype media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
   by 16 bytes (old dump padding artifact), not because of an OperaFS parser gap.

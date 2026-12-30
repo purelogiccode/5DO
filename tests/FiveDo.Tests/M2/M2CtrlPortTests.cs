@@ -185,6 +185,8 @@ public sealed class M2CtrlPortTests
         machine.CtrlPort.PadCount = 2;
         machine.CtrlPort.MouseEnabled = true;
         machine.CtrlPort.StereoGlassesEnabled = true;
+        machine.CtrlPort.AnalogStickEnabled = true;
+        machine.CtrlPort.SteeringWheelEnabled = true;
         for (int i = 0; i < 32; i++)
         {
             machine.Ram.WriteByte(outputOffset + (uint)i, 0x22);
@@ -215,6 +217,8 @@ public sealed class M2CtrlPortTests
         Assert.Equal(2, restored.CtrlPort.PadCount);
         Assert.True(restored.CtrlPort.MouseEnabled);
         Assert.True(restored.CtrlPort.StereoGlassesEnabled);
+        Assert.True(restored.CtrlPort.AnalogStickEnabled);
+        Assert.True(restored.CtrlPort.SteeringWheelEnabled);
         Assert.Equal(1ul, restored.CtrlPort.DmaTransferCount);
         Assert.Equal(32, restored.CtrlPort.OutputCapture.Length);
         Assert.Equal(0x22, restored.CtrlPort.OutputCapture[0]);
@@ -276,6 +280,78 @@ public sealed class M2CtrlPortTests
         Assert.Equal(M2CtrlPort.AudioChannelsRightToBoth, ctrl.GlassesAudioChannels);
         Assert.True(ctrl.GlassesLeftOpaque);
         Assert.False(ctrl.GlassesRightOpaque);
+    }
+
+    [Fact]
+    public void CtrlPort_ExtendedStickPodsEncodeNineByteStreamsAndClampAxes()
+    {
+        var scheduler = new M2Scheduler();
+        M2ScreenTiming timing = M2ScreenTiming.Create(M2RasterPreset.HomeNtsc);
+        var ram = new M2Memory(4 * 1024 * 1024);
+        var ctrl = new M2CtrlPort(scheduler, timing, ram)
+        {
+            AnalogStickEnabled = true,
+            SteeringWheelEnabled = true,
+            InputProvider = () => new M2InputState
+            {
+                AnalogStick = new M2StickInput
+                {
+                    X = 0x2AB,
+                    Y = 0x155,
+                    Z = 0x3C2,
+                    Buttons = 0xA5F8_0000u,
+                },
+                SteeringWheel = new M2StickInput
+                {
+                    X = 0x7FF,
+                    Y = 0,
+                    Z = 0x400,
+                    Buttons = M2StickInput.ButtonFire,
+                },
+            },
+        };
+        uint inputOffset = InputAddress - M2Constants.MainRamBaseAddress;
+        ctrl.WriteUInt32(0x10, 20);
+        ctrl.WriteUInt32(0x14, InputAddress);
+        ctrl.WriteUInt32(0x18, OutputAddress);
+        ctrl.WriteUInt32(0x1C, 32 | 0x8000_0000u);
+        scheduler.AdvanceTo(timing.FrameStartTick(1));
+
+        const int analogOffset = 8;
+        Assert.Equal(0x01, ram.ReadByte(inputOffset + analogOffset + 0));
+        Assert.Equal(0x70, ram.ReadByte(inputOffset + analogOffset + 1));
+        Assert.Equal(0x08, ram.ReadByte(inputOffset + analogOffset + 2));
+        Assert.Equal(0xAA, ram.ReadByte(inputOffset + analogOffset + 3));
+        Assert.Equal(0xD5, ram.ReadByte(inputOffset + analogOffset + 4));
+        Assert.Equal(0x5F, ram.ReadByte(inputOffset + analogOffset + 5));
+        Assert.Equal(0x0A, ram.ReadByte(inputOffset + analogOffset + 6));
+        Assert.Equal(0xA5, ram.ReadByte(inputOffset + analogOffset + 7));
+        Assert.Equal(0xF0, ram.ReadByte(inputOffset + analogOffset + 8));
+
+        const int wheelOffset = analogOffset + 9;
+        Assert.Equal(0x06, ram.ReadByte(inputOffset + wheelOffset + 0));
+        Assert.Equal(0x70, ram.ReadByte(inputOffset + wheelOffset + 1));
+        Assert.Equal(0x08, ram.ReadByte(inputOffset + wheelOffset + 2));
+        Assert.Equal(0xFF, ram.ReadByte(inputOffset + wheelOffset + 3));
+        Assert.Equal(0xC0, ram.ReadByte(inputOffset + wheelOffset + 4));
+        Assert.Equal(0x0F, ram.ReadByte(inputOffset + wheelOffset + 5));
+        Assert.Equal(0xFC, ram.ReadByte(inputOffset + wheelOffset + 6));
+        Assert.Equal(0x80, ram.ReadByte(inputOffset + wheelOffset + 7));
+        Assert.Equal(0x00, ram.ReadByte(inputOffset + wheelOffset + 8));
+        Assert.Equal(0xFF, ram.ReadByte(inputOffset + wheelOffset + 9));
+        Assert.Equal(0xFF, ram.ReadByte(inputOffset + 31));
+
+        DecodeStick(ram, inputOffset + analogOffset, out int analogX, out int analogY, out int analogZ, out uint analogButtons);
+        Assert.Equal(0x2AB, analogX);
+        Assert.Equal(0x155, analogY);
+        Assert.Equal(0x3C2, analogZ);
+        Assert.Equal(0xA5F8_0000u, analogButtons);
+
+        DecodeStick(ram, inputOffset + wheelOffset, out int wheelX, out int wheelY, out int wheelZ, out uint wheelButtons);
+        Assert.Equal(0x3FF, wheelX);
+        Assert.Equal(0, wheelY);
+        Assert.Equal(0x3FF, wheelZ);
+        Assert.Equal(M2StickInput.ButtonFire, wheelButtons);
     }
 
     [Fact]
@@ -431,5 +507,21 @@ public sealed class M2CtrlPortTests
         Assert.Equal(0xA0, restoredRam.ReadByte(InputAddress - M2Constants.MainRamBaseAddress));
         Assert.Equal(0x80, restoredRam.ReadByte(InputAddress - M2Constants.MainRamBaseAddress + 1));
         Assert.Equal(0xFF, restoredRam.ReadByte(InputAddress - M2Constants.MainRamBaseAddress + 63));
+    }
+
+    private static void DecodeStick(M2Memory ram, uint offset, out int x, out int y, out int z, out uint buttons)
+    {
+        byte b3 = ram.ReadByte(offset + 3);
+        byte b4 = ram.ReadByte(offset + 4);
+        byte b5 = ram.ReadByte(offset + 5);
+        byte b6 = ram.ReadByte(offset + 6);
+        byte b7 = ram.ReadByte(offset + 7);
+        byte b8 = ram.ReadByte(offset + 8);
+        x = (b3 << 2) | ((b4 & 0xC0) >> 6);
+        y = ((b4 & 0x3F) << 4) | ((b5 & 0xF0) >> 4);
+        z = ((b5 & 0x0F) << 6) | ((b6 & 0xFC) >> 2);
+        buttons = (((uint)b6 & 0x03) << 18)
+            | ((uint)b7 << 24)
+            | (((uint)b8 & 0xF0) << 16);
     }
 }

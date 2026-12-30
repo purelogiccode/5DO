@@ -52,12 +52,13 @@ Landed on the branch:
   1.536-to-0.0441 MHz resampler, YMZ280B with MAME stream-update chunking/deferred
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer.
-- **Validation:** 177 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
+- **Validation:** 178 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
   tests, 6 SplitterJr home battery/RTC tests, 5 home MicroSlot storage tests, VDU
   register readback/lane writes, Battle Tryst FMV display checkpoints, CDE
   Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, DSPP
-  DAC/lofi golden/state tests, YMZ280B stream-update tests, and PPC602 TBL/DEC
-  read-cost tests; 3,632 solution tests passing); all six arcade sets
+  DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
+  read-cost tests, and extended analog-stick/steering-wheel pod tests; 3,633 solution
+  tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -153,6 +154,13 @@ Landed on the branch:
   (33,325 vs 33,141 cycles), the 22-sample stereo lag, and new C# audio against MAME
   at ~0.995 aligned correlation / ~25 RMS residual (down from ~0.925 / ~209). Five
   YMZ stream tests and two PPC602 timing tests cover the new behavior (177 M2 tests).
+  The 2026-12-30 home extended-stick pod pass adds optional `AnalogStickEnabled` (0x01)
+  and `SteeringWheelEnabled` (0x06) control-port pods using Portfolio's
+  `StickDriver`/`SteeringWheelDriver` nine-byte extended-ID layout (0x70 header,
+  8 payload bytes, three packed ten-bit axes, upper button bits) with `M2StickInput`
+  axes clamped to 0..1023, and serializes both pod settings in machine state version 23;
+  one new test covers stream encoding/clamping/decoding and machine-state round-trip
+  coverage was expanded (178 M2 tests).
   Home prototype ISOs also mount with `OperaFileSystem`; physical/signed
   card media validation remains open, along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
@@ -321,10 +329,11 @@ explicitly prioritized:
   implemented).
 - CDE remaining register/control quirks (PowerBus↔BioBus DMA, 8-bit DMA,
   current/next descriptor chaining, and GPIO1/GPIO2 are now implemented).
-- Control-port additional non-pad pod types (splitter/keyboard; mouse and stereo
-  glasses are now implemented) and host-side pad audio routing (registers, DMA,
-  interrupt line 22, 1-4 audio-capable virtual M2 pads, output capture, and per-pad
-  channel settings are now implemented); VDU PAL/raw
+- Control-port additional non-pad pod types (splitter/light-gun/keyboard; mouse,
+  stereo glasses, analog joystick, and steering wheel are now implemented) and
+  host-side pad audio routing (registers, DMA, interrupt line 22, 1-4 audio-capable
+  virtual M2 pads, output capture, and per-pad channel settings are now implemented);
+  VDU PAL/raw
   raster timing/VLOC readback and vertical interpolation filtering (home two-field
   480i interlace is now implemented).
 
@@ -496,7 +505,14 @@ behavioral reference; the implementation is original C#.
   (audio channels, opaque right/left lens). Mouse input state and pod settings
   serialize in machine state version 18; two tests cover mouse/glasses input and
   output decoding plus delta clamping, and machine-state round-trips cover the new
-  fields. Splitter and keyboard pods remain open.
+  fields. A follow-up extended-stick pod pass adds optional `AnalogStickEnabled`
+  (extended ID 0x01) and `SteeringWheelEnabled` (extended ID 0x06) pods emitting
+  Portfolio `StickDriver`/`SteeringWheelDriver` nine-byte streams (`0x70`, 8 payload
+  length, three packed ten-bit axes, upper button bits) from `M2InputState.AnalogStick`
+  and `M2InputState.SteeringWheel` (`M2StickInput`, axes clamped 0..1023); both pod
+  settings serialize in machine state version 23, with one new test covering both
+  streams, axis clamping, Portfolio driver decoding, and expanded machine-state
+  round-trip coverage (178 M2 tests). Splitter, light-gun, and keyboard pods remain open.
 - ~~Implement CDE Dallas/LoneStar unique-ID interface.~~ **Done 2026-12-30.**
   `M2Cde` accepts an optional 64-bit `UniqueIdRom`, generates valid family/serial/CRC
   values through `CreateDallasUniqueId`, decodes reset/write/read `CDE_UNIQ_ID_CMD`
@@ -619,7 +635,8 @@ Test expansion targets:
    18), the CDE Dallas/LoneStar unique-ID interface (state version 19), the MAME
    lofi YMZ280B stream resampler (state version 20), DSPP DAC/lofi stream modeling
    (state version 21), and YMZ280B stream-update chunking/speculation plus the MAME
-   0.289 PPC602 TBL/DEC read-cost fix (state version 22). Next home work is
-   physical/signed card media and persistence validation, splitter/keyboard pod types,
-   and broader prototype media validation; remaining audio work is MPEG audio and
+   0.289 PPC602 TBL/DEC read-cost fix (state version 22), plus extended analog-stick and
+   steering-wheel control-port pods (state version 23). Next home work is
+   physical/signed card media and persistence validation, splitter/light-gun/keyboard pod
+   types, and broader prototype media validation; remaining audio work is MPEG audio and
    other-title audio validation.
