@@ -20,9 +20,16 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
 {
     private const uint RegVloc = 0x00;
     private const uint RegVint = 0x04;
+    private const uint RegVdc0 = 0x08;
+    private const uint RegVdc1 = 0x0C;
     private const uint RegFv0a = 0x10;
     private const uint RegFv1a = 0x14;
+    private const uint RegAvdi = 0x1C;
+    private const uint RegVdli = 0x20;
     private const uint RegVcfg = 0x24;
+    private const uint RegDmt0 = 0x28;
+    private const uint RegDmt1 = 0x2C;
+    private const uint RegLfsr = 0x30;
     private const uint RegVrst = 0x34;
 
     private const uint VlocVCountMask = 0x0000_3FF8;
@@ -462,9 +469,16 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         return alignedOffset switch
         {
             RegVint => _vint,
+            RegVdc0 => _vdc0,
+            RegVdc1 => _vdc1,
             RegFv0a => _fv0a,
             RegFv1a => _fv1a,
+            RegAvdi => _avdi,
+            RegVdli => _vdli,
             RegVcfg => _vcfg,
+            RegDmt0 => _dmt0,
+            RegDmt1 => _dmt1,
+            RegLfsr => _lfsr,
             RegVrst => _vrst,
             _ => 0u,
         };
@@ -477,6 +491,17 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
         {
             RegVloc => ReadVloc(),
             RegVint => _vint,
+            RegVdc0 => _vdc0,
+            RegVdc1 => _vdc1,
+            RegFv0a => _fv0a,
+            RegFv1a => _fv1a,
+            RegAvdi => _avdi,
+            RegVdli => _vdli,
+            RegVcfg => _vcfg,
+            RegDmt0 => _dmt0,
+            RegDmt1 => _dmt1,
+            RegLfsr => _lfsr,
+            RegVrst => _vrst,
             _ => 0u,
         };
     }
@@ -491,14 +516,55 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
             case RegVint:
                 WriteVint(data, clear);
                 break;
+            case RegVdc0:
+            case RegVdc1:
+            case RegFv0a:
+            case RegFv1a:
+            case RegAvdi:
+            case RegVdli:
+            case RegVcfg:
+            case RegDmt0:
+            case RegDmt1:
+            case RegLfsr:
+            case RegVrst:
+                SetRegisterValue(byteOffset, data);
+                break;
+        }
+    }
+
+    private void SetRegisterValue(uint byteOffset, uint data)
+    {
+        switch (byteOffset)
+        {
+            case RegVdc0:
+                _vdc0 = data;
+                break;
+            case RegVdc1:
+                _vdc1 = data;
+                break;
             case RegFv0a:
                 _fv0a = data;
                 break;
             case RegFv1a:
                 _fv1a = data;
                 break;
+            case RegAvdi:
+                _avdi = data;
+                break;
+            case RegVdli:
+                _vdli = data;
+                break;
             case RegVcfg:
                 _vcfg = data;
+                break;
+            case RegDmt0:
+                _dmt0 = data;
+                break;
+            case RegDmt1:
+                _dmt1 = data;
+                break;
+            case RegLfsr:
+                _lfsr = data;
                 break;
             case RegVrst:
                 _vrst = data;

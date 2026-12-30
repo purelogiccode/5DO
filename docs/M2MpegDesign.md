@@ -112,7 +112,7 @@ reference-picture decoding, formatting, and full machine state.
   `M2BattleTrystMpegTests.cs`): I/P/B decoder vectors, register/parser state,
   read-ahead stepping, buffer refill, cropped B rewind, 32 bpp and CSC/dithered
   16 bpp formatting, save-state round trip, machine interrupt wiring, and a
-  media-gated Battle Tryst FMV save/resume test.
+  media-gated Battle Tryst FMV save/resume test with pinned VDU display hashes.
 - Decoder oracle cross-check: an ffmpeg-generated MPEG-1 elementary stream
   (64x48, I/P/B, AC coefficients) decoded byte-for-byte identical YUV planes to
   the local `m2mpegd` reference decoder.
@@ -123,9 +123,12 @@ reference-picture decoding, formatting, and full machine state.
 - Live Battle Tryst run with local ROM/CHD: MPEG decoding begins at ~15.2 s and
   produces ~884 pictures over 45 s (~30 pictures/s), `LastDecodeError` remains
   null, and the game task continues normally. `M2BattleTrystMpegTests` runs to
-  16.5 s and verifies state save at 15.6 s resumes to byte-identical final state.
+  16.5 s, pins non-black rendered VDU frame hashes at 15.6 s (`0x6758F90E`, 106,450
+  non-black pixels) and 16.5 s (`0xC0AAF000`, 106,258 non-black pixels), and verifies
+  state save at 15.6 s resumes to the same displayed frames and byte-identical
+  final state.
 - Local artifacts/captures used for these checks remain under the gitignored
   temporary/artifacts area and are not committed.
-- Remaining: MPEG Layer II audio decoding (home/guest folio work), end-to-end
-  video display/FMV checkpoints for Battle Tryst beyond the decode path, and
-  performance profiling of decoder throughput in long runs.
+- Remaining: MPEG Layer II audio decoding (home/guest folio work), Battle Tryst
+  gameplay/service-menu checkpoints beyond the FMV display path, and performance
+  profiling of decoder throughput in long runs.

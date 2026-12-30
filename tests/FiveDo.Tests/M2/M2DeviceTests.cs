@@ -653,6 +653,53 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void Vdu_RegisterReadbackAndLaneWrites()
+    {
+        var scheduler = new M2Scheduler();
+        var timing = M2ScreenTiming.Create(M2RasterPreset.Ntsc);
+        var vdu = new M2Vdu(scheduler, timing);
+        var registers = new (uint Offset, uint Value)[]
+        {
+            (0x08, 0x0360_0000),
+            (0x0C, 0x0020_0000),
+            (0x10, 0x4001_2340),
+            (0x14, 0x4001_6780),
+            (0x1C, 0xFFE3_FF8C),
+            (0x20, 0x1460_0000),
+            (0x24, 0x4000_0000),
+            (0x28, 0x1122_3344),
+            (0x2C, 0x5566_7788),
+            (0x30, 0x9ABC_DEF0),
+            (0x34, 0x0000_0002),
+        };
+        foreach ((uint offset, uint value) in registers)
+        {
+            vdu.WriteUInt32(offset, value);
+            Assert.Equal(value, vdu.ReadUInt32(offset));
+        }
+
+        Assert.Equal(0x1122, vdu.ReadUInt16(0x28));
+        Assert.Equal(0x3344, vdu.ReadUInt16(0x2A));
+        Assert.Equal(0x11, vdu.ReadByte(0x28));
+        Assert.Equal(0x44, vdu.ReadByte(0x2B));
+
+        vdu.WriteUInt16(0x2C, 0xAABB);
+        vdu.WriteUInt16(0x2E, 0xCCDD);
+        vdu.WriteByte(0x2D, 0xEE);
+        Assert.Equal(0xAAEE_CCDDu, vdu.ReadUInt32(0x2C));
+        Assert.Equal(0xEE, vdu.ReadByte(0x2D));
+
+        vdu.ParseDisplayControlWord(0x8000_0000u | 0x0002_0000u);
+        Assert.Equal(0x0200_0000u, vdu.ReadUInt32(0x08));
+        vdu.ParseDisplayControlWord(0x9000_0000u | 0x0000_8000u);
+        Assert.Equal(0x0100_0000u, vdu.ReadUInt32(0x0C));
+        vdu.ParseAvWord(0xA000_0000u | (0x123u << 18) | 0x0002_0000u | (0x155u << 6) | 0x20u | 0x10u | 0x04u | 0x02u);
+        Assert.Equal((0x123u << 21) | (0x155u << 7) | 0x08u, vdu.ReadUInt32(0x1C));
+        vdu.ParseListControlWord(0xC000_0000u | 0x0080_0000u | 0x0000_2000u | 0x0000_1000u);
+        Assert.Equal(0x0400_0000u, vdu.ReadUInt32(0x20));
+    }
+
+    [Fact]
     public void Vdu_Renders16BppDisplayListWithPixelDoubling()
     {
         var scheduler = new M2Scheduler();

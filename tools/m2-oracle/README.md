@@ -166,7 +166,7 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 162 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 163 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
@@ -229,11 +229,17 @@ they are local-only and must not be committed because they contain game code.
   `m_vtotal` derived from the visible area and MAME's row-pitch/doubling behavior;
   writes MAME would spill past a row are clipped per row, which leaves all rows that
   the next scanline overwrites identical and keeps unused rows black.
-- Remaining M3 gaps: title/attract comparisons need the game-task display-list setup
-  timing (TE rasterization is now implemented). MAME's interlace TODO remains for the
-  arcade presets; the separate home two-field timing now implements `VLOC` VIDEOFIELD,
-  alternating `FV0A`/`FV1A` field display lists, and combined 768x524/640x480 480i
-  frames, with PAL/raw raster timing and exact vertical filtering still open.
+- VDU register-file evidence: Portfolio's `bdavideo`/`firq` paths preserve `VRST` and
+  read `VINT`/`VLOC`, while `m2vdl.h` documents `VDC0/1`, `AVDI`, `VDLI`, `VCFG`,
+  `DMT0/1`, and `LFSR` fields. `M2Vdu` now exposes direct 8/16/32-bit readback/writes
+  for VDC0/VDC1, FV0A/FV1A, AVDI, VDLI, VCFG, DMT0/DMT1, LFSR, and VRST, including
+  values loaded by VDL commands; a committed test covers register round-trips and
+  lane writes. Remaining M3 gaps: title/attract comparisons need the game-task
+  display-list setup timing (TE rasterization is now implemented). MAME's interlace
+  TODO remains for the arcade presets; the separate home two-field timing now
+  implements `VLOC` VIDEOFIELD, alternating `FV0A`/`FV1A` field display lists, and
+  combined 768x524/640x480 480i frames, with PAL/raw raster timing and exact vertical
+  filtering still open.
 
 ### M4 DSPP oracle details
 
@@ -363,9 +369,10 @@ they are local-only and must not be committed because they contain game code.
   screenshots of early boot checkpoints for Evil Night/Hell Night, but not in the
   emulated framebuffer; compare framebuffer dumps or later checkpoints for exact game
   parity. Battle Tryst, Heat of Eleven '98, Evil Night and Hell Night still need
-  service-menu and input/gameplay validation; Battle Tryst MPEG-1 video decoding is
-  now implemented and locally validated (see the MPEG section below), while end-to-end
-  FMV display checkpoints and MPEG audio remain.
+  service-menu and input/gameplay validation; Battle Tryst MPEG-1 video decoding and
+  end-to-end VDU display hashes/save-resume parity are implemented and locally
+  validated (see the MPEG section below), while MPEG audio and title gameplay
+  checkpoints remain.
 - `World Soccer Championship JAA` raw cue/bin mounts as OperaFS (9 entries, 7,758,673-byte
   `launchMe.m2`) and with the `heatof11` configuration matches MAME 0.289 at 5 s
   `DEVICE CHECK` (`VER.: JAA`) and at the subsequent black screen (10 s); both stop at
@@ -622,11 +629,14 @@ they are local-only and must not be committed because they contain game code.
   - Committed tests: `tests/FiveDo.Tests/M2/M2MpegTests.cs` (synthetic I/P/B vectors,
     register/parser/refill/cropped-B, formatter, interrupts, state round-trip) and
     `M2BattleTrystMpegTests.cs` (local-media-gated Battle Tryst FMV save at 15.6 s,
-    resume to 16.5 s with byte-identical final state). Total M2 tests: 116 passing.
+    resume to 16.5 s with byte-identical final state). The Battle Tryst test also
+    pins non-black rendered VDU display frame hashes at 15.6 s (`0x6758F90E`, 106,450
+    non-black pixels) and 16.5 s (`0xC0AAF000`, 106,258 non-black pixels) and verifies
+    restored display parity. Total M2 tests: 163 passing.
 - MAME itself still only stubs `m2_mpeg_device`; the local MiSTer helper was used as
   a conformance oracle only (GPL-3 tree not translated). Design/register details are
-  in `docs/M2MpegDesign.md`. Remaining MPEG work: Layer II audio, end-to-end Battle
-  Tryst FMV display checkpoints and title integration.
+  in `docs/M2MpegDesign.md`. Remaining MPEG work: Layer II audio, Battle Tryst
+  gameplay/service-menu checkpoints beyond FMV display, and title integration.
 
 ### M5 Triangle Engine oracle details
 

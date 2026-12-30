@@ -50,15 +50,15 @@ Landed on the branch:
   interrupts lines 26/20).
 - **Audio:** DSPP Bulldog core, YMZ280B, CD-DA, WAV capture, deterministic 44.1 kHz
   mixer.
-- **Validation:** 143 M2 tests passing (3 new TE regular-TEXLOAD/literal-sampling tests
-  since the control-port pass, 6 SplitterJr home battery/RTC tests, and 5 home MicroSlot
-  storage tests; 3,598 solution tests passing); all six arcade sets reach
-  attract/boot checkpoints with MAME frame parity; Total Vice gameplay audio and frames
-  validated through 40 s; YMZ280B real-set audio and M48T58 lane mapping fixed. Battle
-  Tryst MPEG-1 FMV video decodes live from ~15.2 s at ~30 pictures/s with zero decode
-  errors and save/resume parity through 16.5 s; local reference-decoder comparisons are
-  byte-identical (ffmpeg I/P/B stream and 32 real Battle Tryst pictures replayed through
-  `m2mpeg_unit`).
+- **Validation:** 163 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
+  tests, 6 SplitterJr home battery/RTC tests, 5 home MicroSlot storage tests, VDU
+  register readback/lane writes, and Battle Tryst FMV display checkpoints; 3,618
+  solution tests passing); all six arcade sets reach attract/boot checkpoints with
+  MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
+  YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
+  decodes live from ~15.2 s at ~30 pictures/s with zero decode errors and save/resume
+  parity through 16.5 s; local reference-decoder comparisons are byte-identical
+  (ffmpeg I/P/B stream and 32 real Battle Tryst pictures replayed through `m2mpeg_unit`).
 - **Home track (2026-12-30):** `CreateHomeFz35s()`, `M2RasterPreset.HomeNtsc`, and
   `M2Cde.HomeSystemConfig` boot the verified FZ-35S BIOS through DIPIR; the new CDE CD
   command/status FIFO, CD DMA channels, and original-C# LCCD drive model load the signed
@@ -114,7 +114,11 @@ Landed on the branch:
   `0x49` mouse and `0x41` stereo-glasses devices after the M2 pad chain, with the
   mouse ten-bit delta/button report, glasses output state decoding, and serialized
   pod settings in machine state version 18; two tests cover mouse/glasses encoding,
-  output decoding and delta clamping (162 M2 tests). Home prototype ISOs also
+  output decoding and delta clamping (162 M2 tests). The VDU/FMV checkpoint pass makes
+  VDU registers VDC0/1, FV0A/1A, AVDI, VDLI, VCFG, DMT0/1, LFSR, and VRST readable and
+  writable through 8/16/32-bit lanes, and extends the Battle Tryst MPEG test to pin
+  non-black VDU display frame hashes at 15.6/16.5 s and verify display parity after
+  save-state restore (163 M2 tests; state version stays 18). Home prototype ISOs also
   mount with `OperaFileSystem`; physical/signed card media validation remains open,
   along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
@@ -229,9 +233,10 @@ a media-gated Battle Tryst FMV save/resume test. Local oracle validation: ffmpeg
 MPEG-1 I/P/B stream byte-identical to the MiSTer `m2mpegd` reference decoder; 32 real
 Battle Tryst pictures replay through `m2mpeg_unit` with identical bookkeeping and
 formatter rows (0 failures); live Battle Tryst decodes ~30 pictures/s from ~15.2 s
-with zero decode errors. Remaining: MPEG audio Layer II decoder, end-to-end FMV
-display checkpoints/gameplay validation, and MPEG state-version documentation in
-title integration docs.
+with zero decode errors. The media-gated Battle Tryst test now also pins rendered VDU
+FMV frame hashes at 15.6/16.5 s (0x6758F90E / 0xC0AAF000) and verifies save-state
+display parity. Remaining: MPEG audio Layer II decoder, Battle Tryst
+gameplay/service-menu validation, and title integration docs.
 
 ### C2. Audio parity
 - Match MAME's default YMZ280B stream resampling (lofi/HQ configuration as applicable)
@@ -494,8 +499,9 @@ Test expansion targets:
    against interpreter on boot traces and benchmark workload.
 4. ~~Start the MPEG device/decoder design note and evaluate a pure-C# ISO 11172-2/audio
    implementation approach.~~ Done 2026-12-30: pure-C# MPEG unit + ISO 11172-2 video
-   decoder implemented and validated (`docs/M2MpegDesign.md`); next MPEG work is Layer II
-   audio and end-to-end Battle Tryst FMV display checkpoints.
+   decoder implemented and validated (`docs/M2MpegDesign.md`); Battle Tryst FMV display
+   hashes/save-resume parity are now pinned, with Layer II audio and deeper title
+   validation remaining.
 5. ~~Keep home LCCD work queued after arcade MVP or in parallel only with dedicated
    ownership; home MPEG reuse can now build on `M2Mpeg`/`M2Mpeg1VideoDecoder`.~~
    Done 2026-12-30: LCCD/CDE CD path lands with signed prototype boot, followed by

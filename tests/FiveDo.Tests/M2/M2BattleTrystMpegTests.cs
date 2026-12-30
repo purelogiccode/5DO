@@ -1,5 +1,7 @@
+using System;
 using System.IO;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using FiveDo.Core;
 using FiveDo.M2;
 using FiveDo.Storage;
@@ -44,6 +46,9 @@ public sealed class M2BattleTrystMpegTests
         Assert.Null(machine.Mpeg.LastDecodeError);
         ulong savedPictureCount = machine.Mpeg.PictureCount;
         Assert.True(savedPictureCount > 0);
+        (uint savedFrameHash, int savedNonBlack) = AnalyzeVisibleFrame(machine);
+        Assert.Equal(0x6758_F90Eu, savedFrameHash);
+        Assert.Equal(106_450, savedNonBlack);
         byte[] savedState = SaveStateBytes(machine);
         for (ulong ms = SaveMs; ms < EndMs; ms++)
         {
@@ -53,6 +58,10 @@ public sealed class M2BattleTrystMpegTests
         Assert.Null(machine.Mpeg.LastDecodeError);
         ulong finalPictureCount = machine.Mpeg.PictureCount;
         Assert.True(finalPictureCount > savedPictureCount);
+        (uint finalFrameHash, int finalNonBlack) = AnalyzeVisibleFrame(machine);
+        Assert.Equal(0xC0AA_F000u, finalFrameHash);
+        Assert.Equal(106_258, finalNonBlack);
+        Assert.NotEqual(savedFrameHash, finalFrameHash);
         byte[] finalState = SaveStateBytes(machine);
 
         using ITrackedDiscSource restoredDisc = OpenDisc(BattleTrystChd);
@@ -64,6 +73,9 @@ public sealed class M2BattleTrystMpegTests
             restoredDisc);
         restored.LoadState(new StateReader(savedState));
         Assert.Equal(savedPictureCount, restored.Mpeg.PictureCount);
+        (uint restoredSavedHash, int restoredSavedNonBlack) = AnalyzeVisibleFrame(restored);
+        Assert.Equal(savedFrameHash, restoredSavedHash);
+        Assert.Equal(savedNonBlack, restoredSavedNonBlack);
         for (ulong ms = SaveMs; ms < EndMs; ms++)
         {
             restored.RunMilliseconds(1);
@@ -71,7 +83,35 @@ public sealed class M2BattleTrystMpegTests
 
         Assert.Null(restored.Mpeg.LastDecodeError);
         Assert.Equal(finalPictureCount, restored.Mpeg.PictureCount);
+        (uint restoredFinalHash, int restoredFinalNonBlack) = AnalyzeVisibleFrame(restored);
+        Assert.Equal(finalFrameHash, restoredFinalHash);
+        Assert.Equal(finalNonBlack, restoredFinalNonBlack);
         Assert.Equal(finalState, SaveStateBytes(restored));
+    }
+
+    private static (uint Hash, int NonBlack) AnalyzeVisibleFrame(M2Machine machine)
+    {
+        M2RawFrame frame = machine.Vdu.RenderFrame(0);
+        M2FrameCrop crop = frame.Crop ?? new M2FrameCrop(0, 0, frame.Width, frame.Height);
+        Span<uint> pixels = MemoryMarshal.Cast<byte, uint>(frame.Pixels.Span);
+        uint hash = 2_166_136_261u;
+        int nonBlack = 0;
+        for (int y = 0; y < crop.Height; y++)
+        {
+            int row = (crop.Y + y) * frame.Width + crop.X;
+            for (int x = 0; x < crop.Width; x++)
+            {
+                uint pixel = pixels[row + x];
+                if (pixel != 0xFF00_0000u)
+                {
+                    nonBlack++;
+                }
+
+                hash = unchecked((hash ^ pixel) * 16_777_619u);
+            }
+        }
+
+        return (hash, nonBlack);
     }
 
     private static ITrackedDiscSource OpenDisc(string path)
