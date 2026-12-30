@@ -178,6 +178,7 @@ they are local-only and must not be committed because they contain game code.
   state round-trip, M48T58 BCD
   rollover plus bus lane-mask/deterministic-clock mapping, SplitterJr RTC/NVRAM serial
   protocol/clock tests, MicroSlot status/DIPIR/storage-card read-write/state tests,
+  PCMCIA detect/window/VISA-download/state tests,
   tracked-disc adapter behavior, CD-DA
   little-endian/cross-sector streaming, MODE SELECT volume gains, rational DAC cadence
   and mixer routing, WAV capture writer, machine state round-trip, M1 MAME trace replay,
@@ -406,7 +407,9 @@ they are local-only and must not be committed because they contain game code.
   two-field 480i interlace added no serialized state. State version 11 adds the control
   port (`M2CtrlPort`) registers and DMA state; state version 12 adds the home
   SplitterJr battery-backed RTC/NVRAM state; state version 13 adds the home CDE
-  MicroSlot controller, input FIFO, card parser, and optional card image state.
+  MicroSlot controller, input FIFO, card parser, and optional card image state;
+  state version 14 adds home PCMCIA slot configuration, VISA download state, and
+  optional synthetic card memory images.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -470,10 +473,24 @@ they are local-only and must not be committed because they contain game code.
   `OUTDOWNLOAD`), storage-card read/write and out-of-range reads, clock/reset/cardless
   status, MicroSlot state round-trip with queued response and card mutation, and home
   machine state round-trip with an inserted card. Cardless `ponponland` boot remains
-  unchanged; PCMCIA slots 5-7 remain cardless and physical/signed MicroCard media
-  validation remains open.
-- Remaining home work: home I/O/PCMCIA slots 5-7, physical/signed MicroCard media
-  validation, additional control-port pod types and
+  unchanged; physical/signed MicroCard media validation remains open.
+- PCMCIA evidence: Portfolio's `Dipir` PCMCIA channel and `pcmciaslot` driver use
+  `CDE_DEV_DETECT`, `CDE_DEV_STATE`, `CDE_DEV_ERROR`, `CDE_DEV5/6/7_CONF`,
+  `CDE_DEV5/6/7_VISA_CONF`, and `CDE_DEVx_SETUP`/`CYCLE_TIME`. `M2Pcmcia` implements
+  the device-detect and write-protect bits, set/clear configuration registers, setup/
+  cycle timing readback, common/attribute memory windows for synthetic cards in home
+  slots 5 and 6, and serial little-endian VISA ROM download (`CDE_VISA_CONF_DOWNLOAD`
+  rising edge; attribute space fetches the next 32-bit word, common space resets the
+  ROM index). Slot 5 preserves the existing Konami I/O windows and slot 7 stays
+  register-only because of SplitterJr/CR589. `M2BoardConfig.HasPcmcia` enables the
+  home path while arcade boards remain cardless; machine state version 14 serializes
+  slot configuration, VISA state, and card memory. Five committed tests cover
+  detect/probe and arcade cardless behavior, common/attribute window access, write
+  protection, VISA word sequencing, setup/cycle/slot-7/reset behavior, and machine
+  state round-trip. Cardless `ponponland` boot remains unchanged; physical/signed
+  PCMCIA media validation remains open.
+- Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
+  persistence, additional control-port pod types and
   pad audio-output commands, PAL/vertical-interpolation refinement, and other prototype
   media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
   by 16 bytes (old dump padding artifact), not because of an OperaFS parser gap.

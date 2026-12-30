@@ -11,13 +11,13 @@ namespace FiveDo.M2;
 /// Includes both PowerPC 602 CPUs, shared RAM and boot ROM, the BDA register
 /// blocks (PowerBus, memory controller, display-list VDU, Triangle Engine shell,
 /// DSPP Bulldog core, control port, MPEG unit and decoder), the CDE ASIC (including
-/// the home MicroSlot storage controller), CR589 ATAPI drive, 93C46 EEPROM, Konami
-/// I/O windows, an optional M48T58 timekeeper, and the optional home SplitterJr
-/// battery-backed RTC/NVRAM.
+/// the home MicroSlot and PCMCIA storage controllers), CR589 ATAPI drive, 93C46
+/// EEPROM, Konami I/O windows, an optional M48T58 timekeeper, and the optional home
+/// SplitterJr battery-backed RTC/NVRAM.
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 13;
+    private const uint StateVersion = 14;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
@@ -37,6 +37,8 @@ public sealed class M2Machine
     /// <param name="ymz280bRom">Optional YMZ280B sample ROM for boards that have the sound chip.</param>
     /// <param name="batteryImage">Optional 15-byte SplitterJr battery-backed NVRAM image for home boards.</param>
     /// <param name="microCardImage">Optional MicroCard memory/ROM image inserted in the home MicroSlot.</param>
+    /// <param name="pcmciaSlot5Card">Optional PCMCIA card inserted in home slot 5.</param>
+    /// <param name="pcmciaSlot6Card">Optional PCMCIA card inserted in home slot 6.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="config"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when the boot ROM is empty or too large.</exception>
     public M2Machine(
@@ -47,7 +49,9 @@ public sealed class M2Machine
         ITrackedDiscSource? disc = null,
         ReadOnlySpan<byte> ymz280bRom = default,
         ReadOnlySpan<byte> batteryImage = default,
-        ReadOnlySpan<byte> microCardImage = default)
+        ReadOnlySpan<byte> microCardImage = default,
+        M2PcmciaCard? pcmciaSlot5Card = null,
+        M2PcmciaCard? pcmciaSlot6Card = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         if (bootRom.IsEmpty || bootRom.Length > M2Constants.BootRomSize)
@@ -86,7 +90,9 @@ public sealed class M2Machine
             config.HasLccd ? disc : null,
             config.HasLccd,
             config.HasMicroSlot,
-            microCardImage);
+            microCardImage,
+            pcmciaSlot5Card: config.HasPcmcia ? pcmciaSlot5Card : null,
+            pcmciaSlot6Card: config.HasPcmcia ? pcmciaSlot6Card : null);
         Cr589 = new M2Cr589(Scheduler, disc);
         Cr589.IrqHandler = state => _ataIrq = state;
         Timekeeper = config.HasTimekeeper ? new M2M48T58(Scheduler, timekeeperImage) : null;
@@ -491,6 +497,42 @@ public sealed class M2Machine
         bus.Map(0x37C0_0010, 0x0000_0010, Sio, "konami-sio");
         bus.Map(0x37E0_0000, 0x0000_0010, Io1, "konami-io1");
         bus.Map(0x3F00_0000, 0x0100_0000, Cr589, "ata-cr589");
+        if (Config.HasPcmcia)
+        {
+            MapPcmciaWindows(bus);
+        }
+    }
+
+    private void MapPcmciaWindows(M2Bus bus)
+    {
+        const uint Slot5Base = 0x3400_0000;
+        const uint Slot6Base = 0x3800_0000;
+        const uint SlotSize = 0x0400_0000;
+
+        MapPcmciaWindow(bus, 5, Slot5Base, Slot5Base + 0x02C0_0000, Slot5Base);
+        if (Timekeeper is null)
+        {
+            MapPcmciaWindow(bus, 5, 0x36C0_0000, 0x3740_0000, Slot5Base);
+        }
+        else
+        {
+            MapPcmciaWindow(bus, 5, 0x36C0_4000, 0x3740_0000, Slot5Base);
+        }
+
+        MapPcmciaWindow(bus, 5, 0x3740_0008, 0x37A0_0020, Slot5Base);
+        MapPcmciaWindow(bus, 5, 0x37A0_0040, 0x37C0_0010, Slot5Base);
+        MapPcmciaWindow(bus, 5, 0x37C0_0020, 0x37E0_0000, Slot5Base);
+        MapPcmciaWindow(bus, 5, 0x37E0_0010, Slot6Base, Slot5Base);
+        MapPcmciaWindow(bus, 6, Slot6Base, Slot6Base + SlotSize, Slot6Base);
+    }
+
+    private void MapPcmciaWindow(M2Bus bus, int slot, uint rangeStart, uint rangeEnd, uint slotBase)
+    {
+        bus.Map(
+            rangeStart,
+            rangeEnd - rangeStart,
+            new M2PcmciaWindow(Cde.Pcmcia, slot, rangeStart - slotBase),
+            FormattableString.Invariant($"pcmcia-slot{slot}"));
     }
 
     private void WireCallbacks()

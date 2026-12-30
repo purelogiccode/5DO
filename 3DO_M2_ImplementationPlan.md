@@ -89,9 +89,13 @@ Landed on the branch:
   storage-card read/write protocol), moving machine state to version 13; five tests
   cover cardless/reset/arcade behavior, DIPIR storage-card reads, downloadable and
   read/write storage-card sequences, MicroSlot state round-trip, and machine state
-  round-trip with a card image. Home prototype ISOs also mount with `OperaFileSystem`;
-  PCMCIA slots 5-7 and physical/signed card media validation remain open, along with
-  other prototype media.
+  round-trip with a card image. `M2Pcmcia`/`M2PcmciaCard` add home CDE PCMCIA slots
+  5-7 registers, setup/cycle readback, slot 5/6 common/attribute windows, synthetic
+  little-endian VISA ROM download, and optional card images, moving machine state to
+  version 14; five tests cover probe/memory access, write-protect/arcade cardless
+  behavior, VISA sequencing, setup/cycle/slot-7/reset behavior, and machine state
+  round-trip. Home prototype ISOs also mount with `OperaFileSystem`; physical/signed
+  card media validation remains open, along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
   PPC602 decoded block cache/managed IL JIT, 16-cycle machine batching with per-cycle
   scheduler time reporting, shared cross-CPU code-page invalidation, VDU raster fast
@@ -318,7 +322,8 @@ behavioral reference; the implementation is original C#.
   MMDMA byte-for-byte parity, and 16/32-bit literal sampling; local probing progresses
   from the `ponponland` startup-disk menu through loading to the title card and
   no-input attract sequence. No serialized state changed at the time (state version
-  11; the SplitterJr and MicroSlot passes below move it through versions 12-13).
+  11; the SplitterJr, MicroSlot, and PCMCIA passes below move it through versions
+  12-14).
 - ~~Implement the home SplitterJr battery-backed RTC/NVRAM at `0x3d000000`.~~ **Done
   2026-12-30.** `M2SplitterJr` implements the Portfolio `batt` folio serial protocol:
   four byte lines (`/CS`, write/read select, clock, data), nibble modes 2/3 for the
@@ -344,14 +349,27 @@ behavioral reference; the implementation is original C#.
   cover cardless/clock-reset/arcade-stub behavior, DIPIR storage-card reads,
   downloadable and read/write storage-card sequences, MicroSlot state round-trip with
   queued response/card writes, and home machine state round-trip with an inserted
-  card. PCMCIA slots 5-7 remain cardless and physical/signed MicroCard media validation
-  remains open; cardless `ponponland` boot is unchanged.
+  card. Physical/signed MicroCard media validation remains open; cardless `ponponland`
+  boot is unchanged.
+- ~~Implement home CDE PCMCIA slot configuration, memory windows, and synthetic cards.~~
+  **Done 2026-12-30.** `M2Pcmcia`/`M2PcmciaCard` model `CDE_DEV_DETECT`,
+  `CDE_DEV_STATE`, `CDE_DEV_ERROR`, `CDE_DEV5/6/7_CONF`, `CDE_DEV5/6/7_VISA_CONF`,
+  set/clear register semantics, `CDE_DEVx_SETUP`/`CYCLE_TIME` readback, optional
+  per-slot common/attribute card memory with write protection, and serial little-endian
+  VISA configuration-ROM download. `CreateHomeFz35s()` sets `HasPcmcia` and maps slot
+  5/6 windows (leaving existing Konami windows in place and keeping slot 7
+  register-only); arcade boards remain cardless. Slot/card state is serialized in
+  machine state version 14. Five tests cover detect/common/attribute window access,
+  write-protect/arcade behavior, VISA word sequencing, setup/cycle/slot-7/reset
+  behavior, and machine state round-trip; cardless `ponponland` boot is unchanged.
+  Physical/signed PCMCIA media validation remains open.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
   media-gated test). Unsigned `multimega.iso` is rejected by the retail RSA check.
-- Add remaining home I/O, PCMCIA slots 5-7/card persistence, and EEPROM/NVRAM behavior;
-  MicroSlot/MicroCard protocol is implemented with optional synthetic images.
+- Add remaining home I/O, PCMCIA card persistence/media validation, and EEPROM/NVRAM
+  behavior; MicroSlot/MicroCard and PCMCIA protocol are implemented with optional
+  synthetic card images.
 - Validate `multimega`, `poly-wip4`, `ponponland`, Olds disc 2, Shooter 2D; document
   `imsa racing.chd` 16-byte dump offset and missing Oldsmobile disc 1.
 - Record home tests as local-media-gated; do not commit BIOS/ISO assets.
@@ -409,6 +427,6 @@ Test expansion targets:
    two-field 480i interlace, the control-port/M2-pad input path, TE regular
    `TEXLOAD`/literal-sampling support, SplitterJr home RTC/NVRAM, and the CDE
    MicroSlot/MicroCard storage protocol; local probing reaches the prototype
-   startup-disk menu/loading/title and no-input attract sequence. Next home work is
-   PCMCIA slots 5-7, physical/signed card media validation, and broader prototype
-   media validation.
+   startup-disk menu/loading/title and no-input attract sequence, plus PCMCIA
+   slots 5-7 registers/memory windows/VISA download. Next home work is physical/signed
+   card media and persistence validation, and broader prototype media validation.

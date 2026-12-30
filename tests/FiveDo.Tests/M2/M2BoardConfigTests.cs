@@ -40,6 +40,7 @@ public sealed class M2BoardConfigTests
             Assert.Equal(item.HasTimekeeper, config.HasTimekeeper);
             Assert.False(config.HasSplitterJr);
             Assert.False(config.HasMicroSlot);
+            Assert.False(config.HasPcmcia);
             Assert.Equal(item.HasYmz280b, config.HasYmz280b);
             Assert.Equal(item.Profile, config.InputProfile);
             Assert.Equal(item.GunXMax, config.GunXMax);
@@ -76,6 +77,7 @@ public sealed class M2BoardConfigTests
         Assert.False(config.HasTimekeeper);
         Assert.True(config.HasSplitterJr);
         Assert.True(config.HasMicroSlot);
+        Assert.True(config.HasPcmcia);
         Assert.False(config.HasYmz280b);
         Assert.Equal(M2Cde.HomeSystemConfig, config.SystemConfig);
         Assert.Equal(0xFFFF_F7FBu, config.SystemConfig);

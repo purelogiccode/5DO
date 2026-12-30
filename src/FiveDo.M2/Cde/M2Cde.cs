@@ -35,10 +35,19 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     private const uint RegResetCntl = 0x020;
     private const uint RegCdCmdWrt = 0x028;
     private const uint RegCdStsRd = 0x02C;
+    private const uint RegDevDetect = 0x200;
     private const uint RegBblock = 0x204;
     private const uint RegBblockEn = 0x208;
+    private const uint RegDev5Conf = 0x20C;
+    private const uint RegDevState = 0x210;
+    private const uint RegDev6Conf = 0x214;
+    private const uint RegDev5VisaConf = 0x218;
+    private const uint RegDev6VisaConf = 0x21C;
     private const uint RegUniqIdCmd = 0x220;
     private const uint RegUniqIdRd = 0x224;
+    private const uint RegDevError = 0x228;
+    private const uint RegDev7Conf = 0x22C;
+    private const uint RegDev7VisaConf = 0x230;
     private const uint RegSystemConf = 0x280;
     private const uint RegVisaDis = 0x284;
     private const uint RegMicroRws = 0x290;
@@ -102,6 +111,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     private readonly bool _hasMicroSlot;
     private readonly M2LccdDrive _lccd;
     private readonly M2MicroSlot _microSlot;
+    private readonly M2Pcmcia _pcmcia;
     private readonly Queue<uint> _pendingCdCommands = new();
     private readonly Queue<byte[]> _pendingStatusPackets = new();
     private readonly byte[] _statusFifo = new byte[CdStatusFifoLength];
@@ -144,6 +154,8 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     /// <param name="microCardImage">Optional MicroCard memory/ROM image inserted in slot 0.</param>
     /// <param name="microCardId">MicroCard ID byte returned by OUTIDENTIFY.</param>
     /// <param name="microCardSlot">MicroSlot slot number containing the card (0-3).</param>
+    /// <param name="pcmciaSlot5Card">Optional PCMCIA card inserted in slot 5.</param>
+    /// <param name="pcmciaSlot6Card">Optional PCMCIA card inserted in slot 6.</param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="microCardSlot"/> is outside 0-3.</exception>
     public M2Cde(
@@ -155,7 +167,9 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         bool hasMicroSlot = true,
         ReadOnlySpan<byte> microCardImage = default,
         byte microCardId = 0,
-        int microCardSlot = 0)
+        int microCardSlot = 0,
+        M2PcmciaCard? pcmciaSlot5Card = null,
+        M2PcmciaCard? pcmciaSlot6Card = null)
     {
         ArgumentNullException.ThrowIfNull(scheduler);
         ArgumentNullException.ThrowIfNull(cpu1Bus);
@@ -164,6 +178,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         _hasLccd = hasLccd;
         _hasMicroSlot = hasMicroSlot;
         _microSlot = new M2MicroSlot(hasMicroSlot ? microCardImage : default, microCardId, microCardSlot);
+        _pcmcia = new M2Pcmcia(pcmciaSlot5Card, pcmciaSlot6Card);
         _cdReadyTimer = scheduler.CreateTimer("cde-cd-ready", OnCdReadyTimer);
         _cdCommandTimer = scheduler.CreateTimer("cde-cd-command", OnCdCommandTimer);
         _cdStatusTimer = scheduler.CreateTimer("cde-cd-status", OnCdStatusTimer);
@@ -208,6 +223,9 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
 
     /// <summary>Gets the MicroSlot controller and optional inserted card.</summary>
     public M2MicroSlot MicroSlot => _microSlot;
+
+    /// <summary>Gets the home PCMCIA slot configuration and card model.</summary>
+    public M2Pcmcia Pcmcia => _pcmcia;
 
     /// <summary>Gets the number of DMA transfers started on channel 0 and 1.</summary>
     public ulong DmaTransferCount { get; private set; }
@@ -254,6 +272,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         _cdStatusTimer.Cancel();
         _lccd.Reset();
         _microSlot.Reset();
+        _pcmcia.Reset();
         DmaTransferCount = 0;
         UpdateInterrupts();
     }
@@ -377,6 +396,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
 
         _lccd.Save(writer);
         _microSlot.Save(writer);
+        _pcmcia.Save(writer);
     }
 
     /// <inheritdoc />
@@ -443,6 +463,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
 
         _lccd.Load(reader);
         _microSlot.Load(reader);
+        _pcmcia.Load(reader);
     }
 
     private uint ReadWritableValue(uint alignedOffset)
@@ -451,6 +472,10 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         {
             RegIntStatus => _intStatus,
             RegIntEnable => _intEnable,
+            RegVisaDis => _visaDis,
+            RegDev5Conf => _pcmcia.ReadDeviceConf(5),
+            RegDev6Conf => _pcmcia.ReadDeviceConf(6),
+            RegDev7Conf => _pcmcia.ReadDeviceConf(7),
             RegDma1Cntl or RegDma2Cntl => _dmaCntl[(alignedOffset & 0x20) != 0 ? 1 : 0],
             RegDma1Cbad or RegDma2Cbad => _dmaCbad[(alignedOffset & 0x20) != 0 ? 1 : 0],
             RegDma1Cpad or RegDma2Cpad => _dmaCpad[(alignedOffset & 0x20) != 0 ? 1 : 0],
@@ -488,10 +513,28 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
                 return ReadCdStatusByte();
             case RegIntEnable:
                 return _intEnable;
+            case RegDevDetect:
+                return _pcmcia.ReadDeviceDetect();
             case RegBblock:
                 return _hasLccd ? _bblock : 0x80;
             case RegBblockEn:
                 return _bblockEn;
+            case RegDev5Conf:
+                return _pcmcia.ReadDeviceConf(5);
+            case RegDevState:
+                return _pcmcia.ReadDeviceState();
+            case RegDev6Conf:
+                return _pcmcia.ReadDeviceConf(6);
+            case RegDev5VisaConf:
+                return _pcmcia.ReadVisaConf(5);
+            case RegDev6VisaConf:
+                return _pcmcia.ReadVisaConf(6);
+            case RegDevError:
+                return _pcmcia.ReadDeviceError();
+            case RegDev7Conf:
+                return _pcmcia.ReadDeviceConf(7);
+            case RegDev7VisaConf:
+                return _pcmcia.ReadVisaConf(7);
             case RegUniqIdRd:
                 return 0xFFFF_FFFF;
             case RegSystemConf:
@@ -527,6 +570,13 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
             case RegCdDma2Ncnt:
                 return _cdDmaNcnt[CdDmaChannel(byteOffset)];
             default:
+                if (byteOffset >= RegDev0Setup && byteOffset <= RegDev7CycleTime)
+                {
+                    uint relative = byteOffset - RegDev0Setup;
+                    int device = (int)(relative >> 3);
+                    return (relative & 4) == 0 ? _bioSetup[device] : _bioCycleTime[device];
+                }
+
                 return 0;
         }
     }
@@ -585,7 +635,16 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
                 _cdReadyTimer.Schedule(M2Timing.FromMicroseconds(250));
                 break;
             case RegVisaDis:
-                _visaDis = clear ? _visaDis & ~data : data;
+                _visaDis = WriteMode(data, _visaDis, clear);
+                break;
+            case RegDev5Conf:
+                _pcmcia.WriteDeviceConf(5, data, clear);
+                break;
+            case RegDev6Conf:
+                _pcmcia.WriteDeviceConf(6, data, clear);
+                break;
+            case RegDev7Conf:
+                _pcmcia.WriteDeviceConf(7, data, clear);
                 break;
             case RegMicroRws:
                 if (_hasMicroSlot)
