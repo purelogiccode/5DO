@@ -176,7 +176,9 @@ they are local-only and must not be committed because they contain game code.
   handling on home versus arcade rasters, field-pair frame-sink delivery, control-port
   registers/`CPST`-timed DMA/pad wire-format decoding/interrupt gating/pending-transfer
   state round-trip, M48T58 BCD
-  rollover plus bus lane-mask/deterministic-clock mapping, tracked-disc adapter behavior, CD-DA
+  rollover plus bus lane-mask/deterministic-clock mapping, SplitterJr RTC/NVRAM serial
+  protocol/clock tests, MicroSlot status/DIPIR/storage-card read-write/state tests,
+  tracked-disc adapter behavior, CD-DA
   little-endian/cross-sector streaming, MODE SELECT volume gains, rational DAC cadence
   and mixer routing, WAV capture writer, machine state round-trip, M1 MAME trace replay,
   DSPP interpreter/register/branch/DMA/oscillator/SQXD/state tests, DAC/audio sink
@@ -403,7 +405,8 @@ they are local-only and must not be committed because they contain game code.
   is rejected by the retail RSA check. State version 10 covered the CDE/LCCD state and
   two-field 480i interlace added no serialized state. State version 11 adds the control
   port (`M2CtrlPort`) registers and DMA state; state version 12 adds the home
-  SplitterJr battery-backed RTC/NVRAM state.
+  SplitterJr battery-backed RTC/NVRAM state; state version 13 adds the home CDE
+  MicroSlot controller, input FIFO, card parser, and optional card image state.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -454,7 +457,23 @@ they are local-only and must not be committed because they contain game code.
   and home machine mapping/state. A local no-input `ponponland` probe confirms page
   `0x3d000000` no longer appears in the unmapped-access log while the game continues
   its attract animation.
-- Remaining home work: home I/O/PCMCIA storage, additional control-port pod types and
+- MicroSlot/MicroCard evidence: Portfolio's bootcode (`InitMicroslotForBoot`), `Dipir`
+  microcard channel, `microslot` driver, and `storagecard`/`mchan` paths access the CDE
+  `CDE_MICRO_RWS`/`WI`/`WOB`/`WO`/`STATUS` registers. `M2MicroSlot` implements clock
+  speed and reset, `CARDLESS`/`ATTN`/`INFULL`/`OUTFULL`, `OUTSYNCH`/`OUTSELECT`/
+  `OUTRESET`/`OUTIDENTIFY`/`OUTDOWNLOAD`/`OUTATTENREG`, and the storage-card 6-byte
+  read/write command stream (24-bit address, 16-bit length) with an optional card image
+  in slot 0 and configurable card ID. `M2BoardConfig.HasMicroSlot` enables the home path
+  while arcade boards keep the MAME `0x20` micro-status stub; machine state version 13
+  serializes the controller, FIFO, parser, and card image. Five committed tests model
+  the DIPIR reset/probe/read-card sequence (including attention and downloadable
+  `OUTDOWNLOAD`), storage-card read/write and out-of-range reads, clock/reset/cardless
+  status, MicroSlot state round-trip with queued response and card mutation, and home
+  machine state round-trip with an inserted card. Cardless `ponponland` boot remains
+  unchanged; PCMCIA slots 5-7 remain cardless and physical/signed MicroCard media
+  validation remains open.
+- Remaining home work: home I/O/PCMCIA slots 5-7, physical/signed MicroCard media
+  validation, additional control-port pod types and
   pad audio-output commands, PAL/vertical-interpolation refinement, and other prototype
   media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
   by 16 bytes (old dump padding artifact), not because of an OperaFS parser gap.

@@ -41,6 +41,10 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     private const uint RegUniqIdRd = 0x224;
     private const uint RegSystemConf = 0x280;
     private const uint RegVisaDis = 0x284;
+    private const uint RegMicroRws = 0x290;
+    private const uint RegMicroWi = 0x294;
+    private const uint RegMicroWob = 0x298;
+    private const uint RegMicroWo = 0x29C;
     private const uint RegMicroStatus = 0x2A0;
     private const uint RegDev0Setup = 0x240;
     private const uint RegDev7CycleTime = 0x27C;
@@ -75,7 +79,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     private const uint IntCdCmdWrtDone = 0x0000_0020;
     private const uint IntCdStsRdDone = 0x0000_0010;
     private const uint IntCdStsFlDone = 0x0000_0008;
-    private const uint MicroStatusCardless = 0x0000_0008;
+    private const uint MicroStatusArcadeInFull = 0x0000_0020;
     private const uint CdStatusReady = 0x0000_0100;
     private const uint CdStatusFifoEmptyHandshake = 0x0000_0180;
     private const int CdStatusFifoLength = 16;
@@ -95,7 +99,9 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     private readonly M2Timer _cdStatusTimer;
     private readonly M2Timer[] _dmaTimers = new M2Timer[2];
     private readonly bool _hasLccd;
+    private readonly bool _hasMicroSlot;
     private readonly M2LccdDrive _lccd;
+    private readonly M2MicroSlot _microSlot;
     private readonly Queue<uint> _pendingCdCommands = new();
     private readonly Queue<byte[]> _pendingStatusPackets = new();
     private readonly byte[] _statusFifo = new byte[CdStatusFifoLength];
@@ -134,19 +140,30 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     /// <param name="sysConfig">Board system configuration register value.</param>
     /// <param name="disc">Optional tracked disc image attached to the LCCD drive.</param>
     /// <param name="hasLccd">Whether an internal LCCD drive is attached to the CDE.</param>
+    /// <param name="hasMicroSlot">Whether the CDE MicroSlot controller is enabled.</param>
+    /// <param name="microCardImage">Optional MicroCard memory/ROM image inserted in slot 0.</param>
+    /// <param name="microCardId">MicroCard ID byte returned by OUTIDENTIFY.</param>
+    /// <param name="microCardSlot">MicroSlot slot number containing the card (0-3).</param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="microCardSlot"/> is outside 0-3.</exception>
     public M2Cde(
         M2Scheduler scheduler,
         IM2MemoryBus cpu1Bus,
         uint sysConfig = ArcadeSystemConfig,
         ITrackedDiscSource? disc = null,
-        bool hasLccd = true)
+        bool hasLccd = true,
+        bool hasMicroSlot = true,
+        ReadOnlySpan<byte> microCardImage = default,
+        byte microCardId = 0,
+        int microCardSlot = 0)
     {
         ArgumentNullException.ThrowIfNull(scheduler);
         ArgumentNullException.ThrowIfNull(cpu1Bus);
         _cpu1Bus = cpu1Bus;
         _syscfg = sysConfig;
         _hasLccd = hasLccd;
+        _hasMicroSlot = hasMicroSlot;
+        _microSlot = new M2MicroSlot(hasMicroSlot ? microCardImage : default, microCardId, microCardSlot);
         _cdReadyTimer = scheduler.CreateTimer("cde-cd-ready", OnCdReadyTimer);
         _cdCommandTimer = scheduler.CreateTimer("cde-cd-command", OnCdCommandTimer);
         _cdStatusTimer = scheduler.CreateTimer("cde-cd-status", OnCdStatusTimer);
@@ -188,6 +205,9 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
 
     /// <summary>Gets the system configuration register.</summary>
     public uint SystemConfig => _syscfg;
+
+    /// <summary>Gets the MicroSlot controller and optional inserted card.</summary>
+    public M2MicroSlot MicroSlot => _microSlot;
 
     /// <summary>Gets the number of DMA transfers started on channel 0 and 1.</summary>
     public ulong DmaTransferCount { get; private set; }
@@ -233,6 +253,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         _cdCommandTimer.Cancel();
         _cdStatusTimer.Cancel();
         _lccd.Reset();
+        _microSlot.Reset();
         DmaTransferCount = 0;
         UpdateInterrupts();
     }
@@ -355,6 +376,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         }
 
         _lccd.Save(writer);
+        _microSlot.Save(writer);
     }
 
     /// <inheritdoc />
@@ -420,6 +442,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         }
 
         _lccd.Load(reader);
+        _microSlot.Load(reader);
     }
 
     private uint ReadWritableValue(uint alignedOffset)
@@ -475,10 +498,16 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
                 return _syscfg;
             case RegVisaDis:
                 return _visaDis;
+            case RegMicroRws:
+                return _hasMicroSlot ? (uint)_microSlot.ReadRws() : 0;
+            case RegMicroWi:
+            case RegMicroWob:
+            case RegMicroWo:
+                return 0;
             case RegMicroStatus:
-                // Home Dipir needs CARDLESS (0x08) so it skips micro-slot probing;
-                // arcade boot ROMs keep MAME's INFULL (0x20) stub behavior.
-                return _hasLccd ? MicroStatusCardless : 0x20;
+                // Home boards use the MicroSlot controller; arcade boot ROMs keep
+                // MAME's INFULL (0x20) stub behavior.
+                return _hasMicroSlot ? _microSlot.ReadStatus() : MicroStatusArcadeInFull;
             case RegDma1Cntl:
             case RegDma2Cntl:
                 return _dmaCntl[(byteOffset & 0x20) != 0 ? 1 : 0];
@@ -557,6 +586,41 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
                 break;
             case RegVisaDis:
                 _visaDis = clear ? _visaDis & ~data : data;
+                break;
+            case RegMicroRws:
+                if (_hasMicroSlot)
+                {
+                    _microSlot.WriteRws((byte)data);
+                }
+
+                break;
+            case RegMicroWi:
+                if (_hasMicroSlot)
+                {
+                    _microSlot.WriteWi((byte)data);
+                }
+
+                break;
+            case RegMicroWob:
+                if (_hasMicroSlot)
+                {
+                    _microSlot.WriteWob((byte)data);
+                }
+
+                break;
+            case RegMicroWo:
+                if (_hasMicroSlot)
+                {
+                    _microSlot.WriteWo((byte)data);
+                }
+
+                break;
+            case RegMicroStatus:
+                if (_hasMicroSlot)
+                {
+                    _microSlot.WriteStatus((byte)data);
+                }
+
                 break;
             case RegDma1Cntl:
             case RegDma2Cntl:

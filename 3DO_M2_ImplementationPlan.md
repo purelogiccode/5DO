@@ -50,9 +50,9 @@ Landed on the branch:
   interrupts lines 26/20).
 - **Audio:** DSPP Bulldog core, YMZ280B, CD-DA, WAV capture, deterministic 44.1 kHz
   mixer.
-- **Validation:** 138 M2 tests passing (3 new TE regular-TEXLOAD/literal-sampling tests
-  since the control-port pass plus 6 SplitterJr home battery/RTC tests; 3,593 solution
-  tests passing); all six arcade sets reach
+- **Validation:** 143 M2 tests passing (3 new TE regular-TEXLOAD/literal-sampling tests
+  since the control-port pass, 6 SplitterJr home battery/RTC tests, and 5 home MicroSlot
+  storage tests; 3,598 solution tests passing); all six arcade sets reach
   attract/boot checkpoints with MAME frame parity; Total Vice gameplay audio and frames
   validated through 40 s; YMZ280B real-set audio and M48T58 lane mapping fixed. Battle
   Tryst MPEG-1 FMV video decodes live from ~15.2 s at ~30 pictures/s with zero decode
@@ -81,10 +81,17 @@ Landed on the branch:
   16/32-bit texel sampling. `M2SplitterJr` adds the home battery-backed RTC/NVRAM at
   `0x3d000000` (serial line bit-bang, 15-byte nibble-mode NVRAM, decimal RTC with
   counter-reset and digit-increment programming, PONC/SYSR handshake, deterministic
-  1 Hz tick) and moves machine state to version 12; six tests cover the lock/NVRAM
+  1 Hz tick) and moved machine state to version 12; six tests cover the lock/NVRAM
   protocol, RTC rollover/reset, Portfolio `WriteBattClock` sequencing, serial framing,
-  device round-trip, and machine mapping. Home prototype ISOs also mount with
-  `OperaFileSystem`; home storage/I/O and other prototype media remain open.
+  device round-trip, and machine mapping. `M2MicroSlot` adds the home CDE MicroSlot
+  controller and optional slot-0 MicroCard storage image (status/clock-reset/CARDLESS/
+  ATTN/FIFO flags, `RWS`/`WOB`/`WO` commands, generic identify/attention/download and
+  storage-card read/write protocol), moving machine state to version 13; five tests
+  cover cardless/reset/arcade behavior, DIPIR storage-card reads, downloadable and
+  read/write storage-card sequences, MicroSlot state round-trip, and machine state
+  round-trip with a card image. Home prototype ISOs also mount with `OperaFileSystem`;
+  PCMCIA slots 5-7 and physical/signed card media validation remain open, along with
+  other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
   PPC602 decoded block cache/managed IL JIT, 16-cycle machine batching with per-cycle
   scheduler time reporting, shared cross-CPU code-page invalidation, VDU raster fast
@@ -311,7 +318,7 @@ behavioral reference; the implementation is original C#.
   MMDMA byte-for-byte parity, and 16/32-bit literal sampling; local probing progresses
   from the `ponponland` startup-disk menu through loading to the title card and
   no-input attract sequence. No serialized state changed at the time (state version
-  11; the SplitterJr pass below moves it to version 12).
+  11; the SplitterJr and MicroSlot passes below move it through versions 12-13).
 - ~~Implement the home SplitterJr battery-backed RTC/NVRAM at `0x3d000000`.~~ **Done
   2026-12-30.** `M2SplitterJr` implements the Portfolio `batt` folio serial protocol:
   four byte lines (`/CS`, write/read select, clock, data), nibble modes 2/3 for the
@@ -323,14 +330,28 @@ behavioral reference; the implementation is original C#.
   reset/save/load. Six tests cover lock/NVRAM nibble transfers, RTC rollover/reset,
   Portfolio clock-set sequence, serial framing/edge behavior, device state round-trip,
   and home machine mapping/state. Local no-input probing confirms `0x3d000000` is no
-  longer unmapped and renders the attract sequence through 35 s; remaining home work is
-  PCMCIA/MicroCard storage, additional pod types/audio commands, and broader prototype
-  media validation.
+  longer unmapped and renders the attract sequence through 35 s.
+- ~~Implement the home CDE MicroSlot controller and MicroCard storage protocol.~~
+  **Done 2026-12-30.** `M2MicroSlot` models the four CDE MicroSlot registers used by
+  Portfolio's `microslot`/`microcard`/`storagecard` paths: clock speed and reset,
+  `CARDLESS`/`ATTN`/`INFULL`/`OUTFULL`, `RWS`/`WI`/`WOB`/`WO` register handling,
+  `OUTSYNCH`/`OUTSELECT`/`OUTRESET`/`OUTIDENTIFY`/`OUTDOWNLOAD`/`OUTATTENREG`, and the
+  generic storage-card 6-byte read/write command stream with 24-bit address and
+  16-bit length. An optional MicroCard image can be attached in slot 0 with a
+  configurable card ID; card writes mutate the image and all controller/card state is
+  serialized in machine state version 13. `M2Cde` routes the home registers and
+  `M2BoardConfig` exposes `HasMicroSlot`; arcade boards keep the MAME stub. Five tests
+  cover cardless/clock-reset/arcade-stub behavior, DIPIR storage-card reads,
+  downloadable and read/write storage-card sequences, MicroSlot state round-trip with
+  queued response/card writes, and home machine state round-trip with an inserted
+  card. PCMCIA slots 5-7 remain cardless and physical/signed MicroCard media validation
+  remains open; cardless `ponponland` boot is unchanged.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
   media-gated test). Unsigned `multimega.iso` is rejected by the retail RSA check.
-- Add remaining home I/O, PCMCIA/MicroCard save storage, EEPROM/NVRAM behavior.
+- Add remaining home I/O, PCMCIA slots 5-7/card persistence, and EEPROM/NVRAM behavior;
+  MicroSlot/MicroCard protocol is implemented with optional synthetic images.
 - Validate `multimega`, `poly-wip4`, `ponponland`, Olds disc 2, Shooter 2D; document
   `imsa racing.chd` 16-byte dump offset and missing Oldsmobile disc 1.
 - Record home tests as local-media-gated; do not commit BIOS/ISO assets.
@@ -386,6 +407,8 @@ Test expansion targets:
    ownership; home MPEG reuse can now build on `M2Mpeg`/`M2Mpeg1VideoDecoder`.~~
    Done 2026-12-30: LCCD/CDE CD path lands with signed prototype boot, followed by
    two-field 480i interlace, the control-port/M2-pad input path, TE regular
-   `TEXLOAD`/literal-sampling support, and SplitterJr home RTC/NVRAM; local probing
-   reaches the prototype startup-disk menu/loading/title and no-input attract sequence.
-   Next home work is PCMCIA/MicroCard storage and broader prototype media validation.
+   `TEXLOAD`/literal-sampling support, SplitterJr home RTC/NVRAM, and the CDE
+   MicroSlot/MicroCard storage protocol; local probing reaches the prototype
+   startup-disk menu/loading/title and no-input attract sequence. Next home work is
+   PCMCIA slots 5-7, physical/signed card media validation, and broader prototype
+   media validation.

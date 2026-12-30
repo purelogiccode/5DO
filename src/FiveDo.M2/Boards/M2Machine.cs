@@ -10,13 +10,14 @@ namespace FiveDo.M2;
 /// <remarks>
 /// Includes both PowerPC 602 CPUs, shared RAM and boot ROM, the BDA register
 /// blocks (PowerBus, memory controller, display-list VDU, Triangle Engine shell,
-/// DSPP Bulldog core, control port, MPEG unit and decoder), the CDE ASIC, CR589 ATAPI drive,
-/// 93C46 EEPROM, Konami I/O windows, an optional M48T58 timekeeper, and the optional
-/// home SplitterJr battery-backed RTC/NVRAM.
+/// DSPP Bulldog core, control port, MPEG unit and decoder), the CDE ASIC (including
+/// the home MicroSlot storage controller), CR589 ATAPI drive, 93C46 EEPROM, Konami
+/// I/O windows, an optional M48T58 timekeeper, and the optional home SplitterJr
+/// battery-backed RTC/NVRAM.
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 12;
+    private const uint StateVersion = 13;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
@@ -35,6 +36,7 @@ public sealed class M2Machine
     /// <param name="disc">Optional tracked disc image attached to the CR589.</param>
     /// <param name="ymz280bRom">Optional YMZ280B sample ROM for boards that have the sound chip.</param>
     /// <param name="batteryImage">Optional 15-byte SplitterJr battery-backed NVRAM image for home boards.</param>
+    /// <param name="microCardImage">Optional MicroCard memory/ROM image inserted in the home MicroSlot.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="config"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when the boot ROM is empty or too large.</exception>
     public M2Machine(
@@ -44,7 +46,8 @@ public sealed class M2Machine
         ReadOnlySpan<byte> timekeeperImage = default,
         ITrackedDiscSource? disc = null,
         ReadOnlySpan<byte> ymz280bRom = default,
-        ReadOnlySpan<byte> batteryImage = default)
+        ReadOnlySpan<byte> batteryImage = default,
+        ReadOnlySpan<byte> microCardImage = default)
     {
         ArgumentNullException.ThrowIfNull(config);
         if (bootRom.IsEmpty || bootRom.Length > M2Constants.BootRomSize)
@@ -76,7 +79,14 @@ public sealed class M2Machine
         Ymz280B = config.HasYmz280b ? new M2Ymz280B(ymz280bRom) : null;
         Eeprom = new M2Eeprom93C46(Scheduler, eepromImage);
         SplitterJr = config.HasSplitterJr ? new M2SplitterJr(Scheduler, batteryImage) : null;
-        Cde = new M2Cde(Scheduler, BusCpu1, config.SystemConfig, config.HasLccd ? disc : null, config.HasLccd);
+        Cde = new M2Cde(
+            Scheduler,
+            BusCpu1,
+            config.SystemConfig,
+            config.HasLccd ? disc : null,
+            config.HasLccd,
+            config.HasMicroSlot,
+            microCardImage);
         Cr589 = new M2Cr589(Scheduler, disc);
         Cr589.IrqHandler = state => _ataIrq = state;
         Timekeeper = config.HasTimekeeper ? new M2M48T58(Scheduler, timekeeperImage) : null;

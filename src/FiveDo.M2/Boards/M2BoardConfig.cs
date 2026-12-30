@@ -49,6 +49,9 @@ public sealed class M2BoardConfig
     /// <summary>Gets a value indicating whether the CDE has an internal LCCD drive attached.</summary>
     public bool HasLccd { get; init; }
 
+    /// <summary>Gets a value indicating whether the home CDE MicroSlot controller is enabled.</summary>
+    public bool HasMicroSlot { get; init; }
+
     /// <summary>Creates the 3DO M2 home FZ-35S/FZ-21S board configuration.</summary>
     /// <returns>The home M2 configuration.</returns>
     public static M2BoardConfig CreateHomeFz35s()
@@ -69,6 +72,7 @@ public sealed class M2BoardConfig
             GunYMax = 239,
             SystemConfig = M2Cde.HomeSystemConfig,
             HasLccd = true,
+            HasMicroSlot = true,
         };
     }
 
