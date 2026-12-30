@@ -343,7 +343,9 @@ they are local-only and must not be committed because they contain game code.
   screenshots of early boot checkpoints for Evil Night/Hell Night, but not in the
   emulated framebuffer; compare framebuffer dumps or later checkpoints for exact game
   parity. Battle Tryst, Heat of Eleven '98, Evil Night and Hell Night still need
-  service-menu, input/gameplay and MPEG intro/FMV validation.
+  service-menu and input/gameplay validation; Battle Tryst MPEG-1 video decoding is
+  now implemented and locally validated (see the MPEG section below), while end-to-end
+  FMV display checkpoints and MPEG audio remain.
 - `World Soccer Championship JAA` raw cue/bin mounts as OperaFS (9 entries, 7,758,673-byte
   `launchMe.m2`) and with the `heatof11` configuration matches MAME 0.289 at 5 s
   `DEVICE CHECK` (`VER.: JAA`) and at the subsequent black screen (10 s); both stop at
@@ -418,6 +420,38 @@ they are local-only and must not be committed because they contain game code.
   per-block JIT dispatch, raster register polling, and TE per-pixel texture/blend work.
   Benchmark commands and baseline comparison are documented in
   `benchmarks/FiveDo.M2.Benchmarks/README.md`.
+
+### MPEG unit/decoder local validation (2026-12-30)
+
+- `M2Mpeg` now implements the M2 MPEG unit registers (`0x00080000`), big-endian lane
+  access, VBS DMA current/next buffers with a 10 us buffer timer, slice start-code
+  scanning, two-byte read-ahead/parser stepping, cropped-B rewind, page-keyed
+  four-picture cache, output formatter (32 bpp ARGB, 16 bpp CSC/dither/alpha,
+  crop/stride, main-RAM bounds) and interrupt lines 26 (`MPG`/aggregate) and 20
+  (`MPGVBD`/bitstream DMA). `M2Mpeg1VideoDecoder` is a pure-C# ISO 11172-2 MPEG-1
+  picture decoder (I/P/B, VLCs, mismatch control, double-precision IDCT, half-pel
+  motion compensation). `M2Machine` state version 9 includes MPEG registers, parser
+  state, collected slice bytes, quant tables and reference pictures.
+- Local reference-decoder verification (all harnesses/captures outside the repo):
+  - An ffmpeg-generated 64x48 MPEG-1 elementary stream (I/P/B, AC coefficients) was
+    decoded by both the MiSTer `hps/m2mpegd/src/3dom2_mpeg.cpp` decoder and the C#
+    decoder; all six pictures (27,648 bytes of Y/Cb/Cr planes) matched byte-for-byte
+    (SHA256 `4C29EF18B10A40CA4239FA51B47D5DA87368E9AD9FF8C050BCD9B6D157C6D2AD`).
+  - 32 consecutive Battle Tryst pictures captured from a live C# run (registers,
+    quant tables, slice bytes and formatted rows) replayed through the MiSTer
+    `m2mpeg_unit` reference: 31 formatted pictures present, 0 row/geometry/picture-
+    bookkeeping failures; all 32 decoded without error.
+  - Live local Battle Tryst run (`btltryst.zip` + `636jac02.chd` + `m48t58`): MPEG
+    decoding starts at ~15.2 s and produces ~884 pictures over 45 s (~30 pictures/s)
+    with `LastDecodeError == null`; the CPU task loop continues normally.
+  - Committed tests: `tests/FiveDo.Tests/M2/M2MpegTests.cs` (synthetic I/P/B vectors,
+    register/parser/refill/cropped-B, formatter, interrupts, state round-trip) and
+    `M2BattleTrystMpegTests.cs` (local-media-gated Battle Tryst FMV save at 15.6 s,
+    resume to 16.5 s with byte-identical final state). Total M2 tests: 116 passing.
+- MAME itself still only stubs `m2_mpeg_device`; the local MiSTer helper was used as
+  a conformance oracle only (GPL-3 tree not translated). Design/register details are
+  in `docs/M2MpegDesign.md`. Remaining MPEG work: Layer II audio, end-to-end Battle
+  Tryst FMV display checkpoints and title integration.
 
 ### M5 Triangle Engine oracle details
 

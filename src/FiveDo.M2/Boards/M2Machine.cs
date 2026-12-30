@@ -10,12 +10,12 @@ namespace FiveDo.M2;
 /// <remarks>
 /// Includes both PowerPC 602 CPUs, shared RAM and boot ROM, the BDA register
 /// blocks (PowerBus, memory controller, display-list VDU, Triangle Engine shell,
-/// DSPP Bulldog core, control port, MPEG stub), the CDE ASIC, CR589 ATAPI drive, 93C46 EEPROM,
-/// Konami I/O windows, and an optional M48T58 timekeeper.
+/// DSPP Bulldog core, control port, MPEG unit and decoder), the CDE ASIC, CR589 ATAPI drive,
+/// 93C46 EEPROM, Konami I/O windows, and an optional M48T58 timekeeper.
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 8;
+    private const uint StateVersion = 9;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
@@ -67,7 +67,7 @@ public sealed class M2Machine
         Timing = M2ScreenTiming.Create(config.Raster);
         Vdu = new M2Vdu(Scheduler, Timing, Ram);
         CtrlPort = new M2CtrlPort();
-        Mpeg = new M2Mpeg();
+        Mpeg = new M2Mpeg(Scheduler, Ram);
         Te = new M2TriangleEngine(Scheduler, Ram);
         Dspp = new M2Dspp();
         Ymz280B = config.HasYmz280b ? new M2Ymz280B(ymz280bRom) : null;
@@ -131,7 +131,7 @@ public sealed class M2Machine
     /// <summary>Gets the BDA control port.</summary>
     public M2CtrlPort CtrlPort { get; }
 
-    /// <summary>Gets the BDA MPEG register stub.</summary>
+    /// <summary>Gets the BDA MPEG unit, bitstream parser, video decoder, and formatter.</summary>
     public M2Mpeg Mpeg { get; }
 
     /// <summary>Gets the Triangle Engine register file, TRAM, and rasterizer.</summary>
@@ -473,6 +473,13 @@ public sealed class M2Machine
         Dspp.InterruptHandler = state => PowerBus.SetInterruptLine(25, state);
         Dspp.DmaReadHandler = ReadDspBusByte;
         Dspp.DmaWriteHandler = WriteDspBusByte;
+        Mpeg.InterruptHandler = state => PowerBus.SetInterruptLine(26, state);
+        Mpeg.VideoBitstreamDmaInterruptHandler = state => PowerBus.SetInterruptLine(20, state);
+        Mpeg.CodeWriteObserver = (address, width) =>
+        {
+            Cpu1.NotifyCodeWrite(address, width);
+            Cpu2.NotifyCodeWrite(address, width);
+        };
         Cde.InterruptHandler = state => PowerBus.SetInterruptLine(3, state);
         Cde.ResetCpu1Handler = Cpu1.Reset;
         Te.GeneralInterruptHandler = state => PowerBus.SetInterruptLine(27, state);
