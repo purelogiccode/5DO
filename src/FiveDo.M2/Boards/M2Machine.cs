@@ -17,7 +17,7 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 17;
+    private const uint StateVersion = 18;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
@@ -423,6 +423,9 @@ public sealed class M2Machine
         WritePlayer(writer, input.Player2);
         WritePlayer(writer, input.Player3);
         WritePlayer(writer, input.Player4);
+        writer.WriteByte(input.Mouse.Buttons);
+        writer.WriteUInt16(unchecked((ushort)input.Mouse.DeltaX));
+        writer.WriteUInt16(unchecked((ushort)input.Mouse.DeltaY));
     }
 
     private static M2InputState ReadInput(IStateReader reader)
@@ -439,6 +442,12 @@ public sealed class M2Machine
             Player2 = ReadPlayer(reader),
             Player3 = ReadPlayer(reader),
             Player4 = ReadPlayer(reader),
+            Mouse = new M2MouseInput
+            {
+                Buttons = reader.ReadByte(),
+                DeltaX = unchecked((short)reader.ReadUInt16()),
+                DeltaY = unchecked((short)reader.ReadUInt16()),
+            },
         };
     }
 

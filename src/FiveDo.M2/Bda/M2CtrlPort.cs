@@ -11,15 +11,21 @@ namespace FiveDo.M2;
 /// captures the <c>CPOA</c> output stream and copies an input stream into main RAM
 /// while latching the DMA-complete status, and up to four daisy-chained audio-capable
 /// virtual M2 control pads. The Portfolio OS <c>controlport</c> driver and
-/// <c>EventBroker</c>/<c>ControlPadDriver</c> sources were used only as behavioral
-/// reference; the implementation is original C#. Each pad input stream follows the
-/// M2 pad wire format decoded by <c>ControlPadDriver</c>: 0xA0 device byte, two
-/// button bytes (byte 2 bit 0 advertises the pad audio output), four analog bytes,
-/// and one padding byte, followed by 0xFF chain-end bytes. Pad N uses
+/// <c>EventBroker</c>/<c>ControlPadDriver</c>/<c>MouseDriver</c>/<c>GlassesDriver</c> sources
+/// were used only as behavioral reference; the implementation is original C#. Each pad
+/// input stream follows the M2 pad wire format decoded by <c>ControlPadDriver</c>: 0xA0
+/// device byte, two button bytes (byte 2 bit 0 advertises the pad audio output), four
+/// analog bytes, and one padding byte, followed by 0xFF chain-end bytes. Pad N uses
 /// <see cref="M2InputState.Player1"/>..<see cref="M2InputState.Player4"/> and
-/// <see cref="M2InputState.StartMask"/> bit N-1. Captured output bytes carry pad
-/// audio-channel settings in bits 7-6, packed from the end of the buffer in pad order
-/// (pad 1 in the final byte, pad 2 in the preceding byte, and so on).
+/// <see cref="M2InputState.StartMask"/> bit N-1. Optional mouse and stereo-glasses pods
+/// may be appended after the pads: the mouse emits the four-byte 0x49 report decoded by
+/// <c>MouseDriver</c> (buttons plus ten-bit signed X/Y deltas), and the glasses emit
+/// their single-byte 0x41 identity. Captured output bytes carry pad audio-channel
+/// settings in bits 7-6, packed from the end of the buffer in pad order (pad 1 in the
+/// final byte, pad 2 in the preceding byte, and so on); appended pods consume output
+/// bits after those pad bytes. The glasses' four-bit output follows the pad bytes and
+/// optional two mouse bits (audio channels in bits 0-1, opaque right/left lens in bits
+/// 2/3, matching <c>GlassesDriver</c>).
 /// </remarks>
 public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
 {
@@ -39,7 +45,10 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     private const uint MaxTransferBytes = 0x10000u;
     private const int MaxPadCount = 4;
     private const int M2PadStreamBytes = 8;
+    private const int MouseStreamBytes = 4;
     private const byte M2PadId = 0xA0;
+    private const byte MouseId = 0x49;
+    private const byte GlassesId = 0x41;
     private const byte AudioControllerFlag = 0x01;
     private const byte ChainEnd = 0xFF;
     private const byte AnalogCenter = 0x80;
@@ -77,6 +86,8 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     private byte[] _outputCapture = [];
     private int _outputLength;
     private int _padCount = 1;
+    private bool _mouseEnabled;
+    private bool _glassesEnabled;
     private readonly byte[] _padAudioChannels =
     [
         AudioChannelsStereo,
@@ -154,12 +165,59 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         }
     }
 
+    /// <summary>Gets or sets a value indicating whether a 0x49 mouse pod follows the pads on the chain.</summary>
+    /// <remarks>The mouse pod setting is part of serialized control-port state.</remarks>
+    public bool MouseEnabled
+    {
+        get => _mouseEnabled;
+        set => _mouseEnabled = value;
+    }
+
+    /// <summary>Gets or sets a value indicating whether a 0x41 stereo-glasses pod follows the pads and optional mouse.</summary>
+    /// <remarks>The stereo-glasses pod setting is part of serialized control-port state.</remarks>
+    public bool StereoGlassesEnabled
+    {
+        get => _glassesEnabled;
+        set => _glassesEnabled = value;
+    }
+
     /// <summary>
     /// Gets the first virtual M2 pad's two-bit audio channel setting decoded from the
     /// M2 pad output byte packed by Portfolio's <c>ControlPadDriver</c> (bits 7-6 of
     /// the final output byte).
     /// </summary>
     public byte PadAudioChannels => _padAudioChannels[0];
+
+    /// <summary>
+    /// Gets the four-bit stereo-glasses output decoded from the most recent captured
+    /// output buffer when <see cref="StereoGlassesEnabled"/> is set.
+    /// </summary>
+    /// <remarks>
+    /// Bits 0-1 are the glasses audio-channel setting, bit 2 is opaque right lens, and
+    /// bit 3 is opaque left lens, matching Portfolio's <c>GlassesDriver</c>.
+    /// </remarks>
+    public byte GlassesOutput
+    {
+        get
+        {
+            if (!_glassesEnabled)
+            {
+                return 0;
+            }
+
+            int bitOffset = (_padCount * 8) + (_mouseEnabled ? 2 : 0);
+            return ReadOutputBits(bitOffset, 4);
+        }
+    }
+
+    /// <summary>Gets the stereo-glasses two-bit audio-channel setting.</summary>
+    public byte GlassesAudioChannels => (byte)(GlassesOutput & 0x03);
+
+    /// <summary>Gets a value indicating whether the stereo-glasses output marks the right lens opaque.</summary>
+    public bool GlassesRightOpaque => (GlassesOutput & 0x04) != 0;
+
+    /// <summary>Gets a value indicating whether the stereo-glasses output marks the left lens opaque.</summary>
+    public bool GlassesLeftOpaque => (GlassesOutput & 0x08) != 0;
 
     /// <summary>Gets a pad's two-bit audio channel setting.</summary>
     /// <param name="padNumber">One-based pad number from 1 to 4.</param>
@@ -272,6 +330,9 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         {
             writer.WriteByte(_padAudioChannels[i]);
         }
+
+        writer.WriteBoolean(_mouseEnabled);
+        writer.WriteBoolean(_glassesEnabled);
     }
 
     /// <inheritdoc />
@@ -317,6 +378,8 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
             _padAudioChannels[i] = channels;
         }
 
+        _mouseEnabled = reader.ReadBoolean();
+        _glassesEnabled = reader.ReadBoolean();
         _interruptLine = false;
         UpdateInterrupt();
     }
@@ -529,6 +592,8 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         int available = (int)Math.Min(_transferCount, ramSize - startOffset);
         M2InputState state = InputProvider?.Invoke() ?? default;
         int padStreamBytes = _padCount * M2PadStreamBytes;
+        int mouseOffset = padStreamBytes;
+        int glassesOffset = mouseOffset + (_mouseEnabled ? MouseStreamBytes : 0);
         for (int i = 0; i < available; i++)
         {
             byte value;
@@ -546,6 +611,14 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
                 bool start = (state.StartMask & (1 << padIndex)) != 0;
                 value = PadByte(byteIndex, player, start);
             }
+            else if (_mouseEnabled && i < mouseOffset + MouseStreamBytes)
+            {
+                value = MouseByte(i - mouseOffset, state.Mouse);
+            }
+            else if (_glassesEnabled && i == glassesOffset)
+            {
+                value = GlassesId;
+            }
             else
             {
                 value = ChainEnd;
@@ -555,6 +628,41 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         }
 
         DmaWriteObserver?.Invoke(_inputAddress, available);
+    }
+
+    private byte ReadOutputBits(int bitOffset, int bitCount)
+    {
+        int totalBits = _outputLength * 8;
+        if (bitOffset < 0 || bitCount <= 0 || bitCount > 8 || bitOffset > totalBits - bitCount)
+        {
+            return 0;
+        }
+
+        int value = 0;
+        for (int i = 0; i < bitCount; i++)
+        {
+            int bit = bitOffset + i;
+            byte packed = _outputCapture[_outputLength - 1 - (bit / 8)];
+            if (((packed >> (bit % 8)) & 1) != 0)
+            {
+                value |= 1 << i;
+            }
+        }
+
+        return (byte)value;
+    }
+
+    private static byte MouseByte(int index, M2MouseInput mouse)
+    {
+        int deltaX = Math.Clamp((int)mouse.DeltaX, -512, 511) & 0x3FF;
+        int deltaY = Math.Clamp((int)mouse.DeltaY, -512, 511) & 0x3FF;
+        return index switch
+        {
+            0 => MouseId,
+            1 => (byte)((mouse.Buttons & 0xF0) | ((deltaY >> 6) & 0x0F)),
+            2 => (byte)(((deltaY & 0x3F) << 2) | ((deltaX >> 8) & 0x03)),
+            _ => (byte)(deltaX & 0xFF),
+        };
     }
 
     private static byte PadByte(int index, M2PlayerInput player, bool start)

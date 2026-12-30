@@ -1396,6 +1396,12 @@ public sealed class M2DeviceTests
                 Reload = true,
                 AimUp = true,
             },
+            Mouse = new M2MouseInput
+            {
+                Buttons = M2MouseInput.ButtonLeft | M2MouseInput.ButtonMiddle,
+                DeltaX = -123,
+                DeltaY = 456,
+            },
         };
         original.Cpu1.Gpr[7] = 0xDEAD_BEEF;
         original.Cpu1.Pc = 0x4000_1234;
@@ -1428,6 +1434,9 @@ public sealed class M2DeviceTests
         Assert.True(restored.Input.Player1.Trigger);
         Assert.True(restored.Input.Player1.Reload);
         Assert.True(restored.Input.Player1.AimUp);
+        Assert.Equal(M2MouseInput.ButtonLeft | M2MouseInput.ButtonMiddle, restored.Input.Mouse.Buttons);
+        Assert.Equal(-123, restored.Input.Mouse.DeltaX);
+        Assert.Equal(456, restored.Input.Mouse.DeltaY);
     }
 
     private static void WriteHomeFieldVdl(

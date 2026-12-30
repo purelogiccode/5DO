@@ -110,7 +110,11 @@ Landed on the branch:
   and edge interrupts with state version 17 and three tests. The BDA GPIO audio-mute
   pass exposes MREF GPIO output queries and applies GPIO0 mute to mixed audio while
   keeping source state advancing; two tests cover GPIO modes and mute/unmute mixing
-  (machine state remains version 17). Home prototype ISOs also
+  (machine state remains version 17). The non-pad control-port pod pass adds optional
+  `0x49` mouse and `0x41` stereo-glasses devices after the M2 pad chain, with the
+  mouse ten-bit delta/button report, glasses output state decoding, and serialized
+  pod settings in machine state version 18; two tests cover mouse/glasses encoding,
+  output decoding and delta clamping (162 M2 tests). Home prototype ISOs also
   mount with `OperaFileSystem`; physical/signed card media validation remains open,
   along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
@@ -258,9 +262,10 @@ explicitly prioritized:
   implemented).
 - CDE remaining register/control quirks (PowerBus↔BioBus DMA, 8-bit DMA,
   current/next descriptor chaining, and GPIO1/GPIO2 are now implemented).
-- Control-port additional non-pad pod types (splitter/mouse/keyboard/glasses) and
-  host-side pad audio routing (registers, DMA, interrupt line 22, 1-4 audio-capable
-  virtual M2 pads, output capture, and per-pad channel settings are now implemented); VDU PAL/raw
+- Control-port additional non-pad pod types (splitter/keyboard; mouse and stereo
+  glasses are now implemented) and host-side pad audio routing (registers, DMA,
+  interrupt line 22, 1-4 audio-capable virtual M2 pads, output capture, and per-pad
+  channel settings are now implemented); VDU PAL/raw
   raster timing/VLOC readback and vertical interpolation filtering (home two-field
   480i interlace is now implemented).
 
@@ -424,6 +429,15 @@ behavioral reference; the implementation is original C#.
   unmuted: false; DSPP/CD-DA/YMZ state still advances during mute. Two tests cover
   MREF GPIO output/input modes and mute/unmute audio sink behavior; state remains
   version 17 since MREF is already serialized.
+- ~~Implement mouse and stereo-glasses control-port pods.~~ **Done 2026-12-30.**
+  `M2CtrlPort.MouseEnabled` appends a `0x49` mouse report whose button nibble and
+  signed ten-bit X/Y deltas are encoded from `M2InputState.Mouse` (`M2MouseInput`,
+  clamped to -512..511); `StereoGlassesEnabled` appends the `0x41` output-only
+  glasses pod and decodes its four-bit output after the pad/mouse output bits
+  (audio channels, opaque right/left lens). Mouse input state and pod settings
+  serialize in machine state version 18; two tests cover mouse/glasses input and
+  output decoding plus delta clamping, and machine-state round-trips cover the new
+  fields. Splitter and keyboard pods remain open.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
@@ -492,6 +506,7 @@ Test expansion targets:
    slots 5-7 registers/memory windows/VISA download, CDE PowerBus-to-BioBus
    DMA/chaining, control-port output capture/pad audio channel state (state version
    15), 1-4 daisy-chained M2 pads (state version 16), CDE GPIO registers/edge
-   interrupts (state version 17), and BDA GPIO audio-mute output gating. Next home
-   work is physical/signed card media and persistence validation, additional non-pad
-   pod types, and broader prototype media validation.
+   interrupts (state version 17), BDA GPIO audio-mute output gating, and mouse/stereo-
+   glasses control-port pods (state version 18). Next home work is physical/signed
+   card media and persistence validation, splitter/keyboard pod types, and broader
+   prototype media validation.

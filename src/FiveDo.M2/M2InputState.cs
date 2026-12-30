@@ -41,6 +41,9 @@ public readonly record struct M2InputState
     /// <summary>Gets player 4 input.</summary>
     public M2PlayerInput Player4 { get; init; }
 
+    /// <summary>Gets control-port mouse input.</summary>
+    public M2MouseInput Mouse { get; init; }
+
     /// <summary>Gets a neutral input state with every button released.</summary>
     public static M2InputState Empty => default;
 }
