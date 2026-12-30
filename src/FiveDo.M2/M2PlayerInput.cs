@@ -5,6 +5,12 @@ namespace FiveDo.M2;
 /// <summary>
 /// Input state for one M2 player.
 /// </summary>
+/// <remarks>
+/// For the home control-pad responder, <see cref="StickX"/> and
+/// <see cref="StickY"/> negative values report left or up, <see cref="Buttons"/>
+/// bits 0-8 map to A/B/C/D/E/F/Trigger/RightShift/LeftShift, and
+/// <see cref="M2InputState.StartMask"/> bit 0 reports Start.
+/// </remarks>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct M2PlayerInput
 {

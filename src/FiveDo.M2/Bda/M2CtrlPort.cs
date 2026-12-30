@@ -7,105 +7,445 @@ namespace FiveDo.M2;
 /// BDA control port at physical address <c>0x00070000</c>.
 /// </summary>
 /// <remarks>
-/// MAME's <c>m2_ctrlport_device</c> returns <c>machine().rand()</c> on reads and
-/// ignores writes. The core uses a deterministic xorshift generator so save states
-/// and replay remain reproducible without host randomness.
+/// Models the eight control-port registers, a line-timed DMA transfer that
+/// copies an input stream into main RAM and latches the DMA-complete status, and
+/// a single virtual M2 control pad on the daisy chain. The Portfolio OS
+/// <c>controlport</c> driver and <c>EventBroker</c>/<c>ControlPadDriver</c>
+/// sources were used only as behavioral reference; the implementation is original
+/// C#. The pad input stream follows the M2 pad wire format decoded by
+/// <c>ControlPadDriver</c>: 0xA0 device byte, two button bytes, four analog
+/// bytes, and one padding byte, followed by 0xFF chain-end bytes.
 /// </remarks>
 public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
 {
-    private const uint DefaultSeed = 0x6D2B_79F5;
+    private const uint RegCpIs = 0x00;
+    private const uint RegCpIe = 0x04;
+    private const uint RegCpCfg1 = 0x08;
+    private const uint RegCpCfg2 = 0x0C;
+    private const uint RegCpSt = 0x10;
+    private const uint RegCpIa = 0x14;
+    private const uint RegCpOa = 0x18;
+    private const uint RegCpCt = 0x1C;
 
-    private uint _state;
+    private const uint StatusDmaComplete = 0x01;
+    private const uint StatusMask = 0x07;
+    private const uint ControlEnable = 0x8000_0000;
+    private const uint ControlCountMask = 0x7FFF_FFFF;
+    private const uint MaxTransferBytes = 0x10000u;
+    private const int M2PadStreamBytes = 8;
+    private const byte M2PadId = 0xA0;
+    private const byte ChainEnd = 0xFF;
+    private const byte AnalogCenter = 0x80;
+
+    private readonly M2Scheduler _scheduler;
+    private readonly M2ScreenTiming _timing;
+    private readonly M2Memory _ram;
+    private readonly M2Timer _dmaTimer;
+
+    private uint _intStatus;
+    private uint _intEnable;
+    private uint _config1;
+    private uint _config2;
+    private uint _startLine;
+    private uint _inputAddress;
+    private uint _outputAddress;
+    private uint _control;
+    private uint _transferCount;
+    private bool _running;
+    private bool _interruptLine;
+    private ulong _readCount;
+    private ulong _dmaTransferCount;
 
     /// <summary>Initializes a new instance of the <see cref="M2CtrlPort"/> class.</summary>
-    public M2CtrlPort()
+    /// <param name="scheduler">Machine scheduler used for the DMA-completion timer.</param>
+    /// <param name="timing">Raster timing used to locate the <c>CPST</c> start line.</param>
+    /// <param name="ram">Shared main RAM backing control-port DMA buffers.</param>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    public M2CtrlPort(M2Scheduler scheduler, M2ScreenTiming timing, M2Memory ram)
     {
+        ArgumentNullException.ThrowIfNull(scheduler);
+        ArgumentNullException.ThrowIfNull(timing);
+        ArgumentNullException.ThrowIfNull(ram);
+        _scheduler = scheduler;
+        _timing = timing;
+        _ram = ram;
+        _dmaTimer = scheduler.CreateTimer("ctrlport-dma", OnDmaTimer);
         Reset();
     }
 
-    /// <summary>Gets the number of 32-bit reads performed.</summary>
-    public ulong ReadCount { get; private set; }
+    /// <summary>Gets or sets the callback invoked when the port interrupt line state changes.</summary>
+    public Action<bool>? InterruptHandler { get; set; }
 
-    /// <summary>Resets the pseudo-random generator to its deterministic power-on seed.</summary>
+    /// <summary>Gets or sets the supplier of the virtual M2 control pad's input snapshot.</summary>
+    /// <remarks>
+    /// The snapshot is sampled when a DMA transfer completes. Player 1 is exposed as
+    /// one M2 control pad: <c>Buttons</c> bits 0-2 map to A/B/C, bits 3-5 to D/E/F,
+    /// bit 6 to Trigger, bit 7 to RightShift and bit 8 to LeftShift;
+    /// <c>StartMask</c> bit 0 maps to Start; <c>StickX</c>/<c>StickY</c> supply both
+    /// digital directions (negative is left/up) and the two analog stick bytes.
+    /// </remarks>
+    public Func<M2InputState>? InputProvider { get; set; }
+
+    /// <summary>Gets or sets the callback invoked when DMA writes the input buffer to main RAM.</summary>
+    public Action<uint, int>? DmaWriteObserver { get; set; }
+
+    /// <summary>Gets the number of register reads performed.</summary>
+    public ulong ReadCount => _readCount;
+
+    /// <summary>Gets the number of completed DMA transfers.</summary>
+    public ulong DmaTransferCount => _dmaTransferCount;
+
+    /// <summary>Gets the control-port interrupt status register.</summary>
+    public uint InterruptStatus => _intStatus & StatusMask;
+
+    /// <summary>Gets the control-port interrupt enable register.</summary>
+    public uint InterruptEnable => _intEnable;
+
+    /// <summary>Gets a value indicating whether a DMA transfer is armed or in progress.</summary>
+    public bool IsTransferRunning => _running;
+
+    /// <summary>Resets the control-port registers and cancels any pending DMA timer.</summary>
     public void Reset()
     {
-        _state = DefaultSeed;
-        ReadCount = 0;
+        _intStatus = 0;
+        _intEnable = 0;
+        _config1 = 0;
+        _config2 = 0;
+        _startLine = 0;
+        _inputAddress = 0;
+        _outputAddress = 0;
+        _control = 0;
+        _transferCount = 0;
+        _running = false;
+        _interruptLine = false;
+        _readCount = 0;
+        _dmaTransferCount = 0;
+        _dmaTimer.Cancel();
+        UpdateInterrupt();
     }
 
     /// <inheritdoc />
     public byte ReadByte(uint offset)
     {
-        return M2RegisterLane.ReadByte(Next(), offset);
+        return M2RegisterLane.ReadByte(ReadRegister(offset), offset);
     }
 
     /// <inheritdoc />
     public ushort ReadUInt16(uint offset)
     {
-        return M2RegisterLane.ReadUInt16(Next(), offset);
+        return M2RegisterLane.ReadUInt16(ReadRegister(offset), offset);
     }
 
     /// <inheritdoc />
     public uint ReadUInt32(uint offset)
     {
-        return Next();
+        return ReadRegister(offset);
     }
 
     /// <inheritdoc />
     public ulong ReadUInt64(uint offset)
     {
-        return ((ulong)Next() << 32) | Next();
+        return ((ulong)ReadRegister(offset) << 32) | ReadRegister(offset + 4);
     }
 
     /// <inheritdoc />
     public void WriteByte(uint offset, byte value)
     {
+        uint aligned = offset & ~3u;
+        WriteRegister(offset, M2RegisterLane.InsertByte(ReadRegister(aligned), offset, value));
     }
 
     /// <inheritdoc />
     public void WriteUInt16(uint offset, ushort value)
     {
+        uint aligned = offset & ~3u;
+        WriteRegister(offset, M2RegisterLane.InsertUInt16(ReadRegister(aligned), offset, value));
     }
 
     /// <inheritdoc />
     public void WriteUInt32(uint offset, uint value)
     {
+        WriteRegister(offset, value);
     }
 
     /// <inheritdoc />
     public void WriteUInt64(uint offset, ulong value)
     {
+        WriteRegister(offset, (uint)(value >> 32));
+        WriteRegister(offset + 4, (uint)value);
     }
 
     /// <inheritdoc />
     public void Save(IStateWriter writer)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteUInt32(_state);
-        writer.WriteUInt64(ReadCount);
+        writer.WriteUInt32(_intStatus);
+        writer.WriteUInt32(_intEnable);
+        writer.WriteUInt32(_config1);
+        writer.WriteUInt32(_config2);
+        writer.WriteUInt32(_startLine);
+        writer.WriteUInt32(_inputAddress);
+        writer.WriteUInt32(_outputAddress);
+        writer.WriteUInt32(_control);
+        writer.WriteUInt32(_transferCount);
+        writer.WriteBoolean(_running);
+        writer.WriteUInt64(_readCount);
+        writer.WriteUInt64(_dmaTransferCount);
     }
 
     /// <inheritdoc />
     public void Load(IStateReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
-        _state = reader.ReadUInt32();
-        if (_state == 0)
-        {
-            _state = DefaultSeed;
-        }
-
-        ReadCount = reader.ReadUInt64();
+        _intStatus = reader.ReadUInt32();
+        _intEnable = reader.ReadUInt32();
+        _config1 = reader.ReadUInt32();
+        _config2 = reader.ReadUInt32();
+        _startLine = reader.ReadUInt32();
+        _inputAddress = reader.ReadUInt32();
+        _outputAddress = reader.ReadUInt32();
+        _control = reader.ReadUInt32();
+        _transferCount = reader.ReadUInt32();
+        _running = reader.ReadBoolean();
+        _readCount = reader.ReadUInt64();
+        _dmaTransferCount = reader.ReadUInt64();
+        _interruptLine = false;
+        UpdateInterrupt();
     }
 
-    private uint Next()
+    private uint ReadRegister(uint offset)
     {
-        uint value = _state;
-        value ^= value << 13;
-        value ^= value >> 17;
-        value ^= value << 5;
-        _state = value;
-        ReadCount++;
-        return value;
+        _readCount++;
+        uint byteOffset = offset & ~3u;
+        return byteOffset switch
+        {
+            RegCpIs => _intStatus & StatusMask,
+            RegCpIe => _intEnable,
+            RegCpCfg1 => _config1,
+            RegCpCfg2 => _config2,
+            RegCpSt => _startLine,
+            RegCpIa => _inputAddress,
+            RegCpOa => _outputAddress,
+            RegCpCt => _control | (_running ? ControlEnable : 0),
+            _ => 0u,
+        };
+    }
+
+    private void WriteRegister(uint offset, uint data)
+    {
+        switch (offset & ~3u)
+        {
+            case RegCpIs:
+                // Portfolio's controlport driver clears latched status by
+                // writing zero, so any write clears the status latch.
+                _intStatus = 0;
+                UpdateInterrupt();
+                break;
+            case RegCpIe:
+                _intEnable = data & StatusMask;
+                UpdateInterrupt();
+                break;
+            case RegCpCfg1:
+                _config1 = data;
+                break;
+            case RegCpCfg2:
+                _config2 = data;
+                break;
+            case RegCpSt:
+                _startLine = data;
+                break;
+            case RegCpIa:
+                _inputAddress = data;
+                break;
+            case RegCpOa:
+                _outputAddress = data;
+                break;
+            case RegCpCt:
+                WriteControl(data);
+                break;
+        }
+    }
+
+    private void WriteControl(uint data)
+    {
+        _dmaTimer.Cancel();
+        _running = false;
+        uint count = data & ControlCountMask;
+        _control = count;
+        if ((data & ControlEnable) == 0)
+        {
+            return;
+        }
+
+        int bytes = (int)Math.Min(count, MaxTransferBytes);
+        if (bytes == 0)
+        {
+            return;
+        }
+
+        _transferCount = (uint)bytes;
+        _running = true;
+        _dmaTimer.Schedule(ComputeTransferDelay(bytes));
+    }
+
+    private ulong ComputeTransferDelay(int byteCount)
+    {
+        ulong now = _scheduler.Time;
+        int startLine = (int)(_startLine & 0x1FFu);
+        ulong startTick = FindNextStartTick(now, startLine);
+        ulong duration = TicksForLines((ulong)byteCount);
+        ulong delay = checked((startTick - now) + duration);
+        return delay == 0 ? 1 : delay;
+    }
+
+    private ulong FindNextStartTick(ulong now, int startLine)
+    {
+        ulong frame = _timing.FrameAt(now);
+        ulong frameStart = _timing.FrameStartTick(frame);
+        int origin = (_timing.VisibleY + _timing.VisibleHeight) % _timing.Height;
+        int screenPos = _timing.VposFromFrameStart(now, frameStart);
+        int currentLine = (screenPos - origin + _timing.Height) % _timing.Height;
+        int searchLines = _timing.Height * 2;
+        for (int offset = 1; offset <= searchLines; offset++)
+        {
+            int absoluteLine = currentLine + offset;
+            ulong candidateFrame = frame + (ulong)(absoluteLine / _timing.Height);
+            int line = absoluteLine % _timing.Height;
+            if (VlocVCountAtLine(line) != startLine)
+            {
+                continue;
+            }
+
+            ulong candidate = LineStartTick(candidateFrame, line);
+            if (candidate > now)
+            {
+                return candidate;
+            }
+        }
+
+        return checked(now + TicksForLines(1));
+    }
+
+    private ulong LineStartTick(ulong frame, int lineIndex)
+    {
+        return checked(_timing.FrameStartTick(frame) + TicksForLines((ulong)lineIndex));
+    }
+
+    private int VlocVCountAtLine(int lineIndex)
+    {
+        int total = _timing.VisibleY + _timing.VisibleHeight;
+        int screenPos = ((_timing.VisibleY + _timing.VisibleHeight) + lineIndex) % _timing.Height;
+        return (((screenPos + _timing.VisibleY) % total) + 1);
+    }
+
+    private ulong TicksForLines(ulong lines)
+    {
+        if (lines == 0)
+        {
+            return 0;
+        }
+
+        UInt128 numerator = (UInt128)lines * _timing.FrameNumerator;
+        UInt128 denominator = (UInt128)_timing.FrameDenominator * (ulong)_timing.Height;
+        return (ulong)((numerator + denominator - 1) / denominator);
+    }
+
+    private void OnDmaTimer(ulong param)
+    {
+        if (!_running)
+        {
+            return;
+        }
+
+        _running = false;
+        WriteInputBuffer();
+        _dmaTransferCount++;
+        _intStatus |= StatusDmaComplete;
+        UpdateInterrupt();
+    }
+
+    private void WriteInputBuffer()
+    {
+        uint ramBase = M2Constants.MainRamBaseAddress;
+        if (_inputAddress < ramBase)
+        {
+            return;
+        }
+
+        uint startOffset = _inputAddress - ramBase;
+        uint ramSize = (uint)_ram.Size;
+        if (startOffset >= ramSize)
+        {
+            return;
+        }
+
+        int available = (int)Math.Min(_transferCount, ramSize - startOffset);
+        M2InputState state = InputProvider?.Invoke() ?? default;
+        for (int i = 0; i < available; i++)
+        {
+            byte value = i < M2PadStreamBytes ? PadByte(i, state) : ChainEnd;
+            _ram.WriteByte(startOffset + (uint)i, value);
+        }
+
+        DmaWriteObserver?.Invoke(_inputAddress, available);
+    }
+
+    private static byte PadByte(int index, M2InputState state)
+    {
+        M2PlayerInput player = state.Player1;
+        bool down = player.StickY > 0;
+        bool up = player.StickY < 0;
+        bool right = player.StickX > 0;
+        bool left = player.StickX < 0;
+        bool a = (player.Buttons & 0x0001) != 0;
+        bool b = (player.Buttons & 0x0002) != 0;
+        bool c = (player.Buttons & 0x0004) != 0;
+        bool d = (player.Buttons & 0x0008) != 0;
+        bool e = (player.Buttons & 0x0010) != 0;
+        bool f = (player.Buttons & 0x0020) != 0;
+        bool trigger = (player.Buttons & 0x0040) != 0;
+        bool rightShift = (player.Buttons & 0x0080) != 0;
+        bool leftShift = (player.Buttons & 0x0100) != 0;
+        bool start = (state.StartMask & 0x01) != 0;
+        return index switch
+        {
+            0 => (byte)(M2PadId
+                | (down ? 0x10 : 0)
+                | (up ? 0x08 : 0)
+                | (right ? 0x04 : 0)
+                | (left ? 0x02 : 0)
+                | (a ? 0x01 : 0)),
+            1 => (byte)((b ? 0x80 : 0)
+                | (c ? 0x40 : 0)
+                | (d ? 0x20 : 0)
+                | (e ? 0x10 : 0)
+                | (f ? 0x08 : 0)
+                | (start ? 0x04 : 0)
+                | (trigger ? 0x02 : 0)
+                | (rightShift ? 0x01 : 0)),
+            2 => (byte)(leftShift ? 0x80 : 0),
+            3 => ArrowToAnalog(player.StickX),
+            4 => ArrowToAnalog(player.StickY),
+            5 => (byte)((rightShift ? 0xF0 : 0) | (leftShift ? 0x0F : 0)),
+            6 => AnalogCenter,
+            _ => 0,
+        };
+    }
+
+    private static byte ArrowToAnalog(sbyte value)
+    {
+        return unchecked((byte)(value + 128));
+    }
+
+    private void UpdateInterrupt()
+    {
+        bool asserted = (_intStatus & _intEnable & StatusMask) != 0;
+        if (asserted == _interruptLine)
+        {
+            return;
+        }
+
+        _interruptLine = asserted;
+        InterruptHandler?.Invoke(asserted);
     }
 }

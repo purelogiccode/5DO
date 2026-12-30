@@ -160,15 +160,18 @@ they are local-only and must not be committed because they contain game code.
   input profiles; synthetic tests construct each machine and verify its wiring.
   `CreateHomeFz35s()` adds the separate home FZ-35S/FZ-21S configuration (8 MB RAM,
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
-  combined 640x480 480i frames, and `M2Cde.HomeSystemConfig` active-low straps).
-- `tests/FiveDo.Tests/M2` now has 126 passing tests covering scheduler ordering/state,
+  combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
+  control port with a virtual M2 control pad).
+- `tests/FiveDo.Tests/M2` now has 129 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
   CDE DMA and unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list
   rendering, horizontal pixel doubling, Ntsc2/ArcRes raster shapes, frame-sink
   timing/state, home two-field 480i field alternation/VLOC/combined raster, `VDOUBLE`
-  handling on home versus arcade rasters, field-pair frame-sink delivery, M48T58 BCD
+  handling on home versus arcade rasters, field-pair frame-sink delivery, control-port
+  registers/`CPST`-timed DMA/pad wire-format decoding/interrupt gating/pending-transfer
+  state round-trip, M48T58 BCD
   rollover plus bus lane-mask/deterministic-clock mapping, tracked-disc adapter behavior, CD-DA
   little-endian/cross-sector streaming, MODE SELECT volume gains, rational DAC cadence
   and mixer routing, WAV capture writer, machine state round-trip, M1 MAME trace replay,
@@ -391,10 +394,29 @@ they are local-only and must not be committed because they contain game code.
   reports, TOC/Q reports, sector DMA, GET_WDATA). The verified FZ-35S BIOS boots the
   RSA-signed `ponponland.iso` prototype through DIPIR/OperaFS/`System.m2` to a full
   640x240 banner frame at 10 s emulated (media-gated test); unsigned `multimega.iso`
-  is rejected by the retail RSA check. State version 10 covers the new CDE/LCCD state;
-  two-field 480i interlace adds no serialized state. Remaining home work: home
-  I/O/PCMCIA storage, controller/audio validation, PAL/vertical-interpolation
-  refinement, and other prototype media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
+  is rejected by the retail RSA check. State version 10 covered the CDE/LCCD state and
+  two-field 480i interlace added no serialized state. State version 11 adds the control
+  port (`M2CtrlPort`) registers and DMA state.
+- Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
+  driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
+  models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
+  with bit 31 schedules a DMA transfer starting at the next scanline matching `CPST`
+  and lasting one scanline per byte, writes the virtual M2 pad stream into main RAM at
+  `CPIA`, latches DMA-complete in `CPIS`, and drives PowerBus interrupt line 22.
+  The pad stream matches the Portfolio `ControlPadDriver` wire layout: byte 0 is
+  `0xA0` plus Down/Up/Right/Left/A, byte 1 carries B/C/D/E/F/Start/Trigger/RightShift,
+  byte 2 carries LeftShift, bytes 3-4 are the analog stick axes, byte 5 is the
+  right/left shift nibbles, byte 6 is the neutral shuttle value, byte 7 is padding, and
+  remaining bytes are `0xFF` chain-end fill. Input mapping: `StickX`/`StickY`
+  negative is left/up, `Buttons` bits 0-8 are A/B/C/D/E/F/Trigger/RightShift/LeftShift,
+  and `StartMask` bit 0 is Start. Without pad presses the guest driver completes
+  hundreds of transfers by 10 s (media-gated banner test asserts `DmaTransferCount >
+  100`). Local probing with Start+A pressed after the banner launches the prototype's
+  next scene, which currently stops at the unimplemented TE regular `TEXLOAD`
+  (`NotSupportedException`), documenting the next home-scene blocker.
+- Remaining home work: TE regular `TEXLOAD`/next scene, home I/O/PCMCIA storage,
+  additional control-port pod types and pad audio-output commands, PAL/vertical-
+  interpolation refinement, and other prototype media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
   by 16 bytes (old dump padding artifact), not because of an OperaFS parser gap.
 
 ### M6 Polystars/Total Vice gameplay validation and checkpoints

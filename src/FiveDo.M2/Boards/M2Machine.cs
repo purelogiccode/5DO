@@ -15,7 +15,7 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 10;
+    private const uint StateVersion = 11;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
@@ -66,7 +66,7 @@ public sealed class M2Machine
         MemCtl = new M2MemCtl(config.RamBank1Megabytes, config.RamBank2Megabytes);
         Timing = M2ScreenTiming.Create(config.Raster);
         Vdu = new M2Vdu(Scheduler, Timing, Ram);
-        CtrlPort = new M2CtrlPort();
+        CtrlPort = new M2CtrlPort(Scheduler, Timing, Ram);
         Mpeg = new M2Mpeg(Scheduler, Ram);
         Te = new M2TriangleEngine(Scheduler, Ram);
         Dspp = new M2Dspp();
@@ -482,6 +482,13 @@ public sealed class M2Machine
         };
         Cde.InterruptHandler = state => PowerBus.SetInterruptLine(3, state);
         Cde.ResetCpu1Handler = Cpu1.SoftReset;
+        CtrlPort.InterruptHandler = state => PowerBus.SetInterruptLine(22, state);
+        CtrlPort.InputProvider = () => _input;
+        CtrlPort.DmaWriteObserver = (address, width) =>
+        {
+            Cpu1.NotifyCodeWrite(address, width);
+            Cpu2.NotifyCodeWrite(address, width);
+        };
         Te.GeneralInterruptHandler = state => PowerBus.SetInterruptLine(27, state);
         Te.DeferredInstructionInterruptHandler = state => PowerBus.SetInterruptLine(28, state);
         Te.ImmediateInstructionInterruptHandler = state => PowerBus.SetInterruptLine(29, state);

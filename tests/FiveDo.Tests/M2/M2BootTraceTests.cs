@@ -202,6 +202,7 @@ public sealed class M2BootTraceTests
         }
 
         Assert.InRange(interlacedNonBlack, 250_000, 640 * 480);
+        Assert.True(machine.CtrlPort.DmaTransferCount > 100);
     }
 
     [Fact]
