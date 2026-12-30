@@ -50,7 +50,9 @@ Landed on the branch:
   interrupts lines 26/20).
 - **Audio:** DSPP Bulldog core, YMZ280B, CD-DA, WAV capture, deterministic 44.1 kHz
   mixer.
-- **Validation:** 132 M2 tests passing (3 new TE regular-TEXLOAD/literal-sampling tests since the control-port pass; 3,587 solution tests passing); all six arcade sets reach
+- **Validation:** 138 M2 tests passing (3 new TE regular-TEXLOAD/literal-sampling tests
+  since the control-port pass plus 6 SplitterJr home battery/RTC tests; 3,593 solution
+  tests passing); all six arcade sets reach
   attract/boot checkpoints with MAME frame parity; Total Vice gameplay audio and frames
   validated through 40 s; YMZ280B real-set audio and M48T58 lane mapping fixed. Battle
   Tryst MPEG-1 FMV video decodes live from ~15.2 s at ~30 pictures/s with zero decode
@@ -71,10 +73,17 @@ Landed on the branch:
   diagnostics. The Portfolio `controlport` driver/EventBroker now runs cleanly
   (transfers every field); Start+A in the `ponponland` banner launches the next
   prototype scene, and the TE regular `TEXLOAD` pass implements the hardware
-  bitstream row copy so local probing renders the startup-disk menu, loading screens,
-  and the `Pon Pon Land Project Presents` title card by ~30 s. Three new synthetic TE
-  tests cover destination-row cropping, unaligned bit copies, MMDMA byte parity, and
-  literal 16/32-bit texel sampling. Home prototype ISOs also mount with
+  bitstream row copy so input-driven probing renders the startup-disk menu, loading
+  screens, and the `Pon Pon Land Project Presents` card; a no-input run renders the
+  prototype's changing attract sequence across 12-35 s (title card, cartoon stills,
+  snow scene, fireworks, patterned ball). Three new synthetic TE tests cover
+  destination-row cropping, unaligned bit copies, MMDMA byte parity, and literal
+  16/32-bit texel sampling. `M2SplitterJr` adds the home battery-backed RTC/NVRAM at
+  `0x3d000000` (serial line bit-bang, 15-byte nibble-mode NVRAM, decimal RTC with
+  counter-reset and digit-increment programming, PONC/SYSR handshake, deterministic
+  1 Hz tick) and moves machine state to version 12; six tests cover the lock/NVRAM
+  protocol, RTC rollover/reset, Portfolio `WriteBattClock` sequencing, serial framing,
+  device round-trip, and machine mapping. Home prototype ISOs also mount with
   `OperaFileSystem`; home storage/I/O and other prototype media remain open.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
   PPC602 decoded block cache/managed IL JIT, 16-cycle machine batching with per-cycle
@@ -300,8 +309,23 @@ behavioral reference; the implementation is original C#.
   hardware big-endian bit order across 32-bit words, and literal texels bypass the
   PIP-index path. Three synthetic tests cover row cropping, unaligned bit copying,
   MMDMA byte-for-byte parity, and 16/32-bit literal sampling; local probing progresses
-  from the `ponponland` startup-disk menu through loading to the title card. No
-  serialized state changed (state version 11).
+  from the `ponponland` startup-disk menu through loading to the title card and
+  no-input attract sequence. No serialized state changed at the time (state version
+  11; the SplitterJr pass below moves it to version 12).
+- ~~Implement the home SplitterJr battery-backed RTC/NVRAM at `0x3d000000`.~~ **Done
+  2026-12-30.** `M2SplitterJr` implements the Portfolio `batt` folio serial protocol:
+  four byte lines (`/CS`, write/read select, clock, data), nibble modes 2/3 for the
+  15-byte battery-backed NVRAM, decimal RTC digit counters with `CNT1.CNTR` reset state
+  and running increment-on-write digit pulses matching `IncrReg`/`WriteBattClock`
+  (including one-based month/day reset and ripple carry), PONC/SYSR/BUSY flags, a
+  deterministic 1 Hz calendar tick, optional initial battery image, and machine state
+  version 12 serialization. `CreateHomeFz35s()` maps the device and `M2Machine` wires
+  reset/save/load. Six tests cover lock/NVRAM nibble transfers, RTC rollover/reset,
+  Portfolio clock-set sequence, serial framing/edge behavior, device state round-trip,
+  and home machine mapping/state. Local no-input probing confirms `0x3d000000` is no
+  longer unmapped and renders the attract sequence through 35 s; remaining home work is
+  PCMCIA/MicroCard storage, additional pod types/audio commands, and broader prototype
+  media validation.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
@@ -361,6 +385,7 @@ Test expansion targets:
 5. ~~Keep home LCCD work queued after arcade MVP or in parallel only with dedicated
    ownership; home MPEG reuse can now build on `M2Mpeg`/`M2Mpeg1VideoDecoder`.~~
    Done 2026-12-30: LCCD/CDE CD path lands with signed prototype boot, followed by
-   two-field 480i interlace, the control-port/M2-pad input path, and TE regular
-   `TEXLOAD`/literal-sampling support; local probing reaches the prototype title card.
-   Next home work is home storage/I/O and broader prototype media validation.
+   two-field 480i interlace, the control-port/M2-pad input path, TE regular
+   `TEXLOAD`/literal-sampling support, and SplitterJr home RTC/NVRAM; local probing
+   reaches the prototype startup-disk menu/loading/title and no-input attract sequence.
+   Next home work is PCMCIA/MicroCard storage and broader prototype media validation.

@@ -402,7 +402,8 @@ they are local-only and must not be committed because they contain game code.
   640x240 banner frame at 10 s emulated (media-gated test); unsigned `multimega.iso`
   is rejected by the retail RSA check. State version 10 covered the CDE/LCCD state and
   two-field 480i interlace added no serialized state. State version 11 adds the control
-  port (`M2CtrlPort`) registers and DMA state.
+  port (`M2CtrlPort`) registers and DMA state; state version 12 adds the home
+  SplitterJr battery-backed RTC/NVRAM state.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -420,8 +421,11 @@ they are local-only and must not be committed because they contain game code.
   100`). The media-gated `ponponland` test presses Start+A for 500 ms after the banner,
   advances 1.5 s, and asserts the full-screen startup-disk menu renders without
   exceptions. Local probing with periodic Start+A presses progresses through the
-  startup-disk menu and loading screens to the `Pon Pon Land Project Presents` title
-  card by ~30 s, then idles there.
+  startup-disk menu and loading screens to the `Pon Pon Land Project Presents` card,
+  while continuing input pulses can hold or perturb the attract screen. A no-input run
+  does not stall: after the banner (10-11 s) it renders changing full-screen attract
+  scenes through 35 s (Presents card, cartoon stills, snowy mountain, fireworks, and a
+  patterned ball) with no exceptions.
 - Regular-TEXLOAD evidence (local `ponponland.iso` run): the first MAME-unsupported
   regular load observed from the prototype was `TXTLDCNTL=0`, `TXTEXPTYPE=0x408`
   (8-bit indexed), `TXTLDWIDTH=0x14001400` (5120 destination/source row bits),
@@ -434,6 +438,22 @@ they are local-only and must not be committed because they contain game code.
   MAME itself fatalerrors on regular TEXLOAD, so these tests use Portfolio
   `clttxload.c`/`M2TXcompress.c` plus MiSTer TRAM extraction semantics rather than a
   MAME oracle scenario; no serialized state changed (state version 11).
+- SplitterJr battery/RTC evidence (home `ponponland.iso` run): Portfolio's `batt` folio
+  bit-bangs the four interface lines at `0x3d000000` (`RTCCS`, `RTCWE`, `RTCCLK`,
+  `RTCDI`/`RTCDO`), using mode 0 for the decimal-digit RTC/control registers and modes
+  2/3 for the high/low nibbles of the 15-byte battery-backed memory. `M2SplitterJr`
+  implements the serial frame/rising-edge behavior, nibble modes, 15-byte NVRAM
+  image, `CNT1` 24h/counter-reset and running digit-increment writes (so Portfolio's
+  `IncrReg`/`WriteBattClock` sequence loads month/day from their one-based reset state
+  and carries hour-ones pulses into tens), `CNT2` PONC/BUSY and `CNT3` SYSR/mode
+  handshake, optional initial battery image, and deterministic 1 Hz calendar tick.
+  `CreateHomeFz35s()` maps the device at `0x3d000000` and machine state version 12
+  serializes its NVRAM, digits, flags, lines, and shift/read state. Six committed tests
+  cover lock/NVRAM nibble transfers, RTC rollover/counter-reset, the Portfolio clock-set
+  sequence across multiple dates, serial framing/clock edges, device state round-trip,
+  and home machine mapping/state. A local no-input `ponponland` probe confirms page
+  `0x3d000000` no longer appears in the unmapped-access log while the game continues
+  its attract animation.
 - Remaining home work: home I/O/PCMCIA storage, additional control-port pod types and
   pad audio-output commands, PAL/vertical-interpolation refinement, and other prototype
   media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted

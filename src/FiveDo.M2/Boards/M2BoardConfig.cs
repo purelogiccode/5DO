@@ -27,6 +27,9 @@ public sealed class M2BoardConfig
     /// <summary>Gets a value indicating whether an M48T58 timekeeper is present.</summary>
     public bool HasTimekeeper { get; init; }
 
+    /// <summary>Gets a value indicating whether the home SplitterJr battery-backed RTC/NVRAM is present.</summary>
+    public bool HasSplitterJr { get; init; }
+
     /// <summary>Gets a value indicating whether a YMZ280B sound ROM/device is present.</summary>
     // ReSharper disable once UnusedAutoPropertyAccessor.Global
     public bool HasYmz280b { get; init; }
@@ -59,6 +62,7 @@ public sealed class M2BoardConfig
             VideoResolutionLow = false,
             DefaultDipSwitches = 0xFF,
             HasTimekeeper = false,
+            HasSplitterJr = true,
             HasYmz280b = false,
             InputProfile = M2InputProfile.Polystar,
             GunXMax = 639,

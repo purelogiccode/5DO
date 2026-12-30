@@ -38,6 +38,7 @@ public sealed class M2BoardConfigTests
             Assert.Equal(item.VideoResolutionLow, config.VideoResolutionLow);
             Assert.Equal(item.DipSwitches, config.DefaultDipSwitches);
             Assert.Equal(item.HasTimekeeper, config.HasTimekeeper);
+            Assert.False(config.HasSplitterJr);
             Assert.Equal(item.HasYmz280b, config.HasYmz280b);
             Assert.Equal(item.Profile, config.InputProfile);
             Assert.Equal(item.GunXMax, config.GunXMax);
@@ -50,6 +51,7 @@ public sealed class M2BoardConfigTests
             Assert.Equal(item.VideoResolutionLow, machine.VideoResolutionLow);
             Assert.Equal(item.DipSwitches, machine.Input.DipSwitches);
             Assert.Equal(item.HasTimekeeper, machine.Timekeeper is not null);
+            Assert.Null(machine.SplitterJr);
             Assert.Equal(item.HasYmz280b, machine.Ymz280B is not null);
 
             machine.Input = new M2InputState
@@ -71,6 +73,7 @@ public sealed class M2BoardConfigTests
         Assert.Equal(M2RasterPreset.HomeNtsc, config.Raster);
         Assert.False(config.VideoResolutionLow);
         Assert.False(config.HasTimekeeper);
+        Assert.True(config.HasSplitterJr);
         Assert.False(config.HasYmz280b);
         Assert.Equal(M2Cde.HomeSystemConfig, config.SystemConfig);
         Assert.Equal(0xFFFF_F7FBu, config.SystemConfig);
@@ -78,6 +81,8 @@ public sealed class M2BoardConfigTests
         var machine = new M2Machine(config, new byte[0x200]);
         Assert.Equal(8 * 1024 * 1024, machine.Ram.Size);
         Assert.Equal(0xFFFF_F7FBu, machine.Cde.SystemConfig);
+        Assert.NotNull(machine.SplitterJr);
+        Assert.Equal(new byte[15], machine.SplitterJr!.BatteryImage.ToArray());
         Assert.True(machine.Timing.RefreshRateHz is > 59.939 and < 59.941);
         Assert.Equal(M2RasterPreset.HomeNtsc, machine.Timing.Preset);
         Assert.Equal(768, machine.Timing.Width);

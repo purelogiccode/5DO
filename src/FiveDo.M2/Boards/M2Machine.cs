@@ -11,11 +11,12 @@ namespace FiveDo.M2;
 /// Includes both PowerPC 602 CPUs, shared RAM and boot ROM, the BDA register
 /// blocks (PowerBus, memory controller, display-list VDU, Triangle Engine shell,
 /// DSPP Bulldog core, control port, MPEG unit and decoder), the CDE ASIC, CR589 ATAPI drive,
-/// 93C46 EEPROM, Konami I/O windows, and an optional M48T58 timekeeper.
+/// 93C46 EEPROM, Konami I/O windows, an optional M48T58 timekeeper, and the optional
+/// home SplitterJr battery-backed RTC/NVRAM.
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 11;
+    private const uint StateVersion = 12;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
@@ -33,6 +34,7 @@ public sealed class M2Machine
     /// <param name="timekeeperImage">Optional 8 KB default timekeeper image.</param>
     /// <param name="disc">Optional tracked disc image attached to the CR589.</param>
     /// <param name="ymz280bRom">Optional YMZ280B sample ROM for boards that have the sound chip.</param>
+    /// <param name="batteryImage">Optional 15-byte SplitterJr battery-backed NVRAM image for home boards.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="config"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when the boot ROM is empty or too large.</exception>
     public M2Machine(
@@ -41,7 +43,8 @@ public sealed class M2Machine
         ReadOnlySpan<byte> eepromImage = default,
         ReadOnlySpan<byte> timekeeperImage = default,
         ITrackedDiscSource? disc = null,
-        ReadOnlySpan<byte> ymz280bRom = default)
+        ReadOnlySpan<byte> ymz280bRom = default,
+        ReadOnlySpan<byte> batteryImage = default)
     {
         ArgumentNullException.ThrowIfNull(config);
         if (bootRom.IsEmpty || bootRom.Length > M2Constants.BootRomSize)
@@ -72,6 +75,7 @@ public sealed class M2Machine
         Dspp = new M2Dspp();
         Ymz280B = config.HasYmz280b ? new M2Ymz280B(ymz280bRom) : null;
         Eeprom = new M2Eeprom93C46(Scheduler, eepromImage);
+        SplitterJr = config.HasSplitterJr ? new M2SplitterJr(Scheduler, batteryImage) : null;
         Cde = new M2Cde(Scheduler, BusCpu1, config.SystemConfig, config.HasLccd ? disc : null, config.HasLccd);
         Cr589 = new M2Cr589(Scheduler, disc);
         Cr589.IrqHandler = state => _ataIrq = state;
@@ -153,6 +157,9 @@ public sealed class M2Machine
     /// <summary>Gets the Matsushita CR589 ATAPI CD drive.</summary>
     public M2Cr589 Cr589 { get; }
 
+    /// <summary>Gets the optional home SplitterJr battery-backed RTC/NVRAM.</summary>
+    public M2SplitterJr? SplitterJr { get; }
+
     /// <summary>Gets the optional M48T58 timekeeper.</summary>
     public M2M48T58? Timekeeper { get; }
 
@@ -201,6 +208,7 @@ public sealed class M2Machine
         CtrlPort.Reset();
         Mpeg.Reset();
         Eeprom.Reset();
+        SplitterJr?.Reset();
         Cr589.Reset();
         Io0.Reset();
         Sio.Reset();
@@ -302,6 +310,8 @@ public sealed class M2Machine
         Ymz280B?.Save(writer);
         CtrlPort.Save(writer);
         Mpeg.Save(writer);
+        writer.WriteBoolean(SplitterJr is not null);
+        SplitterJr?.Save(writer);
         writer.WriteBoolean(Timekeeper is not null);
         Timekeeper?.Save(writer);
         writer.WriteBytes(Ram.Span);
@@ -351,6 +361,17 @@ public sealed class M2Machine
 
         CtrlPort.Load(reader);
         Mpeg.Load(reader);
+        bool hasSplitterJr = reader.ReadBoolean();
+        if (hasSplitterJr)
+        {
+            if (SplitterJr is null)
+            {
+                throw new InvalidOperationException("State contains SplitterJr data but the machine was configured without it.");
+            }
+
+            SplitterJr.Load(reader);
+        }
+
         bool hasTimekeeper = reader.ReadBoolean();
         if (hasTimekeeper)
         {
@@ -441,6 +462,10 @@ public sealed class M2Machine
         bus.Map(0x0008_0000, 0x0001_0000, Mpeg, "bda-mpeg");
         bus.Map(0x0400_0000, 0x0100_0000, Cde, "cde");
         bus.Map(0x1000_0000, 0x0001_0000, new M2CpuId(isCpu2, () => _videoResolutionLow), "cpuid");
+        if (SplitterJr is not null)
+        {
+            bus.Map(0x3D00_0000, 0x0000_0010, SplitterJr, "splitter-jr");
+        }
         if (Timekeeper is not null)
         {
             bus.Map(0x36C0_0000, 0x0000_4000, Timekeeper, "m48t58");
