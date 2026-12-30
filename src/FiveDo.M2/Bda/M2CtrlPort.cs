@@ -12,8 +12,8 @@ namespace FiveDo.M2;
 /// while latching the DMA-complete status, and up to four daisy-chained audio-capable
 /// virtual M2 control pads. The Portfolio OS <c>controlport</c> driver and
 /// <c>EventBroker</c>/<c>ControlPadDriver</c>/<c>MouseDriver</c>/<c>GlassesDriver</c>/
-/// <c>StickDriver</c>/<c>SteeringWheelDriver</c> sources were used only as behavioral
-/// reference; the implementation is original C#. Each pad input stream follows the M2 pad
+/// <c>StickDriver</c>/<c>SteeringWheelDriver</c>/<c>LightGunDriver</c> sources were used
+/// only as behavioral reference; the implementation is original C#. Each pad input stream follows the M2 pad
 /// wire format decoded by <c>ControlPadDriver</c>: 0xA0 device byte, two button bytes
 /// (byte 2 bit 0 advertises the pad audio output), four analog bytes, and one padding
 /// byte, followed by 0xFF chain-end bytes. Pad N uses
@@ -25,6 +25,9 @@ namespace FiveDo.M2;
 /// steering-wheel (0x06) pods follow in that order, each with the EventBroker extended
 /// length header (0x70, 8) and the nine-byte input layout decoded by <c>StickDriver</c>
 /// and <c>SteeringWheelDriver</c> (three packed ten-bit axes and upper button bits).
+/// An optional 0x4D light-gun pod follows with the five-byte input layout decoded by
+/// <c>LightGunDriver</c> (five upper button bits, a 20-bit timing counter, and a
+/// five-bit line-pulse count).
 /// Captured output bytes carry pad audio-channel settings in bits 7-6, packed from the
 /// end of the buffer in pad order (pad 1 in the final byte, pad 2 in the preceding byte,
 /// and so on); appended pods consume output bits after those pad bytes. The glasses'
@@ -51,9 +54,11 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     private const int M2PadStreamBytes = 8;
     private const int MouseStreamBytes = 4;
     private const int StickStreamBytes = 9;
+    private const int LightGunStreamBytes = 5;
     private const byte M2PadId = 0xA0;
     private const byte MouseId = 0x49;
     private const byte GlassesId = 0x41;
+    private const byte LightGunId = 0x4D;
     private const byte AnalogStickId = 0x01;
     private const byte SteeringWheelId = 0x06;
     private const byte ExtendedStickHeader = 0x70;
@@ -99,6 +104,7 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     private bool _glassesEnabled;
     private bool _analogStickEnabled;
     private bool _steeringWheelEnabled;
+    private bool _lightGunEnabled;
     private readonly byte[] _padAudioChannels =
     [
         AudioChannelsStereo,
@@ -223,6 +229,21 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     }
 
     /// <summary>
+    /// Gets or sets a value indicating whether a 0x4D light-gun pod follows the pads,
+    /// optional mouse, optional stereo glasses, and optional extended stick pods.
+    /// </summary>
+    /// <remarks>
+    /// The pod emits the five-byte 0x4D input report decoded by Portfolio's
+    /// <c>LightGunDriver</c> from <see cref="M2InputState.LightGun"/>. The setting is
+    /// part of serialized control-port state.
+    /// </remarks>
+    public bool LightGunEnabled
+    {
+        get => _lightGunEnabled;
+        set => _lightGunEnabled = value;
+    }
+
+    /// <summary>
     /// Gets the first virtual M2 pad's two-bit audio channel setting decoded from the
     /// M2 pad output byte packed by Portfolio's <c>ControlPadDriver</c> (bits 7-6 of
     /// the final output byte).
@@ -259,6 +280,28 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
 
     /// <summary>Gets a value indicating whether the stereo-glasses output marks the left lens opaque.</summary>
     public bool GlassesLeftOpaque => (GlassesOutput & 0x08) != 0;
+
+    /// <summary>
+    /// Gets the eight-bit light-gun output decoded from the most recent captured output
+    /// buffer when <see cref="LightGunEnabled"/> is set.
+    /// </summary>
+    public byte LightGunOutput
+    {
+        get
+        {
+            if (!_lightGunEnabled)
+            {
+                return 0;
+            }
+
+            int bitOffset = (_padCount * 8)
+                + (_mouseEnabled ? 2 : 0)
+                + (_glassesEnabled ? 4 : 0)
+                + (_analogStickEnabled ? 2 : 0)
+                + (_steeringWheelEnabled ? 2 : 0);
+            return ReadOutputBits(bitOffset, 8);
+        }
+    }
 
     /// <summary>Gets a pad's two-bit audio channel setting.</summary>
     /// <param name="padNumber">One-based pad number from 1 to 4.</param>
@@ -376,6 +419,7 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         writer.WriteBoolean(_glassesEnabled);
         writer.WriteBoolean(_analogStickEnabled);
         writer.WriteBoolean(_steeringWheelEnabled);
+        writer.WriteBoolean(_lightGunEnabled);
     }
 
     /// <inheritdoc />
@@ -425,6 +469,7 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         _glassesEnabled = reader.ReadBoolean();
         _analogStickEnabled = reader.ReadBoolean();
         _steeringWheelEnabled = reader.ReadBoolean();
+        _lightGunEnabled = reader.ReadBoolean();
         _interruptLine = false;
         UpdateInterrupt();
     }
@@ -641,6 +686,7 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         int glassesOffset = mouseOffset + (_mouseEnabled ? MouseStreamBytes : 0);
         int analogStickOffset = glassesOffset + (_glassesEnabled ? 1 : 0);
         int steeringWheelOffset = analogStickOffset + (_analogStickEnabled ? StickStreamBytes : 0);
+        int lightGunOffset = steeringWheelOffset + (_steeringWheelEnabled ? StickStreamBytes : 0);
         for (int i = 0; i < available; i++)
         {
             byte value;
@@ -673,6 +719,10 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
             else if (_steeringWheelEnabled && i < steeringWheelOffset + StickStreamBytes)
             {
                 value = StickByte(i - steeringWheelOffset, SteeringWheelId, state.SteeringWheel);
+            }
+            else if (_lightGunEnabled && i < lightGunOffset + LightGunStreamBytes)
+            {
+                value = LightGunByte(i - lightGunOffset, state.LightGun);
             }
             else
             {
@@ -724,6 +774,21 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
             6 => (byte)(((z & 0x3F) << 2) | (int)((buttons >> 18) & 0x03)),
             7 => (byte)((buttons >> 24) & 0xFF),
             _ => (byte)((buttons >> 16) & 0xF0),
+        };
+    }
+
+    private static byte LightGunByte(int index, M2LightGunInput input)
+    {
+        uint counter = input.Counter & 0x000F_FFFFu;
+        uint buttons = input.Buttons & 0xF800_0000u;
+        uint linePulseCount = input.LinePulseCount & 0x1Fu;
+        return index switch
+        {
+            0 => LightGunId,
+            1 => (byte)((buttons >> 24) | ((counter >> 19) & 0x01u)),
+            2 => (byte)((counter >> 11) & 0xFFu),
+            3 => (byte)((counter >> 3) & 0xFFu),
+            _ => (byte)(((counter & 0x07u) << 5) | linePulseCount),
         };
     }
 

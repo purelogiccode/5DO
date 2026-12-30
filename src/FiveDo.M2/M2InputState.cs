@@ -50,6 +50,9 @@ public readonly record struct M2InputState
     /// <summary>Gets control-port steering wheel input when the extended 0x06 pod is enabled.</summary>
     public M2StickInput SteeringWheel { get; init; }
 
+    /// <summary>Gets control-port light-gun input when the 0x4D pod is enabled.</summary>
+    public M2LightGunInput LightGun { get; init; }
+
     /// <summary>Gets a neutral input state with every button released.</summary>
     public static M2InputState Empty => default;
 }

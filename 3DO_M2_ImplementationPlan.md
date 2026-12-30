@@ -52,13 +52,13 @@ Landed on the branch:
   1.536-to-0.0441 MHz resampler, YMZ280B with MAME stream-update chunking/deferred
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer.
-- **Validation:** 178 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
+- **Validation:** 179 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
   tests, 6 SplitterJr home battery/RTC tests, 5 home MicroSlot storage tests, VDU
   register readback/lane writes, Battle Tryst FMV display checkpoints, CDE
   Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, DSPP
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
-  read-cost tests, and extended analog-stick/steering-wheel pod tests; 3,633 solution
-  tests passing); all six arcade sets
+  read-cost tests, extended analog-stick/steering-wheel pod tests, and light-gun pod
+  tests; 3,634 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -160,7 +160,13 @@ Landed on the branch:
   8 payload bytes, three packed ten-bit axes, upper button bits) with `M2StickInput`
   axes clamped to 0..1023, and serializes both pod settings in machine state version 23;
   one new test covers stream encoding/clamping/decoding and machine-state round-trip
-  coverage was expanded (178 M2 tests).
+  coverage was expanded (178 M2 tests). The 2026-12-30 home light-gun pod pass adds
+  `LightGunEnabled`, emitting Portfolio `LightGunDriver`'s five-byte 0x4D report
+  (upper button bits, 20-bit counter, five-bit line-pulse count) from
+  `M2InputState.LightGun`/`M2LightGunInput`, decodes eight output bits through
+  `LightGunOutput`, and serializes the pod setting in machine state version 24; one
+  new test covers report encoding/masking/output decoding with machine-state round-trip
+  coverage expanded (179 M2 tests).
   Home prototype ISOs also mount with `OperaFileSystem`; physical/signed
   card media validation remains open, along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
@@ -329,11 +335,10 @@ explicitly prioritized:
   implemented).
 - CDE remaining register/control quirks (PowerBus↔BioBus DMA, 8-bit DMA,
   current/next descriptor chaining, and GPIO1/GPIO2 are now implemented).
-- Control-port additional non-pad pod types (splitter/light-gun/keyboard; mouse,
-  stereo glasses, analog joystick, and steering wheel are now implemented) and
-  host-side pad audio routing (registers, DMA, interrupt line 22, 1-4 audio-capable
-  virtual M2 pads, output capture, and per-pad channel settings are now implemented);
-  VDU PAL/raw
+- Control-port additional non-pad pod types (splitter/keyboard; mouse, stereo glasses,
+  analog joystick, steering wheel, and light gun are now implemented) and host-side pad
+  audio routing (registers, DMA, interrupt line 22, 1-4 audio-capable virtual M2 pads,
+  output capture, and per-pad channel settings are now implemented); VDU PAL/raw
   raster timing/VLOC readback and vertical interpolation filtering (home two-field
   480i interlace is now implemented).
 
@@ -512,7 +517,13 @@ behavioral reference; the implementation is original C#.
   and `M2InputState.SteeringWheel` (`M2StickInput`, axes clamped 0..1023); both pod
   settings serialize in machine state version 23, with one new test covering both
   streams, axis clamping, Portfolio driver decoding, and expanded machine-state
-  round-trip coverage (178 M2 tests). Splitter, light-gun, and keyboard pods remain open.
+  round-trip coverage (178 M2 tests). A follow-up light-gun pod pass adds optional
+  `LightGunEnabled` with the five-byte 0x4D Portfolio `LightGunDriver` report
+  (`M2InputState.LightGun`/`M2LightGunInput`: upper button bits, masked 20-bit timing
+  counter, masked five-bit line-pulse count) and `LightGunOutput` output-bit decoding;
+  the pod setting serializes in machine state version 24, with one new test covering
+  encoding/masking/decoding and expanded machine-state round-trip coverage (179 M2
+  tests). Splitter and keyboard pods remain open.
 - ~~Implement CDE Dallas/LoneStar unique-ID interface.~~ **Done 2026-12-30.**
   `M2Cde` accepts an optional 64-bit `UniqueIdRom`, generates valid family/serial/CRC
   values through `CreateDallasUniqueId`, decodes reset/write/read `CDE_UNIQ_ID_CMD`
@@ -636,7 +647,7 @@ Test expansion targets:
    lofi YMZ280B stream resampler (state version 20), DSPP DAC/lofi stream modeling
    (state version 21), and YMZ280B stream-update chunking/speculation plus the MAME
    0.289 PPC602 TBL/DEC read-cost fix (state version 22), plus extended analog-stick and
-   steering-wheel control-port pods (state version 23). Next home work is
-   physical/signed card media and persistence validation, splitter/light-gun/keyboard pod
-   types, and broader prototype media validation; remaining audio work is MPEG audio and
-   other-title audio validation.
+   steering-wheel control-port pods (state version 23), plus the light-gun control-port
+   pod (state version 24). Next home work is physical/signed card media and persistence
+   validation, splitter/keyboard pod types, and broader prototype media validation;
+   remaining audio work is MPEG audio and other-title audio validation.

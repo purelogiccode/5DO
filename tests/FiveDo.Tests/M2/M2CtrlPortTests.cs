@@ -187,6 +187,7 @@ public sealed class M2CtrlPortTests
         machine.CtrlPort.StereoGlassesEnabled = true;
         machine.CtrlPort.AnalogStickEnabled = true;
         machine.CtrlPort.SteeringWheelEnabled = true;
+        machine.CtrlPort.LightGunEnabled = true;
         for (int i = 0; i < 32; i++)
         {
             machine.Ram.WriteByte(outputOffset + (uint)i, 0x22);
@@ -219,6 +220,7 @@ public sealed class M2CtrlPortTests
         Assert.True(restored.CtrlPort.StereoGlassesEnabled);
         Assert.True(restored.CtrlPort.AnalogStickEnabled);
         Assert.True(restored.CtrlPort.SteeringWheelEnabled);
+        Assert.True(restored.CtrlPort.LightGunEnabled);
         Assert.Equal(1ul, restored.CtrlPort.DmaTransferCount);
         Assert.Equal(32, restored.CtrlPort.OutputCapture.Length);
         Assert.Equal(0x22, restored.CtrlPort.OutputCapture[0]);
@@ -352,6 +354,69 @@ public sealed class M2CtrlPortTests
         Assert.Equal(0, wheelY);
         Assert.Equal(0x3FF, wheelZ);
         Assert.Equal(M2StickInput.ButtonFire, wheelButtons);
+    }
+
+    [Fact]
+    public void CtrlPort_LightGunPodEncodesReportAndDecodesOutput()
+    {
+        var scheduler = new M2Scheduler();
+        M2ScreenTiming timing = M2ScreenTiming.Create(M2RasterPreset.HomeNtsc);
+        var ram = new M2Memory(4 * 1024 * 1024);
+        var ctrl = new M2CtrlPort(scheduler, timing, ram)
+        {
+            MouseEnabled = true,
+            StereoGlassesEnabled = true,
+            AnalogStickEnabled = true,
+            SteeringWheelEnabled = true,
+            LightGunEnabled = true,
+            InputProvider = () => new M2InputState
+            {
+                LightGun = new M2LightGunInput
+                {
+                    Buttons = 0xFFFF_FFFFu,
+                    Counter = 0x1A_BCDEu,
+                    LinePulseCount = 0xFF,
+                },
+            },
+        };
+        uint inputOffset = InputAddress - M2Constants.MainRamBaseAddress;
+        uint outputOffset = OutputAddress - M2Constants.MainRamBaseAddress;
+        for (int i = 0; i < 64; i++)
+        {
+            ram.WriteByte(outputOffset + (uint)i, 0);
+        }
+
+        ram.WriteByte(outputOffset + 60, 0x03);
+        ram.WriteByte(outputOffset + 61, 0x14);
+        ram.WriteByte(outputOffset + 63, 0x40);
+        ctrl.WriteUInt32(0x10, 20);
+        ctrl.WriteUInt32(0x14, InputAddress);
+        ctrl.WriteUInt32(0x18, OutputAddress);
+        ctrl.WriteUInt32(0x1C, 64 | 0x8000_0000u);
+        scheduler.AdvanceTo(timing.FrameStartTick(1));
+
+        const int lightGunOffset = 8 + 4 + 1 + 9 + 9;
+        Assert.Equal(0x4D, ram.ReadByte(inputOffset + lightGunOffset + 0));
+        Assert.Equal(0xF9, ram.ReadByte(inputOffset + lightGunOffset + 1));
+        Assert.Equal(0x57, ram.ReadByte(inputOffset + lightGunOffset + 2));
+        Assert.Equal(0x9B, ram.ReadByte(inputOffset + lightGunOffset + 3));
+        Assert.Equal(0xDF, ram.ReadByte(inputOffset + lightGunOffset + 4));
+        Assert.Equal(0xFF, ram.ReadByte(inputOffset + lightGunOffset + 5));
+        Assert.Equal(0xC5, ctrl.LightGunOutput);
+        Assert.Equal(M2CtrlPort.AudioChannelsRightToBoth, ctrl.PadAudioChannels);
+
+        byte b1 = ram.ReadByte(inputOffset + lightGunOffset + 1);
+        byte b2 = ram.ReadByte(inputOffset + lightGunOffset + 2);
+        byte b3 = ram.ReadByte(inputOffset + lightGunOffset + 3);
+        byte b4 = ram.ReadByte(inputOffset + lightGunOffset + 4);
+        uint buttons = (uint)b1 << 24 & 0xF800_0000u;
+        uint counter = (((uint)b1 << 19)
+            + ((uint)b2 << 11)
+            + ((uint)b3 << 3)
+            + (((uint)b4 >> 5) & 0x0Fu)) & 0x000F_FFFFu;
+        Assert.Equal(0xF800_0000u, buttons);
+        Assert.Equal(0x000A_BCDEu, counter);
+        Assert.Equal(0x1F, b4 & 0x1F);
     }
 
     [Fact]

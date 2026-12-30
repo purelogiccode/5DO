@@ -180,7 +180,7 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 178 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 179 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
@@ -486,7 +486,8 @@ they are local-only and must not be committed because they contain game code.
   resampler phase and four stereo history taps; state version 21 adds the DSPP DAC
   held-value timeline, source cursor, lofi phase, and four stereo history taps; state
   version 22 adds the M2Ymz280Stream source-update chunk/ring/speculation state; state
-  version 23 adds extended analog-stick/steering-wheel control-port pod settings.
+  version 23 adds extended analog-stick/steering-wheel control-port pod settings;
+  version 24 adds the 0x4D light-gun pod setting.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -624,6 +625,15 @@ they are local-only and must not be committed because they contain game code.
   0..1023, buttons bits 31-18); both settings serialize in machine state version 23.
   One committed test covers both nine-byte streams, axis clamping, Portfolio driver
   decoding, and machine-state round-trip coverage was expanded.
+- Light-gun control-port pod evidence: Portfolio's `LightGunDriver.c` decodes the
+  five-byte 0x4D report as five left-justified button bits, a 20-bit internal-clock
+  counter measured from vertical blanking to beam detection, and a five-bit line-pulse
+  count (zero means no hit). `M2CtrlPort.LightGunEnabled` appends the 0x4D report from
+  `M2InputState.LightGun`/`M2LightGunInput` (masked to the hardware counter/pulse/button
+  bits), and `LightGunOutput` decodes its eight output bits after the preceding pods'
+  output bits; the pod setting serializes in machine state version 24. One committed
+  test covers report encoding/masking, output decoding, and machine-state round-trip
+  coverage was expanded.
 - CDE unique-ID evidence: Portfolio's `kernel.init/uniqueid.c` resets a Dallas
   ("LoneStar") 1-wire chip through `CDE_UNIQ_ID_CMD`, verifies presence by
   `CDE_UNIQ_ID_RD == 0`, sends the eight-timing READ ROM command (`0x33`), and clocks 64
@@ -636,8 +646,8 @@ they are local-only and must not be committed because they contain game code.
   and 64-bit read sequence, absent-chip behavior, ROM CRC values, and mid-write/mid-read
   state round-trips. Local FZ-35S BIOS boot/banner tests remain passing.
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
-  persistence, splitter/light-gun/keyboard control-port pod types, host-side pad audio
-  routing, PAL/vertical-interpolation refinement, and
+  persistence, splitter/keyboard control-port pod types, host-side pad audio routing,
+  PAL/vertical-interpolation refinement, and
   other prototype media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
   by 16 bytes (old dump padding artifact), not because of an OperaFS parser gap.
 
