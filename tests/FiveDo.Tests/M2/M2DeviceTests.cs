@@ -1406,9 +1406,16 @@ public sealed class M2DeviceTests
         machine.BusCpu1.WriteUInt32(0x60000 + (0x7D7 * 4), 1);
         machine.Scheduler.AdvanceTo(M2Timing.TicksPerSecond / 10);
 
-        Assert.True(sink.Samples.Count >= 2);
-        Assert.Equal((short)0x1234, sink.Samples[0]);
-        Assert.Equal((short)0x5678, sink.Samples[1]);
+        int[] expected =
+        [
+            0, 0, -113, -541, 729, 3463, 2563, 12177, 1650, 7840, -146, -695,
+        ];
+        Assert.True(sink.Samples.Count >= expected.Length);
+        for (int i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], sink.Samples[i]);
+        }
+
         Assert.Equal(0, sink.Samples.Count % 2);
     }
 

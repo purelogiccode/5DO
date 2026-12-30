@@ -48,13 +48,14 @@ Landed on the branch:
   MPEG unit, bitstream parser/DMA handshake, output formatter, and ISO 11172-2 MPEG-1
   video decoder (I/P/B, VLCs, IDCT, motion compensation, 16/32 bpp CSC/dither output,
   interrupts lines 26/20).
-- **Audio:** DSPP Bulldog core, YMZ280B with MAME lofi 88.2-to-44.1 kHz stream
+- **Audio:** DSPP Bulldog core with 1.536 MHz R2R DAC streams and MAME lofi
+  1.536-to-0.0441 MHz resampler, YMZ280B with MAME lofi 88.2-to-44.1 kHz stream
   resampler, CD-DA, WAV capture, deterministic 44.1 kHz mixer.
-- **Validation:** 167 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
+- **Validation:** 170 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
   tests, 6 SplitterJr home battery/RTC tests, 5 home MicroSlot storage tests, VDU
   register readback/lane writes, Battle Tryst FMV display checkpoints, CDE
-  Dallas/LoneStar unique-ID tests, and YMZ280B lofi interpolation/state tests; 3,622
-  solution tests passing); all six arcade sets
+  Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, and DSPP
+  DAC/lofi golden/state tests; 3,625 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -132,7 +133,15 @@ Landed on the branch:
   phase/history in machine state version 20; two tests cover golden interpolation and
   active-resampler state round-trip (167 M2 tests), and local Total Vice capture bands
   now match MAME while remaining time-domain residual reflects YMZ stream-update
-  chunking. Home prototype ISOs also mount with `OperaFileSystem`; physical/signed
+  chunking. The 2026-12-30 DSPP DAC/lofi pass adds `M2DspDacStream`, modeling MAME's
+  two 1,536,000 Hz 16-bit R2R two's-complement DAC streams, held-value timeline around
+  each 44.1 kHz BDA pull, and lofi source divide 35/phase `0xFEC18E` resampling with
+  absolute first-pull phase/lookback alignment; timeline, source cursor, resampler
+  phase, and four stereo history taps serialize in machine state version 21. Three
+  tests cover golden MAME first-pull output, mid-stream stream-state round-trip, and
+  active machine state round-trip (170 M2 tests); local Total Vice DSPP gameplay
+  spectral bands now match MAME within ~1% across 0-22 kHz with RMS within ~0.1%.
+  Home prototype ISOs also mount with `OperaFileSystem`; physical/signed
   card media validation remains open, along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
   PPC602 decoded block cache/managed IL JIT, 16-cycle machine batching with per-cycle
@@ -257,8 +266,14 @@ gameplay/service-menu validation, and title integration docs.
   `audio_resampler_lofi` 88.2-to-44.1 kHz path with source divide 3, cubic
   interpolation tables, `0xAAAAAA` phase step, zero-history startup, 0.5 route gain,
   and state version 20 phase/history; two tests cover golden output and active
-  state round-trip. Remaining: DSPP DAC/output filtering and YMZ stream-update
-  chunk/timing parity.
+  state round-trip.
+- ~~Match MAME's DSPP DAC/output filtering path.~~ **Done 2026-12-30.**
+  `M2DspDacStream` models MAME's two 1,536,000 Hz (`48000 * 32`) 16-bit R2R
+  two's-complement DAC streams and their lofi route (source divide 35, phase step
+  `0xFEC18E`, absolute first-pull phase/lookback alignment, held-value timeline) with
+  state version 21 serialization; three tests cover golden MAME first-pull output,
+  mid-stream state round-trip, and active machine state round-trip. Remaining: YMZ
+  stream-update chunk/timing parity and other-title audio validation.
 - Validate CD-DA, DSPP, YMZ280B, and mixed output across title/gameplay windows for
   other sets.
 - Add deterministic audio hash/RMS tests and mixer/state coverage.
@@ -481,6 +496,18 @@ behavioral reference; the implementation is original C#.
   0.289 shows matching residual RMS/peaks and spectral band energy (within ~1% below
   8 kHz), while waveform correlation remains ~0.925 after alignment due to YMZ
   register-write/stream-update timing and MAME update-block chunking.
+- ~~Implement MAME DSPP 1.536 MHz R2R DAC streams and lofi resampling.~~ **Done
+  2026-12-30.** `M2DspDacStream` models the two 16-bit R2R two's-complement DAC
+  streams at `48000 * 32 = 1,536,000` Hz, the held-value timeline updated before each
+  BDA 44.1 kHz FIFO latch, and MAME's `audio_resampler_lofi` route (source divide 35,
+  phase step `0xFEC18E`, first-pull absolute destination/source phase and lookback).
+  Timeline, source cursor, resampler phase, and four stereo history taps serialize in
+  machine state version 21. Three tests cover a golden MAME first-pull response
+  (`0,-113,729,...`), mid-stream state round-trip, and active machine state round-trip.
+  Local Total Vice DSPP gameplay audio (35.5-40.9 s) matches MAME spectral bands
+  within ~1% across 0-22 kHz (previously 0.88/0.63/0.20 at 4-8/8-16/16-22 kHz) and RMS
+  within ~0.1%, with ~0.997 aligned waveform correlation; remaining residual is DSPP
+  sample/task timing and CPU skew.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
@@ -551,8 +578,9 @@ Test expansion targets:
    DMA/chaining, control-port output capture/pad audio channel state (state version
    15), 1-4 daisy-chained M2 pads (state version 16), CDE GPIO registers/edge
    interrupts (state version 17), mouse/stereo-glasses control-port pods (state version
-   18), the CDE Dallas/LoneStar unique-ID interface (state version 19), and the MAME
-   lofi YMZ280B stream resampler (state version 20). Next home work is physical/signed
-   card media and persistence validation, splitter/keyboard pod types, and broader
-   prototype media validation; remaining audio work is YMZ stream-update timing parity,
-   DSPP DAC/output filtering, and other-title audio validation.
+   18), the CDE Dallas/LoneStar unique-ID interface (state version 19), the MAME
+   lofi YMZ280B stream resampler (state version 20), and DSPP DAC/lofi stream modeling
+   (state version 21). Next home work is physical/signed card media and persistence
+   validation, splitter/keyboard pod types, and broader prototype media validation;
+   remaining audio work is YMZ stream-update timing parity and other-title audio
+   validation.

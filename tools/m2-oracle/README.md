@@ -149,7 +149,12 @@ they are local-only and must not be committed because they contain game code.
   tables, 24-bit phase accumulator stepped by `0xAAAAAA`, four-tap zero history), then
   mixes the resampled stereo output at 0.5 per channel alongside DSPP and CD-DA,
   clamping the sum to 16-bit stereo. Resampler phase/history serialize in machine state
-  version 20. `M2WavAudioSink` writes buffered 44.1 kHz 16-bit stereo WAV files.
+  version 20. `M2DspDacStream` mirrors MAME's two 1,536,000 Hz (`48000 * 32`) 16-bit
+  R2R two's-complement DSPP DAC streams and their lofi route (source divide 35, phase
+  step `0xFEC18E`, first-pull absolute destination/source phase and 4-tap lookback,
+  held DAC timeline updated before each BDA FIFO latch); its timeline/source cursor/
+  resampler state serialize in machine state version 21. `M2WavAudioSink` writes
+  buffered 44.1 kHz 16-bit stereo WAV files.
 - `M2TriangleEngine` now ports MAME's `m2_te_device`: register file/write modes,
   TEICntl/TEDCntl, command-list fetch (write-register and short-vertex instructions,
   strip/fan queue), setup/edge/span rasterization, texture mapper (TRAM/PIP, indexed/
@@ -169,7 +174,7 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 167 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 170 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
@@ -190,7 +195,8 @@ they are local-only and must not be committed because they contain game code.
   and mixer routing, WAV capture writer, machine state round-trip, M1 MAME trace replay,
   DSPP interpreter/register/branch/DMA/oscillator/SQXD/state tests, DAC/audio sink
   delivery, YMZ280B register/ROM/PCM/state, lofi cubic-resampling golden/startup/chunk
-  tests, active-resampler machine state round-trip, and machine bus/mixer/state tests
+  tests, active-resampler machine state round-trip, DSPP DAC/lofi golden first-pull
+  output, mid-stream and active machine state round-trips, and machine bus/mixer/state tests
   including the PPC 64-bit lane mask, Triangle Engine register/write-mode/interrupt/list-command/
   state tests, MAME-hash rendering tests for solid/16-32 bpp/strip-fan/textured/
   perspective/bilinear/multiply/blend/Z/clip/dither/compressed-TEXLOAD scenarios,
@@ -265,9 +271,9 @@ they are local-only and must not be committed because they contain game code.
   rational 44,100 Hz sample times; by 9 s the C# `IM2AudioSink` receives 394,222
   stereo sample pairs. The boot DSPP program writes zero samples while its channels
   remain disabled, matching the silent pre-title state (`data[0]/data[1]` remain zero
-  in the MAME data dump). CD-DA and lofi-resampled YMZ280B mixing run in the 44.1 kHz
-  DAC tick with MAME's 0.5 per-channel route gains, covered by synthetic
-  CR589/YMZ/mixer/state tests.
+  in the MAME data dump). DSPP DAC/lofi, CD-DA, and YMZ280B mixing run in the 44.1 kHz
+  DAC tick with MAME's route gains, covered by synthetic CR589/DSPP-DAC/YMZ/mixer/state
+  tests.
 - Local Polystars CD-DA validation: `polystar_16s.wav` (MAME 0.289, 44.1 kHz) contains
   the 11.3 s title track started by the second `PLAY AUDIO` (LBA `0x338B8`, 1,995
   blocks) after MODE SELECT volume `0xA8`; the earlier LBA `0x2F2E` track plays muted
@@ -276,8 +282,8 @@ they are local-only and must not be committed because they contain game code.
   2,604 leading stream-silence frames and a 638-frame stale previous-track tail at the
   volume unmute from its streaming buffer; C# starts at the first DAC tick. C#
   `READ SUB-CHANNEL` LBA progression matches MAME (`12080, 12082, ...`; after the
-  track switch `211130, 211132, ...`). Remaining M4: MPEG audio, real-set YMZ280B
-  validation, and CD-DA validation for the other Konami titles.
+  track switch `211130, 211132, ...`). Remaining M4: MPEG audio, YMZ stream-update
+  timing parity, and audio validation for the other Konami titles.
 
 ### PowerPC 602 cycle timing and input-injection oracle
 
@@ -343,6 +349,18 @@ they are local-only and must not be committed because they contain game code.
   filter. DSPP gameplay audio after ~35.5 s remains mono in both, while the
   34.3-35.3 s YMZ effect is decorrelated stereo, making the source attribution
   unambiguous. Attract scene timing without injected input still drifts after ~24 s.
+- DSPP DAC/lofi validation: MAME routes the two DSPP FIFO samples through
+  `DAC_16BIT_R2R_TWOS_COMPLEMENT` streams at `48000 * 32 = 1,536,000` Hz into the
+  44.1 kHz speaker via `audio_resampler_lofi` (source divide 35, phase step `0xFEC18E`,
+  4-tap lookback, held value advanced before each FIFO latch). `M2DspDacStream` matches
+  an independent MAME-formula step-response reference (left channel `0, -113, 729,
+  2563, 1650, -146` for a 0x1234/0x5678 first pull). Against the local Total Vice MAME
+  0.289 capture, the 35.5-40.9 s DSPP gameplay music now matches spectral energy within
+  ~1% in all 0-22 kHz bands (37-38 s) and RMS within ~0.1% (37-38 s: C# 156.56 vs MAME
+  156.69; direct C# 157.27), replacing the prior 0.88/0.63/0.20 high-band ratios at
+  4-8/8-16/16-22 kHz; fractional-aligned waveform correlation is ~0.997 (the remaining
+  residual is DSPP sample/task timing and CPU skew). State version 21 serializes the
+  DAC event timeline, source cursor, resampler phase, and four stereo history taps.
 
 ### M7 remaining Konami set validation
 
@@ -436,7 +454,8 @@ they are local-only and must not be committed because they contain game code.
   CDE GPIO1/GPIO2 registers and external input levels; state version 18 adds mouse
   input state and optional mouse/stereo-glasses pod settings; state version 19 adds
   Dallas/LoneStar unique-ID command/read state; state version 20 adds YMZ280B lofi
-  resampler phase and four stereo history taps.
+  resampler phase and four stereo history taps; state version 21 adds the DSPP DAC
+  held-value timeline, source cursor, lofi phase, and four stereo history taps.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write

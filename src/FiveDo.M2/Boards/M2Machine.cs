@@ -17,11 +17,12 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 20;
+    private const uint StateVersion = 21;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
     private readonly short[] _audioSample = new short[2];
+    private readonly M2DspDacStream _dspDacStream;
     private readonly M2LofiResampler? _ymzResampler;
     private ulong _dacSampleIndex;
     private bool _ataIrq;
@@ -80,6 +81,7 @@ public sealed class M2Machine
         Mpeg = new M2Mpeg(Scheduler, Ram);
         Te = new M2TriangleEngine(Scheduler, Ram);
         Dspp = new M2Dspp();
+        _dspDacStream = new M2DspDacStream(InitialDacDelayTicks());
         Ymz280B = config.HasYmz280b ? new M2Ymz280B(ymz280bRom) : null;
         _ymzResampler = Ymz280B is not null ? new M2LofiResampler(Ymz280B.GenerateSamples) : null;
         Eeprom = new M2Eeprom93C46(Scheduler, eepromImage);
@@ -162,6 +164,9 @@ public sealed class M2Machine
     /// <summary>Gets the DSPP Bulldog core and host port.</summary>
     public M2Dspp Dspp { get; }
 
+    /// <summary>Gets the DSPP DAC stream timeline and lofi resampler.</summary>
+    internal M2DspDacStream DspDacStream => _dspDacStream;
+
     /// <summary>Gets the optional YMZ280B synthesizer when the board config includes it.</summary>
     // ReSharper disable once UnusedAutoPropertyAccessor.Global
     public M2Ymz280B? Ymz280B { get; }
@@ -228,6 +233,7 @@ public sealed class M2Machine
         Cde.Reset();
         Te.Reset();
         Dspp.Reset();
+        _dspDacStream.Reset();
         Ymz280B?.Reset();
         _ymzResampler?.Reset();
         CtrlPort.Reset();
@@ -331,6 +337,7 @@ public sealed class M2Machine
         Io1.Save(writer);
         Te.Save(writer);
         Dspp.Save(writer);
+        _dspDacStream.Save(writer);
         writer.WriteBoolean(Ymz280B is not null);
         Ymz280B?.Save(writer);
         if (_ymzResampler is not null)
@@ -378,6 +385,7 @@ public sealed class M2Machine
         Io1.Load(reader);
         Te.Load(reader);
         Dspp.Load(reader);
+        _dspDacStream.Load(reader);
         bool hasYmz = reader.ReadBoolean();
         if (hasYmz)
         {
@@ -632,8 +640,9 @@ public sealed class M2Machine
 
     private void OnDacTimer(ulong param)
     {
-        float leftMix = unchecked((short)Dspp.ReadOutputFifo()) / 32768.0f;
-        float rightMix = unchecked((short)Dspp.ReadOutputFifo()) / 32768.0f;
+        short leftSample = unchecked((short)Dspp.ReadOutputFifo());
+        short rightSample = unchecked((short)Dspp.ReadOutputFifo());
+        _dspDacStream.ProcessSample(Scheduler.Time, leftSample, rightSample, out float leftMix, out float rightMix);
         Cr589.ReadCddaFrame(out short cddaLeft, out short cddaRight);
         leftMix += cddaLeft * (Cr589.AudioGainLeft * (0.5f / 32768.0f));
         rightMix += cddaRight * (Cr589.AudioGainRight * (0.5f / 32768.0f));
@@ -672,7 +681,7 @@ public sealed class M2Machine
         return value > short.MaxValue ? short.MaxValue : (short)value;
     }
 
-    private static ulong InitialDacDelayTicks()
+    internal static ulong InitialDacDelayTicks()
     {
         // MAME schedules the first DAC pull with attotime::from_hz(16.9345),
         // then switches to 44.1 kHz for every subsequent sample pair.
