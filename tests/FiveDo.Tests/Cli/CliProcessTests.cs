@@ -37,6 +37,24 @@ public sealed class CliProcessTests
     }
 
     [Fact]
+    public void CliRuntimeConfig_EnablesReflectionJsonFallback()
+    {
+        string configPath = Path.Combine(AppContext.BaseDirectory, "FiveDo.Cli.runtimeconfig.json");
+        Assert.True(File.Exists(configPath), $"Missing CLI runtime config at {configPath}.");
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(configPath));
+        JsonElement properties = document.RootElement
+            .GetProperty("runtimeOptions")
+            .GetProperty("configProperties");
+
+        Assert.True(
+            properties.TryGetProperty(
+                "System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault",
+                out JsonElement reflection),
+            "The CLI runtime config must enable the reflection JSON fallback.");
+        Assert.True(reflection.GetBoolean());
+    }
+
+    [Fact]
     public void UnknownCommand_ReturnsTwo()
     {
         CliResult result = Invoke("not-a-command");
