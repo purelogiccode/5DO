@@ -166,12 +166,12 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 158 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 160 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
   CDE DMA in both directions with next-descriptor chaining/readback, CDE GPIO
-  register/input/edge-interrupt/state tests, and validation
+  register/input/edge-interrupt/state tests, BDA MREF GPIO/audio-mute tests, and validation
   paths, VDU timers/VDL parsers, 16/32 bpp display-list
   rendering, horizontal pixel doubling, Ntsc2/ArcRes raster shapes, frame-sink
   timing/state, home two-field 480i field alternation/VLOC/combined raster, `VDOUBLE`
@@ -527,6 +527,13 @@ they are local-only and must not be committed because they contain game code.
   tests cover output/input register readback, polarity/interrupt gating, and home
   machine state round-trip; machine state version 17 serializes registers and input
   levels.
+- BDA GPIO/audio-mute evidence: Portfolio's `SetROMSysInfo(SYSINFO_TAG_AUDIOMUTE, ...)`
+  drives BDA MREF GPIO0 (`BDAMREF_GPIO_AUDIOMUTE`: 0 mute, 1 unmute) via `SetBDAGPIO`.
+  `M2MemCtl.TryGetGpioOutput` reports driven output state/level, `M2Machine.IsAudioMuted`
+  reflects GPIO0 output value 0, and the DAC mixer emits zero samples while muted
+  without skipping DSPP/CDDA/YMZ state advances. Two committed tests cover MREF GPIO
+  output/input sampling and mute/unmute audio sink output; no new serialized state was
+  needed because MREF is already part of version 17.
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
   persistence, additional non-pad control-port pod types (splitter/mouse/keyboard/
   glasses), host-side pad audio routing, PAL/vertical-interpolation refinement, and

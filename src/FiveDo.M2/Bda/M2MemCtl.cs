@@ -62,6 +62,28 @@ public sealed class M2MemCtl : IM2BusDevice, IM2Stateful
     /// <summary>Gets the memory refresh/GPIO register value.</summary>
     public uint RefreshControl => _mref;
 
+    /// <summary>Gets whether a MREF GPIO line is configured as a driven output and its level.</summary>
+    /// <param name="gpio">GPIO line number 0-3.</param>
+    /// <param name="value">Driven output level when the method returns true.</param>
+    /// <returns>True when both the general-purpose and output-enable bits are set for the line.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="gpio"/> is outside 0-3.</exception>
+    public bool TryGetGpioOutput(int gpio, out bool value)
+    {
+        if (gpio is < 0 or > 3)
+        {
+            throw new ArgumentOutOfRangeException(nameof(gpio), gpio, "MREF GPIO line must be between 0 and 3.");
+        }
+
+        if ((_mref & s_gpioGp[gpio]) == 0 || (_mref & s_gpioOut[gpio]) == 0)
+        {
+            value = false;
+            return false;
+        }
+
+        value = (_mref & s_gpioValue[gpio]) != 0;
+        return true;
+    }
+
     /// <summary>Resets the refresh register and updates GPIO outputs.</summary>
     public void Reset()
     {

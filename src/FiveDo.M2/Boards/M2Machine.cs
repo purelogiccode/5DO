@@ -209,6 +209,12 @@ public sealed class M2Machine
     // ReSharper disable once UnusedAutoPropertyAccessor.Global
     public IM2AudioSink? AudioSink { get; set; }
 
+    /// <summary>
+    /// Gets a value indicating whether the BDA MREF GPIO0 audio-mute output is enabled
+    /// (GPIO0 configured as an output with value 0).
+    /// </summary>
+    public bool IsAudioMuted => MemCtl.TryGetGpioOutput(0, out bool outputLevel) && !outputLevel;
+
     /// <summary>Resets the CPUs and devices without clearing RAM or NVRAM contents.</summary>
     public void Reset()
     {
@@ -616,8 +622,17 @@ public sealed class M2Machine
             rightMix += (_ymzBuffer[1] + _ymzBuffer[3]) * 0.25f;
         }
 
-        _audioSample[0] = ClampToInt16((int)(leftMix * 32768.0f));
-        _audioSample[1] = ClampToInt16((int)(rightMix * 32768.0f));
+        if (IsAudioMuted)
+        {
+            _audioSample[0] = 0;
+            _audioSample[1] = 0;
+        }
+        else
+        {
+            _audioSample[0] = ClampToInt16((int)(leftMix * 32768.0f));
+            _audioSample[1] = ClampToInt16((int)(rightMix * 32768.0f));
+        }
+
         AudioSink?.Submit(_audioSample);
         _dacSampleIndex++;
         _dacTimer.ScheduleAt(

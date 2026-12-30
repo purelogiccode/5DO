@@ -1205,6 +1205,58 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void MemCtl_GpioOutputModesAndInputSampling()
+    {
+        var memCtl = new M2MemCtl(4, 4);
+        Assert.False(memCtl.TryGetGpioOutput(0, out bool level));
+        Assert.False(level);
+        memCtl.WriteUInt32(4, 0x7000);
+        Assert.True(memCtl.TryGetGpioOutput(0, out level));
+        Assert.True(level);
+        memCtl.WriteUInt32(4, 0x6000);
+        Assert.True(memCtl.TryGetGpioOutput(0, out level));
+        Assert.False(level);
+        Assert.Throws<ArgumentOutOfRangeException>(() => memCtl.TryGetGpioOutput(4, out _));
+
+        memCtl.GpioInputHandler = line => line == 0;
+        memCtl.WriteUInt32(4, 0x4000);
+        Assert.Equal(0x5000u, memCtl.ReadUInt32(4));
+        Assert.False(memCtl.TryGetGpioOutput(0, out _));
+    }
+
+    [Fact]
+    public void Machine_AudioSinkHonorsBdaGpioMute()
+    {
+        using var source = new FakeDisc();
+        var machine = new M2Machine(M2BoardConfig.CreatePolystar(), new byte[0x200], default, default, source);
+        var sink = new RecordingAudioSink();
+        machine.AudioSink = sink;
+        machine.MemCtl.WriteUInt32(4, 0x6000);
+        Assert.True(machine.IsAudioMuted);
+        machine.Cr589.StartAudio(3, 1);
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(100));
+        Assert.NotEmpty(sink.Samples);
+        for (int i = 0; i < sink.Samples.Count; i++)
+        {
+            Assert.Equal(0, sink.Samples[i]);
+        }
+
+        int beforeUnmute = sink.Samples.Count;
+        machine.MemCtl.WriteUInt32(4, 0x7000);
+        Assert.False(machine.IsAudioMuted);
+        machine.Cr589.StartAudio(3, 1);
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(200));
+        Assert.True(sink.Samples.Count > beforeUnmute);
+        bool anyUnmuted = false;
+        for (int i = beforeUnmute; i < sink.Samples.Count; i++)
+        {
+            anyUnmuted |= sink.Samples[i] != 0;
+        }
+
+        Assert.True(anyUnmuted);
+    }
+
+    [Fact]
     public void Machine_AudioSinkAppliesCr589ModeSelectVolume()
     {
         using var source = new FakeDisc();

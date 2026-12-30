@@ -107,7 +107,10 @@ Landed on the branch:
   channels from the final output bytes and serializing pad count/channels in state
   version 16; a new chain test and expanded machine state round-trip cover it. The
   CDE GPIO pass adds `CDE_GPIO1`/`CDE_GPIO2` register/readback, external input levels,
-  and edge interrupts with state version 17 and three tests. Home prototype ISOs also
+  and edge interrupts with state version 17 and three tests. The BDA GPIO audio-mute
+  pass exposes MREF GPIO output queries and applies GPIO0 mute to mixed audio while
+  keeping source state advancing; two tests cover GPIO modes and mute/unmute mixing
+  (machine state remains version 17). Home prototype ISOs also
   mount with `OperaFileSystem`; physical/signed card media validation remains open,
   along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
@@ -414,6 +417,13 @@ behavioral reference; the implementation is original C#.
   three tests cover register output/input readback, edge polarity/interrupt gating,
   and home machine state round-trip. These registers are used by the FZ-35S boot code
   (`ConfigureCDE`/`SetROMSysInfo`).
+- ~~Implement BDA MREF GPIO audio-mute output handling.~~ **Done 2026-12-30.**
+  `M2MemCtl.TryGetGpioOutput` reports whether an MREF GPIO line has both GP and output
+  bits set and its level. `M2Machine.IsAudioMuted` reflects GPIO0 (`BDAMREF_GPIO_AUDIOMUTE`)
+  as a driven output with value 0, and `OnDacTimer` emits zero mixed samples while
+  unmuted: false; DSPP/CD-DA/YMZ state still advances during mute. Two tests cover
+  MREF GPIO output/input modes and mute/unmute audio sink behavior; state remains
+  version 17 since MREF is already serialized.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
@@ -481,7 +491,7 @@ Test expansion targets:
    startup-disk menu/loading/title and no-input attract sequence, plus PCMCIA
    slots 5-7 registers/memory windows/VISA download, CDE PowerBus-to-BioBus
    DMA/chaining, control-port output capture/pad audio channel state (state version
-   15), 1-4 daisy-chained M2 pads (state version 16), and CDE GPIO registers/edge
-   interrupts (state version 17). Next home work is physical/signed card media and
-   persistence validation, additional non-pad pod types, and broader prototype media
-   validation.
+   15), 1-4 daisy-chained M2 pads (state version 16), CDE GPIO registers/edge
+   interrupts (state version 17), and BDA GPIO audio-mute output gating. Next home
+   work is physical/signed card media and persistence validation, additional non-pad
+   pod types, and broader prototype media validation.
