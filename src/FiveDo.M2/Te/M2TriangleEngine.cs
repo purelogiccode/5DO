@@ -852,6 +852,12 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         Tram.WriteUInt32(wordIndex << 2, value);
     }
 
+    private byte ReadTramRawByte(uint rawByteAddress)
+    {
+        uint cpuByteOffset = (rawByteAddress & (TramBytes - 1)) ^ 7u;
+        return Tram.ReadByte(cpuByteOffset);
+    }
+
     private void WriteTramRawByte(uint rawByteAddress, byte value)
     {
         uint cpuByteOffset = (rawByteAddress & (TramBytes - 1)) ^ 7u;

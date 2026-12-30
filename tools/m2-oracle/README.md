@@ -150,11 +150,15 @@ they are local-only and must not be committed because they contain game code.
 - `M2TriangleEngine` now ports MAME's `m2_te_device`: register file/write modes,
   TEICntl/TEDCntl, command-list fetch (write-register and short-vertex instructions,
   strip/fan queue), setup/edge/span rasterization, texture mapper (TRAM/PIP, indexed/
-  literal/PIP texels, point/bilinear/perspective, MMDMA/PIPLOAD/compressed TEXLOAD),
-  destination blender/source reads/ALU/dither/Z-buffer/clip/discard/16-32 bpp writes,
-  interrupts, and the `TEST_TIMING` command-done timer. MAME's unsupported paths
-  (long/point vertices, regular TEXLOAD, flat-top fatalerror) throw
-  `NotSupportedException`.
+  literal/PIP texels, point/bilinear/perspective, MMDMA/PIPLOAD/compressed TEXLOAD,
+  and hardware-bitstream regular TEXLOAD), destination blender/source
+  reads/ALU/dither/Z-buffer/clip/discard/16-32 bpp writes, interrupts, and the
+  `TEST_TIMING` command-done timer. Uncompressed regular TEXLOAD copies
+  `TXTLDWIDTH` destination/source row bits and `TXTCOUNT` rows from main RAM into
+  TRAM bit addresses using M2TX big-endian bit order, with arbitrary `SRCBITOFF`
+  row offsets; literal formats use `3*cDepth + aDepth + SSB` depth and hardware-order
+  TRAM extraction bypasses the PIP-index path. MAME's remaining unsupported paths
+  (long/point vertices, flat-top fatalerror) throw `NotSupportedException`.
 - `M2BoardConfig` provides factories for Polystars, Total Vice, Battle Tryst, Heat of
   Eleven '98, Evil Night, and Hell Night matching MAME's RAM/raster/DIP/optional-device/
   input profiles; synthetic tests construct each machine and verify its wiring.
@@ -162,7 +166,7 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 129 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 132 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
@@ -179,10 +183,12 @@ they are local-only and must not be committed because they contain game code.
   delivery, YMZ280B register/ROM/PCM/state and machine bus/mixer/state tests including
   the PPC 64-bit lane mask, Triangle Engine register/write-mode/interrupt/list-command/
   state tests, MAME-hash rendering tests for solid/16-32 bpp/strip-fan/textured/
-  perspective/bilinear/multiply/blend/Z/clip/dither/compressed-TEXLOAD scenarios, and
+  perspective/bilinear/multiply/blend/Z/clip/dither/compressed-TEXLOAD scenarios,
+  regular-TEXLOAD row-crop/unaligned-bit-copy/MMDMA-parity/literal-16-32-bit sampling
+  tests, and
   local-media-gated Polystars boot/500 ms render tests, FZ-35S BIOS boot-screen and
-  signed prototype CD-boot banner tests, and home-prototype ISO mount tests (skip
-  cleanly without local media). The M1 trace
+  signed prototype CD-boot banner/next-scene tests, and home-prototype ISO mount tests
+  (skip cleanly without local media). The M1 trace
   replay stops at the first `MSR[POW]` sleep
   state because local MAME 0.289 executes the POW idle loop while the pinned reference
   tree sleeps until an interrupt; the C# core follows the pinned tree.
@@ -411,12 +417,26 @@ they are local-only and must not be committed because they contain game code.
   negative is left/up, `Buttons` bits 0-8 are A/B/C/D/E/F/Trigger/RightShift/LeftShift,
   and `StartMask` bit 0 is Start. Without pad presses the guest driver completes
   hundreds of transfers by 10 s (media-gated banner test asserts `DmaTransferCount >
-  100`). Local probing with Start+A pressed after the banner launches the prototype's
-  next scene, which currently stops at the unimplemented TE regular `TEXLOAD`
-  (`NotSupportedException`), documenting the next home-scene blocker.
-- Remaining home work: TE regular `TEXLOAD`/next scene, home I/O/PCMCIA storage,
-  additional control-port pod types and pad audio-output commands, PAL/vertical-
-  interpolation refinement, and other prototype media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
+  100`). The media-gated `ponponland` test presses Start+A for 500 ms after the banner,
+  advances 1.5 s, and asserts the full-screen startup-disk menu renders without
+  exceptions. Local probing with periodic Start+A presses progresses through the
+  startup-disk menu and loading screens to the `Pon Pon Land Project Presents` title
+  card by ~30 s, then idles there.
+- Regular-TEXLOAD evidence (local `ponponland.iso` run): the first MAME-unsupported
+  regular load observed from the prototype was `TXTLDCNTL=0`, `TXTEXPTYPE=0x408`
+  (8-bit indexed), `TXTLDWIDTH=0x14001400` (5120 destination/source row bits),
+  `TXTCOUNT=25` rows, destination base 0; the implementation copies rows as a
+  big-endian M2TX bitstream into TRAM, matching MMDMA byte writes for aligned streams.
+  Three committed synthetic TE tests cover row cropping with different source/
+  destination row widths, unaligned source bit offsets and row widths against an
+  independently built bitstream, byte-for-byte MMDMA parity, and literal 16/32-bit
+  texel sampling (including triple-color literal depth and literal PIP bypass).
+  MAME itself fatalerrors on regular TEXLOAD, so these tests use Portfolio
+  `clttxload.c`/`M2TXcompress.c` plus MiSTer TRAM extraction semantics rather than a
+  MAME oracle scenario; no serialized state changed (state version 11).
+- Remaining home work: home I/O/PCMCIA storage, additional control-port pod types and
+  pad audio-output commands, PAL/vertical-interpolation refinement, and other prototype
+  media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
   by 16 bytes (old dump padding artifact), not because of an OperaFS parser gap.
 
 ### M6 Polystars/Total Vice gameplay validation and checkpoints
@@ -514,12 +534,15 @@ they are local-only and must not be committed because they contain game code.
   buffer write), and `clip_dither` (FB/window clip, dither, status bits). The committed
   `M2TriangleEngineTests` pin the MAME-derived framebuffer/Z-buffer FNV hashes without
   requiring local media.
-- Remaining M5 gaps match MAME's documented hard stops/TODOs: long/point vertices,
-  regular (uncompressed) TEXLOAD, and the flat-top edge special case throw
-  `NotSupportedException`; compressed-TEXLOAD quirks and TODO LOD/linear/quasi-trilinear
-  behavior are mirrored, not fixed; real-game title/attract replay awaits game-task
-  timing parity and hot-loop hoisting/Span optimization is measured by the committed M2
-  benchmark project (~12-14% on 600-frame synthetic TE workloads).
+- Remaining M5 gaps match MAME's documented hard stops/TODOs: long/point vertices and
+  the flat-top edge special case throw `NotSupportedException`; uncompressed regular
+  TEXLOAD, literal texel depth, and hardware-order TRAM extraction are implemented in
+  C# beyond MAME using Portfolio/MiSTer semantics and synthetic tests (no MAME oracle
+  exists for regular TEXLOAD); compressed-TEXLOAD quirks and TODO
+  LOD/linear/quasi-trilinear behavior are mirrored, not fixed; real-game title/attract
+  replay awaits game-task timing parity and hot-loop hoisting/Span optimization is
+  measured by the committed M2 benchmark project (~12-14% on 600-frame synthetic TE
+  workloads).
 
 ### M1 oracle details
 

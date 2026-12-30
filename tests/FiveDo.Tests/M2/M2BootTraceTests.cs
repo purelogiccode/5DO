@@ -203,6 +203,31 @@ public sealed class M2BootTraceTests
 
         Assert.InRange(interlacedNonBlack, 250_000, 640 * 480);
         Assert.True(machine.CtrlPort.DmaTransferCount > 100);
+
+        machine.Input = new M2InputState
+        {
+            StartMask = 1,
+            Player1 = new M2PlayerInput { Buttons = 0x0005, StickX = 1 },
+        };
+        machine.RunMilliseconds(500);
+        machine.Input = new M2InputState();
+        machine.RunMilliseconds(1500);
+        M2RawFrame nextScene = machine.Vdu.RenderFrame(0);
+        Span<uint> nextPixels = MemoryMarshal.Cast<byte, uint>(nextScene.Pixels.Span);
+        int nextNonBlack = 0;
+        for (int y = 18; y < 258; y++)
+        {
+            int row = y * 768;
+            for (int x = 112; x < 752; x++)
+            {
+                if (nextPixels[row + x] != 0xFF00_0000u)
+                {
+                    nextNonBlack++;
+                }
+            }
+        }
+
+        Assert.InRange(nextNonBlack, 140_000, 640 * 240);
     }
 
     [Fact]

@@ -136,14 +136,11 @@ public sealed class M2TriangleEngineTests
         engine.WriteUInt32(0x100C, 0x0000_0020);
         Assert.NotEqual(0u, engine.ReadUInt32(0x0024) & 0x0000_2000u);
 
-        // Long vertex instructions and regular texture loads are unsupported in MAME.
+        // Long vertex instructions are unsupported in MAME.
         LoadList(ram, [0x3000_0000]);
         engine.WriteUInt32(0x0008, ListAddress);
         engine.WriteUInt32(0x0018, ListAddress + 4);
         Assert.Throws<NotSupportedException>(() => engine.WriteUInt32(0x100C, 0x0000_0020));
-
-        engine.WriteUInt32(0x6404, 0);
-        Assert.Throws<NotSupportedException>(() => engine.WriteUInt32(0x0014, 1));
 
         // Command-done timer sets INTSTAT_IMMEDIATE_INSTR when TEICntl INT is set.
         (M2Scheduler timerScheduler, M2Memory timerRam, M2TriangleEngine timerEngine) = CreateEngine();
@@ -277,6 +274,140 @@ public sealed class M2TriangleEngineTests
             V(15, 105, 0.4f, 0.2f, 0.9f, 0.9f, 0, 0, 3),
         ])));
         AssertFramebufferHash(ramMult, 4, 0x1D9DF15048DC4A3Cul);
+    }
+
+    [Fact]
+    public void RegularTexLoad_CopiesDestinationRowBitsFromSourceRows()
+    {
+        const uint srcAddress = 0x4071_0000;
+        const uint dstBaseBytes = 4;
+        const uint rows = 6;
+        (_, M2Memory ram, M2TriangleEngine engine) = CreateEngine();
+        for (uint i = 0; i < 64; i++)
+        {
+            ram.WriteByte(srcAddress - RamBase + i, (byte)(((i * 37u) + 11u) & 0xFFu));
+        }
+
+        engine.WriteUInt32(0x6404, 0);
+        engine.WriteUInt32(0x6424, srcAddress);
+        engine.WriteUInt32(0x6414, dstBaseBytes);
+        engine.WriteUInt32(0x6428, rows);
+        engine.WriteUInt32(0x642C, (16u << 16) | 32u);
+        engine.WriteUInt32(0x643C, 0x0408);
+        engine.WriteUInt32(0x0014, 1);
+
+        Assert.Equal(0, ReadRawTramByte(engine, dstBaseBytes - 1));
+        for (uint row = 0; row < rows; row++)
+        {
+            uint srcOffset = srcAddress - RamBase + (row * 4);
+            uint dstOffset = dstBaseBytes + (row * 2);
+            Assert.Equal(ram.ReadByte(srcOffset), ReadRawTramByte(engine, dstOffset));
+            Assert.Equal(ram.ReadByte(srcOffset + 1), ReadRawTramByte(engine, dstOffset + 1));
+        }
+
+        Assert.Equal(0, ReadRawTramByte(engine, dstBaseBytes + (rows * 2)));
+    }
+
+    [Fact]
+    public void RegularTexLoad_CopiesUnalignedRowsBitAccurately()
+    {
+        const uint srcAddress = 0x4071_0000;
+        const uint srcBitOffset = 3;
+        const uint srcRowBits = 13;
+        const uint dstRowBits = 11;
+        const uint rows = 4;
+        const uint dstBaseBytes = 1;
+        (_, M2Memory ram, M2TriangleEngine engine) = CreateEngine();
+        for (uint i = 0; i < 64; i++)
+        {
+            ram.WriteByte(srcAddress - RamBase + i, (byte)(((i * 29u) + 7u) & 0xFFu));
+        }
+
+        engine.WriteUInt32(0x6404, srcBitOffset);
+        engine.WriteUInt32(0x6424, srcAddress);
+        engine.WriteUInt32(0x6414, dstBaseBytes);
+        engine.WriteUInt32(0x6428, rows);
+        engine.WriteUInt32(0x642C, (dstRowBits << 16) | srcRowBits);
+        engine.WriteUInt32(0x643C, 0x0408);
+        engine.WriteUInt32(0x0014, 1);
+
+        byte[] expected = new byte[0x4000];
+        for (uint row = 0; row < rows; row++)
+        {
+            for (uint bit = 0; bit < dstRowBits; bit++)
+            {
+                uint srcBit = srcBitOffset + (row * srcRowBits) + bit;
+                byte src = ram.ReadByte((srcAddress - RamBase) + (srcBit >> 3));
+                uint value = ((uint)src >> (int)(7u - (srcBit & 7u))) & 1u;
+                uint dstBit = (dstBaseBytes * 8u) + (row * dstRowBits) + bit;
+                if (value != 0)
+                {
+                    expected[dstBit >> 3] |= (byte)(1u << (int)(7u - (dstBit & 7u)));
+                }
+            }
+        }
+
+        byte[] actual = new byte[0x4000];
+        for (uint i = 0; i < actual.Length; i++)
+        {
+            actual[i] = ReadRawTramByte(engine, i);
+        }
+
+        Assert.Equal(expected, actual);
+
+        (_, _, M2TriangleEngine zeroEngine) = CreateEngine();
+        zeroEngine.WriteUInt32(0x6424, srcAddress);
+        zeroEngine.WriteUInt32(0x6428, 0);
+        zeroEngine.WriteUInt32(0x642C, 32u << 16);
+        zeroEngine.WriteUInt32(0x0014, 1);
+        zeroEngine.WriteUInt32(0x6428, 4);
+        zeroEngine.WriteUInt32(0x642C, 0);
+        zeroEngine.WriteUInt32(0x0014, 1);
+        Assert.Equal(new byte[0x4000], zeroEngine.Tram.Span.ToArray());
+    }
+
+    [Fact]
+    public void RegularTexLoad_MatchesMmdmaByteStreamAndSamplesLiteralTexels()
+    {
+        const uint srcAddress = 0x4071_0000;
+        const uint dstBaseBytes = 8;
+        (_, M2Memory ramMmdma, M2TriangleEngine engineMmdma) = CreateEngine();
+        (_, M2Memory ramRegular, M2TriangleEngine engineRegular) = CreateEngine();
+        for (uint i = 0; i < 48; i++)
+        {
+            byte value = (byte)(((i * 43u) + 19u) & 0xFFu);
+            ramMmdma.WriteByte(srcAddress - RamBase + i, value);
+            ramRegular.WriteByte(srcAddress - RamBase + i, value);
+        }
+
+        engineMmdma.WriteUInt32(0x6400, 4);
+        engineMmdma.WriteUInt32(0x6404, 0x0100);
+        engineMmdma.WriteUInt32(0x6424, srcAddress);
+        engineMmdma.WriteUInt32(0x6414, dstBaseBytes);
+        engineMmdma.WriteUInt32(0x6428, 24);
+        engineMmdma.WriteUInt32(0x0014, 1);
+
+        engineRegular.WriteUInt32(0x6404, 0);
+        engineRegular.WriteUInt32(0x6424, srcAddress);
+        engineRegular.WriteUInt32(0x6414, dstBaseBytes);
+        engineRegular.WriteUInt32(0x6428, 6);
+        engineRegular.WriteUInt32(0x642C, (32u << 16) | 32u);
+        engineRegular.WriteUInt32(0x643C, 0x0408);
+        engineRegular.WriteUInt32(0x0014, 1);
+
+        Assert.Equal(engineMmdma.Tram.Span.ToArray(), engineRegular.Tram.Span.ToArray());
+
+        (_, M2Memory ram16, M2TriangleEngine engine16) = CreateEngine();
+        ram16.WriteByte(srcAddress - RamBase, 0xFD);
+        ram16.WriteByte((srcAddress - RamBase) + 1, 0x55);
+        LoadAndRenderLiteralTexture(engine16, ram16, srcAddress, 0x1605, 2, 0x801F0A15u);
+
+        (_, M2Memory ram32, M2TriangleEngine engine32) = CreateEngine();
+        ram32.WriteByte(srcAddress - RamBase, 0xFF);
+        ram32.WriteByte((srcAddress - RamBase) + 1, 0x12);
+        ram32.WriteByte((srcAddress - RamBase) + 2, 0x34);
+        ram32.WriteByte((srcAddress - RamBase) + 3, 0x56);
+        LoadAndRenderLiteralTexture(engine32, ram32, srcAddress, 0x1E78, 4, 0xFF123456u);
     }
 
     [Fact]
@@ -620,6 +751,45 @@ public sealed class M2TriangleEngineTests
         engine.WriteUInt32(0x6414, 0);
         engine.WriteUInt32(0x6428, 64);
         engine.WriteUInt32(0x0014, 1);
+    }
+
+    private static byte ReadRawTramByte(M2TriangleEngine engine, uint rawByteAddress)
+    {
+        return engine.Tram.ReadByte((rawByteAddress & 0x3FFFu) ^ 7u);
+    }
+
+    private static void LoadAndRenderLiteralTexture(
+        M2TriangleEngine engine,
+        M2Memory ram,
+        uint srcAddress,
+        uint expType,
+        int texelBytes,
+        uint expectedPixel)
+    {
+        uint rowBits = (uint)texelBytes * 8u;
+        engine.WriteUInt32(0x6404, 0);
+        engine.WriteUInt32(0x6424, srcAddress);
+        engine.WriteUInt32(0x6414, 0);
+        engine.WriteUInt32(0x6428, 1);
+        engine.WriteUInt32(0x642C, (rowBits << 16) | rowBits);
+        engine.WriteUInt32(0x643C, expType);
+        engine.WriteUInt32(0x0014, 1);
+
+        SetupSolid(engine, bpp32: true);
+        WritePointTextureRegisters(engine, 0x2000, 0x4900, 0x8200);
+        engine.WriteUInt32(0x643C, expType);
+        engine.WriteUInt32(0x642C, 0);
+        engine.WriteUInt32(0x6430, 0);
+        engine.WriteUInt32(0x4000, 4);
+        engine.WriteUInt32(0x0000, 0x38);
+        RunList(engine, ram, BuildList((FlagNew | FlagShad | FlagText, [
+            V(10, 10, 1, 1, 1, 1, 0, 0, 0),
+            V(130, 10, 1, 1, 1, 1, 0, 0, 0),
+            V(10, 100, 1, 1, 1, 1, 0, 0, 0),
+        ])));
+
+        uint pixel = ram.ReadUInt32(FramebufferAddress - RamBase + ((20u * Width) + 20u) * 4u);
+        Assert.Equal(expectedPixel, pixel);
     }
 
     private static void WritePointTextureRegisters(

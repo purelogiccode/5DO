@@ -42,13 +42,15 @@ Landed on the branch:
   state is included in machine state version 9 (version 8 introduced the cycle timing
   state).
 - **Video:** VDU display-list parser/scanout and raw-frame sink; Triangle Engine
-  register/list/raster/texture/blend core with MAME-unsupported paths throwing
-  `NotSupportedException`; pure-C# MPEG unit, bitstream parser/DMA handshake, output
-  formatter, and ISO 11172-2 MPEG-1 video decoder (I/P/B, VLCs, IDCT, motion
-  compensation, 16/32 bpp CSC/dither output, interrupts lines 26/20).
+  register/list/raster/texture/blend core with uncompressed regular `TEXLOAD`,
+  literal texel-depth/TRAM-extraction fixes, and the remaining MAME-unsupported paths
+  (`long`/`point` vertices, flat-top edge) throwing `NotSupportedException`; pure-C#
+  MPEG unit, bitstream parser/DMA handshake, output formatter, and ISO 11172-2 MPEG-1
+  video decoder (I/P/B, VLCs, IDCT, motion compensation, 16/32 bpp CSC/dither output,
+  interrupts lines 26/20).
 - **Audio:** DSPP Bulldog core, YMZ280B, CD-DA, WAV capture, deterministic 44.1 kHz
   mixer.
-- **Validation:** 129 M2 tests passing (3 new control-port/DMA/M2-pad tests since the home interlace pass; 3,584 solution tests passing); all six arcade sets reach
+- **Validation:** 132 M2 tests passing (3 new TE regular-TEXLOAD/literal-sampling tests since the control-port pass; 3,587 solution tests passing); all six arcade sets reach
   attract/boot checkpoints with MAME frame parity; Total Vice gameplay audio and frames
   validated through 40 s; YMZ280B real-set audio and M48T58 lane mapping fixed. Battle
   Tryst MPEG-1 FMV video decodes live from ~15.2 s at ~30 pictures/s with zero decode
@@ -67,10 +69,13 @@ Landed on the branch:
   buffer, status/enable bit handling, PowerBus interrupt line 22, and a virtual M2
   control pad responder; machine state version 11 serializes control-port registers and
   diagnostics. The Portfolio `controlport` driver/EventBroker now runs cleanly
-  (transfers every field), and Start+A in the `ponponland` banner launches the next
-  prototype scene, which currently stops at the unimplemented TE regular `TEXLOAD`.
-  Home prototype ISOs also mount with `OperaFileSystem`; home storage/I/O, TE regular
-  `TEXLOAD`, and other prototype media remain open.
+  (transfers every field); Start+A in the `ponponland` banner launches the next
+  prototype scene, and the TE regular `TEXLOAD` pass implements the hardware
+  bitstream row copy so local probing renders the startup-disk menu, loading screens,
+  and the `Pon Pon Land Project Presents` title card by ~30 s. Three new synthetic TE
+  tests cover destination-row cropping, unaligned bit copies, MMDMA byte parity, and
+  literal 16/32-bit texel sampling. Home prototype ISOs also mount with
+  `OperaFileSystem`; home storage/I/O and other prototype media remain open.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
   PPC602 decoded block cache/managed IL JIT, 16-cycle machine batching with per-cycle
   scheduler time reporting, shared cross-CPU code-page invalidation, VDU raster fast
@@ -88,7 +93,7 @@ Already-known gaps are tracked in `docs/Create3doM2Core.md` and
 | 2 | Performance and benchmark gate | Committed benchmark path, measured baseline, block cache/JIT or equivalent speedup; no state/trace regressions. |
 | 3 | Remaining arcade depth + MPEG | Per-title gameplay/service/audio validation; MPEG device and decoder unblock Battle Tryst FMV and home reuse. |
 | 4 | 5DO product integration | M2 launches from UI/CLI with input, saves, NVRAM, packaging, docs, and no 3DO regressions. |
-| 5 | Optional hardware extensions / home track | Decide and implement only after arcade MVP is stable; LCCD CD, DIPIR OS loading, two-field 480i interlace, and control-port/M2-pad input are landed, while home storage/I/O and TE regular `TEXLOAD` remain. |
+| 5 | Optional hardware extensions / home track | Decide and implement only after arcade MVP is stable; LCCD CD, DIPIR OS loading, two-field 480i interlace, control-port/M2-pad input, and TE regular `TEXLOAD` are landed, while home storage/I/O remains. |
 
 ## 4. Workstream A — Playable Arcade MVP and Deterministic Checkpoints (P0)
 
@@ -210,14 +215,15 @@ title integration docs.
 ### C4. Hardware-accurate extensions (decision-gated)
 Matching MAME is the baseline; implement beyond MAME only when needed by a title or
 explicitly prioritized:
-- TE long/point vertices, regular TEXLOAD, flat-top edge case, LOD/filter/compression
-  variants, Z/blend/color corrections, TE timing/DMA/cache model.
+- TE long/point vertices, flat-top edge case, LOD/filter/compression
+  variants, Z/blend/color corrections, TE timing/DMA/cache model (uncompressed
+  regular TEXLOAD, literal texel depth, and hardware-order TRAM extraction are now
+  implemented).
 - CDE PowerBus↔BioBus DMA and 8-bit DMA, gap registers.
 - Control-port additional pod types and pad audio-output commands (registers, DMA,
   interrupt line 22, and a virtual M2 control pad are now implemented); VDU PAL/raw
   raster timing/VLOC readback and vertical interpolation filtering (home two-field
-  480i interlace is now implemented); TE regular `TEXLOAD` (next home prototype
-  blocker).
+  480i interlace is now implemented).
 
 ## 7. Workstream D — 5DO Integration and Productization (P1/P2, M8)
 
@@ -279,9 +285,23 @@ behavioral reference; the implementation is original C#.
   running transfer, and diagnostics. Unit tests cover the pad stream/decoder byte
   layout, `CPST`-line DMA timing and interrupt gating, and scheduler+port round-trip of
   a pending transfer; the media-gated `ponponland` banner test verifies the guest
-  control-port driver keeps completing DMA transfers. Local probing showed Start+A on
-  the banner launches the next prototype scene, which currently stops at the
-  unimplemented TE regular `TEXLOAD`.
+  control-port driver keeps completing DMA transfers, presses Start+A on the banner,
+  and asserts the next full-screen menu scene renders.
+- ~~Implement TE regular (uncompressed) TEXLOAD for home prototype textures.~~
+  **Done 2026-12-30.** `M2TriangleEngine` now implements `TXTLDCNTL` load-mode 0
+  (`TEXLOAD`) when the compressed bit is clear: `TXTLDWIDTH` (aliased with `UVMAX`)
+  carries destination row bits in bits 31-16 and source row bits in bits 15-0,
+  `TXTCOUNT` is the row count, `TXTLDCNTL.SRCBITOFF` is the source bit offset, and
+  `TXTLDDSTBASE`/`LODBASE0` is the TRAM byte base. Each row copies `dstRowBits` bits
+  from main RAM into ascending TRAM bit addresses in M2TX big-endian bitstream order
+  (matching MMDMA byte writes for aligned streams); arbitrary source/destination row
+  widths, non-byte-aligned bit offsets, and multi-word row packing are supported.
+  Literal formats count `3*cDepth + aDepth + SSB` bits, TRAM extraction follows
+  hardware big-endian bit order across 32-bit words, and literal texels bypass the
+  PIP-index path. Three synthetic tests cover row cropping, unaligned bit copying,
+  MMDMA byte-for-byte parity, and 16/32-bit literal sampling; local probing progresses
+  from the `ponponland` startup-disk menu through loading to the title card. No
+  serialized state changed (state version 11).
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
@@ -319,9 +339,9 @@ Test expansion targets:
   source before work; avoid GPL/unknown code.
 - **MAME gaps:** some TE/CDE/VDU/MPEG behavior is unimplemented in MAME; decide whether
   to mirror MAME or extend using hardware/MiSTer behavioral evidence.
-- **Home hardware uncertainty:** LCCD protocol, home I/O/storage, TE regular
-  `TEXLOAD`, and remaining video filtering/PAL details must be validated from Portfolio
-  OS references and prototype media; keep home track isolated from arcade MVP.
+- **Home hardware uncertainty:** LCCD protocol, home I/O/storage, and remaining video
+  filtering/PAL details must be validated from Portfolio OS references and prototype
+  media; keep home track isolated from arcade MVP.
 - **Copyright/license boundary:** never commit media, BIOS, CHDs, captures, or borrowed
   source; preserve BSD/MIT notices where required.
 - **State drift:** caches/JIT must never leak into serialized state; maintain versioned
@@ -341,6 +361,6 @@ Test expansion targets:
 5. ~~Keep home LCCD work queued after arcade MVP or in parallel only with dedicated
    ownership; home MPEG reuse can now build on `M2Mpeg`/`M2Mpeg1VideoDecoder`.~~
    Done 2026-12-30: LCCD/CDE CD path lands with signed prototype boot, followed by
-   two-field 480i interlace and the control-port/M2-pad input path; next home work is
-   TE regular `TEXLOAD`/next scene, home storage/I/O, and broader prototype media
-   validation.
+   two-field 480i interlace, the control-port/M2-pad input path, and TE regular
+   `TEXLOAD`/literal-sampling support; local probing reaches the prototype title card.
+   Next home work is home storage/I/O and broader prototype media validation.

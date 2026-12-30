@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 
 namespace FiveDo.M2;
 
@@ -15,7 +16,7 @@ public sealed partial class M2TriangleEngine
                 }
                 else
                 {
-                    throw new NotSupportedException("M2 Triangle Engine regular TEXLOAD is not supported in MAME.");
+                    LoadRegularTexture();
                 }
 
                 break;
@@ -184,6 +185,80 @@ public sealed partial class M2TriangleEngine
         }
     }
 
+    private void LoadRegularTexture()
+    {
+        uint srcAddr = _tm[TmTexLdSrcBase];
+        uint srcBitOffs = _tm[TmTexLdCntl] & TxtLdCntlSrcBitOffs;
+        uint dstBaseBits = unchecked(_tm[TmTexLdDstBase] * 8u);
+        uint width = _tm[TmUvMax];
+        uint dstRowBits = (width >> 16) & 0xFFFFu;
+        uint srcRowBits = width & 0xFFFFu;
+        uint rows = _tm[TmTexByteCnt] & 0x00FF_FFFFu;
+        if (rows == 0 || dstRowBits == 0)
+        {
+            return;
+        }
+
+        M2Memory ram = GetRam();
+        uint ramMask = (uint)(ram.Size - 1);
+        ulong srcBaseBit = (((ulong)unchecked(srcAddr - M2Constants.MainRamBaseAddress) & ramMask) << 3) + srcBitOffs;
+        for (uint row = 0; row < rows; row++)
+        {
+            ulong srcRowBit = srcBaseBit + ((ulong)row * srcRowBits);
+            ulong dstRowBit = dstBaseBits + ((ulong)row * dstRowBits);
+            CopyRamBitsToTram(ram, ramMask, srcRowBit, dstRowBit, dstRowBits);
+        }
+
+        uint tdepth = GetTramBitdepth();
+        if (tdepth != 0)
+        {
+            uint texelsPerRow = unchecked((dstRowBits + tdepth - 1u) / tdepth);
+            _statTexelBytes = unchecked(_statTexelBytes + (texelsPerRow * rows * 4u));
+        }
+    }
+
+    private void CopyRamBitsToTram(M2Memory ram, uint ramMask, ulong srcBit, ulong dstBit, uint bitCount)
+    {
+        if (((srcBit | dstBit) & 7u) == 0)
+        {
+            uint srcByte = (uint)(srcBit >> 3);
+            uint dstByte = (uint)(dstBit >> 3);
+            uint byteCount = bitCount >> 3;
+            for (uint i = 0; i < byteCount; i++)
+            {
+                byte value = ram.ReadByte((srcByte + i) & ramMask);
+                WriteTramRawByte((dstByte + i) & (TramBytes - 1), value);
+            }
+
+            uint copiedBits = byteCount << 3;
+            for (uint i = copiedBits; i < bitCount; i++)
+            {
+                byte value = ram.ReadByte((srcByte + byteCount) & ramMask);
+                uint bit = ((uint)value >> (int)(7u - (i - copiedBits))) & 1u;
+                WriteTramRawBit(dstBit + i, bit);
+            }
+
+            return;
+        }
+
+        for (uint i = 0; i < bitCount; i++)
+        {
+            ulong src = srcBit + i;
+            byte value = ram.ReadByte((uint)(src >> 3) & ramMask);
+            uint bit = ((uint)value >> (int)(7u - (uint)(src & 7ul))) & 1u;
+            WriteTramRawBit(dstBit + i, bit);
+        }
+    }
+
+    private void WriteTramRawBit(ulong rawBitAddress, uint value)
+    {
+        uint rawByteAddress = (uint)(rawBitAddress >> 3);
+        byte current = ReadTramRawByte(rawByteAddress);
+        byte mask = (byte)(1u << (int)(7u - (uint)(rawBitAddress & 7)));
+        current = value != 0 ? (byte)(current | mask) : (byte)(current & ~mask);
+        WriteTramRawByte(rawByteAddress, current);
+    }
+
     private void LoadTextureMmdma()
     {
         uint srcAddr = _tm[TmTexLdSrcBase];
@@ -346,7 +421,8 @@ public sealed partial class M2TriangleEngine
         uint bitdepth = 0;
         if ((texType & TxtExpFormColorOn) != 0)
         {
-            bitdepth += (texType & TxtExpFormCdepthMask) >> TxtExpFormCdepthShift;
+            uint cDepth = (texType & TxtExpFormCdepthMask) >> TxtExpFormCdepthShift;
+            bitdepth += (texType & TxtExpFormLiteral) != 0 ? cDepth * 3u : cDepth;
         }
 
         if ((texType & TxtExpFormAlphaOn) != 0)
@@ -473,10 +549,8 @@ public sealed partial class M2TriangleEngine
         a = 0;
         ssb = 0;
         uint texType = _tm[TmTexExpType];
-        uint tramData = ReadTramRawWord(texAddr);
         _statTexelReads++;
-        uint texel = tramData >> (int)(texBit & ~7u);
-        texel >>= (int)((texBit ^ unchecked(8u - tdepth)) & 7u);
+        uint texel = ReadTramBits(texAddr, texBit, tdepth);
 
         uint cDepth = (texType & TxtExpFormCdepthMask) >> TxtExpFormCdepthShift;
         uint aDepth = (texType & TxtExpFormAdepthMask) >> TxtExpFormAdepthShift;
@@ -516,7 +590,7 @@ public sealed partial class M2TriangleEngine
         byte bpip = 0;
         byte apip = 0;
         byte ssbpip = 0;
-        if ((texType & TxtExpFormIndexOn) != 0)
+        if ((texType & TxtExpFormIndexOn) != 0 && (texType & TxtExpFormLiteral) == 0)
         {
             uint pipIdx = texel & ((1u << (int)iDepth) - 1u);
             uint pipAddr = (_tm[TmTexPipCntl] & TxtPipCntlIndexOffset) + pipIdx;
@@ -598,6 +672,32 @@ public sealed partial class M2TriangleEngine
         }
 
         a = (a << 1) | (a >> 6);
+    }
+
+    private uint ReadTramBits(uint rawWordAddress, uint bitOffset, uint bitCount)
+    {
+        if (bitCount == 0)
+        {
+            return 0;
+        }
+
+        uint word0 = BinaryPrimitives.ReverseEndianness(ReadTramRawWord(rawWordAddress));
+        if (bitOffset + bitCount <= 32u)
+        {
+            int shift = (int)(32u - bitOffset - bitCount);
+            return (uint)((word0 >> shift) & MaskBits(bitCount));
+        }
+
+        uint word1 = BinaryPrimitives.ReverseEndianness(ReadTramRawWord(rawWordAddress + 1));
+        ulong stream = ((ulong)word0 << 32) | word1;
+        int longShift = (int)(64u - bitOffset - bitCount);
+        ulong value = stream >> longShift;
+        return bitCount == 32u ? (uint)value : (uint)(value & MaskBits(bitCount));
+    }
+
+    private static ulong MaskBits(uint bitCount)
+    {
+        return bitCount >= 32u ? 0xFFFF_FFFFul : (1ul << (int)bitCount) - 1ul;
     }
 
     private static byte Lerp(byte a, byte b, byte t)
