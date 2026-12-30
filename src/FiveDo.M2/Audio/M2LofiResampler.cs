@@ -1,0 +1,168 @@
+using System;
+using FiveDo.Core;
+
+namespace FiveDo.M2;
+
+/// <summary>Fills a buffer with three interleaved stereo source frames (six floats).</summary>
+/// <param name="stereo">Destination buffer for three native-rate stereo frames.</param>
+internal delegate void M2LofiSourceGenerator(Span<float> stereo);
+
+/// <summary>
+/// MAME-compatible 88.2 kHz to 44.1 kHz low-fidelity stream resampler.
+/// </summary>
+/// <remarks>
+/// Mirrors MAME's default <c>audio_resampler_lofi</c> route from the YMZ280B's
+/// 88,200 Hz stereo stream to the 44,100 Hz speaker stream: three native frames
+/// are averaged per source tap (<c>1 + fs / ft</c> source divide for a 2:1 ratio),
+/// a four-point cubic interpolation table is evaluated with a 24-bit fixed-point
+/// phase accumulator stepped by <c>0xAAAAAA</c>, and four zero-history source
+/// taps provide the stream's startup latency. State is part of the machine save
+/// state so resumed audio produces the same sample sequence.
+/// </remarks>
+internal sealed class M2LofiResampler : IM2Stateful
+{
+    private const int SourceRate = 88_200;
+    private const int DestinationRate = 44_100;
+    private const int SourceDivide = 1 + (SourceRate / DestinationRate);
+    private const uint Step = ((uint)(SourceRate * 0x100_0000UL / DestinationRate)) / SourceDivide;
+
+    private static readonly float[][] InterpolationTable = CreateInterpolationTable();
+
+    private readonly M2LofiSourceGenerator _source;
+    private readonly float[] _sourceChunk = new float[SourceDivide * 2];
+    private uint _phase;
+    private float _s0Left;
+    private float _s0Right;
+    private float _s1Left;
+    private float _s1Right;
+    private float _s2Left;
+    private float _s2Right;
+    private float _s3Left;
+    private float _s3Right;
+
+    /// <summary>Initializes a new instance of the <see cref="M2LofiResampler"/> class.</summary>
+    /// <param name="source">Generator for three native-rate stereo frames per source tap.</param>
+    public M2LofiResampler(M2LofiSourceGenerator source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        _source = source;
+        Reset();
+    }
+
+    /// <summary>Resets the resampler history and phase accumulator.</summary>
+    public void Reset()
+    {
+        _phase = 0;
+        _s0Left = 0;
+        _s0Right = 0;
+        _s1Left = 0;
+        _s1Right = 0;
+        _s2Left = 0;
+        _s2Right = 0;
+        _s3Left = 0;
+        _s3Right = 0;
+    }
+
+    /// <summary>Generates one 44,100 Hz stereo output frame.</summary>
+    /// <param name="left">Receives the left sample before routing gain.</param>
+    /// <param name="right">Receives the right sample before routing gain.</param>
+    public void GenerateFrame(out float left, out float right)
+    {
+        int phase = (int)(_phase >> 12);
+        float f0Inverse = InterpolationTable[0][0x1000 - phase];
+        float f1Inverse = InterpolationTable[1][0x1000 - phase];
+        float f1 = InterpolationTable[1][phase];
+        float f0 = InterpolationTable[0][phase];
+        left = (-_s0Left * f0Inverse) + (_s1Left * f1Inverse) + (_s2Left * f1) - (_s3Left * f0);
+        right = (-_s0Right * f0Inverse) + (_s1Right * f1Inverse) + (_s2Right * f1) - (_s3Right * f0);
+
+        uint nextPhase = _phase + Step;
+        if ((nextPhase & 0x100_0000u) != 0)
+        {
+            nextPhase &= 0x00FF_FFFFu;
+            _s0Left = _s1Left;
+            _s0Right = _s1Right;
+            _s1Left = _s2Left;
+            _s1Right = _s2Right;
+            _s2Left = _s3Left;
+            _s2Right = _s3Right;
+            _source(_sourceChunk);
+            float sumLeft = 0;
+            float sumRight = 0;
+            for (int i = 0; i < SourceDivide; i++)
+            {
+                sumLeft += _sourceChunk[i * 2];
+                sumRight += _sourceChunk[(i * 2) + 1];
+            }
+
+            _s3Left = sumLeft / SourceDivide;
+            _s3Right = sumRight / SourceDivide;
+        }
+
+        _phase = nextPhase;
+    }
+
+    /// <inheritdoc />
+    public void Save(IStateWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteUInt32(_phase);
+        writer.WriteSingle(_s0Left);
+        writer.WriteSingle(_s0Right);
+        writer.WriteSingle(_s1Left);
+        writer.WriteSingle(_s1Right);
+        writer.WriteSingle(_s2Left);
+        writer.WriteSingle(_s2Right);
+        writer.WriteSingle(_s3Left);
+        writer.WriteSingle(_s3Right);
+    }
+
+    /// <inheritdoc />
+    public void Load(IStateReader reader)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        _phase = reader.ReadUInt32();
+        if (_phase > 0x00FF_FFFFu)
+        {
+            throw new InvalidOperationException("M2 lofi resampler phase is out of range.");
+        }
+
+        _s0Left = reader.ReadSingle();
+        _s0Right = reader.ReadSingle();
+        _s1Left = reader.ReadSingle();
+        _s1Right = reader.ReadSingle();
+        _s2Left = reader.ReadSingle();
+        _s2Right = reader.ReadSingle();
+        _s3Left = reader.ReadSingle();
+        _s3Right = reader.ReadSingle();
+    }
+
+    private static float[][] CreateInterpolationTable()
+    {
+        var table = new float[2][];
+        table[0] = new float[0x1001];
+        table[1] = new float[0x1001];
+        for (int i = 1; i < 4096; i++)
+        {
+            float p = (float)(i / 4096.0);
+            table[0][i] = ((p - (p * p * p)) / 6f);
+        }
+
+        for (int i = 1; i < 2049; i++)
+        {
+            float p = (float)(i / 4096.0);
+            table[1][i] = p + ((p * p - (p * p * p)) / 2f);
+        }
+
+        for (int i = 2049; i < 4096; i++)
+        {
+            table[1][i] = (float)(1.0 + table[0][i] + table[0][4096 - i] - table[1][4096 - i]);
+        }
+
+        table[0][0] = 0f;
+        table[0][0x1000] = 0f;
+        table[1][0] = 0f;
+        table[1][0x1000] = 1f;
+        return table;
+    }
+}

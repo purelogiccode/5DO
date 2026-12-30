@@ -128,6 +128,184 @@ public sealed class M2Ymz280BTests
     }
 
     [Fact]
+    public void LofiResampler_MatchesMameCubicInterpolationAndHistory()
+    {
+        const int OutputFrames = 100;
+        const int NativeFrames = 512;
+        var source = new float[NativeFrames * 2];
+        for (int frame = 0; frame < NativeFrames; frame++)
+        {
+            source[frame * 2] = ((frame * 37) % 101 - 50) / 64f;
+            source[(frame * 2) + 1] = ((frame * 53) % 89 - 44) / 32f;
+        }
+
+        int sourceFrame = 0;
+        int chunks = 0;
+        var resampler = new M2LofiResampler(destination =>
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                destination[i] = source[(sourceFrame * 2) + i];
+            }
+
+            sourceFrame += 3;
+            chunks++;
+        });
+        var actualLeft = new float[OutputFrames];
+        var actualRight = new float[OutputFrames];
+        for (int i = 0; i < OutputFrames; i++)
+        {
+            resampler.GenerateFrame(out actualLeft[i], out actualRight[i]);
+        }
+
+        var referenceTable = CreateReferenceInterpolationTable();
+        uint phase = 0;
+        float s0Left = 0;
+        float s0Right = 0;
+        float s1Left = 0;
+        float s1Right = 0;
+        float s2Left = 0;
+        float s2Right = 0;
+        float s3Left = 0;
+        float s3Right = 0;
+        int referenceFrame = 0;
+        for (int i = 0; i < OutputFrames; i++)
+        {
+            int cphase = (int)(phase >> 12);
+            float f0Inverse = referenceTable[0][0x1000 - cphase];
+            float f1Inverse = referenceTable[1][0x1000 - cphase];
+            float f1 = referenceTable[1][cphase];
+            float f0 = referenceTable[0][cphase];
+            float expectedLeft = (-s0Left * f0Inverse) + (s1Left * f1Inverse) + (s2Left * f1) - (s3Left * f0);
+            float expectedRight = (-s0Right * f0Inverse) + (s1Right * f1Inverse) + (s2Right * f1) - (s3Right * f0);
+            Assert.Equal(expectedLeft, actualLeft[i]);
+            Assert.Equal(expectedRight, actualRight[i]);
+
+            uint nextPhase = phase + 0xAAAAAAu;
+            if ((nextPhase & 0x100_0000u) != 0)
+            {
+                nextPhase &= 0x00FF_FFFFu;
+                s0Left = s1Left;
+                s0Right = s1Right;
+                s1Left = s2Left;
+                s1Right = s2Right;
+                s2Left = s3Left;
+                s2Right = s3Right;
+                float sumLeft = 0;
+                float sumRight = 0;
+                for (int tap = 0; tap < 3; tap++)
+                {
+                    sumLeft += source[(referenceFrame * 2) + (tap * 2)];
+                    sumRight += source[(referenceFrame * 2) + (tap * 2) + 1];
+                }
+
+                s3Left = sumLeft / 3;
+                s3Right = sumRight / 3;
+                referenceFrame += 3;
+            }
+
+            phase = nextPhase;
+        }
+
+        Assert.Equal(66, chunks);
+        Assert.Equal(referenceFrame / 3, chunks);
+        Assert.Equal(0f, actualLeft[0]);
+        Assert.Equal(0f, actualRight[0]);
+        Assert.Equal(0f, actualLeft[1]);
+        Assert.Equal(0f, actualRight[1]);
+        Assert.NotEqual(0f, actualLeft[2]);
+        AssertClose(0.010029027f, actualLeft[2]);
+        AssertClose(0.031887162f, actualRight[2]);
+        AssertClose(-0.14753595f, actualLeft[4]);
+        AssertClose(-0.51623267f, actualRight[4]);
+        AssertClose(-0.18226230f, actualLeft[10]);
+        AssertClose(0.15930456f, actualLeft[50]);
+        AssertClose(0.17187963f, actualLeft[99]);
+        AssertClose(-0.041559402f, actualRight[99]);
+    }
+
+    [Fact]
+    public void Machine_StateRoundTripsActiveYmzResampler()
+    {
+        var config = new M2BoardConfig { HasYmz280b = true };
+        byte[] rom = new byte[0x100];
+        for (int i = 0; i < rom.Length; i++)
+        {
+            rom[i] = (byte)((i * 37) + 11);
+        }
+
+        var machine = new M2Machine(config, new byte[0x200], default, default, null, rom);
+        WriteRegister(machine, 0xFF, 0xD0);
+        WriteRegister(machine, 0x02, 0xFF);
+        WriteRegister(machine, 0x03, 0x08);
+        WriteRegister(machine, 0x20, 0x00);
+        WriteRegister(machine, 0x40, 0x00);
+        WriteRegister(machine, 0x60, 0x00);
+        WriteRegister(machine, 0x21, 0x00);
+        WriteRegister(machine, 0x41, 0x00);
+        WriteRegister(machine, 0x61, 0x00);
+        WriteRegister(machine, 0x22, 0x00);
+        WriteRegister(machine, 0x42, 0x00);
+        WriteRegister(machine, 0x62, 0x80);
+        WriteRegister(machine, 0x23, 0x00);
+        WriteRegister(machine, 0x43, 0x00);
+        WriteRegister(machine, 0x63, 0xC0);
+        WriteRegister(machine, 0x00, 0xFF);
+        WriteRegister(machine, 0x01, 0xF1);
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(120));
+
+        var writer = new StateWriter();
+        machine.SaveState(writer);
+        var restored = new M2Machine(config, new byte[0x200], default, default, null, rom);
+        restored.LoadState(new StateReader(writer.ToArray()));
+
+        var originalSink = new RecordingAudioSink();
+        var restoredSink = new RecordingAudioSink();
+        machine.AudioSink = originalSink;
+        restored.AudioSink = restoredSink;
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(200));
+        restored.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(200));
+
+        Assert.NotEmpty(originalSink.Samples);
+        Assert.NotEqual(0, originalSink.MaxAbs);
+        Assert.Equal(originalSink.Samples, restoredSink.Samples);
+    }
+
+    private static void AssertClose(float expected, float actual)
+    {
+        Assert.InRange(Math.Abs(expected - actual), 0f, 1e-6f);
+    }
+
+    private static float[][] CreateReferenceInterpolationTable()
+    {
+        var table = new float[2][];
+        table[0] = new float[0x1001];
+        table[1] = new float[0x1001];
+        for (int i = 1; i < 4096; i++)
+        {
+            float p = (float)(i / 4096.0);
+            table[0][i] = (p - (p * p * p)) / 6f;
+        }
+
+        for (int i = 1; i < 2049; i++)
+        {
+            float p = (float)(i / 4096.0);
+            table[1][i] = p + ((p * p - (p * p * p)) / 2f);
+        }
+
+        for (int i = 2049; i < 4096; i++)
+        {
+            table[1][i] = (float)(1.0 + table[0][i] + table[0][4096 - i] - table[1][4096 - i]);
+        }
+
+        table[0][0] = 0f;
+        table[0][0x1000] = 0f;
+        table[1][0] = 0f;
+        table[1][0x1000] = 1f;
+        return table;
+    }
+
+    [Fact]
     public void Machine_MapsYmz280BAndMixesIntoAudioSink()
     {
         var config = new M2BoardConfig { HasYmz280b = true };

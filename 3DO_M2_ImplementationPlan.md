@@ -48,12 +48,13 @@ Landed on the branch:
   MPEG unit, bitstream parser/DMA handshake, output formatter, and ISO 11172-2 MPEG-1
   video decoder (I/P/B, VLCs, IDCT, motion compensation, 16/32 bpp CSC/dither output,
   interrupts lines 26/20).
-- **Audio:** DSPP Bulldog core, YMZ280B, CD-DA, WAV capture, deterministic 44.1 kHz
-  mixer.
-- **Validation:** 165 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
+- **Audio:** DSPP Bulldog core, YMZ280B with MAME lofi 88.2-to-44.1 kHz stream
+  resampler, CD-DA, WAV capture, deterministic 44.1 kHz mixer.
+- **Validation:** 167 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
   tests, 6 SplitterJr home battery/RTC tests, 5 home MicroSlot storage tests, VDU
-  register readback/lane writes, Battle Tryst FMV display checkpoints, and CDE
-  Dallas/LoneStar unique-ID tests; 3,620 solution tests passing); all six arcade sets
+  register readback/lane writes, Battle Tryst FMV display checkpoints, CDE
+  Dallas/LoneStar unique-ID tests, and YMZ280B lofi interpolation/state tests; 3,622
+  solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -125,8 +126,14 @@ Landed on the branch:
   absent-chip stub behavior, and serialized command/read state in machine state
   version 19; `CreateHomeFz35s()` attaches a synthetic serial-1 ROM, with two tests
   covering the Portfolio sequence and mid-transaction state round-trips (165 M2
-  tests). Home prototype ISOs also mount with `OperaFileSystem`; physical/signed card
-  media validation remains open, along with other prototype media.
+  tests). The YMZ280B lofi pass replaces the two-frame native average with MAME's
+  `audio_resampler_lofi` 88.2-to-44.1 kHz resampler (three-sample source divide, cubic
+  interpolation tables, 24-bit phase accumulator, four-tap zero history) and serializes
+  phase/history in machine state version 20; two tests cover golden interpolation and
+  active-resampler state round-trip (167 M2 tests), and local Total Vice capture bands
+  now match MAME while remaining time-domain residual reflects YMZ stream-update
+  chunking. Home prototype ISOs also mount with `OperaFileSystem`; physical/signed
+  card media validation remains open, along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
   PPC602 decoded block cache/managed IL JIT, 16-cycle machine batching with per-cycle
   scheduler time reporting, shared cross-CPU code-page invalidation, VDU raster fast
@@ -245,8 +252,13 @@ display parity. Remaining: MPEG audio Layer II decoder, Battle Tryst
 gameplay/service-menu validation, and title integration docs.
 
 ### C2. Audio parity
-- Match MAME's default YMZ280B stream resampling (lofi/HQ configuration as applicable)
-  and DSPP DAC/output filtering instead of raw frame averaging.
+- ~~Match MAME's default YMZ280B stream resampling (lofi/HQ configuration as applicable).~~
+  **Done 2026-12-30 for YMZ280B lofi:** `M2LofiResampler` ports MAME's
+  `audio_resampler_lofi` 88.2-to-44.1 kHz path with source divide 3, cubic
+  interpolation tables, `0xAAAAAA` phase step, zero-history startup, 0.5 route gain,
+  and state version 20 phase/history; two tests cover golden output and active
+  state round-trip. Remaining: DSPP DAC/output filtering and YMZ stream-update
+  chunk/timing parity.
 - Validate CD-DA, DSPP, YMZ280B, and mixed output across title/gameplay windows for
   other sets.
 - Add deterministic audio hash/RMS tests and mixer/state coverage.
@@ -458,6 +470,17 @@ behavioral reference; the implementation is original C#.
   attaches a synthetic serial-1 ROM. Unique-ID command/read state serializes in machine
   state version 19; two tests cover the Portfolio `uniqueid.c` sequence, CRC ROM
   values, absent-chip behavior, and mid-write/mid-read state round-trips.
+- ~~Implement MAME lofi YMZ280B stream resampling.~~ **Done 2026-12-30.**
+  `M2LofiResampler` implements MAME's `audio_resampler_lofi` 88.2-to-44.1 kHz route:
+  source divide `1 + 88200/44100 = 3`, three-sample tap averages, the 0x1001-entry
+  cubic interpolation tables, 24-bit phase accumulator stepped by `0xAAAAAA`, four
+  zero-history taps, and 0.5 per-channel mix gain. `M2Machine` replaces the two-frame
+  average with the resampler and serializes phase plus four stereo history taps in
+  machine state version 20. Two tests cover golden startup/values/chunk count and an
+  active looping-voice state round-trip. Local Total Vice validation against MAME
+  0.289 shows matching residual RMS/peaks and spectral band energy (within ~1% below
+  8 kHz), while waveform correlation remains ~0.925 after alignment due to YMZ
+  register-write/stream-update timing and MAME update-block chunking.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
@@ -528,6 +551,8 @@ Test expansion targets:
    DMA/chaining, control-port output capture/pad audio channel state (state version
    15), 1-4 daisy-chained M2 pads (state version 16), CDE GPIO registers/edge
    interrupts (state version 17), mouse/stereo-glasses control-port pods (state version
-   18), and the CDE Dallas/LoneStar unique-ID interface (state version 19). Next home
-   work is physical/signed card media and persistence validation, splitter/keyboard
-   pod types, and broader prototype media validation.
+   18), the CDE Dallas/LoneStar unique-ID interface (state version 19), and the MAME
+   lofi YMZ280B stream resampler (state version 20). Next home work is physical/signed
+   card media and persistence validation, splitter/keyboard pod types, and broader
+   prototype media validation; remaining audio work is YMZ stream-update timing parity,
+   DSPP DAC/output filtering, and other-title audio validation.
