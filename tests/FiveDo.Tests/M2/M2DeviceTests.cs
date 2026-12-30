@@ -421,6 +421,80 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void Cde_PerformsPowerBusToBioBusDmaIn8And16BitModes()
+    {
+        var bus = new M2Bus();
+        var source = new M2Memory(0x40);
+        source.WriteUInt32(0, 0x1234_5678);
+        source.WriteUInt32(4, 0x9ABC_DEF0);
+        source.WriteUInt32(0x10, 0xCAFE_BABE);
+        bus.Map(0x4000_0000, 0x40, source, "powerbus");
+        var dest = new M2Memory(0x40);
+        bus.Map(0x2000_0000, 0x40, dest, "bio-slot0");
+        var scheduler = new M2Scheduler();
+        var cde = new M2Cde(scheduler, bus);
+
+        cde.WriteUInt32(0x240, 0x800);
+        cde.WriteUInt32(0x1004, 0x2000_0000);
+        cde.WriteUInt32(0x1008, 0x4000_0000);
+        cde.WriteUInt32(0x100C, 8);
+        cde.WriteUInt32(0x1000, 0x480);
+        Assert.Equal(4ul, cde.DmaTransferCount);
+        Assert.Equal(0x1234_5678u, dest.ReadUInt32(0));
+        Assert.Equal(0x9ABC_DEF0u, dest.ReadUInt32(4));
+        Assert.Equal(0x2000_0008u, cde.ReadUInt32(0x1004));
+        Assert.Equal(0x4000_0008u, cde.ReadUInt32(0x1008));
+        Assert.Equal(0u, cde.ReadUInt32(0x100C));
+        scheduler.Advance(2);
+        Assert.NotEqual(0u, cde.InterruptStatus & 0x80u);
+        cde.WriteUInt32(0x418, 0x80);
+
+        cde.WriteUInt32(0x240, 0);
+        cde.WriteUInt32(0x1024, 0x2000_0010);
+        cde.WriteUInt32(0x1028, 0x4000_0010);
+        cde.WriteUInt32(0x102C, 4);
+        cde.WriteUInt32(0x1020, 0x480);
+        Assert.Equal(8ul, cde.DmaTransferCount);
+        Assert.Equal(0xCAFE_BABEu, dest.ReadUInt32(0x10));
+        scheduler.Advance(2);
+        Assert.NotEqual(0u, cde.InterruptStatus & 0x100u);
+    }
+
+    [Fact]
+    public void Cde_PowerBusToBioBusDmaChainsNextDescriptors()
+    {
+        var bus = new M2Bus();
+        var source = new M2Memory(0x80);
+        source.WriteUInt32(0, 0x1122_3344);
+        source.WriteUInt32(4, 0x5566_7788);
+        source.WriteUInt32(0x40, 0xAABB_CCDD);
+        source.WriteUInt32(0x44, 0x0102_0304);
+        bus.Map(0x4000_0000, 0x80, source, "powerbus");
+        var dest = new M2Memory(0x80);
+        bus.Map(0x2000_0000, 0x80, dest, "bio-slot0");
+        var scheduler = new M2Scheduler();
+        var cde = new M2Cde(scheduler, bus);
+
+        cde.WriteUInt32(0x1004, 0x2000_0000);
+        cde.WriteUInt32(0x1008, 0x4000_0000);
+        cde.WriteUInt32(0x100C, 8);
+        cde.WriteUInt32(0x1014, 0x2000_0020);
+        cde.WriteUInt32(0x1018, 0x4000_0040);
+        cde.WriteUInt32(0x101C, 8);
+        cde.WriteUInt32(0x1000, 0x4C0);
+        Assert.Equal(8ul, cde.DmaTransferCount);
+        Assert.Equal(0x1122_3344u, dest.ReadUInt32(0));
+        Assert.Equal(0x5566_7788u, dest.ReadUInt32(4));
+        Assert.Equal(0u, dest.ReadUInt32(0x20));
+        scheduler.Advance(2);
+        Assert.Equal(0xAABB_CCDDu, dest.ReadUInt32(0x20));
+        Assert.Equal(0x0102_0304u, dest.ReadUInt32(0x24));
+        Assert.Equal(16ul, cde.DmaTransferCount);
+        Assert.Equal(0u, cde.ReadUInt32(0x1000) & 0xC0u);
+        Assert.NotEqual(0u, cde.InterruptStatus & 0x80u);
+    }
+
+    [Fact]
     public void Cde_RejectsUnsupportedDmaModes()
     {
         var bus = new M2Bus();
@@ -437,7 +511,7 @@ public sealed class M2DeviceTests
             return cde;
         }
 
-        Assert.Throws<NotSupportedException>(() => CreateConfigured(0x800, 4, 0x4000_0000).WriteUInt32(0x1000, 0x480));
+        Assert.Throws<NotSupportedException>(() => CreateConfigured(0x800, 3, 0x4000_0000).WriteUInt32(0x1000, 0x480));
         Assert.Throws<NotSupportedException>(() => CreateConfigured(0x800, 3, 0x4000_0000).WriteUInt32(0x1000, 0x80));
         Assert.Throws<NotSupportedException>(() => CreateConfigured(0x800, 4, 0x4000_0001).WriteUInt32(0x1000, 0x80));
         M2Cde invalidAddress = CreateConfigured(0x800, 4, 0x4000_0000);

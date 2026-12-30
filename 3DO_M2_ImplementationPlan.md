@@ -94,8 +94,13 @@ Landed on the branch:
   little-endian VISA ROM download, and optional card images, moving machine state to
   version 14; five tests cover probe/memory access, write-protect/arcade cardless
   behavior, VISA sequencing, setup/cycle/slot-7/reset behavior, and machine state
-  round-trip. Home prototype ISOs also mount with `OperaFileSystem`; physical/signed
-  card media validation remains open, along with other prototype media.
+  round-trip. The CDE DMA pass implements PowerBus-to-BioBus writes for 8/16-bit
+  channels, readable current/next descriptor registers, fixed BioBus addressing for
+  `CDE_READ_SETUP_IO`, and next-descriptor chaining; four tests cover 8/16-bit writes,
+  chained descriptors, PCMCIA card DMA writes, and pending-chain machine state
+  round-trip (machine state remains version 14). Home prototype ISOs also mount with
+  `OperaFileSystem`; physical/signed card media validation remains open, along with
+  other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
   PPC602 decoded block cache/managed IL JIT, 16-cycle machine batching with per-cycle
   scheduler time reporting, shared cross-CPU code-page invalidation, VDU raster fast
@@ -239,7 +244,8 @@ explicitly prioritized:
   variants, Z/blend/color corrections, TE timing/DMA/cache model (uncompressed
   regular TEXLOAD, literal texel depth, and hardware-order TRAM extraction are now
   implemented).
-- CDE PowerBus↔BioBus DMA and 8-bit DMA, gap registers.
+- CDE DMA gap registers and remaining control/timing quirks (PowerBus↔BioBus DMA,
+  8-bit DMA, and current/next descriptor chaining are now implemented).
 - Control-port additional pod types and pad audio-output commands (registers, DMA,
   interrupt line 22, and a virtual M2 control pad are now implemented); VDU PAL/raw
   raster timing/VLOC readback and vertical interpolation filtering (home two-field
@@ -363,6 +369,14 @@ behavioral reference; the implementation is original C#.
   write-protect/arcade behavior, VISA word sequencing, setup/cycle/slot-7/reset
   behavior, and machine state round-trip; cardless `ponponland` boot is unchanged.
   Physical/signed PCMCIA media validation remains open.
+- ~~Implement CDE PowerBus-to-BioBus DMA, next-descriptor registers/chaining, and
+  fixed BioBus I/O addressing.~~ **Done 2026-12-30.** `M2Cde` implements both DMA
+  directions for 8- and 16-bit channels, readable current/next descriptor registers
+  (`CBAD`/`CPAD`/`CCNT` and `NBAD`/`NPAD`/`NCNT`), next-descriptor chaining, and holds
+  the BioBus address fixed when `CDE_READ_SETUP_IO` is set; 16-bit PowerBus addresses
+  and counts must be word aligned. Four tests cover 8/16-bit writes,
+  chained descriptors, PCMCIA card DMA writes/fixed addressing, and machine state
+  round-trip of a pending chained write; machine state remains version 14.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
@@ -428,5 +442,6 @@ Test expansion targets:
    `TEXLOAD`/literal-sampling support, SplitterJr home RTC/NVRAM, and the CDE
    MicroSlot/MicroCard storage protocol; local probing reaches the prototype
    startup-disk menu/loading/title and no-input attract sequence, plus PCMCIA
-   slots 5-7 registers/memory windows/VISA download. Next home work is physical/signed
-   card media and persistence validation, and broader prototype media validation.
+   slots 5-7 registers/memory windows/VISA download and CDE PowerBus-to-BioBus
+   DMA/chaining. Next home work is physical/signed card media and persistence
+   validation, and broader prototype media validation.

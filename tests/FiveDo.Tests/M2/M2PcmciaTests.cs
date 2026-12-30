@@ -143,6 +143,72 @@ public sealed class M2PcmciaTests
     }
 
     [Fact]
+    public void Pcmcia_DmaWritesCardMemoryAndHonorsFixedIoAddress()
+    {
+        var card = new M2PcmciaCard(commonMemory: new byte[0x20]);
+        var machine = new M2Machine(
+            M2BoardConfig.CreateHomeFz35s(),
+            new byte[0x200],
+            pcmciaSlot6Card: card);
+        machine.Ram.WriteUInt32(0x100, 0x1122_3344);
+        machine.Ram.WriteUInt32(0x104, 0x5566_7788);
+
+        machine.Cde.WriteUInt32(0x270, 0x800);
+        machine.Cde.WriteUInt32(0x1004, 0x3800_0000);
+        machine.Cde.WriteUInt32(0x1008, 0x4000_0100);
+        machine.Cde.WriteUInt32(0x100C, 8);
+        machine.Cde.WriteUInt32(0x1000, 0x480);
+        Assert.Equal(0x1122_3344u, machine.BusCpu1.ReadUInt32(0x3800_0000));
+        Assert.Equal(0x5566_7788u, machine.BusCpu1.ReadUInt32(0x3800_0004));
+        machine.Scheduler.Advance(2);
+        Assert.NotEqual(0u, machine.Cde.InterruptStatus & 0x80u);
+
+        machine.Cde.WriteUInt32(0x270, 0x2000);
+        machine.Cde.WriteUInt32(0x1024, 0x3800_0010);
+        machine.Cde.WriteUInt32(0x1028, 0x4000_0100);
+        machine.Cde.WriteUInt32(0x102C, 4);
+        machine.Cde.WriteUInt32(0x1020, 0x480);
+        Assert.Equal(0x44, machine.BusCpu1.ReadByte(0x3800_0010));
+        Assert.Equal(0x00, machine.BusCpu1.ReadByte(0x3800_0014));
+        machine.Scheduler.Advance(2);
+        Assert.NotEqual(0u, machine.Cde.InterruptStatus & 0x100u);
+    }
+
+    [Fact]
+    public void Pcmcia_DmaChainStateRoundTripsPendingWrite()
+    {
+        var card = new M2PcmciaCard(commonMemory: new byte[0x20]);
+        var config = M2BoardConfig.CreateHomeFz35s();
+        var original = new M2Machine(
+            config,
+            new byte[0x200],
+            pcmciaSlot6Card: card);
+        original.Ram.WriteUInt32(0x100, 0xAABB_CCDD);
+        original.Ram.WriteUInt32(0x120, 0x1122_3344);
+        original.Cde.WriteUInt32(0x1004, 0x3800_0000);
+        original.Cde.WriteUInt32(0x1008, 0x4000_0100);
+        original.Cde.WriteUInt32(0x100C, 4);
+        original.Cde.WriteUInt32(0x1014, 0x3800_0010);
+        original.Cde.WriteUInt32(0x1018, 0x4000_0120);
+        original.Cde.WriteUInt32(0x101C, 4);
+        original.Cde.WriteUInt32(0x1000, 0x4C0);
+        Assert.Equal(0xAA, original.BusCpu1.ReadByte(0x3800_0000));
+        Assert.Equal(0x00, original.BusCpu1.ReadByte(0x3800_0010));
+
+        var writer = new StateWriter();
+        original.SaveState(writer);
+        var restored = new M2Machine(config, new byte[0x200]);
+        restored.LoadState(new StateReader(writer.ToArray()));
+        restored.Scheduler.Advance(2);
+        Assert.Equal(0x11, restored.BusCpu1.ReadByte(0x3800_0010));
+        Assert.Equal(0x22, restored.BusCpu1.ReadByte(0x3800_0011));
+        Assert.Equal(0x33, restored.BusCpu1.ReadByte(0x3800_0012));
+        Assert.Equal(0x44, restored.BusCpu1.ReadByte(0x3800_0013));
+        Assert.Equal(8ul, restored.Cde.DmaTransferCount);
+        Assert.NotEqual(0u, restored.Cde.InterruptStatus & 0x80u);
+    }
+
+    [Fact]
     public void Pcmcia_MachineStateRoundTripsCardsConfigAndVisaState()
     {
         var slot5 = new M2PcmciaCard(commonMemory: [0x10, 0x20], writeProtected: true);

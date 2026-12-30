@@ -166,11 +166,12 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 132 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 152 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
-  CDE DMA and unsupported paths, VDU timers/VDL parsers, 16/32 bpp display-list
+  CDE DMA in both directions with next-descriptor chaining/readback and validation
+  paths, VDU timers/VDL parsers, 16/32 bpp display-list
   rendering, horizontal pixel doubling, Ntsc2/ArcRes raster shapes, frame-sink
   timing/state, home two-field 480i field alternation/VLOC/combined raster, `VDOUBLE`
   handling on home versus arcade rasters, field-pair frame-sink delivery, control-port
@@ -398,7 +399,8 @@ they are local-only and must not be committed because they contain game code.
   mount with the existing parser, and `portfolio_os_m2-master.zip` / `m2 src
   pre-release.zip` locally document the bootcode, Portfolio OS, hardware registers and
   LCCD CD protocol. The home CD path is now implemented in original C#: CDE
-  `CDE_CD_CMD_WRT` / `CDE_CD_STS_RD` command/status FIFOs, 8/16-bit BioBus DMA, CD DMA
+  `CDE_CD_CMD_WRT` / `CDE_CD_STS_RD` command/status FIFOs, 8/16-bit two-direction
+  BioBus DMA with next-descriptor chaining/readback, CD DMA
   channels, `CDE_RESET_CNTL` soft reset, and `M2LccdDrive` (READ_ID, MECH_TYPE,
   reports, TOC/Q reports, sector DMA, GET_WDATA). The verified FZ-35S BIOS boots the
   RSA-signed `ponponland.iso` prototype through DIPIR/OperaFS/`System.m2` to a full
@@ -489,6 +491,15 @@ they are local-only and must not be committed because they contain game code.
   protection, VISA word sequencing, setup/cycle/slot-7/reset behavior, and machine
   state round-trip. Cardless `ponponland` boot remains unchanged; physical/signed
   PCMCIA media validation remains open.
+- CDE DMA evidence: Portfolio `kernel/dma.c` drives `CDE_DMAx_CNTL`/`CBAD`/`CPAD`/`CCNT`
+  and sets `CDE_DMA_DIRECTION` for `DMA_WRITE` (PowerBus-to-BioBus). `M2Cde` supports
+  both directions at 8- and 16-bit widths, readable current/next descriptor registers
+  (`CBAD`/`CPAD`/`CCNT`, `NBAD`/`NPAD`/`NCNT`), `CDE_DMA_NEXT_VALID` chaining, and
+  holds the BioBus address fixed when `CDE_READ_SETUP_IO` is nonzero. Four committed
+  tests cover 8/16-bit PowerBus-to-BioBus writes and address/count readback, chained
+  next descriptors, PCMCIA card-memory DMA writes with fixed I/O addressing, and
+  machine state round-trip of a pending chained write; machine state remains version
+  14.
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
   persistence, additional control-port pod types and
   pad audio-output commands, PAL/vertical-interpolation refinement, and other prototype

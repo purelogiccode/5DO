@@ -61,10 +61,16 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     private const uint RegDma1Cbad = 0x1004;
     private const uint RegDma1Cpad = 0x1008;
     private const uint RegDma1Ccnt = 0x100C;
+    private const uint RegDma1Nbad = 0x1014;
+    private const uint RegDma1Npad = 0x1018;
+    private const uint RegDma1Ncnt = 0x101C;
     private const uint RegDma2Cntl = 0x1020;
     private const uint RegDma2Cbad = 0x1024;
     private const uint RegDma2Cpad = 0x1028;
     private const uint RegDma2Ccnt = 0x102C;
+    private const uint RegDma2Nbad = 0x1034;
+    private const uint RegDma2Npad = 0x1038;
+    private const uint RegDma2Ncnt = 0x103C;
     private const uint RegCdDma1Cntl = 0x300;
     private const uint RegCdDma1Cpad = 0x308;
     private const uint RegCdDma1Ccnt = 0x30C;
@@ -480,6 +486,9 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
             RegDma1Cbad or RegDma2Cbad => _dmaCbad[(alignedOffset & 0x20) != 0 ? 1 : 0],
             RegDma1Cpad or RegDma2Cpad => _dmaCpad[(alignedOffset & 0x20) != 0 ? 1 : 0],
             RegDma1Ccnt or RegDma2Ccnt => _dmaCcnt[(alignedOffset & 0x20) != 0 ? 1 : 0],
+            RegDma1Nbad or RegDma2Nbad => _dmaNbad[(alignedOffset & 0x20) != 0 ? 1 : 0],
+            RegDma1Npad or RegDma2Npad => _dmaNpad[(alignedOffset & 0x20) != 0 ? 1 : 0],
+            RegDma1Ncnt or RegDma2Ncnt => _dmaNcnt[(alignedOffset & 0x20) != 0 ? 1 : 0],
             RegCdDma1Cntl or RegCdDma2Cntl => _cdDmaCntl[CdDmaChannel(alignedOffset)],
             RegCdDma1Cpad or RegCdDma2Cpad => _cdDmaCpad[CdDmaChannel(alignedOffset)],
             RegCdDma1Ccnt or RegCdDma2Ccnt => _cdDmaCcnt[CdDmaChannel(alignedOffset)],
@@ -554,6 +563,24 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
             case RegDma1Cntl:
             case RegDma2Cntl:
                 return _dmaCntl[(byteOffset & 0x20) != 0 ? 1 : 0];
+            case RegDma1Cbad:
+            case RegDma2Cbad:
+                return _dmaCbad[(byteOffset & 0x20) != 0 ? 1 : 0];
+            case RegDma1Cpad:
+            case RegDma2Cpad:
+                return _dmaCpad[(byteOffset & 0x20) != 0 ? 1 : 0];
+            case RegDma1Ccnt:
+            case RegDma2Ccnt:
+                return _dmaCcnt[(byteOffset & 0x20) != 0 ? 1 : 0];
+            case RegDma1Nbad:
+            case RegDma2Nbad:
+                return _dmaNbad[(byteOffset & 0x20) != 0 ? 1 : 0];
+            case RegDma1Npad:
+            case RegDma2Npad:
+                return _dmaNpad[(byteOffset & 0x20) != 0 ? 1 : 0];
+            case RegDma1Ncnt:
+            case RegDma2Ncnt:
+                return _dmaNcnt[(byteOffset & 0x20) != 0 ? 1 : 0];
             case RegCdDma1Cntl:
             case RegCdDma2Cntl:
                 return _cdDmaCntl[CdDmaChannel(byteOffset)];
@@ -711,6 +738,18 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
             case RegDma1Ccnt:
             case RegDma2Ccnt:
                 _dmaCcnt[dmaChannel] = data;
+                break;
+            case RegDma1Nbad:
+            case RegDma2Nbad:
+                _dmaNbad[dmaChannel] = data;
+                break;
+            case RegDma1Npad:
+            case RegDma2Npad:
+                _dmaNpad[dmaChannel] = data;
+                break;
+            case RegDma1Ncnt:
+            case RegDma2Ncnt:
+                _dmaNcnt[dmaChannel] = data;
                 break;
             case RegCdDma1Cntl:
             case RegCdDma2Cntl:
@@ -1009,11 +1048,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     private void StartDma(int channel)
     {
         _dmaTimers[channel].Schedule(M2Timing.FromNanoseconds(10), (ulong)channel);
-        if ((_dmaCntl[channel] & DmaDirection) != 0)
-        {
-            throw new NotSupportedException("M2 CDE PowerBus-to-BioBus DMA is not supported.");
-        }
-
+        bool powerBusToBioBus = (_dmaCntl[channel] & DmaDirection) != 0;
         uint slot = AddressToBioBusSlot(_dmaCbad[channel]);
         uint setup = _bioSetup[slot];
         uint cbad = _dmaCbad[channel];
@@ -1028,29 +1063,51 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
 
             if ((cpad & 1) != 0)
             {
-                throw new NotSupportedException("M2 CDE 16-bit DMA destination address must be word aligned.");
+                throw new NotSupportedException("M2 CDE 16-bit DMA PowerBus address must be word aligned.");
             }
 
-            uint sourceIncrement = (setup & DevReadSetupIo) != 0 ? 0u : 2u;
+            uint bioBusIncrement = (setup & DevReadSetupIo) != 0 ? 0u : 2u;
             while (ccnt > 0)
             {
-                ushort value = _cpu1Bus.ReadUInt16(cbad);
-                _cpu1Bus.WriteUInt16(cpad, value);
-                cbad += sourceIncrement;
-                cpad += 2;
+                if (powerBusToBioBus)
+                {
+                    ushort value = _cpu1Bus.ReadUInt16(cpad);
+                    _cpu1Bus.WriteUInt16(cbad, value);
+                    cpad += 2;
+                    cbad += bioBusIncrement;
+                }
+                else
+                {
+                    ushort value = _cpu1Bus.ReadUInt16(cbad);
+                    _cpu1Bus.WriteUInt16(cpad, value);
+                    cbad += bioBusIncrement;
+                    cpad += 2;
+                }
+
                 ccnt -= 2;
                 DmaTransferCount++;
             }
         }
         else
         {
-            uint sourceIncrement = (setup & DevReadSetupIo) != 0 ? 0u : 1u;
+            uint bioBusIncrement = (setup & DevReadSetupIo) != 0 ? 0u : 1u;
             while (ccnt > 0)
             {
-                byte value = _cpu1Bus.ReadByte(cbad);
-                _cpu1Bus.WriteByte(cpad, value);
-                cbad += sourceIncrement;
-                cpad += 1;
+                if (powerBusToBioBus)
+                {
+                    byte value = _cpu1Bus.ReadByte(cpad);
+                    _cpu1Bus.WriteByte(cbad, value);
+                    cpad += 1;
+                    cbad += bioBusIncrement;
+                }
+                else
+                {
+                    byte value = _cpu1Bus.ReadByte(cbad);
+                    _cpu1Bus.WriteByte(cpad, value);
+                    cbad += bioBusIncrement;
+                    cpad += 1;
+                }
+
                 ccnt -= 1;
                 DmaTransferCount++;
             }
