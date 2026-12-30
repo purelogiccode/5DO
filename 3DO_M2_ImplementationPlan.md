@@ -50,10 +50,11 @@ Landed on the branch:
   interrupts lines 26/20).
 - **Audio:** DSPP Bulldog core, YMZ280B, CD-DA, WAV capture, deterministic 44.1 kHz
   mixer.
-- **Validation:** 163 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
+- **Validation:** 165 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
   tests, 6 SplitterJr home battery/RTC tests, 5 home MicroSlot storage tests, VDU
-  register readback/lane writes, and Battle Tryst FMV display checkpoints; 3,618
-  solution tests passing); all six arcade sets reach attract/boot checkpoints with
+  register readback/lane writes, Battle Tryst FMV display checkpoints, and CDE
+  Dallas/LoneStar unique-ID tests; 3,620 solution tests passing); all six arcade sets
+  reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
   decodes live from ~15.2 s at ~30 pictures/s with zero decode errors and save/resume
@@ -118,9 +119,14 @@ Landed on the branch:
   VDU registers VDC0/1, FV0A/1A, AVDI, VDLI, VCFG, DMT0/1, LFSR, and VRST readable and
   writable through 8/16/32-bit lanes, and extends the Battle Tryst MPEG test to pin
   non-black VDU display frame hashes at 15.6/16.5 s and verify display parity after
-  save-state restore (163 M2 tests; state version stays 18). Home prototype ISOs also
-  mount with `OperaFileSystem`; physical/signed card media validation remains open,
-  along with other prototype media.
+  save-state restore (163 M2 tests; state version stays 18). The CDE unique-ID pass
+  adds Dallas/LoneStar 1-wire ROM decoding for `CDE_UNIQ_ID_CMD`/`RD`, reset/write/read
+  slot timing, READ ROM `0x33` plus LSB-first 64-bit reads, CRC ROM generation,
+  absent-chip stub behavior, and serialized command/read state in machine state
+  version 19; `CreateHomeFz35s()` attaches a synthetic serial-1 ROM, with two tests
+  covering the Portfolio sequence and mid-transaction state round-trips (165 M2
+  tests). Home prototype ISOs also mount with `OperaFileSystem`; physical/signed card
+  media validation remains open, along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
   PPC602 decoded block cache/managed IL JIT, 16-cycle machine batching with per-cycle
   scheduler time reporting, shared cross-CPU code-page invalidation, VDU raster fast
@@ -443,6 +449,15 @@ behavioral reference; the implementation is original C#.
   serialize in machine state version 18; two tests cover mouse/glasses input and
   output decoding plus delta clamping, and machine-state round-trips cover the new
   fields. Splitter and keyboard pods remain open.
+- ~~Implement CDE Dallas/LoneStar unique-ID interface.~~ **Done 2026-12-30.**
+  `M2Cde` accepts an optional 64-bit `UniqueIdRom`, generates valid family/serial/CRC
+  values through `CreateDallasUniqueId`, decodes reset/write/read `CDE_UNIQ_ID_CMD`
+  slots, returns the `CDE_ID_READY` interrupt, distinguishes present (`0`) from absent
+  (`0xFFFFFFFF`) reset readback, and clocks out READ ROM `0x33` bits LSB-first on
+  `CDE_UNIQ_ID_RD`. `M2BoardConfig` exposes `UniqueIdRom` and `CreateHomeFz35s()`
+  attaches a synthetic serial-1 ROM. Unique-ID command/read state serializes in machine
+  state version 19; two tests cover the Portfolio `uniqueid.c` sequence, CRC ROM
+  values, absent-chip behavior, and mid-write/mid-read state round-trips.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
@@ -512,7 +527,7 @@ Test expansion targets:
    slots 5-7 registers/memory windows/VISA download, CDE PowerBus-to-BioBus
    DMA/chaining, control-port output capture/pad audio channel state (state version
    15), 1-4 daisy-chained M2 pads (state version 16), CDE GPIO registers/edge
-   interrupts (state version 17), BDA GPIO audio-mute output gating, and mouse/stereo-
-   glasses control-port pods (state version 18). Next home work is physical/signed
-   card media and persistence validation, splitter/keyboard pod types, and broader
-   prototype media validation.
+   interrupts (state version 17), mouse/stereo-glasses control-port pods (state version
+   18), and the CDE Dallas/LoneStar unique-ID interface (state version 19). Next home
+   work is physical/signed card media and persistence validation, splitter/keyboard
+   pod types, and broader prototype media validation.

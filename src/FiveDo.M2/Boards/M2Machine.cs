@@ -17,7 +17,7 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 18;
+    private const uint StateVersion = 19;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
@@ -92,7 +92,8 @@ public sealed class M2Machine
             config.HasMicroSlot,
             microCardImage,
             pcmciaSlot5Card: config.HasPcmcia ? pcmciaSlot5Card : null,
-            pcmciaSlot6Card: config.HasPcmcia ? pcmciaSlot6Card : null);
+            pcmciaSlot6Card: config.HasPcmcia ? pcmciaSlot6Card : null,
+            uniqueIdRom: config.UniqueIdRom);
         Cr589 = new M2Cr589(Scheduler, disc);
         Cr589.IrqHandler = state => _ataIrq = state;
         Timekeeper = config.HasTimekeeper ? new M2M48T58(Scheduler, timekeeperImage) : null;

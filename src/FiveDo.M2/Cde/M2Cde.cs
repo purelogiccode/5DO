@@ -47,6 +47,11 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     private const uint RegDev6VisaConf = 0x21C;
     private const uint RegUniqIdCmd = 0x220;
     private const uint RegUniqIdRd = 0x224;
+    private const uint UniqIdOpMask = 0x0007_0000;
+    private const uint UniqIdOpReset = 0x0001_0000;
+    private const uint UniqIdOpRead = 0x0002_0000;
+    private const uint UniqIdOpWrite = 0x0004_0000;
+    private const uint UniqIdWriteOneLimit = 0x0000_2000;
     private const uint RegDevError = 0x228;
     private const uint RegDev7Conf = 0x22C;
     private const uint RegDev7VisaConf = 0x230;
@@ -165,6 +170,13 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     private int _statusFifoCount;
     private int _statusChunkCount;
     private bool _statusHandshakeArmed;
+    private readonly bool _hasUniqueId;
+    private readonly ulong _uniqueIdRom;
+    private uint _uniqueIdReadValue;
+    private int _uniqueIdBitIndex;
+    private byte _uniqueIdWriteShift;
+    private int _uniqueIdWriteCount;
+    private bool _uniqueIdReadRomSelected;
 
     /// <summary>Initializes a new instance of the <see cref="M2Cde"/> class.</summary>
     /// <param name="scheduler">Deterministic event scheduler.</param>
@@ -178,6 +190,10 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     /// <param name="microCardSlot">MicroSlot slot number containing the card (0-3).</param>
     /// <param name="pcmciaSlot5Card">Optional PCMCIA card inserted in slot 5.</param>
     /// <param name="pcmciaSlot6Card">Optional PCMCIA card inserted in slot 6.</param>
+    /// <param name="uniqueIdRom">
+    /// Optional 64-bit Dallas/LoneStar 1-wire ROM attached to the CDE unique-ID
+    /// interface, transmitted LSB-first (family, 48-bit serial, CRC).
+    /// </param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="microCardSlot"/> is outside 0-3.</exception>
     public M2Cde(
@@ -191,12 +207,15 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         byte microCardId = 0,
         int microCardSlot = 0,
         M2PcmciaCard? pcmciaSlot5Card = null,
-        M2PcmciaCard? pcmciaSlot6Card = null)
+        M2PcmciaCard? pcmciaSlot6Card = null,
+        ulong? uniqueIdRom = null)
     {
         ArgumentNullException.ThrowIfNull(scheduler);
         ArgumentNullException.ThrowIfNull(cpu1Bus);
         _cpu1Bus = cpu1Bus;
         _syscfg = sysConfig;
+        _hasUniqueId = uniqueIdRom.HasValue;
+        _uniqueIdRom = uniqueIdRom ?? 0;
         _hasLccd = hasLccd;
         _hasMicroSlot = hasMicroSlot;
         _microSlot = new M2MicroSlot(hasMicroSlot ? microCardImage : default, microCardId, microCardSlot);
@@ -249,6 +268,33 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     /// <summary>Gets the home PCMCIA slot configuration and card model.</summary>
     public M2Pcmcia Pcmcia => _pcmcia;
 
+    /// <summary>Gets the attached Dallas/LoneStar unique-ID ROM, or <see langword="null"/> when no chip is present.</summary>
+    public ulong? UniqueIdRom => _hasUniqueId ? _uniqueIdRom : null;
+
+    /// <summary>Builds a Dallas/LoneStar 64-bit ROM value from a 48-bit serial number.</summary>
+    /// <param name="serial">48-bit device serial number.</param>
+    /// <returns>
+    /// The ROM value with family code <c>0x01</c> in byte 0, the serial in bytes 1-6,
+    /// and the Dallas CRC-8 in byte 7.
+    /// </returns>
+    public static ulong CreateDallasUniqueId(ulong serial)
+    {
+        ulong rom = 0x01UL | ((serial & 0x0000_FFFF_FFFF_FFFFUL) << 8);
+        byte crc = 0;
+        for (int i = 0; i < 7; i++)
+        {
+            byte x = (byte)(crc ^ (byte)(rom >> (8 * i)));
+            for (int bit = 0; bit < 8; bit++)
+            {
+                x = (x & 1) != 0 ? (byte)((x >> 1) ^ 0x8C) : (byte)(x >> 1);
+            }
+
+            crc = x;
+        }
+
+        return rom | ((ulong)crc << 56);
+    }
+
     /// <summary>Gets the number of DMA transfers started on channel 0 and 1.</summary>
     public ulong DmaTransferCount { get; private set; }
 
@@ -276,6 +322,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         _statusFifoCount = 0;
         _statusChunkCount = 0;
         _statusHandshakeArmed = false;
+        ResetUniqueIdState();
         for (int channel = 0; channel < 2; channel++)
         {
             _dmaCntl[channel] = 0;
@@ -455,6 +502,11 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         _lccd.Save(writer);
         _microSlot.Save(writer);
         _pcmcia.Save(writer);
+        writer.WriteUInt32(_uniqueIdReadValue);
+        writer.WriteInt32(_uniqueIdBitIndex);
+        writer.WriteByte(_uniqueIdWriteShift);
+        writer.WriteInt32(_uniqueIdWriteCount);
+        writer.WriteBoolean(_uniqueIdReadRomSelected);
     }
 
     /// <inheritdoc />
@@ -526,6 +578,21 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         _lccd.Load(reader);
         _microSlot.Load(reader);
         _pcmcia.Load(reader);
+        _uniqueIdReadValue = reader.ReadUInt32();
+        _uniqueIdBitIndex = reader.ReadInt32();
+        if (_uniqueIdBitIndex is < 0 or > 63)
+        {
+            throw new InvalidOperationException("M2 CDE unique-ID bit index is out of range.");
+        }
+
+        _uniqueIdWriteShift = reader.ReadByte();
+        _uniqueIdWriteCount = reader.ReadInt32();
+        if (_uniqueIdWriteCount is < 0 or > 7)
+        {
+            throw new InvalidOperationException("M2 CDE unique-ID write bit count is out of range.");
+        }
+
+        _uniqueIdReadRomSelected = reader.ReadBoolean();
     }
 
     private uint ReadWritableValue(uint alignedOffset)
@@ -605,7 +672,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
             case RegDev7VisaConf:
                 return _pcmcia.ReadVisaConf(7);
             case RegUniqIdRd:
-                return 0xFFFF_FFFF;
+                return _uniqueIdReadValue;
             case RegSystemConf:
                 return _syscfg;
             case RegVisaDis:
@@ -747,6 +814,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
 
                 break;
             case RegUniqIdCmd:
+                HandleUniqueIdCommand(data);
                 _cdReadyTimer.Schedule(M2Timing.FromMicroseconds(250));
                 break;
             case RegVisaDis:
@@ -915,6 +983,68 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     private void UpdateInterrupts()
     {
         InterruptHandler?.Invoke((_intStatus & _intEnable) != 0);
+    }
+
+    private void ResetUniqueIdState()
+    {
+        _uniqueIdReadValue = _hasUniqueId ? 0u : 0xFFFF_FFFFu;
+        _uniqueIdBitIndex = 0;
+        _uniqueIdWriteShift = 0;
+        _uniqueIdWriteCount = 0;
+        _uniqueIdReadRomSelected = false;
+    }
+
+    private void HandleUniqueIdCommand(uint data)
+    {
+        uint op = data & UniqIdOpMask;
+        if ((op & UniqIdOpReset) != 0)
+        {
+            ResetUniqueIdState();
+            return;
+        }
+
+        if (!_hasUniqueId)
+        {
+            _uniqueIdReadValue = 0xFFFF_FFFFu;
+            return;
+        }
+
+        if ((op & UniqIdOpRead) != 0)
+        {
+            if (_uniqueIdReadRomSelected)
+            {
+                _uniqueIdReadValue = (uint)((_uniqueIdRom >> _uniqueIdBitIndex) & 1UL);
+                _uniqueIdBitIndex = (_uniqueIdBitIndex + 1) & 63;
+            }
+            else
+            {
+                _uniqueIdReadValue = 0;
+            }
+
+            return;
+        }
+
+        if ((op & UniqIdOpWrite) != 0)
+        {
+            bool bitOne = (data & 0xFF00u) < UniqIdWriteOneLimit;
+            if (bitOne)
+            {
+                _uniqueIdWriteShift |= (byte)(1 << _uniqueIdWriteCount);
+            }
+
+            _uniqueIdWriteCount++;
+            if (_uniqueIdWriteCount == 8)
+            {
+                if (_uniqueIdWriteShift == 0x33)
+                {
+                    _uniqueIdReadRomSelected = true;
+                    _uniqueIdBitIndex = 0;
+                }
+
+                _uniqueIdWriteShift = 0;
+                _uniqueIdWriteCount = 0;
+            }
+        }
     }
 
     private void OnCdReadyTimer(ulong param)

@@ -166,7 +166,7 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 163 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 165 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
@@ -424,7 +424,8 @@ they are local-only and must not be committed because they contain game code.
   capture and virtual M2 pad audio-channel state; state version 16 adds the pad count
   and per-pad audio channel state for 1-4 daisy-chained M2 pads; state version 17 adds
   CDE GPIO1/GPIO2 registers and external input levels; state version 18 adds mouse
-  input state and optional mouse/stereo-glasses pod settings.
+  input state and optional mouse/stereo-glasses pod settings; state version 19 adds
+  Dallas/LoneStar unique-ID command/read state.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -552,6 +553,17 @@ they are local-only and must not be committed because they contain game code.
   pad and optional mouse output bits. `M2Machine` state version 18 serializes mouse
   input state and both pod settings; two new tests cover pod encoding/output decoding
   and delta clamping, with state round-trip coverage expanded.
+- CDE unique-ID evidence: Portfolio's `kernel.init/uniqueid.c` resets a Dallas
+  ("LoneStar") 1-wire chip through `CDE_UNIQ_ID_CMD`, verifies presence by
+  `CDE_UNIQ_ID_RD == 0`, sends the eight-timing READ ROM command (`0x33`), and clocks 64
+  data bits via read-slot commands while waiting on the `CDE_ID_READY` interrupt.
+  `M2Cde` now decodes the reset/write/read command opcodes, interfaces a configured
+  64-bit `UniqueIdRom`, generates valid family/serial/CRC ROM values via
+  `CreateDallasUniqueId`, exposes the absent-chip `0xFFFFFFFF` stub when unconfigured,
+  and serializes command/read state in machine state version 19. `CreateHomeFz35s()`
+  configures a synthetic serial-1 ROM. Two committed tests cover the Portfolio command
+  and 64-bit read sequence, absent-chip behavior, ROM CRC values, and mid-write/mid-read
+  state round-trips. Local FZ-35S BIOS boot/banner tests remain passing.
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
   persistence, splitter and keyboard control-port pod types, host-side pad audio
   routing, PAL/vertical-interpolation refinement, and
@@ -632,7 +644,7 @@ they are local-only and must not be committed because they contain game code.
     resume to 16.5 s with byte-identical final state). The Battle Tryst test also
     pins non-black rendered VDU display frame hashes at 15.6 s (`0x6758F90E`, 106,450
     non-black pixels) and 16.5 s (`0xC0AAF000`, 106,258 non-black pixels) and verifies
-    restored display parity. Total M2 tests: 163 passing.
+    restored display parity. Total M2 tests: 165 passing.
 - MAME itself still only stubs `m2_mpeg_device`; the local MiSTer helper was used as
   a conformance oracle only (GPL-3 tree not translated). Design/register details are
   in `docs/M2MpegDesign.md`. Remaining MPEG work: Layer II audio, Battle Tryst

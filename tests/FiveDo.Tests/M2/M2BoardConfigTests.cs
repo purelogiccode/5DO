@@ -81,10 +81,12 @@ public sealed class M2BoardConfigTests
         Assert.False(config.HasYmz280b);
         Assert.Equal(M2Cde.HomeSystemConfig, config.SystemConfig);
         Assert.Equal(0xFFFF_F7FBu, config.SystemConfig);
+        Assert.Equal(M2Cde.CreateDallasUniqueId(1), config.UniqueIdRom);
 
         var machine = new M2Machine(config, new byte[0x200]);
         Assert.Equal(8 * 1024 * 1024, machine.Ram.Size);
         Assert.Equal(0xFFFF_F7FBu, machine.Cde.SystemConfig);
+        Assert.Equal(M2Cde.CreateDallasUniqueId(1), machine.Cde.UniqueIdRom);
         Assert.NotNull(machine.SplitterJr);
         Assert.Equal(new byte[15], machine.SplitterJr!.BatteryImage.ToArray());
         Assert.True(machine.Timing.RefreshRateHz is > 59.939 and < 59.941);

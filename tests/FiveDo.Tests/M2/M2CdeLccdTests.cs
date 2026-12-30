@@ -7,6 +7,23 @@ namespace FiveDo.Tests.M2;
 
 public sealed class M2CdeLccdTests
 {
+    private const uint UniqueIdReset = 0x0001_9A1E;
+    private const uint UniqueIdWrite0 = 0x0004_3D01;
+    private const uint UniqueIdWrite1 = 0x0004_0601;
+    private const uint UniqueIdRead = 0x0002_020B;
+
+    private static readonly uint[] UniqueIdReadRomWriteSequence =
+    [
+        UniqueIdWrite1,
+        UniqueIdWrite1,
+        UniqueIdWrite0,
+        UniqueIdWrite0,
+        UniqueIdWrite1,
+        UniqueIdWrite1,
+        UniqueIdWrite0,
+        UniqueIdWrite0,
+    ];
+
     [Fact]
     public void Cde_BatchesCdCommandAckWithImmediateReport()
     {
@@ -195,6 +212,114 @@ public sealed class M2CdeLccdTests
     }
 
     [Fact]
+    public void Cde_DallasUniqueIdFollowsPortfolioLoneStarSequence()
+    {
+        Assert.Equal(0x0A00_0000_0000_0101ul, M2Cde.CreateDallasUniqueId(1));
+        Assert.Equal(0x6412_3456_789A_BC01ul, M2Cde.CreateDallasUniqueId(0x1234_5678_9ABCul));
+        Assert.Equal(0x01A5_A5A5_A5A5_A501ul, M2Cde.CreateDallasUniqueId(0xA5A5_A5A5_A5A5ul));
+
+        var absentBus = new M2Bus();
+        var absentRam = new M2Memory(0x4000);
+        absentBus.Map(0x4000_0000, 0x4000, absentRam, "ram");
+        var absentScheduler = new M2Scheduler();
+        var absent = new M2Cde(absentScheduler, absentBus, M2Cde.HomeSystemConfig);
+        SendUniqueIdCommand(absent, absentScheduler, UniqueIdReset);
+        Assert.Null(absent.UniqueIdRom);
+        Assert.Equal(0xFFFF_FFFFu, absent.ReadUInt32(0x224));
+
+        var bus = new M2Bus();
+        var ram = new M2Memory(0x4000);
+        bus.Map(0x4000_0000, 0x4000, ram, "ram");
+        var scheduler = new M2Scheduler();
+        ulong rom = M2Cde.CreateDallasUniqueId(0x1234_5678_9ABCul);
+        var cde = new M2Cde(scheduler, bus, M2Cde.HomeSystemConfig, uniqueIdRom: rom);
+        Assert.Equal(rom, cde.UniqueIdRom);
+        SendUniqueIdCommand(cde, scheduler, UniqueIdReset);
+        Assert.Equal(0u, cde.ReadUInt32(0x224));
+
+        foreach (uint command in UniqueIdReadRomWriteSequence)
+        {
+            SendUniqueIdCommand(cde, scheduler, command);
+        }
+
+        ulong read = 0;
+        for (int bit = 0; bit < 64; bit++)
+        {
+            SendUniqueIdCommand(cde, scheduler, UniqueIdRead);
+            read |= (ulong)(cde.ReadUInt32(0x224) & 1u) << bit;
+        }
+
+        Assert.Equal(rom, read);
+    }
+
+    [Fact]
+    public void Cde_UniqueIdStateRoundTripsMidCommandAndRead()
+    {
+        ulong rom = M2Cde.CreateDallasUniqueId(0x1234_5678_9ABCul);
+        var bus1 = new M2Bus();
+        var ram1 = new M2Memory(0x4000);
+        bus1.Map(0x4000_0000, 0x4000, ram1, "ram");
+        var scheduler1 = new M2Scheduler();
+        var cde1 = new M2Cde(scheduler1, bus1, M2Cde.HomeSystemConfig, uniqueIdRom: rom);
+        SendUniqueIdCommand(cde1, scheduler1, UniqueIdReset);
+        for (int i = 0; i < 4; i++)
+        {
+            SendUniqueIdCommand(cde1, scheduler1, UniqueIdReadRomWriteSequence[i]);
+        }
+
+        var writer1 = new StateWriter();
+        scheduler1.Save(writer1);
+        cde1.Save(writer1);
+        byte[] state1 = writer1.WrittenSpan.ToArray();
+
+        var bus2 = new M2Bus();
+        var ram2 = new M2Memory(0x4000);
+        bus2.Map(0x4000_0000, 0x4000, ram2, "ram");
+        var scheduler2 = new M2Scheduler();
+        var cde2 = new M2Cde(scheduler2, bus2, M2Cde.HomeSystemConfig, uniqueIdRom: rom);
+        var reader1 = new StateReader(state1);
+        scheduler2.Load(reader1);
+        cde2.Load(reader1);
+        for (int i = 4; i < UniqueIdReadRomWriteSequence.Length; i++)
+        {
+            SendUniqueIdCommand(cde2, scheduler2, UniqueIdReadRomWriteSequence[i]);
+        }
+
+        ulong read = 0;
+        for (int bit = 0; bit < 13; bit++)
+        {
+            SendUniqueIdCommand(cde2, scheduler2, UniqueIdRead);
+            read |= (ulong)(cde2.ReadUInt32(0x224) & 1u) << bit;
+        }
+
+        var writer2 = new StateWriter();
+        scheduler2.Save(writer2);
+        cde2.Save(writer2);
+        byte[] state2 = writer2.WrittenSpan.ToArray();
+
+        var bus3 = new M2Bus();
+        var ram3 = new M2Memory(0x4000);
+        bus3.Map(0x4000_0000, 0x4000, ram3, "ram");
+        var scheduler3 = new M2Scheduler();
+        var cde3 = new M2Cde(scheduler3, bus3, M2Cde.HomeSystemConfig, uniqueIdRom: rom);
+        var reader2 = new StateReader(state2);
+        scheduler3.Load(reader2);
+        cde3.Load(reader2);
+        for (int bit = 13; bit < 64; bit++)
+        {
+            SendUniqueIdCommand(cde3, scheduler3, UniqueIdRead);
+            read |= (ulong)(cde3.ReadUInt32(0x224) & 1u) << bit;
+        }
+
+        Assert.Equal(rom, read);
+        var writer3 = new StateWriter();
+        scheduler3.Save(writer3);
+        cde3.Save(writer3);
+        cde3.Load(new StateReader(writer3.ToArray()));
+        Assert.Equal(rom, cde3.UniqueIdRom);
+    }
+
+    [Fact]
     public void CdeLccd_StateRoundTripsWhileStreaming()
     {
         var bus1 = new M2Bus();
@@ -233,6 +358,14 @@ public sealed class M2CdeLccdTests
         scheduler2.Save(writer2);
         cde2.Save(writer2);
         Assert.Equal(state, writer2.WrittenSpan.ToArray());
+    }
+
+    private static void SendUniqueIdCommand(M2Cde cde, M2Scheduler scheduler, uint command)
+    {
+        cde.WriteUInt32(0x220, command);
+        cde.WriteUInt32(0x418, 0x0010_0000);
+        scheduler.Advance(M2Timing.FromMicroseconds(250));
+        Assert.NotEqual(0u, cde.ReadUInt32(0x018) & 0x0010_0000u);
     }
 
     private static M2Cde CreateCde(

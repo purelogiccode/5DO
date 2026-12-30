@@ -55,6 +55,9 @@ public sealed class M2BoardConfig
     /// <summary>Gets a value indicating whether the home CDE PCMCIA slot windows are enabled.</summary>
     public bool HasPcmcia { get; init; }
 
+    /// <summary>Gets the optional Dallas/LoneStar unique-ID ROM attached to the CDE.</summary>
+    public ulong? UniqueIdRom { get; init; }
+
     /// <summary>Creates the 3DO M2 home FZ-35S/FZ-21S board configuration.</summary>
     /// <returns>The home M2 configuration.</returns>
     public static M2BoardConfig CreateHomeFz35s()
@@ -77,6 +80,7 @@ public sealed class M2BoardConfig
             HasLccd = true,
             HasMicroSlot = true,
             HasPcmcia = true,
+            UniqueIdRom = M2Cde.CreateDallasUniqueId(1),
         };
     }
 
