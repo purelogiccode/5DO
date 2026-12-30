@@ -37,10 +37,10 @@ Landed on the branch:
 - **M0–M2 boot path:** deterministic scheduler, bus, BDA PowerBus/MemCtl/VDU, CDE DMA,
   CR589 ATAPI + CD-DA, 93C46 EEPROM, M48T58 timekeeper, Konami I/O and light guns,
   board configs for all six arcade sets.
-- **PPC602:** interpreter, MMU/BAT/exceptions/FPU/SPRs, MAME-compatible PowerPC 602
-  instruction cycle timing and branch folding; MPEG unit/parser/reference-picture
-  state is included in machine state version 9 (version 8 introduced the cycle timing
-  state).
+- **PPC602:** interpreter, MMU/BAT/exceptions/FPU/SPRs, MAME 0.289-compatible PowerPC
+  602 instruction cycle timing (including the 100-cycle `MFTB TBL` and `MFSPR TBL`/`DEC`
+  read costs) and branch folding; MPEG unit/parser/reference-picture state is included
+  in machine state version 9 (version 8 introduced the cycle timing state).
 - **Video:** VDU display-list parser/scanout and raw-frame sink; Triangle Engine
   register/list/raster/texture/blend core with uncompressed regular `TEXLOAD`,
   literal texel-depth/TRAM-extraction fixes, and the remaining MAME-unsupported paths
@@ -49,13 +49,15 @@ Landed on the branch:
   video decoder (I/P/B, VLCs, IDCT, motion compensation, 16/32 bpp CSC/dither output,
   interrupts lines 26/20).
 - **Audio:** DSPP Bulldog core with 1.536 MHz R2R DAC streams and MAME lofi
-  1.536-to-0.0441 MHz resampler, YMZ280B with MAME lofi 88.2-to-44.1 kHz stream
-  resampler, CD-DA, WAV capture, deterministic 44.1 kHz mixer.
-- **Validation:** 170 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
+  1.536-to-0.0441 MHz resampler, YMZ280B with MAME stream-update chunking/deferred
+  side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
+  44.1 kHz mixer.
+- **Validation:** 177 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
   tests, 6 SplitterJr home battery/RTC tests, 5 home MicroSlot storage tests, VDU
   register readback/lane writes, Battle Tryst FMV display checkpoints, CDE
-  Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, and DSPP
-  DAC/lofi golden/state tests; 3,625 solution tests passing); all six arcade sets
+  Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, DSPP
+  DAC/lofi golden/state tests, YMZ280B stream-update tests, and PPC602 TBL/DEC
+  read-cost tests; 3,632 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -141,6 +143,16 @@ Landed on the branch:
   tests cover golden MAME first-pull output, mid-stream stream-state round-trip, and
   active machine state round-trip (170 M2 tests); local Total Vice DSPP gameplay
   spectral bands now match MAME within ~1% across 0-22 kHz with RMS within ~0.1%.
+  The 2026-12-30 YMZ280B stream-update/PPC602 timing pass adds `M2Ymz280Stream`,
+  modeling MAME's 88.2 kHz source ring/update chunks at data-port writes, status reads
+  and 50 Hz sound updates, speculative lookahead through each 20 ms speaker boundary
+  with runtime-state rollback, deferred IRQ/status side effects, and lofi
+  phase/lookback restart per 20 ms speaker block; wrapper state serializes in machine
+  state version 22. It also ports MAME 0.289's 100-cycle `POWERPC_COUNT_READ_TBL`/`DEC`
+  costs for `MFTB TBL` and `MFSPR TBL`/`DEC` reads, aligning Total Vice key-on intervals
+  (33,325 vs 33,141 cycles), the 22-sample stereo lag, and new C# audio against MAME
+  at ~0.995 aligned correlation / ~25 RMS residual (down from ~0.925 / ~209). Five
+  YMZ stream tests and two PPC602 timing tests cover the new behavior (177 M2 tests).
   Home prototype ISOs also mount with `OperaFileSystem`; physical/signed
   card media validation remains open, along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
@@ -272,8 +284,17 @@ gameplay/service-menu validation, and title integration docs.
   two's-complement DAC streams and their lofi route (source divide 35, phase step
   `0xFEC18E`, absolute first-pull phase/lookback alignment, held-value timeline) with
   state version 21 serialization; three tests cover golden MAME first-pull output,
-  mid-stream state round-trip, and active machine state round-trip. Remaining: YMZ
-  stream-update chunk/timing parity and other-title audio validation.
+  mid-stream state round-trip, and active machine state round-trip. Remaining:
+  other-title audio validation and MPEG audio.
+- ~~Match MAME's YMZ280B stream-update chunking and deferred IRQ timing.~~ **Done
+  2026-12-30.** `M2Ymz280Stream` models MAME's 88.2 kHz source stream updates at data
+  writes/status reads/50 Hz boundaries, speculative 20 ms lookahead with runtime
+  rollback, deferred voice-end IRQ/status, and per-20 ms-block lofi phase/lookback,
+  serialized in machine state version 22; five tests cover source chunks/20 ms block
+  output, deferred IRQ, status-read rollback, data-write flush, fade-tail chunk
+  dependence, and state round-trips. The accompanying MAME 0.289 `MFTB TBL`/`MFSPR
+  TBL`/`DEC` 100-cycle read-cost port removes the key-on skew (two timing tests) and
+  brings Total Vice YMZ audio to ~0.995 correlation / ~25 residual RMS.
 - Validate CD-DA, DSPP, YMZ280B, and mixed output across title/gameplay windows for
   other sets.
 - Add deterministic audio hash/RMS tests and mixer/state coverage.
@@ -494,8 +515,10 @@ behavioral reference; the implementation is original C#.
   machine state version 20. Two tests cover golden startup/values/chunk count and an
   active looping-voice state round-trip. Local Total Vice validation against MAME
   0.289 shows matching residual RMS/peaks and spectral band energy (within ~1% below
-  8 kHz), while waveform correlation remains ~0.925 after alignment due to YMZ
-  register-write/stream-update timing and MAME update-block chunking.
+  8 kHz); after the `M2Ymz280Stream` update-chunk/deferred-IRQ pass and the MAME
+  0.289 PPC602 `MFTB TBL`/`MFSPR TBL`/`DEC` 100-cycle read-cost fix, aligned
+  per-channel waveform correlation is ~0.995 with residual RMS ~25 (previously
+  ~0.925 / ~209), and both emulators show the same 22-sample stereo left/right lag.
 - ~~Implement MAME DSPP 1.536 MHz R2R DAC streams and lofi resampling.~~ **Done
   2026-12-30.** `M2DspDacStream` models the two 16-bit R2R two's-complement DAC
   streams at `48000 * 32 = 1,536,000` Hz, the held-value timeline updated before each
@@ -508,6 +531,21 @@ behavioral reference; the implementation is original C#.
   within ~1% across 0-22 kHz (previously 0.88/0.63/0.20 at 4-8/8-16/16-22 kHz) and RMS
   within ~0.1%, with ~0.997 aligned waveform correlation; remaining residual is DSPP
   sample/task timing and CPU skew.
+- ~~Implement MAME YMZ280B source-stream update chunking and PPC602 TBL/DEC read
+  timing.~~ **Done 2026-12-30.** `M2Ymz280Stream` keeps the 88.2 kHz source ring,
+  renders MAME update chunks at data writes/status reads/50 Hz sound updates, rolls
+  back speculative lookahead and deferred IRQ/status state on actual updates, and
+  restarts lofi phase/lookback at each 20 ms speaker block; wrapper state serializes
+  in machine state version 22. `PowerPc602.Timing.cs` and decoded-block timing now
+  charge MAME 0.289's 100 cycles for `MFTB TBL` and `MFSPR TBL`/`DEC` reads (1 cycle
+  for other reads). Five YMZ stream tests and two PPC602 timing tests cover source
+  chunks/20 ms lofi blocks, deferred IRQ, status-read rollback, data-write flush,
+  fade-tail chunk dependence, and TBL/DEC read stalls. Total Vice key-on interval is
+  now 33,325 C# cycles vs 33,141 MAME, per-write intervals match, YMZ audio aligns at
+  ~0.995 correlation / ~25 RMS residual with matching 22-sample stereo lag. Polystars
+  and Total Vice frame checkpoints were re-baselined for the corrected CPU timing and
+  MAME periodic-snapshot capture times (Polystars `boot_15000ms.png` matches C#
+  15010-15020 ms; Total Vice `tv_40000.png` matches C# 40015 ms).
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
@@ -579,8 +617,9 @@ Test expansion targets:
    15), 1-4 daisy-chained M2 pads (state version 16), CDE GPIO registers/edge
    interrupts (state version 17), mouse/stereo-glasses control-port pods (state version
    18), the CDE Dallas/LoneStar unique-ID interface (state version 19), the MAME
-   lofi YMZ280B stream resampler (state version 20), and DSPP DAC/lofi stream modeling
-   (state version 21). Next home work is physical/signed card media and persistence
-   validation, splitter/keyboard pod types, and broader prototype media validation;
-   remaining audio work is YMZ stream-update timing parity and other-title audio
-   validation.
+   lofi YMZ280B stream resampler (state version 20), DSPP DAC/lofi stream modeling
+   (state version 21), and YMZ280B stream-update chunking/speculation plus the MAME
+   0.289 PPC602 TBL/DEC read-cost fix (state version 22). Next home work is
+   physical/signed card media and persistence validation, splitter/keyboard pod types,
+   and broader prototype media validation; remaining audio work is MPEG audio and
+   other-title audio validation.

@@ -17,13 +17,13 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 21;
+    private const uint StateVersion = 22;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
     private readonly short[] _audioSample = new short[2];
     private readonly M2DspDacStream _dspDacStream;
-    private readonly M2LofiResampler? _ymzResampler;
+    private readonly M2Ymz280Stream? _ymzStream;
     private ulong _dacSampleIndex;
     private bool _ataIrq;
     private bool _videoResolutionLow;
@@ -83,7 +83,7 @@ public sealed class M2Machine
         Dspp = new M2Dspp();
         _dspDacStream = new M2DspDacStream(InitialDacDelayTicks());
         Ymz280B = config.HasYmz280b ? new M2Ymz280B(ymz280bRom) : null;
-        _ymzResampler = Ymz280B is not null ? new M2LofiResampler(Ymz280B.GenerateSamples) : null;
+        _ymzStream = Ymz280B is not null ? new M2Ymz280Stream(Scheduler, Ymz280B, InitialDacDelayTicks()) : null;
         Eeprom = new M2Eeprom93C46(Scheduler, eepromImage);
         SplitterJr = config.HasSplitterJr ? new M2SplitterJr(Scheduler, batteryImage) : null;
         Cde = new M2Cde(
@@ -235,7 +235,7 @@ public sealed class M2Machine
         Dspp.Reset();
         _dspDacStream.Reset();
         Ymz280B?.Reset();
-        _ymzResampler?.Reset();
+        _ymzStream?.Reset();
         CtrlPort.Reset();
         Mpeg.Reset();
         Eeprom.Reset();
@@ -338,12 +338,8 @@ public sealed class M2Machine
         Te.Save(writer);
         Dspp.Save(writer);
         _dspDacStream.Save(writer);
-        writer.WriteBoolean(Ymz280B is not null);
-        Ymz280B?.Save(writer);
-        if (_ymzResampler is not null)
-        {
-            _ymzResampler.Save(writer);
-        }
+        writer.WriteBoolean(_ymzStream is not null);
+        _ymzStream?.Save(writer);
 
         CtrlPort.Save(writer);
         Mpeg.Save(writer);
@@ -389,18 +385,12 @@ public sealed class M2Machine
         bool hasYmz = reader.ReadBoolean();
         if (hasYmz)
         {
-            if (Ymz280B is null)
+            if (_ymzStream is null)
             {
                 throw new InvalidOperationException("State contains YMZ280B data but the machine was configured without the sound chip.");
             }
 
-            Ymz280B.Load(reader);
-            if (_ymzResampler is null)
-            {
-                throw new InvalidOperationException("State contains YMZ280B resampler data but the machine was configured without the sound chip.");
-            }
-
-            _ymzResampler.Load(reader);
+            _ymzStream.Load(reader);
         }
 
         CtrlPort.Load(reader);
@@ -647,9 +637,9 @@ public sealed class M2Machine
         leftMix += cddaLeft * (Cr589.AudioGainLeft * (0.5f / 32768.0f));
         rightMix += cddaRight * (Cr589.AudioGainRight * (0.5f / 32768.0f));
 
-        if (_ymzResampler is not null)
+        if (_ymzStream is not null)
         {
-            _ymzResampler.GenerateFrame(out float ymzLeft, out float ymzRight);
+            _ymzStream.GenerateFrame(out float ymzLeft, out float ymzRight);
             leftMix += ymzLeft * 0.5f;
             rightMix += ymzRight * 0.5f;
         }

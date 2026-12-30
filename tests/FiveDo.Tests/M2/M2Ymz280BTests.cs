@@ -235,6 +235,7 @@ public sealed class M2Ymz280BTests
         }
 
         var machine = new M2Machine(config, new byte[0x200], default, default, null, rom);
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(100));
         WriteRegister(machine, 0xFF, 0xD0);
         WriteRegister(machine, 0x02, 0xFF);
         WriteRegister(machine, 0x03, 0x08);
@@ -314,6 +315,7 @@ public sealed class M2Ymz280BTests
         var sink = new RecordingAudioSink();
         machine.AudioSink = sink;
         Assert.NotNull(machine.Ymz280B);
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(100));
 
         WriteRegister(machine, 0xFF, 0xC0);
         WriteRegister(machine, 0x02, 0xFF);
@@ -333,7 +335,7 @@ public sealed class M2Ymz280BTests
         WriteRegister(machine, 0x00, 0xFF);
         WriteRegister(machine, 0x01, 0xF1);
 
-        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(60));
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(120));
 
         Assert.NotEmpty(sink.Samples);
         Assert.NotEqual(0, sink.MaxAbs);
@@ -383,6 +385,7 @@ public sealed class M2Ymz280BTests
         var machine = new M2Machine(config, new byte[0x200], default, default, null, rom);
         var sink = new RecordingAudioSink();
         machine.AudioSink = sink;
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(100));
 
         // MAME routes the 16-bit device through a 64-bit bus lane mask
         // (0xff00ff0000000000): the high byte of stores at offsets 0 and 2
@@ -392,12 +395,237 @@ public sealed class M2Ymz280BTests
         machine.BusCpu1.WriteUInt16(0x3E80_0002, 0xC000);
         SetVoice(machine);
 
-        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(100));
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(130));
 
         Assert.NotEmpty(sink.Samples);
         Assert.NotEqual(0, sink.MaxAbs);
         Assert.Equal(0x01, machine.Ymz280B!.ReadByte(2));
         Assert.Equal(0x00, machine.Ymz280B.ReadByte(1));
+    }
+
+    [Fact]
+    public void YmzStream_DefersVoiceEndIrqUntilSoundUpdateBoundary()
+    {
+        var config = new M2BoardConfig { HasYmz280b = true };
+        byte[] rom = [0x34, 0x12, 0x21, 0x43];
+        var machine = new M2Machine(config, new byte[0x200], default, default, null, rom);
+        var irqEvents = new List<(ulong Tick, bool State)>();
+        machine.Ymz280B!.IrqHandler = state => irqEvents.Add((machine.Scheduler.Time, state));
+
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(100));
+        WriteRegister(machine, 0xFE, 0x01);
+        WriteRegister(machine, 0xFF, 0xD0);
+        SetVoice(machine);
+
+        // The keyon write speculatively renders the next 20 ms source chunk,
+        // during which the short voice ends, but the IRQ line is not committed yet.
+        Assert.Empty(irqEvents);
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(119));
+        Assert.Empty(irqEvents);
+
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(120));
+        Assert.Single(irqEvents);
+        Assert.Equal(M2Timing.FromMilliseconds(120), irqEvents[0].Tick);
+        Assert.True(irqEvents[0].State);
+
+        Assert.Equal(0x01, machine.Ymz280B.ReadByte(2));
+        Assert.Equal(2, irqEvents.Count);
+        Assert.Equal(M2Timing.FromMilliseconds(120), irqEvents[1].Tick);
+        Assert.False(irqEvents[1].State);
+    }
+
+    [Fact]
+    public void YmzStream_StatusReadFlushesActualUpdateAndRollsBackSpeculation()
+    {
+        var config = new M2BoardConfig { HasYmz280b = true };
+        byte[] rom = [0x34, 0x12, 0x21, 0x43];
+        var machine = new M2Machine(config, new byte[0x200], default, default, null, rom);
+        var irqEvents = new List<(ulong Tick, bool State)>();
+        machine.Ymz280B!.IrqHandler = state => irqEvents.Add((machine.Scheduler.Time, state));
+
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(100));
+        WriteRegister(machine, 0xFE, 0x01);
+        WriteRegister(machine, 0xFF, 0xD0);
+        SetVoice(machine);
+        Assert.Empty(irqEvents);
+
+        // No YMZ update occurs at 105 ms until the status-port read; the read
+        // forces generation to that exact time, rolling back the speculative
+        // 120 ms render and committing the voice-end IRQ at the read time.
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(105));
+        Assert.Empty(irqEvents);
+        Assert.Equal(0x01, machine.Ymz280B.ReadByte(2));
+        Assert.Equal(2, irqEvents.Count);
+        Assert.Equal(M2Timing.FromMilliseconds(105), irqEvents[0].Tick);
+        Assert.True(irqEvents[0].State);
+        Assert.Equal(M2Timing.FromMilliseconds(105), irqEvents[1].Tick);
+        Assert.False(irqEvents[1].State);
+    }
+
+    [Fact]
+    public void YmzStream_DataWriteFlushesActualUpdateAtWriteTime()
+    {
+        var config = new M2BoardConfig { HasYmz280b = true };
+        byte[] rom = [0x34, 0x12, 0x21, 0x43];
+        var machine = new M2Machine(config, new byte[0x200], default, default, null, rom);
+        var irqEvents = new List<(ulong Tick, bool State)>();
+        machine.Ymz280B!.IrqHandler = state => irqEvents.Add((machine.Scheduler.Time, state));
+
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(100));
+        WriteRegister(machine, 0xFE, 0x01);
+        WriteRegister(machine, 0xFF, 0xD0);
+        SetVoice(machine);
+        Assert.Empty(irqEvents);
+
+        machine.Scheduler.AdvanceTo(M2Timing.FromMilliseconds(105));
+        Assert.Empty(irqEvents);
+        WriteRegister(machine, 0x02, 0x80);
+        Assert.Single(irqEvents);
+        Assert.Equal(M2Timing.FromMilliseconds(105), irqEvents[0].Tick);
+        Assert.True(irqEvents[0].State);
+
+        Assert.Equal(0x01, machine.Ymz280B.ReadByte(2));
+        Assert.Equal(2, irqEvents.Count);
+        Assert.Equal(M2Timing.FromMilliseconds(105), irqEvents[1].Tick);
+        Assert.False(irqEvents[1].State);
+    }
+
+    [Fact]
+    public void Ymz280B_FadeTailDependsOnStreamUpdateChunkSize()
+    {
+        byte[] rom = [0x34, 0x12, 0x21, 0x43, 0x00, 0x00, 0x00, 0x00];
+        var singleChunk = new M2Ymz280B(rom);
+        var smallChunks = new M2Ymz280B(rom);
+        ConfigureShortPcm16Voice(singleChunk);
+        ConfigureShortPcm16Voice(smallChunks);
+
+        var single = new float[128 * 2];
+        singleChunk.GenerateSamples(single);
+        var chunked = new float[128 * 2];
+        var chunk = new float[8 * 2];
+        for (int i = 0; i < 16; i++)
+        {
+            smallChunks.GenerateSamples(chunk);
+            chunk.CopyTo(chunked, i * chunk.Length);
+        }
+
+        bool differs = false;
+        for (int i = 0; i < single.Length; i++)
+        {
+            if (BitConverter.SingleToInt32Bits(single[i]) != BitConverter.SingleToInt32Bits(chunked[i]))
+            {
+                differs = true;
+                break;
+            }
+        }
+
+        Assert.True(differs);
+        Assert.Equal(0x01, singleChunk.ReadByte(2));
+        Assert.Equal(0x01, smallChunks.ReadByte(2));
+    }
+
+    [Fact]
+    public void YmzStream_MatchesMameSourceChunksAndTwentyMsLofiBlocks()
+    {
+        byte[] rom = new byte[256];
+        for (int i = 0; i < rom.Length; i++)
+        {
+            rom[i] = (byte)((i * 37) + 11);
+        }
+
+        var scheduler = new M2Scheduler();
+        var streamDevice = new M2Ymz280B(rom);
+        var stream = new M2Ymz280Stream(scheduler, streamDevice, 0);
+        var referenceDevice = new M2Ymz280B(rom);
+        ConfigureLoopingVoice(streamDevice);
+        ConfigureLoopingVoice(referenceDevice);
+
+        var source = new List<float>(3 * 1765 * 2);
+        void GenerateReferenceSource(int frames)
+        {
+            var buffer = new float[frames * 2];
+            referenceDevice.GenerateSamples(buffer);
+            source.AddRange(buffer);
+        }
+
+        GenerateReferenceSource(1765);
+        int destination = 0;
+        for (int block = 0; block < 3; block++)
+        {
+            int blockStart = destination;
+            int blockFrames = block == 0 ? 883 : 882;
+            int readCursor = (int)M2LofiResampler.ComputeStart(88_200, 44_100, blockStart).SourceSampleIndex;
+            var referenceLofi = new M2LofiResampler(88_200, 44_100, blockStart, destinationChunk =>
+            {
+                for (int frame = 0; frame < 3; frame++)
+                {
+                    int index = readCursor++;
+                    int sourceFrame = index * 2;
+                    if (index >= 0 && sourceFrame + 1 < source.Count)
+                    {
+                        destinationChunk[frame * 2] = source[sourceFrame];
+                        destinationChunk[(frame * 2) + 1] = source[sourceFrame + 1];
+                    }
+                    else
+                    {
+                        destinationChunk[frame * 2] = 0f;
+                        destinationChunk[(frame * 2) + 1] = 0f;
+                    }
+                }
+            });
+
+            for (int frame = 0; frame < blockFrames; frame++)
+            {
+                stream.GenerateFrame(out float left, out float right);
+                referenceLofi.GenerateFrame(out float expectedLeft, out float expectedRight);
+                Assert.Equal(expectedLeft, left);
+                Assert.Equal(expectedRight, right);
+            }
+
+            destination += blockFrames;
+            if (block < 2)
+            {
+                scheduler.Advance(1_333_334);
+                GenerateReferenceSource(1764);
+            }
+        }
+    }
+
+    private static void ConfigureLoopingVoice(M2Ymz280B ymz)
+    {
+        WriteRegister(ymz, 0xFF, 0xD0);
+        WriteRegister(ymz, 0x02, 0xFF);
+        WriteRegister(ymz, 0x03, 0x08);
+        WriteRegister(ymz, 0x20, 0x00);
+        WriteRegister(ymz, 0x40, 0x00);
+        WriteRegister(ymz, 0x60, 0x00);
+        WriteRegister(ymz, 0x21, 0x00);
+        WriteRegister(ymz, 0x41, 0x00);
+        WriteRegister(ymz, 0x61, 0x00);
+        WriteRegister(ymz, 0x22, 0x00);
+        WriteRegister(ymz, 0x42, 0x00);
+        WriteRegister(ymz, 0x62, 0x80);
+        WriteRegister(ymz, 0x23, 0x00);
+        WriteRegister(ymz, 0x43, 0x00);
+        WriteRegister(ymz, 0x63, 0xC0);
+        WriteRegister(ymz, 0x00, 0xFF);
+        WriteRegister(ymz, 0x01, 0xF1);
+    }
+
+    private static void ConfigureShortPcm16Voice(M2Ymz280B ymz)
+    {
+        WriteRegister(ymz, 0xFF, 0xD0);
+        WriteRegister(ymz, 0xFE, 0x01);
+        WriteRegister(ymz, 0x02, 0xFF);
+        WriteRegister(ymz, 0x03, 0x08);
+        WriteRegister(ymz, 0x20, 0x00);
+        WriteRegister(ymz, 0x40, 0x00);
+        WriteRegister(ymz, 0x60, 0x00);
+        WriteRegister(ymz, 0x23, 0x00);
+        WriteRegister(ymz, 0x43, 0x00);
+        WriteRegister(ymz, 0x63, 0x04);
+        WriteRegister(ymz, 0x00, 0xFF);
+        WriteRegister(ymz, 0x01, 0xE1);
     }
 
     [Fact]

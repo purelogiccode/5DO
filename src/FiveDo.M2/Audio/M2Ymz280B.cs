@@ -41,6 +41,7 @@ public sealed class M2Ymz280B : IM2BusDevice, IM2Stateful
     private uint _extMemAddressHi;
     private uint _extMemAddressMid;
     private uint _extMemAddress;
+    private bool _deferStreamSideEffects;
 
     /// <summary>Initializes a new instance of the <see cref="M2Ymz280B"/> class.</summary>
     /// <param name="rom">Sample ROM contents (up to 16 MB); an empty span reads as 0xFF.</param>
@@ -64,6 +65,14 @@ public sealed class M2Ymz280B : IM2BusDevice, IM2Stateful
     /// <summary>Gets or sets the callback invoked when the YMZ280B interrupt line changes.</summary>
     // ReSharper disable once UnusedAutoPropertyAccessor.Global
     public Action<bool>? IrqHandler { get; set; }
+
+    internal Action? BeforeDataWrite { get; set; }
+
+    internal Action? AfterDataWrite { get; set; }
+
+    internal Action? BeforeStatusRead { get; set; }
+
+    internal Action? AfterStatusRead { get; set; }
 
     /// <summary>Resets all YMZ280B registers and voice state.</summary>
     public void Reset()
@@ -114,6 +123,55 @@ public sealed class M2Ymz280B : IM2BusDevice, IM2Stateful
 
             frameOffset += frames;
             totalFrames -= frames;
+        }
+    }
+
+    /// <summary>Generates source samples with IRQ line updates deferred until the caller commits them.</summary>
+    /// <param name="stereo">Interleaved stereo destination buffer.</param>
+    internal void GenerateSamplesDeferred(Span<float> stereo)
+    {
+        _deferStreamSideEffects = true;
+        try
+        {
+            GenerateSamples(stereo);
+        }
+        finally
+        {
+            _deferStreamSideEffects = false;
+        }
+    }
+
+    /// <summary>Applies any IRQ line change produced by deferred sample generation.</summary>
+    internal void RefreshIrqState()
+    {
+        UpdateIrqState();
+    }
+
+    /// <summary>Captures the stream-mutated device state for speculative chunk rollback.</summary>
+    /// <returns>Serialized runtime state bytes.</returns>
+    internal byte[] SaveStreamRuntime()
+    {
+        var writer = new StateWriter();
+        writer.WriteByte(_statusRegister);
+        writer.WriteByte(_irqState);
+        for (int i = 0; i < VoiceCount; i++)
+        {
+            SaveVoice(writer, _voices[i]);
+        }
+
+        return writer.ToArray();
+    }
+
+    /// <summary>Restores stream-mutated device state captured by <see cref="SaveStreamRuntime"/>.</summary>
+    /// <param name="state">Serialized runtime state bytes.</param>
+    internal void LoadStreamRuntime(ReadOnlySpan<byte> state)
+    {
+        var reader = new StateReader(state.ToArray());
+        _statusRegister = reader.ReadByte();
+        _irqState = reader.ReadByte();
+        for (int i = 0; i < VoiceCount; i++)
+        {
+            LoadVoice(reader, _voices[i]);
         }
     }
 
@@ -329,9 +387,11 @@ public sealed class M2Ymz280B : IM2BusDevice, IM2Stateful
             return value;
         }
 
+        BeforeStatusRead?.Invoke();
         byte result = _statusRegister;
         _statusRegister = 0;
         UpdateIrqState();
+        AfterStatusRead?.Invoke();
         return result;
     }
 
@@ -343,7 +403,9 @@ public sealed class M2Ymz280B : IM2BusDevice, IM2Stateful
             return;
         }
 
+        BeforeDataWrite?.Invoke();
         WriteToRegister(data);
+        AfterDataWrite?.Invoke();
     }
 
     private void UpdateIrqState()
@@ -624,7 +686,11 @@ public sealed class M2Ymz280B : IM2BusDevice, IM2Stateful
                 voice.Playing = 0;
                 voice.IrqSchedule = 1;
                 _statusRegister |= (byte)(1 << index);
-                UpdateIrqState();
+                if (!_deferStreamSideEffects)
+                {
+                    UpdateIrqState();
+                }
+
                 voice.IrqSchedule = 0;
             }
         }

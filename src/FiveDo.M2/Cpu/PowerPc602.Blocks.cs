@@ -831,6 +831,23 @@ public sealed partial class PowerPc602
                         case 0x2D5:
                             instruction.Cycles = (byte)(((((int)((raw >> 11) & 0x1F) - 1) & 0x1F) + 4) / 4);
                             break;
+                        case 0x153:
+                            {
+                                uint spr = unchecked((uint)SprField(raw));
+                                if (spr == SprTblRead || spr == SprDec)
+                                {
+                                    instruction.Cycles = 100;
+                                }
+                            }
+
+                            break;
+                        case 0x173:
+                            if (unchecked((uint)SprField(raw)) == SprTblRead)
+                            {
+                                instruction.Cycles = 100;
+                            }
+
+                            break;
                         case 0x092:
                         case 0x096:
                         case 0x254:

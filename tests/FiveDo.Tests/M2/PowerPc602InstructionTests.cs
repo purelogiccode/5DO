@@ -376,6 +376,50 @@ public sealed class PowerPc602InstructionTests
     }
 
     [Fact]
+    public void StepCycle_ChargesMameTimeBaseReadCosts()
+    {
+        PowerPc602 cpu = CreateCpu(out M2Memory memory);
+        memory.WriteUInt32(0x00, XForm(0x173, 3, 0, 0) | SprBits(0x10C)); // mftb r3,tbl (100 cycles)
+        memory.WriteUInt32(0x04, XForm(0x173, 4, 0, 0) | SprBits(0x10D)); // mftb r4,tbu (1 cycle)
+
+        cpu.StepCycle();
+        Assert.Equal(0x04u, cpu.Pc);
+        Assert.Equal(1ul, cpu.CpuCycles);
+        for (int i = 0; i < 99; i++)
+        {
+            cpu.StepCycle();
+        }
+
+        Assert.Equal(0x04u, cpu.Pc);
+        Assert.Equal(100ul, cpu.CpuCycles);
+        cpu.StepCycle();
+        Assert.Equal(0x08u, cpu.Pc);
+        Assert.Equal(101ul, cpu.CpuCycles);
+    }
+
+    [Fact]
+    public void StepCycle_ChargesMameTblAndDecSprReadCosts()
+    {
+        PowerPc602 cpu = CreateCpu(out M2Memory memory);
+        memory.WriteUInt32(0x00, XForm(0x153, 3, 0, 0) | SprBits(0x016)); // mfspr r3,dec (100 cycles)
+        memory.WriteUInt32(0x04, XForm(0x153, 4, 0, 0) | SprBits(0x008)); // mfspr r4,lr (1 cycle)
+
+        cpu.StepCycle();
+        Assert.Equal(0x04u, cpu.Pc);
+        Assert.Equal(1ul, cpu.CpuCycles);
+        for (int i = 0; i < 99; i++)
+        {
+            cpu.StepCycle();
+        }
+
+        Assert.Equal(0x04u, cpu.Pc);
+        Assert.Equal(100ul, cpu.CpuCycles);
+        cpu.StepCycle();
+        Assert.Equal(0x08u, cpu.Pc);
+        Assert.Equal(101ul, cpu.CpuCycles);
+    }
+
+    [Fact]
     public void StateSection_RoundTripsPendingCycleTiming()
     {
         PowerPc602 cpu = CreateCpu(out M2Memory memory);

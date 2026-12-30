@@ -148,8 +148,14 @@ they are local-only and must not be committed because they contain game code.
   route (source divide 3, three-frame tap averages, 0x1001-entry cubic interpolation
   tables, 24-bit phase accumulator stepped by `0xAAAAAA`, four-tap zero history), then
   mixes the resampled stereo output at 0.5 per channel alongside DSPP and CD-DA,
-  clamping the sum to 16-bit stereo. Resampler phase/history serialize in machine state
-  version 20. `M2DspDacStream` mirrors MAME's two 1,536,000 Hz (`48000 * 32`) 16-bit
+  clamping the sum to 16-bit stereo. `M2LofiResampler` phase/history serialize in
+  machine state version 20. `M2Ymz280Stream` wraps the YMZ280B with MAME's source
+  stream update model: speculative chunks are rendered through the next 20 ms sound
+  update boundary, committed/rolled back at data-port writes and status reads with
+  deferred IRQ/status side effects, and the 88.2-to-44.1 kHz lofi route restarts at
+  each 20 ms speaker block; its anchor runtime, source ring, speculation cursors,
+  block, and resampler state serialize in machine state version 22.
+  `M2DspDacStream` mirrors MAME's two 1,536,000 Hz (`48000 * 32`) 16-bit
   R2R two's-complement DSPP DAC streams and their lofi route (source divide 35, phase
   step `0xFEC18E`, first-pull absolute destination/source phase and 4-tap lookback,
   held DAC timeline updated before each BDA FIFO latch); its timeline/source cursor/
@@ -174,7 +180,7 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 170 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 177 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
@@ -282,24 +288,34 @@ they are local-only and must not be committed because they contain game code.
   2,604 leading stream-silence frames and a 638-frame stale previous-track tail at the
   volume unmute from its streaming buffer; C# starts at the first DAC tick. C#
   `READ SUB-CHANNEL` LBA progression matches MAME (`12080, 12082, ...`; after the
-  track switch `211130, 211132, ...`). Remaining M4: MPEG audio, YMZ stream-update
-  timing parity, and audio validation for the other Konami titles.
+  track switch `211130, 211132, ...`). Remaining M4: MPEG audio and audio validation
+  for the other Konami titles.
 
 ### PowerPC 602 cycle timing and input-injection oracle
 
-- `PowerPc602.Timing.cs` implements MAME's `ppcfe.cpp` PowerPC 602 cycle model:
+- `PowerPc602.Timing.cs` implements MAME 0.289's `ppcfe.cpp` PowerPC 602 cycle model:
   default 1 cycle; `MULLI`, MULHW/MULHWU/MULLW/O and double FMUL/FSEL/FMA forms 2;
   `SC`/`RFI` 3; `FDIVS` 17; `FDIV` 31; DIVW/U 33; variable LMW/STMW and LSWI/STSWI;
   unconditional and CR-logical branches folding to 0; memory/string/SPR/MFTB/branch
-  flush points; and MAME's forced-1 cycle for zero-cycle branches at block start.
-  `Step()` preserves single-instruction stepping for trace replay, while
-  `StepCycle()` drives the machine tick loop with stalls. The timing fields are
+  flush points; MAME's forced-1 cycle for zero-cycle branches at block start; and
+  MAME 0.289's `POWERPC_COUNT_READ_TBL`/`POWERPC_COUNT_READ_DEC` cost of 100 cycles
+  for `MFTB TBL` and `MFSPR TBL`/`DEC` reads (while `MFTB TBU` and fast SPR reads
+  remain 1 cycle; the newer reference tree no longer carries those constants, so the
+  local 0.289 oracle/audio timing is authoritative). Two timing tests cover the
+  stalled reads. `Step()` preserves single-instruction stepping for trace replay,
+  while `StepCycle()` drives the machine tick loop with stalls. The timing fields are
   serialized in machine state version 8.
-- With the cycle model, the C# Polystars 15 s title/attract frame is pixel-identical
-  to MAME's `boot_15000ms.png` at C# 15000-15005 ms (previously the match was at
-  15035 ms); 1 s/5 s/10 s frames remain exact. The residual <5 ms timing window over
-  15 s replaces the earlier ~35 ms offset and is separate from local MAME 0.289
-  running a POW idle loop where the pinned reference tree sleeps.
+- This removes the earlier Total Vice YMZ key-on skew: the voice-0/voice-1 key-on
+  interval is now 33,325 C# cycles vs 33,141 MAME cycles (was 26,416), the per-register
+  MAME 452/469-cycle bus-write intervals match exactly, and C#/MAME both show a
+  22-sample stereo left/right lag (C# was 17-18 samples before).
+- With the cycle model and TBL/DEC read timing, the C# Polystars 15 s title/attract
+  frame is pixel-identical to MAME's `boot_15000ms.png` at C# 15010-15020 ms; 1 s/5 s/
+  10 s frames remain exact. MAME's Lua periodic snapshots are taken on the next video
+  frame callback (~10-16 ms after the nominal request; the earlier Battle Tryst
+  snapshot was documented at 15010 ms), so the pinned C# hashes at nominal 15/28/30 s
+  and 40.1-42 s and Total Vice at 40 s were re-baselined; the pre-fix C# TBL read cost
+  made C# run ~10-15 ms fast and coincidentally match the nominal filenames.
 - A local-only MAME Lua input plugin/probe lives under gitignored
   `artifacts/m2-oracle/plugins/` (not part of the repository). It finds `:P1`/`:P4`/`:P5`
   ioport fields in `emu.register_prestart`, drives `field:set_value(1)` /
@@ -309,8 +325,13 @@ they are local-only and must not be committed because they contain game code.
   fire during `machine.start()` before the scheduler is ready (`n < 4`), so the probe
   gates on the callback count and avoids `emu.time()`/address-space access there.
 - With matching injected input times (coin 16 s, start 17 s, second start 28 s; 300 ms
-  holds), C# and MAME Total Vice frames are pixel-identical at 15/24/26/28/30/32/35/
-  36/38/40 s, covering level select, the `STORE ROBBERY` wait screen and gameplay.
+  holds), C# and MAME Total Vice frames are pixel-identical at the MAME periodic
+  snapshot times (C# 40015 ms matches MAME's nominal `tv_40000.png`, captured on the
+  next 59.36 Hz frame callback, ~15 ms later; the same applies to the nominal 15/24/
+  26/28/30/32/35/36/38/40 s snapshots), covering level select, the `STORE ROBBERY`
+  wait screen and gameplay. The earlier C# checkpoints 15/24/30/35 s were unchanged by
+  the TBL/DEC timing fix; the 40 s pinned hash and the Polystars input-script hashes
+  were updated for the corrected timing.
 
 ### Total Vice local validation
 
@@ -338,17 +359,23 @@ they are local-only and must not be committed because they contain game code.
   selected registers and wrote zero data. Modeling the MAME lanes fixed the device:
   the 34.3-35.3 s gameplay sound effect is emitted with matching RMS/peaks (for
   example 34.4-35.3 s: C#/MAME RMS ~287/287, ~288/287, ~302/301, ~276/276, ~195/195,
-  ~128/128, ~63/63, ~36/36; peaks within ~1%). With the committed lofi resampler, the
-  34.3-35.3 s residual RMS/peaks match (209.54/209.58 RMS, 759/759 peak) and spectral
-  band energy matches within ~1% below 8 kHz and ~4-15% at 8-16/16-22 kHz, replacing
-  the old two-frame average's severe high-band mismatch; waveform correlation is
-  ~0.925 after alignment (the best alignment moved from +7 to +4 samples relative to
-  CD-DA as the lofi delay was modeled). The residual time-domain difference is
-  attributable to YMZ data-write/stream-update timing and MAME's update-block
-  chunking, including chunk-size-dependent voice-end fade tails, rather than the lofi
-  filter. DSPP gameplay audio after ~35.5 s remains mono in both, while the
-  34.3-35.3 s YMZ effect is decorrelated stereo, making the source attribution
-  unambiguous. Attract scene timing without injected input still drifts after ~24 s.
+  ~128/128, ~63/63, ~36/36; peaks within ~1%). `M2Ymz280Stream` now matches MAME's
+  stream-update model: source chunks end at each data-port write, status read, and
+  50 Hz sound-manager update; speculative lookahead renders through the next 20 ms
+  boundary with deferred IRQ/status side effects and rolls back on writes/reads; the
+  lofi route restarts its absolute phase/lookback at each 20 ms speaker block. An
+  independent MAME-formula source/lofi reference matches the stream output exactly,
+  and the committed test checks source chunks plus 20 ms block boundaries
+  frame-for-frame. Against the local MAME 0.289 Total Vice capture, new C# audio has
+  the same 22-sample stereo left/right lag as MAME and aligned per-channel waveform
+  correlation ~0.995 with residual RMS ~25; the remaining residual is a fractional-
+  source-sample phase offset from a ~35 us absolute CPU-timing difference, replacing
+  the earlier ~0.925 correlation / ~209 RMS residual measurement. Spectral band
+  energy matches within ~1% below 8 kHz and ~4-15% at 8-16/16-22 kHz, replacing the
+  old two-frame average's severe high-band mismatch. DSPP gameplay audio after
+  ~35.5 s remains mono in both, while the 34.3-35.3 s YMZ effect is decorrelated
+  stereo, making the source attribution unambiguous. Attract scene timing without
+  injected input still drifts after ~24 s.
 - DSPP DAC/lofi validation: MAME routes the two DSPP FIFO samples through
   `DAC_16BIT_R2R_TWOS_COMPLEMENT` streams at `48000 * 32 = 1,536,000` Hz into the
   44.1 kHz speaker via `audio_resampler_lofi` (source divide 35, phase step `0xFEC18E`,
@@ -360,7 +387,9 @@ they are local-only and must not be committed because they contain game code.
   156.69; direct C# 157.27), replacing the prior 0.88/0.63/0.20 high-band ratios at
   4-8/8-16/16-22 kHz; fractional-aligned waveform correlation is ~0.997 (the remaining
   residual is DSPP sample/task timing and CPU skew). State version 21 serializes the
-  DAC event timeline, source cursor, resampler phase, and four stereo history taps.
+  DAC event timeline, source cursor, resampler phase, and four stereo history taps;
+  state version 22 adds the YMZ280B stream wrapper anchor runtime, source ring,
+  speculation/commit cursors, lofi block state, and resampler state.
 
 ### M7 remaining Konami set validation
 
@@ -455,7 +484,8 @@ they are local-only and must not be committed because they contain game code.
   input state and optional mouse/stereo-glasses pod settings; state version 19 adds
   Dallas/LoneStar unique-ID command/read state; state version 20 adds YMZ280B lofi
   resampler phase and four stereo history taps; state version 21 adds the DSPP DAC
-  held-value timeline, source cursor, lofi phase, and four stereo history taps.
+  held-value timeline, source cursor, lofi phase, and four stereo history taps; state
+  version 22 adds the M2Ymz280Stream source-update chunk/ring/speculation state.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -607,20 +637,26 @@ they are local-only and must not be committed because they contain game code.
   button 1 at 24 s (300 ms) to move the SELECT CONTROL cursor to `Start Game`, and
   right stick held from 40 s to 41 s during the town stage. The sequence advances from
   title/attract through SELECT CONTROL (~23 s) and STAGE 1 START (~30 s) into gameplay
-  (~35 s). C# and MAME frames are pixel-identical (0 differing pixels) at 15/28/30 s
-  and at 40.1/40.5/41/41.5/42 s with the stick input, confirming the control path and
-  player movement.
+  (~35 s). C# and MAME frames are pixel-identical (0 differing pixels) at the MAME
+  periodic snapshot times corresponding to nominal 15/28/30 s and
+  40.1/40.5/41/41.5/42 s with the stick input, confirming the control path and player
+  movement. The MAME plugin snapshots on the next video-frame callback (~10-16 ms
+  after the nominal request), so C# 15010-15020 ms matches `boot_15000ms.png`.
 - Total Vice with coin at 16 s, start at 17 s and second start press at 28 s advances
   through level select and STORE ROBBERY into gameplay; C# and MAME frames are
-  pixel-identical at 15/24/26/28/30/32/35/36/38/40 s (including the YMZ280B effect
-  and DSPP gameplay audio noted above).
+  pixel-identical at the periodic snapshot times corresponding to nominal
+  15/24/26/28/30/32/35/36/38/40 s (including the YMZ280B effect and DSPP gameplay
+  audio noted above; C# 40015 ms matches `tv_40000.png`).
 - Committed media-gated tests in `tests/FiveDo.Tests/M2/M2GameplayCheckpointTests.cs`
   pin deterministic crop FNV frame hashes for both scripts (Polystars 15 s through
-  42 s including stick movement; Total Vice 15 s through 40 s). Each test saves machine
-  state at 35 s, loads it into a fresh machine with a freshly opened disc source, runs
-  both to the end, and asserts identical final frame hash, identical PCM stream
-  (sample count and FNV-64 hash), and byte-identical full serialized state. Tests skip
-  cleanly when local media is absent; no copyrighted data is committed.
+  42 s including stick movement; Total Vice 15 s through 40 s). The pinned hashes were
+  re-baselined after the MAME 0.289 TBL/DEC read-cost fix (all Polystars checkpoints
+  and Total Vice 40 s changed; earlier Total Vice checkpoints 15/24/30/35 s were
+  unchanged). Each test saves machine state at 35 s, loads it into a fresh machine
+  with a freshly opened disc source, runs both to the end, and asserts identical final
+  frame hash, identical PCM stream (sample count and FNV-64 hash), and byte-identical
+  full serialized state. Tests skip cleanly when local media is absent; no copyrighted
+  data is committed.
 
 ### Performance note
 

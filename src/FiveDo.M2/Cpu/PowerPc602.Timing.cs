@@ -189,6 +189,23 @@ public sealed partial class PowerPc602
                         case 0x2D5: // STSWI
                             cycles = (int)((((((instruction >> 11) & 0x1F) - 1) & 0x1F) + 4) / 4);
                             break;
+                        case 0x153: // MFSPR
+                            {
+                                uint spr = unchecked((uint)SprField(instruction));
+                                if (spr == SprTblRead || spr == SprDec)
+                                {
+                                    cycles = 100;
+                                }
+                            }
+
+                            break;
+                        case 0x173: // MFTB
+                            if (unchecked((uint)SprField(instruction)) == SprTblRead)
+                            {
+                                cycles = 100;
+                            }
+
+                            break;
                         case 0x092: // MTMSR
                         case 0x096: // ISYNC
                         case 0x254: // ESA
