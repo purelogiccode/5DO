@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using FiveDo.Core;
 using FiveDo.M2;
@@ -181,11 +182,13 @@ public sealed class M2CtrlPortTests
         const uint inputAddress = 0x4010_0000;
         const uint outputAddress = 0x4010_2000;
         uint outputOffset = outputAddress - M2Constants.MainRamBaseAddress;
+        machine.CtrlPort.PadCount = 2;
         for (int i = 0; i < 32; i++)
         {
             machine.Ram.WriteByte(outputOffset + (uint)i, 0x22);
         }
 
+        machine.Ram.WriteByte(outputOffset + 30, 0x80);
         machine.Ram.WriteByte(outputOffset + 31, 0x40);
         machine.CtrlPort.WriteUInt32(0x10, 20);
         machine.CtrlPort.WriteUInt32(0x14, inputAddress);
@@ -196,16 +199,85 @@ public sealed class M2CtrlPortTests
         Assert.Equal(32, machine.CtrlPort.OutputCapture.Length);
         Assert.Equal(0x40, machine.CtrlPort.OutputCapture[31]);
         Assert.Equal(M2CtrlPort.AudioChannelsRightToBoth, machine.CtrlPort.PadAudioChannels);
+        Assert.Equal(M2CtrlPort.AudioChannelsLeftToBoth, machine.CtrlPort.GetPadAudioChannels(2));
 
         var writer = new StateWriter();
         machine.SaveState(writer);
         var restored = new M2Machine(config, new byte[0x200]);
         restored.LoadState(new StateReader(writer.ToArray()));
+        Assert.Equal(2, restored.CtrlPort.PadCount);
         Assert.Equal(1ul, restored.CtrlPort.DmaTransferCount);
         Assert.Equal(32, restored.CtrlPort.OutputCapture.Length);
         Assert.Equal(0x22, restored.CtrlPort.OutputCapture[0]);
+        Assert.Equal(0x80, restored.CtrlPort.OutputCapture[30]);
         Assert.Equal(0x40, restored.CtrlPort.OutputCapture[31]);
         Assert.Equal(M2CtrlPort.AudioChannelsRightToBoth, restored.CtrlPort.PadAudioChannels);
+        Assert.Equal(M2CtrlPort.AudioChannelsLeftToBoth, restored.CtrlPort.GetPadAudioChannels(2));
+    }
+
+    [Fact]
+    public void CtrlPort_MultiPadChainEncodesPlayersAndAudioChannels()
+    {
+        var scheduler = new M2Scheduler();
+        M2ScreenTiming timing = M2ScreenTiming.Create(M2RasterPreset.HomeNtsc);
+        var ram = new M2Memory(4 * 1024 * 1024);
+        var ctrl = new M2CtrlPort(scheduler, timing, ram);
+        ctrl.PadCount = 2;
+        Assert.Throws<ArgumentOutOfRangeException>(() => ctrl.PadCount = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ctrl.GetPadAudioChannels(5));
+        ctrl.InputProvider = () => new M2InputState
+        {
+            StartMask = 0x02,
+            Player1 = new M2PlayerInput { Buttons = 0x0001 },
+            Player2 = new M2PlayerInput
+            {
+                StickX = 1,
+                StickY = -1,
+                Buttons = 0x0002 | 0x0040 | 0x0100,
+            },
+        };
+        uint inputOffset = InputAddress - M2Constants.MainRamBaseAddress;
+        uint outputOffset = OutputAddress - M2Constants.MainRamBaseAddress;
+        for (int i = 0; i < 32; i++)
+        {
+            ram.WriteByte(outputOffset + (uint)i, 0x33);
+        }
+
+        ram.WriteByte(outputOffset + 30, 0x80);
+        ram.WriteByte(outputOffset + 31, 0x40);
+        ctrl.WriteUInt32(0x10, 20);
+        ctrl.WriteUInt32(0x14, InputAddress);
+        ctrl.WriteUInt32(0x18, OutputAddress);
+        ctrl.WriteUInt32(0x1C, 32 | 0x8000_0000u);
+        scheduler.AdvanceTo(timing.FrameStartTick(1));
+
+        Assert.Equal(0xA1, ram.ReadByte(inputOffset + 0));
+        Assert.Equal(0x00, ram.ReadByte(inputOffset + 1));
+        Assert.Equal(0x01, ram.ReadByte(inputOffset + 2));
+        Assert.Equal(0x80, ram.ReadByte(inputOffset + 3));
+        Assert.Equal(0x80, ram.ReadByte(inputOffset + 4));
+        Assert.Equal(0x00, ram.ReadByte(inputOffset + 5));
+        Assert.Equal(0x80, ram.ReadByte(inputOffset + 6));
+        Assert.Equal(0x00, ram.ReadByte(inputOffset + 7));
+        Assert.Equal(0xAC, ram.ReadByte(inputOffset + 8));
+        Assert.Equal(0x86, ram.ReadByte(inputOffset + 9));
+        Assert.Equal(0x81, ram.ReadByte(inputOffset + 10));
+        Assert.Equal(0x81, ram.ReadByte(inputOffset + 11));
+        Assert.Equal(0x7F, ram.ReadByte(inputOffset + 12));
+        Assert.Equal(0x0F, ram.ReadByte(inputOffset + 13));
+        Assert.Equal(0x80, ram.ReadByte(inputOffset + 14));
+        Assert.Equal(0x00, ram.ReadByte(inputOffset + 15));
+        Assert.Equal(0xFF, ram.ReadByte(inputOffset + 16));
+        Assert.Equal(0xFF, ram.ReadByte(inputOffset + 31));
+        Assert.Equal(M2CtrlPort.AudioChannelsRightToBoth, ctrl.PadAudioChannels);
+        Assert.Equal(M2CtrlPort.AudioChannelsLeftToBoth, ctrl.GetPadAudioChannels(2));
+        Assert.Equal(M2CtrlPort.AudioChannelsStereo, ctrl.GetPadAudioChannels(3));
+
+        ctrl.Reset();
+        Assert.Equal(0, ctrl.OutputCapture.Length);
+        Assert.Equal(2, ctrl.PadCount);
+        Assert.Equal(M2CtrlPort.AudioChannelsStereo, ctrl.GetPadAudioChannels(1));
+        Assert.Equal(M2CtrlPort.AudioChannelsStereo, ctrl.GetPadAudioChannels(2));
     }
 
     [Fact]

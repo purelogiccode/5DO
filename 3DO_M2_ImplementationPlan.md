@@ -101,7 +101,11 @@ Landed on the branch:
   round-trip (machine state remains version 14). The control-port output pass adds
   `CPOA` output capture, M2 pad audio-controller advertisement, two-bit pad audio
   channel decoding from the final output byte, and state version 15 serialization;
-  two tests cover capture/audio parsing/reset and machine-state round-trip. Home
+  two tests cover capture/audio parsing/reset and machine-state round-trip. The
+  multi-pad control-chain pass generalizes the control port to 1-4 daisy-chained M2
+  pads using `Player1`..`Player4` and `StartMask` bits 0-3, decoding per-pad audio
+  channels from the final output bytes and serializing pad count/channels in state
+  version 16; a new chain test and expanded machine state round-trip cover it. Home
   prototype ISOs also mount with `OperaFileSystem`; physical/signed card media
   validation remains open, along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
@@ -249,9 +253,9 @@ explicitly prioritized:
   implemented).
 - CDE DMA gap registers and remaining control/timing quirks (PowerBus↔BioBus DMA,
   8-bit DMA, and current/next descriptor chaining are now implemented).
-- Control-port additional pod types and host-side pad audio routing (registers, DMA,
-  interrupt line 22, virtual M2 audio-capable control pad, output capture, and audio
-  channel setting are now implemented); VDU PAL/raw
+- Control-port additional non-pad pod types (splitter/mouse/keyboard/glasses) and
+  host-side pad audio routing (registers, DMA, interrupt line 22, 1-4 audio-capable
+  virtual M2 pads, output capture, and per-pad channel settings are now implemented); VDU PAL/raw
   raster timing/VLOC readback and vertical interpolation filtering (home two-field
   480i interlace is now implemented).
 
@@ -389,6 +393,15 @@ behavioral reference; the implementation is original C#.
   and channel state are serialized in machine state version 15. Two tests cover
   output capture/audio-channel parsing/reset and machine state round-trip; additional
   pod types and host-side pad audio routing remain open.
+- ~~Support multi-pad control-port chains.~~ **Done 2026-12-30.** `M2CtrlPort.PadCount`
+  configures 1-4 daisy-chained M2 pads; pad N encodes `M2InputState.Player1`..`Player4`
+  with `StartMask` bit N-1 into sequential 8-byte `0xA0` streams followed by `0xFF`
+  chain-end fill. Per-pad audio channel settings decode from the final captured output
+  bytes in reverse pad order, and pad count plus all four channel values serialize in
+  machine state version 16. A multi-pad chain test covers two-pad input/output
+  encoding, channel parsing, invalid pad-number validation, reset preservation, and
+  the machine-state test was expanded to round-trip two-pad state. Non-pad pod types
+  (splitter/mouse/keyboard/glasses) remain open.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
@@ -455,6 +468,7 @@ Test expansion targets:
    MicroSlot/MicroCard storage protocol; local probing reaches the prototype
    startup-disk menu/loading/title and no-input attract sequence, plus PCMCIA
    slots 5-7 registers/memory windows/VISA download, CDE PowerBus-to-BioBus
-   DMA/chaining, and control-port output capture/pad audio channel state (state
-   version 15). Next home work is physical/signed card media and persistence
-   validation, additional pod types, and broader prototype media validation.
+   DMA/chaining, control-port output capture/pad audio channel state (state version
+   15), and 1-4 daisy-chained M2 pads (state version 16). Next home work is
+   physical/signed card media and persistence validation, additional non-pad pod
+   types, and broader prototype media validation.

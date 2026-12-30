@@ -17,7 +17,7 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 15;
+    private const uint StateVersion = 16;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;

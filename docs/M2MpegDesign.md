@@ -86,7 +86,7 @@ shared main-RAM window are skipped.
 ### Save state
 
 MPEG fields were added in `M2Machine` state version 9 (the current machine state is
-version 15 after the later CDE/LCCD, control-port, PCMCIA, DMA, and output-capture passes). `M2Mpeg.Save`/`Load` serializes all
+version 16 after the later CDE/LCCD, control-port, PCMCIA, DMA, output-capture, and multi-pad chain passes). `M2Mpeg.Save`/`Load` serializes all
 registers, parser state/read-ahead, collected picture bytes, quant tables,
 diagnostic counters, and the page-keyed decoded/reference pictures. The parser
 delay timer is part of the scheduler state. Round-trip tests cover parser,

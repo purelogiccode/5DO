@@ -166,7 +166,7 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 154 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 155 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
@@ -176,7 +176,8 @@ they are local-only and must not be committed because they contain game code.
   timing/state, home two-field 480i field alternation/VLOC/combined raster, `VDOUBLE`
   handling on home versus arcade rasters, field-pair frame-sink delivery, control-port
   registers/`CPST`-timed DMA/pad wire-format decoding/interrupt gating/output
-  capture/pad audio-channel state/pending-transfer state round-trip, M48T58 BCD
+  capture/per-pad audio-channel state/multi-pad daisy-chain/pending-transfer state
+  round-trip, M48T58 BCD
   rollover plus bus lane-mask/deterministic-clock mapping, SplitterJr RTC/NVRAM serial
   protocol/clock tests, MicroSlot status/DIPIR/storage-card read-write/state tests,
   PCMCIA detect/window/VISA-download/state tests,
@@ -412,7 +413,8 @@ they are local-only and must not be committed because they contain game code.
   MicroSlot controller, input FIFO, card parser, and optional card image state;
   state version 14 adds home PCMCIA slot configuration, VISA download state, and
   optional synthetic card memory images; state version 15 adds control-port output
-  capture and virtual M2 pad audio-channel state.
+  capture and virtual M2 pad audio-channel state; state version 16 adds the pad count
+  and per-pad audio channel state for 1-4 daisy-chained M2 pads.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -508,10 +510,17 @@ they are local-only and must not be committed because they contain game code.
   buffer, advertises the audio-controller bit, and decodes the M2 pad channel setting
   (`Mute`/right-to-both/left-to-both/`Stereo`). Two committed tests cover output
   capture/audio parsing/reset and machine state round-trip of capture and channel
-  state; machine state version 15 serializes both.
+  state; machine state version 15 serializes both. The multi-pad chain pass adds
+  `PadCount` (1-4): pad N encodes `Player1`..`Player4` and `StartMask` bit N-1 into
+  sequential 8-byte `0xA0` streams with `0xFF` tail fill, and per-pad audio channels
+  decode from the final output bytes in reverse pad order. A committed two-pad chain
+  test covers input/output encoding, channel parsing, validation/reset, and the
+  machine-state test round-trips two-pad state; machine state version 16 serializes
+  pad count and all four channel values.
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
-  persistence, additional control-port pod types, host-side pad audio routing,
-  PAL/vertical-interpolation refinement, and other prototype media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
+  persistence, additional non-pad control-port pod types (splitter/mouse/keyboard/
+  glasses), host-side pad audio routing, PAL/vertical-interpolation refinement, and
+  other prototype media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
   by 16 bytes (old dump padding artifact), not because of an OperaFS parser gap.
 
 ### M6 Polystars/Total Vice gameplay validation and checkpoints

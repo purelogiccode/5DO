@@ -23,7 +23,10 @@ public readonly record struct M2InputState
     /// <summary>Gets the coin-slot bit mask.</summary>
     public byte CoinMask { get; init; }
 
-    /// <summary>Gets the start-button bit mask.</summary>
+    /// <summary>
+    /// Gets the start-button bit mask. For daisy-chained home M2 pads, bit N-1 maps
+    /// to the Start button on pad N.
+    /// </summary>
     public byte StartMask { get; init; }
 
     /// <summary>Gets player 1 input.</summary>
