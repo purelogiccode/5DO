@@ -48,16 +48,19 @@ Landed on the branch:
   compensation, 16/32 bpp CSC/dither output, interrupts lines 26/20).
 - **Audio:** DSPP Bulldog core, YMZ280B, CD-DA, WAV capture, deterministic 44.1 kHz
   mixer.
-- **Validation:** 116 M2 tests passing (10 new MPEG tests); all six arcade sets reach
+- **Validation:** 123 M2 tests passing (7 new CDE/LCCD tests since the MPEG pass; 3,578 solution tests passing); all six arcade sets reach
   attract/boot checkpoints with MAME frame parity; Total Vice gameplay audio and frames
   validated through 40 s; YMZ280B real-set audio and M48T58 lane mapping fixed. Battle
   Tryst MPEG-1 FMV video decodes live from ~15.2 s at ~30 pictures/s with zero decode
   errors and save/resume parity through 16.5 s; local reference-decoder comparisons are
   byte-identical (ffmpeg I/P/B stream and 32 real Battle Tryst pictures replayed through
   `m2mpeg_unit`).
-- **Home seed:** `CreateHomeFz35s()`, `M2RasterPreset.HomeNtsc`, and
-  `M2Cde.HomeSystemConfig` boot the verified FZ-35S BIOS to `Please Wait . . .`; home
-  prototype ISOs mount with the existing `OperaFileSystem`.
+- **Home track (2026-12-30):** `CreateHomeFz35s()`, `M2RasterPreset.HomeNtsc`, and
+  `M2Cde.HomeSystemConfig` boot the verified FZ-35S BIOS through DIPIR; the new CDE CD
+  command/status FIFO, CD DMA channels, and original-C# LCCD drive model load the signed
+  `ponponland.iso` prototype through OperaFS/`System.m2` to a full 640x240 banner frame
+  (`M2Machine` state version 10). Home prototype ISOs also mount with `OperaFileSystem`;
+  480i interlace, home I/O/storage, and other prototype media remain open.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
   PPC602 decoded block cache/managed IL JIT, 16-cycle machine batching with per-cycle
   scheduler time reporting, shared cross-CPU code-page invalidation, VDU raster fast
@@ -75,7 +78,7 @@ Already-known gaps are tracked in `docs/Create3doM2Core.md` and
 | 2 | Performance and benchmark gate | Committed benchmark path, measured baseline, block cache/JIT or equivalent speedup; no state/trace regressions. |
 | 3 | Remaining arcade depth + MPEG | Per-title gameplay/service/audio validation; MPEG device and decoder unblock Battle Tryst FMV and home reuse. |
 | 4 | 5DO product integration | M2 launches from UI/CLI with input, saves, NVRAM, packaging, docs, and no 3DO regressions. |
-| 5 | Optional hardware extensions / home track | Decide and implement only after arcade MVP is stable; LCCD CD and 480i unlock home OS boot. |
+| 5 | Optional hardware extensions / home track | Decide and implement only after arcade MVP is stable; LCCD CD and DIPIR OS loading are landed, while 480i interlace and home I/O remain. |
 
 ## 4. Workstream A — Playable Arcade MVP and Deterministic Checkpoints (P0)
 
@@ -221,18 +224,26 @@ explicitly prioritized:
 Coordinate with Workstream C MPEG and reuse existing BDA/VDU/TE/DSPP/PPC.
 
 ### E1. LCCD CD hardware emulation in CDE
-- Model `CDE_CD_CMD_WRT`, `CDE_CD_STS_RD`, status-ready/status-flush bits and command
-  write-done interrupts.
-- Model CD DMA channels, CDSFL/DMAC interrupts, DMA reset/valid/next descriptors.
-- Implement the LCCD drive protocol sufficient for DIPIR: device ID, mechanism type,
-  drive/switch/Q reports, pause/play, speed/format, TOC/disc info, seek/read Mode 1
-  sectors and audio, backed by `ITrackedDiscSource`.
-- Use Portfolio OS docs/source only as behavioral reference; implement original C#.
+**Done 2026-12-30.** `M2Cde` now models `CDE_CD_CMD_WRT` / `CDE_CD_STS_RD`,
+status-ready/status-flush bits, command-write/status interrupts, 12-byte status chunk
+batching, CD DMA channels with current/next descriptors, and `M2LccdDrive` implements
+the LCCD protocol sufficient for DIPIR: device/mechanism IDs, drive/switch/Q reports,
+pause/play, speed/format, TOC/disc info, seek/read Mode 1 sectors, GET_WDATA frames,
+and WData energy pattern backed by `ITrackedDiscSource`. `M2Cde` also supports 8-bit
+and 16-bit BioBus DMA, clearable BBLOCK bits, and the BBLOCK_EN/write path; arcade
+boards keep `HasLccd = false` and the MAME-compatible micro-slot stub so existing
+Konami boot behavior is unchanged. State version 10 serializes CD FIFOs, counters,
+DMA descriptors, and drive state; unit tests cover CD batching, TOC reports, WData
+energy, sector DMA, and round-trip state. Portfolio OS docs/source were used only as
+behavioral reference; the implementation is original C#.
 
 ### E2. Home video and boot completion
 - Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
   `HomeNtsc` field preview coherent.
-- Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.
+- ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
+  **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
+  DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
+  media-gated test). Unsigned `multimega.iso` is rejected by the retail RSA check.
 - Add home I/O, controller, PCMCIA/MicroCard save storage, EEPROM/NVRAM behavior.
 - Validate `multimega`, `poly-wip4`, `ponponland`, Olds disc 2, Shooter 2D; document
   `imsa racing.chd` 16-byte dump offset and missing Oldsmobile disc 1.
@@ -284,5 +295,8 @@ Test expansion targets:
    implementation approach.~~ Done 2026-12-30: pure-C# MPEG unit + ISO 11172-2 video
    decoder implemented and validated (`docs/M2MpegDesign.md`); next MPEG work is Layer II
    audio and end-to-end Battle Tryst FMV display checkpoints.
-5. Keep home LCCD work queued after arcade MVP or in parallel only with dedicated
-   ownership; home MPEG reuse can now build on `M2Mpeg`/`M2Mpeg1VideoDecoder`.
+5. ~~Keep home LCCD work queued after arcade MVP or in parallel only with dedicated
+   ownership; home MPEG reuse can now build on `M2Mpeg`/`M2Mpeg1VideoDecoder`.~~
+   Done 2026-12-30: LCCD/CDE CD path lands with signed prototype boot; next home work
+   is 480i interlace, home I/O/controller/storage, and broader prototype media
+   validation.

@@ -319,6 +319,33 @@ public sealed partial class PowerPc602 : IM2Stateful
         InvalidateCodeCache();
     }
 
+    /// <summary>
+    /// Resets the CPU core for a CDE-triggered soft reset while preserving the
+    /// general/segment register state saved by the boot ROM's soft-reset path.
+    /// </summary>
+    /// <remarks>
+    /// Mirrors MAME's PowerPC device reset behavior: PC/MSR/HID0/SRR0/SRR1/ESASRR
+    /// return to their reset values, the time base and decrementer are re-zeroed,
+    /// and pending interrupts/JIT state are cleared, while GPRs/FPRs/SPRs/SRs are
+    /// preserved so the ROM's Dipir return path can restore its context via SR15.
+    /// </remarks>
+    public void SoftReset()
+    {
+        _pc = 0xFFF0_0100;
+        _msr = MsrIp;
+        _spr[SprSrr0] = 0;
+        _spr[SprSrr1] = 0;
+        _spr[SprHid0] = 1;
+        _spr[SprEsasrr602] = 0;
+        _irqPending = 0;
+        _reservationAddress = 0;
+        _reservationValid = false;
+        _timeBaseZeroCycles = unchecked((long)_cycles);
+        _decrementerZeroCycles = unchecked((long)_cycles + ((long)TimeBaseDivisor << 32));
+        ResetInstructionTimingState();
+        InvalidateCodeCache();
+    }
+
     /// <summary>Executes one instruction or delivers a pending interrupt.</summary>
     public void Step()
     {

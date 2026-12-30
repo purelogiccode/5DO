@@ -399,6 +399,28 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void Cde_Performs8BitDma()
+    {
+        var bus = new M2Bus();
+        var source = new M2Memory(0x20);
+        source.WriteUInt32(0, 0x1234_5678);
+        bus.Map(0x2000_0000, 0x20, source, "bio-slot0");
+        var dest = new M2Memory(0x20);
+        bus.Map(0x4000_0000, 0x20, dest, "ram");
+        var cde = new M2Cde(new M2Scheduler(), bus);
+        cde.WriteUInt32(0x240, 0);
+        cde.WriteUInt32(0x1004, 0x2000_0000);
+        cde.WriteUInt32(0x1008, 0x4000_0000);
+        cde.WriteUInt32(0x100C, 4);
+        cde.WriteUInt32(0x1000, 0x80);
+        Assert.Equal(4ul, cde.DmaTransferCount);
+        Assert.Equal(0x12, dest.ReadByte(0));
+        Assert.Equal(0x34, dest.ReadByte(1));
+        Assert.Equal(0x56, dest.ReadByte(2));
+        Assert.Equal(0x78, dest.ReadByte(3));
+    }
+
+    [Fact]
     public void Cde_RejectsUnsupportedDmaModes()
     {
         var bus = new M2Bus();
@@ -416,7 +438,6 @@ public sealed class M2DeviceTests
         }
 
         Assert.Throws<NotSupportedException>(() => CreateConfigured(0x800, 4, 0x4000_0000).WriteUInt32(0x1000, 0x480));
-        Assert.Throws<NotSupportedException>(() => CreateConfigured(0, 4, 0x4000_0000).WriteUInt32(0x1000, 0x80));
         Assert.Throws<NotSupportedException>(() => CreateConfigured(0x800, 3, 0x4000_0000).WriteUInt32(0x1000, 0x80));
         Assert.Throws<NotSupportedException>(() => CreateConfigured(0x800, 4, 0x4000_0001).WriteUInt32(0x1000, 0x80));
         M2Cde invalidAddress = CreateConfigured(0x800, 4, 0x4000_0000);

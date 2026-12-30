@@ -103,6 +103,55 @@ public sealed class M2BootTraceTests
     }
 
     [Fact]
+    public void Machine_HomeFz35sBiosBootsSignedPrototypeDiscToBannerWithLocalMedia()
+    {
+        const string isoPath = @"J:\3DO_M2\ponponland.iso";
+        if (!File.Exists(isoPath))
+        {
+            return;
+        }
+
+        string? biosPath = File.Exists(@"J:\3DO_M2\3do_m2.zip")
+            ? @"J:\3DO_M2\3do_m2.zip"
+            : File.Exists(@"G:\MAME\MAME Roms\3do_m2.zip") ? @"G:\MAME\MAME Roms\3do_m2.zip" : null;
+        if (biosPath is null)
+        {
+            return;
+        }
+
+        byte[]? bootRom = TryReadZipEntry(biosPath, "fz35_jpn.bin");
+        if (bootRom is null)
+        {
+            return;
+        }
+
+        using IDiscSource rawDisc = DiscImageFactory.Open(isoPath, chdReadAheadHunks: 2);
+        using var disc = new SingleDataTrackDisc(rawDisc);
+        var machine = new M2Machine(M2BoardConfig.CreateHomeFz35s(), bootRom, disc: disc);
+        machine.RunMilliseconds(10000);
+
+        M2RawFrame frame = machine.Vdu.RenderFrame(0);
+        Assert.Equal(768, frame.Width);
+        Assert.Equal(262, frame.Height);
+        Assert.Equal(new M2FrameCrop(112, 18, 640, 240), frame.Crop!.Value);
+        Span<uint> pixels = MemoryMarshal.Cast<byte, uint>(frame.Pixels.Span);
+        int nonBlack = 0;
+        for (int y = 18; y < 258; y++)
+        {
+            int row = y * 768;
+            for (int x = 112; x < 752; x++)
+            {
+                if (pixels[row + x] != 0xFF00_0000u)
+                {
+                    nonBlack++;
+                }
+            }
+        }
+
+        Assert.InRange(nonBlack, 100_000, 640 * 240);
+    }
+
+    [Fact]
     public void HomePrototypeIsos_MountWithOperaFileSystem()
     {
         const string multimegaPath = @"J:\3DO_M2\multimega.iso";
@@ -331,6 +380,41 @@ public sealed class M2BootTraceTests
     private static byte[]? TryReadBootRom()
     {
         return TryReadZipEntry(@"G:\MAME\MAME Roms\polystar.zip", "623b01.8q");
+    }
+
+    private sealed class SingleDataTrackDisc : ITrackedDiscSource
+    {
+        private readonly IDiscSource _inner;
+
+        public SingleDataTrackDisc(IDiscSource inner)
+        {
+            _inner = inner;
+            Tracks = [new DiscTrack(1, DiscTrackKind.Data, 0, inner.SectorCount, inner.SectorSize)];
+        }
+
+        public IReadOnlyList<DiscTrack> Tracks { get; }
+
+        public int TotalSectorCount => _inner.SectorCount;
+
+        public int SectorCount => _inner.SectorCount;
+
+        public int SectorSize => _inner.SectorSize;
+
+        public void ReadSector(int lba, Span<byte> destination)
+        {
+            _inner.ReadSector(lba, destination);
+        }
+
+        public int ReadTrackSector(int lba, Span<byte> destination)
+        {
+            _inner.ReadSector(lba, destination[..2048]);
+            return 2048;
+        }
+
+        public void Dispose()
+        {
+            _inner.Dispose();
+        }
     }
 
     private static byte[]? TryReadZipEntry(string zipPath, string entryName)

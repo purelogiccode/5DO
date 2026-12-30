@@ -15,7 +15,7 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 9;
+    private const uint StateVersion = 10;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
@@ -72,7 +72,7 @@ public sealed class M2Machine
         Dspp = new M2Dspp();
         Ymz280B = config.HasYmz280b ? new M2Ymz280B(ymz280bRom) : null;
         Eeprom = new M2Eeprom93C46(Scheduler, eepromImage);
-        Cde = new M2Cde(Scheduler, BusCpu1, config.SystemConfig);
+        Cde = new M2Cde(Scheduler, BusCpu1, config.SystemConfig, config.HasLccd ? disc : null, config.HasLccd);
         Cr589 = new M2Cr589(Scheduler, disc);
         Cr589.IrqHandler = state => _ataIrq = state;
         Timekeeper = config.HasTimekeeper ? new M2M48T58(Scheduler, timekeeperImage) : null;
@@ -481,7 +481,7 @@ public sealed class M2Machine
             Cpu2.NotifyCodeWrite(address, width);
         };
         Cde.InterruptHandler = state => PowerBus.SetInterruptLine(3, state);
-        Cde.ResetCpu1Handler = Cpu1.Reset;
+        Cde.ResetCpu1Handler = Cpu1.SoftReset;
         Te.GeneralInterruptHandler = state => PowerBus.SetInterruptLine(27, state);
         Te.DeferredInstructionInterruptHandler = state => PowerBus.SetInterruptLine(28, state);
         Te.ImmediateInstructionInterruptHandler = state => PowerBus.SetInterruptLine(29, state);

@@ -43,6 +43,9 @@ public sealed class M2BoardConfig
     /// <summary>Gets the CDE system configuration register value (arcade boards).</summary>
     public uint SystemConfig { get; init; } = M2Cde.ArcadeSystemConfig;
 
+    /// <summary>Gets a value indicating whether the CDE has an internal LCCD drive attached.</summary>
+    public bool HasLccd { get; init; }
+
     /// <summary>Creates the 3DO M2 home FZ-35S/FZ-21S board configuration.</summary>
     /// <returns>The home M2 configuration.</returns>
     public static M2BoardConfig CreateHomeFz35s()
@@ -61,6 +64,7 @@ public sealed class M2BoardConfig
             GunXMax = 639,
             GunYMax = 239,
             SystemConfig = M2Cde.HomeSystemConfig,
+            HasLccd = true,
         };
     }
 

@@ -175,8 +175,9 @@ they are local-only and must not be committed because they contain game code.
   the PPC 64-bit lane mask, Triangle Engine register/write-mode/interrupt/list-command/
   state tests, MAME-hash rendering tests for solid/16-32 bpp/strip-fan/textured/
   perspective/bilinear/multiply/blend/Z/clip/dither/compressed-TEXLOAD scenarios, and
-  local-media-gated Polystars boot/500 ms render tests, FZ-35S BIOS boot-screen test,
-  and home-prototype ISO mount tests (skip cleanly without local media). The M1 trace
+  local-media-gated Polystars boot/500 ms render tests, FZ-35S BIOS boot-screen and
+  signed prototype CD-boot banner tests, and home-prototype ISO mount tests (skip
+  cleanly without local media). The M1 trace
   replay stops at the first `MSR[POW]` sleep
   state because local MAME 0.289 executes the POW idle loop while the pinned reference
   tree sleeps until an interrupt; the C# core follows the pinned tree.
@@ -370,11 +371,16 @@ they are local-only and must not be committed because they contain game code.
 - New home/prototype OperaFS images (`multimega.iso`, `poly-wip4.iso`, `ponponland.iso`)
   mount with the existing parser, and `portfolio_os_m2-master.zip` / `m2 src
   pre-release.zip` locally document the bootcode, Portfolio OS, hardware registers and
-  LCCD CD protocol. The next boot blocker is home CD: CDE `CDE_CD_CMD_WRT` /
-  `CDE_CD_STS_RD` command/status FIFOs, CD DMA channels, CDSFL/DMAC interrupts, and
-  esoteric LCCD drive commands used by DIPIR to load `System.m2`/OS. `imsa racing.chd`
-  does not mount because its sector-0 volume header is shifted by 16 bytes (old dump
-  padding artifact), not because of an OperaFS parser gap.
+  LCCD CD protocol. The home CD path is now implemented in original C#: CDE
+  `CDE_CD_CMD_WRT` / `CDE_CD_STS_RD` command/status FIFOs, 8/16-bit BioBus DMA, CD DMA
+  channels, `CDE_RESET_CNTL` soft reset, and `M2LccdDrive` (READ_ID, MECH_TYPE,
+  reports, TOC/Q reports, sector DMA, GET_WDATA). The verified FZ-35S BIOS boots the
+  RSA-signed `ponponland.iso` prototype through DIPIR/OperaFS/`System.m2` to a full
+  640x240 banner frame at 10 s emulated (media-gated test); unsigned `multimega.iso`
+  is rejected by the retail RSA check. State version 10 covers the new CDE/LCCD state.
+  Remaining home work: 480i interlace, home I/O/PCMCIA storage, and other prototype
+  media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
+  by 16 bytes (old dump padding artifact), not because of an OperaFS parser gap.
 
 ### M6 Polystars/Total Vice gameplay validation and checkpoints
 
