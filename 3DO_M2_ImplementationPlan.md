@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 231 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 232 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -74,8 +74,9 @@ Landed on the branch:
   save/resume test, an Evil Night gun-coordinate/trigger/reload save/resume test, a
   Hell Night gun-coordinate/trigger/skeleton save/resume test, a Battle Tryst
   service-menu BOOKKEEPING clock/save-resume test, and a Heat of Eleven '98
-  service-menu SYSTEM CLOCK save/resume test, and an Evil Night service-menu SYSTEM CLOCK
-  save/resume test; 3,686 solution tests passing); all six arcade sets
+  service-menu SYSTEM CLOCK save/resume test, an Evil Night service-menu SYSTEM CLOCK
+  save/resume test, and a Hell Night service-menu SYSTEM CLOCK save/resume test; 3,687
+  solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -331,8 +332,7 @@ and the ISO 32-band synthesis filter bank; 12 ffmpeg streams match within 1 LSB 
 MPEG audio decoding is guest/Portfolio software, this adds no `M2Machine` state or
 hardware routing (machine state remained version 26 at that pass). Battle Tryst
 character-select/gameplay checkpoints are now pinned in `M2GameplayCheckpointTests`;
-remaining: Hell Night service-menu validation, further Battle Tryst/Heat/Evil service
-pages, and title integration docs.
+remaining: broader service-menu page validation and title integration docs.
 
 ### C2. Audio parity
 - ~~Match MAME's default YMZ280B stream resampling (lofi/HQ configuration as applicable).~~
@@ -379,8 +379,9 @@ pages, and title integration docs.
   (through 45 s); Evil Night and Hell Night additionally pin centered light-gun X/Y
   plus repeated trigger input from 44 s through the 46-52 s/44-55 s cinematic and
   gameplay transitions into the 55-65 s `RELOAD YOUR GUN`/skeleton checkpoints with
-  save/resume parity. Evil Night's service-menu `ADJUST SYSTEM CLOCK` page is pinned with save/resume parity; Hell Night's service menu, YMZ audio, richer aim/reload-sensor
-  behavior, and 512×384 ArcRes gameplay checks remain.
+  save/resume parity. Evil Night and Hell Night service-menu `ADJUST SYSTEM CLOCK`
+  pages are pinned with save/resume parity; Hell Night YMZ audio, richer
+  aim/reload-sensor behavior, and 512×384 ArcRes gameplay checks remain.
 - **Total Vice:** regional AAB/JAD/UAC CHDs and AAC/EAC raw cue/bin dumps are pinned at
   the same 1 s color bars and 5-10 s solid-green stop screen as MAME (MAME flags
   AAB/JAD/UAC clones not working/BAD_DUMP), with save/resume parity; working regional
@@ -595,6 +596,19 @@ and the gun trigger activates the selected check); seven 100 ms P1 Start pulses 
 byte-identical frames, audio, and state. A local MAME 0.289 service-input run is
 pixel-identical at 23.5/24.5 s; its 25.5-31 s clock page differs only in the date/time
 value lines (1,440-1,488 pixels within y49-119) because MAME displays the host wall
+clock while the deterministic C# core shows 2000-01-01 00:00:25..30. Machine state
+remains version 29.
+
+**Update 2026-12-31 (Hell Night service menu):** a 200 ms `Service` pulse at 22 s
+opens the 11-item service `MAIN MENU` (no DIP-switch row; default cursor `I/O CHECK`,
+Start cycles items and the gun trigger activates the selection); six 100 ms P1 Start
+pulses at 23.0-24.0 s select `BOOKKEEPING`, and a 100 ms P1 gun-trigger pulse at 24.8 s
+opens `ADJUST SYSTEM CLOCK` (`DATE 2000/1/1 SAT`, `TIME 0:01:00`, running GMT
+`0:00:25..30` over 25-31 s). Media-gated `M2HellNightServiceMenuTests` pins
+23.5/24.5/25.5/27/29/31 s frame hashes and save at 29 s resumed to 31 s with
+byte-identical frames, audio, and state. A local MAME 0.289 service-input run is
+pixel-identical at 23.5/24.5 s; its 25.5-31 s clock page differs only in the date/time
+value lines (1,323-1,357 pixels within y73-179) because MAME displays the host wall
 clock while the deterministic C# core shows 2000-01-01 00:00:25..30. Machine state
 remains version 29.
 
@@ -919,8 +933,8 @@ Test expansion targets:
    regional shared-stop checkpoints, an Evil Night gun-coordinate/trigger/reload
    checkpoint, a Hell Night gun-coordinate/trigger/skeleton checkpoint, a Battle Tryst
    service-menu BOOKKEEPING clock checkpoint, a Heat of Eleven '98 service-menu
-   SYSTEM CLOCK checkpoint, and an Evil Night service-menu SYSTEM CLOCK checkpoint.
-   Next home
+   SYSTEM CLOCK checkpoint, an Evil Night service-menu SYSTEM CLOCK checkpoint, and a
+   Hell Night service-menu SYSTEM CLOCK checkpoint. Next home
    work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
    remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has
