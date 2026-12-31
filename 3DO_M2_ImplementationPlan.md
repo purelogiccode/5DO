@@ -79,8 +79,8 @@ Landed on the branch:
   Night AimUp-reload/continue save/resume test, an Evil Night 40-65 s gameplay
   audio hash/RMS parity test, a Hell Night 40-65 s gameplay audio hash/RMS test, and a
   Hell Night 40-58 s no-trigger audio hash/RMS parity test, and a Heat of Eleven '98
-  40-65 s gameplay audio hash/RMS test, and an Evil Night AimUp-reload/continue/game-over
-  save/resume test; 3,693 solution tests passing); all six arcade sets
+  40-65 s gameplay audio hash/RMS test, and Evil Night/Hell Night AimUp-reload
+  continue/game-over save/resume tests; 3,693 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -383,8 +383,9 @@ remaining: broader service-menu page validation and title integration docs.
   (through 45 s); Evil Night and Hell Night additionally pin centered light-gun X/Y
   plus repeated trigger input from 44 s through the 46-52 s/44-55 s cinematic and
   gameplay transitions into the 55-65 s `RELOAD YOUR GUN`/skeleton checkpoints, then
-  AimUp reload pulses from 65.3 s through the 65-80 s continue/game-over checkpoints,
-  with save/resume parity. Evil Night and Hell Night service-menu `ADJUST SYSTEM CLOCK`
+  AimUp reload pulses from 65.3 s through Evil Night's 65-80 s continue/game-over
+  checkpoints and Hell Night's 65-104 s red-damage/continue/game-over checkpoints, with
+  save/resume parity and MAME pixel parity at the late checkpoints. Evil Night and Hell Night service-menu `ADJUST SYSTEM CLOCK`
   pages are pinned with save/resume parity; Hell Night YMZ audio, richer
   aim/P2 reload behavior, and 512×384 ArcRes gameplay checks remain.
 - **Total Vice:** regional AAB/JAD/UAC CHDs and AAC/EAC raw cue/bin dumps are pinned at
@@ -572,8 +573,12 @@ script with 100 ms P1 `AimUp` pulses every 1 s from 65.3 s enters the skeleton c
 continue countdown at 66 s (`CONTINUE 19`), counts down through 67-78 s, and reaches
 `GAME OVER` at 80 s. Media-gated `M2EvilNightReloadTests` pins
 65/66/67/68/70/72/74/76/78/80 s frame hashes and save at 70 s resumed to 80 s with
-byte-identical frames, audio, and state; MAME parity for the moving 65-80 s combat
-frames remains open. Machine state remains version 29.
+byte-identical frames, audio, and state. A local MAME 0.289 reload probe (equivalent
+`AimUp` via `GUNY1=0` during the 100 ms pulses, centered `120` otherwise) is
+pixel-identical at 65/67/68/70/74/78/80 s; 66 s differs only by MAME's periodic
+snapshot callback landing after the countdown tick (`CONTINUE 18` vs 19), and 72/76 s
+differ only in skeleton animation phase from the 1-15 ms callback offset. Machine state
+remains version 29.
 
 **Update 2026-12-31 (Hell Night gun input):** Hell Night with centered 512x384
 light-gun coordinates (`GunX=256`, `GunY=192`) and the same 100 ms trigger pulse every
@@ -589,11 +594,14 @@ lands on the next skeleton animation frame. Machine state remains version 29.
 
 **Update 2026-12-31 (Hell Night AimUp reload):** continuing the same centered-coordinate
 script with 100 ms P1 `AimUp` pulses every 1 s from 65.3 s exercises the mercury-switch
-reload path during skeleton combat, extending gameplay through 66-78 s and into the
-red-damage/continue countdown (`CONTINUE 19` at 80 s). Media-gated
-`M2HellNightReloadTests` pins 65/66/67/68/70/72/74/76/78/80 s frame hashes and save at
-70 s resumed to 80 s with byte-identical frames, audio, and state; MAME parity for the
-moving 65-80 s combat frames remains open. Machine state remains version 29.
+reload path during skeleton combat, extending gameplay through 66-78 s, the red-damage
+frame, the `CONTINUE 19` countdown at 80 s, and `GAME OVER` at 100 s (held through
+104 s). Media-gated `M2HellNightReloadTests` pins 65/66/67/68/70/72/74/76/78/80 s and
+every even second 82-104 s, with save at 90 s resumed to 104 s byte-identical for frames,
+audio, and state. A local MAME 0.289 reload probe (equivalent `AimUp` via `GUNY1=0`
+during pulses, centered `192` otherwise) is pixel-identical at every even-second
+checkpoint from 80 to 104 s including `GAME OVER` (as well as 66/68/70/74/76 s); 65/72/78 s
+differ only in animation/callback phase. Machine state remains version 29.
 
 **Update 2026-12-31 (Hell Night gameplay audio):** C# and MAME native 44.1 kHz captures
 over the same 40-65 s gun script (aligned at +8 samples) match overall L/R RMS
@@ -1000,7 +1008,7 @@ Test expansion targets:
    service-menu BOOKKEEPING clock checkpoint, a Heat of Eleven '98 service-menu
    SYSTEM CLOCK checkpoint, an Evil Night service-menu SYSTEM CLOCK checkpoint, and a
    Hell Night service-menu SYSTEM CLOCK checkpoint, an Evil Night AimUp-reload
-   game-over checkpoint, a Hell Night AimUp-reload through 80 s continue-screen
+   game-over checkpoint, a Hell Night AimUp-reload through 104 s game-over
    checkpoint, an Evil Night 40-65 s gameplay audio
    capture checkpoint, a Hell Night 40-65 s gameplay audio capture checkpoint, a
    Hell Night 40-58 s no-trigger audio parity checkpoint, and a Heat of Eleven '98

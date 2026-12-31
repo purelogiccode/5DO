@@ -527,8 +527,10 @@ they are local-only and must not be committed because they contain game code.
   script and adding 100 ms P1 `AimUp` pulses every 1 s from 65.3 s enters the skeleton
   continue countdown at 66 s (`CONTINUE 19`), counts down through 67-78 s, and reaches
   `GAME OVER` at 80 s; exact-ms 65-80 s hashes are pinned and save at 70 s resumed to
-  80 s is byte-identical for frames, audio, and state (MAME parity for these moving
-  combat frames remains open). Hell Night 40-65 s audio is pinned by `M2HellNightAudioTests`: against a native
+  80 s is byte-identical for frames, audio, and state. A local MAME 0.289 reload probe
+  (equivalent `AimUp` via `GUNY1=0` during pulses, centered `120` otherwise) is
+  pixel-identical at 65/67/68/70/74/78/80 s; 66 s differs only in countdown callback
+  phase and 72/76 s in skeleton animation phase. Hell Night 40-65 s audio is pinned by `M2HellNightAudioTests`: against a native
   44.1 kHz MAME WAV over the same gun script (aligned at +8 samples), overall L/R RMS
   is 653.7/631.4 vs 653.6/632.3; outside the 56.4-57.6 s skeleton transition waveform
   correlation is 0.9916/0.9910 (most 2 s windows 0.999 at best lags 8-9, residual ~83).
@@ -553,10 +555,14 @@ they are local-only and must not be committed because they contain game code.
   and 65 s matches MAME's 64.99 s frame while MAME's 65.009 s callback lands on the next
   skeleton animation frame. Hell Night AimUp reload is exercised by
   `M2HellNightReloadTests`: keeping the trigger script and adding 100 ms P1 `AimUp`
-  pulses every 1 s from 65.3 s drives skeleton combat through 66-78 s and the red-damage
-  frame into the 80 s `CONTINUE 19` countdown; exact-ms 65-80 s hashes are pinned and
-  save at 70 s resumed to 80 s is byte-identical for frames, audio, and state (MAME
-  parity for these moving combat frames remains open). Heat of Eleven '98 now also has
+  pulses every 1 s from 65.3 s drives skeleton combat through 66-78 s, the red-damage
+  frame, the 80 s `CONTINUE 19` countdown, and `GAME OVER` at 100 s (held through
+  104 s); exact-ms hashes at 65/66/67/68/70/72/74/76/78/80 s and every even second
+  82-104 s are pinned and save at 90 s resumed to 104 s is byte-identical for frames,
+  audio, and state. A local MAME 0.289 reload probe (equivalent `AimUp` via `GUNY1=0`
+  during pulses, centered `192` otherwise) is pixel-identical at every even-second
+  checkpoint 80-104 s including `GAME OVER` (also 66/68/70/74/76 s); 65/72/78 s differ
+  only in animation/callback phase. Heat of Eleven '98 now also has
   a media-gated
   `M2HeatOfElevenGameplayTests` checkpoint: coin at 24 s, start at 25 s, and P1 Button A
   at 27 s (200 ms holds) select Brazil on team select, pass SELECT A VIEW (countdown 8

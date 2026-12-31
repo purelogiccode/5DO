@@ -16,7 +16,7 @@ public sealed class M2HellNightReloadTests
     private const string HellChd = @"G:\MAME\MAME CHDs\evilngt\810eaa02.chd";
 
     [Fact]
-    public void HellNight_AimUpReloadExtendsSkeletonGameplayAndSaveStateResumes()
+    public void HellNight_AimUpReloadExtendsSkeletonGameplayThroughGameOverAndSaveStateResumes()
     {
         if (!File.Exists(EvilZip) || !File.Exists(HellZip) || !File.Exists(HellChd))
         {
@@ -45,9 +45,9 @@ public sealed class M2HellNightReloadTests
         var audioAfterSave = new HashingAudioSink();
         byte[]? savedState = null;
         uint savedFrameHash = 0;
-        const ulong saveMs = 70_000;
-        const ulong endMs = 80_000;
-        ulong[] checkpointTimes = [65_000, 66_000, 67_000, 68_000, 70_000, 72_000, 74_000, 76_000, 78_000, 80_000];
+        const ulong saveMs = 90_000;
+        const ulong endMs = 104_000;
+        ulong[] checkpointTimes = [65_000, 66_000, 67_000, 68_000, 70_000, 72_000, 74_000, 76_000, 78_000, 80_000, 82_000, 84_000, 86_000, 88_000, 90_000, 92_000, 94_000, 96_000, 98_000, 100_000, 102_000, 104_000];
 
         for (ulong ms = 0; ms < endMs; ms++)
         {
@@ -79,7 +79,19 @@ public sealed class M2HellNightReloadTests
         Assert.Equal(0xC5B5_7D95u, checkpoints[76_000]);
         Assert.Equal(0x0F55_7D80u, checkpoints[78_000]);
         Assert.Equal(0x2B8D_3076u, checkpoints[80_000]);
-        Assert.Equal(finalFrameHash, checkpoints[80_000]);
+        Assert.Equal(0x0102_2965u, checkpoints[82_000]);
+        Assert.Equal(0xBF5A_12BCu, checkpoints[84_000]);
+        Assert.Equal(0x1F78_D434u, checkpoints[86_000]);
+        Assert.Equal(0x4C0F_3C73u, checkpoints[88_000]);
+        Assert.Equal(0x4C4B_264Eu, checkpoints[90_000]);
+        Assert.Equal(0xA0DB_EED2u, checkpoints[92_000]);
+        Assert.Equal(0x151C_C779u, checkpoints[94_000]);
+        Assert.Equal(0x0B77_350Bu, checkpoints[96_000]);
+        Assert.Equal(0x948B_7AF5u, checkpoints[98_000]);
+        Assert.Equal(0xA736_FBC6u, checkpoints[100_000]);
+        Assert.Equal(0xA736_FBC6u, checkpoints[102_000]);
+        Assert.Equal(0xA736_FBC6u, checkpoints[104_000]);
+        Assert.Equal(finalFrameHash, checkpoints[104_000]);
         Assert.True(audioAfterSave.SampleCount > 0);
 
         using ITrackedDiscSource restoredDisc = OpenDisc();
