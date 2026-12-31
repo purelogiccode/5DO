@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 235 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 236 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -77,8 +77,9 @@ Landed on the branch:
   service-menu SYSTEM CLOCK save/resume test, an Evil Night service-menu SYSTEM CLOCK
   save/resume test, a Hell Night service-menu SYSTEM CLOCK save/resume test, and a Hell
   Night AimUp-reload/continue save/resume test, an Evil Night 40-65 s gameplay
-  audio hash/RMS parity test, and a Hell Night 40-65 s gameplay audio hash/RMS test;
-  3,690 solution tests passing); all six arcade sets
+  audio hash/RMS parity test, a Hell Night 40-65 s gameplay audio hash/RMS test, and a
+  Hell Night 40-58 s no-trigger audio hash/RMS parity test; 3,691 solution tests
+  passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -588,14 +589,22 @@ moving 65-80 s combat frames remains open. Machine state remains version 29.
 over the same 40-65 s gun script (aligned at +8 samples) match overall L/R RMS
 (653.7/631.4 vs 653.6/632.3); outside the 56.4-57.6 s skeleton transition the waveform
 correlation is 0.9916/0.9910 (residual RMS ~83) and most 2 s windows reach 0.999 at
-best lags 8-9. Within 56.4-57.6 s the non-CD-DA DSPP component (YMZ silent there) is
-the same waveform shifted by ~2224 samples (~50.4 ms) in C# while CD-DA remains
-aligned; the C# 56.5 s skeleton transition frame also differs by 60,548 pixels from
-MAME and settles by 57.0 s (146 pixels), so the localized DSPP/transition timing
-delta remains open. Disabling YMZ280B isolates substantial contributions (total 102.6
+best lags 8-9. Within 56.4-57.6 s the non-CD-DA DSPP component (YMZ silent there)
+appears shifted by ~2224 samples (~50.4 ms) in the triggered capture; follow-up
+isolated this to the programmatic MAME trigger pulse, which applies on MAME's next
+input frame during the 56.5 s skeleton transition and shifts the resulting
+interaction/sound event ~2224 samples later. Disabling YMZ280B isolates substantial
+contributions (total 102.6
 RMS; 50-52 s correlation 0.992->0.917 with 234 RMS, 54-56 s 0.9995->0.763 with 176
 RMS). Media-gated `M2HellNightAudioTests` pins 1,102,505 captured frames, FNV-1a hash
-`0x212996A64491CFE3`, and L/R sum-of-squares. Machine state remains version 29.
+`0x212996A64491CFE3`, and L/R sum-of-squares. Running the same 40-58 s script without
+triggers gives exact sample-for-sample parity through 55.0-57.5 s (residual 0; overall
+L/R correlation
+0.9955/0.9956, residual RMS 60.7, 54 s residual 12.3) and is invariant across
+`-nothrottle`, throttled, and `-nodrc` MAME runs; media-gated
+`M2HellNightNoTriggerAudioTests` pins 793,804 frames, FNV-1a hash
+`0xD4BCFFDB584152F3`, and L/R sum-of-squares. No DSPP emulation delta remains.
+Machine state remains version 29.
 
 **Update 2026-12-31 (Battle Tryst service menu):** a 200 ms `Service` pulse at 22 s
 opens the service `MAIN MENU` (default cursor `GAME MODE`); a 200 ms Up pulse at 24 s
@@ -968,11 +977,11 @@ Test expansion targets:
    SYSTEM CLOCK checkpoint, an Evil Night service-menu SYSTEM CLOCK checkpoint, and a
    Hell Night service-menu SYSTEM CLOCK checkpoint, a Hell Night AimUp-reload
    through 80 s continue-screen checkpoint, an Evil Night 40-65 s gameplay audio
-   capture checkpoint, and a Hell Night 40-65 s gameplay audio capture checkpoint.
-   Next home
+   capture checkpoint, a Hell Night 40-65 s gameplay audio capture checkpoint, and a
+   Hell Night 40-58 s no-trigger audio parity checkpoint. Next home
    work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
-   remaining audio work is Heat of Eleven/Battle Tryst audio validation and follow-up
-   on Hell Night's localized 56.4-57.6 s DSPP/transition audio delta (Evil Night
-   40-65 s gameplay audio is MAME-matched and Hell Night 40-65 s audio is pinned;
-   MPEG-1 Layer II audio has the standalone `M2Mpeg1AudioDecoder` codec).
+   remaining audio work is Heat of Eleven/Battle Tryst audio validation (Evil Night
+   40-65 s gameplay audio and Hell Night 40-65 s triggered/40-58 s no-trigger audio are
+   MAME-matched and pinned; MPEG-1 Layer II audio has the standalone
+   `M2Mpeg1AudioDecoder` codec).

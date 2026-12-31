@@ -516,13 +516,16 @@ they are local-only and must not be committed because they contain game code.
   44.1 kHz MAME WAV over the same gun script (aligned at +8 samples), overall L/R RMS
   is 653.7/631.4 vs 653.6/632.3; outside the 56.4-57.6 s skeleton transition waveform
   correlation is 0.9916/0.9910 (most 2 s windows 0.999 at best lags 8-9, residual ~83).
-  Inside 56.4-57.6 s the non-CD/DSPP component (YMZ silent there) is the same waveform
-  shifted ~2224 samples (~50.4 ms) in C# while CD-DA stays aligned; the C# 56.5 s
-  skeleton frame also differs by 60,548 pixels from MAME and settles by 57.0 s (146
-  pixels), leaving a localized DSPP/transition timing delta open. Disabling YMZ280B
-  isolates 102.6 RMS overall (50-52 s correlation 0.992->0.917 with 234 RMS; 54-56 s
-  0.9995->0.763 with 176 RMS). The test pins 1,102,505 captured frames, FNV-1a hash
-  `0x212996A64491CFE3`, and L/R sum-of-squares.
+  Follow-up isolated the 56.4-57.6 s non-CD/DSPP delta to the programmatic MAME trigger
+  pulse applying on its next input frame during the 56.5 s skeleton transition; the
+  same 40-58 s script without triggers matches sample-for-sample through 55.0-57.5 s
+  (residual 0; overall L/R correlation 0.9955/0.9956, residual 60.7, 54 s residual
+  12.3) across nothrottle, throttled, and `-nodrc` MAME runs, leaving no DSPP emulation
+  delta. Disabling YMZ280B isolates 102.6 RMS overall (50-52 s correlation 0.992->0.917
+  with 234 RMS; 54-56 s 0.9995->0.763 with 176 RMS). `M2HellNightAudioTests` pins
+  1,102,505 frames, FNV-1a hash `0x212996A64491CFE3`, and L/R sum-of-squares;
+  `M2HellNightNoTriggerAudioTests` pins 793,804 frames, FNV-1a hash
+  `0xD4BCFFDB584152F3`, and L/R sum-of-squares.
   Hell Night gun input is exercised by `M2HellNightGunTests`: centered 512x384
   coordinates (`GunX=256`, `GunY=192`) and 100 ms trigger pulses every 500 ms from 44 s
   move through the 44-55 s cutscene and 58-65 s skeleton gameplay/`RELOAD YOUR GUN`
@@ -553,9 +556,8 @@ they are local-only and must not be committed because they contain game code.
   MPEG-1 video decoding and end-to-end VDU display hashes/save-resume parity are
   implemented and locally validated (see the MPEG section below), while deeper P2
   reload/aiming behavior and other-title gameplay checkpoints remain; Heat of
-  Eleven/Battle Tryst audio parity, follow-up on Hell Night's localized 56.4-57.6 s
-  DSPP/transition delta, and MPEG Layer II title integration remain open (MPEG Layer
-  II audio has a standalone pure-C# decoder validated against ffmpeg).
+  Eleven/Battle Tryst audio parity and MPEG Layer II title integration remain open
+  (MPEG Layer II audio has a standalone pure-C# decoder validated against ffmpeg).
 - Total Vice regional coverage (`M2TotalViceRegionalTests`): local AAB (`totlvica.zip` +
   `639aab01.chd`), JAD (`totlvicj.zip` + `639jad01.chd`), and UAC (`totlvicu.zip` +
   `639uac01.chd`) share parent `totlvice.zip` EEPROM/boot/YMZ and reach the 1 s
