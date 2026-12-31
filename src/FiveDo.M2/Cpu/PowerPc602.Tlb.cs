@@ -39,6 +39,7 @@ public sealed partial class PowerPc602
 
     private void FlushVtlbDynamic()
     {
+        InvalidateProtectionOnlyCache();
         if (_vtlbTable is null || _vtlbLive is null)
         {
             return;

@@ -410,6 +410,45 @@ public sealed class PowerPc602ProtectionOnlyTests
     }
 
     [Fact]
+    public void ProtectionOnly_CacheHitsUpdateLruAndRevalidateOnTlbLoad()
+    {
+        PowerPc602 cpu = CreateCpu(out M2Memory memory);
+        cpu.Spr[SprHid0] = 0x81;
+        cpu.Sr[0] = 0x4000_0000; // Ks=1
+        LoadTlb(cpu, memory, 0x3000, instruction: false, rpa: 0xFFFF_FFFF, way1: false);
+        LoadTlb(cpu, memory, 0x0020_3000, instruction: false, rpa: 0xFFFF_FFFF, way1: true);
+        cpu.Msr = 0x10;
+
+        Assert.Equal(0x3000u, cpu.TranslateAddress(0x3000, M2CpuAccessType.Read));
+        Assert.Equal(0x0020_3000u, cpu.TranslateAddress(0x0020_3000, M2CpuAccessType.Read));
+        // A cached hit on way 0 sets the LRU bit to prefer way 1 for replacement.
+        Assert.Equal(0x3000u, cpu.TranslateAddress(0x3000, M2CpuAccessType.Read));
+
+        cpu.Pc = 0;
+        memory.WriteUInt32(0, DForm(0x20, 5, 4, 0)); // lwz r5,0(r4)
+        cpu.Gpr[4] = 0x0040_3000; // same set 0, different tag -> miss selects way 1
+        cpu.Step();
+        Assert.Equal(0x0000_1100u, cpu.Pc);
+        Assert.Equal(0x0002_0000u, cpu.Srr1 & 0x0002_0000u);
+
+        LoadTlb(cpu, memory, 0x0040_3000, instruction: false, rpa: 0xEFFF_FFFF, way1: true);
+        cpu.Msr = 0x10;
+        System.Exception firstFault = Assert.ThrowsAny<System.Exception>(
+            () => cpu.TranslateAddress(0x0040_3000, M2CpuAccessType.Write));
+        System.Exception cachedFault = Assert.ThrowsAny<System.Exception>(
+            () => cpu.TranslateAddress(0x0040_3000, M2CpuAccessType.Write));
+        uint firstDsisr = (uint)firstFault.GetType().GetProperty("Dsisr")!.GetValue(firstFault)!;
+        uint cachedDsisr = (uint)cachedFault.GetType().GetProperty("Dsisr")!.GetValue(cachedFault)!;
+        Assert.Equal(0x0A00_0000u, firstDsisr);
+        Assert.Equal(firstDsisr, cachedDsisr);
+        Assert.Equal(0x0040_3000u, cpu.TranslateAddress(0x0040_3000, M2CpuAccessType.Read));
+
+        LoadTlb(cpu, memory, 0x0040_3000, instruction: false, rpa: 0xFFFF_FFFF, way1: true);
+        cpu.Msr = 0x10;
+        Assert.Equal(0x0040_3000u, cpu.TranslateAddress(0x0040_3000, M2CpuAccessType.Write));
+    }
+
+    [Fact]
     public void ProtectionOnly_StateRestoreContinuesTlbHandlerIdentically()
     {
         static PowerPc602 CreateHandlerCpu(out M2Memory memory)

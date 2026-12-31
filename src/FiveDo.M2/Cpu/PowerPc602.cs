@@ -509,6 +509,12 @@ public sealed partial class PowerPc602 : IM2Stateful
         }
 
         bool user = IsUserTranslationAccess();
+        if (IsProtectionOnlyMode()
+            && TryLookupProtectionOnlyCache(fetch, effectiveAddress, accessType))
+        {
+            return effectiveAddress;
+        }
+
         int transpriv = user ? 0 : 1;
         uint batBase = fetch ? SprIbat0U : SprDbat0U;
         for (int bat = 0; bat < 4; bat++)

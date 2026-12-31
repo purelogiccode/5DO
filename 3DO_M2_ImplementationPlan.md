@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 217 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 222 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -66,8 +66,9 @@ Landed on the branch:
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
   tests, 3 splitter-pod tests, 7 MPEG Layer II audio decoder tests, 2 LCCD
   digital-audio sector tests, 3 LCCD subcode-streaming/Q/DMA tests, 1 LCCD
-  speed/fine-pitch cadence test, and 14 PPC602 protection-only/TLB/TGPR tests;
-  3,672 solution tests passing); all six arcade sets
+  speed/fine-pitch cadence test, 15 PPC602 protection-only/TLB/TGPR/cache tests, and
+  4 media-gated M2 attract/save-resume tests (Evil Night, Heat of Eleven '98, Hell
+  Night, World Soccer Championship); 3,677 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -357,14 +358,18 @@ remaining: service-menu validation and title integration docs.
 - **Battle Tryst:** compressed TE loads are implemented (character-select/VS and
   gameplay checkpoints pinned); remaining attract/gameplay/service menus, FMV/intro
   with MPEG, save/NVRAM.
-- **Heat of Eleven '98:** Japanese team/team-select soft-lock behavior, service menu,
-  longer gameplay, residual animation-phase differences.
-- **Evil Night / Hell Night:** attract timing without inputs, gun mapping/gameplay,
-  service menus, YMZ audio, 512×384 ArcRes checks.
+- **Heat of Eleven '98:** attract/save-resume checkpoints pinned through 30 s;
+  Japanese team/team-select soft-lock behavior, service menu, longer gameplay, residual
+  animation-phase differences remain.
+- **Evil Night / Hell Night:** attract/save-resume checkpoints pinned through 30 s /
+  25 s with real PO/TLB translation; gun mapping/gameplay, service menus, YMZ audio,
+  and gameplay 512×384 ArcRes checks remain.
 - **Total Vice:** regional sets (JAD/AAB/AAC/EAC/UAC as applicable), long-run
   gameplay, audio transitions.
-- **World Soccer Championship JAA:** identify matching boot/protection media or record
-  the confirmed shared MAME/C# stopping point as a documented limitation.
+- **World Soccer Championship JAA:** raw JAA cue/bin with the Heat board config pins
+  DEVICE CHECK (`VER.: JAA`) and black-screen checkpoints at 5/10/12 s with save/resume
+  parity; identifying matching boot/protection media or recording the confirmed shared
+  MAME/C# stopping point remains.
 - Add parent/clone ROM/EEPROM/catalog resolution and regional-media parity tests.
 
 ### C4. Hardware-accurate extensions (decision-gated)
@@ -460,14 +465,31 @@ LRU updates drive SRR1[WAY]. The core models TGPR GPR0-3 remapping on TLB misses
 MTMSR, normal page-mode TLB hits with PP/NE/SE and C-bit store misses, BAT IBAT NE/SE
 checks, and SEBR/SER ESA gating in PO mode (plus ITLB/BAT SE checks). Architectural
 TLB entries, LRU masks, and the TGPR bank serialize in `M2Machine` state version 29;
-14 new tests cover key=0 identity, PO/key=1 misses and fences, two-way/LRU loads,
-`tlbie` mode-dependent set indexing, illegal `tlbia`, BAT/page TLB behavior, ESA
-SEBR/SER gating, TGPR/RFI restoration, and state continuation/round-trip. JIT blocks
-containing TLB loads now fall back to the interpreter and JIT faulting-instruction
-cycles match the interpreter. Real PO TLB handler timing shifts Battle Tryst's 30 s
-gameplay checkpoint from MAME's identity-map hashes to `0xA9D9EAAA` (save/resume at
-28 s→30 s remains byte-identical); Polystars and Total Vice checkpoints remain
-unchanged.
+15 directed tests cover key=0 identity, PO/key=1 misses and fences, two-way/LRU loads
+and cached-hit LRU updates, `tlbie` mode-dependent set indexing, illegal `tlbia`,
+BAT/page TLB behavior, ESA SEBR/SER gating, TGPR/RFI restoration, and state
+continuation/round-trip. JIT blocks containing TLB loads now fall back to the
+interpreter and JIT faulting-instruction cycles match the interpreter. Real PO TLB
+handler timing shifts Battle Tryst's 30 s gameplay checkpoint from MAME's identity-map
+hashes to `0xA9D9EAAA` (save/resume at 28 s→30 s remains byte-identical); Polystars and
+Total Vice checkpoints remain unchanged.
+
+**Update 2026-12-31 (PO cross-title validation/cache):** All probed arcade sets
+exercise real PO key=1 translation (`HID0=0x90C080`, `SR0=0x20000000`, user `MSR`
+with `PR=1`): by 30 s Evil Night performs ~472M PO translations, 27,438 TLB misses,
+and 399,015 `tlbld`/`tlbli` calls; Heat of Eleven ~425M/16,888/74,411; Hell Night
+~472M/26,338/398,523; World Soccer reaches ~570M/528/9,995 by 12 s. Frame hashes are
+unchanged from the pre-MMU baseline at every probed checkpoint and match the pinned
+MAME captures at Evil Night 5/10/15/20/25 s, Heat 1/5/10/15/20/25 s, Hell 5/10/15/20 s
+(1 s differs only by MAME's light-gun overlay), and World Soccer 5/10/12 s; the
+documented 30 s crowd/animation phase differences and 30 s/25 s baseline hashes are
+now pinned by four media-gated `M2AttractCheckpointTests` with byte-identical
+save-state resume. A host-only per-MMU PO translation cache (generation-invalidated
+on TLB/MMU context changes, preserving LRU ways and cached protection faults, not
+serialized) improves local title runtimes versus the pre-MMU baseline: Evil Night 30 s
+61.6→58.7 s (+4.7%), Heat 30 s 80.1→78.5 s (+1.9%), Hell Night 30 s 66.4→63.1 s
+(+5.0%), and World Soccer 12 s 26.0 s uncached→21.8 s (baseline 21.1 s). State version
+remains 29.
 
 ### E2. Home video and boot completion
 - ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
@@ -782,8 +804,10 @@ Test expansion targets:
    count state (state version 25), MPEG `VBSCONFIG`/`DRIVERTYPE` registers (state
    version 26), the control-port splitter pod setting (state version 27), LCCD
    raw subcode streaming with Q generation and its enable setting (state version 28),
-   and PPC602 architectural TLB/LRU/TGPR state with protection-only mode (state version
-   29). Next home work is physical/signed card media and persistence validation, the
+   PPC602 architectural TLB/LRU/TGPR state with protection-only mode (state version
+   29), the host-only generation-invalidated PO translation cache, and pinned
+   Evil Night/Heat of Eleven/Hell Night/World Soccer attract save/resume checkpoints.
+   Next home work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
    remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has
    the standalone `M2Mpeg1AudioDecoder` codec).

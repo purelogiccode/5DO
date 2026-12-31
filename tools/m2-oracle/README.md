@@ -443,17 +443,20 @@ they are local-only and must not be committed because they contain game code.
 - MAME's light-gun crosshair overlay is enabled briefly by default and appears in
   screenshots of early boot checkpoints for Evil Night/Hell Night, but not in the
   emulated framebuffer; compare framebuffer dumps or later checkpoints for exact game
-  parity. Battle Tryst's input-script character-select/gameplay checkpoint is now
-  pinned (see above); Battle Tryst, Heat of Eleven '98, Evil Night and Hell Night
-  still need service-menu validation; Battle Tryst MPEG-1 video decoding and
-  end-to-end VDU display hashes/save-resume parity are implemented and locally
-  validated (see the MPEG section below), while other-title gameplay checkpoints
-  remain; MPEG Layer II audio has a standalone pure-C# decoder validated against ffmpeg.
+  parity. Evil Night, Heat of Eleven '98, Hell Night and World Soccer attract
+  checkpoints/save-resume parity are now pinned in `M2AttractCheckpointTests`; Battle
+  Tryst's input-script character-select/gameplay checkpoint is pinned (see above).
+  Battle Tryst, Heat of Eleven '98, Evil Night and Hell Night still need service-menu
+  validation; Battle Tryst MPEG-1 video decoding and end-to-end VDU display
+  hashes/save-resume parity are implemented and locally validated (see the MPEG
+  section below), while other-title gameplay checkpoints remain; MPEG Layer II audio
+  has a standalone pure-C# decoder validated against ffmpeg.
 - `World Soccer Championship JAA` raw cue/bin mounts as OperaFS (9 entries, 7,758,673-byte
   `launchMe.m2`) and with the `heatof11` configuration matches MAME 0.289 at 5 s
-  `DEVICE CHECK` (`VER.: JAA`) and at the subsequent black screen (10 s); both stop at
-  the same point, so this Japanese variant needs matching board protection/boot media
-  or shares a MAME limitation.
+  `DEVICE CHECK` (`VER.: JAA`) and at the subsequent black screen (10/12 s); both stop
+  at the same point, so this Japanese variant needs matching board protection/boot
+  media or shares a MAME limitation. The 5/10/12 s frames and save/resume parity are
+  pinned in `M2AttractCheckpointTests`.
 
 ### Home FZ-35S prototype research (M9)
 
@@ -712,11 +715,27 @@ they are local-only and must not be committed because they contain game code.
   select EA[15:19]), `tlbld`/`tlbli`/`tlbie` and illegal `tlbia`, miss registers/ICMP/
   DCMP/HASH/SRR1, LRU/SRR1[WAY], TGPR GPR0-3 remapping, normal page TLB PP/NE/SE/C-bit
   handling, and SEBR/SER ESA gating. Architectural TLBs, LRU masks, and TGPR serialize
-  in machine state version 29. 14 committed tests cover key=0 identity, PO misses and
+  in machine state version 29. 15 committed tests cover key=0 identity, PO misses and
   fences, two-way/way-bit loads, tlbie, tlbia, key/PR selection, ESA gating, TGPR/RFI,
-  normal-page TLB cases, and state continuation/round-trip. JIT fallback for TLB load
-  instructions and fault-cycle parity were fixed; Battle Tryst's 30 s PO handler timing
-  checkpoint is now `0xA9D9EAAA` with save/resume still byte-identical.
+  normal-page TLB cases, cached-hit LRU/fault revalidation, and state
+  continuation/round-trip. JIT fallback for TLB load instructions and fault-cycle
+  parity were fixed; Battle Tryst's 30 s PO handler timing checkpoint is now
+  `0xA9D9EAAA` with save/resume still byte-identical.
+- Cross-title PO/TLB evidence (local, 2026-12-31): all probed sets run with
+  `HID0=0x90C080`, `SR0=0x20000000` (Kp=1) and user `PR=1`, populating both
+  architectural TLBs and executing real TLB-miss handlers. By 30 s Evil Night performs
+  ~472M PO key=1 translations, 27,438 misses and 399,015 `tlbld`/`tlbli` calls; Heat of
+  Eleven ~425M/16,888/74,411; Hell Night ~472M/26,338/398,523; World Soccer reaches
+  ~570M/528/9,995 by 12 s. C# frame hashes match the pinned MAME captures at Evil Night
+  5/10/15/20/25 s, Heat 1/5/10/15/20/25 s, Hell 5/10/15/20 s (1 s differs only by
+  MAME's crosshair overlay), and World Soccer 5/10/12 s; 30 s Evil/Heat and 25 s Hell
+  hashes are identical to the pre-MMU baseline and pinned with save/resume parity by
+  four media-gated `M2AttractCheckpointTests`. A host-only per-MMU PO translation cache
+  (generation tag invalidated on TLB loads/invalidates and MMU/SR0/BAT/HID0 writes,
+  preserving LRU way updates and cached protection faults, not serialized) improves
+  local title runtimes over the pre-MMU baseline: Evil Night 30 s 61.6→58.7 s,
+  Heat 30 s 80.1→78.5 s, Hell Night 30 s 66.4→63.1 s, World Soccer 12 s 26.0 s
+  uncached→21.8 s (baseline 21.1 s). No serialized-state change; state remains 29.
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
   persistence, keyboard control-port pod type, host-side pad audio routing,
   PAL/vertical-interpolation refinement, and

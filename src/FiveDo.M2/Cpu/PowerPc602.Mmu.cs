@@ -25,8 +25,17 @@ public sealed partial class PowerPc602
     private readonly ArchTlbEntry[] _itlb = new ArchTlbEntry[ArchTlbEntryCount];
     private readonly ArchTlbEntry[] _dtlb = new ArchTlbEntry[ArchTlbEntryCount];
     private readonly uint[] _tgpr = new uint[4];
+    private const uint PoCacheGenerationShift = 4;
+    private const uint PoCacheMaxGeneration = 0x0FFF_FFFFu;
+    private const uint PoCacheProtectionBit = 0x1u;
+    private const uint PoCacheWayBit = 0x2u;
+    private const uint PoCacheKeyBit = 0x4u;
+
     private uint _itlbLruMask;
     private uint _dtlbLruMask;
+    private uint[]? _poItlbCache;
+    private uint[]? _poDtlbCache;
+    private uint _poCacheGeneration = 1;
 
     private bool IsProtectionOnlyMode()
     {
@@ -102,6 +111,102 @@ public sealed partial class PowerPc602
         else
         {
             _dtlbLruMask = nextWay != 0 ? _dtlbLruMask | bit : _dtlbLruMask & ~bit;
+        }
+    }
+
+    private void InvalidateProtectionOnlyCache()
+    {
+        _poCacheGeneration++;
+        if (_poCacheGeneration <= PoCacheMaxGeneration)
+        {
+            return;
+        }
+
+        _poCacheGeneration = 1;
+        if (_poItlbCache is not null)
+        {
+            Array.Clear(_poItlbCache);
+        }
+
+        if (_poDtlbCache is not null)
+        {
+            Array.Clear(_poDtlbCache);
+        }
+    }
+
+    private bool TryLookupProtectionOnlyCache(
+        bool instruction,
+        uint effectiveAddress,
+        M2CpuAccessType accessType)
+    {
+        uint[]? cache = instruction ? _poItlbCache : _poDtlbCache;
+        if (cache is null)
+        {
+            return false;
+        }
+
+        uint entry = cache[effectiveAddress >> VtlbPageShift];
+        if ((entry >> (int)PoCacheGenerationShift) != _poCacheGeneration)
+        {
+            return false;
+        }
+
+        bool protection = (entry & PoCacheProtectionBit) != 0;
+        bool key = (entry & PoCacheKeyBit) != 0;
+        if (key)
+        {
+            int way = (entry & PoCacheWayBit) != 0 ? 1 : 0;
+            SetTlbLruWay(
+                instruction,
+                GetArchTlbSet(effectiveAddress, protectionOnly: true),
+                1 - way);
+        }
+
+        if (instruction)
+        {
+            if (protection)
+            {
+                throw new CpuException(ExceptionIsi, DsisrNoExecute, effectiveAddress);
+            }
+
+            return true;
+        }
+
+        if (accessType == M2CpuAccessType.Write && !protection)
+        {
+            throw new CpuException(
+                ExceptionDsi,
+                DsisrProtected | DsisrStore,
+                effectiveAddress);
+        }
+
+        return true;
+    }
+
+    private void FillProtectionOnlyCache(
+        bool instruction,
+        uint effectiveAddress,
+        bool key,
+        bool protection,
+        int way)
+    {
+        if (_poItlbCache is null)
+        {
+            _poItlbCache = new uint[VtlbEntryCount];
+            _poDtlbCache = new uint[VtlbEntryCount];
+        }
+
+        uint flags = (protection ? PoCacheProtectionBit : 0u)
+            | (way != 0 ? PoCacheWayBit : 0u)
+            | (key ? PoCacheKeyBit : 0u);
+        uint entry = (_poCacheGeneration << (int)PoCacheGenerationShift) | flags;
+        if (instruction)
+        {
+            _poItlbCache[effectiveAddress >> VtlbPageShift] = entry;
+        }
+        else
+        {
+            _poDtlbCache![effectiveAddress >> VtlbPageShift] = entry;
         }
     }
 
@@ -187,6 +292,12 @@ public sealed partial class PowerPc602
         bool key = (sr0 & KeyMaskForAccess(IsUserTranslationAccess())) != 0;
         if (!key)
         {
+            FillProtectionOnlyCache(
+                fetch,
+                effectiveAddress,
+                key: false,
+                protection: !fetch,
+                way: 0);
             return effectiveAddress;
         }
 
@@ -197,6 +308,12 @@ public sealed partial class PowerPc602
 
         SetTlbLruWay(fetch, GetArchTlbSet(effectiveAddress, protectionOnly: true), 1 - way);
         bool protectionBit = GetProtectionBit(protection, effectiveAddress);
+        FillProtectionOnlyCache(
+            fetch,
+            effectiveAddress,
+            key: true,
+            protectionBit,
+            way);
         if (fetch)
         {
             if (protectionBit)
@@ -444,6 +561,8 @@ public sealed partial class PowerPc602
         {
             _tgpr[i] = reader.ReadUInt32();
         }
+
+        InvalidateProtectionOnlyCache();
     }
 
     private static void WriteArchTlbEntries(IStateWriter writer, ArchTlbEntry[] entries)
