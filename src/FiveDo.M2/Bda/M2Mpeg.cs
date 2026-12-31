@@ -26,6 +26,7 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
     private const uint RegVbsCurLen = 0x14;
     private const uint RegVbsNextAddr = 0x18;
     private const uint RegVbsNextLen = 0x1c;
+    private const uint RegVbsConfig = 0x20;
     private const uint RegParserConfig = 0x24;
     private const uint RegParserStatus0 = 0x28;
     private const uint RegImageSize = 0x2c;
@@ -39,6 +40,7 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
     private const uint RegLowerDither = 0x4c;
     private const uint RegFormatSize = 0x50;
     private const uint RegRevPredBuf = 0x54;
+    private const uint RegDriverType = 0x58;
     private const uint RegParserStatus1 = 0x5c;
     private const uint RegFormatAlphaFill = 0x60;
     private const uint RegIntraQuant = 0x200;
@@ -46,6 +48,7 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
 
     private const uint ConfigParserEnable = 0x0000_0002;
     private const uint ConfigParserStep = 0x0000_0010;
+    private const uint VbsConfigSnoopEnable = 0x0001_0000;
 
     private const uint StatusVideoBitstreamDma = 0x01;
     private const uint StatusEndOfPicture = 0x02;
@@ -102,6 +105,7 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
     private uint _curLen;
     private uint _nextAddr;
     private uint _nextLen;
+    private uint _vbsConfig;
     private uint _parserConfig;
     private uint _imageSize;
     private uint _fwdPredBuf;
@@ -112,6 +116,7 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
     private uint _formatCrop;
     private uint _formatOutput;
     private uint _formatSize;
+    private uint _driverType;
     private uint _alphaFill;
 
     private ParserState _state;
@@ -171,6 +176,7 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
         _curLen = 0;
         _nextAddr = 0;
         _nextLen = 0;
+        _vbsConfig = 0;
         _parserConfig = 0;
         _imageSize = 0;
         _fwdPredBuf = 0;
@@ -181,6 +187,7 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
         _formatCrop = 0;
         _formatOutput = 0;
         _formatSize = 0;
+        _driverType = 0;
         _alphaFill = 0;
         _dither[0] = 0;
         _dither[1] = 0;
@@ -265,6 +272,7 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
         writer.WriteUInt32(_curLen);
         writer.WriteUInt32(_nextAddr);
         writer.WriteUInt32(_nextLen);
+        writer.WriteUInt32(_vbsConfig);
         writer.WriteUInt32(_parserConfig);
         writer.WriteUInt32(_imageSize);
         writer.WriteUInt32(_fwdPredBuf);
@@ -275,6 +283,7 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
         writer.WriteUInt32(_formatCrop);
         writer.WriteUInt32(_formatOutput);
         writer.WriteUInt32(_formatSize);
+        writer.WriteUInt32(_driverType);
         writer.WriteUInt32(_alphaFill);
         writer.WriteUInt32(_dither[0]);
         writer.WriteUInt32(_dither[1]);
@@ -315,6 +324,7 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
         _curLen = reader.ReadUInt32();
         _nextAddr = reader.ReadUInt32();
         _nextLen = reader.ReadUInt32();
+        _vbsConfig = reader.ReadUInt32();
         _parserConfig = reader.ReadUInt32();
         _imageSize = reader.ReadUInt32();
         _fwdPredBuf = reader.ReadUInt32();
@@ -325,6 +335,7 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
         _formatCrop = reader.ReadUInt32();
         _formatOutput = reader.ReadUInt32();
         _formatSize = reader.ReadUInt32();
+        _driverType = reader.ReadUInt32();
         _alphaFill = reader.ReadUInt32();
         _dither[0] = reader.ReadUInt32();
         _dither[1] = reader.ReadUInt32();
@@ -375,6 +386,7 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
             RegVbsCurLen => _curLen,
             RegVbsNextAddr => _nextAddr,
             RegVbsNextLen => _nextLen,
+            RegVbsConfig => _vbsConfig,
             RegParserConfig => _parserConfig,
             RegParserStatus0 => ReadParserStatus0(),
             RegImageSize => _imageSize,
@@ -388,6 +400,7 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
             RegLowerDither => _dither[1],
             RegFormatSize => _formatSize,
             RegRevPredBuf => _revPredBuf,
+            RegDriverType => _driverType,
             RegParserStatus1 => 0x0003_0000u | ((uint)_lastStartCode << 8),
             RegFormatAlphaFill => _alphaFill,
             _ => 0u,
@@ -438,6 +451,11 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
                 }
 
                 break;
+            case RegVbsConfig:
+                // bufferByteCount is read-only status; the parser keeps no bytes
+                // beyond the two-byte read-ahead exposed through PARSERSTATUS0.
+                _vbsConfig = value & VbsConfigSnoopEnable;
+                break;
             case RegParserConfig:
                 _parserConfig = value;
                 break;
@@ -473,6 +491,9 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
                 break;
             case RegFormatSize:
                 _formatSize = value;
+                break;
+            case RegDriverType:
+                _driverType = value;
                 break;
             case RegFormatAlphaFill:
                 _alphaFill = value;

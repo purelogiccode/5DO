@@ -277,6 +277,40 @@ public sealed class M2TriangleEngineTests
     }
 
     [Fact]
+    public void FlatTopFixedPointWrapUsesSpecialCaseEndpointSwap()
+    {
+        (_, M2Memory ram, M2TriangleEngine engine) = CreateEngine();
+        SetupSolid(engine, bpp32: true);
+
+        // The top vertices are flat (y=10) with integer x 4095 and 4096.
+        // scan_lr is true from the float x order, but 12-bit fixed-point XY
+        // conversion wraps 4096 to 0, so x1 > x2 in edge state. MAME's
+        // commented-out RL flat-top special case swaps the span endpoints.
+        RunList(engine, ram, BuildList((FlagNew | FlagShad, [
+            V(4096, 10, 0, 1, 0, 1),
+            V(4095, 10, 0, 1, 0, 1),
+            V(4095, 20, 0, 1, 0, 1),
+        ])));
+
+        uint framebufferOffset = FramebufferAddress - RamBase;
+        int nonZero = 0;
+        for (uint y = 10; y < 20; y++)
+        {
+            for (uint x = 0; x < Width; x++)
+            {
+                if (ram.ReadUInt32(framebufferOffset + (((y * Width) + x) * 4u)) != 0)
+                {
+                    nonZero++;
+                }
+            }
+        }
+
+        Assert.True(nonZero >= 1000);
+        Assert.NotEqual(0u, ram.ReadUInt32(framebufferOffset + (((10u * Width) + 10u) * 4u)));
+        Assert.NotEqual(0u, ram.ReadUInt32(framebufferOffset + (((19u * Width) + 159u) * 4u)));
+    }
+
+    [Fact]
     public void RegularTexLoad_CopiesDestinationRowBitsFromSourceRows()
     {
         const uint srcAddress = 0x4071_0000;

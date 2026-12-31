@@ -172,7 +172,8 @@ they are local-only and must not be committed because they contain game code.
   TRAM bit addresses using M2TX big-endian bit order, with arbitrary `SRCBITOFF`
   row offsets; literal formats use `3*cDepth + aDepth + SSB` depth and hardware-order
   TRAM extraction bypasses the PIP-index path. MAME's remaining unsupported paths
-  (long/point vertices, flat-top fatalerror) throw `NotSupportedException`.
+  (long/point vertices) throw `NotSupportedException`; the RL flat-top endpoint
+  swap follows MAME's commented intended branch.
 - `M2BoardConfig` provides factories for Polystars, Total Vice, Battle Tryst, Heat of
   Eleven '98, Evil Night, and Hell Night matching MAME's RAM/raster/DIP/optional-device/
   input profiles; synthetic tests construct each machine and verify its wiring.
@@ -755,8 +756,9 @@ they are local-only and must not be committed because they contain game code.
   buffer write), and `clip_dither` (FB/window clip, dither, status bits). The committed
   `M2TriangleEngineTests` pin the MAME-derived framebuffer/Z-buffer FNV hashes without
   requiring local media.
-- Remaining M5 gaps match MAME's documented hard stops/TODOs: long/point vertices and
-  the flat-top edge special case throw `NotSupportedException`; uncompressed regular
+- Remaining M5 gaps match MAME's documented hard stops/TODOs: long/point vertices
+  throw `NotSupportedException`; the flat-top RL endpoint swap follows MAME's
+  commented intended branch; uncompressed regular
   TEXLOAD, literal texel depth, and hardware-order TRAM extraction are implemented in
   C# beyond MAME using Portfolio/MiSTer semantics and synthetic tests (no MAME oracle
   exists for regular TEXLOAD); compressed-TEXLOAD quirks and TODO

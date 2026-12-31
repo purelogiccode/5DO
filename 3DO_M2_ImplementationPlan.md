@@ -43,8 +43,9 @@ Landed on the branch:
   in machine state version 9 (version 8 introduced the cycle timing state).
 - **Video:** VDU display-list parser/scanout and raw-frame sink; Triangle Engine
   register/list/raster/texture/blend core with uncompressed regular `TEXLOAD`,
-  literal texel-depth/TRAM-extraction fixes, and the remaining MAME-unsupported paths
-  (`long`/`point` vertices, flat-top edge) throwing `NotSupportedException`; pure-C#
+  literal texel-depth/TRAM-extraction fixes, and the remaining MAME-unsupported
+  `long`/`point` vertex paths throwing `NotSupportedException` (the flat-top
+  fixed-point wrap special case follows MAME's intended endpoint swap); pure-C#
   MPEG unit, bitstream parser/DMA handshake, output formatter, and ISO 11172-2 MPEG-1
   video decoder (I/P/B, VLCs, IDCT, motion compensation, 16/32 bpp CSC/dither output,
   interrupts lines 26/20).
@@ -329,7 +330,7 @@ gameplay/service-menu validation, and title integration docs.
 ### C4. Hardware-accurate extensions (decision-gated)
 Matching MAME is the baseline; implement beyond MAME only when needed by a title or
 explicitly prioritized:
-- TE long/point vertices, flat-top edge case, LOD/filter/compression
+- TE long/point vertices, LOD/filter/compression
   variants, Z/blend/color corrections, TE timing/DMA/cache model (uncompressed
   regular TEXLOAD, literal texel depth, and hardware-order TRAM extraction are now
   implemented).
@@ -591,7 +592,15 @@ behavioral reference; the implementation is original C#.
   save/resume reproduces frames, audio, and byte-identical full state. MAME
   Heat of Eleven CPU1 traces at 493–500 ms and 500–506 ms match instruction-for-
   instruction after the scheduler change; tests cover sequence-cache and VTLB
-  round-trips, scheduler abort semantics, and interpreter/JIT parity.
+  round-trips, scheduler abort semantics, and interpreter/JIT parity. The
+  2026-12-31 MPEG register pass adds `VBSCONFIG` (bit 16 snoop enable, read-only
+  zero `bufferByteCount` because the parser buffers only its two-byte read-ahead)
+  and the stored/readable `DRIVERTYPE` register (0x58), matching the Portfolio
+  driver's per-picture register reads/writes; both serialize in machine state
+  version 26, with register/lane/state round-trip and full-machine-state tests.
+  The 2026-12-31 TE edge pass implements MAME's commented intended RL flat-top
+  endpoint swap (`xs = x2`, `xe = x1`), exercised by a wrapping fixed-point
+  synthetic triangle, leaving only long/point vertex formats unsupported.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,

@@ -39,10 +39,12 @@ through `M2RegisterLane`):
 | `0x0c` | Interrupt status | Write-one-to-clear |
 | `0x10`/`0x14` | VBS current address/length | Updated as bytes are consumed |
 | `0x18`/`0x1c` | VBS next address/length | Supply next bitstream buffer; schedules parse if idle |
+| `0x20` | VBS config/status | `vbdSnoopEnable` (`bit 16`) is writable; `bufferByteCount` (`[15:0]`) reads zero because no bytes are buffered beyond the two-byte parser read-ahead |
 | `0x24` | Parser config | Picture type (`[2:0]`), forward/backward full-pel flags and `f_code - 1` |
 | `0x28` | Parser status 0 | Up to two read-ahead bytes selected by parser stepping (`eval_pos`) |
 | `0x2c` | Image size | Macroblock width (`[7:0]`) and height (`[15:8]`) |
 | `0x30`/`0x54` | Forward/reverse prediction buffer addresses | Page-keyed (`& 0x01fff000`) reference pictures |
+| `0x58` | Driver type | Stored/readable register (reset 0 = MPEG-1 driver type) |
 | `0x34` | Output DMA config | Destination picture buffer key |
 | `0x38` | Format config | 16 bpp (`bit 20`), CSC (`bit 12`), row stride chunks (`[8:0] * 32`) |
 | `0x3c` | Format input | Picture buffer key selected for the formatter |
@@ -86,9 +88,14 @@ shared main-RAM window are skipped.
 ### Save state
 
 MPEG fields were added in `M2Machine` state version 9 (the current machine state is
-version 24 after the later CDE/LCCD, control-port, PCMCIA, DMA, output-capture, multi-pad chain, CDE GPIO, mouse/stereo-glasses pod, VDU readback, CDE unique-ID, YMZ280B lofi-resampler, DSPP DAC/lofi-stream, YMZ280B stream-update, extended analog-stick/steering-wheel pod, and light-gun pod passes). `M2Mpeg.Save`/`Load` serializes all
-registers, parser state/read-ahead, collected picture bytes, quant tables,
-diagnostic counters, and the page-keyed decoded/reference pictures. The parser
+version 26 after the later CDE/LCCD, control-port, PCMCIA, DMA, output-capture,
+multi-pad chain, CDE GPIO, mouse/stereo-glasses pod, VDU readback, CDE unique-ID,
+YMZ280B lofi-resampler, DSPP DAC/lofi-stream, YMZ280B stream-update, extended
+analog-stick/steering-wheel pod, light-gun pod, PPC602 cache/VTLB, and MPEG
+`VBSCONFIG`/`DRIVERTYPE` passes). `M2Mpeg.Save`/`Load` serializes all
+registers (including `VBSCONFIG` snoop enable and `DRIVERTYPE`), parser
+state/read-ahead, collected picture bytes, quant tables, diagnostic counters,
+and the page-keyed decoded/reference pictures. The parser
 delay timer is part of the scheduler state. Round-trip tests cover parser,
 reference-picture decoding, formatting, and full machine state.
 

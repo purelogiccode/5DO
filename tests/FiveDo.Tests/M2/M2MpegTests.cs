@@ -111,6 +111,42 @@ public sealed class M2MpegTests
     }
 
     [Fact]
+    public void M2Mpeg_VbsConfigAndDriverTypeRegistersRoundTrip()
+    {
+        var scheduler = new M2Scheduler();
+        var ram = new M2Memory(0x20000);
+        var mpeg = new M2Mpeg(scheduler, ram);
+
+        Assert.Equal(0u, mpeg.ReadUInt32(0x20));
+        Assert.Equal(0u, mpeg.ReadUInt32(0x58));
+
+        // vbdSnoopEnable (bit 16) is writable; bufferByteCount (bits 0-15)
+        // is read-only status and stays zero: no bytes are buffered beyond
+        // the two-byte read-ahead exposed through PARSERSTATUS0.
+        mpeg.WriteUInt32(0x20, 0xFFFF_FFFFu);
+        Assert.Equal(0x0001_0000u, mpeg.ReadUInt32(0x20));
+        mpeg.WriteUInt32(0x20, 0x0000_0000u);
+        Assert.Equal(0u, mpeg.ReadUInt32(0x20));
+
+        mpeg.WriteUInt32(0x58, 0x1234_5678u);
+        Assert.Equal(0x1234_5678u, mpeg.ReadUInt32(0x58));
+        mpeg.WriteByte(0x59, 0xAB);
+        Assert.Equal(0x12AB_5678u, mpeg.ReadUInt32(0x58));
+        mpeg.WriteUInt16(0x5A, 0xCDEF);
+        Assert.Equal(0x12AB_CDEFu, mpeg.ReadUInt32(0x58));
+        Assert.Equal(0x12u, mpeg.ReadByte(0x58));
+        Assert.Equal(0xCDEFu, mpeg.ReadUInt16(0x5A));
+
+        mpeg.WriteUInt32(0x20, 0x0001_0000u);
+        var writer = new StateWriter();
+        mpeg.Save(writer);
+        var restored = new M2Mpeg(new M2Scheduler(), new M2Memory(0x20000));
+        restored.Load(new StateReader(writer.ToArray()));
+        Assert.Equal(0x0001_0000u, restored.ReadUInt32(0x20));
+        Assert.Equal(0x12AB_CDEFu, restored.ReadUInt32(0x58));
+    }
+
+    [Fact]
     public void M2Mpeg_ParsesPictureDecodesFormatsAndRaisesInterrupts()
     {
         var scheduler = new M2Scheduler();
@@ -318,6 +354,8 @@ public sealed class M2MpegTests
         mpeg.WriteUInt32(0x1c, (uint)intra.Length);
         scheduler.Advance(700);
         Assert.Equal(1ul, mpeg.PictureCount);
+        mpeg.WriteUInt32(0x20, 0x0001_0000u);
+        mpeg.WriteUInt32(0x58, 0x1234_5678u);
 
         var writer = new StateWriter();
         mpeg.Save(writer);
@@ -329,6 +367,8 @@ public sealed class M2MpegTests
         restoredRam.Load(ramCopy);
         var restored = new M2Mpeg(restoredScheduler, restoredRam);
         restored.Load(new StateReader(saved));
+        Assert.Equal(0x0001_0000u, restored.ReadUInt32(0x20));
+        Assert.Equal(0x1234_5678u, restored.ReadUInt32(0x58));
         Assert.Equal(saved, SaveMpegBytes(restored));
 
         byte[] pStream = BuildForwardPictureStream();
@@ -383,6 +423,8 @@ public sealed class M2MpegTests
         machine.BusCpu1.WriteUInt32(0x8_0000 + 0x04, 0x02);
         machine.BusCpu1.WriteUInt32(0x8_0000 + 0x18, BitstreamAddress);
         machine.BusCpu1.WriteUInt32(0x8_0000 + 0x1c, (uint)stream.Length);
+        machine.BusCpu1.WriteUInt32(0x8_0000 + 0x20, 0x0001_0000u);
+        machine.BusCpu1.WriteUInt32(0x8_0000 + 0x58, 0x0000_0000u);
 
         scheduler.Advance(700);
 
@@ -398,6 +440,8 @@ public sealed class M2MpegTests
         Assert.Equal(1ul, restored.Mpeg.PictureCount);
         Assert.Equal(0x8080_817Fu, restored.BusCpu1.ReadUInt32(FormatOutputAddress));
         Assert.Equal(0x32u, restored.BusCpu1.ReadUInt32(0x8_0000 + 0x0c));
+        Assert.Equal(0x0001_0000u, restored.BusCpu1.ReadUInt32(0x8_0000 + 0x20));
+        Assert.Equal(0u, restored.BusCpu1.ReadUInt32(0x8_0000 + 0x58));
     }
 
     private static void ConfigurePicture(

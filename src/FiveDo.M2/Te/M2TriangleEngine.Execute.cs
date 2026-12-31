@@ -607,11 +607,6 @@ public sealed partial class M2TriangleEngine
             xystep = esXystep1;
             xstep = esXstep1;
             dy = esDy1;
-            if (scanLr ^ (esX1 < esX2))
-            {
-                throw new NotSupportedException("M2 Triangle Engine flat-top walk_edges special case is unimplemented in MAME.");
-            }
-
             r = unchecked((int)es[EsR1]);
             g = unchecked((int)es[EsG1]);
             b = unchecked((int)es[EsB1]);
@@ -619,8 +614,18 @@ public sealed partial class M2TriangleEngine
             uw = unchecked((int)es[EsUw1]);
             vw = unchecked((int)es[EsVw1]);
             w = unchecked((int)es[EsW1]);
-            xs = esX1;
-            xe = esX2;
+            if (scanLr ^ (esX1 < esX2))
+            {
+                // MAME leaves this RL flat-top case as a commented-out fatal
+                // error; the intended edge setup swaps the span endpoints.
+                xs = esX2;
+                xe = esX1;
+            }
+            else
+            {
+                xs = esX1;
+                xe = esX2;
+            }
         }
         else
         {
