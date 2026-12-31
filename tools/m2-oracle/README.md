@@ -373,6 +373,17 @@ they are local-only and must not be committed because they contain game code.
   clock page differs only on the system-clock text line (1,504-1,553 pixels within
   y294-306) because MAME displays the host wall clock while the deterministic C# core
   shows 2000-01-01.
+- Heat of Eleven '98 audio evidence (`M2HeatOfElevenAudioTests`): the 40-65 s gameplay
+  capture (1,102,505 frames, FNV-1a hash `0x2D8A8FE53CE3B866`, L/R sum-of-squares
+  1,476,153,030,971/1,102,708,383,920) is pinned. Heat has CD-DA + DSPP (no YMZ280B);
+  component comparison against MAME native 44.1 kHz WAVs matches CD-DA exactly at
+  44-49 s (lag 0), but 40-43 and 57-65 s depend on MAME Lua input-pulse frame phase.
+  The unshifted run restarts CD-DA ~1860 samples late and mismatches DSPP; shifting all
+  MAME input pulses 20 ms earlier aligns the 57 s CD-DA restart to ~8 samples, gives
+  41-43 s DSPP residual correlation 0.997 at +8 and 57-59 s residual correlations
+  1.0/0.71/0.81, while 60-64 s DSPP has matching RMS with low (~0.2) correlation; a
+  -37 ms shift selects a different branch entirely. Frame-exact MAME input injection is
+  needed to close moving-gameplay Heat audio parity.
 - Evil Night service-menu evidence (`M2EvilNightServiceMenuTests`): a 200 ms `Service`
   pulse at 22 s opens `MAIN MENU` with cursor `I/O CHECK`; unlike Heat/Battle Tryst,
   this menu uses seven P1 Start pulses at 23.0-24.2 s to cycle the cursor to
@@ -555,9 +566,10 @@ they are local-only and must not be committed because they contain game code.
   (Heat's Japan team soft-lock and longer gameplay also remain open); Battle Tryst
   MPEG-1 video decoding and end-to-end VDU display hashes/save-resume parity are
   implemented and locally validated (see the MPEG section below), while deeper P2
-  reload/aiming behavior and other-title gameplay checkpoints remain; Heat of
-  Eleven/Battle Tryst audio parity and MPEG Layer II title integration remain open
-  (MPEG Layer II audio has a standalone pure-C# decoder validated against ffmpeg).
+  reload/aiming behavior and other-title gameplay checkpoints remain; Heat of Eleven
+  moving-gameplay audio parity (pending frame-exact MAME input injection), Battle Tryst
+  audio parity, and MPEG Layer II title integration remain open (MPEG Layer II audio
+  has a standalone pure-C# decoder validated against ffmpeg).
 - Total Vice regional coverage (`M2TotalViceRegionalTests`): local AAB (`totlvica.zip` +
   `639aab01.chd`), JAD (`totlvicj.zip` + `639jad01.chd`), and UAC (`totlvicu.zip` +
   `639uac01.chd`) share parent `totlvice.zip` EEPROM/boot/YMZ and reach the 1 s

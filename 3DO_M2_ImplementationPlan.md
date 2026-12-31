@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 236 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 237 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -78,8 +78,9 @@ Landed on the branch:
   save/resume test, a Hell Night service-menu SYSTEM CLOCK save/resume test, and a Hell
   Night AimUp-reload/continue save/resume test, an Evil Night 40-65 s gameplay
   audio hash/RMS parity test, a Hell Night 40-65 s gameplay audio hash/RMS test, and a
-  Hell Night 40-58 s no-trigger audio hash/RMS parity test; 3,691 solution tests
-  passing); all six arcade sets
+  Hell Night 40-58 s no-trigger audio hash/RMS parity test, and a Heat of Eleven '98
+  40-65 s gameplay audio hash/RMS test; 3,692 solution tests passing); all six arcade
+  sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -653,6 +654,20 @@ value lines (1,323-1,357 pixels within y73-179) because MAME displays the host w
 clock while the deterministic C# core shows 2000-01-01 00:00:25..30. Machine state
 remains version 29.
 
+**Update 2026-12-31 (Heat of Eleven '98 gameplay audio):** C# 40-65 s audio under the
+coin 24 s/start 25 s/Button A 27 s script is pinned by media-gated
+`M2HeatOfElevenAudioTests` (1,102,505 frames, FNV-1a hash `0x2D8A8FE53CE3B866`, L/R
+sum-of-squares 1,476,153,030,971/1,102,708,383,920). Component comparison against
+MAME 0.289 native 44.1 kHz WAVs (Heat has CD-DA + DSPP, no YMZ280B) shows exact CD-DA
+at 44-49 s (lag 0); at 57-65 s and 40-43 s the MAME Lua input-pulse frame phase matters:
+the unshifted run restarts CD-DA ~1860 samples late and mismatches DSPP, while shifting
+all MAME input pulses 20 ms earlier aligns the 57 s CD-DA restart to ~8 samples and
+41-43 s DSPP to near-exact (residual correlation 0.997 at +8) with 57-59 s residual
+correlations 1.0/0.71/0.81, but 60-64 s DSPP still has matching RMS with low (~0.2)
+correlation; a -37 ms shift selects a different branch entirely. Frame-exact MAME
+input injection is needed to close moving-gameplay Heat audio parity. Machine state
+remains version 29.
+
 ### E2. Home video and boot completion
 - ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
   `HomeNtsc` field preview coherent.~~ **Done 2026-12-30.** `HomeNtsc` is a two-field
@@ -977,11 +992,13 @@ Test expansion targets:
    SYSTEM CLOCK checkpoint, an Evil Night service-menu SYSTEM CLOCK checkpoint, and a
    Hell Night service-menu SYSTEM CLOCK checkpoint, a Hell Night AimUp-reload
    through 80 s continue-screen checkpoint, an Evil Night 40-65 s gameplay audio
-   capture checkpoint, a Hell Night 40-65 s gameplay audio capture checkpoint, and a
-   Hell Night 40-58 s no-trigger audio parity checkpoint. Next home
+   capture checkpoint, a Hell Night 40-65 s gameplay audio capture checkpoint, a
+   Hell Night 40-58 s no-trigger audio parity checkpoint, and a Heat of Eleven '98
+   40-65 s gameplay audio capture checkpoint. Next home
    work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
-   remaining audio work is Heat of Eleven/Battle Tryst audio validation (Evil Night
-   40-65 s gameplay audio and Hell Night 40-65 s triggered/40-58 s no-trigger audio are
-   MAME-matched and pinned; MPEG-1 Layer II audio has the standalone
-   `M2Mpeg1AudioDecoder` codec).
+   remaining audio work is Heat of Eleven moving-gameplay audio parity once MAME
+   input-frame injection is exact, and Battle Tryst audio validation (Evil Night
+   40-65 s and Hell Night 40-65 s triggered/40-58 s no-trigger audio are MAME-matched
+   and pinned, and Heat 40-65 s C# audio is pinned; MPEG-1 Layer II audio has the
+   standalone `M2Mpeg1AudioDecoder` codec).
