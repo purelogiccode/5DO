@@ -523,7 +523,12 @@ they are local-only and must not be committed because they contain game code.
   the 46-48 s correlation from 0.999 to 0.930 and 58-60 s from 0.999 to 0.961, isolating
   YMZ contribution of 114 RMS overall / 258 RMS at 48 s. The test pins 1,102,505
   captured frames, FNV-1a sample hash `0x11728035ABE4CCB7`, and L/R sum-of-squares.
-  Hell Night 40-65 s audio is pinned by `M2HellNightAudioTests`: against a native
+  Evil Night AimUp reload is exercised by `M2EvilNightReloadTests`: keeping the trigger
+  script and adding 100 ms P1 `AimUp` pulses every 1 s from 65.3 s enters the skeleton
+  continue countdown at 66 s (`CONTINUE 19`), counts down through 67-78 s, and reaches
+  `GAME OVER` at 80 s; exact-ms 65-80 s hashes are pinned and save at 70 s resumed to
+  80 s is byte-identical for frames, audio, and state (MAME parity for these moving
+  combat frames remains open). Hell Night 40-65 s audio is pinned by `M2HellNightAudioTests`: against a native
   44.1 kHz MAME WAV over the same gun script (aligned at +8 samples), overall L/R RMS
   is 653.7/631.4 vs 653.6/632.3; outside the 56.4-57.6 s skeleton transition waveform
   correlation is 0.9916/0.9910 (most 2 s windows 0.999 at best lags 8-9, residual ~83).

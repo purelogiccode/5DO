@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 237 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 238 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -79,8 +79,8 @@ Landed on the branch:
   Night AimUp-reload/continue save/resume test, an Evil Night 40-65 s gameplay
   audio hash/RMS parity test, a Hell Night 40-65 s gameplay audio hash/RMS test, and a
   Hell Night 40-58 s no-trigger audio hash/RMS parity test, and a Heat of Eleven '98
-  40-65 s gameplay audio hash/RMS test; 3,692 solution tests passing); all six arcade
-  sets
+  40-65 s gameplay audio hash/RMS test, and an Evil Night AimUp-reload/continue/game-over
+  save/resume test; 3,693 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -382,10 +382,11 @@ remaining: broader service-menu page validation and title integration docs.
   Select, Chapter 1 transition, and the 3D intro/hallway with save/resume parity
   (through 45 s); Evil Night and Hell Night additionally pin centered light-gun X/Y
   plus repeated trigger input from 44 s through the 46-52 s/44-55 s cinematic and
-  gameplay transitions into the 55-65 s `RELOAD YOUR GUN`/skeleton checkpoints with
-  save/resume parity. Evil Night and Hell Night service-menu `ADJUST SYSTEM CLOCK`
+  gameplay transitions into the 55-65 s `RELOAD YOUR GUN`/skeleton checkpoints, then
+  AimUp reload pulses from 65.3 s through the 65-80 s continue/game-over checkpoints,
+  with save/resume parity. Evil Night and Hell Night service-menu `ADJUST SYSTEM CLOCK`
   pages are pinned with save/resume parity; Hell Night YMZ audio, richer
-  aim/reload-sensor behavior, and 512×384 ArcRes gameplay checks remain.
+  aim/P2 reload behavior, and 512×384 ArcRes gameplay checks remain.
 - **Total Vice:** regional AAB/JAD/UAC CHDs and AAC/EAC raw cue/bin dumps are pinned at
   the same 1 s color bars and 5-10 s solid-green stop screen as MAME (MAME flags
   AAB/JAD/UAC clones not working/BAD_DUMP), with save/resume parity; working regional
@@ -565,6 +566,14 @@ reach 0.997-1.000 at best lags 750-752 (residual RMS 79/83). Disabling YMZ280B d
 contribution is 114 RMS overall and 258 RMS at 48 s. Media-gated
 `M2EvilNightAudioTests` pins 1,102,505 captured frames, FNV-1a sample hash
 `0x11728035ABE4CCB7`, and L/R sum-of-squares. Machine state remains version 29.
+
+**Update 2026-12-31 (Evil Night AimUp reload):** continuing the same centered-coordinate
+script with 100 ms P1 `AimUp` pulses every 1 s from 65.3 s enters the skeleton combat
+continue countdown at 66 s (`CONTINUE 19`), counts down through 67-78 s, and reaches
+`GAME OVER` at 80 s. Media-gated `M2EvilNightReloadTests` pins
+65/66/67/68/70/72/74/76/78/80 s frame hashes and save at 70 s resumed to 80 s with
+byte-identical frames, audio, and state; MAME parity for the moving 65-80 s combat
+frames remains open. Machine state remains version 29.
 
 **Update 2026-12-31 (Hell Night gun input):** Hell Night with centered 512x384
 light-gun coordinates (`GunX=256`, `GunY=192`) and the same 100 ms trigger pulse every
@@ -990,8 +999,9 @@ Test expansion targets:
    checkpoint, a Hell Night gun-coordinate/trigger/skeleton checkpoint, a Battle Tryst
    service-menu BOOKKEEPING clock checkpoint, a Heat of Eleven '98 service-menu
    SYSTEM CLOCK checkpoint, an Evil Night service-menu SYSTEM CLOCK checkpoint, and a
-   Hell Night service-menu SYSTEM CLOCK checkpoint, a Hell Night AimUp-reload
-   through 80 s continue-screen checkpoint, an Evil Night 40-65 s gameplay audio
+   Hell Night service-menu SYSTEM CLOCK checkpoint, an Evil Night AimUp-reload
+   game-over checkpoint, a Hell Night AimUp-reload through 80 s continue-screen
+   checkpoint, an Evil Night 40-65 s gameplay audio
    capture checkpoint, a Hell Night 40-65 s gameplay audio capture checkpoint, a
    Hell Night 40-58 s no-trigger audio parity checkpoint, and a Heat of Eleven '98
    40-65 s gameplay audio capture checkpoint. Next home
