@@ -395,6 +395,8 @@ public sealed partial class PowerPc602
                 descriptor.BranchStaticEnd = true;
                 descriptor.CanChangeModes = true;
                 return descriptor;
+            case 0x3D2: // TLBLD
+            case 0x3F2: // TLBLI
             case 0x3D6: // ICBI
                 descriptor.BranchStaticEnd = true;
                 return descriptor;

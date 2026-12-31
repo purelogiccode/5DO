@@ -132,7 +132,18 @@ public sealed partial class PowerPc602
                     catch (CpuException exception)
                     {
                         blockCompleted = false;
-                        HandleCpuException(exception, unchecked(_pc - 4));
+                        uint faultPc = unchecked(_pc - 4);
+                        int faultCycles = 0;
+                        if (faultPc >= block.StartPc)
+                        {
+                            int faultIndex = (int)((faultPc - block.StartPc) >> 2);
+                            if (faultIndex < block.Instructions.Length && block.Instructions[faultIndex].Pc == faultPc)
+                            {
+                                faultCycles = block.Instructions[faultIndex].Cycles;
+                            }
+                        }
+
+                        HandleCpuException(exception, faultPc, faultCycles);
                     }
 
                     if (_scheduler is not null && _scheduler.ConsumeAbortRequest())

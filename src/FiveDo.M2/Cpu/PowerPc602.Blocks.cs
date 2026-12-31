@@ -202,6 +202,7 @@ public sealed partial class PowerPc602
 
         hash = unchecked((hash ^ _spr[SprSdr1]) * 16_777_619u);
         hash = unchecked((hash ^ _spr[SprHid0]) * 16_777_619u);
+        hash = unchecked((hash ^ _sr[0]) * 16_777_619u);
         hash = unchecked((hash ^ _translationGeneration) * 16_777_619u);
         return hash;
     }
@@ -230,7 +231,7 @@ public sealed partial class PowerPc602
             mode |= ModeDataTranslation;
         }
 
-        if ((_msr & MsrPr) != 0)
+        if (IsUserTranslationAccess())
         {
             mode |= ModeUser;
         }
@@ -1321,7 +1322,7 @@ public sealed partial class PowerPc602
             case 0x1F:
                 {
                     uint xo = (raw >> 1) & 0x3FF;
-                    if (xo is 0x092 or 0x096 or 0x254 or 0x274 or 0x3D6)
+                    if (xo is 0x092 or 0x096 or 0x254 or 0x274 or 0x3D2 or 0x3D6 or 0x3F2)
                     {
                         instruction.EndsBlock = true;
                         instruction.BlockEnd = true;

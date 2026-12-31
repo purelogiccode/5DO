@@ -344,7 +344,8 @@ they are local-only and must not be committed because they contain game code.
   start at 18 s skip the FMV into character select; start/A/start/A confirmations at
   20-23 s reach the Zankoku vs Nadjeed Stage 1 fight. Pinned VDU frame hashes cover
   character select/VS (20 s `0x3A3815AF`, 22/24 s `0x7AE1E4BA`), round start (26 s
-  `0x3AC2635E`, 28 s `0x5B52042A`), and knockdown gameplay (30 s `0x68779A3B`).
+  `0x3AC2635E`, 28 s `0x5B52042A`), and knockdown gameplay (30 s `0xA9D9EAAA`, updated
+  from MAME's `0x68779A3B` after real PPC602 PO TLB handler execution).
   Saving at 28 s and resuming to 30 s reproduces the frame hash, post-save audio
   hash/sample count, and byte-identical full state. After the compressed-TEXLOAD
   hardware decoder pass, character-select/VS backgrounds, portraits, and gameplay
@@ -508,7 +509,9 @@ they are local-only and must not be committed because they contain game code.
   version 24 adds the 0x4D light-gun pod setting; versions 25-27 add MAME-compatible
   PPC602 decoded-cache/VTLB/instruction-count state, MPEG `VBSCONFIG`/`DRIVERTYPE`
   register state, and the 0x56 splitter pod setting; state version 28 adds the LCCD
-  subcode-enable setting for raw subcode streaming on CD-DMA channel 1.
+  subcode-enable setting for raw subcode streaming on CD-DMA channel 1; state version
+  29 adds the PPC602 architectural ITLB/DTLB tags/protection bits/LRU masks and TGPR
+  bank for protection-only mode and normal page TLB hits.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -703,6 +706,17 @@ they are local-only and must not be committed because they contain game code.
   counts of 75 sectors at 1x normal, 76 at +1%, 74 at -1%, and 150 at 2x with the
   fine bit; machine state remains version 28 because speed and pitch were already
   serialized.
+- PPC602 protection-only/TLB evidence: `PowerPc602.Mmu.cs` implements the 602 manual's
+  16-set/two-way ITLB/DTLB, key=0 identity / key=1 TLB-enforced PO translation with
+  32 NE/WE bits per 128-Kbyte RPA entry (set index EA[11:14], tag VSID+EA[0:10], page
+  select EA[15:19]), `tlbld`/`tlbli`/`tlbie` and illegal `tlbia`, miss registers/ICMP/
+  DCMP/HASH/SRR1, LRU/SRR1[WAY], TGPR GPR0-3 remapping, normal page TLB PP/NE/SE/C-bit
+  handling, and SEBR/SER ESA gating. Architectural TLBs, LRU masks, and TGPR serialize
+  in machine state version 29. 14 committed tests cover key=0 identity, PO misses and
+  fences, two-way/way-bit loads, tlbie, tlbia, key/PR selection, ESA gating, TGPR/RFI,
+  normal-page TLB cases, and state continuation/round-trip. JIT fallback for TLB load
+  instructions and fault-cycle parity were fixed; Battle Tryst's 30 s PO handler timing
+  checkpoint is now `0xA9D9EAAA` with save/resume still byte-identical.
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
   persistence, keyboard control-port pod type, host-side pad audio routing,
   PAL/vertical-interpolation refinement, and

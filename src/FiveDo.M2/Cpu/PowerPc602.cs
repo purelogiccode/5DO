@@ -31,6 +31,7 @@ public sealed partial class PowerPc602 : IM2Stateful
     private const uint MsrIp = 0x0000_0040;
     private const uint MsrPr = 0x0000_4000;
     private const uint MsrEe = 0x0000_8000;
+    private const uint MsrTgpr = 0x0002_0000;
     private const uint MsrPow = 0x0004_0000;
     private const uint MsrSa602 = 0x0040_0000;
     private const uint MsrAp602 = 0x0080_0000;
@@ -86,7 +87,13 @@ public sealed partial class PowerPc602 : IM2Stateful
 
     private const uint DsisrNotFound = 0x4000_0000;
     private const uint DsisrProtected = 0x0800_0000;
+    private const uint DsisrDirectStore = 0x0400_0000;
     private const uint DsisrStore = 0x0200_0000;
+    private const uint DsisrNoExecute = 0x1000_0000;
+    private const uint Srr1Key = 0x0008_0000;
+    private const uint Srr1Instruction = 0x0004_0000;
+    private const uint Srr1Way = 0x0002_0000;
+    private const uint Srr1Load = 0x0001_0000;
 
     private const int ExceptionDsi = 3;
     private const int ExceptionIsi = 4;
@@ -176,7 +183,7 @@ public sealed partial class PowerPc602 : IM2Stateful
     public uint Msr
     {
         get => _msr;
-        set => _msr = value;
+        set => SetMsr(value);
     }
 
     /// <summary>Gets or sets the packed 32-bit condition register.</summary>
@@ -320,6 +327,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         _reservationValid = false;
         _standaloneTime = 0;
         _softResetPending = false;
+        ResetMmuState();
         FlushVtlbDynamic();
         ResetInstructionTimingState();
         _spr[SprHid0] = 1;
@@ -344,6 +352,11 @@ public sealed partial class PowerPc602 : IM2Stateful
     /// </remarks>
     public void SoftReset()
     {
+        if ((_msr & MsrTgpr) != 0)
+        {
+            SwapTgpr();
+        }
+
         _pc = 0xFFF0_0100;
         _msr = MsrIp;
         _spr[SprSrr0] = 0;
@@ -478,8 +491,7 @@ public sealed partial class PowerPc602 : IM2Stateful
 
         _spr[SprSrr0] = pc;
         _spr[SprSrr1] = srr1;
-        _msr &= ~(MsrIr | MsrDr | MsrPr | MsrEe | MsrPow);
-        UpdateTranslationSignature();
+        SetMsr(_msr & ~(MsrIr | MsrDr | MsrPr | MsrEe | MsrPow | MsrTgpr));
         _pc = ExceptionVectorBase() | ExceptionVector(vector);
     }
 
@@ -496,7 +508,8 @@ public sealed partial class PowerPc602 : IM2Stateful
             return effectiveAddress;
         }
 
-        int transpriv = ((_msr & MsrPr) != 0) ? 0 : 1;
+        bool user = IsUserTranslationAccess();
+        int transpriv = user ? 0 : 1;
         uint batBase = fetch ? SprIbat0U : SprDbat0U;
         for (int bat = 0; bat < 4; bat++)
         {
@@ -507,6 +520,11 @@ public sealed partial class PowerPc602 : IM2Stateful
                 if ((effectiveAddress & mask) == (upper & mask))
                 {
                     uint lower = _spr[batBase + (uint)(2 * bat + 1)];
+                    if (fetch && (lower & 0x400u) != 0)
+                    {
+                        throw new CpuException(ExceptionIsi, DsisrNoExecute, effectiveAddress);
+                    }
+
                     if (!PageAccessAllowed(accessType, 1, lower & 3))
                     {
                         uint dsisr = DsisrProtected | (accessType == M2CpuAccessType.Write ? DsisrStore : 0);
@@ -521,16 +539,12 @@ public sealed partial class PowerPc602 : IM2Stateful
             }
         }
 
-        if ((_spr[SprHid0] & 0x80) != 0)
+        if (IsProtectionOnlyMode())
         {
-            return effectiveAddress;
+            return TranslateProtectionOnly(effectiveAddress, accessType, fetch);
         }
 
-        uint missDsisr = DsisrNotFound | (accessType == M2CpuAccessType.Write ? DsisrStore : 0);
-        int missVector = fetch
-            ? ExceptionItlbMiss
-            : (accessType == M2CpuAccessType.Write ? ExceptionDtlbMissStore : ExceptionDtlbMissLoad);
-        throw new CpuException(missVector, missDsisr, effectiveAddress);
+        return TranslateNormalPage(effectiveAddress, accessType, fetch, user);
     }
 
     /// <inheritdoc />
@@ -554,6 +568,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         writer.WriteUInt64(_standaloneTime);
         writer.WriteInt64(_instructionsExecuted);
         SaveVtlb(writer);
+        SaveMmuState(writer);
         for (int i = 0; i < _gpr.Length; i++)
         {
             writer.WriteUInt32(_gpr[i]);
@@ -598,6 +613,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         _standaloneTime = reader.ReadUInt64();
         _instructionsExecuted = reader.ReadInt64();
         LoadVtlb(reader);
+        LoadMmuState(reader);
         _lastBranchTaken = false;
         _sliceExited = false;
         _sliceAborted = false;
@@ -643,24 +659,63 @@ public sealed partial class PowerPc602 : IM2Stateful
     private void TakeException(CpuException exception, uint pc)
     {
         uint srr1 = _msr & MsrMask;
-        switch (exception.Vector)
+        uint nextMsr = _msr & ~(MsrIr | MsrDr | MsrPr | MsrEe | MsrPow | MsrTgpr);
+        bool isTlbMiss = exception.Vector is ExceptionItlbMiss or ExceptionDtlbMissLoad or ExceptionDtlbMissStore;
+        if (isTlbMiss)
         {
-            case ExceptionDsi:
-                _spr[SprDar] = exception.Address;
-                _spr[SprDsisr] = exception.Dsisr;
-                break;
-            case ExceptionIsi:
-                srr1 |= exception.Dsisr & 0x1000_0000;
-                break;
-            case ExceptionProgram:
-                srr1 |= exception.Dsisr & 0x0007_0000;
-                break;
+            bool instruction = exception.Vector == ExceptionItlbMiss;
+            bool load = exception.Vector == ExceptionDtlbMissLoad;
+            PopulateTlbMissState(
+                instruction,
+                exception.Address,
+                exception.TlbWay,
+                out bool key,
+                out int way);
+            srr1 = (srr1 & ~0xF000_0000u) | (_cr & 0xF000_0000u);
+            srr1 &= ~0x000F_0000u;
+            if (key)
+            {
+                srr1 |= Srr1Key;
+            }
+
+            if (instruction)
+            {
+                srr1 |= Srr1Instruction;
+            }
+
+            if (way != 0)
+            {
+                srr1 |= Srr1Way;
+            }
+
+            if (load)
+            {
+                srr1 |= Srr1Load;
+            }
+
+            nextMsr &= ~(MsrSa602 | MsrAp602);
+            nextMsr |= MsrTgpr;
+        }
+        else
+        {
+            switch (exception.Vector)
+            {
+                case ExceptionDsi:
+                    _spr[SprDar] = exception.Address;
+                    _spr[SprDsisr] = exception.Dsisr;
+                    break;
+                case ExceptionIsi:
+                    srr1 |= exception.Dsisr & 0x1800_0000;
+                    break;
+                case ExceptionProgram:
+                    srr1 |= exception.Dsisr & 0x001F_0000;
+                    break;
+            }
         }
 
         _spr[SprSrr0] = pc;
         _spr[SprSrr1] = srr1;
-        _msr &= ~(MsrIr | MsrDr | MsrPr | MsrEe | MsrPow);
-        UpdateTranslationSignature();
+        SetMsr(nextMsr);
         _pc = ExceptionVectorBase() | ExceptionVector(exception.Vector);
     }
 
@@ -725,5 +780,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         public uint Dsisr { get; }
 
         public uint Address { get; }
+
+        public int TlbWay { get; init; } = -1;
     }
 }

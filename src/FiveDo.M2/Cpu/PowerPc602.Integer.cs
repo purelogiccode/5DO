@@ -49,7 +49,7 @@ public sealed partial class PowerPc602
             case 0x11: // SC
                 _spr[SprSrr0] = pc + 4;
                 _spr[SprSrr1] = _msr & MsrMask;
-                _msr &= ~(MsrIr | MsrDr | MsrPr | MsrEe | MsrPow);
+                SetMsr(_msr & ~(MsrIr | MsrDr | MsrPr | MsrEe | MsrPow | MsrTgpr));
                 _pc = ExceptionVectorBase() | ExceptionVector(ExceptionSyscall);
                 return;
             case 0x12: // Bx
@@ -212,10 +212,13 @@ public sealed partial class PowerPc602
                 SetCrBit(Crbd(op), ~(CrBit(Crba(op)) ^ CrBit(Crbb(op))));
                 return;
             case 0x032: // RFI
-                _msr = (_msr & ~MsrMask) | (_spr[SprSrr1] & MsrMask);
-                UpdateTranslationSignature();
-                _pc = _spr[SprSrr0] & ~3u;
-                return;
+                {
+                    uint nextMsr = (_msr & ~MsrMask) | (_spr[SprSrr1] & MsrMask);
+                    nextMsr &= ~MsrTgpr;
+                    SetMsr(nextMsr);
+                    _pc = _spr[SprSrr0] & ~3u;
+                    return;
+                }
             case 0x096: // ISYNC
                 return;
             default:
@@ -379,8 +382,7 @@ public sealed partial class PowerPc602
                 ExecuteMtcrf(op);
                 return;
             case 0x092: // MTMSR
-                _msr = Gpr[Rs(op)];
-                UpdateTranslationSignature();
+                SetMsr(Gpr[Rs(op)]);
                 return;
             case 0x1D3: // MTSPR
                 ExecuteMtspr(op);
@@ -412,38 +414,18 @@ public sealed partial class PowerPc602
                 ExecuteDcbz(op);
                 return;
             case 0x132: // TLBIE
-                {
-                    uint address = Gpr[Rb(op)];
-                    FlushVtlbAddress(address);
-                    if (_effectiveCodePages.Contains(address >> VtlbPageShift))
-                    {
-                        BumpTranslationGeneration();
-                    }
-                    else
-                    {
-                        UpdateTranslationSignature();
-                    }
-
-                    return;
-                }
-
-            case 0x172: // TLBIA
-                FlushVtlbDynamic();
-                if (_effectiveCodePages.Count > 0)
-                {
-                    BumpTranslationGeneration();
-                }
-                else
-                {
-                    UpdateTranslationSignature();
-                }
-
+                InvalidateArchitecturalTlb(Gpr[Rb(op)]);
                 return;
+            case 0x172: // TLBIA
+                throw ProgramException(0x0008_0000);
             case 0x3D2: // TLBLD
+                ExecuteTlbLoad(Gpr[Rb(op)], instruction: false);
+                return;
             case 0x3F2: // TLBLI
+                ExecuteTlbLoad(Gpr[Rb(op)], instruction: true);
                 return;
             case 0x254: // ESA (PowerPC 602 enter supervisor access)
-                ExecuteEsa();
+                ExecuteEsa(unchecked(_pc - 4));
                 return;
             case 0x274: // DSA (PowerPC 602 data supervisor access)
                 ExecuteDsa();
@@ -735,11 +717,16 @@ public sealed partial class PowerPc602
 
     private CpuException ProgramException(uint srr1Bits) => new(ExceptionProgram, srr1Bits, 0);
 
-    private void ExecuteEsa()
+    private void ExecuteEsa(uint pc)
     {
         if ((_msr & MsrSa602) != 0)
         {
             throw ProgramException(0x20000);
+        }
+
+        if (((_msr & (MsrIr | MsrDr)) != 0) && !IsEsaEnabledAt(pc))
+        {
+            throw ProgramException(0x0008_0000);
         }
 
         uint saved = _spr[SprEsasrr602] & ~0xFu;
@@ -748,9 +735,9 @@ public sealed partial class PowerPc602
         saved |= ((_msr >> 23) & 1) << 2;
         saved |= ((_msr >> 14) & 1) << 3;
         _spr[SprEsasrr602] = saved;
-        _msr &= ~(MsrAp602 | MsrEe | MsrPr);
-        _msr |= MsrSa602;
-        UpdateTranslationSignature();
+        uint nextMsr = _msr & ~(MsrAp602 | MsrEe | MsrPr);
+        nextMsr |= MsrSa602;
+        SetMsr(nextMsr);
     }
 
     private void ExecuteDsa()
@@ -761,28 +748,28 @@ public sealed partial class PowerPc602
         }
 
         uint saved = _spr[SprEsasrr602];
-        _msr &= ~(MsrEe | MsrSa602 | MsrAp602 | MsrPr);
+        uint nextMsr = _msr & ~(MsrEe | MsrSa602 | MsrAp602 | MsrPr);
         if ((saved & 0x1) != 0)
         {
-            _msr |= MsrEe;
+            nextMsr |= MsrEe;
         }
 
         if ((saved & 0x2) != 0)
         {
-            _msr |= MsrSa602;
+            nextMsr |= MsrSa602;
         }
 
         if ((saved & 0x4) != 0)
         {
-            _msr |= MsrAp602;
+            nextMsr |= MsrAp602;
         }
 
         if ((saved & 0x8) != 0)
         {
-            _msr |= MsrPr;
+            nextMsr |= MsrPr;
         }
 
-        UpdateTranslationSignature();
+        SetMsr(nextMsr);
     }
 
     private void ExecuteSubfic(uint op)
@@ -1262,7 +1249,7 @@ public sealed partial class PowerPc602
         uint value = Gpr[Rs(op)];
         uint oldValue = _spr[spr];
         uint uspr = unchecked((uint)spr);
-        bool tlbFlush = uspr is SprSdr1 || (uspr >= SprIbat0U && uspr <= SprDbat0U + 7);
+        bool tlbFlush = uspr is SprSdr1 or SprHid0 || (uspr >= SprIbat0U && uspr <= SprDbat0U + 7);
         bool translationChanged = uspr is SprSdr1 or SprHid0 || (uspr >= SprIbat0U && uspr <= SprDbat0U + 7);
 
         switch ((uint)spr)
@@ -1329,6 +1316,10 @@ public sealed partial class PowerPc602
             if (((oldValue ^ value) & 0x80FF_FFFFu) != 0)
             {
                 BumpTranslationGeneration();
+            }
+            else
+            {
+                UpdateTranslationSignature();
             }
         }
     }

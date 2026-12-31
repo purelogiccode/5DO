@@ -241,7 +241,8 @@ public sealed class PowerPc602InstructionTests
         cpu.Step();
         Assert.Equal(0x0000_1000u, cpu.Pc);
         Assert.Equal(0x1000_0000u, cpu.Srr0);
-        Assert.Equal(0x20u, cpu.Srr1);
+        Assert.Equal(0x0004_0020u, cpu.Srr1);
+        Assert.Equal(0x0002_0000u, cpu.Msr);
 
         cpu = CreateCpu(out M2Memory memory);
         cpu.Msr = 0x10;
@@ -249,7 +250,8 @@ public sealed class PowerPc602InstructionTests
         Execute(cpu, memory, DForm(0x20, 4, 3, 0));
         Assert.Equal(0x0000_1100u, cpu.Pc);
         Assert.Equal(0u, cpu.Srr0);
-        Assert.Equal(0x10u, cpu.Srr1);
+        Assert.Equal(0x0001_0010u, cpu.Srr1);
+        Assert.Equal(0x0002_0000u, cpu.Msr);
     }
 
     [Fact]

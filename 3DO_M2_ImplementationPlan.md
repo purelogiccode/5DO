@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 203 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 217 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -65,8 +65,9 @@ Landed on the branch:
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
   tests, 3 splitter-pod tests, 7 MPEG Layer II audio decoder tests, 2 LCCD
-  digital-audio sector tests, 3 LCCD subcode-streaming/Q/DMA tests, and 1 LCCD
-  speed/fine-pitch cadence test; 3,658 solution tests passing); all six arcade sets
+  digital-audio sector tests, 3 LCCD subcode-streaming/Q/DMA tests, 1 LCCD
+  speed/fine-pitch cadence test, and 14 PPC602 protection-only/TLB/TGPR tests;
+  3,672 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -442,8 +443,31 @@ from the low nibble and treats bit `0x10` as Portfolio's fine-pitch enable, so
 single-speed audio (`0x11`) runs at 1x instead of 17x. Single-speed signed pitch
 (`0x0A` = +1%, `0xF6` = -1%, 0.1% units) scales the rational sector period; variable
 pitch is ignored at other speeds. The existing speed/pitch fields did not change, so
-machine state remains version 28. One test pins 1,005 ms cadence counts at 1x normal
-(75 sectors), +1% (76), -1% (74), and 2x with fine bit (150).
+machine state remains version 28 at that pass. One test pins 1,005 ms cadence counts
+at 1x normal (75 sectors), +1% (76), -1% (74), and 2x with fine bit (150).
+
+**Update 2026-12-31 (PPC602 protection-only mode/TLB):** `PowerPc602` now implements
+the 602 manual's 16-set/two-way ITLB/DTLB architecture instead of MAME's `HID0[PO]`
+identity shortcut. PO key=0 remains an identity map (preserving MAME-compatible
+`HID0=0x81` behavior), while key=1 (Ks for MSR[PR]=0, Kp for MSR[PR]=1) requires a
+TLB hit and selects one of 32 NE (ITLB) or WE (DTLB) protection bits from RPA using
+EA[15:19]; PO tags compare SR0's 24-bit VSID plus EA[0:10] at set index EA[11:14].
+`tlbld`/`tlbli` load DCMP/ICMP + RPA entries by EA and SRR1[WAY] (normal-mode
+set index EA[16:19]), `tlbie` invalidates both ways of the indexed set in both TLBs,
+and `tlbia` raises an illegal-instruction program exception. TLB misses populate
+IMISS/DMISS, ICMP/DCMP, HASH1/HASH2 and CR0/KEY/D/I/WAY/S/L SRR1 fields; hit/load
+LRU updates drive SRR1[WAY]. The core models TGPR GPR0-3 remapping on TLB misses/RFI/
+MTMSR, normal page-mode TLB hits with PP/NE/SE and C-bit store misses, BAT IBAT NE/SE
+checks, and SEBR/SER ESA gating in PO mode (plus ITLB/BAT SE checks). Architectural
+TLB entries, LRU masks, and the TGPR bank serialize in `M2Machine` state version 29;
+14 new tests cover key=0 identity, PO/key=1 misses and fences, two-way/LRU loads,
+`tlbie` mode-dependent set indexing, illegal `tlbia`, BAT/page TLB behavior, ESA
+SEBR/SER gating, TGPR/RFI restoration, and state continuation/round-trip. JIT blocks
+containing TLB loads now fall back to the interpreter and JIT faulting-instruction
+cycles match the interpreter. Real PO TLB handler timing shifts Battle Tryst's 30 s
+gameplay checkpoint from MAME's identity-map hashes to `0xA9D9EAAA` (save/resume at
+28 s→30 s remains byte-identical); Polystars and Total Vice checkpoints remain
+unchanged.
 
 ### E2. Home video and boot completion
 - ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
@@ -756,9 +780,10 @@ Test expansion targets:
    steering-wheel control-port pods (state version 23), the light-gun control-port
    pod (state version 24), and MAME-compatible PPC602 decoded-cache/VTLB/instruction-
    count state (state version 25), MPEG `VBSCONFIG`/`DRIVERTYPE` registers (state
-   version 26), the control-port splitter pod setting (state version 27), and LCCD
-   raw subcode streaming with Q generation and its enable setting (state version 28).
-   Next home work is physical/signed card media and persistence validation, the
+   version 26), the control-port splitter pod setting (state version 27), LCCD
+   raw subcode streaming with Q generation and its enable setting (state version 28),
+   and PPC602 architectural TLB/LRU/TGPR state with protection-only mode (state version
+   29). Next home work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
    remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has
    the standalone `M2Mpeg1AudioDecoder` codec).

@@ -54,14 +54,6 @@ public sealed partial class PowerPc602
         }
     }
 
-    private void FlushVtlbAddress(uint address)
-    {
-        if (_vtlbTable is not null)
-        {
-            _vtlbTable[address >> VtlbPageShift] = 0;
-        }
-    }
-
     private void VtlbFill(uint pageIndex, uint physicalAddress, uint intention)
     {
         EnsureVtlb();
@@ -101,8 +93,15 @@ public sealed partial class PowerPc602
             return effectiveAddress;
         }
 
+        if (IsProtectionOnlyMode())
+        {
+            return TranslateAddress(
+                effectiveAddress,
+                isWrite ? M2CpuAccessType.Write : M2CpuAccessType.Read);
+        }
+
         EnsureVtlb();
-        uint intention = (_msr & MsrPr) != 0
+        uint intention = IsUserTranslationAccess()
             ? (isWrite ? VtlbPermissionUserWrite : VtlbPermissionUserRead)
             : (isWrite ? VtlbPermissionWrite : VtlbPermissionRead);
         uint pageIndex = effectiveAddress >> VtlbPageShift;
@@ -125,6 +124,12 @@ public sealed partial class PowerPc602
         recompile = false;
         if (!block.TlbCheck || (block.Mode & ModeDataTranslation) == 0)
         {
+            return true;
+        }
+
+        if (IsProtectionOnlyMode())
+        {
+            _ = TranslateAddress(block.StartPc, M2CpuAccessType.Fetch);
             return true;
         }
 

@@ -53,12 +53,12 @@ public sealed partial class PowerPc602
     private static readonly FieldInfo JitInstructionsExecutedField = GetJitField("_instructionsExecuted");
     private static readonly FieldInfo JitPendingCyclesField = GetJitField("_pendingCycles");
     private static readonly FieldInfo JitMsrField = GetJitField("_msr");
-    private static readonly MethodInfo JitUpdateSignatureMethod = GetJitMethod(nameof(UpdateTranslationSignature));
     private static readonly MethodInfo JitPreFlushSlowSprMethod = GetJitMethod(nameof(JitPreFlushSlowSpr), typeof(uint), typeof(int));
     private static readonly MethodInfo JitAfterMemoryMethod = GetJitMethod(nameof(JitAfterMemory), typeof(uint));
     private static readonly MethodInfo JitAfterBranchMethod = GetJitMethod(nameof(JitAfterBranch), typeof(uint), typeof(bool), typeof(bool));
     private static readonly MethodInfo JitAfterSequenceMethod = GetJitMethod(nameof(JitAfterSequence), typeof(uint));
     private static readonly MethodInfo JitAfterMtmsrMethod = GetJitMethod(nameof(JitAfterMtmsr), typeof(uint));
+    private static readonly MethodInfo JitSetMsrMethod = GetJitMethod(nameof(SetMsr), typeof(uint));
 
     private static readonly MethodInfo JitSetCrFieldCompareMethod = GetJitMethod(nameof(SetCrFieldCompare), typeof(int), typeof(bool), typeof(uint), typeof(uint));
     private static readonly MethodInfo JitSetCr0FromResultMethod = GetJitMethod(nameof(SetCr0FromResult), typeof(uint));
@@ -363,8 +363,6 @@ public sealed partial class PowerPc602
             case 0x356:
             case 0x1D6:
             case 0x236:
-            case 0x3D2:
-            case 0x3F2:
                 spec.Kind = JitKind.NoOp;
                 return true;
             case 0x04B:
@@ -682,13 +680,18 @@ public sealed partial class PowerPc602
             return false;
         }
 
-        if ((_msr & MsrDr) == 0 || (_spr[SprHid0] & 0x80) != 0)
+        if ((_msr & MsrDr) == 0)
         {
             return true;
         }
 
+        if (IsProtectionOnlyMode())
+        {
+            return (_sr[0] & KeyMaskForAccess(IsUserTranslationAccess())) == 0;
+        }
+
         uint size = (uint)_fastRam.Size;
-        int transpriv = (_msr & MsrPr) != 0 ? 0 : 1;
+        int transpriv = IsUserTranslationAccess() ? 0 : 1;
         for (int bat = 0; bat < 4; bat++)
         {
             uint upper = _spr[SprDbat0U + (uint)(2 * bat)];
@@ -1125,9 +1128,7 @@ public sealed partial class PowerPc602
             case JitKind.Mtmsr:
                 il.Emit(OpCodes.Ldarg_0);
                 EmitLoadGpr(il, Rs(raw));
-                il.Emit(OpCodes.Stfld, JitMsrField);
-                il.Emit(OpCodes.Ldarg_0);
-                il.Emit(OpCodes.Call, JitUpdateSignatureMethod);
+                il.Emit(OpCodes.Call, JitSetMsrMethod);
                 return true;
             case JitKind.Mfmsr:
                 il.Emit(OpCodes.Ldarg_0);
