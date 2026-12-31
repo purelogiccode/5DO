@@ -350,6 +350,17 @@ they are local-only and must not be committed because they contain game code.
   hash/sample count, and byte-identical full state. After the compressed-TEXLOAD
   hardware decoder pass, character-select/VS backgrounds, portraits, and gameplay
   scenes all render cleanly.
+- Battle Tryst service-menu evidence (`M2BattleTrystServiceMenuTests`): a 200 ms
+  `Service` pulse at 22 s opens the service `MAIN MENU` (default cursor `GAME MODE`);
+  a 200 ms P1 Up pulse at 24 s selects `BOOKKEEPING`, and a 200 ms P1 Button 1 pulse at
+  26 s opens it. The `BOOKKEEPING` page shows the live M48T58 `CLOCK ADJUSTMENT`
+  (`Jan 1 2000 00:00:26..29 GMT` over 26.5-30 s), confirming guest timekeeper clock
+  wiring. The test pins frame hashes at 23.5/24.5/25.5/26.5/28/30 s and saves at 28 s
+  then resumes to 30 s with byte-identical frames, audio, and state. MAME 0.289 cannot
+  oracle this path because its stubbed `m2_mpeg_device` leaves Battle Tryst black after
+  the FMV starts at ~15 s (guest I/O register reads with injected `Service 1` and
+  `Service Mode` match C#'s `0x1DEF`/`0xFFFB`, but the game does not progress to the
+  menu).
 
 ### Total Vice local validation
 
@@ -470,9 +481,9 @@ they are local-only and must not be committed because they contain game code.
   countdown differs only in animation phase (3,703 pixels; MAME snapshot at 26.01 s),
   and 58/60/63/65 s are moving VS/gameplay frames captured on MAME's next-frame callback
   (~5-14 ms later). The committed test pins exact-ms hashes and saves at 60 s then
-  resumes to 65 s with byte-identical frames, audio, and state. Battle Tryst, Heat of
-  Eleven '98, Evil Night and Hell Night still need service-menu validation (Heat's
-  Japan team soft-lock and longer gameplay also remain open); Battle Tryst MPEG-1 video
+  resumes to 65 s with byte-identical frames, audio, and state. Heat of Eleven '98,
+  Evil Night and Hell Night still need service-menu validation (Heat's Japan team
+  soft-lock and longer gameplay also remain open); Battle Tryst MPEG-1 video
   decoding and end-to-end VDU display hashes/save-resume parity are implemented and
   locally validated (see the MPEG section below), while deeper gun aiming/shooting and
   other-title gameplay checkpoints remain; MPEG Layer II audio has a standalone pure-C#
@@ -864,8 +875,8 @@ they are local-only and must not be committed because they contain game code.
   in `docs/M2MpegDesign.md`. The standalone `M2Mpeg1AudioDecoder` now implements
   ISO/IEC 11172-3 Layer II decoding (validated against 12 ffmpeg streams within 1 LSB;
   guest software on M2, so no machine-state change). Remaining MPEG/title work:
-  Battle Tryst service-menu checkpoints and title integration (FMV, character-select,
-  and Stage 1 gameplay checkpoints are now pinned).
+  other Battle Tryst service pages and title integration (FMV, character-select,
+  service-menu BOOKKEEPING, and Stage 1 gameplay checkpoints are now pinned).
 
 ### M5 Triangle Engine oracle details
 

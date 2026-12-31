@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 227 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 228 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -71,8 +71,9 @@ Landed on the branch:
   Night, World Soccer Championship), 2 Evil Night/Hell Night coin-start/Chapter 1
   gameplay save/resume tests, a Heat of Eleven '98 team-select/view/bracket/match
   kickoff save/resume test, a Total Vice AAB/JAD/UAC/AAC/EAC regional shared-stop
-  save/resume test, and an Evil Night gun-coordinate/trigger/reload save/resume test;
-  3,682 solution tests passing); all six arcade sets
+  save/resume test, an Evil Night gun-coordinate/trigger/reload save/resume test, and a
+  Battle Tryst service-menu BOOKKEEPING clock/save-resume test; 3,683 solution tests
+  passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -328,7 +329,8 @@ and the ISO 32-band synthesis filter bank; 12 ffmpeg streams match within 1 LSB 
 MPEG audio decoding is guest/Portfolio software, this adds no `M2Machine` state or
 hardware routing (machine state remained version 26 at that pass). Battle Tryst
 character-select/gameplay checkpoints are now pinned in `M2GameplayCheckpointTests`;
-remaining: service-menu validation and title integration docs.
+remaining: other-title service-menu validation, further Battle Tryst service pages,
+and title integration docs.
 
 ### C2. Audio parity
 - ~~Match MAME's default YMZ280B stream resampling (lofi/HQ configuration as applicable).~~
@@ -360,8 +362,9 @@ remaining: service-menu validation and title integration docs.
 
 ### C3. Per-title functionality
 - **Battle Tryst:** compressed TE loads are implemented (character-select/VS and
-  gameplay checkpoints pinned); remaining attract/gameplay/service menus, FMV/intro
-  with MPEG, save/NVRAM.
+  gameplay checkpoints pinned), and the service-menu BOOKKEEPING clock page is pinned
+  with save/resume parity; remaining service pages, deeper gameplay, end-to-end
+  FMV/audio integration, and NVRAM persistence remain.
 - **Heat of Eleven '98:** attract/save-resume checkpoints pinned through 30 s, and a
   coin/start/Button-A script selects Brazil on team select and reaches SELECT A VIEW,
   GROUP A ROUND 1, Brazil vs Scotland VS, and match kickoff gameplay with save/resume
@@ -546,6 +549,15 @@ path in a real title. Media-gated `M2EvilNightGunTests` pins 46-65 s exact-ms fr
 hashes and saves at 55 s then resumes to 65 s with byte-identical frames, audio, and
 state; Hell Night shooting/reload parity and broader aiming/gameplay depth remain open.
 Machine state remains version 29.
+
+**Update 2026-12-31 (Battle Tryst service menu):** a 200 ms `Service` pulse at 22 s
+opens the service `MAIN MENU` (default cursor `GAME MODE`); a 200 ms Up pulse at 24 s
+selects `BOOKKEEPING` and a 200 ms Button A pulse at 26 s opens it. The `BOOKKEEPING`
+page shows the live M48T58 `CLOCK ADJUSTMENT` (Jan 1 2000 00:00:26-29 GMT over
+26.5-30 s), confirming timekeeper clock wiring at the guest service menu. Media-gated
+`M2BattleTrystServiceMenuTests` pins 23.5-30 s frame hashes and save at 28 s resumed to
+30 s with byte-identical frames, audio, and state; other service pages and other-title
+service menus remain open. Machine state remains version 29.
 
 ### E2. Home video and boot completion
 - ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
@@ -865,9 +877,9 @@ Test expansion targets:
    Evil Night/Heat of Eleven/Hell Night/World Soccer attract save/resume checkpoints,
    Evil Night/Hell Night coin-start/Chapter 1 gameplay checkpoints, Heat of Eleven
    '98 team-select/view/bracket/match kickoff gameplay checkpoints, Total Vice
-   regional shared-stop checkpoints, and an Evil Night gun-coordinate/trigger/reload
-   checkpoint. Next home work is physical/signed card media and persistence validation,
-   the
+   regional shared-stop checkpoints, an Evil Night gun-coordinate/trigger/reload
+   checkpoint, and a Battle Tryst service-menu BOOKKEEPING clock checkpoint. Next home
+   work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
    remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has
    the standalone `M2Mpeg1AudioDecoder` codec).
