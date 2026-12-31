@@ -484,7 +484,7 @@ public sealed class M2TriangleEngineTests
         engineCompressed.WriteUInt32(0x6408, 0x2000);
         engineCompressed.WriteUInt32(0x640C, 0x0200);
         engineCompressed.WriteUInt32(0x6410, 0x8200);
-        engineCompressed.WriteUInt32(0x6414, 3);
+        engineCompressed.WriteUInt32(0x6414, 0);
         engineCompressed.WriteUInt32(0x642C, 0);
         engineCompressed.WriteUInt32(0x6430, 0);
         engineCompressed.WriteUInt32(0x643C, 0x0404);
@@ -498,6 +498,64 @@ public sealed class M2TriangleEngineTests
             V(15, 80, 0, 0, 0, 1, 0, 0, 1),
         ])));
         AssertFramebufferHash(ramCompressed, 4, 0xA220880FCBA84182ul);
+    }
+
+    [Fact]
+    public void CompressedTexLoad_DecodesStringRunAndTransparentGroups()
+    {
+        const uint srcAddress = 0x4071_0000;
+        const uint dstBaseBytes = 4;
+        (_, M2Memory ram, M2TriangleEngine engine) = CreateEngine();
+        byte[] source = PackBits(
+            (0x21, 8),
+            (0x1A5, 9),
+            (0x037, 9),
+            (0x42, 8),
+            (0x2, 2),
+            (0x81, 8));
+        for (int i = 0; i < source.Length; i++)
+        {
+            ram.WriteByte(srcAddress - RamBase + (uint)i, source[i]);
+        }
+
+        // Destination: 5-bit indexed color, 7-bit alpha, 1-bit SSB (13 bits).
+        // Type 0: 4-bit indexed color + 4-bit alpha + SSB.
+        // Type 1: 2-bit indexed color only.
+        // Type 2: transparent constant.
+        engine.WriteUInt32(0x643C, 0x0E75);
+        engine.WriteUInt32(0x6434, (0x0402u << 16) | 0x0E44u);
+        engine.WriteUInt32(0x6438, 0x0000_0100u);
+        engine.WriteUInt32(0x6440, 0x0000_0012u);
+        engine.WriteUInt32(0x6444, 0xD500_0003u);
+        engine.WriteUInt32(0x6448, 0xBF00_000Au);
+        engine.WriteUInt32(0x644C, 0);
+        engine.WriteUInt32(0x6424, srcAddress);
+        engine.WriteUInt32(0x6414, dstBaseBytes);
+        engine.WriteUInt32(0x6428, 7);
+        engine.WriteUInt32(0x6404, 0x0400);
+        engine.WriteUInt32(0x0014, 1);
+
+        byte[] expected = new byte[16];
+        const int texelBits = 13;
+        uint[] texels = [0x1AB7, 0x0339, 0x1AA5, 0x1AA5, 0x1AA5, 0x17EA, 0x17EA];
+        int bitPos = (int)dstBaseBytes * 8;
+        foreach (uint texel in texels)
+        {
+            for (int bit = texelBits - 1; bit >= 0; bit--)
+            {
+                if (((texel >> bit) & 1u) != 0)
+                {
+                    expected[bitPos >> 3] |= (byte)(1u << (7 - (bitPos & 7)));
+                }
+
+                bitPos++;
+            }
+        }
+
+        for (uint i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], ReadRawTramByte(engine, i));
+        }
     }
 
     [Fact]
@@ -785,6 +843,32 @@ public sealed class M2TriangleEngineTests
         engine.WriteUInt32(0x6414, 0);
         engine.WriteUInt32(0x6428, 64);
         engine.WriteUInt32(0x0014, 1);
+    }
+
+    private static byte[] PackBits(params (uint Value, int Bits)[] fields)
+    {
+        int totalBits = 0;
+        foreach ((uint _, int bits) in fields)
+        {
+            totalBits += bits;
+        }
+
+        byte[] result = new byte[(totalBits + 7) / 8];
+        int bitPos = 0;
+        foreach ((uint value, int bits) in fields)
+        {
+            for (int bit = bits - 1; bit >= 0; bit--)
+            {
+                if (((value >> bit) & 1u) != 0)
+                {
+                    result[bitPos >> 3] |= (byte)(1u << (7 - (bitPos & 7)));
+                }
+
+                bitPos++;
+            }
+        }
+
+        return result;
     }
 
     private static byte ReadRawTramByte(M2TriangleEngine engine, uint rawByteAddress)

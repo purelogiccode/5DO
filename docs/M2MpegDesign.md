@@ -180,9 +180,9 @@ serialized state (machine state is version 27 after the splitter-pod pass).
   temporary/artifacts area and are not committed.
 - Battle Tryst character-select/VS and Stage 1 gameplay checkpoints (20/22/26/28/30 s,
   save/resume at 28 s to 30 s with audio and byte-identical state) are pinned in
-  `M2GameplayCheckpointTests`; the character-select/VS backgrounds retain the known
-  compressed-TEXLOAD parity artifacts. Remaining: Battle Tryst service-menu checkpoints
-  and performance profiling of decoder throughput in long runs.
+  `M2GameplayCheckpointTests`; character-select/VS and gameplay frames render cleanly
+  after the compressed-TEXLOAD decoder pass. Remaining: Battle Tryst service-menu
+  checkpoints and performance profiling of decoder throughput in long runs.
   MPEG Layer II audio decoding is implemented as `M2Mpeg1AudioDecoder`; any
   guest integration of that software codec remains separate from the hardware
   state model.

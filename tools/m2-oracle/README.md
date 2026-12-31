@@ -171,9 +171,13 @@ they are local-only and must not be committed because they contain game code.
   `TXTLDWIDTH` destination/source row bits and `TXTCOUNT` rows from main RAM into
   TRAM bit addresses using M2TX big-endian bit order, with arbitrary `SRCBITOFF`
   row offsets; literal formats use `3*cDepth + aDepth + SSB` depth and hardware-order
-  TRAM extraction bypasses the PIP-index path. MAME's remaining unsupported paths
-  (long/point vertices) throw `NotSupportedException`; the RL flat-top endpoint
-  swap follows MAME's commented intended branch.
+  TRAM extraction bypasses the PIP-index path. Compressed TEXLOAD implements the
+  documented hardware decompressor (sequential MSB-first source bits, string/run/
+  transparent control bytes, per-type source formats/constants, indexed/literal
+  expansion, 4-to-7-bit alpha replication, SSB/alpha/color defaults, and multi-word
+  big-endian TRAM bit packing) instead of MAME's unfinished path. MAME's remaining
+  unsupported paths (long/point vertices) throw `NotSupportedException`; the RL
+  flat-top endpoint swap follows MAME's commented intended branch.
 - `M2BoardConfig` provides factories for Polystars, Total Vice, Battle Tryst, Heat of
   Eleven '98, Evil Night, and Hell Night matching MAME's RAM/raster/DIP/optional-device/
   input profiles; synthetic tests construct each machine and verify its wiring.
@@ -181,7 +185,7 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 179 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 198 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
@@ -206,7 +210,9 @@ they are local-only and must not be committed because they contain game code.
   output, mid-stream and active machine state round-trips, and machine bus/mixer/state tests
   including the PPC 64-bit lane mask, Triangle Engine register/write-mode/interrupt/list-command/
   state tests, MAME-hash rendering tests for solid/16-32 bpp/strip-fan/textured/
-  perspective/bilinear/multiply/blend/Z/clip/dither/compressed-TEXLOAD scenarios,
+  perspective/bilinear/multiply/blend/Z/clip/dither/compressed-TEXLOAD scenarios
+  (the compressed scenario predates the hardware-documentation decoder correction),
+  a compressed-TEXLOAD string/run/transparent group test,
   regular-TEXLOAD row-crop/unaligned-bit-copy/MMDMA-parity/literal-16-32-bit sampling
   tests, and
   local-media-gated Polystars boot/500 ms render tests, FZ-35S BIOS boot-screen and
@@ -337,12 +343,12 @@ they are local-only and must not be committed because they contain game code.
 - Battle Tryst input-script evidence (`M2GameplayCheckpointTests`): coin at 17 s and
   start at 18 s skip the FMV into character select; start/A/start/A confirmations at
   20-23 s reach the Zankoku vs Nadjeed Stage 1 fight. Pinned VDU frame hashes cover
-  character select/VS (20 s `0xA5D2A1E9`, 22/24 s `0x7D524D60`), round start (26 s
-  `0xD6502F67`, 28 s `0x5B52042A`), and knockdown gameplay (30 s `0x778FA8F4`).
+  character select/VS (20 s `0x3A3815AF`, 22/24 s `0x7AE1E4BA`), round start (26 s
+  `0x3AC2635E`, 28 s `0x5B52042A`), and knockdown gameplay (30 s `0x68779A3B`).
   Saving at 28 s and resuming to 30 s reproduces the frame hash, post-save audio
-  hash/sample count, and byte-identical full state. Character-select/VS backgrounds
-  still show the known compressed-TEXLOAD parity artifacts; gameplay scenes render
-  cleanly.
+  hash/sample count, and byte-identical full state. After the compressed-TEXLOAD
+  hardware decoder pass, character-select/VS backgrounds, portraits, and gameplay
+  scenes all render cleanly.
 
 ### Total Vice local validation
 
@@ -436,11 +442,12 @@ they are local-only and must not be committed because they contain game code.
 - MAME's light-gun crosshair overlay is enabled briefly by default and appears in
   screenshots of early boot checkpoints for Evil Night/Hell Night, but not in the
   emulated framebuffer; compare framebuffer dumps or later checkpoints for exact game
-  parity. Battle Tryst, Heat of Eleven '98, Evil Night and Hell Night still need
-  service-menu and input/gameplay validation; Battle Tryst MPEG-1 video decoding and
+  parity. Battle Tryst's input-script character-select/gameplay checkpoint is now
+  pinned (see above); Battle Tryst, Heat of Eleven '98, Evil Night and Hell Night
+  still need service-menu validation; Battle Tryst MPEG-1 video decoding and
   end-to-end VDU display hashes/save-resume parity are implemented and locally
-  validated (see the MPEG section below), while title gameplay checkpoints remain;
-  MPEG Layer II audio has a standalone pure-C# decoder validated against ffmpeg.
+  validated (see the MPEG section below), while other-title gameplay checkpoints
+  remain; MPEG Layer II audio has a standalone pure-C# decoder validated against ffmpeg.
 - `World Soccer Championship JAA` raw cue/bin mounts as OperaFS (9 entries, 7,758,673-byte
   `launchMe.m2`) and with the `heatof11` configuration matches MAME 0.289 at 5 s
   `DEVICE CHECK` (`VER.: JAA`) and at the subsequent black screen (10 s); both stop at
@@ -756,7 +763,7 @@ they are local-only and must not be committed because they contain game code.
     resume to 16.5 s with byte-identical final state). The Battle Tryst test also
     pins non-black rendered VDU display frame hashes at 15.6 s (`0x6758F90E`, 106,450
     non-black pixels) and 16.5 s (`0xC0AAF000`, 106,258 non-black pixels) and verifies
-    restored display parity. Total M2 tests: 197 passing.
+    restored display parity. Total M2 tests: 198 passing.
 - MAME itself still only stubs `m2_mpeg_device`; the local MiSTer helper was used as
   a conformance oracle only (GPL-3 tree not translated). Design/register details are
   in `docs/M2MpegDesign.md`. The standalone `M2Mpeg1AudioDecoder` now implements
@@ -785,14 +792,15 @@ they are local-only and must not be committed because they contain game code.
   requiring local media.
 - Remaining M5 gaps match MAME's documented hard stops/TODOs: long/point vertices
   throw `NotSupportedException`; the flat-top RL endpoint swap follows MAME's
-  commented intended branch; uncompressed regular
-  TEXLOAD, literal texel depth, and hardware-order TRAM extraction are implemented in
-  C# beyond MAME using Portfolio/MiSTer semantics and synthetic tests (no MAME oracle
-  exists for regular TEXLOAD); compressed-TEXLOAD quirks and TODO
-  LOD/linear/quasi-trilinear behavior are mirrored, not fixed; real-game title/attract
-  replay awaits game-task timing parity and hot-loop hoisting/Span optimization is
-  measured by the committed M2 benchmark project (~12-14% on 600-frame synthetic TE
-  workloads).
+  commented intended branch; compressed TEXLOAD implements the documented hardware
+  decompressor (synthetic group test; the pre-correction MAME `tex_compressed` oracle
+  scenario intentionally differs), and uncompressed regular TEXLOAD, literal texel
+  depth, and hardware-order TRAM extraction are implemented in C# beyond MAME using
+  Portfolio/MiSTer semantics and synthetic tests (no MAME oracle exists for regular
+  TEXLOAD); TODO LOD/linear/quasi-trilinear behavior is mirrored, not fixed; real-game
+  title/attract replay awaits game-task timing parity and hot-loop hoisting/Span
+  optimization is measured by the committed M2 benchmark project (~12-14% on
+  600-frame synthetic TE workloads).
 
 ### M1 oracle details
 

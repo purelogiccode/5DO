@@ -36,29 +36,18 @@ public sealed partial class M2TriangleEngine
         uint dstAddr = _tm[TmTexLdDstBase] << 3;
         int texels = unchecked((int)_tm[TmTexByteCnt]);
         uint dstType = _tm[TmTexExpType];
-        uint dstCdepth = (dstType & TxtExpFormCdepthMask) >> TxtExpFormCdepthShift;
-        uint dstAdepth = (dstType & TxtExpFormAdepthMask) >> TxtExpFormAdepthShift;
-        uint dstBits = 0;
-
-        if ((dstType & TxtExpFormColorOn) != 0)
+        uint dstBits = GetTramBitdepth();
+        if (texels <= 0 || dstBits == 0 || dstBits > 32u)
         {
-            dstBits += (dstType & TxtExpFormLiteral) != 0 ? dstCdepth * 3u : dstCdepth;
+            return;
         }
 
-        if ((dstType & TxtExpFormSsbOn) != 0)
-        {
-            dstBits++;
-        }
-
-        // MAME tests dst_bits here rather than dst_type; preserve the behavior.
-        if ((dstBits & TxtExpFormAlphaOn) != 0)
-        {
-            dstBits += dstAdepth;
-        }
+        M2Memory ram = GetRam();
+        var reader = new CompressedBitReader(ram, GetRamOffsetFor(ram, srcAddr), (int)bitOffs);
 
         while (texels > 0)
         {
-            uint cntl = ReadBitsFromRam(srcAddr, bitOffs, 8);
+            uint cntl = reader.ReadBits(8);
             uint type = (cntl >> 6) & 3u;
             uint cnst = type switch
             {
@@ -74,114 +63,294 @@ public sealed partial class M2TriangleEngine
                 srcType >>= 16;
             }
 
+            bool isTransparent = (srcType & TxtExpFormTransparent) != 0;
+            bool isLiteral = (srcType & TxtExpFormLiteral) != 0;
             bool hasColor = (srcType & TxtExpFormColorOn) != 0;
             bool hasAlpha = (srcType & TxtExpFormAlphaOn) != 0;
             bool hasSsb = (srcType & TxtExpFormSsbOn) != 0;
-            bool isTransparent = (srcType & TxtExpFormTransparent) != 0;
-            bool isLiteral = (srcType & TxtExpFormLiteral) != 0;
             uint cnt = (cntl & (isTransparent ? 0x3Fu : 0x1Fu)) + 1u;
+            bool isString = !isTransparent && (cntl & 0x20u) != 0;
 
-            uint srcCdepth = (srcType & TxtExpFormCdepthMask) >> TxtExpFormCdepthShift;
-            uint srcAdepth = (srcType & TxtExpFormAdepthMask) >> TxtExpFormAdepthShift;
-            uint srcBits = 0;
-            if (isLiteral)
-            {
-                srcCdepth *= 3;
-            }
+            int srcCdepth = (int)(srcType & TxtExpFormCdepthMask);
+            int srcAdepth = (int)((srcType & TxtExpFormAdepthMask) >> TxtExpFormAdepthShift);
+            int srcColorBits = hasColor ? (isLiteral ? srcCdepth * 3 : srcCdepth) : 0;
 
-            uint srcVal = 0;
             if (isTransparent)
             {
-                srcVal = cnst;
-            }
-            else
-            {
-                srcBits += srcCdepth;
-                if (hasSsb)
+                uint value = ExpandCompressedTexel(srcType, cnst, true, 0, 0, 0, dstType);
+                for (uint i = 0; i < cnt; i++)
                 {
-                    srcBits++;
-                }
-
-                if (hasAlpha)
-                {
-                    srcBits += srcAdepth;
+                    WriteTramRawBits(dstAddr, value, (int)dstBits);
+                    dstAddr += dstBits;
                 }
             }
-
-            if (!isTransparent && (cntl & 0x20u) != 0)
+            else if (isString)
             {
                 for (uint i = 0; i < cnt; i++)
                 {
-                    uint dstVal;
-                    uint srcSsb = 0;
-                    uint srcColor = 0;
-                    uint srcAlpha = 0;
-                    uint localSrcVal = ReadBitsFromRam(srcAddr, bitOffs, srcBits);
+                    uint rawSsb = hasSsb ? reader.ReadBits(1) : 0u;
+                    uint rawAlpha = hasAlpha ? reader.ReadBits(srcAdepth) : 0u;
+                    uint rawColor = hasColor ? reader.ReadBits(srcColorBits) : 0u;
                     _statTexelBytes += 4;
-
-                    if (hasColor)
-                    {
-                        srcColor = localSrcVal & ((1u << (int)srcCdepth) - 1u);
-                        localSrcVal >>= (int)srcCdepth;
-                        if ((srcType & TxtExpFormIndexOn) == 0)
-                        {
-                            srcColor += cnst & 0xFFu;
-                        }
-                    }
-
-                    if (hasAlpha)
-                    {
-                        if (isTransparent)
-                        {
-                            srcAlpha = (cnst >> 24) & ((1u << (int)srcAdepth) - 1u);
-                        }
-                        else
-                        {
-                            srcAlpha = localSrcVal & ((1u << (int)srcAdepth) - 1u);
-                            localSrcVal >>= (int)srcAdepth;
-                        }
-                    }
-
-                    if (hasSsb)
-                    {
-                        srcSsb = isTransparent ? (cnst >> 31) & 1u : localSrcVal & 1u;
-                    }
-
-                    dstVal = srcColor | (srcAlpha << (int)srcCdepth) | (srcSsb << (int)(srcCdepth + srcAdepth));
-                    uint wordIndex = (dstAddr >> 3) >> 2;
-                    uint oldVal = ReadTramRawWord(wordIndex);
-                    uint shift = unchecked(32u - (dstBits + (dstAddr & 31u)));
-                    oldVal &= ~(((1u << (int)dstBits) - 1u) << (int)shift);
-                    oldVal |= dstVal << (int)shift;
-                    WriteTramRawWord(wordIndex, oldVal);
+                    uint value = ExpandCompressedTexel(srcType, cnst, false, rawColor, rawAlpha, rawSsb, dstType);
+                    WriteTramRawBits(dstAddr, value, (int)dstBits);
                     dstAddr += dstBits;
                 }
             }
             else
             {
-                if (!isTransparent)
-                {
-                    srcVal = ReadBitsFromRam(srcAddr, bitOffs, srcBits);
-                    _statTexelBytes += 4;
-                    if (!isLiteral)
-                    {
-                        srcVal += cnst & 0xFFu;
-                    }
-                }
-
-                uint dstVal = srcVal;
+                uint rawSsb = hasSsb ? reader.ReadBits(1) : 0u;
+                uint rawAlpha = hasAlpha ? reader.ReadBits(srcAdepth) : 0u;
+                uint rawColor = hasColor ? reader.ReadBits(srcColorBits) : 0u;
+                _statTexelBytes += 4;
+                uint value = ExpandCompressedTexel(srcType, cnst, false, rawColor, rawAlpha, rawSsb, dstType);
                 for (uint i = 0; i < cnt; i++)
                 {
-                    uint oldVal = ReadTramRawWord((dstAddr >> 3) & ~3u);
-                    uint shift = unchecked(32u - (dstBits + (dstAddr & 31u)));
-                    oldVal &= ~(((1u << (int)dstBits) - 1u) << (int)shift);
-                    oldVal |= dstVal << (int)shift;
-                    WriteTramRawWord((dstAddr >> 3) >> 2, oldVal);
+                    WriteTramRawBits(dstAddr, value, (int)dstBits);
                     dstAddr += dstBits;
                 }
             }
 
             texels = unchecked(texels - (int)cnt);
+        }
+    }
+
+    private static uint ExpandCompressedTexel(
+        uint srcType,
+        uint cnst,
+        bool isTransparent,
+        uint rawColor,
+        uint rawAlpha,
+        uint rawSsb,
+        uint dstType)
+    {
+        bool srcColorOn = (srcType & TxtExpFormColorOn) != 0;
+        bool srcAlphaOn = (srcType & TxtExpFormAlphaOn) != 0;
+        bool srcSsbOn = (srcType & TxtExpFormSsbOn) != 0;
+        bool srcLiteral = (srcType & TxtExpFormLiteral) != 0;
+        uint srcCdepth = srcType & TxtExpFormCdepthMask;
+        uint srcAdepth = (srcType & TxtExpFormAdepthMask) >> TxtExpFormAdepthShift;
+
+        bool dstColorOn = (dstType & TxtExpFormColorOn) != 0;
+        bool dstAlphaOn = (dstType & TxtExpFormAlphaOn) != 0;
+        bool dstSsbOn = (dstType & TxtExpFormSsbOn) != 0;
+        bool dstLiteral = (dstType & TxtExpFormLiteral) != 0;
+        uint dstCdepth = dstType & TxtExpFormCdepthMask;
+        uint dstAdepth = (dstType & TxtExpFormAdepthMask) >> TxtExpFormAdepthShift;
+
+        uint dstColor = 0;
+        if (dstColorOn)
+        {
+            if (dstLiteral)
+            {
+                dstColor = !isTransparent && srcLiteral && srcColorOn
+                    ? ExpandLiteralColor(rawColor, (int)srcCdepth, (int)dstCdepth)
+                    : ExpandConstantLiteralColor(cnst, (int)dstCdepth);
+            }
+            else if (!isTransparent && !srcLiteral && srcColorOn)
+            {
+                dstColor = (rawColor + (cnst & 0xFFu)) & MaskLowBits(dstCdepth);
+            }
+            else
+            {
+                dstColor = (cnst & 0xFFu) & MaskLowBits(dstCdepth);
+            }
+        }
+
+        uint dstAlpha = 0;
+        if (dstAlphaOn)
+        {
+            if (!isTransparent && srcAlphaOn)
+            {
+                dstAlpha = ExpandBits(rawAlpha, (int)srcAdepth, (int)dstAdepth);
+            }
+            else
+            {
+                uint constantAlpha = (cnst >> 24) & 0x7Fu;
+                if (dstAdepth == 4u)
+                {
+                    dstAlpha = constantAlpha >> 3;
+                }
+                else if (dstAdepth == 7u)
+                {
+                    dstAlpha = constantAlpha;
+                }
+                else
+                {
+                    dstAlpha = ExpandBits(constantAlpha, 7, (int)dstAdepth);
+                }
+            }
+
+            dstAlpha &= MaskLowBits(dstAdepth);
+        }
+
+        uint dstSsb = 0;
+        if (dstSsbOn)
+        {
+            dstSsb = !isTransparent && srcSsbOn ? (rawSsb & 1u) : ((cnst >> 31) & 1u);
+        }
+
+        uint colorBits = dstColorOn ? (dstLiteral ? dstCdepth * 3u : dstCdepth) : 0u;
+        uint alphaBits = dstAlphaOn ? dstAdepth : 0u;
+        return (dstColor & MaskLowBits(colorBits))
+            | ((dstAlpha & MaskLowBits(dstAdepth)) << (int)colorBits)
+            | ((dstSsb & 1u) << (int)(colorBits + alphaBits));
+    }
+
+    private static uint ExpandLiteralColor(uint value, int srcDepth, int dstDepth)
+    {
+        if (srcDepth <= 0 || dstDepth <= 0)
+        {
+            return 0;
+        }
+
+        uint srcMask = MaskLowBits((uint)srcDepth);
+        uint result = 0;
+        for (int i = 0; i < 3; i++)
+        {
+            uint component = (value >> (i * srcDepth)) & srcMask;
+            result |= ExpandBits(component, srcDepth, dstDepth) << (i * dstDepth);
+        }
+
+        return result;
+    }
+
+    private static uint ExpandConstantLiteralColor(uint cnst, int dstDepth)
+    {
+        if (dstDepth <= 0)
+        {
+            return 0;
+        }
+
+        uint blue = cnst & 0xFFu;
+        uint green = (cnst >> 8) & 0xFFu;
+        uint red = (cnst >> 16) & 0xFFu;
+        if (dstDepth != 8)
+        {
+            blue = ExpandBits(blue, 8, dstDepth);
+            green = ExpandBits(green, 8, dstDepth);
+            red = ExpandBits(red, 8, dstDepth);
+        }
+
+        uint mask = MaskLowBits((uint)dstDepth);
+        return (blue & mask) | ((green & mask) << dstDepth) | ((red & mask) << (dstDepth * 2));
+    }
+
+    private static uint ExpandBits(uint value, int srcDepth, int dstDepth)
+    {
+        if (srcDepth <= 0 || dstDepth <= 0)
+        {
+            return 0;
+        }
+
+        value &= MaskLowBits((uint)srcDepth);
+        if (dstDepth == srcDepth)
+        {
+            return value;
+        }
+
+        if (dstDepth < srcDepth)
+        {
+            return value >> (srcDepth - dstDepth);
+        }
+
+        uint result = 0;
+        int filled = 0;
+        while (filled < dstDepth)
+        {
+            if (filled + srcDepth <= dstDepth)
+            {
+                result = (result << srcDepth) | value;
+                filled += srcDepth;
+            }
+            else
+            {
+                int take = dstDepth - filled;
+                result = (result << take) | (value >> (srcDepth - take));
+                filled += take;
+            }
+        }
+
+        return result;
+    }
+
+    private static uint MaskLowBits(uint bitCount)
+    {
+        if (bitCount == 0)
+        {
+            return 0;
+        }
+
+        return bitCount >= 32u ? uint.MaxValue : (1u << (int)bitCount) - 1u;
+    }
+
+    private void WriteTramRawBits(uint rawBitAddress, uint value, int bitCount)
+    {
+        if (bitCount <= 0)
+        {
+            return;
+        }
+
+        int remaining = bitCount;
+        uint wordIndex = rawBitAddress >> 5;
+        uint bitOffset = rawBitAddress & 31u;
+        while (remaining > 0)
+        {
+            int chunk = (int)Math.Min((uint)remaining, 32u - bitOffset);
+            uint chunkMask = MaskLowBits((uint)chunk);
+            uint chunkValue = (value >> (remaining - chunk)) & chunkMask;
+            int shift = (int)(32u - bitOffset - (uint)chunk);
+            uint rawWord = BinaryPrimitives.ReverseEndianness(ReadTramRawWord(wordIndex));
+            uint mask = chunkMask << shift;
+            rawWord = (rawWord & ~mask) | (chunkValue << shift);
+            WriteTramRawWord(wordIndex, BinaryPrimitives.ReverseEndianness(rawWord));
+            remaining -= chunk;
+            wordIndex++;
+            bitOffset = 0;
+        }
+    }
+
+    private struct CompressedBitReader
+    {
+        private readonly M2Memory _ram;
+        private readonly uint _ramMask;
+        private uint _bytePos;
+        private ulong _buffer;
+        private int _bitCount;
+
+        public CompressedBitReader(M2Memory ram, uint ramOffset, int bitOffset)
+        {
+            _ram = ram;
+            _ramMask = (uint)(ram.Size - 1);
+            _bytePos = ramOffset & _ramMask;
+            _buffer = 0;
+            _bitCount = 0;
+            int skip = bitOffset & 7;
+            if (skip != 0)
+            {
+                ReadBits(skip);
+            }
+        }
+
+        public uint ReadBits(int count)
+        {
+            if (count <= 0)
+            {
+                return 0;
+            }
+
+            while (_bitCount < count)
+            {
+                _buffer = (_buffer << 8) | _ram.ReadByte(_bytePos);
+                _bytePos = (_bytePos + 1) & _ramMask;
+                _bitCount += 8;
+            }
+
+            _bitCount -= count;
+            ulong mask = count >= 32 ? 0xFFFF_FFFFul : (1ul << count) - 1ul;
+            uint value = (uint)((_buffer >> _bitCount) & mask);
+            _buffer = _bitCount == 0 ? 0ul : _buffer & ((1ul << _bitCount) - 1ul);
+            return value;
         }
     }
 
@@ -304,28 +473,6 @@ public sealed partial class M2TriangleEngine
             bytes -= 4;
             _statTexelBytes += 4;
         }
-    }
-
-    private uint ReadBitsFromRam(uint srcAddr, uint bitOffs, uint bits)
-    {
-        uint srcVal = ReadBus32(srcAddr);
-        if (((bitOffs & 31u) + bits) > 32u)
-        {
-            uint srcVal2 = ReadBus32(srcAddr + 4);
-            uint rBits = ((bitOffs & 31u) + bits) - 32u;
-            uint lBits = bits - rBits;
-            srcVal &= (1u << (int)lBits) - 1u;
-            srcVal <<= (int)rBits;
-            srcVal2 >>= (int)(32u - rBits);
-            srcVal2 &= (1u << (int)rBits) - 1u;
-            srcVal |= srcVal2;
-        }
-        else
-        {
-            srcVal >>= (int)(32u - (bits + (bitOffs & 31u)));
-        }
-
-        return srcVal & ((1u << (int)bits) - 1u);
     }
 
     private void TexCoordGen(uint wrange, uint uw, uint vw, uint w, out uint uo, out uint vo)

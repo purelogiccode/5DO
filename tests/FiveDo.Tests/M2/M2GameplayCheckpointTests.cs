@@ -220,11 +220,11 @@ public sealed class M2GameplayCheckpointTests
 
         Assert.NotNull(savedState);
         uint finalFrameHash = ComputeFrameHash(machine);
-        Assert.Equal(0xA5D2_A1E9u, checkpoints[20_000]);
-        Assert.Equal(0x7D52_4D60u, checkpoints[22_000]);
-        Assert.Equal(0xD650_2F67u, checkpoints[26_000]);
+        Assert.Equal(0x3A38_15AFu, checkpoints[20_000]);
+        Assert.Equal(0x7AE1_E4BAu, checkpoints[22_000]);
+        Assert.Equal(0x3AC2_635Eu, checkpoints[26_000]);
         Assert.Equal(0x5B52_042Au, checkpoints[28_000]);
-        Assert.Equal(0x778F_A8F4u, checkpoints[30_000]);
+        Assert.Equal(0x6877_9A3Bu, checkpoints[30_000]);
         Assert.Equal(finalFrameHash, checkpoints[30_000]);
         Assert.True(audioAfterSave.SampleCount > 0);
 

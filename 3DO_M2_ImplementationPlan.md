@@ -42,8 +42,9 @@ Landed on the branch:
   read costs) and branch folding; MPEG unit/parser/reference-picture state is included
   in machine state version 9 (version 8 introduced the cycle timing state).
 - **Video:** VDU display-list parser/scanout and raw-frame sink; Triangle Engine
-  register/list/raster/texture/blend core with uncompressed regular `TEXLOAD`,
-  literal texel-depth/TRAM-extraction fixes, and the remaining MAME-unsupported
+  register/list/raster/texture/blend core with documented hardware compressed
+  `TEXLOAD` decompression, uncompressed regular `TEXLOAD`, literal
+  texel-depth/TRAM-extraction fixes, and the remaining MAME-unsupported
   `long`/`point` vertex paths throwing `NotSupportedException` (the flat-top
   fixed-point wrap special case follows MAME's intended endpoint swap); pure-C#
   MPEG unit, bitstream parser/DMA handshake, output formatter, and ISO 11172-2 MPEG-1
@@ -54,15 +55,16 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 197 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
-  tests, 6 SplitterJr home battery/RTC tests, 5 home MicroSlot storage tests, VDU
+- **Validation:** 198 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+  tests, a compressed-TEXLOAD string/run/transparent group test, 6 SplitterJr home
+  battery/RTC tests, 5 home MicroSlot storage tests, VDU
   register readback/lane writes, Battle Tryst FMV display and input-script
   character-select/gameplay save/resume checkpoints, CDE
   Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, DSPP
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
   tests, 3 splitter-pod tests, 7 MPEG Layer II audio decoder tests, and 2 LCCD
-  digital-audio sector tests; 3,652 solution tests passing); all six arcade sets
+  digital-audio sector tests; 3,653 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -174,8 +176,14 @@ Landed on the branch:
   coin/start and character-select confirmations to the Zankoku vs Nadjeed Stage 1
   fight, pinning rendered VDU frame hashes at 20/22/26/28/30 s (character select/VS,
   round start, and knockdown gameplay) and verifying save/resume from 28 s to 30 s
-  reproduces frames, audio, and byte-identical state (character-select/VS backgrounds
-  retain the known compressed-TEXLOAD parity artifacts; 197 M2 tests). The
+  reproduces frames, audio, and byte-identical state. The 2026-12-31 TE compressed
+  `TEXLOAD` pass replaces MAME's unfinished loader with the documented hardware
+  decompressor (string/run/transparent control bytes, source types/constants,
+  indexed/literal expansion, 4-to-7-bit alpha replication, SSB/alpha/color defaults,
+  and multi-word big-endian TRAM bit packing); Battle Tryst character-select/VS
+  backgrounds and portraits now render cleanly, and a synthetic group test covers
+  offsets, constants, expansions, transparency, and word-crossing packing (198 M2
+  tests). The
   2026-12-31 home splitter-pod pass adds optional
   `SplitterEnabled` for the Portfolio 0x56 control-port splitter after the pads and
   before the peripheral pods: it emits the four-byte input block with the big-endian
@@ -183,8 +191,8 @@ Landed on the branch:
   `SplitterReadback`, shifts peripheral output bit offsets by its 32 bits, and
   serializes the pod setting in machine state version 27; three new tests cover
   readback/bit shifting, the `SplitterDriver` configuration-word count, and
-  machine-state round-trip including downstream readback after restore (196 M2 tests,
-  197 with the Battle Tryst gameplay test).
+  machine-state round-trip including downstream readback after restore (197 M2 tests,
+  198 with the compressed-TEXLOAD group test).
   Home prototype ISOs also mount with `OperaFileSystem`; physical/signed
   card media validation remains open, along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
@@ -340,7 +348,8 @@ remaining: service-menu validation and title integration docs.
 - Add deterministic audio hash/RMS tests and mixer/state coverage.
 
 ### C3. Per-title functionality
-- **Battle Tryst:** compressed TE loads, attract/gameplay/service menus, FMV/intro
+- **Battle Tryst:** compressed TE loads are implemented (character-select/VS and
+  gameplay checkpoints pinned); remaining attract/gameplay/service menus, FMV/intro
   with MPEG, save/NVRAM.
 - **Heat of Eleven '98:** Japanese team/team-select soft-lock behavior, service menu,
   longer gameplay, residual animation-phase differences.
@@ -355,9 +364,9 @@ remaining: service-menu validation and title integration docs.
 ### C4. Hardware-accurate extensions (decision-gated)
 Matching MAME is the baseline; implement beyond MAME only when needed by a title or
 explicitly prioritized:
-- TE long/point vertices, LOD/filter/compression
-  variants, Z/blend/color corrections, TE timing/DMA/cache model (uncompressed
-  regular TEXLOAD, literal texel depth, and hardware-order TRAM extraction are now
+- TE long/point vertices, LOD/filter variants, Z/blend/color corrections, TE
+  timing/DMA/cache model (compressed TEXLOAD decompression, uncompressed regular
+  TEXLOAD, literal texel depth, and hardware-order TRAM extraction are now
   implemented).
 - CDE remaining register/control quirks (PowerBus↔BioBus DMA, 8-bit DMA,
   current/next descriptor chaining, and GPIO1/GPIO2 are now implemented).
