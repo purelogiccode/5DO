@@ -334,6 +334,15 @@ they are local-only and must not be committed because they contain game code.
   wait screen and gameplay. The earlier C# checkpoints 15/24/30/35 s were unchanged by
   the TBL/DEC timing fix; the 40 s pinned hash and the Polystars input-script hashes
   were updated for the corrected timing.
+- Battle Tryst input-script evidence (`M2GameplayCheckpointTests`): coin at 17 s and
+  start at 18 s skip the FMV into character select; start/A/start/A confirmations at
+  20-23 s reach the Zankoku vs Nadjeed Stage 1 fight. Pinned VDU frame hashes cover
+  character select/VS (20 s `0xA5D2A1E9`, 22/24 s `0x7D524D60`), round start (26 s
+  `0xD6502F67`, 28 s `0x5B52042A`), and knockdown gameplay (30 s `0x778FA8F4`).
+  Saving at 28 s and resuming to 30 s reproduces the frame hash, post-save audio
+  hash/sample count, and byte-identical full state. Character-select/VS backgrounds
+  still show the known compressed-TEXLOAD parity artifacts; gameplay scenes render
+  cleanly.
 
 ### Total Vice local validation
 
@@ -747,13 +756,14 @@ they are local-only and must not be committed because they contain game code.
     resume to 16.5 s with byte-identical final state). The Battle Tryst test also
     pins non-black rendered VDU display frame hashes at 15.6 s (`0x6758F90E`, 106,450
     non-black pixels) and 16.5 s (`0xC0AAF000`, 106,258 non-black pixels) and verifies
-    restored display parity. Total M2 tests: 196 passing.
+    restored display parity. Total M2 tests: 197 passing.
 - MAME itself still only stubs `m2_mpeg_device`; the local MiSTer helper was used as
   a conformance oracle only (GPL-3 tree not translated). Design/register details are
   in `docs/M2MpegDesign.md`. The standalone `M2Mpeg1AudioDecoder` now implements
   ISO/IEC 11172-3 Layer II decoding (validated against 12 ffmpeg streams within 1 LSB;
-  guest software on M2, so no machine-state change). Remaining MPEG work: Battle Tryst
-  gameplay/service-menu checkpoints beyond FMV display, and title integration.
+  guest software on M2, so no machine-state change). Remaining MPEG/title work:
+  Battle Tryst service-menu checkpoints and title integration (FMV, character-select,
+  and Stage 1 gameplay checkpoints are now pinned).
 
 ### M5 Triangle Engine oracle details
 

@@ -54,14 +54,15 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 196 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 197 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, 6 SplitterJr home battery/RTC tests, 5 home MicroSlot storage tests, VDU
-  register readback/lane writes, Battle Tryst FMV display checkpoints, CDE
+  register readback/lane writes, Battle Tryst FMV display and input-script
+  character-select/gameplay save/resume checkpoints, CDE
   Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, DSPP
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
   tests, 3 splitter-pod tests, 7 MPEG Layer II audio decoder tests, and 2 LCCD
-  digital-audio sector tests; 3,651 solution tests passing); all six arcade sets
+  digital-audio sector tests; 3,652 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -169,14 +170,21 @@ Landed on the branch:
   `M2InputState.LightGun`/`M2LightGunInput`, decodes eight output bits through
   `LightGunOutput`, and serializes the pod setting in machine state version 24; one
   new test covers report encoding/masking/output decoding with machine-state round-trip
-  coverage expanded (179 M2 tests). The 2026-12-31 home splitter-pod pass adds optional
+  coverage expanded (179 M2 tests). The 2026-12-31 Battle Tryst input-script test drives
+  coin/start and character-select confirmations to the Zankoku vs Nadjeed Stage 1
+  fight, pinning rendered VDU frame hashes at 20/22/26/28/30 s (character select/VS,
+  round start, and knockdown gameplay) and verifying save/resume from 28 s to 30 s
+  reproduces frames, audio, and byte-identical state (character-select/VS backgrounds
+  retain the known compressed-TEXLOAD parity artifacts; 197 M2 tests). The
+  2026-12-31 home splitter-pod pass adds optional
   `SplitterEnabled` for the Portfolio 0x56 control-port splitter after the pads and
   before the peripheral pods: it emits the four-byte input block with the big-endian
   24-bit readback of the captured 32-bit output word, exposes `SplitterOutput`/
   `SplitterReadback`, shifts peripheral output bit offsets by its 32 bits, and
   serializes the pod setting in machine state version 27; three new tests cover
   readback/bit shifting, the `SplitterDriver` configuration-word count, and
-  machine-state round-trip including downstream readback after restore (196 M2 tests).
+  machine-state round-trip including downstream readback after restore (196 M2 tests,
+  197 with the Battle Tryst gameplay test).
   Home prototype ISOs also mount with `OperaFileSystem`; physical/signed
   card media validation remains open, along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
@@ -299,8 +307,9 @@ intensity stereo, all four allocation tables, grouped codewords, scfsi, CRC skip
 and the ISO 32-band synthesis filter bank; 12 ffmpeg streams match within 1 LSB and
 7 audio tests cover golden frames, joint stereo/CRC, reset and rejection. Because M2
 MPEG audio decoding is guest/Portfolio software, this adds no `M2Machine` state or
-hardware routing (machine state remained version 26 at that pass). Remaining: Battle Tryst
-gameplay/service-menu validation and title integration docs.
+hardware routing (machine state remained version 26 at that pass). Battle Tryst
+character-select/gameplay checkpoints are now pinned in `M2GameplayCheckpointTests`;
+remaining: service-menu validation and title integration docs.
 
 ### C2. Audio parity
 - ~~Match MAME's default YMZ280B stream resampling (lofi/HQ configuration as applicable).~~

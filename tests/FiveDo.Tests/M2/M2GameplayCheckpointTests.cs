@@ -15,6 +15,8 @@ public sealed class M2GameplayCheckpointTests
     private const string PolystarChd = @"G:\MAME\MAME CHDs\polystar\623jaa02.chd";
     private const string TotalViceRomZip = @"G:\MAME\MAME Roms\totlvice.zip";
     private const string TotalViceChd = @"G:\MAME\MAME CHDs\totlvice\639eba01.chd";
+    private const string BattleTrystRomZip = @"G:\MAME\MAME Roms\btltryst.zip";
+    private const string BattleTrystChd = @"G:\MAME\MAME CHDs\btltryst\636jac02.chd";
 
     [Fact]
     public void Polystars_InputScriptReachesPlayableCheckpointsAndSaveStateResumesIdentically()
@@ -166,6 +168,89 @@ public sealed class M2GameplayCheckpointTests
         Assert.Equal(SaveStateBytes(machine), SaveStateBytes(restored));
     }
 
+    [Fact]
+    public void BattleTryst_InputScriptReachesCharacterSelectAndGameplayAndSaveStateResumesIdentically()
+    {
+        if (!File.Exists(BattleTrystRomZip) || !File.Exists(BattleTrystChd))
+        {
+            return;
+        }
+
+        byte[]? bootRom = TryReadZipEntry(BattleTrystRomZip, "636a01.8q");
+        byte[]? eepromImage = TryReadZipEntry(BattleTrystRomZip, "93c46.7k");
+        byte[]? timekeeperImage = TryReadZipEntry(BattleTrystRomZip, "m48t58");
+        if (bootRom is null || eepromImage is null || timekeeperImage is null)
+        {
+            return;
+        }
+
+        using ITrackedDiscSource disc = OpenDisc(BattleTrystChd);
+        var machine = new M2Machine(
+            M2BoardConfig.CreateBattleTryst(),
+            bootRom,
+            eepromImage,
+            timekeeperImage,
+            disc);
+        M2InputState baseInput = machine.Input;
+        var checkpoints = new Dictionary<ulong, uint>();
+        var audioAfterSave = new HashingAudioSink();
+        byte[]? savedState = null;
+        uint savedFrameHash = 0;
+        const ulong saveMs = 28_000;
+        const ulong endMs = 30_000;
+        ulong[] checkpointTimes = [20_000, 22_000, 26_000, 28_000, 30_000];
+
+        for (ulong ms = 0; ms < endMs; ms++)
+        {
+            machine.Input = BattleTrystInput(baseInput, ms);
+            machine.RunMilliseconds(1);
+            ulong now = ms + 1;
+            if (now == saveMs)
+            {
+                savedState = SaveStateBytes(machine);
+                savedFrameHash = ComputeFrameHash(machine);
+                machine.AudioSink = audioAfterSave;
+            }
+
+            if (Array.IndexOf(checkpointTimes, now) >= 0)
+            {
+                checkpoints[now] = ComputeFrameHash(machine);
+            }
+        }
+
+        Assert.NotNull(savedState);
+        uint finalFrameHash = ComputeFrameHash(machine);
+        Assert.Equal(0xA5D2_A1E9u, checkpoints[20_000]);
+        Assert.Equal(0x7D52_4D60u, checkpoints[22_000]);
+        Assert.Equal(0xD650_2F67u, checkpoints[26_000]);
+        Assert.Equal(0x5B52_042Au, checkpoints[28_000]);
+        Assert.Equal(0x778F_A8F4u, checkpoints[30_000]);
+        Assert.Equal(finalFrameHash, checkpoints[30_000]);
+        Assert.True(audioAfterSave.SampleCount > 0);
+
+        using ITrackedDiscSource restoredDisc = OpenDisc(BattleTrystChd);
+        var restored = new M2Machine(
+            M2BoardConfig.CreateBattleTryst(),
+            bootRom,
+            eepromImage,
+            timekeeperImage,
+            restoredDisc);
+        restored.LoadState(new StateReader(savedState));
+        Assert.Equal(savedFrameHash, ComputeFrameHash(restored));
+        var restoredAudio = new HashingAudioSink();
+        restored.AudioSink = restoredAudio;
+        for (ulong ms = saveMs; ms < endMs; ms++)
+        {
+            restored.Input = BattleTrystInput(baseInput, ms);
+            restored.RunMilliseconds(1);
+        }
+
+        Assert.Equal(finalFrameHash, ComputeFrameHash(restored));
+        Assert.Equal(audioAfterSave.SampleCount, restoredAudio.SampleCount);
+        Assert.Equal(audioAfterSave.Hash, restoredAudio.Hash);
+        Assert.Equal(SaveStateBytes(machine), SaveStateBytes(restored));
+    }
+
     private static M2InputState PolystarInput(M2InputState baseInput, ulong ms)
     {
         bool coin = ms is >= 16_000 and < 16_300;
@@ -180,6 +265,25 @@ public sealed class M2GameplayCheckpointTests
             {
                 StickX = stick ? (sbyte)1 : baseInput.Player1.StickX,
                 Buttons = button ? (ushort)1 : baseInput.Player1.Buttons,
+            },
+        };
+    }
+
+    private static M2InputState BattleTrystInput(M2InputState baseInput, ulong ms)
+    {
+        bool coin = ms is >= 17_000 and < 17_300;
+        bool start = ms is (>= 18_000 and < 18_300)
+            or (>= 20_000 and < 20_300)
+            or (>= 21_500 and < 21_800)
+            or (>= 23_000 and < 23_300);
+        bool button = ms is (>= 20_500 and < 21_000) or (>= 22_000 and < 22_500);
+        return baseInput with
+        {
+            CoinMask = coin ? (byte)1 : (byte)0,
+            StartMask = start ? (byte)1 : (byte)0,
+            Player1 = baseInput.Player1 with
+            {
+                Buttons = button ? (ushort)1 : (ushort)0,
             },
         };
     }
