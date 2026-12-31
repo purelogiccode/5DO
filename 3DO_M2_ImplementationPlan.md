@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 233 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 234 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -76,8 +76,8 @@ Landed on the branch:
   service-menu BOOKKEEPING clock/save-resume test, and a Heat of Eleven '98
   service-menu SYSTEM CLOCK save/resume test, an Evil Night service-menu SYSTEM CLOCK
   save/resume test, a Hell Night service-menu SYSTEM CLOCK save/resume test, and a Hell
-  Night AimUp-reload/continue save/resume test; 3,688 solution tests passing); all six
-  arcade sets
+  Night AimUp-reload/continue save/resume test, and an Evil Night 40-65 s gameplay
+  audio hash/RMS parity test; 3,689 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -554,6 +554,15 @@ path in a real title. Media-gated `M2EvilNightGunTests` pins 46-65 s exact-ms fr
 hashes and saves at 55 s then resumes to 65 s with byte-identical frames, audio, and
 state; broader aiming/gameplay depth remains open. Machine state remains version 29.
 
+**Update 2026-12-31 (Evil Night gameplay audio):** C# and MAME native 44.1 kHz captures
+over the same 40-65 s gun script (MAME aligned at +752 samples) match in overall L/R RMS
+(655.8/632.7 vs 655.7/632.6) with 0.9927/0.9914 waveform correlation; per-2 s windows
+reach 0.997-1.000 at best lags 750-752 (residual RMS 79/83). Disabling YMZ280B drops
+46-48 s correlation from 0.999 to 0.930 and 58-60 s from 0.999 to 0.961; the isolated YMZ
+contribution is 114 RMS overall and 258 RMS at 48 s. Media-gated
+`M2EvilNightAudioTests` pins 1,102,505 captured frames, FNV-1a sample hash
+`0x11728035ABE4CCB7`, and L/R sum-of-squares. Machine state remains version 29.
+
 **Update 2026-12-31 (Hell Night gun input):** Hell Night with centered 512x384
 light-gun coordinates (`GunX=256`, `GunY=192`) and the same 100 ms trigger pulse every
 500 ms from 44 s moves through the 44-55 s cutscene and the 58-65 s skeleton
@@ -943,9 +952,11 @@ Test expansion targets:
    checkpoint, a Hell Night gun-coordinate/trigger/skeleton checkpoint, a Battle Tryst
    service-menu BOOKKEEPING clock checkpoint, a Heat of Eleven '98 service-menu
    SYSTEM CLOCK checkpoint, an Evil Night service-menu SYSTEM CLOCK checkpoint, and a
-   Hell Night service-menu SYSTEM CLOCK checkpoint, and a Hell Night AimUp-reload
-   through 80 s continue-screen checkpoint. Next home
+   Hell Night service-menu SYSTEM CLOCK checkpoint, a Hell Night AimUp-reload
+   through 80 s continue-screen checkpoint, and an Evil Night 40-65 s gameplay audio
+   capture checkpoint. Next home
    work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
-   remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has
+   remaining audio work is Hell Night/Heat of Eleven/Battle Tryst audio validation
+   (Evil Night 40-65 s gameplay audio is now MAME-matched; MPEG-1 Layer II audio has
    the standalone `M2Mpeg1AudioDecoder` codec).

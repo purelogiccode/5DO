@@ -505,6 +505,13 @@ they are local-only and must not be committed because they contain game code.
   transition, and 55-65 s gameplay `RELOAD YOUR GUN` state; exact-ms 46-65 s hashes are
   pinned and save at 55 s resumed to 65 s is byte-identical for frames, audio, and
   state (a moving-gameplay Evil Night hash comparison against MAME remains open).
+  Evil Night 40-65 s gameplay audio is pinned by `M2EvilNightAudioTests`: against a
+  native 44.1 kHz MAME WAV over the same gun script (aligned at +752 samples), L/R RMS
+  is 655.8/632.7 vs 655.7/632.6 with 0.9927/0.9914 waveform correlation (per-2 s
+  windows 0.997-1.000 at best lags 750-752; residual RMS 79/83). Disabling YMZ280B drops
+  the 46-48 s correlation from 0.999 to 0.930 and 58-60 s from 0.999 to 0.961, isolating
+  YMZ contribution of 114 RMS overall / 258 RMS at 48 s. The test pins 1,102,505
+  captured frames, FNV-1a sample hash `0x11728035ABE4CCB7`, and L/R sum-of-squares.
   Hell Night gun input is exercised by `M2HellNightGunTests`: centered 512x384
   coordinates (`GunX=256`, `GunY=192`) and 100 ms trigger pulses every 500 ms from 44 s
   move through the 44-55 s cutscene and 58-65 s skeleton gameplay/`RELOAD YOUR GUN`
@@ -534,9 +541,9 @@ they are local-only and must not be committed because they contain game code.
   (Heat's Japan team soft-lock and longer gameplay also remain open); Battle Tryst
   MPEG-1 video decoding and end-to-end VDU display hashes/save-resume parity are
   implemented and locally validated (see the MPEG section below), while deeper P2
-  reload/aiming behavior and other-title gameplay checkpoints remain; MPEG Layer
-  II audio has a standalone pure-C#
-  decoder validated against ffmpeg.
+  reload/aiming behavior and other-title gameplay checkpoints remain; Hell Night/Heat
+  of Eleven/Battle Tryst audio parity and MPEG Layer II title integration remain open
+  (MPEG Layer II audio has a standalone pure-C# decoder validated against ffmpeg).
 - Total Vice regional coverage (`M2TotalViceRegionalTests`): local AAB (`totlvica.zip` +
   `639aab01.chd`), JAD (`totlvicj.zip` + `639jad01.chd`), and UAC (`totlvicu.zip` +
   `639uac01.chd`) share parent `totlvice.zip` EEPROM/boot/YMZ and reach the 1 s
