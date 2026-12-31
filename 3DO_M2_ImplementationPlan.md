@@ -52,14 +52,15 @@ Landed on the branch:
 - **Audio:** DSPP Bulldog core with 1.536 MHz R2R DAC streams and MAME lofi
   1.536-to-0.0441 MHz resampler, YMZ280B with MAME stream-update chunking/deferred
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
-  44.1 kHz mixer.
-- **Validation:** 179 M2 tests passing (including 3 new TE regular-TEXLOAD/literal-sampling
+  44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
+  decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
+- **Validation:** 191 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, 6 SplitterJr home battery/RTC tests, 5 home MicroSlot storage tests, VDU
   register readback/lane writes, Battle Tryst FMV display checkpoints, CDE
   Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, DSPP
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
-  read-cost tests, extended analog-stick/steering-wheel pod tests, and light-gun pod
-  tests; 3,634 solution tests passing); all six arcade sets
+  read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
+  tests, and 7 MPEG Layer II audio decoder tests; 3,646 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -275,17 +276,23 @@ optimization, audio/CDE DMA batching evaluation, and broader real-time title cov
   vectors without copyrighted media.
 - Provide non-MPEG fallback paths only where MAME does, and document behavior honestly.
 
-**Status (2026-12-30):** MPEG-1 video decoder and M2 MPEG unit/control/formatter are
+**Status (2026-12-31):** MPEG-1 video decoder and M2 MPEG unit/control/formatter are
 implemented in pure C# (`M2Mpeg`, `M2Mpeg1VideoDecoder`; design and evidence in
-`docs/M2MpegDesign.md`), wired into `M2Machine`, and covered by 10 new tests including
-a media-gated Battle Tryst FMV save/resume test. Local oracle validation: ffmpeg
-MPEG-1 I/P/B stream byte-identical to the MiSTer `m2mpegd` reference decoder; 32 real
-Battle Tryst pictures replay through `m2mpeg_unit` with identical bookkeeping and
-formatter rows (0 failures); live Battle Tryst decodes ~30 pictures/s from ~15.2 s
-with zero decode errors. The media-gated Battle Tryst test now also pins rendered VDU
-FMV frame hashes at 15.6/16.5 s (0x6758F90E / 0xC0AAF000) and verifies save-state
-display parity. Remaining: MPEG audio Layer II decoder, Battle Tryst
-gameplay/service-menu validation, and title integration docs.
+`docs/M2MpegDesign.md`), wired into `M2Machine`, and covered by tests including a
+media-gated Battle Tryst FMV save/resume test. Local oracle validation: ffmpeg MPEG-1
+I/P/B stream byte-identical to the MiSTer `m2mpegd` reference decoder; 32 real Battle
+Tryst pictures replay through `m2mpeg_unit` with identical bookkeeping and formatter
+rows (0 failures); live Battle Tryst decodes ~30 pictures/s from ~15.2 s with zero
+decode errors. The media-gated Battle Tryst test pins rendered VDU FMV frame hashes at
+15.6/16.5 s (0x6758F90E / 0xC0AAF000) and verifies save-state display parity. The
+standalone pure-C# MPEG-1 Layer II audio decoder is now implemented too
+(`M2Mpeg1AudioDecoder`, `M2Mpeg1AudioTables`): 32/44.1/48 kHz, mono/stereo/dual/joint
+intensity stereo, all four allocation tables, grouped codewords, scfsi, CRC skipping
+and the ISO 32-band synthesis filter bank; 12 ffmpeg streams match within 1 LSB and
+7 audio tests cover golden frames, joint stereo/CRC, reset and rejection. Because M2
+MPEG audio decoding is guest/Portfolio software, this adds no `M2Machine` state or
+hardware routing (machine state remains version 26). Remaining: Battle Tryst
+gameplay/service-menu validation and title integration docs.
 
 ### C2. Audio parity
 - ~~Match MAME's default YMZ280B stream resampling (lofi/HQ configuration as applicable).~~
@@ -300,7 +307,8 @@ gameplay/service-menu validation, and title integration docs.
   `0xFEC18E`, absolute first-pull phase/lookback alignment, held-value timeline) with
   state version 21 serialization; three tests cover golden MAME first-pull output,
   mid-stream state round-trip, and active machine state round-trip. Remaining:
-  other-title audio validation and MPEG audio.
+  other-title audio validation (MPEG-1 Layer II audio decoding is now available as
+  the standalone `M2Mpeg1AudioDecoder` codec, validated against ffmpeg within 1 LSB).
 - ~~Match MAME's YMZ280B stream-update chunking and deferred IRQ timing.~~ **Done
   2026-12-30.** `M2Ymz280Stream` models MAME's 88.2 kHz source stream updates at data
   writes/status reads/50 Hz boundaries, speculative 20 ms lookahead with runtime
@@ -658,10 +666,10 @@ Test expansion targets:
 3. Prototype the PPC602 cached/basic-block execution path behind a switch and measure
    against interpreter on boot traces and benchmark workload.
 4. ~~Start the MPEG device/decoder design note and evaluate a pure-C# ISO 11172-2/audio
-   implementation approach.~~ Done 2026-12-30: pure-C# MPEG unit + ISO 11172-2 video
-   decoder implemented and validated (`docs/M2MpegDesign.md`); Battle Tryst FMV display
-   hashes/save-resume parity are now pinned, with Layer II audio and deeper title
-   validation remaining.
+   implementation approach.~~ Done 2026-12-30/31: pure-C# MPEG unit + ISO 11172-2 video
+   decoder + ISO 11172-3 Layer II audio decoder implemented and validated
+   (`docs/M2MpegDesign.md`); Battle Tryst FMV display hashes/save-resume parity are
+   pinned, with deeper title validation remaining.
 5. ~~Keep home LCCD work queued after arcade MVP or in parallel only with dedicated
    ownership; home MPEG reuse can now build on `M2Mpeg`/`M2Mpeg1VideoDecoder`.~~
    Done 2026-12-30: LCCD/CDE CD path lands with signed prototype boot, followed by
@@ -681,4 +689,5 @@ Test expansion targets:
    pod (state version 24), and MAME-compatible PPC602 decoded-cache/VTLB/instruction-
    count state (state version 25). Next home work is physical/signed card media and persistence
    validation, splitter/keyboard pod types, and broader prototype media validation;
-   remaining audio work is MPEG audio and other-title audio validation.
+   remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has
+   the standalone `M2Mpeg1AudioDecoder` codec).

@@ -1,8 +1,8 @@
-# 3DO M2 MPEG Unit and MPEG-1 Video Decoder
+# 3DO M2 MPEG Unit, MPEG-1 Video and Layer II Audio Decoder
 
 **Branch:** `research/3do-m2-core`
 
-**Date:** 2026-12-30
+**Date:** 2026-12-31
 
 **Sources of behavior:** ISO/IEC 11172-2 (MPEG-1 video), MAME's M2 MPEG
 register/picture behavior, MiSTer `rtl/m2_mpeg.sv` and `hps/m2mpegd` behavioral
@@ -15,9 +15,14 @@ The implementation is an original pure C# implementation in `FiveDo.M2`:
 
 - `src/FiveDo.M2/Bda/M2Mpeg.cs` — BDA MPEG unit registers, bitstream DMA/parser
   handshake, picture cache, output formatter, interrupts, and save state.
-- `src/FiveDo.M2/Mpeg/M2Mpeg1VideoDecoder.cs` — MPEG-1 picture/slice decoder
+- `src/FiveDo.M2/Mpeg/M2Mpeg1VideoDecoder.cs` - MPEG-1 picture/slice decoder
   (I/P/B macroblocks, VLCs, dequantisation, double-precision separable IDCT,
   half-pel motion compensation, prediction).
+- `src/FiveDo.M2/Mpeg/M2Mpeg1AudioDecoder.cs` - standalone MPEG-1 Layer II
+  (ISO/IEC 11172-3) frame decoder with `M2Mpeg1AudioTables.cs` for the normative
+  allocation, quantization, scalefactor and synthesis-window tables. M2 MPEG audio
+  decoding is guest/Portfolio software rather than a hardware block, so this
+  decoder is a reusable core codec and does not add `M2Machine` state fields.
 
 No GPL-3 MiSTer RTL or helper C++ is translated or copied. The MiSTer helper's
 `3dom2_mpeg.cpp`/`m2mpeg_unit.cpp` and the local Video CD SDK source were used only
@@ -97,9 +102,12 @@ registers (including `VBSCONFIG` snoop enable and `DRIVERTYPE`), parser
 state/read-ahead, collected picture bytes, quant tables, diagnostic counters,
 and the page-keyed decoded/reference pictures. The parser
 delay timer is part of the scheduler state. Round-trip tests cover parser,
-reference-picture decoding, formatting, and full machine state.
+reference-picture decoding, formatting, and full machine state. The Layer II
+audio decoder owns its synthesis filter history and frame counters behind
+`Reset()`; it is not part of the MPEG hardware unit, so machine state version 26
+is unchanged.
 
-## 3. Decoder details (`M2Mpeg1VideoDecoder`)
+## 3. Video decoder details (`M2Mpeg1VideoDecoder`)
 
 - Slice scanning accepts `00 00 01 01..af` start codes; slice headers read
   `quantiser_scale_code` and skip extra slice information.
@@ -113,13 +121,47 @@ reference-picture decoding, formatting, and full machine state.
   planes on oracle streams. Chroma is half-resolution 4:2:0; all edge clamping
   and half-pel interpolation are implemented.
 
-## 4. Validation evidence (local, 2026-12-30)
+## 4. Audio decoder details (`M2Mpeg1AudioDecoder`)
 
-- 10 new synthetic/unit tests (`tests/FiveDo.Tests/M2/M2MpegTests.cs` and
-  `M2BattleTrystMpegTests.cs`): I/P/B decoder vectors, register/parser state,
-  read-ahead stepping, buffer refill, cropped B rewind, 32 bpp and CSC/dithered
-  16 bpp formatting, save-state round trip, machine interrupt wiring, and a
-  media-gated Battle Tryst FMV save/resume test with pinned VDU display hashes.
+- `TryDecodeFrame(data, pcm, out bytesConsumed)` validates an MPEG-1 Layer II
+  header (MPEG-1 version, Layer II, supported bitrate/sample-rate index, valid
+  bitrate/mode combination, frame length including padding, and optional
+  16-bit CRC after the header), decodes the complete side information and all
+  12 granules, then synthesizes 36 x 32 = 1,152 interleaved 16-bit PCM samples
+  per channel.
+- Supported streams: 32/44.1/48 kHz; mono, stereo, dual-channel and joint
+  stereo with intensity-stereo subbands above the mode-extension `bound`;
+  bitrate indices 32-384 kbit/s (with the Layer II mode restrictions); all four
+  ISO allocation tables B.2a-d; grouped 3/5/9-level codewords; scfsi modes 0-3;
+  and Layer II requantization classes (Tables B.1/B.4).
+- Synthesis uses the ISO 2.4.3.3 64x32 matrixing formula, the 512-tap Table B.3
+  window reconstructed from its 16-bit fixed-point values, and a 1,024-sample
+  per-channel history. `Reset()` clears the history and frame counters;
+  failed/truncated/undersized inputs leave committed decoder state untouched.
+- The decoder is standalone because M2 MPEG audio playback is performed by
+  guest software/Portfolio folio code; it does not change `M2Machine` wiring or
+  serialized state version 26.
+
+## 5. Validation evidence (local, 2026-12-30/31)
+
+- 18 synthetic/unit tests (`tests/FiveDo.Tests/M2/M2MpegTests.cs`,
+  `M2MpegAudioTests.cs` and `M2BattleTrystMpegTests.cs`):
+  - 11 video/unit tests: I/P/B decoder vectors, register/parser state,
+    read-ahead stepping, buffer refill, cropped B rewind, 32 bpp and
+    CSC/dithered 16 bpp formatting, save-state round trip, machine interrupt
+    wiring, MPEG `VBSCONFIG`/`DRIVERTYPE` registers, and a media-gated Battle
+    Tryst FMV save/resume test with pinned VDU display hashes.
+  - 7 audio tests: five ffmpeg-generated golden frames covering stereo/mono,
+    32/44.1 kHz, 64/128/192 kbit/s and allocation tables B.2a-d; a synthetic
+    joint-stereo intensity + CRC-protected frame (shared subband codewords with
+    per-channel scalefactors, stateful history/`Reset`, and exact CRC skip);
+    and truncated/invalid/undersized input rejection plus trailing-data
+    framing.
+- Audio oracle cross-check: the C# decoder was compared against ffmpeg 8.1.1
+  decoding 12 synthetic streams spanning 32/44.1/48 kHz, mono/stereo, 48-320
+  kbit/s and tables B.2a-d; every stream matched with maximum absolute error
+  1 LSB and RMS error ~0.5 LSB. The embedded golden frames pin both ffmpeg
+  sample values (within 1 LSB) and full-frame PCM FNV hashes.
 - Decoder oracle cross-check: an ffmpeg-generated MPEG-1 elementary stream
   (64x48, I/P/B, AC coefficients) decoded byte-for-byte identical YUV planes to
   the local `m2mpegd` reference decoder.
@@ -136,6 +178,8 @@ reference-picture decoding, formatting, and full machine state.
   final state.
 - Local artifacts/captures used for these checks remain under the gitignored
   temporary/artifacts area and are not committed.
-- Remaining: MPEG Layer II audio decoding (home/guest folio work), Battle Tryst
-  gameplay/service-menu checkpoints beyond the FMV display path, and performance
-  profiling of decoder throughput in long runs.
+- Remaining: Battle Tryst gameplay/service-menu checkpoints beyond the FMV
+  display path, and performance profiling of decoder throughput in long runs.
+  MPEG Layer II audio decoding is implemented as `M2Mpeg1AudioDecoder`; any
+  guest integration of that software codec remains separate from the hardware
+  state model.

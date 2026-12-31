@@ -289,8 +289,9 @@ they are local-only and must not be committed because they contain game code.
   2,604 leading stream-silence frames and a 638-frame stale previous-track tail at the
   volume unmute from its streaming buffer; C# starts at the first DAC tick. C#
   `READ SUB-CHANNEL` LBA progression matches MAME (`12080, 12082, ...`; after the
-  track switch `211130, 211132, ...`). Remaining M4: MPEG audio and audio validation
-  for the other Konami titles.
+  track switch `211130, 211132, ...`). Remaining M4: audio validation for the other
+  Konami titles; MPEG Layer II audio decoding is available as the standalone
+  `M2Mpeg1AudioDecoder` codec and validated against ffmpeg within 1 LSB.
 
 ### PowerPC 602 cycle timing and input-injection oracle
 
@@ -429,8 +430,8 @@ they are local-only and must not be committed because they contain game code.
   parity. Battle Tryst, Heat of Eleven '98, Evil Night and Hell Night still need
   service-menu and input/gameplay validation; Battle Tryst MPEG-1 video decoding and
   end-to-end VDU display hashes/save-resume parity are implemented and locally
-  validated (see the MPEG section below), while MPEG audio and title gameplay
-  checkpoints remain.
+  validated (see the MPEG section below), while title gameplay checkpoints remain;
+  MPEG Layer II audio has a standalone pure-C# decoder validated against ffmpeg.
 - `World Soccer Championship JAA` raw cue/bin mounts as OperaFS (9 entries, 7,758,673-byte
   `launchMe.m2`) and with the `heatof11` configuration matches MAME 0.289 at 5 s
   `DEVICE CHECK` (`VER.: JAA`) and at the subsequent black screen (10 s); both stop at
@@ -732,10 +733,12 @@ they are local-only and must not be committed because they contain game code.
     resume to 16.5 s with byte-identical final state). The Battle Tryst test also
     pins non-black rendered VDU display frame hashes at 15.6 s (`0x6758F90E`, 106,450
     non-black pixels) and 16.5 s (`0xC0AAF000`, 106,258 non-black pixels) and verifies
-    restored display parity. Total M2 tests: 165 passing.
+    restored display parity. Total M2 tests: 191 passing.
 - MAME itself still only stubs `m2_mpeg_device`; the local MiSTer helper was used as
   a conformance oracle only (GPL-3 tree not translated). Design/register details are
-  in `docs/M2MpegDesign.md`. Remaining MPEG work: Layer II audio, Battle Tryst
+  in `docs/M2MpegDesign.md`. The standalone `M2Mpeg1AudioDecoder` now implements
+  ISO/IEC 11172-3 Layer II decoding (validated against 12 ffmpeg streams within 1 LSB;
+  guest software on M2, so no machine-state change). Remaining MPEG work: Battle Tryst
   gameplay/service-menu checkpoints beyond FMV display, and title integration.
 
 ### M5 Triangle Engine oracle details
