@@ -455,7 +455,13 @@ they are local-only and must not be committed because they contain game code.
   moving 3D frames at 42/45 s (Evil) and 45 s (Hell) differ only because MAME's periodic
   snapshot lands on the next video-frame callback ~10-15 ms later. The committed tests
   pin exact-ms checkpoints and save at 40 s then resume to 45 s with byte-identical
-  frames, audio, and state. Heat of Eleven '98 now also has a media-gated
+  frames, audio, and state. Evil Night gun input is exercised by
+  `M2EvilNightGunTests`: with `GunX=320`/`GunY=120` and 100 ms trigger pulses every
+  500 ms from 44 s, the core moves through the 46/48 s door cinematic, 50-52 s
+  transition, and 55-65 s gameplay `RELOAD YOUR GUN` state; exact-ms 46-65 s hashes are
+  pinned and save at 55 s resumed to 65 s is byte-identical for frames, audio, and
+  state (MAME does not yet have gun-coordinate and multi-trigger injection for a
+  moving-gameplay hash comparison). Heat of Eleven '98 now also has a media-gated
   `M2HeatOfElevenGameplayTests` checkpoint: coin at 24 s, start at 25 s, and P1 Button A
   at 27 s (200 ms holds) select Brazil on team select, pass SELECT A VIEW (countdown 8
   to 0), GROUP A ROUND 1, Brazil vs Scotland VS, and enter match kickoff gameplay

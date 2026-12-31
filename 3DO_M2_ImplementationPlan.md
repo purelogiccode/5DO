@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 226 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 227 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -70,8 +70,9 @@ Landed on the branch:
   media-gated M2 attract/save-resume tests (Evil Night, Heat of Eleven '98, Hell
   Night, World Soccer Championship), 2 Evil Night/Hell Night coin-start/Chapter 1
   gameplay save/resume tests, a Heat of Eleven '98 team-select/view/bracket/match
-  kickoff save/resume test, and a Total Vice AAB/JAD/UAC/AAC/EAC regional shared-stop
-  save/resume test; 3,681 solution tests passing); all six arcade sets
+  kickoff save/resume test, a Total Vice AAB/JAD/UAC/AAC/EAC regional shared-stop
+  save/resume test, and an Evil Night gun-coordinate/trigger/reload save/resume test;
+  3,682 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -369,8 +370,11 @@ remaining: service-menu validation and title integration docs.
 - **Evil Night / Hell Night:** attract/save-resume checkpoints pinned through 30 s /
   25 s with real PO/TLB translation, and coin-start gameplay checkpoints reach Course
   Select, Chapter 1 transition, and the 3D intro/hallway with save/resume parity
-  (through 45 s); gun aiming/shooting depth, service menus, YMZ audio, and gameplay
-  512×384 ArcRes checks remain.
+  (through 45 s); Evil Night additionally pins centered light-gun X/Y plus repeated
+  trigger input from 44 s through the 46-52 s cinematic/gameplay transition and the
+  55-65 s `RELOAD YOUR GUN` gameplay checkpoint with save/resume parity. Hell Night
+  aiming/shooting depth, service menus, YMZ audio, and gameplay 512×384 ArcRes checks
+  remain.
 - **Total Vice:** regional AAB/JAD/UAC CHDs and AAC/EAC raw cue/bin dumps are pinned at
   the same 1 s color bars and 5-10 s solid-green stop screen as MAME (MAME flags
   AAB/JAD/UAC clones not working/BAD_DUMP), with save/resume parity; working regional
@@ -533,6 +537,15 @@ overlay (478 pixels centered at 301-339 x 111-129). The raw AAC/EAC dumps stop a
 same shared point. Media-gated `M2TotalViceRegionalTests` pins those checkpoints and
 5 s-to-10 s save/resume state for all five variants; working regional dumps/protection
 and gameplay remain open. Machine state remains version 29.
+
+**Update 2026-12-31 (Evil Night gun input):** Evil Night with centered light-gun
+coordinates (`GunX=320`, `GunY=120`) and a 100 ms trigger pulse every 500 ms from 44 s
+moves from the 46/48 s door cinematic through the 50-52 s transition into the 55-65 s
+gameplay `RELOAD YOUR GUN` state, confirming the `M2KonamiIo` gun X/Y ADC and trigger
+path in a real title. Media-gated `M2EvilNightGunTests` pins 46-65 s exact-ms frame
+hashes and saves at 55 s then resumes to 65 s with byte-identical frames, audio, and
+state; Hell Night shooting/reload parity and broader aiming/gameplay depth remain open.
+Machine state remains version 29.
 
 ### E2. Home video and boot completion
 - ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
@@ -851,9 +864,10 @@ Test expansion targets:
    29), the host-only generation-invalidated PO translation cache, pinned
    Evil Night/Heat of Eleven/Hell Night/World Soccer attract save/resume checkpoints,
    Evil Night/Hell Night coin-start/Chapter 1 gameplay checkpoints, Heat of Eleven
-   '98 team-select/view/bracket/match kickoff gameplay checkpoints, and Total Vice
-   regional shared-stop checkpoints. Next home work is physical/signed card media and
-   persistence validation, the
+   '98 team-select/view/bracket/match kickoff gameplay checkpoints, Total Vice
+   regional shared-stop checkpoints, and an Evil Night gun-coordinate/trigger/reload
+   checkpoint. Next home work is physical/signed card media and persistence validation,
+   the
    keyboard pod type, and broader prototype media validation;
    remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has
    the standalone `M2Mpeg1AudioDecoder` codec).
