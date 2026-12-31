@@ -507,7 +507,8 @@ they are local-only and must not be committed because they contain game code.
   version 23 adds extended analog-stick/steering-wheel control-port pod settings;
   version 24 adds the 0x4D light-gun pod setting; versions 25-27 add MAME-compatible
   PPC602 decoded-cache/VTLB/instruction-count state, MPEG `VBSCONFIG`/`DRIVERTYPE`
-  register state, and the 0x56 splitter pod setting.
+  register state, and the 0x56 splitter pod setting; state version 28 adds the LCCD
+  subcode-enable setting for raw subcode streaming on CD-DMA channel 1.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -680,8 +681,22 @@ they are local-only and must not be committed because they contain game code.
   configures a synthetic serial-1 ROM. Two committed tests cover the Portfolio command
   and 64-bit read sequence, absent-chip behavior, ROM CRC values, and mid-write/mid-read
   state round-trips. Local FZ-35S BIOS boot/banner tests remain passing.
+- LCCD subcode evidence: Portfolio's `m2cd.c` requests subcode by setting the third
+  byte of `CD_SECTORFORMAT` when a read's block length is at least 2436, receives
+  98-byte raw subcode blocks over CD-DMA channel 1 (four 98-byte blocks per 392-byte
+  descriptor), descrambles each 96-byte logical block across three consecutive raw
+  blocks while masking `0x7F`, and appends it after the 2340- or 2352-byte data
+  payload. `M2LccdDrive` now decodes the subcode-enable byte, emits 98-byte raw blocks
+  with a `0x80` sync marker and the three-block interleave, generates a standard
+  96-byte Q subchannel block (control/ADR, track, index, absolute/relative BCD MSF,
+  complemented CRC-16) for data and audio tracks, continues past the final sector so
+  the guest's lookahead can finish, and feeds CDE CD-DMA channel 1 alongside channel-0
+  sector data. Three committed tests cover data-track Q/CRC decode, audio+subcode
+  generation, and CDE channel-1 delivery; `CdeLccd_StateRoundTripsWhileStreaming`
+  enables subcode and verifies delivery after restore. The subcode-enable flag
+  serializes in machine state version 28.
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
-  persistence, splitter/keyboard control-port pod types, host-side pad audio routing,
+  persistence, keyboard control-port pod type, host-side pad audio routing,
   PAL/vertical-interpolation refinement, and
   other prototype media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
   by 16 bytes (old dump padding artifact), not because of an OperaFS parser gap.

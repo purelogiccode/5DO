@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 199 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 202 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -64,8 +64,9 @@ Landed on the branch:
   Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, DSPP
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
-  tests, 3 splitter-pod tests, 7 MPEG Layer II audio decoder tests, and 2 LCCD
-  digital-audio sector tests; 3,654 solution tests passing); all six arcade sets
+  tests, 3 splitter-pod tests, 7 MPEG Layer II audio decoder tests, 2 LCCD
+  digital-audio sector tests, and 3 LCCD subcode-streaming/Q/DMA tests;
+  3,657 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -418,9 +419,23 @@ behavioral reference; the implementation is original C#.
 advances the current LBA for audio playback, matching Portfolio's `cd_BlockLength`
 and `CopySectorData`/`cdrom` expectations; Mode 1 data formats keep the existing
 2344-byte block path. Two new tests cover direct LCCD audio sector blocks and CDE
-CD-DMA channel 0 transmission. Subcode channel streaming for `blockLength >= 2436`
-remains open. Machine state remained version 26 at that pass (the control-port splitter
-  pod later raises it to 27).
+CD-DMA channel 0 transmission. Machine state remained version 26 at that pass (the
+control-port splitter pod later raised it to 27, and the subcode-enable setting below
+raised it to 28).
+
+**Update 2026-12-31 (subcode):** `CD_SECTORFORMAT`'s third byte now enables the LCCD
+raw subcode stream. `M2LccdDrive` emits one 98-byte raw block per sector (two sync
+bytes plus 96 data bytes with bit 7 clear, permuted across three consecutive logical
+blocks), generates a standard 96-byte Q subchannel payload (control/ADR, track,
+index, absolute and relative BCD MSF, and complemented CRC-16) for both data and
+audio tracks, continues past the last valid sector so the guest's three-block
+lookahead can complete, and routes the stream to CDE CD-DMA channel 1 alongside the
+existing channel-0 data stream. The subcode-enable setting serializes in machine
+state version 28. Three new tests cover data-track subcode decode and Q CRC,
+audio+subcode generation, and CDE channel-1 DMA delivery; the CDE streaming-state
+round-trip test now enables subcode and verifies delivery after restore.
+`blockLength >= 2436` guest reads combine the existing data channel with this subcode
+channel in the Portfolio driver.
 
 ### E2. Home video and boot completion
 - ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
@@ -733,8 +748,9 @@ Test expansion targets:
    steering-wheel control-port pods (state version 23), the light-gun control-port
    pod (state version 24), and MAME-compatible PPC602 decoded-cache/VTLB/instruction-
    count state (state version 25), MPEG `VBSCONFIG`/`DRIVERTYPE` registers (state
-   version 26), and the control-port splitter pod setting (state version 27). Next home
-   work is physical/signed card media and persistence validation, the keyboard pod type,
-   and broader prototype media validation;
+   version 26), the control-port splitter pod setting (state version 27), and LCCD
+   raw subcode streaming with Q generation and its enable setting (state version 28).
+   Next home work is physical/signed card media and persistence validation, the
+   keyboard pod type, and broader prototype media validation;
    remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has
    the standalone `M2Mpeg1AudioDecoder` codec).

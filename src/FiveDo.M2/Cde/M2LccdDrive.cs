@@ -54,8 +54,24 @@ internal sealed class M2LccdDrive : IM2Stateful
 
     private const int DiscBlockLength = 2344;
     private const int AudioBlockLength = 2352;
+    private const int SubcodeBlockLength = 98;
+    private const int SubcodeDataLength = 96;
+    private const byte SubcodeSyncMark = 0x80;
     private const int WDataPatternLength = 16_384;
     private const int WDataChunkLength = 64;
+
+    // Raw LCCD subcode bytes are interleaved across three consecutive 98-byte
+    // blocks. Each entry is the logical stream offset for one descrambled byte:
+    // block = offset / 96, byte = offset % 96.
+    private static readonly int[] SubcodeScrambleOffsets =
+    [
+        0, 66, 125, 191, 100, 50, 150, 175, 8, 33, 58, 83, 108, 133, 158, 183,
+        16, 41, 25, 91, 116, 141, 166, 75, 24, 90, 149, 215, 124, 74, 174, 199,
+        32, 57, 82, 107, 132, 157, 182, 207, 40, 65, 49, 115, 140, 165, 190, 99,
+        48, 114, 173, 239, 148, 98, 198, 223, 56, 81, 106, 131, 156, 181, 206, 231,
+        64, 89, 73, 139, 164, 189, 214, 123, 72, 138, 197, 263, 172, 122, 222, 247,
+        80, 105, 130, 155, 180, 205, 230, 255, 88, 113, 97, 163, 188, 213, 238, 147,
+    ];
 
     private readonly M2Disc _disc;
     private readonly M2Timer _playTimer;
@@ -65,6 +81,7 @@ internal sealed class M2LccdDrive : IM2Stateful
 
     private byte _state;
     private byte _sectorFormat;
+    private bool _subcodeEnabled;
     private byte _speed = 4;
     private byte _pitch;
     private byte _cipReportMode;
@@ -90,6 +107,8 @@ internal sealed class M2LccdDrive : IM2Stateful
 
     public Action<byte[]>? DataBlockHandler { get; set; }
 
+    public Action<byte[]>? SubcodeBlockHandler { get; set; }
+
     public Action<byte[]>? WDataHandler { get; set; }
 
     public Action? StatusBatchCompleted { get; set; }
@@ -104,6 +123,7 @@ internal sealed class M2LccdDrive : IM2Stateful
         _commandCount = 0;
         _state = _disc.Exists ? DrivePause : DriveOpen;
         _sectorFormat = 0;
+        _subcodeEnabled = false;
         _speed = 4;
         _pitch = 0;
         _cipReportMode = 0;
@@ -122,6 +142,7 @@ internal sealed class M2LccdDrive : IM2Stateful
         ArgumentNullException.ThrowIfNull(writer);
         writer.WriteByte(_state);
         writer.WriteByte(_sectorFormat);
+        writer.WriteBoolean(_subcodeEnabled);
         writer.WriteByte(_speed);
         writer.WriteByte(_pitch);
         writer.WriteByte(_cipReportMode);
@@ -145,6 +166,7 @@ internal sealed class M2LccdDrive : IM2Stateful
         ArgumentNullException.ThrowIfNull(reader);
         _state = reader.ReadByte();
         _sectorFormat = reader.ReadByte();
+        _subcodeEnabled = reader.ReadBoolean();
         _speed = reader.ReadByte();
         _pitch = reader.ReadByte();
         _cipReportMode = reader.ReadByte();
@@ -235,6 +257,7 @@ internal sealed class M2LccdDrive : IM2Stateful
 
             case CommandSectorFormat:
                 _sectorFormat = command[1];
+                _subcodeEnabled = command[2] != 0;
                 if ((_sectorFormat & 0xE0) != 0)
                 {
                     _tocMode = false;
@@ -459,6 +482,11 @@ internal sealed class M2LccdDrive : IM2Stateful
             DataBlockHandler?.Invoke(block);
         }
 
+        if (_subcodeEnabled && _currentLba >= 150 && SubcodeBlockHandler is not null)
+        {
+            SubcodeBlockHandler(BuildSubcodeBlock(_currentLba));
+        }
+
         _currentLba++;
 
         if (_qReportMode >= ReportEnable)
@@ -557,6 +585,100 @@ internal sealed class M2LccdDrive : IM2Stateful
 
         byte[] block = new byte[AudioBlockLength];
         return _disc.ReadRawSector(lba, block) ? block : null;
+    }
+
+    private byte[] BuildSubcodeBlock(uint absoluteBlock)
+    {
+        byte[] raw = new byte[SubcodeBlockLength];
+        raw[0] = SubcodeSyncMark;
+        raw[1] = SubcodeSyncMark;
+
+        byte[] current = BuildLogicalSubcode(absoluteBlock);
+        byte[] older1 = absoluteBlock >= 1
+            ? BuildLogicalSubcode(absoluteBlock - 1)
+            : new byte[SubcodeDataLength];
+        byte[] older2 = absoluteBlock >= 2
+            ? BuildLogicalSubcode(absoluteBlock - 2)
+            : new byte[SubcodeDataLength];
+
+        for (int x = 0; x < SubcodeDataLength; x++)
+        {
+            int offset = SubcodeScrambleOffsets[x];
+            int sourceBlock = offset / SubcodeDataLength;
+            int sourceByte = offset % SubcodeDataLength;
+            byte value = sourceBlock switch
+            {
+                0 => current[x],
+                1 => older1[x],
+                _ => older2[x],
+            };
+            raw[2 + sourceByte] = value;
+        }
+
+        return raw;
+    }
+
+    private byte[] BuildLogicalSubcode(uint absoluteBlock)
+    {
+        byte[] subcode = new byte[SubcodeDataLength];
+        if (!_disc.Exists || absoluteBlock < 150)
+        {
+            return subcode;
+        }
+
+        uint lba = absoluteBlock - 150;
+        if (lba >= _disc.TotalSectors)
+        {
+            return subcode;
+        }
+
+        int trackIndex = (int)_disc.GetTrack(lba);
+        uint trackStart = _disc.GetTrackStart((uint)trackIndex);
+        uint relative = lba >= trackStart ? lba - trackStart : 0;
+        byte control = (byte)_disc.GetAdrControl(trackIndex);
+        byte controlAddress = (byte)(((control << 4) & 0xF0) | ((control >> 4) & 0x0F));
+
+        byte[] q = new byte[12];
+        q[0] = 0x00;
+        q[1] = controlAddress;
+        q[2] = ToBcd((uint)(trackIndex + 1));
+        q[3] = 0x01;
+        ToBcdMsf(absoluteBlock, out q[4], out q[5], out q[6]);
+        ToBcdMsf(relative, out q[7], out q[8], out q[9]);
+        ushort crc = ComputeSubcodeCrc(q.AsSpan(0, 10));
+        q[10] = (byte)(crc >> 8);
+        q[11] = (byte)crc;
+
+        int bit = 0;
+        foreach (byte value in q)
+        {
+            for (int mask = 0x80; mask != 0; mask >>= 1)
+            {
+                if ((value & mask) != 0)
+                {
+                    subcode[bit] = 0x40;
+                }
+
+                bit++;
+            }
+        }
+
+        return subcode;
+    }
+
+    private static ushort ComputeSubcodeCrc(ReadOnlySpan<byte> data)
+    {
+        ushort crc = 0;
+        foreach (byte value in data)
+        {
+            crc ^= (ushort)(value << 8);
+            for (int bit = 0; bit < 8; bit++)
+            {
+                crc = (ushort)((crc & 0x8000) != 0 ? (crc << 1) ^ 0x1021 : crc << 1);
+            }
+        }
+
+        return (ushort)~crc;
     }
 
     private byte[] BuildQCodeReport()

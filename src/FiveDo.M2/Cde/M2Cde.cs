@@ -231,6 +231,7 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
             StatusPacketHandler = OnLccdStatusPacket,
             StatusBatchCompleted = FlushStatusChunkBatch,
             DataBlockHandler = OnLccdDataBlock,
+            SubcodeBlockHandler = OnLccdSubcodeBlock,
             WDataHandler = OnLccdWDataChunk,
         };
         Reset();
@@ -1190,9 +1191,14 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
         }
     }
 
-    private void OnLccdDataBlock(byte[] block)
+    private void OnLccdDataBlock(byte[] block) => StreamCdDmaBlock(0, block, IntCdDma1Overflow);
+
+    private void OnLccdSubcodeBlock(byte[] block) => StreamCdDmaBlock(1, block, IntCdDma2Overflow);
+
+    private void OnLccdWDataChunk(byte[] chunk) => StreamCdDmaBlock(1, chunk, IntCdDma2Overflow);
+
+    private void StreamCdDmaBlock(int channel, byte[] data, uint overflowInterrupt)
     {
-        const int channel = 0;
         if (_cdDmaCcnt[channel] == 0)
         {
             TryPromoteCdDmaNext(channel);
@@ -1203,41 +1209,13 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
             return;
         }
 
-        int count = (int)Math.Min((uint)block.Length, _cdDmaCcnt[channel]);
-        WriteGuest(_cdDmaCpad[channel], block.AsSpan(0, count));
+        int count = (int)Math.Min((uint)data.Length, _cdDmaCcnt[channel]);
+        WriteGuest(_cdDmaCpad[channel], data.AsSpan(0, count));
         _cdDmaCpad[channel] += (uint)count;
         _cdDmaCcnt[channel] -= (uint)count;
-        if (count < block.Length)
+        if (count < data.Length)
         {
-            SetInterrupt(IntCdDma1Overflow);
-        }
-
-        if (_cdDmaCcnt[channel] == 0)
-        {
-            CompleteCdDmaTransfer(channel);
-        }
-    }
-
-    private void OnLccdWDataChunk(byte[] chunk)
-    {
-        const int channel = 1;
-        if (_cdDmaCcnt[channel] == 0)
-        {
-            TryPromoteCdDmaNext(channel);
-        }
-
-        if ((_cdDmaCntl[channel] & DmaCurrentValid) == 0 || _cdDmaCcnt[channel] == 0)
-        {
-            return;
-        }
-
-        int count = (int)Math.Min((uint)chunk.Length, _cdDmaCcnt[channel]);
-        WriteGuest(_cdDmaCpad[channel], chunk.AsSpan(0, count));
-        _cdDmaCpad[channel] += (uint)count;
-        _cdDmaCcnt[channel] -= (uint)count;
-        if (count < chunk.Length)
-        {
-            SetInterrupt(IntCdDma2Overflow);
+            SetInterrupt(overflowInterrupt);
         }
 
         if (_cdDmaCcnt[channel] == 0)
