@@ -344,6 +344,16 @@ public sealed class M2CdeLccdTests
     }
 
     [Fact]
+    public void Lccd_SetSpeedFineBitAndPitchControlSectorCadence()
+    {
+        ulong elapsed = M2Timing.FromMilliseconds(1005);
+        Assert.Equal(75, CountLccdBlocks(elapsed, 0x11, 0x00));
+        Assert.Equal(76, CountLccdBlocks(elapsed, 0x11, 0x0A));
+        Assert.Equal(74, CountLccdBlocks(elapsed, 0x11, 0xF6));
+        Assert.Equal(150, CountLccdBlocks(elapsed, 0x12, 0x0A));
+    }
+
+    [Fact]
     public void Cde_StreamsSubcodeBlocksThroughCdDmaChannelOne()
     {
         M2Cde cde = CreateCde(out M2Scheduler scheduler, out M2Memory ram, new TestDiscSource());
@@ -625,6 +635,19 @@ public sealed class M2CdeLccdTests
         return [.. bytes];
     }
 
+    private static int CountLccdBlocks(ulong ticks, byte speed, byte pitch)
+    {
+        var scheduler = new M2Scheduler();
+        var drive = new M2LccdDrive(scheduler, new TestDiscSource(200));
+        int count = 0;
+        drive.DataBlockHandler = _ => count++;
+        SendDriveCommand(drive, 0x04, speed, pitch);
+        SendDriveCommand(drive, 0x09, 0x00, 0x00, 150);
+        SendDriveCommand(drive, 0x08, 0x03);
+        scheduler.Advance(ticks);
+        return count;
+    }
+
     private static byte[] DecodeLccdSubcode(List<byte[]> rawBlocks, int startBlock)
     {
         byte[] stream = new byte[3 * 98];
@@ -669,12 +692,19 @@ public sealed class M2CdeLccdTests
 
     private sealed class TestDiscSource : ITrackedDiscSource
     {
-        public IReadOnlyList<DiscTrack> Tracks { get; } =
-            [new DiscTrack(1, DiscTrackKind.Data, 0, 4, 2048)];
+        private readonly int _sectorCount;
 
-        public int TotalSectorCount => 4;
+        public TestDiscSource(int sectorCount = 4)
+        {
+            _sectorCount = sectorCount;
+            Tracks = [new DiscTrack(1, DiscTrackKind.Data, 0, sectorCount, 2048)];
+        }
 
-        public int SectorCount => 4;
+        public IReadOnlyList<DiscTrack> Tracks { get; }
+
+        public int TotalSectorCount => _sectorCount;
+
+        public int SectorCount => _sectorCount;
 
         public int SectorSize => 2048;
 

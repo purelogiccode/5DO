@@ -695,6 +695,14 @@ they are local-only and must not be committed because they contain game code.
   generation, and CDE channel-1 delivery; `CdeLccd_StateRoundTripsWhileStreaming`
   enables subcode and verifies delivery after restore. The subcode-enable flag
   serializes in machine state version 28.
+- LCCD speed/pitch evidence: Portfolio's `CD_SETSPEED` uses the low nibble as the
+  1x/2x/4x/6x/8x speed multiplier and bit `0x10` (`kFineEn`) as fine-pitch enable;
+  single-speed audio sends `0x11` with pitch `0x0A`/`0xF6` (signed 0.1% units,
+  +/-1%). `M2LccdDrive` now masks the fine bit and computes a rational sector period
+  from signed pitch only at single speed. One committed test pins 1,005 ms cadence
+  counts of 75 sectors at 1x normal, 76 at +1%, 74 at -1%, and 150 at 2x with the
+  fine bit; machine state remains version 28 because speed and pitch were already
+  serialized.
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
   persistence, keyboard control-port pod type, host-side pad audio routing,
   PAL/vertical-interpolation refinement, and

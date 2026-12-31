@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 202 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 203 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -65,8 +65,8 @@ Landed on the branch:
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
   tests, 3 splitter-pod tests, 7 MPEG Layer II audio decoder tests, 2 LCCD
-  digital-audio sector tests, and 3 LCCD subcode-streaming/Q/DMA tests;
-  3,657 solution tests passing); all six arcade sets
+  digital-audio sector tests, 3 LCCD subcode-streaming/Q/DMA tests, and 1 LCCD
+  speed/fine-pitch cadence test; 3,658 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -436,6 +436,14 @@ audio+subcode generation, and CDE channel-1 DMA delivery; the CDE streaming-stat
 round-trip test now enables subcode and verifies delivery after restore.
 `blockLength >= 2436` guest reads combine the existing data channel with this subcode
 channel in the Portfolio driver.
+
+**Update 2026-12-31 (speed/pitch):** `CD_SETSPEED` now decodes the speed multiplier
+from the low nibble and treats bit `0x10` as Portfolio's fine-pitch enable, so
+single-speed audio (`0x11`) runs at 1x instead of 17x. Single-speed signed pitch
+(`0x0A` = +1%, `0xF6` = -1%, 0.1% units) scales the rational sector period; variable
+pitch is ignored at other speeds. The existing speed/pitch fields did not change, so
+machine state remains version 28. One test pins 1,005 ms cadence counts at 1x normal
+(75 sectors), +1% (76), -1% (74), and 2x with fine bit (150).
 
 ### E2. Home video and boot completion
 - ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep

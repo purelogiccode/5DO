@@ -246,7 +246,14 @@ internal sealed class M2LccdDrive : IM2Stateful
                 break;
 
             case CommandSetSpeed:
-                _speed = command[1] == 0 ? (byte)4 : command[1];
+                // Low nibble holds the speed multiplier; bit 0x10 enables fine pitch
+                // (Portfolio sends 0x11 for single-speed audio).
+                _speed = (byte)(command[1] & 0x0F);
+                if (_speed == 0)
+                {
+                    _speed = 4;
+                }
+
                 _pitch = command[2];
                 SendPacket([opcode]);
                 break;
@@ -451,8 +458,18 @@ internal sealed class M2LccdDrive : IM2Stateful
             return;
         }
 
-        uint speed = _speed == 0 ? 4u : _speed;
-        ulong ticks = M2Timing.PeriodForHertz(75ul * speed);
+        uint speed = (uint)(_speed & 0x0F);
+        if (speed == 0)
+        {
+            speed = 4;
+        }
+
+        // Variable pitch is valid only at single speed; pitch is signed in
+        // 0.1% steps (0x0A = +1%, 0xF6 = -1%).
+        int pitch = speed == 1 ? unchecked((sbyte)_pitch) : 0;
+        ulong frequency = 75ul * speed * (ulong)(1000 + pitch);
+        UInt128 numerator = (UInt128)M2Timing.TicksPerSecond * 1000;
+        ulong ticks = (ulong)((numerator + (frequency / 2)) / frequency);
         _playTimer.Schedule(ticks);
     }
 
