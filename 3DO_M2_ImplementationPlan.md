@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 232 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 233 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -75,8 +75,9 @@ Landed on the branch:
   Hell Night gun-coordinate/trigger/skeleton save/resume test, a Battle Tryst
   service-menu BOOKKEEPING clock/save-resume test, and a Heat of Eleven '98
   service-menu SYSTEM CLOCK save/resume test, an Evil Night service-menu SYSTEM CLOCK
-  save/resume test, and a Hell Night service-menu SYSTEM CLOCK save/resume test; 3,687
-  solution tests passing); all six arcade sets
+  save/resume test, a Hell Night service-menu SYSTEM CLOCK save/resume test, and a Hell
+  Night AimUp-reload/continue save/resume test; 3,688 solution tests passing); all six
+  arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -565,6 +566,14 @@ pixels in the lower-left shell-ejection animation (programmatic trigger applies 
 MAME's next input frame) and 65 s matches MAME at 64.99 s while MAME's 65.009 s snapshot
 lands on the next skeleton animation frame. Machine state remains version 29.
 
+**Update 2026-12-31 (Hell Night AimUp reload):** continuing the same centered-coordinate
+script with 100 ms P1 `AimUp` pulses every 1 s from 65.3 s exercises the mercury-switch
+reload path during skeleton combat, extending gameplay through 66-78 s and into the
+red-damage/continue countdown (`CONTINUE 19` at 80 s). Media-gated
+`M2HellNightReloadTests` pins 65/66/67/68/70/72/74/76/78/80 s frame hashes and save at
+70 s resumed to 80 s with byte-identical frames, audio, and state; MAME parity for the
+moving 65-80 s combat frames remains open. Machine state remains version 29.
+
 **Update 2026-12-31 (Battle Tryst service menu):** a 200 ms `Service` pulse at 22 s
 opens the service `MAIN MENU` (default cursor `GAME MODE`); a 200 ms Up pulse at 24 s
 selects `BOOKKEEPING` and a 200 ms Button A pulse at 26 s opens it. The `BOOKKEEPING`
@@ -934,7 +943,8 @@ Test expansion targets:
    checkpoint, a Hell Night gun-coordinate/trigger/skeleton checkpoint, a Battle Tryst
    service-menu BOOKKEEPING clock checkpoint, a Heat of Eleven '98 service-menu
    SYSTEM CLOCK checkpoint, an Evil Night service-menu SYSTEM CLOCK checkpoint, and a
-   Hell Night service-menu SYSTEM CLOCK checkpoint. Next home
+   Hell Night service-menu SYSTEM CLOCK checkpoint, and a Hell Night AimUp-reload
+   through 80 s continue-screen checkpoint. Next home
    work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
    remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has

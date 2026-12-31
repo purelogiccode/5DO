@@ -514,7 +514,13 @@ they are local-only and must not be committed because they contain game code.
   44/46/48/50/52/55/60/63 s; 58 s differs only by 202 pixels in the lower-left
   shell-ejection animation (the programmatic trigger applies on MAME's next input frame)
   and 65 s matches MAME's 64.99 s frame while MAME's 65.009 s callback lands on the next
-  skeleton animation frame. Heat of Eleven '98 now also has a media-gated
+  skeleton animation frame. Hell Night AimUp reload is exercised by
+  `M2HellNightReloadTests`: keeping the trigger script and adding 100 ms P1 `AimUp`
+  pulses every 1 s from 65.3 s drives skeleton combat through 66-78 s and the red-damage
+  frame into the 80 s `CONTINUE 19` countdown; exact-ms 65-80 s hashes are pinned and
+  save at 70 s resumed to 80 s is byte-identical for frames, audio, and state (MAME
+  parity for these moving combat frames remains open). Heat of Eleven '98 now also has
+  a media-gated
   `M2HeatOfElevenGameplayTests` checkpoint: coin at 24 s, start at 25 s, and P1 Button A
   at 27 s (200 ms holds) select Brazil on team select, pass SELECT A VIEW (countdown 8
   to 0), GROUP A ROUND 1, Brazil vs Scotland VS, and enter match kickoff gameplay
@@ -527,8 +533,8 @@ they are local-only and must not be committed because they contain game code.
   Eleven '98, Evil Night and Hell Night service-menu checkpoints are pinned above
   (Heat's Japan team soft-lock and longer gameplay also remain open); Battle Tryst
   MPEG-1 video decoding and end-to-end VDU display hashes/save-resume parity are
-  implemented and locally validated (see the MPEG section below), while richer
-  light-gun aiming/reload-sensor behavior and other-title gameplay checkpoints remain; MPEG Layer
+  implemented and locally validated (see the MPEG section below), while deeper P2
+  reload/aiming behavior and other-title gameplay checkpoints remain; MPEG Layer
   II audio has a standalone pure-C#
   decoder validated against ffmpeg.
 - Total Vice regional coverage (`M2TotalViceRegionalTests`): local AAB (`totlvica.zip` +
