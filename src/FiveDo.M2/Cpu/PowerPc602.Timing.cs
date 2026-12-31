@@ -1,359 +1,581 @@
-using System;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
 namespace FiveDo.M2.Cpu;
 
 public sealed partial class PowerPc602
 {
+    private enum PpcTimingOp : byte
+    {
+        Normal,
+        Memory,
+        BranchConditional,
+        Branch,
+        RegisterBranch,
+        Sc,
+        Rfi,
+        Mtmsr,
+        SlowSprRead,
+        SlowSprWrite,
+    }
+
     private int _pendingCycles;
-    private int _unflushedCycles;
-    private bool _previousModifiedCr;
-    private bool _instructionModifiedCr;
+    private bool _checkInts;
+    private ulong _runTarget;
+    private bool _sliceExited;
+    private bool _sliceAborted;
+    private bool _strictOutOfCycles;
+    private bool _lastBranchTaken;
+    private bool _externalControlTransfer;
+    private bool _softResetPending;
+    private ulong _standaloneTime;
 
     /// <summary>
-    /// Advances the CPU by one master clock cycle using MAME's PowerPC 602 cycle
-    /// model: multi-cycle instructions stall for their remaining cycles and
-    /// zero-cycle folded instructions share the current cycle.
+    /// Advances the CPU through a MAME-compatible scheduler timeslice ending at
+    /// <paramref name="targetTime"/> absolute CPU clock ticks.
     /// </summary>
-    public void StepCycle()
+    internal bool RunToTime(ulong targetTime, bool strictOutOfCycles = false)
     {
-        _runCycleBase = _cycles;
-        UpdateDecrementer();
-        if ((_irqPending & 0x07) != 0 && (_msr & MsrEe) != 0)
+        _strictOutOfCycles = strictOutOfCycles;
+        if (_softResetPending)
         {
-            TakeInterrupt(_pc);
-            ResetInstructionTimingState();
-            _cycles++;
-            return;
+            _softResetPending = false;
+            SoftReset();
         }
 
-        if ((_msr & MsrPow) != 0)
-        {
-            _cycles++;
-            return;
-        }
-
-        if (_pendingCycles > 0)
-        {
-            _pendingCycles--;
-            _cycles++;
-            return;
-        }
-
-        int consumed = 0;
-        int zeroCycleInstructions = 0;
-        while (consumed == 0)
-        {
-            uint pc = _pc;
-            uint instruction;
-            try
-            {
-                instruction = FetchInstruction(pc);
-            }
-            catch (CpuException exception)
-            {
-                TakeException(exception, pc);
-                ResetInstructionTimingState();
-                _cycles++;
-                return;
-            }
-
-            _pc = pc + 4;
-            _instructionModifiedCr = false;
-            try
-            {
-                ExecuteInstruction(instruction, pc);
-            }
-            catch (CpuException exception)
-            {
-                TakeException(exception, pc);
-                ResetInstructionTimingState();
-                _cycles++;
-                return;
-            }
-
-            int cycles = ApplyInstructionTiming(instruction, pc);
-            consumed += cycles;
-            zeroCycleInstructions++;
-            if (zeroCycleInstructions >= 64)
-            {
-                // Defensive guard for pathological zero-cycle instruction chains.
-                consumed = Math.Max(consumed, 1);
-                _unflushedCycles = 0;
-                _previousModifiedCr = false;
-            }
-        }
-
-        _cycles++;
-        _pendingCycles = consumed - 1;
-    }
-
-    private void ResetInstructionTimingState()
-    {
-        _pendingCycles = 0;
-        _unflushedCycles = 0;
-        _previousModifiedCr = false;
-        _instructionModifiedCr = false;
-    }
-
-    private int ApplyInstructionTiming(uint instruction, uint pc)
-    {
-        bool crFolded = !_previousModifiedCr;
-        bool taken = _pc != pc + 4;
-        uint opcode = instruction >> 26;
-        int cycles = 1;
-        bool endsBlock = false;
-
-        switch (opcode)
-        {
-            case 0x07: // MULLI
-                cycles = 2;
-                break;
-            case 0x10: // BCx
-                if (((instruction >> 21) & 0x10) == 0 && crFolded)
-                {
-                    cycles = 0;
-                }
-
-                if (cycles == 0)
-                {
-                    int offset = SignExtend14(instruction);
-                    uint target = (instruction & 2) != 0 ? unchecked((uint)offset) : unchecked(pc + (uint)offset);
-                    if (target == pc)
-                    {
-                        cycles = 1;
-                    }
-                }
-
-                if (taken || ((instruction >> 21) & 0x14) == 0x14)
-                {
-                    endsBlock = true;
-                }
-
-                break;
-            case 0x11: // SC
-                cycles = 3;
-                endsBlock = true;
-                break;
-            case 0x12: // Bx
-                if (_pc != pc)
-                {
-                    cycles = 0;
-                }
-
-                endsBlock = true;
-                break;
-            case 0x13: // Group 19 (XL/XO)
-                {
-                    uint xo = (instruction >> 1) & 0x3FF;
-                    if (xo == 0x000 || IsCrLogicalXo(xo))
-                    {
-                        if (crFolded)
-                        {
-                            cycles = 0;
-                        }
-                    }
-                    else if (xo == 0x032)
-                    {
-                        cycles = 3;
-                        endsBlock = true;
-                    }
-                    else if (xo == 0x010 || xo == 0x210)
-                    {
-                        if (taken || (((instruction >> 21) & 0x14) == 0x14))
-                        {
-                            endsBlock = true;
-                        }
-                    }
-                }
-
-                break;
-            case 0x1F: // Group 31 (XO)
-                {
-                    uint xo = (instruction >> 1) & 0x3FF;
-                    switch (xo)
-                    {
-                        case 0x00B: // MULHWUx
-                        case 0x04B: // MULHWx
-                        case 0x0EB: // MULLWx
-                        case 0x2EB: // MULLWOx
-                            cycles = 2;
-                            break;
-                        case 0x1CB: // DIVWUx
-                        case 0x1EB: // DIVWx
-                        case 0x3CB: // DIVWUOx
-                        case 0x3EB: // DIVWOx
-                            cycles = 33;
-                            break;
-                        case 0x255: // LSWI
-                        case 0x2D5: // STSWI
-                            cycles = (int)((((((instruction >> 11) & 0x1F) - 1) & 0x1F) + 4) / 4);
-                            break;
-                        case 0x153: // MFSPR
-                            {
-                                uint spr = unchecked((uint)SprField(instruction));
-                                if (spr == SprTblRead || spr == SprDec)
-                                {
-                                    cycles = 100;
-                                }
-                            }
-
-                            break;
-                        case 0x173: // MFTB
-                            if (unchecked((uint)SprField(instruction)) == SprTblRead)
-                            {
-                                cycles = 100;
-                            }
-
-                            break;
-                        case 0x092: // MTMSR
-                        case 0x096: // ISYNC
-                        case 0x254: // ESA
-                        case 0x274: // DSA
-                        case 0x3D6: // ICBI
-                            endsBlock = true;
-                            break;
-                    }
-                }
-
-                break;
-            case 0x2E: // LMW
-            case 0x2F: // STMW
-                cycles = 32 - (int)((instruction >> 21) & 0x1F);
-                break;
-            case 0x3B: // Single-precision floating point
-                if (((instruction >> 1) & 0x1F) == 0x12)
-                {
-                    cycles = 17; // FDIVSx
-                }
-
-                break;
-            case 0x3F: // Double-precision floating point
-                {
-                    uint xo = (instruction >> 1) & 0x3FF;
-                    if ((xo & 0x10) != 0)
-                    {
-                        switch (xo & 0x1F)
-                        {
-                            case 0x12: // FDIVx
-                                cycles = 31;
-                                break;
-                            case 0x17: // FSELx
-                            case 0x19: // FMULx
-                            case 0x1C: // FMSUBx
-                            case 0x1D: // FMADDx
-                            case 0x1E: // FNMSUBx
-                            case 0x1F: // FNMADDx
-                                cycles = 2;
-                                break;
-                        }
-                    }
-                }
-
-                break;
-        }
-
-        bool isBranch = opcode == 0x12
-            || ((opcode == 0x10 || (opcode == 0x13 && (((instruction >> 1) & 0x3FF) is 0x010 or 0x210)))
-                && (taken || ((instruction >> 21) & 0x14) == 0x14));
-        if (cycles == 0 && isBranch && _unflushedCycles == 0)
-        {
-            // MAME's DRC forces a single cycle onto a branch that would otherwise
-            // form a zero-cycle compilation block.
-            cycles = 1;
-        }
-
-        if (endsBlock)
-        {
-            _unflushedCycles = 0;
-            _previousModifiedCr = false;
-        }
-        else if (IsFlushInstruction(instruction))
-        {
-            _unflushedCycles = 0;
-            _previousModifiedCr = _instructionModifiedCr;
-        }
-        else
-        {
-            _unflushedCycles += cycles;
-            _previousModifiedCr = _instructionModifiedCr;
-        }
-
-        return cycles;
-    }
-
-    private static bool IsCrLogicalXo(uint xo)
-    {
-        return xo is 0x021 or 0x081 or 0x0C1 or 0x0E1 or 0x101 or 0x121 or 0x1A1 or 0x1C1;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsFlushInstruction(uint instruction)
-    {
-        uint opcode = instruction >> 26;
-        if (opcode >= 0x20 && opcode <= 0x37)
-        {
-            return true;
-        }
-
-        if (opcode != 0x1F)
+        if (targetTime <= _cycles)
         {
             return false;
         }
 
-        uint xo = (instruction >> 1) & 0x3FF;
-        switch (xo)
+        _runTarget = targetTime;
+        _sliceExited = false;
+        _sliceAborted = false;
+        _scheduler?.BeginCpuExecution(_cycles);
+        if (_scheduler is null)
         {
-            case 0x014:
-            case 0x017:
-            case 0x037:
-            case 0x057:
-            case 0x077:
-            case 0x096:
-            case 0x097:
-            case 0x0B7:
-            case 0x0D7:
-            case 0x0F7:
-            case 0x117:
-            case 0x137:
-            case 0x157:
-            case 0x177:
-            case 0x197:
-            case 0x1B7:
-            case 0x215:
-            case 0x216:
-            case 0x217:
-            case 0x237:
-            case 0x255:
-            case 0x257:
-            case 0x277:
-            case 0x295:
-            case 0x296:
-            case 0x297:
-            case 0x2B7:
-            case 0x2D5:
-            case 0x2D7:
-            case 0x2F7:
-            case 0x316:
-            case 0x396:
-            case 0x3D6:
-            case 0x3D7:
-                return true;
-            case 0x153: // MFSPR (slow SPR path)
-                {
-                    uint spr = unchecked((uint)SprField(instruction));
-                    return spr is not (0 or SprXer or SprLr or SprCtr or SprSprg0 or SprSprg1 or SprSprg2 or SprSprg3 or SprPvr);
-                }
-
-            case 0x173: // MFTB
-            case 0x1D3: // MTSPR (slow SPR path)
-                {
-                    uint spr = unchecked((uint)SprField(instruction));
-                    return spr is not (SprXer or SprLr or SprCtr or SprSprg0 or SprSprg1 or SprSprg2 or SprSprg3 or SprPvr);
-                }
-
-            default:
-                return false;
+            UpdateDecrementer();
         }
+
+        try
+        {
+            if ((_irqPending & 0x07u) != 0 && (_msr & MsrEe) != 0)
+            {
+                TakeInterrupt(_pc);
+                _pendingCycles = 0;
+                _checkInts = false;
+            }
+
+            DecodedBlock? nextLocalBlock = null;
+            bool nextLocalNeedsValidation = false;
+            while (!_sliceExited)
+            {
+                DecodedBlock block;
+                bool validateLocalEntry = nextLocalNeedsValidation;
+                nextLocalNeedsValidation = false;
+                try
+                {
+                    if (nextLocalBlock is not null)
+                    {
+                        block = nextLocalBlock;
+                        nextLocalBlock = null;
+                        if (validateLocalEntry && block.IsSequenceStart && !ValidateHashBlock(block))
+                        {
+                            block = RecompileBlockAt(block);
+                        }
+                    }
+                    else
+                    {
+                        block = GetBlock(_pc);
+                    }
+
+                    if (!CheckAndRefillBlockTlb(block, out bool tlbRecompile) && tlbRecompile)
+                    {
+                        block = RecompileBlockAt(block);
+                    }
+                }
+                catch (CpuException exception)
+                {
+                    HandleCpuException(exception, _pc);
+                    continue;
+                }
+
+                _externalControlTransfer = false;
+
+                if (block.Jit is null)
+                {
+                    block.HitCount++;
+                    if (!block.JitCompileFailed && block.JitLimit >= JitMinInstructions && block.HitCount >= JitCompileThreshold)
+                    {
+                        long compileStart = Stopwatch.GetTimestamp();
+                        JitBlockDelegate? compiled = CompileJitBlock(block);
+                        _jitCompileTicks += Stopwatch.GetTimestamp() - compileStart;
+                        if (compiled is not null)
+                        {
+                            block.Jit = compiled;
+                            _jitBlocksCompiled++;
+                        }
+                        else
+                        {
+                            block.JitCompileFailed = true;
+                        }
+                    }
+                }
+
+                bool blockCompleted;
+                if (block.Jit is not null)
+                {
+                    try
+                    {
+                        blockCompleted = block.Jit(this) == 0;
+                    }
+                    catch (CpuException exception)
+                    {
+                        blockCompleted = false;
+                        HandleCpuException(exception, unchecked(_pc - 4));
+                    }
+
+                    if (_scheduler is not null && _scheduler.ConsumeAbortRequest())
+                    {
+                        _sliceAborted = true;
+                    }
+                }
+                else
+                {
+                    blockCompleted = ExecuteBlock(block);
+                }
+
+                if (_softResetPending)
+                {
+                    ApplyDeferredSoftReset();
+                }
+
+                if (blockCompleted && !_sliceExited && !_externalControlTransfer)
+                {
+                    nextLocalBlock = ResolveLocalNext(block, _pc);
+                    if (nextLocalBlock is not null && nextLocalBlock.IsSequenceStart)
+                    {
+                        // Always validate a sequence entry reached locally. MAME skips
+                        // the preamble on an intrablock branch label, but a generated
+                        // thunk can be rewritten in place without an ICBI, so keep the
+                        // checksum check here to avoid executing stale instructions.
+                        nextLocalNeedsValidation = true;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _scheduler?.EndCpuExecution();
+        }
+
+        return _sliceExited && _cycles < targetTime;
+    }
+
+    /// <summary>
+    /// Advances the CPU by one master clock cycle using MAME's PowerPC 602 cycle
+    /// model: unflushed instruction costs accumulate until a sequence or memory
+    /// boundary commits them, and exception handlers discard pending cycles.
+    /// </summary>
+    public void StepCycle()
+    {
+        ulong target;
+        if (_scheduler is not null)
+        {
+            target = _scheduler.BaseTime + 1;
+        }
+        else
+        {
+            _standaloneTime++;
+            target = _standaloneTime;
+        }
+
+        RunToTime(target);
+    }
+
+    /// <summary>
+    /// Advances the CPU by one MAME scheduler timeslice of <paramref name="cycles"/>
+    /// clock ticks.
+    /// </summary>
+    public void RunCycles(ulong cycles)
+    {
+        if (cycles == 0)
+        {
+            return;
+        }
+
+        if (_scheduler is null)
+        {
+            for (ulong i = 0; i < cycles; i++)
+            {
+                StepCycle();
+            }
+
+            return;
+        }
+
+        ulong target = checked(_scheduler.BaseTime + cycles);
+        RunToTime(target);
+    }
+
+    private bool ExecuteBlock(DecodedBlock block)
+    {
+        int index = 0;
+        while (!_sliceExited && index < block.Instructions.Length)
+        {
+            if (block.Invalid)
+            {
+                return false;
+            }
+
+            DecodedInstruction instruction = block.Instructions[index++];
+            if (instruction.Pc != _pc)
+            {
+                return false;
+            }
+
+            bool preflushed = false;
+            if (instruction.TimingOp is PpcTimingOp.SlowSprRead or PpcTimingOp.SlowSprWrite)
+            {
+                if (PreFlushSlowSpr(instruction.Pc, instruction.Cycles))
+                {
+                    return false;
+                }
+
+                preflushed = true;
+            }
+
+            _pc = unchecked(instruction.Pc + 4);
+            try
+            {
+                ExecuteInstruction(instruction.Raw, instruction.Pc);
+            }
+            catch (CpuException exception)
+            {
+                HandleCpuException(exception, instruction.Pc, instruction.Cycles);
+                return false;
+            }
+
+            bool stop = ApplyInstructionTiming(instruction, preflushed);
+            if (_softResetPending)
+            {
+                ApplyDeferredSoftReset();
+                return false;
+            }
+
+            if (stop)
+            {
+                return index >= block.Instructions.Length;
+            }
+        }
+
+        return !_sliceExited;
+    }
+
+    private void HandleCpuException(CpuException exception, uint pc, int faultingCycles = 0)
+    {
+        int cycles = _pendingCycles + faultingCycles;
+        if (cycles > 0)
+        {
+            _cycles += (ulong)cycles;
+            UpdateSchedulerExecutionTime();
+            if (_scheduler is null)
+            {
+                UpdateDecrementer();
+            }
+        }
+
+        _pendingCycles = 0;
+        _checkInts = false;
+        _lastBranchTaken = false;
+        _externalControlTransfer = true;
+        TakeException(exception, pc);
+        if (IsOutOfCycles())
+        {
+            _sliceExited = true;
+        }
+    }
+
+    private bool PreFlushSlowSpr(uint pc, int cycles)
+    {
+        _pendingCycles += cycles;
+        if (_checkInts)
+        {
+            _checkInts = false;
+            if ((_irqPending & 0x07u) != 0 && (_msr & MsrEe) != 0)
+            {
+                CommitPendingCycles();
+                TakeInterrupt(pc);
+                _pendingCycles = 0;
+                if (IsOutOfCycles())
+                {
+                    _sliceExited = true;
+                }
+
+                return true;
+            }
+        }
+
+        if (_pendingCycles > 0)
+        {
+            _cycles += (ulong)_pendingCycles;
+            _pendingCycles = 0;
+            UpdateSchedulerExecutionTime();
+            if (_scheduler is null)
+            {
+                UpdateDecrementer();
+            }
+        }
+
+        return false;
+    }
+
+    private bool ApplyInstructionTiming(DecodedInstruction instruction, bool preflushed)
+    {
+        PollSchedulerAbort();
+        switch (instruction.TimingOp)
+        {
+            case PpcTimingOp.SlowSprRead:
+                return false;
+            case PpcTimingOp.SlowSprWrite:
+                _checkInts = true;
+                return FlushTiming(allowExit: true, unchecked(instruction.Pc + 4)) || instruction.EndsSequence;
+            case PpcTimingOp.Sc:
+                _pendingCycles = 0;
+                _checkInts = false;
+                return true;
+            case PpcTimingOp.Rfi:
+                {
+                    _pendingCycles += instruction.Cycles;
+                    _checkInts = true;
+                    uint returnPc = _pc;
+                    FlushTiming(allowExit: true, returnPc);
+                    return true;
+                }
+
+            case PpcTimingOp.Mtmsr:
+                _pendingCycles += instruction.Cycles;
+                _checkInts = true;
+                FlushTiming(allowExit: true, unchecked(instruction.Pc + 4));
+                return true;
+            case PpcTimingOp.BranchConditional:
+            case PpcTimingOp.Branch:
+            case PpcTimingOp.RegisterBranch:
+                {
+                    _pendingCycles += instruction.Cycles;
+                    bool taken = instruction.UnconditionalBranch || _lastBranchTaken;
+                    if (taken)
+                    {
+                        FlushTiming(allowExit: true, _pc);
+                    }
+                    else if (instruction.EndsSequence)
+                    {
+                        FlushTiming(allowExit: true, unchecked(instruction.Pc + 4));
+                    }
+
+                    return true;
+                }
+
+            case PpcTimingOp.Memory:
+                _pendingCycles += instruction.Cycles;
+                if (FlushTiming(allowExit: true, unchecked(instruction.Pc + 4)))
+                {
+                    return true;
+                }
+
+                return instruction.EndsSequence || _pc != unchecked(instruction.Pc + 4);
+            default:
+                if (preflushed)
+                {
+                    return instruction.EndsSequence;
+                }
+
+                _pendingCycles += instruction.Cycles;
+                if (instruction.EndsSequence)
+                {
+                    FlushTiming(allowExit: true, unchecked(instruction.Pc + 4));
+                    return true;
+                }
+
+                return _pc != unchecked(instruction.Pc + 4);
+        }
+    }
+
+    private bool FlushTiming(bool allowExit, uint param)
+    {
+        if (_checkInts)
+        {
+            _checkInts = false;
+            if ((_irqPending & 0x07u) != 0 && (_msr & MsrEe) != 0)
+            {
+                CommitPendingCycles();
+                TakeInterrupt(param);
+                _pendingCycles = 0;
+                _lastBranchTaken = false;
+                if (IsOutOfCycles())
+                {
+                    _sliceExited = true;
+                }
+
+                return true;
+            }
+        }
+
+        if (_pendingCycles > 0)
+        {
+            _cycles += (ulong)_pendingCycles;
+            _pendingCycles = 0;
+            UpdateSchedulerExecutionTime();
+            if (_scheduler is null)
+            {
+                UpdateDecrementer();
+            }
+
+            if (allowExit && (_sliceAborted || IsOutOfCycles()))
+            {
+                _pc = param;
+                _sliceExited = true;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void PollSchedulerAbort()
+    {
+        if (_scheduler is not null && _scheduler.ConsumeAbortRequest())
+        {
+            _sliceAborted = true;
+        }
+    }
+
+    private void UpdateSchedulerExecutionTime()
+    {
+        _scheduler?.SetExecutionTime(_cycles);
+    }
+
+    private bool IsOutOfCycles()
+    {
+        return _strictOutOfCycles ? _cycles > _runTarget : _cycles >= _runTarget;
+    }
+
+    private void CommitPendingCycles()
+    {
+        if (_pendingCycles <= 0)
+        {
+            return;
+        }
+
+        _cycles += (ulong)_pendingCycles;
+        _pendingCycles = 0;
+        UpdateSchedulerExecutionTime();
+        if (_scheduler is null)
+        {
+            UpdateDecrementer();
+        }
+    }
+
+    private DecodedBlock RecompileBlockAt(DecodedBlock block)
+    {
+        uint pc = block.StartPc;
+        uint mode = block.Mode;
+        CompileWindow(pc, mode);
+        if (_blocksByPc.TryGetValue(HashKey(mode, pc), out DecodedBlock? replacement)
+            && !replacement.Invalid
+            && !replacement.Window.Invalid)
+        {
+            return replacement;
+        }
+
+        return ThrowFetchFault(pc);
+    }
+
+    private void ApplyDeferredSoftReset()
+    {
+        _softResetPending = false;
+        SoftReset();
+        _externalControlTransfer = true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ResetInstructionTimingState()
+    {
+        _pendingCycles = 0;
+        _checkInts = false;
+        _sliceExited = false;
+        _sliceAborted = false;
+        _lastBranchTaken = false;
+        _externalControlTransfer = false;
+    }
+
+    private static PpcTimingOp ClassifyTimingOp(uint raw)
+    {
+        uint opcode = raw >> 26;
+        switch (opcode)
+        {
+            case 0x10:
+                return PpcTimingOp.BranchConditional;
+            case 0x11:
+                return PpcTimingOp.Sc;
+            case 0x12:
+                return PpcTimingOp.Branch;
+            case 0x13:
+                {
+                    uint xo = (raw >> 1) & 0x3FF;
+                    if (xo is 0x010 or 0x210)
+                    {
+                        return PpcTimingOp.RegisterBranch;
+                    }
+
+                    return xo == 0x032 ? PpcTimingOp.Rfi : PpcTimingOp.Normal;
+                }
+
+            case 0x1F:
+                {
+                    uint xo = (raw >> 1) & 0x3FF;
+                    if (xo == 0x092)
+                    {
+                        return PpcTimingOp.Mtmsr;
+                    }
+
+                    if (xo == 0x153)
+                    {
+                        uint spr = unchecked((uint)SprField(raw));
+                        return spr is SprLr or SprCtr or SprSprg0 or SprSprg1 or SprSprg2 or SprSprg3 or SprXer or SprPvr
+                            ? PpcTimingOp.Normal
+                            : PpcTimingOp.SlowSprRead;
+                    }
+
+                    if (xo == 0x173)
+                    {
+                        return PpcTimingOp.SlowSprRead;
+                    }
+
+                    if (xo == 0x1D3)
+                    {
+                        uint spr = unchecked((uint)SprField(raw));
+                        return spr is SprLr or SprCtr or SprSprg0 or SprSprg1 or SprSprg2 or SprSprg3 or SprXer or SprPvr
+                            ? PpcTimingOp.Normal
+                            : PpcTimingOp.SlowSprWrite;
+                    }
+
+                    return IsMemoryXo(xo) ? PpcTimingOp.Memory : PpcTimingOp.Normal;
+                }
+
+            case >= 0x20 and <= 0x37:
+                return PpcTimingOp.Memory;
+            default:
+                return PpcTimingOp.Normal;
+        }
+    }
+
+    private static bool IsMemoryXo(uint xo)
+    {
+        return xo is 0x057 or 0x077 or 0x117 or 0x137 or 0x157 or 0x177 or 0x017 or 0x037
+            or 0x0D7 or 0x0F7 or 0x197 or 0x1B7 or 0x097 or 0x0B7
+            or 0x217 or 0x237 or 0x257 or 0x277 or 0x297 or 0x2B7 or 0x2D7 or 0x2F7 or 0x3D7
+            or 0x255 or 0x215 or 0x2D5 or 0x295
+            or 0x014 or 0x096 or 0x136 or 0x296 or 0x396 or 0x216 or 0x316;
     }
 }

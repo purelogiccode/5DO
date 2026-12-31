@@ -107,6 +107,7 @@ public sealed partial class PowerPc602 : IM2Stateful
     private readonly M2Scheduler? _scheduler;
     private readonly M2Memory? _fastRam;
     private readonly M2Memory? _fastBootRom;
+    private readonly M2Timer? _decrementerTimer;
     private readonly uint[] _gpr = new uint[32];
     private readonly double[] _fpr = new double[32];
     private readonly uint[] _spr = new uint[1024];
@@ -139,10 +140,14 @@ public sealed partial class PowerPc602 : IM2Stateful
         _fastRam = mainRam;
         _fastBootRom = bootRom;
         _ramCodePageFlags = ramCodePageFlags ?? new byte[0x1000];
-        _blockCacheEnabled = bus is M2Bus;
         if (bus is M2Bus m2Bus)
         {
             m2Bus.CodeWriteObserver += NotifyCodeWrite;
+        }
+
+        if (_scheduler is not null)
+        {
+            _decrementerTimer = _scheduler.CreateTimer("ppc-dec", OnDecrementerTimer);
         }
 
         Reset();
@@ -241,6 +246,7 @@ public sealed partial class PowerPc602 : IM2Stateful
             uint current = Dec;
             ulong cyclesUntilDone = ((ulong)value + 1) * TimeBaseDivisor;
             _decrementerZeroCycles = unchecked((long)_cycles + (long)cyclesUntilDone);
+            ScheduleDecrementerTimer();
             if ((int)current >= 0 && (int)value < 0)
             {
                 _irqPending |= 0x02;
@@ -312,11 +318,18 @@ public sealed partial class PowerPc602 : IM2Stateful
         _decrementerZeroCycles = (long)TimeBaseDivisor << 32;
         _reservationAddress = 0;
         _reservationValid = false;
+        _standaloneTime = 0;
+        _softResetPending = false;
+        FlushVtlbDynamic();
         ResetInstructionTimingState();
         _spr[SprHid0] = 1;
-        _jitTicksBeforeInstruction = 0;
-        _jitCyclesBeforeInstruction = 0;
+        ScheduleDecrementerTimer();
         InvalidateCodeCache();
+    }
+
+    internal void RequestSoftReset()
+    {
+        _softResetPending = true;
     }
 
     /// <summary>
@@ -342,20 +355,22 @@ public sealed partial class PowerPc602 : IM2Stateful
         _reservationValid = false;
         _timeBaseZeroCycles = unchecked((long)_cycles);
         _decrementerZeroCycles = unchecked((long)_cycles + ((long)TimeBaseDivisor << 32));
+        FlushVtlbDynamic();
         ResetInstructionTimingState();
+        ScheduleDecrementerTimer();
         InvalidateCodeCache();
     }
 
     /// <summary>Executes one instruction or delivers a pending interrupt.</summary>
     public void Step()
     {
-        _runCycleBase = _cycles;
         UpdateDecrementer();
         if ((_irqPending & 0x07) != 0 && (_msr & MsrEe) != 0)
         {
             TakeInterrupt(_pc);
             ResetInstructionTimingState();
             _cycles++;
+            _standaloneTime = _cycles;
             return;
         }
 
@@ -365,6 +380,7 @@ public sealed partial class PowerPc602 : IM2Stateful
             // the instruction after MTMSR as the resume PC.
             ResetInstructionTimingState();
             _cycles++;
+            _standaloneTime = _cycles;
             return;
         }
 
@@ -379,11 +395,11 @@ public sealed partial class PowerPc602 : IM2Stateful
             TakeException(exception, pc);
             ResetInstructionTimingState();
             _cycles++;
+            _standaloneTime = _cycles;
             return;
         }
 
         _pc = pc + 4;
-        _instructionModifiedCr = false;
         try
         {
             ExecuteInstruction(instruction, pc);
@@ -393,18 +409,33 @@ public sealed partial class PowerPc602 : IM2Stateful
             TakeException(exception, pc);
             ResetInstructionTimingState();
             _cycles++;
+            _standaloneTime = _cycles;
             return;
         }
 
-        int cycles = ApplyInstructionTiming(instruction, pc);
+        int cycles = DescribeInstruction(instruction, pc, prevWritesCr: false).Cycles;
         if (cycles > 0)
         {
             _cycles += (ulong)cycles;
+        }
+
+        _pendingCycles = 0;
+        _checkInts = false;
+        _standaloneTime = _cycles;
+        if (_softResetPending)
+        {
+            _softResetPending = false;
+            SoftReset();
         }
     }
 
     private void UpdateDecrementer()
     {
+        if (_scheduler is not null)
+        {
+            return;
+        }
+
         if (unchecked((long)_cycles) >= _decrementerZeroCycles)
         {
             _irqPending |= 0x02;
@@ -412,8 +443,22 @@ public sealed partial class PowerPc602 : IM2Stateful
         }
     }
 
+    private void ScheduleDecrementerTimer()
+    {
+        _decrementerTimer?.ScheduleAt(unchecked((ulong)_decrementerZeroCycles));
+    }
+
+    private void OnDecrementerTimer(ulong param)
+    {
+        _ = param;
+        _irqPending |= 0x02;
+        _decrementerZeroCycles = unchecked(_decrementerZeroCycles + ((long)TimeBaseDivisor << 32));
+        ScheduleDecrementerTimer();
+    }
+
     private void TakeInterrupt(uint pc)
     {
+        _externalControlTransfer = true;
         uint srr1 = _msr & MsrMask;
         int vector;
         if ((_irqPending & 0x04) != 0)
@@ -504,8 +549,11 @@ public sealed partial class PowerPc602 : IM2Stateful
         writer.WriteUInt32(_reservationAddress);
         writer.WriteBoolean(_reservationValid);
         writer.WriteInt32(_pendingCycles);
-        writer.WriteInt32(_unflushedCycles);
-        writer.WriteBoolean(_previousModifiedCr);
+        writer.WriteBoolean(_checkInts);
+        writer.WriteBoolean(_softResetPending);
+        writer.WriteUInt64(_standaloneTime);
+        writer.WriteInt64(_instructionsExecuted);
+        SaveVtlb(writer);
         for (int i = 0; i < _gpr.Length; i++)
         {
             writer.WriteUInt32(_gpr[i]);
@@ -525,6 +573,8 @@ public sealed partial class PowerPc602 : IM2Stateful
         {
             writer.WriteUInt32(_sr[i]);
         }
+
+        SaveCodeCache(writer);
     }
 
     /// <inheritdoc />
@@ -543,9 +593,14 @@ public sealed partial class PowerPc602 : IM2Stateful
         _reservationAddress = reader.ReadUInt32();
         _reservationValid = reader.ReadBoolean();
         _pendingCycles = reader.ReadInt32();
-        _unflushedCycles = reader.ReadInt32();
-        _previousModifiedCr = reader.ReadBoolean();
-        _instructionModifiedCr = false;
+        _checkInts = reader.ReadBoolean();
+        _softResetPending = reader.ReadBoolean();
+        _standaloneTime = reader.ReadUInt64();
+        _instructionsExecuted = reader.ReadInt64();
+        LoadVtlb(reader);
+        _lastBranchTaken = false;
+        _sliceExited = false;
+        _sliceAborted = false;
         for (int i = 0; i < _gpr.Length; i++)
         {
             _gpr[i] = reader.ReadUInt32();
@@ -565,6 +620,8 @@ public sealed partial class PowerPc602 : IM2Stateful
         {
             _sr[i] = reader.ReadUInt32();
         }
+
+        LoadCodeCache(reader);
     }
 
     private static bool PageAccessAllowed(M2CpuAccessType accessType, int key, uint protbits)

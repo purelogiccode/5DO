@@ -1,7 +1,6 @@
 using System;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Runtime.CompilerServices;
 
 namespace FiveDo.M2.Cpu;
 
@@ -43,37 +42,23 @@ public sealed partial class PowerPc602
         public uint Raw;
         public bool Aux1;
         public bool Aux2;
-        public bool WritesCr;
-        public bool IsMemory;
         public byte CallSignature;
         public byte Operation;
         public MethodInfo? Method;
-        public byte MemorySize;
-        public bool MemorySigned;
-        public bool MemoryStore;
-        public bool MemoryUpdate;
-        public bool MemoryIndexed;
     }
 
     private static readonly FieldInfo JitGprField = GetJitField("_gpr");
-    private static readonly FieldInfo JitCodeWriteGenerationField = GetJitField("_codeWriteGeneration");
-    private static readonly FieldInfo JitFastRamField = GetJitField("_fastRam");
-    private static readonly FieldInfo JitRamCodePageFlagsField = GetJitField("_ramCodePageFlags");
-    private static readonly FieldInfo JitRamDataField = typeof(M2Memory).GetField("_data", BindingFlags.Instance | BindingFlags.NonPublic)
-        ?? throw new MissingFieldException(typeof(M2Memory).FullName, "_data");
     private static readonly FieldInfo JitCrField = GetJitField("_cr");
     private static readonly FieldInfo JitPcField = GetJitField("_pc");
-    private static readonly FieldInfo JitCyclesField = GetJitField("_cycles");
     private static readonly FieldInfo JitInstructionsExecutedField = GetJitField("_instructionsExecuted");
-    private static readonly FieldInfo JitUnflushedCyclesField = GetJitField("_unflushedCycles");
-    private static readonly FieldInfo JitPreviousModifiedCrField = GetJitField("_previousModifiedCr");
     private static readonly FieldInfo JitPendingCyclesField = GetJitField("_pendingCycles");
-    private static readonly FieldInfo JitIrqPendingField = GetJitField("_irqPending");
     private static readonly FieldInfo JitMsrField = GetJitField("_msr");
-    private static readonly FieldInfo JitInstructionModifiedCrField = GetJitField("_instructionModifiedCr");
-    private static readonly FieldInfo JitTicksBeforeInstructionField = GetJitField("_jitTicksBeforeInstruction");
-    private static readonly FieldInfo JitCyclesBeforeInstructionField = GetJitField("_jitCyclesBeforeInstruction");
     private static readonly MethodInfo JitUpdateSignatureMethod = GetJitMethod(nameof(UpdateTranslationSignature));
+    private static readonly MethodInfo JitPreFlushSlowSprMethod = GetJitMethod(nameof(JitPreFlushSlowSpr), typeof(uint), typeof(int));
+    private static readonly MethodInfo JitAfterMemoryMethod = GetJitMethod(nameof(JitAfterMemory), typeof(uint));
+    private static readonly MethodInfo JitAfterBranchMethod = GetJitMethod(nameof(JitAfterBranch), typeof(uint), typeof(bool), typeof(bool));
+    private static readonly MethodInfo JitAfterSequenceMethod = GetJitMethod(nameof(JitAfterSequence), typeof(uint));
+    private static readonly MethodInfo JitAfterMtmsrMethod = GetJitMethod(nameof(JitAfterMtmsr), typeof(uint));
 
     private static readonly MethodInfo JitSetCrFieldCompareMethod = GetJitMethod(nameof(SetCrFieldCompare), typeof(int), typeof(bool), typeof(uint), typeof(uint));
     private static readonly MethodInfo JitSetCr0FromResultMethod = GetJitMethod(nameof(SetCr0FromResult), typeof(uint));
@@ -135,10 +120,6 @@ public sealed partial class PowerPc602
     private static readonly MethodInfo JitMfsprMethod = GetJitMethod(nameof(ExecuteMfspr), typeof(uint));
     private static readonly MethodInfo JitMtsprMethod = GetJitMethod(nameof(ExecuteMtspr), typeof(uint));
     private static readonly MethodInfo JitMftbMethod = GetJitMethod(nameof(ExecuteMftb), typeof(uint));
-    private static readonly MethodInfo JitFinishConditionalBranchMethod = GetJitMethod(nameof(JitFinishConditionalBranch), typeof(uint), typeof(uint));
-    private static readonly MethodInfo JitFinishBranchMethod = GetJitMethod(nameof(JitFinishBranch), typeof(uint));
-    private static readonly MethodInfo JitFinishRegisterBranchMethod = GetJitMethod(nameof(JitFinishRegisterBranch), typeof(uint), typeof(uint));
-    private static readonly MethodInfo JitFinishCrLogicalMethod = GetJitMethod(nameof(JitFinishCrLogical));
 
     private static FieldInfo GetJitField(string name)
     {
@@ -180,12 +161,10 @@ public sealed partial class PowerPc602
             case 0x0A:
                 spec.Kind = JitKind.CompareImm;
                 spec.Aux1 = false;
-                spec.WritesCr = true;
                 return true;
             case 0x0B:
                 spec.Kind = JitKind.CompareImm;
                 spec.Aux1 = true;
-                spec.WritesCr = true;
                 return true;
             case 0x0C:
             case 0x0D:
@@ -250,11 +229,9 @@ public sealed partial class PowerPc602
                 return true;
             case 0x1C:
                 spec.Kind = JitKind.AndiDot;
-                spec.WritesCr = true;
                 return true;
             case 0x1D:
                 spec.Kind = JitKind.AndisDot;
-                spec.WritesCr = true;
                 return true;
             case 0x1F:
                 return TryClassifyJitGroup31(raw, ref spec, rc);
@@ -386,9 +363,6 @@ public sealed partial class PowerPc602
             case 0x356:
             case 0x1D6:
             case 0x236:
-            case 0x3D6:
-            case 0x132:
-            case 0x172:
             case 0x3D2:
             case 0x3F2:
                 spec.Kind = JitKind.NoOp;
@@ -458,12 +432,10 @@ public sealed partial class PowerPc602
             case 0x000:
                 spec.Kind = JitKind.CompareReg;
                 spec.Aux1 = true;
-                spec.WritesCr = true;
                 return true;
             case 0x020:
                 spec.Kind = JitKind.CompareReg;
                 spec.Aux1 = false;
-                spec.WritesCr = true;
                 return true;
             case 0x01C:
             case 0x03C:
@@ -475,7 +447,6 @@ public sealed partial class PowerPc602
             case 0x11C:
                 spec.Kind = JitKind.BinaryLogic;
                 spec.Aux1 = rc;
-                spec.WritesCr = rc;
                 spec.Operation = xo switch
                 {
                     0x01C => 0,
@@ -505,7 +476,6 @@ public sealed partial class PowerPc602
             case 0x39A:
                 spec.Kind = JitKind.Ext;
                 spec.Aux1 = rc;
-                spec.WritesCr = rc;
                 spec.Operation = xo switch
                 {
                     0x01A => 0,
@@ -663,24 +633,24 @@ public sealed partial class PowerPc602
 
     private static JitSpec JitSpecFor(uint raw, JitKind kind, bool memory = false, bool store = false)
     {
+        _ = memory;
         _ = store;
         return new JitSpec
         {
             Raw = raw,
             Kind = kind,
-            IsMemory = memory,
         };
     }
 
     private static JitSpec Handler(JitSpec spec, MethodInfo method, byte callSignature, bool aux1, bool aux2, bool writesCr, bool isStore)
     {
+        _ = writesCr;
         _ = isStore;
         spec.Kind = JitKind.Handler;
         spec.Method = method;
         spec.CallSignature = callSignature;
         spec.Aux1 = aux1;
         spec.Aux2 = aux2;
-        spec.WritesCr = writesCr;
         return spec;
     }
 
@@ -696,14 +666,12 @@ public sealed partial class PowerPc602
         bool update,
         bool indexed)
     {
+        _ = size;
+        _ = signed;
+        _ = update;
+        _ = indexed;
         spec = Handler(spec, method, callSignature, aux1, aux2, false, store);
         spec.Kind = JitKind.Memory;
-        spec.IsMemory = true;
-        spec.MemorySize = size;
-        spec.MemorySigned = signed;
-        spec.MemoryStore = store;
-        spec.MemoryUpdate = update;
-        spec.MemoryIndexed = indexed;
         return spec;
     }
 
@@ -752,126 +720,48 @@ public sealed partial class PowerPc602
         return false;
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int JitFinishConditionalBranch(uint raw, uint pc)
+    private bool JitPreFlushSlowSpr(uint pc, int cycles)
     {
-        bool taken = _pc != pc + 4;
-        int cycles = ((raw >> 21) & 0x10) == 0 && !_previousModifiedCr ? 0 : 1;
-        if (cycles == 0)
-        {
-            int offset = SignExtend14(raw);
-            uint target = (raw & 2) != 0 ? unchecked((uint)offset) : unchecked(pc + (uint)offset);
-            if (target == pc)
-            {
-                cycles = 1;
-            }
-        }
-
-        bool endsBlock = taken || ((raw >> 21) & 0x14) == 0x14;
-        if (cycles == 0 && endsBlock && _unflushedCycles == 0)
-        {
-            cycles = 1;
-        }
-
-        if (endsBlock)
-        {
-            _unflushedCycles = 0;
-            _previousModifiedCr = false;
-        }
-        else
-        {
-            _unflushedCycles += cycles;
-            _previousModifiedCr = _instructionModifiedCr;
-        }
-
-        return cycles;
+        return PreFlushSlowSpr(pc, cycles);
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int JitFinishBranch(uint pc)
+    private bool JitAfterMemory(uint nextPc)
     {
-        int cycles = _pc != pc ? 0 : 1;
-        if (cycles == 0 && _unflushedCycles == 0)
+        PollSchedulerAbort();
+        bool exited = FlushTiming(allowExit: true, nextPc);
+        if (_softResetPending)
         {
-            cycles = 1;
+            ApplyDeferredSoftReset();
+            return true;
         }
 
-        _unflushedCycles = 0;
-        _previousModifiedCr = false;
-        return cycles;
+        return exited || _pc != nextPc;
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int JitFinishRegisterBranch(uint raw, uint pc)
+    private void JitAfterBranch(uint pc, bool unconditional, bool endsSequence)
     {
-        bool taken = _pc != pc + 4;
-        if (taken || ((raw >> 21) & 0x14) == 0x14)
+        PollSchedulerAbort();
+        if (unconditional || _lastBranchTaken)
         {
-            _unflushedCycles = 0;
-            _previousModifiedCr = false;
+            FlushTiming(allowExit: true, _pc);
         }
-        else
+        else if (endsSequence)
         {
-            _unflushedCycles += 1;
-            _previousModifiedCr = _instructionModifiedCr;
+            FlushTiming(allowExit: true, unchecked(pc + 4));
         }
-
-        return 1;
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int JitFinishCrLogical()
+    private bool JitAfterSequence(uint nextPc)
     {
-        int cycles = _previousModifiedCr ? 1 : 0;
-        _unflushedCycles += cycles;
-        _previousModifiedCr = _instructionModifiedCr;
-        return cycles;
+        PollSchedulerAbort();
+        return FlushTiming(allowExit: true, nextPc);
     }
 
-    private struct JitTimingState
+    private bool JitAfterMtmsr(uint nextPc)
     {
-        public bool Pending;
-        public bool ResetUnflushed;
-        public bool PreviousModifiedCr;
-        public int UnflushedAdd;
-        public int PendingCycles;
-
-        public void Apply(DecodedInstruction instruction, bool writesCr)
-        {
-            if (instruction.EndsBlock)
-            {
-                ResetUnflushed = true;
-                UnflushedAdd = 0;
-                PreviousModifiedCr = false;
-            }
-            else if (instruction.Flush)
-            {
-                ResetUnflushed = true;
-                UnflushedAdd = 0;
-                PreviousModifiedCr = writesCr;
-            }
-            else
-            {
-                UnflushedAdd += instruction.Cycles;
-                PreviousModifiedCr = writesCr;
-            }
-
-            if (instruction.Cycles > 1)
-            {
-                PendingCycles = instruction.Cycles - 1;
-            }
-
-            Pending = true;
-        }
-
-        public void Clear()
-        {
-            Pending = false;
-            ResetUnflushed = false;
-            PreviousModifiedCr = false;
-            UnflushedAdd = 0;
-            PendingCycles = 0;
-        }
+        PollSchedulerAbort();
+        _checkInts = true;
+        return FlushTiming(allowExit: true, nextPc);
     }
 
     private JitBlockDelegate? CompileJitBlock(DecodedBlock block)
@@ -879,7 +769,11 @@ public sealed partial class PowerPc602
         uint startPc = block.StartPc;
         DecodedInstruction[] instructions = block.Instructions;
         int count = block.JitLimit;
-        bool inlineRam = CanInlineRamMemory();
+        if (count <= 0 || count != instructions.Length)
+        {
+            return null;
+        }
+
         try
         {
             var method = new DynamicMethod(
@@ -891,34 +785,9 @@ public sealed partial class PowerPc602
             ILGenerator il = method.GetILGenerator();
             LocalBuilder valueLocal = il.DeclareLocal(typeof(uint));
             LocalBuilder operandLocal = il.DeclareLocal(typeof(uint));
-            LocalBuilder ticksLocal = il.DeclareLocal(typeof(int));
-            LocalBuilder cyclesLocal = il.DeclareLocal(typeof(int));
-            LocalBuilder openLocal = il.DeclareLocal(typeof(int));
-            LocalBuilder cyclesResultLocal = il.DeclareLocal(typeof(int));
-            LocalBuilder scratchLocal = il.DeclareLocal(typeof(uint));
-            LocalBuilder ramBytesLocal = il.DeclareLocal(typeof(byte[]));
-            LocalBuilder generationLocal = il.DeclareLocal(typeof(uint));
-            LocalBuilder slowLocal = il.DeclareLocal(typeof(int));
-            il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Ldfld, JitCodeWriteGenerationField);
-            il.Emit(OpCodes.Stloc, generationLocal);
-            if (inlineRam)
-            {
-                il.Emit(OpCodes.Ldarg_0);
-                il.Emit(OpCodes.Ldfld, JitFastRamField);
-                il.Emit(OpCodes.Ldfld, JitRamDataField);
-                il.Emit(OpCodes.Stloc, ramBytesLocal);
-            }
+            Label returnLabel = il.DefineLabel();
+            Label earlyReturnLabel = il.DefineLabel();
 
-            il.Emit(OpCodes.Ldc_I4_0);
-            il.Emit(OpCodes.Stloc, ticksLocal);
-            il.Emit(OpCodes.Ldc_I4_0);
-            il.Emit(OpCodes.Stloc, cyclesLocal);
-            il.Emit(OpCodes.Ldc_I4_0);
-            il.Emit(OpCodes.Stloc, openLocal);
-            var timingState = new JitTimingState();
-            bool clearOpenOnNextStatic = false;
-            int pendingStaticTicks = 0;
             for (int i = 0; i < count; i++)
             {
                 DecodedInstruction instruction = instructions[i];
@@ -927,112 +796,76 @@ public sealed partial class PowerPc602
                     return null;
                 }
 
-                bool dynamic = spec.Kind is JitKind.BranchConditional or JitKind.Branch or JitKind.RegisterBranch or JitKind.CrLogical;
-                if (dynamic)
-                {
-                    EmitFlushTiming(il, ref timingState);
-                    if (pendingStaticTicks > 0)
-                    {
-                        EmitAddLocalCount(il, ticksLocal, pendingStaticTicks);
-                        EmitAddLocalCount(il, cyclesLocal, pendingStaticTicks);
-                        pendingStaticTicks = 0;
-                    }
-                    if (spec.Kind is JitKind.BranchConditional or JitKind.RegisterBranch)
-                    {
-                        il.Emit(OpCodes.Ldarg_0);
-                        il.Emit(OpCodes.Ldc_I4, unchecked((int)(instruction.Pc + 4)));
-                        il.Emit(OpCodes.Stfld, JitPcField);
-                    }
-                }
-                else
-                {
-                    if (spec.IsMemory)
-                    {
-                        il.Emit(OpCodes.Ldarg_0);
-                        il.Emit(OpCodes.Ldc_I4, unchecked((int)(instruction.Pc + 4)));
-                        il.Emit(OpCodes.Stfld, JitPcField);
-                        il.Emit(OpCodes.Ldarg_0);
-                        EmitLocalPlus(il, ticksLocal, pendingStaticTicks);
-                        il.Emit(OpCodes.Stfld, JitTicksBeforeInstructionField);
-                        il.Emit(OpCodes.Ldarg_0);
-                        EmitLocalPlus(il, cyclesLocal, pendingStaticTicks);
-                        il.Emit(OpCodes.Stfld, JitCyclesBeforeInstructionField);
-                    }
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Ldc_I4, unchecked((int)(instruction.Pc + 4)));
+                il.Emit(OpCodes.Stfld, JitPcField);
+                EmitIncrementInstructions(il);
 
-                    if (ReferenceEquals(spec.Method, JitMfsprMethod) || ReferenceEquals(spec.Method, JitMftbMethod))
-                    {
-                        if (pendingStaticTicks > 0)
-                        {
-                            EmitAddLocalCount(il, ticksLocal, pendingStaticTicks);
-                            EmitAddLocalCount(il, cyclesLocal, pendingStaticTicks);
-                            pendingStaticTicks = 0;
-                        }
-
-                        EmitFlushCycles(il, cyclesLocal);
-                    }
+                bool slowSpr = instruction.TimingOp is PpcTimingOp.SlowSprRead or PpcTimingOp.SlowSprWrite;
+                if (slowSpr)
+                {
+                    EmitPreFlushSlowSpr(il, instruction.Pc, instruction.Cycles, earlyReturnLabel);
                 }
 
-                if (!EmitJitInstruction(il, spec, instruction.Pc, inlineRam, !inlineRam || _fastRam is null ? 0 : _fastRam.Size, valueLocal, operandLocal, scratchLocal, ramBytesLocal, slowLocal, ticksLocal, openLocal, cyclesLocal, cyclesResultLocal))
+                if (!EmitJitInstruction(il, spec, instruction.Pc, valueLocal, operandLocal))
                 {
                     return null;
                 }
 
-                if (dynamic)
+                if (slowSpr)
                 {
-                    if (spec.Kind == JitKind.CrLogical)
+                    if (instruction.TimingOp == PpcTimingOp.SlowSprWrite)
                     {
-                        clearOpenOnNextStatic = true;
+                        EmitCallBoolHelper(il, JitAfterMtmsrMethod, unchecked((int)(instruction.Pc + 4)), earlyReturnLabel);
                     }
                 }
                 else
                 {
-                    if (clearOpenOnNextStatic)
+                    EmitAddPending(il, instruction.Cycles);
+                    switch (instruction.TimingOp)
                     {
-                        il.Emit(OpCodes.Ldc_I4_0);
-                        il.Emit(OpCodes.Stloc, openLocal);
-                        clearOpenOnNextStatic = false;
-                    }
+                        case PpcTimingOp.Memory:
+                            EmitCallBoolHelper(il, JitAfterMemoryMethod, unchecked((int)(instruction.Pc + 4)), earlyReturnLabel);
+                            break;
+                        case PpcTimingOp.BranchConditional:
+                        case PpcTimingOp.Branch:
+                        case PpcTimingOp.RegisterBranch:
+                            EmitAfterBranch(il, instruction);
+                            il.Emit(OpCodes.Br, returnLabel);
+                            break;
+                        case PpcTimingOp.Mtmsr:
+                            EmitCallBoolHelper(il, JitAfterMtmsrMethod, unchecked((int)(instruction.Pc + 4)), earlyReturnLabel);
+                            il.Emit(OpCodes.Br, returnLabel);
+                            break;
+                        case PpcTimingOp.Sc:
+                        case PpcTimingOp.Rfi:
+                            il.Emit(OpCodes.Br, returnLabel);
+                            break;
+                        default:
+                            if (instruction.EndsSequence)
+                            {
+                                EmitCallBoolHelper(il, JitAfterSequenceMethod, unchecked((int)(instruction.Pc + 4)), earlyReturnLabel);
+                                il.Emit(OpCodes.Br, returnLabel);
+                            }
 
-                    timingState.Apply(instruction, spec.WritesCr);
-                    pendingStaticTicks++;
-                    if (spec.IsMemory)
-                    {
-                        EmitMemorySlowPostCheck(
-                            il,
-                            i + 1,
-                            spec.Kind == JitKind.Memory,
-                            slowLocal,
-                            generationLocal,
-                            ticksLocal,
-                            cyclesLocal,
-                            openLocal,
-                            timingState,
-                            pendingStaticTicks);
+                            break;
                     }
+                }
+
+                if (instruction.BlockEnd || instruction.EndsBlock || slowSpr && instruction.EndsSequence)
+                {
+                    il.Emit(OpCodes.Br, returnLabel);
                 }
             }
 
-            bool lastIsBranch = count > 0
-                && instructions[count - 1].Kind is InstructionTimingKind.ConditionalBranch or InstructionTimingKind.Branch or InstructionTimingKind.RegisterBranch;
-            if (!lastIsBranch)
-            {
-                il.Emit(OpCodes.Ldarg_0);
-                il.Emit(OpCodes.Ldc_I4, unchecked((int)(instructions[count - 1].Pc + 4)));
-                il.Emit(OpCodes.Stfld, JitPcField);
-            }
-
-            if (pendingStaticTicks > 0)
-            {
-                EmitAddLocalCount(il, ticksLocal, pendingStaticTicks);
-                EmitAddLocalCount(il, cyclesLocal, pendingStaticTicks);
-            }
-
-            EmitFlushTiming(il, ref timingState);
-            EmitFlushCycles(il, cyclesLocal);
-            EmitAddInstructions(il, count);
-            EmitReturnPacked(il, ticksLocal, openLocal);
+            il.Emit(OpCodes.Br, returnLabel);
+            il.MarkLabel(earlyReturnLabel);
+            il.Emit(OpCodes.Ldc_I4_1);
+            il.Emit(OpCodes.Ret);
+            il.MarkLabel(returnLabel);
+            il.Emit(OpCodes.Ldc_I4_0);
+            il.Emit(OpCodes.Ret);
             JitBlockDelegate result = method.CreateDelegate<JitBlockDelegate>();
-            block.DataMappingSensitive = inlineRam;
             return result;
         }
         catch (Exception exception) when (exception is InvalidProgramException
@@ -1046,97 +879,59 @@ public sealed partial class PowerPc602
         }
     }
 
-    private static void EmitAddLocal(ILGenerator il, LocalBuilder local)
+    private static void EmitIncrementInstructions(ILGenerator il)
     {
-        il.Emit(OpCodes.Ldloc, local);
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldfld, JitInstructionsExecutedField);
         il.Emit(OpCodes.Ldc_I4_1);
-        il.Emit(OpCodes.Add);
-        il.Emit(OpCodes.Stloc, local);
-    }
-
-    private static void EmitAddLocalCount(ILGenerator il, LocalBuilder local, int count)
-    {
-        if (count <= 0)
-        {
-            return;
-        }
-
-        il.Emit(OpCodes.Ldloc, local);
-        il.Emit(OpCodes.Ldc_I4, count);
-        il.Emit(OpCodes.Add);
-        il.Emit(OpCodes.Stloc, local);
-    }
-
-    private static void EmitLocalPlus(ILGenerator il, LocalBuilder local, int add)
-    {
-        il.Emit(OpCodes.Ldloc, local);
-        if (add != 0)
-        {
-            il.Emit(OpCodes.Ldc_I4, add);
-            il.Emit(OpCodes.Add);
-        }
-    }
-
-    private static void EmitFlushTiming(ILGenerator il, ref JitTimingState state)
-    {
-        if (!state.Pending)
-        {
-            return;
-        }
-
-        if (state.ResetUnflushed)
-        {
-            il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Ldc_I4, state.UnflushedAdd);
-            il.Emit(OpCodes.Stfld, JitUnflushedCyclesField);
-        }
-        else if (state.UnflushedAdd != 0)
-        {
-            il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Ldfld, JitUnflushedCyclesField);
-            il.Emit(OpCodes.Ldc_I4, state.UnflushedAdd);
-            il.Emit(OpCodes.Add);
-            il.Emit(OpCodes.Stfld, JitUnflushedCyclesField);
-        }
-
-        il.Emit(OpCodes.Ldarg_0);
-        il.Emit(OpCodes.Ldc_I4, state.PreviousModifiedCr ? 1 : 0);
-        il.Emit(OpCodes.Stfld, JitPreviousModifiedCrField);
-        if (state.PendingCycles > 0)
-        {
-            il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Ldc_I4, state.PendingCycles);
-            il.Emit(OpCodes.Stfld, JitPendingCyclesField);
-        }
-
-        state.Clear();
-    }
-
-    private static void EmitFlushCycles(ILGenerator il, LocalBuilder cyclesLocal)
-    {
-        il.Emit(OpCodes.Ldarg_0);
-        il.Emit(OpCodes.Ldarg_0);
-        il.Emit(OpCodes.Ldfld, JitCyclesField);
-        il.Emit(OpCodes.Ldloc, cyclesLocal);
         il.Emit(OpCodes.Conv_I8);
         il.Emit(OpCodes.Add);
-        il.Emit(OpCodes.Stfld, JitCyclesField);
-        il.Emit(OpCodes.Ldc_I4_0);
-        il.Emit(OpCodes.Stloc, cyclesLocal);
+        il.Emit(OpCodes.Stfld, JitInstructionsExecutedField);
     }
 
-    private static void EmitReturnPacked(ILGenerator il, LocalBuilder ticksLocal, LocalBuilder openLocal)
+    private static void EmitAddPending(ILGenerator il, int cycles)
     {
-        il.Emit(OpCodes.Ldloc, ticksLocal);
-        il.Emit(OpCodes.Ldc_I4_1);
-        il.Emit(OpCodes.Shl);
-        il.Emit(OpCodes.Ldloc, openLocal);
-        il.Emit(OpCodes.Or);
-        il.Emit(OpCodes.Ret);
+        if (cycles == 0)
+        {
+            return;
+        }
+
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldfld, JitPendingCyclesField);
+        il.Emit(OpCodes.Ldc_I4, cycles);
+        il.Emit(OpCodes.Add);
+        il.Emit(OpCodes.Stfld, JitPendingCyclesField);
     }
 
-    private static bool EmitJitInstruction(ILGenerator il, JitSpec spec, uint pc, bool inlineRam, int ramFastSize, LocalBuilder valueLocal, LocalBuilder operandLocal, LocalBuilder scratchLocal, LocalBuilder ramBytesLocal, LocalBuilder slowLocal, LocalBuilder ticksLocal, LocalBuilder openLocal, LocalBuilder cyclesLocal, LocalBuilder cyclesResultLocal)
+    private static void EmitPreFlushSlowSpr(ILGenerator il, uint pc, int cycles, Label earlyReturnLabel)
+    {
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldc_I4, unchecked((int)pc));
+        il.Emit(OpCodes.Ldc_I4, cycles);
+        il.Emit(OpCodes.Call, JitPreFlushSlowSprMethod);
+        il.Emit(OpCodes.Brtrue, earlyReturnLabel);
+    }
+
+    private static void EmitCallBoolHelper(ILGenerator il, MethodInfo method, int arg, Label earlyReturnLabel)
+    {
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldc_I4, arg);
+        il.Emit(OpCodes.Call, method);
+        il.Emit(OpCodes.Brtrue, earlyReturnLabel);
+    }
+
+    private static void EmitAfterBranch(ILGenerator il, DecodedInstruction instruction)
+    {
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldc_I4, unchecked((int)instruction.Pc));
+        il.Emit(OpCodes.Ldc_I4, instruction.UnconditionalBranch ? 1 : 0);
+        il.Emit(OpCodes.Ldc_I4, instruction.EndsSequence ? 1 : 0);
+        il.Emit(OpCodes.Call, JitAfterBranchMethod);
+    }
+
+    private static bool EmitJitInstruction(ILGenerator il, JitSpec spec, uint pc, LocalBuilder valueLocal, LocalBuilder operandLocal)
     {
         uint raw = spec.Raw;
         switch (spec.Kind)
@@ -1296,44 +1091,36 @@ public sealed partial class PowerPc602
 
                 return true;
             case JitKind.BranchConditional:
-                EmitClearInstructionModifiedCr(il);
                 il.Emit(OpCodes.Ldarg_0);
                 il.Emit(OpCodes.Ldc_I4, unchecked((int)raw));
                 il.Emit(OpCodes.Ldc_I4, unchecked((int)pc));
                 il.Emit(OpCodes.Ldc_I4_0);
                 il.Emit(OpCodes.Ldc_I4_0);
                 il.Emit(OpCodes.Call, JitBranchConditionalMethod);
-                EmitDynamicFinish(il, raw, pc, 0, ticksLocal, openLocal, cyclesLocal, cyclesResultLocal);
                 return true;
             case JitKind.Branch:
-                EmitClearInstructionModifiedCr(il);
                 il.Emit(OpCodes.Ldarg_0);
                 il.Emit(OpCodes.Ldc_I4, unchecked((int)raw));
                 il.Emit(OpCodes.Ldc_I4, unchecked((int)pc));
                 il.Emit(OpCodes.Call, JitBranchMethod);
-                EmitDynamicFinish(il, raw, pc, 1, ticksLocal, openLocal, cyclesLocal, cyclesResultLocal);
                 return true;
             case JitKind.RegisterBranch:
                 {
                     bool toLr = ((raw >> 1) & 0x3FF) == 0x010;
-                    EmitClearInstructionModifiedCr(il);
                     il.Emit(OpCodes.Ldarg_0);
                     il.Emit(OpCodes.Ldc_I4, unchecked((int)raw));
                     il.Emit(OpCodes.Ldc_I4, unchecked((int)pc));
                     il.Emit(OpCodes.Ldc_I4, toLr ? 1 : 0);
                     il.Emit(OpCodes.Ldc_I4, toLr ? 0 : 1);
                     il.Emit(OpCodes.Call, JitBranchConditionalMethod);
-                    EmitDynamicFinish(il, raw, pc, 2, ticksLocal, openLocal, cyclesLocal, cyclesResultLocal);
                     return true;
                 }
 
             case JitKind.CrLogical:
-                EmitClearInstructionModifiedCr(il);
                 il.Emit(OpCodes.Ldarg_0);
                 il.Emit(OpCodes.Ldc_I4, unchecked((int)raw));
                 il.Emit(OpCodes.Ldc_I4, unchecked((int)pc));
                 il.Emit(OpCodes.Call, JitGroup13Method);
-                EmitDynamicFinish(il, raw, pc, 3, ticksLocal, openLocal, cyclesLocal, cyclesResultLocal);
                 return true;
             case JitKind.Mtmsr:
                 il.Emit(OpCodes.Ldarg_0);
@@ -1351,7 +1138,7 @@ public sealed partial class PowerPc602
             case JitKind.NoOp:
                 return true;
             case JitKind.Memory:
-                return EmitJitMemory(il, spec, raw, inlineRam, ramFastSize, operandLocal, valueLocal, scratchLocal, ramBytesLocal, slowLocal);
+                return EmitJitMemory(il, spec, raw);
             case JitKind.Handler:
                 if (spec.Method is null)
                 {
@@ -1363,17 +1150,6 @@ public sealed partial class PowerPc602
             default:
                 return false;
         }
-    }
-
-    private static void EmitAddInstructions(ILGenerator il, int count)
-    {
-        il.Emit(OpCodes.Ldarg_0);
-        il.Emit(OpCodes.Ldarg_0);
-        il.Emit(OpCodes.Ldfld, JitInstructionsExecutedField);
-        il.Emit(OpCodes.Ldc_I4, count);
-        il.Emit(OpCodes.Conv_I8);
-        il.Emit(OpCodes.Add);
-        il.Emit(OpCodes.Stfld, JitInstructionsExecutedField);
     }
 
     private static void EmitHandlerCall(ILGenerator il, JitSpec spec, uint raw)
@@ -1393,298 +1169,15 @@ public sealed partial class PowerPc602
         il.Emit(OpCodes.Call, spec.Method!);
     }
 
-    private static bool EmitJitMemory(
-        ILGenerator il,
-        JitSpec spec,
-        uint raw,
-        bool inlineRam,
-        int ramFastSize,
-        LocalBuilder operandLocal,
-        LocalBuilder valueLocal,
-        LocalBuilder scratchLocal,
-        LocalBuilder ramBytesLocal,
-        LocalBuilder slowLocal)
+    private static bool EmitJitMemory(ILGenerator il, JitSpec spec, uint raw)
     {
-        if (spec.MemoryIndexed)
+        if (spec.Method is null)
         {
-            EmitLoadMemoryBase(il, Ra(raw), spec.MemoryUpdate);
-            EmitLoadGpr(il, Rb(raw));
-            il.Emit(OpCodes.Add);
-        }
-        else
-        {
-            EmitLoadMemoryBase(il, Ra(raw), spec.MemoryUpdate);
-            EmitUInt32Constant(il, unchecked((uint)SignExtend16(raw)));
-            il.Emit(OpCodes.Add);
+            return false;
         }
 
-        il.Emit(OpCodes.Stloc, operandLocal);
-        if (!inlineRam || spec.Method is null)
-        {
-            EmitHandlerCall(il, spec, raw);
-            il.Emit(OpCodes.Ldc_I4_1);
-            il.Emit(OpCodes.Stloc, slowLocal);
-            return true;
-        }
-
-        Label slowLabel = il.DefineLabel();
-        Label doneLabel = il.DefineLabel();
-        il.Emit(OpCodes.Ldloc, operandLocal);
-        il.Emit(OpCodes.Ldc_I4, unchecked((int)M2Constants.MainRamBaseAddress));
-        il.Emit(OpCodes.Sub);
-        il.Emit(OpCodes.Stloc, scratchLocal);
-        if (spec.MemorySize > 1)
-        {
-            il.Emit(OpCodes.Ldloc, operandLocal);
-            il.Emit(OpCodes.Ldc_I4, spec.MemorySize - 1);
-            il.Emit(OpCodes.And);
-            il.Emit(OpCodes.Brtrue, slowLabel);
-        }
-
-        il.Emit(OpCodes.Ldloc, scratchLocal);
-        il.Emit(OpCodes.Ldc_I4, ramFastSize - spec.MemorySize);
-        il.Emit(OpCodes.Bgt_Un, slowLabel);
-        if (spec.MemoryStore)
-        {
-            il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Ldfld, JitRamCodePageFlagsField);
-            il.Emit(OpCodes.Ldloc, scratchLocal);
-            il.Emit(OpCodes.Ldc_I4, 12);
-            il.Emit(OpCodes.Shr_Un);
-            il.Emit(OpCodes.Ldelem_U1);
-            il.Emit(OpCodes.Brtrue, slowLabel);
-        }
-
-        if (!spec.MemoryStore)
-        {
-            if (spec.MemorySize == 1)
-            {
-                il.Emit(OpCodes.Ldloc, ramBytesLocal);
-                il.Emit(OpCodes.Ldloc, scratchLocal);
-                il.Emit(OpCodes.Ldelem_U1);
-            }
-            else if (spec.MemorySize == 2)
-            {
-                EmitReadWordBytes(il, ramBytesLocal, scratchLocal, 2);
-                if (spec.MemorySigned)
-                {
-                    il.Emit(OpCodes.Conv_I2);
-                    il.Emit(OpCodes.Conv_U4);
-                }
-            }
-            else
-            {
-                EmitReadWordBytes(il, ramBytesLocal, scratchLocal, 4);
-            }
-
-            il.Emit(OpCodes.Stloc, valueLocal);
-            if (spec.MemoryUpdate)
-            {
-                EmitStoreGpr(il, Ra(raw), operandLocal);
-            }
-
-            EmitStoreGpr(il, Rd(raw), valueLocal);
-        }
-        else
-        {
-            EmitLoadGpr(il, Rs(raw));
-            il.Emit(OpCodes.Stloc, valueLocal);
-            if (spec.MemorySize == 1)
-            {
-                il.Emit(OpCodes.Ldloc, ramBytesLocal);
-                il.Emit(OpCodes.Ldloc, scratchLocal);
-                il.Emit(OpCodes.Ldloc, valueLocal);
-                il.Emit(OpCodes.Conv_U1);
-                il.Emit(OpCodes.Stelem_I1);
-            }
-            else
-            {
-                EmitWriteWordBytes(il, ramBytesLocal, scratchLocal, valueLocal, spec.MemorySize);
-            }
-
-            if (spec.MemoryUpdate)
-            {
-                EmitStoreGpr(il, Ra(raw), operandLocal);
-            }
-        }
-
-        il.Emit(OpCodes.Ldc_I4_0);
-        il.Emit(OpCodes.Stloc, slowLocal);
-        il.Emit(OpCodes.Br, doneLabel);
-        il.MarkLabel(slowLabel);
         EmitHandlerCall(il, spec, raw);
-        il.Emit(OpCodes.Ldc_I4_1);
-        il.Emit(OpCodes.Stloc, slowLocal);
-        il.MarkLabel(doneLabel);
         return true;
-    }
-
-    private static void EmitLoadMemoryBase(ILGenerator il, int ra, bool update)
-    {
-        if (update)
-        {
-            EmitLoadGpr(il, ra);
-        }
-        else
-        {
-            EmitLoadGprRa(il, ra);
-        }
-    }
-
-    private static void EmitReadWordBytes(ILGenerator il, LocalBuilder ramBytesLocal, LocalBuilder offsetLocal, int size)
-    {
-        for (int i = 0; i < size; i++)
-        {
-            il.Emit(OpCodes.Ldloc, ramBytesLocal);
-            il.Emit(OpCodes.Ldloc, offsetLocal);
-            if (i > 0)
-            {
-                il.Emit(OpCodes.Ldc_I4, i);
-                il.Emit(OpCodes.Add);
-            }
-
-            il.Emit(OpCodes.Ldelem_U1);
-            il.Emit(OpCodes.Ldc_I4, (size - 1 - i) * 8);
-            il.Emit(OpCodes.Shl);
-            if (i > 0)
-            {
-                il.Emit(OpCodes.Or);
-            }
-        }
-    }
-
-    private static void EmitWriteWordBytes(ILGenerator il, LocalBuilder ramBytesLocal, LocalBuilder offsetLocal, LocalBuilder valueLocal, int size)
-    {
-        for (int i = 0; i < size; i++)
-        {
-            il.Emit(OpCodes.Ldloc, ramBytesLocal);
-            il.Emit(OpCodes.Ldloc, offsetLocal);
-            if (i > 0)
-            {
-                il.Emit(OpCodes.Ldc_I4, i);
-                il.Emit(OpCodes.Add);
-            }
-
-            il.Emit(OpCodes.Ldloc, valueLocal);
-            int shift = (size - 1 - i) * 8;
-            if (shift > 0)
-            {
-                il.Emit(OpCodes.Ldc_I4, shift);
-                il.Emit(OpCodes.Shr_Un);
-            }
-
-            il.Emit(OpCodes.Conv_U1);
-            il.Emit(OpCodes.Stelem_I1);
-        }
-    }
-
-    private static void EmitMemorySlowPostCheck(
-        ILGenerator il,
-        int completedCount,
-        bool conditionalOnSlow,
-        LocalBuilder slowLocal,
-        LocalBuilder generationLocal,
-        LocalBuilder ticksLocal,
-        LocalBuilder cyclesLocal,
-        LocalBuilder openLocal,
-        JitTimingState timingState,
-        int pendingStaticTicks)
-    {
-        Label exitLabel = il.DefineLabel();
-        Label checkGenerationLabel = il.DefineLabel();
-        Label continueLabel = il.DefineLabel();
-        if (conditionalOnSlow)
-        {
-            il.Emit(OpCodes.Ldloc, slowLocal);
-            il.Emit(OpCodes.Brfalse, continueLabel);
-        }
-
-        il.Emit(OpCodes.Ldarg_0);
-        il.Emit(OpCodes.Ldfld, JitIrqPendingField);
-        il.Emit(OpCodes.Ldc_I4, 7);
-        il.Emit(OpCodes.And);
-        il.Emit(OpCodes.Brfalse, checkGenerationLabel);
-        il.Emit(OpCodes.Ldarg_0);
-        il.Emit(OpCodes.Ldfld, JitMsrField);
-        il.Emit(OpCodes.Ldc_I4, unchecked((int)MsrEe));
-        il.Emit(OpCodes.And);
-        il.Emit(OpCodes.Brtrue, exitLabel);
-        il.MarkLabel(checkGenerationLabel);
-        il.Emit(OpCodes.Ldarg_0);
-        il.Emit(OpCodes.Ldfld, JitCodeWriteGenerationField);
-        il.Emit(OpCodes.Ldloc, generationLocal);
-        il.Emit(OpCodes.Bne_Un, exitLabel);
-        il.Emit(OpCodes.Br, continueLabel);
-        il.MarkLabel(exitLabel);
-        if (pendingStaticTicks > 0)
-        {
-            EmitAddLocalCount(il, ticksLocal, pendingStaticTicks);
-            EmitAddLocalCount(il, cyclesLocal, pendingStaticTicks);
-        }
-
-        JitTimingState exitTiming = timingState;
-        EmitFlushTiming(il, ref exitTiming);
-        EmitFlushCycles(il, cyclesLocal);
-        EmitAddInstructions(il, completedCount);
-        EmitReturnPacked(il, ticksLocal, openLocal);
-        il.MarkLabel(continueLabel);
-    }
-
-    private static void EmitClearInstructionModifiedCr(ILGenerator il)
-    {
-        il.Emit(OpCodes.Ldarg_0);
-        il.Emit(OpCodes.Ldc_I4_0);
-        il.Emit(OpCodes.Stfld, JitInstructionModifiedCrField);
-    }
-
-    private static void EmitDynamicFinish(
-        ILGenerator il,
-        uint raw,
-        uint pc,
-        int kind,
-        LocalBuilder ticksLocal,
-        LocalBuilder openLocal,
-        LocalBuilder cyclesLocal,
-        LocalBuilder cyclesResultLocal)
-    {
-        il.Emit(OpCodes.Ldarg_0);
-        MethodInfo finishMethod;
-        switch (kind)
-        {
-            case 0:
-                il.Emit(OpCodes.Ldc_I4, unchecked((int)raw));
-                il.Emit(OpCodes.Ldc_I4, unchecked((int)pc));
-                finishMethod = JitFinishConditionalBranchMethod;
-                break;
-            case 1:
-                il.Emit(OpCodes.Ldc_I4, unchecked((int)pc));
-                finishMethod = JitFinishBranchMethod;
-                break;
-            case 2:
-                il.Emit(OpCodes.Ldc_I4, unchecked((int)raw));
-                il.Emit(OpCodes.Ldc_I4, unchecked((int)pc));
-                finishMethod = JitFinishRegisterBranchMethod;
-                break;
-            default:
-                finishMethod = JitFinishCrLogicalMethod;
-                break;
-        }
-
-        il.Emit(OpCodes.Call, finishMethod);
-        il.Emit(OpCodes.Stloc, cyclesResultLocal);
-        Label zeroLabel = il.DefineLabel();
-        Label doneLabel = il.DefineLabel();
-        il.Emit(OpCodes.Ldloc, cyclesResultLocal);
-        il.Emit(OpCodes.Brfalse, zeroLabel);
-        EmitAddLocal(il, cyclesLocal);
-        EmitAddLocal(il, ticksLocal);
-        il.Emit(OpCodes.Ldc_I4_0);
-        il.Emit(OpCodes.Stloc, openLocal);
-        il.Emit(OpCodes.Br, doneLabel);
-        il.MarkLabel(zeroLabel);
-        il.Emit(OpCodes.Ldc_I4_1);
-        il.Emit(OpCodes.Stloc, openLocal);
-        il.MarkLabel(doneLabel);
     }
 
     private static void EmitSetCrFieldCompare(ILGenerator il, int field, bool signed, LocalBuilder left, LocalBuilder right)

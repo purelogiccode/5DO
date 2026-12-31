@@ -724,13 +724,6 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
             case RegCdDma2Ncnt:
                 return _cdDmaNcnt[CdDmaChannel(byteOffset)];
             default:
-                if (byteOffset >= RegDev0Setup && byteOffset <= RegDev7CycleTime)
-                {
-                    uint relative = byteOffset - RegDev0Setup;
-                    int device = (int)(relative >> 3);
-                    return (relative & 4) == 0 ? _bioSetup[device] : _bioCycleTime[device];
-                }
-
                 return 0;
         }
     }

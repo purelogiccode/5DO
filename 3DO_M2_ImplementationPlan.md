@@ -573,6 +573,25 @@ behavioral reference; the implementation is original C#.
   and Total Vice frame checkpoints were re-baselined for the corrected CPU timing and
   MAME periodic-snapshot capture times (Polystars `boot_15000ms.png` matches C#
   15010-15020 ms; Total Vice `tv_40000.png` matches C# 40015 ms).
+- ~~Port MAME 0.289 PPC602 sequence/DRC cache, TLB, timing, and save-state semantics.~~
+  **Done 2026-12-31.** `PowerPc602` decodes MAME-FE-compatible windows/sequences,
+  validates checksums and translation signatures at sequence entries, models ICBI/
+  TLBIE/TLBIA/MTSR invalidation and VTLB entries, and flushes deferred cycles at
+  MAME's memory/sequence boundaries. `M2Scheduler.ScheduleAt` aborts the current
+  timeslice whenever the armed timer becomes `first_timer()` (including moving the
+  current head later), matching MAME's timer semantics; the next-timer expiry is
+  derived from armed timers so stale queue entries cannot alter timeslice boundaries.
+  Machine state version 25
+  serializes decoded window/sequence/block metadata, effective code pages, VTLB
+  snapshot, instruction count, and RAM/boot ROM before CPU decoding; JIT delegates
+  and hit counters remain host-only. Media-gated gameplay checkpoints pin the MAME
+  hashes again (Polystars 15/28/30/40.1/40.5/41/41.5/42 s `205E_BAE7`/`9731_611B`/
+  `79C4_16A9`/`2D48_FFC3`/`B2A4_C3D7`/`D34D_BF71`/`7347_D66F`/`727B_C213`; Total
+  Vice 15/24/30/35/40 s `BDE3_6783`/`28E8_7203`/`57FD_EC9B`/`1A1A_395F`) and
+  save/resume reproduces frames, audio, and byte-identical full state. MAME
+  Heat of Eleven CPU1 traces at 493–500 ms and 500–506 ms match instruction-for-
+  instruction after the scheduler change; tests cover sequence-cache and VTLB
+  round-trips, scheduler abort semantics, and interpreter/JIT parity.
 - ~~Complete DIPIR bootstrap/security/OS loading to `System.m2` and home executables.~~
   **Done 2026-12-30 for signed media:** the FZ-35S BIOS boots `ponponland.iso` through
   DIPIR, OperaFS, and the M2 OS to a full 640x240 banner frame (10 s emulated time,
@@ -617,8 +636,10 @@ Test expansion targets:
   media; keep home track isolated from arcade MVP.
 - **Copyright/license boundary:** never commit media, BIOS, CHDs, captures, or borrowed
   source; preserve BSD/MIT notices where required.
-- **State drift:** caches/JIT must never leak into serialized state; maintain versioned
-  sections and round-trip parity.
+- **State drift:** JIT-compiled delegates and hit counters stay host-only; deterministic
+  decoded sequence/window cache metadata is serialized (state version 25) because
+  MAME's hash/compile-window history affects sequence boundaries and cycle flushing.
+  Maintain versioned sections and round-trip parity.
 
 ## 11. Immediate Next Sprint
 
@@ -647,7 +668,8 @@ Test expansion targets:
    lofi YMZ280B stream resampler (state version 20), DSPP DAC/lofi stream modeling
    (state version 21), and YMZ280B stream-update chunking/speculation plus the MAME
    0.289 PPC602 TBL/DEC read-cost fix (state version 22), plus extended analog-stick and
-   steering-wheel control-port pods (state version 23), plus the light-gun control-port
-   pod (state version 24). Next home work is physical/signed card media and persistence
+   steering-wheel control-port pods (state version 23), the light-gun control-port
+   pod (state version 24), and MAME-compatible PPC602 decoded-cache/VTLB/instruction-
+   count state (state version 25). Next home work is physical/signed card media and persistence
    validation, splitter/keyboard pod types, and broader prototype media validation;
    remaining audio work is MPEG audio and other-title audio validation.

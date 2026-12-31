@@ -408,7 +408,7 @@ a deterministic synthetic serial-1 ROM.
 `write` logs, no interrupt wiring). `FiveDo.M2` implements the unit, bitstream
 DMA/parser and MPEG-1 video decoder in pure C#: registers at `0x00080000`,
 picture decode/format into shared main RAM, interrupt lines 26 (`MPG`) and 20
-(`MPGVBD`), and MPEG save-state fields added in version 9 (current version 24). See §6.8 and
+(`MPGVBD`), and MPEG save-state fields added in version 9 (current version 25). See §6.8 and
 `docs/M2MpegDesign.md`.
 
 **Control port** (`m2_ctrlport_device`): MAME returns random values on reads and
@@ -434,7 +434,7 @@ light-gun report decoded by Portfolio's `LightGunDriver`: five upper button bits
 a masked 20-bit timing counter, and a masked five-bit line-pulse/hit count from
 `M2InputState.LightGun` (`M2LightGunInput`); `LightGunOutput` decodes its eight output
 bits after the preceding pods' output bits. Control-port fields entered `M2Machine` state
-version 11 (current version 24). The Portfolio `controlport`
+version 11 (current version 25). The Portfolio `controlport`
 driver and `EventBroker` run with this model; Start+A in the `ponponland` banner
 launches the next prototype scene, and a no-input run enters the prototype's attract
 sequence, rendering the title card and changing full-screen scenes through 35 s
@@ -641,8 +641,9 @@ access and hot loops (see §10).
   and phase plus four stereo history taps serialize in `M2Machine` state version 20.
   The stream wrapper's anchor runtime, source ring, speculation/commit cursors, block
   state, and resampler state serialize in machine state version 22; extended control-port
-  analog-stick/steering-wheel pod settings serialize in version 23 and light-gun pod
-  settings in version 24. `M2DspDacStream` models
+  analog-stick/steering-wheel pod settings serialize in version 23, light-gun pod
+  settings in version 24, and the MAME-compatible PPC602 decoded cache/VTLB/instruction
+  count in version 25. `M2DspDacStream` models
   MAME's BDA DSPP DAC path: two 16-bit R2R two's-complement DAC streams at
   `48000 * 32 = 1,536,000` Hz route through `audio_resampler_lofi` (source divide 35,
   phase step `0xFEC18E`) at gain 1.0; each 44.1 kHz BDA pull first advances the DAC
@@ -1224,18 +1225,22 @@ significant engineering effort.
   PPC602 states (GPRs/FPRs/SPRs/MMU/timers), main RAM, TE TRAM/PIP/registers/state,
   VDU registers, DSPP memory/DMA/FIFOs/state, CDE registers/DMA, ATA/CR589 state,
   EEPROM and M48T58 contents/clock, MPEG registers/buffers, board config/DIP/input
-  latches, scheduler time and pending events. JIT caches are host-only, never
-  serialized.
+  latches, scheduler time and pending events. JIT-compiled delegates and hit counters
+  are host-only; deterministic decoded sequence/window cache metadata is serialized
+  because MAME's hash/compile-window history affects sequence boundaries and cycle
+  flushing.
 - NVRAM persistence should be separate from save states: per-set EEPROM/M48T58 files
   with defaults loaded from the user's ROM set; support reset-to-defaults and
   portable-mode paths following 5DO's existing `NvramStore`/portable paths.
-- Current `M2Machine` state version 24 serializes both CPUs, scheduler time/timers
+- Current `M2Machine` state version 25 serializes both CPUs (including VTLB snapshot,
+  decoded window/sequence/block cache metadata and effective code pages),
+  scheduler time/timers
   (including the rational DAC pull cadence/sample index, TE command-done timer, MPEG
   parser delay timer, and control-port DMA timer), VDU registers/frame sequence, DSPP
   code/data/core state/FIFOs/DMA channels and DSPP DAC timeline/lofi phase/history,
   Triangle Engine register file/TRAM/PIP/state,
-  PowerPC 602 cycle timing state (pending/unflushed cycles and previous CR-modified
-  tracking), MPEG registers/parser state/collected slice bytes/quant tables/page-keyed
+  PowerPC 602 cycle timing state (pending/unflushed cycles and instruction count),
+  MPEG registers/parser state/collected slice bytes/quant tables/page-keyed
   reference pictures, CDE CD/DMA/LCCD/GPIO/unique-ID state, control-port registers/DMA transfer
   state/diagnostics/output capture/pad count/per-pad audio channels/mouse/stereo-glasses pods/extended analog-stick, steering-wheel, and light-gun pod settings, optional YMZ280B registers/voice state, M2Ymz280Stream anchor runtime/ring/speculation/commit/block state and lofi resampler phase/four stereo history taps, CR589 CD-DA playback
   position and MODE SELECT channel volumes, optional SplitterJr NVRAM/digits/flags/
@@ -1591,7 +1596,7 @@ without documenting it.
   BDA MREF GPIO0 audio-mute silences the mixed audio output while keeping source
   state advancing; optional mouse and stereo-glasses control-port pods add their
   input/output reports and state in version 18; CDE Dallas/LoneStar unique-ID command/read
-  state is in version 19, YMZ280B lofi resampler state is in version 20, DSPP DAC/lofi stream state is in version 21, YMZ280B stream-update wrapper state is in version 22, extended analog-stick/steering-wheel pod settings are in version 23, and light-gun pod settings are in version 24. Remaining home work is
+  state is in version 19, YMZ280B lofi resampler state is in version 20, DSPP DAC/lofi stream state is in version 21, YMZ280B stream-update wrapper state is in version 22, extended analog-stick/steering-wheel pod settings are in version 23, light-gun pod settings are in version 24, and MAME-compatible PPC602 decoded-cache/VTLB/instruction-count state is in version 25. Remaining home work is
   physical/signed MicroCard/PCMCIA media validation, splitter/keyboard pod types,
   host-side pad audio routing, PAL/vertical-interpolation refinement, and broader
   prototype media coverage (Portfolio OS

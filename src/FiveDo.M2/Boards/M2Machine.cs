@@ -17,7 +17,7 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 24;
+    private const uint StateVersion = 25;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
@@ -67,7 +67,7 @@ public sealed class M2Machine
         _input = new M2InputState { DipSwitches = config.DefaultDipSwitches };
         Scheduler = new M2Scheduler();
         _dacTimer = Scheduler.CreateTimer("bda-dac", OnDacTimer);
-        _dacTimer.Schedule(InitialDacDelayTicks());
+        _dacTimer.ScheduleAt(DacExpiryTick(0));
         Ram = new M2Memory((config.RamBank1Megabytes + config.RamBank2Megabytes) * 1024 * 1024);
         BootRom = new M2Memory((int)M2Constants.BootRomSize);
         BootRom.Load(bootRom);
@@ -265,26 +265,64 @@ public sealed class M2Machine
             throw new ArgumentOutOfRangeException(nameof(targetTime), targetTime, "Machine time cannot move backwards.");
         }
 
-        const ulong MaxBatchCycles = 16;
         while (Scheduler.Time < targetTime)
         {
-            ulong remaining = targetTime - Scheduler.Time;
-            ulong batch = remaining < MaxBatchCycles ? remaining : MaxBatchCycles;
+            Scheduler.AdvanceTo(Scheduler.Time);
+            if (Scheduler.Time >= targetTime)
+            {
+                break;
+            }
+
+            ulong baseBefore = Scheduler.Time;
+            ulong sliceTarget = targetTime;
             ulong untilTimer = Scheduler.TicksUntilNextTimer;
-            if (untilTimer < batch)
+            if (untilTimer != ulong.MaxValue)
             {
-                batch = untilTimer;
+                ulong timerTarget = checked(baseBefore + untilTimer);
+                if (timerTarget < sliceTarget)
+                {
+                    sliceTarget = timerTarget;
+                }
             }
 
-            if (batch == 0)
+            if (Cpu1.CpuCycles < sliceTarget)
             {
-                batch = 1;
+                Cpu1.RunToTime(sliceTarget, strictOutOfCycles: true);
+                if (Cpu1.CpuCycles < sliceTarget)
+                {
+                    sliceTarget = Math.Max(Cpu1.CpuCycles, baseBefore);
+                }
             }
 
-            Cpu1.RunCycles(batch);
-            Cpu2.RunCycles(batch);
-            Dspp.RunCycles((int)batch);
-            Scheduler.Advance(batch);
+            if (Cpu2.CpuCycles < sliceTarget)
+            {
+                Cpu2.RunToTime(sliceTarget, strictOutOfCycles: true);
+                if (Cpu2.CpuCycles < sliceTarget)
+                {
+                    sliceTarget = Math.Max(Cpu2.CpuCycles, baseBefore);
+                }
+            }
+
+            if (sliceTarget > baseBefore)
+            {
+                ulong remainingDspp = sliceTarget - baseBefore;
+                while (remainingDspp > 0)
+                {
+                    int chunk = (int)Math.Min(remainingDspp, 65_536UL);
+                    Dspp.RunCycles(chunk);
+                    remainingDspp -= (ulong)chunk;
+                }
+
+                Scheduler.AdvanceTo(sliceTarget);
+            }
+            else if (Scheduler.TicksUntilNextTimer == 0)
+            {
+                Scheduler.AdvanceTo(baseBefore);
+            }
+            else
+            {
+                Scheduler.AdvanceTo(checked(baseBefore + 1));
+            }
         }
     }
 
@@ -323,6 +361,8 @@ public sealed class M2Machine
         writer.WriteBoolean(_videoResolutionLow);
         writer.WriteUInt64(_dacSampleIndex);
         WriteInput(writer, _input);
+        writer.WriteBytes(Ram.Span);
+        writer.WriteBytes(BootRom.Span);
         Scheduler.Save(writer);
         Cpu1.Save(writer);
         Cpu2.Save(writer);
@@ -347,8 +387,6 @@ public sealed class M2Machine
         SplitterJr?.Save(writer);
         writer.WriteBoolean(Timekeeper is not null);
         Timekeeper?.Save(writer);
-        writer.WriteBytes(Ram.Span);
-        writer.WriteBytes(BootRom.Span);
     }
 
     /// <summary>Restores the complete machine state.</summary>
@@ -367,6 +405,12 @@ public sealed class M2Machine
         _videoResolutionLow = reader.ReadBoolean();
         _dacSampleIndex = reader.ReadUInt64();
         _input = ReadInput(reader);
+        byte[] ram = new byte[Ram.Size];
+        reader.ReadBytes(ram);
+        Ram.Load(ram);
+        byte[] bootRom = new byte[BootRom.Size];
+        reader.ReadBytes(bootRom);
+        BootRom.Load(bootRom);
         Scheduler.Load(reader);
         Cpu1.Load(reader);
         Cpu2.Load(reader);
@@ -412,14 +456,6 @@ public sealed class M2Machine
             Timekeeper?.Load(reader);
         }
 
-        byte[] ram = new byte[Ram.Size];
-        reader.ReadBytes(ram);
-        Ram.Load(ram);
-        byte[] bootRom = new byte[BootRom.Size];
-        reader.ReadBytes(bootRom);
-        BootRom.Load(bootRom);
-        Cpu1.InvalidateCodeCache();
-        Cpu2.InvalidateCodeCache();
         Vdu.OnStateLoaded();
     }
 
@@ -585,7 +621,7 @@ public sealed class M2Machine
             Cpu2.NotifyCodeWrite(address, width);
         };
         Cde.InterruptHandler = state => PowerBus.SetInterruptLine(3, state);
-        Cde.ResetCpu1Handler = Cpu1.SoftReset;
+        Cde.ResetCpu1Handler = Cpu1.RequestSoftReset;
         CtrlPort.InterruptHandler = state => PowerBus.SetInterruptLine(22, state);
         CtrlPort.InputProvider = () => _input;
         CtrlPort.DmaWriteObserver = (address, width) =>
@@ -657,8 +693,22 @@ public sealed class M2Machine
 
         AudioSink?.Submit(_audioSample);
         _dacSampleIndex++;
-        _dacTimer.ScheduleAt(
-            InitialDacDelayTicks() + M2Timing.TickForSample(_dacSampleIndex, M2Constants.AudioSampleRateHz));
+        _dacTimer.ScheduleAt(DacExpiryTick(_dacSampleIndex));
+    }
+
+    private const ulong MameDacInitialDelayAttoseconds = 59_051_049_632_407_216ul;
+    private const ulong MameDacSampleDelayAttoseconds = 22_675_736_961_451ul;
+    private const ulong MameCpuAttosecondsPerCycle = 14_999_992_500ul;
+
+    private static ulong DacExpiryTick(ulong sampleIndex)
+    {
+        // MAME's BDA DAC timer: from_hz(16.9345) once, then from_hz(44100) per sample.
+        // Convert the exact accumulated attosecond expiry to a CPU-cycle floor;
+        // CPU timeslice exit uses a strict > check, so the effective stop cycle is
+        // floor(expiry)+1, matching MAME's out_of_cycles condition.
+        UInt128 attoseconds = MameDacInitialDelayAttoseconds
+            + ((UInt128)sampleIndex * MameDacSampleDelayAttoseconds);
+        return (ulong)(attoseconds / MameCpuAttosecondsPerCycle);
     }
 
     private static short ClampToInt16(int value)
@@ -673,12 +723,7 @@ public sealed class M2Machine
 
     internal static ulong InitialDacDelayTicks()
     {
-        // MAME schedules the first DAC pull with attotime::from_hz(16.9345),
-        // then switches to 44.1 kHz for every subsequent sample pair.
-        const ulong hzNumerator = 169_345;
-        const ulong hzDenominator = 10_000;
-        UInt128 numerator = (UInt128)M2Timing.TicksPerSecond * hzDenominator;
-        return (ulong)((numerator + (hzNumerator / 2)) / hzNumerator);
+        return DacExpiryTick(0);
     }
 
     private sealed class M2EepromWritePort : IM2BusDevice

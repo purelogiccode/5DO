@@ -63,15 +63,16 @@ public sealed class M2GameplayCheckpointTests
 
         Assert.NotNull(savedState);
         uint finalFrameHash = ComputeFrameHash(machine);
-        Assert.Equal(0xAF81_1053u, checkpoints[15_000]);
-        Assert.Equal(0x287A_B3D3u, checkpoints[28_000]);
-        Assert.Equal(0x1D11_2189u, checkpoints[30_000]);
-        Assert.Equal(0xDBAF_21FDu, checkpoints[40_100]);
-        Assert.Equal(0x2ACD_541Du, checkpoints[40_500]);
-        Assert.Equal(0xC833_B929u, checkpoints[41_000]);
-        Assert.Equal(0xC3D3_BFEDu, checkpoints[41_500]);
-        Assert.Equal(0xF09C_5C61u, checkpoints[42_000]);
-        Assert.Equal(0xF09C_5C61u, finalFrameHash);
+        Assert.Equal(0x205E_BAE7u, checkpoints[15_000]);
+        Assert.Equal(0x9731_611Bu, checkpoints[28_000]);
+        Assert.Equal(0x79C4_16A9u, checkpoints[30_000]);
+        Assert.Equal(0x2D48_FFC3u, checkpoints[40_100]);
+        Assert.Equal(0xB2A4_C3D7u, checkpoints[40_500]);
+        Assert.Equal(0xD34D_BF71u, checkpoints[41_000]);
+        Assert.Equal(0x7347_D66Fu, checkpoints[41_500]);
+        Assert.Equal(0x727B_C213u, checkpoints[42_000]);
+        Assert.Equal(0x727B_C213u, finalFrameHash);
+
         Assert.True(audioAfterSave.SampleCount > 0);
 
         using ITrackedDiscSource restoredDisc = OpenDisc(PolystarChd);
@@ -143,7 +144,8 @@ public sealed class M2GameplayCheckpointTests
         Assert.Equal(0x28E8_7203u, checkpoints[24_000]);
         Assert.Equal(0x28E8_7203u, checkpoints[30_000]);
         Assert.Equal(0x57FD_EC9Bu, checkpoints[35_000]);
-        Assert.Equal(0x2325_A0F9u, checkpoints[40_000]);
+        Assert.Equal(0x1A1A_395Fu, checkpoints[40_000]);
+
         Assert.True(audioAfterSave.SampleCount > 0);
 
         using ITrackedDiscSource restoredDisc = OpenDisc(TotalViceChd);

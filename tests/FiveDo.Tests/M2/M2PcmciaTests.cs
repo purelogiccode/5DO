@@ -116,13 +116,15 @@ public sealed class M2PcmciaTests
         machine.Cde.WriteUInt32(0x26C, 0x0000_2233);
         machine.Cde.WriteUInt32(0x270, 0x0000_4455);
         machine.Cde.WriteUInt32(0x274, 0x0000_6677);
-        Assert.Equal(0x0000_0011u, machine.Cde.ReadUInt32(0x268));
-        Assert.Equal(0x0000_2233u, machine.Cde.ReadUInt32(0x26C));
-        Assert.Equal(0x0000_4455u, machine.Cde.ReadUInt32(0x270));
-        Assert.Equal(0x0000_6677u, machine.Cde.ReadUInt32(0x274));
+        // MAME 0.289 write-only BIO/device setup and cycle-time registers read as 0.
+        Assert.Equal(0u, machine.Cde.ReadUInt32(0x268));
+        Assert.Equal(0u, machine.Cde.ReadUInt32(0x26C));
+        Assert.Equal(0u, machine.Cde.ReadUInt32(0x270));
+        Assert.Equal(0u, machine.Cde.ReadUInt32(0x274));
 
         machine.Cde.WriteUInt32(0x400 + 0x268, 0x0000_0001);
-        Assert.Equal(0x0000_0010u, machine.Cde.ReadUInt32(0x268));
+        Assert.Equal(0u, machine.Cde.ReadUInt32(0x268));
+        Assert.Equal(0u, machine.Cde.ReadUInt32(0x26C));
 
         machine.Cde.WriteUInt32(Dev7Conf, M2Pcmcia.DeviceConfIoIs16);
         Assert.Equal(0x08u, machine.Cde.ReadUInt32(Dev7Conf));

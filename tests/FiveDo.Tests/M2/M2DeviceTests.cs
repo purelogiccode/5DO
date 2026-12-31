@@ -102,6 +102,36 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void Scheduler_ScheduleAtAbortsWhenTimerBecomesFirst()
+    {
+        var scheduler = new M2Scheduler();
+        M2Timer first = scheduler.CreateTimer("first", _ => { });
+        M2Timer second = scheduler.CreateTimer("second", _ => { });
+        first.ScheduleAt(100);
+        second.ScheduleAt(200);
+        scheduler.BeginCpuExecution(0);
+        Assert.False(scheduler.ConsumeAbortRequest());
+
+        // Rescheduling the current head later still leaves it as first_timer().
+        first.ScheduleAt(150);
+        Assert.True(scheduler.ConsumeAbortRequest());
+        Assert.False(scheduler.ConsumeAbortRequest());
+
+        // A different timer inserted ahead of the head aborts as well.
+        second.ScheduleAt(50);
+        Assert.True(scheduler.ConsumeAbortRequest());
+
+        // Moving the head behind another timer no longer makes it first.
+        second.ScheduleAt(300);
+        Assert.False(scheduler.ConsumeAbortRequest());
+
+        // Equal expiry keeps the already-armed timer first because it has lower order.
+        second.ScheduleAt(150);
+        Assert.False(scheduler.ConsumeAbortRequest());
+        scheduler.EndCpuExecution();
+    }
+
+    [Fact]
     public void Timing_ConvertsWallClockUnitsAndSampleTicks()
     {
         Assert.Equal((ulong)M2Constants.CpuClockHz, M2Timing.FromMilliseconds(1000));

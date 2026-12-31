@@ -406,13 +406,38 @@ public sealed partial class PowerPc602
             case 0x236: // TLBSYNC
                 return;
             case 0x3D6: // ICBI
+                ExecuteIcbi(op);
                 return;
             case 0x3F6: // DCBZ
                 ExecuteDcbz(op);
                 return;
             case 0x132: // TLBIE
-                return;
+                {
+                    uint address = Gpr[Rb(op)];
+                    FlushVtlbAddress(address);
+                    if (_effectiveCodePages.Contains(address >> VtlbPageShift))
+                    {
+                        BumpTranslationGeneration();
+                    }
+                    else
+                    {
+                        UpdateTranslationSignature();
+                    }
+
+                    return;
+                }
+
             case 0x172: // TLBIA
+                FlushVtlbDynamic();
+                if (_effectiveCodePages.Count > 0)
+                {
+                    BumpTranslationGeneration();
+                }
+                else
+                {
+                    UpdateTranslationSignature();
+                }
+
                 return;
             case 0x3D2: // TLBLD
             case 0x3F2: // TLBLI
@@ -600,7 +625,6 @@ public sealed partial class PowerPc602
     {
         int shift = 28 - (4 * field);
         _cr = (_cr & ~(0xFu << shift)) | ((value & 0xFu) << shift);
-        _instructionModifiedCr = true;
     }
 
     private uint CrBit(int bit) => (_cr & (0x8000_0000u >> bit)) != 0 ? 1u : 0u;
@@ -617,8 +641,6 @@ public sealed partial class PowerPc602
         {
             _cr &= ~mask;
         }
-
-        _instructionModifiedCr = true;
     }
 
     private uint SoBit => (_xer & Xerso) != 0 ? 1u : 0u;
@@ -1111,6 +1133,7 @@ public sealed partial class PowerPc602
         int offset = SignExtend24(op);
         uint target = absolute ? unchecked((uint)offset) : unchecked(pc + (uint)offset);
         if (link) Lr = pc + 4;
+        _lastBranchTaken = true;
         _pc = target;
     }
 
@@ -1144,6 +1167,7 @@ public sealed partial class PowerPc602
 
         uint oldLr = Lr;
         if (link) Lr = pc + 4;
+        _lastBranchTaken = branch;
         if (branch)
         {
             if (toLr)
@@ -1236,7 +1260,9 @@ public sealed partial class PowerPc602
     {
         int spr = SprField(op);
         uint value = Gpr[Rs(op)];
+        uint oldValue = _spr[spr];
         uint uspr = unchecked((uint)spr);
+        bool tlbFlush = uspr is SprSdr1 || (uspr >= SprIbat0U && uspr <= SprDbat0U + 7);
         bool translationChanged = uspr is SprSdr1 or SprHid0 || (uspr >= SprIbat0U && uspr <= SprDbat0U + 7);
 
         switch ((uint)spr)
@@ -1268,6 +1294,11 @@ public sealed partial class PowerPc602
                 break;
         }
 
+        if (tlbFlush && oldValue != value)
+        {
+            FlushVtlbDynamic();
+        }
+
         if (translationChanged)
         {
             UpdateTranslationSignature();
@@ -1289,7 +1320,17 @@ public sealed partial class PowerPc602
 
     private void ExecuteMtsr(int segment, uint value)
     {
-        _sr[segment & 0xF] = value;
+        int index = segment & 0xF;
+        uint oldValue = _sr[index];
+        if (oldValue != value)
+        {
+            _sr[index] = value;
+            FlushVtlbDynamic();
+            if (((oldValue ^ value) & 0x80FF_FFFFu) != 0)
+            {
+                BumpTranslationGeneration();
+            }
+        }
     }
 
     private void ExecuteDcbz(uint op)
@@ -1514,12 +1555,12 @@ public sealed partial class PowerPc602
 
     private void UpdateSchedulerOffsetForBusAccess()
     {
-        _scheduler?.SetExecutionOffset(unchecked(_cycles - _runCycleBase) + (ulong)_jitCyclesBeforeInstruction);
+        _scheduler?.SetExecutionTime(_cycles);
     }
 
     private byte ReadByteData(uint effectiveAddress)
     {
-        uint physical = TranslateAddress(effectiveAddress, M2CpuAccessType.Read);
+        uint physical = TranslateDataAddress(effectiveAddress, isWrite: false);
         if (TryGetMainRamSpan(physical, sizeof(byte), out ReadOnlySpan<byte> span))
         {
             return span[0];
@@ -1533,7 +1574,7 @@ public sealed partial class PowerPc602
     {
         if ((effectiveAddress & 1) == 0)
         {
-            uint physical = TranslateAddress(effectiveAddress, M2CpuAccessType.Read);
+            uint physical = TranslateDataAddress(effectiveAddress, isWrite: false);
             if (TryGetMainRamSpan(physical, sizeof(ushort), out ReadOnlySpan<byte> span))
             {
                 return System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(span);
@@ -1550,7 +1591,7 @@ public sealed partial class PowerPc602
     {
         if ((effectiveAddress & 3) == 0)
         {
-            uint physical = TranslateAddress(effectiveAddress, M2CpuAccessType.Read);
+            uint physical = TranslateDataAddress(effectiveAddress, isWrite: false);
             if (TryGetMainRamSpan(physical, sizeof(uint), out ReadOnlySpan<byte> span))
             {
                 return System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(span);
@@ -1570,7 +1611,7 @@ public sealed partial class PowerPc602
     {
         if ((effectiveAddress & 7) == 0)
         {
-            uint physical = TranslateAddress(effectiveAddress, M2CpuAccessType.Read);
+            uint physical = TranslateDataAddress(effectiveAddress, isWrite: false);
             if (TryGetMainRamSpan(physical, sizeof(ulong), out ReadOnlySpan<byte> span))
             {
                 return System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(span);
@@ -1592,7 +1633,7 @@ public sealed partial class PowerPc602
 
     private void WriteByteData(uint effectiveAddress, byte value)
     {
-        uint physical = TranslateAddress(effectiveAddress, M2CpuAccessType.Write);
+        uint physical = TranslateDataAddress(effectiveAddress, isWrite: true);
         UpdateSchedulerOffsetForBusAccess();
         _bus.WriteByte(physical, value);
     }
@@ -1601,7 +1642,7 @@ public sealed partial class PowerPc602
     {
         if ((effectiveAddress & 1) == 0)
         {
-            uint physical = TranslateAddress(effectiveAddress, M2CpuAccessType.Write);
+            uint physical = TranslateDataAddress(effectiveAddress, isWrite: true);
             UpdateSchedulerOffsetForBusAccess();
             _bus.WriteUInt16(physical, value);
             return;
@@ -1615,7 +1656,7 @@ public sealed partial class PowerPc602
     {
         if ((effectiveAddress & 3) == 0)
         {
-            uint physical = TranslateAddress(effectiveAddress, M2CpuAccessType.Write);
+            uint physical = TranslateDataAddress(effectiveAddress, isWrite: true);
             UpdateSchedulerOffsetForBusAccess();
             _bus.WriteUInt32(physical, value);
             return;
@@ -1631,7 +1672,7 @@ public sealed partial class PowerPc602
     {
         if ((effectiveAddress & 7) == 0)
         {
-            uint physical = TranslateAddress(effectiveAddress, M2CpuAccessType.Write);
+            uint physical = TranslateDataAddress(effectiveAddress, isWrite: true);
             UpdateSchedulerOffsetForBusAccess();
             _bus.WriteUInt64(physical, value);
             return;

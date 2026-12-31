@@ -22,14 +22,48 @@ public sealed class M2Scheduler : IM2Stateful
     private ulong _sequence;
     private ulong _nextExpiry = ulong.MaxValue;
     private ulong _executionOffset;
+    private bool _cpuExecuting;
+    private bool _abortPending;
 
     /// <summary>Gets the current scheduler time in CPU clock ticks.</summary>
     public ulong Time => _time + _executionOffset;
+
+    /// <summary>Gets the base scheduler time without a temporary execution offset.</summary>
+    internal ulong BaseTime => _time;
 
     /// <summary>Sets a temporary per-batch execution time offset used by batched CPU reads.</summary>
     internal void SetExecutionOffset(ulong offset)
     {
         _executionOffset = offset;
+    }
+
+    /// <summary>Reports the executing CPU's absolute local time while it runs a timeslice.</summary>
+    internal void SetExecutionTime(ulong absoluteTime)
+    {
+        _executionOffset = absoluteTime > _time ? absoluteTime - _time : 0;
+    }
+
+    internal void BeginCpuExecution(ulong absoluteTime)
+    {
+        _cpuExecuting = true;
+        _abortPending = false;
+        SetExecutionTime(absoluteTime);
+    }
+
+    internal bool EndCpuExecution()
+    {
+        bool aborted = _abortPending;
+        _cpuExecuting = false;
+        _abortPending = false;
+        _executionOffset = 0;
+        return aborted;
+    }
+
+    internal bool ConsumeAbortRequest()
+    {
+        bool aborted = _abortPending;
+        _abortPending = false;
+        return aborted;
     }
 
     /// <summary>Gets the number of registered timers.</summary>
@@ -101,7 +135,21 @@ public sealed class M2Scheduler : IM2Stateful
         }
 
         _time = targetTime;
-        _nextExpiry = _queue.TryPeek(out M2TimerEvent next, out _) ? next.Expiry : ulong.MaxValue;
+        _nextExpiry = EarliestTimerExpiry();
+    }
+
+    private ulong EarliestTimerExpiry()
+    {
+        ulong earliest = ulong.MaxValue;
+        foreach (M2Timer timer in _timers)
+        {
+            if (timer.IsScheduled && timer.Expiry < earliest)
+            {
+                earliest = timer.Expiry;
+            }
+        }
+
+        return earliest;
     }
 
     /// <summary>Advances time by one CPU clock tick, taking the common no-timer path.</summary>
@@ -174,20 +222,33 @@ public sealed class M2Scheduler : IM2Stateful
         _time = savedTime;
         _sequence = savedSequence;
         _executionOffset = 0;
-        _nextExpiry = _queue.TryPeek(out M2TimerEvent next, out _) ? next.Expiry : ulong.MaxValue;
+        _nextExpiry = EarliestTimerExpiry();
     }
 
     internal void ScheduleAt(M2Timer timer, ulong expiry)
     {
+        ulong earliestOther = ulong.MaxValue;
+        foreach (M2Timer other in _timers)
+        {
+            if (!ReferenceEquals(other, timer) && other.IsScheduled && other.Expiry < earliestOther)
+            {
+                earliestOther = other.Expiry;
+            }
+        }
+
         timer.Generation++;
         timer.Expiry = expiry;
         timer.Order = _sequence++;
         timer.IsScheduled = true;
         var item = new M2TimerEvent(expiry, timer.Order, timer.Id, timer.Generation);
         _queue.Enqueue(item, item);
-        if (expiry < _nextExpiry)
+        _nextExpiry = expiry < earliestOther ? expiry : earliestOther;
+
+        if (_cpuExecuting && expiry < earliestOther)
         {
-            _nextExpiry = expiry;
+            // MAME aborts the current CPU timeslice whenever the armed timer becomes
+            // first_timer(), including when the previous first timer is moved later.
+            _abortPending = true;
         }
     }
 
@@ -195,6 +256,7 @@ public sealed class M2Scheduler : IM2Stateful
     {
         timer.Generation++;
         timer.IsScheduled = false;
+        _nextExpiry = EarliestTimerExpiry();
     }
 }
 
