@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 222 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 224 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -66,9 +66,10 @@ Landed on the branch:
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
   tests, 3 splitter-pod tests, 7 MPEG Layer II audio decoder tests, 2 LCCD
   digital-audio sector tests, 3 LCCD subcode-streaming/Q/DMA tests, 1 LCCD
-  speed/fine-pitch cadence test, 15 PPC602 protection-only/TLB/TGPR/cache tests, and
-  4 media-gated M2 attract/save-resume tests (Evil Night, Heat of Eleven '98, Hell
-  Night, World Soccer Championship); 3,677 solution tests passing); all six arcade sets
+  speed/fine-pitch cadence test, 15 PPC602 protection-only/TLB/TGPR/cache tests, 4
+  media-gated M2 attract/save-resume tests (Evil Night, Heat of Eleven '98, Hell
+  Night, World Soccer Championship), and 2 Evil Night/Hell Night coin-start/Chapter 1
+  gameplay save/resume tests; 3,679 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -362,8 +363,10 @@ remaining: service-menu validation and title integration docs.
   Japanese team/team-select soft-lock behavior, service menu, longer gameplay, residual
   animation-phase differences remain.
 - **Evil Night / Hell Night:** attract/save-resume checkpoints pinned through 30 s /
-  25 s with real PO/TLB translation; gun mapping/gameplay, service menus, YMZ audio,
-  and gameplay 512×384 ArcRes checks remain.
+  25 s with real PO/TLB translation, and coin-start gameplay checkpoints reach Course
+  Select, Chapter 1 transition, and the 3D intro/hallway with save/resume parity
+  (through 45 s); gun aiming/shooting depth, service menus, YMZ audio, and gameplay
+  512×384 ArcRes checks remain.
 - **Total Vice:** regional sets (JAD/AAB/AAC/EAC/UAC as applicable), long-run
   gameplay, audio transitions.
 - **World Soccer Championship JAA:** raw JAA cue/bin with the Heat board config pins
@@ -490,6 +493,18 @@ serialized) improves local title runtimes versus the pre-MMU baseline: Evil Nigh
 61.6→58.7 s (+4.7%), Heat 30 s 80.1→78.5 s (+1.9%), Hell Night 30 s 66.4→63.1 s
 (+5.0%), and World Soccer 12 s 26.0 s uncached→21.8 s (baseline 21.1 s). State version
 remains 29.
+
+**Update 2026-12-31 (Evil Night/Hell Night gameplay):** a light-gun input script with
+coin at 24 s (200 ms hold) and start at 25 s (200 ms hold) drives both titles from the
+warning/title screens through `COURSE SELECT` countdown (9 to 1 at 26-34 s), the
+Chapter 1 `UNFORGETTABLE NIGHT` / `HOLD YOUR GUN` transition (36 s), and the 3D intro
+and hallway/first-person scene (40-45 s). Local MAME 0.289 input-plugin runs with the
+same schedule are pixel-identical to C# at 24-40 s for Evil Night and 24-42 s for Hell
+Night (including RTC, title, course select, and Chapter 1 frames); the moving 3D intro
+frames at 42/45 s (Evil) and 45 s (Hell) differ only by MAME's next-video-frame snapshot
+callback (~10-15 ms after nominal time). Two media-gated `M2LightGunGameplayTests` pin
+exact-ms frame hashes and save at 40 s, resuming to 45 s with byte-identical frames,
+audio, and serialized state. Machine state remains version 29.
 
 ### E2. Home video and boot completion
 - ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
@@ -805,8 +820,9 @@ Test expansion targets:
    version 26), the control-port splitter pod setting (state version 27), LCCD
    raw subcode streaming with Q generation and its enable setting (state version 28),
    PPC602 architectural TLB/LRU/TGPR state with protection-only mode (state version
-   29), the host-only generation-invalidated PO translation cache, and pinned
-   Evil Night/Heat of Eleven/Hell Night/World Soccer attract save/resume checkpoints.
+   29), the host-only generation-invalidated PO translation cache, pinned
+   Evil Night/Heat of Eleven/Hell Night/World Soccer attract save/resume checkpoints,
+   and Evil Night/Hell Night coin-start/Chapter 1 gameplay save/resume checkpoints.
    Next home work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
    remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has

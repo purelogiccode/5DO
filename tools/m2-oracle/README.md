@@ -446,11 +446,21 @@ they are local-only and must not be committed because they contain game code.
   parity. Evil Night, Heat of Eleven '98, Hell Night and World Soccer attract
   checkpoints/save-resume parity are now pinned in `M2AttractCheckpointTests`; Battle
   Tryst's input-script character-select/gameplay checkpoint is pinned (see above).
-  Battle Tryst, Heat of Eleven '98, Evil Night and Hell Night still need service-menu
-  validation; Battle Tryst MPEG-1 video decoding and end-to-end VDU display
-  hashes/save-resume parity are implemented and locally validated (see the MPEG
-  section below), while other-title gameplay checkpoints remain; MPEG Layer II audio
-  has a standalone pure-C# decoder validated against ffmpeg.
+  Evil Night and Hell Night now also have light-gun coin-start gameplay checkpoints
+  in `M2LightGunGameplayTests`: coin at 24 s (200 ms hold) and start at 25 s (200 ms
+  hold) move from the warning/title screens through `COURSE SELECT` countdown (9 to 1
+  at 26-34 s), Chapter 1 `UNFORGETTABLE NIGHT` / `HOLD YOUR GUN` (36 s), and the 3D
+  intro/hallway (40-45 s). Local MAME 0.289 `m2input` plugin runs with the same schedule
+  are pixel-identical to C# at 24-40 s (Evil Night) and 24-42 s (Hell Night); the
+  moving 3D frames at 42/45 s (Evil) and 45 s (Hell) differ only because MAME's periodic
+  snapshot lands on the next video-frame callback ~10-15 ms later. The committed tests
+  pin exact-ms checkpoints and save at 40 s then resume to 45 s with byte-identical
+  frames, audio, and state. Battle Tryst, Heat of Eleven '98, Evil Night and Hell Night
+  still need service-menu validation; Battle Tryst MPEG-1 video decoding and end-to-end
+  VDU display hashes/save-resume parity are implemented and locally validated (see the
+  MPEG section below), while deeper gun aiming/shooting and other-title gameplay
+  checkpoints remain; MPEG Layer II audio has a standalone pure-C# decoder validated
+  against ffmpeg.
 - `World Soccer Championship JAA` raw cue/bin mounts as OperaFS (9 entries, 7,758,673-byte
   `launchMe.m2`) and with the `heatof11` configuration matches MAME 0.289 at 5 s
   `DEVICE CHECK` (`VER.: JAA`) and at the subsequent black screen (10/12 s); both stop
