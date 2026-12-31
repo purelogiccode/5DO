@@ -27,11 +27,16 @@ namespace FiveDo.M2;
 /// and <c>SteeringWheelDriver</c> (three packed ten-bit axes and upper button bits).
 /// An optional 0x4D light-gun pod follows with the five-byte input layout decoded by
 /// <c>LightGunDriver</c> (five upper button bits, a 20-bit timing counter, and a
-/// five-bit line-pulse count).
+/// five-bit line-pulse count). An optional 0x56 control-port splitter pod follows the
+/// pads and precedes the peripheral pods: its four-byte input block is the device byte
+/// followed by the 24-bit big-endian readback of its captured 32-bit output word, as
+/// decoded by Portfolio's <c>SplitterDriver</c>.
 /// Captured output bytes carry pad audio-channel settings in bits 7-6, packed from the
 /// end of the buffer in pad order (pad 1 in the final byte, pad 2 in the preceding byte,
-/// and so on); appended pods consume output bits after those pad bytes. The glasses'
-/// four-bit output follows the pad bytes and optional two mouse bits (audio channels in
+/// and so on); appended pods consume output bits after those pad bytes. When enabled,
+/// the splitter consumes 32 output bits after the pad outputs; peripheral pods consume
+/// their output bits after the splitter. The glasses' four-bit output follows the pad
+/// bytes, optional splitter word, and optional two mouse bits (audio channels in
 /// bits 0-1, opaque right/left lens in bits 2/3, matching <c>GlassesDriver</c>).
 /// </remarks>
 public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
@@ -55,10 +60,14 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     private const int MouseStreamBytes = 4;
     private const int StickStreamBytes = 9;
     private const int LightGunStreamBytes = 5;
+    private const int SplitterStreamBytes = 4;
+    private const int SplitterOutputBits = 32;
+    private const uint SplitterReadbackMask = 0x00FF_FFFFu;
     private const byte M2PadId = 0xA0;
     private const byte MouseId = 0x49;
     private const byte GlassesId = 0x41;
     private const byte LightGunId = 0x4D;
+    private const byte SplitterId = 0x56;
     private const byte AnalogStickId = 0x01;
     private const byte SteeringWheelId = 0x06;
     private const byte ExtendedStickHeader = 0x70;
@@ -105,6 +114,7 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     private bool _analogStickEnabled;
     private bool _steeringWheelEnabled;
     private bool _lightGunEnabled;
+    private bool _splitterEnabled;
     private readonly byte[] _padAudioChannels =
     [
         AudioChannelsStereo,
@@ -244,6 +254,36 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     }
 
     /// <summary>
+    /// Gets or sets a value indicating whether a 0x56 control-port splitter pod sits
+    /// after the pads and before the peripheral pods on the chain.
+    /// </summary>
+    /// <remarks>
+    /// The splitter emits a four-byte input block whose final three bytes are the
+    /// big-endian 24-bit readback of its captured 32-bit output word, matching
+    /// Portfolio's <c>SplitterDriver</c>. Its output word occupies 32 bits after the
+    /// pad output bytes. The setting is part of serialized control-port state.
+    /// </remarks>
+    public bool SplitterEnabled
+    {
+        get => _splitterEnabled;
+        set => _splitterEnabled = value;
+    }
+
+    /// <summary>
+    /// Gets the 32-bit splitter output word decoded from the most recent captured
+    /// output buffer when <see cref="SplitterEnabled"/> is set.
+    /// </summary>
+    public uint SplitterOutput => _splitterEnabled
+        ? ReadOutputBits(SplitterOutputBitOffset, SplitterOutputBits)
+        : 0u;
+
+    /// <summary>
+    /// Gets the 24-bit splitter configuration readback returned in the splitter input
+    /// block when <see cref="SplitterEnabled"/> is set.
+    /// </summary>
+    public uint SplitterReadback => SplitterOutput & SplitterReadbackMask;
+
+    /// <summary>
     /// Gets the first virtual M2 pad's two-bit audio channel setting decoded from the
     /// M2 pad output byte packed by Portfolio's <c>ControlPadDriver</c> (bits 7-6 of
     /// the final output byte).
@@ -267,8 +307,10 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
                 return 0;
             }
 
-            int bitOffset = (_padCount * 8) + (_mouseEnabled ? 2 : 0);
-            return ReadOutputBits(bitOffset, 4);
+            int bitOffset = SplitterOutputBitOffset
+                + (_splitterEnabled ? SplitterOutputBits : 0)
+                + (_mouseEnabled ? 2 : 0);
+            return (byte)ReadOutputBits(bitOffset, 4);
         }
     }
 
@@ -294,12 +336,13 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
                 return 0;
             }
 
-            int bitOffset = (_padCount * 8)
+            int bitOffset = SplitterOutputBitOffset
+                + (_splitterEnabled ? SplitterOutputBits : 0)
                 + (_mouseEnabled ? 2 : 0)
                 + (_glassesEnabled ? 4 : 0)
                 + (_analogStickEnabled ? 2 : 0)
                 + (_steeringWheelEnabled ? 2 : 0);
-            return ReadOutputBits(bitOffset, 8);
+            return (byte)ReadOutputBits(bitOffset, 8);
         }
     }
 
@@ -420,6 +463,7 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         writer.WriteBoolean(_analogStickEnabled);
         writer.WriteBoolean(_steeringWheelEnabled);
         writer.WriteBoolean(_lightGunEnabled);
+        writer.WriteBoolean(_splitterEnabled);
     }
 
     /// <inheritdoc />
@@ -470,6 +514,7 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         _analogStickEnabled = reader.ReadBoolean();
         _steeringWheelEnabled = reader.ReadBoolean();
         _lightGunEnabled = reader.ReadBoolean();
+        _splitterEnabled = reader.ReadBoolean();
         _interruptLine = false;
         UpdateInterrupt();
     }
@@ -682,11 +727,13 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         int available = (int)Math.Min(_transferCount, ramSize - startOffset);
         M2InputState state = InputProvider?.Invoke() ?? default;
         int padStreamBytes = _padCount * M2PadStreamBytes;
-        int mouseOffset = padStreamBytes;
+        int splitterOffset = padStreamBytes;
+        int mouseOffset = splitterOffset + (_splitterEnabled ? SplitterStreamBytes : 0);
         int glassesOffset = mouseOffset + (_mouseEnabled ? MouseStreamBytes : 0);
         int analogStickOffset = glassesOffset + (_glassesEnabled ? 1 : 0);
         int steeringWheelOffset = analogStickOffset + (_analogStickEnabled ? StickStreamBytes : 0);
         int lightGunOffset = steeringWheelOffset + (_steeringWheelEnabled ? StickStreamBytes : 0);
+        uint splitterReadback = _splitterEnabled ? SplitterReadback : 0u;
         for (int i = 0; i < available; i++)
         {
             byte value;
@@ -703,6 +750,10 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
                 };
                 bool start = (state.StartMask & (1 << padIndex)) != 0;
                 value = PadByte(byteIndex, player, start);
+            }
+            else if (_splitterEnabled && i < splitterOffset + SplitterStreamBytes)
+            {
+                value = SplitterByte(i - splitterOffset, splitterReadback);
             }
             else if (_mouseEnabled && i < mouseOffset + MouseStreamBytes)
             {
@@ -735,26 +786,39 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         DmaWriteObserver?.Invoke(_inputAddress, available);
     }
 
-    private byte ReadOutputBits(int bitOffset, int bitCount)
+    private int SplitterOutputBitOffset => _padCount * 8;
+
+    private static byte SplitterByte(int index, uint readback)
+    {
+        return index switch
+        {
+            0 => SplitterId,
+            1 => (byte)((readback >> 16) & 0xFFu),
+            2 => (byte)((readback >> 8) & 0xFFu),
+            _ => (byte)(readback & 0xFFu),
+        };
+    }
+
+    private uint ReadOutputBits(int bitOffset, int bitCount)
     {
         int totalBits = _outputLength * 8;
-        if (bitOffset < 0 || bitCount <= 0 || bitCount > 8 || bitOffset > totalBits - bitCount)
+        if (bitOffset < 0 || bitCount <= 0 || bitCount > 32 || bitOffset > totalBits - bitCount)
         {
-            return 0;
+            return 0u;
         }
 
-        int value = 0;
+        uint value = 0u;
         for (int i = 0; i < bitCount; i++)
         {
             int bit = bitOffset + i;
             byte packed = _outputCapture[_outputLength - 1 - (bit / 8)];
             if (((packed >> (bit % 8)) & 1) != 0)
             {
-                value |= 1 << i;
+                value |= 1u << i;
             }
         }
 
-        return (byte)value;
+        return value;
     }
 
     private static byte StickByte(int index, byte deviceId, M2StickInput input)

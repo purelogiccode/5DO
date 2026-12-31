@@ -175,6 +175,148 @@ public sealed class M2CtrlPortTests
     }
 
     [Fact]
+    public void CtrlPort_SplitterPodReadsBackOutputAndShiftsPeripheralBits()
+    {
+        var scheduler = new M2Scheduler();
+        M2ScreenTiming timing = M2ScreenTiming.Create(M2RasterPreset.HomeNtsc);
+        var ram = new M2Memory(4 * 1024 * 1024);
+        var ctrl = new M2CtrlPort(scheduler, timing, ram)
+        {
+            SplitterEnabled = true,
+            MouseEnabled = true,
+            StereoGlassesEnabled = true,
+            LightGunEnabled = true,
+            InputProvider = () => new M2InputState(),
+        };
+        uint inputOffset = InputAddress - M2Constants.MainRamBaseAddress;
+        uint outputOffset = OutputAddress - M2Constants.MainRamBaseAddress;
+        for (int i = 0; i < 32; i++)
+        {
+            ram.WriteByte(outputOffset + (uint)i, 0);
+        }
+
+        ram.WriteByte(outputOffset + 31, 0x80);
+        ram.WriteByte(outputOffset + 30, 0x14);
+        ram.WriteByte(outputOffset + 29, 0x48);
+        ram.WriteByte(outputOffset + 27, 0x01);
+        ram.WriteByte(outputOffset + 26, 0x64);
+        ram.WriteByte(outputOffset + 25, 0x29);
+        ctrl.WriteUInt32(0x10, 20);
+        ctrl.WriteUInt32(0x14, InputAddress);
+        ctrl.WriteUInt32(0x18, OutputAddress);
+        ctrl.WriteUInt32(0x1C, 32 | 0x8000_0000u);
+        scheduler.AdvanceTo(timing.FrameStartTick(1));
+
+        Assert.Equal(0x0100_4814u, ctrl.SplitterOutput);
+        Assert.Equal(0x0000_4814u, ctrl.SplitterReadback);
+        Assert.Equal(M2CtrlPort.AudioChannelsLeftToBoth, ctrl.PadAudioChannels);
+        Assert.Equal(0x09, ctrl.GlassesOutput);
+        Assert.Equal(0xA5, ctrl.LightGunOutput);
+
+        Assert.Equal(0x56, ram.ReadByte(inputOffset + 8));
+        Assert.Equal(0x00, ram.ReadByte(inputOffset + 9));
+        Assert.Equal(0x48, ram.ReadByte(inputOffset + 10));
+        Assert.Equal(0x14, ram.ReadByte(inputOffset + 11));
+        Assert.Equal(0x49, ram.ReadByte(inputOffset + 12));
+        Assert.Equal(0x41, ram.ReadByte(inputOffset + 16));
+        Assert.Equal(0x4D, ram.ReadByte(inputOffset + 17));
+        Assert.Equal(0xFF, ram.ReadByte(inputOffset + 22));
+    }
+
+    [Fact]
+    public void CtrlPort_SplitterConfigurationWordMatchesPortfolioDriver()
+    {
+        var scheduler = new M2Scheduler();
+        M2ScreenTiming timing = M2ScreenTiming.Create(M2RasterPreset.HomeNtsc);
+        var ram = new M2Memory(4 * 1024 * 1024);
+        var ctrl = new M2CtrlPort(scheduler, timing, ram)
+        {
+            SplitterEnabled = true,
+            MouseEnabled = true,
+            StereoGlassesEnabled = true,
+            LightGunEnabled = true,
+            InputProvider = () => new M2InputState(),
+        };
+        uint inputOffset = InputAddress - M2Constants.MainRamBaseAddress;
+        uint outputOffset = OutputAddress - M2Constants.MainRamBaseAddress;
+        for (int i = 0; i < 32; i++)
+        {
+            ram.WriteByte(outputOffset + (uint)i, 0);
+        }
+
+        // Successors after the splitter: mouse (32 in/2 out), glasses (8/4), and
+        // light gun (40/8). Portfolio's SplitterDriver adds one 8-bit air frame to
+        // the input count and includes the splitter's own 32 output bits:
+        // bitsIn = 8 + 32 + 8 + 40 = 88 (11 bytes), bitsOut = 32 + 2 + 4 + 8 = 46.
+        const uint configWord = 0x0100_0000u | (11u << 11) | (46u / 2u);
+        Assert.Equal(0x0100_5817u, configWord);
+        ram.WriteByte(outputOffset + 30, 0x17);
+        ram.WriteByte(outputOffset + 29, 0x58);
+        ram.WriteByte(outputOffset + 27, 0x01);
+        ctrl.WriteUInt32(0x10, 20);
+        ctrl.WriteUInt32(0x14, InputAddress);
+        ctrl.WriteUInt32(0x18, OutputAddress);
+        ctrl.WriteUInt32(0x1C, 32 | 0x8000_0000u);
+        scheduler.AdvanceTo(timing.FrameStartTick(1));
+
+        Assert.Equal(configWord, ctrl.SplitterOutput);
+        Assert.Equal(configWord & 0x00FF_FFFFu, ctrl.SplitterReadback);
+        Assert.Equal(0x56, ram.ReadByte(inputOffset + 8));
+        Assert.Equal(0x00, ram.ReadByte(inputOffset + 9));
+        Assert.Equal(0x58, ram.ReadByte(inputOffset + 10));
+        Assert.Equal(0x17, ram.ReadByte(inputOffset + 11));
+        Assert.Equal(0x49, ram.ReadByte(inputOffset + 12));
+        Assert.Equal(0x41, ram.ReadByte(inputOffset + 16));
+        Assert.Equal(0x4D, ram.ReadByte(inputOffset + 17));
+    }
+
+    [Fact]
+    public void CtrlPort_MachineStateRoundTripsSplitterPod()
+    {
+        var config = M2BoardConfig.CreateHomeFz35s();
+        var machine = new M2Machine(config, new byte[0x200]);
+        machine.CtrlPort.SplitterEnabled = true;
+        machine.CtrlPort.StereoGlassesEnabled = true;
+        const uint outputAddress = 0x4010_2000;
+        uint inputOffset = InputAddress - M2Constants.MainRamBaseAddress;
+        uint outputOffset = outputAddress - M2Constants.MainRamBaseAddress;
+        for (int i = 0; i < 16; i++)
+        {
+            machine.Ram.WriteByte(outputOffset + (uint)i, 0);
+        }
+
+        machine.Ram.WriteByte(outputOffset + 15, 0x80);
+        machine.Ram.WriteByte(outputOffset + 14, 0x17);
+        machine.Ram.WriteByte(outputOffset + 13, 0x58);
+        machine.Ram.WriteByte(outputOffset + 11, 0x01);
+        machine.Ram.WriteByte(outputOffset + 10, 0x09);
+        machine.CtrlPort.WriteUInt32(0x10, 20);
+        machine.CtrlPort.WriteUInt32(0x14, InputAddress);
+        machine.CtrlPort.WriteUInt32(0x18, outputAddress);
+        machine.CtrlPort.WriteUInt32(0x1C, 16 | 0x8000_0000u);
+        machine.Scheduler.AdvanceTo(machine.Timing.FrameStartTick(1));
+        Assert.Equal(0x0100_5817u, machine.CtrlPort.SplitterOutput);
+        Assert.Equal(0x09, machine.CtrlPort.GlassesOutput);
+
+        var writer = new StateWriter(2 * 1024 * 1024);
+        machine.SaveState(writer);
+        var restored = new M2Machine(config, new byte[0x200]);
+        restored.LoadState(new StateReader(writer.ToArray()));
+        Assert.True(restored.CtrlPort.SplitterEnabled);
+        Assert.True(restored.CtrlPort.StereoGlassesEnabled);
+        Assert.Equal(0x0100_5817u, restored.CtrlPort.SplitterOutput);
+        Assert.Equal(0x0000_5817u, restored.CtrlPort.SplitterReadback);
+        Assert.Equal(0x09, restored.CtrlPort.GlassesOutput);
+
+        restored.CtrlPort.WriteUInt32(0x1C, 16 | 0x8000_0000u);
+        restored.Scheduler.AdvanceTo(restored.Timing.FrameStartTick(2));
+        Assert.Equal(0x56, restored.Ram.ReadByte(inputOffset + 8));
+        Assert.Equal(0x00, restored.Ram.ReadByte(inputOffset + 9));
+        Assert.Equal(0x58, restored.Ram.ReadByte(inputOffset + 10));
+        Assert.Equal(0x17, restored.Ram.ReadByte(inputOffset + 11));
+    }
+
+    [Fact]
     public void CtrlPort_MachineStateRoundTripsOutputCaptureAndAudioChannels()
     {
         var config = M2BoardConfig.CreateHomeFz35s();

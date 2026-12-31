@@ -489,7 +489,9 @@ they are local-only and must not be committed because they contain game code.
   held-value timeline, source cursor, lofi phase, and four stereo history taps; state
   version 22 adds the M2Ymz280Stream source-update chunk/ring/speculation state; state
   version 23 adds extended analog-stick/steering-wheel control-port pod settings;
-  version 24 adds the 0x4D light-gun pod setting.
+  version 24 adds the 0x4D light-gun pod setting; versions 25-27 add MAME-compatible
+  PPC602 decoded-cache/VTLB/instruction-count state, MPEG `VBSCONFIG`/`DRIVERTYPE`
+  register state, and the 0x56 splitter pod setting.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -636,6 +638,18 @@ they are local-only and must not be committed because they contain game code.
   output bits; the pod setting serializes in machine state version 24. One committed
   test covers report encoding/masking, output decoding, and machine-state round-trip
   coverage was expanded.
+- Splitter control-port pod evidence: Portfolio's `SplitterDriver.c` configures a 0x56
+  splitter with a 32-bit output word containing `LATCHBIT` (`0x01000000`), the
+  arm-1 input byte count in bits 22-11, and the output bit count divided by two in bits
+  10-0; the input block is the 0x56 device byte plus the big-endian 24-bit readback of
+  the configured word (`base[1..3]`). `EventBroker.c` gives the splitter 32 input and
+  32 output bits and places downstream arm-1 pods after it. `M2CtrlPort.SplitterEnabled`
+  inserts the pod after the pads and before the peripheral pods, emits the readback
+  block from the captured output word, shifts the peripheral output bit offsets by 32,
+  and exposes `SplitterOutput`/`SplitterReadback`; the setting serializes in machine
+  state version 27. Three committed tests cover readback/bit shifting, the
+  `SplitterDriver` configuration-word count with downstream mouse/glasses/light-gun
+  pods, and machine-state round-trip including downstream readback after restore.
 - CDE unique-ID evidence: Portfolio's `kernel.init/uniqueid.c` resets a Dallas
   ("LoneStar") 1-wire chip through `CDE_UNIQ_ID_CMD`, verifies presence by
   `CDE_UNIQ_ID_RD == 0`, sends the eight-timing READ ROM command (`0x33`), and clocks 64
@@ -733,7 +747,7 @@ they are local-only and must not be committed because they contain game code.
     resume to 16.5 s with byte-identical final state). The Battle Tryst test also
     pins non-black rendered VDU display frame hashes at 15.6 s (`0x6758F90E`, 106,450
     non-black pixels) and 16.5 s (`0xC0AAF000`, 106,258 non-black pixels) and verifies
-    restored display parity. Total M2 tests: 193 passing.
+    restored display parity. Total M2 tests: 196 passing.
 - MAME itself still only stubs `m2_mpeg_device`; the local MiSTer helper was used as
   a conformance oracle only (GPL-3 tree not translated). Design/register details are
   in `docs/M2MpegDesign.md`. The standalone `M2Mpeg1AudioDecoder` now implements

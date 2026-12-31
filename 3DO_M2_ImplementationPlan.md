@@ -54,14 +54,14 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 193 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 196 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, 6 SplitterJr home battery/RTC tests, 5 home MicroSlot storage tests, VDU
   register readback/lane writes, Battle Tryst FMV display checkpoints, CDE
   Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, DSPP
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
-  tests, 7 MPEG Layer II audio decoder tests, and 2 LCCD digital-audio sector tests;
-  3,648 solution tests passing); all six arcade sets
+  tests, 3 splitter-pod tests, 7 MPEG Layer II audio decoder tests, and 2 LCCD
+  digital-audio sector tests; 3,651 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -169,7 +169,14 @@ Landed on the branch:
   `M2InputState.LightGun`/`M2LightGunInput`, decodes eight output bits through
   `LightGunOutput`, and serializes the pod setting in machine state version 24; one
   new test covers report encoding/masking/output decoding with machine-state round-trip
-  coverage expanded (179 M2 tests).
+  coverage expanded (179 M2 tests). The 2026-12-31 home splitter-pod pass adds optional
+  `SplitterEnabled` for the Portfolio 0x56 control-port splitter after the pads and
+  before the peripheral pods: it emits the four-byte input block with the big-endian
+  24-bit readback of the captured 32-bit output word, exposes `SplitterOutput`/
+  `SplitterReadback`, shifts peripheral output bit offsets by its 32 bits, and
+  serializes the pod setting in machine state version 27; three new tests cover
+  readback/bit shifting, the `SplitterDriver` configuration-word count, and
+  machine-state round-trip including downstream readback after restore (196 M2 tests).
   Home prototype ISOs also mount with `OperaFileSystem`; physical/signed
   card media validation remains open, along with other prototype media.
 - **Performance (2026-12-22):** committed `benchmarks/FiveDo.M2.Benchmarks`; host-only
@@ -292,7 +299,7 @@ intensity stereo, all four allocation tables, grouped codewords, scfsi, CRC skip
 and the ISO 32-band synthesis filter bank; 12 ffmpeg streams match within 1 LSB and
 7 audio tests cover golden frames, joint stereo/CRC, reset and rejection. Because M2
 MPEG audio decoding is guest/Portfolio software, this adds no `M2Machine` state or
-hardware routing (machine state remains version 26). Remaining: Battle Tryst
+hardware routing (machine state remained version 26 at that pass). Remaining: Battle Tryst
 gameplay/service-menu validation and title integration docs.
 
 ### C2. Audio parity
@@ -390,7 +397,8 @@ advances the current LBA for audio playback, matching Portfolio's `cd_BlockLengt
 and `CopySectorData`/`cdrom` expectations; Mode 1 data formats keep the existing
 2344-byte block path. Two new tests cover direct LCCD audio sector blocks and CDE
 CD-DMA channel 0 transmission. Subcode channel streaming for `blockLength >= 2436`
-remains open. Machine state remains version 26.
+remains open. Machine state remained version 26 at that pass (the control-port splitter
+  pod later raises it to 27).
 
 ### E2. Home video and boot completion
 - ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
@@ -541,7 +549,13 @@ remains open. Machine state remains version 26.
   counter, masked five-bit line-pulse count) and `LightGunOutput` output-bit decoding;
   the pod setting serializes in machine state version 24, with one new test covering
   encoding/masking/decoding and expanded machine-state round-trip coverage (179 M2
-  tests). Splitter and keyboard pods remain open.
+  tests). A follow-up splitter-pod pass adds optional `SplitterEnabled` (0x56) between
+  the pads and peripheral pods: its four-byte input block reports the big-endian 24-bit
+  readback of the captured 32-bit output word, `SplitterOutput`/`SplitterReadback`
+  decode that word, and its 32 output bits shift the peripheral output offsets; the pod
+  setting serializes in machine state version 27, with three new tests covering
+  readback/shifting, the `SplitterDriver` configuration-word formula, and machine-state
+  round-trip (196 M2 tests). The keyboard pod type remains open.
 - ~~Implement CDE Dallas/LoneStar unique-ID interface.~~ **Done 2026-12-30.**
   `M2Cde` accepts an optional 64-bit `UniqueIdRom`, generates valid family/serial/CRC
   values through `CreateDallasUniqueId`, decodes reset/write/read `CDE_UNIQ_ID_CMD`
@@ -696,7 +710,9 @@ Test expansion targets:
    0.289 PPC602 TBL/DEC read-cost fix (state version 22), plus extended analog-stick and
    steering-wheel control-port pods (state version 23), the light-gun control-port
    pod (state version 24), and MAME-compatible PPC602 decoded-cache/VTLB/instruction-
-   count state (state version 25). Next home work is physical/signed card media and persistence
-   validation, splitter/keyboard pod types, and broader prototype media validation;
+   count state (state version 25), MPEG `VBSCONFIG`/`DRIVERTYPE` registers (state
+   version 26), and the control-port splitter pod setting (state version 27). Next home
+   work is physical/signed card media and persistence validation, the keyboard pod type,
+   and broader prototype media validation;
    remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has
    the standalone `M2Mpeg1AudioDecoder` codec).
