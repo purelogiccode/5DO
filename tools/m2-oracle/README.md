@@ -471,6 +471,16 @@ they are local-only and must not be committed because they contain game code.
   locally validated (see the MPEG section below), while deeper gun aiming/shooting and
   other-title gameplay checkpoints remain; MPEG Layer II audio has a standalone pure-C#
   decoder validated against ffmpeg.
+- Total Vice regional coverage (`M2TotalViceRegionalTests`): local AAB (`totlvica.zip` +
+  `639aab01.chd`), JAD (`totlvicj.zip` + `639jad01.chd`), and UAC (`totlvicu.zip` +
+  `639uac01.chd`) share parent `totlvice.zip` EEPROM/boot/YMZ and reach the 1 s
+  color-bar frame (C# hash `0x3B7A7641`) and then a solid-green stop frame (C#
+  `0xF14AB995`) at 5/10/15 s. MAME 0.289 snapshots for the three MAME sets match the
+  5/10/15 s green frame exactly; the 1 s difference is only MAME's transient light-gun
+  crosshair overlay (478 pixels in a 39x19 box around the screen centre). Local raw
+  AAC/EAC cue/bin dumps (`J:\3DO_M2`) stop at the same 1 s bars and 5-15 s green frame.
+  The committed test pins the hashes and verifies save at 5 s resumed to 10 s remains
+  byte-identical; working regional dumps/protection and gameplay remain open.
 - `World Soccer Championship JAA` raw cue/bin mounts as OperaFS (9 entries, 7,758,673-byte
   `launchMe.m2`) and with the `heatof11` configuration matches MAME 0.289 at 5 s
   `DEVICE CHECK` (`VER.: JAA`) and at the subsequent black screen (10/12 s); both stop
