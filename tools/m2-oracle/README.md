@@ -455,12 +455,22 @@ they are local-only and must not be committed because they contain game code.
   moving 3D frames at 42/45 s (Evil) and 45 s (Hell) differ only because MAME's periodic
   snapshot lands on the next video-frame callback ~10-15 ms later. The committed tests
   pin exact-ms checkpoints and save at 40 s then resume to 45 s with byte-identical
-  frames, audio, and state. Battle Tryst, Heat of Eleven '98, Evil Night and Hell Night
-  still need service-menu validation; Battle Tryst MPEG-1 video decoding and end-to-end
-  VDU display hashes/save-resume parity are implemented and locally validated (see the
-  MPEG section below), while deeper gun aiming/shooting and other-title gameplay
-  checkpoints remain; MPEG Layer II audio has a standalone pure-C# decoder validated
-  against ffmpeg.
+  frames, audio, and state. Heat of Eleven '98 now also has a media-gated
+  `M2HeatOfElevenGameplayTests` checkpoint: coin at 24 s, start at 25 s, and P1 Button A
+  at 27 s (200 ms holds) select Brazil on team select, pass SELECT A VIEW (countdown 8
+  to 0), GROUP A ROUND 1, Brazil vs Scotland VS, and enter match kickoff gameplay
+  (01:58/01:56 clocks at 63/65 s). A same-schedule MAME `m2input` plugin run is
+  pixel-identical at 24/25/30/38/40/42/45/48/50/52/55 s; the 26 s team-select
+  countdown differs only in animation phase (3,703 pixels; MAME snapshot at 26.01 s),
+  and 58/60/63/65 s are moving VS/gameplay frames captured on MAME's next-frame callback
+  (~5-14 ms later). The committed test pins exact-ms hashes and saves at 60 s then
+  resumes to 65 s with byte-identical frames, audio, and state. Battle Tryst, Heat of
+  Eleven '98, Evil Night and Hell Night still need service-menu validation (Heat's
+  Japan team soft-lock and longer gameplay also remain open); Battle Tryst MPEG-1 video
+  decoding and end-to-end VDU display hashes/save-resume parity are implemented and
+  locally validated (see the MPEG section below), while deeper gun aiming/shooting and
+  other-title gameplay checkpoints remain; MPEG Layer II audio has a standalone pure-C#
+  decoder validated against ffmpeg.
 - `World Soccer Championship JAA` raw cue/bin mounts as OperaFS (9 entries, 7,758,673-byte
   `launchMe.m2`) and with the `heatof11` configuration matches MAME 0.289 at 5 s
   `DEVICE CHECK` (`VER.: JAA`) and at the subsequent black screen (10/12 s); both stop

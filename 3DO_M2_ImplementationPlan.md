@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 224 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 225 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -68,8 +68,9 @@ Landed on the branch:
   digital-audio sector tests, 3 LCCD subcode-streaming/Q/DMA tests, 1 LCCD
   speed/fine-pitch cadence test, 15 PPC602 protection-only/TLB/TGPR/cache tests, 4
   media-gated M2 attract/save-resume tests (Evil Night, Heat of Eleven '98, Hell
-  Night, World Soccer Championship), and 2 Evil Night/Hell Night coin-start/Chapter 1
-  gameplay save/resume tests; 3,679 solution tests passing); all six arcade sets
+  Night, World Soccer Championship), 2 Evil Night/Hell Night coin-start/Chapter 1
+  gameplay save/resume tests, and a Heat of Eleven '98 team-select/view/bracket/match
+  kickoff save/resume test; 3,680 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -359,9 +360,11 @@ remaining: service-menu validation and title integration docs.
 - **Battle Tryst:** compressed TE loads are implemented (character-select/VS and
   gameplay checkpoints pinned); remaining attract/gameplay/service menus, FMV/intro
   with MPEG, save/NVRAM.
-- **Heat of Eleven '98:** attract/save-resume checkpoints pinned through 30 s;
-  Japanese team/team-select soft-lock behavior, service menu, longer gameplay, residual
-  animation-phase differences remain.
+- **Heat of Eleven '98:** attract/save-resume checkpoints pinned through 30 s, and a
+  coin/start/Button-A script selects Brazil on team select and reaches SELECT A VIEW,
+  GROUP A ROUND 1, Brazil vs Scotland VS, and match kickoff gameplay with save/resume
+  parity through 65 s; Japanese team soft-lock, service menu, longer gameplay, and
+  residual animation-phase differences remain.
 - **Evil Night / Hell Night:** attract/save-resume checkpoints pinned through 30 s /
   25 s with real PO/TLB translation, and coin-start gameplay checkpoints reach Course
   Select, Chapter 1 transition, and the 3D intro/hallway with save/resume parity
@@ -505,6 +508,18 @@ frames at 42/45 s (Evil) and 45 s (Hell) differ only by MAME's next-video-frame 
 callback (~10-15 ms after nominal time). Two media-gated `M2LightGunGameplayTests` pin
 exact-ms frame hashes and save at 40 s, resuming to 45 s with byte-identical frames,
 audio, and serialized state. Machine state remains version 29.
+
+**Update 2026-12-31 (Heat of Eleven '98 gameplay):** coin at 24 s, start at 25 s, and
+P1 Button A at 27 s (200 ms holds) select Brazil on the team-select screen and advance
+through `SELECT A VIEW` (countdown 8 to 0), `GROUP A ROUND 1` bracket, the Brazil vs
+Scotland VS intro, and match kickoff gameplay (clock 01:58/01:56 at 63/65 s). MAME
+0.289 input-plugin runs with the same schedule are pixel-identical at 24/25/30/38/40/
+42/45/48/50/52/55 s; team-select 26 s differs only in countdown/animation phase
+(3,703 pixels; MAME snapshots at 26.01 s), and 58/60/63/65 s are moving VS/gameplay
+frames captured on MAME's next-frame callback (~5-14 ms later). Media-gated
+`M2HeatOfElevenGameplayTests` pins exact-ms hashes and saves at 60 s, resuming to 65 s
+with byte-identical frames, audio, and state; the Japan team soft-lock, service menu,
+and longer gameplay remain open. Machine state remains version 29.
 
 ### E2. Home video and boot completion
 - ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
@@ -822,7 +837,8 @@ Test expansion targets:
    PPC602 architectural TLB/LRU/TGPR state with protection-only mode (state version
    29), the host-only generation-invalidated PO translation cache, pinned
    Evil Night/Heat of Eleven/Hell Night/World Soccer attract save/resume checkpoints,
-   and Evil Night/Hell Night coin-start/Chapter 1 gameplay save/resume checkpoints.
+   Evil Night/Hell Night coin-start/Chapter 1 gameplay checkpoints, and Heat of Eleven
+   '98 team-select/view/bracket/match kickoff gameplay checkpoints.
    Next home work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
    remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has
