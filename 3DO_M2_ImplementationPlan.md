@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 229 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 230 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -72,9 +72,10 @@ Landed on the branch:
   gameplay save/resume tests, a Heat of Eleven '98 team-select/view/bracket/match
   kickoff save/resume test, a Total Vice AAB/JAD/UAC/AAC/EAC regional shared-stop
   save/resume test, an Evil Night gun-coordinate/trigger/reload save/resume test, a
-  Hell Night gun-coordinate/trigger/skeleton save/resume test, and a Battle Tryst
-  service-menu BOOKKEEPING clock/save-resume test; 3,684 solution tests passing); all
-  six arcade sets
+  Hell Night gun-coordinate/trigger/skeleton save/resume test, a Battle Tryst
+  service-menu BOOKKEEPING clock/save-resume test, and a Heat of Eleven '98
+  service-menu SYSTEM CLOCK save/resume test; 3,685 solution tests passing); all six
+  arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -330,8 +331,8 @@ and the ISO 32-band synthesis filter bank; 12 ffmpeg streams match within 1 LSB 
 MPEG audio decoding is guest/Portfolio software, this adds no `M2Machine` state or
 hardware routing (machine state remained version 26 at that pass). Battle Tryst
 character-select/gameplay checkpoints are now pinned in `M2GameplayCheckpointTests`;
-remaining: other-title service-menu validation, further Battle Tryst service pages,
-and title integration docs.
+remaining: other-title service-menu validation, further Battle Tryst/Heat service
+pages, and title integration docs.
 
 ### C2. Audio parity
 - ~~Match MAME's default YMZ280B stream resampling (lofi/HQ configuration as applicable).~~
@@ -369,8 +370,9 @@ and title integration docs.
 - **Heat of Eleven '98:** attract/save-resume checkpoints pinned through 30 s, and a
   coin/start/Button-A script selects Brazil on team select and reaches SELECT A VIEW,
   GROUP A ROUND 1, Brazil vs Scotland VS, and match kickoff gameplay with save/resume
-  parity through 65 s; Japanese team soft-lock, service menu, longer gameplay, and
-  residual animation-phase differences remain.
+  parity through 65 s; the service-menu `SYSTEM CLOCK` page is pinned with save/resume
+  parity; Japanese team soft-lock, other service pages, longer gameplay, and residual
+  animation-phase differences remain.
 - **Evil Night / Hell Night:** attract/save-resume checkpoints pinned through 30 s /
   25 s with real PO/TLB translation, and coin-start gameplay checkpoints reach Course
   Select, Chapter 1 transition, and the 3D intro/hallway with save/resume parity
@@ -529,8 +531,8 @@ Scotland VS intro, and match kickoff gameplay (clock 01:58/01:56 at 63/65 s). MA
 (3,703 pixels; MAME snapshots at 26.01 s), and 58/60/63/65 s are moving VS/gameplay
 frames captured on MAME's next-frame callback (~5-14 ms later). Media-gated
 `M2HeatOfElevenGameplayTests` pins exact-ms hashes and saves at 60 s, resuming to 65 s
-with byte-identical frames, audio, and state; the Japan team soft-lock, service menu,
-and longer gameplay remain open. Machine state remains version 29.
+with byte-identical frames, audio, and state; the Japan team soft-lock, other service
+pages, and longer gameplay remain open. Machine state remains version 29.
 
 **Update 2026-12-31 (Total Vice regional sets):** local regional media (AAB `639aab01.chd`,
 JAD `639jad01.chd`, UAC `639uac01.chd`, and raw AAC/EAC cue/bin dumps) all boot through
@@ -570,6 +572,18 @@ page shows the live M48T58 `CLOCK ADJUSTMENT` (Jan 1 2000 00:00:26-29 GMT over
 `M2BattleTrystServiceMenuTests` pins 23.5-30 s frame hashes and save at 28 s resumed to
 30 s with byte-identical frames, audio, and state; other service pages and other-title
 service menus remain open. Machine state remains version 29.
+
+**Update 2026-12-31 (Heat of Eleven '98 service menu):** a 200 ms `Service` pulse at
+22 s opens the service `MAIN MENU` (default cursor `I/O CHECK`); two 100 ms P1 Up
+pulses at 23.5/23.8 s wrap the cursor to `BOOKKEEPING`, and a 200 ms P1 Start pulse at
+24.5 s opens the check (`ADJUST SYSTEM CLOCK`, showing `SYSTEM CLOCK`
+`2000/01/01(SAT) 00:00:24..29` over 25-30 s). Media-gated
+`M2HeatOfElevenServiceMenuTests` pins 23.5/24.2/25/26.5/28/30 s frame hashes and save at
+28 s resumed to 30 s with byte-identical frames, audio, and state. A local MAME 0.289
+service-input run is pixel-identical at 23.5/24.2 s; its 25-30 s clock page differs
+only in the system-clock text line (1,504-1,553 pixels within y294-306)
+because MAME displays the host wall clock while the deterministic C# core shows
+2000-01-01 00:00:24..29. Machine state remains version 29.
 
 ### E2. Home video and boot completion
 - ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
@@ -890,8 +904,9 @@ Test expansion targets:
    Evil Night/Hell Night coin-start/Chapter 1 gameplay checkpoints, Heat of Eleven
    '98 team-select/view/bracket/match kickoff gameplay checkpoints, Total Vice
    regional shared-stop checkpoints, an Evil Night gun-coordinate/trigger/reload
-   checkpoint, a Hell Night gun-coordinate/trigger/skeleton checkpoint, and a Battle
-   Tryst service-menu BOOKKEEPING clock checkpoint. Next home
+   checkpoint, a Hell Night gun-coordinate/trigger/skeleton checkpoint, a Battle Tryst
+   service-menu BOOKKEEPING clock checkpoint, and a Heat of Eleven '98 service-menu
+   SYSTEM CLOCK checkpoint. Next home
    work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
    remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has
