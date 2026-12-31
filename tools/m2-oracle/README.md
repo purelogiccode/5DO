@@ -373,6 +373,17 @@ they are local-only and must not be committed because they contain game code.
   clock page differs only on the system-clock text line (1,504-1,553 pixels within
   y294-306) because MAME displays the host wall clock while the deterministic C# core
   shows 2000-01-01.
+- Evil Night service-menu evidence (`M2EvilNightServiceMenuTests`): a 200 ms `Service`
+  pulse at 22 s opens `MAIN MENU` with cursor `I/O CHECK`; unlike Heat/Battle Tryst,
+  this menu uses seven P1 Start pulses at 23.0-24.2 s to cycle the cursor to
+  `BOOKKEEPING` and a P1 gun-trigger pulse at 24.8 s to activate it. `ADJUST SYSTEM
+  CLOCK` shows `DATE 2000/1/1 SAT`, `TIME 0:01:00` and the running GMT clock
+  `0:00:25..30` over 25-31 s. The test pins hashes at 23.5/24.5/25.5/27/29/31 s and saves
+  at 29 s then resumes to 31 s with byte-identical frames, audio, and state. A local MAME
+  0.289 service-input run is pixel-identical at 23.5/24.5 s; the 25.5-31 s clock page
+  differs only in the date/time value lines (1,440-1,488 pixels within y49-119) because
+  MAME displays the host wall clock while the deterministic C# core shows 2000-01-01
+  00:00:25..30.
 
 ### Total Vice local validation
 
@@ -502,10 +513,10 @@ they are local-only and must not be committed because they contain game code.
   countdown differs only in animation phase (3,703 pixels; MAME snapshot at 26.01 s),
   and 58/60/63/65 s are moving VS/gameplay frames captured on MAME's next-frame callback
   (~5-14 ms later). The committed test pins exact-ms hashes and saves at 60 s then
-  resumes to 65 s with byte-identical frames, audio, and state. Evil Night and Hell
-  Night still need service-menu validation (Heat's Japan team soft-lock and longer
-  gameplay also remain open; Battle Tryst and Heat of Eleven service-menu checkpoints
-  are pinned above); Battle Tryst MPEG-1 video
+  resumes to 65 s with byte-identical frames, audio, and state. Hell Night still needs
+  service-menu validation (Heat's Japan team soft-lock and longer gameplay also remain
+  open; Battle Tryst, Heat of Eleven and Evil Night service-menu checkpoints are pinned
+  above); Battle Tryst MPEG-1 video
   decoding and end-to-end VDU display hashes/save-resume parity are implemented and
   locally validated (see the MPEG section below), while richer light-gun
   aiming/reload-sensor behavior and other-title gameplay checkpoints remain; MPEG Layer
@@ -898,7 +909,7 @@ they are local-only and must not be committed because they contain game code.
   in `docs/M2MpegDesign.md`. The standalone `M2Mpeg1AudioDecoder` now implements
   ISO/IEC 11172-3 Layer II decoding (validated against 12 ffmpeg streams within 1 LSB;
   guest software on M2, so no machine-state change). Remaining MPEG/title work:
-  other Battle Tryst/Heat service pages and title integration (FMV,
+  other Battle Tryst/Heat/Evil service pages and title integration (FMV,
   character-select, service-menu BOOKKEEPING/SYSTEM CLOCK, and Stage 1 gameplay
   checkpoints are now pinned).
 
