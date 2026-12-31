@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 228 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 229 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -71,9 +71,10 @@ Landed on the branch:
   Night, World Soccer Championship), 2 Evil Night/Hell Night coin-start/Chapter 1
   gameplay save/resume tests, a Heat of Eleven '98 team-select/view/bracket/match
   kickoff save/resume test, a Total Vice AAB/JAD/UAC/AAC/EAC regional shared-stop
-  save/resume test, an Evil Night gun-coordinate/trigger/reload save/resume test, and a
-  Battle Tryst service-menu BOOKKEEPING clock/save-resume test; 3,683 solution tests
-  passing); all six arcade sets
+  save/resume test, an Evil Night gun-coordinate/trigger/reload save/resume test, a
+  Hell Night gun-coordinate/trigger/skeleton save/resume test, and a Battle Tryst
+  service-menu BOOKKEEPING clock/save-resume test; 3,684 solution tests passing); all
+  six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -373,11 +374,11 @@ and title integration docs.
 - **Evil Night / Hell Night:** attract/save-resume checkpoints pinned through 30 s /
   25 s with real PO/TLB translation, and coin-start gameplay checkpoints reach Course
   Select, Chapter 1 transition, and the 3D intro/hallway with save/resume parity
-  (through 45 s); Evil Night additionally pins centered light-gun X/Y plus repeated
-  trigger input from 44 s through the 46-52 s cinematic/gameplay transition and the
-  55-65 s `RELOAD YOUR GUN` gameplay checkpoint with save/resume parity. Hell Night
-  aiming/shooting depth, service menus, YMZ audio, and gameplay 512×384 ArcRes checks
-  remain.
+  (through 45 s); Evil Night and Hell Night additionally pin centered light-gun X/Y
+  plus repeated trigger input from 44 s through the 46-52 s/44-55 s cinematic and
+  gameplay transitions into the 55-65 s `RELOAD YOUR GUN`/skeleton checkpoints with
+  save/resume parity. Hell Night service menus, YMZ audio, richer aim/reload-sensor
+  behavior, and 512×384 ArcRes gameplay checks remain.
 - **Total Vice:** regional AAB/JAD/UAC CHDs and AAC/EAC raw cue/bin dumps are pinned at
   the same 1 s color bars and 5-10 s solid-green stop screen as MAME (MAME flags
   AAB/JAD/UAC clones not working/BAD_DUMP), with save/resume parity; working regional
@@ -547,8 +548,19 @@ moves from the 46/48 s door cinematic through the 50-52 s transition into the 55
 gameplay `RELOAD YOUR GUN` state, confirming the `M2KonamiIo` gun X/Y ADC and trigger
 path in a real title. Media-gated `M2EvilNightGunTests` pins 46-65 s exact-ms frame
 hashes and saves at 55 s then resumes to 65 s with byte-identical frames, audio, and
-state; Hell Night shooting/reload parity and broader aiming/gameplay depth remain open.
-Machine state remains version 29.
+state; broader aiming/gameplay depth remains open. Machine state remains version 29.
+
+**Update 2026-12-31 (Hell Night gun input):** Hell Night with centered 512x384
+light-gun coordinates (`GunX=256`, `GunY=192`) and the same 100 ms trigger pulse every
+500 ms from 44 s moves through the 44-55 s cutscene and the 58-65 s skeleton
+gameplay/`RELOAD YOUR GUN` state; the 60-63 s frames include the `INSERT COINS`
+overlay. Media-gated `M2HellNightGunTests` pins 44-65 s exact-ms frame hashes and saves
+at 55 s then resumes to 65 s with byte-identical frames, audio, and state. A local
+ignored MAME multi-trigger plugin run (MAME's default light-gun coordinates are
+(256,192)) is pixel-identical at 44/46/48/50/52/55/60/63 s; 58 s differs only by 202
+pixels in the lower-left shell-ejection animation (programmatic trigger applies on
+MAME's next input frame) and 65 s matches MAME at 64.99 s while MAME's 65.009 s snapshot
+lands on the next skeleton animation frame. Machine state remains version 29.
 
 **Update 2026-12-31 (Battle Tryst service menu):** a 200 ms `Service` pulse at 22 s
 opens the service `MAIN MENU` (default cursor `GAME MODE`); a 200 ms Up pulse at 24 s
@@ -878,7 +890,8 @@ Test expansion targets:
    Evil Night/Hell Night coin-start/Chapter 1 gameplay checkpoints, Heat of Eleven
    '98 team-select/view/bracket/match kickoff gameplay checkpoints, Total Vice
    regional shared-stop checkpoints, an Evil Night gun-coordinate/trigger/reload
-   checkpoint, and a Battle Tryst service-menu BOOKKEEPING clock checkpoint. Next home
+   checkpoint, a Hell Night gun-coordinate/trigger/skeleton checkpoint, and a Battle
+   Tryst service-menu BOOKKEEPING clock checkpoint. Next home
    work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
    remaining audio work is other-title audio validation (MPEG-1 Layer II audio now has

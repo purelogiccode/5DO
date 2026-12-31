@@ -471,8 +471,17 @@ they are local-only and must not be committed because they contain game code.
   500 ms from 44 s, the core moves through the 46/48 s door cinematic, 50-52 s
   transition, and 55-65 s gameplay `RELOAD YOUR GUN` state; exact-ms 46-65 s hashes are
   pinned and save at 55 s resumed to 65 s is byte-identical for frames, audio, and
-  state (MAME does not yet have gun-coordinate and multi-trigger injection for a
-  moving-gameplay hash comparison). Heat of Eleven '98 now also has a media-gated
+  state (a moving-gameplay Evil Night hash comparison against MAME remains open).
+  Hell Night gun input is exercised by `M2HellNightGunTests`: centered 512x384
+  coordinates (`GunX=256`, `GunY=192`) and 100 ms trigger pulses every 500 ms from 44 s
+  move through the 44-55 s cutscene and 58-65 s skeleton gameplay/`RELOAD YOUR GUN`
+  state; exact-ms 44-65 s hashes are pinned and save at 55 s resumed to 65 s is
+  byte-identical for frames, audio, and state. A local ignored MAME multi-trigger plugin
+  run (MAME's default light-gun coordinates are 256,192) is pixel-identical at
+  44/46/48/50/52/55/60/63 s; 58 s differs only by 202 pixels in the lower-left
+  shell-ejection animation (the programmatic trigger applies on MAME's next input frame)
+  and 65 s matches MAME's 64.99 s frame while MAME's 65.009 s callback lands on the next
+  skeleton animation frame. Heat of Eleven '98 now also has a media-gated
   `M2HeatOfElevenGameplayTests` checkpoint: coin at 24 s, start at 25 s, and P1 Button A
   at 27 s (200 ms holds) select Brazil on team select, pass SELECT A VIEW (countdown 8
   to 0), GROUP A ROUND 1, Brazil vs Scotland VS, and enter match kickoff gameplay
@@ -485,8 +494,9 @@ they are local-only and must not be committed because they contain game code.
   Evil Night and Hell Night still need service-menu validation (Heat's Japan team
   soft-lock and longer gameplay also remain open); Battle Tryst MPEG-1 video
   decoding and end-to-end VDU display hashes/save-resume parity are implemented and
-  locally validated (see the MPEG section below), while deeper gun aiming/shooting and
-  other-title gameplay checkpoints remain; MPEG Layer II audio has a standalone pure-C#
+  locally validated (see the MPEG section below), while richer light-gun
+  aiming/reload-sensor behavior and other-title gameplay checkpoints remain; MPEG Layer
+  II audio has a standalone pure-C#
   decoder validated against ffmpeg.
 - Total Vice regional coverage (`M2TotalViceRegionalTests`): local AAB (`totlvica.zip` +
   `639aab01.chd`), JAD (`totlvicj.zip` + `639jad01.chd`), and UAC (`totlvicu.zip` +
