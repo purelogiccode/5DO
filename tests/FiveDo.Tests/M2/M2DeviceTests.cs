@@ -602,6 +602,25 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void Cde_ByteAndHalfwordWritesPreserveAdjacentRegisterLanes()
+    {
+        var cde = new M2Cde(new M2Scheduler(), new M2Bus());
+        cde.WriteUInt32(0x00C, 0x1234_5678);
+        cde.WriteUInt16(0x00C, 0xABCD);
+        Assert.Equal(0xABCD_5678u, cde.ReadUInt32(0x00C));
+        cde.WriteByte(0x00F, 0x9A);
+        Assert.Equal(0xABCD_569Au, cde.ReadUInt32(0x00C));
+
+        var home = new M2Machine(M2BoardConfig.CreateHomeFz35s(), new byte[0x200]);
+        home.Cde.WriteUInt32(0x204, 0x0000_0080);
+        home.Cde.WriteByte(0x205, 0x01);
+        Assert.Equal(0x0001_0080u, home.Cde.ReadUInt32(0x204));
+        home.Cde.WriteUInt32(0x30, 0x11);
+        home.Cde.WriteByte(0x33, 0x15);
+        Assert.Equal(0x15u, home.Cde.ReadUInt32(0x30));
+    }
+
+    [Fact]
     public void Cde_RejectsUnsupportedDmaModes()
     {
         var bus = new M2Bus();

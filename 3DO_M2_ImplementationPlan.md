@@ -55,8 +55,9 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 198 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
-  tests, a compressed-TEXLOAD string/run/transparent group test, 6 SplitterJr home
+- **Validation:** 199 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+  tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
+  byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
   register readback/lane writes, Battle Tryst FMV display and input-script
   character-select/gameplay save/resume checkpoints, CDE
@@ -64,7 +65,7 @@ Landed on the branch:
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
   tests, 3 splitter-pod tests, 7 MPEG Layer II audio decoder tests, and 2 LCCD
-  digital-audio sector tests; 3,653 solution tests passing); all six arcade sets
+  digital-audio sector tests; 3,654 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -183,7 +184,10 @@ Landed on the branch:
   and multi-word big-endian TRAM bit packing); Battle Tryst character-select/VS
   backgrounds and portraits now render cleanly, and a synthetic group test covers
   offsets, constants, expansions, transparency, and word-crossing packing (198 M2
-  tests). The
+  tests). The 2026-12-31 CDE register-lane pass preserves adjacent lanes when byte or
+  16-bit bus writes update SDBG control, GPIO, BBLOCK, interrupt-enable, PCMCIA
+  configuration, and DMA descriptor registers, with a synthetic SDBG/BBLOCK lane-write
+  test (199 M2 tests). The
   2026-12-31 home splitter-pod pass adds optional
   `SplitterEnabled` for the Portfolio 0x56 control-port splitter after the pads and
   before the peripheral pods: it emits the four-byte input block with the big-endian

@@ -599,8 +599,12 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
     {
         return alignedOffset switch
         {
+            RegSdbgCntl => _sdbgCntl,
             RegIntStatus => _intStatus,
             RegIntEnable => _intEnable,
+            RegGpio1 => _gpio1,
+            RegGpio2 => _gpio2,
+            RegBblock => _bblock,
             RegVisaDis => _visaDis,
             RegDev5Conf => _pcmcia.ReadDeviceConf(5),
             RegDev6Conf => _pcmcia.ReadDeviceConf(6),

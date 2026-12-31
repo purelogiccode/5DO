@@ -185,7 +185,7 @@ they are local-only and must not be committed because they contain game code.
   two-field `M2RasterPreset.HomeNtsc` 59.94 Hz timing with a 640x240 field preview and
   combined 640x480 480i frames, `M2Cde.HomeSystemConfig` active-low straps, and the
   control port with a virtual M2 control pad).
-- `tests/FiveDo.Tests/M2` now has 198 passing tests covering scheduler ordering/state,
+- `tests/FiveDo.Tests/M2` now has 199 passing tests covering scheduler ordering/state,
   bus zero-fill/observers, CPU interrupts/decrementer/POW/ESA-DSA/exception bases and
   MAME PowerPC 602 cycle timing (multi-cycle stalls, branch folding and pending-cycle
   state), EEPROM protection reads (big-endian 93C46 image), Konami I/O/light guns,
@@ -595,7 +595,10 @@ they are local-only and must not be committed because they contain game code.
   tests cover 8/16-bit PowerBus-to-BioBus writes and address/count readback, chained
   next descriptors, PCMCIA card-memory DMA writes with fixed I/O addressing, and
   machine state round-trip of a pending chained write; machine state remained version
-  14 for that pass.
+  14 for that pass. CDE byte/halfword bus writes now read back SDBG control, GPIO1/2,
+  BBLOCK, interrupt-enable, PCMCIA configuration, and DMA registers before inserting
+  their lane so adjacent bytes are preserved; a committed test covers 16/8-bit SDBG
+  and BBLOCK writes.
 - Control-port output evidence: Portfolio's `EventBroker`/`ControlPadDriver` pack the
   M2 pad two-bit audio channel setting into the final output byte of the `CPOA` buffer,
   and `ControlPadDriver` checks input byte 2 bit 0 for audio-controller capability.
@@ -763,7 +766,7 @@ they are local-only and must not be committed because they contain game code.
     resume to 16.5 s with byte-identical final state). The Battle Tryst test also
     pins non-black rendered VDU display frame hashes at 15.6 s (`0x6758F90E`, 106,450
     non-black pixels) and 16.5 s (`0xC0AAF000`, 106,258 non-black pixels) and verifies
-    restored display parity. Total M2 tests: 198 passing.
+    restored display parity. Total M2 tests: 199 passing.
 - MAME itself still only stubs `m2_mpeg_device`; the local MiSTer helper was used as
   a conformance oracle only (GPL-3 tree not translated). Design/register details are
   in `docs/M2MpegDesign.md`. The standalone `M2Mpeg1AudioDecoder` now implements

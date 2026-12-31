@@ -397,7 +397,9 @@ descriptors, and `M2LccdDrive` (original-C# LCCD protocol backed by
 2352-byte raw audio blocks when `CD_SECTORFORMAT` selects `DA_SECTOR`/digital
 audio). Home boards set `HasLccd = true`, `HasMicroSlot = true`, and
 `HasPcmcia = true`; arcade boards keep the MAME-compatible micro-slot stub, no LCCD and
-cardless PCMCIA registers so their existing boot path is unchanged. CDE reset preserves
+cardless PCMCIA registers so their existing boot path is unchanged. Byte and 16-bit
+CDE register writes preserve adjacent lanes across SDBG control, GPIO, BBLOCK,
+interrupt-enable, PCMCIA configuration, and DMA descriptor registers. CDE reset preserves
 CPU state via `PowerPc602.SoftReset()` so the FZ-35S soft-reset DIPIR path can resume.
 `M2Cde` optionally attaches a Dallas/LoneStar 64-bit unique-ID ROM (`UniqueIdRom`);
 `CDE_UNIQ_ID_CMD` decodes reset/write/read slots, the reset readback distinguishes a
