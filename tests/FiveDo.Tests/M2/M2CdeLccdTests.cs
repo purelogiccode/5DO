@@ -212,6 +212,62 @@ public sealed class M2CdeLccdTests
     }
 
     [Fact]
+    public void Lccd_StreamsDigitalAudioSectorBlocksInAudioFormat()
+    {
+        var scheduler = new M2Scheduler();
+        var source = new AudioDiscSource();
+        var drive = new M2LccdDrive(scheduler, source);
+        var blocks = new List<byte[]>();
+        drive.DataBlockHandler = blocks.Add;
+
+        SendDriveCommand(drive, 0x06, 0x00, 0x00);
+        SendDriveCommand(drive, 0x09, 0x00, 0x00, 0x96);
+        SendDriveCommand(drive, 0x08, 0x03);
+        scheduler.Advance(M2Timing.FromMilliseconds(4));
+
+        byte[] expected = new byte[2352];
+        source.ReadTrackSector(0, expected);
+        Assert.Single(blocks);
+        Assert.Equal(expected, blocks[0]);
+
+        scheduler.Advance(M2Timing.FromMilliseconds(4));
+        byte[] expectedNext = new byte[2352];
+        source.ReadTrackSector(1, expectedNext);
+        Assert.Equal(2, blocks.Count);
+        Assert.Equal(expectedNext, blocks[1]);
+    }
+
+    [Fact]
+    public void Cde_StreamsDigitalAudioSectorBlockThroughCdDma()
+    {
+        var source = new AudioDiscSource();
+        M2Cde cde = CreateCde(out M2Scheduler scheduler, out M2Memory ram, source);
+        cde.WriteUInt32(0x700, 0xFFFF_FFFF);
+        cde.WriteUInt32(0x308, 0x4000_0000);
+        cde.WriteUInt32(0x30C, 2352);
+        cde.WriteUInt32(0x318, 0x4000_1000);
+        cde.WriteUInt32(0x31C, 2352);
+        cde.WriteUInt32(0x300, 0x20);
+        cde.WriteUInt32(0x300, 0x40);
+        cde.WriteUInt32(0x300, 0x80);
+
+        WriteCdCommand(cde, scheduler, 0x08, 0x02);
+        WriteCdCommand(cde, scheduler, 0x06, 0x00, 0x00);
+        WriteCdCommand(cde, scheduler, 0x09, 0x00, 0x00, 150);
+        WriteCdCommand(cde, scheduler, 0x08, 0x03);
+        scheduler.Advance(M2Timing.FromMilliseconds(4));
+
+        byte[] expected = new byte[2352];
+        source.ReadTrackSector(0, expected);
+        for (int i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], ram.ReadByte((uint)i));
+        }
+
+        Assert.NotEqual(0u, cde.InterruptStatus & 0x400u);
+    }
+
+    [Fact]
     public void Cde_DallasUniqueIdFollowsPortfolioLoneStarSequence()
     {
         Assert.Equal(0x0A00_0000_0000_0101ul, M2Cde.CreateDallasUniqueId(1));
@@ -453,6 +509,41 @@ public sealed class M2CdeLccdTests
 
         public void Dispose()
         {
+        }
+    }
+
+    private sealed class AudioDiscSource : ITrackedDiscSource
+    {
+        public IReadOnlyList<DiscTrack> Tracks { get; } =
+            [new DiscTrack(1, DiscTrackKind.Audio, 0, 2, 2352)];
+
+        public int TotalSectorCount => 2;
+
+        public int SectorCount => 2;
+
+        public int SectorSize => 2352;
+
+        public void ReadSector(int lba, Span<byte> destination)
+        {
+            FillAudioSector(lba, destination);
+        }
+
+        public int ReadTrackSector(int lba, Span<byte> destination)
+        {
+            FillAudioSector(lba, destination[..2352]);
+            return 2352;
+        }
+
+        public void Dispose()
+        {
+        }
+
+        private static void FillAudioSector(int lba, Span<byte> destination)
+        {
+            for (int i = 0; i < destination.Length; i++)
+            {
+                destination[i] = (byte)((lba * 53) + (i * 3));
+            }
         }
     }
 }

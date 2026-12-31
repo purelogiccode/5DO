@@ -733,7 +733,7 @@ they are local-only and must not be committed because they contain game code.
     resume to 16.5 s with byte-identical final state). The Battle Tryst test also
     pins non-black rendered VDU display frame hashes at 15.6 s (`0x6758F90E`, 106,450
     non-black pixels) and 16.5 s (`0xC0AAF000`, 106,258 non-black pixels) and verifies
-    restored display parity. Total M2 tests: 191 passing.
+    restored display parity. Total M2 tests: 193 passing.
 - MAME itself still only stubs `m2_mpeg_device`; the local MiSTer helper was used as
   a conformance oracle only (GPL-3 tree not translated). Design/register details are
   in `docs/M2MpegDesign.md`. The standalone `M2Mpeg1AudioDecoder` now implements

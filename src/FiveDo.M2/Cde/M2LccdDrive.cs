@@ -53,6 +53,7 @@ internal sealed class M2LccdDrive : IM2Stateful
     private const byte SwitchClose = 0x02;
 
     private const int DiscBlockLength = 2344;
+    private const int AudioBlockLength = 2352;
     private const int WDataPatternLength = 16_384;
     private const int WDataChunkLength = 64;
 
@@ -452,16 +453,13 @@ internal sealed class M2LccdDrive : IM2Stateful
         }
 
         bool audioFormat = (_sectorFormat & 0xE0) == 0;
-        if (!audioFormat)
+        byte[]? block = audioFormat ? BuildAudioBlock(_currentLba) : BuildDiscBlock(_currentLba);
+        if (block is not null)
         {
-            byte[]? block = BuildDiscBlock(_currentLba);
-            if (block is not null)
-            {
-                DataBlockHandler?.Invoke(block);
-            }
-
-            _currentLba++;
+            DataBlockHandler?.Invoke(block);
         }
+
+        _currentLba++;
 
         if (_qReportMode >= ReportEnable)
         {
@@ -542,6 +540,23 @@ internal sealed class M2LccdDrive : IM2Stateful
         block[2342] = frames;
         block[2343] = 0x00;
         return block;
+    }
+
+    private byte[]? BuildAudioBlock(uint absoluteBlock)
+    {
+        if (!_disc.Exists || absoluteBlock < 150)
+        {
+            return null;
+        }
+
+        uint lba = absoluteBlock - 150;
+        if (lba >= _disc.TotalSectors)
+        {
+            return null;
+        }
+
+        byte[] block = new byte[AudioBlockLength];
+        return _disc.ReadRawSector(lba, block) ? block : null;
     }
 
     private byte[] BuildQCodeReport()

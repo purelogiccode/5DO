@@ -54,13 +54,14 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 191 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 193 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, 6 SplitterJr home battery/RTC tests, 5 home MicroSlot storage tests, VDU
   register readback/lane writes, Battle Tryst FMV display checkpoints, CDE
   Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, DSPP
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
-  tests, and 7 MPEG Layer II audio decoder tests; 3,646 solution tests passing); all six arcade sets
+  tests, 7 MPEG Layer II audio decoder tests, and 2 LCCD digital-audio sector tests;
+  3,648 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -382,6 +383,14 @@ Konami boot behavior is unchanged. State version 10 serializes CD FIFOs, counter
 DMA descriptors, and drive state; unit tests cover CD batching, TOC reports, WData
 energy, sector DMA, and round-trip state. Portfolio OS docs/source were used only as
 behavioral reference; the implementation is original C#.
+
+**Update 2026-12-31:** `M2LccdDrive` now streams raw 2352-byte audio sectors when
+`CD_SECTORFORMAT` selects `DA_SECTOR`/digital audio (format value `0x00`) and
+advances the current LBA for audio playback, matching Portfolio's `cd_BlockLength`
+and `CopySectorData`/`cdrom` expectations; Mode 1 data formats keep the existing
+2344-byte block path. Two new tests cover direct LCCD audio sector blocks and CDE
+CD-DMA channel 0 transmission. Subcode channel streaming for `blockLength >= 2436`
+remains open. Machine state remains version 26.
 
 ### E2. Home video and boot completion
 - ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
