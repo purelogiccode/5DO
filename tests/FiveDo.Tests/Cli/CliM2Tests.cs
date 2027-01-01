@@ -66,6 +66,7 @@ public sealed class CliM2Tests
         {
             string statePath = Path.Combine(directory, "slot-00.m2state");
             string framePath = Path.Combine(directory, "frame.png");
+            string wavPath = Path.Combine(directory, "audio.wav");
             string nvramDirectory = Path.Combine(directory, "nvram");
             CliResult result = Invoke(
                 "m2",
@@ -74,11 +75,13 @@ public sealed class CliM2Tests
                 "--disc",
                 chd,
                 "--frames",
-                "2",
+                "5",
                 "--state-out",
                 statePath,
                 "--frame-out",
                 framePath,
+                "--wav-out",
+                wavPath,
                 "--nvram-dir",
                 nvramDirectory,
                 "--json");
@@ -87,10 +90,21 @@ public sealed class CliM2Tests
             JsonElement root = json.RootElement;
             Assert.True(root.GetProperty("ok").GetBoolean());
             Assert.Equal("polystar", root.GetProperty("setName").GetString());
-            Assert.Equal(2, root.GetProperty("frames").GetInt32());
+            Assert.Equal(5, root.GetProperty("frames").GetInt32());
             Assert.True(File.Exists(statePath));
             Assert.True(File.Exists(framePath));
+            Assert.True(File.Exists(wavPath));
+            Assert.True(new FileInfo(wavPath).Length > 44);
             Assert.True(File.Exists(Path.Combine(nvramDirectory, "M2", "M2_POLYSTAR", "eeprom.bin")));
+
+            CliResult inspect = Invoke("m2", "state", "inspect", statePath, "--json");
+            Assert.Equal(0, inspect.Code);
+            using JsonDocument inspectJson = JsonDocument.Parse(inspect.Output);
+            JsonElement inspectRoot = inspectJson.RootElement;
+            Assert.True(inspectRoot.GetProperty("ok").GetBoolean());
+            Assert.Equal(1, inspectRoot.GetProperty("formatVersion").GetInt32());
+            Assert.Equal("polystar", inspectRoot.GetProperty("setName").GetString());
+            Assert.True(inspectRoot.GetProperty("payloadBytes").GetInt32() > 0);
         }
         finally
         {

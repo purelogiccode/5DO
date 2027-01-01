@@ -1972,9 +1972,10 @@ internal static class Program
         Console.WriteLine("                                       Show a 3DO M2 set's board, ROM entries, and optional disc.");
         Console.WriteLine("  m2 verify <romzip> [--disc path] [--set name] [--json]");
         Console.WriteLine("                                       Validate a 3DO M2 ROM ZIP and optional disc image.");
+        Console.WriteLine("  m2 state inspect <path> [--json]     Show a 3DO M2 state container's set and payload size.");
         Console.WriteLine("  m2 run <romzip> [--disc path] [--set name] [--frames N] [--state-in path] [--state-out path]");
-        Console.WriteLine("                   [--frame-out path.png] [--nvram-dir dir] [--json]");
-        Console.WriteLine("                                       Run the pure C# 3DO M2 core headless and save state/frame/NVRAM.");
+        Console.WriteLine("                   [--frame-out path.png] [--wav-out path.wav] [--nvram-dir dir] [--json]");
+        Console.WriteLine("                                       Run the pure C# 3DO M2 core headless and save state/frame/audio/NVRAM.");
         Console.WriteLine("  info <disc> [--json]                 Disc geometry, volume header, and game ID.");
         Console.WriteLine("  gamedb stats [folder] [--json]       Embedded game-database count and local coverage.");
         Console.WriteLine("  gamedb scan <folder> --out path      Derive XML records from disc IDs and filenames.");

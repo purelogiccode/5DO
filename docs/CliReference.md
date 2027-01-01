@@ -1651,10 +1651,13 @@ user-supplied MAME ROM ZIPs and optional disc images; no ROM/BIOS/CHD data is bu
 5do m2 info polystar.zip --disc 623jaa02.chd --json
 5do m2 verify polystar.zip --disc 623jaa02.chd --json
 
-# Run frames, save a state, frame PNG, and persisted NVRAM
+# Run frames, save a state, frame PNG, WAV audio, and persisted NVRAM
 5do m2 run polystar.zip --disc 623jaa02.chd --frames 300 `
   --state-out artifacts/m2/polystar.m2state --frame-out artifacts/m2/polystar.png `
-  --nvram-dir artifacts/m2/nvram --json
+  --wav-out artifacts/m2/polystar.wav --nvram-dir artifacts/m2/nvram --json
+
+# Inspect a state container header
+5do m2 state inspect artifacts/m2/polystar.m2state --json
 
 # Resume from a state
 5do m2 run polystar.zip --disc 623jaa02.chd --frames 120 `
@@ -1666,6 +1669,8 @@ user-supplied MAME ROM ZIPs and optional disc images; no ROM/BIOS/CHD data is bu
   `btltrysta`, `heatof11`, `evilngt`, `hellngt`, `3do_m2`).
 - `--frames N` counts presented frames (combined 480i frames count once).
 - `--frame-out` writes the final visible area as a PNG.
+- `--wav-out` captures the 44.1 kHz stereo mixed output to a 16-bit WAV while running.
+- `m2 state inspect <path>` reads the `5DOM2ST` header without restoring the state.
 - `--nvram-dir` is the NVRAM root; persisted files live under
   `<root>/M2/M2_<SET>/` (`eeprom.bin`, `timekeeper.bin`, `battery.bin`).
 - `--state-in`/`--state-out` use the `5DOM2ST` container (`M2StateFile`), which rejects

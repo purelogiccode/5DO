@@ -240,9 +240,9 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     keyboard/mouse light-gun/gamepad input (D-pad/left stick, face/shoulder buttons,
     triggers, Start/Select), live OpenAL audio, pause/resume/reset/stop, header Save/Load
     State with 10 slots, screenshots, and automatic NVRAM persistence on pause/stop;
-    `M2StateFile`/`M2NvramStore`/`M2StoragePaths`; CLI `m2 info|verify|run`
-    with `--state-in`/`--state-out`/`--frame-out`; host loader/runner/persistence/CLI
-    tests.
+    `M2StateFile`/`M2NvramStore`/`M2StoragePaths`; CLI `m2 info|verify|run|state inspect`
+    with `--state-in`/`--state-out`/`--frame-out`/`--wav-out`; host loader/runner/
+    persistence/CLI tests.
   - Remaining:
     - [X] Add a narrow M2 session/runner abstraction and raw-frame presenter.
     - [X] Add M2 save-state and NVRAM persistence (EEPROM/timekeeper/battery) with

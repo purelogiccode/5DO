@@ -25,6 +25,7 @@ namespace FiveDo.Cli;
 [JsonSerializable(typeof(CliM2InfoResult))]
 [JsonSerializable(typeof(CliM2VerifyResult))]
 [JsonSerializable(typeof(CliM2RunResult))]
+[JsonSerializable(typeof(CliM2StateInfoResult))]
 [JsonSerializable(typeof(CliInfoResult))]
 [JsonSerializable(typeof(CliGameDbResult))]
 [JsonSerializable(typeof(CliDiscTracksResult))]

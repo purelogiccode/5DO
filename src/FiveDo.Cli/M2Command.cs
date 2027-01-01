@@ -21,6 +21,17 @@ internal static class M2Command
         }
 
         var subcommand = args[1].ToLowerInvariant();
+        if (string.Equals(subcommand, "state", StringComparison.Ordinal))
+        {
+            if (args.Length < 3 || !string.Equals(args[2], "inspect", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("m2 state needs 'inspect <path>'.", nameof(args));
+            }
+
+            ParsedOptions stateOptions = Parse(args, startIndex: 3);
+            return InspectState(stateOptions);
+        }
+
         ParsedOptions options = Parse(args, startIndex: 2);
         var romZip = options.Positional
             ?? throw new ArgumentException($"m2 {subcommand} needs a 3DO M2 ROM ZIP path.", nameof(args));
@@ -32,8 +43,38 @@ internal static class M2Command
             "info" => Info(options, romZip, discPath, boardName),
             "verify" => Verify(options, romZip, discPath, boardName),
             "run" => RunFrames(options, romZip, discPath, boardName),
-            _ => throw new ArgumentException($"Unknown m2 subcommand '{subcommand}'. Use info, verify, or run.", nameof(args)),
+            _ => throw new ArgumentException(
+                $"Unknown m2 subcommand '{subcommand}'. Use info, verify, run, or state inspect.",
+                nameof(args)),
         };
+    }
+
+    private static int InspectState(ParsedOptions options)
+    {
+        var path = options.Positional
+            ?? throw new ArgumentException("m2 state inspect needs a state file path.", nameof(options));
+        M2StateInfo info = M2StateFile.ReadInfo(path);
+        var result = new CliM2StateInfoResult(
+            Ok: true,
+            Path: Path.GetFullPath(path),
+            FormatVersion: info.FormatVersion,
+            SetName: info.SetName,
+            PayloadBytes: info.PayloadBytes,
+            FileBytes: new FileInfo(path).Length);
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(result, CliJsonContext.Default.CliM2StateInfoResult));
+        }
+        else
+        {
+            Console.WriteLine($"path:         {result.Path}");
+            Console.WriteLine($"format:       {result.FormatVersion}");
+            Console.WriteLine($"set:          {result.SetName}");
+            Console.WriteLine($"payload:      {result.PayloadBytes} bytes");
+            Console.WriteLine($"file size:    {result.FileBytes} bytes");
+        }
+
+        return 0;
     }
 
     private static int Info(ParsedOptions options, string romZip, string? discPath, string? boardName)
@@ -114,11 +155,18 @@ internal static class M2Command
         var stateIn = options.Get("--state-in");
         var stateOut = options.Get("--state-out");
         var frameOut = options.Get("--frame-out");
+        var wavOut = options.Get("--wav-out");
         var nvramRoot = options.Get("--nvram-dir") ?? AppSettingsStore.DefaultDirectory;
         using M2LoadedMedia media = M2MediaLoader.Load(romZip, discPath, boardName);
         var nvramDirectory = M2StoragePaths.ResolveNvramDirectory(nvramRoot, media.Board.SetName);
         M2NvramImages nvram = M2NvramStore.Load(nvramDirectory);
         using var session = new M2Session(media, nvram);
+        using M2WavAudioSink? wavSink = string.IsNullOrWhiteSpace(wavOut) ? null : new M2WavAudioSink(wavOut);
+        if (wavSink is not null)
+        {
+            session.Machine.AudioSink = wavSink;
+        }
+
         if (!string.IsNullOrWhiteSpace(stateIn))
         {
             M2StateFile.Load(stateIn, session.Machine);
@@ -142,6 +190,8 @@ internal static class M2Command
         }
 
         clock.Stop();
+        session.Machine.AudioSink = null;
+        wavSink?.Dispose();
         if (!string.IsNullOrWhiteSpace(stateOut))
         {
             M2StateFile.Save(stateOut, session.Machine, Logger);
@@ -167,6 +217,7 @@ internal static class M2Command
             StateIn: stateIn,
             StateOut: stateOut,
             FrameOut: frameOut,
+            WavOut: wavOut,
             NvramDirectory: nvramDirectory);
         if (options.Json)
         {
@@ -191,6 +242,11 @@ internal static class M2Command
             if (result.FrameOut is not null)
             {
                 Console.WriteLine($"frame out:   {result.FrameOut}");
+            }
+
+            if (result.WavOut is not null)
+            {
+                Console.WriteLine($"wav out:     {result.WavOut}");
             }
 
             Console.WriteLine($"nvram dir:   {result.NvramDirectory}");

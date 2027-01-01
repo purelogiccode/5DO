@@ -41,4 +41,13 @@ internal sealed record CliM2RunResult(
     string? StateIn,
     string? StateOut,
     string? FrameOut,
+    string? WavOut,
     string NvramDirectory);
+
+internal sealed record CliM2StateInfoResult(
+    bool Ok,
+    string Path,
+    int FormatVersion,
+    string SetName,
+    int PayloadBytes,
+    long FileBytes);
