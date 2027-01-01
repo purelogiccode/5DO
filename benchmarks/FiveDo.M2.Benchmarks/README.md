@@ -44,6 +44,7 @@ Options:
 - `--warmup N` — warmup frames (or millions of CPU cycles); not valid with `--state-in`
 - `--render` — attach a VDU frame sink for synthetic machine/local runs
 - `--state-in PATH` — local modes: restore a `5DOM2ST` state before running
+- `--state-out PATH` — local modes: save the end-of-run `5DOM2ST` state locally
 - `--input-profile NAME` — local modes: apply a built-in scripted input timeline
 - `--counters` — attach host-only performance counters and include them in JSON
 - `--timings` — collect optional host-only phase timings (`--timings` never affects checksums)
@@ -147,16 +148,25 @@ reference and record new reference runs with full host inventory.
 Local artifacts are kept under gitignored `artifacts/m2-bench/{runs,traces,states}`.
 
 ```powershell
-# CPU sampling (relative shares; absolute timings change under sampling)
-dotnet-trace collect --profile cpu-sampling --output artifacts/m2-bench/traces/polystar.nettrace -- `
-  dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release --no-build -- --mode polystar --frames 950 --render
-dotnet-trace report topN artifacts/m2-bench/traces/polystar.nettrace --number 50
+# Create a local gameplay state at an exact emulated time (state stays under artifacts/)
+dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release --no-build -- `
+  --mode polystar --input-profile polystar-gameplay --duration-ms 28000 `
+  --state-out artifacts/m2-bench/states/polystar-28000.m2state --json
+
+# CPU sampling on Windows/.NET 9+ (dotnet-sampled-thread-time; cpu-sampling is collect-linux only)
+dotnet-trace collect --profile dotnet-sampled-thread-time --output artifacts/m2-bench/traces/polystar.nettrace -- `
+  dotnet benchmarks/FiveDo.M2.Benchmarks/bin/Release/net11.0/FiveDo.M2.Benchmarks.dll --mode polystar --frames 950 --json
+dotnet-trace report artifacts/m2-bench/traces/polystar.nettrace topN --number 50 --inclusive
 
 # Counters + optional phase timings for attribution
 dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release --no-build -- `
-  --mode polystar --state-in artifacts/m2-bench/states/polystar-28s.m2state `
+  --mode polystar --state-in artifacts/m2-bench/states/polystar-28000.m2state `
   --input-profile polystar-gameplay --duration-ms 14000 --counters --timings --json
 ```
+
+Note: EventPipe `dotnet-sampled-thread-time` includes many idle thread-pool stacks and
+dynamic JIT frames are only partially symbolized; use it to rank methods, and use
+`--timings`/`--counters` for quantitative shares.
 
 Counters reported by `--counters`: per-CPU block-cache lookups/hits/misses, local dispatches,
 block compilations/recompiles, JIT compile count/time/failures, JIT/interpreter block entries
@@ -170,20 +180,127 @@ accesses. `--timings` reports `cpu1Ms`, `cpu2Ms`, `dsppMs`, `schedulerMs`, `teEx
 example `bda-dac`, `vdu-frame`, `mpeg-parse`, `cde-dma1`, `cr589-busy`). Categories may
 nest: TE execution runs inside CPU time and timer callbacks run inside scheduler time.
 
-## Hotspot ledger (Phase 1 template)
+## Phase 1 results - variance, attribution, hotspots (2027-01-01)
 
-Keep local traces/states in `artifacts/m2-bench/`; record committed measurements and the
-ranked ledger here.
+Local artifacts (gitignored): `artifacts/m2-bench/phase1/{variance,attribution,states,traces,counters}`.
+All runs were sequential Release headless runs on the reference host above.
 
-### Run log
+### 5-run baseline variance
 
-| Commit | Date | Host | Scenario | Flags | Elapsed ms | ms/unit | Real-time | Checksum | Notes |
-|---|---|---|---|---|---:|---:|---:|---|---|
+Each scenario ran five times. Run 1 was a cold first pass after idle/storage cache
+misses; warm statistics use runs 2-5. Report medians of warm runs for gate comparisons
+(one discarded warmup run per scenario).
+
+| Workload | All-5 median | All-5 min-max | CV | Warm-4 median | Warm-4 min-max | Checksum |
+|---|---:|---:|---:|---:|---:|---|
+| `cpu/synthetic-ppc602-mix` | 203.543 ms | 181.959-259.272 ms | 13.7% | 201.683 ms | 181.959-209.372 ms | `40001010:6A5A2920` |
+| `te/solid-shaded-30720tri-640x240` | 131.074 ms | 98.904-139.403 ms | 12.7% | 130.503 ms | 98.904-134.837 ms | `FFB39FFD889D3139` |
+| `te/textured-point-1024tri-640x240` | 53.011 ms | 48.918-61.341 ms | 11.4% | 51.043 ms | 48.918-61.256 ms | `9A2AD1A03311AB86` |
+| `machine/synthetic-busy-loop` | 2392.737 ms | 1970.799-2741.236 ms | 12.7% | 2346.920 ms | 1970.799-2651.572 ms | `FFF00118:FFF00118:C0CA990` |
+| `polystar` attract 950 f | 31506.228 ms | 31260.623-41565.316 ms | 13.4% | 31403.870 ms (0.510x) | 31260.623-31962.541 ms | `400BC8E8:400BDB04:1DBCA925` |
+| `totlvice` attract 950 f | 27851.255 ms | 27442.838-28449.431 ms | 1.4% | 27816.062 ms (0.575x) | 27442.838-28161.444 ms | `4005BD68:40010F0C:BDE36783` |
+
+The first run was an outlier (+32% on Polystars: 41.57 s vs 31.40 s warm median) due to
+cold storage/cache effects; the committed baseline JSON was captured on single cold passes
+and is therefore conservative for local modes. `machine` shows ~13% variance even warm,
+so gate comparisons need medians and a calibrated threshold.
+
+### Commit attribution (Polystars / Total Vice 950 f)
+
+One warm run per commit in detached scratch worktrees; `--mode all` also captured. CPU and
+machine columns use each commit's own benchmark harness and are not directly comparable
+across harness versions; Polystars/Total Vice timings are the attribution basis.
+
+| Commit | Date | CPU | Machine | Polystars 950 f | Ratio | Total Vice 950 f | Ratio | Notes |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| `0af2bc26` | 2026-12-22 | 235.962 ms (38.53 MIPS) | 6316.07 ms (0.480x) | 27175.57 ms | 0.5889x | 25850.59 ms | 0.6191x | pre-JIT baseline |
+| `7991492f` | 2026-12-22 | 241.980 ms (37.57 MIPS) | 2097.87 ms (1.445x) | 17174.10 ms | 0.9319x | 14991.98 ms | 1.0675x | JIT + batched scheduling + TE hot paths |
+| `5afd5e47` | 2026-12-30 | 244.097 ms (37.24 MIPS) | 2153.04 ms (1.408x) | 17269.36 ms | 0.9267x | 15071.00 ms | 1.0619x | Polystars hash `FE54B3F5` here; later restored |
+| `a4d0341c` | 2026-12-31 | 188.530 ms (48.22 MIPS) | 2395.47 ms (1.266x) | 38492.14 ms | 0.4158x | 33660.88 ms | 0.4754x | **2.24x / 2.25x regression** |
+| `e9204258` | 2026-12-31 | 184.665 ms (49.23 MIPS) | 2363.64 ms (1.283x) | 38036.05 ms | 0.4208x | 34231.01 ms | 0.4675x | protection-only MMU + TLBs |
+| `7d368e2a` | 2026-12-31 | 182.746 ms (49.75 MIPS) | 2434.95 ms (1.245x) | 36974.51 ms | 0.4328x | 33700.48 ms | 0.4749x | PO translation cache |
+| `4d7d7851` | 2027-01-01 | 187.854 ms (48.39 MIPS) | 2123.34 ms (1.428x) | 31486.93 ms | 0.5083x | 28001.63 ms | 0.5715x | PO/TLB/dispatch optimization; ~18% recovery |
+| `f7791d51` | 2027-01-01 | 203.543 ms (44.66 MIPS) | 2392.74 ms (1.27x) | 31506.23 ms | 0.5080x | 27851.26 ms | 0.5746x | Phase 0 harness, warm median; matches `4d7d7851` speed |
+
+**Confirmed cause:** `a4d0341c` ("match PPC602 cache timing and save states") is the
+regression commit. It rewrote the PPC602 block/JIT/timing/TLB layers (2,615 insertions,
+1,512 deletions; added `PowerPc602.Tlb.cs`, block TLB validation, and the save-state
+timing/code-cache rewrite) and roughly halved speed on both titles; `e9204258` and
+`7d368e2a` add small changes, and `4d7d7851` recovers about 18%. Synthetic CPU MIPS does
+not show the regression, so the cost is in per-block dispatch/validation and per-access
+translation/cache-timing paths, not raw interpreter arithmetic.
+
+### Timed subsystem shares and counters
+
+Profiling runs (`--counters --timings`) on the reference host. Percentages are of wall
+elapsed; TE execute is nested inside CPU time (TE runs synchronously from CPU writes), so
+columns do not sum to 100%.
+
+| Scenario | Elapsed | CPU1 | CPU2 | DSPP | TE exec | Scheduler | Audio timer | MPEG timer |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Polystars attract 950 f | 32.57 s | 56.7% | 31.6% | 10.9% | 18.6% | 0.7% | 0.4% | 0% |
+| Total Vice attract 950 f | 29.22 s | 44.5% | 33.8% | 20.6% | 7.4% | 0.8% | 0.5% | 0% |
+| Polystars gameplay 28-42 s | 38.11 s | 61.2% | 26.5% | 11.6% | 32.9% | 0.5% | 0.3% | 0% |
+| Total Vice gameplay 28-40 s | 26.56 s | 48.1% | 29.1% | 21.8% | 18.6% | 0.7% | 0.5% | 0% |
+| Battle Tryst FMV 15-22 s | 18.04 s | 52.3% | 25.1% | 18.8% | 21.6% | 3.6% | 0.3% | 3.1% |
+| Evil Night gameplay 44-54 s | 25.18 s | 52.9% | 27.2% | 18.8% | 24.8% | 0.7% | 0.5% | 0% |
+
+State-based windows reproduce the test anchors: Polystars 28-42 s ends at
+`0x727BC213`, Total Vice 28-40 s at `0x1A1A395F`, and the 28 s state frames at
+`0x9731611B` / `0x28E87203`. VDU render is 0 in headless runs (no frame sink).
+
+Counter findings (attract `/` gameplay state runs unless noted):
+
+- **Interpreter fallback dominates despite few entries.** CPU1 interpreter blocks are only
+  1.9-3.7% of block entries (CPU2 <=0.9%), yet `ExecuteBlock` appears at 13-38% in
+  sampling. 96-99% of CPU1 interpreter entries are
+  `interpreterNotCompiledBlockEntries` (below the 16,384-hit compile threshold);
+  unsupported-opcode blocks are 1.4-3.9% of interpreter entries and compile failures are
+  zero. Top unsupported block opcodes are `0x1F/xo=0x1D3` (mtspr) and `0x11` (sc) plus a
+  handful of `0x1F` XO variants. Total JIT compile cost is tiny: 3.3-10.5 ms for 344-389
+  compiled blocks per run.
+- **Block dispatch/local chaining is costly.** CPU1 total block dispatches
+  (block-cache lookups + local dispatches) are 418.0M (32.4% local) Polystars attract,
+  395.4M (40.2%) Total Vice attract, 496.4M (3.6%) Polystars gameplay, 327.1M (30.2%) Total
+  Vice gameplay, 265.8M (2.3%) Battle Tryst FMV, 268.3M (24.1%) Evil Night gameplay.
+  CPU2 dispatches 280.0M-624.1M per window with ~0-1.8% local chaining; CPU2 repeatedly
+  polls through `GetBlock` for every dispatch. Sampling ranks `PowerPc602.RunToTime`
+  dispatch/validation work among the top exclusive frames in every trace.
+- **Translation/PO slow paths are a major CPU cost.** `dataTranslationSlowPaths /
+  dataTranslationRequests` is 14.1% Polystars attract, 27.2% Total Vice attract, 12.5%
+  Polystars gameplay, 11.1% Total Vice gameplay, 60.4% Battle Tryst FMV, 4.5% Evil Night
+  gameplay. `translationSlowPathCalls` is ~335-355M per 16 s attract run; architectural TLB
+  misses are 1.9-7.5% with 52k-198k software TLB refills; PO cache slow-path calls are
+  169k-452k. VTLB refills are only ~2 because protection-only mode uses the PO cache.
+- **Code-write tracking:** 15.3M-124.7M `NotifyCodeWrite` calls per window and 86k-828k
+  code-write invalidations; `ValidateHashBlock` is a small but visible dispatch child.
+- **Scheduling/device timers:** 311k-719k machine slices and 311k-720k timer events;
+  scheduler itself is 0.5-3.6% elapsed and audio/CD/DMA/MPEG timer callbacks are small
+  except MPEG in Battle Tryst FMV (3.1%). DSPP `RunCycles` is a separate 10.9-21.8% of
+  elapsed time; sampling ranks `DsppCore.ParseOperands`/`ExecuteArithmetic` and the
+  DAC/lofi resampler (`M2LofiResampler`, `M2DspDacStream`) among the DSPP/audio hotspots.
+- **TE:** `M2TriangleEngine.WalkSpan`/`WalkEdges`/`GetTextureColor`/blends are a leading
+  hotspot throughout; TE execution is 7.4-32.9% of elapsed (highest in Polystars
+  gameplay, then Evil Night, Battle Tryst FMV, Total Vice gameplay).
 
 ### Ranked optimization ledger
 
-| Rank | Area / item | Evidence (profile/counter) | Cost share | Expected gain | Risk | Phase |
-|---:|---|---|---:|---:|---|---|---|
-| 1 |  |  |  |  |  |  |
-| 2 |  |  |  |  |  |  |
-| 3 |  |  |  |  |  |  |
+| Rank | Area / item | Evidence | Cost share | Expected gain | Risk | Phase |
+|---:|---|---|---:|---:|---|---|
+| 1 | PO/TLB/translation fast path + block-entry TLB/validation guard (compile direct fast paths, hoist guards, eliminate repeated slow paths) | data translation slow paths 4.5-60.4%; 335-355M translation slow calls/16 s; per-block `CheckAndRefillBlockTlb`/`ValidateHashBlock`; `a4d0341c` added `PowerPc602.Tlb.cs` and halved speed | CPU dominant; largest regression source | High: recover large part of 2.2x regression (G1 >=0.85x) | Accuracy of protection/MMU/TLB semantics; needs differential tests | **2** |
+| 2 | Under-threshold JIT fallback: lower/replace 16,384-hit threshold and compile hot blocks earlier | `ExecuteBlock` 13-38% sampled; 96-99% of interpreter entries are not-compiled at threshold; compile failures 0; compile cost only 3.3-10.5 ms | 10-30% wall estimate | High; cheap quick win, pull into Phase 2 if G1 needs it | Low; warmup/compile memory, keep interpreter oracle | **2/3** |
+| 3 | Block dispatch/loop linking: superblocks, direct successor links, multi-block idle/spin loops, CPU2 polling loop fusion | 265-624M block dispatches/window; CPU2 local chaining ~0-1.8%; CPU1 local 2.3-40%; `RunToTime` top exclusive frame; ~2.4 instructions/block | 15-35% wall estimate | High | Timing/determinism, interrupt/event exit correctness | **3** |
+| 4 | TE rasterizer: span/edge/texture/blend hot loops | TE 7.4-32.9% elapsed; `WalkSpan`/`GetTextureColor`/`TextureBlend`/`DestinationBlend` top symbols | 7-33% wall | 10-30% on gameplay titles | Pixel-exact parity across all modes | **4** |
+| 5 | DSPP/audio: DSPP interpreter and DAC/lofi resampler/mixer | DSPP `RunCycles` 10.9-21.8% elapsed; sampling `DsppCore.ParseOperands`/`ExecuteArithmetic`, `M2LofiResampler`, `M2DspDacStream` | 11-22% wall | 5-20% overall | Audio sample-exact parity | **4** |
+| 6 | Scheduler/device timers, MPEG decode, unsupported opcode cleanup | scheduler 0.5-3.6%; MPEG timer 3.1% only in Battle Tryst FMV; unsupported interpreter entries 1.4-3.9% | low single digits | 1-5% | Low except MPEG visual parity | **4** |
+
+**Phase 2 scope fixed from ledger:** target items 1 and 2's quick win (PO/TLB/translation
+fast paths, block-entry guard/validation hoisting, and under-threshold interpreter
+reduction pulled early as needed for G1), while items 3-6 stay in Phases 3-4. Phase 2
+success remains the G1 gate (Polystars and Total Vice >=0.85x with identical checksums),
+measured against the warm reference medians above (0.510x / 0.575x).
+
+### Ledger template (for later phases)
+
+| Commit | Date | Host | Scenario | Flags | Elapsed ms | ms/unit | Warm real-time | Checksum | Notes |
+|---|---|---|---|---|---:|---:|---:|---|---|

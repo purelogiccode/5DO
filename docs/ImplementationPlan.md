@@ -318,7 +318,10 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     `--state-in`/`--duration-ms`, scripted input profiles, `--counters`/`--timings`,
     host metadata, checksum-enforcing `--baseline`, committed reference baseline
     `benchmarks/FiveDo.M2.Benchmarks/baselines/m2-perf-2027-01-01-win-x64.json`, and the
-    Phase 1 hotspot ledger template in the benchmark README.
+    Phase 1 hotspot ledger template in the benchmark README. Phase 1 attribution (2027-01-01):
+    `a4d0341c` confirmed as the 2.24x/2.25x regression commit; warm reference medians are
+    Polystars 31403.870 ms (0.510x) / Total Vice 27816.062 ms (0.575x), with the ranked
+    hotspot ledger and counter/profile evidence recorded in the benchmark README.
   - Remaining: interpreter fallback and per-block dispatch optimization (notably
     PO/TLB-heavy code paths and multi-block idle loops), audio/CDE DMA batching
     evaluation, and broader real-time coverage for Evil Night, Hell Night, Heat of

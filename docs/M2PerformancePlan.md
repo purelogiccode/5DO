@@ -134,27 +134,39 @@ ignores skipped results), while a missing explicit `--rom-zip`/`--chd` remains a
 
 ### Phase 1 — Regression attribution and hotspot map (2–4 days)
 
-- [ ] Reproduce the 2027-01-01 baseline (5 runs) on the reference host and record
-      variance.
-- [ ] Attribute the December→January regression by benchmarking the candidate commits
+- [x] Reproduce the 2027-01-01 baseline (5 runs) on the reference host and record
+      variance. Warm medians: Polystars 31403.870 ms (0.510x), Total Vice 27816.062 ms
+      (0.575x); synthetic machine 2346.920 ms; ~13% host CV with a +32% cold first run.
+- [x] Attribute the December→January regression by benchmarking the candidate commits
       (`7991492f` / `0af2bc26` for the pre-PO/MMU optimized baseline, then `5afd5e47`,
       `a4d0341c`, `e9204258`, `7d368e2a`, `4d7d7851`) in a scratch worktree; record a
-      per-commit wall-time and checksum table.
-- [ ] Capture CPU sampling profiles for Polystars and Total Vice (attract and gameplay
+      per-commit wall-time and checksum table. Confirmed `a4d0341c` ("match PPC602 cache
+      timing and save states") caused the 2.24x/2.25x regression; `4d7d7851` recovered
+      ~18%, and current HEAD matches `4d7d7851` speed.
+- [x] Capture CPU sampling profiles for Polystars and Total Vice (attract and gameplay
       states) plus one heavy window each for Battle Tryst (FMV) and Evil Night.
-- [ ] Inspect counters: interpreter vs JIT instruction share, fallback block reasons,
+- [x] Inspect counters: interpreter vs JIT instruction share, fallback block reasons,
       translation fast/slow path counts, TLB/PO miss rates, JIT compile time, scheduler
       wakeups, TE/VDU/DMA/audio share.
-- [ ] Publish the ranked optimization ledger (item, cost share, expected gain, risk,
+- [x] Publish the ranked optimization ledger (item, cost share, expected gain, risk,
       phase) in the benchmark README or as a section of this plan, and fix Phase 2 scope
       from it.
 
 **Exit:** ranked ledger checked in; at least one confirmed cause of the Dec→Jan
-regression with measured attribution.
+regression with measured attribution. **Phase 1 complete (2027-01-01):** tables, profiles,
+counters, and the ranked ledger are in `benchmarks/FiveDo.M2.Benchmarks/README.md`
+"Phase 1 results". Key ledger findings: interpreter under-threshold fallback (`ExecuteBlock`
+13-38% of sampling, 96-99% of interpreter entries below the 16,384-hit threshold, compile
+cost 3.3-10.5 ms), block dispatch/local chaining (265-624M dispatches per window, CPU2
+local chaining ~0-1.8%), PO/TLB translation slow paths (4.5-60.4% of data translations),
+DSPP `RunCycles` 10.9-21.8% of elapsed, and TE execution 7.4-32.9%.
 
-### Phase 2 — PO/TLB/translation hot-path recovery (5–10 days)
+### Phase 2 - PO/TLB/translation hot-path recovery (5-10 days)
 
-Prioritize from the Phase 1 ledger; expected candidates:
+Phase 1 fixed scope: target ledger items 1-2 (PO/TLB/translation fast paths, block-entry
+guard/validation hoisting, and the under-threshold interpreter quick win), measured against
+the warm reference medians (Polystars 0.510x, Total Vice 0.575x). Defer superblock/loop
+linking to Phase 3 and TE/DSPP to Phase 4.
 
 - [ ] Block-level guard for PO/TLB/translation state: validate at block entry (or
       sequence entry) against generation counters, compile the direct fast path, and side
@@ -167,6 +179,10 @@ Prioritize from the Phase 1 ledger; expected candidates:
       generation validation to PO translation state.
 - [ ] Cover PO/TLB-heavy blocks in the JIT, or split them at guard side exits, so whole
       blocks stop falling back to the interpreter.
+- [ ] Pull forward the measured under-threshold interpreter quick win: lower/replace the
+      16,384-hit compile threshold or compile hot blocks earlier. Phase 1 counters show
+      96-99% of interpreter block entries are below threshold while JIT compile cost is only
+      3.3-10.5 ms per run; keep the interpreter as oracle and preserve deterministic state.
 - [ ] Keep JIT compile bookkeeping off the hot path for already-compiled blocks and tune
       `JitCompileThreshold` only if measured warmup improves without compile-time cost.
 
@@ -271,13 +287,15 @@ disabled for acceptance timing.
 4. **CPU sampling profile:**
 
    ```powershell
-   dotnet-trace collect --profile cpu-sampling --output artifacts/m2-bench/polystar.nettrace -- `
-     dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release --no-build -- --mode polystar --frames 950 --render
-   dotnet-trace report topN artifacts/m2-bench/polystar.nettrace --number 50
+   dotnet-trace collect --profile dotnet-sampled-thread-time --output artifacts/m2-bench/polystar.nettrace -- `
+     dotnet benchmarks/FiveDo.M2.Benchmarks/bin/Release/net11.0/FiveDo.M2.Benchmarks.dll --mode polystar --frames 950 --json
+   dotnet-trace report artifacts/m2-bench/polystar.nettrace topN --number 50 --inclusive
    ```
 
-   Convert to SpeedScope or use PerfView on Windows as needed. Sampling overhead changes
-   absolute duration; use it for relative cost share only.
+   On .NET 9+ Windows tooling use `dotnet-sampled-thread-time` (`cpu-sampling` is
+   collect-linux only). Sampling overhead and idle thread-pool stacks dilute absolute
+   percentages; use it to rank methods and use `--timings`/`--counters` for quantitative
+   shares. Convert to SpeedScope or use PerfView on Windows as needed.
 
 5. **Counters in benchmark `--json` with `--counters`** (host-only; never serialized;
    opt-in because per-block counters add measurable overhead, so use them for attribution

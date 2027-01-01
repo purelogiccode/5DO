@@ -56,6 +56,7 @@ internal static class Program
         string? chdPath = null;
         string? mediaRoot = null;
         string? stateIn = null;
+        string? stateOut = null;
         string? inputProfileName = null;
         ulong? durationMs = null;
 
@@ -111,6 +112,9 @@ internal static class Program
                 case "--state-in" when i + 1 < args.Length:
                     stateIn = args[++i];
                     break;
+                case "--state-out" when i + 1 < args.Length:
+                    stateOut = args[++i];
+                    break;
                 case "--input-profile" when i + 1 < args.Length:
                     inputProfileName = args[++i];
                     break;
@@ -133,10 +137,10 @@ internal static class Program
         try
         {
             bool localMode = IsLocalMode(mode);
-            if (!localMode && (stateIn is not null || inputProfileName is not null || durationMs is not null))
+            if (!localMode && (stateIn is not null || stateOut is not null || inputProfileName is not null || durationMs is not null))
             {
                 throw new ArgumentException(
-                    "--state-in, --input-profile, and --duration-ms are only valid with local set modes (polystar, totlvice, btltryst, heatof11, evilngt, hellngt).");
+                    "--state-in, --state-out, --input-profile, and --duration-ms are only valid with local set modes (polystar, totlvice, btltryst, heatof11, evilngt, hellngt).");
             }
 
             if (durationMs is not null && frames > 0)
@@ -192,6 +196,7 @@ internal static class Program
                             Chd = chdPath,
                             MediaRoot = mediaRoot,
                             StateIn = stateIn,
+                            StateOut = stateOut,
                             InputProfile = profile,
                             Timings = timingsRequested,
                             Counters = countersRequested,
@@ -582,6 +587,18 @@ internal static class Program
         double seconds = elapsedMs / 1000.0;
         double emulatedMs = (actualEndTick - startTick) * 1000.0 / M2Timing.TicksPerSecond;
         uint frameHash = options.Render ? 0u : ComputeFrameHash(machine);
+        if (options.StateOut is not null)
+        {
+            string fullStatePath = Path.GetFullPath(options.StateOut);
+            string? stateDirectory = Path.GetDirectoryName(fullStatePath);
+            if (!string.IsNullOrEmpty(stateDirectory))
+            {
+                Directory.CreateDirectory(stateDirectory);
+            }
+
+            M2StateFile.Save(fullStatePath, machine);
+        }
+
         long units;
         string unit;
         double msPerUnit;
@@ -618,6 +635,7 @@ internal static class Program
             RenderedFrames = options.Render ? sink.Count : null,
             Checksum = FormattableString.Invariant($"{machine.Cpu1.Pc:X8}:{machine.Cpu2.Pc:X8}:{frameHash:X8}"),
             StateIn = options.StateIn,
+            StateOut = options.StateOut,
             InputProfile = options.InputProfile?.Name,
             EmulatedMs = Round(emulatedMs, 3),
             Counters = counters,
@@ -655,6 +673,7 @@ internal static class Program
             Skipped = true,
             SkipReason = reason,
             StateIn = options.StateIn,
+            StateOut = options.StateOut,
             InputProfile = options.InputProfile?.Name,
         };
     }
@@ -1115,6 +1134,8 @@ internal static class Program
 
         public string? StateIn { get; init; }
 
+        public string? StateOut { get; init; }
+
         public M2BenchmarkInputProfile? InputProfile { get; init; }
 
         public bool Timings { get; init; }
@@ -1185,6 +1206,8 @@ internal static class Program
         public string? Checksum { get; init; }
 
         public string? StateIn { get; init; }
+
+        public string? StateOut { get; init; }
 
         public string? InputProfile { get; init; }
 
