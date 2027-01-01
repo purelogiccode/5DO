@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 238 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 239 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -79,8 +79,9 @@ Landed on the branch:
   Night AimUp-reload/continue save/resume test, an Evil Night 40-65 s gameplay
   audio hash/RMS parity test, a Hell Night 40-65 s gameplay audio hash/RMS test, and a
   Hell Night 40-58 s no-trigger audio hash/RMS parity test, and a Heat of Eleven '98
-  40-65 s gameplay audio hash/RMS test, and Evil Night/Hell Night AimUp-reload
-  continue/game-over save/resume tests; 3,693 solution tests passing); all six arcade sets
+  40-65 s gameplay audio hash/RMS test, Evil Night/Hell Night AimUp-reload
+  continue/game-over save/resume tests, and a Heat of Eleven '98 Japan team-select/VS/match
+  kickoff save/resume test; 3,694 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -374,8 +375,10 @@ remaining: broader service-menu page validation and title integration docs.
 - **Heat of Eleven '98:** attract/save-resume checkpoints pinned through 30 s, and a
   coin/start/Button-A script selects Brazil on team select and reaches SELECT A VIEW,
   GROUP A ROUND 1, Brazil vs Scotland VS, and match kickoff gameplay with save/resume
-  parity through 65 s; the service-menu `SYSTEM CLOCK` page is pinned with save/resume
-  parity; Japanese team soft-lock, other service pages, longer gameplay, and residual
+  parity through 65 s; a Japan team-select script reaches GROUP H ROUND 1, Japan vs
+  Argentina VS, and match kickoff through 70 s after the dual-CPU 1024-tick interleave
+  fix resolves the master/slave MP handshake race; the service-menu `SYSTEM CLOCK` page
+  is pinned with save/resume parity. Other service pages, longer gameplay, and residual
   animation-phase differences remain.
 - **Evil Night / Hell Night:** attract/save-resume checkpoints pinned through 30 s /
   25 s with real PO/TLB translation, and coin-start gameplay checkpoints reach Course
@@ -538,8 +541,25 @@ Scotland VS intro, and match kickoff gameplay (clock 01:58/01:56 at 63/65 s). MA
 (3,703 pixels; MAME snapshots at 26.01 s), and 58/60/63/65 s are moving VS/gameplay
 frames captured on MAME's next-frame callback (~5-14 ms later). Media-gated
 `M2HeatOfElevenGameplayTests` pins exact-ms hashes and saves at 60 s, resuming to 65 s
-with byte-identical frames, audio, and state; the Japan team soft-lock, other service
-pages, and longer gameplay remain open. Machine state remains version 29.
+with byte-identical frames, audio, and state; other service pages and longer gameplay
+remain open. Machine state remains version 29.
+
+**Update 2026-12-31 (Heat of Eleven '98 Japan team / dual-CPU interleave):** selecting
+Japan (coin 24 s, start 25 s, seven Down and two Right pulses at 26.0-27.8 s, Button A
+at 28 s) reaches `GROUP H ROUND 1`, the Japan vs Argentina VS intro at 60-62 s, and
+match kickoff gameplay (clock 01:57/01:54/01:51 at 65/68/70 s). Previously C# stalled
+at the static VS screen, matching MAME 0.289's documented Japan-team soft-lock TODO in
+`konamim2.cpp`. Root cause in C# was
+coarse CPU interleaving: CPU1 could run far enough ahead while CPU2 was still polling
+`MasterReq` inside `SuperMasterRequest`, so CPU1's next MP dispatch was consumed by
+`ServiceSlaveExceptions` on CPU2 before the old `SuperMasterRequest` returned to
+`SlaveIdleLoop`, dropping the dispatch and leaving `activeIOR`/`waitItem` pending.
+Capping `M2Machine.RunUntilTime` CPU slices to a 1024-tick (~15 us) interleave quantum
+while CPU2 is in an interrupt-disabled kernel section prevents CPU1 from outrunning the
+slave handshake; existing 1ms-driven campaign checkpoints and audio hashes remain unchanged. Media-gated
+`M2HeatOfElevenJapanGameplayTests` pins 56/58/60/61/62/65/68/70 s hashes and saves at
+65 s resumed to 70 s with byte-identical frames, audio, and state. Machine state remains
+version 29.
 
 **Update 2026-12-31 (Total Vice regional sets):** local regional media (AAB `639aab01.chd`,
 JAD `639jad01.chd`, UAC `639uac01.chd`, and raw AAC/EAC cue/bin dumps) all boot through
@@ -1011,8 +1031,9 @@ Test expansion targets:
    game-over checkpoint, a Hell Night AimUp-reload through 104 s game-over
    checkpoint, an Evil Night 40-65 s gameplay audio
    capture checkpoint, a Hell Night 40-65 s gameplay audio capture checkpoint, a
-   Hell Night 40-58 s no-trigger audio parity checkpoint, and a Heat of Eleven '98
-   40-65 s gameplay audio capture checkpoint. Next home
+   Hell Night 40-58 s no-trigger audio parity checkpoint, a Heat of Eleven '98
+   40-65 s gameplay audio capture checkpoint, and a Heat of Eleven '98 Japan
+   team-select/VS/match kickoff checkpoint. Next home
    work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
    remaining audio work is Heat of Eleven moving-gameplay audio parity once MAME

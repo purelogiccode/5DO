@@ -278,6 +278,9 @@ public sealed partial class PowerPc602 : IM2Stateful
     /// <summary>Gets the pending interrupt bits: bit 0 external, bit 1 decrementer, bit 2 system management.</summary>
     public uint PendingInterrupts => _irqPending;
 
+    /// <summary>Gets whether external interrupts are enabled in MSR (<c>EE</c>).</summary>
+    public bool ExternalInterruptsEnabled => (_msr & MsrEe) != 0;
+
     /// <summary>Asserts or clears the external interrupt input line.</summary>
     /// <param name="asserted"><see langword="true"/> to assert the interrupt line.</param>
     public void SetExternalInterrupt(bool asserted)

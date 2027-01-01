@@ -285,6 +285,15 @@ public sealed class M2Machine
                 }
             }
 
+            if (!Cpu2.ExternalInterruptsEnabled)
+            {
+                ulong quantumTarget = checked(baseBefore + CpuInterleaveQuantum);
+                if (quantumTarget < sliceTarget)
+                {
+                    sliceTarget = quantumTarget;
+                }
+            }
+
             if (Cpu1.CpuCycles < sliceTarget)
             {
                 Cpu1.RunToTime(sliceTarget, strictOutOfCycles: true);
@@ -350,6 +359,16 @@ public sealed class M2Machine
         Eeprom.DiWrite((data & 0x20) != 0 ? 1 : 0);
         Eeprom.ClkWrite((data & 0x40) != 0 ? 1 : 0);
     }
+
+    /// <summary>
+    /// Maximum CPU clock ticks either PowerPC may run ahead while the slave CPU
+    /// is in an interrupt-disabled kernel section.  A 1024-tick (~15 us) interleave
+    /// keeps the dual CPUs close enough for shared-RAM mailbox handshakes such as
+    /// the Portfolio MP driver's master/slave completion polling to observe stores
+    /// made by the other CPU before a new dispatch is issued, without perturbing
+    /// normal non-kernel audio/CPU interleaving.
+    /// </summary>
+    private const ulong CpuInterleaveQuantum = 1024;
 
     /// <summary>Saves the complete machine state.</summary>
     /// <param name="writer">State writer.</param>

@@ -572,9 +572,19 @@ they are local-only and must not be committed because they contain game code.
   countdown differs only in animation phase (3,703 pixels; MAME snapshot at 26.01 s),
   and 58/60/63/65 s are moving VS/gameplay frames captured on MAME's next-frame callback
   (~5-14 ms later). The committed test pins exact-ms hashes and saves at 60 s then
-  resumes to 65 s with byte-identical frames, audio, and state. Battle Tryst, Heat of
-  Eleven '98, Evil Night and Hell Night service-menu checkpoints are pinned above
-  (Heat's Japan team soft-lock and longer gameplay also remain open); Battle Tryst
+  resumes to 65 s with byte-identical frames, audio, and state. A second Heat of Eleven
+  '98 script (`M2HeatOfElevenJapanGameplayTests`) selects Japan with seven Down and two
+  Right pulses at 26.0-27.8 s plus Button A at 28 s, reaching GROUP H ROUND 1, Japan vs
+  Argentina VS (60-62 s), and match kickoff gameplay (01:57/01:54/01:51 at 65/68/70 s);
+  it pins 56/58/60/61/62/65/68/70 s hashes and save at 65 s resumed to 70 s with
+  byte-identical frames, audio, and state. This also fixes the MAME driver's Japan-team
+  soft-lock TODO in C#: capping `M2Machine.RunUntilTime` CPU slices to a 1024-tick
+  (~15 us) interleave quantum while CPU2 is in an interrupt-disabled kernel section
+  prevents CPU1 from running ahead of CPU2's MP
+  `SuperMasterRequest`/`ServiceSlaveExceptions` completion poll and having the next
+  dispatch dropped; existing 1 ms-driven campaign and audio hashes are unchanged. Battle
+  Tryst, Heat of Eleven '98, Evil Night and Hell Night service-menu checkpoints are
+  pinned above (longer Heat gameplay remains open); Battle Tryst
   MPEG-1 video decoding and end-to-end VDU display hashes/save-resume parity are
   implemented and locally validated (see the MPEG section below), while deeper P2
   reload/aiming behavior and other-title gameplay checkpoints remain; Heat of Eleven
