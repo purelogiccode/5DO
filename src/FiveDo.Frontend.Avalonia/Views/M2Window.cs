@@ -36,6 +36,10 @@ internal sealed class M2Window : Window
     private readonly DispatcherTimer _statusTimer;
     private readonly Stopwatch _statsClock = Stopwatch.StartNew();
     private readonly HashSet<Key> _keys = [];
+    private readonly string _nvramDirectory;
+    private readonly string _statePath;
+    private string? _notice;
+    private long _noticeUntil;
     private readonly byte _defaultDip;
     private readonly int _gunXMax;
     private readonly int _gunYMax;
@@ -98,6 +102,10 @@ internal sealed class M2Window : Window
         _pauseButton.Click += (_, _) => TogglePause();
         var resetButton = new Button { Content = "Reset" };
         resetButton.Click += (_, _) => ResetMachine();
+        var saveStateButton = new Button { Content = "Save State" };
+        saveStateButton.Click += (_, _) => SaveState();
+        var loadStateButton = new Button { Content = "Load State" };
+        loadStateButton.Click += (_, _) => LoadState();
         var closeButton = new Button { Content = "Close" };
         closeButton.Click += (_, _) => Close();
         var toolbar = new StackPanel
@@ -108,6 +116,8 @@ internal sealed class M2Window : Window
         };
         toolbar.Children.Add(_pauseButton);
         toolbar.Children.Add(resetButton);
+        toolbar.Children.Add(saveStateButton);
+        toolbar.Children.Add(loadStateButton);
         toolbar.Children.Add(closeButton);
         toolbar.Children.Add(_stats);
 
@@ -147,7 +157,10 @@ internal sealed class M2Window : Window
         _audioController.EnsureInitialized(settings);
         IAudioSink? live = _audioController.BuildLiveSink();
         IM2AudioSink? m2Audio = live is null ? null : new M2CoreAudioSink(live);
-        _session = new M2Session(media);
+        _nvramDirectory = M2StoragePaths.ResolveNvramDirectory(settings, media.Board.SetName);
+        _statePath = M2StoragePaths.ResolveStateFile(settings, media.Board.SetName);
+        M2NvramImages nvram = M2NvramStore.Load(_nvramDirectory);
+        _session = new M2Session(media, nvram);
         _runner = new M2SessionRunner(_session, _presenter.Submit, m2Audio, _logger);
         _runner.Faulted += OnRunnerFaulted;
 
@@ -182,6 +195,7 @@ internal sealed class M2Window : Window
         if (_paused)
         {
             _runner.Pause();
+            PersistNvram();
             _pauseButton.Content = "Resume";
         }
         else
@@ -189,6 +203,82 @@ internal sealed class M2Window : Window
             _runner.Resume();
             _pauseButton.Content = "Pause";
         }
+    }
+
+    private void SaveState()
+    {
+        if (_closing)
+        {
+            return;
+        }
+
+        try
+        {
+            _runner.Invoke(machine => M2StateFile.Save(_statePath, machine, _logger));
+            ShowNotice($"State saved: {Path.GetFileName(_statePath)}");
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException
+            or InvalidOperationException)
+        {
+            ShowNotice($"State save failed: {exception.Message}");
+            _logger.ForCategory(LogCategory.State).WithoutBugReport().Warning(
+                "3DO M2 state save failed.",
+                exception);
+        }
+    }
+
+    private void LoadState()
+    {
+        if (_closing)
+        {
+            return;
+        }
+
+        if (!File.Exists(_statePath))
+        {
+            ShowNotice("No M2 save state exists for this set yet.");
+            return;
+        }
+
+        try
+        {
+            _runner.Invoke(machine => M2StateFile.Load(_statePath, machine));
+            UpdateInput();
+            ShowNotice($"State loaded: {Path.GetFileName(_statePath)}");
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException
+            or InvalidOperationException)
+        {
+            ShowNotice($"State load failed: {exception.Message}");
+            _logger.ForCategory(LogCategory.State).WithoutBugReport().Warning(
+                "3DO M2 state load failed.",
+                exception);
+        }
+    }
+
+    private void PersistNvram()
+    {
+        try
+        {
+            _runner.Invoke(machine => M2NvramStore.Save(_nvramDirectory, machine, _logger));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
+                "3DO M2 NVRAM save failed.",
+                exception);
+        }
+    }
+
+    private void ShowNotice(string message)
+    {
+        _notice = message;
+        _noticeUntil = Stopwatch.GetTimestamp() + (Stopwatch.Frequency * 3);
+        _stats.Text = message;
     }
 
     private void ResetMachine()
@@ -378,6 +468,13 @@ internal sealed class M2Window : Window
             return;
         }
 
+        if (_notice is not null && Stopwatch.GetTimestamp() < _noticeUntil)
+        {
+            _stats.Text = _notice;
+            return;
+        }
+
+        _notice = null;
         long frames = _runner.Frames;
         long fields = _runner.Fields;
         double elapsed = _statsClock.Elapsed.TotalSeconds;
@@ -401,6 +498,17 @@ internal sealed class M2Window : Window
         _statusTimer.Stop();
         _runner.Faulted -= OnRunnerFaulted;
         _ = _runner.StopAndWait();
+        try
+        {
+            M2NvramStore.Save(_nvramDirectory, _session.Machine, _logger);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
+                "3DO M2 NVRAM save on close failed.",
+                exception);
+        }
+
         _runner.Dispose();
         _presenter.Dispose();
         _session.Dispose();

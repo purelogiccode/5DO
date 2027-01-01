@@ -65,6 +65,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | Command | Purpose |
 |---|---|
 | `run [disc] [--cel-profile]` | Boot a BIOS/disc or load a state, run frames, capture output. `--cel-profile` adds aggregate CEL rasterizer counters and timing to the text/JSON result. |
+| `m2 info\|verify\|run <romzip>` | Inspect, validate, or run the pure C# 3DO M2 sibling core with a MAME ROM ZIP and optional disc; saves state/frame/NVRAM. |
 | `trace [disc]` | Run with a diagnostic instruction ring and stop conditions. |
 | `info <disc>` | Disc geometry, volume header, game ID, database metadata, fixes. |
 | `gamedb stats [folder]` | Embedded game-database count and, with a folder, image/unique/match coverage. |
@@ -1639,6 +1640,38 @@ forces it off. The endpoint is scoped to the active data directory, so
 CLI and the desktop.
 
 ---
+
+## 12e. 3DO M2 (`m2`)
+
+The `m2` commands expose the pure C# 3DO M2 sibling core headlessly. They require
+user-supplied MAME ROM ZIPs and optional disc images; no ROM/BIOS/CHD data is bundled.
+
+```powershell
+# Inspect or validate a set
+5do m2 info polystar.zip --disc 623jaa02.chd --json
+5do m2 verify polystar.zip --disc 623jaa02.chd --json
+
+# Run frames, save a state, frame PNG, and persisted NVRAM
+5do m2 run polystar.zip --disc 623jaa02.chd --frames 300 `
+  --state-out artifacts/m2/polystar.m2state --frame-out artifacts/m2/polystar.png `
+  --nvram-dir artifacts/m2/nvram --json
+
+# Resume from a state
+5do m2 run polystar.zip --disc 623jaa02.chd --frames 120 `
+  --state-in artifacts/m2/polystar.m2state --json
+```
+
+- `--set <name>` selects the board when the ZIP filename does not match a known set
+  (`polystar`, `totlvice`, `totlvicu`, `totlvica`, `totlvicj`, `btltryst`,
+  `btltrysta`, `heatof11`, `evilngt`, `hellngt`, `3do_m2`).
+- `--frames N` counts presented frames (combined 480i frames count once).
+- `--frame-out` writes the final visible area as a PNG.
+- `--nvram-dir` is the NVRAM root; persisted files live under
+  `<root>/M2/M2_<SET>/` (`eeprom.bin`, `timekeeper.bin`, `battery.bin`).
+- `--state-in`/`--state-out` use the `5DOM2ST` container (`M2StateFile`), which rejects
+  states saved for a different M2 set.
+- The CLI prints set/timing/frame-hash/NVRAM details in text mode and structured
+  `{ "ok": true, ... }` objects with `--json`.
 
 ## 13. Diagnostic file formats
 

@@ -128,6 +128,7 @@ internal static class Program
                     "--version" or "-v" => Version(),
                     "--help" or "-h" or "help" => Help(),
                     "run" => RunCommand.Run(args),
+                    "m2" => M2Command.Run(args),
                     "trace" => TraceCommand.Run(args),
                     "info" => InfoCommand.Run(args),
                     "gamedb" => GameDbCommand.Run(args),
@@ -1967,6 +1968,13 @@ internal static class Program
         Console.WriteLine("             [--random-seed default|random|SEED] [--fix-mode 0xMASK] [--no-game-fixes]");
         Console.WriteLine("             [--dump-ram path] [--dump-ram-offset N] [--dump-ram-length N]");
         Console.WriteLine("             Runs the machine and records a diagnostic instruction ring buffer.");
+        Console.WriteLine("  m2 info <romzip> [--disc path] [--set name] [--json]");
+        Console.WriteLine("                                       Show a 3DO M2 set's board, ROM entries, and optional disc.");
+        Console.WriteLine("  m2 verify <romzip> [--disc path] [--set name] [--json]");
+        Console.WriteLine("                                       Validate a 3DO M2 ROM ZIP and optional disc image.");
+        Console.WriteLine("  m2 run <romzip> [--disc path] [--set name] [--frames N] [--state-in path] [--state-out path]");
+        Console.WriteLine("                   [--frame-out path.png] [--nvram-dir dir] [--json]");
+        Console.WriteLine("                                       Run the pure C# 3DO M2 core headless and save state/frame/NVRAM.");
         Console.WriteLine("  info <disc> [--json]                 Disc geometry, volume header, and game ID.");
         Console.WriteLine("  gamedb stats [folder] [--json]       Embedded game-database count and local coverage.");
         Console.WriteLine("  gamedb scan <folder> --out path      Derive XML records from disc IDs and filenames.");

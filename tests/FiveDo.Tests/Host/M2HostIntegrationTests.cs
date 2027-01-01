@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Threading;
 using FiveDo.Core;
+using FiveDo.Host;
 using FiveDo.Host.M2;
 using FiveDo.M2;
 
@@ -147,6 +148,108 @@ public sealed class M2HostIntegrationTests
         Assert.Contains("evilngt", configNames);
         Assert.Contains("hellngt", configNames);
         Assert.Contains("3do_m2", configNames);
+    }
+
+    [Fact]
+    public void StateFile_RoundTripsMachineStateAndRejectsMismatchedSet()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            string polystarZip = Path.Combine(directory, "polystar.zip");
+            WriteZip(polystarZip, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                ["623b01.8q"] = [1, 2, 3, 4],
+                ["93c46.7k"] = new byte[128],
+            });
+            string statePath = Path.Combine(directory, "slot-00.m2state");
+            using M2LoadedMedia media = M2MediaLoader.Load(polystarZip, discPath: null);
+            using (var session = new M2Session(media))
+            {
+                session.Machine.BusCpu1.WriteUInt32(0x4000_0000, 0xDEAD_BEEF);
+                M2StateFile.Save(statePath, session.Machine);
+            }
+
+            using M2LoadedMedia reloadMedia = M2MediaLoader.Load(polystarZip, discPath: null);
+            using (var restored = new M2Session(reloadMedia))
+            {
+                M2StateFile.Load(statePath, restored.Machine);
+                Assert.Equal(0xDEAD_BEEF, restored.Machine.BusCpu1.ReadUInt32(0x4000_0000));
+            }
+
+            string totalViceZip = Path.Combine(directory, "totlvice.zip");
+            WriteZip(totalViceZip, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                ["623b01.8q"] = [1, 2, 3, 4],
+                ["93c46.7k"] = new byte[128],
+                ["639jaa02.bin"] = new byte[16],
+            });
+            using M2LoadedMedia otherMedia = M2MediaLoader.Load(totalViceZip, discPath: null);
+            using var other = new M2Session(otherMedia);
+            Assert.Throws<InvalidDataException>(() => M2StateFile.Load(statePath, other.Machine));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void NvramStore_RoundTripsEepromAndTimekeeper()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            string zip = Path.Combine(directory, "btltryst.zip");
+            WriteZip(zip, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                ["636a01.8q"] = [1, 2, 3, 4],
+                ["93c46.7k"] = new byte[128],
+                ["m48t58"] = new byte[8192],
+            });
+            string nvramDirectory = Path.Combine(directory, "nvram");
+            using M2LoadedMedia media = M2MediaLoader.Load(zip, discPath: null);
+            using (var session = new M2Session(media))
+            {
+                session.Machine.Eeprom.PokeWord(0, 0x1234);
+                session.Machine.Timekeeper!.WriteByteAt(0x10, 0xAB);
+                M2NvramStore.Save(nvramDirectory, session.Machine);
+            }
+
+            M2NvramImages images = M2NvramStore.Load(nvramDirectory);
+            Assert.Equal(128, images.EepromImage.Length);
+            Assert.Equal(8192, images.TimekeeperImage.Length);
+            using M2LoadedMedia reloadMedia = M2MediaLoader.Load(zip, discPath: null);
+            using var restored = new M2Session(reloadMedia, images);
+            Assert.Equal((ushort)0x1234, restored.Machine.Eeprom.PeekWord(0));
+            Assert.Equal((byte)0xAB, restored.Machine.Timekeeper!.ReadByteAt(0x10));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StoragePaths_UseSaveAndNvramRoots()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            var settings = new AppSettings
+            {
+                SaveDirectory = Path.Combine(directory, "states"),
+                NvramDirectory = Path.Combine(directory, "data"),
+            };
+            string stateFile = M2StoragePaths.ResolveStateFile(settings, "polystar");
+            Assert.EndsWith(Path.Combine("M2_POLYSTAR", "slot-00.m2state"), stateFile, StringComparison.Ordinal);
+            string nvramDirectory = M2StoragePaths.ResolveNvramDirectory(settings, "polystar");
+            Assert.EndsWith(Path.Combine("M2", "M2_POLYSTAR"), nvramDirectory, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     [Fact]

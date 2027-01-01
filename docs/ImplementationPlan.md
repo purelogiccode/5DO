@@ -237,17 +237,21 @@ reference only; bump `M2Machine` state versions with round-trip tests.
   - Shipped (2027-01-01): host `M2BoardCatalog`/`M2MediaLoader`/`M2Session`/
     `M2SessionRunner`/`M2CoreAudioSink`; desktop **File > Boot 3DO M2 Set...** dialog
     and modeless 3DO M2 game window with BGRA raw-frame presentation, keyboard and
-    mouse light-gun input, live OpenAL audio, pause/reset/close, and host loader/runner
-    tests.
+    mouse light-gun input, live OpenAL audio, pause/reset/close, Save State/Load State,
+    and automatic NVRAM persistence on pause/close; `M2StateFile`/`M2NvramStore`/
+    `M2StoragePaths`; CLI `m2 info|verify|run` with `--state-in`/`--state-out`/
+    `--frame-out`; host loader/runner/persistence/CLI tests.
   - Remaining:
     - [X] Add a narrow M2 session/runner abstraction and raw-frame presenter.
+    - [X] Add M2 save-state and NVRAM persistence (EEPROM/timekeeper/battery) with
+      portable-mode storage paths and desktop Save/Load State controls.
     - [ ] Move M2 presentation into the unified Avalonia `MainWindow` game view without
       regressing 3DO paths (the initial entry uses a separate M2 window).
     - [ ] Add M2 platform/catalog/library metadata separated from the 3DO game database.
     - [ ] Expose M2 input configuration/profiles (arcade sticks, light guns, home
-      controller and pod types), save-state/NVRAM UI, and portable-mode storage paths.
-    - [ ] Add CLI commands for run, media verify, smoke tests, state save/load, and
-      diagnostics.
+      controller and pod types) and full NVRAM/save-slot management UI.
+    - [ ] Extend CLI commands for smoke tests, diagnostics, slot/autosave management,
+      and input scripting (`m2 info|verify|run` is shipped).
     - [ ] Package all five release bundles (`win-x64`, `win-arm64`, `linux-x64`,
       `linux-arm64`, `osx-arm64`) as self-contained single-file apphosts, including legal
       notices, no PDB/XML files, and cross-platform smoke/validation gates.

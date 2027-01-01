@@ -2361,11 +2361,12 @@ is validated with local user-supplied MAME sets/CHDs, home BIOS, and prototype m
 no copyrighted media is committed and media-gated tests skip cleanly when absent.
 Initial desktop integration has started: **File > Boot 3DO M2 Set...** loads a ROM ZIP
 and optional disc through the host M2 loader/session runner and opens a modeless M2 game
-window with raw-frame presentation, keyboard/mouse light-gun input, and audio. Library
-catalog integration, unified MainWindow gameplay, CLI commands, and release packaging
-remain open (`M2-D` in [ImplementationPlan.md](ImplementationPlan.md) §2.9). MAME 0.289
-is the behavioral oracle; MiSTer GPL-3 and Portfolio OS material are behavioral
-references only.
+window with raw-frame presentation, keyboard/mouse light-gun input, audio, Save/Load
+State, and NVRAM persistence. The CLI exposes `m2 info|verify|run` with state/frame/NVRAM
+outputs. Library catalog integration, unified MainWindow gameplay, input-profile/slot
+management UI, and release packaging remain open (`M2-D` in
+[ImplementationPlan.md](ImplementationPlan.md) §2.9). MAME 0.289 is the behavioral
+oracle; MiSTer GPL-3 and Portfolio OS material are behavioral references only.
 
 | Konami M2 set | Validated on the C# core | Remaining |
 |---|---|---|

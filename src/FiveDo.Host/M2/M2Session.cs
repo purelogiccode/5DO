@@ -12,18 +12,27 @@ public sealed class M2Session : IDisposable
 
     /// <summary>Initializes a new M2 session from loaded media.</summary>
     /// <param name="media">Loaded media; ownership transfers to the session.</param>
+    /// <param name="nvram">Optional persisted NVRAM images overriding the media defaults.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="media"/> is null.</exception>
-    public M2Session(M2LoadedMedia media)
+    public M2Session(M2LoadedMedia media, M2NvramImages? nvram = null)
     {
         ArgumentNullException.ThrowIfNull(media);
         Media = media;
+        ReadOnlyMemory<byte> eeprom = nvram is not null && !nvram.EepromImage.IsEmpty
+            ? nvram.EepromImage
+            : media.EepromImage;
+        ReadOnlyMemory<byte> timekeeper = nvram is not null && !nvram.TimekeeperImage.IsEmpty
+            ? nvram.TimekeeperImage
+            : media.TimekeeperImage;
+        ReadOnlyMemory<byte> battery = nvram?.BatteryImage ?? ReadOnlyMemory<byte>.Empty;
         Machine = new M2Machine(
             media.Board.CreateBoardConfig(),
             media.BootRom.Span,
-            media.EepromImage.Span,
-            media.TimekeeperImage.Span,
+            eeprom.Span,
+            timekeeper.Span,
             media.Disc,
-            media.Ymz280bRom.Span);
+            media.Ymz280bRom.Span,
+            battery.Span);
     }
 
     /// <summary>Gets the loaded M2 media.</summary>
