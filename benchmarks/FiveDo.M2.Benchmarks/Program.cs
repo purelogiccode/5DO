@@ -4,13 +4,11 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using FiveDo.Core;
+using FiveDo.Host.M2;
 using FiveDo.M2.Cpu;
-using FiveDo.Storage;
 
 namespace FiveDo.M2.Benchmarks;
 
@@ -20,8 +18,9 @@ namespace FiveDo.M2.Benchmarks;
 /// <remarks>
 /// Synthetic workloads run without copyrighted media and cover the PowerPC 602
 /// interpreter, Triangle Engine rasterization, and the complete machine tick loop.
-/// Optional local-media modes measure a real Konami arcade boot/attract path when
-/// the corresponding ROM ZIP and CHD are available locally.
+/// Optional local-media modes measure Konami arcade boot/attract and scripted gameplay
+/// timelines when the corresponding ROM ZIP/CHD and optional local save states are
+/// available; missing default media skips cleanly. Media and states are never committed.
 /// </remarks>
 internal static class Program
 {
@@ -49,10 +48,16 @@ internal static class Program
         int warmupFrames = -1;
         bool json = false;
         bool render = false;
+        bool timingsRequested = false;
+        bool countersRequested = false;
         string? baselinePath = null;
         double threshold = 0.25;
         string? romZip = null;
         string? chdPath = null;
+        string? mediaRoot = null;
+        string? stateIn = null;
+        string? inputProfileName = null;
+        ulong? durationMs = null;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -76,6 +81,12 @@ internal static class Program
                 case "--render":
                     render = true;
                     break;
+                case "--timings":
+                    timingsRequested = true;
+                    break;
+                case "--counters":
+                    countersRequested = true;
+                    break;
                 case "--baseline" when i + 1 < args.Length:
                     baselinePath = args[++i];
                     break;
@@ -94,52 +105,112 @@ internal static class Program
                 case "--chd" when i + 1 < args.Length:
                     chdPath = args[++i];
                     break;
+                case "--media-root" when i + 1 < args.Length:
+                    mediaRoot = args[++i];
+                    break;
+                case "--state-in" when i + 1 < args.Length:
+                    stateIn = args[++i];
+                    break;
+                case "--input-profile" when i + 1 < args.Length:
+                    inputProfileName = args[++i];
+                    break;
+                case "--duration-ms" when i + 1 < args.Length:
+                    durationMs = ParsePositiveUlong(args[++i], "--duration-ms");
+                    break;
                 default:
                     Console.Error.WriteLine($"Unknown argument: {args[i]}");
                     return 2;
             }
         }
 
+        if (string.Equals(mode, "polystars", StringComparison.OrdinalIgnoreCase))
+        {
+            mode = "polystar";
+        }
+
+        var hostInfo = M2BenchmarkHostInfo.Capture();
         var results = new List<M2BenchmarkResult>();
         try
         {
+            bool localMode = IsLocalMode(mode);
+            if (!localMode && (stateIn is not null || inputProfileName is not null || durationMs is not null))
+            {
+                throw new ArgumentException(
+                    "--state-in, --input-profile, and --duration-ms are only valid with local set modes (polystar, totlvice, btltryst, heatof11, evilngt, hellngt).");
+            }
+
+            if (durationMs is not null && frames > 0)
+            {
+                throw new ArgumentException("--frames and --duration-ms cannot be combined.");
+            }
+
+            if (localMode && stateIn is not null && warmupFrames > 0)
+            {
+                throw new ArgumentException("--warmup cannot be combined with --state-in.");
+            }
+
             switch (mode)
             {
                 case "cpu":
-                    results.Add(RunCpuBenchmark(cycles, Math.Max(1, warmupFrames)));
+                    results.Add(RunCpuBenchmark(cycles, Math.Max(1, warmupFrames), countersRequested));
                     break;
                 case "te":
                     results.Add(RunSolidTeBenchmark(frames > 0 ? frames : 60, warmupFrames >= 0 ? warmupFrames : 2));
                     results.Add(RunTexturedTeBenchmark(frames > 0 ? frames : 30, warmupFrames >= 0 ? warmupFrames : 1));
                     break;
                 case "machine":
-                    results.Add(RunMachineBenchmark(frames > 0 ? frames : 180, warmupFrames, render));
+                    results.Add(RunMachineBenchmark(frames > 0 ? frames : 180, warmupFrames, render, timingsRequested, countersRequested));
                     break;
                 case "all":
-                    results.Add(RunCpuBenchmark(cycles, Math.Max(1, warmupFrames)));
+                    results.Add(RunCpuBenchmark(cycles, Math.Max(1, warmupFrames), countersRequested));
                     results.Add(RunSolidTeBenchmark(frames > 0 ? frames : 60, warmupFrames >= 0 ? warmupFrames : 2));
                     results.Add(RunTexturedTeBenchmark(frames > 0 ? frames : 30, warmupFrames >= 0 ? warmupFrames : 1));
-                    results.Add(RunMachineBenchmark(frames > 0 ? frames : 180, warmupFrames, render));
+                    results.Add(RunMachineBenchmark(frames > 0 ? frames : 180, warmupFrames, render, timingsRequested, countersRequested));
                     break;
                 case "polystar":
-                case "polystars":
-                    results.Add(RunLocalBenchmark("polystar", frames > 0 ? frames : 960, warmupFrames >= 0 ? warmupFrames : 0, render, romZip, chdPath));
-                    break;
                 case "totlvice":
-                    results.Add(RunLocalBenchmark("totlvice", frames > 0 ? frames : 960, warmupFrames >= 0 ? warmupFrames : 0, render, romZip, chdPath));
-                    break;
+                case "btltryst":
+                case "heatof11":
+                case "evilngt":
+                case "hellngt":
+                    {
+                        M2BenchmarkInputProfile? profile = M2BenchmarkInputProfile.Resolve(inputProfileName);
+                        if (profile is not null && !string.Equals(profile.SetName, mode, StringComparison.Ordinal))
+                        {
+                            throw new ArgumentException(
+                                $"Input profile '{profile.Name}' applies to set '{profile.SetName}', not '{mode}'.");
+                        }
+
+                        results.Add(RunLocalBenchmark(new LocalBenchmarkOptions
+                        {
+                            Set = mode,
+                            Frames = frames,
+                            DurationMs = durationMs,
+                            WarmupFrames = warmupFrames,
+                            Render = render,
+                            RomZip = romZip,
+                            Chd = chdPath,
+                            MediaRoot = mediaRoot,
+                            StateIn = stateIn,
+                            InputProfile = profile,
+                            Timings = timingsRequested,
+                            Counters = countersRequested,
+                        }));
+                        break;
+                    }
+
                 default:
                     Console.Error.WriteLine($"Unknown mode: {mode}");
                     return 2;
             }
         }
-        catch (Exception exception) when (exception is IOException or ArgumentException or InvalidDataException)
+        catch (Exception exception) when (exception is IOException or ArgumentException or InvalidDataException or NotSupportedException)
         {
             Console.Error.WriteLine($"benchmark error: {exception.Message}");
             return 2;
         }
 
-        var report = new M2BenchmarkReport { Ok = true, Results = results };
+        var report = new M2BenchmarkReport { Ok = true, Host = hostInfo, Results = results };
         if (json)
         {
             Console.WriteLine(JsonSerializer.Serialize(report, JsonOptions));
@@ -164,7 +235,41 @@ internal static class Program
         return 0;
     }
 
-    private static M2BenchmarkResult RunCpuBenchmark(ulong cycles, int warmupMillions)
+    private static bool IsLocalMode(string mode)
+    {
+        return mode is "polystar" or "totlvice" or "btltryst" or "heatof11" or "evilngt" or "hellngt";
+    }
+
+    private static (string RomZip, string Chd) GetDefaultMedia(string set, string? mediaRoot)
+    {
+        string root = string.IsNullOrWhiteSpace(mediaRoot) ? @"G:\MAME" : mediaRoot;
+        return set switch
+        {
+            "polystar" => (
+                Path.Combine(root, "MAME Roms", "polystar.zip"),
+                Path.Combine(root, "MAME CHDs", "polystar", "623jaa02.chd")),
+            "totlvice" => (
+                Path.Combine(root, "MAME Roms", "totlvice.zip"),
+                Path.Combine(root, "MAME CHDs", "totlvice", "639eba01.chd")),
+            "btltryst" => (
+                Path.Combine(root, "MAME Roms", "btltryst.zip"),
+                Path.Combine(root, "MAME CHDs", "btltryst", "636jac02.chd")),
+            "heatof11" => (
+                Path.Combine(root, "MAME Roms", "heatof11.zip"),
+                Path.Combine(root, "MAME CHDs", "heatof11", "703eaa02.chd")),
+            "evilngt" => (
+                Path.Combine(root, "MAME Roms", "evilngt.zip"),
+                Path.Combine(root, "MAME CHDs", "evilngt", "810uba02.chd")),
+            "hellngt" => (
+                Path.Combine(root, "MAME Roms", "hellngt.zip"),
+                Path.Combine(root, "MAME CHDs", "evilngt", "810eaa02.chd")),
+            _ => throw new ArgumentException(
+                $"Unknown 3DO M2 set '{set}'. Known sets: polystar, totlvice, btltryst, heatof11, evilngt, hellngt.",
+                nameof(set)),
+        };
+    }
+
+    private static M2BenchmarkResult RunCpuBenchmark(ulong cycles, int warmupMillions, bool countersRequested)
     {
         var ram = new M2Memory(1 << 20);
         var bus = new M2Bus();
@@ -186,6 +291,13 @@ internal static class Program
             cpu.StepCycle();
         }
 
+        M2PerformanceCounters? counters = null;
+        if (countersRequested)
+        {
+            counters = new M2PerformanceCounters();
+            cpu.PerformanceCounters = counters.Cpu1;
+        }
+
         long allocatedStart = GC.GetAllocatedBytesForCurrentThread();
         long instructionsStart = cpu.InstructionsExecuted;
         ulong cyclesStart = cpu.CpuCycles;
@@ -197,8 +309,8 @@ internal static class Program
 
         long endTimestamp = Stopwatch.GetTimestamp();
         long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedStart;
-        double elapsedMs = Stopwatch.GetElapsedTime(startTimestamp, endTimestamp).TotalMilliseconds;
         long instructions = cpu.InstructionsExecuted - instructionsStart;
+        double elapsedMs = Stopwatch.GetElapsedTime(startTimestamp, endTimestamp).TotalMilliseconds;
         double seconds = elapsedMs / 1000.0;
         return new M2BenchmarkResult
         {
@@ -214,6 +326,7 @@ internal static class Program
             Cycles = (long)(cpu.CpuCycles - cyclesStart),
             Mips = Round(instructions / seconds / 1_000_000.0, 3),
             Checksum = FormattableString.Invariant($"{cpu.Pc:X8}:{cpu.Gpr[3]:X8}"),
+            Counters = counters,
         };
     }
 
@@ -299,7 +412,7 @@ internal static class Program
         };
     }
 
-    private static M2BenchmarkResult RunMachineBenchmark(int frames, int warmupFrames, bool render)
+    private static M2BenchmarkResult RunMachineBenchmark(int frames, int warmupFrames, bool render, bool timingsRequested, bool countersRequested)
     {
         warmupFrames = Math.Max(0, warmupFrames);
         var bootRom = new byte[M2Constants.BootRomSize];
@@ -320,6 +433,8 @@ internal static class Program
 
         ulong startTick = machine.Scheduler.Time;
         ulong endTick = machine.Timing.FrameStartTick((ulong)(warmupFrames + frames));
+        M2PerformanceCounters? counters = countersRequested ? machine.EnablePerformanceCounters() : null;
+        M2PerformanceTimings? timings = timingsRequested ? machine.EnablePerformanceTimings() : null;
         long allocatedStart = GC.GetAllocatedBytesForCurrentThread();
         long instructions1Start = machine.Cpu1.InstructionsExecuted;
         long instructions2Start = machine.Cpu2.InstructionsExecuted;
@@ -327,6 +442,11 @@ internal static class Program
         machine.RunUntilTime(endTick);
         long endTimestamp = Stopwatch.GetTimestamp();
         long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedStart;
+        if (timings is not null)
+        {
+            machine.PerformanceTimings = null;
+        }
+
         double elapsedMs = Stopwatch.GetElapsedTime(startTimestamp, endTimestamp).TotalMilliseconds;
         double seconds = elapsedMs / 1000.0;
         double emulatedMs = (endTick - startTick) * 1000.0 / M2Timing.TicksPerSecond;
@@ -345,83 +465,220 @@ internal static class Program
             RealtimeRatio = Round((emulatedMs / 1000.0) / seconds, 4),
             RenderedFrames = sink.Count,
             Checksum = FormattableString.Invariant($"{machine.Cpu1.Pc:X8}:{machine.Cpu2.Pc:X8}:{machine.Scheduler.Time:X}"),
+            EmulatedMs = Round(emulatedMs, 3),
+            Counters = counters,
+            Timings = timings,
         };
     }
 
-    private static M2BenchmarkResult RunLocalBenchmark(
-        string set,
-        int frames,
-        int warmupFrames,
-        bool render,
-        string? romZipOverride,
-        string? chdOverride)
+    private static M2BenchmarkResult RunLocalBenchmark(LocalBenchmarkOptions options)
     {
-        string zipPath = romZipOverride ?? FormattableString.Invariant($@"G:\MAME\MAME Roms\{set}.zip");
-        string chdPath = chdOverride ?? (set == "polystar"
-            ? @"G:\MAME\MAME CHDs\polystar\623jaa02.chd"
-            : @"G:\MAME\MAME CHDs\totlvice\639eba01.chd");
-        if (!File.Exists(zipPath))
+        (string defaultRomZip, string defaultChd) = GetDefaultMedia(options.Set, options.MediaRoot);
+        string romZip = options.RomZip ?? defaultRomZip;
+        string chd = options.Chd ?? defaultChd;
+        string? missing = null;
+        if (!File.Exists(romZip))
         {
-            throw new FileNotFoundException($"Local ROM ZIP not found: {zipPath}");
+            if (options.RomZip is not null)
+            {
+                throw new FileNotFoundException($"3DO M2 ROM ZIP was not found: {romZip}", romZip);
+            }
+
+            missing = romZip;
         }
 
-        if (!File.Exists(chdPath))
+        if (missing is null && !File.Exists(chd))
         {
-            throw new FileNotFoundException($"Local CHD not found: {chdPath}");
+            if (options.Chd is not null)
+            {
+                throw new FileNotFoundException($"3DO M2 disc image was not found: {chd}", chd);
+            }
+
+            missing = chd;
         }
 
-        byte[] bootRom = ReadZipEntry(zipPath, "623b01.8q");
-        byte[] eeprom = ReadZipEntry(zipPath, "93c46.7k");
-        byte[]? ymz = set == "totlvice" ? ReadZipEntry(zipPath, "639jaa02.bin") : null;
-        using ITrackedDiscSource disc = (ITrackedDiscSource)DiscImageFactory.Open(chdPath, chdReadAheadHunks: 2);
-        M2BoardConfig config = set == "polystar" ? M2BoardConfig.CreatePolystar() : M2BoardConfig.CreateTotalVice();
-        var machine = new M2Machine(config, bootRom, eeprom, default, disc, ymz ?? []);
+        if (missing is not null)
+        {
+            return CreateSkippedResult(options, $"local media not found: {missing}");
+        }
+
+        if (options.StateIn is not null && !File.Exists(options.StateIn))
+        {
+            return CreateSkippedResult(options, $"local state not found: {options.StateIn}");
+        }
+
+        M2LoadedMedia media = M2MediaLoader.Load(romZip, chd, boardName: options.Set);
+        using var session = new M2Session(media);
+        M2Machine machine = session.Machine;
+        M2InputState baseInput = machine.Input;
+        if (options.StateIn is not null)
+        {
+            M2StateFile.Load(options.StateIn, machine);
+        }
+
         var sink = new CountingFrameSink();
-        if (render)
+        if (options.Render)
         {
             machine.Vdu.FrameSink = sink;
         }
 
-        ulong warmupTarget = machine.Timing.FrameStartTick((ulong)warmupFrames);
-        if (warmupTarget > 0)
+        int warmupFrames = Math.Max(0, options.WarmupFrames);
+        if (warmupFrames > 0)
         {
-            machine.RunUntilTime(warmupTarget);
+            ulong warmupTarget = machine.Timing.FrameStartTick((ulong)warmupFrames);
+            if (warmupTarget > machine.Scheduler.Time)
+            {
+                RunMachineWithProfile(machine, options.InputProfile, baseInput, warmupTarget);
+            }
         }
 
         ulong startTick = machine.Scheduler.Time;
-        ulong endTick = machine.Timing.FrameStartTick((ulong)(warmupFrames + frames));
+        ulong endTick;
+        if (options.DurationMs is { } durationMs)
+        {
+            endTick = checked(startTick + M2Timing.FromMilliseconds(durationMs));
+        }
+        else
+        {
+            int frames = options.Frames > 0 ? options.Frames : 960;
+            ulong startFrame = machine.Timing.FrameAt(startTick);
+            endTick = machine.Timing.FrameStartTick(startFrame + (ulong)frames);
+        }
+
+        IReadOnlyList<M2InputSegment>? segments = null;
+        if (options.InputProfile is { } profile)
+        {
+            segments = M2BenchmarkInputTimeline.Build(profile, baseInput, startTick, endTick);
+        }
+
+        M2PerformanceCounters? counters = options.Counters ? machine.EnablePerformanceCounters() : null;
+        M2PerformanceTimings? timings = options.Timings ? machine.EnablePerformanceTimings() : null;
         long allocatedStart = GC.GetAllocatedBytesForCurrentThread();
         long instructions1Start = machine.Cpu1.InstructionsExecuted;
         long instructions2Start = machine.Cpu2.InstructionsExecuted;
         long startTimestamp = Stopwatch.GetTimestamp();
-        machine.RunUntilTime(endTick);
+        if (segments is not null)
+        {
+            foreach (M2InputSegment segment in segments)
+            {
+                machine.Input = segment.State;
+                machine.RunUntilTime(segment.EndTick);
+            }
+        }
+        else
+        {
+            machine.RunUntilTime(endTick);
+        }
+
         long endTimestamp = Stopwatch.GetTimestamp();
         long allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedStart;
+        if (timings is not null)
+        {
+            machine.PerformanceTimings = null;
+        }
+
+        ulong actualEndTick = machine.Scheduler.Time;
         double elapsedMs = Stopwatch.GetElapsedTime(startTimestamp, endTimestamp).TotalMilliseconds;
         double seconds = elapsedMs / 1000.0;
-        double emulatedMs = (endTick - startTick) * 1000.0 / M2Timing.TicksPerSecond;
-        uint frameHash = render ? 0u : ComputeFrameHash(machine);
+        double emulatedMs = (actualEndTick - startTick) * 1000.0 / M2Timing.TicksPerSecond;
+        uint frameHash = options.Render ? 0u : ComputeFrameHash(machine);
+        long units;
+        string unit;
+        double msPerUnit;
+        double unitsPerSecond;
+        if (options.DurationMs is { } measuredDurationMs)
+        {
+            units = (long)measuredDurationMs;
+            unit = "ms";
+            msPerUnit = elapsedMs / measuredDurationMs;
+            unitsPerSecond = measuredDurationMs / seconds;
+        }
+        else
+        {
+            int frames = options.Frames > 0 ? options.Frames : 960;
+            units = frames;
+            unit = "frame";
+            msPerUnit = elapsedMs / frames;
+            unitsPerSecond = frames / seconds;
+        }
+
         return new M2BenchmarkResult
         {
-            Mode = set,
-            Workload = FormattableString.Invariant($"local-boot-attract-{frames}f-{(render ? "render" : "headless")}"),
+            Mode = options.Set,
+            Workload = BuildWorkloadName(options),
             ElapsedMs = Round(elapsedMs, 3),
-            Units = frames,
-            Unit = "frame",
-            MsPerUnit = Round(elapsedMs / frames, 4),
-            UnitsPerSecond = Round(frames / seconds, 2),
+            Units = units,
+            Unit = unit,
+            MsPerUnit = Round(msPerUnit, options.DurationMs is null ? 4 : 6),
+            UnitsPerSecond = Round(unitsPerSecond, 2),
             AllocatedBytes = allocatedBytes,
             Instructions = (machine.Cpu1.InstructionsExecuted - instructions1Start) + (machine.Cpu2.InstructionsExecuted - instructions2Start),
-            Cycles = (long)(endTick - startTick),
+            Cycles = (long)(actualEndTick - startTick),
             RealtimeRatio = Round((emulatedMs / 1000.0) / seconds, 4),
-            RenderedFrames = render ? sink.Count : null,
+            RenderedFrames = options.Render ? sink.Count : null,
             Checksum = FormattableString.Invariant($"{machine.Cpu1.Pc:X8}:{machine.Cpu2.Pc:X8}:{frameHash:X8}"),
+            StateIn = options.StateIn,
+            InputProfile = options.InputProfile?.Name,
+            EmulatedMs = Round(emulatedMs, 3),
+            Counters = counters,
+            Timings = timings,
         };
+    }
+
+    private static void RunMachineWithProfile(
+        M2Machine machine,
+        M2BenchmarkInputProfile? profile,
+        M2InputState baseInput,
+        ulong endTick)
+    {
+        if (profile is null)
+        {
+            machine.RunUntilTime(endTick);
+            return;
+        }
+
+        ulong startTick = machine.Scheduler.Time;
+        IReadOnlyList<M2InputSegment> segments = M2BenchmarkInputTimeline.Build(profile, baseInput, startTick, endTick);
+        foreach (M2InputSegment segment in segments)
+        {
+            machine.Input = segment.State;
+            machine.RunUntilTime(segment.EndTick);
+        }
+    }
+
+    private static M2BenchmarkResult CreateSkippedResult(LocalBenchmarkOptions options, string reason)
+    {
+        return new M2BenchmarkResult
+        {
+            Mode = options.Set,
+            Workload = BuildWorkloadName(options),
+            Skipped = true,
+            SkipReason = reason,
+            StateIn = options.StateIn,
+            InputProfile = options.InputProfile?.Name,
+        };
+    }
+
+    private static string BuildWorkloadName(LocalBenchmarkOptions options)
+    {
+        string render = options.Render ? "render" : "headless";
+        if (options.InputProfile is null && options.StateIn is null && options.DurationMs is null)
+        {
+            int defaultFrames = options.Frames > 0 ? options.Frames : 960;
+            return FormattableString.Invariant($"local-boot-attract-{defaultFrames}f-{render}");
+        }
+
+        string scenario = options.InputProfile?.Name ?? "boot";
+        string span = options.DurationMs is { } duration
+            ? FormattableString.Invariant($"{duration}ms")
+            : FormattableString.Invariant($"{(options.Frames > 0 ? options.Frames : 960)}f");
+        string source = options.StateIn is null ? "boot" : "state";
+        return FormattableString.Invariant($"local-{scenario}-{span}-{source}-{render}");
     }
 
     private static int CompareWithBaseline(string path, List<M2BenchmarkResult> current, double threshold)
     {
-        var baseline = new Dictionary<string, double>(StringComparer.Ordinal);
+        var baseline = new Dictionary<string, BaselineEntry>(StringComparer.Ordinal);
         using (JsonDocument document = JsonDocument.Parse(File.ReadAllText(path)))
         {
             if (!document.RootElement.TryGetProperty("results", out JsonElement results) || results.ValueKind != JsonValueKind.Array)
@@ -432,37 +689,67 @@ internal static class Program
 
             foreach (JsonElement element in results.EnumerateArray())
             {
+                if (element.TryGetProperty("skipped", out JsonElement skipped) && skipped.ValueKind == JsonValueKind.True)
+                {
+                    continue;
+                }
+
                 string key = GetString(element, "mode") + "/" + GetString(element, "workload");
                 double msPerUnit = GetNumber(element, "msPerUnit");
                 if (msPerUnit > 0)
                 {
-                    baseline[key] = msPerUnit;
+                    baseline[key] = new BaselineEntry(msPerUnit, GetNullableString(element, "checksum"));
                 }
             }
         }
 
         bool failed = false;
+        int compared = 0;
         foreach (M2BenchmarkResult result in current)
         {
+            if (result.Skipped == true)
+            {
+                continue;
+            }
+
+            compared++;
             string key = result.Mode + "/" + result.Workload;
-            if (!baseline.TryGetValue(key, out double expected))
+            if (!baseline.TryGetValue(key, out BaselineEntry? expected))
             {
                 Console.Error.WriteLine($"benchmark baseline: missing entry '{key}' in '{path}'.");
                 failed = true;
                 continue;
             }
 
-            double ratio = result.MsPerUnit / expected;
+            if (!string.IsNullOrEmpty(expected.Checksum)
+                && !string.Equals(expected.Checksum, result.Checksum, StringComparison.Ordinal))
+            {
+                Console.Error.WriteLine(
+                    $"benchmark baseline: checksum mismatch for '{key}': expected '{expected.Checksum}', got '{result.Checksum}'.");
+                failed = true;
+            }
+
+            if (expected.MsPerUnit <= 0 || result.MsPerUnit <= 0)
+            {
+                Console.Error.WriteLine($"benchmark baseline: invalid timing for '{key}'.");
+                failed = true;
+                continue;
+            }
+
+            double ratio = result.MsPerUnit / expected.MsPerUnit;
             if (ratio > 1.0 + threshold)
             {
-                Console.Error.WriteLine(FormattableString.Invariant($"benchmark baseline: '{key}' regressed to {result.MsPerUnit:F4} ms/unit vs {expected:F4} ms/unit (ratio {ratio:F2})."));
+                Console.Error.WriteLine(
+                    FormattableString.Invariant(
+                        $"benchmark baseline: '{key}' regressed to {result.MsPerUnit:F4} ms/unit vs {expected.MsPerUnit:F4} ms/unit (ratio {ratio:F2})."));
                 failed = true;
             }
         }
 
         if (!failed)
         {
-            Console.Error.WriteLine(FormattableString.Invariant($"benchmark baseline: pass (threshold {threshold * 100.0:F0}%)."));
+            Console.Error.WriteLine(
+                FormattableString.Invariant($"benchmark baseline: pass ({compared} compared, threshold {threshold * 100.0:F0}%)."));
         }
 
         return failed ? 3 : 0;
@@ -475,6 +762,13 @@ internal static class Program
             : string.Empty;
     }
 
+    private static string? GetNullableString(JsonElement element, string name)
+    {
+        return element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+
     private static double GetNumber(JsonElement element, string name)
     {
         return element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number
@@ -484,6 +778,12 @@ internal static class Program
 
     private static void PrintResult(M2BenchmarkResult result)
     {
+        if (result.Skipped == true)
+        {
+            Console.WriteLine($"skipped:     {result.Mode} / {result.Workload} ({result.SkipReason})");
+            return;
+        }
+
         Console.WriteLine(FormattableString.Invariant($"benchmark:   {result.Mode} / {result.Workload}"));
         Console.WriteLine(FormattableString.Invariant($"elapsed:     {result.ElapsedMs:F3} ms ({result.Units} {result.Unit}, {result.MsPerUnit:F4} ms/{result.Unit}, {result.UnitsPerSecond:F1} {result.Unit}/s)"));
         if (result.Mips > 0)
@@ -503,6 +803,12 @@ internal static class Program
         if (result.Operations > 0)
         {
             Console.WriteLine(FormattableString.Invariant($"operations:  {result.Operations}"));
+        }
+
+        if (result.Timings is { } timings)
+        {
+            Console.WriteLine(FormattableString.Invariant(
+                $"timings:     cpu1={timings.Cpu1Ms:F1}ms cpu2={timings.Cpu2Ms:F1}ms dspp={timings.DsppMs:F1}ms scheduler={timings.SchedulerMs:F1}ms"));
         }
 
         Console.WriteLine(FormattableString.Invariant($"allocated:   {result.AllocatedBytes} bytes"));
@@ -764,16 +1070,6 @@ internal static class Program
         return (0x12u << 26) | ((uint)offset & 0x03FF_FFFCu);
     }
 
-    private static byte[] ReadZipEntry(string zipPath, string entryName)
-    {
-        using ZipArchive archive = ZipFile.OpenRead(zipPath);
-        ZipArchiveEntry entry = archive.GetEntry(entryName) ?? throw new InvalidDataException($"Missing ZIP entry '{entryName}' in {zipPath}.");
-        using Stream stream = entry.Open();
-        using var memory = new MemoryStream();
-        stream.CopyTo(memory);
-        return memory.ToArray();
-    }
-
     private static int ParseNonNegativeInt(string text, string name)
     {
         if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) || value < 0)
@@ -799,10 +1095,52 @@ internal static class Program
         return Math.Round(value, digits, MidpointRounding.AwayFromZero);
     }
 
+    private sealed class LocalBenchmarkOptions
+    {
+        public string Set { get; init; } = string.Empty;
+
+        public int Frames { get; init; } = -1;
+
+        public ulong? DurationMs { get; init; }
+
+        public int WarmupFrames { get; init; } = -1;
+
+        public bool Render { get; init; }
+
+        public string? RomZip { get; init; }
+
+        public string? Chd { get; init; }
+
+        public string? MediaRoot { get; init; }
+
+        public string? StateIn { get; init; }
+
+        public M2BenchmarkInputProfile? InputProfile { get; init; }
+
+        public bool Timings { get; init; }
+
+        public bool Counters { get; init; }
+    }
+
+    private sealed class BaselineEntry
+    {
+        public BaselineEntry(double msPerUnit, string? checksum)
+        {
+            MsPerUnit = msPerUnit;
+            Checksum = checksum;
+        }
+
+        public double MsPerUnit { get; }
+
+        public string? Checksum { get; }
+    }
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local", Justification = "Serialized by System.Text.Json.")]
     private sealed class M2BenchmarkReport
     {
         public bool Ok { get; init; }
+
+        public M2BenchmarkHostInfo? Host { get; init; }
 
         public List<M2BenchmarkResult> Results { get; init; } = [];
     }
@@ -813,6 +1151,10 @@ internal static class Program
         public string Mode { get; init; } = string.Empty;
 
         public string Workload { get; init; } = string.Empty;
+
+        public bool? Skipped { get; init; }
+
+        public string? SkipReason { get; init; }
 
         public double ElapsedMs { get; init; }
 
@@ -836,9 +1178,19 @@ internal static class Program
 
         public double? RealtimeRatio { get; init; }
 
+        public double? EmulatedMs { get; init; }
+
         public int? RenderedFrames { get; init; }
 
         public string? Checksum { get; init; }
+
+        public string? StateIn { get; init; }
+
+        public string? InputProfile { get; init; }
+
+        public M2PerformanceCounters? Counters { get; init; }
+
+        public M2PerformanceTimings? Timings { get; init; }
     }
 
     private sealed class CountingFrameSink : IM2FrameSink

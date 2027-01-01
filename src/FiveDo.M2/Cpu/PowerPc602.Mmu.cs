@@ -158,6 +158,11 @@ public sealed partial class PowerPc602
             return false;
         }
 
+        if (PerformanceCounters is { } counters)
+        {
+            counters.PoCacheFastHits++;
+        }
+
         bool protection = (entry & PoCacheProtectionBit) != 0;
         bool key = (entry & PoCacheKeyBit) != 0;
         if (key)
@@ -225,6 +230,12 @@ public sealed partial class PowerPc602
     {
         protection = 0;
         way = -1;
+        M2CpuPerformanceCounters? counters = PerformanceCounters;
+        if (counters is not null)
+        {
+            counters.TlbLookups++;
+        }
+
         uint sr0 = _sr[0];
         ulong tag = ((ulong)(sr0 & 0x00FF_FFFFu) << 11) | (effectiveAddress >> 21);
         int set = GetArchTlbSet(effectiveAddress, protectionOnly: true);
@@ -237,8 +248,18 @@ public sealed partial class PowerPc602
             {
                 protection = entry.Data;
                 way = candidate;
+                if (counters is not null)
+                {
+                    counters.TlbHits++;
+                }
+
                 return true;
             }
+        }
+
+        if (counters is not null)
+        {
+            counters.TlbMisses++;
         }
 
         return false;
@@ -252,6 +273,12 @@ public sealed partial class PowerPc602
     {
         entry = default;
         way = -1;
+        M2CpuPerformanceCounters? counters = PerformanceCounters;
+        if (counters is not null)
+        {
+            counters.TlbLookups++;
+        }
+
         uint segment = _sr[(effectiveAddress >> 28) & 0xF];
         ulong tag = ((ulong)(segment & 0x00FF_FFFFu) << 16)
             | ((effectiveAddress >> 12) & 0xFFFFu);
@@ -265,8 +292,18 @@ public sealed partial class PowerPc602
             {
                 entry = candidateEntry;
                 way = candidate;
+                if (counters is not null)
+                {
+                    counters.TlbHits++;
+                }
+
                 return true;
             }
+        }
+
+        if (counters is not null)
+        {
+            counters.TlbMisses++;
         }
 
         return false;
@@ -278,8 +315,13 @@ public sealed partial class PowerPc602
         return ((protection >> (31 - page)) & 1u) != 0;
     }
 
-    private static CpuException CreateTlbMissException(M2CpuAccessType accessType, uint effectiveAddress)
+    private CpuException CreateTlbMissException(M2CpuAccessType accessType, uint effectiveAddress)
     {
+        if (PerformanceCounters is { } counters)
+        {
+            counters.TlbMissExceptions++;
+        }
+
         int vector = accessType switch
         {
             M2CpuAccessType.Fetch => ExceptionItlbMiss,
@@ -295,6 +337,11 @@ public sealed partial class PowerPc602
         M2CpuAccessType accessType,
         bool fetch)
     {
+        if (PerformanceCounters is { } counters)
+        {
+            counters.PoSlowPathCalls++;
+        }
+
         uint sr0 = _sr[0];
         bool key = (sr0 & KeyMaskForAccess(IsUserTranslationAccess())) != 0;
         if (!key)
@@ -345,6 +392,11 @@ public sealed partial class PowerPc602
         bool fetch,
         bool user)
     {
+        if (PerformanceCounters is { } counters)
+        {
+            counters.NormalPageSlowPathCalls++;
+        }
+
         uint segment = _sr[(effectiveAddress >> 28) & 0xF];
         if (fetch && (segment & SrNoExecute) != 0)
         {
@@ -443,6 +495,11 @@ public sealed partial class PowerPc602
 
     private void ExecuteTlbLoad(uint effectiveAddress, bool instruction)
     {
+        if (PerformanceCounters is { } counters)
+        {
+            counters.SoftwareTlbRefills++;
+        }
+
         bool protectionOnly = IsProtectionOnlyMode();
         int set = GetArchTlbSet(effectiveAddress, protectionOnly);
         int way = (_spr[SprSrr1] & Srr1Way) != 0 ? 1 : 0;

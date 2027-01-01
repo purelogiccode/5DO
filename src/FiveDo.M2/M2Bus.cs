@@ -43,6 +43,12 @@ public sealed class M2Bus : IM2MemoryBus
     /// <summary>Gets a value indicating whether a diagnostic bus access observer is attached.</summary>
     internal bool HasAccessObserver => AccessObserver is not null;
 
+    /// <summary>
+    /// Gets or sets optional host-only performance counters for profiling.
+    /// </summary>
+    /// <remarks>Counters are never serialized into save states and do not affect bus behavior.</remarks>
+    public M2PerformanceCounters? PerformanceCounters { get; set; }
+
     /// <summary>Maps a device into the physical address space.</summary>
     /// <param name="baseAddress">First physical address of the region.</param>
     /// <param name="size">Region size in bytes.</param>
@@ -86,6 +92,7 @@ public sealed class M2Bus : IM2MemoryBus
     {
         AccessObserver?.Invoke(address, sizeof(byte), false);
         M2BusRegion? region = FindRegion(address, sizeof(byte));
+        CountBusAccess(region);
         return region is null ? ZeroRead<byte>(address, sizeof(byte)) : region.Device.ReadByte(address - region.BaseAddress);
     }
 
@@ -94,6 +101,7 @@ public sealed class M2Bus : IM2MemoryBus
     {
         AccessObserver?.Invoke(address, sizeof(ushort), false);
         M2BusRegion? region = FindRegion(address, sizeof(ushort));
+        CountBusAccess(region);
         return region is null ? ZeroRead<ushort>(address, sizeof(ushort)) : region.Device.ReadUInt16(address - region.BaseAddress);
     }
 
@@ -102,6 +110,7 @@ public sealed class M2Bus : IM2MemoryBus
     {
         AccessObserver?.Invoke(address, sizeof(uint), false);
         M2BusRegion? region = FindRegion(address, sizeof(uint));
+        CountBusAccess(region);
         return region is null ? ZeroRead<uint>(address, sizeof(uint)) : region.Device.ReadUInt32(address - region.BaseAddress);
     }
 
@@ -110,6 +119,7 @@ public sealed class M2Bus : IM2MemoryBus
     {
         AccessObserver?.Invoke(address, sizeof(ulong), false);
         M2BusRegion? region = FindRegion(address, sizeof(ulong));
+        CountBusAccess(region);
         return region is null ? ZeroRead<ulong>(address, sizeof(ulong)) : region.Device.ReadUInt64(address - region.BaseAddress);
     }
 
@@ -119,6 +129,7 @@ public sealed class M2Bus : IM2MemoryBus
         AccessObserver?.Invoke(address, sizeof(byte), true);
         NotifyCodeWrite(address, sizeof(byte));
         M2BusRegion? region = FindRegion(address, sizeof(byte));
+        CountBusAccess(region);
         if (region is null)
         {
             IgnoreWrite(address, sizeof(byte));
@@ -134,6 +145,7 @@ public sealed class M2Bus : IM2MemoryBus
         AccessObserver?.Invoke(address, sizeof(ushort), true);
         NotifyCodeWrite(address, sizeof(ushort));
         M2BusRegion? region = FindRegion(address, sizeof(ushort));
+        CountBusAccess(region);
         if (region is null)
         {
             IgnoreWrite(address, sizeof(ushort));
@@ -149,6 +161,7 @@ public sealed class M2Bus : IM2MemoryBus
         AccessObserver?.Invoke(address, sizeof(uint), true);
         NotifyCodeWrite(address, sizeof(uint));
         M2BusRegion? region = FindRegion(address, sizeof(uint));
+        CountBusAccess(region);
         if (region is null)
         {
             IgnoreWrite(address, sizeof(uint));
@@ -164,6 +177,7 @@ public sealed class M2Bus : IM2MemoryBus
         AccessObserver?.Invoke(address, sizeof(ulong), true);
         NotifyCodeWrite(address, sizeof(ulong));
         M2BusRegion? region = FindRegion(address, sizeof(ulong));
+        CountBusAccess(region);
         if (region is null)
         {
             IgnoreWrite(address, sizeof(ulong));
@@ -171,6 +185,24 @@ public sealed class M2Bus : IM2MemoryBus
         }
 
         region.Device.WriteUInt64(address - region.BaseAddress, value);
+    }
+
+    private void CountBusAccess(M2BusRegion? region)
+    {
+        if (PerformanceCounters is not { } counters)
+        {
+            return;
+        }
+
+        counters.BusAccesses++;
+        if (region is null)
+        {
+            counters.BusUnmappedAccesses++;
+        }
+        else
+        {
+            counters.BusDeviceAccesses++;
+        }
     }
 
     internal void NotifyCodeWrite(uint address, int width)

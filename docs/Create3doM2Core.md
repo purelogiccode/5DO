@@ -1460,6 +1460,9 @@ copying them):
 
 ## 10. Performance feasibility
 
+The active M2-B work plan (phases, profiling steps, per-title acceptance benchmarks, and
+the pure-C#/native-fallback go/no-go gate) is [M2PerformancePlan.md](M2PerformancePlan.md).
+
 ### 10.1 Workload and target
 
 At ~59.36 Hz, one NTSC frame is ~16.85 ms (59.36 fps); the M2 clock is 66.67 MHz.

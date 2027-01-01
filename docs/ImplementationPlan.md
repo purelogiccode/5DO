@@ -303,6 +303,8 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     recorded in [Compatibility.md](Compatibility.md) and [KnownIssues.md](KnownIssues.md).
 
 - [ ] **M2-B - Performance and benchmark gate** - **Partial**, M.
+  - Plan: [M2PerformancePlan.md](M2PerformancePlan.md) — phases, profiling steps,
+    per-title acceptance benchmarks, and the native-fallback go/no-go gate.
   - Shipped: `benchmarks/FiveDo.M2.Benchmarks`; host-only PPC602 decoded block cache and
     managed IL JIT, 16-cycle machine batching, shared code-page invalidation, VDU/TE hot
     paths; 2027-01-01 pass: per-code-page write-generation validation, precomputed
@@ -312,7 +314,11 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     Local dev x64 measurements: synthetic machine 2.10 s for 180 frames (`1.44x` real
     time, checksum unchanged), Polystars 950 frames 33.59 s (`0.476x`, hash
     `1DBCA925`), Total Vice 950 frames 30.49 s (`0.525x`), CPU synthetic ~49.5 MIPS;
-    save/resume state remains byte-identical.
+    save/resume state remains byte-identical. Phase 0 harness landed: all six set modes,
+    `--state-in`/`--duration-ms`, scripted input profiles, `--counters`/`--timings`,
+    host metadata, checksum-enforcing `--baseline`, committed reference baseline
+    `benchmarks/FiveDo.M2.Benchmarks/baselines/m2-perf-2027-01-01-win-x64.json`, and the
+    Phase 1 hotspot ledger template in the benchmark README.
   - Remaining: interpreter fallback and per-block dispatch optimization (notably
     PO/TLB-heavy code paths and multi-block idle loops), audio/CDE DMA batching
     evaluation, and broader real-time coverage for Evil Night, Hell Night, Heat of

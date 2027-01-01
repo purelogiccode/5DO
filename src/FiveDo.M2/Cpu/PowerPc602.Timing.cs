@@ -49,6 +49,7 @@ public sealed partial class PowerPc602
             return false;
         }
 
+        M2CpuPerformanceCounters? counters = PerformanceCounters;
         _runTarget = targetTime;
         _sliceExited = false;
         _sliceAborted = false;
@@ -78,6 +79,11 @@ public sealed partial class PowerPc602
                 {
                     if (nextLocalBlock is not null)
                     {
+                        if (counters is not null)
+                        {
+                            counters.LocalBlockDispatches++;
+                        }
+
                         block = nextLocalBlock;
                         nextLocalBlock = null;
                         if (validateLocalEntry && block.IsSequenceStart && !ValidateHashBlock(block))
@@ -113,15 +119,29 @@ public sealed partial class PowerPc602
                     {
                         long compileStart = Stopwatch.GetTimestamp();
                         JitBlockDelegate? compiled = CompileJitBlock(block);
-                        _jitCompileTicks += Stopwatch.GetTimestamp() - compileStart;
+                        long compileTicks = Stopwatch.GetTimestamp() - compileStart;
+                        _jitCompileTicks += compileTicks;
+                        if (counters is not null)
+                        {
+                            counters.JitCompileTicks += compileTicks;
+                        }
+
                         if (compiled is not null)
                         {
                             block.Jit = compiled;
                             _jitBlocksCompiled++;
+                            if (counters is not null)
+                            {
+                                counters.JitBlocksCompiled++;
+                            }
                         }
                         else
                         {
                             block.JitCompileFailed = true;
+                            if (counters is not null)
+                            {
+                                counters.JitCompileFailures++;
+                            }
                         }
                     }
                 }
@@ -129,6 +149,15 @@ public sealed partial class PowerPc602
                 bool blockCompleted;
                 if (block.Jit is not null)
                 {
+                    if (counters is not null)
+                    {
+                        counters.JitBlockEntries++;
+                        if (block.JitSelfLoop)
+                        {
+                            counters.JitSelfLoopEntries++;
+                        }
+                    }
+
                     if (block.JitSelfLoop)
                     {
                         _selfLoopExpectedGeneration = _codeWriteGeneration;
@@ -162,6 +191,23 @@ public sealed partial class PowerPc602
                 }
                 else
                 {
+                    if (counters is not null)
+                    {
+                        counters.InterpreterBlockEntries++;
+                        if (block.JitCompileFailed)
+                        {
+                            counters.InterpreterCompileFailedBlockEntries++;
+                        }
+                        else if (block.JitLimit < JitMinInstructions)
+                        {
+                            counters.InterpreterUnsupportedBlockEntries++;
+                        }
+                        else
+                        {
+                            counters.InterpreterNotCompiledBlockEntries++;
+                        }
+                    }
+
                     blockCompleted = ExecuteBlock(block);
                 }
 
@@ -491,6 +537,11 @@ public sealed partial class PowerPc602
 
     private DecodedBlock RecompileBlockAt(DecodedBlock block)
     {
+        if (PerformanceCounters is { } counters)
+        {
+            counters.BlockRecompileRequests++;
+        }
+
         uint pc = block.StartPc;
         uint mode = block.Mode;
         CompileWindow(pc, mode);

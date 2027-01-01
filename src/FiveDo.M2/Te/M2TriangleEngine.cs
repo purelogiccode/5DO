@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using FiveDo.Core;
 
@@ -449,6 +450,12 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
     /// <summary>Gets or sets the callback invoked with the general TE interrupt line.</summary>
     public Action<bool>? GeneralInterruptHandler { get; set; }
 
+    /// <summary>
+    /// Gets or sets optional host-only phase timings for TE command-list execution.
+    /// </summary>
+    /// <remarks>Timings are never serialized into save states and do not affect rasterization.</remarks>
+    public M2PerformanceTimings? PerformanceTimings { get; set; }
+
     /// <summary>Gets or sets the callback invoked with the deferred-instruction interrupt line.</summary>
     public Action<bool>? DeferredInstructionInterruptHandler { get; set; }
 
@@ -697,13 +704,26 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         {
             _gc[GcIrp] = _gc[GcTeiCntlData];
             _state = TeState.Running;
-            Execute();
+            ExecuteTimed();
         }
         else if ((newReg & TeiCntlRestart) != 0)
         {
             _state = TeState.Running;
-            Execute();
+            ExecuteTimed();
         }
+    }
+
+    private void ExecuteTimed()
+    {
+        if (PerformanceTimings is not { } timings)
+        {
+            Execute();
+            return;
+        }
+
+        long start = Stopwatch.GetTimestamp();
+        Execute();
+        timings.AddTeExecute(Stopwatch.GetTimestamp() - start);
     }
 
     private void WriteTedCntl(uint data, uint mode)

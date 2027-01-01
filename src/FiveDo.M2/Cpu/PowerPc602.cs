@@ -275,6 +275,12 @@ public sealed partial class PowerPc602 : IM2Stateful
     /// <summary>Gets the number of fetched instructions executed since the last reset (telemetry only).</summary>
     public long InstructionsExecuted => _instructionsExecuted;
 
+    /// <summary>
+    /// Gets or sets optional host-only performance counters for profiling.
+    /// </summary>
+    /// <remarks>Counters are never serialized into save states and do not affect emulation.</remarks>
+    public M2CpuPerformanceCounters? PerformanceCounters { get; set; }
+
     /// <summary>Gets the pending interrupt bits: bit 0 external, bit 1 decrementer, bit 2 system management.</summary>
     public uint PendingInterrupts => _irqPending;
 
@@ -474,6 +480,11 @@ public sealed partial class PowerPc602 : IM2Stateful
 
     private void TakeInterrupt(uint pc)
     {
+        if (PerformanceCounters is { } counters)
+        {
+            counters.InterruptDeliveries++;
+        }
+
         _externalControlTransfer = true;
         uint srr1 = _msr & MsrMask;
         int vector;
@@ -516,6 +527,11 @@ public sealed partial class PowerPc602 : IM2Stateful
             && TryLookupProtectionOnlyCache(fetch, effectiveAddress, accessType))
         {
             return effectiveAddress;
+        }
+
+        if (PerformanceCounters is { } counters)
+        {
+            counters.TranslationSlowPathCalls++;
         }
 
         int transpriv = user ? 0 : 1;

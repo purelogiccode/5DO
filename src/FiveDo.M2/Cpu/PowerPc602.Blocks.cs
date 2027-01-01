@@ -261,6 +261,11 @@ public sealed partial class PowerPc602
     /// <summary>Invalidates all cached decoded instruction blocks.</summary>
     public void InvalidateCodeCache()
     {
+        if (PerformanceCounters is { } counters)
+        {
+            counters.CodeCacheFlushes++;
+        }
+
         ClearDecodedBlocks();
         _codeWriteGeneration++;
         UpdateTranslationSignature();
@@ -295,6 +300,12 @@ public sealed partial class PowerPc602
             return;
         }
 
+        M2CpuPerformanceCounters? counters = PerformanceCounters;
+        if (counters is not null)
+        {
+            counters.CodeWriteNotifications++;
+        }
+
         // MAME's 602 has separate I/D caches: stores do not invalidate compiled
         // code until ICBI or a block-entry checksum validation notices the change.
         uint firstPage = physicalAddress >> 12;
@@ -316,12 +327,20 @@ public sealed partial class PowerPc602
             if (anyCodePage)
             {
                 _codeWriteGeneration++;
+                if (counters is not null)
+                {
+                    counters.CodeWriteInvalidations++;
+                }
             }
 
             return;
         }
 
         _codeWriteGeneration++;
+        if (counters is not null)
+        {
+            counters.CodeWriteInvalidations++;
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -337,6 +356,12 @@ public sealed partial class PowerPc602
 
     private DecodedBlock GetBlock(uint pc)
     {
+        M2CpuPerformanceCounters? counters = PerformanceCounters;
+        if (counters is not null)
+        {
+            counters.BlockCacheLookups++;
+        }
+
         uint mode = CurrentMode();
         ulong key = HashKey(mode, pc);
         int slot = CacheSlot(mode, pc);
@@ -345,7 +370,18 @@ public sealed partial class PowerPc602
         {
             if (ValidateHashBlock(cached))
             {
+                if (counters is not null)
+                {
+                    counters.BlockCacheHits++;
+                }
+
                 return cached;
+            }
+
+            if (counters is not null)
+            {
+                counters.BlockCacheMisses++;
+                counters.BlockRecompileRequests++;
             }
 
             CompileWindow(pc, mode);
@@ -362,6 +398,11 @@ public sealed partial class PowerPc602
         {
             if (ValidateHashBlock(existing))
             {
+                if (counters is not null)
+                {
+                    counters.BlockCacheHits++;
+                }
+
                 _blockCache[slot] = existing;
                 return existing;
             }
@@ -369,6 +410,11 @@ public sealed partial class PowerPc602
         else
         {
             _blocksByPc.Remove(key);
+        }
+
+        if (counters is not null)
+        {
+            counters.BlockCacheMisses++;
         }
 
         CompileWindow(pc, mode);
@@ -483,6 +529,11 @@ public sealed partial class PowerPc602
 
     private void CompileWindow(uint startpc, uint mode)
     {
+        if (PerformanceCounters is { } counters)
+        {
+            counters.BlockCompilations++;
+        }
+
         ulong anchorKey = HashKey(mode, startpc);
         var window = new CompiledWindow(startpc, mode);
         List<PpcSequence> sequences = DescribeWindow(startpc);
@@ -727,6 +778,18 @@ public sealed partial class PowerPc602
             {
                 allJit = false;
                 break;
+            }
+        }
+
+        if (!allJit && PerformanceCounters is { } counters)
+        {
+            for (int i = 0; i < decoded.Length; i++)
+            {
+                if (!IsJitSupported(decoded[i].Raw))
+                {
+                    counters.RecordUnsupportedOpcode(decoded[i].Raw);
+                    break;
+                }
             }
         }
 

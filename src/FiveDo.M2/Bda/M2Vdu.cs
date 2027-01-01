@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using FiveDo.Core;
@@ -165,6 +166,12 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
 
     /// <summary>Gets the raster timing used by this VDU.</summary>
     public M2ScreenTiming Timing { get; }
+
+    /// <summary>
+    /// Gets or sets optional host-only phase timings for VDU frame rendering.
+    /// </summary>
+    /// <remarks>Timings are never serialized into save states and do not affect rendering.</remarks>
+    public M2PerformanceTimings? PerformanceTimings { get; set; }
 
     /// <summary>Gets or sets the sink that receives rendered frames.</summary>
     /// <remarks>
@@ -391,6 +398,24 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
     /// <exception cref="InvalidDataException">Thrown when a display list is malformed or cannot cover the raster.</exception>
     public M2RawFrame RenderFrame(long sequence)
     {
+        if (PerformanceTimings is not { } timings)
+        {
+            return RenderFrameCore(sequence);
+        }
+
+        long start = Stopwatch.GetTimestamp();
+        try
+        {
+            return RenderFrameCore(sequence);
+        }
+        finally
+        {
+            timings.AddVduRender(Stopwatch.GetTimestamp() - start);
+        }
+    }
+
+    private M2RawFrame RenderFrameCore(long sequence)
+    {
         int width = Timing.Width;
         int height = Timing.Height;
         byte[] bytes = new byte[checked(width * height * 4)];
@@ -422,6 +447,24 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
     /// </exception>
     /// <exception cref="InvalidDataException">Thrown when a display list is malformed or cannot cover the raster.</exception>
     public M2RawFrame RenderInterlacedFrame(long sequence)
+    {
+        if (PerformanceTimings is not { } timings)
+        {
+            return RenderInterlacedFrameCore(sequence);
+        }
+
+        long start = Stopwatch.GetTimestamp();
+        try
+        {
+            return RenderInterlacedFrameCore(sequence);
+        }
+        finally
+        {
+            timings.AddVduRender(Stopwatch.GetTimestamp() - start);
+        }
+    }
+
+    private M2RawFrame RenderInterlacedFrameCore(long sequence)
     {
         if (Timing.FieldsPerFrame != 2)
         {

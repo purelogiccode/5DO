@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using FiveDo.Core;
 
@@ -74,6 +75,18 @@ public sealed class M2Scheduler : IM2Stateful
     /// <summary>Gets the number of registered timers.</summary>
     public int TimerCount => _timers.Count;
 
+    /// <summary>
+    /// Gets or sets optional host-only performance counters for profiling.
+    /// </summary>
+    /// <remarks>Counters are never serialized into save states and do not affect scheduling.</remarks>
+    public M2PerformanceCounters? PerformanceCounters { get; set; }
+
+    /// <summary>
+    /// Gets or sets optional host-only phase timings for profiling timer callbacks.
+    /// </summary>
+    /// <remarks>Timings are never serialized into save states and do not affect scheduling.</remarks>
+    public M2PerformanceTimings? PerformanceTimings { get; set; }
+
     /// <summary>Gets the number of CPU ticks until the next scheduled timer expiry, or <see cref="ulong.MaxValue"/> when idle.</summary>
     internal ulong TicksUntilNextTimer
     {
@@ -116,6 +129,13 @@ public sealed class M2Scheduler : IM2Stateful
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="targetTime"/> is in the past.</exception>
     public void AdvanceTo(ulong targetTime)
     {
+        M2PerformanceCounters? counters = PerformanceCounters;
+        if (counters is not null)
+        {
+            counters.SchedulerAdvanceCalls++;
+        }
+
+        M2PerformanceTimings? timings = PerformanceTimings;
         _executionOffset = 0;
         if (targetTime < _time)
         {
@@ -136,7 +156,21 @@ public sealed class M2Scheduler : IM2Stateful
             }
 
             _time = pending.Expiry;
-            timer.Fire(_time);
+            if (counters is not null)
+            {
+                counters.SchedulerTimerEvents++;
+            }
+
+            if (timings is not null)
+            {
+                long start = Stopwatch.GetTimestamp();
+                timer.Fire(_time);
+                timings.AddTimer(timer.Name, Stopwatch.GetTimestamp() - start);
+            }
+            else
+            {
+                timer.Fire(_time);
+            }
         }
 
         _time = targetTime;
@@ -254,6 +288,10 @@ public sealed class M2Scheduler : IM2Stateful
             // MAME aborts the current CPU timeslice whenever the armed timer becomes
             // first_timer(), including when the previous first timer is moved later.
             _abortPending = true;
+            if (PerformanceCounters is { } counters)
+            {
+                counters.SchedulerAbortRequests++;
+            }
         }
     }
 

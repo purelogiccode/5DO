@@ -1,0 +1,441 @@
+# 3DO M2 Performance Plan (M2-B)
+
+**Status:** proposed work plan, 2027-01-01
+**Scope:** real-time arcade performance for the pure C# `FiveDo.M2` sibling core (`M2-B` in [ImplementationPlan.md](ImplementationPlan.md) §2.9)
+**Related:** [Create3doM2Core.md](Create3doM2Core.md) §10, [Compatibility.md](Compatibility.md) §10.41, [KnownIssues.md](KnownIssues.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`
+
+This plan covers profiling, pure-C# optimization, per-title acceptance benchmarks, and
+the go/no-go gate that decides whether a native fallback spike is justified. The project
+direction remains pure C# unless the gate in §7 is failed and the owner explicitly
+approves a native sidecar.
+
+---
+
+## 1. Goal and definition of done
+
+**Goal:** every playable Konami M2 arcade set runs at or above real time on the reference
+host with byte-identical emulated output.
+
+M2-B is done when:
+
+- Every gated scenario in §5 runs at ≥1.00x emulated real time (median of 5 runs), with a
+  target of ≥1.15x headroom for audio pacing and host variance.
+- Frame hashes, save-state round-trips, MAME parity anchors, and the full test suite are
+  unchanged.
+- `benchmarks/FiveDo.M2.Benchmarks` covers all six Konami sets and scripted gameplay
+  profiles, and gates regressions against a committed baseline JSON.
+- [Compatibility.md](Compatibility.md), [KnownIssues.md](KnownIssues.md), [Status.md](Status.md),
+  and `ImplementationPlan.md` M2-B record final per-title numbers, the reference host
+  specification, and any remaining gaps.
+
+**Non-goals:** new title compatibility (`M2-A`, including World Soccer JAA protection
+media), the home FZ-35S/prototype track (`M2-E`), release-tag evidence (`M2-D`), GPU
+offload, and a native rewrite unless the §7 gate is met.
+
+### 1.1 Hosts and measurement protocol
+
+- **Reference host:** the current dev x64 host used for the 2027-01-01 numbers. Freeze
+  its CPU model, core/thread count, RAM, OS build, .NET version, and power plan in the
+  baseline JSON and benchmark README.
+- **Minimum host (to finalize in Phase 5):** provisional target is a 4+ core x64 desktop
+  from ~2021 or newer (Ryzen 5 5600 / Core i5-11400 class), 16 GB RAM, .NET 11, Release
+  build, default tiered JIT/PGO. Measurements are not tuned to one machine only; if
+  available, one second x64 host is recorded as a sanity check.
+- **Protocol:** Release build; no debugger attached; run benchmarks sequentially with no
+  parallel build/test; one warmup; median of 5 runs per scenario. Record ms/frame,
+  real-time ratio, checksum, and allocated bytes. Local-media runs use gitignored media
+  under `G:\MAME`; the harness must skip cleanly when media or local states are absent.
+- **Ratio:** `realTimeRatio = emulatedSeconds / wallSeconds`; 1.00x is full speed.
+  Headless ratios exclude presentation/audio-pacing overhead (~1–2 ms/frame).
+
+---
+
+## 2. Baseline and gap (2027-01-01)
+
+| Workload | 2027-01-01 | 2026-12-22 | Gap to 1.00x | Gap to 1.15x |
+|---|---:|---:|---:|---:|
+| Synthetic machine, 180 frames | 2.10 s, 1.44x | 2.10 s, 1.44x | — | — |
+| Polystars, 950 frames (attract) | 33.59 s, **0.476x** | 17.54 s, **0.91–0.95x** | ~2.1x | ~2.4x |
+| Total Vice, 950 frames (attract) | 30.49 s, **0.525x** | 14.50 s, **1.10x** | ~1.9x | ~2.2x |
+| Evil Night / Hell Night / Heat of Eleven / World Soccer, 30 s | ~59–79 s wall (**0.38–0.51x**) | — | ~2.0–2.6x | ~2.3–3.0x |
+| Synthetic PPC602 CPU, 10M cycles | ~184 ms, ~49.5 MIPS | — | — | — |
+
+Key observations:
+
+- Throughput regressed roughly 2x between the 2026-12-22 optimization pass and
+  2027-01-01. Candidate commits in that span (newest first) are `4d7d7851` (PO/TLB block
+  and dispatch optimization), `7d368e2a` (PO translation cache), `e9204258`
+  (protection-only mode + architectural TLBs), `a4d0341c` (PPC602 cache timing/save
+  states), and `5afd5e47` (YMZ280B/TBL/DEC timing). The docs note the earlier 0.91–1.10x
+  figures predate the PO/MMU work.
+- The synthetic machine is 1.44x while real arcade sets are 0.38–0.53x, so per-title
+  workloads (PO/TLB-heavy code, idle/spin loops, DMA, TE, MPEG) dominate rather than the
+  raw synthetic mix alone.
+- The target workload is ~150M+ guest instructions/s combined including idle loops
+  (MiSTer-derived estimate; ~2.6M PPC instructions/frame across both CPUs). Current
+  synthetic CPU throughput is 49.5 MIPS, so ~2.5–3x is needed even before paying for
+  translation and device work.
+- Gameplay/FMV windows are not covered by the current benchmark modes (only Polystars and
+  Total Vice boot/attract are wired into the benchmark project). Phase 0 fixes that.
+
+---
+
+## 3. Work plan
+
+Estimates are focused engineer-days for one engineer familiar with `FiveDo.M2`. Total:
+**22–42 engineer-days (~4.5–8.5 focused weeks, ~6–10 calendar weeks)**. Optional native
+work in §7 is additional.
+
+| Phase | Deliverable | Estimate | Exit gate |
+|---|---|---:|---|
+| 0 | Baseline freeze, harness extension, counters/profiling setup | 2–3 d | Baseline JSON, all six modes run/skip cleanly |
+| 1 | Regression attribution and ranked hotspot ledger | 2–4 d | Ranked ledger; Phase 2 scope fixed |
+| 2 | PO/TLB/translation hot-path recovery | 5–10 d | **G1** (§7) |
+| 3 | JIT coverage, block linking/superblocks, loop acceleration | 5–10 d | **G2** (§7) |
+| 4 | Per-title gameplay/FMV profiling and remaining subsystems | 5–10 d | All §5 scenarios ≥1.00x |
+| 5 | Validation, documentation, baseline gate closure | 3–5 d | M2-B done-when met |
+
+### Phase 0 — Baseline freeze, harness extension, instrumentation (2–3 days)
+
+- [x] Record the reference host inventory and runtime details; add host metadata to
+      benchmark JSON (`arch`, OS description, runtime version, processor count, CPU model
+      if cheaply available).
+- [x] Add `--baseline` checksum enforcement: a run fails when the workload checksum or
+      frame hash differs from the baseline, not only when `msPerUnit` regresses.
+- [x] Commit baseline JSON under `benchmarks/FiveDo.M2.Benchmarks/baselines/` for the
+      synthetic modes and the local-media modes that exist on the reference host
+      (`baselines/m2-perf-2027-01-01-win-x64.json`).
+- [x] Extend `benchmarks/FiveDo.M2.Benchmarks`:
+      - Modes for all six sets: `polystar`, `totlvice`, `btltryst`, `heatof11`,
+        `evilngt`, `hellngt` (plus existing synthetic modes).
+      - `--state-in <path>` to start from a local `5DOM2ST` state, plus `--duration-ms`
+        for exact emulated windows.
+      - `--input-profile <name>` with built-in per-title input timelines matching the
+        existing checkpoint tests (keyed by absolute emulated milliseconds so a restored
+        state continues the same timeline).
+      - Reuse `FiveDo.Host` M2 helpers (`M2MediaLoader`, `M2Session`, `M2StateFile`,
+        `M2InputScript`) via a project reference; `FiveDo.Host` has no Avalonia
+        dependency.
+- [x] Add host-only counters (`--counters`) and optional phase timers (`--timings`)
+      (§4). Counters never enter serialized state and do not change determinism; both
+      flags are opt-in because they add profiling overhead.
+- [x] Add the Phase 1 hotspot ledger template and `artifacts/m2-bench/` (gitignored) for
+      local traces, states, and run outputs.
+
+**Exit:** baseline JSON and README table committed; six set modes build and skip cleanly
+without media; no emulator behavior change. **Phase 0 complete (2027-01-01):** all six
+local modes ran on the reference host (`m2-perf-2027-01-01-win-x64.json`); Polystars and
+Total Vice attract checksums match the existing `1DBCA925` / `BDE36783` anchors, and a
+full 42,000 ms Polystars scripted run reproduced the `0x727BC213` final frame hash.
+Counters/timings are covered by `M2PerformanceCounterTests` (differential state equality
+with profiling enabled). Skip-clean behavior is verified for all six set modes with an
+empty `--media-root` and for a missing `--state-in` (skipped result, exit 0; `--baseline`
+ignores skipped results), while a missing explicit `--rom-zip`/`--chd` remains an error.
+
+### Phase 1 — Regression attribution and hotspot map (2–4 days)
+
+- [ ] Reproduce the 2027-01-01 baseline (5 runs) on the reference host and record
+      variance.
+- [ ] Attribute the December→January regression by benchmarking the candidate commits
+      (`7991492f` / `0af2bc26` for the pre-PO/MMU optimized baseline, then `5afd5e47`,
+      `a4d0341c`, `e9204258`, `7d368e2a`, `4d7d7851`) in a scratch worktree; record a
+      per-commit wall-time and checksum table.
+- [ ] Capture CPU sampling profiles for Polystars and Total Vice (attract and gameplay
+      states) plus one heavy window each for Battle Tryst (FMV) and Evil Night.
+- [ ] Inspect counters: interpreter vs JIT instruction share, fallback block reasons,
+      translation fast/slow path counts, TLB/PO miss rates, JIT compile time, scheduler
+      wakeups, TE/VDU/DMA/audio share.
+- [ ] Publish the ranked optimization ledger (item, cost share, expected gain, risk,
+      phase) in the benchmark README or as a section of this plan, and fix Phase 2 scope
+      from it.
+
+**Exit:** ranked ledger checked in; at least one confirmed cause of the Dec→Jan
+regression with measured attribution.
+
+### Phase 2 — PO/TLB/translation hot-path recovery (5–10 days)
+
+Prioritize from the Phase 1 ledger; expected candidates:
+
+- [ ] Block-level guard for PO/TLB/translation state: validate at block entry (or
+      sequence entry) against generation counters, compile the direct fast path, and side
+      exit on generation change instead of checking per instruction/access.
+- [ ] Compile data/fetch translation fast paths into JIT blocks (direct RAM access plus
+      inline bounds/translation checks; call the slow path only on miss, MMU exception, or
+      PO transition).
+- [ ] Cache block physical mapping/TLB entries; remove remaining translation-signature
+      recomputation when unrelated `MSR` bits change; extend per-code-page write
+      generation validation to PO translation state.
+- [ ] Cover PO/TLB-heavy blocks in the JIT, or split them at guard side exits, so whole
+      blocks stop falling back to the interpreter.
+- [ ] Keep JIT compile bookkeeping off the hot path for already-compiled blocks and tune
+      `JitCompileThreshold` only if measured warmup improves without compile-time cost.
+
+Guardrails: the interpreter remains the oracle; add/extend differential tests in
+`PowerPc602BlockJitTests` and `PowerPc602ProtectionOnlyTests` for every new guard and side
+exit; MAME trace/checkpoint hashes must stay identical; no state-format change.
+
+**Exit (G1):** Polystars and Total Vice 950-frame attract ≥0.85x each with identical
+checksums and all tests passing, or the §7 early escalation triggers.
+
+### Phase 3 — JIT coverage, linking, and loop acceleration (5–10 days)
+
+- [ ] Implement remaining JIT instruction support for hot unsupported opcodes measured in
+      Phase 1; lower or replace the 16,384-hit compile threshold where measurements show
+      warmup gains without regressions.
+- [ ] Compile superblocks/loop chains and link static block successors directly, removing
+      per-block delegate dispatch and dispatch bookkeeping; maintain invalidation across
+      links.
+- [ ] Accelerate multi-block idle/spin loops with exact cycle accounting and explicit
+      exit conditions (interrupt, scheduler slice end, TLB/PO/code generation change).
+      Never approximate guest timing or interrupt latency.
+- [ ] Ensure steady-state `M2Machine` benchmark reports zero managed allocations; trim
+      remaining scheduler/dispatch overhead.
+- [ ] Apply any remaining CPU hot-path items from the Phase 1 ledger.
+
+**Exit (G2):** synthetic CPU ≥2.5x baseline (~≥120 MIPS), synthetic machine ≥3.0x
+real-time; Polystars and Total Vice gated scenarios ≥1.00x; at least 4 of 6 arcade sets
+≥0.95x in 30 s windows; hashes identical and differential tests clean. Otherwise the
+§7 native gate applies.
+
+### Phase 4 — Per-title gameplay/FMV windows and remaining subsystems (5–10 days)
+
+- [ ] Measure every §5 scenario from local save states, then run one full boot-to-window
+      pass per title.
+- [ ] Profile and optimize only what the measurements justify: TE texture/blend paths,
+      VDU raster register polling, audio/CDE DMA batching, DSPP/YMZ mixing, MPEG-1 decode
+      for Battle Tryst FMV, scheduler/device accesses.
+- [ ] Re-measure all scenarios; ensure no scenario regresses more than 10% against the
+      baseline.
+- [ ] Keep every optimization checkpoint-neutral and covered by existing/new M2 tests.
+
+**Exit:** every gated §5 scenario ≥1.00x (median of 5, target ≥1.15x), full suite green.
+
+### Phase 5 — Validation, documentation, and closure (3–5 days)
+
+- [ ] Final 5-run acceptance sweep on the reference host; record minimum-host/second-host
+      result if available.
+- [ ] Run release gates: Release build, full test suite, `dotnet format` verify,
+      InspectCode warning gate, M2 media-free selftests, bundle smoke (Windows + Linux at
+      minimum), desktop smoke with real-time Polystars and one additional title, audio
+      pacing check.
+- [ ] Commit the final baseline JSON; update [Compatibility.md](Compatibility.md) §10.41,
+      [KnownIssues.md](KnownIssues.md), [Status.md](Status.md), `ImplementationPlan.md`
+      M2-B, and the benchmark README table with per-title results, host spec, and
+      remaining non-arcade gaps.
+- [ ] Verify state version/determinism unchanged (or bump the state version only if
+      serialization genuinely changed, which this plan does not expect).
+
+**Exit:** M2-B done-when line satisfied; plan closed or remaining gaps explicitly
+documented.
+
+---
+
+## 4. Profiling steps
+
+Use sampling for attribution (it does not distort frame timing) and counters for
+interpreter/JIT/cache shares. Subsystem timers are for attribution only and must be
+disabled for acceptance timing.
+
+1. **Build Release and capture the synthetic baseline:**
+
+   ```powershell
+   dotnet build 5DO.sln -c Release
+   dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release --no-build -- --mode all --json
+   ```
+
+2. **Capture local-media baselines** (media paths default to `G:\MAME`; override with
+   `--rom-zip`/`--chd` when needed):
+
+   ```powershell
+   dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release --no-build -- --mode polystar --frames 950 --render --json
+   dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release --no-build -- --mode totlvice --frames 950 --render --json
+   ```
+
+   Run workloads sequentially, never alongside a build or test run. Store outputs under
+   `artifacts/m2-bench/`.
+
+3. **Create gameplay-window save states locally** (gitignored, never committed): run the
+   CLI with the title's input script to the checkpoint frame/time and `--state-out`, or
+   use the test harness. Example shape:
+
+   ```powershell
+   dotnet src/FiveDo.Cli/bin/Release/net11.0/FiveDo.Cli.dll m2 run polystar.zip --disc 623jaa02.chd `
+     --input-script artifacts/m2-bench/polystar-input.txt --frames 830 --state-out artifacts/m2-bench/polystar-28s.m2state --json
+   dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release --no-build -- `
+     --mode polystar --state-in artifacts/m2-bench/polystar-28s.m2state --input-profile polystar-gameplay --frames 830 --json
+   ```
+
+   At least once per gate, also run the full boot-to-window path without a state to rule
+   out JIT-warmup artifacts.
+
+4. **CPU sampling profile:**
+
+   ```powershell
+   dotnet-trace collect --profile cpu-sampling --output artifacts/m2-bench/polystar.nettrace -- `
+     dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release --no-build -- --mode polystar --frames 950 --render
+   dotnet-trace report topN artifacts/m2-bench/polystar.nettrace --number 50
+   ```
+
+   Convert to SpeedScope or use PerfView on Windows as needed. Sampling overhead changes
+   absolute duration; use it for relative cost share only.
+
+5. **Counters in benchmark `--json` with `--counters`** (host-only; never serialized;
+   opt-in because per-block counters add measurable overhead, so use them for attribution
+   rather than gate timing):
+   - `PowerPc602`: instructions, cycles, block-cache lookups/hits/misses, JIT blocks
+     compiled and compile milliseconds, JIT block entries, self-loop entries,
+     interpreter fallback blocks and top fallback reasons/opcodes, TLB
+     lookups/refills/misses, PO/translation fast-path hits and slow-path calls, code-write
+     invalidations, block recompiles. Existing `JitBlocksCompiled`, `JitCompileTime`, and
+     `InstructionsExecuted` are the starting point.
+   - Machine/scheduler: scheduler events/ticks, slice wakeups, interrupts, device
+     accesses.
+   - Optional subsystem timers behind an explicit flag (`--timings`): CPU1, CPU2,
+     scheduler/devices (`schedulerMs` plus per-timer `timerMs` and grouped
+     `audioMs`/`vduMs`/`teTimerMs`/`mpegMs`/`cdMs`/`dmaMs`/`rtcMs`/`ppcDecrementerMs`/
+     `otherTimerMs`), VDU render, TE execute, and DSPP. Categories may nest; timer
+     callbacks run inside `schedulerMs` and TE execution runs inside CPU time.
+
+6. **Commit attribution:** in a scratch worktree, build each candidate commit (and use
+   that commit's benchmark mode or the simplest available local mode), run Polystars and
+   Total Vice 950 frames, and record commit hash, wall time, and checksum. Do not mutate
+   the working tree during timing runs.
+
+7. **Ledger update:** after each phase, append measured before/after rows, host info, and
+   checksums to the benchmark README or the ledger section so every claim has evidence.
+
+---
+
+## 5. Acceptance benchmarks per title
+
+All scenarios run headless (no frame sink) for timing; add one `--render` run per title
+for present-path reassurance. Use local save states at the window start for fast
+iteration, and one full boot-to-window run per title for gate evidence. Input profile
+names/timelines mirror the existing tests; anchors are frame hashes from those tests
+(`M2GameplayCheckpointTests`, `M2HeatOfElevenGameplayTests`,
+`M2HeatOfElevenJapanGameplayTests`, `M2EvilNightGunTests`, `M2HellNightGunTests`, and
+the benchmark README). Frame-hash anchors below are at the named emulated millisecond.
+
+| Set / title | Media | Gated scenario window | Input timeline | Hash anchors |
+|---|---|---|---|---|
+| `polystar` — Tobe! Polystars | `polystar.zip`, `polystar/623jaa02.chd` | **A:** boot/attract 0–16 s (950 frames). **B:** Stage 1 gameplay 28–42 s | B: coin 16.0–16.3 s, start 17.0–17.3 s, A 24.0–24.3 s, right 40.0–41.0 s (`PolystarInput`) | A: 950-frame checksum hash `1DBCA925`, 15,000 `0x205EBAE7`. B: 28,000 `0x9731611B`, 30,000 `0x79C416A9`, 40,100 `0x2D48FFC3`, 40,500 `0xB2A4C3D7`, 41,000 `0xD34DBF71`, 41,500 `0x7347D66F`, 42,000 `0x727BC213` |
+| `totlvice` — Total Vice (EBA) | `totlvice.zip`, `totlvice/639eba01.chd` | **A:** boot/attract 0–16 s (950 frames). **B:** STORE ROBBERY gameplay 28–40 s (or 24–40 s incl. level select) | B: coin 16.0–16.3 s, start 17.0–17.3 s and 28.0–28.3 s (`TotalViceInput`) | B: 15,000 `0xBDE36783`, 24,000 `0x28E87203`, 30,000 `0x28E87203`, 35,000 `0x57FDEC9B`, 40,000 `0x1A1A395F` |
+| `btltryst` — Battle Tryst | `btltryst.zip`, `btltryst/636jac02.chd` | **A:** attract/live FMV 0–22 s (FMV starts ~15.2 s at ~30 pictures/s). **B:** character select/VS/Stage 1 22–30 s | B: coin 17.0–17.3 s; start 18.0–18.3, 20.0–20.3, 21.5–21.8, 23.0–23.3 s; buttons 20.5–21.0 and 22.0–22.5 s (`BattleTrystInput`) | A: 20,000 `0x3A3815AF`, 22,000 `0x7AE1E4BA`. B: 26,000 `0x3AC2635E`, 28,000 `0x5B52042A`, 30,000 `0xA9D9EAAA` |
+| `heatof11` — Heat of Eleven '98 | `heatof11.zip`, `heatof11/703eaa02.chd` | **A:** attract/team select 0–24 s. **B:** Brazil path through match kickoff 24–65 s. **C:** Japan path 56–70 s | B: coin 24.0–24.2, start 25.0–25.2, A 27.0–27.2 s (`HeatOfElevenGameplayTests`). C: coin/start 24.0–25.2, down 26.0–27.4, right 27.4–27.8, A 28.0–28.2 s (`M2HeatOfElevenJapanGameplayTests`) | A/B: 24,000 `0xE253CA9C`, 25,000 `0x3C987BAE`, 26,000 `0x9691B387`, 30,000 `0xAB9901F3`, 38,000 `0x7BC5F628`, 40,000 `0xD6458812`, 42,000 `0x1F363933`, 58,000 `0x1CD02B19`, 60,000 `0x21ABFF30`, 63,000 `0xA62B9B43`, 65,000 `0x63427FFB`. C: 56,000 `0xD7D46CA7`, 58,000 `0xDDD8B6E6`, 60,000 `0xE4E433A6`, 61,000 `0x84F672E7`, 62,000 `0x8B764B59`, 65,000 `0x19D065F4`, 68,000 `0x0E87AC7B`, 70,000 `0xB2B8BEEC` |
+| `evilngt` — Evil Night | `evilngt.zip`, `evilngt/810uba02.chd` | Attract/start 0–44 s; **gated gameplay** light-gun Chapter 1 44–65 s (trigger timeline) | coin 24.0–24.2, start 25.0–25.2 s; trigger 44,000 ms + 100 ms pulse every 500 ms through 65 s (`M2EvilNightGunTests`) | 46,000 `0x14577AD3`, 48,000 `0xA6D19921`, 50,000 `0x3070F75D`, 52,000 `0x77E96C6D`, 55,000 `0xD3EF5A59`, 58,000 `0xFC740D67`, 60,000 `0xF0299AB9`, 63,000 `0xE8818DF3`, 65,000 `0x918E673F` |
+| `hellngt` — Hell Night | `hellngt.zip` + parent `evilngt.zip`, `evilngt/810eaa02.chd` | Same as Evil Night: gameplay 44–65 s | coin 24.0–24.2, start 25.0–25.2 s; trigger 44,000 ms + 100 ms pulse every 500 ms (`M2HellNightGunTests`) | 44,000 `0xA0C08FB5`, 46,000 `0xE156FC5D`, 48,000 `0x16E62EF4`, 50,000 `0x4E6EEB14`, 52,000 `0xF9ED835C`, 55,000 `0xFEF1B193`, 58,000 `0xBF71FBEA`, 60,000 `0x2875BE20`, 63,000 `0x4F959D75`, 65,000 `0xC586889E` |
+| `World Soccer Championship JAA` | raw cue/bin with Heat board | **Not gated:** stops at black-screen `DEVICE CHECK (VER.: JAA)`; blocked by `M2-A` compatibility media | — | Run once at end as a sanity check; report but do not gate |
+
+**Pass rules:**
+
+- Every gated scenario A/B/C above runs at ≥1.00x median of 5 on the reference host
+  (worst single run ≥0.95x); goal is ≥1.15x median headroom.
+- Every listed frame-hash anchor and the benchmark checksum must match exactly.
+- `m2 smoke` save/resume round-trip passes for each title; full solution tests, format,
+  InspectCode, and bundle selftests pass.
+- No gated or non-gated scenario regresses more than 10% in ms/frame versus the
+  pre-change baseline once the baseline gate is tightened (threshold to be set from
+  measured host variance in Phase 0/1, starting at 15%).
+- Allocation target: zero managed allocations per emulated frame in steady-state
+  `M2Machine` runs (frame/data-loading allocations outside the timed region are
+  acceptable and reported).
+- Optional acceptance check: desktop `MainWindow` M2 presentation for Polystars and one
+  other title keeps up at real-time pacing with audio and no queue starvation.
+
+---
+
+## 6. Benchmark harness and gate changes (summary)
+
+- `benchmarks/FiveDo.M2.Benchmarks` gains all-six-set modes, `--state-in`,
+  `--input-profile`, optional `--timings`, and host/counter metadata in `--json`; local
+  media and states stay user-local and gitignored.
+- Commit a reference-host baseline JSON under `benchmarks/FiveDo.M2.Benchmarks/baselines/`;
+  the `--baseline` checker verifies both checksum equality and ms/unit regression.
+- Media-free CI continues to run synthetic workloads and checksum/regression checks;
+  media-gated scenarios skip cleanly on CI and are recorded from local reference-host
+  runs (with commands and host spec) in the benchmark README and Compatibility.md.
+- Keep acceptance medians over 5 runs and a separate short warmup; do not mix benchmark
+  runs with builds/tests or concurrent background workloads.
+
+---
+
+## 7. Go/no-go gate for native fallback
+
+**Principle:** stay pure C# unless the gates miss. A native sidecar is only considered
+through a time-boxed spike, and is only adopted with an explicit owner decision recorded
+in [ImplementationPlan.md](ImplementationPlan.md) and architecture/licensing docs.
+
+### Gate G1 — end of Phase 2 (target ≤3 calendar weeks)
+
+- **Pass:** Polystars and Total Vice 950-frame attract both ≥0.85x with identical
+  checksums/all tests passing, and profiling attributes ≥40% of remaining wall time to
+  Phase 3 JIT/dispatch/loop items → continue Phase 3.
+- **Fail:** either title <0.75x, or both <0.85x with <40% of remaining time attributable
+  to Phase 3 work → hold a profiling review. If the review finds no credible ≥1.5x path
+  within the Phase 3 timebox, trigger the native spike (§7.1) early while continuing
+  non-CPU optimizations in C#.
+
+### Gate G2 — end of Phase 3 (target ≤5 calendar weeks)
+
+- **Pass conditions (all):**
+  - Polystars and Total Vice gated scenarios ≥1.00x median of 5 (worst run ≥0.95x).
+  - At least 4 of 6 arcade sets ≥0.95x on 30 s windows.
+  - Synthetic CPU ≥2.5x baseline (~≥120 MIPS) and synthetic machine ≥3.0x real time.
+  - Checksums/checkpoint hashes byte-identical; differential JIT/interpreter tests clean;
+    no state-version change.
+  - Estimated Phase 4 work ≤2 weeks to bring remaining playable titles to ≥1.00x.
+- **Pass:** native fallback is rejected for this cycle; proceed to Phase 4.
+- **Fail:** any of the first three conditions fails (or Polystars/Total Vice <1.00x) →
+  trigger the native spike. If only one condition narrowly misses with a clear measured
+  path, the owner may grant one extension of up to 5 engineer-days, then re-gate with the
+  same conditions.
+
+### 7.1 Native fallback spike (only if G1/G2 triggers it; timebox 10 engineer-days)
+
+- **Scope:** isolated branch/worktree; prototype only the PowerPC 602 CPU behind a C ABI
+  (no TE/DSPP/CD/MPEG rewrite). Use MAME `BSD-3-Clause`-derived semantics/sources or a
+  new C/C++ port; never translate MiSTer GPL-3 RTL/helpers. Reuse existing memory bus,
+  determinism, and state boundaries; run the same synthetic and Polystars/Total Vice
+  checkpoints.
+- **Deliverables:** prototype core with matching checkpoints, wall-time comparison
+  (native CPU-only and end-to-end vs best pure-C# build), and an integration note
+  covering native packaging for all five bundles, state/interop boundary, licensing
+  notices, and maintenance cost.
+- **Adopt native only if all hold:**
+  - End-to-end Polystars and Total Vice ≥1.5x the best pure-C# build and ≥1.15x real
+    time on the reference host.
+  - CPU is ≥60% of remaining wall time in the pure-C# build (otherwise a CPU rewrite
+    cannot fix the bottleneck).
+  - Frame hashes, save/resume round-trips, and differential tests are identical.
+  - Integration estimate ≤8 engineer-weeks including win-x64, win-arm64, linux-x64,
+    linux-arm64, and osx-arm64 bundles and CI; licensing is clean (MAME BSD-3
+    attribution, no GPL-3 translation; update [M2-Notices.md](M2-Notices.md)/licensing
+    docs).
+- **Otherwise:** reject the native fallback, record the spike evidence, and continue
+  pure-C# optimization. Estimated cost if adopted: 4–8 weeks integration plus ongoing
+  multi-platform native artifact maintenance.
+
+---
+
+## 8. Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Host timing noise / power-plan variance | Median of 5, fixed reference host, sequential runs, record variance; set threshold from measured variance |
+| Accuracy regressions from JIT fast paths | Interpreter oracle + differential JIT tests; every step must keep MAME anchors/checksums identical |
+| State/determinism drift | Keep caches/counters host-only; no state-format change without version bump; save/resume parity tests |
+| CI cannot run media scenarios | Synthetic media-free gates in CI; local reference-host acceptance runs with commands/host recorded |
+| Gameplay windows heavier than attract | §5 state-based windows measured per phase; full boot-to-window run at each gate |
+| Scope creep into TE rewrite or GPU work | Phase 4 limited to profile-driven fixes; TE/VDU/DMA work only with measured share |
+| Native fallback cost/packaging/licensing | Strict §7 gate, timebox, owner decision, per-RID packaging estimate before any integration |
+| Platform differences (ARM64/etc.) | Gate only the defined reference host; record other hosts opportunistically without claiming full speed |
+
+---
+
+## 9. Tracking and artifacts
+
+- Local artifacts (gitignored): `artifacts/m2-bench/{runs,traces,states,hotspots.md}`.
+- Committed: baseline JSON under `benchmarks/FiveDo.M2.Benchmarks/baselines/`, benchmark
+  README numbers/host spec/hotspot ledger, and the doc updates listed in Phase 5.
+- Update `ImplementationPlan.md` M2-B remaining items as each phase closes, and record
+  G1/G2/spike outcomes there with measured evidence.

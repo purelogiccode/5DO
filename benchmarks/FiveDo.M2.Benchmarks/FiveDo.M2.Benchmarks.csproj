@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\FiveDo.Host\FiveDo.Host.csproj" />
     <ProjectReference Include="..\..\src\FiveDo.M2\FiveDo.M2.csproj" />
     <ProjectReference Include="..\..\src\FiveDo.Storage\FiveDo.Storage.csproj" />
   </ItemGroup>

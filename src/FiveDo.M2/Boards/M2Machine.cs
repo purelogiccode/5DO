@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using FiveDo.Core;
 using FiveDo.M2.Cpu;
 
@@ -29,6 +30,8 @@ public sealed class M2Machine
     private bool _ataIrq;
     private bool _videoResolutionLow;
     private M2InputState _input;
+    private M2PerformanceCounters? _performanceCounters;
+    private M2PerformanceTimings? _performanceTimings;
 
     /// <summary>Initializes a new instance of the <see cref="M2Machine"/> class.</summary>
     /// <param name="config">Board configuration.</param>
@@ -122,6 +125,28 @@ public sealed class M2Machine
 
     /// <summary>Gets the deterministic event scheduler.</summary>
     public M2Scheduler Scheduler { get; }
+
+    /// <summary>Gets the active host-only performance counters, or null when disabled.</summary>
+    public M2PerformanceCounters? PerformanceCounters => _performanceCounters;
+
+    /// <summary>
+    /// Gets or sets optional host-only phase timings.
+    /// </summary>
+    /// <remarks>
+    /// Setting the value propagates it to the scheduler, Triangle Engine, and VDU.
+    /// Timings are never serialized into save states and do not affect emulation.
+    /// </remarks>
+    public M2PerformanceTimings? PerformanceTimings
+    {
+        get => _performanceTimings;
+        set
+        {
+            _performanceTimings = value;
+            Scheduler.PerformanceTimings = value;
+            Te.PerformanceTimings = value;
+            Vdu.PerformanceTimings = value;
+        }
+    }
 
     /// <summary>Gets the shared 8/16/32 MB main RAM.</summary>
     public M2Memory Ram { get; }
@@ -223,6 +248,29 @@ public sealed class M2Machine
     /// </summary>
     public bool IsAudioMuted => MemCtl.TryGetGpioOutput(0, out bool outputLevel) && !outputLevel;
 
+    /// <summary>Enables host-only performance counters on the machine, CPUs, buses, and scheduler.</summary>
+    /// <returns>The counters attached to the machine.</returns>
+    public M2PerformanceCounters EnablePerformanceCounters()
+    {
+        var counters = new M2PerformanceCounters();
+        _performanceCounters = counters;
+        Cpu1.PerformanceCounters = counters.Cpu1;
+        Cpu2.PerformanceCounters = counters.Cpu2;
+        Scheduler.PerformanceCounters = counters;
+        BusCpu1.PerformanceCounters = counters;
+        BusCpu2.PerformanceCounters = counters;
+        return counters;
+    }
+
+    /// <summary>Enables host-only phase timings and attaches them to the machine subsystems.</summary>
+    /// <returns>The timings attached to the machine.</returns>
+    public M2PerformanceTimings EnablePerformanceTimings()
+    {
+        var timings = new M2PerformanceTimings();
+        PerformanceTimings = timings;
+        return timings;
+    }
+
     /// <summary>Resets the CPUs and devices without clearing RAM or NVRAM contents.</summary>
     public void Reset()
     {
@@ -271,9 +319,16 @@ public sealed class M2Machine
             throw new ArgumentOutOfRangeException(nameof(targetTime), targetTime, "Machine time cannot move backwards.");
         }
 
+        M2PerformanceCounters? counters = _performanceCounters;
+        M2PerformanceTimings? timings = _performanceTimings;
         while (Scheduler.Time < targetTime)
         {
-            Scheduler.AdvanceTo(Scheduler.Time);
+            if (counters is not null)
+            {
+                counters.MachineRunSlices++;
+            }
+
+            AdvanceScheduler(Scheduler.Time, timings);
             if (Scheduler.Time >= targetTime)
             {
                 break;
@@ -302,7 +357,7 @@ public sealed class M2Machine
 
             if (Cpu1.CpuCycles < sliceTarget)
             {
-                Cpu1.RunToTime(sliceTarget, strictOutOfCycles: true);
+                RunCpu(Cpu1, sliceTarget, timings, isCpu1: true);
                 if (Cpu1.CpuCycles < sliceTarget)
                 {
                     sliceTarget = Math.Max(Cpu1.CpuCycles, baseBefore);
@@ -311,7 +366,7 @@ public sealed class M2Machine
 
             if (Cpu2.CpuCycles < sliceTarget)
             {
-                Cpu2.RunToTime(sliceTarget, strictOutOfCycles: true);
+                RunCpu(Cpu2, sliceTarget, timings, isCpu1: false);
                 if (Cpu2.CpuCycles < sliceTarget)
                 {
                     sliceTarget = Math.Max(Cpu2.CpuCycles, baseBefore);
@@ -321,23 +376,72 @@ public sealed class M2Machine
             if (sliceTarget > baseBefore)
             {
                 ulong remainingDspp = sliceTarget - baseBefore;
-                while (remainingDspp > 0)
+                if (timings is not null)
                 {
-                    int chunk = (int)Math.Min(remainingDspp, 65_536UL);
-                    Dspp.RunCycles(chunk);
-                    remainingDspp -= (ulong)chunk;
+                    long dsppStart = Stopwatch.GetTimestamp();
+                    while (remainingDspp > 0)
+                    {
+                        int chunk = (int)Math.Min(remainingDspp, 65_536UL);
+                        Dspp.RunCycles(chunk);
+                        remainingDspp -= (ulong)chunk;
+                    }
+
+                    timings.AddDspp(Stopwatch.GetTimestamp() - dsppStart);
+                }
+                else
+                {
+                    while (remainingDspp > 0)
+                    {
+                        int chunk = (int)Math.Min(remainingDspp, 65_536UL);
+                        Dspp.RunCycles(chunk);
+                        remainingDspp -= (ulong)chunk;
+                    }
                 }
 
-                Scheduler.AdvanceTo(sliceTarget);
+                AdvanceScheduler(sliceTarget, timings);
             }
             else if (Scheduler.TicksUntilNextTimer == 0)
             {
-                Scheduler.AdvanceTo(baseBefore);
+                AdvanceScheduler(baseBefore, timings);
             }
             else
             {
-                Scheduler.AdvanceTo(checked(baseBefore + 1));
+                AdvanceScheduler(checked(baseBefore + 1), timings);
             }
+        }
+    }
+
+    private void AdvanceScheduler(ulong targetTime, M2PerformanceTimings? timings)
+    {
+        if (timings is null)
+        {
+            Scheduler.AdvanceTo(targetTime);
+            return;
+        }
+
+        long start = Stopwatch.GetTimestamp();
+        Scheduler.AdvanceTo(targetTime);
+        timings.AddScheduler(Stopwatch.GetTimestamp() - start);
+    }
+
+    private static void RunCpu(PowerPc602 cpu, ulong sliceTarget, M2PerformanceTimings? timings, bool isCpu1)
+    {
+        if (timings is null)
+        {
+            cpu.RunToTime(sliceTarget, strictOutOfCycles: true);
+            return;
+        }
+
+        long start = Stopwatch.GetTimestamp();
+        cpu.RunToTime(sliceTarget, strictOutOfCycles: true);
+        long elapsed = Stopwatch.GetTimestamp() - start;
+        if (isCpu1)
+        {
+            timings.AddCpu1(elapsed);
+        }
+        else
+        {
+            timings.AddCpu2(elapsed);
         }
     }
 

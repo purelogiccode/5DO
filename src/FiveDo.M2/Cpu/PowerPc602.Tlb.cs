@@ -57,6 +57,11 @@ public sealed partial class PowerPc602
 
     private void VtlbFill(uint pageIndex, uint physicalAddress, uint intention)
     {
+        if (PerformanceCounters is { } counters)
+        {
+            counters.VtlbRefills++;
+        }
+
         EnsureVtlb();
         uint[] table = _vtlbTable!;
         uint[] live = _vtlbLive!;
@@ -94,12 +99,23 @@ public sealed partial class PowerPc602
             return effectiveAddress;
         }
 
+        M2CpuPerformanceCounters? counters = PerformanceCounters;
+        if (counters is not null)
+        {
+            counters.DataTranslationRequests++;
+        }
+
         if (IsProtectionOnlyMode())
         {
             M2CpuAccessType accessType = isWrite ? M2CpuAccessType.Write : M2CpuAccessType.Read;
             if (TryLookupProtectionOnlyCache(instruction: false, effectiveAddress, accessType))
             {
                 return effectiveAddress;
+            }
+
+            if (counters is not null)
+            {
+                counters.DataTranslationSlowPaths++;
             }
 
             return TranslateAddress(effectiveAddress, accessType);
@@ -114,11 +130,20 @@ public sealed partial class PowerPc602
         uint entry = _vtlbTable![pageIndex];
         if ((entry & bit) == 0)
         {
+            if (counters is not null)
+            {
+                counters.DataTranslationSlowPaths++;
+            }
+
             uint physical = TranslateAddress(
                 effectiveAddress,
                 isWrite ? M2CpuAccessType.Write : M2CpuAccessType.Read);
             VtlbFill(pageIndex, physical, intention);
             entry = _vtlbTable[pageIndex];
+        }
+        else if (counters is not null)
+        {
+            counters.VtlbFastHits++;
         }
 
         return (entry & 0xFFFF_F000u) | (effectiveAddress & 0x0000_0FFFu);
