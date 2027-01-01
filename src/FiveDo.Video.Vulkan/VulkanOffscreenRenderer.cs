@@ -542,8 +542,15 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
         string bundledIcd = Path.Combine(baseDirectory, "MoltenVK_icd.json");
         if (File.Exists(bundledIcd))
         {
-            Environment.SetEnvironmentVariable("VK_ICD_FILENAMES", bundledIcd);
-            Environment.SetEnvironmentVariable("VK_DRIVER_FILES", bundledIcd);
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("VK_ICD_FILENAMES")))
+            {
+                Environment.SetEnvironmentVariable("VK_ICD_FILENAMES", bundledIcd);
+            }
+
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("VK_DRIVER_FILES")))
+            {
+                Environment.SetEnvironmentVariable("VK_DRIVER_FILES", bundledIcd);
+            }
         }
 
         // Homebrew installs libvulkan outside dyld's default search path. Silk.NET's

@@ -64,6 +64,9 @@ public sealed class LibraryMetadata
 
     /// <summary>Gets the metadata records.</summary>
     public IList<LibraryMetadataRecord> Records { get; set; } = [];
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal bool PreventOverwrite { get; set; }
 }
 
 /// <summary>
@@ -282,7 +285,9 @@ public static class LibraryMetadataStore
                     CultureInfo.InvariantCulture,
                     $"Library metadata {resolved} is unreadable; ignoring it."),
                 exception);
-            return new LibraryMetadata();
+            var fallback = new LibraryMetadata();
+            fallback.PreventOverwrite = !AtomicFile.TryBackupUnreadableFile(resolved, "library metadata", log);
+            return fallback;
         }
     }
 
@@ -313,8 +318,9 @@ public static class LibraryMetadataStore
     /// <param name="record">Record to store.</param>
     /// <param name="path">Metadata path. Defaults to <see cref="DefaultPath"/>.</param>
     /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    /// <returns><see langword="true"/> when the document was written; otherwise <see langword="false"/>.</returns>
     /// <exception cref="ArgumentException">Thrown when the record has neither a game ID nor a path.</exception>
-    public static void Upsert(
+    public static bool Upsert(
         LibraryMetadataRecord record,
         string? path = null,
         IAppLogger? logger = null)
@@ -344,7 +350,7 @@ public static class LibraryMetadataStore
         }
 
         metadata.Records.Add(record);
-        Save(metadata, path, log);
+        return Save(metadata, path, log);
     }
 
     /// <summary>Removes the record matching a game ID or path and saves the document.</summary>
@@ -377,12 +383,7 @@ public static class LibraryMetadataStore
             }
         }
 
-        if (removed)
-        {
-            Save(metadata, path, log);
-        }
-
-        return removed;
+        return removed && Save(metadata, path, log);
     }
 
     private static string NormalizeGameId(string? gameId)
@@ -417,11 +418,21 @@ public static class LibraryMetadataStore
     /// <param name="metadata">Document to save.</param>
     /// <param name="path">Metadata path. Defaults to <see cref="DefaultPath"/>.</param>
     /// <param name="logger">Optional logger; defaults to the process host logger.</param>
-    public static void Save(LibraryMetadata metadata, string? path = null, IAppLogger? logger = null)
+    /// <returns><see langword="true"/> when the document was written; otherwise <see langword="false"/>.</returns>
+    public static bool Save(LibraryMetadata metadata, string? path = null, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var resolved = path ?? DefaultPath;
+        if (metadata.PreventOverwrite)
+        {
+            log.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Library metadata {resolved} was not overwritten because its previous contents could not be read or backed up."));
+            return false;
+        }
+
         try
         {
             var json = JsonSerializer.Serialize(metadata, LibraryMetadataJsonContext.Default.LibraryMetadata);
@@ -431,7 +442,10 @@ public static class LibraryMetadataStore
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"Library metadata {resolved} could not be written."));
+                return false;
             }
+
+            return true;
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
@@ -440,6 +454,7 @@ public static class LibraryMetadataStore
                     CultureInfo.InvariantCulture,
                     $"Library metadata {resolved} could not be serialized."),
                 exception);
+            return false;
         }
     }
 }

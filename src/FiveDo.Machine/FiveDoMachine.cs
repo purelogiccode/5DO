@@ -462,10 +462,9 @@ public sealed class FiveDoMachine
     private void HandleSoftReset(bool clearDipir)
     {
         Cpu.SoftReset();
-        Memory.Reset();
+        Memory.SoftReset();
         Madam.SoftReset();
-        Dsp.Reset();
-        Dsp.SetRunning(false);
+        Dsp.SoftReset();
         if (clearDipir)
         {
             Xbus.ResetController();
@@ -569,25 +568,7 @@ public sealed class FiveDoMachine
         writer.CompressionEnabled = compress;
         writer.CompressionLevel = options.CompressionLevel;
         writer.ChecksumsEnabled = options.ChecksumsEnabled;
-        IStateSection[] sections =
-        [
-            Cpu,
-            Memory,
-            Madam,
-            Clio,
-            Dsp,
-            Sport,
-            Vdlp,
-            Xbus,
-            Cdrom,
-            Quartz,
-            new MachineOptionsSection(
-                Tuning,
-                RegionProfile.Region,
-                Compatibility.FixMode,
-                Memory.Layout.Configuration),
-            new MachineFrameSection(_frame, Compatibility),
-        ];
+        IStateSection[] sections = CreateSections();
         uint features = StateFormat.FeatureOptionsSnapshot
             | StateFormat.FeatureSectionTable
             | StateFormat.FeatureVideoRegion
@@ -709,169 +690,446 @@ public sealed class FiveDoMachine
         string? expectedDiscHash = null,
         string? expectedPatchSetHash = null)
     {
-        var reader = new StateReader(data);
-        _stateWarnings.Clear();
-        _stateNotes.Clear();
-        FiqLatency.Reset();
+        string[] previousWarnings = _stateWarnings.ToArray();
+        string[] previousNotes = _stateNotes.ToArray();
+        VideoRegion originalRegion = RegionProfile.Region;
+        long originalFrames = _framesExecuted;
+        int originalLastFrameCycles = _lastFrameCycles;
+        string? originalBiosHash = _biosHash;
+        byte[]? rollbackSnapshot = null;
 
-        if (reader.Remaining < 8)
+        try
         {
-            throw new InvalidStateException("The save state is truncated.");
-        }
+            var reader = new StateReader(data);
+            _stateWarnings.Clear();
+            _stateNotes.Clear();
 
-        if (reader.ReadUInt32() != StateFormat.Magic)
-        {
-            throw new InvalidStateException("The save state has an invalid magic value.");
-        }
-
-        var version = reader.ReadUInt16();
-        if (!StateFormat.IsSupportedVersion(version))
-        {
-            throw new InvalidStateException($"Unsupported save-state version {version}.");
-        }
-
-        var headerFlags = reader.ReadUInt16();
-        var emulatorVersion = reader.ReadString();
-        var armClock = reader.ReadInt32();
-        var fixMode = reader.ReadUInt32();
-        var biosHash = reader.ReadString();
-        var discHash = reader.ReadString();
-        var patchSetHash = version >= 4 ? reader.ReadString() : string.Empty;
-        var frames = reader.ReadInt64();
-
-        Dictionary<uint, (ushort Version, ushort Flags)>? declaredSections = null;
-        if (version >= 3)
-        {
-            if ((headerFlags & ~StateFormat.HeaderFlagAll) != 0)
+            if (reader.Remaining < 8)
             {
-                _stateWarnings.Add($"State header has unknown flags 0x{headerFlags:X4}.");
+                throw new InvalidStateException("The save state is truncated.");
             }
 
-            if ((headerFlags & StateFormat.HeaderFlagFeatureFlags) != 0)
+            if (reader.ReadUInt32() != StateFormat.Magic)
             {
-                var features = reader.ReadUInt32();
-                if ((features & ~StateFormat.FeatureAll) != 0)
-                {
-                    _stateWarnings.Add($"State declares unknown features 0x{features & ~StateFormat.FeatureAll:X8}.");
-                }
+                throw new InvalidStateException("The save state has an invalid magic value.");
             }
 
-            if ((headerFlags & StateFormat.HeaderFlagSectionTable) != 0)
+            var version = reader.ReadUInt16();
+            if (!StateFormat.IsSupportedVersion(version))
             {
-                var count = reader.ReadUInt32();
-                if (count > StateFormat.MaxSectionTableEntries)
+                throw new InvalidStateException($"Unsupported save-state version {version}.");
+            }
+
+            var headerFlags = reader.ReadUInt16();
+            var emulatorVersion = reader.ReadString();
+            var armClock = reader.ReadInt32();
+            var fixModeValue = reader.ReadUInt32();
+            var biosHash = reader.ReadString();
+            var discHash = reader.ReadString();
+            var patchSetHash = version >= 4 ? reader.ReadString() : string.Empty;
+            var frames = reader.ReadInt64();
+
+            if (armClock <= 0)
+            {
+                throw new InvalidStateException($"Invalid ARM clock {armClock} in the state header.");
+            }
+
+            var headerFixMode = (FixMode)fixModeValue;
+            if (!MachineOptionRegistry.IsValidFixMode(headerFixMode))
+            {
+                throw new InvalidStateException(
+                    $"Unknown fix mode 0x{fixModeValue:X8} in the state header.");
+            }
+
+            Dictionary<uint, (ushort Version, ushort Flags)>? declaredSections = null;
+            if (version >= 3)
+            {
+                if ((headerFlags & ~StateFormat.HeaderFlagAll) != 0)
                 {
-                    throw new InvalidStateException($"The state declares {count} sections, which is too many.");
+                    _stateWarnings.Add($"State header has unknown flags 0x{headerFlags:X4}.");
                 }
 
-                declaredSections = new Dictionary<uint, (ushort Version, ushort Flags)>((int)count);
-                for (var i = 0; i < count; i++)
+                if ((headerFlags & StateFormat.HeaderFlagFeatureFlags) != 0)
                 {
-                    var id = reader.ReadUInt32();
-                    var sectionVersion = reader.ReadUInt16();
-                    var sectionFlags = reader.ReadUInt16();
-                    if (!declaredSections.TryAdd(id, (sectionVersion, sectionFlags)))
+                    var features = reader.ReadUInt32();
+                    if ((features & ~StateFormat.FeatureAll) != 0)
                     {
-                        throw new InvalidStateException($"Section 0x{id:X8} appears twice in the state table.");
+                        _stateWarnings.Add($"State declares unknown features 0x{features & ~StateFormat.FeatureAll:X8}.");
+                    }
+                }
+
+                if ((headerFlags & StateFormat.HeaderFlagSectionTable) != 0)
+                {
+                    var count = reader.ReadUInt32();
+                    if (count > StateFormat.MaxSectionTableEntries)
+                    {
+                        throw new InvalidStateException($"The state declares {count} sections, which is too many.");
                     }
 
-                    if (sectionFlags != 0)
+                    declaredSections = new Dictionary<uint, (ushort Version, ushort Flags)>((int)count);
+                    for (var i = 0; i < count; i++)
+                    {
+                        var id = reader.ReadUInt32();
+                        var sectionVersion = reader.ReadUInt16();
+                        var sectionFlags = reader.ReadUInt16();
+                        if (!declaredSections.TryAdd(id, (sectionVersion, sectionFlags)))
+                        {
+                            throw new InvalidStateException($"Section 0x{id:X8} appears twice in the state table.");
+                        }
+
+                        if (sectionFlags != 0)
+                        {
+                            throw new InvalidStateException(
+                                $"Section 0x{id:X8} has unsupported table flags 0x{sectionFlags:X4}.");
+                        }
+                    }
+                }
+            }
+            else if (headerFlags != 0)
+            {
+                _stateWarnings.Add($"Legacy state header has non-zero flags 0x{headerFlags:X4}.");
+            }
+
+            if (!string.Equals(emulatorVersion, FiveDoVersion.Version, StringComparison.Ordinal))
+            {
+                // Version drift alone is benign: the section table decides compatibility.
+                // Keep it out of StateWarnings so the host does not report a load warning
+                // (and the diagnostics reporter does not file an issue) for an old save.
+                _stateNotes.Add($"State was written by version {emulatorVersion}.");
+            }
+
+            if (armClock != Tuning.ArmClock)
+            {
+                _stateWarnings.Add($"State ARM clock {armClock} differs from the machine clock {Tuning.ArmClock}.");
+            }
+
+            var currentBios = ComputeBiosHash();
+            if (!string.Equals(biosHash, currentBios, StringComparison.OrdinalIgnoreCase))
+            {
+                _stateWarnings.Add("State BIOS hash differs from the loaded BIOS.");
+            }
+
+            if (!string.IsNullOrEmpty(discHash)
+                && !string.IsNullOrEmpty(expectedDiscHash)
+                && !string.Equals(discHash, expectedDiscHash, StringComparison.OrdinalIgnoreCase))
+            {
+                _stateWarnings.Add("State disc hash differs from the loaded disc.");
+            }
+
+            if (!string.Equals(patchSetHash, expectedPatchSetHash ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+                && (!string.IsNullOrEmpty(patchSetHash) || !string.IsNullOrEmpty(expectedPatchSetHash)))
+            {
+                _stateWarnings.Add("State patch set differs from the active game patch set.");
+            }
+
+            var required = new HashSet<uint>
+            {
+                StateSectionIds.Cpu,
+                StateSectionIds.Memory,
+                StateSectionIds.Madam,
+                StateSectionIds.Clio,
+                StateSectionIds.Dsp,
+                StateSectionIds.Sport,
+                StateSectionIds.Vdlp,
+                StateSectionIds.Xbus,
+                StateSectionIds.Cdrom,
+                StateSectionIds.Quartz,
+                StateSectionIds.Machine,
+            };
+
+            var sections = new List<StateSectionReader>();
+            var seenSections = new HashSet<uint>();
+            while (reader.TryReadSection(out StateSectionReader? section))
+            {
+                sections.Add(section);
+                seenSections.Add(section.Id);
+                if (declaredSections is not null)
+                {
+                    if (!declaredSections.TryGetValue(section.Id, out var declared))
                     {
                         throw new InvalidStateException(
-                            $"Section 0x{id:X8} has unsupported table flags 0x{sectionFlags:X4}.");
+                            $"Section 0x{section.Id:X8} is not declared in the state table.");
+                    }
+
+                    if (declared.Version != section.Version)
+                    {
+                        throw new InvalidStateException(
+                            $"Section 0x{section.Id:X8} version {section.Version} does not match the declared version {declared.Version}.");
+                    }
+                }
+
+                var supportedVersion = section.Version == 1
+                    || (section.Id == StateSectionIds.Memory && section.Version <= 4)
+                    || (section.Id == StateSectionIds.Cdrom && section.Version <= 6)
+                    || (section.Id == StateSectionIds.Quartz && section.Version <= 4)
+                    || (section.Id == StateSectionIds.Clio && section.Version <= 3)
+                    || (section.Id == StateSectionIds.Madam && section.Version <= 5)
+                    || (section.Id == StateSectionIds.Vdlp && section.Version <= 4)
+                    || (section.Id == StateSectionIds.Machine && section.Version <= 4)
+                    || (section.Id == StateSectionIds.Options && section.Version <= 10);
+                if (!supportedVersion)
+                {
+                    throw new InvalidStateException($"Unsupported section {section.Id} version {section.Version}.");
+                }
+
+                if (!IsKnownSection(section.Id)
+                    && UnknownSectionPolicy == StateUnknownSectionPolicy.Reject)
+                {
+                    throw new InvalidStateException($"Unknown state section 0x{section.Id:X8}.");
+                }
+            }
+
+            foreach (var id in seenSections)
+            {
+                required.Remove(id);
+            }
+
+            if (required.Count > 0)
+            {
+                throw new InvalidStateException($"The save state is missing sections: {string.Join(", ", required)}.");
+            }
+
+            if (declaredSections is not null)
+            {
+                foreach (var id in declaredSections.Keys)
+                {
+                    if (!seenSections.Contains(id))
+                    {
+                        _stateWarnings.Add($"The state table declares section 0x{id:X8}, but it was not present.");
                     }
                 }
             }
-        }
-        else if (headerFlags != 0)
-        {
-            _stateWarnings.Add($"Legacy state header has non-zero flags 0x{headerFlags:X4}.");
-        }
 
-        if (!string.Equals(emulatorVersion, FiveDoVersion.Version, StringComparison.Ordinal))
-        {
-            // Version drift alone is benign: the section table decides compatibility.
-            // Keep it out of StateWarnings so the host does not report a load warning
-            // (and the diagnostics reporter does not file an issue) for an old save.
-            _stateNotes.Add($"State was written by version {emulatorVersion}.");
-        }
+            MachineOptionSnapshot? stateOptions = null;
+            foreach (StateSectionReader section in sections)
+            {
+                if (section.Id == StateSectionIds.Options)
+                {
+                    var options = new MachineOptionsSection(Tuning);
+                    options.Load(section);
+                    stateOptions = options.Snapshot;
+                }
+            }
 
-        if (armClock != Tuning.ArmClock)
-        {
-            _stateWarnings.Add($"State ARM clock {armClock} differs from the machine clock {Tuning.ArmClock}.");
-        }
+            rollbackSnapshot = CaptureSectionSnapshot();
+            var machineFixMode = headerFixMode;
+            MemoryConfiguration machineMemory = Memory.Layout.Configuration;
+            VideoRegion machineRegion = RegionProfile.Region;
+            Compatibility.FixMode = headerFixMode;
+            if (stateOptions?.Region is { } savedRegion && savedRegion != machineRegion)
+            {
+                // Switch the region before restoring Quartz so its VDL line and accumulator
+                // validate against the state's own region profile.
+                SetVideoRegion(savedRegion, preserveQuartzPhase: true);
+                _stateWarnings.Add(
+                    $"State video region {savedRegion} differs from the machine region; switched to {savedRegion}.");
+            }
 
-        Compatibility.FixMode = (FixMode)fixMode;
-        var currentBios = ComputeBiosHash();
-        if (!string.Equals(biosHash, currentBios, StringComparison.OrdinalIgnoreCase))
-        {
-            _stateWarnings.Add("State BIOS hash differs from the loaded BIOS.");
-        }
+            foreach (StateSectionReader section in sections)
+            {
+                switch (section.Id)
+                {
+                    case StateSectionIds.Cpu:
+                        Cpu.Load(section);
+                        break;
+                    case StateSectionIds.Memory:
+                        Memory.Load(section);
+                        break;
+                    case StateSectionIds.Madam:
+                        Madam.Load(section);
+                        break;
+                    case StateSectionIds.Clio:
+                        Clio.Load(section);
+                        break;
+                    case StateSectionIds.Dsp:
+                        Dsp.Load(section);
+                        break;
+                    case StateSectionIds.Sport:
+                        Sport.Load(section);
+                        break;
+                    case StateSectionIds.Vdlp:
+                        Vdlp.Load(section);
+                        break;
+                    case StateSectionIds.Xbus:
+                        Xbus.Load(section);
+                        break;
+                    case StateSectionIds.Cdrom:
+                        Cdrom.Load(section);
+                        break;
+                    case StateSectionIds.Quartz:
+                        Quartz.LoadState(section, armClock);
+                        break;
+                    case StateSectionIds.Options:
+                        if (stateOptions?.MemoryConfiguration is { } savedMemory
+                            && savedMemory != machineMemory)
+                        {
+                            // VRAM is located directly above DRAM, so the state's memory contents
+                            // only decode correctly with the layout that produced them. Apply the
+                            // options value again in case a hand-built state disagrees with its
+                            // memory section.
+                            Memory.SetMemoryConfiguration(savedMemory);
+                            Madam.RefreshMemoryConfiguration();
+                            _stateWarnings.Add(
+                                $"State memory capacity {MemoryLayout.FormatDescription(savedMemory)} differs from the machine layout {MemoryLayout.FormatDescription(machineMemory)}; switched to {MemoryLayout.FormatDescription(savedMemory)}.");
+                        }
+                        else if (stateOptions is not null
+                            && stateOptions.MemoryConfiguration is null
+                            && machineMemory != Memory.Layout.Configuration)
+                        {
+                            Madam.RefreshMemoryConfiguration();
+                            _stateWarnings.Add(
+                                $"State does not record memory capacity; using the stock {MemoryLayout.FormatDescription(Memory.Layout.Configuration)} layout instead of the machine {MemoryLayout.FormatDescription(machineMemory)} layout.");
+                        }
 
-        if (!string.IsNullOrEmpty(discHash)
-            && !string.IsNullOrEmpty(expectedDiscHash)
-            && !string.Equals(discHash, expectedDiscHash, StringComparison.OrdinalIgnoreCase))
-        {
-            _stateWarnings.Add("State disc hash differs from the loaded disc.");
-        }
+                        break;
+                    case StateSectionIds.Machine:
+                        new MachineFrameSection(_frame, Compatibility).Load(section);
+                        _interlace.Reset();
+                        _presentedFrame = _frame;
+                        break;
+                    default:
+                        _stateWarnings.Add($"Ignored unknown state section {section.Id}.");
+                        break;
+                }
+            }
 
-        if (!string.Equals(patchSetHash, expectedPatchSetHash ?? string.Empty, StringComparison.OrdinalIgnoreCase)
-            && (!string.IsNullOrEmpty(patchSetHash) || !string.IsNullOrEmpty(expectedPatchSetHash)))
-        {
-            _stateWarnings.Add("State patch set differs from the active game patch set.");
-        }
+            if (stateOptions is not null)
+            {
+                EmulatorTuning machineOptions = Tuning with
+                {
+                    FixMode = machineFixMode,
+                    MemoryConfiguration = Memory.Layout.Configuration,
+                };
+                foreach (MachineOptionMismatch mismatch in MachineOptionRegistry.Compare(machineOptions, stateOptions))
+                {
+                    // The region and memory warnings above already report the switch, and the
+                    // header ARM-clock warning already covers the clock; avoid duplicate messages.
+                    if (!string.Equals(mismatch.Key, "region", StringComparison.Ordinal)
+                        && !string.Equals(mismatch.Key, "memory", StringComparison.Ordinal)
+                        && !string.Equals(mismatch.Key, "cpuClock", StringComparison.Ordinal))
+                    {
+                        _stateWarnings.Add(mismatch.Message);
+                    }
+                }
+            }
 
-        var required = new HashSet<uint>
+            // The memory section may have switched the layout; keep the read-only RED
+            // SYSBITS register consistent even when the Options section is missing.
+            Madam.RefreshMemoryConfiguration();
+
+            // A command-line/front-end override survives loads of states written before the
+            // high-resolution flag was recorded as enabled.
+            Compatibility.HighResolution |= Tuning.HighResolution;
+            Compatibility.TrueHighResolution |= Tuning.TrueHighResolution;
+            if (Compatibility.TrueHighResolution)
+            {
+                Compatibility.HighResolution = true;
+            }
+
+            // The memory section may have replaced the ROM bank; recompute the BIOS hash on
+            // the next save instead of retaining the pre-load value.
+            _biosHash = null;
+            _framesExecuted = frames;
+            _lastFrameCycles = 0;
+            FiqLatency.Reset();
+            AudioSink?.Reset();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            StateSectionIds.Cpu,
-            StateSectionIds.Memory,
-            StateSectionIds.Madam,
-            StateSectionIds.Clio,
-            StateSectionIds.Dsp,
-            StateSectionIds.Sport,
-            StateSectionIds.Vdlp,
-            StateSectionIds.Xbus,
-            StateSectionIds.Cdrom,
-            StateSectionIds.Quartz,
-            StateSectionIds.Machine,
+            if (rollbackSnapshot is not null)
+            {
+                try
+                {
+                    RestoreSectionSnapshot(rollbackSnapshot, originalRegion);
+                }
+                catch (Exception restoreException) when (restoreException is not OutOfMemoryException)
+                {
+                    _stateWarnings.Clear();
+                    _stateWarnings.AddRange(previousWarnings);
+                    _stateNotes.Clear();
+                    _stateNotes.AddRange(previousNotes);
+                    throw new InvalidStateException(
+                        "The save state could not be loaded and the previous machine state could not be restored.",
+                        new AggregateException(exception, restoreException));
+                }
+
+                _framesExecuted = originalFrames;
+                _lastFrameCycles = originalLastFrameCycles;
+                _biosHash = originalBiosHash;
+            }
+
+            _stateWarnings.Clear();
+            _stateWarnings.AddRange(previousWarnings);
+            _stateNotes.Clear();
+            _stateNotes.AddRange(previousNotes);
+            throw;
+        }
+    }
+
+    private IStateSection[] CreateSections()
+    {
+        return
+        [
+            Cpu,
+            Memory,
+            Madam,
+            Clio,
+            Dsp,
+            Sport,
+            Vdlp,
+            Xbus,
+            Cdrom,
+            Quartz,
+            new MachineOptionsSection(
+                Tuning,
+                RegionProfile.Region,
+                Compatibility.FixMode,
+                Memory.Layout.Configuration),
+            new MachineFrameSection(_frame, Compatibility),
+        ];
+    }
+
+    private static bool IsKnownSection(uint id)
+    {
+        return id is StateSectionIds.Cpu
+            or StateSectionIds.Memory
+            or StateSectionIds.Madam
+            or StateSectionIds.Clio
+            or StateSectionIds.Dsp
+            or StateSectionIds.Sport
+            or StateSectionIds.Vdlp
+            or StateSectionIds.Xbus
+            or StateSectionIds.Cdrom
+            or StateSectionIds.Quartz
+            or StateSectionIds.Machine
+            or StateSectionIds.Options;
+    }
+
+    private byte[] CaptureSectionSnapshot()
+    {
+        var writer = new StateWriter
+        {
+            CompressionEnabled = false,
+            ChecksumsEnabled = false,
         };
+        foreach (IStateSection section in CreateSections())
+        {
+            writer.WriteSection(section);
+        }
 
-        MachineOptionSnapshot? stateOptions = null;
-        var machineFixMode = Compatibility.FixMode;
-        MemoryConfiguration machineMemory = Memory.Layout.Configuration;
-        var seenSections = new HashSet<uint>();
+        return writer.ToArray();
+    }
+
+    private void RestoreSectionSnapshot(byte[] snapshot, VideoRegion originalRegion)
+    {
+        if (RegionProfile.Region != originalRegion)
+        {
+            SetVideoRegion(originalRegion, preserveQuartzPhase: true);
+        }
+
+        var reader = new StateReader(snapshot);
         while (reader.TryReadSection(out StateSectionReader? section))
         {
-            seenSections.Add(section.Id);
-            if (declaredSections is not null)
-            {
-                if (!declaredSections.TryGetValue(section.Id, out var declared))
-                {
-                    throw new InvalidStateException(
-                        $"Section 0x{section.Id:X8} is not declared in the state table.");
-                }
-
-                if (declared.Version != section.Version)
-                {
-                    throw new InvalidStateException(
-                        $"Section 0x{section.Id:X8} version {section.Version} does not match the declared version {declared.Version}.");
-                }
-            }
-
-            var supportedVersion = section.Version == 1
-                || (section.Id == StateSectionIds.Memory && section.Version <= 4)
-                || (section.Id == StateSectionIds.Cdrom && section.Version <= 6)
-                || (section.Id == StateSectionIds.Quartz && section.Version <= 4)
-                || (section.Id == StateSectionIds.Clio && section.Version <= 3)
-                || (section.Id == StateSectionIds.Madam && section.Version <= 4)
-                || (section.Id == StateSectionIds.Vdlp && section.Version <= 4)
-                || (section.Id == StateSectionIds.Machine && section.Version <= 4)
-                || (section.Id == StateSectionIds.Options && section.Version <= 10);
-            if (!supportedVersion)
-            {
-                throw new InvalidStateException($"Unsupported section {section.Id} version {section.Version}.");
-            }
-
             switch (section.Id)
             {
                 case StateSectionIds.Cpu:
@@ -902,118 +1160,23 @@ public sealed class FiveDoMachine
                     Cdrom.Load(section);
                     break;
                 case StateSectionIds.Quartz:
-                    Quartz.Load(section);
-                    break;
-                case StateSectionIds.Options:
-                    var options = new MachineOptionsSection(Tuning);
-                    options.Load(section);
-                    stateOptions = options.Snapshot;
-                    if (stateOptions?.Region is { } savedRegion && savedRegion != RegionProfile.Region)
-                    {
-                        // The frame section is written after the options section, so
-                        // switching here clears the stale frame before it is restored.
-                        // The Quartz section was already restored; preserve its VDL phase
-                        // while switching to the state's region.
-                        SetVideoRegion(savedRegion, preserveQuartzPhase: true);
-                        _stateWarnings.Add(
-                            $"State video region {savedRegion} differs from the machine region; switched to {savedRegion}.");
-                    }
-
-                    if (stateOptions?.MemoryConfiguration is { } savedMemory
-                        && savedMemory != machineMemory)
-                    {
-                        // VRAM is located directly above DRAM, so the state's memory contents
-                        // only decode correctly with the layout that produced them. Apply the
-                        // options value again in case a hand-built state disagrees with its
-                        // memory section.
-                        Memory.SetMemoryConfiguration(savedMemory);
-                        Madam.RefreshMemoryConfiguration();
-                        _stateWarnings.Add(
-                            $"State memory capacity {MemoryLayout.FormatDescription(savedMemory)} differs from the machine layout {MemoryLayout.FormatDescription(machineMemory)}; switched to {MemoryLayout.FormatDescription(savedMemory)}.");
-                    }
-                    else if (stateOptions is not null
-                        && stateOptions.MemoryConfiguration is null
-                        && machineMemory != Memory.Layout.Configuration)
-                    {
-                        Madam.RefreshMemoryConfiguration();
-                        _stateWarnings.Add(
-                            $"State does not record memory capacity; using the stock {MemoryLayout.FormatDescription(Memory.Layout.Configuration)} layout instead of the machine {MemoryLayout.FormatDescription(machineMemory)} layout.");
-                    }
-
+                    Quartz.LoadState(section, Tuning.ArmClock);
                     break;
                 case StateSectionIds.Machine:
                     new MachineFrameSection(_frame, Compatibility).Load(section);
                     _interlace.Reset();
                     _presentedFrame = _frame;
                     break;
-                default:
-                    if (UnknownSectionPolicy == StateUnknownSectionPolicy.Reject)
-                    {
-                        throw new InvalidStateException($"Unknown state section 0x{section.Id:X8}.");
-                    }
-
-                    _stateWarnings.Add($"Ignored unknown state section {section.Id}.");
-                    break;
-            }
-
-            required.Remove(section.Id);
-        }
-
-        if (required.Count > 0)
-        {
-            throw new InvalidStateException($"The save state is missing sections: {string.Join(", ", required)}.");
-        }
-
-        if (declaredSections is not null)
-        {
-            foreach (var id in declaredSections.Keys)
-            {
-                if (!seenSections.Contains(id))
-                {
-                    _stateWarnings.Add($"The state table declares section 0x{id:X8}, but it was not present.");
-                }
             }
         }
 
-        if (stateOptions is not null)
-        {
-            EmulatorTuning machineOptions = Tuning with
-            {
-                FixMode = machineFixMode,
-                MemoryConfiguration = Memory.Layout.Configuration,
-            };
-            foreach (MachineOptionMismatch mismatch in MachineOptionRegistry.Compare(machineOptions, stateOptions))
-            {
-                // The region and memory warnings above already report the switch, and the
-                // header ARM-clock warning already covers the clock; avoid duplicate messages.
-                if (!string.Equals(mismatch.Key, "region", StringComparison.Ordinal)
-                    && !string.Equals(mismatch.Key, "memory", StringComparison.Ordinal)
-                    && !string.Equals(mismatch.Key, "cpuClock", StringComparison.Ordinal))
-                {
-                    _stateWarnings.Add(mismatch.Message);
-                }
-            }
-        }
-
-        // The memory section may have switched the layout; keep the read-only RED
-        // SYSBITS register consistent even when the Options section is missing.
         Madam.RefreshMemoryConfiguration();
-
-        // A command-line/front-end override survives loads of states written before the
-        // high-resolution flag was recorded as enabled.
         Compatibility.HighResolution |= Tuning.HighResolution;
         Compatibility.TrueHighResolution |= Tuning.TrueHighResolution;
         if (Compatibility.TrueHighResolution)
         {
             Compatibility.HighResolution = true;
         }
-
-        // The memory section may have replaced the ROM bank; recompute the BIOS hash on
-        // the next save instead of retaining the pre-load value.
-        _biosHash = null;
-        _framesExecuted = frames;
-        _lastFrameCycles = 0;
-        AudioSink?.Reset();
     }
 
     /// <summary>Loads a machine state atomically from a file.</summary>
@@ -1182,6 +1345,8 @@ public sealed class FiveDoMachine
             Xbus.RaiseTickFiq();
         }
 
+        Clio.RetryXbusDma();
+
         if (Quartz.QueueDsp())
         {
             // The DSP must run even when the host has no audio sink. The guest
@@ -1338,7 +1503,13 @@ public sealed class FiveDoMachine
         public void Load(IStateReader reader)
         {
             var version = reader is StateSectionReader sectionReader ? sectionReader.Version : 1;
-            _compatibility.FixMode = (FixMode)reader.ReadUInt32();
+            var fixMode = (FixMode)reader.ReadUInt32();
+            if (!MachineOptionRegistry.IsValidFixMode(fixMode))
+            {
+                throw new InvalidStateException($"Invalid fix mode 0x{(uint)fixMode:X8} in the machine state.");
+            }
+
+            _compatibility.FixMode = fixMode;
             _compatibility.IsAnvil = reader.ReadInt32();
             _compatibility.BiosAnvil = reader.ReadBoolean();
             _compatibility.SpeedFixes = reader.ReadInt32();

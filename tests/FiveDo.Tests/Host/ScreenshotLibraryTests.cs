@@ -166,6 +166,31 @@ public sealed class ScreenshotLibraryTests
     }
 
     [Fact]
+    public void Delete_RemovesNativeCompanionAndMetadataSidecars()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"fivedo-shots-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string primary = Path.Combine(directory, "Gex-20261101-120000-f000001.png");
+            string native = Path.Combine(directory, "Gex-20261101-120000-f000001-native.png");
+            string sidecar = ScreenshotMetadata.GetSidecarPath(primary);
+            File.WriteAllBytes(primary, [1]);
+            File.WriteAllBytes(native, [2]);
+            File.WriteAllText(sidecar, "{}");
+
+            Assert.True(ScreenshotLibrary.Delete(primary));
+            Assert.False(File.Exists(primary));
+            Assert.False(File.Exists(native));
+            Assert.False(File.Exists(sidecar));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Delete_RemovesTheFileAndListHandlesMissingDirectories()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"fivedo-shots-{Guid.NewGuid():N}");

@@ -207,6 +207,12 @@ public sealed class OperaFileSystem
         }
 
         var blockSize = entry.BlockSize != 0 ? entry.BlockSize : _blockSize;
+        if (blockSize != _blockSize)
+        {
+            throw new InvalidDataException(
+                $"The Opera entry '{entry.Path}' has an invalid block size ({blockSize}).");
+        }
+
         var burst = entry.Burst == 0 ? 1u : entry.Burst;
         var groupSize = (ulong)burst + entry.Gap;
         var remaining = Math.Min(destination.Length, (long)entry.Size - offset);
@@ -217,8 +223,19 @@ public sealed class OperaFileSystem
             var inBlock = (int)((ulong)offset % blockSize);
             var group = logicalBlock / burst;
             var withinBurst = logicalBlock % burst;
-            var physicalBlock = entry.Lba + (group * groupSize) + withinBurst;
-            if (physicalBlock > (ulong)long.MaxValue / blockSize)
+            if (groupSize == 0 || group > ulong.MaxValue / groupSize)
+            {
+                throw new InvalidDataException($"The Opera entry '{entry.Path}' has an invalid data block.");
+            }
+
+            ulong groupOffset = group * groupSize;
+            if (groupOffset > ulong.MaxValue - entry.Lba - withinBurst)
+            {
+                throw new InvalidDataException($"The Opera entry '{entry.Path}' has an invalid data block.");
+            }
+
+            var physicalBlock = entry.Lba + groupOffset + withinBurst;
+            if (physicalBlock > ((ulong)long.MaxValue - (uint)inBlock) / blockSize)
             {
                 throw new InvalidDataException($"The Opera entry '{entry.Path}' has an invalid data block.");
             }
@@ -370,6 +387,12 @@ public sealed class OperaFileSystem
             return lastInDirectory;
         }
 
+        if (blockSize != 0 && blockSize != _blockSize)
+        {
+            throw new InvalidDataException(
+                $"The 3DO directory entry at byte {offset} has an invalid block size ({blockSize}).");
+        }
+
         var name = NormalizeName(ReadName(_entryBuffer.AsSpan(32, 32)));
         if (name.Length == 0)
         {
@@ -504,6 +527,7 @@ public sealed class OperaFileSystem
     {
         private readonly IDiscSource _disc;
         private readonly byte[] _sector;
+        private long _cachedLba = -1;
 
         internal DiscReader(IDiscSource disc)
         {
@@ -523,7 +547,12 @@ public sealed class OperaFileSystem
                         $"The disc read at byte {byteOffset} is outside the image.");
                 }
 
-                _disc.ReadSector((int)lba, _sector);
+                if (lba != _cachedLba)
+                {
+                    _disc.ReadSector((int)lba, _sector);
+                    _cachedLba = lba;
+                }
+
                 var inSector = (int)(byteOffset % _disc.SectorSize);
                 var chunk = Math.Min(destination.Length, _disc.SectorSize - inSector);
                 _sector.AsSpan(inSector, chunk).CopyTo(destination);

@@ -69,6 +69,16 @@ public sealed class FourDoStateTests
         Assert.True(machine.Dsp.IsRunning);
         Assert.Equal(0x02020000u, machine.Clio.Peek(0));
         Assert.Equal(0xCAFEBABEu, machine.Clio.Peek(4));
+        FiveDoStateSection clio = document.Find(StateSectionIds.Clio)!;
+        int fifoBase = (65_536 * 4) + 32;
+        Assert.Equal(0x55, BinaryPrimitives.ReadInt32LittleEndian(clio.Payload.AsSpan(fifoBase)));
+        Assert.Equal(0x12345678u, BinaryPrimitives.ReadUInt32LittleEndian(clio.Payload.AsSpan(fifoBase + sizeof(int))));
+        Assert.Equal(
+            0xAA00,
+            BinaryPrimitives.ReadInt32LittleEndian(clio.Payload.AsSpan(fifoBase + (13 * 20))));
+        Assert.Equal(
+            0x87654321u,
+            BinaryPrimitives.ReadUInt32LittleEndian(clio.Payload.AsSpan(fifoBase + (13 * 20) + sizeof(int))));
         Assert.Equal(1000u, machine.Quartz.ArmAccumulator);
         Assert.Equal(0x00400000u, machine.Quartz.VdlAccumulator);
         Assert.Equal(6_250_000u, machine.Quartz.DspAccumulator);
@@ -263,7 +273,7 @@ public sealed class FourDoStateTests
             BinaryPrimitives.WriteUInt32LittleEndian(_dsp.AsSpan(registerStage + 16), 0xBAADF00D);
             _dsp[registerStage + 20 + 19] = 1;
             var registerIndex = tail + 256 + 1024 + 4096 + 2048;
-            BinaryPrimitives.WriteInt32LittleEndian(_dsp.AsSpan(registerIndex), 9);
+            BinaryPrimitives.WriteInt32LittleEndian(_dsp.AsSpan(registerIndex), 5);
             var seed = _dsp.Length - 20;
             BinaryPrimitives.WriteUInt32LittleEndian(_dsp.AsSpan(seed), 0xCAFEBABE);
             _dsp[seed + 4] = 1;
@@ -278,6 +288,10 @@ public sealed class FourDoStateTests
             BinaryPrimitives.WriteInt32LittleEndian(_clio.AsSpan(65_536 * 4), 7);
             BinaryPrimitives.WriteInt32LittleEndian(_clio.AsSpan((65_536 * 4) + 12), 0x55);
             BinaryPrimitives.WriteUInt32LittleEndian(_clio.AsSpan((65_536 * 4) + 12 + 52), 0xAA00);
+            int inputFifos = (65_536 * 4) + 12 + ((13 + 4) * sizeof(int));
+            int outputFifos = inputFifos + (13 * 16);
+            BinaryPrimitives.WriteUInt32LittleEndian(_clio.AsSpan(inputFifos), 0x12345678);
+            BinaryPrimitives.WriteUInt32LittleEndian(_clio.AsSpan(outputFifos), 0x87654321);
         }
 
         private void WriteQuartz()

@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Achievements;
 using FiveDo.Achievements.Models;
+using FiveDo.Core;
 
 namespace FiveDo.Tests.Achievements;
 
@@ -875,6 +876,404 @@ public sealed class RetroAchievementsClientTests
         Assert.False(login.Success);
         Assert.False(game.Success);
         Assert.Equal(0u, game.GameId);
+    }
+
+    [Fact]
+    public async Task ApplySettingsWithoutRestartUpdatesHardcoreAwardsAndLeaderboardGating()
+    {
+        var handler = new FakeHandler(request =>
+        {
+            string body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            if (body.Contains("r=patch", StringComparison.Ordinal))
+            {
+                return Json("""
+                    {
+                      "Success": true,
+                      "PatchData": {
+                        "ID": 77,
+                        "Title": "Test Game",
+                        "ConsoleID": 43,
+                        "Achievements": [
+                          {"ID":10,"Title":"Unlock","Description":"","Flags":3,"Points":10,"MemAddr":"0xH0000=1","Author":"","BadgeName":"","Created":1,"Modified":2,"Type":"","Rarity":10.0,"RarityHardcore":5.0}
+                        ],
+                        "Leaderboards": [
+                          {
+                            "ID": 20,
+                            "Title": "Fastest",
+                            "Description": "Go fast",
+                            "Mem": "STA:0xH0000=1::CAN:0xH0001=1::SUB:0xH0002=1::VAL:0xH0003",
+                            "Format": "TIME",
+                            "LowerIsBetter": true,
+                            "Hidden": false
+                          }
+                        ]
+                      }
+                    }
+                    """);
+            }
+
+            if (body.Contains("r=gameid", StringComparison.Ordinal))
+            {
+                return Json("""{"Success":true,"GameID":77}""");
+            }
+
+            if (body.Contains("r=startsession", StringComparison.Ordinal))
+            {
+                return Json("""{"Success":true,"Unlocks":[],"HardcoreUnlocks":[],"ServerNow":1700000000}""");
+            }
+
+            if (body.Contains("r=awardachievement", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref _awardRequests);
+                Volatile.Write(ref _lastAwardHardcore, body.Contains("h=1", StringComparison.Ordinal) ? 1 : 0);
+                return Json("""{"Success":true,"Score":10,"SoftcoreScore":10,"AchievementID":10,"AchievementsRemaining":0}""");
+            }
+
+            if (body.Contains("r=submitlbentry", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref _leaderboardRequests);
+                return Json("""{"Success":true,"Response":{"Score":1,"BestScore":1,"RankInfo":{"Rank":1,"NumEntries":1}}}""");
+            }
+
+            return Json("""{"Success":true}""");
+        });
+
+        var settings = new RetroAchievementsSettings
+        {
+            Enabled = true,
+            Username = "player",
+            ApiToken = "token",
+            Hardcore = true,
+        };
+        var memory = new ByteArrayMemory(4);
+        using var service = new RetroAchievementsService(memory, settings, new HttpClient(handler));
+        var unlocked = new TaskCompletionSource<AchievementNotification>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.Notification += (_, args) =>
+        {
+            if (args.Notification.Kind == AchievementNotificationKind.AchievementUnlocked)
+            {
+                unlocked.TrySetResult(args.Notification);
+            }
+        };
+        service.BeginGame("0123456789abcdef0123456789abcdef", "Test Game");
+        DateTime deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!service.State.GameLoaded && DateTime.UtcNow < deadline)
+        {
+            service.Tick();
+            await Task.Delay(20);
+        }
+
+        Assert.True(service.State.GameLoaded, service.State.Error);
+        service.Tick();
+        service.ApplySettings(
+            new RetroAchievementsSettings
+            {
+                Enabled = true,
+                Username = "player",
+                ApiToken = "token",
+                Hardcore = false,
+            },
+            restartGame: false);
+
+        memory.Set(0, 1);
+        service.Tick();
+        service.Tick();
+        AchievementNotification notification = await unlocked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(notification.Hardcore);
+
+        deadline = DateTime.UtcNow.AddSeconds(10);
+        while (Volatile.Read(ref _awardRequests) == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Equal(1, Volatile.Read(ref _awardRequests));
+        Assert.Equal(0, Volatile.Read(ref _lastAwardHardcore));
+
+        memory.Set(2, 1);
+        service.Tick();
+        await Task.Delay(250);
+        Assert.Equal(0, Volatile.Read(ref _leaderboardRequests));
+    }
+
+    [Theory]
+    [InlineData("No active session")]
+    [InlineData("You must be logged in")]
+    public async Task FlushPendingLeaderboards_RetainsScoresForSessionErrors(string error)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "5do-ra-lb-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string queuePath = Path.Combine(directory, "leaderboards.json");
+        const string hash = "0123456789abcdef0123456789abcdef";
+        try
+        {
+            var seeded = new PendingLeaderboardQueue(queuePath);
+            Assert.True(seeded.Add(new PendingLeaderboardScore(
+                20,
+                77,
+                hash,
+                "player",
+                100,
+                DateTimeOffset.UtcNow,
+                "Fastest")));
+            var handler = new FakeHandler(request =>
+            {
+                string body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                if (body.Contains("r=patch", StringComparison.Ordinal))
+                {
+                    return Json("""
+                        {"Success":true,"PatchData":{"ID":77,"Title":"Test Game","ConsoleID":43,"Achievements":[],"Leaderboards":[]}}
+                        """);
+                }
+
+                if (body.Contains("r=gameid", StringComparison.Ordinal))
+                {
+                    return Json("""{"Success":true,"GameID":77}""");
+                }
+
+                if (body.Contains("r=startsession", StringComparison.Ordinal))
+                {
+                    return Json("""{"Success":true,"Unlocks":[],"HardcoreUnlocks":[],"ServerNow":1700000000}""");
+                }
+
+                if (body.Contains("r=submitlbentry", StringComparison.Ordinal))
+                {
+                    return Json($$"""{"Success":false,"Error":"{{error}}"}""");
+                }
+
+                return Json("""{"Success":true}""");
+            });
+            var settings = new RetroAchievementsSettings
+            {
+                Enabled = true,
+                Username = "player",
+                ApiToken = "token",
+                Hardcore = true,
+            };
+            using var service = new RetroAchievementsService(
+                new ByteArrayMemory(4),
+                settings,
+                new HttpClient(handler),
+                pendingLeaderboardPath: queuePath);
+            service.BeginGame(hash, "Test Game");
+            DateTime deadline = DateTime.UtcNow.AddSeconds(10);
+            while (!service.State.GameLoaded && DateTime.UtcNow < deadline)
+            {
+                service.Tick();
+                await Task.Delay(20);
+            }
+
+            Assert.True(service.State.GameLoaded, service.State.Error);
+            await service.FlushPendingLeaderboardsOnceAsync(CancellationToken.None);
+
+            Assert.Equal(1, service.State.PendingLeaderboardScores);
+            Assert.Equal(1, new PendingLeaderboardQueue(queuePath).Count);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task FlushPendingLeaderboards_SubmitsOnlyTheActiveGame()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "5do-ra-lb-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string queuePath = Path.Combine(directory, "leaderboards.json");
+        const string activeHash = "0123456789abcdef0123456789abcdef";
+        const string otherHash = "fedcba9876543210fedcba9876543210";
+        try
+        {
+            var seeded = new PendingLeaderboardQueue(queuePath);
+            Assert.True(seeded.Add(new PendingLeaderboardScore(
+                20, 77, otherHash, "player", 100, DateTimeOffset.UtcNow, "Other")));
+            Assert.True(seeded.Add(new PendingLeaderboardScore(
+                20, 77, activeHash, "player", 200, DateTimeOffset.UtcNow, "Active")));
+            var submitted = new ConcurrentQueue<string>();
+            var handler = new FakeHandler(request =>
+            {
+                string body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                if (body.Contains("r=patch", StringComparison.Ordinal))
+                {
+                    return Json("""
+                        {"Success":true,"PatchData":{"ID":77,"Title":"Test Game","ConsoleID":43,"Achievements":[],"Leaderboards":[]}}
+                        """);
+                }
+
+                if (body.Contains("r=gameid", StringComparison.Ordinal))
+                {
+                    return Json("""{"Success":true,"GameID":77}""");
+                }
+
+                if (body.Contains("r=startsession", StringComparison.Ordinal))
+                {
+                    return Json("""{"Success":true,"Unlocks":[],"HardcoreUnlocks":[],"ServerNow":1700000000}""");
+                }
+
+                if (body.Contains("r=submitlbentry", StringComparison.Ordinal))
+                {
+                    int start = body.IndexOf("m=", StringComparison.Ordinal);
+                    string hash = start < 0 ? string.Empty : body[(start + 2)..].Split('&')[0];
+                    submitted.Enqueue(Uri.UnescapeDataString(hash));
+                    return Json("""{"Success":true,"Response":{"Score":200,"BestScore":200,"RankInfo":{"Rank":1,"NumEntries":1}}}""");
+                }
+
+                return Json("""{"Success":true}""");
+            });
+            var settings = new RetroAchievementsSettings
+            {
+                Enabled = true,
+                Username = "player",
+                ApiToken = "token",
+                Hardcore = true,
+            };
+            using var service = new RetroAchievementsService(
+                new ByteArrayMemory(4),
+                settings,
+                new HttpClient(handler),
+                pendingLeaderboardPath: queuePath);
+            service.BeginGame(activeHash, "Test Game");
+            DateTime deadline = DateTime.UtcNow.AddSeconds(10);
+            while (!service.State.GameLoaded && DateTime.UtcNow < deadline)
+            {
+                service.Tick();
+                await Task.Delay(20);
+            }
+
+            Assert.True(service.State.GameLoaded, service.State.Error);
+            await service.FlushPendingLeaderboardsOnceAsync(CancellationToken.None);
+
+            Assert.Equal([activeHash], submitted.ToArray());
+            Assert.Equal(1, service.State.PendingLeaderboardScores);
+            PendingLeaderboardScore remaining = Assert.Single(new PendingLeaderboardQueue(queuePath).Snapshot());
+            Assert.Equal(otherHash, remaining.GameHash);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PendingUnlockPersistenceFailureStillAttemptsTheAward()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "5do-ra-award-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string blockedPath = Path.Combine(directory, "blocked");
+            Directory.CreateDirectory(blockedPath);
+            var handler = new FakeHandler(request =>
+            {
+                string body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                if (body.Contains("r=patch", StringComparison.Ordinal))
+                {
+                    return Json("""
+                        {
+                          "Success": true,
+                          "PatchData": {
+                            "ID": 77,
+                            "Title": "Test Game",
+                            "ConsoleID": 43,
+                            "Achievements": [
+                              {"ID":10,"Title":"Unlock","Description":"","Flags":3,"Points":10,"MemAddr":"0xH0000=1","Author":"","BadgeName":"","Created":1,"Modified":2,"Type":"","Rarity":10.0,"RarityHardcore":5.0}
+                            ],
+                            "Leaderboards": []
+                          }
+                        }
+                        """);
+                }
+
+                if (body.Contains("r=gameid", StringComparison.Ordinal))
+                {
+                    return Json("""{"Success":true,"GameID":77}""");
+                }
+
+                if (body.Contains("r=startsession", StringComparison.Ordinal))
+                {
+                    return Json("""{"Success":true,"Unlocks":[],"HardcoreUnlocks":[],"ServerNow":1700000000}""");
+                }
+
+                if (body.Contains("r=awardachievement", StringComparison.Ordinal))
+                {
+                    Interlocked.Increment(ref _awardRequests);
+                    return Json("""{"Success":true,"Score":10,"SoftcoreScore":10,"AchievementID":10,"AchievementsRemaining":0}""");
+                }
+
+                return Json("""{"Success":true}""");
+            });
+            var settings = new RetroAchievementsSettings
+            {
+                Enabled = true,
+                Username = "player",
+                ApiToken = "token",
+            };
+            var memory = new ByteArrayMemory(4);
+            using var service = new RetroAchievementsService(
+                memory,
+                settings,
+                new HttpClient(handler),
+                pendingUnlockPath: blockedPath);
+            service.BeginGame("0123456789abcdef0123456789abcdef", "Test Game");
+            DateTime deadline = DateTime.UtcNow.AddSeconds(10);
+            while (!service.State.GameLoaded && DateTime.UtcNow < deadline)
+            {
+                service.Tick();
+                await Task.Delay(20);
+            }
+
+            Assert.True(service.State.GameLoaded, service.State.Error);
+            service.Tick();
+            memory.Set(0, 1);
+            service.Tick();
+            deadline = DateTime.UtcNow.AddSeconds(10);
+            while (Volatile.Read(ref _awardRequests) == 0 && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+
+            Assert.Equal(1, Volatile.Read(ref _awardRequests));
+            Assert.Equal(0, service.State.PendingUnlocks);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task FetchLeaderboardEntries_DoesNotLogTheWebApiKey()
+    {
+        var logger = new CapturingLogger();
+        var handler = new FakeHandler(_ => throw new HttpRequestException("boom"));
+        using var client = new RetroAchievementsClient(
+            "https://retroachievements.org",
+            new HttpClient(handler),
+            logger: logger);
+
+        RaLeaderboardEntriesResult result = await client.FetchLeaderboardEntriesAsync(123, "super-secret-key");
+
+        Assert.False(result.Success);
+        Assert.NotEmpty(logger.Messages);
+        Assert.DoesNotContain(logger.Messages, message => message.Contains("super-secret-key", StringComparison.Ordinal));
+        Assert.Contains(logger.Messages, message => message.Contains("redacted", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private sealed class CapturingLogger : IAppLogger
+    {
+        internal List<string> Messages { get; } = [];
+
+        public bool IsEnabled(AppLogLevel level) => true;
+
+        public void Write(AppLogLevel level, string message, Exception? exception = null)
+        {
+            Messages.Add(message);
+        }
+
+        public IAppLogger ForCategory(LogCategory category) => this;
+
+        public IAppLogger WithoutBugReport() => this;
     }
 
     private static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK)

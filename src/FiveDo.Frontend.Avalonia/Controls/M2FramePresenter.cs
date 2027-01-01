@@ -144,6 +144,7 @@ internal sealed class M2FramePresenter : IDisposable
         _disposed = true;
         _timer.Stop();
         _image.Source = null;
+        _bitmap?.Dispose();
         _bitmap = null;
         _pixels = [];
     }
@@ -155,6 +156,8 @@ internal sealed class M2FramePresenter : IDisposable
             return;
         }
 
+        _image.Source = null;
+        _bitmap?.Dispose();
         _bitmap = new WriteableBitmap(
             new global::Avalonia.PixelSize(width, height),
             new global::Avalonia.Vector(96, 96),

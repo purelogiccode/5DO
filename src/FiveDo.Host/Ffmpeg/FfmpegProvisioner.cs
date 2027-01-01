@@ -364,7 +364,47 @@ public static class FfmpegProvisioner
             }
 
             progress?.Report(new FfmpegInstallProgress("Verifying", source.SizeBytes, source.SizeBytes));
-            File.Move(temporary, target, overwrite: true);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(
+                    temporary,
+                    UnixFileMode.UserRead
+                    | UnixFileMode.UserWrite
+                    | UnixFileMode.UserExecute);
+            }
+
+            if (!VerifyExecutable(temporary, source.Version))
+            {
+                throw new InvalidDataException(
+                    "The downloaded FFmpeg did not start or did not report the expected version.");
+            }
+
+            string? backup = null;
+            if (File.Exists(target))
+            {
+                backup = target + "." + Guid.NewGuid().ToString("N") + ".previous";
+                File.Move(target, backup);
+            }
+
+            try
+            {
+                File.Move(temporary, target);
+            }
+            catch
+            {
+                if (backup is not null && !File.Exists(target) && File.Exists(backup))
+                {
+                    File.Move(backup, target);
+                }
+
+                throw;
+            }
+
+            if (backup is not null)
+            {
+                TryDelete(backup);
+            }
+
             if (!OperatingSystem.IsWindows())
             {
                 File.SetUnixFileMode(
@@ -376,13 +416,6 @@ public static class FfmpegProvisioner
                     | UnixFileMode.GroupExecute
                     | UnixFileMode.OtherRead
                     | UnixFileMode.OtherExecute);
-            }
-
-            if (!VerifyExecutable(target, source.Version))
-            {
-                TryDelete(target);
-                throw new InvalidDataException(
-                    "The downloaded FFmpeg did not start or did not report the expected version.");
             }
 
             progress?.Report(new FfmpegInstallProgress("Installed", source.SizeBytes, source.SizeBytes));

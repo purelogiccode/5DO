@@ -447,6 +447,7 @@ public sealed partial class M2TriangleEngine
         }
         else if ((_tm[TmTexCntl] & TxtCntlMmdmaPipOn) != 0)
         {
+            bytes &= ~3u;
             while (bytes > 0)
             {
                 uint data = ReadBus32(srcAddr);
@@ -463,7 +464,7 @@ public sealed partial class M2TriangleEngine
     {
         uint srcAddr = _tm[TmTexLdSrcBase];
         uint dstAddr = _tm[TmTexLdDstBase];
-        uint bytes = _tm[TmTexByteCnt];
+        uint bytes = _tm[TmTexByteCnt] & ~3u;
         while (bytes > 0)
         {
             uint data = ReadBus32(srcAddr);

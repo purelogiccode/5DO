@@ -135,6 +135,10 @@ public sealed class EncryptedNetplayTransport : IMultiPeerNetplayTransport
         };
         _multi = inner is IMultiPeerNetplayTransport;
         _preSharedKey = _context.PreSharedKey;
+        if (inner is UdpNetplayTransport udp && !udp.HasRemote)
+        {
+            udp.SetNewRemoteValidator(IsValidNewRemoteHello);
+        }
     }
 
     /// <inheritdoc />
@@ -394,6 +398,62 @@ public sealed class EncryptedNetplayTransport : IMultiPeerNetplayTransport
         helloWithoutTag.CopyTo(message.AsSpan(HelloContext.Length));
         using var hmac = new HMACSHA256(_preSharedKey!);
         return hmac.ComputeHash(message);
+    }
+
+    private bool IsValidNewRemoteHello(ReadOnlySpan<byte> packet)
+    {
+        if (packet.Length < HelloKeyOffset
+            || !packet[..4].SequenceEqual(HelloMagic)
+            || packet[4] != ProtocolVersion
+            || packet[5] != KindHello
+            || packet[6] != _context.DefaultRemoteSlot
+            || (packet[7] & ~FlagPreSharedKey) != 0
+            || packet[8] != _context.LocalSlot
+            || BinaryPrimitives.ReadUInt64LittleEndian(packet[HelloSessionOffset..]) != _context.SessionId
+            || BinaryPrimitives.ReadUInt64LittleEndian(packet[HelloContentHashOffset..]) != _context.ContentHash)
+        {
+            return false;
+        }
+
+        bool hasPsk = (packet[7] & FlagPreSharedKey) != 0;
+        if (hasPsk != (_preSharedKey is not null))
+        {
+            return false;
+        }
+
+        if (_preSharedKey is not null)
+        {
+            if (packet.Length < HelloKeyOffset + 32)
+            {
+                return false;
+            }
+
+            byte[] expected = ComputeHelloTag(packet[..^32]);
+            if (!CryptographicOperations.FixedTimeEquals(expected, packet[^32..]))
+            {
+                return false;
+            }
+        }
+
+        int keyLength = BinaryPrimitives.ReadUInt16LittleEndian(packet[HelloKeyLengthOffset..]);
+        int expectedLength = HelloKeyOffset + keyLength + (_preSharedKey is null ? 0 : 32);
+        if (keyLength == 0 || keyLength > 256 || packet.Length != expectedLength)
+        {
+            return false;
+        }
+
+        try
+        {
+            using ECDiffieHellman peer = ECDiffieHellman.Create();
+            peer.ImportSubjectPublicKeyInfo(packet.Slice(HelloKeyOffset, keyLength), out _);
+            return true;
+        }
+        catch (Exception exception) when (exception is CryptographicException
+            or ArgumentException
+            or PlatformNotSupportedException)
+        {
+            return false;
+        }
     }
 
     private void HandleHello(ReadOnlySpan<byte> packet, byte sourceSlot)

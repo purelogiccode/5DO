@@ -327,6 +327,9 @@ public sealed class GameSessionControllerTests
         controller.MarkDiscReplacing();
         Assert.True(controller.IsRunning);
         Assert.False(controller.IsSessionActive);
+        controller.MarkSessionActive();
+        Assert.True(controller.IsRunning);
+        Assert.True(controller.IsSessionActive);
     }
 
     private static GameSessionStartContext CreateStartContext(

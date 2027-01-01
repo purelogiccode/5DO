@@ -436,18 +436,23 @@ public partial class MainWindow
         FiveDoMachine machine = _machine;
         CoreRunner? runner = _runner;
         FileStream? stream = null;
+        GifRecorder? recorder = null;
+        var previousFrameSkip = runner?.FrameSkip ?? _settings.FrameSkip;
         try
         {
             stream = new FileStream(path, FileMode.Create, FileAccess.Write);
-            var recorder = new GifRecorder(
+            recorder = new GifRecorder(
                 stream,
                 machine.FramesPerSecond,
                 targetFramesPerSecond: _settings.ResolveGifFrameRate());
-            _capture.MarkGifRecordingStarted(recorder, stream, path, _settings.FrameSkip);
+            _capture.MarkGifRecordingStarted(recorder, stream, path, previousFrameSkip);
             if (runner is not null)
             {
                 runner.FrameSkip = FrameSkipMode.Off;
-                runner.Invoke(() => machine.FrameSink = recorder);
+                if (!TryInvokeCore(() => machine.FrameSink = recorder))
+                {
+                    throw new InvalidOperationException("The core thread is still stopping.");
+                }
             }
             else
             {
@@ -464,9 +469,22 @@ public partial class MainWindow
                 path,
                 recorder.CaptureFramesPerSecond);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or InvalidOperationException)
         {
             _capture.ClearGifRecording();
+            if (runner is not null)
+            {
+                runner.FrameSkip = previousFrameSkip;
+            }
+
+            if (recorder is not null && ReferenceEquals(machine.FrameSink, recorder))
+            {
+                machine.FrameSink = null;
+            }
+
             stream?.Dispose();
             RecordGifMenuItem.Header = "Record GIF...";
             ShowError("GIF recording", exception.Message);
@@ -485,33 +503,47 @@ public partial class MainWindow
         }
 
         GifRecorder recorder = session.Recorder;
-        if (_machine is not null)
+        FiveDoMachine? machine = _machine;
+        if (machine is not null)
         {
-            if (_runner is not null)
+            void DetachSink()
             {
-                _runner.Invoke(() =>
+                if (ReferenceEquals(machine.FrameSink, recorder))
                 {
-                    if (ReferenceEquals(_machine.FrameSink, recorder))
-                    {
-                        _machine.FrameSink = null;
-                    }
-                });
+                    machine.FrameSink = null;
+                }
             }
-            else if (ReferenceEquals(_machine.FrameSink, recorder))
+
+            if (_runner is null || !TryInvokeCore(DetachSink))
             {
-                _machine.FrameSink = null;
+                DetachSink();
             }
         }
 
-        recorder.Complete();
-        session.Stream?.Dispose();
-        if (_runner is not null)
+        var completed = false;
+        try
         {
-            _runner.FrameSkip = session.PreviousFrameSkip;
+            recorder.Complete();
+            completed = true;
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            ShowError("GIF recording", exception.Message);
+            _logger.ForCategory(LogCategory.Video).WithoutBugReport().Error(
+                exception,
+                "GIF recording failed to finish.");
+        }
+        finally
+        {
+            session.Stream?.Dispose();
+            if (_runner is not null)
+            {
+                _runner.FrameSkip = session.PreviousFrameSkip;
+            }
         }
 
         RecordGifMenuItem.Header = "Record GIF...";
-        if (session.Path is { } path)
+        if (completed && session.Path is { } path)
         {
             StatusText.Text = $"GIF saved: {path} ({recorder.CapturedFrames} frames, {recorder.Width}x{recorder.Height}).";
             ShowOsd($"GIF saved: {Path.GetFileName(path)}", OsdSeverity.Success);
@@ -648,20 +680,26 @@ public partial class MainWindow
             or System.ComponentModel.Win32Exception)
         {
             _capture.ClearMp4Recording();
+            void DetachSink()
+            {
+                if (machine.FrameSink is Mp4Recorder)
+                {
+                    machine.FrameSink = null;
+                }
+            }
+
             if (runner is not null)
             {
-                runner.Invoke(() =>
+                if (!TryInvokeCore(DetachSink))
                 {
-                    if (machine.FrameSink is Mp4Recorder)
-                    {
-                        machine.FrameSink = null;
-                    }
-                });
+                    DetachSink();
+                }
+
                 runner.FrameSkip = previousFrameSkip;
             }
-            else if (machine.FrameSink is Mp4Recorder)
+            else
             {
-                machine.FrameSink = null;
+                DetachSink();
             }
 
             recorder?.Dispose();
@@ -908,7 +946,8 @@ public partial class MainWindow
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
             or ArgumentException
-            or NotSupportedException)
+            or NotSupportedException
+            or InvalidOperationException)
         {
             ReportScreenshotFailure(path, exception);
             return false;
@@ -1050,6 +1089,12 @@ public partial class MainWindow
 
     private async Task StartMovieRecordingAsync()
     {
+        if (_netplay is not null)
+        {
+            ShowOsd("Stop netplay before recording a movie.", OsdSeverity.Warning);
+            return;
+        }
+
         CaptureGate gate = CaptureController.PlanStartMovieRecording(
             IsRetroAchievementsHardcore,
             _machine is not null,
@@ -1087,18 +1132,23 @@ public partial class MainWindow
         }
 
         FiveDoMachine machine = _machine;
-        CoreRunner runner = _runner;
         var recorder = new MovieRecorder();
         _capture.MarkMovieRecordingStarted(recorder, path);
-        runner.Invoke(() =>
+        if (!TryInvokeCore(() =>
         {
             long startFrame = machine.FramesExecuted;
             using var state = new MemoryStream();
             machine.SaveState(state, _gameId, patchSetHash: _patchSetHash);
             var source = new MovieRecordingPbusSource(_input, recorder);
             _capture.CompleteMovieRecordingStart(startFrame, state.ToArray(), source);
-            machine.PbusSource = source;
-        });
+            SetPbusSource(source);
+        }))
+        {
+            _capture.TakeMovieForStop();
+            StopMovieMenuItem.IsEnabled = false;
+            StatusText.Text = "Movie recording could not start while the core thread is stopping.";
+            return;
+        }
 
         StopMovieMenuItem.IsEnabled = true;
         StatusText.Text = _gameSession.IsRunning
@@ -1109,6 +1159,12 @@ public partial class MainWindow
 
     private async Task PlayMovieAsync()
     {
+        if (_netplay is not null)
+        {
+            ShowOsd("Stop netplay before playing a movie.", OsdSeverity.Warning);
+            return;
+        }
+
         CaptureGate gate = CaptureController.PlanStartMoviePlayback(
             IsRetroAchievementsHardcore,
             _machine is not null,
@@ -1157,7 +1213,6 @@ public partial class MainWindow
         }
 
         FiveDoMachine machine = _machine;
-        CoreRunner runner = _runner;
         if (!string.Equals(
                 movie.Header.PatchSetHash ?? string.Empty,
                 _patchSetHash,
@@ -1183,7 +1238,7 @@ public partial class MainWindow
         }
 
         Exception? movieStateError = null;
-        runner.Invoke(() =>
+        if (!TryInvokeCore(() =>
         {
             if (movie.State is not null)
             {
@@ -1213,8 +1268,13 @@ public partial class MainWindow
                 source,
                 machine.FramesExecuted,
                 movie.Header.EmulatedFrames ?? movie.FrameCount);
-            machine.PbusSource = source;
-        });
+            SetPbusSource(source);
+        }))
+        {
+            StatusText.Text = "Movie playback could not start while the core thread is stopping.";
+            return;
+        }
+
         if (movieStateError is null)
         {
             RefreshOverscanSettings();
@@ -1262,18 +1322,14 @@ public partial class MainWindow
                 && (ReferenceEquals(_machine.PbusSource, recording)
                     || ReferenceEquals(_machine.PbusSource, playback)))
             {
-                _machine.PbusSource = _input;
+                SetPbusSource(_input);
             }
         }
 
         bool shouldSave = save && recorder is not null && recordingPath is not null && _machine is not null;
         if (shouldSave && recorder!.FrameCount == 0)
         {
-            if (_runner is not null)
-            {
-                _runner.Invoke(Detach);
-            }
-            else
+            if (!TryInvokeCore(Detach))
             {
                 Detach();
             }
@@ -1286,9 +1342,8 @@ public partial class MainWindow
         }
 
         MovieHeader? header = null;
-        void Capture()
+        void BuildHeader()
         {
-            Detach();
             if (!shouldSave)
             {
                 return;
@@ -1318,9 +1373,38 @@ public partial class MainWindow
             };
         }
 
-        if (_machine is not null && _runner is not null && (recording is not null || playback is not null))
+        void Capture()
         {
-            _runner.Invoke(Capture);
+            Detach();
+            BuildHeader();
+        }
+
+        if (_machine is not null && (recording is not null || playback is not null))
+        {
+            if (!TryInvokeCore(Capture))
+            {
+                Detach();
+                if (shouldSave)
+                {
+                    try
+                    {
+                        BuildHeader();
+                    }
+                    catch (Exception exception) when (exception is InvalidOperationException
+                        or InvalidStateException
+                        or InvalidDataException
+                        or IOException
+                        or UnauthorizedAccessException
+                        or ArgumentException
+                        or ObjectDisposedException)
+                    {
+                        StatusText.Text = $"Movie could not be finalized: {exception.Message}";
+                        _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
+                            exception,
+                            "Movie recording could not be finalized while the core thread was stopping.");
+                    }
+                }
+            }
         }
         else if (shouldSave)
         {
@@ -1507,7 +1591,7 @@ public partial class MainWindow
         }
 
         Exception? failure = null;
-        _runner!.Invoke(() =>
+        void Capture()
         {
             try
             {
@@ -1525,7 +1609,15 @@ public partial class MainWindow
             {
                 failure = exception;
             }
-        });
+        }
+
+        if (!TryInvokeCore(Capture))
+        {
+            ReportScreenshotFailure(
+                path,
+                new InvalidOperationException("The core thread is still stopping."));
+            return false;
+        }
 
         if (failure is null)
         {
@@ -1545,7 +1637,7 @@ public partial class MainWindow
             var woven = _machine?.IsWovenFrame ?? false;
             if (_runner is not null && _machine is not null)
             {
-                _runner.Invoke(() =>
+                _ = TryInvokeCore(() =>
                 {
                     frame = _machine.FramesExecuted;
                     mode = _machine.Deinterlace;
@@ -1564,7 +1656,8 @@ public partial class MainWindow
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
-            or ArgumentException)
+            or ArgumentException
+            or InvalidOperationException)
         {
             _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
                 exception,

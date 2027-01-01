@@ -359,6 +359,7 @@ public partial class SettingsWindow : Window
     private readonly IAppLogger _logger;
     private readonly string? _gameId;
     private readonly AppSettings _settings;
+    private GameProfile? _gameProfile;
     private readonly List<string> _libraryFolders = [];
     private bool _initializing = true;
     private bool _syncingAudioSync;
@@ -382,6 +383,7 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         _gameId = gameId;
         _settings = settings;
+        _gameProfile = settings.GetGameProfile(gameId);
         PrivacyStatusText.Text = SecureTokenStore.Default.IsAvailable
             ? $"RetroAchievements token storage: {SecureTokenStore.Default.BackendName}."
             : "No secure token store is available; the token will not persist after this session.";
@@ -733,7 +735,7 @@ public partial class SettingsWindow : Window
             if (!SettingsPersistence.Save(
                     target,
                     AppSettingsStore.GetProfilePath(name),
-                    pruneGameConfigs: true))
+                    pruneGameConfigs: false))
             {
                 ProfileStatusText.Text = "Could not create the profile: the settings file could not be written.";
                 return;
@@ -824,7 +826,7 @@ public partial class SettingsWindow : Window
             if (!SettingsPersistence.Save(
                     imported,
                     AppSettingsStore.GetProfilePath(name),
-                    pruneGameConfigs: true))
+                    pruneGameConfigs: false))
             {
                 ProfileStatusText.Text = "Import failed: the profile settings file could not be written.";
                 return;
@@ -890,9 +892,9 @@ public partial class SettingsWindow : Window
         try
         {
             GameProfile profile = CaptureProfile();
-            _settings.SetGameProfile(_gameId, profile);
+            _gameProfile = profile;
             UpdateGameProfileStatus();
-            GameProfileText.Text = "Game profile saved.";
+            GameProfileText.Text = "Game profile staged; choose OK to save.";
         }
         catch (FormatException exception)
         {
@@ -907,8 +909,9 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        _settings.SetGameProfile(_gameId, null);
+        _gameProfile = null;
         UpdateGameProfileStatus();
+        GameProfileText.Text = "Game profile removed; choose OK to save.";
     }
 
     private void OnImportGameProfileAsync(object? sender, RoutedEventArgs e)
@@ -941,10 +944,10 @@ public partial class SettingsWindow : Window
         try
         {
             GameProfile profile = GameProfileJson.Deserialize(await File.ReadAllTextAsync(path).ConfigureAwait(true));
-            _settings.SetGameProfile(_gameId, profile);
+            _gameProfile = profile;
             LoadProfileIntoControls(profile);
             UpdateGameProfileStatus();
-            GameProfileText.Text = $"Imported {Path.GetFileName(path)}.";
+            GameProfileText.Text = $"Imported {Path.GetFileName(path)}; choose OK to save.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException)
         {
@@ -983,7 +986,7 @@ public partial class SettingsWindow : Window
 
         try
         {
-            GameProfile profile = _settings.GetGameProfile(_gameId) ?? CaptureProfile();
+            GameProfile profile = _gameProfile ?? CaptureProfile();
             await File.WriteAllTextAsync(path, GameProfileJson.Serialize(profile)).ConfigureAwait(true);
             GameProfileText.Text = $"Exported {Path.GetFileName(path)}.";
         }
@@ -1278,7 +1281,7 @@ public partial class SettingsWindow : Window
     private void UpdateGameProfileStatus()
     {
         bool hasGame = !string.IsNullOrWhiteSpace(_gameId);
-        hasGame = hasGame && _settings.GetGameProfile(_gameId) is not null;
+        hasGame = hasGame && _gameProfile is not null;
         SaveGameProfileButton.IsEnabled = !string.IsNullOrWhiteSpace(_gameId);
         DeleteGameProfileButton.IsEnabled = hasGame;
         ImportGameProfileButton.IsEnabled = !string.IsNullOrWhiteSpace(_gameId);
@@ -1948,6 +1951,8 @@ public partial class SettingsWindow : Window
             {
                 throw new FormatException("The fix-mode override must be a hexadecimal mask such as 0x20.");
             }
+
+            settings.SetGameProfile(_gameId, _gameProfile?.Clone());
         }
     }
 

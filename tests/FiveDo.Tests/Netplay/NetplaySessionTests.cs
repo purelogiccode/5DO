@@ -248,6 +248,19 @@ public sealed class NetplaySessionTests
     }
 
     [Fact]
+    public void Session_ReceivesRemoteDesyncByeAsDesynchronized()
+    {
+        (LockstepSession host, LockstepSession join) = CreatePair();
+        Assert.True(host.StartNegotiated());
+        Assert.True(join.StartNegotiated());
+
+        host.Stop(NetplayByeReason.Desync);
+        Assert.False(join.Step());
+
+        Assert.Equal(NetplaySessionState.Desynchronized, join.State);
+    }
+
+    [Fact]
     public async Task Session_DeliversChatOnceDespiteRedundancy()
     {
         (LockstepSession host, LockstepSession join) = CreatePair();

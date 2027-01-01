@@ -201,5 +201,5 @@ fi
 archive="$output_dir/5do-${version}-1.linux.${rpm_arch}.rpm"
 cp "$rpm_file" "$archive"
 
-sha256sum "$archive" >"$archive.sha256"
+(cd "$output_dir" && sha256sum "$(basename "$archive")") >"$archive.sha256"
 printf 'Built %s\n' "$archive"

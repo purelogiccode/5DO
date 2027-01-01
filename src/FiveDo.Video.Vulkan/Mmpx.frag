@@ -43,17 +43,18 @@ bool allEq4(uvec3 b, uvec3 a0, uvec3 a1, uvec3 a2, uvec3 a3)
 
 bool anyEq3(uvec3 b, uvec3 a0, uvec3 a1, uvec3 a2)
 {
-    return any(equal(b, a0)) || any(equal(b, a1)) || any(equal(b, a2));
+    return all(equal(b, a0)) || all(equal(b, a1)) || all(equal(b, a2));
 }
 
 bool noneEq2(uvec3 b, uvec3 a0, uvec3 a1)
 {
-    return !any(equal(b, a0)) && !any(equal(b, a1));
+    return !all(equal(b, a0)) && !all(equal(b, a1));
 }
 
 bool noneEq4(uvec3 b, uvec3 a0, uvec3 a1, uvec3 a2, uvec3 a3)
 {
-    return !any(equal(b, a0)) && !any(equal(b, a1)) && !any(equal(b, a2)) && !any(equal(b, a3));
+    return !all(equal(b, a0)) && !all(equal(b, a1))
+        && !all(equal(b, a2)) && !all(equal(b, a3));
 }
 
 bool neColor(uvec3 a, uvec3 b)

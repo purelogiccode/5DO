@@ -86,6 +86,12 @@ public sealed class SecureTokenStore
     /// <summary>Gets the DPAPI ciphertext path used on Windows.</summary>
     public string FilePath { get; }
 
+    /// <summary>
+    /// Gets a value indicating whether the most recent <see cref="Load"/> failed to read
+    /// an existing secret instead of finding no secret.
+    /// </summary>
+    public bool LastLoadFailed { get; private set; }
+
     /// <summary>Gets a value indicating whether a secure persistence backend exists.</summary>
     public bool IsAvailable => Backend switch
     {
@@ -117,6 +123,7 @@ public sealed class SecureTokenStore
     /// <returns>The token, or <see langword="null"/>.</returns>
     public string? Load()
     {
+        LastLoadFailed = false;
         if (!IsAvailable)
         {
             return null;
@@ -137,6 +144,7 @@ public sealed class SecureTokenStore
             or System.ComponentModel.Win32Exception
             or InvalidOperationException)
         {
+            LastLoadFailed = true;
             _logger.Debug("The secure RetroAchievements token could not be read.", exception);
             return null;
         }
@@ -220,6 +228,7 @@ public sealed class SecureTokenStore
         byte[] protectedBytes = File.ReadAllBytes(FilePath);
         if (protectedBytes.Length == 0)
         {
+            LastLoadFailed = true;
             return null;
         }
 
@@ -236,6 +245,7 @@ public sealed class SecureTokenStore
                     CryptProtectUiForbidden,
                     out DataBlob output))
             {
+                LastLoadFailed = true;
                 _logger.Debug(
                     string.Create(
                         CultureInfo.InvariantCulture,
@@ -287,14 +297,11 @@ public sealed class SecureTokenStore
             {
                 var protectedBytes = new byte[output.cbData];
                 Marshal.Copy(output.pbData, protectedBytes, 0, protectedBytes.Length);
-                var directory = Path.GetDirectoryName(FilePath);
-                if (!string.IsNullOrEmpty(directory))
-                {
-                    Directory.CreateDirectory(directory);
-                }
-
-                File.WriteAllBytes(FilePath, protectedBytes);
-                return true;
+                return AtomicFile.WriteAllBytes(
+                    FilePath,
+                    protectedBytes,
+                    "secure RetroAchievements token",
+                    _logger);
             }
             finally
             {
@@ -327,7 +334,17 @@ public sealed class SecureTokenStore
         CommandResult result = RunMacSecurity(
             ["find-generic-password", "-a", _account, "-s", _service, "-w"],
             stdin: null);
-        return result.ExitCode == 0 ? Trim(result.Output) : null;
+        if (result.ExitCode == 0)
+        {
+            return Trim(result.Output);
+        }
+
+        if (result.ExitCode != 44)
+        {
+            LastLoadFailed = true;
+        }
+
+        return null;
     }
 
     private bool SaveMacKeychain(string token)
@@ -362,7 +379,13 @@ public sealed class SecureTokenStore
         CommandResult result = RunSecretTool(
             ["lookup", "service", _service, "account", _account],
             stdin: null);
-        return result.ExitCode == 0 ? Trim(result.Output) : null;
+        if (result.ExitCode == 0)
+        {
+            return Trim(result.Output);
+        }
+
+        LastLoadFailed = true;
+        return null;
     }
 
     private bool SaveSecretTool(string token)

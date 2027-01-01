@@ -28,6 +28,7 @@ internal sealed class M2DspDacStream : IM2Stateful
     private readonly long _initialSourceSample;
     private readonly List<DacEvent> _events = [];
     private long _nextSourceSample;
+    private ulong _timelineOriginTicks;
 
     /// <summary>Initializes the DSPP DAC/lofi stream timeline.</summary>
     /// <param name="initialDacDelayTicks">Absolute tick of the first BDA DAC timer pull.</param>
@@ -48,8 +49,10 @@ internal sealed class M2DspDacStream : IM2Stateful
     }
 
     /// <summary>Resets the DAC timeline and lofi resampler to the initial BDA pull state.</summary>
-    public void Reset()
+    /// <param name="timelineOriginTicks">Absolute machine tick of the reset origin.</param>
+    public void Reset(ulong timelineOriginTicks = 0)
     {
+        _timelineOriginTicks = timelineOriginTicks;
         _events.Clear();
         _events.Add(new DacEvent(0, 0f, 0f));
         _nextSourceSample = _initialSourceSample;
@@ -71,7 +74,10 @@ internal sealed class M2DspDacStream : IM2Stateful
     {
         float leftValue = leftSample / 32768.0f;
         float rightValue = rightSample / 32768.0f;
-        ulong sourceIndex = (ulong)(((UInt128)machineTimeTicks * NativeSampleRate) / M2Timing.TicksPerSecond);
+        ulong elapsed = machineTimeTicks >= _timelineOriginTicks
+            ? machineTimeTicks - _timelineOriginTicks
+            : 0;
+        ulong sourceIndex = (ulong)(((UInt128)elapsed * NativeSampleRate) / M2Timing.TicksPerSecond);
         long eventStart = checked((long)sourceIndex + 1);
         DacEvent last = _events[^1];
         if (BitConverter.SingleToInt32Bits(leftValue) != BitConverter.SingleToInt32Bits(last.Left)
@@ -95,6 +101,7 @@ internal sealed class M2DspDacStream : IM2Stateful
     {
         ArgumentNullException.ThrowIfNull(writer);
         _resampler.Save(writer);
+        writer.WriteUInt64(_timelineOriginTicks);
         writer.WriteInt64(_nextSourceSample);
         writer.WriteInt32(_events.Count);
         foreach (DacEvent dacEvent in _events)
@@ -110,6 +117,7 @@ internal sealed class M2DspDacStream : IM2Stateful
     {
         ArgumentNullException.ThrowIfNull(reader);
         _resampler.Load(reader);
+        _timelineOriginTicks = reader.ReadUInt64();
         _nextSourceSample = reader.ReadInt64();
         int count = reader.ReadInt32();
         if (count is < 1 or > MaxSerializedEvents)

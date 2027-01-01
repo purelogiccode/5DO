@@ -273,7 +273,7 @@ public sealed class M2HostIntegrationTests
             profile.Name = "Home Test";
             using M2LoadedMedia media = M2MediaLoader.Load(zip, discPath: null);
             using var session = new M2Session(media, nvram: null, inputProfile: profile);
-            M2StateFile.Save(M2StoragePaths.ResolveStateFile(saveRoot, "polystar", 0), session.Machine);
+            M2StateFile.Save(M2StoragePaths.ResolveStateFile(saveRoot, "polystar"), session.Machine);
             M2StateFile.Save(M2StoragePaths.ResolveAutoSaveFile(saveRoot, "polystar"), session.Machine);
             M2NvramStore.Save(nvramDirectory, session.Machine);
 
@@ -316,14 +316,14 @@ public sealed class M2HostIntegrationTests
 
         using M2LoadedMedia media = M2MediaLoader.Load(zipPath, chdPath, "polystar");
         using var session = new M2Session(media);
-        long frames = 0;
+        var frames = new FrameCounter();
         using var runner = new M2SessionRunner(
             session,
-            _ => Interlocked.Increment(ref frames));
+            _ => Interlocked.Increment(ref frames.Value));
 
         runner.Start();
         var clock = Stopwatch.StartNew();
-        while (Interlocked.Read(ref frames) < 1
+        while (Interlocked.Read(ref frames.Value) < 1
             && clock.Elapsed < TimeSpan.FromSeconds(10)
             && runner.IsRunning)
         {
@@ -331,7 +331,7 @@ public sealed class M2HostIntegrationTests
         }
 
         Assert.True(runner.IsRunning, runner.Fault?.ToString());
-        Assert.True(Interlocked.Read(ref frames) >= 1);
+        Assert.True(Interlocked.Read(ref frames.Value) >= 1);
         Assert.Null(runner.Fault);
 
         runner.Pause();
@@ -350,6 +350,11 @@ public sealed class M2HostIntegrationTests
         Assert.True(runner.Fields > pausedFields);
         Assert.True(runner.StopAndWait());
         Assert.False(runner.IsRunning);
+    }
+
+    private sealed class FrameCounter
+    {
+        public long Value;
     }
 
     private static string CreateTempDirectory()

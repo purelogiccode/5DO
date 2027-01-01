@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using FiveDo.Core;
 using FiveDo.Dsp;
@@ -403,6 +404,49 @@ public sealed class DspTests
         var dsp = new DspCore();
         Assert.Equal(0x8380, dsp.ReadProgramMemory(0));
         Assert.Equal(0x8380, dsp.ReadProgramMemory(0x7ff));
+    }
+
+    [Fact]
+    public void DataMemoryWindow_AliasesHighAddressesIntoLowPage()
+    {
+        var dsp = new DspCore();
+
+        dsp.WriteData(0x2ff, 0x1234);
+        dsp.WriteData(0x250, 0xABCD);
+
+        Assert.Equal(0x1234, dsp.ReadData(0x2ff));
+        Assert.Equal(0xABCD, dsp.ReadData(0x250));
+        Assert.Equal(0x1234, dsp.ReadInstructionMemory(0x1ff));
+        Assert.Equal(0xABCD, dsp.ReadInstructionMemory(0x150));
+        Assert.Equal(0xABCD, dsp.ReadData(0x150));
+    }
+
+    [Fact]
+    public void Load_RejectsAnOutOfRangeRegisterMap()
+    {
+        var dsp = new DspCore();
+        var writer = new StateWriter();
+        dsp.Save(writer);
+        byte[] state = writer.ToArray();
+        BinaryPrimitives.WriteInt32LittleEndian(state.AsSpan(43), 8);
+
+        Assert.Throws<InvalidStateException>(() => new DspCore().Load(new StateReader(state)));
+    }
+
+    [Fact]
+    public void SoftReset_ClearsThePendingFiqAndStopsRunning()
+    {
+        var host = new RecordingDspHost();
+        var dsp = new DspCore { Host = host };
+        dsp.WriteData(0x3ee, 1);
+        dsp.SetRunning(true);
+
+        dsp.SoftReset();
+
+        Assert.False(dsp.IsRunning);
+        dsp.SetRunning(true);
+        _ = dsp.Loop();
+        Assert.Equal(0, host.Fiqs);
     }
 
     private static DspCore Run(ProgramBuilder program, DspCore? dsp = null)

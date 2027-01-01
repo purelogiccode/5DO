@@ -300,6 +300,14 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
 
         OnPropertyChanged(nameof(Entry));
         OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(Path));
+        OnPropertyChanged(nameof(Format));
+        OnPropertyChanged(nameof(IsM2));
+        OnPropertyChanged(nameof(Known));
+        OnPropertyChanged(nameof(IsUnknown));
+        OnPropertyChanged(nameof(DatabaseBadge));
+        OnPropertyChanged(nameof(GameIdText));
+        OnPropertyChanged(nameof(SectorText));
         OnPropertyChanged(nameof(FavoriteGlyph));
         OnPropertyChanged(nameof(IsFavorite));
         OnPropertyChanged(nameof(MetadataText));

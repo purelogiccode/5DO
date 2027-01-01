@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using FiveDo.Host;
 using FiveDo.Storage;
 
@@ -270,6 +271,69 @@ public sealed class GamePatchRamTests
             GamePatchStore.ComputeSetHash([before]),
             GamePatchStore.ComputeSetHash([]),
             StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void ApplySetHash_IncludesEnabledRamEntries()
+    {
+        string directory = CreateDirectory();
+        try
+        {
+            string patchRoot = Path.Combine(directory, "patches");
+            string sourcePath = Path.Combine(directory, "clean.iso");
+            File.WriteAllBytes(sourcePath, new byte[24 * 2048]);
+            string patchPath = Path.Combine(directory, "fix.ips");
+            var patch = new System.Collections.Generic.List<byte>();
+            patch.AddRange("PATCH"u8.ToArray());
+            patch.AddRange("EOF"u8.ToArray());
+            File.WriteAllBytes(patchPath, patch.ToArray());
+            _ = GamePatchStore.Import(
+                patchRoot,
+                patchPath,
+                "ABC123",
+                new GamePatchImportOptions { Enabled = true });
+            _ = GamePatchStore.SaveEntry(
+                patchRoot,
+                "ABC123",
+                new GamePatchEntry
+                {
+                    Kind = GamePatchKind.Ram,
+                    Name = "Memory fix",
+                    Code = "0x00100000=11223344",
+                    Enabled = true,
+                    Order = 10,
+                });
+            GamePatchResolution resolution = GamePatchStore.Resolve(patchRoot, "ABC123", verifyFiles: true);
+
+            using var source = new IsoImage(sourcePath);
+            GamePatchApplyResult? applied = GamePatchSet.Apply(source, patchRoot, resolution.Entries);
+
+            Assert.NotNull(applied);
+            using (applied.Disc)
+            {
+                Assert.Equal(
+                    GamePatchStore.ComputeSetHash(resolution.Entries),
+                    applied.PatchSetHash,
+                    StringComparer.Ordinal);
+            }
+
+            var changedRam = new GamePatchEntry
+            {
+                Kind = GamePatchKind.Ram,
+                Name = "Memory fix",
+                Code = "0x00100000=55667788",
+                Enabled = true,
+                Order = 10,
+            };
+            Assert.NotEqual(
+                GamePatchStore.ComputeSetHash(resolution.Entries),
+                GamePatchStore.ComputeSetHash([.. resolution.EnabledEntries.Where(entry => entry.Kind == GamePatchKind.Disc), changedRam]),
+                StringComparer.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     private static string CreateDirectory()

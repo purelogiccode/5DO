@@ -9,6 +9,7 @@ using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Host.M2;
 using FiveDo.Host.Osd;
+using FiveDo.Host.Rewind;
 using FiveDo.Input;
 using FiveDo.Platform;
 using FiveDo.Video;
@@ -446,6 +447,12 @@ public static class AppSettingsStore
 
             settings.WindowWidth = Math.Clamp(settings.WindowWidth, 640, 10000);
             settings.WindowHeight = Math.Clamp(settings.WindowHeight, 480, 10000);
+            settings.SaveSlotCount = Math.Clamp(settings.SaveSlotCount, 1, 100);
+            settings.RewindSeconds = Math.Clamp(settings.RewindSeconds, RewindOptions.MinSeconds, RewindOptions.MaxSeconds);
+            settings.FastForwardMultiplier = Math.Clamp(settings.FastForwardMultiplier, 2, 10);
+            settings.Volume = float.IsFinite(settings.Volume)
+                ? Math.Clamp(settings.Volume, 0f, 1f)
+                : 1f;
             settings.UiScale = Math.Clamp(settings.UiScale, AppSettings.MinUiScale, AppSettings.MaxUiScale);
             settings.OverlayOpacity = double.IsFinite(settings.OverlayOpacity)
                 ? Math.Clamp(settings.OverlayOpacity, AppSettings.MinOverlayOpacity, AppSettings.MaxOverlayOpacity)

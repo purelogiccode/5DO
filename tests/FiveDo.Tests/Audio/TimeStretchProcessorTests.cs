@@ -104,6 +104,33 @@ public sealed class TimeStretchProcessorTests
         Assert.Throws<ArgumentOutOfRangeException>(() => processor.SetPlaybackRatio(-1));
         Assert.Throws<ArgumentOutOfRangeException>(() => processor.SetPlaybackRatio(double.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() => processor.SetPlaybackRatio(double.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => processor.SetPlaybackRatio(1e-6));
+        Assert.Throws<ArgumentOutOfRangeException>(() => processor.SetPlaybackRatio(1e7));
+        Assert.Throws<ArgumentOutOfRangeException>(() => processor.SetPlaybackRatio(TimeStretchProcessor.MinimumPlaybackRatio - 0.01));
+        Assert.Throws<ArgumentOutOfRangeException>(() => processor.SetPlaybackRatio(TimeStretchProcessor.MaximumPlaybackRatio + 0.01));
+    }
+
+    [Fact]
+    public void SetPlaybackRatio_AcceptsTheSupportedRangeBoundaries()
+    {
+        var processor = new TimeStretchProcessor();
+
+        processor.SetPlaybackRatio(TimeStretchProcessor.MinimumPlaybackRatio);
+        Assert.Equal(0.5, processor.PlaybackRatio);
+        Assert.True(processor.MaximumOutputFrames(65_536) > 0);
+
+        processor.SetPlaybackRatio(TimeStretchProcessor.MaximumPlaybackRatio);
+        Assert.Equal(4.0, processor.PlaybackRatio);
+        Assert.True(processor.MaximumOutputFrames(65_536) > 0);
+    }
+
+    [Fact]
+    public void MaximumOutputFrames_SaturatesInsteadOfOverflowing()
+    {
+        var processor = new TimeStretchProcessor();
+        processor.SetPlaybackRatio(0.5);
+
+        Assert.True(processor.MaximumOutputFrames(int.MaxValue - 1) > 0);
     }
 
     [Fact]

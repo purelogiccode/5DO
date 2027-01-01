@@ -295,23 +295,36 @@ public sealed class NetplayControlTests
     }
 
     [Fact]
-    public void StateTransfer_RejectsTuningOrStateMismatch()
+    public void StateTransfer_RejectsTuningOrStateMismatchWithoutMutatingTheMachine()
     {
         var host = NetplayTestMachines.CreateSyntheticMachine();
         host.RunFrames(30);
         NetplayStateMessage blob = NetplayStateTransfer.Capture(host, "disc-a");
 
         var wrongDisc = NetplayTestMachines.CreateSyntheticMachine();
+        wrongDisc.RunFrames(7);
+        uint wrongDiscHash = FrameHasher.Hash(wrongDisc.Frame);
         Assert.False(NetplayStateTransfer.TryApply(wrongDisc, blob, "disc-b", out string? error));
         Assert.NotNull(error);
+        Assert.Equal(7, wrongDisc.FramesExecuted);
+        Assert.Equal(wrongDiscHash, FrameHasher.Hash(wrongDisc.Frame));
 
         var corrupted = new NetplayStateMessage(
             blob.StartFrame,
             blob.FrameHash ^ 1,
             blob.Data);
         var join = NetplayTestMachines.CreateSyntheticMachine();
+        join.RunFrames(5);
+        uint joinHash = FrameHasher.Hash(join.Frame);
         Assert.False(NetplayStateTransfer.TryApply(join, corrupted, "disc-a", out error));
         Assert.NotNull(error);
         Assert.Contains("frame hash", error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(5, join.FramesExecuted);
+        Assert.Equal(joinHash, FrameHasher.Hash(join.Frame));
+
+        var malformed = new NetplayStateMessage(0, 0, [1, 2, 3, 4, 5]);
+        Assert.False(NetplayStateTransfer.TryApply(join, malformed, "disc-a", out error));
+        Assert.NotNull(error);
+        Assert.Equal(5, join.FramesExecuted);
     }
 }

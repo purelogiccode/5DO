@@ -146,6 +146,22 @@ internal sealed class CoverPackOptions
             throw new DirectoryNotFoundException($"Source directory not found: {options.SourceDirectory}");
         }
 
+        if (options.Clean)
+        {
+            string output = Path.TrimEndingDirectorySeparator(options.OutputDirectory);
+            string? outputRoot = Path.GetPathRoot(options.OutputDirectory);
+            if (string.Equals(options.OutputDirectory, outputRoot, PathComparison)
+                || IsSameOrAncestor(output, options.SourceDirectory)
+                || IsSameOrAncestor(output, FindRepositoryRoot())
+                || IsSameOrAncestor(output, Environment.CurrentDirectory))
+            {
+                throw new ArgumentException(
+                    $"--clean refuses to delete unsafe output directory '{options.OutputDirectory}'. "
+                    + "Choose a dedicated child directory that does not contain the source, repository, or current directory.",
+                    nameof(args));
+            }
+        }
+
         if (options.GameDatabasePath is not null)
         {
             options.GameDatabasePath = Path.GetFullPath(options.GameDatabasePath);
@@ -203,6 +219,23 @@ internal sealed class CoverPackOptions
         Console.WriteLine("  --clean                 Delete the output directory before writing.");
         Console.WriteLine("  --verbose               Print duplicate and mapping detail.");
         Console.WriteLine("  --help                  Show this help.");
+    }
+
+    private static StringComparison PathComparison => OperatingSystem.IsWindows()
+        ? StringComparison.OrdinalIgnoreCase
+        : StringComparison.Ordinal;
+
+    private static bool IsSameOrAncestor(string directory, string path)
+    {
+        string normalizedDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        string normalizedPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        if (string.Equals(normalizedDirectory, normalizedPath, PathComparison))
+        {
+            return true;
+        }
+
+        string prefix = normalizedDirectory + Path.DirectorySeparatorChar;
+        return normalizedPath.StartsWith(prefix, PathComparison);
     }
 
     private static string FindRepositoryRoot()

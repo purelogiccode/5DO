@@ -1,5 +1,7 @@
 using System;
+using System.Buffers.Binary;
 using System.Net;
+using System.Security.Cryptography;
 using FiveDo.Lobby.Protocol;
 
 namespace FiveDo.Tests.Lobby;
@@ -132,6 +134,41 @@ public sealed class LobbyCodecTests
             new byte[LobbyRelayProtocol.ChallengeNonceSize],
             out _,
             out _));
+    }
+
+    [Fact]
+    public void RelayChallengeProof_RejectsEmptyTokensAndInvalidSlots()
+    {
+        Guid token = Guid.Parse("00112233445566778899aabbccddeeff");
+        byte[] nonce = new byte[LobbyRelayProtocol.ChallengeNonceSize];
+        nonce[0] = 1;
+        var proof = new byte[LobbyRelayProtocol.ConnectSize];
+
+        Assert.Throws<ArgumentException>(() => LobbyRelayProtocol.EncodeConnectProof(
+            proof, 42, 2, Guid.Empty, nonce));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LobbyRelayProtocol.EncodeConnectProof(
+            proof, 42, 0x7f, token, nonce));
+        Assert.False(LobbyRelayProtocol.TryVerifyConnectProof(
+            proof,
+            Guid.Empty,
+            nonce,
+            out _,
+            out _));
+
+        byte[] message = new byte["5DO-relay-proof-v2".Length + nonce.Length + 8 + 1];
+        "5DO-relay-proof-v2"u8.CopyTo(message);
+        nonce.CopyTo(message.AsSpan("5DO-relay-proof-v2".Length));
+        BinaryPrimitives.WriteUInt64LittleEndian(message.AsSpan("5DO-relay-proof-v2".Length + nonce.Length), 42);
+        message[^1] = 0x7f;
+        using var hmac = new HMACSHA256(token.ToByteArray());
+        byte[] tag = hmac.ComputeHash(message);
+        LobbyProtocol.RelayConnectMagic.CopyTo(proof);
+        proof[4] = LobbyProtocol.Version;
+        proof[5] = 2;
+        proof[6] = 0x7f;
+        BinaryPrimitives.WriteUInt64LittleEndian(proof.AsSpan(8), 42);
+        tag.CopyTo(proof.AsSpan(16));
+        Assert.False(LobbyRelayProtocol.TryVerifyConnectProof(proof, token, nonce, out _, out _));
     }
 
     [Fact]

@@ -99,6 +99,7 @@ internal sealed class CpuFrameSurface : IDisposable
         _timer = null;
         _image.IsVisible = false;
         _image.Source = null;
+        _bitmap?.Dispose();
         _bitmap = null;
         _pixels = null;
     }
@@ -190,6 +191,8 @@ internal sealed class CpuFrameSurface : IDisposable
         }
 
         _pixels = new byte[width * height * 4];
+        _image.Source = null;
+        _bitmap?.Dispose();
         _bitmap = new WriteableBitmap(
             new global::Avalonia.PixelSize(width, height),
             new global::Avalonia.Vector(96, 96),

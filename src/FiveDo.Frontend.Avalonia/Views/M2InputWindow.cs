@@ -433,8 +433,9 @@ internal sealed class M2InputWindow : Window
         _lightGunCheck.IsChecked = _profile.LightGunEnabled;
         _keyboardPodCheck.IsChecked = _profile.KeyboardEnabled;
         _splitterCheck.IsChecked = _profile.SplitterEnabled;
-        _dipBox.Text = _profile.DipSwitches is byte dip
-            ? "0x" + dip.ToString("X2", CultureInfo.InvariantCulture)
+        byte? dip = _profile.DipSwitches;
+        _dipBox.Text = dip is not null
+            ? "0x" + dip.Value.ToString("X2", CultureInfo.InvariantCulture)
             : string.Empty;
     }
 
@@ -504,11 +505,12 @@ internal sealed class M2InputWindow : Window
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
         _ = sender;
-        if (_pendingCaptureAction is not M2InputAction action)
+        if (_pendingCaptureAction is null)
         {
             return;
         }
 
+        M2InputAction action = _pendingCaptureAction.Value;
         e.Handled = true;
         if (e.Key == Key.Escape)
         {

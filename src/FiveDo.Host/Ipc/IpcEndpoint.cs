@@ -71,7 +71,8 @@ public sealed class IpcEndpoint
     /// <returns>The local endpoint for that data directory.</returns>
     public static IpcEndpoint Resolve(string? dataDirectory = null)
     {
-        var directory = Path.GetFullPath(dataDirectory ?? PortablePaths.DataDirectory);
+        var directory = Path.TrimEndingDirectorySeparator(
+            Path.GetFullPath(dataDirectory ?? PortablePaths.DataDirectory));
         var scope = ComputeScope(directory);
         if (OperatingSystem.IsWindows())
         {
@@ -92,7 +93,13 @@ public sealed class IpcEndpoint
     internal static string ComputeScope(string dataDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
-        byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(dataDirectory)));
+        string normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDirectory));
+        if (OperatingSystem.IsWindows())
+        {
+            normalized = normalized.ToUpperInvariant();
+        }
+
+        byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
         return Convert.ToHexStringLower(digest.AsSpan(0, 8));
     }
 

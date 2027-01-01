@@ -116,29 +116,36 @@ public static class MemoryViewerSearch
     {
         ArgumentNullException.ThrowIfNull(text);
         var value = text.Trim();
-        if (value.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        try
         {
-            return uint.Parse(
-                value[2..],
-                NumberStyles.HexNumber,
-                CultureInfo.InvariantCulture);
-        }
+            if (value.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                return uint.Parse(
+                    value[2..],
+                    NumberStyles.HexNumber,
+                    CultureInfo.InvariantCulture);
+            }
 
-        if (value.StartsWith("0d", StringComparison.OrdinalIgnoreCase))
-        {
-            return uint.Parse(
-                value[2..],
+            if (value.StartsWith("0d", StringComparison.OrdinalIgnoreCase))
+            {
+                return uint.Parse(
+                    value[2..],
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture);
+            }
+
+            return uint.TryParse(
+                value,
                 NumberStyles.Integer,
-                CultureInfo.InvariantCulture);
+                CultureInfo.InvariantCulture,
+                out uint number)
+                ? number
+                : uint.Parse(value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         }
-
-        return uint.TryParse(
-            value,
-            NumberStyles.Integer,
-            CultureInfo.InvariantCulture,
-            out uint number)
-            ? number
-            : uint.Parse(value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        catch (OverflowException exception)
+        {
+            throw new FormatException($"'{text}' is not a 32-bit unsigned value.", exception);
+        }
     }
 
     /// <summary>Parses a hexadecimal byte pattern with optional spaces, colons, or dashes.</summary>

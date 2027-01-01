@@ -84,7 +84,7 @@
 | Understand save states, cheats, disc patches, or TAS movies | [Save states](SaveStates.md), [Cheats](Cheats.md), [Disc patches](DiscPatches.md), [Runtime game patches](GamePatches.md), [TAS movies](Tas.md) |
 | Control a running desktop session from a script | [Local IPC control](IpcControl.md) |
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
-| Explore the 3DO M2 sibling core (research branch) | [3DO M2 core](Create3doM2Core.md), [Implementation plan](ImplementationPlan.md) |
+| Explore the 3DO M2 sibling core | [3DO M2 core](Create3doM2Core.md), [Implementation plan](ImplementationPlan.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
 | Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.28.3.md) |
@@ -92,13 +92,18 @@
 
 ## Current snapshot
 
-**2027-01-01, 3DO M2 sibling core research branch.** The pure C# `FiveDo.M2` core on
-`research/3do-m2-core` (merged with v1.28.3) has 245 M2 tests, 4,045 solution tests, and state version 30: all six Konami M2 arcade
-sets reach MAME-aligned attract/gameplay checkpoints, Battle Tryst decodes live MPEG-1
-FMV, and the FZ-35S/prototype track boots signed home media to 480i banner/attract
-frames with home control-port/storage devices. It is not yet integrated into the 5DO
-desktop UI/CLI or release bundles. See [Implementation plan](ImplementationPlan.md)
-§2.9/§4.8 and [3DO M2 core](Create3doM2Core.md).
+**2027-01-01, 3DO M2 sibling core merged into `master`.** The pure C# `FiveDo.M2` core
+is merged into `master` (branch `research/3do-m2-core` merged and deleted) with 246 M2
+tests, 4,090 solution tests, and state version 30: all six Konami M2 arcade sets reach
+MAME-aligned attract/gameplay checkpoints, Battle Tryst decodes live MPEG-1 FMV, and the
+FZ-35S/prototype track boots signed home media to 480i banner/attract frames with home
+control-port/storage devices. It is integrated into the 5DO desktop UI, CLI, library
+scanner, diagnostics, and all five release-bundle workflows; CI run
+[`53161696145`](https://github.com/purelogiccode/5DO/actions/runs/53161696145) passed on
+`c7bb66fb` with the five bundle builds, M2 selftest checks, and Linux packages. Deeper
+title/performance work and release-tag five-bundle evidence remain open. See
+[Implementation plan](ImplementationPlan.md) §2.9/§4.8 and
+[3DO M2 core](Create3doM2Core.md).
 
 **2026-12-27, v1.28.3 crash-report maintenance release.** The Windows desktop DirectInput
 source stores its background enumeration worker only after the thread starts and treats

@@ -225,6 +225,27 @@ public static class MachineOptionRegistry
     private static readonly Dictionary<string, MachineOptionDefinition> ByKey =
         Definitions.ToDictionary(definition => definition.Key, StringComparer.OrdinalIgnoreCase);
 
+    private static readonly uint KnownFixModeMask = ComputeKnownFixModeMask();
+
+    /// <summary>Checks whether a compatibility mask contains only known fix bits.</summary>
+    /// <param name="mode">Fix-mode mask to validate.</param>
+    /// <returns><see langword="true"/> when every set bit is a defined fix flag.</returns>
+    public static bool IsValidFixMode(FixMode mode)
+    {
+        return ((uint)mode & ~KnownFixModeMask) == 0;
+    }
+
+    private static uint ComputeKnownFixModeMask()
+    {
+        var mask = 0u;
+        foreach (FixMode mode in Enum.GetValues<FixMode>())
+        {
+            mask |= (uint)mode;
+        }
+
+        return mask;
+    }
+
     /// <summary>Gets every registered machine option in documentation order.</summary>
     public static IReadOnlyList<MachineOptionDefinition> Options { get; } = Array.AsReadOnly(Definitions);
 

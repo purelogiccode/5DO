@@ -481,6 +481,63 @@ public sealed class QuartzTests
     }
 
     [Fact]
+    public void LoadState_RescalesAccumulatorsFromTheSavedClock()
+    {
+        int savedClock = EmulatorConstants.ArmClock * 2;
+        var saved = new Quartz(
+            new EmulatorTuning
+            {
+                ArmClock = savedClock,
+                ClioTimers = ClioTimerMode.OperaScheduler,
+            },
+            () => 64);
+        saved.PushArmCycles(250);
+        saved.PushArmCycles(250);
+        uint savedDsp = saved.DspAccumulator;
+        uint savedVdl = saved.VdlAccumulator;
+        Assert.True(savedDsp >= EmulatorConstants.ArmClock);
+
+        var writer = new StateWriter();
+        saved.SaveState(writer);
+
+        var restored = new Quartz(
+            new EmulatorTuning { ClioTimers = ClioTimerMode.OperaScheduler },
+            () => 64);
+        restored.LoadState(new StateReader(writer.ToArray()), savedClock);
+
+        uint expectedDsp = (uint)Math.Round(savedDsp * (EmulatorConstants.ArmClock / (double)savedClock));
+        Assert.Equal(expectedDsp, restored.DspAccumulator);
+        Assert.InRange((long)restored.VdlAccumulator - savedVdl, -1, 1);
+    }
+
+    [Fact]
+    public void LoadState_RejectsAnUnboundedOperaTimerAccumulator()
+    {
+        var section = new TestSection(
+            StateSectionIds.Quartz,
+            version: 3,
+            writer =>
+            {
+                writer.WriteUInt32(0);
+                writer.WriteUInt32(0);
+                writer.WriteUInt32(0);
+                writer.WriteUInt32(0);
+                writer.WriteUInt32(0);
+                writer.WriteUInt64(ulong.MaxValue);
+                writer.WriteUInt32(0);
+                writer.WriteUInt32(0);
+            });
+        var outer = new StateWriter();
+        outer.WriteSection(section);
+        StateSectionReader sectionReader = new StateReader(outer.ToArray()).ReadSection();
+
+        var quartz = new Quartz(
+            new EmulatorTuning { ClioTimers = ClioTimerMode.OperaScheduler },
+            () => 64);
+        Assert.Throws<InvalidStateException>(() => quartz.LoadState(sectionReader));
+    }
+
+    [Fact]
     public void Reset_ClearsAllState()
     {
         var quartz = new Quartz();

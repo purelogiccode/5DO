@@ -217,16 +217,6 @@ internal sealed class XInputGamepadSource : IRawGamepadSource
 
         var leftTrigger = gamepad.LeftTrigger / 255f;
         var rightTrigger = gamepad.RightTrigger / 255f;
-        if (leftTrigger >= GamepadMapper.DefaultTriggerThreshold)
-        {
-            buttons |= GamepadButtons.LeftTrigger;
-        }
-
-        if (rightTrigger >= GamepadMapper.DefaultTriggerThreshold)
-        {
-            buttons |= GamepadButtons.RightTrigger;
-        }
-
         return new GamepadState(
             buttons,
             Normalize(gamepad.LeftThumbX),

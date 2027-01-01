@@ -54,6 +54,21 @@ public sealed class IpcControlSocketTests
     }
 
     [Fact]
+    public void Endpoint_NormalizesTrailingSeparatorAndCase()
+    {
+        using var directory = new TempDirectory();
+        IpcEndpoint plain = IpcEndpoint.Resolve(directory.Path);
+        IpcEndpoint trailing = IpcEndpoint.Resolve(directory.Path + Path.DirectorySeparatorChar);
+
+        Assert.Equal(plain.Name, trailing.Name, StringComparer.Ordinal);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal(plain.Name, IpcEndpoint.Resolve(directory.Path.ToUpperInvariant()).Name, StringComparer.Ordinal);
+            Assert.Equal(plain.Name, IpcEndpoint.Resolve(directory.Path.ToLowerInvariant()).Name, StringComparer.Ordinal);
+        }
+    }
+
+    [Fact]
     public void TokenStore_CreatesStableOwnerOnlyToken()
     {
         using var directory = new TempDirectory();

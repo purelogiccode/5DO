@@ -400,12 +400,28 @@ public sealed class Quartz : IStateSection
     /// <exception cref="InvalidStateException">Thrown when the line counter is out of range.</exception>
     public void LoadState(IStateReader reader)
     {
-        _accArm = reader.ReadUInt32();
+        LoadState(reader, _armClock);
+    }
+
+    /// <summary>Reads the scheduler state, translating accumulators from the saved clock.</summary>
+    /// <param name="reader">State reader.</param>
+    /// <param name="savedArmClock">ARM clock in hertz used by the machine that wrote the state.</param>
+    /// <exception cref="InvalidStateException">Thrown when a field is out of range.</exception>
+    public void LoadState(IStateReader reader, int savedArmClock)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        if (savedArmClock <= 0)
+        {
+            throw new InvalidStateException($"Invalid quartz ARM clock {savedArmClock}.");
+        }
+
+        var sectionVersion = reader is StateSectionReader section ? section.Version : Version;
+        var accArm = reader.ReadUInt32();
         var dspClock = reader.ReadUInt32();
         var legacyVdl = reader.ReadUInt32();
-        _tCount = reader.ReadUInt32();
+        var tCount = reader.ReadUInt32();
         var line = reader.ReadUInt32();
-        if (line >= _region.FrameLines)
+        if (line >= (uint)_region.FrameLines)
         {
             throw new InvalidStateException($"Invalid quartz VDL line {line}.");
         }
@@ -416,59 +432,135 @@ public sealed class Quartz : IStateSection
             throw new InvalidStateException($"Invalid quartz VDL fraction {legacyVdl}.");
         }
 
-        _vdlAccumulator = (legacyVdl * _vdlThreshold) >> 24;
+        var vdlAccumulator = (legacyVdl * _vdlThreshold) >> 24;
 
-        if (reader is StateSectionReader { Version: 1 })
+        uint dspCycleRemainder;
+        if (sectionVersion == 1)
         {
             // FreeDO's 8.24 sample accumulator: the high byte is the completed-sample count
             // and the low 24 bits are the fractional sample position. Convert that fraction
             // to ARM cycles toward the next exact-clock sample.
             var fraction = dspClock & 0xFFFFFFu;
-            _dspCycleRemainder = (uint)(((ulong)fraction * (uint)_armClock) >> 24);
+            dspCycleRemainder = (uint)(((ulong)fraction * (uint)_armClock) >> 24);
         }
         else
         {
-            if (dspClock >= (uint)_armClock)
+            if (dspClock >= (uint)savedArmClock)
             {
                 throw new InvalidStateException($"Invalid quartz DSP remainder {dspClock}.");
             }
 
-            _dspCycleRemainder = dspClock;
+            dspCycleRemainder = RescaleClock(dspClock, savedArmClock, _armClock);
         }
 
-        _vdlLine = line;
-
-        if (reader is StateSectionReader { Version: 1 or 2 })
+        ulong timerAccumulator1616 = 0;
+        uint timerSlot = 0;
+        var timerInGap = false;
+        if (sectionVersion >= 3)
         {
-            _timerAccumulator1616 = 0;
-            _timerSlot = 0;
-            _timerInGap = false;
-            return;
-        }
-
-        _timerAccumulator1616 = reader.ReadUInt64();
-        var timerSlot = reader.ReadUInt32();
-        var timerInGap = reader.ReadUInt32();
-        if (timerSlot >= TimerSlotCount)
-        {
-            throw new InvalidStateException($"Invalid quartz timer slot {timerSlot}.");
-        }
-
-        if (timerInGap > 1)
-        {
-            throw new InvalidStateException($"Invalid quartz timer gap flag {timerInGap}.");
-        }
-
-        _timerSlot = timerSlot;
-        _timerInGap = timerInGap != 0;
-
-        if (reader is StateSectionReader { Version: >= 4 })
-        {
-            _vdlAccumulator = reader.ReadUInt64();
-            if (_vdlAccumulator >= _vdlThreshold)
+            var rawTimerAccumulator = reader.ReadUInt64();
+            timerSlot = reader.ReadUInt32();
+            var gap = reader.ReadUInt32();
+            if (timerSlot >= TimerSlotCount)
             {
-                throw new InvalidStateException($"Invalid quartz VDL accumulator {_vdlAccumulator}.");
+                throw new InvalidStateException($"Invalid quartz timer slot {timerSlot}.");
+            }
+
+            if (gap > 1)
+            {
+                throw new InvalidStateException($"Invalid quartz timer gap flag {gap}.");
+            }
+
+            timerInGap = gap != 0;
+            var savedThreshold = SavedTimerThreshold(savedArmClock);
+            var maxAccumulator = savedThreshold * TimerSlotCount * 2;
+            if (rawTimerAccumulator > maxAccumulator)
+            {
+                throw new InvalidStateException(
+                    $"Invalid quartz timer accumulator {rawTimerAccumulator}.");
+            }
+
+            timerAccumulator1616 = RescaleClock(rawTimerAccumulator, savedArmClock, _armClock);
+        }
+
+        if (sectionVersion >= 4)
+        {
+            var exactVdl = reader.ReadUInt64();
+            var savedThreshold = (ulong)(uint)savedArmClock * (uint)_region.FieldRateDenominator;
+            if (exactVdl >= savedThreshold)
+            {
+                throw new InvalidStateException($"Invalid quartz VDL accumulator {exactVdl}.");
+            }
+
+            vdlAccumulator = RescaleClock(exactVdl, savedArmClock, _armClock);
+            if (vdlAccumulator >= _vdlThreshold)
+            {
+                vdlAccumulator = _vdlThreshold - 1;
             }
         }
+
+        _accArm = accArm;
+        _dspCycleRemainder = dspCycleRemainder;
+        _vdlAccumulator = vdlAccumulator;
+        _tCount = tCount;
+        _vdlLine = line;
+        _timerAccumulator1616 = timerAccumulator1616;
+        _timerSlot = timerSlot;
+        _timerInGap = timerInGap;
+    }
+
+    private ulong SavedTimerThreshold(int savedArmClock)
+    {
+        var slack = TimerDelayProvider?.Invoke() ?? 64u;
+        if (slack > 0x3ffu)
+        {
+            slack = 0x3ffu;
+        }
+
+        var threshold = (((ulong)(uint)savedArmClock * (TimerSlotTicks + slack)) << 16)
+            / EmulatorConstants.TimerClock;
+        return Math.Max(1UL, threshold);
+    }
+
+    private static uint RescaleClock(uint value, int savedClock, int targetClock)
+    {
+        if (savedClock == targetClock)
+        {
+            return value;
+        }
+
+        double scaled = Math.Round(value * (targetClock / (double)savedClock));
+        if (scaled <= 0)
+        {
+            return 0;
+        }
+
+        if (scaled >= (uint)targetClock)
+        {
+            return (uint)(targetClock - 1);
+        }
+
+        return (uint)scaled;
+    }
+
+    private static ulong RescaleClock(ulong value, int savedClock, int targetClock)
+    {
+        if (savedClock == targetClock)
+        {
+            return value;
+        }
+
+        double scaled = Math.Round(value * (targetClock / (double)savedClock));
+        if (scaled <= 0)
+        {
+            return 0;
+        }
+
+        if (scaled >= ulong.MaxValue)
+        {
+            return ulong.MaxValue;
+        }
+
+        return (ulong)scaled;
     }
 }

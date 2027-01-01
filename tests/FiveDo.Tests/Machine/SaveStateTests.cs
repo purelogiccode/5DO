@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
 using FiveDo.Core;
@@ -636,6 +637,64 @@ public sealed class SaveStateTests
         Assert.Contains(
             warning.StateWarnings,
             message => message.Contains("unknown state section", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void LoadState_FailureLeavesTheMachineUnchanged()
+    {
+        FiveDoMachine source = CreateMachine();
+        source.RunFrames(3);
+        using var valid = new MemoryStream();
+        source.SaveState(valid, compress: false);
+
+        FiveDoStateDocument document = FiveDoStateDocument.Parse(valid.ToArray());
+        FiveDoStateSection quartz = document.Find(StateSectionIds.Quartz)!;
+        var payload = (byte[])quartz.Payload.Clone();
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(16, 4), 9999);
+        document.Replace(quartz.Id, quartz.Version, payload);
+        byte[] broken = document.Write(compress: false);
+
+        FiveDoMachine target = CreateMachine();
+        target.RunFrames(7);
+        target.Memory.Ram.Write32(0x2000, 0xDEADBEEF);
+        target.Madam.Poke(0x600, 0x1234);
+        target.Clio.Poke(0x108, 0x5A5A);
+        uint programCounter = target.Cpu.ProgramCounter;
+        uint ram = target.Memory.Ram.Read32(0x2000);
+        uint madam = target.Madam.Peek(0x600);
+        uint clio = target.Clio.Peek(0x108);
+        int line = target.Quartz.VdCurrOverline;
+        uint accumulator = target.Quartz.ArmAccumulator;
+        long frames = target.FramesExecuted;
+
+        Assert.Throws<InvalidStateException>(() => target.LoadState(new MemoryStream(broken)));
+
+        Assert.Equal(programCounter, target.Cpu.ProgramCounter);
+        Assert.Equal(ram, target.Memory.Ram.Read32(0x2000));
+        Assert.Equal(madam, target.Madam.Peek(0x600));
+        Assert.Equal(clio, target.Clio.Peek(0x108));
+        Assert.Equal(line, target.Quartz.VdCurrOverline);
+        Assert.Equal(accumulator, target.Quartz.ArmAccumulator);
+        Assert.Equal(frames, target.FramesExecuted);
+    }
+
+    [Fact]
+    public void LoadState_RejectsAnUndefinedFixModeInOptions()
+    {
+        FiveDoMachine source = CreateMachine();
+        source.RunFrames(2);
+        using var valid = new MemoryStream();
+        source.SaveState(valid, compress: false);
+
+        FiveDoStateDocument document = FiveDoStateDocument.Parse(valid.ToArray());
+        FiveDoStateSection options = document.Find(StateSectionIds.Options)!;
+        var payload = (byte[])options.Payload.Clone();
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(36, 4), 0x80000000u);
+        document.Replace(options.Id, options.Version, payload);
+
+        FiveDoMachine target = CreateMachine();
+        Assert.Throws<InvalidStateException>(
+            () => target.LoadState(new MemoryStream(document.Write(compress: false))));
     }
 
     [Fact]

@@ -653,7 +653,7 @@ public static class GameLibraryScanner
                 continue;
             }
 
-            string? romZip = null;
+            string? romZip;
             if (!romBySet.TryGetValue(board.SetName, out romZip)
                 && board.ParentSetName is { } parentSet)
             {

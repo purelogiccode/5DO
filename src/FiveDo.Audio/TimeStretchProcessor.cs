@@ -27,6 +27,12 @@ public sealed class TimeStretchProcessor
     /// <summary>Maximum number of input frames buffered by one processor.</summary>
     public const int MaximumInputFrames = 65_536;
 
+    /// <summary>Smallest supported playback ratio (0.5x slow motion).</summary>
+    public const double MinimumPlaybackRatio = 0.5;
+
+    /// <summary>Largest supported playback ratio (4x fast-forward).</summary>
+    public const double MaximumPlaybackRatio = 4.0;
+
     private const int DefaultOutputHopFrames = 512;
     private const int MaximumWindowMultiple = 4;
     private const float TwoPi = 2f * MathF.PI;
@@ -103,17 +109,21 @@ public sealed class TimeStretchProcessor
     /// <summary>Sets the playback ratio and resets buffered audio when it changes.</summary>
     /// <param name="playbackRatio">
     /// Playback speed relative to normal: 1 is bypass, 2 compresses to half the duration,
-    /// and 0.5 stretches to twice the duration.
+    /// and 0.5 stretches to twice the duration. Supported range is 0.5 to 4.
     /// </param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when the ratio is not finite and positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when the ratio is not finite or is outside the supported 0.5-4 range.
+    /// </exception>
     public void SetPlaybackRatio(double playbackRatio)
     {
-        if (!double.IsFinite(playbackRatio) || playbackRatio <= 0)
+        if (!double.IsFinite(playbackRatio)
+            || playbackRatio < MinimumPlaybackRatio
+            || playbackRatio > MaximumPlaybackRatio)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(playbackRatio),
                 playbackRatio,
-                "The playback ratio must be finite and positive.");
+                $"The playback ratio must be between {MinimumPlaybackRatio} and {MaximumPlaybackRatio}.");
         }
 
         if (Math.Abs(playbackRatio - _playbackRatio) <= 1e-9)
@@ -148,8 +158,14 @@ public sealed class TimeStretchProcessor
             return inputFrames;
         }
 
-        int totalInputFrames = inputFrames + _inputCount;
-        return (int)Math.Ceiling(totalInputFrames / _playbackRatio) + _windowFrames;
+        long totalInputFrames = (long)inputFrames + _inputCount;
+        double requiredFrames = Math.Ceiling(totalInputFrames / _playbackRatio) + _windowFrames;
+        if (!double.IsFinite(requiredFrames) || requiredFrames >= int.MaxValue)
+        {
+            return int.MaxValue;
+        }
+
+        return (int)requiredFrames;
     }
 
     /// <summary>Processes interleaved stereo frames and writes time-stretched output.</summary>
@@ -180,18 +196,18 @@ public sealed class TimeStretchProcessor
             return copyFrames;
         }
 
-        if (outputCapacityFrames < MaximumOutputFrames(inputFrames))
-        {
-            throw new ArgumentException(
-                "The output buffer is too small for the processed input.",
-                nameof(outputInterleaved));
-        }
-
         if (inputFrames > MaximumInputFrames - _inputCount)
         {
             throw new ArgumentException(
                 $"One call may not buffer more than {MaximumInputFrames} input frames.",
                 nameof(inputInterleaved));
+        }
+
+        if (outputCapacityFrames < MaximumOutputFrames(inputFrames))
+        {
+            throw new ArgumentException(
+                "The output buffer is too small for the processed input.",
+                nameof(outputInterleaved));
         }
 
         inputInterleaved.CopyTo(_input.AsSpan(_inputCount * Channels));

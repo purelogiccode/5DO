@@ -63,6 +63,61 @@ internal sealed class CelEngine
         _rasterizer = new CelRasterizer(this);
     }
 
+    /// <summary>Captures the retained geometry and pixel-processor state.</summary>
+    internal CelRetainedState CaptureRetainedState()
+    {
+        return new CelRetainedState
+        {
+            XPosition1616 = _geometry.XPosition1616,
+            YPosition1616 = _geometry.YPosition1616,
+            Hdx1616 = _geometry.Hdx1616,
+            Hdy1616 = _geometry.Hdy1616,
+            Vdx1616 = _geometry.Vdx1616,
+            Vdy1616 = _geometry.Vdy1616,
+            Hddx1616 = _geometry.Hddx1616,
+            Hddy1616 = _geometry.Hddy1616,
+            SpriteWidth = _geometry.SpriteWidth,
+            SpriteHeight = _geometry.SpriteHeight,
+            ClipX = _geometry.ClipX,
+            ClipY = _geometry.ClipY,
+            Flags = _geometry.Flags,
+            TexelFunction = _geometry.TexelFunction,
+            TextureWidthStart = _geometry.TextureWidthStart,
+            TextureHeightStart = _geometry.TextureHeightStart,
+            TextureWidthLimit = _geometry.TextureWidthLimit,
+            TextureHeightLimit = _geometry.TextureHeightLimit,
+            TexelIncrementX = _geometry.TexelIncrementX,
+            TexelIncrementY = _geometry.TexelIncrementY,
+            PixelControl = _pixc,
+        };
+    }
+
+    /// <summary>Restores retained geometry and pixel-processor state read from a state.</summary>
+    internal void ApplyRetainedState(CelRetainedState state)
+    {
+        _geometry.XPosition1616 = state.XPosition1616;
+        _geometry.YPosition1616 = state.YPosition1616;
+        _geometry.Hdx1616 = state.Hdx1616;
+        _geometry.Hdy1616 = state.Hdy1616;
+        _geometry.Vdx1616 = state.Vdx1616;
+        _geometry.Vdy1616 = state.Vdy1616;
+        _geometry.Hddx1616 = state.Hddx1616;
+        _geometry.Hddy1616 = state.Hddy1616;
+        _geometry.SpriteWidth = state.SpriteWidth;
+        _geometry.SpriteHeight = state.SpriteHeight;
+        _geometry.ClipX = state.ClipX;
+        _geometry.ClipY = state.ClipY;
+        _geometry.Flags = state.Flags;
+        _geometry.TexelFunction = state.TexelFunction;
+        _geometry.TextureWidthStart = state.TextureWidthStart;
+        _geometry.TextureHeightStart = state.TextureHeightStart;
+        _geometry.TextureWidthLimit = state.TextureWidthLimit;
+        _geometry.TextureHeightLimit = state.TextureHeightLimit;
+        _geometry.TexelIncrementX = state.TexelIncrementX;
+        _geometry.TexelIncrementY = state.TexelIncrementY;
+        _pixc = state.PixelControl;
+    }
+
     internal Madam Madam => _madam;
 
     internal IRam Ram => _ram;

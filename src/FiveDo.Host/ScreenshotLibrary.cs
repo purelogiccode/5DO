@@ -281,18 +281,50 @@ public static class ScreenshotLibrary
         return true;
     }
 
-    /// <summary>Deletes a screenshot.</summary>
+    /// <summary>Deletes a screenshot, its native companion, and their metadata sidecars.</summary>
     /// <param name="path">Screenshot path.</param>
     /// <returns><see langword="true"/> when the file was deleted; <see langword="false"/> when it was absent.</returns>
     public static bool Delete(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        if (!File.Exists(path))
+        var fullPath = Path.GetFullPath(path);
+        if (!File.Exists(fullPath))
         {
             return false;
         }
 
-        File.Delete(path);
-        return true;
+        ScreenshotEntry entry = Parse(fullPath);
+        var directory = Path.GetDirectoryName(fullPath) ?? string.Empty;
+        var fileName = Path.GetFileName(fullPath);
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        var extension = Path.GetExtension(fileName);
+        string baseStem = entry.Native
+            ? stem[..^"-native".Length]
+            : stem;
+        string primary = Path.Combine(directory, baseStem + extension);
+        string native = Path.Combine(directory, baseStem + "-native" + extension);
+
+        bool deleted = false;
+        foreach (string candidate in new[]
+                 {
+                     primary,
+                     native,
+                     ScreenshotMetadata.GetSidecarPath(primary),
+                     ScreenshotMetadata.GetSidecarPath(native),
+                 }.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!File.Exists(candidate))
+            {
+                continue;
+            }
+
+            File.Delete(candidate);
+            if (string.Equals(candidate, fullPath, StringComparison.OrdinalIgnoreCase))
+            {
+                deleted = true;
+            }
+        }
+
+        return deleted;
     }
 }

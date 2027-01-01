@@ -1287,6 +1287,11 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
             case 0x08: // abort
                 _audioPlaying = false;
                 StatusWithTrailer(0x08, 31);
+                if (UseOperaPollSemantics)
+                {
+                    _poll |= PollStatus;
+                }
+
                 _xbusStatus |= CdstReady;
                 _meiStatus = MeiError.NoError;
                 break;
@@ -1302,6 +1307,11 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
             case 0x0B: // flush
                 _xbusStatus |= CdstReady;
                 StatusWithTrailer(0x0B, 31);
+                if (UseOperaPollSemantics)
+                {
+                    _poll |= PollStatus;
+                }
+
                 _meiStatus = MeiError.NoError;
                 break;
             case 0x10: // read data
@@ -1582,10 +1592,13 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
         _readSectorSize = RequestSize;
         _densityCode = 0;
         _blockFlags = 0;
+        _driveSpeedByte = MeiDoubleSpeed;
+        ApplyDriveSpeed();
         _xbusStatus |= CdstReady;
         _xbusStatus &= unchecked((byte)~CdstError);
         _meiStatus = MeiError.NoError;
         SetStatus(0x0A);
+        _poll |= PollStatus;
     }
 
     private void ReadDataCommand()
@@ -1992,7 +2005,7 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
             0 => [_densityCode, (byte)(_readSectorSize >> 8), (byte)_readSectorSize],
             1 => [0x00, 0x08, 0x00],
             2 => [0x00, 0x00, 0x00],
-            3 => [0x02, 0x00, 0x00],
+            3 => [_driveSpeedByte, 0x00, 0x00],
             4 => [0x01, 0x00, 0x00],
             _ => [0x00, 0x00, 0x00],
         };

@@ -10,7 +10,6 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using FiveDo.Core;
 using FiveDo.Diagnostics;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Frontend.Avalonia.Controls;
 using FiveDo.Host;
 using FiveDo.Host.M2;
@@ -140,7 +139,7 @@ public partial class MainWindow
         _m2SetName = media.Board.SetName;
         _m2DisplayName = media.Board.DisplayName;
         _m2BoardDefaultDip = config.DefaultDipSwitches;
-        _m2InputProfile = (_settings.M2Input ?? M2InputConfig.CreateDefault()).Clone();
+        _m2InputProfile = _settings.M2Input.Clone();
         _m2InputProfile.Normalize();
         _m2GunXMax = config.GunXMax;
         _m2GunYMax = config.GunYMax;
@@ -367,15 +366,24 @@ public partial class MainWindow
         }
     }
 
-    private void StopM2Core()
+    private bool StopM2Core()
     {
-        _m2StatusTimer?.Stop();
-        _m2StatusTimer = null;
         M2SessionRunner? runner = _m2Runner;
         if (runner is not null)
         {
             runner.Faulted -= OnM2RunnerFaulted;
-            _ = runner.StopAndWait();
+            if (!runner.StopAndWait())
+            {
+                runner.Faulted += OnM2RunnerFaulted;
+                StatusText.Text = "The 3DO M2 core thread did not stop; try again before resetting the machine.";
+                ShowOsd("The 3DO M2 core thread did not stop; try again.", OsdSeverity.Warning);
+                _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
+                    "3DO M2 stop timed out; the session was left intact.");
+                return false;
+            }
+
+            _m2StatusTimer?.Stop();
+            _m2StatusTimer = null;
             if (_m2Session is not null)
             {
                 try
@@ -395,6 +403,11 @@ public partial class MainWindow
             runner.Dispose();
             _m2Runner = null;
         }
+        else
+        {
+            _m2StatusTimer?.Stop();
+            _m2StatusTimer = null;
+        }
 
         _m2Presenter?.Dispose();
         _m2Presenter = null;
@@ -411,6 +424,7 @@ public partial class MainWindow
         Restore3doVideoSurfaces();
         UpdateSlotText();
         SetPlayState(false);
+        return true;
     }
 
     private void Restore3doVideoSurfaces()
@@ -427,8 +441,8 @@ public partial class MainWindow
     private void StopM2AndShowLibrary(bool preserveEscapeSequence = false)
     {
         bool wasActive = IsM2Active;
-        StopM2Core();
-        if (!wasActive)
+        bool stopped = StopM2Core();
+        if (!wasActive || !stopped)
         {
             return;
         }
@@ -444,7 +458,7 @@ public partial class MainWindow
     {
         if (IsM2Active)
         {
-            StopM2Core();
+            _ = StopM2Core();
         }
     }
 
@@ -603,7 +617,7 @@ public partial class MainWindow
 
     private async Task ShowM2InputAsync()
     {
-        M2InputConfig current = (_settings.M2Input ?? M2InputConfig.CreateDefault()).Clone();
+        M2InputConfig current = _settings.M2Input.Clone();
         M2InputConfig? edited = await M2InputWindow.ShowAsync(this, current).ConfigureAwait(true);
         if (edited is null)
         {

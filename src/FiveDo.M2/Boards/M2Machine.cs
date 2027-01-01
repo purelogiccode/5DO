@@ -17,7 +17,7 @@ namespace FiveDo.M2;
 /// </remarks>
 public sealed class M2Machine
 {
-    private const uint StateVersion = 30;
+    private const uint StateVersion = 31;
 
     private readonly M2EepromWritePort _eepromPort;
     private readonly M2Timer _dacTimer;
@@ -25,6 +25,7 @@ public sealed class M2Machine
     private readonly M2DspDacStream _dspDacStream;
     private readonly M2Ymz280Stream? _ymzStream;
     private ulong _dacSampleIndex;
+    private ulong _dacTimelineOriginTicks;
     private bool _ataIrq;
     private bool _videoResolutionLow;
     private M2InputState _input;
@@ -225,6 +226,7 @@ public sealed class M2Machine
     /// <summary>Resets the CPUs and devices without clearing RAM or NVRAM contents.</summary>
     public void Reset()
     {
+        ulong now = Scheduler.Time;
         Cpu1.Reset();
         Cpu2.Reset();
         PowerBus.Reset();
@@ -233,9 +235,13 @@ public sealed class M2Machine
         Cde.Reset();
         Te.Reset();
         Dspp.Reset();
-        _dspDacStream.Reset();
+        _dacSampleIndex = 0;
+        _dacTimelineOriginTicks = now;
+        _dacTimer.Cancel();
+        _dacTimer.ScheduleAt(checked(now + DacExpiryTick(0)));
+        _dspDacStream.Reset(now);
         Ymz280B?.Reset();
-        _ymzStream?.Reset();
+        _ymzStream?.Reset(now);
         CtrlPort.Reset();
         Mpeg.Reset();
         Eeprom.Reset();
@@ -379,6 +385,7 @@ public sealed class M2Machine
         writer.WriteBoolean(_ataIrq);
         writer.WriteBoolean(_videoResolutionLow);
         writer.WriteUInt64(_dacSampleIndex);
+        writer.WriteUInt64(_dacTimelineOriginTicks);
         WriteInput(writer, _input);
         writer.WriteBytes(Ram.Span);
         writer.WriteBytes(BootRom.Span);
@@ -408,12 +415,38 @@ public sealed class M2Machine
         Timekeeper?.Save(writer);
     }
 
-    /// <summary>Restores the complete machine state.</summary>
+    /// <summary>Restores the complete machine state, rolling back on validation failure.</summary>
     /// <param name="reader">State reader.</param>
     /// <exception cref="InvalidOperationException">Thrown when the state version is not supported.</exception>
     public void LoadState(IStateReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
+        var snapshot = new StateWriter(18 * 1024 * 1024);
+        SaveState(snapshot);
+        byte[] originalState = snapshot.WrittenSpan.ToArray();
+        try
+        {
+            LoadStateCore(reader);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            try
+            {
+                LoadStateCore(new StateReader(originalState));
+            }
+            catch (Exception restoreException) when (restoreException is not OutOfMemoryException)
+            {
+                throw new InvalidOperationException(
+                    "The M2 machine state could not be loaded and the previous state could not be restored.",
+                    new AggregateException(exception, restoreException));
+            }
+
+            throw;
+        }
+    }
+
+    private void LoadStateCore(IStateReader reader)
+    {
         uint version = reader.ReadUInt32();
         if (version != StateVersion)
         {
@@ -423,6 +456,7 @@ public sealed class M2Machine
         _ataIrq = reader.ReadBoolean();
         _videoResolutionLow = reader.ReadBoolean();
         _dacSampleIndex = reader.ReadUInt64();
+        _dacTimelineOriginTicks = reader.ReadUInt64();
         _input = ReadInput(reader);
         byte[] ram = new byte[Ram.Size];
         reader.ReadBytes(ram);
@@ -472,7 +506,13 @@ public sealed class M2Machine
         bool hasTimekeeper = reader.ReadBoolean();
         if (hasTimekeeper)
         {
-            Timekeeper?.Load(reader);
+            if (Timekeeper is null)
+            {
+                throw new InvalidOperationException(
+                    "State contains Timekeeper data but the machine was configured without it.");
+            }
+
+            Timekeeper.Load(reader);
         }
 
         Vdu.OnStateLoaded();
@@ -493,6 +533,11 @@ public sealed class M2Machine
         writer.WriteByte(input.Mouse.Buttons);
         writer.WriteUInt16(unchecked((ushort)input.Mouse.DeltaX));
         writer.WriteUInt16(unchecked((ushort)input.Mouse.DeltaY));
+        WriteStick(writer, input.AnalogStick);
+        WriteStick(writer, input.SteeringWheel);
+        writer.WriteUInt32(input.LightGun.Buttons);
+        writer.WriteUInt32(input.LightGun.Counter);
+        writer.WriteByte(input.LightGun.LinePulseCount);
     }
 
     private static M2InputState ReadInput(IStateReader reader)
@@ -515,6 +560,33 @@ public sealed class M2Machine
                 DeltaX = unchecked((short)reader.ReadUInt16()),
                 DeltaY = unchecked((short)reader.ReadUInt16()),
             },
+            AnalogStick = ReadStick(reader),
+            SteeringWheel = ReadStick(reader),
+            LightGun = new M2LightGunInput
+            {
+                Buttons = reader.ReadUInt32(),
+                Counter = reader.ReadUInt32(),
+                LinePulseCount = reader.ReadByte(),
+            },
+        };
+    }
+
+    private static void WriteStick(IStateWriter writer, M2StickInput stick)
+    {
+        writer.WriteUInt16(stick.X);
+        writer.WriteUInt16(stick.Y);
+        writer.WriteUInt16(stick.Z);
+        writer.WriteUInt32(stick.Buttons);
+    }
+
+    private static M2StickInput ReadStick(IStateReader reader)
+    {
+        return new M2StickInput
+        {
+            X = reader.ReadUInt16(),
+            Y = reader.ReadUInt16(),
+            Z = reader.ReadUInt16(),
+            Buttons = reader.ReadUInt32(),
         };
     }
 
@@ -712,7 +784,7 @@ public sealed class M2Machine
 
         AudioSink?.Submit(_audioSample);
         _dacSampleIndex++;
-        _dacTimer.ScheduleAt(DacExpiryTick(_dacSampleIndex));
+        _dacTimer.ScheduleAt(checked(_dacTimelineOriginTicks + DacExpiryTick(_dacSampleIndex)));
     }
 
     private const ulong MameDacInitialDelayAttoseconds = 59_051_049_632_407_216ul;

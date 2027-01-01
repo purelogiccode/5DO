@@ -181,14 +181,20 @@ public sealed class PbusSource : IPbusSource
     /// <inheritdoc />
     public int GetPbusData(Span<byte> destination)
     {
+        int length;
         if (Format == PbusFormat.OperaChain
             || _devices.HasPeripheral
             || _devices.PortCount > PbusEncoder.MaxControllers)
         {
-            return PbusChainEncoder.Encode(_devices, destination);
+            length = PbusChainEncoder.Encode(_devices, destination);
+        }
+        else
+        {
+            PbusEncoder.Encode(_devices.Joypads, destination);
+            length = PbusEncoder.PacketSize;
         }
 
-        PbusEncoder.Encode(_devices.Joypads, destination);
-        return PbusEncoder.PacketSize;
+        _devices.ClearTransientMotion();
+        return length;
     }
 }

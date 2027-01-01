@@ -398,4 +398,10 @@ internal sealed class GameSessionController
     {
         _gameSessionActive = false;
     }
+
+    /// <summary>Restores autosave eligibility after a live disc replacement continues the running session.</summary>
+    public void MarkSessionActive()
+    {
+        _gameSessionActive = true;
+    }
 }

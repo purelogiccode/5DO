@@ -271,6 +271,8 @@ public sealed class VulkanVideoSurface : Control, IDisposable
     {
         if (!_started && _renderer is null && !HasNativeWindow)
         {
+            _startPending = false;
+            _presentationVisible = false;
             return;
         }
 
@@ -378,7 +380,15 @@ public sealed class VulkanVideoSurface : Control, IDisposable
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         LayoutUpdated -= OnLayoutUpdated;
+        bool restart = _started || _startPending;
+        bool visible = _presentationVisible;
         Stop();
+        if (restart)
+        {
+            _startPending = true;
+            _presentationVisible = visible;
+        }
+
         base.OnDetachedFromVisualTree(e);
     }
 

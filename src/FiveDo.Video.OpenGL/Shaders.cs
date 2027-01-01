@@ -281,6 +281,7 @@ internal static class Shaders
         uniform sampler2D uExpanded;  // native-resolution RGB texture
         uniform ivec2 uSource;
         uniform vec4 uRect;           // x, y, width, height in output pixels
+        uniform vec2 uOutput;         // target width, height
         uniform int uFilter;          // 0 nearest, 1 sharp-bilinear, 2 CRT, 3 bicubic, 4 arcade CRT
         uniform float uScanline;
         uniform float uBloom;
@@ -298,7 +299,11 @@ internal static class Shaders
 
         void main()
         {
-            vec2 uv = (gl_FragCoord.xy - uRect.xy) / uRect.zw;
+            // The vertex shader places the top-down rect in the bottom-up framebuffer.
+            // Convert the framebuffer row back to a top-down local coordinate using the
+            // rect's bottom edge so odd letterbox margins do not shift the image by a row.
+            float bottom = uOutput.y - (uRect.y + uRect.w);
+            vec2 uv = vec2(gl_FragCoord.x - uRect.x, gl_FragCoord.y - bottom) / uRect.zw;
             // The expanded source texture keeps row 0 (the frame's top line) at the
             // bottom of GL texture space. Flip the sampled V coordinate here so the
             // window shows the frame top-up instead of mirrored vertically.
@@ -781,17 +786,18 @@ internal static class Shaders
 
         bool anyEq3(uvec3 b, uvec3 a0, uvec3 a1, uvec3 a2)
         {
-            return any(equal(b, a0)) || any(equal(b, a1)) || any(equal(b, a2));
+            return all(equal(b, a0)) || all(equal(b, a1)) || all(equal(b, a2));
         }
 
         bool noneEq2(uvec3 b, uvec3 a0, uvec3 a1)
         {
-            return !any(equal(b, a0)) && !any(equal(b, a1));
+            return !all(equal(b, a0)) && !all(equal(b, a1));
         }
 
         bool noneEq4(uvec3 b, uvec3 a0, uvec3 a1, uvec3 a2, uvec3 a3)
         {
-            return !any(equal(b, a0)) && !any(equal(b, a1)) && !any(equal(b, a2)) && !any(equal(b, a3));
+            return !all(equal(b, a0)) && !all(equal(b, a1))
+                && !all(equal(b, a2)) && !all(equal(b, a3));
         }
 
         bool neColor(uvec3 a, uvec3 b)
@@ -1177,6 +1183,7 @@ internal static class Shaders
         uniform sampler2D uFsr;       // EASU output at viewport resolution
         uniform ivec2 uFsrSize;       // viewport width, height
         uniform vec4 uRect;           // x, y, width, height in output pixels
+        uniform vec2 uOutput;         // target width, height
         uniform float uSharpness;     // stops: 0 = maximum, larger = softer
         out vec4 fragColor;
 
@@ -1187,7 +1194,8 @@ internal static class Shaders
 
         void main()
         {
-            ivec2 ip = ivec2(gl_FragCoord.xy) - ivec2(uRect.xy);
+            float bottom = uOutput.y - (uRect.y + uRect.w);
+            ivec2 ip = ivec2(int(gl_FragCoord.x - uRect.x), int(gl_FragCoord.y - bottom));
             vec3 b = load(ip + ivec2( 0, -1));
             vec3 d = load(ip + ivec2(-1,  0));
             vec3 e = load(ip);

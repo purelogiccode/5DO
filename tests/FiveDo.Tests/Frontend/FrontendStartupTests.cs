@@ -127,6 +127,26 @@ public class FrontendStartupTests
     }
 
     [Fact]
+    public void FindDiscPath_IgnoresNetplayOptionValues()
+    {
+        using var directory = new TempDirectory();
+        var marker = Path.Combine(directory.Path, "netplay-result.txt");
+        var disc = Path.Combine(directory.Path, "game.iso");
+        File.WriteAllText(marker, "result");
+        File.WriteAllText(disc, "disc");
+
+        Assert.Null(Program.FindDiscPath(["--netplay-join", marker]));
+        Assert.Null(Program.FindDiscPath(["--netplay-lobby", marker]));
+        Assert.Null(Program.FindDiscPath(["--netplay-code-out", marker]));
+        Assert.Null(Program.FindDiscPath(["--netplay-result", marker]));
+        Assert.Null(Program.FindDiscPath(["--netplay-port", marker]));
+        Assert.Null(Program.FindDiscPath(["--netplay-delay", marker]));
+        Assert.Equal(
+            Path.GetFullPath(disc),
+            Program.FindDiscPath(["--netplay-result", marker, disc]));
+    }
+
+    [Fact]
     public void FindDiscPath_IgnoresGlProbeOptionValues()
     {
         using var directory = new TempDirectory();

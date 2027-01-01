@@ -50,6 +50,7 @@ public static class GamePatchSet
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(entries);
         var plan = new List<PlannedPatch>();
+        var hashEntries = new List<GamePatchEntry>(entries);
         foreach (GamePatchEntry entry in entries)
         {
             if (!entry.Enabled || entry.Kind != GamePatchKind.Disc)
@@ -76,7 +77,9 @@ public static class GamePatchSet
             int adhocOrder = plan.Count;
             for (var i = 0; i < additionalPatchPaths.Count; i++)
             {
-                plan.Add(PlanAdHocPatch(additionalPatchPaths[i], adhocOrder + i));
+                PlannedPatch adHoc = PlanAdHocPatch(additionalPatchPaths[i], adhocOrder + i);
+                plan.Add(adHoc);
+                hashEntries.Add(adHoc.Entry);
             }
         }
 
@@ -85,7 +88,7 @@ public static class GamePatchSet
             return null;
         }
 
-        return ApplyPlan(source, plan);
+        return ApplyPlan(source, plan, hashEntries);
     }
 
     /// <summary>
@@ -110,10 +113,13 @@ public static class GamePatchSet
             plan.Add(PlanAdHocPatch(patchPaths[i], i));
         }
 
-        return ApplyPlan(source, plan);
+        return ApplyPlan(source, plan, plan.ConvertAll(static item => item.Entry));
     }
 
-    private static GamePatchApplyResult ApplyPlan(IDiscSource source, List<PlannedPatch> plan)
+    private static GamePatchApplyResult ApplyPlan(
+        IDiscSource source,
+        List<PlannedPatch> plan,
+        IReadOnlyList<GamePatchEntry> hashEntries)
     {
         if (!DiscPatch.SupportsInMemoryPatch(source))
         {
@@ -169,7 +175,7 @@ public static class GamePatchSet
         }
 
         var patched = (PatchedDiscSource)current;
-        string setHash = GamePatchStore.ComputeSetHash(plan.ConvertAll(static item => item.Entry));
+        string setHash = GamePatchStore.ComputeSetHash(hashEntries);
         patched.PatchSetHash = setHash;
         return new GamePatchApplyResult(patched, patched.PatchSetHash, applied);
     }

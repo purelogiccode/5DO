@@ -120,6 +120,23 @@ public sealed class UpdateInstallerTests
     }
 
     [Fact]
+    public void Prepare_MacOsWithoutAnAppBundleFallsBackToManualInsteadOfThrowing()
+    {
+        using var root = new TempDirectory();
+        string packagePath = Path.Combine(root.Path, "5do-1.2.0-osx-arm64.dmg");
+        File.WriteAllBytes(packagePath, [1, 2, 3]);
+        UpdatePackage package = CreatePackage(packagePath);
+
+        UpdateInstallPlan plan = UpdateInstaller.Prepare(
+            package,
+            targetPath: "   ",
+            UpdateInstallKind.MacOsDmg);
+
+        Assert.Equal(UpdateInstallKind.Manual, plan.Kind);
+        Assert.False(plan.CanInstall);
+    }
+
+    [Fact]
     public void Prepare_FallsBackToManualForWindowsSetupInstalls()
     {
         using var root = new TempDirectory();

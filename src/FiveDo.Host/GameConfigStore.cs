@@ -1480,14 +1480,53 @@ internal static class GameConfigStore
             return;
         }
 
-        var keep = new HashSet<string>(
-            keepIds.Select(id => NormalizeFileGameId(id) + ".json"),
-            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var keepIdsSet = new HashSet<string>(
+            keepIds.Select(id => NormalizeFileGameId(id)),
+            StringComparer.OrdinalIgnoreCase);
         try
         {
             foreach (string path in Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly))
             {
-                if (keep.Contains(Path.GetFileName(path)))
+                string stem = Path.GetFileNameWithoutExtension(path);
+                if (keepIdsSet.Contains(stem))
+                {
+                    continue;
+                }
+
+                GameConfigDocument document;
+                try
+                {
+                    document = ReadDocument(path, stem);
+                }
+                catch (Exception exception) when (exception is JsonException
+                    or ArgumentException
+                    or IOException
+                    or UnauthorizedAccessException)
+                {
+                    log.Debug(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Unparseable per-game config file {path} was left untouched during cleanup."),
+                        exception);
+                    continue;
+                }
+
+                if (document.IsNewerSchema)
+                {
+                    continue;
+                }
+
+                string documentId;
+                try
+                {
+                    documentId = NormalizeFileGameId(document.GameId);
+                }
+                catch (ArgumentException)
+                {
+                    continue;
+                }
+
+                if (keepIdsSet.Contains(documentId))
                 {
                     continue;
                 }

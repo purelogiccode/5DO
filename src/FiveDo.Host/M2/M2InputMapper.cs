@@ -101,6 +101,71 @@ public static class M2InputMapper
             buttons |= 1 << 6;
         }
 
+        uint stickButtons = 0;
+        if (fire)
+        {
+            stickButtons |= M2StickInput.ButtonFire;
+        }
+
+        if (pressed[(int)M2InputAction.A])
+        {
+            stickButtons |= M2StickInput.ButtonA;
+        }
+
+        if (pressed[(int)M2InputAction.B])
+        {
+            stickButtons |= M2StickInput.ButtonB;
+        }
+
+        if (pressed[(int)M2InputAction.C])
+        {
+            stickButtons |= M2StickInput.ButtonC;
+        }
+
+        if (pressed[(int)M2InputAction.StickUp])
+        {
+            stickButtons |= M2StickInput.ButtonUp;
+        }
+
+        if (pressed[(int)M2InputAction.StickDown])
+        {
+            stickButtons |= M2StickInput.ButtonDown;
+        }
+
+        if (pressed[(int)M2InputAction.StickLeft])
+        {
+            stickButtons |= M2StickInput.ButtonLeft;
+        }
+
+        if (pressed[(int)M2InputAction.StickRight])
+        {
+            stickButtons |= M2StickInput.ButtonRight;
+        }
+
+        ushort axisX = AxisFromUnit(gamepad.LeftStickX);
+        ushort axisY = AxisFromUnit(-gamepad.LeftStickY);
+        ushort axisZ = AxisFromTriggerDelta(gamepad.RightTrigger - gamepad.LeftTrigger);
+        var analogStick = new M2StickInput
+        {
+            X = axisX,
+            Y = axisY,
+            Z = axisZ,
+            Buttons = stickButtons,
+        };
+        var steeringWheel = new M2StickInput
+        {
+            X = axisX,
+            Y = 512,
+            Z = axisZ,
+            Buttons = stickButtons,
+        };
+        var lightGun = new M2LightGunInput
+        {
+            Buttons = fire ? M2LightGunInput.ButtonTrigger : 0u,
+            Counter = PbusChainEncoder.LightgunCounter(gunX, gunY) & 0x000F_FFFFu,
+            LinePulseCount = fire ? (byte)1 : (byte)0,
+        };
+
         return new M2InputState
         {
             DipSwitches = profile.ResolveDipSwitches(boardDefaultDipSwitches),
@@ -120,6 +185,21 @@ public static class M2InputMapper
                 Reload = pressed[(int)M2InputAction.Reload],
                 AimUp = pressed[(int)M2InputAction.AimUp],
             },
+            AnalogStick = analogStick,
+            SteeringWheel = steeringWheel,
+            LightGun = lightGun,
         };
+    }
+
+    private static ushort AxisFromUnit(float axis)
+    {
+        float clamped = float.IsFinite(axis) ? Math.Clamp(axis, -1f, 1f) : 0f;
+        return (ushort)Math.Clamp((int)MathF.Round(512f + (clamped * 511f)), 0, 1023);
+    }
+
+    private static ushort AxisFromTriggerDelta(float delta)
+    {
+        float clamped = float.IsFinite(delta) ? Math.Clamp(delta, -1f, 1f) : 0f;
+        return (ushort)Math.Clamp((int)MathF.Round(512f + (clamped * 511f)), 0, 1023);
     }
 }

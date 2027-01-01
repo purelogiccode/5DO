@@ -197,5 +197,5 @@ if [[ "$(uname -m)" == "$arch" ]]; then
     "$output" --appimage-extract-and-run --version
 fi
 
-sha256sum "$output" >"$output.sha256"
+(cd "$output_dir" && sha256sum "$(basename "$output")") >"$output.sha256"
 printf 'Built %s\n' "$output"

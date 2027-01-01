@@ -2,7 +2,6 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 
 namespace NRGSharp;
@@ -76,7 +75,17 @@ public sealed class NrgImage : IDisposable
         stream.ReadExactly(metadata);
         _tracks = ParseMetadata(metadata, firstChunkOffset, path, out IReadOnlyList<int> sessionTrackCounts);
         AssignSessions(_tracks, sessionTrackCounts);
-        TotalSectorCount = _tracks.Sum(static track => track.SectorCount);
+        long totalSectors = 0;
+        foreach (NrgTrack track in _tracks)
+        {
+            totalSectors += track.SectorCount;
+            if (totalSectors > int.MaxValue)
+            {
+                throw new InvalidDataException($"NRG image '{path}' is larger than 2 GiB.");
+            }
+        }
+
+        TotalSectorCount = (int)totalSectors;
     }
 
     /// <summary>Gets the NRG footer version.</summary>
@@ -336,7 +345,13 @@ public sealed class NrgImage : IDisposable
                         throw new InvalidDataException("NRG SINF chunk has an invalid length.");
                     }
 
-                    sessions.Add(checked((int)BinaryPrimitives.ReadUInt32BigEndian(payload)));
+                    uint sessionTracks = BinaryPrimitives.ReadUInt32BigEndian(payload);
+                    if (sessionTracks > int.MaxValue)
+                    {
+                        throw new InvalidDataException("NRG SINF chunk has an invalid track count.");
+                    }
+
+                    sessions.Add((int)sessionTracks);
                     break;
             }
 
@@ -360,12 +375,16 @@ public sealed class NrgImage : IDisposable
 
         sessionTrackCounts = sessions;
         var tracks = new NrgTrack[selected.Count];
-        var startSector = 0;
+        long startSector = 0;
         for (var index = 0; index < selected.Count; index++)
         {
             RawTrack raw = selected[index];
-            tracks[index] = raw.ToTrack(startSector);
+            tracks[index] = raw.ToTrack((int)startSector);
             startSector += raw.SectorCount;
+            if (startSector > int.MaxValue)
+            {
+                throw new InvalidDataException($"NRG image '{path}' is larger than 2 GiB.");
+            }
         }
 
         return tracks;
@@ -462,9 +481,9 @@ public sealed class NrgImage : IDisposable
         {
             TaoV0Chunk => 12,
             TaoV1Chunk => 20,
-            // ETN2: 8-byte offset, 8-byte length, 3 reserved bytes, 1 mode byte,
-            // 4-byte start LBA, and 4 unknown bytes.
-            _ => 28,
+            // ETN2: 8-byte offset, 8-byte length, big-endian 4-byte mode, 4-byte
+            // start LBA, and 8 trailing/unknown bytes.
+            _ => 32,
         };
 
         if (payload.Length % entrySize != 0)

@@ -3,6 +3,7 @@ using FiveDo.Core;
 using FiveDo.Machine;
 using FiveDo.Memory;
 using FiveDo.Tests.TestUtilities;
+using CelFsmState = FiveDo.Madam.CelFsmState;
 using MadamChip = FiveDo.Madam.Madam;
 
 namespace FiveDo.Tests.Madam;
@@ -36,6 +37,37 @@ public sealed class MadamDmaAuditTests
 
         Assert.False(madam.ClutDmaEnabled);
         Assert.False(madam.VideoDmaEnabled);
+    }
+
+    [Fact]
+    public void SoftReset_ClearsStatusBitsAndKeepsRedSysBits()
+    {
+        var madam = new MadamChip();
+        uint redSysBits = madam.Peek(0x004);
+        madam.Poke(0x028, 0xF1);
+        madam.Poke(0x100, 0);
+        Assert.Equal(CelFsmState.InProcess, madam.Fsm);
+
+        madam.SoftReset();
+
+        Assert.Equal(redSysBits, madam.Peek(0x004));
+        Assert.Equal(0u, madam.RawStatusBits);
+        Assert.Equal(CelFsmState.Idle, madam.Fsm);
+    }
+
+    [Fact]
+    public void MachineCstatSoftReset_ClearsCelStatusWithoutCorruptingCapacity()
+    {
+        var machine = new FiveDoMachine(new EmulatorTuning { OperaSoftReset = true });
+        uint redSysBits = machine.Madam.Peek(0x004);
+        machine.Madam.Poke(0x028, 0xF1);
+        machine.Madam.Poke(0x100, 0);
+
+        machine.Clio.Poke(0x28, 0x30);
+
+        Assert.Equal(redSysBits, machine.Madam.Peek(0x004));
+        Assert.Equal(0u, machine.Madam.RawStatusBits);
+        Assert.Equal(CelFsmState.Idle, machine.Madam.Fsm);
     }
 
     [Fact]

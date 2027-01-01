@@ -104,6 +104,7 @@ public static partial class DiscPatch
         }
 
         long targetBytes = Vcdiff.Apply(source, patch, target);
+        target.SetLength(targetBytes);
         return new DiscPatchResult(
             DiscPatchFormat.Xdelta3,
             source.Length,

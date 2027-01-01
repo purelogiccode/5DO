@@ -115,6 +115,9 @@ public sealed class LibraryState
     /// <summary>Gets the per-game state records keyed by <see cref="ResolveKey"/>.</summary>
     public IDictionary<string, LibraryGameState> Games { get; set; } = new Dictionary<string, LibraryGameState>(StringComparer.OrdinalIgnoreCase);
 
+    [JsonIgnore]
+    internal bool PreventOverwrite { get; set; }
+
     /// <summary>Resolves the stable state key for a game.</summary>
     /// <param name="gameId">4DO game ID, or empty for an unknown disc.</param>
     /// <param name="path">Full disc path.</param>
@@ -475,7 +478,9 @@ public static class LibraryStateStore
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"Library state {resolved} has unsupported version {state.Version}; rebuilding it."));
-                return new LibraryState(log);
+                var rebuilt = new LibraryState(log);
+                rebuilt.PreventOverwrite = !AtomicFile.TryBackupUnreadableFile(resolved, "library state", log);
+                return rebuilt;
             }
 
             // Version 1 files predate completion tracking and version 2 predates notes.
@@ -530,7 +535,11 @@ public static class LibraryStateStore
                     CultureInfo.InvariantCulture,
                     $"Library state {resolved} is unreadable; rebuilding it."),
                 exception);
-            return new LibraryState(log);
+            var rebuilt = new LibraryState(log)
+            {
+                PreventOverwrite = !AtomicFile.TryBackupUnreadableFile(resolved, "library state", log),
+            };
+            return rebuilt;
         }
     }
 
@@ -538,11 +547,21 @@ public static class LibraryStateStore
     /// <param name="state">State to save.</param>
     /// <param name="path">State path. Defaults to <see cref="DefaultPath"/>.</param>
     /// <param name="logger">Optional logger; defaults to the process host logger.</param>
-    public static void Save(LibraryState state, string? path = null, IAppLogger? logger = null)
+    /// <returns><see langword="true"/> when the state was written; otherwise <see langword="false"/>.</returns>
+    public static bool Save(LibraryState state, string? path = null, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var resolved = path ?? DefaultPath;
+        if (state.PreventOverwrite)
+        {
+            log.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Library state {resolved} was not overwritten because its previous contents could not be read or backed up."));
+            return false;
+        }
+
         try
         {
             var json = JsonSerializer.Serialize(state, LibraryStateJsonContext.Default.LibraryState);
@@ -552,7 +571,10 @@ public static class LibraryStateStore
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"Library state {resolved} could not be written."));
+                return false;
             }
+
+            return true;
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
@@ -561,6 +583,7 @@ public static class LibraryStateStore
                     CultureInfo.InvariantCulture,
                     $"Library state {resolved} could not be serialized."),
                 exception);
+            return false;
         }
     }
 }

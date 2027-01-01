@@ -1066,12 +1066,7 @@ public sealed class GameDataService
             removed = true;
         }
 
-        if (removed)
-        {
-            LibraryMetadataStore.Save(metadata, path, _logger);
-        }
-
-        return removed;
+        return removed && LibraryMetadataStore.Save(metadata, path, _logger);
     }
 
     private bool RemoveLibraryStateRecord(string path, string key)
@@ -1082,8 +1077,7 @@ public sealed class GameDataService
             return false;
         }
 
-        LibraryStateStore.Save(state, path, _logger);
-        return true;
+        return LibraryStateStore.Save(state, path, _logger);
     }
 
     private bool RemovePatchProfile(string key)

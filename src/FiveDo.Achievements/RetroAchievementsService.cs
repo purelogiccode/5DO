@@ -223,6 +223,20 @@ public sealed class RetroAchievementsService : IDisposable
             oldHash = _gameHash;
             oldTitle = _pendingGameTitle;
             _settings = CloneSettings(settings);
+            if (_game is not null)
+            {
+                _game.Hardcore = settings.Hardcore;
+            }
+
+            if (_pendingGame is not null)
+            {
+                _pendingGame.Hardcore = settings.Hardcore;
+            }
+
+            foreach (AchievementEntry entry in _entries)
+            {
+                entry.Hardcore = settings.Hardcore;
+            }
         }
 
         if (!string.Equals(oldHost, settings.Host, StringComparison.OrdinalIgnoreCase))
@@ -1183,9 +1197,9 @@ public sealed class RetroAchievementsService : IDisposable
             entry.Definition.Title,
             entry.Definition.Points);
 
-        _pendingUnlocks.Add(pending);
+        bool queued = _pendingUnlocks.Add(pending);
         UpdateState(state => state with { PendingUnlocks = _pendingUnlocks.Count });
-        _ = AwardAsync(pending, _lifetime.Token);
+        _ = AwardAsync(pending, queued, _lifetime.Token);
     }
 
     private void UpdateAchievementMeasurement(RuntimeGame game, uint achievementId)
@@ -1260,6 +1274,7 @@ public sealed class RetroAchievementsService : IDisposable
 
     private async Task AwardAsync(
         PendingUnlock pending,
+        bool queued,
         CancellationToken cancellationToken)
     {
         if (!IsEnabled())
@@ -1277,7 +1292,8 @@ public sealed class RetroAchievementsService : IDisposable
         await _awardGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!_pendingUnlocks.Contains(pending.AchievementId, pending.Username, pending.Hardcore))
+            if (queued
+                && !_pendingUnlocks.Contains(pending.AchievementId, pending.Username, pending.Hardcore))
             {
                 return;
             }
@@ -1383,7 +1399,7 @@ public sealed class RetroAchievementsService : IDisposable
 
             if (!result.Success)
             {
-                if (IsTransientAwardError(result.Error))
+                if (!IsPermanentAwardError(result.Error))
                 {
                     QueueLeaderboardScore(game, leaderboardId, value, username);
                 }
@@ -1899,6 +1915,12 @@ public sealed class RetroAchievementsService : IDisposable
             return;
         }
 
+        string activeHash = GetActiveGameHash();
+        if (string.IsNullOrEmpty(activeHash))
+        {
+            return;
+        }
+
         (string username, string token, _) = SnapshotCredentials();
         if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(token))
         {
@@ -1914,7 +1936,8 @@ public sealed class RetroAchievementsService : IDisposable
         {
             foreach (PendingLeaderboardScore pending in _pendingLeaderboards.Snapshot())
             {
-                if (!string.Equals(pending.Username, username, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(pending.GameHash, activeHash, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(pending.Username, username, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -1955,7 +1978,7 @@ public sealed class RetroAchievementsService : IDisposable
                             });
                         }
                     }
-                    else if (!IsTransientAwardError(result.Error))
+                    else if (IsPermanentAwardError(result.Error))
                     {
                         _pendingLeaderboards.Remove(pending);
                         _logger.WithoutBugReport().Warning(
@@ -2024,12 +2047,16 @@ public sealed class RetroAchievementsService : IDisposable
         || error.Contains("temporar", StringComparison.OrdinalIgnoreCase)
         || error.Contains("try again", StringComparison.OrdinalIgnoreCase)
         || error.Contains("no session", StringComparison.OrdinalIgnoreCase)
+        || error.Contains("no active session", StringComparison.OrdinalIgnoreCase)
         || error.Contains("invalid token", StringComparison.OrdinalIgnoreCase)
-        || error.Contains("login", StringComparison.OrdinalIgnoreCase);
+        || error.Contains("login", StringComparison.OrdinalIgnoreCase)
+        || error.Contains("logged in", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsPermanentAwardError(string error) =>
         error.Contains("invalid achievement", StringComparison.OrdinalIgnoreCase)
         || error.Contains("achievement not found", StringComparison.OrdinalIgnoreCase)
+        || error.Contains("invalid leaderboard", StringComparison.OrdinalIgnoreCase)
+        || error.Contains("leaderboard not found", StringComparison.OrdinalIgnoreCase)
         || error.Contains("does not exist", StringComparison.OrdinalIgnoreCase);
 
     private static RetroAchievementsSettings CloneSettings(RetroAchievementsSettings settings) => new()
@@ -2056,7 +2083,7 @@ public sealed class RetroAchievementsService : IDisposable
 
         public bool Unsupported { get; set; }
 
-        public bool Hardcore { get; init; }
+        public bool Hardcore { get; set; }
 
         public uint MeasuredValue { get; set; }
 
@@ -2073,7 +2100,7 @@ public sealed class RetroAchievementsService : IDisposable
 
         public required Dictionary<uint, RaLeaderboardDefinition> LeaderboardDefinitions { get; init; }
 
-        public required bool Hardcore { get; init; }
+        public required bool Hardcore { get; set; }
 
         public required string Hash { get; init; }
     }

@@ -283,7 +283,7 @@ public sealed class M2Bus : IM2MemoryBus
         }
     }
 
-    private sealed record class M2BusRegion(
+    private sealed record M2BusRegion(
         uint BaseAddress,
         ulong EndAddress,
         IM2BusDevice Device,

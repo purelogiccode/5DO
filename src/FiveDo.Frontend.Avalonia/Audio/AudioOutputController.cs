@@ -109,16 +109,31 @@ internal sealed class AudioOutputController : IDisposable
     {
         ArgumentNullException.ThrowIfNull(effective);
         ArgumentNullException.ThrowIfNull(refreshSink);
-        bool channelSwapChanged = _channelSwap != effective.AudioChannelSwap;
-        bool timeStretchChanged = _timeStretchEnabled != effective.AudioTimeStretchEnabled
-            || _timeStretchMaxSpeed != effective.AudioTimeStretchMaxSpeed;
+        bool previousChannelSwap = _channelSwap;
+        bool previousTimeStretchEnabled = _timeStretchEnabled;
+        int previousTimeStretchMaxSpeed = _timeStretchMaxSpeed;
+        TimeStretchAudioSink? previousTimeStretchSink = _timeStretchSink;
+        bool channelSwapChanged = previousChannelSwap != effective.AudioChannelSwap;
+        bool timeStretchChanged = previousTimeStretchEnabled != effective.AudioTimeStretchEnabled
+            || previousTimeStretchMaxSpeed != effective.AudioTimeStretchMaxSpeed;
         _channelSwap = effective.AudioChannelSwap;
         _timeStretchEnabled = effective.AudioTimeStretchEnabled;
         _timeStretchMaxSpeed = effective.AudioTimeStretchMaxSpeed;
-        bool refreshed = ApplyOutput(effective, hasMachine, refreshSink);
-        if ((channelSwapChanged || timeStretchChanged) && hasMachine && !refreshed)
+        try
         {
-            refreshSink();
+            bool refreshed = ApplyOutput(effective, hasMachine, refreshSink);
+            if ((channelSwapChanged || timeStretchChanged) && hasMachine && !refreshed)
+            {
+                refreshSink();
+            }
+        }
+        catch
+        {
+            _channelSwap = previousChannelSwap;
+            _timeStretchEnabled = previousTimeStretchEnabled;
+            _timeStretchMaxSpeed = previousTimeStretchMaxSpeed;
+            _timeStretchSink = previousTimeStretchSink;
+            throw;
         }
     }
 
@@ -201,11 +216,20 @@ internal sealed class AudioOutputController : IDisposable
         {
             ILiveAudioOutput? disabledOutput = _output;
             _output = null;
-            // Detach the sink while the old output is still alive so the core thread
-            // cannot push samples into a disposed object.
-            bool refreshed = RefreshSink();
-            Retire(disabledOutput);
-            return refreshed;
+            try
+            {
+                // Detach the sink while the old output is still alive so the core thread
+                // cannot push samples into a disposed object.
+                bool refreshed = RefreshSink();
+                Retire(disabledOutput);
+                _timeStretchSink = null;
+                return refreshed;
+            }
+            catch
+            {
+                _output = disabledOutput;
+                throw;
+            }
         }
 
         bool configurationChanged =
@@ -228,18 +252,42 @@ internal sealed class AudioOutputController : IDisposable
         if (replacement is not null)
         {
             replacement.Volume = effective.Volume;
-            _output = replacement;
-            _lastNoticeSequence = 0;
+            string previousDevice = _device;
+            int previousBufferMilliseconds = _bufferMilliseconds;
+            int previousSyncMilliseconds = _syncMilliseconds;
+            long previousNoticeSequence = _lastNoticeSequence;
             replacement.DeviceNotice += OnDeviceNotice;
+            _output = replacement;
+            _device = effective.AudioDevice;
+            _bufferMilliseconds = effective.AudioBufferMilliseconds;
+            _syncMilliseconds = effective.AudioSyncMilliseconds;
+            bool refreshed;
+            try
+            {
+                refreshed = RefreshSink();
+            }
+            catch
+            {
+                _output = previous;
+                _device = previousDevice;
+                _bufferMilliseconds = previousBufferMilliseconds;
+                _syncMilliseconds = previousSyncMilliseconds;
+                _lastNoticeSequence = previousNoticeSequence;
+                Retire(replacement);
+                throw;
+            }
+
+            _lastNoticeSequence = 0;
             if (replacement.LastNotice is { } initialNotice)
             {
                 HandleDeviceNotice(replacement, initialNotice);
             }
 
-            _device = effective.AudioDevice;
-            _bufferMilliseconds = effective.AudioBufferMilliseconds;
-            _syncMilliseconds = effective.AudioSyncMilliseconds;
-            bool refreshed = RefreshSink();
+            if (!refreshed)
+            {
+                _timeStretchSink = null;
+            }
+
             Retire(previous);
             _logger.ForCategory(LogCategory.Audio).Information(
                 "OpenAL audio ready ({SampleRate} Hz stereo, {BufferMs} ms, sync {SyncMs} ms, device {Device}).",

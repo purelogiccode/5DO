@@ -1,6 +1,6 @@
 # 3DO M2 MPEG Unit, MPEG-1 Video and Layer II Audio Decoder
 
-**Branch:** `research/3do-m2-core`
+**Branch:** `master` (merged from `research/3do-m2-core` on 2027-01-01)
 
 **Date:** 2026-12-31
 

@@ -552,7 +552,24 @@ public static class UpdateInstaller
         string? targetPath,
         IAppLogger logger)
     {
-        var target = NormalizeDirectory(targetPath ?? FindMacAppBundle());
+        string candidate = targetPath ?? FindMacAppBundle();
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return Manual("The running build is not an installed 5DO.app bundle.");
+        }
+
+        string target;
+        try
+        {
+            target = NormalizeDirectory(candidate);
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or NotSupportedException
+            or PathTooLongException)
+        {
+            return Manual("The running build is not an installed 5DO.app bundle.");
+        }
+
         if (target.Length == 0
             || !Directory.Exists(Path.Combine(target, "Contents", "MacOS"))
             || !File.Exists(Path.Combine(target, "Contents", "MacOS", "FiveDo")))

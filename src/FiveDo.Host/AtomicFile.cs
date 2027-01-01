@@ -86,6 +86,60 @@ internal static class AtomicFile
         }
     }
 
+    /// <summary>
+    /// Copies an unreadable or invalid file to a nearby backup before a caller rebuilds it.
+    /// </summary>
+    /// <param name="path">Source file path.</param>
+    /// <param name="description">Short description used in log messages.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    /// <returns>
+    /// <see langword="true"/> when the file is absent or a backup was preserved; otherwise
+    /// <see langword="false"/> when the caller must not overwrite the original.
+    /// </returns>
+    internal static bool TryBackupUnreadableFile(
+        string path,
+        string description,
+        IAppLogger? logger = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        if (!File.Exists(path))
+        {
+            return true;
+        }
+
+        string backup = path
+            + ".invalid-"
+            + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture)
+            + "-"
+            + Path.GetRandomFileName()[..4]
+            + ".bak";
+        try
+        {
+            File.Copy(path, backup, overwrite: false);
+            log.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The invalid {description} at {path} was preserved as {backup}."));
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            if (!File.Exists(path))
+            {
+                return true;
+            }
+
+            log.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The invalid {description} at {path} could not be backed up; overwriting is disabled."),
+                exception);
+            return false;
+        }
+    }
+
     private static bool Replace(
         string temporary,
         string path,

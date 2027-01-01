@@ -139,6 +139,7 @@ public sealed partial class Direct3D11Renderer
         _backBufferView = null;
         _backBuffer?.Dispose();
         _backBuffer = null;
+        _context.Flush();
         SwapChainFlags flags = _tearingSupported ? SwapChainFlags.AllowTearing : SwapChainFlags.None;
         Result result = _swapChain.ResizeBuffers(
             0,
@@ -146,7 +147,20 @@ public sealed partial class Direct3D11Renderer
             (uint)height,
             Format.B8G8R8A8_UNorm,
             flags);
-        result.CheckError();
+        try
+        {
+            result.CheckError();
+        }
+        catch (SharpGenException exception)
+        {
+            _logger.Debug(
+                "Swapchain ResizeBuffers failed; recreating the swapchain instead.",
+                exception);
+            DestroySwapchainResources();
+            CreateSwapchainResources();
+            return;
+        }
+
         _backBuffer = _swapChain.GetBuffer<ID3D11Texture2D>(0);
         _backBufferView = _device!.CreateRenderTargetView(_backBuffer);
         _swapchainWidth = width;
@@ -175,6 +189,12 @@ public sealed partial class Direct3D11Renderer
 
     private void DestroySwapchainResources()
     {
+        if (_context is not null)
+        {
+            _context.UnsetRenderTargets();
+            _context.Flush();
+        }
+
         _swapchainValid = false;
         _swapchainWidth = 0;
         _swapchainHeight = 0;

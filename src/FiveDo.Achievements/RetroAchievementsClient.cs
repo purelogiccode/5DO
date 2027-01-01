@@ -643,6 +643,7 @@ public sealed class RetroAchievementsClient : IDisposable
         string path,
         CancellationToken cancellationToken)
     {
+        string logPath = RedactPathForLog(path);
         using var request = new HttpRequestMessage(HttpMethod.Get, Host + path);
         request.Headers.UserAgent.ParseAdd(_userAgent);
 
@@ -661,26 +662,47 @@ public sealed class RetroAchievementsClient : IDisposable
         }
         catch (HttpRequestException exception)
         {
-            _logger.Debug($"RetroAchievements GET {path} failed.", exception);
+            _logger.Debug($"RetroAchievements GET {logPath} failed.", exception);
             return null;
         }
         catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.Debug($"RetroAchievements GET {path} timed out.", exception);
+            _logger.Debug($"RetroAchievements GET {logPath} timed out.", exception);
             return null;
         }
         catch (JsonException exception)
         {
-            _logger.Debug($"RetroAchievements GET {path} returned non-JSON content.", exception);
+            _logger.Debug($"RetroAchievements GET {logPath} returned non-JSON content.", exception);
             return null;
         }
         catch (Exception exception) when (exception is InvalidOperationException
             or NotSupportedException
             or ArgumentException)
         {
-            _logger.Debug($"RetroAchievements GET {path} could not be sent.", exception);
+            _logger.Debug($"RetroAchievements GET {logPath} could not be sent.", exception);
             return null;
         }
+    }
+
+    private static string RedactPathForLog(string path)
+    {
+        int query = path.IndexOf('?', StringComparison.Ordinal);
+        if (query < 0)
+        {
+            return path;
+        }
+
+        string[] parts = path[(query + 1)..].Split('&');
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (parts[i].StartsWith("y=", StringComparison.OrdinalIgnoreCase)
+                || parts[i].StartsWith("webkey=", StringComparison.OrdinalIgnoreCase))
+            {
+                parts[i] = "webkey=<redacted>";
+            }
+        }
+
+        return path[..(query + 1)] + string.Join('&', parts);
     }
 
     private async Task<JsonDocument?> PostAsync(
@@ -688,6 +710,7 @@ public sealed class RetroAchievementsClient : IDisposable
         Dictionary<string, string> parameters,
         CancellationToken cancellationToken)
     {
+        string logPath = RedactPathForLog(path);
         using var content = new FormUrlEncodedContent(parameters);
         using var request = new HttpRequestMessage(HttpMethod.Post, Host + path);
         request.Content = content;
@@ -714,26 +737,26 @@ public sealed class RetroAchievementsClient : IDisposable
         }
         catch (HttpRequestException exception)
         {
-            _logger.Debug($"RetroAchievements request {path} failed.", exception);
+            _logger.Debug($"RetroAchievements request {logPath} failed.", exception);
             return null;
         }
         catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.Debug($"RetroAchievements request {path} timed out.", exception);
+            _logger.Debug($"RetroAchievements request {logPath} timed out.", exception);
             return null;
         }
         catch (JsonException exception)
         {
             // A proxy or captive portal can return HTTP 200 with HTML. Treat that as
             // an unavailable service instead of faulting the caller.
-            _logger.Debug($"RetroAchievements request {path} returned non-JSON content.", exception);
+            _logger.Debug($"RetroAchievements request {logPath} returned non-JSON content.", exception);
             return null;
         }
         catch (Exception exception) when (exception is InvalidOperationException
             or NotSupportedException
             or ArgumentException)
         {
-            _logger.Debug($"RetroAchievements request {path} could not be created.", exception);
+            _logger.Debug($"RetroAchievements request {logPath} could not be created.", exception);
             return null;
         }
     }

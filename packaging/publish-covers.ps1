@@ -36,7 +36,7 @@ $catalogHeaders = @(
     '--header-upload', 'Content-Type: application/json'
 )
 $packHeaders = @(
-    '--header-upload', 'Cache-Control: public, max-age=31536000, immutable',
+    '--header-upload', 'Cache-Control: public, max-age=300',
     '--header-upload', 'Content-Type: application/zip'
 )
 $textHeaders = @(

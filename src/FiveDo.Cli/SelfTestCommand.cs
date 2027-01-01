@@ -98,7 +98,7 @@ internal static class SelfTestCommand
         second.SaveState(secondWriter);
         bool stateRoundTrip = firstState.AsSpan().SequenceEqual(secondWriter.WrittenSpan);
 
-        bool containerRoundTrip = false;
+        bool containerRoundTrip;
         string tempPath = Path.Combine(Path.GetTempPath(), $"fivedo-m2-selftest-{Guid.NewGuid():N}.m2state");
         try
         {

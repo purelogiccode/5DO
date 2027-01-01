@@ -211,7 +211,7 @@ internal sealed class RcRichPresence
                 {
                     RcLine displayLineText = parser.NextLine();
                     if (displayLineText.Text.StartsWith('?')
-                        || displayLineText.Text.StartsWith("//", StringComparison.Ordinal))
+                        || displayLineText.IsComment)
                     {
                         continue;
                     }
@@ -268,7 +268,7 @@ internal sealed class RcRichPresence
                         lastDisplay = display;
                     }
                 }
-                else if (!line.Text.StartsWith("//", StringComparison.Ordinal))
+                else if (!line.IsComment)
                 {
                     hasDefault = true;
                     break;
@@ -340,13 +340,13 @@ internal sealed class RcRichPresence
         while (!parser.End)
         {
             RcLine line = parser.NextLine();
+            if (line.IsComment)
+            {
+                continue;
+            }
+
             if (line.Text.Length < 2)
             {
-                if (line.Text.StartsWith("//", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
                 return;
             }
 
@@ -810,7 +810,7 @@ internal sealed class RcRichPresence
         return builder.ToString();
     }
 
-    private readonly record struct RcLine(string Text);
+    private readonly record struct RcLine(string Text, bool IsComment);
 
     private sealed class RcLineParser(string text)
     {
@@ -832,11 +832,13 @@ internal sealed class RcRichPresence
             }
 
             int end = lineStart;
+            var sawComment = false;
             while (end < lineEnd)
             {
                 if (Text[end] == '/' && end + 1 < lineEnd && Text[end + 1] == '/'
                     && !(end > lineStart && Text[end - 1] == '\\'))
                 {
+                    sawComment = true;
                     break;
                 }
 
@@ -858,10 +860,11 @@ internal sealed class RcRichPresence
                 }
             }
 
+            bool isComment = sawComment && end == lineStart;
             Position = lineEnd < Text.Length && Text[lineEnd] == '\n' ? lineEnd + 1 : lineEnd;
             ++LinesRead;
 
-            return new RcLine(Text[lineStart..end]);
+            return new RcLine(Text[lineStart..end], isComment);
         }
     }
 }

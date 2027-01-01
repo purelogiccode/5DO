@@ -84,6 +84,14 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
 
     private const byte SenseKeyNoSense = 0;
     private const byte SenseKeyIllegalRequest = 5;
+    private const byte SenseAscIllegalFieldInCdb = 0x24;
+    private const byte SenseAscIllegalModeForThisTrack = 0x64;
+
+    private const int ReadCdFieldEcc = 0x08;
+    private const int ReadCdFieldUserData = 0x10;
+    private const int ReadCdFieldHeader = 0x20;
+    private const int ReadCdFieldSubheader = 0x40;
+    private const int ReadCdFieldSync = 0x80;
 
     private const byte ScsiGood = 0x00;
     private const byte ScsiCheckCondition = 0x02;
@@ -325,7 +333,6 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
         Array.Clear(_cddaSectorBuffer);
         Array.Clear(_buffer);
         Array.Clear(_command);
-        Array.Clear(_firmware);
         _irq = false;
         _busyTimer.Cancel();
         SetDasp(false);
@@ -543,6 +550,50 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
 
         PacketCommandCount = reader.ReadUInt64();
         LastPacketOpcode = reader.ReadByte();
+        ValidateLoadedState();
+    }
+
+    private void ValidateLoadedState()
+    {
+        if (_bufferOffsetInt < 0 || _bufferOffsetInt > _buffer.Length)
+        {
+            throw new InvalidOperationException("M2 CR589 buffer offset is out of range.");
+        }
+
+        if (_bufferSize < 0 || _bufferSize > AtapiBufferLength)
+        {
+            throw new InvalidOperationException("M2 CR589 buffer size is out of range.");
+        }
+
+        if (_dataSize < 0)
+        {
+            throw new InvalidOperationException("M2 CR589 transfer length is negative.");
+        }
+
+        if (_bufferOffsetFirmware < 0)
+        {
+            throw new InvalidOperationException("M2 CR589 firmware offset is out of range.");
+        }
+
+        if (_commandLength < 0 || _commandLength > _command.Length)
+        {
+            throw new InvalidOperationException("M2 CR589 packet command length is out of range.");
+        }
+
+        if (!Enum.IsDefined(_phase))
+        {
+            throw new InvalidOperationException("M2 CR589 SCSI phase is out of range.");
+        }
+
+        if (_sectorBytes <= 0 || _numSubblocks == 0 || _curSubblock >= _numSubblocks)
+        {
+            throw new InvalidOperationException("M2 CR589 sector geometry is out of range.");
+        }
+
+        if (_cddaSectorOffset < 0 || _cddaSectorOffset >= 588)
+        {
+            throw new InvalidOperationException("M2 CR589 CD-DA frame offset is out of range.");
+        }
     }
 
     private enum Cr589BusyParameter
@@ -1553,11 +1604,32 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
             _blocks = GetU24Be(_command, 7);
         }
 
-        _curSubblock = 0;
+        if (_numSubblocks > 1)
+        {
+            _curSubblock = _lba % _numSubblocks;
+            _lba /= _numSubblocks;
+        }
+        else
+        {
+            _curSubblock = 0;
+        }
+
+        long transfer = _blocks * _sectorBytes;
+        if (transfer > int.MaxValue)
+        {
+            _senseKey = SenseKeyIllegalRequest;
+            _senseAsc = SenseAscIllegalFieldInCdb;
+            _senseAscq = 0;
+            _phase = M2ScsiPhase.Status;
+            _statusCode = ScsiCheckCondition;
+            _transferLength = 0;
+            return;
+        }
+
         AbortAudio();
         _phase = M2ScsiPhase.DataIn;
         _statusCode = ScsiGood;
-        _transferLength = checked((int)(_blocks * (uint)_sectorBytes));
+        _transferLength = (int)transfer;
     }
 
     private void ExecReadToc()
@@ -1842,17 +1914,95 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
         _phase = M2ScsiPhase.DataIn;
         _statusCode = ScsiGood;
         _transferLength = 0;
-        uint transfer = 0;
-        uint flags = (uint)(_command[9] & 0xF8);
-        bool userData = (flags & 0x10) != 0;
-        bool sync = (flags & 0x80) != 0;
-        bool header = (flags & 0x20) != 0;
-        bool subheader = (flags & 0x40) != 0;
-        bool ecc = (flags & 0x08) != 0;
-        for (uint lba = _lba; lba < _lba + _blocks; lba++)
+        long transfer = 0;
+        int expectedSectorType = (_command[1] >> 2) & 0x07;
+        M2TrackType? lastTrackType = null;
+        byte lastReadCdFlags = 0;
+        for (uint offset = 0; offset < _blocks; offset++)
         {
+            uint lba = unchecked(_lba + offset);
             int track = (int)_disc.GetTrack(lba);
             M2TrackType type = _disc.GetTrackType(track);
+            if (lastTrackType is { } previous
+                && (previous == M2TrackType.Audio) != (type == M2TrackType.Audio))
+            {
+                FailReadCd(SenseAscIllegalModeForThisTrack);
+                return;
+            }
+
+            int mode2Form = ReadMode2Form(lba, type);
+            if (expectedSectorType != 0 && !MatchesExpectedSectorType(expectedSectorType, type, mode2Form))
+            {
+                FailReadCd(SenseAscIllegalModeForThisTrack);
+                return;
+            }
+
+            if (_readCdFlags == 0)
+            {
+                lastTrackType = type;
+                continue;
+            }
+
+            int readFlags = _readCdFlags & 0xF8;
+            if (type == M2TrackType.Audio)
+            {
+                readFlags = readFlags != 0 ? ReadCdFieldUserData : 0;
+            }
+
+            bool illegalCombo = IsIllegalReadCdCombo(readFlags);
+            if (!illegalCombo
+                && ((type is M2TrackType.Mode2Form1 or M2TrackType.Mode2Form2) || mode2Form > 0))
+            {
+                illegalCombo = readFlags == (ReadCdFieldHeader | ReadCdFieldUserData)
+                    || readFlags == (ReadCdFieldHeader | ReadCdFieldUserData | ReadCdFieldEcc)
+                    || readFlags == (ReadCdFieldSync | ReadCdFieldHeader | ReadCdFieldUserData)
+                    || readFlags == (ReadCdFieldSync | ReadCdFieldHeader | ReadCdFieldUserData | ReadCdFieldEcc);
+            }
+
+            if (type is M2TrackType.Mode1 or M2TrackType.Mode1Raw)
+            {
+                if (readFlags != ReadCdFieldSubheader)
+                {
+                    readFlags &= ~ReadCdFieldSubheader;
+                }
+            }
+            else if (type == M2TrackType.Mode2)
+            {
+                readFlags &= ~ReadCdFieldEcc;
+                if (readFlags != ReadCdFieldSubheader)
+                {
+                    readFlags &= ~ReadCdFieldSubheader;
+                }
+            }
+            else if (type == M2TrackType.Mode2Form2 || mode2Form == 2)
+            {
+                readFlags &= ~ReadCdFieldEcc;
+            }
+
+            if (illegalCombo || (lastTrackType is not null && readFlags != lastReadCdFlags))
+            {
+                FailReadCd(SenseAscIllegalFieldInCdb);
+                return;
+            }
+
+            int c2ErrorCodes = (_readCdFlags >> 1) & 0x03;
+            bool requestedC2 = c2ErrorCodes == 1;
+            bool requestedC2Block = c2ErrorCodes == 2;
+            if (requestedC2 || requestedC2Block)
+            {
+                transfer += 294;
+            }
+
+            if (requestedC2Block)
+            {
+                transfer += 2;
+            }
+
+            bool userData = (readFlags & ReadCdFieldUserData) != 0;
+            bool header = (readFlags & ReadCdFieldHeader) != 0;
+            bool subheader = (readFlags & ReadCdFieldSubheader) != 0;
+            bool sync = (readFlags & ReadCdFieldSync) != 0;
+            bool ecc = (readFlags & ReadCdFieldEcc) != 0;
             if (type == M2TrackType.Audio)
             {
                 if (userData)
@@ -1860,7 +2010,7 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
                     transfer += 2352;
                 }
             }
-            else if (type == M2TrackType.Mode1)
+            else if (type is M2TrackType.Mode1 or M2TrackType.Mode1Raw)
             {
                 if (sync)
                 {
@@ -1882,7 +2032,7 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
                     transfer += 288;
                 }
             }
-            else if (type == M2TrackType.Mode1Raw)
+            else if (type == M2TrackType.Mode2)
             {
                 if (sync)
                 {
@@ -1896,15 +2046,10 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
 
                 if (userData)
                 {
-                    transfer += 2048;
-                }
-
-                if (ecc)
-                {
-                    transfer += 288;
+                    transfer += 2336;
                 }
             }
-            else
+            else if (type == M2TrackType.Mode2Form1 || mode2Form == 1)
             {
                 if (sync)
                 {
@@ -1925,11 +2070,113 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
                 {
                     transfer += 2048;
                 }
+
+                if (ecc)
+                {
+                    transfer += 280;
+                }
             }
+            else if (type == M2TrackType.Mode2Form2 || mode2Form == 2)
+            {
+                if (sync)
+                {
+                    transfer += 12;
+                }
+
+                if (header)
+                {
+                    transfer += 4;
+                }
+
+                if (subheader)
+                {
+                    transfer += 8;
+                }
+
+                if (userData)
+                {
+                    transfer += 2328;
+                }
+            }
+
+            if (transfer > int.MaxValue)
+            {
+                FailReadCd(SenseAscIllegalFieldInCdb);
+                return;
+            }
+
+            lastTrackType = type;
+            lastReadCdFlags = (byte)readFlags;
         }
 
-        _readCdFlags = (byte)flags;
-        _transferLength = checked((int)transfer);
+        _readCdFlags = (byte)(lastReadCdFlags | (_readCdFlags & ~0xF8));
+        _curSubblock = 0;
+        _phase = M2ScsiPhase.DataIn;
+        _statusCode = ScsiGood;
+        _transferLength = (int)transfer;
+    }
+
+    private void FailReadCd(byte senseAsc)
+    {
+        _senseKey = SenseKeyIllegalRequest;
+        _senseAsc = senseAsc;
+        _senseAscq = 0;
+        _phase = M2ScsiPhase.Status;
+        _statusCode = ScsiCheckCondition;
+        _transferLength = 0;
+    }
+
+    private int ReadMode2Form(uint lba, M2TrackType type)
+    {
+        if (type == M2TrackType.Mode2Raw)
+        {
+            return _disc.ReadRawSector(lba, _scratch)
+                ? ((_scratch[0x12] >> 5) & 1) + 1
+                : 0;
+        }
+
+        if (type == M2TrackType.Mode2FormMix)
+        {
+            return _disc.ReadRawSector(lba, _scratch)
+                ? ((_scratch[2] >> 5) & 1) + 1
+                : 0;
+        }
+
+        return type switch
+        {
+            M2TrackType.Mode2Form1 => 1,
+            M2TrackType.Mode2Form2 => 2,
+            _ => 0,
+        };
+    }
+
+    private static bool MatchesExpectedSectorType(int expected, M2TrackType type, int mode2Form)
+    {
+        return expected switch
+        {
+            1 => type == M2TrackType.Audio,
+            2 => type is M2TrackType.Mode1 or M2TrackType.Mode1Raw,
+            3 => type == M2TrackType.Mode2,
+            4 => type == M2TrackType.Mode2Form1 || mode2Form == 1,
+            5 => type == M2TrackType.Mode2Form2 || mode2Form == 2,
+            _ => true,
+        };
+    }
+
+    private static bool IsIllegalReadCdCombo(int flags)
+    {
+        return flags == (ReadCdFieldHeader | ReadCdFieldEcc)
+            || flags == (ReadCdFieldSubheader | ReadCdFieldEcc)
+            || flags == (ReadCdFieldHeader | ReadCdFieldSubheader | ReadCdFieldEcc)
+            || flags == (ReadCdFieldSync | ReadCdFieldEcc)
+            || flags == (ReadCdFieldSync | ReadCdFieldUserData)
+            || flags == (ReadCdFieldSync | ReadCdFieldUserData | ReadCdFieldEcc)
+            || flags == (ReadCdFieldSync | ReadCdFieldHeader | ReadCdFieldEcc)
+            || flags == (ReadCdFieldSync | ReadCdFieldSubheader)
+            || flags == (ReadCdFieldSync | ReadCdFieldSubheader | ReadCdFieldEcc)
+            || flags == (ReadCdFieldSync | ReadCdFieldSubheader | ReadCdFieldUserData)
+            || flags == (ReadCdFieldSync | ReadCdFieldSubheader | ReadCdFieldUserData | ReadCdFieldEcc)
+            || flags == (ReadCdFieldSync | ReadCdFieldHeader | ReadCdFieldSubheader | ReadCdFieldEcc);
     }
 
     private void ReadData(byte[] data, int dataLength)
@@ -1942,14 +2189,25 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
                 WriteAscii(data.AsSpan(8, 28), _download ? "MATSHITA CD98Q4 DOWNLOADGS0N" : System.Text.Encoding.ASCII.GetString(_firmware, FirmwareIdentityOffset, 28));
                 break;
             case CommandReadBuffer:
-                if (_bufferOffsetFirmware >= 0 && _bufferOffsetFirmware < _firmware.Length)
                 {
-                    int count = Math.Min(dataLength, _firmware.Length - _bufferOffsetFirmware);
-                    Array.Copy(_firmware, _bufferOffsetFirmware, data, 0, count);
-                    _bufferOffsetFirmware += dataLength;
-                }
+                    int writable = Math.Min(Math.Max(0, dataLength), data.Length);
+                    if (writable > 0)
+                    {
+                        Array.Clear(data, 0, writable);
+                    }
 
-                break;
+                    if (_bufferOffsetFirmware >= 0 && _bufferOffsetFirmware < _firmware.Length && writable > 0)
+                    {
+                        int count = Math.Min(writable, _firmware.Length - _bufferOffsetFirmware);
+                        if (count > 0)
+                        {
+                            Array.Copy(_firmware, _bufferOffsetFirmware, data, 0, count);
+                        }
+                    }
+
+                    _bufferOffsetFirmware = AdvanceFirmwareOffset(_bufferOffsetFirmware, dataLength);
+                    break;
+                }
             default:
                 ReadMmcData(data, dataLength);
                 break;
@@ -2030,8 +2288,16 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
                 return;
             }
 
-            int copy = Math.Min(_sectorBytes, remaining);
-            Array.Copy(_scratch, 0, data, index, copy);
+            int copy = Math.Min(_sectorBytes, Math.Min(remaining, data.Length - index));
+            if (copy > 0)
+            {
+                int offset = (int)_curSubblock * _sectorBytes;
+                if (offset < 2048)
+                {
+                    Array.Copy(_scratch, offset, data, index, Math.Min(copy, 2048 - offset));
+                }
+            }
+
             index += _sectorBytes;
             remaining -= _sectorBytes;
             _curSubblock++;
@@ -2051,11 +2317,62 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
         int index = 0;
         int remaining = dataLength;
         uint flags = _readCdFlags;
-        bool sync = (flags & 0x80) != 0;
-        bool header = (flags & 0x20) != 0;
-        bool subheader = (flags & 0x40) != 0;
-        bool ecc = (flags & 0x08) != 0;
-        bool userData = (flags & 0x10) != 0;
+        if (flags == 0)
+        {
+            int clear = Math.Min(Math.Max(0, dataLength), data.Length);
+            if (clear > 0)
+            {
+                Array.Clear(data, 0, clear);
+            }
+
+            return;
+        }
+
+        int c2ErrorCodes = (int)((flags >> 1) & 0x03);
+        bool requestedC2 = c2ErrorCodes == 1;
+        bool requestedC2Block = c2ErrorCodes == 2;
+        bool sync = (flags & ReadCdFieldSync) != 0;
+        bool header = (flags & ReadCdFieldHeader) != 0;
+        bool subheader = (flags & ReadCdFieldSubheader) != 0;
+        bool ecc = (flags & ReadCdFieldEcc) != 0;
+        bool userData = (flags & ReadCdFieldUserData) != 0;
+        int limit = Math.Min(dataLength, data.Length);
+
+        void AppendZeros(int count)
+        {
+            int writable = Math.Min(count, Math.Max(0, limit - index));
+            if (writable > 0)
+            {
+                Array.Clear(data, index, writable);
+            }
+
+            index += count;
+            remaining -= count;
+        }
+
+        void Append(byte[] source, int sourceOffset, int count)
+        {
+            int writable = Math.Min(count, Math.Max(0, limit - index));
+            if (writable > 0)
+            {
+                int available = Math.Max(0, Math.Min(count, source.Length - sourceOffset));
+                int copy = Math.Min(writable, available);
+                if (copy > 0)
+                {
+                    Array.Copy(source, sourceOffset, data, index, copy);
+                }
+
+                if (copy < writable)
+                {
+                    Array.Clear(data, index + copy, writable - copy);
+                }
+            }
+
+            index += count;
+            remaining -= count;
+        }
+
+        byte[] fakeSync = [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00];
         while (remaining > 0 && _blocks > 0)
         {
             int track = (int)_disc.GetTrack(_lba);
@@ -2065,81 +2382,152 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
                 return;
             }
 
-            int start = index;
-            if (type == M2TrackType.Audio)
+            int mode2Form = type switch
             {
-                if (userData)
-                {
-                    int copy = Math.Min(2352, remaining);
-                    Array.Copy(_scratch, 0, data, index, copy);
-                    index += 2352;
-                    remaining -= 2352;
-                }
-            }
-            else
+                M2TrackType.Mode2Raw => ((_scratch[0x12] >> 5) & 1) + 1,
+                M2TrackType.Mode2FormMix => ((_scratch[2] >> 5) & 1) + 1,
+                M2TrackType.Mode2Form1 => 1,
+                M2TrackType.Mode2Form2 => 2,
+                _ => 0,
+            };
+            int startIndex = index;
+            bool syntheticHeader = type is M2TrackType.Mode2
+                or M2TrackType.Mode2Form1
+                or M2TrackType.Mode2Form2
+                or M2TrackType.Mode2FormMix;
+
+            if (sync)
             {
-                bool mode2 = type is M2TrackType.Mode2 or M2TrackType.Mode2Raw or M2TrackType.Mode2Form1 or M2TrackType.Mode2Form2 or M2TrackType.Mode2FormMix;
-                int payloadOffset = mode2 ? 24 : 16;
-                if (type == M2TrackType.Mode2)
+                if (syntheticHeader)
                 {
-                    payloadOffset = 16;
+                    Append(fakeSync, 0, 12);
                 }
-
-                if (sync)
+                else
                 {
-                    for (int i = 0; i < 12; i++)
-                    {
-                        data[index++] = mode2 ? (byte)(i == 0 || i == 11 ? 0 : 0xFF) : _scratch[i];
-                    }
-
-                    remaining -= 12;
-                }
-
-                if (header)
-                {
-                    for (int i = 0; i < 4; i++)
-                    {
-                        data[index++] = mode2 ? (i == 3 ? (byte)2 : _scratch[12 + i]) : _scratch[12 + i];
-                    }
-
-                    remaining -= 4;
-                }
-
-                if (subheader)
-                {
-                    for (int i = 0; i < 8; i++)
-                    {
-                        data[index++] = mode2 ? _scratch[16 + i] : (byte)0;
-                    }
-
-                    remaining -= 8;
-                }
-
-                if (userData)
-                {
-                    int copy = Math.Min(2048, remaining);
-                    Array.Copy(_scratch, payloadOffset, data, index, copy);
-                    index += 2048;
-                    remaining -= 2048;
-                }
-
-                if (ecc)
-                {
-                    int copy = Math.Min(288, remaining > 0 ? remaining : 0);
-                    if (copy > 0)
-                    {
-                        Array.Copy(_scratch, 16 + 2048, data, index, Math.Min(copy, 288));
-                    }
-
-                    index += 288;
-                    remaining -= 288;
+                    Append(_scratch, 0, 12);
                 }
             }
 
-            _ = start;
+            if (header)
+            {
+                if (syntheticHeader)
+                {
+                    uint msf = ToMsf((int)_lba);
+                    byte[] headerBytes = [(byte)(msf >> 16), (byte)(msf >> 8), (byte)msf, 2];
+                    Append(headerBytes, 0, 4);
+                }
+                else
+                {
+                    Append(_scratch, 12, 4);
+                }
+            }
+
+            if (subheader)
+            {
+                if (type == M2TrackType.Mode2Raw)
+                {
+                    Append(_scratch, 16, 8);
+                }
+                else if (type == M2TrackType.Mode2FormMix)
+                {
+                    Append(_scratch, 0, 8);
+                }
+                else if (type is M2TrackType.Mode2Form1 or M2TrackType.Mode2Form2)
+                {
+                    byte[] subheaderBytes = new byte[8];
+                    if (type == M2TrackType.Mode2Form2)
+                    {
+                        subheaderBytes[2] = 0x20;
+                        subheaderBytes[6] = 0x20;
+                    }
+
+                    Append(subheaderBytes, 0, 8);
+                }
+            }
+
+            if (userData)
+            {
+                switch (type)
+                {
+                    case M2TrackType.Audio:
+                        Append(_scratch, 0, 2352);
+                        break;
+                    case M2TrackType.Mode1:
+                    case M2TrackType.Mode1Raw:
+                        Append(_scratch, 16, 2048);
+                        break;
+                    case M2TrackType.Mode2Raw:
+                        if (mode2Form == 1)
+                        {
+                            Append(_scratch, 24, 2048);
+                        }
+                        else if (mode2Form == 2)
+                        {
+                            Append(_scratch, 24, 2328);
+                        }
+
+                        break;
+                    case M2TrackType.Mode2FormMix:
+                        if (mode2Form == 1)
+                        {
+                            Append(_scratch, 8, 2048);
+                        }
+                        else if (mode2Form == 2)
+                        {
+                            Append(_scratch, 8, 2328);
+                        }
+
+                        break;
+                    case M2TrackType.Mode2:
+                        Append(_scratch, 0, 2336);
+                        break;
+                    case M2TrackType.Mode2Form1:
+                        Append(_scratch, 0, 2048);
+                        break;
+                    case M2TrackType.Mode2Form2:
+                        Append(_scratch, 0, 2324);
+                        AppendZeros(4);
+                        break;
+                }
+            }
+
+            if (ecc)
+            {
+                if (type is M2TrackType.Mode1 or M2TrackType.Mode1Raw)
+                {
+                    Append(_scratch, 16 + 2048, 288);
+                }
+                else if (type == M2TrackType.Mode2Raw && mode2Form == 1)
+                {
+                    Append(_scratch, 24 + 2048, 280);
+                }
+                else if (type == M2TrackType.Mode2FormMix && mode2Form == 1)
+                {
+                    Append(_scratch, 8 + 2048, 280);
+                }
+                else
+                {
+                    AppendZeros(280);
+                }
+            }
+
+            if (requestedC2 || requestedC2Block)
+            {
+                AppendZeros(294);
+            }
+
+            if (requestedC2Block)
+            {
+                AppendZeros(2);
+            }
+
             _lba++;
             _blocks--;
             _lastLba = _lba;
+            if (index == startIndex)
+            {
+                break;
+            }
         }
     }
 
@@ -2463,12 +2851,16 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
             case CommandWriteBuffer:
                 {
                     int count = dataLength - 32;
-                    if (count > 0 && _bufferOffsetFirmware >= 0 && _bufferOffsetFirmware + count <= _firmware.Length)
+                    if (count > 0 && _bufferOffsetFirmware >= 0 && _bufferOffsetFirmware < _firmware.Length)
                     {
-                        Array.Copy(data, 32, _firmware, _bufferOffsetFirmware, count);
+                        int copy = Math.Min(count, Math.Min(_firmware.Length - _bufferOffsetFirmware, data.Length - 32));
+                        if (copy > 0)
+                        {
+                            Array.Copy(data, 32, _firmware, _bufferOffsetFirmware, copy);
+                        }
                     }
 
-                    _bufferOffsetFirmware += dataLength;
+                    _bufferOffsetFirmware = AdvanceFirmwareOffset(_bufferOffsetFirmware, dataLength);
                     break;
                 }
 
@@ -2501,16 +2893,22 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
             case CommandModeSelect6:
             case CommandModeSelect10:
                 {
-                    int len = dataLength;
+                    int len = Math.Min(Math.Max(0, dataLength), data.Length);
+                    int headerLength = _command[0] == CommandModeSelect6 ? 4 : 8;
+                    if (len < headerLength)
+                    {
+                        break;
+                    }
+
                     int reserved = _command[0] == CommandModeSelect6 ? data[0] + 1 : GetU16Be(data, 0) + 2;
-                    if (len != reserved)
+                    if (dataLength != reserved)
                     {
                         Trace?.Invoke(FormattableString.Invariant($"T10MMC: reserved length={reserved} ({dataLength})"));
                     }
 
                     int bdlen = _command[0] == CommandModeSelect6 ? data[3] : GetU16Be(data, 6);
-                    int ptr = _command[0] == CommandModeSelect6 ? 4 : 8;
-                    if (bdlen == 8)
+                    int ptr = headerLength;
+                    if (bdlen == 8 && ptr + 8 <= len)
                     {
                         int blen = (int)GetU24Be(data, ptr + 5);
                         if (blen == 512)
@@ -2526,11 +2924,11 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
                     }
 
                     ptr += bdlen;
-                    while (ptr < len && ptr + 1 < data.Length)
+                    while (ptr >= 0 && ptr + 1 < len)
                     {
                         int page = data[ptr] & 0x3F;
                         int pageLen = data[ptr + 1];
-                        if (page == 0x0E && ptr + 11 < len && ptr + 11 < data.Length)
+                        if (page == 0x0E && ptr + 11 < len)
                         {
                             _sotc = (byte)((data[ptr + 2] >> 1) & 1);
                             _audioVolumeLeft = data[ptr + 9];
@@ -2549,6 +2947,22 @@ public sealed class M2Cr589 : IM2BusDevice, IM2Stateful
                 }
 
         }
+    }
+
+    private static int AdvanceFirmwareOffset(int offset, int delta)
+    {
+        if (delta <= 0)
+        {
+            return offset;
+        }
+
+        long next = (long)offset + delta;
+        if (next >= FirmwareBufferLength)
+        {
+            return FirmwareBufferLength;
+        }
+
+        return (int)next;
     }
 
     internal void StartAudio(uint startLba, uint blocks)

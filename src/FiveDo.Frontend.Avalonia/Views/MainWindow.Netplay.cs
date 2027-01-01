@@ -639,20 +639,30 @@ public partial class MainWindow
         UpdateNetplayStatus();
         if (netplay is not null)
         {
-            // A user-initiated stop is a clean peer stop, not a crash. The remote maps
-            // PeerStopped to Completed so it does not open the reconnect flow.
-            netplay.Session.Stop(NetplayByeReason.PeerStopped);
-            _runner?.ReplacePbusSource(_input);
-            if (_machine is not null)
+            try
             {
-                _runner?.Invoke(() =>
+                // A user-initiated stop is a clean peer stop, not a crash. The remote maps
+                // PeerStopped to Completed so it does not open the reconnect flow.
+                netplay.Session.Stop(NetplayByeReason.PeerStopped);
+                SetPbusSource(_input);
+                if (_machine is not null)
                 {
-                    UpdateAudioSinkCore();
-                    _machine.BeforeFrame = netplay.PreviousBeforeFrame;
-                });
-            }
+                    void RestoreMachine()
+                    {
+                        UpdateAudioSinkCore();
+                        _machine.BeforeFrame = netplay.PreviousBeforeFrame;
+                    }
 
-            netplay.Session.Dispose();
+                    if (!TryInvokeCore(RestoreMachine))
+                    {
+                        RestoreMachine();
+                    }
+                }
+            }
+            finally
+            {
+                netplay.Session.Dispose();
+            }
         }
 
         if (!keepListener)

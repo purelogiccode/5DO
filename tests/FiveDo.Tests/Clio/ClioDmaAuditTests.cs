@@ -76,7 +76,7 @@ public sealed class ClioDmaAuditTests
         Assert.Equal(0u, clio.Peek(0x40) & (1u << 29));
         Assert.Equal(0x100000u, clio.Peek(0x304) & 0x100000u);
 
-        clio.Poke(0x410, 0);
+        clio.ClearDipirOnSoftReset();
         clio.Poke(0x304, 0x100000);
 
         Assert.Equal(0x44u, memory.Ram.Read8(0x1000));
@@ -148,7 +148,7 @@ public sealed class ClioDmaAuditTests
         clio.Poke(0x304, 0x100000);
         Assert.Contains("clio dma-blocked f=7", trace.ToString(), StringComparison.Ordinal);
 
-        clio.Poke(0x410, 0);
+        clio.ClearDipirOnSoftReset();
         clio.Poke(0x304, 0x100000);
 
         var text = trace.ToString();
@@ -156,5 +156,63 @@ public sealed class ClioDmaAuditTests
         Assert.Contains("clio dma-done f=7", text, StringComparison.Ordinal);
         Assert.Contains("target=00001004", text, StringComparison.Ordinal);
         Assert.Contains("fiq=29", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void XbusDma_IgnoresGuestWritesToDipirLatchesInOperaMode()
+    {
+        var memory = new FiveDoMemory();
+        var madam = new MadamChip();
+        madam.Poke(0x540, 0x1000);
+        madam.Poke(0x544, 3);
+        var xbus = new FakeClioXbus();
+        xbus.EnqueueData(0x11, 0x22, 0x33, 0x44);
+        var clio = new ClioChip
+        {
+            Ram = memory.Ram,
+            Madam = madam,
+            Xbus = xbus,
+            OperaDipirEnabled = true,
+        };
+        clio.XbusMediaAccess(0);
+
+        clio.Poke(0x410, 0);
+
+        Assert.Equal(0x8000u, clio.Peek(0x410));
+        Assert.True(clio.XbusAccessAborts(0, 0x580));
+    }
+
+    [Fact]
+    public void XbusDma_RetriesOnTheNextTickAfterDipirClears()
+    {
+        var memory = new FiveDoMemory();
+        var madam = new MadamChip();
+        madam.Poke(0x540, 0x1000);
+        madam.Poke(0x544, 3);
+        var xbus = new FakeClioXbus();
+        xbus.EnqueueData(0x11, 0x22, 0x33, 0x44);
+        var clio = new ClioChip
+        {
+            Ram = memory.Ram,
+            Madam = madam,
+            Xbus = xbus,
+            OperaDipirEnabled = true,
+        };
+        clio.XbusMediaAccess(0);
+        clio.Poke(0x304, 0x100000);
+
+        Assert.Equal(0u, memory.Ram.Read32(0x1000));
+        Assert.Equal(0x100000u, clio.Peek(0x304) & 0x100000u);
+
+        clio.ClearDipirOnSoftReset();
+        clio.RetryXbusDma();
+
+        Assert.Equal(0x44u, memory.Ram.Read8(0x1000));
+        Assert.Equal(0x33u, memory.Ram.Read8(0x1001));
+        Assert.Equal(0x22u, memory.Ram.Read8(0x1002));
+        Assert.Equal(0x11u, memory.Ram.Read8(0x1003));
+        Assert.Equal(0xFFFFFFFCu, madam.Peek(0x544));
+        Assert.Equal(1u << 29, clio.Peek(0x40) & (1u << 29));
+        Assert.Equal(0u, clio.Peek(0x304) & 0x100000u);
     }
 }

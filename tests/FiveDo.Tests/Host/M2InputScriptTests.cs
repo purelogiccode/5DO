@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using FiveDo.Host.M2;
+using FiveDo.Input;
 using FiveDo.M2;
 
 namespace FiveDo.Tests.Host;
@@ -47,6 +48,30 @@ public sealed class M2InputScriptTests
         Assert.True(gun.Player1.Trigger);
         Assert.True(gun.Player1.Reload);
         Assert.True(gun.Player1.AimUp);
+        Assert.Equal(M2LightGunInput.ButtonTrigger, gun.LightGun.Buttons);
+        Assert.Equal(PbusChainEncoder.LightgunCounter(320, 120) & 0x000F_FFFFu, gun.LightGun.Counter);
+        Assert.Equal((byte)1, gun.LightGun.LinePulseCount);
+    }
+
+    [Fact]
+    public void Parse_LightGunWithoutTriggerLeavesLinePulseZeroAndSetsCounter()
+    {
+        System.Collections.Generic.IReadOnlyList<M2InputScriptEntry> entries = M2InputScript.Parse(
+            """
+            0 @lightgun 100 60
+            10 @lightgun 400 300 fire
+            """);
+
+        Assert.Equal(2, entries.Count);
+        M2InputState idle = entries[0].State;
+        Assert.Equal(0u, idle.LightGun.Buttons);
+        Assert.Equal((byte)0, idle.LightGun.LinePulseCount);
+        Assert.Equal(PbusChainEncoder.LightgunCounter(100, 60) & 0x000F_FFFFu, idle.LightGun.Counter);
+
+        M2InputState fired = entries[1].State;
+        Assert.Equal(M2LightGunInput.ButtonTrigger, fired.LightGun.Buttons);
+        Assert.Equal((byte)1, fired.LightGun.LinePulseCount);
+        Assert.Equal(PbusChainEncoder.LightgunCounter(400, 300) & 0x000F_FFFFu, fired.LightGun.Counter);
     }
 
     [Fact]

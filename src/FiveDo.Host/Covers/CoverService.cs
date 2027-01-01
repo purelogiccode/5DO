@@ -365,11 +365,22 @@ public sealed class CoverService : IDisposable
     public void ClearCache()
     {
         ThrowIfDisposed();
-        _store.Clear();
-        lock (_localGate)
+        _catalogGate.Wait();
+        try
         {
-            _directoryIndexes.Clear();
-            _coverDirectoryIndex = null;
+            _store.Clear();
+            _catalog = null;
+            _index = null;
+            _metadata = new CoverCatalogCacheMetadata();
+            lock (_localGate)
+            {
+                _directoryIndexes.Clear();
+                _coverDirectoryIndex = null;
+            }
+        }
+        finally
+        {
+            _catalogGate.Release();
         }
     }
 

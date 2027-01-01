@@ -177,6 +177,65 @@ public partial class MainWindow
         };
     }
 
+    /// <summary>
+    /// Runs an action on the core runner, returning false instead of throwing when the
+    /// runner is stopping or faulted and cannot safely pause for the action.
+    /// </summary>
+    private bool TryInvokeCore(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (_runner is null)
+        {
+            action();
+            return true;
+        }
+
+        var ran = false;
+        try
+        {
+            _runner.Invoke(() =>
+            {
+                ran = true;
+                action();
+            });
+            return true;
+        }
+        catch (InvalidOperationException exception) when (!ran)
+        {
+            _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
+                exception,
+                "The core thread is still stopping; the action was skipped.");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Replaces the machine input source through the runner so its latency wrapper and
+    /// netplay routing are preserved, falling back inline when the core is not running.
+    /// </summary>
+    private void SetPbusSource(IPbusSource? source)
+    {
+        if (_runner is not null)
+        {
+            try
+            {
+                _runner.ReplacePbusSource(source);
+                return;
+            }
+            catch (InvalidOperationException exception)
+            {
+                _logger.ForCategory(LogCategory.Host).WithoutBugReport().Warning(
+                    exception,
+                    "The input source could not be swapped through the stopping core thread.");
+            }
+        }
+
+        if (_machine is not null)
+        {
+            _machine.PbusSource = source;
+        }
+    }
+
     private static bool MachineTuningMatches(
         FiveDoMachine machine,
         AppSettings effective,
@@ -241,6 +300,11 @@ public partial class MainWindow
                 SetPlayState(running: false);
                 StatusText.Text = $"Emulation error: {exception.Message}";
                 _logger.ForCategory(LogCategory.Machine).Error(exception, "Emulation fault.");
+                if (_netplay is not null)
+                {
+                    AsyncEvent.Run(() => StopNetplayAsync(), "stopping netplay after an emulation fault");
+                }
+
                 StopMp4Recording();
                 StopGifRecording();
                 StopAudioRecording();

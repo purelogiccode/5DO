@@ -450,6 +450,18 @@ public sealed class FiveDoMemory : IAddressBus, IRam, IPcAdjustSource, IRomSelec
         }
     }
 
+    /// <summary>Reasserts the BIOS overlay for a soft reset without changing the selected ROM bank.</summary>
+    public void SoftReset()
+    {
+        var changed = !_romOverlay;
+        _pcAdjustPending = false;
+        _romOverlay = true;
+        if (changed)
+        {
+            RomChangedHook?.Invoke();
+        }
+    }
+
     byte IRam.Read8(uint offset)
     {
         return ReadRam8(offset);

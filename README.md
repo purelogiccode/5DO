@@ -97,14 +97,14 @@ bundles; see [Create3doM2Core.md](docs/Create3doM2Core.md) and
 - **Managed from top to bottom.** The ARM60 CPU, CLIO, MADAM/CEL, DSP, SPORT, VDLP,
   XBUS, CD-ROM, storage, audio, and input paths are pure C#. No native emulator DLL,
   no C++/CLI, and no P/Invoke into FreeDOCore.
-- **3DO M2 sibling core (research branch).** `FiveDo.M2` is a pure C# sibling core for
+- **3DO M2 sibling core.** `FiveDo.M2` is a pure C# sibling core for
   the Konami M2 arcade board and the home FZ-35S/prototype track: PowerPC 602
   interpreter/JIT/MMU, BDA/VDU/Triangle Engine, DSPP/YMZ280B/CD-DA audio, MPEG-1 video
   and Layer II audio decoders, CDE/LCCD/ATAPI and home storage/control-port devices. All
   six Konami sets boot to attract with MAME-aligned checkpoints, several reach gameplay
   with save/resume parity, and signed home prototypes boot to 480i banner/attract
-  frames. A preliminary desktop entry (**File > Boot 3DO M2 Set...**) runs M2 inside the
-  unified main emulation view with raw-frame presentation, remappable
+  frames. **File > Boot 3DO M2 Set...** runs M2 inside the unified main emulation view
+  with raw-frame presentation, remappable
   keyboard/mouse/gamepad input and M2 input profiles (**Emulation > 3DO M2 Input...**),
   audio, 10-slot Save/Load State, screenshots, NVRAM persistence, and an M2 save-slot/
   NVRAM manager (**Emulation > 3DO M2 Manager...**); the CLI adds
@@ -185,8 +185,8 @@ bundles; see [Create3doM2Core.md](docs/Create3doM2Core.md) and
 | Version | `1.28.3` (released 2026-12-27) |
 | Validated platform | **Windows x64, Linux x64, and macOS arm64 GPU**; Linux arm64 and Windows arm64 pass runtime smoke |
 | Build/publish targets | Windows/Linux x64+arm64 and macOS arm64 (DMG); Intel macOS is unsupported |
-| Automated tests | **4,045 tests** after merging the M2 branch with v1.28.3 (includes **245 M2 tests**) |
-| 3DO M2 sibling core | `research/3do-m2-core` branch: pure C# `FiveDo.M2` (state version 30), all six Konami arcade sets at attract/gameplay checkpoints, Battle Tryst FMV, home FZ-35S prototype boot; 5DO UI/CLI integration pending |
+| Automated tests | **4,090 tests** on `master` (includes **246 M2 tests**) |
+| 3DO M2 sibling core | Merged into `master`: pure C# `FiveDo.M2` (state version 30), all six Konami arcade sets at attract/gameplay checkpoints, Battle Tryst FMV, home FZ-35S prototype boot; integrated into desktop UI, CLI, library, diagnostics, and the five-bundle release workflows; deeper title and performance work remains open |
 | Optical media | 1,366 local CHDs opened and track-probed; **496 unique titles fully sector-verified**; 26-case BIOS matrix; 3 audio-only CHDs; `disc audio` exports CD-DA to WAV; physical Red Book CD-DA verified on a real drive |
 | Disc containers | ISO, BIN, CUE+BIN, CHD (parent/child), CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, and ISO/BIN/CUE+BIN inside ZIP/7z |
 | Save states | Per-game `<save>/<GAMEID>/slot-NN.*` directories with legacy migration, ten numbered slots plus a rolling autosave with validated startup resume; manual slots are never overwritten |
@@ -269,7 +269,7 @@ app; it now reports the missing files by name instead of crashing inside Skia.
   ISO/BIN/CUE/flat CHD.
 - IPS, BPS, and xdelta3/VCDIFF disc patches with CRC/SHA-256 checks, atomic output,
   `disc patch inspect`, and CHD extract-patch-re-encode.
-- 3DO M2 sibling core on the `research/3do-m2-core` branch: pure C# PowerPC 602
+- 3DO M2 sibling core (merged into `master`): pure C# PowerPC 602
   interpreter/JIT/protection-only TLB, BDA/VDU/Triangle Engine with compressed and regular
   `TEXLOAD`, DSPP/YMZ280B/CD-DA audio with MAME-compatible lofi resampling, MPEG-1 video
   and Layer II audio decoders, CDE/LCCD/CR589/ATAPI, EEPROM/timekeeper/Konami I/O, home
@@ -469,7 +469,7 @@ configurable for eight players in **Input**.
 | [5DO vs 4DO vs Phoenix](https://purelogiccode.github.io/5DO/CompatibilityComparison.html) | Unique-title compatibility matrix, verdicts, regressions, and evidence |
 | [Troubleshooting](https://purelogiccode.github.io/5DO/Troubleshooting.html) | Symptom-driven diagnosis and fixes |
 | [Developer guide](https://purelogiccode.github.io/5DO/DeveloperGuide.html) | Source map, invariants, extension points, and conventions |
-| [3DO M2 core](https://purelogiccode.github.io/5DO/Create3doM2Core.html) | M2 hardware model, implementation status, per-title evidence, and known gaps (research branch) |
+| [3DO M2 core](https://purelogiccode.github.io/5DO/Create3doM2Core.html) | M2 hardware model, implementation status, per-title evidence, and known gaps |
 | [Implementation plan](https://purelogiccode.github.io/5DO/ImplementationPlan.html) | Single checklist plan covering the 3DO baseline and the 3DO M2 sibling core |
 | [Wiki](https://github.com/purelogiccode/5DO/wiki) | Concise community guides and links into the full documentation |
 

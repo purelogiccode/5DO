@@ -141,7 +141,7 @@ public sealed class CdiNrgDiscImageTests
     }
 
     [Fact]
-    public void NrgImage_ReadsEtn2EntriesWithA28ByteStride()
+    public void NrgImage_ReadsEtn2EntriesWithA32ByteStride()
     {
         using var folder = new ImageFolder();
         string path = folder.PathFor("etn2.nrg");
@@ -156,6 +156,35 @@ public sealed class CdiNrgDiscImageTests
         var sector = new byte[2048];
         image.ReadSector(2, sector);
         Assert.Equal(ExpectedSector(2), sector);
+    }
+
+    [Fact]
+    public void NrgImage_RejectsAnOversizedSinfTrackCountAsInvalidData()
+    {
+        using var folder = new ImageFolder();
+        string path = folder.PathFor("bad-sinf.nrg");
+        var body = new List<byte>();
+        body.AddRange(BuildImageSector(0, NrgTrackMode.Data, 2048, 2048));
+        var metadata = new List<byte>();
+        metadata.AddRange("ETN2"u8.ToArray());
+        metadata.AddRange(BigEndian(32u));
+        metadata.AddRange(BigEndian(0ul));
+        metadata.AddRange(BigEndian(2048ul));
+        metadata.AddRange(BigEndian(0u));
+        metadata.AddRange(BigEndian(0u));
+        metadata.AddRange(BigEndian(0ul));
+        metadata.AddRange("SINF"u8.ToArray());
+        metadata.AddRange(BigEndian(4u));
+        metadata.AddRange(BigEndian(uint.MaxValue));
+        metadata.AddRange("END!"u8.ToArray());
+        metadata.AddRange(BigEndian(0u));
+        int metadataOffset = body.Count;
+        body.AddRange(metadata);
+        body.AddRange("NERO"u8.ToArray());
+        body.AddRange(BigEndian((uint)metadataOffset));
+        File.WriteAllBytes(path, [.. body]);
+
+        Assert.Throws<InvalidDataException>(() => NrgImage.Open(path));
     }
 
     [Fact]
@@ -662,15 +691,14 @@ public sealed class CdiNrgDiscImageTests
             body.AddRange(BuildImageSector(lba, mode, bytesPerSector, bytesPerSector));
         }
 
-        // ETN2 entry: 8-byte offset, 8-byte length, 3 reserved bytes, 1 mode byte,
-        // 4-byte start LBA, and 4 unknown bytes.
+        // ETN2 entry: 8-byte offset, 8-byte length, big-endian 4-byte mode,
+        // 4-byte start LBA, and 8 trailing/unknown bytes.
         var payload = new List<byte>();
         payload.AddRange(BigEndian(0ul));
         payload.AddRange(BigEndian((ulong)(sectorCount * bytesPerSector)));
-        payload.AddRange(new byte[3]);
-        payload.Add((byte)mode);
+        payload.AddRange(BigEndian((uint)mode));
         payload.AddRange(BigEndian(0u));
-        payload.AddRange(BigEndian(0u));
+        payload.AddRange(BigEndian(0ul));
 
         var metadata = new List<byte>();
         metadata.AddRange("ETN2"u8.ToArray());

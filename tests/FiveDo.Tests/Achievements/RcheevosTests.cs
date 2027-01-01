@@ -319,6 +319,45 @@ public sealed class RcheevosTests
     }
 
     [Fact]
+    public void ConditionValueKeepsEveryDollarSeparatedClause()
+    {
+        var memory = new TestMemory([7, 9, 11]);
+        RcValue two = RcValue.Parse("M:0xH0000$M:0xH0001");
+        RcValue three = RcValue.Parse("M:0xH0000$M:0xH0001$M:0xH0002");
+
+        Assert.Equal(9, two.Evaluate(memory.Peek, memory));
+        Assert.Equal(11, three.Evaluate(memory.Peek, memory));
+    }
+
+    [Fact]
+    public void LegacyValueKeepsSubSourceValueWhenAppendingMeasuredDummy()
+    {
+        var memory = new TestMemory([5]);
+
+        RcValue value = RcValue.Parse("0xH0000*-1");
+
+        Assert.Equal(-5, value.Evaluate(memory.Peek, memory));
+    }
+
+    [Fact]
+    public void RichPresenceSkipsCommentOnlyLinesInLookupAndDisplay()
+    {
+        const string script =
+            "Lookup:Mode\n"
+            + "// lookup comment\n"
+            + "0=Menu\n"
+            + "1=Playing\n"
+            + "\n"
+            + "Display:\n"
+            + "// display comment\n"
+            + "@Mode(0xH0000)";
+        var memory = new TestMemory([1]);
+        RcRichPresence presence = RcRichPresence.Parse(script);
+
+        Assert.Equal("Playing", presence.Evaluate(memory.Peek, memory));
+    }
+
+    [Fact]
     public void LeaderboardStartsSubmitsAndResets()
     {
         var memory = new TestMemory([0x00, 0x00, 0x05, 0x00]);

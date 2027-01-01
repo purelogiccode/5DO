@@ -192,6 +192,14 @@ public sealed class MemoryViewerSnapshotTests
     }
 
     [Fact]
+    public void ParseValue_ConvertsOverflowToFormatException()
+    {
+        Assert.Throws<FormatException>(() => MemoryViewerSearch.ParseValue("0xFFFFFFFFF"));
+        Assert.Throws<FormatException>(() => MemoryViewerSearch.ParseValue("0d9999999999"));
+        Assert.Throws<FormatException>(() => MemoryViewerSearch.ParseValue("FFFFFFFFF"));
+    }
+
+    [Fact]
     public void Search_RejectsMalformedQueries()
     {
         var memory = new FiveDoMemory();

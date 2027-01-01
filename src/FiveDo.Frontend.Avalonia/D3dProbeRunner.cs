@@ -468,18 +468,19 @@ internal static class D3dProbeRunner
         private const int SwShow = 5;
         private const int ErrorClassAlreadyExists = 1410;
 
+        private static readonly WndProc WindowProcDelegate = WindowProc;
+
         private nint _handle;
         private bool _closed;
 
         internal Win32ProbeWindow(int width, int height)
         {
-            WndProc windowProc = WindowProc;
             var className = $"5DODirect3DProbeWindow{Environment.ProcessId}";
             nint instance = GetModuleHandle(null);
             WndClassEx windowClass = new()
             {
                 CbSize = (uint)Marshal.SizeOf<WndClassEx>(),
-                LpfnWndProc = windowProc,
+                LpfnWndProc = WindowProcDelegate,
                 HInstance = instance,
                 HCursor = LoadCursor(0, IdiArrow),
                 LpszClassName = className,
@@ -553,7 +554,7 @@ internal static class D3dProbeRunner
             }
         }
 
-        private nint WindowProc(nint hwnd, uint message, nint wParam, nint lParam)
+        private static nint WindowProc(nint hwnd, uint message, nint wParam, nint lParam)
         {
             switch (message)
             {

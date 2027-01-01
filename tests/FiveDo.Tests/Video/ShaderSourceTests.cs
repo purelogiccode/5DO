@@ -82,6 +82,8 @@ public sealed class ShaderSourceTests
         Assert.Contains("fetchColor", source, StringComparison.Ordinal);
         Assert.Contains("allEq4", source, StringComparison.Ordinal);
         Assert.Contains("noneEq2", source, StringComparison.Ordinal);
+        Assert.Contains("all(equal(b, a0))", source, StringComparison.Ordinal);
+        Assert.Contains("!all(equal(b, a0))", source, StringComparison.Ordinal);
         Assert.Contains("subpixel", source, StringComparison.Ordinal);
         Assert.Equal(Count(source, '{'), Count(source, '}'));
         Assert.Equal(Count(source, '('), Count(source, ')'));
@@ -111,6 +113,7 @@ public sealed class ShaderSourceTests
         Assert.Contains("uScanline", source, StringComparison.Ordinal);
         Assert.Contains("uBloom", source, StringComparison.Ordinal);
         Assert.Contains("uBloomThreshold", source, StringComparison.Ordinal);
+        Assert.Contains("float bottom = uOutput.y - (uRect.y + uRect.w);", source, StringComparison.Ordinal);
         Assert.Contains("max(sampleColor - vec3(uBloomThreshold)", source, StringComparison.Ordinal);
     }
 
@@ -130,6 +133,7 @@ public sealed class ShaderSourceTests
         Assert.Contains("uniform sampler2D uFsr", rcas, StringComparison.Ordinal);
         Assert.Contains("uSharpness", rcas, StringComparison.Ordinal);
         Assert.Contains("0.1875", rcas, StringComparison.Ordinal);
+        Assert.Contains("float bottom = uOutput.y - (uRect.y + uRect.w);", rcas, StringComparison.Ordinal);
         Assert.Equal(Count(easu, '{'), Count(easu, '}'));
         Assert.Equal(Count(easu, '('), Count(easu, ')'));
         Assert.Equal(Count(rcas, '{'), Count(rcas, '}'));

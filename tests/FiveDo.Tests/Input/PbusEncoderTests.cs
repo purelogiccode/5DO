@@ -132,4 +132,24 @@ public sealed class PbusEncoderTests
         Assert.Equal(0x00, packet[2]);
         Assert.Equal(0x00, packet[3]);
     }
+
+    [Fact]
+    public void PbusSource_ClearsTransientMouseMotionAfterEncoding()
+    {
+        var source = new PbusSource();
+        source.SetDevice(0, InputDeviceType.Mouse);
+        source.Devices.SetMouse(
+            0,
+            new MouseState(10, -5, Left: true, Middle: false, Right: false, Shift: false));
+        var packet = new byte[PbusChainEncoder.MaxPacketSize];
+
+        _ = source.GetPbusData(packet);
+
+        Assert.Equal(0x49, packet[0]);
+        Assert.True((packet[1] & 0x80) != 0);
+        MouseState after = source.Devices.GetMouse(0);
+        Assert.Equal(0, after.DeltaX);
+        Assert.Equal(0, after.DeltaY);
+        Assert.True(after.Left);
+    }
 }

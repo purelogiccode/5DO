@@ -514,7 +514,7 @@ public sealed class AppSettingsStoreTests
         var path = Path.Combine(temp.Path, "settings.json");
         File.WriteAllText(
             path,
-            """{"SettingsVersion":1,"Renderer":9999,"CpuClockMultiplier":-1,"OsdOpacity":5.0,"OsdDurationMilliseconds":1,"CdAudioVolume":5.0,"LibraryCardSize":999,"RunAheadFrames":9,"FrameDelayFrames":99,"AudioSyncMilliseconds":9000}""");
+            """{"SettingsVersion":1,"Renderer":9999,"CpuClockMultiplier":-1,"OsdOpacity":5.0,"OsdDurationMilliseconds":1,"CdAudioVolume":5.0,"LibraryCardSize":999,"RunAheadFrames":9,"FrameDelayFrames":99,"AudioSyncMilliseconds":9000,"SaveSlotCount":0,"RewindSeconds":1,"FastForwardMultiplier":99,"Volume":5.0}""");
 
         AppSettings settings = AppSettingsStore.Load(path);
 
@@ -527,6 +527,10 @@ public sealed class AppSettingsStoreTests
         Assert.Equal(AppSettings.MaxRunAheadFrames, settings.RunAheadFrames);
         Assert.Equal(AppSettings.MaxFrameDelayFrames, settings.FrameDelayFrames);
         Assert.Equal(AppSettings.MaxAudioSyncMilliseconds, settings.AudioSyncMilliseconds);
+        Assert.Equal(1, settings.SaveSlotCount);
+        Assert.Equal(30, settings.RewindSeconds);
+        Assert.Equal(10, settings.FastForwardMultiplier);
+        Assert.Equal(1f, settings.Volume);
     }
 
     [Fact]

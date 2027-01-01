@@ -94,6 +94,23 @@ public sealed class DiscPatchTests
     }
 
     [Fact]
+    public void Bps_DecodesCanonicalActionLengthsAtAndAboveSixtyFour()
+    {
+        byte[] source = new byte[129];
+        for (var i = 0; i < source.Length; i++)
+        {
+            source[i] = (byte)i;
+        }
+
+        var actions = new List<byte>();
+        AddBpsAction(actions, command: 0, length: 64);
+        AddBpsAction(actions, command: 0, length: 65);
+        byte[] patch = BuildBps(source, source, actions);
+
+        Assert.Equal(source, DiscPatch.ApplyToBytes(source, patch));
+    }
+
+    [Fact]
     public void Bps_RejectsSourceSizeMismatch()
     {
         byte[] source = "ABCD"u8.ToArray();
@@ -543,19 +560,7 @@ public sealed class DiscPatchTests
 
     private static void AddBpsAction(List<byte> actions, int command, int length)
     {
-        if (length is >= 1 and <= 64)
-        {
-            actions.Add((byte)(((length - 1) << 2) | command));
-            if (length == 64)
-            {
-                AddBpsNumber(actions, length);
-            }
-
-            return;
-        }
-
-        actions.Add((byte)(0xFC | command));
-        AddBpsNumber(actions, length);
+        AddBpsNumber(actions, ((long)(length - 1) << 2) | (uint)command);
     }
 
     private static void AddBpsSigned(List<byte> actions, int value)

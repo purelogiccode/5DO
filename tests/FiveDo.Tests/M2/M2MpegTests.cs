@@ -147,6 +147,75 @@ public sealed class M2MpegTests
     }
 
     [Fact]
+    public void M2Mpeg_QuantTableRegistersPreserveLanesAndRoundTrip()
+    {
+        var mpeg = new M2Mpeg(new M2Scheduler(), new M2Memory(0x20000));
+
+        mpeg.WriteUInt32(0x200, 0x1122_3344u);
+        mpeg.WriteUInt32(0x240, 0xA1B2_C3D4u);
+        Assert.Equal(0x1122_3344u, mpeg.ReadUInt32(0x200));
+        Assert.Equal(0xA1B2_C3D4u, mpeg.ReadUInt32(0x240));
+
+        mpeg.WriteByte(0x201, 0xAA);
+        Assert.Equal(0x11AA_3344u, mpeg.ReadUInt32(0x200));
+        Assert.Equal(0xAA, mpeg.ReadByte(0x201));
+        Assert.Equal(0x11AA, mpeg.ReadUInt16(0x200));
+
+        mpeg.WriteUInt16(0x242, 0xBEEF);
+        Assert.Equal(0xA1B2_BEEFu, mpeg.ReadUInt32(0x240));
+        Assert.Equal(0xBEEF, mpeg.ReadUInt16(0x242));
+
+        mpeg.WriteUInt32(0x27C, 0x0102_0304u);
+        mpeg.WriteByte(0x27F, 0x99);
+        mpeg.WriteUInt16(0x27E, 0x7788);
+        Assert.Equal(0x0102_7788u, mpeg.ReadUInt32(0x27C));
+
+        var writer = new StateWriter();
+        mpeg.Save(writer);
+        var restored = new M2Mpeg(new M2Scheduler(), new M2Memory(0x20000));
+        restored.Load(new StateReader(writer.ToArray()));
+        Assert.Equal(0x11AA_3344u, restored.ReadUInt32(0x200));
+        Assert.Equal(0xA1B2_BEEFu, restored.ReadUInt32(0x240));
+        Assert.Equal(0x0102_7788u, restored.ReadUInt32(0x27C));
+    }
+
+    [Fact]
+    public void M2Mpeg_InterruptStatusLaneWritesClearOnlySelectedBits()
+    {
+        var scheduler = new M2Scheduler();
+        var ram = new M2Memory(0x20000);
+        var mpeg = new M2Mpeg(scheduler, ram);
+        byte[] stream = BuildIntraPictureStream(0xB7, includeReadahead: true);
+        WriteRam(ram, BitstreamAddress, stream);
+        ConfigurePicture(
+            mpeg,
+            pictureType: 1,
+            imageSize: 0x0101,
+            formatConfig: 4,
+            formatOutput: FormatOutputAddress,
+            formatInput: PictureBufferAddress,
+            outDmaConfig: PictureBufferAddress,
+            alphaFill: 0x80);
+        mpeg.WriteUInt32(0x04, 0x02);
+        mpeg.WriteUInt32(0x18, BitstreamAddress);
+        mpeg.WriteUInt32(0x1C, (uint)stream.Length);
+        scheduler.Advance(700);
+        Assert.Equal(0x32u, mpeg.ReadUInt32(0x0C));
+
+        mpeg.WriteByte(0x0C, 0xFF);
+        mpeg.WriteByte(0x0D, 0xFF);
+        mpeg.WriteUInt16(0x0C, 0xFFFF);
+        Assert.Equal(0x32u, mpeg.ReadUInt32(0x0C));
+
+        mpeg.WriteByte(0x0F, 0x02);
+        Assert.Equal(0x30u, mpeg.ReadUInt32(0x0C));
+        mpeg.WriteUInt16(0x0E, 0x0010);
+        Assert.Equal(0x20u, mpeg.ReadUInt32(0x0C));
+        mpeg.WriteUInt16(0x0E, 0x0020);
+        Assert.Equal(0u, mpeg.ReadUInt32(0x0C));
+    }
+
+    [Fact]
     public void M2Mpeg_ParsesPictureDecodesFormatsAndRaisesInterrupts()
     {
         var scheduler = new M2Scheduler();

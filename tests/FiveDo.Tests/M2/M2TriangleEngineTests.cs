@@ -401,6 +401,40 @@ public sealed class M2TriangleEngineTests
     }
 
     [Fact]
+    public void PipTextureLoads_MaskByteCountsToWholeWords()
+    {
+        const uint srcAddress = 0x4071_0000;
+        (_, M2Memory pipRam, M2TriangleEngine pipEngine) = CreateEngine();
+        for (uint i = 0; i < 8; i++)
+        {
+            pipRam.WriteByte(srcAddress - RamBase + i, (byte)(0x10 + i));
+        }
+
+        pipEngine.WriteUInt32(0x6404, 0x0200); // PIPLOAD
+        pipEngine.WriteUInt32(0x6414, 0);
+        pipEngine.WriteUInt32(0x6424, srcAddress);
+        pipEngine.WriteUInt32(0x6428, 7);
+        pipEngine.WriteUInt32(0x0014, 1);
+        Assert.Equal(0x1011_1213u, pipEngine.GetPipWord(0));
+        Assert.Equal(0u, pipEngine.GetPipWord(1));
+
+        (_, M2Memory mmdmaRam, M2TriangleEngine mmdmaEngine) = CreateEngine();
+        for (uint i = 0; i < 8; i++)
+        {
+            mmdmaRam.WriteByte(srcAddress - RamBase + i, (byte)(0x40 + i));
+        }
+
+        mmdmaEngine.WriteUInt32(0x6400, 8); // MMDMA PIP on
+        mmdmaEngine.WriteUInt32(0x6404, 0x0100); // MMDMA
+        mmdmaEngine.WriteUInt32(0x6414, 0);
+        mmdmaEngine.WriteUInt32(0x6424, srcAddress);
+        mmdmaEngine.WriteUInt32(0x6428, 7);
+        mmdmaEngine.WriteUInt32(0x0014, 1);
+        Assert.Equal(0x4041_4243u, mmdmaEngine.GetPipWord(0));
+        Assert.Equal(0u, mmdmaEngine.GetPipWord(1));
+    }
+
+    [Fact]
     public void RegularTexLoad_MatchesMmdmaByteStreamAndSamplesLiteralTexels()
     {
         const uint srcAddress = 0x4071_0000;

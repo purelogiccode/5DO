@@ -33,4 +33,23 @@ public sealed class DirectInputGamepadSourceTests
 
         Assert.True(DirectInputGamepadSource.TryJoinWorker(worker));
     }
+
+    [Fact]
+    public void EmptySample_AcceptsAPovOnlyDirection()
+    {
+        var axes = new int[DirectInputStateTranslator.AxisCount];
+        var buttons = new byte[DirectInputStateTranslator.ButtonCount];
+
+        Assert.True(DirectInputGamepadSource.IsEmptySample(axes, [0xFFFFFFFFu], buttons));
+        Assert.False(DirectInputGamepadSource.IsEmptySample(axes, [9000u], buttons));
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x8007001E), 0, true)]
+    [InlineData(unchecked((int)0x8007001E), unchecked((int)0x8007001E), false)]
+    [InlineData(unchecked((int)0x8007000C), unchecked((int)0x8007000C), true)]
+    public void PollRetention_KeepsReacquiredInputLostDevices(int pollResult, int acquireResult, bool retained)
+    {
+        Assert.Equal(retained, DirectInputGamepadSource.ShouldRetainAfterPoll(pollResult, acquireResult));
+    }
 }

@@ -139,6 +139,40 @@ public sealed class DiscBrowserTests
     }
 
     [Fact]
+    public void ExtractAll_RejectsExistingSymlinkInDestination()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var image = SyntheticOperaDisc.Build(
+            [new SyntheticOperaDisc.EntrySpec("SUBDIR", IsDirectory: true, Lba: 2, LengthBytes: 2048)],
+            blockCount: 5,
+            directories: new Dictionary<uint, IReadOnlyList<SyntheticOperaDisc.EntrySpec>>
+            {
+                [2] = [new SyntheticOperaDisc.EntrySpec("SECRET.BIN", IsDirectory: false, Lba: 3, LengthBytes: 3)],
+            });
+        SyntheticOperaDisc.WriteFile(image, 3, [1, 2, 3]);
+        using var disc = new MemoryDisc(image);
+        using var browser = DiscBrowser.Create(disc);
+        using var destination = new TempDirectory();
+        using var outside = new TempDirectory();
+        string link = Path.Combine(destination.Path, "SUBDIR");
+        try
+        {
+            Directory.CreateSymbolicLink(link, outside.Path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            return;
+        }
+
+        Assert.Throws<InvalidDataException>(() => browser.ExtractAll(destination.Path));
+        Assert.Empty(Directory.GetFiles(outside.Path));
+    }
+
+    [Fact]
     public void ExtractAll_WritesEveryFileOnTheDisc()
     {
         var image = SyntheticOperaDisc.Build(

@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import csv
+import hashlib
 import json
 import os
 import re
@@ -64,6 +65,11 @@ def read_csv(path: Path) -> list[dict[str, str]]:
 
 def parse_kinds(value: str) -> set[str]:
     return {part.strip().lower() for part in value.split(",") if part.strip()}
+
+
+def cli_command(value: str) -> list[str]:
+    path = Path(value)
+    return ["dotnet", str(path)] if path.suffix.lower() == ".dll" else [str(path)]
 
 
 def load_titles(args: argparse.Namespace) -> list[dict[str, object]]:
@@ -149,7 +155,7 @@ def build_command(
     checkpoints = capture_frames(args)
     capture_dir = work / ("captures-true2x" if true2x else "captures-native")
     command = [
-        str(args.cli),
+        *cli_command(str(args.cli)),
         "run",
         str(disc),
         "--bios-auto",
@@ -206,6 +212,46 @@ def format_hash(value: object) -> str:
     return ""
 
 
+def file_identity(path: object, include_hash: bool = False) -> dict[str, object] | None:
+    if path is None:
+        return None
+    value = Path(str(path))
+    try:
+        stat = value.stat()
+    except OSError:
+        return {"path": str(value.resolve(strict=False))}
+    identity: dict[str, object] = {
+        "path": str(value.resolve(strict=False)),
+        "size": stat.st_size,
+        "mtime_ns": stat.st_mtime_ns,
+    }
+    if include_hash and value.is_file():
+        try:
+            identity["sha256"] = hashlib.sha256(value.read_bytes()).hexdigest()
+        except OSError:
+            pass
+    return identity
+
+
+def run_config(
+    args: argparse.Namespace,
+    disc: Path,
+    script: Path | None,
+    frames: list[int],
+    true2x: bool,
+) -> dict[str, object]:
+    return {
+        "mode": "true2x" if true2x else "native",
+        "disc": file_identity(disc),
+        "script": file_identity(script, include_hash=True),
+        "frames": args.frames,
+        "captures": frames,
+        "bios": file_identity(args.bios),
+        "cli": file_identity(args.cli),
+        "extraArgs": [str(value) for value in args.extra_args],
+    }
+
+
 def run_once(
     args: argparse.Namespace,
     item: dict[str, object],
@@ -215,6 +261,7 @@ def run_once(
     true2x: bool,
 ) -> dict[str, object]:
     mode = "true2x" if true2x else "native"
+    config = run_config(args, disc, script, capture_frames(args), true2x)
     command = build_command(args, disc, script, work, true2x)
     started = utc_now()
     start_clock = time.time()
@@ -283,6 +330,7 @@ def run_once(
         "warnings": payload.get("warnings") if payload else None,
         "elapsedSeconds": payload.get("elapsedSeconds") if payload else None,
         "wallSeconds": wall_seconds,
+        "config": config,
         "started_utc": started,
         "finished_utc": utc_now(),
         "command": command,
@@ -478,13 +526,15 @@ def run_title(args: argparse.Namespace, item: dict[str, object], log_path: Path)
         "started_utc": utc_now(),
     }
     if args.mode in ("pair", "native"):
+        native_config = run_config(args, disc, script, frames, true2x=False)
         native = previous.get("native") if isinstance(previous.get("native"), dict) else None
-        if native is None or args.force:
+        if native is None or args.force or native.get("config") != native_config:
             native = run_once(args, item, disc, script, work, true2x=False)
         result["native"] = native
     if args.mode in ("pair", "true2x"):
+        true2x_config = run_config(args, disc, script, frames, true2x=True)
         true2x = previous.get("true2x") if isinstance(previous.get("true2x"), dict) else None
-        if true2x is None or args.force:
+        if true2x is None or args.force or true2x.get("config") != true2x_config:
             true2x = run_once(args, item, disc, script, work, true2x=True)
         result["true2x"] = true2x
 
@@ -523,15 +573,26 @@ def load_results(out: Path) -> dict[str, dict[str, object]]:
     return results
 
 
-def should_skip(args: argparse.Namespace, existing: dict[str, object] | None) -> bool:
+def should_skip(
+    args: argparse.Namespace,
+    item: dict[str, object],
+    existing: dict[str, object] | None,
+) -> bool:
     if args.force or existing is None:
         return False
     if existing.get("mode") != args.mode:
         return False
-    if existing.get("frames") != args.frames:
+    frames = capture_frames(args)
+    if existing.get("frames") != args.frames or existing.get("captures") != frames:
         return False
     if existing.get("status") != "ok":
         return not args.retry_failed
+    disc = args.corpus / str(item["file"])
+    script = resolve_script(args.scripts, str(item["input_script"]))
+    configs = {
+        "native": run_config(args, disc, script, frames, true2x=False),
+        "true2x": run_config(args, disc, script, frames, true2x=True),
+    }
     required = {
         "pair": ("native", "true2x"),
         "native": ("native",),
@@ -540,6 +601,7 @@ def should_skip(args: argparse.Namespace, existing: dict[str, object] | None) ->
     return all(
         isinstance(existing.get(key), dict)
         and (existing.get(key) or {}).get("status") == "ok"
+        and (existing.get(key) or {}).get("config") == configs[key]
         for key in required
     )
 
@@ -793,7 +855,11 @@ def main() -> int:
     log_path = args.out / "sweep.log"
     titles = load_titles(args)
     existing = load_results(args.out)
-    pending = [item for item in titles if not should_skip(args, existing.get(str(item["slug"])))]
+    pending = [
+        item
+        for item in titles
+        if not should_skip(args, item, existing.get(str(item["slug"])))
+    ]
     skipped = len(titles) - len(pending)
     log(
         f"titles={len(titles)} pending={len(pending)} skipped={skipped} "

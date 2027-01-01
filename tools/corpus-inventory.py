@@ -63,6 +63,11 @@ def scan_discs(roots: list[str]) -> list[Path]:
     return sorted(discs, key=lambda path: (path.name.lower(), str(path).lower()))
 
 
+def cli_command(value: str) -> list[str]:
+    path = Path(value)
+    return ["dotnet", str(path)] if path.suffix.lower() == ".dll" else [str(path)]
+
+
 def probe(cli: list[str], path: Path) -> dict[str, object]:
     record: dict[str, object] = {
         "path": str(path),
@@ -171,7 +176,7 @@ def main() -> int:
             cached = {}
 
     discs = scan_discs(roots)
-    cli = [args.cli] if args.cli.lower().endswith(".exe") else ["dotnet", args.cli]
+    cli = cli_command(args.cli)
     if not Path(args.cli).exists():
         parser.error(f"CLI not found: {args.cli}")
 

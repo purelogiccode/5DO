@@ -99,6 +99,76 @@ public sealed class M2InputTests
     }
 
     [Fact]
+    public void Mapper_MapsPodAnalogSteeringAndLightGunInputs()
+    {
+        M2InputConfig profile = M2InputConfig.CreateDefault();
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Z",
+            "C",
+            "Up",
+            "Right",
+            "F",
+        };
+        var pad = new GamepadState(
+            GamepadButtons.None,
+            LeftStickX: 0.5f,
+            LeftStickY: -0.25f,
+            LeftTrigger: -0.1f,
+            RightTrigger: 0.4f);
+
+        M2InputState state = M2InputMapper.Map(
+            profile,
+            keys,
+            pad,
+            gunX: 300,
+            gunY: 180,
+            pointerTrigger: false,
+            boardDefaultDipSwitches: 0xFF);
+
+        uint expectedButtons = M2StickInput.ButtonFire
+            | M2StickInput.ButtonA
+            | M2StickInput.ButtonC
+            | M2StickInput.ButtonUp
+            | M2StickInput.ButtonRight;
+        Assert.Equal(
+            new M2StickInput { X = 768, Y = 640, Z = 768, Buttons = expectedButtons },
+            state.AnalogStick);
+        Assert.Equal(
+            new M2StickInput { X = 768, Y = 512, Z = 768, Buttons = expectedButtons },
+            state.SteeringWheel);
+        Assert.Equal(M2LightGunInput.ButtonTrigger, state.LightGun.Buttons);
+        Assert.Equal(PbusChainEncoder.LightgunCounter(300, 180) & 0x000F_FFFFu, state.LightGun.Counter);
+        Assert.Equal((byte)1, state.LightGun.LinePulseCount);
+
+        var unbound = new M2InputConfig { Name = "No Bindings" };
+        var clampPad = new GamepadState(
+            GamepadButtons.None,
+            LeftStickX: float.NaN,
+            LeftStickY: 2f,
+            LeftTrigger: -2f,
+            RightTrigger: 2f);
+        M2InputState clampState = M2InputMapper.Map(
+            unbound,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            clampPad,
+            gunX: 100,
+            gunY: 60,
+            pointerTrigger: false,
+            boardDefaultDipSwitches: 0xFF);
+
+        Assert.Equal(
+            new M2StickInput { X = 512, Y = 1, Z = 1023 },
+            clampState.AnalogStick);
+        Assert.Equal(
+            new M2StickInput { X = 512, Y = 512, Z = 1023 },
+            clampState.SteeringWheel);
+        Assert.Equal(0u, clampState.LightGun.Buttons);
+        Assert.Equal((byte)0, clampState.LightGun.LinePulseCount);
+        Assert.Equal(PbusChainEncoder.LightgunCounter(100, 60) & 0x000F_FFFFu, clampState.LightGun.Counter);
+    }
+
+    [Fact]
     public void Mapper_RespectsRemappedBindingsAndDipOverride()
     {
         var profile = new M2InputConfig

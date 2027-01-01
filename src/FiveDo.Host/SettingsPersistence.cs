@@ -146,7 +146,8 @@ public static class SettingsPersistence
                         $"The RetroAchievements token could not be saved to {tokenStore.BackendName}; it will not persist."));
             }
         }
-        else if (PathsEqual(resolved, AppSettingsStore.DefaultPath))
+        else if (PathsEqual(resolved, AppSettingsStore.DefaultPath)
+            && !tokenStore.LastLoadFailed)
         {
             _ = tokenStore.Clear();
         }
@@ -161,7 +162,8 @@ public static class SettingsPersistence
                         $"The RetroAchievements web API key could not be saved to {webApiKeyStore.BackendName}; it will not persist."));
             }
         }
-        else if (PathsEqual(resolved, AppSettingsStore.DefaultPath))
+        else if (PathsEqual(resolved, AppSettingsStore.DefaultPath)
+            && !webApiKeyStore.LastLoadFailed)
         {
             _ = webApiKeyStore.Clear();
         }

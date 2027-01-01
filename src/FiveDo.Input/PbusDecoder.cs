@@ -239,15 +239,71 @@ public static class PbusDecoder
     {
         ArgumentOutOfRangeException.ThrowIfNegative(slot);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(slot, PbusEncoder.MaxPorts);
-        if (packet.Length >= 2 && packet[0] == 0x00 && packet[1] == 0x48
-            && slot >= PbusEncoder.MaxControllers)
+        if (packet.Length >= 2 && packet[0] == 0x00 && packet[1] == 0x48)
         {
-            // The legacy 16-byte packet has no slots 7-8.
-            return false;
+            if (slot >= PbusEncoder.MaxControllers)
+            {
+                // The legacy 16-byte packet has no slots 7-8.
+                return false;
+            }
+
+            var legacyOffset = OffsetForSlot(slot);
+            return packet.Length >= legacyOffset + 2
+                && (packet[legacyOffset + 1] & 0x80) != 0;
         }
 
-        var offset = OffsetForSlot(slot);
-        return packet.Length >= offset + 2 && (packet[offset + 1] & 0x80) != 0;
+        var current = 0;
+        var offset = 0;
+        while (offset < packet.Length)
+        {
+            byte id = packet[offset];
+            if (id == 0xFF)
+            {
+                break;
+            }
+
+            if (id == 0x01
+                && offset + 2 < packet.Length
+                && packet[offset + 1] == 0x7B
+                && packet[offset + 2] == 0x08)
+            {
+                offset += 9;
+                continue;
+            }
+
+            if (id == 0x49)
+            {
+                offset += 4;
+                continue;
+            }
+
+            if (id == 0x4D)
+            {
+                offset += 5;
+                continue;
+            }
+
+            if (id == 0xC0)
+            {
+                offset += 3;
+                continue;
+            }
+
+            if ((id & 0xC0) == 0 || offset + 1 >= packet.Length)
+            {
+                break;
+            }
+
+            if (current == slot)
+            {
+                return true;
+            }
+
+            current++;
+            offset += 2;
+        }
+
+        return false;
     }
 
     /// <summary>Formats a controller state using the names accepted by <see cref="InputScript"/>.</summary>

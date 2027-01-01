@@ -120,6 +120,58 @@ public sealed class CliIpcTests
     }
 
     [Fact]
+    public void Ipc_UnknownCommand_Json_EmitsErrorEnvelope()
+    {
+        using var scope = new IpcTestScope();
+
+        CliResult result = scope.Invoke("ipc", "frobnicate", "--json");
+
+        Assert.Equal(2, result.Code);
+        using JsonDocument document = JsonDocument.Parse(result.Output);
+        Assert.False(document.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Contains("unknown command", document.RootElement.GetProperty("error").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Ipc_WithoutToken_Json_EmitsErrorEnvelope()
+    {
+        using var scope = new IpcTestScope();
+
+        CliResult result = scope.Invoke("ipc", "status", "--json");
+
+        Assert.Equal(1, result.Code);
+        using JsonDocument document = JsonDocument.Parse(result.Output);
+        Assert.False(document.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Contains("no control token", document.RootElement.GetProperty("error").GetString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Ipc_ParseError_Json_EmitsErrorEnvelope()
+    {
+        using var scope = new IpcTestScope();
+
+        CliResult result = scope.Invoke("ipc", "status", "--timeout", "0", "--JSON");
+
+        Assert.Equal(1, result.Code);
+        using JsonDocument document = JsonDocument.Parse(result.Output);
+        Assert.False(document.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Contains("timeout", document.RootElement.GetProperty("error").GetString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Ipc_JsonOption_IsCaseInsensitive()
+    {
+        using var scope = new IpcTestScope();
+        scope.StartServer(new FakeSession());
+
+        CliResult result = scope.Invoke("ipc", "ping", "--JSON");
+
+        Assert.Equal(0, result.Code);
+        using JsonDocument document = JsonDocument.Parse(result.Output);
+        Assert.True(document.RootElement.GetProperty("ok").GetBoolean());
+    }
+
+    [Fact]
     public void Ipc_UnknownCommand_ReturnsTwo()
     {
         using var scope = new IpcTestScope();

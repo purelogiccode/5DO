@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using FiveDo.Core;
 using FiveDo.Machine;
 using FiveDo.Video;
 
@@ -42,6 +43,24 @@ public static class NetplayStateTransfer
         ArgumentNullException.ThrowIfNull(machine);
         ArgumentNullException.ThrowIfNull(message);
         error = null;
+        byte[] previousState;
+        try
+        {
+            using var snapshot = new MemoryStream();
+            machine.SaveState(snapshot, compress: true);
+            previousState = snapshot.ToArray();
+        }
+        catch (Exception exception) when (
+            exception is InvalidDataException
+                or IOException
+                or ArgumentException
+                or InvalidOperationException
+                or EmulationException)
+        {
+            error = $"The current machine state could not be captured before applying the transfer: {exception.Message}";
+            return false;
+        }
+
         try
         {
             machine.LoadState(message.Data, discHash);
@@ -50,34 +69,71 @@ public static class NetplayStateTransfer
             exception is InvalidDataException
                 or IOException
                 or ArgumentException
-                or InvalidOperationException)
+                or InvalidOperationException
+                or EmulationException)
         {
-            error = $"The transferred state could not be loaded: {exception.Message}";
-            return false;
+            return Rollback(
+                machine,
+                previousState,
+                $"The transferred state could not be loaded: {exception.Message}",
+                out error);
         }
 
         if (machine.FramesExecuted != message.StartFrame)
         {
-            error = $"The transferred state starts at frame {machine.FramesExecuted}, "
-                + $"but the host announced {message.StartFrame}.";
-            return false;
+            return Rollback(
+                machine,
+                previousState,
+                $"The transferred state starts at frame {machine.FramesExecuted}, "
+                + $"but the host announced {message.StartFrame}.",
+                out error);
         }
 
         var frameHash = FrameHasher.Hash(machine.Frame);
         if (frameHash != message.FrameHash)
         {
-            error = $"The transferred state frame hash is 0x{frameHash:X8}, "
-                + $"but the host announced 0x{message.FrameHash:X8}.";
-            return false;
+            return Rollback(
+                machine,
+                previousState,
+                $"The transferred state frame hash is 0x{frameHash:X8}, "
+                + $"but the host announced 0x{message.FrameHash:X8}.",
+                out error);
         }
 
         if (machine.StateWarnings.Count > 0)
         {
             var warnings = new List<string>(machine.StateWarnings);
-            error = "The transferred state reported warnings: " + string.Join("; ", warnings);
-            return false;
+            return Rollback(
+                machine,
+                previousState,
+                "The transferred state reported warnings: " + string.Join("; ", warnings),
+                out error);
         }
 
         return true;
+    }
+
+    private static bool Rollback(
+        FiveDoMachine machine,
+        byte[] previousState,
+        string message,
+        out string? error)
+    {
+        try
+        {
+            machine.LoadState(previousState);
+            error = message;
+        }
+        catch (Exception exception) when (
+            exception is InvalidDataException
+                or IOException
+                or ArgumentException
+                or InvalidOperationException
+                or EmulationException)
+        {
+            error = message + $" The previous state could not be restored: {exception.Message}";
+        }
+
+        return false;
     }
 }

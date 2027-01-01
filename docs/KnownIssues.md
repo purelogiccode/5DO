@@ -110,13 +110,15 @@ after 1.0 (2026-11-10). See
 GitHub**: the source is tagged `v1.0.0`, the unified Windows/Linux/macOS x64 bundles and
 checksums are attached, and legal/attribution sign-off is recorded.
 
-## 3DO M2 sibling core (research branch, 2027-01-01)
+## 3DO M2 sibling core (merged into `master`, 2027-01-01)
 
-The pure C# `FiveDo.M2` core is a separate research track on `research/3do-m2-core` (245
-M2 tests, state version 30); the 3DO issues above remain unchanged. See
-[Compatibility.md](Compatibility.md) §10.41 and [Create3doM2Core.md](Create3doM2Core.md).
+The pure C# `FiveDo.M2` core is merged into `master` and integrated into the 5DO
+desktop UI, CLI, library scanner, diagnostics, and release-bundle workflows (246 M2
+tests, 4,090 solution tests, state version 30); the 3DO issues above remain unchanged.
+See [Compatibility.md](Compatibility.md) §10.41 and
+[Create3doM2Core.md](Create3doM2Core.md).
 
-- **Limited 5DO integration:** desktop access starts with **File > Boot 3DO M2 Set...**
+- **5DO integration:** desktop access starts with **File > Boot 3DO M2 Set...**
   and runs inside the unified `MainWindow` emulation view (BGRA bitmap presenter with
   header pause/stop, 10 save slots, screenshots, Escape handling, automatic NVRAM
   persistence, keyboard/mouse light gun, and a fixed first-controller gamepad mapping).
@@ -136,8 +138,12 @@ M2 tests, state version 30); the 3DO issues above remain unchanged. See
   an M2 session is active. Both apphosts embed the M2 core in release bundles, every
   bundle ships `docs/M2-Notices.md`, and `FiveDo.Cli selftest` runs six media-free M2
   checks that bundle workflows require; local win-x64 and linux-x64 bundle smoke
-  passed. Release-tag validation for the win-arm64/linux-arm64/osx-arm64 bundles and
-  deeper M2 title/performance work remain open (`M2-D`/`M2-B` in
+  passed, and CI run
+  [`53161696145`](https://github.com/purelogiccode/5DO/actions/runs/53161696145) passed
+  on `c7bb66fb` with all five bundle builds (M2 selftest checks in the Windows/Linux
+  bundle gates and `docs/M2-Notices.md` validation), Linux packages, and platform
+  runtime validation. Tagged release publication/final five-bundle evidence and deeper
+  M2 title/performance work remain open (`M2-D`/`M2-B` in
   [ImplementationPlan.md](ImplementationPlan.md) §2.9). The 2027-01-01 performance pass
   cut local Polystars 950-frame wall time from 40.44 s to 33.59 s and synthetic machine
   180-frame time from 2.61 s to 2.10 s, but all arcade titles remain below real time on
@@ -148,10 +154,11 @@ M2 tests, state version 30); the 3DO issues above remain unchanged. See
   Heat of Eleven still need longer gameplay/audio and remaining service-menu pages;
   NVRAM/EEPROM defaults, persistence, and reset-to-default tests are incomplete; Heat of
   Eleven moving-gameplay audio parity needs frame-exact MAME input injection.
-- **Performance:** Polystars (~0.91–0.95x) and Total Vice (~1.10x) are near real time on
-  the dev x64 host; Evil Night, Hell Night, Heat of Eleven, and World Soccer remain below
-  real time (local 30 s runs ~59–79 s wall) while interpreter fallback/PO-TLB paths and
-  audio/CDE batching remain optimizable.
+- **Performance:** in the 2027-01-01 dev x64 snapshot Polystars runs 950 frames in
+  33.59 s (`0.476x` real-time speed) and Total Vice in 30.49 s (`0.525x`); Evil Night,
+  Hell Night, Heat of Eleven, and World Soccer remain below real time (local 30 s runs
+  ~59–79 s wall). Interpreter fallback/PO-TLB paths and audio/CDE batching remain
+  optimizable.
 - **TE/hardware limits at MAME parity:** `long` and `point` vertex formats throw
   `NotSupportedException`; LOD/linear/quasi-trilinear filters, some expansion/ALU/Z
   status details, and TE timing/DMA/cache are not modeled beyond MAME; remaining CDE

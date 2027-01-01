@@ -197,5 +197,5 @@ archive="$output_dir/5do_${version}_${deb_arch}.deb"
 rm -f "$archive"
 dpkg-deb --build --root-owner-group "$stage" "$archive" >/dev/null
 
-sha256sum "$archive" >"$archive.sha256"
+(cd "$output_dir" && sha256sum "$(basename "$archive")") >"$archive.sha256"
 printf 'Built %s\n' "$archive"

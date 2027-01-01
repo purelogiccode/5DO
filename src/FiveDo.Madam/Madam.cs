@@ -113,6 +113,8 @@ public sealed class Madam : IMadamBus, IStateSection
     /// <summary>Gets or sets the CPU bus used by PBUS DMA writes.</summary>
     public IAddressBus? Bus { get; set; }
 
+    private CelRetainedState? _pendingCelState;
+
     /// <summary>Gets or sets the CEL engine state. FreeDO: <c>Get_madam_FSM</c>/<c>Set_madam_FSM</c>.</summary>
     public CelFsmState Fsm
     {
@@ -271,9 +273,9 @@ public sealed class Madam : IMadamBus, IStateSection
     /// Version 2 adds the CEL busy deadline and pending-draw flag. Version 3 persists the
     /// MCTL-written flag so the CLUT/video DMA gates survive a state round trip. Version 4
     /// expands the PBUS buffer from 20 to 256 bytes so an eight-device daisy chain is not
-    /// truncated.
+    /// truncated. Version 5 adds the retained CEL geometry and pixel-processor state.
     /// </remarks>
-    public ushort Version => 4;
+    public ushort Version => 5;
 
     /// <summary>Resets the MADAM register file and CEL state. FreeDO: <c>_madam_Init</c>.</summary>
     public void Reset()
@@ -298,6 +300,7 @@ public sealed class Madam : IMadamBus, IStateSection
         _result3Temp = 0;
         _cel = null;
         _celRam = null;
+        _pendingCelState = null;
 
         _registers[0x004] = Layout.MadamRedSysBits;
         _registers[0x574] = 0xfffffffc;
@@ -307,7 +310,7 @@ public sealed class Madam : IMadamBus, IStateSection
     /// <summary>Stops the CEL engine without clearing registers. Opera: <c>opera_madam_soft_reset</c>.</summary>
     public void SoftReset()
     {
-        _registers[0x004] &= ~0xF1u;
+        _registers[0x028] &= ~0xF1u;
         _fsm = CelFsmState.Idle;
         _celDrawPending = false;
         _celBusyCyclesRemaining = 0;
@@ -471,6 +474,11 @@ public sealed class Madam : IMadamBus, IStateSection
         {
             _cel = new CelEngine(this, Ram);
             _celRam = Ram;
+            if (_pendingCelState is { } pendingCelState)
+            {
+                _cel.ApplyRetainedState(pendingCelState);
+                _pendingCelState = null;
+            }
         }
 
         _cel.TraceWriter = CelTraceWriter;
@@ -599,6 +607,10 @@ public sealed class Madam : IMadamBus, IStateSection
         writer.WriteUInt64(_celBusyCyclesRemaining);
         writer.WriteUInt64(_celBusyCyclesTotal);
         writer.WriteBoolean(_mctlWritten);
+        CelRetainedState retained = _cel?.CaptureRetainedState()
+            ?? _pendingCelState
+            ?? default;
+        CelRetainedState.Write(writer, retained);
     }
 
     /// <summary>Reads the MADAM save-state payload. FreeDO: <c>_madam_Load</c>.</summary>
@@ -616,7 +628,7 @@ public sealed class Madam : IMadamBus, IStateSection
             _plut[i] = reader.ReadUInt16();
         }
 
-        var version = reader is StateSectionReader section ? section.Version : 4;
+        var version = reader is StateSectionReader section ? section.Version : Version;
         if (version >= 4)
         {
             reader.ReadBytes(_pbusQueue);
@@ -690,11 +702,33 @@ public sealed class Madam : IMadamBus, IStateSection
             _mctlWritten = _registers[0x008] != 0;
         }
 
-        // Retained CEL geometry/pixel-processor state is not part of the historical
-        // MADAM section, so start from a clean engine after loading a state.
-        _cel = null;
-        _celRam = null;
+        if (version >= 5)
+        {
+            CelRetainedState retained = CelRetainedState.Read(reader);
+            if (_cel is not null && ReferenceEquals(_celRam, Ram))
+            {
+                _cel.ApplyRetainedState(retained);
+                _pendingCelState = null;
+            }
+            else
+            {
+                _cel = null;
+                _celRam = null;
+                _pendingCelState = retained;
+            }
+        }
+        else
+        {
+            // Historical sections did not carry the retained CEL geometry/pixel-processor
+            // globals, so start from a clean engine.
+            _cel = null;
+            _celRam = null;
+            _pendingCelState = null;
+        }
     }
+
+    /// <summary>Gets the raw status-bits register for diagnostics and tests.</summary>
+    internal uint RawStatusBits => _registers[0x028];
 
     /// <summary>
     /// Reads the raw register file without the CPU-facing status overlays.

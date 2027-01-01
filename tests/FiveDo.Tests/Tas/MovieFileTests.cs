@@ -1,6 +1,9 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
+using System.Text;
 using FiveDo.Tas;
 
 namespace FiveDo.Tests.Tas;
@@ -143,7 +146,7 @@ public sealed class MovieFileTests
         {
             MovieFile.Save(path, movie);
             byte[] bytes = File.ReadAllBytes(path);
-            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8, 4), 99);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8, 4), 99);
             File.WriteAllBytes(path, bytes);
 
             Assert.Throws<NotSupportedException>(() => MovieFile.Load(path));
@@ -245,7 +248,7 @@ public sealed class MovieFileTests
             Assert.Throws<InvalidDataException>(() => MovieFile.Load(path));
 
             byte[] badLength = [.. bytes];
-            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(badLength.AsSpan(12, 4), -1);
+            BinaryPrimitives.WriteInt32LittleEndian(badLength.AsSpan(12, 4), -1);
             File.WriteAllBytes(path, badLength);
             Assert.Throws<InvalidDataException>(() => MovieFile.Load(path));
         }
@@ -253,6 +256,38 @@ public sealed class MovieFileTests
         {
             File.Delete(path);
         }
+    }
+
+    [Fact]
+    public void ParseFrames_RejectsADeclaredFrameCountLargerThanThePayloadBeforeAllocating()
+    {
+        byte[] header = Encoding.UTF8.GetBytes("""{"FormatVersion":1,"FrameCount":1000000}""");
+        byte[] payload = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(payload, 1_000_000);
+        byte[] compressed;
+        using (var output = new MemoryStream())
+        {
+            using (var brotli = new BrotliStream(output, CompressionLevel.Fastest, leaveOpen: true))
+            {
+                brotli.Write(payload);
+            }
+
+            compressed = output.ToArray();
+        }
+
+        byte[] movie = new byte[MovieFormat.FileHeaderSize + header.Length + compressed.Length];
+        MovieFormat.Magic.CopyTo(movie);
+        BinaryPrimitives.WriteInt32LittleEndian(movie.AsSpan(8), MovieFormat.Version);
+        BinaryPrimitives.WriteInt32LittleEndian(movie.AsSpan(12), header.Length);
+        BinaryPrimitives.WriteInt64LittleEndian(movie.AsSpan(16), compressed.Length);
+        BinaryPrimitives.WriteInt64LittleEndian(movie.AsSpan(24), payload.Length);
+        BinaryPrimitives.WriteInt64LittleEndian(movie.AsSpan(32), 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(movie.AsSpan(40), MovieHash.Crc32(header));
+        BinaryPrimitives.WriteUInt32LittleEndian(movie.AsSpan(44), MovieHash.Crc32(compressed));
+        header.CopyTo(movie, MovieFormat.FileHeaderSize);
+        compressed.CopyTo(movie, MovieFormat.FileHeaderSize + header.Length);
+
+        Assert.Throws<InvalidDataException>(() => MovieFile.Read(new MemoryStream(movie)));
     }
 
     [Fact]

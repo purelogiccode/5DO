@@ -107,6 +107,7 @@ internal sealed class M2Disc
             2352 when t.PayloadOffset == 16 => M2TrackType.Mode1Raw,
             2352 => M2TrackType.Mode2Raw,
             2336 => M2TrackType.Mode2,
+            2324 => M2TrackType.Mode2Form2,
             _ => M2TrackType.Mode1,
         };
     }

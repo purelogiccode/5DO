@@ -46,15 +46,6 @@ internal static class DirectInputStateTranslator
 
         leftTrigger = Math.Clamp(leftTrigger, 0f, 1f);
         rightTrigger = Math.Clamp(rightTrigger, 0f, 1f);
-        if (leftTrigger >= GamepadMapper.DefaultTriggerThreshold)
-        {
-            result |= GamepadButtons.LeftTrigger;
-        }
-
-        if (rightTrigger >= GamepadMapper.DefaultTriggerThreshold)
-        {
-            result |= GamepadButtons.RightTrigger;
-        }
 
         if (pov.Length > 0)
         {
@@ -1016,10 +1007,16 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
 
         if (result is DiInputLost or DiNotAcquired)
         {
-            _ = device.Acquire(device.Handle);
+            int acquireResult = device.Acquire(device.Handle);
+            return ShouldRetainAfterPoll(result, acquireResult);
         }
 
-        return result != DiInputLost;
+        return true;
+    }
+
+    internal static bool ShouldRetainAfterPoll(int pollResult, int acquireResult)
+    {
+        return pollResult != DiInputLost || acquireResult >= 0;
     }
 
     private GamepadState ReadDevice(Device device)
@@ -1056,7 +1053,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             buttons[i] = Marshal.ReadByte(device.State, DirectInputDataFormat.ButtonOffset + i);
         }
 
-        if (IsEmptySample(axes, buttons))
+        if (IsEmptySample(axes, pov, buttons))
         {
             return GamepadState.Empty;
         }
@@ -1084,11 +1081,19 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             device.Layout ?? DirectInputLayout.Classic);
     }
 
-    private static bool IsEmptySample(ReadOnlySpan<int> axes, ReadOnlySpan<byte> buttons)
+    internal static bool IsEmptySample(ReadOnlySpan<int> axes, ReadOnlySpan<uint> pov, ReadOnlySpan<byte> buttons)
     {
         if (CountPressed(buttons) != 0)
         {
             return false;
+        }
+
+        foreach (uint value in pov)
+        {
+            if (value is not 0xFFFFFFFFu and <= 35999u)
+            {
+                return false;
+            }
         }
 
         foreach (int axis in axes)

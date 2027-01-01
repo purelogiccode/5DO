@@ -193,6 +193,12 @@ public sealed unsafe partial class Direct3D11Renderer : ICpuFrameRenderer, IRend
             return;
         }
 
+        if (_context is not null)
+        {
+            _context.UnsetRenderTargets();
+            _context.Flush();
+        }
+
         DestroyOutputTarget();
         CreateOutputTarget();
         ResizeSwapchain(width, height);

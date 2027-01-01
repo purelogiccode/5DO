@@ -245,6 +245,47 @@ public sealed class GamePatchTests
     }
 
     [Fact]
+    public void VcdiffOverlay_TruncatesWhenTheTargetIsSmallerThanTheSource()
+    {
+        string directory = CreateDirectory();
+        try
+        {
+            byte[] sourceBytes = BuildSource();
+            string sourcePath = Path.Combine(directory, "clean.iso");
+            File.WriteAllBytes(sourcePath, sourceBytes);
+            var targetBytes = new byte[SectorBytes * 2];
+            for (var i = 0; i < targetBytes.Length; i++)
+            {
+                targetBytes[i] = (byte)(i * 13);
+            }
+
+            string patchPath = Path.Combine(directory, "shrink.xdelta3");
+            File.WriteAllBytes(patchPath, BuildVcdiff(targetBytes));
+            string patchRoot = Path.Combine(directory, "patches");
+            _ = GamePatchStore.Import(
+                patchRoot,
+                patchPath,
+                "ABC123",
+                new GamePatchImportOptions { Enabled = true });
+            GamePatchResolution resolution = GamePatchStore.Resolve(patchRoot, "ABC123", verifyFiles: true);
+
+            using var clean = new IsoImage(sourcePath);
+            GamePatchApplyResult? applied = GamePatchSet.Apply(clean, patchRoot, resolution.Entries);
+
+            Assert.NotNull(applied);
+            using (applied.Disc)
+            {
+                Assert.Equal(2, applied.Disc.SectorCount);
+                Assert.Equal(targetBytes, ReadAllSectors(applied.Disc));
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void AdHocPatchFiles_ApplyInOrderAndProduceASetHash()
     {
         string directory = CreateDirectory();
@@ -662,14 +703,7 @@ public sealed class GamePatchTests
 
     private static void WriteBpsAction(List<byte> patch, int command, int length)
     {
-        if (length < 64)
-        {
-            patch.Add((byte)(((length - 1) << 2) | command));
-            return;
-        }
-
-        patch.Add((byte)((63 << 2) | command));
-        WriteBpsNumber(patch, length);
+        WriteBpsNumber(patch, ((long)(length - 1) << 2) | (uint)command);
     }
 
     private static void WriteBpsNumber(List<byte> patch, long value)

@@ -237,13 +237,31 @@ public sealed class DiscPlaylist
         var lines = new List<string> { "#EXTM3U" };
         foreach (DiscPlaylistEntry entry in _entries)
         {
-            lines.Add($"#EXTINF:-1,{entry.DisplayName}");
-            lines.Add(FormatEntryPath(directory, entry.Path));
+            lines.Add($"#EXTINF:-1,{SanitizeLine(entry.DisplayName)}");
+            lines.Add(SanitizeLine(FormatEntryPath(directory, entry.Path)));
         }
 
-        File.WriteAllLines(fullPath, lines, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        var builder = new StringBuilder();
+        foreach (string line in lines)
+        {
+            builder.Append(line).Append('\n');
+        }
+
+        if (!AtomicFile.WriteAllText(
+                fullPath,
+                builder.ToString(),
+                "disc playlist"))
+        {
+            throw new IOException($"Could not write playlist '{fullPath}'.");
+        }
+
         SourcePath = fullPath;
         return fullPath;
+    }
+
+    private static string SanitizeLine(string value)
+    {
+        return value.Replace('\r', ' ').Replace('\n', ' ').Trim();
     }
 
     private static string FormatEntryPath(string directory, string path)

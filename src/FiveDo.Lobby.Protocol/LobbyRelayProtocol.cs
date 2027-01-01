@@ -111,6 +111,19 @@ public static class LobbyRelayProtocol
                 nameof(nonce));
         }
 
+        if (token == Guid.Empty)
+        {
+            throw new ArgumentException("The slot token must not be empty.", nameof(token));
+        }
+
+        if (!LobbyProtocol.IsValidSlot(
+                slot,
+                LobbyProtocol.MaximumPlayerSlots,
+                LobbyProtocol.MaximumSpectatorSlots))
+        {
+            throw new ArgumentOutOfRangeException(nameof(slot), slot, "The slot is not valid for a room.");
+        }
+
         destination[..ConnectSize].Clear();
         LobbyProtocol.RelayConnectMagic.CopyTo(destination);
         destination[4] = LobbyProtocol.Version;
@@ -141,10 +154,15 @@ public static class LobbyRelayProtocol
         slot = 0;
         if (packet.Length != ConnectSize
             || nonce.Length != ChallengeNonceSize
+            || token == Guid.Empty
             || !packet[..4].SequenceEqual(LobbyProtocol.RelayConnectMagic)
             || packet[4] != LobbyProtocol.Version
             || packet[5] != KindProof
-            || packet[7] != 0)
+            || packet[7] != 0
+            || !LobbyProtocol.IsValidSlot(
+                packet[6],
+                LobbyProtocol.MaximumPlayerSlots,
+                LobbyProtocol.MaximumSpectatorSlots))
         {
             return false;
         }

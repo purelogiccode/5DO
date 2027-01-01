@@ -62,25 +62,25 @@ public sealed class CelGeometry
     public CcbControl Flags { get; set; }
 
     /// <summary>Gets the selected texel function. FreeDO: <c>TEXEL_FUN_NUMBER</c>.</summary>
-    public TexelFunction TexelFunction { get; private set; }
+    public TexelFunction TexelFunction { get; internal set; }
 
     /// <summary>Gets the horizontal start offset. FreeDO: <c>TEXTURE_WI_START</c>.</summary>
-    public int TextureWidthStart { get; private set; }
+    public int TextureWidthStart { get; internal set; }
 
     /// <summary>Gets the vertical start offset. FreeDO: <c>TEXTURE_HI_START</c>.</summary>
-    public int TextureHeightStart { get; private set; }
+    public int TextureHeightStart { get; internal set; }
 
     /// <summary>Gets the horizontal limit. FreeDO: <c>TEXTURE_WI_LIM</c>.</summary>
-    public int TextureWidthLimit { get; private set; }
+    public int TextureWidthLimit { get; internal set; }
 
     /// <summary>Gets the vertical limit. FreeDO: <c>TEXTURE_HI_LIM</c>.</summary>
-    public int TextureHeightLimit { get; private set; }
+    public int TextureHeightLimit { get; internal set; }
 
     /// <summary>Gets the texel X increment. FreeDO: <c>TEXEL_INCX</c>.</summary>
-    public int TexelIncrementX { get; private set; }
+    public int TexelIncrementX { get; internal set; }
 
     /// <summary>Gets the texel Y increment. FreeDO: <c>TEXEL_INCY</c>.</summary>
-    public int TexelIncrementY { get; private set; }
+    public int TexelIncrementY { get; internal set; }
 
     /// <summary>
     /// Sets up the CEL geometry and selects the rasterizer path. FreeDO: <c>TestInitVisual</c>.

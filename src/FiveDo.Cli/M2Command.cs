@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
-using FiveDo.Core;
 using FiveDo.Diagnostics;
 using FiveDo.Host;
 using FiveDo.Host.M2;
@@ -239,7 +238,6 @@ internal static class M2Command
 
         clock.Stop();
         session.Machine.AudioSink = null;
-        wavSink?.Dispose();
         if (!string.IsNullOrWhiteSpace(stateOut))
         {
             M2StateFile.Save(stateOut, session.Machine, Logger);
@@ -565,6 +563,7 @@ internal static class M2Command
         {
             setName = media1.Board.SetName;
             displayName = media1.Board.DisplayName;
+            stateBytes = M2StateFile.Serialize(session1.Machine);
             M2RawFrame? frame1 = RunPresentedFramesSync(
                 session1.Machine,
                 frames,
@@ -573,7 +572,6 @@ internal static class M2Command
                 out fields1,
                 out _);
             hash1 = frame1 is null ? 0u : HashFrame(frame1);
-            stateBytes = M2StateFile.Serialize(session1.Machine);
         }
 
         var statePath = Path.Combine(Path.GetTempPath(), $"fivedo-m2-smoke-{Guid.NewGuid():N}.m2state");

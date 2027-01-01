@@ -103,6 +103,37 @@ public sealed class LiveClockTests
     }
 
     [Fact]
+    public void StateSavedAtTwiceTheClockLoadsIntoTheDefaultClock()
+    {
+        FiveDoMachine live = CreateMachine();
+        live.RunFrames(10);
+        live.SetArmClock(EmulatorConstants.ArmClock * 2);
+        while (live.Quartz.DspAccumulator < EmulatorConstants.ArmClock)
+        {
+            live.RunFrame();
+        }
+
+        using var state = new MemoryStream();
+        live.SaveState(state, "disc");
+        live.SetArmClock(EmulatorConstants.ArmClock);
+        live.RunFrames(20);
+        (uint Hash, uint ProgramCounter, long FramesExecuted) expected = Snapshot(live);
+
+        FiveDoMachine loaded = CreateMachine();
+        state.Position = 0;
+        loaded.LoadState(state);
+        loaded.RunFrames(20);
+        (uint Hash, uint ProgramCounter, long FramesExecuted) actual = Snapshot(loaded);
+
+        Assert.Equal(expected.Hash, actual.Hash);
+        Assert.Equal(expected.ProgramCounter, actual.ProgramCounter);
+        Assert.Equal(expected.FramesExecuted, actual.FramesExecuted);
+        Assert.Contains(
+            loaded.StateWarnings,
+            warning => warning.Contains("ARM clock", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void SetArmClock_StockRunsAreUnchanged()
     {
         FiveDoMachine first = CreateMachine();

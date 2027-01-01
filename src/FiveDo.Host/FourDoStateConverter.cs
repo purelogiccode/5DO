@@ -328,25 +328,24 @@ public static class FourDoStateConverter
         writer.WriteUInt32(0);
         writer.WriteUInt32(ClioDefaultRandomSeed);
 
-        for (var i = 0; i < ClioInputFifoCount; i++)
+        Span<int> pointers = stackalloc int[ClioInputFifoCount + ClioOutputFifoCount];
+        for (var i = 0; i < pointers.Length; i++)
         {
-            writer.WriteInt32(BinaryPrimitives.ReadInt32LittleEndian(source[offset..]));
+            pointers[i] = BinaryPrimitives.ReadInt32LittleEndian(source[offset..]);
             offset += sizeof(int);
         }
 
-        for (var i = 0; i < ClioOutputFifoCount; i++)
-        {
-            writer.WriteInt32(BinaryPrimitives.ReadInt32LittleEndian(source[offset..]));
-            offset += sizeof(int);
-        }
-
+        // 4DO stores every pointer before every FIFO descriptor; 5DO interleaves each
+        // channel's pointer and descriptor.
         for (var i = 0; i < ClioInputFifoCount; i++)
         {
+            writer.WriteInt32(pointers[i]);
             WriteFifo(writer, source, ref offset);
         }
 
         for (var i = 0; i < ClioOutputFifoCount; i++)
         {
+            writer.WriteInt32(pointers[ClioInputFifoCount + i]);
             WriteFifo(writer, source, ref offset);
         }
 

@@ -278,7 +278,8 @@ def analyze_captures(work: Path, frames: list[int]) -> dict[int, dict]:
 
 
 def cli_command(cli: str) -> list[str]:
-    return [cli] if cli.lower().endswith(".exe") else ["dotnet", cli]
+    path = Path(cli)
+    return ["dotnet", str(path)] if path.suffix.lower() == ".dll" else [str(path)]
 
 
 def run_cli(

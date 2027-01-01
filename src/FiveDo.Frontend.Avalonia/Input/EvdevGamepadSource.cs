@@ -425,16 +425,6 @@ internal sealed class EvdevGamepadSource : IRawGamepadSource
 
             var leftTrigger = TriggerValue(0x02);
             var rightTrigger = TriggerValue(0x05);
-            if (leftTrigger >= GamepadMapper.DefaultTriggerThreshold)
-            {
-                buttons |= GamepadButtons.LeftTrigger;
-            }
-
-            if (rightTrigger >= GamepadMapper.DefaultTriggerThreshold)
-            {
-                buttons |= GamepadButtons.RightTrigger;
-            }
-
             State = new GamepadState(
                 buttons,
                 Normalize(0x00),

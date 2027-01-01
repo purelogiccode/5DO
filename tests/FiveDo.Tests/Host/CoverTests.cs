@@ -70,6 +70,14 @@ public sealed class CoverTests
     }
 
     [Fact]
+    public void Score_TreatsRomanVAsFive()
+    {
+        Assert.True(CoverMatcher.Score("Might and Magic V", "Might and Magic 5") >= 0.99);
+        Assert.False(CoverMatcher.HasNumberConflict("might and magic v", "might and magic 5"));
+        Assert.True(CoverMatcher.HasNumberConflict("might and magic v", "might and magic iv"));
+    }
+
+    [Fact]
     public void Score_RejectsSequelNumberMismatch()
     {
         Assert.True(
@@ -210,6 +218,41 @@ public sealed class CoverTests
         Assert.Equal(1, download.Downloaded);
         Assert.Equal(0, download.Failed);
         Assert.True(File.Exists(service.Store.GetImagePath(id)));
+    }
+
+    [Fact]
+    public async Task Service_ClearCacheResetsCatalogIndexAndMetadata()
+    {
+        using var temp = new TempDirectory();
+        byte[] image = [51, 52, 53];
+        var id = Hash(image);
+        var catalog = CreateCatalog(image, "Battle Chess", "04116B14", "Battle Chess (Europe)");
+        string json = JsonSerializer.Serialize(catalog, CoverCatalogJsonContext.Default.CoverCatalog);
+        var catalogPath = Path.Combine(temp.Path, "catalog.json");
+        await File.WriteAllTextAsync(catalogPath, json, CancellationToken.None);
+        var images = Path.Combine(temp.Path, "images");
+        Directory.CreateDirectory(images);
+        await File.WriteAllBytesAsync(Path.Combine(images, id + ".webp"), image, CancellationToken.None);
+        var options = new CoverServiceOptions
+        {
+            CatalogUri = new Uri(catalogPath),
+            UseOnlineCovers = true,
+            CacheDirectory = Path.Combine(temp.Path, "cache"),
+        };
+        using var service = new CoverService(options);
+        CoverCatalogRefreshResult first = await service.RefreshCatalogAsync(force: true);
+        Assert.True(first.Success, first.Error);
+        Assert.NotNull(service.Catalog);
+        Assert.NotNull(service.Index);
+
+        service.ClearCache();
+
+        Assert.Null(service.Catalog);
+        Assert.Null(service.Index);
+        Assert.Equal(default, service.CatalogMetadata.FetchedUtc);
+        CoverCatalogRefreshResult refreshed = await service.RefreshCatalogAsync(force: false);
+        Assert.True(refreshed.Success, refreshed.Error);
+        Assert.NotNull(service.Catalog);
     }
 
     [Fact]

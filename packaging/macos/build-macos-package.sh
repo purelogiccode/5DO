@@ -172,8 +172,16 @@ if [[ -n "$notary_profile" ]]; then
     done
 fi
 
-sha256sum "$dmg" "$pkg" >"$output_dir/SHA256SUMS-macos-$rid.txt" 2>/dev/null \
-    || shasum -a 256 "$dmg" "$pkg" >"$output_dir/SHA256SUMS-macos-$rid.txt"
+(
+    cd "$output_dir"
+    dmg_name="$(basename "$dmg")"
+    pkg_name="$(basename "$pkg")"
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$dmg_name" "$pkg_name" >"SHA256SUMS-macos-$rid.txt"
+    else
+        shasum -a 256 "$dmg_name" "$pkg_name" >"SHA256SUMS-macos-$rid.txt"
+    fi
+)
 
 printf 'Built %s\n' "$dmg" "$pkg"
 printf 'Architecture: %s\n' "$mac_arch"

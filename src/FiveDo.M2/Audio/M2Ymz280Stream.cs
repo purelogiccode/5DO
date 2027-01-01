@@ -33,6 +33,7 @@ internal sealed class M2Ymz280Stream : IM2Stateful
     private readonly long _firstDestinationSample;
     private float[] _scratch = new float[(SourceSamplesPerUpdate + 2) * 2];
 
+    private ulong _timelineOriginTicks;
     private byte[] _anchorRuntime = [];
     private long _anchorSourceSample = -1;
     private long _speculatedSourceSample = -1;
@@ -64,9 +65,17 @@ internal sealed class M2Ymz280Stream : IM2Stateful
         Reset();
     }
 
-    /// <summary>Resets the source ring, timeline, and lofi block state to power-on.</summary>
+    /// <summary>Resets the source ring, timeline, and lofi block state to the current scheduler time.</summary>
     public void Reset()
     {
+        Reset(_scheduler.Time);
+    }
+
+    /// <summary>Resets the stream timeline relative to an absolute machine time origin.</summary>
+    /// <param name="timelineOriginTicks">Absolute machine tick of the reset origin.</param>
+    internal void Reset(ulong timelineOriginTicks)
+    {
+        _timelineOriginTicks = timelineOriginTicks;
         _ringLeft.AsSpan().Clear();
         _ringRight.AsSpan().Clear();
         _anchorSourceSample = -1;
@@ -77,6 +86,8 @@ internal sealed class M2Ymz280Stream : IM2Stateful
         _blockStart = 0;
         _blockInitialized = false;
         _lofi.Reset();
+        _updateTimer.Cancel();
+        _updateTimer.ScheduleAt(checked(timelineOriginTicks + UpdatePeriodTicks));
         _anchorRuntime = _device.SaveStreamRuntime();
         SpeculateFromLive();
     }
@@ -111,6 +122,7 @@ internal sealed class M2Ymz280Stream : IM2Stateful
     {
         ArgumentNullException.ThrowIfNull(writer);
         _device.Save(writer);
+        writer.WriteUInt64(_timelineOriginTicks);
         writer.WriteInt32(_anchorRuntime.Length);
         writer.WriteBytes(_anchorRuntime);
         writer.WriteInt64(_anchorSourceSample);
@@ -133,6 +145,7 @@ internal sealed class M2Ymz280Stream : IM2Stateful
     {
         ArgumentNullException.ThrowIfNull(reader);
         _device.Load(reader);
+        _timelineOriginTicks = reader.ReadUInt64();
         int anchorLength = reader.ReadInt32();
         if (anchorLength < 0 || anchorLength > 1_048_576)
         {
@@ -213,7 +226,10 @@ internal sealed class M2Ymz280Stream : IM2Stateful
     private void FlushActualSource()
     {
         _device.LoadStreamRuntime(_anchorRuntime);
-        long target = _scheduler.Time == 0 ? _anchorSourceSample : SourceSampleIndexAt(_scheduler.Time);
+        ulong elapsed = _scheduler.Time >= _timelineOriginTicks
+            ? _scheduler.Time - _timelineOriginTicks
+            : 0;
+        long target = elapsed == 0 ? _anchorSourceSample : SourceSampleIndexAt(elapsed);
         long count = target - _anchorSourceSample;
         if (count > 0)
         {

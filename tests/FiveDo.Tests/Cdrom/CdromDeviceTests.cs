@@ -717,6 +717,50 @@ public sealed class CdromDeviceTests
         Assert.NotEqual(0, status[1] & 0x01);
     }
 
+    [Fact]
+    public void ModeSensePage3_ReportsTheSelectedDriveSpeedAndResetRestoresDoubleSpeed()
+    {
+        var cd = new CdromDevice { TimingMode = CdromTimingMode.OperaCycleBased };
+        cd.InsertDisc(new MemoryDisc(4));
+
+        Send(cd, 0x84, 0x03);
+        byte[] sense = ReadStatus(cd, 5);
+        Assert.Equal(0x84, sense[0]);
+        Assert.Equal(0x80, sense[1]);
+
+        Send(cd, 0x09, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00);
+        Send(cd, 0x84, 0x03);
+        sense = ReadStatus(cd, 5);
+        Assert.Equal(0x00, sense[1]);
+
+        Send(cd, 0x0A);
+        Assert.NotEqual(0, cd.DriveStatus & 0x02);
+        Assert.Equal(2, cd.EffectiveSpeed);
+        Send(cd, 0x84, 0x03);
+        sense = ReadStatus(cd, 5);
+        Assert.Equal(0x80, sense[1]);
+    }
+
+    [Fact]
+    public void OperaResetAbortAndFlushQueuePollStatus()
+    {
+        var cd = new CdromDevice { TimingMode = CdromTimingMode.OperaCycleBased };
+        cd.InsertDisc(new MemoryDisc(4));
+
+        Send(cd, 0x0A);
+        Assert.NotEqual(0, cd.Poll & 0x10);
+        _ = ReadStatus(cd, 2);
+        Assert.Equal(0, cd.Poll & 0x10);
+
+        Send(cd, 0x08);
+        Assert.NotEqual(0, cd.Poll & 0x10);
+        _ = ReadStatus(cd, 33);
+        Assert.Equal(0, cd.Poll & 0x10);
+
+        Send(cd, 0x0B);
+        Assert.NotEqual(0, cd.Poll & 0x10);
+    }
+
     private static void Send(CdromDevice device, params byte[] command)
     {
         foreach (var value in command)

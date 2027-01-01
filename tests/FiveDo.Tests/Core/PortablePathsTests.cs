@@ -3,6 +3,7 @@ using System.IO;
 
 namespace FiveDo.Tests.Core;
 
+[Collection("Console")]
 public sealed class PortablePathsTests
 {
     [Fact]
@@ -72,6 +73,65 @@ public sealed class PortablePathsTests
             {
                 Directory.Delete(directory, recursive: true);
             }
+        }
+    }
+
+    [Fact]
+    public void ProfileName_FreezesTheActiveDefaultAndFallsBackFromInvalidEnvironmentNames()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"fivedo-profile-{Guid.NewGuid():N}");
+        string? previousData = Environment.GetEnvironmentVariable("FIVEDO_DATA_DIR");
+        string? previousProfile = Environment.GetEnvironmentVariable("FIVEDO_PROFILE");
+        try
+        {
+            Directory.CreateDirectory(directory);
+            Environment.SetEnvironmentVariable("FIVEDO_DATA_DIR", directory);
+            Environment.SetEnvironmentVariable("FIVEDO_PROFILE", null);
+            PortablePaths.ResetActiveProfileCacheForTests();
+            Assert.Null(PortablePaths.ProfileName);
+            Assert.Equal(Path.GetFullPath(directory), PortablePaths.DataDirectory);
+
+            Assert.Equal("next", PortablePaths.SetDefaultProfile("next", directory));
+            Assert.Null(PortablePaths.ProfileName);
+            Assert.Equal(Path.GetFullPath(directory), PortablePaths.DataDirectory);
+
+            PortablePaths.ResetActiveProfileCacheForTests();
+            Assert.Equal("next", PortablePaths.ProfileName);
+            Assert.Equal(
+                Path.Combine(Path.GetFullPath(directory), "profiles", "next"),
+                PortablePaths.DataDirectory);
+
+            Environment.SetEnvironmentVariable("FIVEDO_PROFILE", "..");
+            Assert.Equal("next", PortablePaths.ProfileName);
+            Assert.False(PortablePaths.TryNormalizeProfileName("..", out _));
+            Assert.True(PortablePaths.TryNormalizeProfileName("desk-top.1", out string normalized));
+            Assert.Equal("desk-top.1", normalized);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("FIVEDO_DATA_DIR", previousData);
+            Environment.SetEnvironmentVariable("FIVEDO_PROFILE", previousProfile);
+            PortablePaths.ResetActiveProfileCacheForTests();
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void GetDefaultProfile_RejectsAnInvalidStoredName()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"fivedo-profile-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, PortablePaths.DefaultProfileFileName), "..");
+            Assert.Null(PortablePaths.GetDefaultProfile(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
         }
     }
 

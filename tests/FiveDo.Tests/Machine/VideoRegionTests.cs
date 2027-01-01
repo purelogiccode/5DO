@@ -1,5 +1,8 @@
+using System;
+using System.Buffers.Binary;
 using System.IO;
 using FiveDo.Core;
+using FiveDo.Host;
 using FiveDo.Machine;
 using FiveDo.Memory;
 using FiveDo.Video;
@@ -135,11 +138,53 @@ public sealed class VideoRegionTests
         Assert.Equal(50, ntsc.FramesPerSecond);
         Assert.Contains(
             ntsc.StateWarnings,
-            warning => warning.Contains("switched to Pal1", System.StringComparison.OrdinalIgnoreCase));
+            warning => warning.Contains("switched to Pal1", StringComparison.OrdinalIgnoreCase));
 
         ntsc.RunFrame();
         Assert.InRange(ntsc.LastFrameCycles, 250_000, 250_100);
         Assert.Equal(288, ntsc.Frame.SourceHeight);
+    }
+
+    [Fact]
+    public void NtscStateLoadsIntoAPalMachineWithoutRejectingTheVdlAccumulator()
+    {
+        var ntsc = new FiveDoMachine();
+        ntsc.RunFrames(2);
+        using var state = new MemoryStream();
+        ntsc.SaveState(state);
+
+        var pal = new FiveDoMachine(new EmulatorTuning { Region = VideoRegion.Pal1 });
+        state.Position = 0;
+        pal.LoadState(state);
+
+        Assert.Equal(VideoRegion.Ntsc, pal.RegionProfile.Region);
+        Assert.Contains(
+            pal.StateWarnings,
+            warning => warning.Contains("switched to Ntsc", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void PalStateWithALineBeyondTheNtscRangeLoadsIntoAnNtscMachine()
+    {
+        var pal = new FiveDoMachine(new EmulatorTuning { Region = VideoRegion.Pal1 });
+        pal.RunFrames(2);
+        using var state = new MemoryStream();
+        pal.SaveState(state, compress: false);
+
+        FiveDoStateDocument document = FiveDoStateDocument.Parse(state.ToArray());
+        FiveDoStateSection quartz = document.Find(StateSectionIds.Quartz)!;
+        var payload = (byte[])quartz.Payload.Clone();
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(16, 4), 600);
+        document.Replace(quartz.Id, quartz.Version, payload);
+
+        var ntsc = new FiveDoMachine();
+        ntsc.LoadState(new MemoryStream(document.Write(compress: false)));
+
+        Assert.Equal(VideoRegion.Pal1, ntsc.RegionProfile.Region);
+        Assert.Equal(600, ntsc.Quartz.VdCurrOverline);
+        Assert.Contains(
+            ntsc.StateWarnings,
+            warning => warning.Contains("switched to Pal1", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

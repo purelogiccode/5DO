@@ -39,6 +39,7 @@ internal sealed class ParsedOptions
             "--import",
             "--json",
             "--latency",
+            "--list",
             "--list-locales",
             "--movie-no-state",
             "--movie-verify",

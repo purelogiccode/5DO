@@ -20,6 +20,22 @@ public sealed class Direct3D11ShaderTests
     }
 
     [Fact]
+    public void MmpxShader_UsesWholeColorEqualityHelpers()
+    {
+        foreach ((string name, _, string source) in Direct3D11Shaders.All)
+        {
+            if (string.Equals(name, "Mmpx.frag", StringComparison.Ordinal))
+            {
+                Assert.Contains("all(b == a0)", source, StringComparison.Ordinal);
+                Assert.Contains("!all(b == a0)", source, StringComparison.Ordinal);
+                return;
+            }
+        }
+
+        Assert.Fail("Mmpx.frag was not registered.");
+    }
+
+    [Fact]
     public void PixelShaders_UseExplicitLodSampling()
     {
         // Older Windows D3DCompiler builds reject implicit-gradient Sample calls

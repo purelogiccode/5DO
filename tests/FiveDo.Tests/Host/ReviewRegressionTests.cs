@@ -192,6 +192,29 @@ public sealed class ReviewRegressionTests
     }
 
     [Fact]
+    public void Save_WithPrunePreservesMalformedAndCaseVariantConfigs()
+    {
+        using var temp = new TempDirectory();
+        string profileSettings = Path.Combine(temp.Path, "profiles", "work", "settings.json");
+        string configDirectory = Path.Combine(temp.Path, "profiles", "work", "game-configs");
+        Directory.CreateDirectory(configDirectory);
+        string malformed = Path.Combine(configDirectory, "broken.json");
+        string lowerCase = Path.Combine(configDirectory, "new222.json");
+        string stale = Path.Combine(configDirectory, "OLD111.json");
+        File.WriteAllText(malformed, "{ not json");
+        File.WriteAllText(lowerCase, "{\"schemaVersion\":1,\"gameId\":\"NEW222\"}");
+        File.WriteAllText(stale, "{\"schemaVersion\":1,\"gameId\":\"OLD111\"}");
+        var settings = new AppSettings();
+        GameSettingsOverrides.Set(settings, "NEW222", "renderer", "Vulkan");
+
+        Assert.True(SettingsPersistence.Save(settings, profileSettings, pruneGameConfigs: true));
+
+        Assert.True(File.Exists(malformed));
+        Assert.True(File.Exists(lowerCase));
+        Assert.False(File.Exists(stale));
+    }
+
+    [Fact]
     public void TryLoad_RejectsMalformedAndNonSettingsDocuments()
     {
         using var temp = new TempDirectory();

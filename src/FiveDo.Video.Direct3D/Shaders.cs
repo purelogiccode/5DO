@@ -454,17 +454,17 @@ internal static class Direct3D11Shaders
 
         bool AnyEq3(uint3 b, uint3 a0, uint3 a1, uint3 a2)
         {
-            return any(b == a0) || any(b == a1) || any(b == a2);
+            return all(b == a0) || all(b == a1) || all(b == a2);
         }
 
         bool NoneEq2(uint3 b, uint3 a0, uint3 a1)
         {
-            return !any(b == a0) && !any(b == a1);
+            return !all(b == a0) && !all(b == a1);
         }
 
         bool NoneEq4(uint3 b, uint3 a0, uint3 a1, uint3 a2, uint3 a3)
         {
-            return !any(b == a0) && !any(b == a1) && !any(b == a2) && !any(b == a3);
+            return !all(b == a0) && !all(b == a1) && !all(b == a2) && !all(b == a3);
         }
 
         int Luma(uint3 c)

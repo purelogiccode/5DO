@@ -83,6 +83,46 @@ public sealed class FfmpegProvisionerTests
         }
     }
 
+    [Fact]
+    public async Task InstallAsync_VerificationFailurePreservesExistingExecutable()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"fivedo-ffmpeg-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            byte[] payload = [1, 2, 3, 4, 5];
+            byte[] sentinel = [9, 8, 7];
+            string executableName = OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg";
+            string target = Path.Combine(directory, executableName);
+            File.WriteAllBytes(target, sentinel);
+            string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)).ToLowerInvariant();
+            var source = new FfmpegDownloadSource(
+                "test",
+                "https://example.invalid/ffmpeg",
+                hash,
+                payload.Length,
+                "6.1.1");
+            using var client = new HttpClient(new FixedBytesHandler(payload));
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => FfmpegProvisioner.InstallAsync(
+                source,
+                progress: null,
+                force: true,
+                client,
+                directory,
+                CancellationToken.None));
+
+            Assert.Equal(sentinel, File.ReadAllBytes(target));
+            Assert.DoesNotContain(
+                Directory.GetFiles(directory),
+                path => !string.Equals(path, target, StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private sealed class FixedBytesHandler(byte[] payload) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(

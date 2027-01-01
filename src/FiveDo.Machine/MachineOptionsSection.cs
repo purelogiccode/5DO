@@ -203,6 +203,12 @@ internal sealed class MachineOptionsSection : IStateSection
         var operaDipir = reader.ReadBoolean();
         var operaSoftReset = reader.ReadBoolean();
         var fixMode = (FixMode)reader.ReadUInt32();
+        if (!MachineOptionRegistry.IsValidFixMode(fixMode))
+        {
+            throw new InvalidStateException(
+                $"Unknown fix mode 0x{(uint)fixMode:X8} in the save state.");
+        }
+
         var cpuBackend = (CpuBackendKind)reader.ReadUInt32();
         if (cpuBackend is not CpuBackendKind.Interpreter and not CpuBackendKind.Jit)
         {

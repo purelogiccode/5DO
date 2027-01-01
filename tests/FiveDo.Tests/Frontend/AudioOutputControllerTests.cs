@@ -132,6 +132,75 @@ public sealed class AudioOutputControllerTests
     }
 
     [Fact]
+    public void ApplySettings_WhenDisableRefreshThrows_KeepsOutputAndRetiresOnRetry()
+    {
+        var settings = new AppSettings { AudioEnabled = true };
+        using var controller = CreateController(settings, out List<FakeLiveAudioOutput> outputs);
+        controller.EnsureInitialized(settings);
+        FakeLiveAudioOutput output = outputs[0];
+        settings.AudioEnabled = false;
+
+        Assert.Throws<InvalidOperationException>(
+            () => controller.ApplySettings(settings, hasMachine: true, () => throw new InvalidOperationException("stopping")));
+
+        Assert.Same(output, controller.Output);
+        Assert.False(output.Disposed);
+        Assert.True(output.HasEventSubscribers);
+
+        controller.ApplySettings(settings, hasMachine: true, () => { });
+
+        Assert.Null(controller.Output);
+        Assert.True(output.Disposed);
+        Assert.False(output.HasEventSubscribers);
+    }
+
+    [Fact]
+    public void ApplySettings_WhenReplacementRefreshThrows_RollsBackAndDisposesReplacement()
+    {
+        var settings = new AppSettings { AudioEnabled = true, AudioDevice = "First" };
+        using var controller = CreateController(settings, out List<FakeLiveAudioOutput> outputs);
+        controller.EnsureInitialized(settings);
+        FakeLiveAudioOutput first = outputs[0];
+        settings.AudioDevice = "Second";
+
+        Assert.Throws<InvalidOperationException>(
+            () => controller.ApplySettings(settings, hasMachine: true, () => throw new InvalidOperationException("stopping")));
+
+        Assert.Equal(2, outputs.Count);
+        Assert.Same(first, controller.Output);
+        Assert.False(first.Disposed);
+        Assert.True(outputs[1].Disposed);
+        Assert.False(outputs[1].HasEventSubscribers);
+
+        controller.ApplySettings(settings, hasMachine: true, () => { });
+
+        Assert.Equal(3, outputs.Count);
+        Assert.Same(outputs[2], controller.Output);
+        Assert.Equal("Second", outputs[2].CreatedDevice);
+        Assert.True(first.Disposed);
+    }
+
+    [Fact]
+    public void ApplySettings_WhenChannelChangeRefreshThrows_RestoresChannelSettings()
+    {
+        var settings = new AppSettings { AudioEnabled = true };
+        using var controller = CreateController(settings, out _);
+        controller.EnsureInitialized(settings);
+        settings.AudioChannelSwap = true;
+
+        Assert.Throws<InvalidOperationException>(
+            () => controller.ApplySettings(settings, hasMachine: true, () => throw new InvalidOperationException("stopping")));
+
+        Assert.False(controller.ChannelSwap);
+
+        var refreshes = 0;
+        controller.ApplySettings(settings, hasMachine: true, () => refreshes++);
+
+        Assert.True(controller.ChannelSwap);
+        Assert.Equal(1, refreshes);
+    }
+
+    [Fact]
     public void ApplySettings_WhenDisablingWithoutOutput_StillRefreshesSinkForMachine()
     {
         var settings = new AppSettings { AudioEnabled = false };

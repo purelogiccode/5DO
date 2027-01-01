@@ -12,12 +12,14 @@ baseline, 50/50 differential panel, and 375/378 beyond-title result carry forwar
 1.28.2 ReShade overlay mouse-input fix and 1.28.1 three-step Escape and crash-report
 fixes remain included. See §10.40 and [ReleaseNotes-1.28.3.md](ReleaseNotes-1.28.3.md).
 
-**3DO M2 sibling core (research branch, 2027-01-01):** the pure C# `FiveDo.M2` core on
-`research/3do-m2-core` is a separate research track, not part of the v1.28.3 3DO
-baseline. Six Konami M2 arcade sets reach attract/gameplay checkpoints with save/resume
-parity and the FZ-35S/prototype track boots signed home media; see §10.41 and
-[Create3doM2Core.md](Create3doM2Core.md). The core is not yet integrated into the 5DO
-desktop UI/CLI.
+**3DO M2 sibling core (merged into `master`, 2027-01-01):** the pure C# `FiveDo.M2`
+core is merged into `master` (the `research/3do-m2-core` branch was merged and deleted)
+and integrated into the 5DO desktop UI, CLI, library scanner, diagnostics, and all five
+release-bundle workflows. It is on `master` for the next release and is not part of the
+already-published v1.28.3 bundles. Six Konami M2 arcade sets reach attract/gameplay
+checkpoints with save/resume parity and the FZ-35S/prototype track boots signed home
+media; deeper title/performance work remains open; see §10.41 and
+[Create3doM2Core.md](Create3doM2Core.md).
 
 **Previous release (2026-12-22):** v1.28.2 fixes ReShade overlay mouse input on the
 default Windows DXGI flip-model OpenGL path (#34). The local `opengl32.dll` proxy's WGL
@@ -2353,13 +2355,14 @@ The published 1.28.3 Linux tarball SHA-256 values are
 `2aaec11940f04f560c9480959e2980a9b07d86465b2b71fff8d75ebcb3d4526e` (linux-x64) and
 `21b10dc2788607c22f592fb14a494614e17de47d2ec1b9c8130e25dbf5ac4dac` (linux-arm64).
 
-### 10.41 3DO M2 sibling core (research branch, 2027-01-01)
+### 10.41 3DO M2 sibling core (merged into `master`, 2027-01-01)
 
-The pure C# `FiveDo.M2` sibling core on `research/3do-m2-core` (latest commit
-`d1656570`, merged with v1.28.3; 245 M2 tests, 4,045 solution tests, machine state version 30)
-is validated with local user-supplied MAME sets/CHDs, home BIOS, and prototype media;
-no copyrighted media is committed and media-gated tests skip cleanly when absent.
-Initial desktop integration has started: **File > Boot 3DO M2 Set...** loads a ROM ZIP
+The pure C# `FiveDo.M2` sibling core is merged into `master` (branch
+`research/3do-m2-core` merged and deleted; integration/CI commit `c7bb66fb`; 246 M2
+tests, 4,090 solution tests, machine state version 30) and is validated with local
+user-supplied MAME sets/CHDs, home BIOS, and prototype media; no copyrighted media is
+committed and media-gated tests skip cleanly when absent. Desktop integration is
+shipped on `master`: **File > Boot 3DO M2 Set...** loads a ROM ZIP
 and optional disc through the host M2 loader/session runner and runs inside the unified
 `MainWindow` emulation view with raw-frame presentation, remappable keyboard/mouse
 light-gun/first-controller gamepad input (`M2InputConfig` profiles with home pod
@@ -2379,10 +2382,15 @@ evidence (including the desktop support bundle), and M2 input scripting (`--inpu
 plus rolling autosave CLI states are shipped. Every release bundle embeds the M2 core,
 ships `docs/M2-Notices.md` (MAME BSD-3-Clause attribution/license and
 MiSTer/Portfolio behavioral-reference boundary), and requires the six media-free M2
-`selftest` checks in its smoke gate; local 2027-01-01 win-x64 and linux-x64 bundle
-smoke passed. Full five-bundle release-tag validation remains open (`M2-D` in
-[ImplementationPlan.md](ImplementationPlan.md) §2.9). MAME 0.289 is the behavioral
-oracle; MiSTer GPL-3 and Portfolio OS material are behavioral references only.
+`selftest` checks in its bundle smoke gate; local 2027-01-01 win-x64 and linux-x64
+bundle smoke passed. CI run
+[`53161696145`](https://github.com/purelogiccode/5DO/actions/runs/53161696145) passed on
+`c7bb66fb` with all five bundle builds (including `docs/M2-Notices.md` validation and
+the M2 selftest checks in the Windows/Linux bundle gates), Linux packages, NativeAOT,
+and platform runtime validation. Tagged release publication and final five-bundle
+release evidence remain open (`M2-D` in [ImplementationPlan.md](ImplementationPlan.md)
+§2.9). MAME 0.289 is the behavioral oracle; MiSTer GPL-3 and Portfolio OS material are
+behavioral references only.
 
 | Konami M2 set | Validated on the C# core | Remaining |
 |---|---|---|

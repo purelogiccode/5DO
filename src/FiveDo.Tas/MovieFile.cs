@@ -274,6 +274,11 @@ public static class MovieFile
             throw new InvalidDataException("The movie input frame count is invalid.");
         }
 
+        if (count > (payload.Length - 4) / 2)
+        {
+            throw new InvalidDataException("The movie input payload is truncated.");
+        }
+
         var frames = new byte[count][];
         var offset = 4;
         for (var i = 0; i < count; i++)

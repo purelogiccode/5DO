@@ -271,7 +271,17 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
         _interpolationFrameLogged = false;
         _lastSubmitTimestamp = 0;
         _submitIntervalTicks = 0;
-        UpdateChildBounds();
+        try
+        {
+            UpdateChildBounds();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.Debug("Direct3D 11 surface resize failed during startup.", exception);
+            Stop();
+            throw;
+        }
+
         ShowWindow(_childHandle, _presentationVisible ? SwShow : SwHide);
         Started?.Invoke(this, EventArgs.Empty);
         return true;
@@ -282,6 +292,8 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
     {
         if (!_started && _renderer is null && _childHandle == 0)
         {
+            _startPending = false;
+            _presentationVisible = false;
             return;
         }
 
@@ -316,7 +328,7 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
 
         if (visible && _started)
         {
-            UpdateChildBounds();
+            TryUpdateChildBounds();
             RequestPresent();
         }
     }
@@ -379,7 +391,7 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
         }
         else if (_started)
         {
-            UpdateChildBounds();
+            TryUpdateChildBounds();
         }
     }
 
@@ -387,7 +399,15 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         LayoutUpdated -= OnLayoutUpdated;
+        bool restart = _started || _startPending;
+        bool visible = _presentationVisible;
         Stop();
+        if (restart)
+        {
+            _startPending = true;
+            _presentationVisible = visible;
+        }
+
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -418,7 +438,7 @@ public sealed class Direct3DVideoSurface : Control, IDisposable
 
         if (_started)
         {
-            UpdateChildBounds();
+            TryUpdateChildBounds();
         }
     }
 

@@ -83,7 +83,7 @@ public sealed class MacOsGamepadMapperTests
     }
 
     [Fact]
-    public void Triggers_ReportAnalogValueAndThresholdFlag()
+    public void Triggers_ReportAnalogValuesWithoutSynthesizingButtonBits()
     {
         MacOsHidElementSample[] pressed =
         [
@@ -95,8 +95,8 @@ public sealed class MacOsGamepadMapperTests
 
         Assert.Equal(0.7529f, state.LeftTrigger, 3);
         Assert.Equal(0.502f, state.RightTrigger, 3);
-        Assert.True(Has(state.Buttons, GamepadButtons.LeftTrigger));
-        Assert.True(Has(state.Buttons, GamepadButtons.RightTrigger));
+        Assert.False(Has(state.Buttons, GamepadButtons.LeftTrigger));
+        Assert.False(Has(state.Buttons, GamepadButtons.RightTrigger));
 
         GamepadState released = MacOsHidGamepadMapper.Map(
         [

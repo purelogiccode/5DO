@@ -1044,11 +1044,18 @@ public partial class MainWindow
         bool preservePlaylist = false,
         bool loadManualSlot = false)
     {
+        if (_netplay is not null)
+        {
+            ShowOsd("Stop netplay before opening or swapping a disc.", OsdSeverity.Warning);
+            return false;
+        }
+
         _lastOpenLoadedManualSlot = false;
         _pendingRamPatchCodes = [];
+        bool wasRunning = _gameSession.IsRunning;
         StopMovie(save: true);
         StopInputRecording(save: true);
-        if (autoStart && _gameSession.IsRunning)
+        if (autoStart && wasRunning)
         {
             PauseEmulation(showLibrary: false);
         }
@@ -1076,9 +1083,10 @@ public partial class MainWindow
             var gameId = disc.SectorCount >= 2 ? GameId.Compute(disc) : string.Empty;
             var record = gameId.Length == 0 ? null : GameDatabase.Default.FindByChecksum(gameId);
             GamePatchApplyResult? patches;
+            string resolvedPatchSetHash;
             try
             {
-                patches = ApplyGamePatchesForDisc(disc, gameId);
+                patches = ApplyGamePatchesForDisc(disc, gameId, out resolvedPatchSetHash);
             }
             catch
             {
@@ -1093,7 +1101,7 @@ public partial class MainWindow
             }
             else
             {
-                _patchSetHash = string.Empty;
+                _patchSetHash = resolvedPatchSetHash;
             }
             var autoDevices = gameId.Length > 0
                 && _settings.EnsureAutoInputDeviceOverride(
@@ -1105,7 +1113,7 @@ public partial class MainWindow
             _input = CreateInputManager();
             if (_machine is not null)
             {
-                _machine.PbusSource = _input;
+                SetPbusSource(_input);
             }
 
             var machine = _machine ?? CreateMachine(gameId);
@@ -1259,6 +1267,7 @@ public partial class MainWindow
                     return false;
                 }
 
+                _gameSession.MarkRebuilding();
                 StopGdbStub();
                 _runner?.Dispose();
                 _runner = null;
@@ -1450,6 +1459,20 @@ public partial class MainWindow
             {
                 StartEmulation(showGameView: true);
             }
+            else if (wasRunning && _runner is not null)
+            {
+                // A live disc swap keeps the session running. If the machine had to be
+                // rebuilt for a different tuning, start the fresh runner; otherwise just
+                // restore autosave eligibility for the replaced disc.
+                if (_gameSession.IsRunning && _runner.IsRunning)
+                {
+                    _gameSession.MarkSessionActive();
+                }
+                else
+                {
+                    StartEmulation(showGameView: false);
+                }
+            }
 
             return true;
         }
@@ -1468,8 +1491,12 @@ public partial class MainWindow
         }
     }
 
-    private GamePatchApplyResult? ApplyGamePatchesForDisc(IDiscSource disc, string gameId)
+    private GamePatchApplyResult? ApplyGamePatchesForDisc(
+        IDiscSource disc,
+        string gameId,
+        out string patchSetHash)
     {
+        patchSetHash = string.Empty;
         if (gameId.Length == 0)
         {
             _pendingRamPatchCodes = [];
@@ -1512,6 +1539,7 @@ public partial class MainWindow
 
         if (!resolution.EnabledEntries.Any(entry => entry.Kind == GamePatchKind.Disc))
         {
+            patchSetHash = GamePatchStore.ComputeSetHash(resolution.Entries);
             return null;
         }
 
@@ -1528,6 +1556,7 @@ public partial class MainWindow
             patchDirectory,
             resolution.Entries,
             verifyFiles: true);
+        patchSetHash = applied?.PatchSetHash ?? GamePatchStore.ComputeSetHash(resolution.Entries);
         if (applied is not null)
         {
             _logger.ForCategory(LogCategory.Storage).Information(

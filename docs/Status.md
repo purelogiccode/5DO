@@ -1,8 +1,9 @@
 # Project Status and Next Steps
 
-**2027-01-01, 3DO M2 sibling core research branch (`research/3do-m2-core`):**
-The pure C# `FiveDo.M2` sibling core now has **245 M2 tests** and **4,045 solution tests**
-passing after merging with v1.28.3 (machine state version 30; M2 work through `d1656570`). All six
+**2027-01-01, 3DO M2 sibling core merged into `master`:**
+The pure C# `FiveDo.M2` sibling core is merged into `master` (branch
+`research/3do-m2-core` merged and deleted; integration/CI commit `c7bb66fb`) with
+**246 M2 tests** and **4,090 solution tests** passing (machine state version 30). All six
 Konami M2 arcade sets (`polystar`, `totlvice`, `btltryst`, `heatof11`, `evilngt`,
 `hellngt`) boot to MAME-aligned attract checkpoints; Polystars and Total Vice have
 gameplay/save-resume coverage, Battle Tryst decodes live MPEG-1 FMV and pins
@@ -15,12 +16,14 @@ checkpoints. The home FZ-35S/prototype track boots the verified BIOS through
 DIPIR/OperaFS/`System.m2` into signed `ponponland` banner/attract/Start+A progression
 with 480i frames, control-port pods (pads, mouse, glasses, stick, wheel, light gun,
 splitter, keyboard), SplitterJr RTC/NVRAM, MicroSlot/PCMCIA, CDE DMA/GPIO/unique-ID,
-LCCD subcode/speed-pitch, and prototype media checkpoints. The core remains a separate
-sibling assembly: **desktop/CLI integration (`M2-D`), deeper per-title/NVRAM validation
-(`M2-A`), broader real-time performance (`M2-B`), and home card-media/PAL edges (`M2-E`)
-remain open**. Details: [ImplementationPlan.md](ImplementationPlan.md) §2.9/§4.8,
+LCCD subcode/speed-pitch, and prototype media checkpoints. The core remains a sibling
+assembly (`FiveDo.M2`) with desktop/CLI/library/diagnostics/bundle integration shipped;
+remaining work is **release-tag five-bundle evidence (`M2-D`), deeper per-title/NVRAM
+validation (`M2-A`), broader real-time performance (`M2-B`), home card-media/PAL edges
+(`M2-E`), and decision-gated hardware extensions (`M2-C`)**. Details:
+[ImplementationPlan.md](ImplementationPlan.md) §2.9/§4.8,
 [Create3doM2Core.md](Create3doM2Core.md), [M2MpegDesign.md](M2MpegDesign.md), and
-`tests/FiveDo.Tests/M2/`. Initial 5DO desktop integration has started: **File > Boot 3DO
+`tests/FiveDo.Tests/M2/`. Desktop integration is shipped on `master`: **File > Boot 3DO
 M2 Set...** loads a selected M2 ROM ZIP plus optional CHD/ISO through the host
 `M2MediaLoader`/`M2SessionRunner` and runs the core inside the unified `MainWindow`
 emulation view (BGRA `M2Video` presenter) with keyboard, mouse light-gun, and
@@ -48,16 +51,20 @@ attribution/license text and the MiSTer/Portfolio behavioral-reference boundary 
 copied into every bundle; `FiveDo.Cli selftest` adds six media-free M2 checks
 (catalog, machine/container state round-trips, input mapping, input-script parsing,
 autosave paths) that the bundle workflows require; local 2027-01-01 win-x64 and
-linux-x64 bundle smoke runs passed the M2 selftest checks and frontend smoke. Full
-five-bundle release-tag validation (win-arm64/linux-arm64/osx-arm64) and M2
-performance work remain open. A 2027-01-01 `M2-B` pass optimized code-page validation,
+linux-x64 bundle smoke runs passed the M2 selftest checks and frontend smoke. CI run
+[`53161696145`](https://github.com/purelogiccode/5DO/actions/runs/53161696145) passed on
+`c7bb66fb`, including all five bundle builds (with M2 selftest checks in the
+Windows/Linux bundle gates and `docs/M2-Notices.md` validation), Linux packages,
+NativeAOT, and platform runtime validation. Full release-tag five-bundle publication
+evidence remains open under `M2-D`, and M2 performance work remains open under `M2-B`.
+A 2027-01-01 `M2-B` pass optimized code-page validation,
 window-local block dispatch links, PO/TLB fast paths, main-RAM stores, bus region
 lookups, tight self-loop JIT emission, and scheduler offset updates: synthetic machine
 180 frames 2.61 s → 2.10 s (`1.44x` real time), Polystars 950 frames 40.44 s → 33.59 s
 (`0.476x`, frame hash `1DBCA925`), Total Vice 950 frames 30.49 s (`0.525x`), and
 save/resume state remains byte-identical (1,000+ core/M2/host/CLI tests green).
-Polystars/Total Vice and the other arcade titles are still below real time on the dev
-host, so longer real-time and idle-loop performance work remains under `M2-B`.
+All arcade titles remain below real time on the dev host, so longer real-time and
+idle-loop performance work remains under `M2-B`.
 
 **2026-12-27, v1.28.3 crash-report maintenance release:**
 5DO 1.28.3 fixes the Windows desktop DirectInput enumeration-worker shutdown crash

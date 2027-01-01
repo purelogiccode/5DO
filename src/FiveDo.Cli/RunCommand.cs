@@ -357,7 +357,8 @@ internal static class RunCommand
                 gameId,
                 patchDirectory,
                 gamePatchesDisabled,
-                adHocPatches);
+                adHocPatches,
+                out patchSetHash);
             if (patches is not null)
             {
                 disc = patches.Disc;

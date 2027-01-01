@@ -100,6 +100,24 @@ public sealed class DiscPlaylistTests
     }
 
     [Fact]
+    public void Save_EscapesNewlinesInTitlesAndPaths()
+    {
+        using var temp = new TemporaryDirectory();
+        string disc = Path.Combine(temp.Path, "disc1.iso");
+        File.WriteAllText(disc, string.Empty);
+        DiscPlaylist playlist = DiscPlaylist.Create(
+            [new DiscPlaylistEntry(disc, "Disc 1\n/outside/evil.iso\r")]);
+        string saved = Path.Combine(temp.Path, "playlist.m3u");
+
+        playlist.Save(saved);
+        DiscPlaylist reloaded = DiscPlaylist.Load(saved);
+
+        DiscPlaylistEntry entry = Assert.Single(reloaded.Entries);
+        Assert.Equal("Disc 1 /outside/evil.iso", entry.DisplayName);
+        Assert.Equal(disc, entry.Path);
+    }
+
+    [Fact]
     public void Save_RejectsAnEmptyPlaylistOrMissingPath()
     {
         DiscPlaylist playlist = DiscPlaylist.Create([]);

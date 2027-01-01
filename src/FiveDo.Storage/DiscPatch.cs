@@ -640,14 +640,9 @@ public static partial class DiscPatch
         while (outputOffset < targetSize)
         {
             Require(patch, offset, 1, "BPS action");
-            byte action = patch[offset++];
-            int command = action & 0x03;
+            long action = ReadBpsNumber(patch, ref offset);
+            int command = (int)(action & 0x03);
             long length = (action >> 2) + 1;
-            if (length == 64)
-            {
-                length = ReadBpsNumber(patch, ref offset);
-            }
-
             if (length <= 0 || length > int.MaxValue || outputOffset + length > targetSize)
             {
                 throw new DiscPatchException("The BPS patch contains an invalid action length.");

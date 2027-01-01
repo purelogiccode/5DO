@@ -33,6 +33,7 @@ internal sealed class AudioTap : IDisposable
     private readonly StreamWriter _log;
     private readonly long _start = Stopwatch.GetTimestamp();
     private long _buffers;
+    private bool _failed;
     private bool _disposed;
 
     /// <summary>Initializes a tap that writes <c>prefix.wav</c> and <c>prefix.csv</c>.</summary>
@@ -41,7 +42,24 @@ internal sealed class AudioTap : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
         _wav = new Pcm16WavWriter(prefix + ".wav", EmulatorConstants.SoundClock);
-        _log = new StreamWriter(prefix + ".csv") { AutoFlush = true };
+        try
+        {
+            _log = new StreamWriter(prefix + ".csv") { AutoFlush = true };
+        }
+        catch
+        {
+            try
+            {
+                _wav.Dispose();
+            }
+            catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+            {
+                _ = exception;
+            }
+
+            throw;
+        }
+
         _log.WriteLine("elapsedMs,buffer,frames,ringFrames,queuedBuffers,queuedFrames,underrun,peak,openAlError");
     }
 
@@ -67,7 +85,7 @@ internal sealed class AudioTap : IDisposable
         float peak,
         string? openAlError)
     {
-        if (_disposed)
+        if (_disposed || _failed)
         {
             return;
         }
@@ -92,7 +110,7 @@ internal sealed class AudioTap : IDisposable
         {
             // Diagnostics must never stop the audio fill thread.
             _ = exception;
-            _disposed = true;
+            _failed = true;
         }
     }
 

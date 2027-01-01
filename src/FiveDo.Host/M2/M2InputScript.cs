@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using FiveDo.Input;
 using FiveDo.M2;
 
 namespace FiveDo.Host.M2;
@@ -319,6 +320,12 @@ public static class M2InputScript
                                 Reload = reload,
                                 AimUp = aimUp,
                                 Buttons = buttons,
+                            },
+                            LightGun = new M2LightGunInput
+                            {
+                                Buttons = trigger ? M2LightGunInput.ButtonTrigger : 0u,
+                                Counter = PbusChainEncoder.LightgunCounter(x, y) & 0x000F_FFFFu,
+                                LinePulseCount = trigger ? (byte)1 : (byte)0,
                             },
                         };
                         break;

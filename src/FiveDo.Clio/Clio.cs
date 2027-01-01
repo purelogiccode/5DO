@@ -420,6 +420,12 @@ public sealed class Clio : IClioBus, IInterruptSink, IClioFifo, IDspHost, IState
     {
         var address = offset & 0xffff;
 
+        if (UseOperaDipir && address is Dipir1Address or Dipir2Address)
+        {
+            // Opera: DIPIR status is read-only; media access and reset own these latches.
+            return false;
+        }
+
         if (TraceWriter is not null
             && (address is 0x200 or 0x204 or 0x208 or 0x20c or 0x220
                 or 0x28 or 0x410 or 0x414
@@ -1448,6 +1454,23 @@ public sealed class Clio : IClioBus, IInterruptSink, IClioFifo, IDspHost, IState
             _outputPointers[i] = 0;
             value &= ~(1u << (i + 16));
         }
+    }
+
+    /// <summary>Retries a pending XBUS DMA after a DIPIR block clears. Opera: <c>opera_clio_xbus_dma_execute</c>.</summary>
+    public void RetryXbusDma()
+    {
+        const uint enable = 0x00100000u;
+        if ((_registers[0x304] & enable) == 0)
+        {
+            return;
+        }
+
+        if (UseOperaDipir && XbusAccessAborts(Xbus?.SelectedDeviceAddress ?? 0, 0x5C0))
+        {
+            return;
+        }
+
+        HandleDma(enable);
     }
 
     private void HandleDma(uint value)

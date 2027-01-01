@@ -261,6 +261,36 @@ public sealed class FiveDoMachineTests
     }
 
     [Fact]
+    public void SoftReset_PreservesTheSelectedRomBankAndClearsPendingDspFiq()
+    {
+        var machine = new FiveDoMachine(new EmulatorTuning { OperaSoftReset = true });
+        var bank0 = new byte[EmulatorConstants.RomBankSize];
+        var bank1 = new byte[EmulatorConstants.RomBankSize];
+        bank0[0] = 0x11;
+        bank0[1] = 0x22;
+        bank0[2] = 0x33;
+        bank0[3] = 0x44;
+        bank1[0] = 0x55;
+        bank1[1] = 0x66;
+        bank1[2] = 0x77;
+        bank1[3] = 0x88;
+        machine.LoadBios(bank0, bank1);
+        machine.Reset();
+        machine.Clio.Poke(0x84, 4);
+        Assert.Equal(1, machine.Memory.RomBank);
+        uint bank1Instruction = machine.Memory.Read32(0);
+        machine.Dsp.WriteData(0x3ee, 1);
+        machine.Dsp.SetRunning(true);
+
+        machine.Clio.Poke(0x28, 0x30);
+
+        Assert.Equal(1, machine.Memory.RomBank);
+        Assert.Equal(4u, machine.Clio.Peek(0x84));
+        Assert.Equal(bank1Instruction, machine.Memory.Read32(0));
+        Assert.False(machine.Dsp.IsRunning);
+    }
+
+    [Fact]
     public void RenderFrameMultitask_RendersVisibleLines()
     {
         var machine = new FiveDoMachine();

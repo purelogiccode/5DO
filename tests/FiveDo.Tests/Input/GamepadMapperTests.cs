@@ -54,6 +54,27 @@ public sealed class GamepadMapperTests
     }
 
     [Fact]
+    public void PartialStickBindings_KeepTheDpadFallbackForUnboundDirections()
+    {
+        var profile = new PlayerProfile();
+        profile.Gamepad["DpadUp"] = ControllerButton.Up;
+        profile.Gamepad["DpadDown"] = ControllerButton.Down;
+        profile.Gamepad["DpadLeft"] = ControllerButton.Left;
+        profile.Gamepad["DpadRight"] = ControllerButton.Right;
+        profile.Gamepad["LeftStickLeft"] = ControllerButton.C;
+
+        ControllerState mapped = GamepadMapper.Map(
+            profile,
+            new GamepadState(GamepadButtons.None, LeftStickX: -0.9f, LeftStickY: 0.9f));
+
+        Assert.True(mapped.IsDown(ControllerButton.C));
+        Assert.True(mapped.IsDown(ControllerButton.Up));
+        Assert.False(mapped.IsDown(ControllerButton.Left));
+        Assert.False(mapped.IsDown(ControllerButton.Down));
+        Assert.False(mapped.IsDown(ControllerButton.Right));
+    }
+
+    [Fact]
     public void AnalogTrigger_FallsBackToTheShoulderBinding()
     {
         var profile = new PlayerProfile();
@@ -62,6 +83,28 @@ public sealed class GamepadMapperTests
         ControllerState mapped = GamepadMapper.Map(profile, new GamepadState(GamepadButtons.None, LeftTrigger: 0.8f));
 
         Assert.True(mapped.IsDown(ControllerButton.L));
+    }
+
+    [Fact]
+    public void AnalogTrigger_RespectsThresholdsAboveTheDefault()
+    {
+        var profile = new PlayerProfile();
+        profile.Gamepad["LeftTrigger"] = ControllerButton.C;
+        profile.Gamepad["LeftShoulder"] = ControllerButton.L;
+
+        ControllerState below = GamepadMapper.Map(
+            profile,
+            new GamepadState(GamepadButtons.None, LeftTrigger: 0.6f),
+            triggerThreshold: 0.8f);
+        ControllerState above = GamepadMapper.Map(
+            profile,
+            new GamepadState(GamepadButtons.None, LeftTrigger: 0.9f),
+            triggerThreshold: 0.8f);
+
+        Assert.False(below.IsDown(ControllerButton.C));
+        Assert.False(below.IsDown(ControllerButton.L));
+        Assert.True(above.IsDown(ControllerButton.C));
+        Assert.False(above.IsDown(ControllerButton.L));
     }
 
     [Fact]

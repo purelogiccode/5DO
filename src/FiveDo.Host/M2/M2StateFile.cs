@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Text;
 using FiveDo.Core;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.M2;
 
 namespace FiveDo.Host.M2;

@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
+using FiveDo.Platform;
 
 namespace FiveDo.Host.Updates;
 
@@ -73,9 +74,9 @@ public static class UpdateDownloader
 
     private static readonly HttpClient Http = CreateHttpClient();
 
-    /// <summary>Gets the default download directory.</summary>
+    /// <summary>Gets the private per-user update download directory.</summary>
     public static string DefaultDirectory =>
-        Path.Combine(Path.GetTempPath(), "5do-updates");
+        Path.Combine(PortablePaths.DataDirectory, "updates");
 
     /// <summary>Downloads and verifies the package for a release.</summary>
     /// <param name="info">Release information with an asset and checksum manifest.</param>
@@ -177,7 +178,7 @@ public static class UpdateDownloader
             ?? throw new InvalidDataException(
                 $"The release checksum manifest has no entry for '{assetName}'.");
 
-        Directory.CreateDirectory(options.Directory);
+        EnsurePrivateDirectory(options.Directory);
         var targetPath = Path.Combine(options.Directory, assetName);
         if (File.Exists(targetPath)
             && await Sha256MatchesAsync(targetPath, expected, log, token).ConfigureAwait(false))
@@ -222,6 +223,32 @@ public static class UpdateDownloader
             targetPath,
             expected,
             info.ReleasePageUrl);
+    }
+
+    private static void EnsurePrivateDirectory(string directory)
+    {
+        string fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        if (new DirectoryInfo(fullPath).LinkTarget is not null)
+        {
+            throw new InvalidOperationException(
+                "The update download directory must not be a symbolic link or reparse point.");
+        }
+
+        Directory.CreateDirectory(fullPath);
+        var info = new DirectoryInfo(fullPath);
+        if (info.LinkTarget is not null
+            || (info.Attributes & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint)
+        {
+            throw new InvalidOperationException(
+                "The update download directory must not be a symbolic link or reparse point.");
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(
+                fullPath,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
     }
 
     /// <summary>Gets a value indicating whether a URL may be used for an update download.</summary>

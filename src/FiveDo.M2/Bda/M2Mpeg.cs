@@ -238,6 +238,12 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
     public void WriteByte(uint offset, byte value)
     {
         uint aligned = offset & ~3u;
+        if (aligned == RegIntStatus)
+        {
+            WriteRegister(aligned, (uint)value << (24 - (8 * (int)(offset & 3))));
+            return;
+        }
+
         WriteRegister(aligned, M2RegisterLane.InsertByte(ReadRegister(aligned), offset, value));
     }
 
@@ -245,7 +251,28 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
     public void WriteUInt16(uint offset, ushort value)
     {
         uint aligned = offset & ~3u;
+        if (aligned == RegIntStatus)
+        {
+            WriteRegister(aligned, (offset & 2) == 0 ? (uint)value << 16 : value);
+            return;
+        }
+
         WriteRegister(aligned, M2RegisterLane.InsertUInt16(ReadRegister(aligned), offset, value));
+    }
+
+    private static bool IsQuantTableOffset(uint offset)
+    {
+        return offset >= RegIntraQuant && offset < RegNonIntraQuant + 0x40;
+    }
+
+    private uint ReadQuantWord(uint offset)
+    {
+        byte[] table = offset < RegNonIntraQuant ? _intraQuant : _nonIntraQuant;
+        int index = (int)(offset & 0x3c);
+        return ((uint)table[index] << 24)
+            | ((uint)table[index + 1] << 16)
+            | ((uint)table[index + 2] << 8)
+            | table[index + 3];
     }
 
     /// <inheritdoc />
@@ -376,6 +403,11 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
 
     private uint ReadRegister(uint offset)
     {
+        if (IsQuantTableOffset(offset))
+        {
+            return ReadQuantWord(offset);
+        }
+
         return offset switch
         {
             RegDeviceId => DeviceIdPass1,

@@ -103,6 +103,35 @@ public sealed class PbusDecoderTests
     }
 
     [Fact]
+    public void IsConnected_FollowsChainJoypadRecords()
+    {
+        var devices = new InputDeviceSet();
+        devices.SetDevice(0, InputDeviceType.Mouse);
+        devices.SetDevice(1, InputDeviceType.Joypad);
+        devices.SetDevice(2, InputDeviceType.Joypad);
+        devices.SetJoypad(1, new ControllerState(ControllerButton.A));
+        var packet = new byte[PbusChainEncoder.MaxPacketSize];
+        var length = devices.Encode(packet);
+
+        Assert.True(PbusDecoder.IsConnected(packet.AsSpan(0, length), 0));
+        Assert.True(PbusDecoder.IsConnected(packet.AsSpan(0, length), 1));
+        Assert.False(PbusDecoder.IsConnected(packet.AsSpan(0, length), 2));
+        Assert.False(PbusDecoder.IsConnected(packet.AsSpan(0, length), 3));
+
+        var joypads = new byte[PbusChainEncoder.MaxPacketSize];
+        int joypadLength = PbusChainEncoder.Encode(
+            [ControllerState.Empty, ControllerState.Empty],
+            joypads);
+        Assert.True(PbusDecoder.IsConnected(joypads.AsSpan(0, joypadLength), 0));
+        Assert.True(PbusDecoder.IsConnected(joypads.AsSpan(0, joypadLength), 1));
+        Assert.False(PbusDecoder.IsConnected(joypads.AsSpan(0, joypadLength), 2));
+
+        var empty = new byte[PbusChainEncoder.MaxPacketSize];
+        int emptyLength = PbusChainEncoder.Encode([], empty);
+        Assert.False(PbusDecoder.IsConnected(empty.AsSpan(0, emptyLength), 0));
+    }
+
+    [Fact]
     public void DecodeController_RejectsInvalidSlots()
     {
         var packet = new byte[PbusEncoder.PacketSize];

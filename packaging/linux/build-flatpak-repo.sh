@@ -173,7 +173,7 @@ The runtime \`org.freedesktop.Platform\` is fetched from Flathub by the client. 
 single-file bundle in \`packages/\` remains available for local installation.
 EOF
 
-sha256sum "$packages/"*.flatpak >"$packages/SHA256SUMS-flatpak.txt"
+(cd "$packages" && sha256sum ./*.flatpak) >"$packages/SHA256SUMS-flatpak.txt"
 printf 'Built Flatpak repository at %s\n' "$output"
 printf '  remote:  %s/5do.flatpakrepo\n' "$repo_url"
 printf '  package: %s\n' "$(basename "$(find "$packages" -maxdepth 1 -name '*.flatpak' | head -n1)")"

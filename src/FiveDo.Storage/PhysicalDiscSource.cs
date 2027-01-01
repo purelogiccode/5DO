@@ -49,6 +49,7 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
     private const int ErrorNotReady = 21;
     private const int GeometryBufferBytes = 24;
 
+    private const nuint LinuxCdromGetCapability = 0x5331;
     private const nuint LinuxCdromReadTocHeader = 0x5305;
     private const nuint LinuxCdromReadTocEntry = 0x5306;
     private const nuint LinuxCdromReadAudio = 0x530E;
@@ -219,6 +220,16 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
                 FileShare.ReadWrite,
                 SectorBytes,
                 FileOptions.None);
+            if (OperatingSystem.IsLinux() && !IsLinuxOpticalDevice(stream))
+            {
+                throw new DiscImageException($"'{path}' is not an optical drive.");
+            }
+
+            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+            {
+                throw new DiscImageException("Physical optical drives are not supported on this platform.");
+            }
+
             long length = ResolveLength(stream, log);
             if (length < 0 || length > (long)int.MaxValue * SectorBytes)
             {
@@ -601,6 +612,12 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
         }
     }
 
+    private static bool IsLinuxOpticalDevice(FileStream stream)
+    {
+        IntPtr handle = stream.SafeFileHandle.DangerousGetHandle();
+        return IoctlNoArgument(handle, LinuxCdromGetCapability, 0) >= 0;
+    }
+
     private static bool IsCdRomDrive(string devicePath)
     {
         // A CdRomN device name identifies an optical device directly; the drive-type
@@ -851,6 +868,9 @@ public sealed class PhysicalDiscSource : ITrackedDiscSource
 
     [DllImport("libc", EntryPoint = "ioctl", SetLastError = true)]
     private static extern int Ioctl(IntPtr fileDescriptor, ulong request, out ulong value);
+
+    [DllImport("libc", EntryPoint = "ioctl", SetLastError = true)]
+    private static extern int IoctlNoArgument(IntPtr fileDescriptor, nuint request, nuint argument);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RawReadInfo

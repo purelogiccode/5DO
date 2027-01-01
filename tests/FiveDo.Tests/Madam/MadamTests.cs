@@ -479,6 +479,88 @@ public sealed class MadamTests
         Assert.Equal(0UL, madam.CelBusyCyclesRemaining);
     }
 
+    [Fact]
+    public void SaveLoad_PreservesRetainedCelGeometryAndPixelControl()
+    {
+        const uint ccb1 = 0x100;
+        const uint ccb2 = 0x180;
+        const uint source = 0x200;
+        const uint frameBuffer = 0x2000;
+        var memoryA = new FiveDoMemory();
+        var madamA = new MadamChip { Ram = memoryA.Ram, ArmClock = 12_500_000 };
+        madamA.Poke(0x130, 0x1414);
+        madamA.Poke(0x134, 0x00070007);
+        madamA.Poke(0x138, frameBuffer);
+        madamA.Poke(0x13c, frameBuffer);
+
+        CcbControl firstFlags = CcbControl.NextPointerAbsolute
+                                | CcbControl.SourcePointerAbsolute
+                                | CcbControl.LoadSize
+                                | CcbControl.LoadPerspective
+                                | CcbControl.LoadPixelProcessor
+                                | CcbControl.HasPosition
+                                | CcbControl.Clockwise
+                                | CcbControl.Last;
+        memoryA.Ram.Write32(ccb1, (uint)firstFlags);
+        memoryA.Ram.Write32(ccb1 + 4, 0);
+        memoryA.Ram.Write32(ccb1 + 8, source);
+        memoryA.Ram.Write32(ccb1 + 12, 0);
+        memoryA.Ram.Write32(ccb1 + 16, 0);
+        memoryA.Ram.Write32(ccb1 + 20, 0);
+        memoryA.Ram.Write32(ccb1 + 24, 0x00200000);
+        memoryA.Ram.Write32(ccb1 + 28, 0);
+        memoryA.Ram.Write32(ccb1 + 32, 0);
+        memoryA.Ram.Write32(ccb1 + 36, 0x00020000);
+        memoryA.Ram.Write32(ccb1 + 40, 0);
+        memoryA.Ram.Write32(ccb1 + 44, 0);
+        memoryA.Ram.Write32(ccb1 + 48, 0x00001f00);
+
+        CcbControl secondFlags = CcbControl.NextPointerAbsolute
+                                 | CcbControl.SourcePointerAbsolute
+                                 | CcbControl.HasPosition
+                                 | CcbControl.Clockwise
+                                 | CcbControl.Last;
+        memoryA.Ram.Write32(ccb2, (uint)secondFlags);
+        memoryA.Ram.Write32(ccb2 + 4, 0);
+        memoryA.Ram.Write32(ccb2 + 8, source);
+        memoryA.Ram.Write32(ccb2 + 12, 0);
+        memoryA.Ram.Write32(ccb2 + 16, 0);
+        memoryA.Ram.Write32(ccb2 + 20, 0);
+
+        memoryA.Ram.Write32(source, 6 | 0x10);
+        memoryA.Ram.Write32(source + 4, 0);
+        WriteBytes(memoryA, source + 8, 0x7f, 0xfe);
+
+        madamA.Poke(0x5a4, ccb1);
+        madamA.HandleCel();
+
+        var snapshot = new StateWriter();
+        snapshot.WriteSection(memoryA);
+        snapshot.WriteSection(madamA);
+        var snapshotReader = new StateReader(snapshot.ToArray());
+        StateSectionReader memorySection = snapshotReader.ReadSection();
+        StateSectionReader madamSection = snapshotReader.ReadSection();
+        var memoryB = new FiveDoMemory();
+        memoryB.Load(memorySection);
+        var madamB = new MadamChip { Ram = memoryB.Ram, ArmClock = 12_500_000 };
+        madamB.Load(madamSection);
+
+        madamA.Poke(0x5a4, ccb2);
+        madamA.HandleCel();
+        madamB.Poke(0x5a4, ccb2);
+        madamB.HandleCel();
+
+        var anyPixels = false;
+        for (uint offset = 0; offset < 0x100; offset += 4)
+        {
+            uint expected = memoryA.Ram.Read32(frameBuffer + offset);
+            Assert.Equal(expected, memoryB.Ram.Read32(frameBuffer + offset));
+            anyPixels |= expected != 0;
+        }
+
+        Assert.True(anyPixels);
+    }
+
     private static (FiveDoMemory Memory, MadamChip Madam) CreatePackedCelScene()
     {
         const uint ccb = 0x100;

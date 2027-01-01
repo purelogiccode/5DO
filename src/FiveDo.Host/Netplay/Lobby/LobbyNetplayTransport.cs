@@ -39,12 +39,12 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly byte[] _receiveBuffer = new byte[LobbyProtocol.MaxDatagramSize];
     private readonly Dictionary<byte, IPEndPoint> _directPeers = [];
-    private readonly HashSet<byte> _directEstablishedSlots = [];
+    private readonly Dictionary<byte, TimeSpan> _directLastSeen = [];
+    private readonly Dictionary<byte, TimeSpan> _directKnownAt = [];
     private ulong _clientNonce;
     private TimeSpan _lastRegister;
     private TimeSpan _lastPunch = TimeSpan.MinValue;
     private TimeSpan _lastRelayHello = TimeSpan.MinValue;
-    private TimeSpan _peerKnownAt = TimeSpan.MinValue;
     private bool _relayRegistered;
     private bool _relayActive;
     private bool _disposed;
@@ -156,7 +156,7 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
     /// <summary>Gets the observed transport path.</summary>
     public LobbyTransportMode TransportMode => _relayActive
         ? LobbyTransportMode.Relay
-        : _directEstablishedSlots.Count > 0 ? LobbyTransportMode.Direct : _configuredMode;
+        : _directLastSeen.Count > 0 ? LobbyTransportMode.Direct : _configuredMode;
 
     /// <summary>Gets whether the relay acknowledged this endpoint.</summary>
     public bool RelayRegistered => _relayRegistered;
@@ -356,19 +356,16 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
         }
         else if (_directPeers.Count > 0)
         {
-            bool timeoutElapsed = _peerKnownAt != TimeSpan.MinValue
-                && now - _peerKnownAt >= _directTimeout;
             if (_configuredMode == LobbyTransportMode.Auto
                 && !_relayActive
                 && _relay is not null
-                && timeoutElapsed
-                && !AllKnownPeersDirect())
+                && AnyDirectPeerTimedOut(now))
             {
                 ActivateRelay();
             }
 
             if (!_relayActive
-                && !AllKnownPeersDirect()
+                && !AllKnownPeersDirect(now)
                 && (_lastPunch == TimeSpan.MinValue || now - _lastPunch >= _punchInterval))
             {
                 SendPunch();
@@ -444,7 +441,7 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
                 if (_directPeers.TryGetValue(datagram.Slot, out IPEndPoint? known)
                     && EndpointsEqual(known, source))
                 {
-                    _peerKnownAt = _clock.Elapsed;
+                    _directLastSeen[datagram.Slot] = _clock.Elapsed;
                 }
 
                 break;
@@ -500,8 +497,7 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
                 {
                     sourceSlot = slot;
                     payload = packet;
-                    _directEstablishedSlots.Add(slot);
-                    _peerKnownAt = _clock.Elapsed;
+                    _directLastSeen[slot] = _clock.Elapsed;
                     return true;
                 }
             }
@@ -515,8 +511,7 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
             return false;
         }
 
-        _directEstablishedSlots.Add(0);
-        _peerKnownAt = _clock.Elapsed;
+        _directLastSeen[0] = _clock.Elapsed;
         sourceSlot = 0;
         payload = packet;
         return true;
@@ -528,11 +523,11 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
             && LobbyProtocol.IsValidSlot(slot, _maxPlayers, _maxSpectators);
     }
 
-    private bool AllKnownPeersDirect()
+    private bool AllKnownPeersDirect(TimeSpan now)
     {
         if (_slot != 0)
         {
-            return _directPeers.ContainsKey(0) && _directEstablishedSlots.Contains(0);
+            return _directPeers.ContainsKey(0) && IsDirectRecent(0, now);
         }
 
         if (_directPeers.Count == 0)
@@ -542,13 +537,58 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
 
         foreach (byte slot in _directPeers.Keys)
         {
-            if (!_directEstablishedSlots.Contains(slot))
+            if (!IsDirectRecent(slot, now))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private bool IsDirectRecent(byte slot, TimeSpan now)
+    {
+        return _directLastSeen.TryGetValue(slot, out TimeSpan lastSeen)
+            && now - lastSeen < _directTimeout;
+    }
+
+    private bool AnyDirectPeerTimedOut(TimeSpan now)
+    {
+        if (_directPeers.Count == 0)
+        {
+            return false;
+        }
+
+        if (_slot != 0)
+        {
+            return _directPeers.ContainsKey(0) && IsDirectTimedOut(0, now);
+        }
+
+        foreach (byte slot in _directPeers.Keys)
+        {
+            if (IsDirectTimedOut(slot, now))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsDirectTimedOut(byte slot, TimeSpan now)
+    {
+        if (!_directPeers.ContainsKey(slot))
+        {
+            return false;
+        }
+
+        TimeSpan lastActivity = _directKnownAt.GetValueOrDefault(slot, TimeSpan.MinValue);
+        if (_directLastSeen.TryGetValue(slot, out TimeSpan lastSeen) && lastSeen > lastActivity)
+        {
+            lastActivity = lastSeen;
+        }
+
+        return lastActivity != TimeSpan.MinValue && now - lastActivity >= _directTimeout;
     }
 
     private void SetPeer(byte slot, IPEndPoint? peer)
@@ -561,8 +601,8 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
         if (!_directPeers.TryGetValue(slot, out IPEndPoint? existing) || !EndpointsEqual(existing, peer))
         {
             _directPeers[slot] = peer;
-            _directEstablishedSlots.Remove(slot);
-            _peerKnownAt = _clock.Elapsed;
+            _directLastSeen.Remove(slot);
+            _directKnownAt[slot] = _clock.Elapsed;
         }
     }
 
@@ -575,7 +615,8 @@ public sealed class LobbyNetplayTransport : IMultiPeerNetplayTransport
 
         bool wasActive = _relayActive;
         _relayActive = true;
-        _directEstablishedSlots.Clear();
+        _directLastSeen.Clear();
+        _directKnownAt.Clear();
         if (!wasActive)
         {
             SendRelayHello();

@@ -226,35 +226,69 @@ public sealed class Dsp : IDsp, IStateSection
     public void Load(IStateReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
-        _pc = reader.ReadUInt32();
-        _noise = reader.ReadUInt16();
-        _audioOutStatus = reader.ReadUInt16();
-        _sema4Status = reader.ReadUInt16();
-        _sema4Data = reader.ReadUInt16();
-        _dspPcnt = unchecked((short)reader.ReadUInt16());
-        _dspPrld = unchecked((short)reader.ReadUInt16());
-        _audCnt = unchecked((short)reader.ReadUInt16());
-        _interrupt = reader.ReadUInt16();
-        _mult1 = unchecked((short)reader.ReadUInt16());
-        _mult2 = unchecked((short)reader.ReadUInt16());
-        _alu1 = unchecked((short)reader.ReadUInt16());
-        _alu2 = unchecked((short)reader.ReadUInt16());
-        _bs = reader.ReadInt32();
-        _opMask = reader.ReadUInt16();
-        _writeback = reader.ReadUInt16();
-        _requests = reader.ReadByte();
-        _running = reader.ReadBoolean();
-        _genFiq = reader.ReadBoolean();
-        _rbaseX4 = reader.ReadUInt32();
-        _regi = reader.ReadInt32();
-        _seed = reader.ReadUInt32();
-        for (var i = 0; i < _cpuSupply.Length; i++)
+        var pc = reader.ReadUInt32();
+        var noise = reader.ReadUInt16();
+        var audioOutStatus = reader.ReadUInt16();
+        var sema4Status = reader.ReadUInt16();
+        var sema4Data = reader.ReadUInt16();
+        var dspPcnt = unchecked((short)reader.ReadUInt16());
+        var dspPrld = unchecked((short)reader.ReadUInt16());
+        var audCnt = unchecked((short)reader.ReadUInt16());
+        var interrupt = reader.ReadUInt16();
+        var mult1 = unchecked((short)reader.ReadUInt16());
+        var mult2 = unchecked((short)reader.ReadUInt16());
+        var alu1 = unchecked((short)reader.ReadUInt16());
+        var alu2 = unchecked((short)reader.ReadUInt16());
+        var bs = reader.ReadInt32();
+        var opMask = reader.ReadUInt16();
+        var writeback = reader.ReadUInt16();
+        var requests = reader.ReadByte();
+        var running = reader.ReadBoolean();
+        var genFiq = reader.ReadBoolean();
+        var rbaseX4 = reader.ReadUInt32();
+        var regi = reader.ReadInt32();
+        if ((uint)regi > 7)
         {
-            _cpuSupply[i] = reader.ReadBoolean();
+            throw new InvalidStateException($"Invalid DSP register map {regi}.");
         }
 
-        reader.ReadBytes(ToStateBytes(_nmem));
-        reader.ReadBytes(ToStateBytes(_imem));
+        var seed = reader.ReadUInt32();
+        var cpuSupply = new bool[_cpuSupply.Length];
+        for (var i = 0; i < cpuSupply.Length; i++)
+        {
+            cpuSupply[i] = reader.ReadBoolean();
+        }
+
+        var nmem = new ushort[_nmem.Length];
+        var imem = new ushort[_imem.Length];
+        reader.ReadBytes(ToStateBytes(nmem));
+        reader.ReadBytes(ToStateBytes(imem));
+
+        _pc = pc;
+        _noise = noise;
+        _audioOutStatus = audioOutStatus;
+        _sema4Status = sema4Status;
+        _sema4Data = sema4Data;
+        _dspPcnt = dspPcnt;
+        _dspPrld = dspPrld;
+        _audCnt = audCnt;
+        _interrupt = interrupt;
+        _mult1 = mult1;
+        _mult2 = mult2;
+        _alu1 = alu1;
+        _alu2 = alu2;
+        _bs = bs;
+        _opMask = opMask;
+        _writeback = writeback;
+        _requests = requests;
+        _running = running;
+        _genFiq = genFiq;
+        _rbaseX4 = rbaseX4;
+        _regi = regi;
+        _seed = seed;
+        cpuSupply.CopyTo(_cpuSupply, 0);
+        nmem.CopyTo(_nmem, 0);
+        imem.CopyTo(_imem, 0);
     }
 
     private static Span<byte> ToStateBytes(ushort[] words)
@@ -276,6 +310,14 @@ public sealed class Dsp : IDsp, IStateSection
         _rbaseX4 = 0;
         _regi = 0;
         _opMask = 0xffff;
+    }
+
+    /// <summary>Resets the DSP for a CLIO soft reset. Opera: <c>opera_dsp_soft_reset</c>.</summary>
+    public void SoftReset()
+    {
+        Reset();
+        _running = false;
+        _genFiq = false;
     }
 
     /// <inheritdoc />
@@ -1059,13 +1101,14 @@ public sealed class Dsp : IDsp, IStateSection
         return ReadData(address);
     }
 
-    private ushort ReadData(uint address)
+    internal ushort ReadData(uint address)
     {
-        // FreeDO: ireadh. The large instruction-memory windows are the common case;
-        // resolve them before the sparse special-register switch.
-        if (address >= 0x100 && address < 0x2ff)
+        // FreeDO: ireadh. The 0x100..0x2ff window aliases into the low instruction
+        // memory page by its low byte; the large instruction-memory windows are the
+        // common case, so resolve them before the sparse special-register switch.
+        if (address >= 0x100 && address < 0x300)
         {
-            return _imem[address];
+            return _imem[(address & 0xff) | 0x100];
         }
 
         if (address >= 0x300)
@@ -1117,19 +1160,22 @@ public sealed class Dsp : IDsp, IStateSection
             case >= 0xe0 and <= 0xe3:
                 return Host?.GetOutputFifoStatus((byte)(address & 0xf)) ?? 0;
             default:
-                {
-                    var offset = address - 0x100;
-                    return offset < 0x200 ? _imem[offset | 0x100] : _imem[offset & 0x7f];
-                }
+                return _imem[address & 0x7f];
         }
     }
 
-    private void WriteData(uint address, ushort value)
+    internal void WriteData(uint address, ushort value)
     {
         // FreeDO: iwriteh.
         address &= 0x3ff;
         if (address < 0x100)
         {
+            return;
+        }
+
+        if (address < 0x300)
+        {
+            _imem[(address & 0xff) | 0x100] = value;
             return;
         }
 

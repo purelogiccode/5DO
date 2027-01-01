@@ -114,6 +114,46 @@ public sealed class LibraryPresentationTests
     }
 
     [Fact]
+    public void LibraryItem_UpdateNotifiesProjectedScannerProperties()
+    {
+        using var item = new LibraryItem(CreateEntry("ABCDEF0123456789"));
+        var raised = new List<string?>();
+        item.PropertyChanged += (_, args) => raised.Add(args.PropertyName);
+        var updatedPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "test-game.chd");
+        GameLibraryEntry updated = CreateEntry("FEDCBA9876543210", sectorCount: 0, known: false) with
+        {
+            Path = updatedPath,
+            Format = "CHD",
+            Platform = GamePlatform.M2,
+        };
+
+        item.Update(updated);
+
+        Assert.Equal(updatedPath, item.Path);
+        Assert.Equal("CHD", item.Format);
+        Assert.True(item.IsM2);
+        Assert.False(item.Known);
+        Assert.True(item.IsUnknown);
+        Assert.Equal("3DO M2", item.DatabaseBadge);
+        Assert.Equal("FEDCBA98", item.GameIdText);
+        Assert.Equal("3DO M2 media", item.SectorText);
+        foreach (string property in new[]
+        {
+            nameof(LibraryItem.Path),
+            nameof(LibraryItem.Format),
+            nameof(LibraryItem.IsM2),
+            nameof(LibraryItem.Known),
+            nameof(LibraryItem.IsUnknown),
+            nameof(LibraryItem.DatabaseBadge),
+            nameof(LibraryItem.GameIdText),
+            nameof(LibraryItem.SectorText),
+        })
+        {
+            Assert.Contains(property, raised, StringComparer.Ordinal);
+        }
+    }
+
+    [Fact]
     public void LibraryItem_UpdateThrowsForNull()
     {
         using var item = new LibraryItem(CreateEntry("ABCDEF0123456789"));

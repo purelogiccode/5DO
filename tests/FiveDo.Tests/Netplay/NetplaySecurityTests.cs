@@ -329,6 +329,53 @@ public sealed class NetplaySecurityTests
     }
 
     [Fact]
+    public void EncryptedUdpHost_IgnoresMalformedFirstDatagram()
+    {
+        using var hostUdp = new UdpNetplayTransport(0, remote: null, bindAddress: IPAddress.Loopback);
+        using var host = new EncryptedNetplayTransport(
+            hostUdp,
+            CreateContext(0, 1, preSharedKey: null, sessionId: 99, contentHash: 1234));
+        using (var stray = new System.Net.Sockets.Socket(
+                   System.Net.Sockets.AddressFamily.InterNetwork,
+                   System.Net.Sockets.SocketType.Dgram,
+                   System.Net.Sockets.ProtocolType.Udp))
+        {
+            stray.SendTo(
+                [1, 2, 3, 4, 5, 6, 7, 8],
+                new IPEndPoint(IPAddress.Loopback, hostUdp.LocalEndPoint.Port));
+        }
+
+        var buffer = new byte[1024];
+        Assert.False(host.TryReceive(buffer, out _));
+        Assert.False(hostUdp.HasRemote);
+
+        using var joinUdp = new UdpNetplayTransport(
+            0,
+            new IPEndPoint(IPAddress.Loopback, hostUdp.LocalEndPoint.Port),
+            IPAddress.Loopback);
+        using var join = new EncryptedNetplayTransport(
+            joinUdp,
+            CreateContext(1, 0, preSharedKey: null, sessionId: 99, contentHash: 1234));
+        join.Send([9, 8, 7]);
+
+        var received = new List<byte[]>();
+        for (var attempt = 0; attempt < 100 && received.Count == 0; attempt++)
+        {
+            if (host.TryReceive(buffer, out int length))
+            {
+                received.Add(buffer.AsSpan(0, length).ToArray());
+            }
+
+            _ = join.TryReceive(buffer, out _);
+            Thread.Sleep(1);
+        }
+
+        Assert.Single(received);
+        Assert.Equal([9, 8, 7], received[0]);
+        Assert.Equal(joinUdp.LocalEndPoint, hostUdp.RemoteEndPoint);
+    }
+
+    [Fact]
     public void NetKey_Requires64HexadecimalDigits()
     {
         byte[] key = NetplayCommand.ParseNetKey(new string('a', 64));

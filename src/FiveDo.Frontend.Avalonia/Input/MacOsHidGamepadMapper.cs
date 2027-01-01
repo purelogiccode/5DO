@@ -123,16 +123,6 @@ internal static class MacOsHidGamepadMapper
             }
         }
 
-        if (leftTrigger >= GamepadMapper.DefaultTriggerThreshold)
-        {
-            buttons |= GamepadButtons.LeftTrigger;
-        }
-
-        if (rightTrigger >= GamepadMapper.DefaultTriggerThreshold)
-        {
-            buttons |= GamepadButtons.RightTrigger;
-        }
-
         return new GamepadState(
             buttons,
             leftX,

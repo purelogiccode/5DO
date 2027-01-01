@@ -151,6 +151,43 @@ public sealed class SecureTokenStoreTests
     }
 
     [Fact]
+    public void Load_CorruptDpapiFile_ReportsFailureAndLeavesFileIntact()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var temp = new TemporaryDirectory();
+        string settingsPath = Path.Combine(temp.Path, "settings.json");
+        var store = new SecureTokenStore(Path.Combine(temp.Path, "ra-token.dat"));
+        byte[] corrupt = [1, 2, 3, 4];
+        File.WriteAllBytes(store.FilePath, corrupt);
+
+        Assert.Null(store.Load());
+        Assert.True(store.LastLoadFailed);
+        AppSettings loaded = AppSettingsStore.Load(settingsPath, store);
+        Assert.Equal(string.Empty, loaded.RetroAchievementsToken);
+        Assert.True(AppSettingsStore.Save(loaded, settingsPath, store));
+        Assert.Equal(corrupt, File.ReadAllBytes(store.FilePath));
+    }
+
+    [Fact]
+    public void Load_MissingDpapiFile_IsNotAFailure()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var temp = new TemporaryDirectory();
+        var store = new SecureTokenStore(Path.Combine(temp.Path, "ra-token.dat"));
+
+        Assert.Null(store.Load());
+        Assert.False(store.LastLoadFailed);
+    }
+
+    [Fact]
     public void Save_WithAnEmptyTokenClearsTheSecureStore()
     {
         if (!OperatingSystem.IsWindows())

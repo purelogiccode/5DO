@@ -8,6 +8,31 @@ namespace FiveDo.Tests.Audio;
 public sealed class AudioTapTests
 {
     [Fact]
+    public void Tap_ConstructorFailureClosesTheAlreadyOpenedWavFile()
+    {
+        var prefix = Path.Combine(Path.GetTempPath(), $"fivedo-tap-{Guid.NewGuid():N}");
+        var csvPath = prefix + ".csv";
+        var wavPath = prefix + ".wav";
+        Directory.CreateDirectory(csvPath);
+        try
+        {
+            Assert.ThrowsAny<Exception>(() => new AudioTap(prefix));
+
+            Assert.True(File.Exists(wavPath));
+            File.Delete(wavPath);
+            Assert.False(File.Exists(wavPath));
+        }
+        finally
+        {
+            Directory.Delete(csvPath, recursive: true);
+            if (File.Exists(wavPath))
+            {
+                File.Delete(wavPath);
+            }
+        }
+    }
+
+    [Fact]
     public void Tap_WritesQueuedPcmAndTimingLog()
     {
         var prefix = Path.Combine(Path.GetTempPath(), $"fivedo-tap-{Guid.NewGuid():N}");

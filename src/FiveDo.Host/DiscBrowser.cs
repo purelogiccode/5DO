@@ -587,6 +587,50 @@ public sealed class DiscBrowser : IDisposable
             throw new InvalidDataException(
                 $"The extraction target '{target}' escapes the destination folder.");
         }
+
+        EnsureNoLinksUnderRoot(fullRoot, fullTarget);
+    }
+
+    private static void EnsureNoLinksUnderRoot(string fullRoot, string fullTarget)
+    {
+        string relative = Path.GetRelativePath(fullRoot, fullTarget);
+        if (string.Equals(relative, ".", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        string[] parts = relative.Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+            StringSplitOptions.RemoveEmptyEntries);
+        string current = fullRoot;
+        foreach (string part in parts)
+        {
+            current = Path.Combine(current, part);
+            if (IsLinkOrReparsePoint(current))
+            {
+                throw new InvalidDataException(
+                    $"The extraction target '{fullTarget}' traverses a symbolic link or reparse point.");
+            }
+        }
+    }
+
+    private static bool IsLinkOrReparsePoint(string path)
+    {
+        try
+        {
+            if (new FileInfo(path).LinkTarget is not null
+                || new DirectoryInfo(path).LinkTarget is not null)
+            {
+                return true;
+            }
+
+            FileAttributes attributes = File.GetAttributes(path);
+            return (attributes & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static bool IsReservedDeviceName(string stem)

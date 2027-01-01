@@ -504,8 +504,10 @@ internal static class PatchCommand
         string gameId,
         string patchDirectory,
         bool gamePatchesDisabled,
-        List<string> adHocPatches)
+        List<string> adHocPatches,
+        out string patchSetHash)
     {
+        patchSetHash = string.Empty;
         if (gamePatchesDisabled)
         {
             if (adHocPatches.Count == 0)
@@ -521,12 +523,14 @@ internal static class PatchCommand
                 return null;
             }
 
-            return GamePatchSet.Apply(
+            GamePatchApplyResult? adHocApplied = GamePatchSet.Apply(
                 disc,
                 patchDirectory,
                 [],
                 verifyFiles: false,
                 adHocPatches);
+            patchSetHash = adHocApplied?.PatchSetHash ?? string.Empty;
+            return adHocApplied;
         }
 
         GamePatchResolution resolution = GamePatchStore.Resolve(
@@ -558,12 +562,14 @@ internal static class PatchCommand
             return null;
         }
 
-        return GamePatchSet.Apply(
+        GamePatchApplyResult? applied = GamePatchSet.Apply(
             disc,
             patchDirectory,
             resolution.Entries,
             verifyFiles: true,
             adHocPatches);
+        patchSetHash = applied?.PatchSetHash ?? GamePatchStore.ComputeSetHash(resolution.Entries);
+        return applied;
     }
 
     internal static string DescribePatchSet(string? value)

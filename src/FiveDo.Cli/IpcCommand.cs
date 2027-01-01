@@ -47,17 +47,16 @@ internal static class IpcCommand
 
     private static async Task<int> RunAsync(string[] args)
     {
+        bool json = HasJsonFlag(args);
         if (!IpcOptions.TryParse(args, out IpcOptions options, out string? error))
         {
-            Console.Error.WriteLine($"ipc: {error}");
-            Console.Error.WriteLine("Run '5do help' for the ipc command list.");
-            return 1;
+            return ClientError(error ?? "invalid options.", json, includeHelp: true);
         }
 
+        json = options.Json;
         if (!Commands.Contains(options.Command))
         {
-            Console.Error.WriteLine($"ipc: unknown command '{options.Command}'.");
-            return 2;
+            return ClientError($"unknown command '{options.Command}'.", json, 2);
         }
 
         if (string.Equals(options.Command, "info", StringComparison.OrdinalIgnoreCase))
@@ -72,17 +71,16 @@ internal static class IpcCommand
 
         if (!TryBuildRequest(options, out IpcRequest? request, out string? requestError))
         {
-            Console.Error.WriteLine($"ipc: {requestError}");
-            return 1;
+            return ClientError(requestError ?? "invalid request.", json);
         }
 
         IpcEndpoint endpoint = IpcEndpoint.Resolve();
         string? token = options.Token ?? IpcTokenStore.TryReadToken();
         if (string.IsNullOrWhiteSpace(token))
         {
-            Console.Error.WriteLine(
-                "ipc: no control token was found. Enable the control socket in 5DO settings first.");
-            return 1;
+            return ClientError(
+                "no control token was found. Enable the control socket in 5DO settings first.",
+                json);
         }
 
         using var cancellation = new CancellationTokenSource(
@@ -109,14 +107,48 @@ internal static class IpcCommand
         }
         catch (IpcClientException exception)
         {
-            Console.Error.WriteLine($"ipc: {exception.Message}");
-            return 1;
+            return ClientError(exception.Message, json);
         }
         catch (OperationCanceledException)
         {
-            Console.Error.WriteLine("ipc: the request timed out.");
-            return 1;
+            return ClientError("the request timed out.", json);
         }
+    }
+
+    private static bool HasJsonFlag(string[] args)
+    {
+        for (var i = 1; i < args.Length; i++)
+        {
+            if (string.Equals(args[i], "--json", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static int ClientError(
+        string message,
+        bool json,
+        int code = 1,
+        bool includeHelp = false)
+    {
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                new CliErrorResult(false, message),
+                CliJsonContext.Default.CliErrorResult));
+            return code;
+        }
+
+        Console.Error.WriteLine($"ipc: {message}");
+        if (includeHelp)
+        {
+            Console.Error.WriteLine("Run '5do help' for the ipc command list.");
+        }
+
+        return code;
     }
 
     private static bool TryBuildRequest(
@@ -434,9 +466,9 @@ internal static class IpcCommand
             token = IpcTokenStore.TryReadToken();
             if (token is null)
             {
-                Console.Error.WriteLine(
-                    "ipc: no control token exists. Start 5DO with the control socket enabled, or pass --rotate.");
-                return 1;
+                return ClientError(
+                    "no control token exists. Start 5DO with the control socket enabled, or pass --rotate.",
+                    options.Json);
             }
         }
 
@@ -496,70 +528,81 @@ internal static class IpcCommand
             for (var i = 1; i < args.Length; i++)
             {
                 string argument = args[i];
-                switch (argument)
+                if (string.Equals(argument, "--json", StringComparison.OrdinalIgnoreCase))
                 {
-                    case "--json":
-                        options.Json = true;
-                        continue;
-                    case "--enable":
-                        options.Enable = true;
-                        continue;
-                    case "--disable":
-                        options.Disable = true;
-                        continue;
-                    case "--rotate":
-                        options.Rotate = true;
-                        continue;
-                    case "--slot":
-                    case "--disc":
-                    case "--token":
-                    case "--timeout":
-                        if (i + 1 >= args.Length)
+                    options.Json = true;
+                    continue;
+                }
+
+                if (string.Equals(argument, "--enable", StringComparison.OrdinalIgnoreCase))
+                {
+                    options.Enable = true;
+                    continue;
+                }
+
+                if (string.Equals(argument, "--disable", StringComparison.OrdinalIgnoreCase))
+                {
+                    options.Disable = true;
+                    continue;
+                }
+
+                if (string.Equals(argument, "--rotate", StringComparison.OrdinalIgnoreCase))
+                {
+                    options.Rotate = true;
+                    continue;
+                }
+
+                if (string.Equals(argument, "--slot", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(argument, "--disc", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(argument, "--token", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(argument, "--timeout", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (i + 1 >= args.Length)
+                    {
+                        error = $"{argument} needs a value.";
+                        return false;
+                    }
+
+                    string value = args[++i];
+                    if (string.Equals(argument, "--slot", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!int.TryParse(
+                                value,
+                                NumberStyles.Integer,
+                                CultureInfo.InvariantCulture,
+                                out int slot))
                         {
-                            error = $"{argument} needs a value.";
+                            error = "--slot must be an integer.";
                             return false;
                         }
 
-                        string value = args[++i];
-                        if (string.Equals(argument, "--slot", StringComparison.Ordinal))
+                        options.Slot = slot;
+                    }
+                    else if (string.Equals(argument, "--disc", StringComparison.OrdinalIgnoreCase))
+                    {
+                        options.Disc = value;
+                    }
+                    else if (string.Equals(argument, "--token", StringComparison.OrdinalIgnoreCase))
+                    {
+                        options.Token = value;
+                    }
+                    else
+                    {
+                        if (!int.TryParse(
+                                value,
+                                NumberStyles.Integer,
+                                CultureInfo.InvariantCulture,
+                                out int timeout)
+                            || timeout is < 1 or > 600)
                         {
-                            if (!int.TryParse(
-                                    value,
-                                    NumberStyles.Integer,
-                                    CultureInfo.InvariantCulture,
-                                    out int slot))
-                            {
-                                error = "--slot must be an integer.";
-                                return false;
-                            }
-
-                            options.Slot = slot;
-                        }
-                        else if (string.Equals(argument, "--disc", StringComparison.Ordinal))
-                        {
-                            options.Disc = value;
-                        }
-                        else if (string.Equals(argument, "--token", StringComparison.Ordinal))
-                        {
-                            options.Token = value;
-                        }
-                        else
-                        {
-                            if (!int.TryParse(
-                                    value,
-                                    NumberStyles.Integer,
-                                    CultureInfo.InvariantCulture,
-                                    out int timeout)
-                                || timeout is < 1 or > 600)
-                            {
-                                error = "--timeout must be between 1 and 600 seconds.";
-                                return false;
-                            }
-
-                            options.TimeoutSeconds = timeout;
+                            error = "--timeout must be between 1 and 600 seconds.";
+                            return false;
                         }
 
-                        continue;
+                        options.TimeoutSeconds = timeout;
+                    }
+
+                    continue;
                 }
 
                 if (argument.StartsWith("--", StringComparison.Ordinal))

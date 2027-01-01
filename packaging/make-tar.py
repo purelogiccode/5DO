@@ -9,6 +9,7 @@ is 0644.
 
 from __future__ import annotations
 
+import gzip
 import os
 import sys
 import tarfile
@@ -40,33 +41,41 @@ def main() -> int:
 
     mtime = int(os.environ.get("SOURCE_DATE_EPOCH", str(int(time.time()))))
 
-    with tarfile.open(destination, "w:gz", format=tarfile.PAX_FORMAT) as archive:
-        for root, directories, files in os.walk(source):
-            directories.sort()
-            files.sort()
+    with open(destination, "wb") as raw:
+        with gzip.GzipFile(
+            filename="",
+            mode="wb",
+            fileobj=raw,
+            compresslevel=9,
+            mtime=mtime,
+        ) as compressed:
+            with tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as archive:
+                for root, directories, files in os.walk(source):
+                    directories.sort()
+                    files.sort()
 
-            for name in directories:
-                path = os.path.join(root, name)
-                info = archive.gettarinfo(path, arcname=os.path.relpath(path, source))
-                info.mode = 0o755
-                info.uid = info.gid = 0
-                info.uname = info.gname = "root"
-                info.mtime = mtime
-                archive.addfile(info)
+                    for name in directories:
+                        path = os.path.join(root, name)
+                        info = archive.gettarinfo(path, arcname=os.path.relpath(path, source))
+                        info.mode = 0o755
+                        info.uid = info.gid = 0
+                        info.uname = info.gname = "root"
+                        info.mtime = mtime
+                        archive.addfile(info)
 
-            for name in files:
-                path = os.path.join(root, name)
-                relpath = os.path.relpath(path, source)
-                info = archive.gettarinfo(path, arcname=relpath)
-                info.uid = info.gid = 0
-                info.uname = info.gname = "root"
-                info.mtime = mtime
-                if info.issym() or info.islnk():
-                    archive.addfile(info)
-                    continue
-                info.mode = mode_for(relpath)
-                with open(path, "rb") as handle:
-                    archive.addfile(info, handle)
+                    for name in files:
+                        path = os.path.join(root, name)
+                        relpath = os.path.relpath(path, source)
+                        info = archive.gettarinfo(path, arcname=relpath)
+                        info.uid = info.gid = 0
+                        info.uname = info.gname = "root"
+                        info.mtime = mtime
+                        if info.issym() or info.islnk():
+                            archive.addfile(info)
+                            continue
+                        info.mode = mode_for(relpath)
+                        with open(path, "rb") as handle:
+                            archive.addfile(info, handle)
 
     return 0
 

@@ -16,9 +16,11 @@ import csv
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -45,6 +47,108 @@ def load_manifest(path: Path, only: set[str]) -> tuple[dict, list[dict]]:
             continue
         titles.append(merged)
     return defaults, titles
+
+
+def cli_command(value: str) -> list[str]:
+    path = Path(value)
+    return ["dotnet", str(path)] if path.suffix.lower() == ".dll" else [str(path)]
+
+
+def read_png_rgb(path: Path) -> tuple[int, int, bytes] | None:
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return None
+    offset = 8
+    width = height = bit_depth = color_type = interlace = 0
+    idat = bytearray()
+    while offset + 8 <= len(data):
+        length = struct.unpack(">I", data[offset : offset + 4])[0]
+        kind = data[offset + 4 : offset + 8]
+        payload = data[offset + 8 : offset + 8 + length]
+        offset += 12 + length
+        if kind == b"IHDR":
+            width, height, bit_depth, color_type, _, _, interlace = struct.unpack(
+                ">IIBBBBB", payload
+            )
+        elif kind == b"IDAT":
+            idat.extend(payload)
+        elif kind == b"IEND":
+            break
+    if width <= 0 or height <= 0 or bit_depth != 8 or color_type != 2 or interlace != 0:
+        return None
+    try:
+        raw = zlib.decompress(bytes(idat))
+    except zlib.error:
+        return None
+    stride = width * 3
+    rows = []
+    previous = bytearray(stride)
+    position = 0
+    for _ in range(height):
+        if position >= len(raw):
+            return None
+        filter_type = raw[position]
+        position += 1
+        line = bytearray(raw[position : position + stride])
+        position += stride
+        if filter_type == 1:
+            for index in range(3, stride):
+                line[index] = (line[index] + line[index - 3]) & 0xFF
+        elif filter_type == 2:
+            for index in range(stride):
+                line[index] = (line[index] + previous[index]) & 0xFF
+        elif filter_type == 3:
+            for index in range(stride):
+                left = line[index - 3] if index >= 3 else 0
+                line[index] = (line[index] + ((left + previous[index]) >> 1)) & 0xFF
+        elif filter_type == 4:
+            for index in range(stride):
+                left = line[index - 3] if index >= 3 else 0
+                upper = previous[index]
+                upper_left = previous[index - 3] if index >= 3 else 0
+                estimate = left + upper - upper_left
+                pa = abs(estimate - left)
+                pb = abs(estimate - upper)
+                pc = abs(estimate - upper_left)
+                predictor = (
+                    left if pa <= pb and pa <= pc else (upper if pb <= pc else upper_left)
+                )
+                line[index] = (line[index] + predictor) & 0xFF
+        elif filter_type != 0:
+            return None
+        rows.append(bytes(line))
+        previous = line
+    return width, height, b"".join(rows)
+
+
+def capture_metrics(work: Path) -> tuple[str, str]:
+    max_non_black = 0.0
+    max_colors = 0
+    found = False
+    for path in sorted(work.glob("f*.png")):
+        image = read_png_rgb(path)
+        if image is None:
+            continue
+        width, height, pixels = image
+        count = width * height
+        non_black = 0
+        colors: set[int] = set()
+        for offset in range(0, len(pixels), 3):
+            red = pixels[offset]
+            green = pixels[offset + 1]
+            blue = pixels[offset + 2]
+            if (red | green | blue) > 16:
+                non_black += 1
+            colors.add(((red >> 3) << 10) | ((green >> 3) << 5) | (blue >> 3))
+        found = True
+        max_non_black = max(max_non_black, non_black / count)
+        max_colors = max(max_colors, len(colors))
+    if not found:
+        return "", ""
+    return f"{max_non_black:.5f}", str(max_colors)
 
 
 def run_title(cli: list[str], title: dict, out_root: Path, roots: dict[str, str]) -> dict:
@@ -110,6 +214,7 @@ def run_title(cli: list[str], title: dict, out_root: Path, roots: dict[str, str]
         stderr_path.write_text(completed.stderr, encoding="utf-8")
         payload = json.loads(completed.stdout) if completed.stdout.strip() else {}
         status = "Completed" if completed.returncode == 0 and payload.get("ok") else "Error"
+        non_black, colors = capture_metrics(work)
         record = {
             "id": title_id,
             "name": title.get("name", title_id),
@@ -123,8 +228,8 @@ def run_title(cli: list[str], title: dict, out_root: Path, roots: dict[str, str]
             "pc": payload.get("pc", ""),
             "instructions": payload.get("instructions", ""),
             "frameHash": payload.get("frameHash", ""),
-            "nonBlack": payload.get("nonBlackPixels", ""),
-            "colors": payload.get("distinctColors", ""),
+            "nonBlack": non_black,
+            "colors": colors,
             "error": payload.get("error", ""),
             "note": title.get("note", ""),
         }
@@ -168,7 +273,7 @@ def main() -> int:
         print("no titles selected", file=sys.stderr)
         return 2
 
-    cli = [args.cli] if args.cli.lower().endswith(".exe") else ["dotnet", args.cli]
+    cli = cli_command(args.cli)
     manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
     roots = {key: str(value) for key, value in manifest_data.get("roots", {}).items()}
     if not roots and manifest_data.get("defaults", {}).get("root"):

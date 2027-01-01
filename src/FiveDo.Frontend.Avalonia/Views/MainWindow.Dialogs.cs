@@ -633,6 +633,12 @@ public partial class MainWindow
 
     private async Task ShowInputBindingsAsync()
     {
+        if (_netplay is not null)
+        {
+            ShowOsd("Stop netplay before changing input bindings.", OsdSeverity.Warning);
+            return;
+        }
+
         InputProfile current = _settings.ResolveInputProfile(_gameId);
         var window = new InputBindingsWindow(
             current,
@@ -668,7 +674,7 @@ public partial class MainWindow
         _settings.CreateEffectiveForGame(_gameId).ApplyInputDevices(_input, _gameId);
         if (_machine is not null)
         {
-            _machine.PbusSource = _input;
+            SetPbusSource(_input);
         }
 
         ApplyLatencySettings(_settings.CreateEffectiveForGame(_gameId));

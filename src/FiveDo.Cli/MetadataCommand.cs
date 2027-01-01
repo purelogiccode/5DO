@@ -139,6 +139,14 @@ internal static class MetadataCommand
         var metadataPath = options.Get("--metadata");
         var add = options.Get("--add");
         var remove = options.Get("--remove");
+        bool list = options.Get("--list") is not null;
+        if ((add is not null ? 1 : 0) + (remove is not null ? 1 : 0) + (list ? 1 : 0) > 1)
+        {
+            throw new ArgumentException(
+                "metadata media accepts only one of --add, --remove, or --list.",
+                nameof(options));
+        }
+
         LibraryMetadataRecord? record;
         if (add is not null || remove is not null)
         {

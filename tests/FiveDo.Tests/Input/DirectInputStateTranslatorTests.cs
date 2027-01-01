@@ -78,7 +78,7 @@ public sealed class DirectInputStateTranslatorTests
     }
 
     [Fact]
-    public void TriggerValues_SetTheButtonBitsAtTheSharedThreshold()
+    public void TriggerValues_ReportAnalogValuesWithoutSynthesizingButtonBits()
     {
         GamepadState released = DirectInputStateTranslator.Translate(
             new int[DirectInputStateTranslator.AxisCount],
@@ -95,8 +95,8 @@ public sealed class DirectInputStateTranslatorTests
             new byte[DirectInputStateTranslator.ButtonCount],
             0.5f,
             1f);
-        Assert.True(pressed.Buttons.HasFlag(GamepadButtons.LeftTrigger));
-        Assert.True(pressed.Buttons.HasFlag(GamepadButtons.RightTrigger));
+        Assert.False(pressed.Buttons.HasFlag(GamepadButtons.LeftTrigger));
+        Assert.False(pressed.Buttons.HasFlag(GamepadButtons.RightTrigger));
         Assert.Equal(0.5f, pressed.LeftTrigger);
         Assert.Equal(1f, pressed.RightTrigger);
     }

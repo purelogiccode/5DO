@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Host;
 
@@ -222,6 +223,23 @@ public sealed class MetadataCatalogClientTests
         Assert.Equal("TEST0001", record.GameId);
         Assert.NotNull(record.Media);
         Assert.Empty(record.Media);
+    }
+
+    [Fact]
+    public async Task Lookup_PropagatesCallerCancellation()
+    {
+        using var temp = new TempDirectory();
+        string url = new Uri(Path.Combine(temp.Path, "catalog.json")).AbsoluteUri;
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        using var client = new MetadataCatalogClient();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.LookupAsync(
+            "Test Game",
+            null,
+            url,
+            Path.Combine(temp.Path, "cache.json"),
+            cancellation.Token));
     }
 
     private sealed class TempDirectory : IDisposable

@@ -119,11 +119,6 @@ internal sealed class RcValue : RcMemRefBase
 
             break;
         }
-
-        if (last is not null)
-        {
-            last.Next = null;
-        }
     }
 
     private static void ParseLegacyValue(RcValue self, RcCursor cursor, RcParseState parse)
@@ -241,7 +236,9 @@ internal sealed class RcValue : RcMemRefBase
             if (conditions.Count == 0 || conditions[^1].Type != RcConditionType.Measured)
             {
                 var measuredCursor = new RcCursor("M:0");
-                conditions.Add(RcCondition.Parse(measuredCursor, parse));
+                RcCondition measured = RcCondition.Parse(measuredCursor, parse);
+                RcCondition.UpdateParseState(measured, parse);
+                conditions.Add(measured);
             }
 
             RcCondSet condset = RcCondSet.FromLegacyValue(conditions);

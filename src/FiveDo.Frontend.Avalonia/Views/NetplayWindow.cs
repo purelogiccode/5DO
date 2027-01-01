@@ -534,38 +534,63 @@ internal sealed class NetplayWindow : Window
             return await HostLobbyAsync(cancellationToken).ConfigureAwait(true);
         }
 
-        NetplayControlListener listener = _options.Listener ?? new NetplayControlListener(
-            (int)(_port.Value ?? 5600),
-            IPAddress.Any);
+        NetplayControlListener? ownedListener = null;
         if (_options.Listener is null)
         {
-            _ownedListener = listener;
+            ownedListener = new NetplayControlListener(
+                (int)(_port.Value ?? 5600),
+                IPAddress.Any);
+            _ownedListener = ownedListener;
         }
 
-        _port.Value = listener.LocalEndPoint.Port;
-        _status.Text = $"Waiting for player 2 on port {listener.LocalEndPoint.Port}...";
-        NetplayControlChannel channel;
+        NetplayControlListener listener = _options.Listener ?? ownedListener!;
+        var transferred = false;
         try
         {
-            using var accept = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            int seconds = (int)(_reconnect.Value ?? 30);
-            accept.CancelAfter(TimeSpan.FromSeconds(seconds > 0 ? seconds : 1));
-            channel = await listener.AcceptAsync(accept.Token).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-            _status.Text = "Timed out waiting for player 2.";
-            return null;
-        }
+            _port.Value = listener.LocalEndPoint.Port;
+            _status.Text = $"Waiting for player 2 on port {listener.LocalEndPoint.Port}...";
+            NetplayControlChannel channel;
+            try
+            {
+                using var accept = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                int seconds = (int)(_reconnect.Value ?? 30);
+                accept.CancelAfter(TimeSpan.FromSeconds(seconds > 0 ? seconds : 1));
+                channel = await listener.AcceptAsync(accept.Token).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                _status.Text = "Timed out waiting for player 2.";
+                return null;
+            }
 
-        using (channel)
+            using (channel)
+            {
+                NetplaySetup? setup = await CompleteHostAsync(
+                    channel,
+                    listener,
+                    listener.LocalEndPoint.Port,
+                    lobby: null,
+                    cancellationToken).ConfigureAwait(true);
+                if (setup is not null)
+                {
+                    transferred = true;
+                    _ownedListener = null;
+                }
+
+                return setup;
+            }
+        }
+        finally
         {
-            return await CompleteHostAsync(
-                channel,
-                listener,
-                listener.LocalEndPoint.Port,
-                lobby: null,
-                cancellationToken).ConfigureAwait(true);
+            if (ownedListener is not null && !transferred)
+            {
+                if (ReferenceEquals(_ownedListener, ownedListener))
+                {
+                    _ownedListener = null;
+                }
+
+                ownedListener.Dispose();
+            }
         }
     }
 

@@ -189,6 +189,6 @@ if [[ -n "$repo_dir" ]]; then
     printf 'Kept the OSTree repository at %s\n' "$repo_dir"
 fi
 
-sha256sum "$output" >"$output.sha256"
+(cd "$output_dir" && sha256sum "$(basename "$output")") >"$output.sha256"
 printf 'Built %s (5DO %s, %s, runtime %s)\n' \
     "$output" "$version" "$arch" "$runtime_version"

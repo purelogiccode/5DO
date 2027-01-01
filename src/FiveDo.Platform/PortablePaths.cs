@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace FiveDo.Platform;
 
@@ -21,6 +22,10 @@ public static class PortablePaths
 
     /// <summary>The file that stores the default named profile for the next launch.</summary>
     public const string DefaultProfileFileName = "default-profile.txt";
+
+    private static readonly Lock ProfileGate = new();
+    private static bool _activeDefaultProfileLoaded;
+    private static string? _activeDefaultProfile;
 
     /// <summary>Gets the directory containing the running executable.</summary>
     public static string ApplicationDirectory => AppContext.BaseDirectory;
@@ -45,12 +50,35 @@ public static class PortablePaths
         get
         {
             var value = Environment.GetEnvironmentVariable("FIVEDO_PROFILE");
-            if (!string.IsNullOrWhiteSpace(value))
+            if (!string.IsNullOrWhiteSpace(value) && TryNormalizeProfileName(value, out string normalized))
             {
-                return NormalizeProfileName(value);
+                return normalized;
             }
 
-            return GetDefaultProfile(BaseDataDirectory);
+            return ActiveDefaultProfileName();
+        }
+    }
+
+    private static string? ActiveDefaultProfileName()
+    {
+        lock (ProfileGate)
+        {
+            if (!_activeDefaultProfileLoaded)
+            {
+                _activeDefaultProfile = GetDefaultProfile(BaseDataDirectory);
+                _activeDefaultProfileLoaded = true;
+            }
+
+            return _activeDefaultProfile;
+        }
+    }
+
+    internal static void ResetActiveProfileCacheForTests()
+    {
+        lock (ProfileGate)
+        {
+            _activeDefaultProfileLoaded = false;
+            _activeDefaultProfile = null;
         }
     }
 
@@ -104,19 +132,40 @@ public static class PortablePaths
     public static string NormalizeProfileName(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        var normalized = new string(
+        if (!TryNormalizeProfileName(name, out string normalized))
+        {
+            throw new ArgumentException("The profile name has no usable characters.", nameof(name));
+        }
+
+        return normalized;
+    }
+
+    /// <summary>Tries to normalize a profile name into a safe directory name.</summary>
+    /// <param name="name">Raw profile name.</param>
+    /// <param name="normalized">Receives the normalized name when valid.</param>
+    /// <returns><see langword="true"/> when the name is usable as a profile directory.</returns>
+    public static bool TryNormalizeProfileName(string? name, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+
+        var candidate = new string(
             name.Trim()
                 .Select(character =>
                     char.IsLetterOrDigit(character) || character is '-' or '_' or '.'
                         ? character
                         : '_')
                 .ToArray());
-        if (normalized.Length == 0 || normalized is "." or "..")
+        if (candidate.Length == 0 || candidate is "." or "..")
         {
-            throw new ArgumentException("The profile name has no usable characters.", nameof(name));
+            return false;
         }
 
-        return normalized;
+        normalized = candidate;
+        return true;
     }
 
     /// <summary>Reads the default profile stored in a base data directory.</summary>
@@ -134,7 +183,7 @@ public static class PortablePaths
             }
 
             var value = File.ReadAllText(path).Trim();
-            return string.IsNullOrWhiteSpace(value) ? null : NormalizeProfileName(value);
+            return TryNormalizeProfileName(value, out string normalized) ? normalized : null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {

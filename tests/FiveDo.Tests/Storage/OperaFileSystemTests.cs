@@ -51,6 +51,20 @@ public sealed class OperaFileSystemTests
     }
 
     [Fact]
+    public void Mount_RejectsADirectoryEntryWithAnInvalidBlockSize()
+    {
+        var image = SyntheticOperaDisc.Build(
+            [new SyntheticOperaDisc.EntrySpec("BAD.BIN", IsDirectory: false, Lba: 2, LengthBytes: 1024 * 1024)],
+            blockCount: 4);
+        BinaryPrimitives.WriteUInt32BigEndian(
+            image.AsSpan(SyntheticOperaDisc.BlockSize + 20 + 12),
+            1);
+        using var disc = new MemoryDisc(image);
+
+        Assert.Throws<InvalidDataException>(() => OperaFileSystem.Mount(disc));
+    }
+
+    [Fact]
     public void ReadFile_HonorsOffsetsAndEndOfFile()
     {
         var image = SyntheticOperaDisc.Build(

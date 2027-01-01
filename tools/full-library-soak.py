@@ -37,6 +37,11 @@ def slugify(value: str) -> str:
     return slug[:96] or "title"
 
 
+def cli_command(value: object) -> list[str]:
+    path = Path(str(value))
+    return ["dotnet", str(path)] if path.suffix.lower() == ".dll" else [str(path)]
+
+
 def log(message: str, log_path: Path | None = None) -> None:
     line = f"{utc_now()} {message}"
     with LOG_LOCK:
@@ -259,7 +264,7 @@ def build_command(
         }
     )
     command = [
-        str(args.cli),
+        *cli_command(args.cli),
         "run",
         str(disc),
         "--bios-auto",

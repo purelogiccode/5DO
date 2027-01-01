@@ -106,6 +106,7 @@ public sealed class MetadataCatalogClient : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
         var resolvedCache = string.IsNullOrWhiteSpace(cachePath) ? DefaultCachePath : cachePath;
         string? warning = null;
         LibraryMetadata? catalog = null;
@@ -117,6 +118,10 @@ public sealed class MetadataCatalogClient : IDisposable
             {
                 catalog = await DownloadAsync(url, cancellationToken).ConfigureAwait(false);
                 SaveCache(catalog, resolvedCache);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception exception) when (exception is IOException
                 or UnauthorizedAccessException
@@ -196,8 +201,7 @@ public sealed class MetadataCatalogClient : IDisposable
             }
         }
 
-        LibraryMetadataStore.Upsert(record, metadataPath, log);
-        return record;
+        return LibraryMetadataStore.Upsert(record, metadataPath, log) ? record : null;
     }
 
     /// <summary>Removes media paths from a game's metadata record.</summary>
@@ -240,8 +244,7 @@ public sealed class MetadataCatalogClient : IDisposable
             }
         }
 
-        LibraryMetadataStore.Upsert(record, metadataPath, log);
-        return record;
+        return LibraryMetadataStore.Upsert(record, metadataPath, log) ? record : null;
     }
 
     /// <inheritdoc />
@@ -366,6 +369,7 @@ public sealed class MetadataCatalogClient : IDisposable
 
     private async Task<LibraryMetadata> DownloadAsync(string url, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
         {
             throw new ArgumentException($"'{url}' is not an absolute metadata catalog URL.", nameof(url));

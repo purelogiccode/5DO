@@ -478,6 +478,7 @@ public sealed class LockstepSession : IDisposable
             return false;
         }
 
+        Pump();
         if (State == NetplaySessionState.Completed && !HasAllInputs(Frame))
         {
             // The remote's completion bye can arrive before its held final input packet is
@@ -1147,6 +1148,17 @@ public sealed class LockstepSession : IDisposable
                 return;
             }
 
+            if (reason == NetplayByeReason.Desync)
+            {
+                if (State is not (NetplaySessionState.Completed or NetplaySessionState.Desynchronized))
+                {
+                    State = NetplaySessionState.Desynchronized;
+                    FailureMessage = "The remote peer reported a state desync.";
+                }
+
+                return;
+            }
+
             Fail(
                 NetplaySessionState.Failed,
                 reason,
@@ -1176,6 +1188,17 @@ public sealed class LockstepSession : IDisposable
             _remoteCompleted = true;
             FailureMessage = null;
             State = NetplaySessionState.Completed;
+            return;
+        }
+
+        if (reason == NetplayByeReason.Desync)
+        {
+            if (State is not (NetplaySessionState.Completed or NetplaySessionState.Desynchronized))
+            {
+                State = NetplaySessionState.Desynchronized;
+                FailureMessage = "The remote peer reported a state desync.";
+            }
+
             return;
         }
 

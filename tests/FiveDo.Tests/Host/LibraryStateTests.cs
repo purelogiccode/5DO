@@ -401,6 +401,37 @@ public sealed class LibraryStateTests
         Assert.NotNull(loaded.Find("F3AF1B13", Path.Combine(directory.Path, "game.iso")));
     }
 
+    [Fact]
+    public void Stores_BackupInvalidFilesBeforeRebuilding()
+    {
+        using var directory = new TempDirectory();
+        string statePath = Path.Combine(directory.Path, "library-state.json");
+        string metadataPath = Path.Combine(directory.Path, "library-metadata.json");
+        File.WriteAllText(statePath, "{ not json");
+        File.WriteAllText(metadataPath, "{ not json");
+
+        LibraryState state = LibraryStateStore.Load(statePath);
+        LibraryMetadata metadata = LibraryMetadataStore.Load(metadataPath);
+
+        Assert.Empty(state.Games);
+        Assert.Empty(metadata.Records);
+        string[] backups = Directory.GetFiles(directory.Path, "*.invalid-*.bak");
+        Assert.Equal(2, backups.Length);
+        string stateBackup = Assert.Single(
+            backups,
+            path => Path.GetFileName(path).StartsWith("library-state.json.invalid-", StringComparison.Ordinal));
+        string metadataBackup = Assert.Single(
+            backups,
+            path => Path.GetFileName(path).StartsWith("library-metadata.json.invalid-", StringComparison.Ordinal));
+        Assert.Equal("{ not json", File.ReadAllText(stateBackup));
+        Assert.Equal("{ not json", File.ReadAllText(metadataBackup));
+
+        Assert.True(LibraryStateStore.Save(state, statePath));
+        Assert.True(LibraryMetadataStore.Save(metadata, metadataPath));
+        Assert.Equal("{ not json", File.ReadAllText(stateBackup));
+        Assert.Equal("{ not json", File.ReadAllText(metadataBackup));
+    }
+
     private static GameLibraryEntry CreateEntry(string path, string gameId)
     {
         return new GameLibraryEntry(

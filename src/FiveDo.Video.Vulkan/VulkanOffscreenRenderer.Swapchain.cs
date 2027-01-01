@@ -31,7 +31,7 @@ public sealed unsafe partial class VulkanOffscreenRenderer
     private Image[] _swapchainImages = [];
     private ImageView[] _swapchainImageViews = [];
     private Semaphore _imageAvailableSemaphore;
-    private Semaphore _renderFinishedSemaphore;
+    private Semaphore[] _renderFinishedSemaphores = [];
     private Format _swapchainFormat;
     private int _swapchainWidth;
     private int _swapchainHeight;
@@ -459,58 +459,70 @@ public sealed unsafe partial class VulkanOffscreenRenderer
             _khrSwapchain.CreateSwapchain(_device, &create, null, out _swapchain),
             "vkCreateSwapchainKHR");
 
-        SemaphoreCreateInfo semaphoreCreate = new()
+        try
         {
-            SType = StructureType.SemaphoreCreateInfo,
-        };
-        Check(
-            _vk!.CreateSemaphore(_device, &semaphoreCreate, null, out _imageAvailableSemaphore),
-            "vkCreateSemaphore");
-        Check(
-            _vk.CreateSemaphore(_device, &semaphoreCreate, null, out _renderFinishedSemaphore),
-            "vkCreateSemaphore");
-
-        uint imageCount = 0;
-        Check(_khrSwapchain.GetSwapchainImages(_device, _swapchain, &imageCount, null), "vkGetSwapchainImagesKHR");
-        if (imageCount == 0)
-        {
-            throw new InvalidOperationException("The Vulkan swapchain has no images.");
-        }
-
-        _swapchainImages = new Image[imageCount];
-        _swapchainImageViews = new ImageView[imageCount];
-        fixed (Image* images = _swapchainImages)
-        {
-            Check(
-                _khrSwapchain.GetSwapchainImages(_device, _swapchain, &imageCount, images),
-                "vkGetSwapchainImagesKHR");
-        }
-
-        for (var i = 0; i < _swapchainImages.Length; i++)
-        {
-            ImageViewCreateInfo viewCreate = new()
+            uint imageCount = 0;
+            Check(_khrSwapchain.GetSwapchainImages(_device, _swapchain, &imageCount, null), "vkGetSwapchainImagesKHR");
+            if (imageCount == 0)
             {
-                SType = StructureType.ImageViewCreateInfo,
-                Image = _swapchainImages[i],
-                ViewType = ImageViewType.Type2D,
-                Format = _swapchainFormat,
-                Components = new ComponentMapping
+                throw new InvalidOperationException("The Vulkan swapchain has no images.");
+            }
+
+            _swapchainImages = new Image[imageCount];
+            _swapchainImageViews = new ImageView[imageCount];
+            fixed (Image* images = _swapchainImages)
+            {
+                Check(
+                    _khrSwapchain.GetSwapchainImages(_device, _swapchain, &imageCount, images),
+                    "vkGetSwapchainImagesKHR");
+            }
+
+            for (var i = 0; i < _swapchainImages.Length; i++)
+            {
+                ImageViewCreateInfo viewCreate = new()
                 {
-                    R = ComponentSwizzle.Identity,
-                    G = ComponentSwizzle.Identity,
-                    B = ComponentSwizzle.Identity,
-                    A = ComponentSwizzle.Identity,
-                },
-                SubresourceRange = new ImageSubresourceRange
-                {
-                    AspectMask = ImageAspectFlags.ColorBit,
-                    BaseMipLevel = 0,
-                    LevelCount = 1,
-                    BaseArrayLayer = 0,
-                    LayerCount = 1,
-                },
+                    SType = StructureType.ImageViewCreateInfo,
+                    Image = _swapchainImages[i],
+                    ViewType = ImageViewType.Type2D,
+                    Format = _swapchainFormat,
+                    Components = new ComponentMapping
+                    {
+                        R = ComponentSwizzle.Identity,
+                        G = ComponentSwizzle.Identity,
+                        B = ComponentSwizzle.Identity,
+                        A = ComponentSwizzle.Identity,
+                    },
+                    SubresourceRange = new ImageSubresourceRange
+                    {
+                        AspectMask = ImageAspectFlags.ColorBit,
+                        BaseMipLevel = 0,
+                        LevelCount = 1,
+                        BaseArrayLayer = 0,
+                        LayerCount = 1,
+                    },
+                };
+                Check(_vk!.CreateImageView(_device, &viewCreate, null, out _swapchainImageViews[i]), "vkCreateImageView");
+            }
+
+            SemaphoreCreateInfo semaphoreCreate = new()
+            {
+                SType = StructureType.SemaphoreCreateInfo,
             };
-            Check(_vk!.CreateImageView(_device, &viewCreate, null, out _swapchainImageViews[i]), "vkCreateImageView");
+            Check(
+                _vk!.CreateSemaphore(_device, &semaphoreCreate, null, out _imageAvailableSemaphore),
+                "vkCreateSemaphore");
+            _renderFinishedSemaphores = new Semaphore[imageCount];
+            for (var i = 0; i < _renderFinishedSemaphores.Length; i++)
+            {
+                Check(
+                    _vk.CreateSemaphore(_device, &semaphoreCreate, null, out _renderFinishedSemaphores[i]),
+                    "vkCreateSemaphore");
+            }
+        }
+        catch
+        {
+            DestroySwapchainResources();
+            throw;
         }
 
         _swapchainWidth = (int)extent.Width;
@@ -650,7 +662,7 @@ public sealed unsafe partial class VulkanOffscreenRenderer
         CommandBuffer commandBuffer = _commandBuffer;
         PipelineStageFlags waitStage = PipelineStageFlags.TransferBit;
         Semaphore imageAvailable = _imageAvailableSemaphore;
-        Semaphore renderFinished = _renderFinishedSemaphore;
+        Semaphore renderFinished = _renderFinishedSemaphores[imageIndex];
         Fence fence = _frameFence;
         SubmitInfo submit = new()
         {
@@ -751,7 +763,7 @@ public sealed unsafe partial class VulkanOffscreenRenderer
             _swapchainImages = [];
             _swapchainImageViews = [];
             _imageAvailableSemaphore = default;
-            _renderFinishedSemaphore = default;
+            _renderFinishedSemaphores = [];
             return;
         }
 
@@ -785,11 +797,15 @@ public sealed unsafe partial class VulkanOffscreenRenderer
             _imageAvailableSemaphore = default;
         }
 
-        if (_renderFinishedSemaphore.Handle != 0)
+        foreach (Semaphore semaphore in _renderFinishedSemaphores)
         {
-            _vk.DestroySemaphore(_device, _renderFinishedSemaphore, null);
-            _renderFinishedSemaphore = default;
+            if (semaphore.Handle != 0)
+            {
+                _vk.DestroySemaphore(_device, semaphore, null);
+            }
         }
+
+        _renderFinishedSemaphores = [];
     }
 
     private void DestroySurfaceResources()

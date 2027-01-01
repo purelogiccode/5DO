@@ -23,7 +23,7 @@ public sealed class M2SessionRunner : IDisposable
     private Thread? _thread;
     private volatile bool _stopFlag;
     private bool _stop;
-    private bool _pauseRequested;
+    private int _pauseRequests;
     private bool _paused;
     private bool _faulted;
     private bool _disposed;
@@ -109,7 +109,7 @@ public sealed class M2SessionRunner : IDisposable
 
             _stop = false;
             _stopFlag = false;
-            _pauseRequested = false;
+            _pauseRequests = 0;
             _paused = false;
             _faulted = false;
             Fault = null;
@@ -123,30 +123,38 @@ public sealed class M2SessionRunner : IDisposable
     }
 
     /// <summary>Pauses the core thread and waits until the loop acknowledges the pause.</summary>
-    public void Pause()
+    /// <returns><see langword="true"/> when the core loop acknowledged the pause.</returns>
+    public bool Pause()
     {
         lock (_gate)
         {
             if (_thread is null || !_thread.IsAlive || _faulted)
             {
-                return;
+                return false;
             }
 
-            _pauseRequested = true;
-            var deadline = Stopwatch.GetTimestamp() + (Stopwatch.Frequency / 2);
+            _pauseRequests++;
+            Monitor.PulseAll(_gate);
+            var deadline = Stopwatch.GetTimestamp() + (Stopwatch.Frequency * 2);
             while (!_paused && !_faulted && _thread.IsAlive && Stopwatch.GetTimestamp() < deadline)
             {
                 Monitor.Wait(_gate, 20);
             }
+
+            return _paused && !_faulted && _thread.IsAlive;
         }
     }
 
-    /// <summary>Resumes a paused core thread.</summary>
+    /// <summary>Releases one pause request and wakes the core thread when none remain.</summary>
     public void Resume()
     {
         lock (_gate)
         {
-            _pauseRequested = false;
+            if (_pauseRequests > 0)
+            {
+                _pauseRequests--;
+            }
+
             Monitor.PulseAll(_gate);
         }
     }
@@ -171,14 +179,37 @@ public sealed class M2SessionRunner : IDisposable
     {
         ArgumentNullException.ThrowIfNull(action);
         bool resumeAfter = false;
-        if (IsRunning && Thread.CurrentThread != _thread)
+        bool needsPause;
+        bool faulted;
+        lock (_gate)
         {
-            lock (_gate)
+            needsPause = _thread is { IsAlive: true } && Thread.CurrentThread != _thread;
+            faulted = _faulted;
+        }
+
+        if (needsPause)
+        {
+            if (faulted)
             {
-                resumeAfter = !_pauseRequested;
+                throw new InvalidOperationException(
+                    "The 3DO M2 core thread faulted; the machine action was not applied.");
             }
 
-            Pause();
+            if (TryPauseForInvoke())
+            {
+                resumeAfter = true;
+            }
+            else
+            {
+                lock (_gate)
+                {
+                    if (_thread is { IsAlive: true })
+                    {
+                        throw new InvalidOperationException(
+                            "The 3DO M2 core thread did not pause; the machine action was not applied.");
+                    }
+                }
+            }
         }
 
         try
@@ -194,6 +225,39 @@ public sealed class M2SessionRunner : IDisposable
         }
     }
 
+    private bool TryPauseForInvoke()
+    {
+        lock (_gate)
+        {
+            if (_thread is null || !_thread.IsAlive)
+            {
+                return false;
+            }
+
+            if (_faulted)
+            {
+                return false;
+            }
+
+            _pauseRequests++;
+            Monitor.PulseAll(_gate);
+            var deadline = Stopwatch.GetTimestamp() + (Stopwatch.Frequency * 2);
+            while (!_paused && !_faulted && _thread.IsAlive && Stopwatch.GetTimestamp() < deadline)
+            {
+                Monitor.Wait(_gate, 20);
+            }
+
+            if (_paused && !_faulted && _thread.IsAlive)
+            {
+                return true;
+            }
+
+            _pauseRequests = Math.Max(0, _pauseRequests - 1);
+            Monitor.PulseAll(_gate);
+            return false;
+        }
+    }
+
     /// <summary>Stops the core thread and waits for it to exit.</summary>
     /// <returns><see langword="true"/> when the thread stopped within the timeout.</returns>
     public bool StopAndWait()
@@ -203,7 +267,7 @@ public sealed class M2SessionRunner : IDisposable
         lock (_gate)
         {
             _stop = true;
-            _pauseRequested = false;
+            _pauseRequests = 0;
             Monitor.PulseAll(_gate);
             thread = _thread;
         }
@@ -309,12 +373,12 @@ public sealed class M2SessionRunner : IDisposable
         bool paused = false;
         lock (_gate)
         {
-            while (_pauseRequested && !_stop)
+            while (_pauseRequests > 0 && !_stop)
             {
                 paused = true;
                 _paused = true;
                 Monitor.PulseAll(_gate);
-                while (_pauseRequested && !_stop)
+                while (_pauseRequests > 0 && !_stop)
                 {
                     Monitor.Wait(_gate);
                 }

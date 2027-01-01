@@ -24,18 +24,70 @@ public static class DiscContentHash
     {
         ArgumentNullException.ThrowIfNull(disc);
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        Span<byte> length = stackalloc byte[4];
-        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(length, disc.SectorCount);
-        hash.AppendData(length);
-        var buffer = new byte[Math.Max(disc.SectorSize, 1)];
-        for (var lba = 0; lba < disc.SectorCount; lba++)
+        AppendInt32(hash, disc.SectorCount);
+        if (disc is ITrackedDiscSource { Tracks.Count: > 0 } tracked)
         {
-            disc.ReadSector(lba, buffer);
-            hash.AppendData(buffer, 0, disc.SectorSize);
+            hash.AppendData("tracked-disc-v1"u8);
+            AppendInt32(hash, tracked.Tracks.Count);
+            foreach (DiscTrack track in tracked.Tracks)
+            {
+                AppendInt32(hash, track.Number);
+                hash.AppendData([track.IsAudio ? (byte)1 : (byte)0]);
+                AppendInt32(hash, track.StartLba);
+                AppendInt32(hash, track.SectorCount);
+                AppendInt32(hash, track.SectorSize);
+                AppendInt32(hash, track.PayloadOffset);
+            }
+
+            int bufferSize = Math.Max(disc.SectorSize, 1);
+            foreach (DiscTrack track in tracked.Tracks)
+            {
+                bufferSize = Math.Max(bufferSize, track.SectorSize);
+            }
+
+            var buffer = new byte[bufferSize];
+            foreach (DiscTrack track in tracked.Tracks)
+            {
+                for (int lba = track.StartLba; lba < track.EndLba; lba++)
+                {
+                    if (track.IsAudio)
+                    {
+                        int read = tracked.ReadTrackSector(lba, buffer);
+                        if (read < 0 || read > buffer.Length)
+                        {
+                            throw new DiscImageException(
+                                $"Track {track.Number} reported an invalid sector read at LBA {lba}.");
+                        }
+
+                        hash.AppendData(buffer, 0, read);
+                    }
+                    else
+                    {
+                        disc.ReadSector(lba, buffer.AsSpan(0, disc.SectorSize));
+                        hash.AppendData(buffer, 0, disc.SectorSize);
+                    }
+                }
+            }
+        }
+        else
+        {
+            var buffer = new byte[Math.Max(disc.SectorSize, 1)];
+            for (var lba = 0; lba < disc.SectorCount; lba++)
+            {
+                disc.ReadSector(lba, buffer);
+                hash.AppendData(buffer, 0, disc.SectorSize);
+            }
         }
 
         Span<byte> digest = stackalloc byte[32];
         hash.GetHashAndReset(digest);
         return Convert.ToHexString(digest).ToLowerInvariant();
+    }
+
+    private static void AppendInt32(IncrementalHash hash, int value)
+    {
+        Span<byte> bytes = stackalloc byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes, value);
+        hash.AppendData(bytes);
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using FiveDo.Storage;
 
 namespace FiveDo.Tests.Storage;
@@ -46,6 +47,17 @@ public sealed class PhysicalDiscSourceTests
     {
         Assert.Throws<DiscImageException>(
             () => PhysicalDiscSource.Open(@"C:\Games\game.iso"));
+    }
+
+    [Fact]
+    public void Open_RejectsAUnixNonOpticalDeviceWithoutProbing()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Assert.Throws<DiscImageException>(() => PhysicalDiscSource.Open("/dev/null"));
     }
 
     [Fact]

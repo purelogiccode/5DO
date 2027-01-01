@@ -318,30 +318,30 @@ public static class GamepadMapper
         float stickCurve,
         ref ControllerState result)
     {
-        if (HasBinding(profile, "LeftStickUp")
-            || HasBinding(profile, "LeftStickDown")
-            || HasBinding(profile, "LeftStickLeft")
-            || HasBinding(profile, "LeftStickRight"))
-        {
-            return;
-        }
-
-        if (state.LeftStickY > 0 && StickPastDeadZone(state.LeftStickY, deadZone, stickCurve))
+        if (!HasBinding(profile, "LeftStickUp")
+            && state.LeftStickY > 0
+            && StickPastDeadZone(state.LeftStickY, deadZone, stickCurve))
         {
             AddBinding(profile, "DpadUp", ref result);
         }
 
-        if (state.LeftStickY < 0 && StickPastDeadZone(state.LeftStickY, deadZone, stickCurve))
+        if (!HasBinding(profile, "LeftStickDown")
+            && state.LeftStickY < 0
+            && StickPastDeadZone(state.LeftStickY, deadZone, stickCurve))
         {
             AddBinding(profile, "DpadDown", ref result);
         }
 
-        if (state.LeftStickX < 0 && StickPastDeadZone(state.LeftStickX, deadZone, stickCurve))
+        if (!HasBinding(profile, "LeftStickLeft")
+            && state.LeftStickX < 0
+            && StickPastDeadZone(state.LeftStickX, deadZone, stickCurve))
         {
             AddBinding(profile, "DpadLeft", ref result);
         }
 
-        if (state.LeftStickX > 0 && StickPastDeadZone(state.LeftStickX, deadZone, stickCurve))
+        if (!HasBinding(profile, "LeftStickRight")
+            && state.LeftStickX > 0
+            && StickPastDeadZone(state.LeftStickX, deadZone, stickCurve))
         {
             AddBinding(profile, "DpadRight", ref result);
         }

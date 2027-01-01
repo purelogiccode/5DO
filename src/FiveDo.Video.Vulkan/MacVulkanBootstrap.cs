@@ -29,8 +29,8 @@ internal static class MacVulkanBootstrap
 
         // Use the native setenv so the Vulkan loader sees the value, not only the
         // managed environment cache. Keep the first value when a user already set it.
-        _ = SetUnixEnvironment("VK_ICD_FILENAMES", icd, 1);
-        _ = SetUnixEnvironment("VK_DRIVER_FILES", icd, 1);
+        _ = SetUnixEnvironment("VK_ICD_FILENAMES", icd, 0);
+        _ = SetUnixEnvironment("VK_DRIVER_FILES", icd, 0);
     }
 
     [DllImport("libc", EntryPoint = "setenv", SetLastError = true)]
