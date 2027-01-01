@@ -120,7 +120,7 @@ internal sealed class M2LaunchWindow : Window
 
     /// <summary>Shows the dialog and returns loaded M2 media, or null when canceled.</summary>
     /// <param name="owner">Owner window.</param>
-    /// <returns>The loaded media ready for an <see cref="M2Window"/>.</returns>
+    /// <returns>The loaded media ready for the main emulation view.</returns>
     public static async Task<M2LoadedMedia?> ShowAsync(Window owner)
     {
         ArgumentNullException.ThrowIfNull(owner);

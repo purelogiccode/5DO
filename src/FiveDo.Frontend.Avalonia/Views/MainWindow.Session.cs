@@ -28,6 +28,12 @@ public partial class MainWindow
     private void TogglePlayPause()
     {
         _focusPause.Clear();
+        if (IsM2Active)
+        {
+            ToggleM2PlayPause();
+            return;
+        }
+
         if (_netplay is not null)
         {
             ShowOsd("Stop the netplay session before pausing.", OsdSeverity.Warning);
@@ -131,6 +137,12 @@ public partial class MainWindow
     {
         _ = e;
         _ = sender;
+        if (IsM2Active)
+        {
+            StopM2AndShowLibrary();
+            return;
+        }
+
         AsyncEvent.Run(() => StopEmulationAsync(), "stopping emulation");
     }
 
@@ -434,6 +446,12 @@ public partial class MainWindow
 
     private void ResetMachine()
     {
+        if (IsM2Active)
+        {
+            ResetM2Machine();
+            return;
+        }
+
         _gameSession.Reset(new GameSessionResetContext
         {
             CancelFastForward = CancelFastForward,

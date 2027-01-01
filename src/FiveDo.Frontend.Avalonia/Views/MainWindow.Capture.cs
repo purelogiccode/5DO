@@ -754,6 +754,13 @@ public partial class MainWindow
     /// <returns><see langword="true"/> when a capture was started or written.</returns>
     private bool CaptureScreenshot(string? label, bool quiet, Action<string>? captured = null)
     {
+        if (IsM2Active)
+        {
+            _ = label;
+            _ = captured;
+            return CaptureM2Screenshot();
+        }
+
         CaptureGate gate = CaptureController.PlanScreenshot(_machine is not null, quiet);
         if (gate.IsRefused)
         {

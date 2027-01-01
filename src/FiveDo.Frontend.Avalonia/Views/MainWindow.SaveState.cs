@@ -61,6 +61,12 @@ public partial class MainWindow
 
     private void SaveStateToCurrentSlot()
     {
+        if (IsM2Active)
+        {
+            SaveM2State();
+            return;
+        }
+
         SaveStateSavePlan plan = _saveState.PlanSaveState(_machine is not null);
         if (!plan.Allowed)
         {
@@ -123,6 +129,12 @@ public partial class MainWindow
 
     private void LoadStateFromCurrentSlot()
     {
+        if (IsM2Active)
+        {
+            LoadM2State();
+            return;
+        }
+
         LoadSaveSlot(_saveState.CurrentSlot);
     }
 
@@ -527,6 +539,12 @@ public partial class MainWindow
 
     private void SelectPreviousSlot()
     {
+        if (IsM2Active)
+        {
+            SelectM2Slot(-1);
+            return;
+        }
+
         _saveState.SelectPreviousSlot();
         PersistSlot();
         UpdateSlotText();
@@ -544,6 +562,12 @@ public partial class MainWindow
 
     private void SelectNextSlot()
     {
+        if (IsM2Active)
+        {
+            SelectM2Slot(1);
+            return;
+        }
+
         _saveState.SelectNextSlot();
         PersistSlot();
         UpdateSlotText();
@@ -559,7 +583,9 @@ public partial class MainWindow
 
     private void UpdateSlotText()
     {
-        SlotText.Text = $"Slot {_saveState.CurrentSlot + 1}/{_saveState.SlotCount}";
+        SlotText.Text = IsM2Active
+            ? $"Slot {_m2Slot + 1}/{M2SlotCount}"
+            : $"Slot {_saveState.CurrentSlot + 1}/{_saveState.SlotCount}";
     }
 
     /// <summary>

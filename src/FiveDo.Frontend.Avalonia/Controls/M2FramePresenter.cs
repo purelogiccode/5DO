@@ -69,6 +69,30 @@ internal sealed class M2FramePresenter : IDisposable
         }
     }
 
+    /// <summary>Copies the latest staged frame for a screenshot or export.</summary>
+    /// <param name="pixels">Tightly packed BGRA8888 pixels of the visible crop.</param>
+    /// <param name="width">Visible width.</param>
+    /// <param name="height">Visible height.</param>
+    /// <returns><see langword="true"/> when a frame has been staged.</returns>
+    public bool TryCopyFrame(out byte[] pixels, out int width, out int height)
+    {
+        lock (_gate)
+        {
+            if (_width <= 0 || _height <= 0 || _pixels.Length == 0)
+            {
+                pixels = [];
+                width = 0;
+                height = 0;
+                return false;
+            }
+
+            pixels = _pixels[..];
+            width = _width;
+            height = _height;
+            return true;
+        }
+    }
+
     /// <summary>Copies the latest staged frame into the displayed bitmap.</summary>
     public void Present()
     {

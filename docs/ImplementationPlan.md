@@ -236,17 +236,18 @@ reference only; bump `M2Machine` state versions with round-trip tests.
 - [ ] **M2-D — 5DO product integration** — **Partial**, L.
   - Shipped (2027-01-01): host `M2BoardCatalog`/`M2MediaLoader`/`M2Session`/
     `M2SessionRunner`/`M2CoreAudioSink`; desktop **File > Boot 3DO M2 Set...** dialog
-    and modeless 3DO M2 game window with BGRA raw-frame presentation, keyboard and
-    mouse light-gun input, live OpenAL audio, pause/reset/close, Save State/Load State,
-    and automatic NVRAM persistence on pause/close; `M2StateFile`/`M2NvramStore`/
-    `M2StoragePaths`; CLI `m2 info|verify|run` with `--state-in`/`--state-out`/
-    `--frame-out`; host loader/runner/persistence/CLI tests.
+    and unified `MainWindow` emulation view (`M2Video` BGRA bitmap presenter) with
+    keyboard and mouse light-gun input, live OpenAL audio, pause/resume/reset/stop,
+    header Save/Load State with 10 slots, screenshots, and automatic NVRAM persistence
+    on pause/stop; `M2StateFile`/`M2NvramStore`/`M2StoragePaths`; CLI `m2 info|verify|run`
+    with `--state-in`/`--state-out`/`--frame-out`; host loader/runner/persistence/CLI
+    tests.
   - Remaining:
     - [X] Add a narrow M2 session/runner abstraction and raw-frame presenter.
     - [X] Add M2 save-state and NVRAM persistence (EEPROM/timekeeper/battery) with
       portable-mode storage paths and desktop Save/Load State controls.
-    - [ ] Move M2 presentation into the unified Avalonia `MainWindow` game view without
-      regressing 3DO paths (the initial entry uses a separate M2 window).
+    - [X] Move M2 presentation into the unified Avalonia `MainWindow` game view with
+      header pause/stop/state/slot/screenshot controls and Escape handling.
     - [ ] Add M2 platform/catalog/library metadata separated from the 3DO game database.
     - [ ] Expose M2 input configuration/profiles (arcade sticks, light guns, home
       controller and pod types) and full NVRAM/save-slot management UI.

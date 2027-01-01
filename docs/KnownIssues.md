@@ -117,12 +117,12 @@ M2 tests, state version 30); the 3DO issues above remain unchanged. See
 [Compatibility.md](Compatibility.md) §10.41 and [Create3doM2Core.md](Create3doM2Core.md).
 
 - **Limited 5DO integration:** desktop access starts with **File > Boot 3DO M2 Set...**
-  (a modeless M2 window using a BGRA bitmap presenter with Save/Load State and automatic
-  NVRAM persistence). The CLI adds `m2 info|verify|run` with state/frame/NVRAM options.
-  There is still no M2 entry in the Avalonia game library, no unified MainWindow
-  game-view integration, no full input-profile/save-slot/NVRAM management UI, no M2
-  diagnostics/smoke CLI commands, and no M2 release bundle or user guide yet (`M2-D`
-  in [ImplementationPlan.md](ImplementationPlan.md) §2.9).
+  and runs inside the unified `MainWindow` emulation view (BGRA bitmap presenter with
+  header pause/stop, 10 save slots, screenshots, Escape handling, and automatic NVRAM
+  persistence). The CLI adds `m2 info|verify|run` with state/frame/NVRAM options. There
+  is still no M2 entry in the Avalonia game library, no full input-profile/NVRAM
+  management UI, no M2 diagnostics/smoke CLI commands, and no M2 release bundle or user
+  guide yet (`M2-D` in [ImplementationPlan.md](ImplementationPlan.md) §2.9).
 - **Arcade depth:** Total Vice AAB/JAD/UAC regional dumps stop at the same solid-green
   screen as MAME; World Soccer Championship JAA stops at DEVICE CHECK; Battle Tryst and
   Heat of Eleven still need longer gameplay/audio and remaining service-menu pages;

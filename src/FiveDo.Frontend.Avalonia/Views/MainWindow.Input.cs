@@ -30,6 +30,13 @@ public partial class MainWindow
             return;
         }
 
+        if (IsM2Active)
+        {
+            Point m2Position = e.GetPosition(VideoSurfaceHost);
+            HandleM2PointerMoved(e, m2Position.X, m2Position.Y);
+            return;
+        }
+
         UpdatePointerState(e.GetPosition(VideoSurfaceHost));
     }
 
@@ -39,6 +46,14 @@ public partial class MainWindow
         _ = sender;
         if (_quickMenuOpen)
         {
+            return;
+        }
+
+        if (IsM2Active)
+        {
+            Point m2Position = e.GetPosition(VideoSurfaceHost);
+            HandleM2PointerPressed(e, m2Position.X, m2Position.Y);
+            e.Handled = true;
             return;
         }
 
@@ -63,6 +78,13 @@ public partial class MainWindow
             return;
         }
 
+        if (IsM2Active)
+        {
+            HandleM2PointerReleased();
+            e.Handled = true;
+            return;
+        }
+
         PointerPointProperties properties = e.GetCurrentPoint(VideoSurfaceHost).Properties;
         _inputController.SetPointerButtons(
             properties.IsLeftButtonPressed,
@@ -77,6 +99,12 @@ public partial class MainWindow
     {
         _ = e;
         _ = sender;
+        if (IsM2Active)
+        {
+            HandleM2PointerExited();
+            return;
+        }
+
         _inputController.ClearPointerState();
         for (var port = 0; port < PbusEncoder.MaxPorts; port++)
         {
@@ -345,6 +373,13 @@ public partial class MainWindow
         if (LibraryView.IsVisible || FocusManager.GetFocusedElement() is TextBox)
         {
             base.OnKeyDown(e);
+            return;
+        }
+
+        if (IsM2Active)
+        {
+            _ = HandleM2KeyDown(e);
+            e.Handled = true;
             return;
         }
 
@@ -922,6 +957,13 @@ public partial class MainWindow
         {
             CancelFastForward();
             base.OnKeyUp(e);
+            return;
+        }
+
+        if (IsM2Active)
+        {
+            _ = HandleM2KeyUp(e);
+            e.Handled = true;
             return;
         }
 

@@ -793,6 +793,32 @@ public partial class MainWindow : Window, IDisposable
             return true;
         }
 
+        if (IsM2Active)
+        {
+            EscapeAction m2Action = _escapeQuit.Next(_m2Runner?.IsRunning == true && !_m2Paused, libraryVisible: false);
+            switch (m2Action)
+            {
+                case EscapeAction.PauseGame:
+                    if (!_m2Paused)
+                    {
+                        ToggleM2PlayPause();
+                    }
+
+                    StatusText.Text = "Paused. Press Escape again to stop the 3DO M2 session.";
+                    ShowOsd("Paused. Press Escape again to stop the 3DO M2 session.");
+                    return true;
+                case EscapeAction.StopGameAndShowLibrary:
+                    StatusText.Text = "Stopping the 3DO M2 session...";
+                    StopM2AndShowLibrary(preserveEscapeSequence: true);
+                    return true;
+                case EscapeAction.QuitApplication:
+                    Close();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
         if (!EmulationView.IsVisible || _machine is null)
         {
             return false;
@@ -1012,6 +1038,12 @@ public partial class MainWindow : Window, IDisposable
 
     private void OnShowLibrary(object? sender, RoutedEventArgs e)
     {
+        if (IsM2Active)
+        {
+            StopM2AndShowLibrary();
+            return;
+        }
+
         ShowLibraryView();
     }
 
@@ -1031,6 +1063,7 @@ public partial class MainWindow : Window, IDisposable
 
         Title = "5DO";
         EmulationView.IsVisible = false;
+        M2Video.IsVisible = false;
         VulkanVideo.SetPresentationVisible(false);
         Direct3DVideo.SetPresentationVisible(false);
         LibraryView.IsVisible = true;
@@ -1046,8 +1079,9 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        Title = string.IsNullOrWhiteSpace(_gameName) ? "5DO" : $"{_gameName} — 5DO";
+        Title = string.IsNullOrWhiteSpace(_gameName) ? "5DO" : $"{_gameName} - 5DO";
         UpdateEmulationHeader();
+        M2Video.IsVisible = false;
         LibraryView.IsVisible = false;
         EmulationView.IsVisible = true;
         if (_presentation.Direct3DPresenter)
@@ -1595,8 +1629,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _shuttingDown = true;
-        _m2Window?.Close();
-        _m2Window = null;
+        StopM2ForShutdown();
         StopGdbStub();
         _ipcServer?.Stop();
         _ipcServer = null;

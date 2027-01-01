@@ -22,12 +22,13 @@ remain open**. Details: [ImplementationPlan.md](ImplementationPlan.md) §2.9/§4
 [Create3doM2Core.md](Create3doM2Core.md), [M2MpegDesign.md](M2MpegDesign.md), and
 `tests/FiveDo.Tests/M2/`. Initial 5DO desktop integration has started: **File > Boot 3DO
 M2 Set...** loads a selected M2 ROM ZIP plus optional CHD/ISO through the host
-`M2MediaLoader`/`M2SessionRunner` and opens a modeless M2 window with raw-frame
-presentation, keyboard/mouse light-gun input, audio, Save/Load State, automatic NVRAM persistence, and
-pause/reset/close (`tests/FiveDo.Tests/Host/M2HostIntegrationTests.cs`). The CLI adds
+`M2MediaLoader`/`M2SessionRunner` and runs the core inside the unified `MainWindow`
+emulation view (BGRA `M2Video` presenter) with keyboard/mouse light-gun input, audio,
+header Save/Load State across 10 slots, screenshots, Escape pause/stop, and automatic
+NVRAM persistence (`tests/FiveDo.Tests/Host/M2HostIntegrationTests.cs`). The CLI adds
 `m2 info|verify|run` with `--state-in`/`--state-out`/`--frame-out`/`--nvram-dir`
-(`tests/FiveDo.Tests/Cli/CliM2Tests.cs`). Library catalog integration, unified MainWindow
-gameplay, and input-profile/NVRAM management UI remain open under `M2-D`.
+(`tests/FiveDo.Tests/Cli/CliM2Tests.cs`). Library catalog integration and input-profile/
+NVRAM management UI remain open under `M2-D`.
 
 **2026-12-27, v1.28.3 crash-report maintenance release:**
 5DO 1.28.3 fixes the Windows desktop DirectInput enumeration-worker shutdown crash

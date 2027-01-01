@@ -830,6 +830,8 @@
                         <ctrl:Direct3DVideoSurface x:Name="Direct3DVideo" HorizontalAlignment="Stretch"
                                                    VerticalAlignment="Stretch" IsVisible="False" IsHitTestVisible="False"
                                                    ToolTip.Tip="Emulated 3DO video output rendered by Direct3D 11." />
+                        <Image x:Name="M2Video" Stretch="Uniform" IsVisible="False" IsHitTestVisible="False"
+                               ToolTip.Tip="Emulated 3DO M2 video output." />
                         <Canvas x:Name="LightgunOverlay" IsHitTestVisible="False" IsVisible="False">
                             <Line x:Name="LightgunHorizontal" Stroke="#E0FF4040" StrokeThickness="1"
                                   StartPoint="0,0" EndPoint="0,0" />
