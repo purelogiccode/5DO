@@ -17,7 +17,7 @@ public sealed class AppSettingsSchemaTests
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(168, properties.Length);
+        Assert.Equal(169, properties.Length);
         Assert.Equal(
             properties,
             AppSettingsSchema.PropertySections.Keys.OrderBy(name => name, StringComparer.Ordinal),

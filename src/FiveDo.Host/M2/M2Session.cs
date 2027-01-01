@@ -13,8 +13,9 @@ public sealed class M2Session : IDisposable
     /// <summary>Initializes a new M2 session from loaded media.</summary>
     /// <param name="media">Loaded media; ownership transfers to the session.</param>
     /// <param name="nvram">Optional persisted NVRAM images overriding the media defaults.</param>
+    /// <param name="inputProfile">Optional input profile supplying home control-port pod settings.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="media"/> is null.</exception>
-    public M2Session(M2LoadedMedia media, M2NvramImages? nvram = null)
+    public M2Session(M2LoadedMedia media, M2NvramImages? nvram = null, M2InputConfig? inputProfile = null)
     {
         ArgumentNullException.ThrowIfNull(media);
         Media = media;
@@ -33,6 +34,7 @@ public sealed class M2Session : IDisposable
             media.Disc,
             media.Ymz280bRom.Span,
             battery.Span);
+        inputProfile?.ApplyTo(Machine);
     }
 
     /// <summary>Gets the loaded M2 media.</summary>

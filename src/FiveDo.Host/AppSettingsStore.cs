@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
+using FiveDo.Host.M2;
 using FiveDo.Host.Osd;
 using FiveDo.Input;
 using FiveDo.Platform;
@@ -299,6 +300,10 @@ public static class AppSettingsStore
                 profile.Normalize();
             }
 
+            // JSON can deserialize null despite the non-nullable annotation.
+            // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
+            settings.M2Input ??= M2InputConfig.CreateDefault();
+            settings.M2Input.Normalize();
             settings.InputDevices = AppSettings.NormalizeInputDevices(settings.InputDevices).ToList();
             // JSON can deserialize null despite the non-nullable annotation.
             // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract

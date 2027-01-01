@@ -1374,6 +1374,34 @@ RetroAchievements token are not part of either body. The bug-report environment 
 does include the application base directory and temp path. Opening the preview does not
 send a request.
 
+## 3DO M2
+
+The pure C# `FiveDo.M2` sibling core boots Konami M2 arcade sets and the home
+FZ-35S/prototype track. Open **File > Boot 3DO M2 Set...** to choose a ROM ZIP and
+optional CHD/ISO disc, or let the library scanner pair an M2 ROM ZIP with its set disc
+folder (the entry shows a **3DO M2** badge). M2 runs in the unified main emulation view
+with header pause/stop, ten save slots, screenshots, Escape pause/stop, live audio, and
+automatic EEPROM/timekeeper/battery NVRAM persistence.
+
+Default M2 input maps the arrow keys, `Z`/`X`/`C`/`A`/`S`/`D` buttons, `F`/`Space`
+trigger, `Enter`/`D1`/`NumPad1` start, `D5` coin, `D6`-`D8` service buttons, `Q` aim up,
+`E` reload, the mouse for light-gun aiming/trigger, and the first controller for pad
+buttons/stick/start/select/aim/reload. Choose **Emulation > 3DO M2 Input...** to remap
+keyboard keys and gamepad controls per action, configure the home control-port pad
+count (1-4) and pods (mouse, stereo glasses, analog stick, steering wheel, light gun,
+keyboard, splitter), and optionally override the board DIP switch byte. The dialog can
+apply built-in presets and load, save, delete, import, or export named profiles
+(`<data>/m2-input-profiles`); changes apply to a running session immediately and are
+stored in `settings.json` under `M2Input`.
+
+**Emulation > 3DO M2 Manager...** lists the ten per-set save slots with file and payload
+metadata. With a running session for the selected set it can save the current state to a
+slot or load a slot; slots can also be deleted (two-click confirm). The dialog shows the
+persisted `eeprom.bin`, `timekeeper.bin`, and `battery.bin` files and resets NVRAM to
+board defaults, restoring the live devices when that set is running. The CLI exposes the
+same facilities through `5do m2 info|verify|run|smoke|slots|nvram|state inspect`; see
+[CliReference.md](CliReference.md) for options and JSON output.
+
 ## CLI
 
 Common commands:

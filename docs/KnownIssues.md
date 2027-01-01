@@ -124,9 +124,15 @@ M2 tests, state version 30); the 3DO issues above remain unchanged. See
   audio/NVRAM options. M2 entries appear in the library when the scanner finds a valid
   M2 ROM ZIP and a matching set disc folder (for example `polystar.zip` plus
   `polystar/*.chd`; clone discs can pair with a parent ROM ZIP; home prototypes pair
-  with a `3do_m2.zip`). There is still no remappable M2 input-profile or NVRAM
-  management UI, no M2 diagnostics bundle integration, and no M2 release bundle or user
-  guide yet (`M2-D` in [ImplementationPlan.md](ImplementationPlan.md) §2.9).
+  with a `3do_m2.zip`). **Emulation > 3DO M2 Input...** manages remappable
+  `M2InputConfig` keyboard/gamepad bindings, named profiles under
+  `<data>/m2-input-profiles`, home pad/pod configuration, and an optional DIP override;
+  **Emulation > 3DO M2 Manager...** manages the ten save slots and NVRAM files/reset.
+  Only player 1 pad bindings drive the board, and the frontend maps light-gun pointer
+  input but does not yet synthesize mouse/stick/wheel/glasses/keyboard pod input frames.
+  There is still no M2 diagnostics bundle integration, no M2 input scripting CLI, and no
+  M2 release bundle or dedicated user guide yet (`M2-D` in
+  [ImplementationPlan.md](ImplementationPlan.md) §2.9).
 - **Arcade depth:** Total Vice AAB/JAD/UAC regional dumps stop at the same solid-green
   screen as MAME; World Soccer Championship JAA stops at DEVICE CHECK; Battle Tryst and
   Heat of Eleven still need longer gameplay/audio and remaining service-menu pages;

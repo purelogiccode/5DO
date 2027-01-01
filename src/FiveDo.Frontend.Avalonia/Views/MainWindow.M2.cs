@@ -44,7 +44,8 @@ public partial class MainWindow
     private int _m2GunYMax = 239;
     private bool _m2PointerTrigger;
     private bool _m2Paused;
-    private byte _m2DefaultDip = 0xFF;
+    private byte _m2BoardDefaultDip = 0xFF;
+    private M2InputConfig _m2InputProfile = M2InputConfig.CreateDefault();
     private long _m2LastFrames;
     private double _m2LastSeconds;
 
@@ -138,7 +139,9 @@ public partial class MainWindow
         M2BoardConfig config = media.Board.CreateBoardConfig();
         _m2SetName = media.Board.SetName;
         _m2DisplayName = media.Board.DisplayName;
-        _m2DefaultDip = config.DefaultDipSwitches;
+        _m2BoardDefaultDip = config.DefaultDipSwitches;
+        _m2InputProfile = (_settings.M2Input ?? M2InputConfig.CreateDefault()).Clone();
+        _m2InputProfile.Normalize();
         _m2GunXMax = config.GunXMax;
         _m2GunYMax = config.GunYMax;
         _m2GunX = config.GunXMax / 2;
@@ -150,7 +153,7 @@ public partial class MainWindow
         IAudioSink? live = _audioController.BuildLiveSink();
         IM2AudioSink? m2Audio = live is null ? null : new M2CoreAudioSink(live);
         _m2Presenter = new M2FramePresenter(M2Video);
-        _m2Session = new M2Session(media, nvram);
+        _m2Session = new M2Session(media, nvram, _m2InputProfile);
         _m2Runner = new M2SessionRunner(_m2Session, _m2Presenter.Submit, m2Audio, _logger);
         _m2Runner.Faulted += OnM2RunnerFaulted;
         _m2Clock = Stopwatch.StartNew();
@@ -233,17 +236,25 @@ public partial class MainWindow
 
     private void SaveM2State()
     {
+        _ = SaveM2StateToSlot(_m2Slot);
+    }
+
+    private bool SaveM2StateToSlot(int slot)
+    {
         if (_m2Runner is null)
         {
-            return;
+            return false;
         }
 
-        string path = M2StoragePaths.ResolveStateFile(_settings, _m2SetName, _m2Slot);
+        _m2Slot = slot;
+        UpdateSlotText();
+        string path = M2StoragePaths.ResolveStateFile(_settings, _m2SetName, slot);
         try
         {
             _m2Runner.Invoke(machine => M2StateFile.Save(path, machine, _logger));
-            StatusText.Text = $"3DO M2 state saved: slot {_m2Slot + 1}.";
-            ShowOsd($"3DO M2 state saved: slot {_m2Slot + 1}", OsdSeverity.Success);
+            StatusText.Text = $"3DO M2 state saved: slot {slot + 1}.";
+            ShowOsd($"3DO M2 state saved: slot {slot + 1}", OsdSeverity.Success);
+            return true;
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
@@ -255,30 +266,39 @@ public partial class MainWindow
             _logger.ForCategory(LogCategory.State).WithoutBugReport().Warning(
                 "3DO M2 state save failed.",
                 exception);
+            return false;
         }
     }
 
     private void LoadM2State()
     {
+        _ = LoadM2StateFromSlot(_m2Slot);
+    }
+
+    private bool LoadM2StateFromSlot(int slot)
+    {
         if (_m2Runner is null)
         {
-            return;
+            return false;
         }
 
-        string path = M2StoragePaths.ResolveStateFile(_settings, _m2SetName, _m2Slot);
+        _m2Slot = slot;
+        UpdateSlotText();
+        string path = M2StoragePaths.ResolveStateFile(_settings, _m2SetName, slot);
         if (!File.Exists(path))
         {
-            StatusText.Text = $"No 3DO M2 state in slot {_m2Slot + 1}.";
-            ShowOsd($"No 3DO M2 state in slot {_m2Slot + 1}.", OsdSeverity.Warning);
-            return;
+            StatusText.Text = $"No 3DO M2 state in slot {slot + 1}.";
+            ShowOsd($"No 3DO M2 state in slot {slot + 1}.", OsdSeverity.Warning);
+            return false;
         }
 
         try
         {
             _m2Runner.Invoke(machine => M2StateFile.Load(path, machine));
             UpdateM2Input();
-            StatusText.Text = $"3DO M2 state loaded: slot {_m2Slot + 1}.";
-            ShowOsd($"3DO M2 state loaded: slot {_m2Slot + 1}", OsdSeverity.Success);
+            StatusText.Text = $"3DO M2 state loaded: slot {slot + 1}.";
+            ShowOsd($"3DO M2 state loaded: slot {slot + 1}", OsdSeverity.Success);
+            return true;
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
@@ -290,6 +310,7 @@ public partial class MainWindow
             _logger.ForCategory(LogCategory.State).WithoutBugReport().Warning(
                 "3DO M2 state load failed.",
                 exception);
+            return false;
         }
     }
 
@@ -547,85 +568,107 @@ public partial class MainWindow
         }
 
         GamepadState pad = _gamepad?.GetRawState(0) ?? GamepadState.Empty;
-        bool padLeft = pad.Buttons.HasFlag(GamepadButtons.DpadLeft) || pad.LeftStickX <= -0.45f;
-        bool padRight = pad.Buttons.HasFlag(GamepadButtons.DpadRight) || pad.LeftStickX >= 0.45f;
-        bool padUp = pad.Buttons.HasFlag(GamepadButtons.DpadUp) || pad.LeftStickY >= 0.45f;
-        bool padDown = pad.Buttons.HasFlag(GamepadButtons.DpadDown) || pad.LeftStickY <= -0.45f;
-        int stickX = IsM2KeyDown(Key.Right) || padRight
-            ? 1
-            : IsM2KeyDown(Key.Left) || padLeft ? -1 : 0;
-        int stickY = IsM2KeyDown(Key.Down) || padDown
-            ? 1
-            : IsM2KeyDown(Key.Up) || padUp ? -1 : 0;
-        ushort buttons = 0;
-        if (IsM2KeyDown(Key.Z) || pad.Buttons.HasFlag(GamepadButtons.South))
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Key key in _m2Keys)
         {
-            buttons |= 1 << 0;
-        }
-
-        if (IsM2KeyDown(Key.X) || pad.Buttons.HasFlag(GamepadButtons.East))
-        {
-            buttons |= 1 << 1;
-        }
-
-        if (IsM2KeyDown(Key.C) || pad.Buttons.HasFlag(GamepadButtons.North))
-        {
-            buttons |= 1 << 2;
-        }
-
-        if (IsM2KeyDown(Key.A) || pad.Buttons.HasFlag(GamepadButtons.West))
-        {
-            buttons |= 1 << 3;
-        }
-
-        if (IsM2KeyDown(Key.S) || pad.Buttons.HasFlag(GamepadButtons.LeftShoulder))
-        {
-            buttons |= 1 << 4;
-        }
-
-        if (IsM2KeyDown(Key.D) || pad.Buttons.HasFlag(GamepadButtons.RightShoulder))
-        {
-            buttons |= 1 << 5;
-        }
-
-        bool padFire = pad.LeftTrigger >= 0.5f || pad.RightTrigger >= 0.5f;
-        bool fire = IsM2KeyDown(Key.F) || IsM2KeyDown(Key.Space) || _m2PointerTrigger || padFire;
-        if (fire)
-        {
-            buttons |= 1 << 6;
-        }
-
-        bool padStart = pad.Buttons.HasFlag(GamepadButtons.Start);
-        bool padCoin = pad.Buttons.HasFlag(GamepadButtons.Select);
-        bool padAimUp = pad.Buttons.HasFlag(GamepadButtons.LeftStick) || pad.RightStickY >= 0.5f;
-        bool padReload = pad.Buttons.HasFlag(GamepadButtons.RightStick) || pad.RightStickY <= -0.5f;
-        var input = new M2InputState
-        {
-            DipSwitches = _m2DefaultDip,
-            Service = IsM2KeyDown(Key.D6),
-            Service2 = IsM2KeyDown(Key.D7),
-            Service3 = IsM2KeyDown(Key.D8),
-            CoinMask = (byte)(IsM2KeyDown(Key.D5) || padCoin ? 0x01 : 0x00),
-            StartMask = (byte)(IsM2KeyDown(Key.D1)
-                || IsM2KeyDown(Key.Enter)
-                || IsM2KeyDown(Key.NumPad1)
-                || padStart
-                    ? 0x01
-                    : 0x00),
-            Player1 = new M2PlayerInput
+            string name = KeyNames.Normalize(key.ToString());
+            if (name.Length > 0)
             {
-                StickX = (sbyte)stickX,
-                StickY = (sbyte)stickY,
-                Buttons = buttons,
-                GunX = (ushort)_m2GunX,
-                GunY = (ushort)_m2GunY,
-                Trigger = fire,
-                Reload = IsM2KeyDown(Key.E) || padReload,
-                AimUp = IsM2KeyDown(Key.Q) || padAimUp,
-            },
-        };
+                keys.Add(name);
+            }
+        }
+
+        InputProfile thresholds = _inputProfile;
+        M2InputState input = M2InputMapper.Map(
+            _m2InputProfile,
+            keys,
+            pad,
+            _m2GunX,
+            _m2GunY,
+            _m2PointerTrigger,
+            _m2BoardDefaultDip,
+            thresholds.GamepadDeadZone,
+            thresholds.GamepadTriggerThreshold,
+            thresholds.GamepadStickCurve);
         runner.SetInput(input);
     }
 
-    private bool IsM2KeyDown(Key key) => _m2Keys.Contains(key);
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
+    private void OnM2InputAsync(object? sender, RoutedEventArgs e)
+    {
+        _ = e;
+        _ = sender;
+        AsyncEvent.Run(ShowM2InputAsync, "showing 3DO M2 input settings", _logger);
+    }
+
+    private async Task ShowM2InputAsync()
+    {
+        M2InputConfig current = (_settings.M2Input ?? M2InputConfig.CreateDefault()).Clone();
+        M2InputConfig? edited = await M2InputWindow.ShowAsync(this, current).ConfigureAwait(true);
+        if (edited is null)
+        {
+            return;
+        }
+
+        edited.Normalize();
+        _settings.M2Input = edited.Clone();
+        SettingsPersistence.Save(_settings);
+        ApplyM2InputConfig(edited);
+        StatusText.Text = $"3DO M2 input profile saved: {edited.Name}.";
+        ShowOsd($"M2 input profile: {edited.Name}", OsdSeverity.Success);
+    }
+
+    private void ApplyM2InputConfig(M2InputConfig profile)
+    {
+        _m2InputProfile = profile.Clone();
+        _m2InputProfile.Normalize();
+        if (_m2Runner is null)
+        {
+            return;
+        }
+
+        M2InputConfig applied = _m2InputProfile;
+        _m2Runner.Invoke(machine => applied.ApplyTo(machine));
+        UpdateM2Input();
+    }
+
+    [SuppressMessage("ReSharper", "UnusedMember.Local", Justification = "Wired by MainWindow.axaml.")]
+    private void OnM2ManagerAsync(object? sender, RoutedEventArgs e)
+    {
+        _ = e;
+        _ = sender;
+        AsyncEvent.Run(ShowM2ManagerAsync, "showing the 3DO M2 manager", _logger);
+    }
+
+    private async Task ShowM2ManagerAsync()
+    {
+        bool active = IsM2Active;
+        var window = new M2ManagerWindow(
+            _settings,
+            active ? _m2SetName : null,
+            active ? SaveM2StateToSlot : null,
+            active ? LoadM2StateFromSlot : null,
+            active ? ResetM2NvramLive : null);
+        await window.ShowDialog(this).ConfigureAwait(true);
+        UpdateSlotText();
+    }
+
+    private void ResetM2NvramLive()
+    {
+        if (_m2Runner is null || _m2Session is null)
+        {
+            return;
+        }
+
+        M2LoadedMedia media = _m2Session.Media;
+        _m2Runner.Invoke(machine =>
+        {
+            machine.Eeprom.LoadDefaultImage(media.EepromImage.Span);
+            machine.Timekeeper?.LoadDefaultImage(media.TimekeeperImage.Span);
+            machine.SplitterJr?.LoadBatteryImage(ReadOnlySpan<byte>.Empty);
+        });
+        PersistM2Nvram();
+        StatusText.Text = "3DO M2 NVRAM reset to defaults.";
+        ShowOsd("3DO M2 NVRAM reset to defaults.", OsdSeverity.Success);
+    }
 }

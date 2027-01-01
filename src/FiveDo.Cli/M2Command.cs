@@ -287,9 +287,7 @@ internal static class M2Command
                 throw new ArgumentException("m2 nvram reset requires --yes.", nameof(options));
             }
 
-            DeleteIfExists(eepromPath);
-            DeleteIfExists(timekeeperPath);
-            DeleteIfExists(batteryPath);
+            M2NvramStore.Reset(directory);
         }
         else if (!string.Equals(action, "path", StringComparison.Ordinal))
         {

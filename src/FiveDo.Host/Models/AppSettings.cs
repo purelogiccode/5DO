@@ -8,6 +8,7 @@ using FiveDo.Achievements.Models;
 using FiveDo.Audio;
 using FiveDo.Cheats;
 using FiveDo.Core;
+using FiveDo.Host.M2;
 using FiveDo.Host.Osd;
 using FiveDo.Host.Rewind;
 using FiveDo.Input;
@@ -1806,6 +1807,9 @@ public sealed class AppSettings
     [JsonIgnore]
     public IDictionary<string, InputProfile> InputProfiles { get; set; } =
         new Dictionary<string, InputProfile>(StringComparer.Ordinal);
+
+    /// <summary>Gets or sets the 3DO M2 input profile, bindings, and home pod configuration.</summary>
+    public M2InputConfig M2Input { get; set; } = M2InputConfig.CreateDefault();
 
     /// <summary>Gets the per-game BIOS override MD5, if one is configured.</summary>
     /// <param name="gameId">4DO game ID, case-insensitive.</param>

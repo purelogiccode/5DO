@@ -103,12 +103,13 @@ branch; see [Create3doM2Core.md](docs/Create3doM2Core.md).
   six Konami sets boot to attract with MAME-aligned checkpoints, several reach gameplay
   with save/resume parity, and signed home prototypes boot to 480i banner/attract
   frames. A preliminary desktop entry (**File > Boot 3DO M2 Set...**) runs M2 inside the
-  unified main emulation view with raw-frame presentation, keyboard/mouse light-gun and
-  first-controller gamepad input, audio, 10-slot Save/Load State, screenshots, and NVRAM
-  persistence; the CLI adds `m2 info|verify|run|smoke|slots|nvram|state inspect`.
-  M2 sets also appear in the library when a matched M2 ROM ZIP and set disc folder are
-  present in a game folder, with a **3DO M2** badge and direct launch. Input-profile
-  management UI is still in progress. See
+  unified main emulation view with raw-frame presentation, remappable
+  keyboard/mouse/gamepad input and M2 input profiles (**Emulation > 3DO M2 Input...**),
+  audio, 10-slot Save/Load State, screenshots, NVRAM persistence, and an M2 save-slot/
+  NVRAM manager (**Emulation > 3DO M2 Manager...**); the CLI adds
+  `m2 info|verify|run|smoke|slots|nvram|state inspect`. M2 sets also appear in the
+  library when a matched M2 ROM ZIP and set disc folder are present in a game folder,
+  with a **3DO M2** badge and direct launch. See
   [ImplementationPlan.md](docs/ImplementationPlan.md) §2.9/§4.8 and
   [Create3doM2Core.md](docs/Create3doM2Core.md).
 - **Built for determinism.** Fixed timesteps, explicit state serialization, seeded

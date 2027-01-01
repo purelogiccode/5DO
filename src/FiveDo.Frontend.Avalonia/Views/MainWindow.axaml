@@ -99,6 +99,11 @@
                           ToolTip.Tip="Select the next save slot." />
                 <MenuItem Header="Save Slots..." Click="OnSaveSlotsAsync"
                           ToolTip.Tip="Open the save-slot manager with previews." />
+                <Separator />
+                <MenuItem Header="3DO M2 Input..." Click="OnM2InputAsync"
+                          ToolTip.Tip="Choose, save, and remap M2 keyboard/gamepad bindings and home control-port pods." />
+                <MenuItem Header="3DO M2 Manager..." Click="OnM2ManagerAsync"
+                          ToolTip.Tip="Save, load, or delete M2 save slots and reset persisted M2 NVRAM files." />
                 <MenuItem x:Name="ResumeAutoSaveMenuItem" Header="Resume Autosave"
                           Click="OnResumeAutoSave" IsEnabled="False"
                           ToolTip.Tip="Restore the rolling autosave for the current disc when its disc and BIOS match." />

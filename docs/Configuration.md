@@ -253,6 +253,7 @@ them only in the per-game files.
 | `InputDeviceOverrides` | object | `{}` | Per-game eight-device lists keyed by game ID. An override wins over `InputDevices`. |
 | `AutoInputDevices` | bool | `true` | Seed a lightgun or Orbatak trackball override for known titles when the game has no override. |
 | `Input` | object | defaults | Eight-player keyboard/gamepad bindings, per-device device profiles, and hotkeys. |
+| `M2Input` | object | defaults | 3DO M2 input profile: keyboard/gamepad action bindings, home control-port pad/pod settings, and optional DIP override. |
 
 The RetroAchievements Connect token and the optional web API key are not settings keys.
 They are stored through Windows DPAPI, the macOS Keychain, or libsecret; legacy
@@ -770,6 +771,27 @@ and placing the Gamegun on port 2 where the game recognizes it. Demolition Man i
 exception: it starts as `1=joypad`, because it ignores the pad while a Gamegun is
 attached during boot. Press **F1** or use **Quick Menu > Connect Gamegun** after the
 game is running.
+
+### 3.3 3DO M2 input profiles
+
+`AppSettings.M2Input` stores an `M2InputConfig` object used by the 3DO M2 sibling core.
+`Keyboard` maps normalized key names (for example `Return`, `Space`, `Z`) to actions
+(`StickUp`, `StickDown`, `StickLeft`, `StickRight`, `A`-`F`, `Trigger`, `Start`, `Coin`,
+`Service`, `Service2`, `Service3`, `AimUp`, `Reload`); `Gamepad` maps the physical
+control names listed above to the same actions, so several keys or controls can drive
+one action. `PadCount` (1-4) and the `MouseEnabled`, `StereoGlassesEnabled`,
+`AnalogStickEnabled`, `SteeringWheelEnabled`, `LightGunEnabled`, `KeyboardEnabled`, and
+`SplitterEnabled` flags are applied to the M2 control port when a session starts.
+`DipSwitches` is an optional byte override; when omitted the board default DIP byte is
+used.
+
+**Emulation > 3DO M2 Input...** edits all of these settings and applies them to a
+running session immediately (pod changes are applied on the emulation thread). Named
+profiles are stored as the same JSON shape in `<data>/m2-input-profiles/<name>.json`,
+with **Load**, **Save As**, two-click **Delete**, **Import...**, and **Export...**;
+built-in presets cover Arcade Stick, Light Gun, Home Pad, Home 4-Pad Chain, Home Analog
+Stick, Home Steering Wheel, Home Mouse + Glasses, Home Light Gun, and Home Keyboard +
+Splitter. Profile names are normalized with `PortablePaths.NormalizeProfileName`.
 
 ---
 

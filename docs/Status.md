@@ -31,8 +31,14 @@ screenshots, Escape pause/stop, and automatic NVRAM persistence (`tests/FiveDo.T
 library scanner now pairs M2 ROM ZIPs with set disc folders (parent ZIP fallback for
 clones and known home prototypes), marks them `GamePlatform.M2` with a **3DO M2** badge,
 and launches them from the library
-(`tests/FiveDo.Tests/Host/GameLibraryScannerTests.cs`). Input-profile/NVRAM management
-UI and M2 performance work remain open.
+(`tests/FiveDo.Tests/Host/GameLibraryScannerTests.cs`). **Emulation > 3DO M2 Input...**
+edits, saves, imports/exports, and presets `M2InputConfig` profiles with remappable
+keyboard/gamepad bindings, home control-port pad counts and pods (mouse, stereo glasses,
+analog stick, steering wheel, light gun, keyboard, splitter), and an optional DIP
+override; **Emulation > 3DO M2 Manager...** lists the ten slots with save/load/delete
+and shows/resets persisted NVRAM with live default restoration
+(`tests/FiveDo.Tests/Host/M2InputTests.cs`). M2 diagnostics CLI commands and M2
+performance work remain open.
 
 **2026-12-27, v1.28.3 crash-report maintenance release:**
 5DO 1.28.3 fixes the Windows desktop DirectInput enumeration-worker shutdown crash

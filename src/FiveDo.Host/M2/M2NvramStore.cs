@@ -82,6 +82,33 @@ public static class M2NvramStore
         }
     }
 
+    /// <summary>Deletes all persisted NVRAM files from a directory.</summary>
+    /// <param name="directory">Per-set NVRAM directory.</param>
+    /// <returns><see langword="true"/> when at least one file was deleted.</returns>
+    public static bool Reset(string directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            return false;
+        }
+
+        var removed = false;
+        string[] names = [EepromFileName, TimekeeperFileName, BatteryFileName];
+        foreach (string name in names)
+        {
+            string path = Path.Combine(directory, name);
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            File.Delete(path);
+            removed = true;
+        }
+
+        return removed;
+    }
+
     private static ReadOnlyMemory<byte> ReadOptional(string path, int expectedLength)
     {
         if (!File.Exists(path))

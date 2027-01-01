@@ -199,6 +199,7 @@ public static class AppSettingsSchema
         ["CdAudioMuted"] = AppSettingsSection.EmulationAndPresentation,
         ["Input"] = AppSettingsSection.Input,
         ["InputProfiles"] = AppSettingsSection.Input,
+        ["M2Input"] = AppSettingsSection.Input,
         ["Mp4Backend"] = AppSettingsSection.Recording,
         ["Mp4Quality"] = AppSettingsSection.Recording,
         ["Mp4Codec"] = AppSettingsSection.Recording,

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using FiveDo.Host.M2;
 
 namespace FiveDo.Host;
 
@@ -15,6 +16,7 @@ namespace FiveDo.Host;
     PropertyNameCaseInsensitive = true,
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(M2InputConfig))]
 [JsonSerializable(typeof(DiscPatchProfile))]
 [JsonSerializable(typeof(GameConfigDocument))]
 [JsonSerializable(typeof(LegacyPerGameSettingsData))]
