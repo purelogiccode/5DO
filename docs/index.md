@@ -16,21 +16,22 @@
   <a href="https://github.com/purelogiccode/5DO/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License"></a>
 </p>
 
-!!! important "v1.25.1 deep-review bug-fix and Windows setup-installer release"
-    5DO is at v1.25.1. This deep-review release fixes data-safety, emulation, audio,
-    frontend lifecycle, input, networking, and packaging defects on top of 1.25.0, and
-    publishes unsigned Windows x64/arm64 setup installers alongside the portable ZIPs
-    and Linux packages. The setup installer backs up and restores pre-existing file
-    associations, and installed copies use a `.5do-install` marker so the updater
-    directs them to the next setup executable instead of treating the install as a
-    portable ZIP. Cleanup of orphan data only deletes clearly 5DO-owned files, corrupt
-    settings no longer clear secure tokens, and the ODE root rejects symlink escapes.
-    The 1.25.0 per-device controller mapping, live audio recovery, curated
-    recommendations, arbitrary-CEL fast path, per-game overscan crop, and right-click
-    library settings remain included. **Windows x64, Linux x64, and macOS arm64** are
-    validated targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No
-    BIOS ROMs, game images, or extracted game assets are distributed here; supply
-    legally obtained files.
+!!! important "v1.28.3 crash-report maintenance release"
+    5DO is at v1.28.3. It fixes the Windows desktop DirectInput enumeration-worker
+    shutdown crash (#71391) and the CLI `--hardware-dump` crash when trace writers were
+    already closed (#71386), refreshes CHDSharp 1.7.10 and the analyzer packages, and
+    keeps the 1.28.2 ReShade overlay mouse-input fix on the default Windows DXGI
+    flip-model OpenGL path (#34), the 1.28.1 three-step Escape shortcut (fullscreen exit
+    and pause, stop the game and open the library, close 5DO) and crash-report fixes
+    (#71232, #71195, #71231), the 1.28.0 Windows native OpenGL child surface with DXGI
+    flip-model presentation (WGL fallback and local `opengl32.dll` proxy support),
+    `--library`, pacing fixes, deep-review fixes, and the 1.27.0 editable per-game config
+    files and save-state directories, 1.26.0 encrypted four-player netplay, ARM60 GDB
+    stub, GPU recording, TAS quality pass, unsigned Windows x64/arm64 setup installers,
+    and earlier per-device controller mapping and live audio recovery.
+    **Windows x64, Linux x64, and macOS arm64** are validated targets; Linux arm64 and
+    Windows arm64 pass the native runtime smoke. No BIOS ROMs, game images, or extracted
+    game assets are distributed here; supply legally obtained files.
 
 ## Start here
 
@@ -83,12 +84,81 @@
 | Understand save states, cheats, disc patches, or TAS movies | [Save states](SaveStates.md), [Cheats](Cheats.md), [Disc patches](DiscPatches.md), [Runtime game patches](GamePatches.md), [TAS movies](Tas.md) |
 | Control a running desktop session from a script | [Local IPC control](IpcControl.md) |
 | Diagnose a problem | [Troubleshooting](Troubleshooting.md), [Known issues](KnownIssues.md) |
+| Explore the 3DO M2 sibling core (research branch) | [3DO M2 core](Create3doM2Core.md), [Implementation plan](ImplementationPlan.md) |
 | Build, test, or publish 5DO | [Build and test](BuildAndTest.md), [Test strategy](TestStrategy.md) |
 | Contribute code or documentation | [Contributing](https://github.com/purelogiccode/5DO/blob/master/CONTRIBUTING.md), [Developer guide](DeveloperGuide.md), [Documentation guide](Documentation.md) |
-| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.25.1.md) |
+| Check the current project position | [Status](Status.md), [Roadmap](Roadmap.md), [Release notes](ReleaseNotes-1.28.3.md) |
 | Read the license and attribution rules | [Licensing](Licensing.md), [project license](https://github.com/purelogiccode/5DO/blob/master/LICENSE), [third-party notices](https://github.com/purelogiccode/5DO/blob/master/THIRD-PARTY-NOTICES.md) |
 
 ## Current snapshot
+
+**2027-01-01, 3DO M2 sibling core research branch.** The pure C# `FiveDo.M2` core on
+`research/3do-m2-core` has 245 M2 tests and state version 30: all six Konami M2 arcade
+sets reach MAME-aligned attract/gameplay checkpoints, Battle Tryst decodes live MPEG-1
+FMV, and the FZ-35S/prototype track boots signed home media to 480i banner/attract
+frames with home control-port/storage devices. It is not yet integrated into the 5DO
+desktop UI/CLI or release bundles. See [Implementation plan](ImplementationPlan.md)
+§2.9/§4.8 and [3DO M2 core](Create3doM2Core.md).
+
+**2026-12-27, v1.28.3 crash-report maintenance release.** The Windows desktop DirectInput
+source stores its background enumeration worker only after the thread starts and treats
+an unstarted worker as stopped during shutdown, fixing the fatal `ThreadStateException`
+reported on desktop exit (#71391). The CLI `run` command now detaches every machine trace
+observer before closing trace streams, so `--hardware-dump` can capture the hardware
+snapshot without writing CLIO reads to a disposed writer (#71386). The release also
+updates CHDSharp to 1.7.10 and Meziantou.Analyzer/Roslynator.Analyzers to 3.0.365/5.1.1.
+The v1.28.3 tag triggers the native release workflow that publishes the five bundles,
+macOS DMG, Windows setup installers, Linux packages, and checksum manifests.
+
+**2026-12-22, v1.28.2 Windows ReShade overlay mouse-input fix.** The Windows OpenGL
+presenter keeps the local `opengl32.dll` proxy's WGL drawable as a visible child of the
+Avalonia top-level at the game-surface bounds, immediately behind the DXGI flip-model
+present window, so ReShade's input router finds its render HWND via `EnumChildWindows`
+and maps cursor coordinates via `ScreenToClient`; overlay mouse movement, cursor
+drawing, and clicks now work on the default DXGI path as well as
+`FIVEDO_GL_PRESENT=wgl` (#34). The custom window procedure also uses `DefWindowProcW`.
+The v1.28.2 tag triggers the native release workflow that publishes the five bundles,
+macOS DMG, Windows setup installers, Linux packages, and checksum manifests.
+
+**2026-12-22, v1.28.1 three-step Escape and crash-report maintenance release.**
+Escape exits fullscreen and pauses on the first press, stops the game and opens the
+library on the second, and closes 5DO on the third, resetting on resume, a non-Escape
+stop, quick-menu open, or focus loss. Save/load state paths, the save-slots dialog, and
+IPC save/load handle a stopping core thread cleanly (#71232); netplay disc identity and
+content hashing report CHD/sector read errors through a Netplay error dialog (#71195);
+and the OpenAL shutdown warning (#71231) is confirmed routed through `WithoutBugReport()`
+since v1.26.0. The v1.28.1 tag triggers the native release workflow that publishes the
+five bundles, macOS DMG, Windows setup installers, Linux packages, and checksum
+manifests.
+
+**2026-12-22, v1.28.0 Windows OpenGL presentation, pacing, and maintenance release.**
+The Windows OpenGL renderer hosts a native click-through WGL child surface with a DXGI
+flip-model swapchain (`WGL_NV_DX_interop`, with WGL `SwapBuffers` fallback) so the game
+has its own swapchain, ReShade-style local `opengl32.dll` proxies stay on the game
+surface while the UI prefers ANGLE, and fullscreen presentation can use Independent
+Flip/VRR. The release adds `--library`, submits frames before rewind/host capture work
+on normal and run-ahead paths, moves Windows DirectInput hot-plug enumeration to a
+background worker, fixes IPC response framing above 64 KiB, 32-character orphan cheat
+file detection, secure-token process pipe draining/timeouts, and soak/true-2x resume
+tooling, and updates XenoAtom.ShaderCompiler.Build 2.0.0, CHDSharp 1.7.9,
+mkdocs-material 9.8.3, and the pinned GitHub Actions. The v1.28.0 tag triggers the native
+release workflow that publishes the five bundles, macOS DMG, Windows setup installers,
+Linux packages, and checksum manifests.
+
+**2026-12-20, v1.27.0 per-game configuration, save states, and audio-sync release.**
+Editable `game-configs/<GAMEID>.json` files with loose release seeds; per-game save
+state and autosave directories with legacy migration; expanded per-game emulation
+overrides; -512..512 ms audio sync; Street Fighter II `16,8,16,8` overscan; and the
+supporting settings, input, cover, and library fixes, plus the completed architecture
+hardening and final deep-review fixes. The v1.27.0 tag is created and the native release
+workflow publishes the release assets.
+
+**2026-12-18, v1.26.0 netplay, debugging, GPU-recording, and TAS-quality release.**
+Four-player encrypted netplay with read-only spectators, lobby protocol v2, the ARM60
+GDB remote stub, Windows Direct3D 11 GPU hardware-encoder MP4 recording with FFmpeg
+fallback, and the TAS movie editing/verification/playback quality pass ship alongside
+reconnect-accounting and netplay hardening fixes. The 1.25.1 deep-review fixes and
+unsigned Windows setup installers remain included.
 
 **2026-12-16, v1.25.1 deep-review bug-fix and Windows setup-installer release.**
 The release fixes orphan-cleanup provenance, settings secure-token preservation, profile

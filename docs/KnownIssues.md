@@ -1,10 +1,44 @@
 # Known Issues
 
-**Snapshot:** 2026-12-16, v1.25.1. The 1.25.1 deep-review release fixes data-safety,
-emulation, audio, frontend lifecycle, input, networking, and packaging defects on top of
-1.25.0, publishes the unsigned Windows x64/arm64 setup installers with association
-backup/restore and setup-installer update fallback, and includes per-game overscan crop
-overrides and right-click library settings menus. The 1.25.0 release added stable
+**Snapshot:** 2026-12-27, v1.28.3. The 1.28.3 maintenance release fixes the desktop
+DirectInput enumeration-worker shutdown failure (#71391) and the CLI `--hardware-dump`
+failure when trace writers were already closed (#71386), and updates CHDSharp 1.7.10,
+Meziantou.Analyzer 3.0.365, and Roslynator.Analyzers 5.1.1. The 1.28.2 release fixes
+ReShade overlay mouse input on the default Windows DXGI flip-model OpenGL path (#34) by
+keeping the local `opengl32.dll` proxy's WGL drawable as a visible child of the Avalonia
+top-level at the
+game-surface bounds behind the flip-model present window, so ReShade resolves its render
+HWND with `EnumChildWindows` and maps cursor coordinates with `ScreenToClient`; the
+window procedure also uses `DefWindowProcW`. The 1.28.1 maintenance release changes Escape to a
+three-step shortcut (exit fullscreen and pause, stop the game and open the library, then
+close 5DO), fixes save/load while the core thread is stopping (#71232) across
+save-state/dialog/IPC paths, catches CHD/sector read failures during netplay disc hashing
+(#71195) with a Netplay error dialog, and confirms the OpenAL shutdown warning (#71231)
+is routed through `WithoutBugReport()`. The 1.28.0 release adds the native Windows OpenGL
+child surface with DXGI flip-model presentation (`WGL_NV_DX_interop`, WGL fallback, and
+local ReShade-style `opengl32.dll` proxy support), the `--library` launch flag, frame
+submission before rewind/host capture work, background DirectInput hot-plug enumeration,
+and review fixes for IPC framing, orphan cheat cleanup, secure-token process handling,
+and soak/true-2x tooling. The 1.27.0 release added editable
+`game-configs/<GAMEID>.json` per-game files with loose release seeds and seed-revision
+updates, per-game save-state/autosave directories with legacy migration, expanded
+per-game emulation overrides, -512..512 ms audio sync, and the Street Fighter II
+`16,8,16,8` overscan recommendation, plus the architecture-hardening pass and final
+deep-review fixes. The 1.26.0 release adds four-player netplay with
+read-only spectator slots and encrypted transport (lobby protocol v2, signed UDP control,
+challenge-response relay authentication, and optional `--netkey` direct-IP
+authentication), an opt-in loopback ARM60 GDB stub, Windows Direct3D 11 GPU zero-copy
+MP4 recording through Media Foundation hardware H.264 encoders with FFmpeg fallback, and
+hardened TAS movie editing/verification/desktop playback, alongside netplay reconnect
+accounting and hardening fixes. It carries the 1.25.1 deep-review fixes, the unsigned
+Windows x64/arm64 setup installers with association backup/restore and setup-installer
+update fallback, and the per-game overscan crop overrides and right-click library
+settings menus. GPU MP4 recording is Windows-only and still requires FFmpeg for AAC
+muxing; OpenGL/Vulkan/Linux/macOS GPU capture paths remain follow-up work. The desktop
+lobby dialog remains the two-player default path; three/four-player and read-only
+spectator selection are exposed through the CLI and protocol core. The 1.25.1 release
+fixed data-safety, emulation, audio, frontend lifecycle, input, networking, and packaging
+defects on top of 1.25.0. The 1.25.0 release added stable
 per-device controller mapping profiles with player assignment, hot-plug preservation,
 global fallback, and the Detect and map wizard (schema 16); live OpenAL endpoint
 hot-plug/Bluetooth reconnect recovery with default-device fallback and OSD/log notices;
@@ -76,6 +110,38 @@ after 1.0 (2026-11-10). See
 GitHub**: the source is tagged `v1.0.0`, the unified Windows/Linux/macOS x64 bundles and
 checksums are attached, and legal/attribution sign-off is recorded.
 
+## 3DO M2 sibling core (research branch, 2027-01-01)
+
+The pure C# `FiveDo.M2` core is a separate research track on `research/3do-m2-core` (245
+M2 tests, state version 30); the 3DO issues above remain unchanged. See
+[Compatibility.md](Compatibility.md) §10.41 and [Create3doM2Core.md](Create3doM2Core.md).
+
+- **Not integrated into 5DO yet:** there is no M2 entry in the Avalonia desktop library,
+  no CLI `run`/state/diagnostics path, no M2 input/NVRAM UI, and no M2 release bundle or
+  user documentation (`M2-D` in [ImplementationPlan.md](ImplementationPlan.md) §2.9).
+- **Arcade depth:** Total Vice AAB/JAD/UAC regional dumps stop at the same solid-green
+  screen as MAME; World Soccer Championship JAA stops at DEVICE CHECK; Battle Tryst and
+  Heat of Eleven still need longer gameplay/audio and remaining service-menu pages;
+  NVRAM/EEPROM defaults, persistence, and reset-to-default tests are incomplete; Heat of
+  Eleven moving-gameplay audio parity needs frame-exact MAME input injection.
+- **Performance:** Polystars (~0.91–0.95x) and Total Vice (~1.10x) are near real time on
+  the dev x64 host; Evil Night, Hell Night, Heat of Eleven, and World Soccer remain below
+  real time (local 30 s runs ~59–79 s wall) while interpreter fallback/PO-TLB paths and
+  audio/CDE batching remain optimizable.
+- **TE/hardware limits at MAME parity:** `long` and `point` vertex formats throw
+  `NotSupportedException`; LOD/linear/quasi-trilinear filters, some expansion/ALU/Z
+  status details, and TE timing/DMA/cache are not modeled beyond MAME; remaining CDE
+  register/blocking quirks and VDU PAL/vertical-interpolation refinement are open.
+- **Home track:** physical/signed MicroCard and PCMCIA card media validation and
+  persistence, host-side pad audio routing, and EEPROM/NVRAM behavior remain open.
+  Unsigned `multimega`, `poly-wip4`, and `shootr2d` stop at the retail-RSA `Please Wait`
+  screen; Oldsmobile disc 2 is partially mapped; `imsa racing.chd` has a documented
+  16-byte dump offset and Oldsmobile disc 1 is missing/nodump.
+- **Licensing/media boundary:** ROMs, BIOS images, CHDs, prototype discs, and local
+  captures are never committed; tests needing them are media-gated and skip cleanly.
+  MAME BSD-3-Clause code is audited/ported; MiSTer GPL-3 RTL/helpers and Portfolio OS
+  source are behavioral references only.
+
 ## Lobby prototype (v1.21.3; protocol v2 2026-12-17)
 
 - The lobby is a prototype. Rooms and tokens are in memory only; restarting the service
@@ -85,7 +151,8 @@ checksums are attached, and legal/attribution sign-off is recorded.
   authentication. XGrid has its own netplay client in the XGrid repository; a recorded
   cross-emulator session remains. Three/four-player and read-only spectator sessions
   are available from the 5DO CLI and shared protocol v2; the desktop multi-slot/spectator
-  UI remains future work.
+  UI remains future work. Direct-IP CLI sessions support matching `--netkey` 256-bit
+  pre-shared keys; `--plaintext-lan` remains the explicit LAN-debug opt-out.
 - Lobby protocol v2 supports 2-4 players and up to two spectators. Lobby HTTP/WS require
   HTTPS/WSS by default (`--allow-insecure-lobby` only for explicit LAN debugging); UDP
   control datagrams are HMAC-signed/replay-protected and TCP relay connections use
@@ -325,6 +392,36 @@ checksums are attached, and legal/attribution sign-off is recorded.
   daisy-chain PBUS packet; that configuration now uses the legacy 16-byte packet, so
   keyboard and gamepad input work. If input is still missing, check **Settings >
   Emulation > Active input devices** and the per-game override.
+
+## Input defaults and Street Fighter II (2026-12-19)
+
+- **Fixed in 1.28.0:** the default player-1 keyboard bindings stored `Enter` and
+  `Backspace`, but the desktop shell reports those physical keys as `Return` and `Back`,
+  so the default 3DO **P** and **X** bindings never matched. Profiles now store the
+  desktop key names and migrate legacy `Enter`/`Backspace` entries on load; the binding
+  editor displays the friendly `Enter`/`Backspace` names.
+- *Super Street Fighter II Turbo* (EU/USA, `5282889F`/`07C32F10`) and *Super Street
+  Fighter II X* (JP, `7340307E`) use the 3DO **X** button to bypass the attract demo and
+  confirm menu selections, not **P**. With the default profile, press **Backspace**
+  (or gamepad **Select**) at the title screen, then use the D-pad and **Z**/**X** to
+  reach Super Battle gameplay. Scripted 4,800-frame runs from the Europe disc reached
+  Round 1 after the menu sequence.
+- With **CEL timing = Opera busy**, the *Street Fighter II Turbo/X* character intro and
+  title-logo transitions stretch (about 15 seconds on the USA revision and 8 seconds on
+  the Europe revision) while the DSP music keeps its pace, so the intro is visibly out
+  of sync. The per-game JSON files `game-configs/07C32F10.json`, `5282889F.json`,
+  `CE57F905.json`, `DBB419FA.json`, and `7340307E.json` (seeded from
+  `src/FiveDo.Host/GameConfigs/` into the user's settings directory) select
+  `FreeDoCompatible` CEL timing when `AutoGameFixes` is enabled, which restores the
+  synced intro under the global Accuracy profile. An explicit per-game profile still
+  wins.
+- All five *Super Street Fighter II Turbo/X* game IDs render a 288x224 active image
+  centered in the 320x240 frame, leaving 16-pixel left/right and 8-pixel top/bottom
+  borders. Captures from the EU, USA, Germany, USA/Canada, and Japan discs at frames
+  3,000 and 4,400 confirm the same bounds. The same per-game setting files apply an
+  overscan crop of `16,8,16,8` native pixels when `AutoGameFixes` is enabled; the crop is
+  presentation-only and changes no frame hashes or save states. A per-game overscan
+  override or stored profile still wins, and `0,0,0,0` shows the full frame.
 
 ## Windows gamepads (2026-11-28)
 
@@ -621,6 +718,25 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
 
 ## Renderer
 
+- **Windows OpenGL child surface (2026-12-22, issue #33).** The Windows WGL presenter
+  no longer renders inside Avalonia's shared window swapchain. It hosts a click-through
+  native child HWND with its own WGL 3.3 context, and when `WGL_NV_DX_interop` is
+  advertised it copies the frame into a shared Direct3D 11 texture and presents through a
+  `DXGI_SWAP_EFFECT_FLIP_DISCARD` swapchain (`DXGI` flip model, tearing allowed when
+  vsync is disabled, with a point-sampled full-screen D3D11 flip blit into the back buffer
+  so the bottom-up WGL framebuffer displays upright); otherwise it falls back to WGL
+  `SwapBuffers` on the child window.
+  Library UI and game now have separate swapchains, and the flip-model path provides the
+  Independent Flip/VRR presentation mode. Local `opengl32.dll` proxies (ReShade-style)
+  are kept functional by rendering through an off-screen visible WGL popup's
+  `wglSwapBuffers` hook before copying the processed front buffer into the flip swapchain;
+  the UI prefers Avalonia ANGLE in that case so the OpenGL effect no longer targets the
+  library. `FIVEDO_GL_PRESENT=auto|wgl|dxgi` overrides the path. `--gl-backend angle`
+  keeps using Avalonia's ANGLE control. Avalonia-drawn overlays over the video rectangle
+  are obscured by the native child window, like the Direct3D 11 and Vulkan surfaces.
+- **`--library` launch flag.** Opens the game library instead of auto-resuming the
+  configured last disc when no explicit disc argument is given. An explicit positional
+  or `--disc` path still opens and starts that disc.
 - HQx 2x/3x/4x are GPU rule-table passes over the palette texture, followed by
   sharp-bilinear finishing, in OpenGL, Direct3D 11, and Vulkan. The 256x32
   `RG32UI`/`R32G32_UInt` rule table is uploaded once. 4K HQx now costs 0.14-0.34 ms
@@ -677,8 +793,10 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   and deterministic movie recording/playback is refused while run-ahead is active. Frame
   delay above zero intentionally increases input-to-photon latency. VRR removes the
   blocking swap interval and avoids re-presenting the latest frame at the compositor rate;
-  the driver, monitor, and desktop must enable adaptive sync. The OpenGL/Avalonia path
-  remains best-effort for actual adaptive-sync engagement.
+  the driver, monitor, and desktop must enable adaptive sync. The Windows OpenGL child
+  surface uses the DXGI flip model (or WGL `SwapBuffers` when interop is unavailable), so
+  it can use the same adaptive-sync path as Direct3D 11 and Vulkan; the non-Windows
+  OpenGL/Avalonia path remains best-effort for actual adaptive-sync engagement.
 - The GPU probe's residual ~2.3 KB/frame allocation is outside `OpenGlRenderer.Present`
   and comes from the Avalonia UI/compositor loop; the renderer/mailbox path itself is
   zero-allocation after warm-up.
@@ -724,10 +842,16 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   only; frame hashes, audio, input, and save states are untouched.
 - The optional Vulkan backend (`--gl-backend vulkan` / `--vk-probe`) hosts a native
   Win32 child window inside the Avalonia window on Windows, so the desktop path has no
-  CPU readback. The child window is outside Avalonia's compositor, so Avalonia-drawn
-  overlays over the video rectangle are obscured. The X11 and Metal surfaces are
-  validated; native Wayland Vulkan is deferred until Avalonia officially supports
-  Wayland (plan §4).
+  CPU readback. The Windows OpenGL, Direct3D 11, and Vulkan child windows are outside
+  Avalonia's compositor, so Avalonia-drawn overlays over the video rectangle (loading
+  caption, OSD, performance overlay, lightgun preview) are obscured; the toolbar, header,
+  and status bar remain visible. The OpenGL child surface uses a DXGI flip-model
+  swapchain when `WGL_NV_DX_interop` is available and falls back to child-window WGL
+  `SwapBuffers` otherwise; `FIVEDO_GL_PRESENT=wgl|dxgi` selects the path explicitly.
+  ReShade-style local `opengl32.dll` proxies are kept on the WGL swap hook while the UI
+  prefers ANGLE, so the injected effect is not applied to the library UI. The X11 and
+  Metal surfaces are validated; native Wayland Vulkan is deferred until Avalonia
+  officially supports Wayland (plan §4).
   The offscreen/readback path remains for probes, screenshots, and non-Windows fallback.
   xBR-lv2, FSR 1.0
   (EASU + RCAS), and HQx 2x/3x/4x are GPU passes. See [`Vulkan.md`](Vulkan.md).
@@ -789,10 +913,13 @@ tracked in `ImplementationPlan.md` CORE-04/CORE-07/CORE-13.
   states still load and remain ~25 MB. Ten compressed slots use a few MB. Older builds
   that only understand version 1 reject section versions they do not know with
   `Unsupported section N version M.`
-- The save-state header records the disc hash. Loading with a different disc now adds
-  a warning to `StateWarnings` (surfaced by the CLI and the desktop status line) but
-  still loads; only BIOS/emulator-version mismatches are otherwise warned about.
-  Verify slot metadata before continuing a run.
+- Desktop save slots and rolling autosaves are stored per game under
+  `<save directory>/<GAMEID>/`; a scoped slot manager refuses a state file whose header
+  belongs to another game, so slots cannot overwrite or load across titles. The
+  low-level `FiveDoMachine.LoadState` path used by raw CLI `--state-in` and manual
+  imports still records a disc-hash mismatch in `StateWarnings` rather than rejecting
+  it. Legacy flat slot files are migrated into the matching per-game directory without
+  overwriting existing destinations.
 - Some code comments are stale (for example `EmulatorTuning.HighResolution` says the
   mode is reserved even though it is implemented). Treat behavior/tests as authoritative.
 
@@ -1102,17 +1229,18 @@ The full pass is recorded in [Compatibility.md](Compatibility.md) §10.6.
   title already has a per-game profile; **Disc > Compatibility...** shows it and can
   persist it as a profile. Global timing defaults remain FreeDO-compatible, and a GPU
   CEL path remains `VID-21` for the default-timing path.
-- **Eye of Typhoon left/right/bottom edge pixels.** The Jarkill and snow stages leave the
-  outer 4 native pixels at the left and right edges (8 pixels in 640x480 presentation)
-  and 4 native pixels at the bottom with stale or wrapped content; the same strips appear
-  in the OperaCore reference capture (Jarkill stage, frame 2300), so this is the game's
-  overscan region rather than a 5DO CEL/VDLP bug. The per-game recommendation applies a
-  presentation-only overscan crop of **4 native pixels left, 4 right, and 4 bottom** for
-  the title's game IDs. **AutoGameFixes** applies it automatically unless the title has a
-  per-game profile, and the Compatibility panel can persist it. Manual overscan values are
-  native pixels and are doubled by high-resolution presentation; the crop never changes
-  frame hashes or save states. Per-game settings can also set a custom crop from the
-  four L/T/R/B fields or the CLI.
+- **Eye of Typhoon left/right/bottom edge pixels.** The Jarkill and snow stages leave
+  stale or wrapped content at the outer 4 native pixels on the left, the outer 6 native
+  pixels on the bottom, and native columns 311-319 on the right of the snow stage (outer
+  9 native pixels, 18 pixels in 640x480 presentation). The Jarkill strip also appears in
+  the OperaCore reference capture (frame 2300), so these are the game's overscan region
+  rather than a 5DO CEL/VDLP bug. The per-game recommendation applies a presentation-only
+  overscan crop of **4 native pixels left, 0 top, 9 right, and 6 bottom** for the
+  title's game IDs. **AutoGameFixes** applies it automatically unless the title has a
+  per-game profile, and the Compatibility panel can persist it. Manual overscan values
+  are native pixels and are doubled by high-resolution presentation; the crop never
+  changes frame hashes or save states. Per-game settings can also set a custom crop from
+  the four L/T/R/B fields or the CLI.
 - **Opera soft-reset path** (`--opera-soft-reset`, **Settings > Emulation**) remains
   opt-in and experimental. A JIT state-overwrite bug that could lose the reset PC/CPSR
   was fixed on 2026-11-21, but enabling the path without a guest CSTAT/DIPIR boot

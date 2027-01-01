@@ -1,5 +1,239 @@
 # Project Status and Next Steps
 
+**2027-01-01, 3DO M2 sibling core research branch (`research/3do-m2-core`):**
+The pure C# `FiveDo.M2` sibling core now has **245 M2 tests** and **3,700 solution tests**
+passing on the branch (machine state version 30; latest commit `d1656570`). All six
+Konami M2 arcade sets (`polystar`, `totlvice`, `btltryst`, `heatof11`, `evilngt`,
+`hellngt`) boot to MAME-aligned attract checkpoints; Polystars and Total Vice have
+gameplay/save-resume coverage, Battle Tryst decodes live MPEG-1 FMV and pins
+character-select/Stage 1 gameplay, opens its service-menu BOOKKEEPING page and pinned
+15–18 s opening audio, Evil Night and Hell Night reach light-gun gameplay/reload/
+continue/game-over with 40–65 s audio captures, Heat of Eleven '98 reaches Brazil and
+Japan match kickoff paths with service-menu clock and 40–65 s audio checkpoints, Total
+Vice regional sets pin the shared stop points, and World Soccer JAA pins its DEVICE CHECK
+checkpoints. The home FZ-35S/prototype track boots the verified BIOS through
+DIPIR/OperaFS/`System.m2` into signed `ponponland` banner/attract/Start+A progression
+with 480i frames, control-port pods (pads, mouse, glasses, stick, wheel, light gun,
+splitter, keyboard), SplitterJr RTC/NVRAM, MicroSlot/PCMCIA, CDE DMA/GPIO/unique-ID,
+LCCD subcode/speed-pitch, and prototype media checkpoints. The core remains a separate
+sibling assembly: **desktop/CLI integration (`M2-D`), deeper per-title/NVRAM validation
+(`M2-A`), broader real-time performance (`M2-B`), and home card-media/PAL edges (`M2-E`)
+remain open**. Details: [ImplementationPlan.md](ImplementationPlan.md) §2.9/§4.8,
+[Create3doM2Core.md](Create3doM2Core.md), [M2MpegDesign.md](M2MpegDesign.md), and
+`tests/FiveDo.Tests/M2/`.
+
+**2026-12-27, v1.28.3 crash-report maintenance release:**
+5DO 1.28.3 fixes the Windows desktop DirectInput enumeration-worker shutdown crash
+(#71391) and the CLI `--hardware-dump` crash when trace writers were already closed
+(#71386). The DirectInput source now stores its background worker only after
+`Thread.Start()` succeeds, resets its running flag on any start failure, treats an
+unstarted worker as stopped during shutdown, and keeps native state alive if disposal
+runs on the worker itself. `RunCommand` detaches every machine trace observer (CLIO,
+CD, CEL, FIQ, KPRINT, and RAM watch) before closing trace streams, so
+`HardwareInspectorSnapshot.Capture` can read CLIO registers without writing to a disposed
+`StreamWriter`. The release also hardens the secure-token process drain timeout/fixture
+and updates CHDSharp 1.7.10, Meziantou.Analyzer 3.0.365, and Roslynator.Analyzers 5.1.1.
+Local validation: Debug and Release suites **3,797/3,797** each, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, `jb inspectcode
+--severity=WARNING` (0 results), `mkdocs build --strict` and compatibility-site data
+check, and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.28.3`). Docs
+([`52212232489`](https://github.com/purelogiccode/5DO/actions/runs/52212232489)), CodeQL
+([`52212232361`](https://github.com/purelogiccode/5DO/actions/runs/52212232361)),
+Scorecard ([`52212232358`](https://github.com/purelogiccode/5DO/actions/runs/52212232358)),
+and Platform runtime
+([`52212232377`](https://github.com/purelogiccode/5DO/actions/runs/52212232377)) passed on
+`d6c6a616`, and CI
+([`52212232491`](https://github.com/purelogiccode/5DO/actions/runs/52212232491)) passed
+all jobs including macOS and Linux packages. Release workflow
+[`52217462428`](https://github.com/purelogiccode/5DO/actions/runs/52217462428) (attempt 2
+after a macOS runner queue cancellation) published 19 assets with **17/17**
+`SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` verified; the extracted win-x64
+bundle reports `5DO 1.28.3`, passes `selftest` (`ok=true`) and
+`FRONTEND SMOKE OK 1.28.3`, and contains 0 PDB/XML files. The AUR `PKGBUILD` carries the
+published Linux tarball checksums (`2aaec119...` x64, `21b10dc2...` arm64). Details:
+[ReleaseNotes-1.28.3.md](ReleaseNotes-1.28.3.md),
+[Compatibility.md](Compatibility.md) §10.40, [TestCorpus.md](TestCorpus.md),
+[ImplementationPlan.md](ImplementationPlan.md), and
+[ReleaseChecklist.md](ReleaseChecklist.md).
+
+**2026-12-22, v1.28.2 Windows ReShade overlay mouse-input fix:**
+5DO 1.28.2 fixes ReShade overlay mouse input on the default Windows DXGI flip-model
+OpenGL path (#34). The local `opengl32.dll` proxy's WGL drawable is now a visible child
+of the Avalonia top-level window, positioned at the game-surface bounds immediately
+behind the DXGI flip-model present window, so ReShade locates its render HWND with
+`EnumChildWindows` and converts cursor coordinates with `ScreenToClient`; movement,
+cursor drawing, and clicks work on the default path as they do with
+`FIVEDO_GL_PRESENT=wgl`. The custom window procedure also uses `DefWindowProcW`. Local
+validation: Debug and Release suites **3,792/3,792** each, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, `jb inspectcode
+--severity=WARNING` (0 results), `mkdocs build --strict` and compatibility-site data
+check, Windows `--gl-probe` with the local ReShade 6.9.0 `opengl32.dll` proxy
+(`ok=true`, `DXGI flip-model + WGL swap hook`), and desktop `--smoke-test`
+(`FRONTEND SMOKE OK 1.28.2`). Docs
+([`51157729628`](https://github.com/purelogiccode/5DO/actions/runs/51157729628)), CodeQL
+([`51157729999`](https://github.com/purelogiccode/5DO/actions/runs/51157729999)), and
+Scorecard ([`51157729436`](https://github.com/purelogiccode/5DO/actions/runs/51157729436))
+passed on `527f8e42`, and Platform runtime
+([`51157729208`](https://github.com/purelogiccode/5DO/actions/runs/51157729208)) passed;
+CI run [`51157731256`](https://github.com/purelogiccode/5DO/actions/runs/51157731256) has
+all non-macOS jobs passed with the macOS `Build and test` job queued on GitHub-hosted
+runner capacity at publication. Release workflow
+[`51157736171`](https://github.com/purelogiccode/5DO/actions/runs/51157736171) published
+19 assets with **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` verified,
+and the extracted win-x64 bundle reports `5DO 1.28.2`, passes `selftest` (`ok=true`) and
+`FRONTEND SMOKE OK 1.28.2`, and contains 0 PDB/XML files. The AUR `PKGBUILD` carries the
+published Linux tarball checksums (`7d82589b...` x64, `7e3f527b...` arm64). Details:
+[ReleaseNotes-1.28.2.md](ReleaseNotes-1.28.2.md),
+[Compatibility.md](Compatibility.md) §10.39, [TestCorpus.md](TestCorpus.md),
+[ImplementationPlan.md](ImplementationPlan.md), and
+[ReleaseChecklist.md](ReleaseChecklist.md).
+
+**2026-12-22, v1.28.1 three-step Escape and crash-report maintenance release:**
+5DO 1.28.1 changes Escape to a three-step system shortcut: the first press exits
+fullscreen (when active) and pauses the game, the second stops the game and opens the
+library, and the third closes 5DO; resuming, a non-Escape stop, opening the quick menu,
+or losing focus resets the sequence. It fixes save/load while the core thread is stopping
+(#71232) in save-state, save-slots dialog, and IPC paths, and catches CHD/sector read
+failures during netplay disc identity/content hashing with a Netplay error dialog
+(#71195). The OpenAL fill-thread shutdown warning (#71231) is confirmed routed through
+`WithoutBugReport()` since v1.26.0. Local validation: Debug and Release suites
+**3,792/3,792** each, Debug/Release build 0 warnings/0 errors,
+`dotnet format --verify-no-changes`, `jb inspectcode --severity=WARNING` (0 results),
+`mkdocs build --strict` and compatibility-site data check, and desktop `--smoke-test`
+(`FRONTEND SMOKE OK 1.28.1`). CI
+([`51139525478`](https://github.com/purelogiccode/5DO/actions/runs/51139525478)), Docs
+([`51139525509`](https://github.com/purelogiccode/5DO/actions/runs/51139525509)), CodeQL
+([`51139525349`](https://github.com/purelogiccode/5DO/actions/runs/51139525349)),
+Scorecard ([`51139525179`](https://github.com/purelogiccode/5DO/actions/runs/51139525179)),
+and Platform runtime ([`51139525213`](https://github.com/purelogiccode/5DO/actions/runs/51139525213))
+passed on `740da42b`; release workflow
+[`51139531773`](https://github.com/purelogiccode/5DO/actions/runs/51139531773) published
+19 assets with **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` verified,
+and the extracted win-x64 bundle reports `5DO 1.28.1`, passes `selftest` (`ok=true`) and
+`FRONTEND SMOKE OK 1.28.1`, and contains 0 PDB/XML files. Details:
+[ReleaseNotes-1.28.1.md](ReleaseNotes-1.28.1.md),
+[Compatibility.md](Compatibility.md) §10.38, [TestCorpus.md](TestCorpus.md),
+[ImplementationPlan.md](ImplementationPlan.md), and
+[ReleaseChecklist.md](ReleaseChecklist.md).
+
+**2026-12-22, v1.28.0 Windows OpenGL presentation, pacing, and maintenance release:**
+5DO 1.28.0 gives the Windows OpenGL renderer its own native click-through WGL child
+surface and DXGI flip-model presentation (with WGL `SwapBuffers` fallback, local
+ReShade-style `opengl32.dll` proxy support, and UI ANGLE isolation), adds the `--library`
+launch flag, submits frames before rewind/host capture work on normal and run-ahead
+paths, and moves Windows DirectInput hot-plug enumeration off the emulation thread.
+The post-v1.27.0 deep review fixed IPC responses above 64 KiB, 32-character orphan cheat
+file detection, secure-token process pipe draining/timeouts, macOS Keychain token argv
+exposure, native OpenGL resize/hidden/ANGLE-fallback lifecycle, ODE run-ahead/rewind
+startup, GPU renderer re-init/resize/Vulkan surface-loss/GPU MP4 lifecycle races, MARIA
+packed-scale repeats, prefetched ISO/IMG game patches and patch precedence/validation,
+disc preparation cache cleanup, archive CUE probing, OpenAL failed-switch fallback and
+ring-reset synchronization, WAV tap overflow handling, diagnostics path scrubbing, and
+soak/true-2x tooling and macOS packaging errors. Dependency updates: XenoAtom
+ShaderCompiler.Build 2.0.0, CHDSharp 1.7.9, mkdocs-material 9.8.3, and pinned GitHub
+Actions updates. Local validation: Debug and Release suites **3,788/3,788** each,
+Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes`,
+`jb inspectcode --severity=WARNING` (0 results), `mkdocs build --strict` and
+compatibility-site data check, Windows `--gl-probe` parity for the DXGI flip-model, WGL
+fallback, local `opengl32.dll` proxy, and ANGLE paths, and desktop `--smoke-test`
+(`FRONTEND SMOKE OK 1.28.0`). CI ([`51083743737`](https://github.com/purelogiccode/5DO/actions/runs/51083743737)), Docs
+([`51083743248`](https://github.com/purelogiccode/5DO/actions/runs/51083743248)), CodeQL
+([`51083743109`](https://github.com/purelogiccode/5DO/actions/runs/51083743109)), and
+Scorecard ([`51083743220`](https://github.com/purelogiccode/5DO/actions/runs/51083743220)),
+and Platform runtime ([`51083743512`](https://github.com/purelogiccode/5DO/actions/runs/51083743512))
+passed on `a3be3ce5`; release workflow
+[`51091341962`](https://github.com/purelogiccode/5DO/actions/runs/51091341962) published
+19 assets with 17/17 `SHA256SUMS.txt` and 8/8 `SHA256SUMS-linux.txt` verified and the
+extracted win-x64 bundle passing `selftest` and `FRONTEND SMOKE OK 1.28.0`. The AUR
+`PKGBUILD` carries the published Linux tarball checksums (`288485f5...` x64,
+`a8362ea4...` arm64). Details: [ReleaseNotes-1.28.0.md](ReleaseNotes-1.28.0.md),
+[Compatibility.md](Compatibility.md) §10.36/§10.37, [KnownIssues.md](KnownIssues.md),
+[ImplementationPlan.md](ImplementationPlan.md), and [ReleaseChecklist.md](ReleaseChecklist.md).
+
+**2026-12-20, v1.27.0 per-game configuration, save states, audio-sync, and architecture-hardening release:**
+5DO 1.27.0 moves per-game settings into editable
+`<data-directory>/game-configs/<GAMEID>.json` files with loose `game-configs/*.json`
+release seeds, seed-revision/hash updates that preserve user edits, and migration from
+older `settings.json` per-game maps, input profiles, and disc-patch profiles. Save slots
+and autosaves move to `<save directory>/<GAMEID>/` with legacy migration. The release
+also expands per-game emulation overrides, widens audio playback sync to -512..512 ms,
+adds the Street Fighter II `16,8,16,8` overscan recommendation, and adds `settings game
+path`, **Settings > Paths > Game configs**, and **Open config file** in Per-Game
+Settings. A post-v1.26.0 deep review hardened per-game config persistence, external
+edits, portable seeding, newer-schema backups, legacy override sync, self-contained
+export/import, Compatibility configured recommendations, and legacy save-state loading.
+A follow-up frame-capture fix widened The Eye of Typhoon's right-edge overscan crop to
+9 native pixels and adjusted the bottom crop to 6 (seed revision 3, with narrow legacy
+unmarked seed migration); the five Street Fighter II seeds also carry a 250 ms per-game
+audio playback sync override (seed revision 2), and seed revision increases merge newly
+seeded override fields once into existing user files without replacing user-set values.
+The infinite-scroll library persists a third coverless list layout alongside the grid
+and thumbnail list (`LibraryViewMode`, schema 19, with legacy `LibraryGridView`
+migration). The architecture-hardening pass extracted the desktop controllers, CLI
+command classes, and injected logging, and a final deep review fixed presentation
+state-load refresh, disc reopen/swap tuning, per-game override precedence, true-2x
+reconciliation, settings persistence partial-save/secret ordering/pruning, profile
+import validation, exported config normalization, legacy seed precedence, cleared
+overrides, newer-schema preservation, autosave validation, game-ID normalization, local
+cover cache refresh, settings rollback, legacy BIOS preservation, logger wiring, capture
+await-state validation, and library paging reentrancy. The release gate passed: full
+Debug and Release suites **3,755/3,755** each,
+Debug/Release build 0 warnings/0 errors, `dotnet format --verify-no-changes`, `jb
+inspectcode --severity=WARNING` (0 results with Inspect Code 2026.3.2), `mkdocs build
+--strict` plus the compatibility-site data check, and desktop `--smoke-test`
+(`FRONTEND SMOKE OK 1.27.0`).
+All five local RID archives (win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64)
+were rebuilt from coverless-view commit `bf78635b` and verified: `PACKAGE.txt`
+1.27.0/`bf78635b`, required docs/licenses, no stray PDB/XML files, PE/ELF/Mach-O
+architectures, win-arm64 app-local runtime DLLs, macOS MoltenVK/Vulkan loader, and ten
+loose `game-configs/*.json` files matching the source hashes in every archive. The
+extracted win-x64 bundle CLI reports `5DO 1.27.0`, passes `selftest` 15/15 and
+`FRONTEND SMOKE OK 1.27.0`, and passed fresh-data seeding with the SF2 250 ms audio-sync
+override, external-edit/unknown-field persistence, seed-revision updates, the Eye of
+Typhoon legacy unmarked seed migration to `4,0,9,6`, final-binary CLI validation, and
+legacy `settings.json` migration; the source-tree smoke also passed with persisted
+`LibraryViewMode=CoverlessList`. Local copies and `SHA256SUMS.txt` are under
+`src/FiveDo.Frontend.Avalonia/bin/Release` (the macOS archive is the tar.gz intermediate
+pending the native DMG workflow). CI (run `50657689333`), Docs (`50657689175`), CodeQL
+(`50657689172`), Scorecard (`50657689121`), and Platform runtime validation
+(`50657689161`) passed on `bf78635b`. The v1.27.0 tag is created and the native
+release workflow publishes the five bundles, macOS DMG, Windows setup installers, Linux
+packages, and checksum manifests from the tagged commit. Details:
+[ReleaseNotes-1.27.0.md](ReleaseNotes-1.27.0.md),
+[ImplementationPlan.md](ImplementationPlan.md), [TestCorpus.md](TestCorpus.md),
+[Compatibility.md](Compatibility.md) §10.35, and [KnownIssues.md](KnownIssues.md).
+
+**2026-12-18, v1.26.0 netplay/debug/GPU-recording/TAS-quality release:** 5DO 1.26.0
+ships four-player netplay with read-only spectator slots and encrypted ECDH/AES-GCM
+transport (lobby protocol v2, signed UDP control datagrams, challenge-response TCP relay
+authentication, and `--netkey` direct-IP pre-shared authentication), the opt-in loopback
+ARM60 GDB stub (`run --gdb`, Settings schema 17), Windows Direct3D 11 GPU zero-copy MP4
+recording through Media Foundation hardware H.264 encoders with FFmpeg fallback and
+statistics (`--record-backend gpu`, schema 18), and the TAS movie editing/verification/
+desktop-playback quality pass. The review pass fixed join frame accounting after
+reconnect, multi-player chat sequence collisions, malformed spectator traffic, lobby
+punch endpoint poisoning, control-channel timeouts (including `--reconnect-timeout 0`),
+GPU encoder constructor/worker resource handling, GDB host-operation deadlocks, and
+desktop movie verification sampling after the recorded boundary. Suite **3,460/3,460**;
+Release build, format, InspectCode, `mkdocs --strict`, and desktop smoke passed. CI run
+<https://github.com/purelogiccode/5DO/actions/runs/50235084036>, docs run
+<https://github.com/purelogiccode/5DO/actions/runs/50233980686> (docs content unchanged
+by the lockfile follow-up), and platform runtime run
+<https://github.com/purelogiccode/5DO/actions/runs/50235083756> passed. Tag release run
+<https://github.com/purelogiccode/5DO/actions/runs/50236894665> published **19 assets**:
+the five bundles, both unsigned Windows setup installers, both `.deb`, both `.rpm`, both
+AppImages with `.zsync`, both Flatpaks, and both checksum manifests. All **17/17**
+`SHA256SUMS.txt` entries and **8/8** `SHA256SUMS-linux.txt` entries verify with 0
+mismatches. The published `5do-1.26.0-win-x64.zip` reports `5DO 1.26.0`, passes
+`selftest` 15/15, and writes `FRONTEND SMOKE OK 1.26.0`; the published
+`5do-1.26.0-linux-x64.tar.gz` reports `5DO 1.26.0`, passes `selftest` 15/15, and writes
+`FRONTEND SMOKE OK 1.26.0` under WSL Ubuntu 22.04 + Xvfb. The AUR `PKGBUILD` carries
+`pkgver=1.26.0` with the published Linux tarball checksums (`3db3ce3d...` x64,
+`2a6f52af...` arm64), and the five published bundles are copied under
+`src/FiveDo.Frontend.Avalonia/bin/Release`. Details: [ReleaseNotes-1.26.0.md](ReleaseNotes-1.26.0.md),
+[ImplementationPlan.md](ImplementationPlan.md), [TestCorpus.md](TestCorpus.md),
+[Compatibility.md](Compatibility.md) §10.34, and [KnownIssues.md](KnownIssues.md).
+
 **2026-12-18, lobby/NAT closure (`NET-02`):** GameLobby protocol v2 is live on the
 production VPS (updated in place with `update-lobby-iis.ps1`; emulator policy bounds
 raised to 2; v2 room create/delete `201`/`204`; v1 rejected with
@@ -1883,7 +2117,8 @@ DMA, cutting Lemmings high-res from **2.42-2.47** to **1.30-1.43 ms/frame** (abo
 an identical high-res hash. See [`Performance.md`](Performance.md) 8.4 and 8.6.
 
 **Latency and AOT increment (2026-11-06):** VID-12 adds 0-2 frame run-ahead, 0-8 frame
-presentation delay, VRR-friendly compositor presentation, a −250…250 ms audio sync offset,
+presentation delay, VRR-friendly compositor presentation, a -250..250 ms audio sync offset
+(expanded to -512..512 ms in 1.27.0),
 per-game profile fields, and software input-latency telemetry. Run-ahead uses a reusable
 uncompressed `MachineStateSnapshot`; `bench --latency` measures a 9,348,438-byte snapshot,
 ~3.6-3.9 ms capture, and ~1.6-2.0 ms restore. AOT CLI/frontend win-x64 builds start, render,
@@ -2311,9 +2546,9 @@ plan/next actions in [`ImplementationPlan.md`](ImplementationPlan.md).
   shared/per-game NVRAM images. The shell has a first-run
   guide, error dialogs, and an in-app diagnostic log viewer with level/category/search
   filters. The app accepts a positional disc path or `--disc <path>` and ships a Linux
-  `.desktop` entry; Windows/macOS associations remain installer work. Per-game 4DO fix
-  flags are applied automatically when a disc opens; explicit masks can be set in the
-  settings dialog. The shell dispatches the configurable `InputProfile.Hotkeys`
+  `.desktop` entry; Windows/macOS associations remain installer work. Per-game fix flags
+  and configuration are applied automatically when a disc opens; explicit masks can be
+  set in the settings dialog. The shell dispatches the configurable `InputProfile.Hotkeys`
   bindings (F5 save, F8 load, F6/F7 previous/next slot, F9 frame advance, F10
   reset, F11 fullscreen, F12 screenshot, Escape pause by default) before forwarding
   keys to the emulated pad. **Emulation > Record Input** captures player-1 input to
@@ -2334,7 +2569,7 @@ plan/next actions in [`ImplementationPlan.md`](ImplementationPlan.md).
   `and`/`or`/`not` combinations. Emulation > Cheats... and Settings > Paths > Cheats
   manage files; the CLI exposes `cheat list|add|enable|disable|remove|import|export` and
   `run --cheat`/`--cheat-code`/`--cheat-auto`. See [`Cheats.md`](Cheats.md).
-- **Per-game fixes:** `GameCompatibility` maps the 4DO game IDs to `FixMode` bits.
+- **Per-game fixes:** `GameCompatibility` maps the game IDs to `FixMode` bits.
   The CLI exposes `--fix-mode 0xMASK` and `--no-game-fixes`, and `run --json` /
   `info` report the applied mask. Alone in the Dark's `FIX_BIT_TIMING_6` is applied
   automatically; the current 3,000-frame boot keys are in

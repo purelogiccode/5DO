@@ -36,6 +36,17 @@ license position, but it adds Opera to the attribution and review list. If Opera
 or knowledge is used, preserve its headers and credit the Opera/libretro
 contributors in addition to FreeDO and 4DO.
 
+### 1a-bis. 3DO M2 reference boundary
+
+The `FiveDo.M2` sibling core is original pure C# code with no native library or
+sidecar dependency. Only audited BSD-3-Clause MAME M2/PPC602/device source code is
+ported; the MiSTer Konami M2 core (GPL-3.0 RTL/helpers) and Portfolio OS material are
+behavioral reference only and are not translated into the repository. ROMs, BIOS
+images, CHDs, prototype discs, source archives, and local captures are never committed
+and remain under gitignored user-media paths. See
+[Create3doM2Core.md](Create3doM2Core.md) §11 and [ImplementationPlan.md](ImplementationPlan.md)
+§7.
+
 ### 1b. 4DO game database (GPL-2.0)
 
 The 4DO project distributes its source under **GNU GPL version 2** according to its

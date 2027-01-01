@@ -1,10 +1,12 @@
 # 5DO Implementation Plan
 
-**Snapshot:** 2026-12-18
-**Release:** v1.25.1 (deep-review fixes and published Windows setup installers)
-**Suite:** 3,453/3,453
+**Snapshot:** 2027-01-01
+**Release:** v1.28.3 (3DO baseline; crash-report and dependency maintenance)
+**M2 branch:** `research/3do-m2-core` (pure C# 3DO M2 sibling core; state version 30)
+**Suite:** 3,797/3,797 (v1.28.3); M2 branch 3,700/3,700 including 245 M2 tests
 
-This is the single plan and completed-feature record. Open work is listed first. Each
+This is the single plan and completed-feature record for both the 3DO emulator and the
+`FiveDo.M2` sibling core on `research/3do-m2-core`. Open work is listed first. Each
 top-level feature has one checkbox:
 
 - `[X]` — complete and evidenced.
@@ -21,7 +23,17 @@ measurement.
 
 ## 1. Recommended next work
 
-1. **Code:** `VID-20` true-2x completeness and `SYS-31` ODE virtual-disc guest API
+1. **3DO M2 sibling core (`research/3do-m2-core`, active):** the pure C# `FiveDo.M2`
+   core is implemented and tracked in §2.9/§4.8. Landed: PPC602 interpreter/JIT/MMU,
+   BDA/VDU/TE/audio/CDE/MPEG, all six Konami arcade attract/gameplay checkpoints, and
+   the home FZ-35S/prototype boot track. Remaining: `M2-D` 5DO product integration
+   (not started), `M2-A` deeper per-title gameplay/service/NVRAM validation, `M2-B`
+   performance on non-Polystars/Total-Vice titles, `M2-E` home card-media/PAL edges,
+   and decision-gated `M2-C`. See [Create3doM2Core.md](Create3doM2Core.md).
+2. **Architecture hardening (P0, complete 2026-12-20):** `ARCH-01` through `ARCH-10` are
+   complete (§4.7). The review fixes landed on `master` (merged from
+   `feat/architecture-hardening`), with tests and documentation recorded in §4.7.
+3. **Code:** `VID-20` true-2x completeness and `SYS-31` ODE virtual-disc guest API
    (including the real ODE-aware homebrew browse/launch run) are shipped. The `VID-21`
    GPU CEL probe is explicitly deferred; it is not current release work. `UX-71`
    per-device controller mapping, `AUD-03` live audio-device recovery, `UX-68` ARM60
@@ -29,25 +41,25 @@ measurement.
    transport are complete. `UX-70` is deferred by owner decision (2026-12-17) because it
    depends on the deferred `UX-53` parser. `VID-23` GPU zero-copy hardware-encoder recording
    (Windows Direct3D 11 + Media Foundation NVENC/QSV/AMF with FFmpeg fallback) is complete.
-   No bounded code candidate remains open; the remaining items are external, hardware, or
-   deferred/blocked (§2, §5).
-2. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io) and `REL-10`
+   No bounded 3DO code candidate remains open; the remaining 3DO items are external,
+   hardware, or deferred/blocked (§2, §5).
+4. **External/parallel:** `REL-08` (AUR, AppImageHub, itch.io) and `REL-10`
    (EmuDeck/RetroDeck upstream) need accounts or upstream acceptance.
-3. **Hardware/evidence:** `REL-09` physical gamepad/audio inside the Flatpak;
+5. **Hardware/evidence:** `REL-09` physical gamepad/audio inside the Flatpak;
    `PLAT-05`/`PLAT-06`/`PLAT-17` when the named macOS/GLES hardware is available.
    `SYS-29` is deferred by owner decision (2026-12-17).
-4. **Release automation:** `REL-15` ships the unsigned download/verify/stage/restart path
+6. **Release automation:** `REL-15` ships the unsigned download/verify/stage/restart path
    for Windows ZIP, Linux AppImage/tarball, and macOS DMG, including rollback, the
    `update download|install` CLI, instance-lock refusal while the desktop is running, and
    1.22.9-to-1.23.0 plus 1.23.9-to-1.24.0 acceptance on Windows and Linux x64. Remaining:
    signed-manifest verification and silent/background apply, deferred by owner decision
    (2026-12-17) with `UX-16`.
-5. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
+7. **RPCS3-benchmark UX:** `UX-51` runtime game patches, `UX-54` recording
    settings, `UX-55` per-game notes, `UX-59` visual patch creator, `UX-57` per-game
    settings, and `UX-67` hardware inspector are complete. `UX-53` CEL/VRAM inspector is
    deferred by owner decision (2026-12-12). `UX-58` library compatibility badges, filters,
    and sort are complete.
-6. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
+8. **5DO-native candidates:** `SYS-32` xdelta3/VCDIFF support, `UX-61` completion
    tracking, `UX-62` per-game data cleanup, `UX-65` local IPC control, `UX-68` ARM60 GDB
    stub, `UX-71` per-device controller mapping, `UX-66` four-player netplay/spectator
    mode, and `UX-69` encrypted netplay transport are complete. `UX-60` disc ripper is
@@ -210,12 +222,109 @@ neither is current work.
     pixel-difference threshold is met, captures are stable across runs, and the
     CLI/desktop/docs path is covered.
 
+### 2.9 P1/P2 — 3DO M2 sibling core (`research/3do-m2-core` branch)
+
+The pure C# `FiveDo.M2` sibling core is implemented on `research/3do-m2-core` (state
+version 30); it is not yet merged into the 5DO product baseline. Design boundaries,
+hardware notes, evidence, and per-title detail remain in
+[Create3doM2Core.md](Create3doM2Core.md). Rules: no ROMs, BIOS files, CHDs, game assets,
+source archives, or local captures in tracked files (keep user media under the gitignored
+`artifacts/` tree); media-gated tests skip cleanly without copyrighted data; port only
+audited BSD-3-Clause MAME code, with MiSTer GPL-3 and Portfolio OS material as behavioral
+reference only; bump `M2Machine` state versions with round-trip tests.
+
+- [ ] **M2-D — 5DO product integration** — **Not started**, L.
+  - Remaining:
+    - [ ] Add a narrow M2 session/runner abstraction and raw-frame presenter; integrate
+      with Avalonia `MainWindow` without rewriting or regressing 3DO paths.
+    - [ ] Add M2 platform/catalog/library metadata separated from the 3DO game database.
+    - [ ] Expose M2 input configuration/profiles (arcade sticks, light guns, home
+      controller and pod types), save-state/NVRAM UI, and portable-mode storage paths.
+    - [ ] Add CLI commands for run, media verify, smoke tests, state save/load, and
+      diagnostics.
+    - [ ] Package all five release bundles (`win-x64`, `win-arm64`, `linux-x64`,
+      `linux-arm64`, `osx-arm64`) as self-contained single-file apphosts, including legal
+      notices, no PDB/XML files, and cross-platform smoke/validation gates.
+    - [ ] Update user-facing compatibility/known-issues/release docs and licensing
+      notices when M2 ships.
+  - Done when: M2 launches from the desktop UI and CLI with input, saves, NVRAM,
+    packaging, docs, and no 3DO regressions.
+
+- [ ] **M2-A — Arcade title depth and validation** — **Partial**, L.
+  - Shipped: all six Konami sets boot/attract with MAME-aligned checkpoints; Polystars
+    and Total Vice gameplay; Battle Tryst FMV, gameplay, opening audio and service-menu
+    BOOKKEEPING; Evil Night and Hell Night light-gun gameplay/reload/service menus and
+    audio; Heat of Eleven '98 Brazil and Japan gameplay paths, service menu and audio;
+    Total Vice regional stop checkpoints; World Soccer JAA DEVICE CHECK checkpoints.
+  - Remaining: deeper/longer gameplay and remaining service-menu pages; NVRAM/EEPROM
+    defaults, writes, persistence, and reset-to-default behavior; working Total Vice
+    AAB/JAD/UAC regional media/protection/audio transitions; World Soccer matching
+    boot/protection media; Battle Tryst longer audio and deeper gameplay; Heat of Eleven
+    moving-gameplay audio parity once MAME input-frame injection is exact; parent/clone
+    ROM/EEPROM/catalog resolution and regional-media parity tests.
+  - Done when: per-title workstream A/C/D exit criteria are met and user-facing status is
+    recorded in [Compatibility.md](Compatibility.md) and [KnownIssues.md](KnownIssues.md).
+
+- [ ] **M2-B — Performance and benchmark gate** — **Partial**, M.
+  - Shipped: `benchmarks/FiveDo.M2.Benchmarks`; host-only PPC602 decoded block cache and
+    managed IL JIT, 16-cycle machine batching, shared code-page invalidation, VDU/TE hot
+    paths; Polystars ~0.91–0.95x and Total Vice ~1.10x real time; synthetic machine
+    ~2.0–2.1 s for 180 frames.
+  - Remaining: interpreter fallback and per-block dispatch optimization (notably
+    PO/TLB-heavy code paths), audio/CDE DMA batching evaluation, and broader real-time
+    coverage for Evil Night, Hell Night, Heat of Eleven, and World Soccer (local 30 s
+    runs remain roughly 59–79 s wall in the 2026-12-31 measurements).
+  - Done when: benchmark baseline/gate is committed, interpreter vs cached/JIT execution
+    is differentially clean, and every arcade title has documented real-time coverage or
+    a stated gap.
+
+- [ ] **M2-E — Home FZ-35S / prototype track** — **Partial**, P2/P3.
+  - Shipped: FZ-35S BIOS boot through DIPIR/OperaFS/`System.m2`; signed `ponponland`
+    banner/attract/Start+A progression checkpoints; two-field 480i interlace; LCCD
+    CD/subcode/speed-pitch; home control port with pad chain and mouse/glasses/
+    analog-stick/steering-wheel/light-gun/splitter/keyboard pods; SplitterJr RTC/NVRAM,
+    MicroSlot/MicroCard, PCMCIA, CDE DMA/GPIO/unique-ID, and TE regular `TEXLOAD`;
+    Oldsmobile disc 2 and unsigned prototype checkpoints.
+  - Remaining: physical/signed MicroCard and PCMCIA card media validation and
+    persistence; host-side pad audio routing; PAL/vertical-interpolation refinement;
+    EEPROM/NVRAM behavior; broader prototype media validation (`multimega`,
+    `poly-wip4`, and `shootr2d` remain on the unsigned RSA screen; `imsa racing.chd` is
+    a 16-byte-shifted dump; Oldsmobile disc 1 is missing/nodump).
+  - Done when: home-track exit criteria for saved media, storage, video, and prototype
+    coverage are recorded without blocking arcade delivery.
+
+- [ ] **M2-C — Hardware-accurate extensions** — **Candidate (decision-gated)**, M/L.
+  - Matching MAME is the baseline; implement beyond it only when required by a title or
+    explicitly prioritized. Remaining: TE long/point vertex formats, LOD/filter variants,
+    Z/blend/color corrections, TE timing/DMA/cache model; remaining CDE register/control
+    quirks; VDU PAL/raw raster timing and vertical interpolation filtering.
+
 ---
 
 ## 3. Completed baseline
 
-**v1.25.1** is the current baseline (v1.25.0 features plus the deep-review bug fixes,
-per-game overscan/right-click library menus, and published Windows setup installers):
+**v1.28.3** is the current baseline (v1.28.2 features plus DirectInput enumeration-worker
+shutdown crash handling (#71391), CLI trace-observer detachment before hardware dump
+(#71386), secure-token process drain hardening, and CHDSharp 1.7.10/analyzer updates).
+**v1.28.2** was the prior baseline (v1.28.1 features plus the Windows ReShade overlay
+mouse-input fix on the DXGI flip-model OpenGL path, with the WGL drawable placed behind
+the present window as a surface-sized child so ReShade resolves its render HWND and
+cursor coordinates, plus `DefWindowProcW`). **v1.28.1** was the prior baseline (v1.28.0
+features plus the three-step Escape shortcut, stopping-core save/load handling, netplay
+corrupt-disc error reporting, and the OpenAL shutdown-warning classification). **v1.28.0** was the prior baseline (v1.27.0
+features plus the native Windows OpenGL child surface with DXGI flip-model presentation
+and WGL fallback, `--library`, frame submission before rewind/host capture work, background
+DirectInput hot-plug enumeration, and review fixes for IPC framing, orphan cheat cleanup,
+secure-token process handling, and soak/true-2x tooling). **v1.27.0** was the prior
+baseline (v1.26.0 features plus editable per-game config JSON
+files with loose release seeds and seed-revision updates, per-game save-state/autosave
+directories, expanded per-game emulation overrides, -512..512 ms audio sync, Street
+Fighter II overscan, and deep-review hardening for config persistence, export/import,
+legacy migration, and compatibility recommendations). **v1.26.0** was the previous baseline (v1.25.1 features and fixes
+plus four-player encrypted netplay, the ARM60 GDB stub, Windows D3D11 GPU hardware-encoder
+recording, and the TAS quality pass). **v1.25.1** was the prior baseline (v1.25.0
+features plus the deep-review bug fixes, per-game overscan/right-click library menus,
+and published Windows setup installers):
 
 - **Compatibility:** 414 unique titles soaked at 30,000 frames (60,000 for known-slow
   titles), a 378-title beyond-title matrix, **375 playable**, 0 `Behind`, 0 `Regression`.
@@ -233,6 +342,11 @@ per-game overscan/right-click library menus, and published Windows setup install
   installers built and published by the release workflow, Linux
   `.deb`/`.rpm`/AppImage/Flatpak, AUR PKGBUILD, SHA-256 manifests, and the unsigned
   download/verify/stage/restart updater with rollback.
+- **3DO M2 sibling core (`research/3do-m2-core`, not yet merged):** pure C# `FiveDo.M2`
+  project with 245 M2 tests (3,700 solution tests on the branch; machine state version
+  30), covering PPC602 interpreter/JIT/PO-TLB, BDA/VDU/TE/audio/CDE/MPEG, all six Konami
+  arcade sets through attract and gameplay checkpoints, and the FZ-35S/home-prototype
+  boot/storage/input track. Integration is `M2-D` (§2.9).
 
 Detailed current evidence is in [Status.md](Status.md), [Compatibility.md](Compatibility.md),
 [TestCorpus.md](TestCorpus.md), and [KnownIssues.md](KnownIssues.md). Detailed pre-2026-12-11
@@ -491,14 +605,28 @@ history remains in git history; the checklist below is the current record.
   step/breakpoint/continue/detach with the resumed 300-frame run completing at PC
   `0x0000072C`, frame hash `0xACE174D4`.
 - [X] **UX-57** - Per-game all-settings page: renderer, output resolution, filter,
-  aspect, overscan crop (L/T/R/B), vsync, audio device, volume, and input-device
-  overrides with explicit Use global/reset actions and right-click access from library
-  cards, Continue-shelf buttons, and Game Details. Per-game graphical settings override
-  global settings and recommendations. The page keeps theme, UI scale, and paths global;
-  the CLI `settings game show|set|clear` exposes the same fields and precedence.
+  aspect/custom aspect, overscan crop (L/T/R/B), vsync, audio device, volume, input-device
+  and active-input overrides, CD-DA volume/mute, and the emulation controls (video region,
+  ARM timing, CLIO timers, CEL timing, CD timing, CD speed, CPU clock, memory layout, CPU
+  backend, random seed, fix mode, high-resolution, true 2x CEL, deinterlace, Opera
+  DIPIR/soft reset, SWI HLE, run-ahead, frame delay, VRR, audio sync, NVRAM storage/version,
+  and BIOS MD5). Every control has explicit Use global/reset actions and right-click
+  access from library cards, Continue-shelf buttons, and Game Details. Per-game overrides
+  win over global settings, stored profiles, and recommendations. The page keeps theme,
+  UI scale, and paths global; the CLI `settings game show|set|clear` exposes the same
+  fields and precedence. **Disc > Per-Game Settings...** also targets the selected library
+  game when one is selected, falling back to the current disc only when no library game is
+  selected.
   Evidence: [UserGuide.md](UserGuide.md), [Configuration.md](Configuration.md),
   [CliReference.md](CliReference.md), `GameSettingsOverridesTests`,
   `CliGameSettingsTests`.
+- [X] **Library infinite scroll, persisted view mode, and settings folder** - the
+  **Load more** footer is replaced by automatic scroll-near-end batch loading in grid,
+  list, and coverless list modes (initial 30, batches of 100); `LibraryViewMode`
+  persists the layout (`Grid`, `List`, `CoverlessList`) in `settings.json` (schema 19,
+  with legacy `LibraryGridView` migration); **Settings > Open Settings Folder** opens the
+  active data directory. Evidence: [UserGuide.md](UserGuide.md),
+  [Configuration.md](Configuration.md), `AppSettingsStoreTests`, `LibraryViewModesTests`.
 - [X] **UX-59** — Visual patch creator: the Game Patches window creates disc-file or
   RAM-code entries, edits metadata/order/kind, validates files and codes against the
   clean image, imports/exports patch documents, and applies RAM codes once at boot.
@@ -553,6 +681,47 @@ history remains in git history; the checklist below is the current record.
   [CliReference.md](CliReference.md), [Configuration.md](Configuration.md),
   [UserGuide.md](UserGuide.md), [KnownIssues.md](KnownIssues.md),
   `GpuMp4RecorderTests`, `Mp4RecorderTests`, `CliRecordingTests`, `AppSettingsStoreTests`.
+- [X] **VID-24** - Windows native OpenGL child surface and flip-model presentation
+  (issue #33): a click-through Win32 child HWND owns a separate WGL 3.3 context and
+  presents through a DXGI `FLIP_DISCARD` swapchain when `WGL_NV_DX_interop` is available
+  (WGL `SwapBuffers` fallback, local `opengl32.dll` ReShade-style injector swap-hook
+  path, and ANGLE UI isolation when a local proxy is present). `FIVEDO_GL_PRESENT`
+  overrides the path; `--library` opens the library without auto-resuming the last disc.
+  Evidence: [Compatibility.md](Compatibility.md) §10.36, [Video.md](Video.md),
+  [KnownIssues.md](KnownIssues.md), [UserGuide.md](UserGuide.md),
+  [Configuration.md](Configuration.md), `GlPresentationOptionsTests`,
+  `GlBackendOptionTests`, `FrontendStartupTests`.
+- [X] **VID-25** - Post-v1.27.0 deep review: fixed native OpenGL resize/hidden/ANGLE
+  fallback lifecycle, ODE run-ahead/rewind startup, GPU renderer re-init/resize/Vulkan
+  surface-loss and GPU MP4 lifecycle races, MARIA packed-scale repeats, prefetched game
+  patches and precedence/validation, disc-cache cleanup, archive CUE probing, IPC
+  response framing, orphan cheat detection, secure-token process/Keychain handling,
+  OpenAL fallback/ring reset, WAV tap overflow, diagnostics scrubbing, soak/true-2x
+  tooling, and macOS packaging errors. Evidence: [Compatibility.md](Compatibility.md)
+  §10.37, [KnownIssues.md](KnownIssues.md), and the regression tests added in this
+  release.
+- [X] **VID-26** - Post-v1.28.0 maintenance: three-step Escape shortcut (exit fullscreen
+  and pause, stop the game and open the library, close 5DO), stopping-core save/load
+  handling (#71232), netplay corrupt-disc error dialog (#71195), and OpenAL
+  shutdown-warning confirmation (#71231). Evidence:
+  [Compatibility.md](Compatibility.md) §10.38, [WhatsNew.md](WhatsNew.md),
+  `EscapeQuitPolicyTests`, `NetplayDiscIdentityTests`.
+- [X] **VID-27** - Windows ReShade overlay mouse input on the DXGI flip-model OpenGL path
+  (#34): keep the local `opengl32.dll` proxy's WGL drawable as a visible child of the
+  Avalonia top-level at the game-surface bounds behind the flip-model present window so
+  ReShade resolves its render HWND with `EnumChildWindows` and maps cursor coordinates
+  with `ScreenToClient`; use `DefWindowProcW` for Unicode captions. Evidence:
+  [Compatibility.md](Compatibility.md) §10.39, [WhatsNew.md](WhatsNew.md), Windows
+  `--gl-probe` with the local ReShade proxy (`ok=true`, `DXGI flip-model + WGL swap
+  hook`).
+- [X] **VID-28** - Post-v1.28.2 crash-report maintenance: DirectInput enumeration-worker
+  shutdown stores a worker only after `Start()` succeeds and treats unstarted threads as
+  stopped (#71391); CLI trace observers and FIQ handlers detach before trace writers close
+  so `--hardware-dump` can snapshot CLIO without writing to a disposed stream (#71386);
+  secure-token drain timeout/fixture hardening; CHDSharp 1.7.10 and analyzer updates.
+  Evidence: [Compatibility.md](Compatibility.md) §10.40, [WhatsNew.md](WhatsNew.md),
+  [TestCorpus.md](TestCorpus.md) 1.1ec, `DirectInputGamepadSourceTests`,
+  `Run_HardwareDumpWithTraceWriters_WritesBothOutputs`.
 
 ### 4.5 Netplay
 
@@ -636,6 +805,216 @@ history remains in git history; the checklist below is the current record.
 
 ---
 
+### 4.7 Architecture hardening (2026-12-20)
+
+Architecture review follow-up. All items preserve emulation behavior and compatibility
+output. Evidence: Debug and Release builds 0 warnings/0 errors; Debug and Release
+suites both 3,755/3,755; `dotnet restore 5DO.sln --locked-mode`;
+`dotnet format --verify-no-changes`; `python -m mkdocs build --strict`; review findings
+and implementation in `Architecture.md` and `DeveloperGuide.md`.
+
+- [X] **ARCH-01 - Presentation thread ownership and overscan race.**
+  `PresentationFramePipeline` now owns manual/auto crop state and the reused cropped frame
+  under one lock; the core thread submits through the pipeline into the presenter mailbox
+  and UI threads read only the immutable `PresentationFrameInfo` snapshot. `MainWindow`
+  no longer holds `_overscanFrame`, `_autoCrop`, or manual-crop fields; core-callback
+  fields (`_achievements`, `_netplay`, `_netplayEnding`) are volatile and snapshot
+  requests remain lock/Interlocked protected. Stress coverage:
+  `tests/FiveDo.Tests/Host/PresentationFramePipelineTests.cs` (concurrent configure and
+  submit, manual/high-resolution crop, capture copy, controller state).
+- [X] **ARCH-02 - Architecture documentation semantic drift.**
+  `docs/Architecture.md` and `docs/DeveloperGuide.md` now describe the v1.28.0 baseline,
+  portable mode, the optional managed IL JIT as implemented (`CpuBackendKind.Jit`), the
+  full project catalog (`FiveDo.Platform`, `FiveDo.Achievements`,
+  `FiveDo.Lobby.Protocol`, `FiveDo.Localization`, `FiveDo.Scripting`,
+  `FiveDo.Video.Direct3D`), and the module dependency graph.
+- [X] **ARCH-03 - Settings persistence single entry point and failure evidence.**
+  `SettingsPersistence` is the single save path for `settings.json` and
+  `game-configs/*.json`; writes roll back in reverse order on failure. Desktop and CLI
+  callers use `SettingsPersistence.Save` (no UI `AppSettingsStore.Save` call remains);
+  `AppSettingsStore.Save` is a compatibility wrapper for existing callers/tests.
+  Failure/rollback coverage: `tests/FiveDo.Tests/Host/SettingsPersistenceTests.cs`;
+  updated `AppSettingsStoreTests.Save_GameConfigWriteFailureRollsBackAndSkipsSettingsJson`.
+- [X] **ARCH-04 - Dependency-rule guard and package cleanup.**
+  `tests/FiveDo.Tests/Architecture/DependencyRuleTests.cs` guards Core references, chip
+  and renderer references, Host/Machine frontend isolation, Core filesystem operations,
+  Platform references, and the central package list. Unused
+  `Microsoft.Extensions.DependencyInjection` entries were removed from
+  `Directory.Packages.props`; lock files were refreshed and `--locked-mode` restore
+  passes.
+- [X] **ARCH-05 - Application layer and god-class reduction.**
+  `GameSessionBootstrapper`/`EmulationSession` centralize effective per-game tuning,
+  machine and runner construction, ODE-root resolution, CD-DA volume, interlace mode,
+  and host hooks; desktop, CLI run/trace/netplay/state helpers, and frontend audio soak
+  use it, and no frontend or CLI project constructs `FiveDoMachine`/`CoreRunner`
+  directly. `MainWindowIpcSession` separates the IPC session adapter from `MainWindow`;
+  CLI commands live in their own `internal static class *Command` classes:
+  `RunCommand`, `TraceCommand`, `CoverCommand`, `MovieCommand`,
+  `BiosCommand`, `NvramCommand`, `AudioCommand`, `DiagnosticsCommand`, `NetplayCommand`,
+  `IpcCommand`, `UpdateCommand`, `FfmpegCommand`, `InfoCommand`, `GameDbCommand`,
+  `SettingsCommand`, `MetadataCommand`, `LibraryCommand`, `PatchCommand`,
+  `DiscCommand`, `DiscPatchCommand`, `FsCommand`, `StateCommand`, `CheatCommand`,
+  `MemoryCommand`, `BenchCommand`, `SelfTestCommand`, and `DisassembleCommand`, with
+  shared `ParsedOptions`/`InlineProgress` helpers in `CliOptions.cs` and shared
+  dispatch/parsing/session helpers left in `Program.cs`; `CpuFrameSurface` owns the CPU
+  bitmap/pixel/timer loop; `OsdOverlayPresenter` owns the OSD queue/rows/timer;
+  `AudioOutputController` owns the live OpenAL output lifecycle, device-notice
+  marshaling/deduplication, and the channel-swap/time-stretch live sink chain;
+  `ViewerSnapshotBroker<T>` owns the thread-safe memory/hardware viewer snapshot handoff;
+  `DisplayRefreshController` owns the display refresh timer, compositor loop, VRR,
+  frame-interpolation state, and static renderer-selection policy; `LibraryController`
+  owns library filter/sort/pagination state, facets, view mode, deferred selection, and
+  selection-sync guards; `SaveStateController` owns the slot/autosave managers, slot
+  selection, last autosave timing/frame, and save/load/autosave refusal and scheduling
+  plans; `GameSessionController` owns the running/session-active flags and orders the
+  start/pause/stop/reset lifecycle around the core runner and machine;
+  `CaptureController` owns input/audio/GIF/MP4/movie recording and playback state,
+  recording start/stop/conflict gates, movie boundary/completion decisions, and
+  screenshot path/metadata decisions; `OverlayController` owns presented-frame cadence,
+  overlay rate/log windows, drag/offset state, and status/cadence formatting;
+  `InputController` owns pointer/button state, held toggle keys, fast-forward latch,
+  key/hotkey resolution, and desktop gamepad navigation/focus rules;
+  `MainWindow` is split into domain partials (`Media`, `Session`, `SaveState`, `Capture`,
+  `Library`, `Dialogs`, `Viewers`, `Settings`, `Overlay`, `Presentation`, `Machine`,
+  `Input`, `Ipc`, `Netplay`, `Debug`), leaving `MainWindow.axaml.cs` at ~1,700 lines; and
+  `ScreenshotNaming` owns unique-path/sanitize rules in Host. Headless lifecycle coverage:
+  `tests/FiveDo.Tests/Host/GameSessionBootstrapperTests.cs`,
+  `Frontend/AudioOutputControllerTests.cs`, `Frontend/ViewerSnapshotBrokerTests.cs`,
+  `Frontend/DisplayRefreshControllerTests.cs`, `Frontend/LibraryControllerTests.cs`, and
+  `Frontend/SaveStateControllerTests.cs`, `Frontend/GameSessionControllerTests.cs`, and
+  `Frontend/CaptureControllerTests.cs`, `Frontend/OverlayControllerTests.cs`, and
+  `Frontend/InputControllerTests.cs`.
+  Remaining handler grouping in `MainWindow`/`Program.cs` is incremental for future
+  feature work.
+- [X] **ARCH-06 - Host module boundaries, IPC decoupling, and Core file-I/O removal.**
+  `FiveDo.Platform` now owns `PortablePaths` and `InstanceLock`; Core has no direct
+  filesystem operations (guarded by `DependencyRuleTests`). Host modules have explicit
+  namespaces (`Ipc`, `Netplay`, `Debugging`, `Osd`, `Rewind`, `Presentation`, `Session`,
+  `Covers`, `Updates`); `MainWindowIpcSession` implements `IIpcSessionControl` outside
+  the window and the existing socket tests exercise the server against a headless
+  `FakeSession`.
+- [X] **ARCH-07 - Presentation controller and renderer lifecycle.**
+  `PresentationController` owns renderer kind, OpenGL/Vulkan/Direct3D presenter flags,
+  renderer label, CPU/offscreen renderer reference, and the frame pipeline; `MainWindow`
+  has no renderer selection/flag fields and dispatches frames through `Frames.Submit`.
+  `CpuFrameSurface` owns the CPU/offscreen bitmap, pixel buffer, render timer, resize,
+  and framebuffer copy path. Controller state coverage:
+  `PresentationFramePipelineTests.Controller_*`.
+- [X] **ARCH-08 - Settings schema decomposition.**
+  `AppSettingsSchema` maps every persistent property (168 public settable/initializer
+  properties, including the legacy `PreferOpenGl` alias) to one of six cohesive sections
+  (`Application`, `PathsAndStorage`, `Online`, `EmulationAndPresentation`, `Input`,
+  `Recording`); `AppSettingsSchemaTests` verifies complete, disjoint coverage.
+  Migration/version-19 and game-config behavior remain covered by
+  `AppSettingsStoreTests`/`GameConfigStoreTests`; multi-file rollback is covered by
+  `SettingsPersistenceTests`.
+- [X] **ARCH-10 - Post-hardening deep review.** Review of every commit after v1.26.0
+  fixed presentation high-resolution/geometry refresh after state loads, machine
+  retuning on disc reopen/swap, per-game override precedence over stored profiles,
+  true-2x flag reconciliation, settings persistence partial-save/secret ordering/pruning,
+  profile import validation, exported config normalization, legacy seed/override
+  precedence, cleared-override persistence, newer-schema preservation, autosave game-ID
+  validation, normalized game IDs, local-cover cache invalidation, per-game settings
+  rollback, legacy BIOS preservation, lazy/fatal logging, GPU/MP4/RetroAchievements/CLI
+  logger wiring, capture await-state validation, and library paging reentrancy guards.
+  Regression tests: `ReviewRegressionTests`, `LoggingRegressionTests`, and the updated
+  host/frontend suites (3,755/3,755).
+- [X] **ARCH-09 - Logging injection and update trust documentation.**
+  `FiveDo.Core.IAppLogger`/`NullAppLogger` define the service logging contract and
+  `FiveDo.Diagnostics.SerilogAppLogger` adapts it at the host edge. `UpdateChecker`
+  accepts an injected logger through `UpdateCheckOptions.Logger` and is covered by
+  `UpdateCheckerTests.CheckAsync_UsesTheInjectedLoggerForDiagnostics`;
+  `CoverService`, `CoverDownloader`, and `CoverStore` accept injected loggers and pass
+  one through the cover pipeline; `SaveStateSlotManager`, `CoreRunner`,
+  `IpcControlServer`, `GameDataService`, `GameLibraryScanner`,
+  `LibraryMetadataCatalog`/`LibraryMetadataStore`, `LibraryState`/`LibraryStateStore`,
+  `MetadataCatalogClient`, and `AtomicFile` accept or forward injected loggers.
+  The settings stack (`AppSettingsStore`, `GameConfigStore`, `SettingsPersistence`),
+  update services, BIOS/disc/NVRAM/save-state/continue-shelf/display-sleep/doctor
+  helpers, screenshot metadata, cover catalog/index, and IPC token/transport now route
+  diagnostics through `IAppLogger`; `IAppLogger.WithoutBugReport()` marks handled
+  conditions for non-defect diagnostics. The same migration now covers the remaining
+  source layers: `FiveDo.Audio`, `FiveDo.Storage`, `FiveDo.Achievements`,
+  `FiveDo.Diagnostics` clients, `FiveDo.Video.Direct3D`/`Vulkan` renderers,
+  `FiveDo.Cli`, and the Avalonia frontend/controls/views use injected loggers or the
+  `SerilogAppLogger` edge adapter. `AppLogTemplate` and template extension overloads in
+  `IAppLogger.cs` keep structured log calls without a Serilog logger dependency.
+  No source outside `FiveDo.Diagnostics/Logging` calls the global `Serilog.Log` facade
+  or imports the `Serilog` alias (guarded by
+  `DependencyRuleTests.Source_ContainsNoDirectCallsToTheGlobalSerilogFacade`);
+  Serilog packages are referenced only by `FiveDo.Diagnostics` and the frontend log
+  viewer (guarded by
+  `DependencyRuleTests.SerilogPackages_AreReferencedOnlyByLoggingInfrastructureAndFrontendLogViewer`).
+  `LibraryStoreLoggingTests`, `HostLoggingInjectionTests`, `AppLoggerTemplateTests`,
+  `DiagnosticsLoggingInjectionTests`, and `HandledFallbackLoggingTests` cover injected
+  diagnostics, template formatting, and bug-report suppression.
+  The process-wide logger remains configured only at entry points. `docs/Updates.md` records the
+  HTTPS/SHA-256 trust anchor and the signed-manifest deferral under `REL-15`/`UX-16`.
+
+### 4.8 3DO M2 sibling core (2026-12-22 – 2027-01-01; `research/3do-m2-core`)
+
+Pure C# sibling core under `src/FiveDo.M2` (no C/C++ sidecar or native dependency; does
+not extend `FiveDoMachine` or reuse 3DO ARM/CEL types). The branch baseline is
+`d1656570` (2027-01-01) with 245 M2 tests and state version 30. Open follow-up work is
+`M2-A` through `M2-E` in §2.9. Evidence and detailed hardware notes:
+[Create3doM2Core.md](Create3doM2Core.md), [M2MpegDesign.md](M2MpegDesign.md),
+`benchmarks/FiveDo.M2.Benchmarks/README.md`, `tools/m2-oracle/README.md`, and
+`tests/FiveDo.Tests/M2/`. State/quality gates: deterministic state round-trip tests for
+each version change, media-gated tests skipping cleanly without user media, no committed
+ROM/BIOS/CHD/capture data, and clean Debug build/test/format/InspectCode gates.
+
+- [X] **M2-01 — Core scaffolding and boot-path devices (M0–M2):** `FiveDo.M2` projects,
+  interfaces, deterministic `M2Scheduler`, `M2Bus`, BDA PowerBus/MemCtl/VDU, CDE DMA,
+  CR589 ATAPI + CD-DA, 93C46 EEPROM, M48T58 timekeeper, Konami I/O and light guns, and
+  board factories for all six Konami sets; local MAME 0.289 oracle captures in gitignored
+  `artifacts/m2-oracle/`.
+- [X] **M2-02 — PowerPC 602 CPU, JIT, and MMU:** interpreter, BAT/exceptions/FPU/SPRs,
+  MAME 0.289-compatible cycle timing (branch folding, 100-cycle `MFTB TBL`/`MFSPR
+  TBL`/`DEC` reads), host-only decoded block cache and managed IL JIT with cross-CPU
+  code-page invalidation and interpreter/JIT differential tests, protection-only key=1
+  ITLB/DTLB architecture with LRU/TGPR/SRR1 miss state, MAME sequence/window cache and
+  VTLB semantics, and serialized CPU state through version 29.
+- [X] **M2-03 — Video and Triangle Engine:** VDU display-list parser/scanout and raw-frame
+  sink; VDU register lane readback; home two-field 480i interlace and combined
+  640x480/768x524 frames; TE register/list/setup/edge/span/texture/destination-blend
+  core with TRAM/PIP, indexed/literal/PIP texels, point/bilinear filtering, dither/Z/clip;
+  hardware compressed `TEXLOAD` decompression and regular uncompressed `TEXLOAD`
+  bitstream copy; flat-top endpoint swap with MAME-compatible long/point paths still
+  `NotSupportedException`; synthetic and local MAME byte-parity coverage.
+- [X] **M2-04 — Audio, MPEG, and decoders:** DSPP Bulldog core with 1.536 MHz R2R DAC/lofi
+  stream (state v21), YMZ280B with stream-update chunking and lofi resampler (v20/v22),
+  CD-DA mixing, WAV capture, deterministic 44.1 kHz mixer; pure C# MPEG unit/parser/
+  formatter and ISO 11172-2 MPEG-1 video decoder with Battle Tryst FMV checkpoints and
+  save/resume parity; standalone ISO 11172-3 MPEG-1 Layer II audio decoder validated
+  within 1 LSB of ffmpeg; `docs/M2MpegDesign.md` records design and evidence.
+- [X] **M2-05 — CDE, storage, and home hardware:** CDE GPIO1/2, PowerBus↔BioBus 8/16-bit
+  DMA and next-descriptor chaining, Dallas/LoneStar unique-ID, PCMCIA slots 5–7 with
+  synthetic VISA/card memory, MicroSlot/MicroCard storage, SplitterJr battery RTC/NVRAM,
+  home LCCD CD/audio/subcode/Q/speed-pitch path, and the home control port with 1–4 M2
+  pads plus mouse, stereo-glasses, analog-stick, steering-wheel, light-gun, splitter, and
+  0x4B keyboard pods (state v30). All home devices have round-trip/synthetic coverage and
+  arcade boards keep MAME-compatible stubs.
+- [X] **M2-06 — Konami arcade validation and checkpoints:** all six sets reach attract/boot
+  checkpoints with MAME frame parity; Polystars and Total Vice gameplay/audio through
+  40 s; Battle Tryst FMV/gameplay/opening audio/service-menu BOOKKEEPING; Evil Night and
+  Hell Night coin-start/Chapter 1/light-gun/reload/service-menu/audio windows; Heat of
+  Eleven '98 Brazil and Japan team paths/service menu/audio; Total Vice regional
+  AAB/JAD/UAC/AAC/EAC shared-stop checkpoints; World Soccer JAA DEVICE CHECK checkpoints;
+  media-gated save/resume tests reproduce frames, audio, and byte-identical state.
+- [X] **M2-07 — Performance benchmark and JIT gate:** committed
+  `benchmarks/FiveDo.M2.Benchmarks` (CPU/TE/machine/local-media modes, JSON/baseline
+  gate), decoded block cache/managed IL JIT, 16-cycle machine batching, scheduler abort
+  semantics, VDU raster fast paths, TE span/blend hoisting; Polystars ~0.91–0.95x and
+  Total Vice ~1.10x real time on the dev x64 host; synthetic machine 180 frames ~2.0–2.1 s.
+- [X] **M2-08 — Home FZ-35S/prototype boot track:** verified FZ-35S BIOS through
+  DIPIR/OperaFS/`System.m2`; signed `ponponland` banner/attract/Start+A progression
+  checkpoints (`M2HomePrototypeTests`) with 480i frames and save/resume; Oldsmobile disc 2
+  partial boot; unsigned `multimega`/`poly-wip4`/`shootr2d` pinned at the retail-RSA
+  `Please Wait` screen; `imsa racing.chd` 16-byte dump offset and missing Oldsmobile disc
+  1 documented.
+
+---
+
 ## 5. Blocked, residual, and not planned
 
 These are not actionable checklist items until the named condition changes. The blocked
@@ -699,15 +1078,18 @@ its signed, silent-apply phase is deferred with `UX-16` (owner decision 2026-12-
 - [ ] **Full 594/1,371-image differential** — **Replaced** by the 414-title unique corpus;
   `TEST-09` is the accepted baseline.
 - [ ] **Top-100 audit and hardware ROM suite** — **Replaced** by the 378/50-title panels,
-  the differential oracle, the 3,013-test suite, and fuzz targets.
+  the differential oracle, the 3,755-test suite, and fuzz targets.
 - [ ] **WebAssembly/browser, Android/iOS, Raspberry Pi, libretro core** — **Out of scope**
   for the desktop product; Steam Deck is covered by the Linux packaging path (`REL-10`).
 - [ ] **Full debugger UI** — **Out of scope for 1.x**; CLI tracing/disassembly/diagnostics
   remain.
 - [ ] **Custom shader pipeline, Discord Rich Presence, cloud saves** — **Not planned for
   1.x.**
-- [ ] **3DO M2** — **Different console**, not a 5DO feature; see
-  [Creating a 3DO M2 core](Create3doM2Core.md) for the research and design record.
+- [ ] **M2-C hardware-accurate extensions** — **Decision-gated (`M2-C`).** The pure C#
+  3DO M2 sibling core is active, not out of scope: completed features are in §4.8 and
+  open work in §2.9. TE long/point vertices, LOD/filter variants, Z/blend/color details,
+  TE timing/DMA/cache, remaining CDE quirks, and VDU PAL/vertical-interpolation work
+  stay at MAME parity until a title or explicit priority requires them.
 - [ ] **Video CD / Photo CD add-ons** — **Out of scope**; no reference support.
 - [ ] **Crash 'n Burn (Japan)** — **Residual.** The Japan dump/BIOS pair is the limit; USA/
   Korea work.
@@ -725,6 +1107,12 @@ its signed, silent-apply phase is deferred with `UX-16` (owner decision 2026-12-
 ---
 
 ## 6. Execution order
+
+**Architecture hardening:** `ARCH-01` through `ARCH-10` are complete (§4.7); no
+pre-tag architecture work remains open. **3DO M2 sibling core:** M0–M7, benchmark/JIT,
+arcade checkpoints, and the home track are landed on `research/3do-m2-core` (§4.8);
+`M2-D` 5DO product integration is next, with `M2-A`/`M2-B` active in parallel and
+`M2-C`/`M2-E` edges after the arcade path. The remaining order:
 
 1. **Compliance and evidence:** `REL-14` runs in parallel as an external review. Keep the
    completed 414-title `TEST-09` baseline current before changing emulation behavior; the
@@ -759,9 +1147,15 @@ its signed, silent-apply phase is deferred with `UX-16` (owner decision 2026-12-
     mode, and `UX-69` encrypted netplay transport are complete; `UX-60` disc ripper
     (2026-12-12) and `UX-70` CEL capture/replay (2026-12-17) are deferred by owner
     decision.
+13. **3DO M2 sibling core (`research/3do-m2-core`):** pure C# core, all six arcade
+    attract/gameplay checkpoints, MPEG, benchmark/JIT, and the home FZ-35S track are
+    complete (`M2-01` through `M2-08`); next is `M2-D` 5DO product integration, with
+    `M2-A` arcade depth, `M2-B` performance, `M2-E` home edges, and `M2-C` decision-gated
+    extensions tracked in §2.9.
 
-**Stop rule:** do not start P2/P3 product work while a P0 compliance item, P1 platform
-smoke, or packaging gate is failing.
+**Stop rule:** do not start P2/P3 product work or new architecture refactors while a P0
+compliance item, a P1 platform smoke, or a packaging gate is failing. M2 work must keep
+the 3DO suite, format, and packaging gates green.
 
 ---
 
@@ -779,12 +1173,23 @@ smoke, or packaging gate is failing.
 | `References/Aaru` | Disc-image format reference | MDS/MDF, CCD/IMG/SUB, CDI/NRG edge cases |
 | `References/cdirip`, `References/libcdio` | Optical-format references | CDI layout, track/sector parsing |
 | `References/RMG-master`, `References/rpcs3-0.0.43` | UX benchmarks only | Library, profiles, patches, packaging, video |
+| `References/mame/` (pinned `5f27a427`, MAME 0.289+) | M2 primary behavioral oracle | Konami M2, PPC602, BDA/TE/CDE/DSPP/YMZ280B; BSD-3-Clause sources only, audited |
+| `References/Arcade-KonamiM2_MiSTer/` (pinned `5e983434`) | M2 behavioral/test oracle only | Konami M2 hardware behavior and captures; GPL-3 RTL/helpers never translated |
+| IMSA recomp docs (commit `6147f765`, MIT) | Secondary M2/Portfolio documentation | PPC602/TE/DSPP/Portfolio OS notes; no code copied |
+| Local Portfolio OS v3.0 documentation | Behavioral reference only | M2 boot/driver/protocol behavior; no source copied into the repo |
 
 **Rules:** port behavior, not code; one reference per change; tests first; preserve
 determinism; keep the core single-threaded by default; do not anchor to Opera bugs; do not
 ship copyrighted BIOS/game content; document intentional divergence in `PortingNotes.md`.
 Aaru/cdirip/libcdio are format references only: implement parsers in-tree and cover them
 with representative and malformed-input tests; do not copy code or ship binaries.
+
+**M2 rules:** the M2 core is a pure C# sibling (`FiveDo.M2`), not a C/C++ sidecar or
+native dependency; port only audited BSD-3-Clause MAME code; MiSTer GPL-3 RTL/helper and
+Portfolio OS source/docs are behavioral reference only; keep ROMs, BIOS files, CHDs,
+game assets, source archives, and local captures under gitignored paths (never tracked);
+media-gated tests skip cleanly without copyrighted data; bump `M2Machine` state versions
+for serialized-state changes and add round-trip tests.
 
 ---
 
@@ -802,6 +1207,15 @@ python -m mkdocs build --strict
 
 # Frontend smoke
 dotnet run --project src/FiveDo.Frontend.Avalonia -c Release -- --smoke-test
+
+# 3DO M2 sibling core (`research/3do-m2-core` branch; media-gated tests skip without media)
+dotnet build 5DO.sln -c Debug
+dotnet test 5DO.sln -c Debug --no-build --no-restore
+dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release -- --mode all --cycles 10000000 --json
+
+# Optional local-media M2 benchmark modes (user ROM ZIP/CHD; skipped/error when absent)
+dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release -- --mode polystar --frames 950
+dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release -- --mode totlvice --frames 950
 ```
 
 ```powershell
@@ -847,6 +1261,14 @@ bash packaging/linux/build-flatpak-repo.sh --bundle artifacts/bundle/linux-x64 -
 - [GamePatches.md](GamePatches.md) — in-memory game patch documents, overlay, hashes,
   CLI/desktop flows, and evidence.
 - [IpcControl.md](IpcControl.md) — local control-socket protocol, security, and automation recipes.
+- [Create3doM2Core.md](Create3doM2Core.md) — 3DO M2 hardware model, research record,
+  implementation status, per-title evidence, and known gaps.
+- [M2MpegDesign.md](M2MpegDesign.md) — M2 MPEG unit, MPEG-1 video decoder, and Layer II
+  audio decoder design and validation.
+- `benchmarks/FiveDo.M2.Benchmarks/README.md` — deterministic M2 CPU/TE/machine and
+  local-media benchmark modes, baselines, and regression-gate options.
+- `tools/m2-oracle/README.md` — pinned MAME oracle build/capture commands and local
+  checkpoint evidence for the M2 core.
 
 Detailed pre-2026-12-11 history is retained in git history. New work belongs here; a
 completed item moves from §2 to §4 when its done-when line is satisfied and its evidence

@@ -2,7 +2,76 @@
 
 This document tracks what the emulator intends to support, what it deliberately does not support yet, and the game/BIOS quirks inherited from FreeDOCore/4DO. New compatibility work uses `References/opera-libretro-master/libopera` as the primary behavioral reference; see [`ReferenceStrategy.md`](ReferenceStrategy.md).
 
-**Current release (2026-12-16):** v1.25.1 is a deep-review bug-fix and packaging
+**Current release (2026-12-27):** v1.28.3 is a crash-report and dependency maintenance
+release on top of v1.28.2. It fixes the Windows desktop DirectInput enumeration-worker
+shutdown `ThreadStateException` (#71391) and the CLI `--hardware-dump`
+`ObjectDisposedException` when trace writers were already closed (#71386), hardens the
+secure-token process drain test, and updates CHDSharp 1.7.10 plus the analyzer packages.
+No save-state format or recorded compatibility baseline changed; the 414-title unique
+baseline, 50/50 differential panel, and 375/378 beyond-title result carry forward. The
+1.28.2 ReShade overlay mouse-input fix and 1.28.1 three-step Escape and crash-report
+fixes remain included. See §10.40 and [ReleaseNotes-1.28.3.md](ReleaseNotes-1.28.3.md).
+
+**3DO M2 sibling core (research branch, 2027-01-01):** the pure C# `FiveDo.M2` core on
+`research/3do-m2-core` is a separate research track, not part of the v1.28.3 3DO
+baseline. Six Konami M2 arcade sets reach attract/gameplay checkpoints with save/resume
+parity and the FZ-35S/prototype track boots signed home media; see §10.41 and
+[Create3doM2Core.md](Create3doM2Core.md). The core is not yet integrated into the 5DO
+desktop UI/CLI.
+
+**Previous release (2026-12-22):** v1.28.2 fixes ReShade overlay mouse input on the
+default Windows DXGI flip-model OpenGL path (#34). The local `opengl32.dll` proxy's WGL
+drawable is now a visible child of the Avalonia top-level at the game-surface bounds
+immediately behind the DXGI present window, so ReShade resolves its render HWND with
+`EnumChildWindows` and maps cursor coordinates with `ScreenToClient`; overlay mouse
+movement, cursor drawing, and clicks work on the default path as they do with
+`FIVEDO_GL_PRESENT=wgl`. The window procedure also uses `DefWindowProcW`. The 1.28.1
+three-step Escape flow and crash-report fixes remain included. No save-state format or
+recorded compatibility baseline changed; the 414-title unique baseline, 50/50
+differential panel, and 375/378 beyond-title result carry forward. See §10.39 and
+[ReleaseNotes-1.28.2.md](ReleaseNotes-1.28.2.md).
+
+**Earlier release (2026-12-22):** v1.28.1 is a maintenance release on top of v1.28.0.
+It changes Escape to a three-step shortcut (exit fullscreen and pause, stop the game and
+open the library, then close 5DO), fixes save/load while the core thread is stopping
+(#71232) across save-state, save-slots dialog, and IPC paths, and handles CHD/sector read
+errors during netplay disc hashing (#71195) with a Netplay error dialog; the OpenAL
+shutdown warning (#71231) is confirmed routed through `WithoutBugReport()` since v1.26.0.
+No save-state format or recorded compatibility baseline changed; the 414-title unique
+baseline, 50/50 differential panel, and 375/378 beyond-title result carry forward. See
+§10.38 and [ReleaseNotes-1.28.1.md](ReleaseNotes-1.28.1.md).
+
+**Earlier release (2026-12-22):** v1.28.0 is the Windows OpenGL presentation, pacing,
+and maintenance release on top of v1.27.0. It adds a native click-through WGL child
+surface and DXGI flip-model presentation (`WGL_NV_DX_interop`, with WGL `SwapBuffers`
+fallback and local ReShade-style `opengl32.dll` proxy support), the `--library` launch
+flag, frame submission before rewind/host capture work, background DirectInput hot-plug
+enumeration, and review fixes for IPC framing, orphan cheat cleanup, secure-token
+process handling, and soak/true-2x tooling. No save-state format or recorded
+compatibility baseline changed; the 414-title unique baseline, 50/50 differential panel,
+and 375/378 beyond-title result carry forward. See §10.36, §10.37, and
+[ReleaseNotes-1.28.0.md](ReleaseNotes-1.28.0.md).
+
+**Previous release (2026-12-20):** v1.27.0 is the per-game configuration, per-game
+save-state, and audio-sync release on top of v1.26.0. It adds editable
+`game-configs/<GAMEID>.json` files with loose release seeds and seed-revision update
+tracking, per-game save-state/autosave directories with legacy migration, expanded
+per-game emulation overrides, -512..512 ms audio sync, and the Street Fighter II
+`16,8,16,8` overscan recommendation. No save-state format or recorded compatibility
+baseline changed; the 414-title unique baseline, 50/50 differential panel, and 375/378
+beyond-title result carry forward. See §10.35 and
+[ReleaseNotes-1.27.0.md](ReleaseNotes-1.27.0.md).
+
+**Previous release (2026-12-18):** v1.26.0 is the four-player encrypted netplay, ARM60
+GDB stub, Windows Direct3D 11 GPU hardware-encoder recording, and TAS-quality release on
+top of v1.25.1. It adds lobby protocol v2 multi-player/spectator sessions, end-to-end
+ECDH/AES-GCM transport, the loopback GDB stub, the opt-in GPU MP4 backend with FFmpeg
+fallback, and hardened movie editing/verification/playback, along with reconnect
+accounting and netplay hardening. No save-state format changed; the 414-title unique
+baseline, 50/50 differential panel, and 375/378 beyond-title result are unchanged. See
+§10.34 and [ReleaseNotes-1.26.0.md](ReleaseNotes-1.26.0.md).
+
+**Earlier release (2026-12-16):** v1.25.1 is a deep-review bug-fix and packaging
 maintenance release on top of v1.25.0. It fixes data-safety, emulation, audio, frontend
 lifecycle, input, networking, IPC, RetroAchievements, CLI, and installer/updater defects,
 publishes the unsigned Windows x64/arm64 setup installers with association backup/restore
@@ -11,7 +80,7 @@ right-click library settings menus. No save-state format changed; the emulation 
 target edge-case bounds, overflow, and lifecycle defects rather than compatibility
 behavior.
 
-**Previous release (2026-12-15):** v1.25.0 added stable per-device controller mapping
+**Earlier release (2026-12-15):** v1.25.0 added stable per-device controller mapping
 profiles with player assignment, hot-plug preservation, global fallback, and a Detect and
 map wizard (schema 16); live OpenAL endpoint hot-plug/Bluetooth reconnect recovery with
 default-device fallback and OSD/log notices; curated AutoBahn Tokio and Eye of Typhoon
@@ -265,7 +334,7 @@ per-game profile when a specific title benefits. See `docs/Performance.md` §8.2
 
 ## 5. Game-specific fixes
 
-FreeDOCore carries a `fixmode` bitmask. 4DO maps known game IDs to flags. The C# port keeps the same names and behavior.
+FreeDOCore carries a `fixmode` bitmask for per-game compatibility fixes. 5DO maps game IDs to flags through the bundled database, `GameCompatibility`, and the built-in per-game config files; the original 4DO flag names and behavior are retained.
 
 | Flag | Value | Used for | Behavior |
 |---|---:|---|---|
@@ -274,18 +343,14 @@ FreeDOCore carries a `fixmode` bitmask. 4DO maps known game IDs to flags. The C#
 | `FIX_BIT_TIMING_3` | `0x00000004` | Dinopark Tycoon | `TexelDraw_Scale` multiplies Y by 5 |
 | `FIX_BIT_TIMING_4` | `0x00000008` | Reserved | No core use |
 | `FIX_BIT_TIMING_5` | `0x00000010` | Microcosm | VDLP current/previous bitmap offsets swapped |
-| `FIX_BIT_TIMING_6` | `0x00000020` | Alone in the Dark | Literal CEL Y step uses `(y >> 16) << 1` |
+| `FIX_BIT_TIMING_6` | `0x00000020` | Legacy mapping (no longer assigned) | Retained for old save states; generic CEL models cover the old cases |
 | `FIX_BIT_TIMING_7` | `0x00000040` | Reserved | No core use |
-| `FIX_BIT_GRAPHICS_STEP_Y` | `0x00080000` | Samurai Shodown (EU/US/JP) | Preserve Y instead of X between CELs |
+| `FIX_BIT_GRAPHICS_STEP_Y` | `0x00080000` | Legacy mapping (no longer assigned) | Retained for old save states; generic CEL models cover the old cases |
 
-The 4DO game database also maps:
-
-- `F3AF1B13`, `217344B0` -> `FIX_BIT_TIMING_1`
-- `DBB419FA`, `07C32F10`, `5282889F`, `7340307E` -> `FIX_BIT_TIMING_2`
-- `CB8EE795` -> `FIX_BIT_TIMING_3`
-- `1A370EBA`, `B35C911D` -> `FIX_BIT_TIMING_5`
-- `0511D3D2`, `9F7D72BC`, `E843C635` -> `FIX_BIT_TIMING_6`
-- `2AABA5B9`, `BF61BB32` -> `FIX_BIT_GRAPHICS_STEP_Y`
+The active fix masks are stored on `fixMode` records in `GameDatabase.xml` and mirrored
+by `GameCompatibility.ForGameId` as a fallback when a record does not carry the field.
+Section 5.1.2 lists every active per-ID mapping. Older `FIX_BIT_TIMING_6` and
+`FIX_BIT_GRAPHICS_STEP_Y` assignments are no longer applied.
 
 The game database is derived with attribution from the 4DO project and is distributed as a separate GPL-2.0 data component; the complete text is in [`GPL-2.0.txt`](GPL-2.0.txt). Unknown game IDs get the first 8 hex characters of the MD5, with collision avoidance, matching 4DO. `GameCompatibility` applies the mapping automatically when the CLI or desktop shell opens a disc; `--fix-mode`/`--no-game-fixes` and the per-game override in Settings provide explicit control. The 3,000-frame Alone boot hash is unchanged with `FIX_BIT_TIMING_6` applied.
 
@@ -299,7 +364,132 @@ bonus discs with no data track, not game images. See
 [`GameDatabase.md`](GameDatabase.md) for the schema and the `gamedb` contribution
 workflow.
 
-### 5.1 In-app compatibility panel (UX-40)
+### 5.1 Built-in per-game overrides
+
+5DO ships a small, curated set of per-game settings overrides. This section is the
+authoritative inventory of settings that ship with the application; user-created
+`GameProfiles` and `GameOverrides` are not listed here. For settings that support every
+layer, precedence is an explicit per-game override, then a stored game profile, then a
+built-in automatic override or recommendation, then the global setting.
+
+#### 5.1.1 Curated timing and presentation recommendations
+
+Release bundles ship loose seed files under `game-configs/` for only the titles that
+need special configuration: one `<GAMEID>.json` per covered game ID. Source seed files
+live in `src/FiveDo.Host/GameConfigs/` and are not embedded in the executable. On
+startup 5DO copies each missing seed to
+`<data-directory>/game-configs/<GAMEID>.json` without overwriting existing user files.
+The user file is the editable source of truth for that game and contains `schemaVersion`,
+`gameId`, optional `title`, optional seed tracking (`seedRevision` and
+`seedRecommendationHash`), `recommended` (the built-in timing/overscan recommendation),
+`overrides` (per-game settings UI/CLI preferences, which may also carry seeded defaults
+such as Street Fighter II's 250 ms audio sync), and optional `profile`, `inputProfile`,
+and `discPatchProfile` sections. Editing `recommended` changes the automatic
+recommendation for that game; removing it disables the bundled default for that game.
+When a later release increments `seedRevision`, startup updates `recommended` only if it
+still matches the stored seed hash and merges newly seeded `overrides` fields into any
+currently unset override slots. Existing user-set override values, `profile`,
+`inputProfile`, `discPatchProfile`, and unknown fields are preserved. The override merge
+runs once per seed revision, so clearing an applied override later is not undone until a
+future revision ships. Older unmarked user files are left untouched unless they exactly
+match a known pre-release seed recommendation or the current seed recommendation; such
+untouched copies are upgraded to the current revision and receive new seeded overrides
+once while preserving unknown fields and all user sections.
+
+`GameTuningRecommendations` loads the bundled seed files at startup for the
+Compatibility catalog and title matching. The runtime applies the loaded `<data>` file's
+`recommended` section when **AutoGameFixes** is enabled and the game has no stored
+`profile`; **AutoGameFixes** is on by default and can be changed in **Settings >
+Emulation > Apply built-in per-game fixes and configuration automatically**. The
+Compatibility panel shows and can persist the same values. A per-game `overrides` field,
+a stored profile, or disabling **AutoGameFixes** opts out; live settings are never
+mutated by the automatic path.
+
+| Title | 4DO game ID(s) | Built-in setting |
+|---|---|---|
+| AutoBahn Tokio | `7DF1AD3E`, `634269C2` (demo) | ARM timing `Arm60Datasheet`; CEL timing `OperaBusy`; other timings default |
+| Eye of Typhoon, The | `F172CAB6`, `52B81082`, `11E49BBD` | Overscan `Left=4, Top=0, Right=9, Bottom=6` native pixels (the snow-stage stale strip reaches native column 311 on the right and extends to 6 bottom rows) |
+| Super Street Fighter II Turbo/X | `07C32F10`, `5282889F`, `CE57F905`, `DBB419FA`, `7340307E` | CEL timing `FreeDoCompatible` (keeps the character/title intro synced with its audio even under the Accuracy profile); Overscan `Left=16, Top=8, Right=16, Bottom=8` native pixels (hides the 320x240 frame borders around the 288x224 active game image); seeded per-game override `audioSyncMilliseconds=250` (delays host audio playback by 250 ms) |
+
+#### 5.1.2 Compatibility fix masks
+
+`GameDatabase.xml` carries `fixMode` on these records, and `GameCompatibility` mirrors
+the same IDs in its fallback table. Flag behavior is defined in the table at the top of
+section 5.
+
+| Title | 4DO game ID(s) | Fix mode |
+|---|---|---|
+| Crash 'n Burn | `F3AF1B13` (JP), `217344B0` (US) | `BitTiming1` (`0x00000001`) |
+| Super Street Fighter II Turbo | `07C32F10` (US), `5282889F` (EU), `DBB419FA` (CA-US) | `BitTiming2` (`0x00000002`) |
+| Super Street Fighter II X - Grand Master Challenge | `7340307E` (JP) | `BitTiming2` (`0x00000002`) |
+| DinoPark Tycoon | `CB8EE795` (US) | `BitTiming3` (`0x00000004`) |
+| Microcosm | `1A370EBA` (JP), `B35C911D` (US) | `BitTiming5` (`0x00000010`) |
+
+#### 5.1.3 Input-device overrides
+
+`GameDatabase.xml` `inputDevices` values replace the default eight-joypad layout.
+Omitted ports remain joypads, and the layout is one-based (`1=...` is controller port 1).
+`GameControlDefaults` parses these specs and applies them before the global input layout.
+
+| Title | 4DO game ID(s) | Port layout |
+|---|---|---|
+| Corpse Killer | `4A39F30D` (US), `F47EE24A` (JP) | `1=joypad,2=lightgun` |
+| Crime Patrol | `E8FBE61C` (US) | `1=joypad,2=lightgun` |
+| Crime Patrol Arcade CD-ROM | `D49FDCB0` (US) | `1=arcade-lightgun` |
+| Demolition Man | `C50DEBA2` (JP), `CF43E695` (US) | `1=joypad` |
+| Drug Wars | `F3BB8F83` (US) | `1=joypad,2=lightgun` |
+| Last Bounty Hunter, The | `F59975A5` (US) | `1=joypad,2=lightgun` |
+| Mad Dog II - the Lost Gold | `A9444052`, `EB5821D5` (US) | `1=joypad,2=lightgun` |
+| Mad Dog II - the Lost Gold (Arcade) | `DAF9F54F` (US) | `1=arcade-lightgun` |
+| Mad Dog McCree | `9B55D282` (US) | `1=joypad,2=lightgun` |
+| Orbatak (Arcade) | `B6B3F5B2` (US) | `1=orbatak-trackball` |
+| Shootout at Old Tucson (Arcade) | `EA068273` (US) | `1=arcade-lightgun` |
+| Shootout at Old Tucson Arcade CD-ROM | `1E239D63` (US) | `1=arcade-lightgun` |
+| Space Pirates | `07D402D1` (US) | `1=joypad,2=lightgun` |
+| Who Shot Johnny Rock | `98440C80` (US) | `1=joypad,2=lightgun` |
+
+`GameControlDefaults` also has title-prefix fallbacks for alternate library titles that
+do not resolve to a database record: **Crime Patrol 2** uses
+`1=joypad,2=lightgun`, **Orbatak** uses an Orbatak trackball on port 1, and **The Last
+Bounty Hunter** uses `1=joypad,2=lightgun`. The other known prefixes mirror the database
+layouts above.
+
+#### 5.1.4 BIOS overrides
+
+A user BIOS override wins first. Otherwise `BiosLibrary.SelectForGame` uses the database
+`bios`/`bios2` fields, then the filename-based `BiosGameRequirements` rules. The table
+below lists every explicit title override.
+
+| Game | Match | BIOS |
+|---|---|---|
+| Powers Kingdom (Europe) | Database `bios` on `14F7638D` | Panasonic FZ-10E (Anvil) — `a48e6746bd7edec0f40cff078f0bb19f` |
+| Powers Kingdom (Europe) | Filename fallback | Same Panasonic FZ-10E (Anvil) BIOS |
+| Worldcup Super Stadium | Database `bios`/`bios2` on `56927592` | Panasonic FZ-10J — `20706f726c22d79d3c385e215d7428e2`; BIOS2 Panasonic FZ-1J Kanji font — `c23fb5d5e6bb1c240d02cf968972be37` |
+| Slayer (Europe) | Filename fallback | Panasonic FZ-1 — `f47264dd47fe30f73ab3c010015c155b` |
+| Slayer (USA) | Filename fallback | Panasonic FZ-10 — `51f2f43ae2f3508a14d9f56597e2d3ce` |
+
+Separately, titles whose database name or filename contains `Arcade` are eligible for
+patched/No-RSA arcade BIOS images during automatic selection.
+
+#### 5.1.5 Compatibility-panel-only recommendations
+
+The compatibility catalog (`docs/data/compatibility.json`) can show additional
+recommendations that are not automatic startup overrides. They are applied only when the
+user chooses **Apply Recommended Settings** in **Disc > Compatibility...**.
+
+- **Jurassic Park Interactive** — CEL timing `OperaBusy`.
+- **PAL1 region** — all-European catalog titles *Immercenary*, *John Madden NFL
+  Football*, *Remute 3D*, *Striker - World Cup Special*, *True Golf Classics - Pebble
+  Beach Golf Links*, and *We Got It*.
+- **Unanimous-evidence BIOS** — *Ishida Yoshio Kudan no Igo Seiha*, *Konpeki no Kantai*,
+  *Mirai Shounen Conan - Digital Library*, *Olympic Summer Games*, *Orbatak*, and
+  *Slayer* recommend Panasonic FZ-10 (`panafz10`); *Worldcup Super Stadium* recommends
+  Panasonic FZ-10J (`panafz10j.bin`).
+- **Catalog-note input inference** — *Crime Patrol*, *Mad Dog II - the Lost Gold*,
+  *Orbatak*, and *Shootout at Old Tucson*. The automatic database layouts in §5.1.3 are
+  more specific where both exist.
+
+### 5.2 In-app compatibility panel (UX-40)
 
 **Disc > Compatibility...** opens the panel for the current game. The data comes from the
 embedded copy of `docs/data/compatibility.json`, which carries the playability-ledger
@@ -328,25 +518,27 @@ The recommendation is deliberately conservative:
 - **Input** is inferred only from explicit lightgun, arcade-lightgun, mouse, flightstick,
   or trackball notes.
 - **CEL** is `OperaBusy` for Jurassic Park Interactive and for AutoBahn Tokio (with
-  `Arm60Datasheet`), matching [KnownIssues.md](KnownIssues.md).
+  `Arm60Datasheet`), matching [KnownIssues.md](KnownIssues.md); the Super Street Fighter
+  II Turbo/X family uses `FreeDoCompatible` (§5.1.1).
 - **ARM timing** is `Arm60Datasheet` only for AutoBahn Tokio; all other titles keep the
   FreeDO-compatible default.
-- **Overscan** is a 4-pixel left, 4-pixel right, and 4-pixel bottom native-pixel crop for
+- **Overscan** is a 4-pixel left, 9-pixel right, and 6-pixel bottom native-pixel crop for
   The Eye of Typhoon variants (game IDs `F172CAB6`, `52B81082`, and `11E49BBD`), hiding
-  the game's CRT overscan edge pixels without changing emulation.
+  the game's CRT overscan edge pixels (including the snow-stage stale strip across native
+  columns 311-319 and the bottom rows) without changing emulation. The Super Street
+  Fighter II Turbo/X family uses a 16-pixel left, 8-pixel top, 16-pixel right, and
+  8-pixel bottom crop, removing the black borders around the 288x224 active image.
+- **Audio playback sync** is seeded as a per-game override of `250` ms for the Super
+  Street Fighter II Turbo/X family (`07C32F10`, `5282889F`, `CE57F905`, `DBB419FA`,
+  `7340307E`); positive values delay host audio playback.
 - **Fix mode** comes from the existing game-ID database mapping.
 
-**Curated per-game recommendations** are keyed by 4DO game ID in
-`GameTuningRecommendations`:
-
-| Title | 4DO game ID(s) | Recommendation |
-|---|---|---|
-| AutoBahn Tokio | `7DF1AD3E`, `634269C2` (demo) | `Arm60Datasheet` + `OperaBusy` CEL timing; other timings default |
-| Eye of Typhoon, The | `F172CAB6`, `52B81082`, `11E49BBD` | Overscan `Left=4, Top=0, Right=4, Bottom=4` native pixels |
-
-When **AutoGameFixes** is enabled, these recommendations are applied at game start if the
-title has no per-game profile; an explicit profile always wins. The Compatibility panel
-shows the same values.
+**Curated per-game recommendations** are loaded from the editable per-game JSON files in
+`<data-directory>/game-configs/<GAMEID>.json` (seeded from the loose bundled
+`game-configs/` folder) and applied by game ID; §5.1.1 lists every entry. When
+**AutoGameFixes** is enabled, these recommendations are applied at game start if the
+title has no per-game profile; explicit overrides and profiles always win. The
+Compatibility panel shows the same values.
 
 **Apply Recommended Settings** writes only per-game overrides/profile fields. An explicit
 user region, BIOS, input-device, fix-mode, timing, or overscan override is kept and
@@ -535,7 +727,7 @@ Use this table when testing real discs. Record the disc hash/ID, BIOS, build, an
 | Alone in the Dark | USA | `9f7d72bc` | `panafz1` | 0.0.0 | **Pass** | **In-game staircase/room with an upright character; Begin/Resume menu and intro; A pulses leave the intro wait; scripted room movement with save/load roundtrip** | Non-silent DSP output; 10 s peak 20617, RMS ~1.9k | **Works**: D-pad/A change the scene; `Up, Left, A, Down` reaches the menu, A starts the intro; A every 300 frames advances the cutscene; `Up, Left, A, Down, Right` moves the character in the room | The CEL transposition fix restored the character's upright orientation. The media pulse alone does not advance the intro; A input does. The 39,800 movement state roundtrips (`0x44C7576B` -> `0xE490C8C7` twice) | Intro/loading 60 s |
 | Gex | USA/EU | `f73f7d08` | `panafz1` | 0.0.0 | **Pass** | **Attract/level renders at 12,000 frames (3D platform scene with HUD)** | Non-silent DSP output; 10 s peak 29733, RMS ~3.0k/3.1k, 0 clipped | Not yet scripted | 12,000-frame hash `0x6B8760C9`, `PC 0x000876E8`; 0/120-frame save-state roundtrips are deterministic | Not tested |
 | Need for Speed | USA/EU | `9ec810c5` | `panafz1` | 0.0.0 | **Pass** | **Attract/menu renders at 12,000 frames (car FMV and menu)** | Non-silent DSP output; 10 s peak 29951, RMS ~5.3k/5.0k, 0 clipped | Not yet scripted | 12,000-frame hash `0x95730015`, `PC 0x0001055C`; roundtrips deterministic | Not tested |
-| Super Street Fighter II Turbo | USA | `07c32f10` | `panafz1` | 0.0.0 | **Pass** | **Attract demo plays a CPU match (title, character intro, fight, ending) at 2,000-10,000 frames** | Non-silent DSP output; 10 s peak 21248, RMS ~1.6k/1.5k, 0 clipped | Not yet scripted | 12,000-frame transition hash `0x110E7DC5`, `PC 0x00010548`; the 4DO fix mask is `0x2`; roundtrips deterministic | Not tested |
+| Super Street Fighter II Turbo | USA/EU/JP | `07c32f10`, `5282889f`, `ce57f905`, `dbb419fa`, `7340307e` | `panafz1` | 0.0.0 | **Pass** | **Attract demo plays a CPU match (title, character intro, fight, ending) at 2,000-10,000 frames; scripted X/A/D-pad menu sequence reaches Super Battle Round 1** | Non-silent DSP output; 10 s peak 21248, RMS ~1.6k/1.5k, 0 clipped | **Works**: X opens/bypasses the demo and confirms menus, A selects speed/characters, D-pad moves; `docs/scripts/ssf2x-super-battle.txt` reaches Round 1 at 4,080 frames | 12,000-frame transition hash `0x110E7DC5`, `PC 0x00010548`; the compatibility fix mask is `0x2`; curated recommendation keeps FreeDo CEL timing so the intro stays synced with audio under the Accuracy profile and applies the `16,8,16,8` native-pixel overscan crop around the 288x224 active image; roundtrips deterministic | Not tested |
 | Total Eclipse | USA | `09c0efb1` | `panafz1` | 0.0.0 | **Pass** | **Intro/gameplay renders at 12,000 frames (spaceship over terrain)** | Non-silent DSP output; 10 s peak 16382, RMS ~2.8k (mono duplicated), 0 clipped | Not yet scripted | 12,000-frame hash `0x280E8346`, `PC 0x000106A4`; roundtrips deterministic | Not tested |
 | Killing Time | USA (RE1) | `2ddbb4aa` | `panafz1` | 0.0.0 | **Pass** | **Title menu (START/OPTIONS/LOAD GAME) renders at 12,000 frames** | Non-silent DSP output; 10 s peak 32333, RMS ~5.6k/6.4k, 0 clipped | Not yet scripted | 12,000-frame hash `0xF23DE48C`, `PC 0x000A4128`; static menu; roundtrips deterministic | Not tested |
 | Theme Park | USA | `33e5afe4` | `panafz1` | 0.0.0 | **Pass** | **Title/menu screen renders at 12,000 frames** | DSP runs, but the captured 10 s menu is silent (peak 0) | Not yet scripted | 12,000-frame hash `0x55B0AC11`, `PC 0x0002063C`; static menu; roundtrips deterministic | Not tested |
@@ -1855,13 +2047,14 @@ improving presentation configuration and Windows packaging:
 
 - **Eye of Typhoon crop:** The curated recommendation for game IDs `F172CAB6`,
   `52B81082`, and `11E49BBD` is now overscan `Left=4, Top=0, Right=4, Bottom=4` native
-  pixels, covering the right-edge strip as well as the left and bottom edges.
+  pixels, covering the right-edge strip as well as the left and bottom edges (the
+  right-edge crop was widened to 9 in v1.27.0; see §10.35).
 - **Per-game settings:** `GameSettingsOverride.Overscan` adds L/T/R/B overscan fields to
   the per-game settings window and `settings game set|clear --overscan` to the CLI.
   Precedence is per-game override > stored profile > curated recommendation > global;
   an explicit `0,0,0,0` disables the crop. Per-game renderer output selection also
   drives the desktop renderer and output-resolution paths. Right-click menus on library
-  cards (grid/list) and Continue-shelf buttons open **Per-Game Settings...** or **Game
+  cards (grid, list, and coverless list) and Continue-shelf buttons open **Per-Game Settings...** or **Game
   Details...**, and Game Details has a direct **Per-Game Settings...** button.
 - **Windows setup installers:** `packaging/windows/build-installer.ps1` validates bundle
   PE machine types and `PACKAGE.txt` rid/version before compiling with Inno Setup 6.7.1;
@@ -1919,6 +2112,286 @@ architecture verification in the release workflow, and the pre-tag platform-runt
 smoke on Windows arm64, Linux arm64, and macOS arm64 for the same commit; this release
 records the published Windows x64 and Linux x64 runs above.
 
+### 10.34 v1.26.0 four-player encrypted netplay, GDB stub, GPU recording, and TAS quality (2026-12-18)
+
+**Windows x64 and Linux x64:** v1.26.0 adds 2-4 player lockstep with read-only spectator
+slots, host-relayed inputs/hashes, per-player delays, lobby protocol v2 rendezvous/relay
+control with signed/replay-protected UDP and challenge-response TCP relay auth, and
+end-to-end P-256 ECDH + AES-256-GCM transport (TLS room secret in lobby sessions or
+`--netkey` direct-IP pre-shared authentication; explicit `--plaintext-lan` opt-out). It
+adds the opt-in loopback ARM60 GDB stub (`run --gdb`, Settings schema 17), the Windows
+Direct3D 11 GPU zero-copy hardware H.264 MP4 backend with FFmpeg fallback and per-frame
+statistics (`--record-backend gpu`, schema 18), and the TAS movie editing/verification/
+desktop-playback quality pass. The reconnect-accounting fix rebases join progress onto the
+host state frame; chat re-sequencing, spectator malformed-traffic isolation, lobby punch
+mapping checks, control-handshake timeouts, GPU encoder resource handling, and GDB
+host-operation deadlock avoidance are covered by regression tests. No save-state format
+changed; the 414-title unique baseline, 50/50 differential panel, and 375/378
+beyond-title result carry forward.
+
+| Check | Result |
+|---|---|
+| `dotnet build 5DO.sln -c Debug/Release` | 0 warnings, 0 errors |
+| Full Debug and Release suites | **3,460/3,460** each |
+| `dotnet format --verify-no-changes` | clean |
+| `jb inspectcode --severity=WARNING` | 0 results |
+| `mkdocs build --strict` and compatibility-site data check | success |
+| Desktop `--smoke-test` | `FRONTEND SMOKE OK 1.26.0`; marker written only with `--smoke-output` |
+| CI run | <https://github.com/purelogiccode/5DO/actions/runs/50235084036> passed on `84cdca51` |
+| Docs run | <https://github.com/purelogiccode/5DO/actions/runs/50233980686> passed on `b4a7518a` (docs content unchanged by the lockfile follow-up) |
+| Platform runtime run | <https://github.com/purelogiccode/5DO/actions/runs/50235083756> passed on `84cdca51` |
+| Release run | <https://github.com/purelogiccode/5DO/actions/runs/50236894665> published **19 assets** |
+| Published checksums | **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` entries verify from a clean download (0 mismatches) |
+| Published bundles | `5do-1.26.0-win-x64.zip` and `5do-1.26.0-linux-x64.tar.gz` report `5DO 1.26.0`, pass `selftest` 15/15, and write `FRONTEND SMOKE OK 1.26.0` (Windows x64; WSL Ubuntu 22.04 + Xvfb) |
+
+The `5do-1.26.0-win-x64.zip` SHA-256 is
+`8bbc57c1720c9f168522e37115a18b0c2a888d0e72ed2c61d37db2f70153bfa7` and the
+Linux bundles are `3db3ce3d...` (`linux-x64`) / `2a6f52af...` (`linux-arm64`). The
+release workflow's architecture and documentation checks covered win-x64, win-arm64,
+linux-x64, linux-arm64, and osx-arm64; Linux package builds and smoke tests covered both
+architectures. The AUR `PKGBUILD` carries `pkgver=1.26.0` with the published Linux
+tarball checksums.
+
+### 10.35 v1.27.0 per-game configuration, save states, and audio sync (2026-12-20)
+
+**Pre-tag validation:** v1.27.0 moves per-game settings to
+`<data-directory>/game-configs/<GAMEID>.json` with loose `game-configs/*.json` release
+seeds, seed-revision/hash updates that preserve user edits, and migration from older
+`settings.json` per-game maps, input profiles, and disc-patch profiles. Save slots and
+autosaves now live under `<save directory>/<GAMEID>/` with legacy migration. Per-game
+emulation overrides are expanded, audio playback sync spans -512..512 ms, and the
+Street Fighter II Turbo/X family gets a `16,8,16,8` overscan crop matched by captures of
+all five releases. A post-v1.26.0 deep review hardened per-game config persistence
+(external edits and unknown fields preserved, portable seeding, newer-schema backups,
+duplicate handling), synchronized legacy override setters with the per-game JSON model,
+made profile export/import self-contained, and made the Compatibility panel honor the
+loaded `recommended` section and explicit overrides. A follow-up frame-capture pass
+widened The Eye of Typhoon's right-edge crop from 4 to 9 native pixels after the
+snow-stage snow-fight capture at frame 3210 showed stale content through native column
+311; the bottom crop was subsequently adjusted to 6 (seed revision 3), and unmarked
+pre-release seed copies matching earlier `4,0,4,4`/`4,0,9,4` or current recommendations
+migrate automatically. The five Street Fighter II seeds also ship a 250 ms per-game
+audio playback sync override (seed revision 2). Seed revision increases now merge newly
+seeded override fields into existing user configs once, filling only unset fields while
+preserving user-set overrides and all other sections. The v1.27.0 tag is created and the release workflow publishes the release assets.
+
+| Check | Result |
+|---|---|
+| `dotnet build 5DO.sln -c Debug/Release` | 0 warnings, 0 errors |
+| Full Debug and Release suites | **3,755/3,755** each |
+| `dotnet format --verify-no-changes` | clean |
+| `jb inspectcode --severity=WARNING` | 0 results (JetBrains Inspect Code 2026.3.2) |
+| `mkdocs build --strict` and compatibility-site data check | success |
+| Desktop `--smoke-test` | `FRONTEND SMOKE OK 1.27.0` (source tree with default and persisted `CoverlessList` settings, and extracted win-x64 bundle) |
+| CI and repository workflows | green on `bf78635b`: CI run <https://github.com/purelogiccode/5DO/actions/runs/50657689333>, Docs <https://github.com/purelogiccode/5DO/actions/runs/50657689175>, CodeQL <https://github.com/purelogiccode/5DO/actions/runs/50657689172>, Scorecard <https://github.com/purelogiccode/5DO/actions/runs/50657689121>, Platform runtime validation <https://github.com/purelogiccode/5DO/actions/runs/50657689161> |
+| Local bundle archives | five RID archives (win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64) rebuilt from `bf78635b`; `PACKAGE.txt` 1.27.0/`bf78635b`, required docs/licenses, no stray PDB/XML, PE/ELF/Mach-O architectures, win-arm64 app-local runtime, and macOS MoltenVK/Vulkan loader verified; all ten loose `game-configs/*.json` hashes match in every archive; `SHA256SUMS.txt` verified |
+| Extracted win-x64 bundle | CLI reports `5DO 1.27.0`, passes `selftest` 15/15 and `FRONTEND SMOKE OK 1.27.0`, and passed fresh-data seeding (10 files) with the SF2 250 ms audio-sync override, external-edit/unknown-field preservation, seed-revision updates with one-time seed override merge, the Eye of Typhoon legacy unmarked seed migration to `4,0,9,6`, final-binary CLI validation, and legacy `settings.json` migration; `settings game path --json` resolves the existing/migrated config |
+| Native release assets | `v1.27.0` tag release workflow: macOS DMG, Windows setup installers, Linux packages, `.zsync`, checksum manifests, and published-asset verification |
+
+The five rebuilt bundle SHA-256 hashes are `7414488bf36618c4950168e84a41a63a814c1eb6091c8f51048b41742983a4ca`
+(win-x64), `a7372fa482cc827e2c7d126bad9a5ec38c0533c4e22455da8487d4eb5f6d0631` (win-arm64),
+`5f460ad721b918c56a30731efac5ad639eab8aa05b0ae35f0dfdd8ddb8e6696d` (linux-x64),
+`a6c50d6f2d23f7b5a6c58249e36e4002041973471a9589b04912c5d1316f0023` (linux-arm64), and
+`f5745dd2abfe7ee7d7ff716b488c17b1c4839a91e800fac4a209a8d53b1dbcf8` (osx-arm64).
+
+### 10.36 Windows native OpenGL child surface and flip-model presentation (2026-12-22, issue #33)
+
+**Host:** Windows 11 Pro (build 26300), Ryzen 9 7900, NVIDIA RTX 4070 (driver 621.47,
+OpenGL 3.3 core context from `WGL_ARB_create_context`, 165 Hz display), 2026-12-22.
+
+The issue #33 reproduction had two WGL consumers inside one Avalonia window: the
+library UI and the emulated picture shared Avalonia's single WGL swapchain, so an
+injected `opengl32.dll` (ReShade-style) post-processed the library, and fullscreen
+present was GDI-composed. The Windows OpenGL presenter now owns a native click-through
+child HWND and WGL context. When `WGL_NV_DX_interop` is available (verified
+`WGL_NV_DX_interop2` on the RTX 4070), the frame is copied into a shared Direct3D 11
+texture and presented through `DXGI_SWAP_EFFECT_FLIP_DISCARD` (`vsync` uses sync
+interval 1; VRR/`Vsync=false` uses interval 0 with `AllowTearing`). The WGL
+`SwapBuffers` child-window and off-screen injector-hook paths remain as fallbacks; a
+local `opengl32.dll` proxy keeps its WGL swap hook, and the UI prefers Avalonia ANGLE
+in that case.
+
+| Check | Result |
+|---|---|
+| `--gl-probe` 320x240 Accurate, default Windows path | `ok=true`, `DXGI flip-model`, 0 different pixels, CPU/GPU hash `0xF84185C5` (`4165043653`), no vertical flip in the GL capture, present mean 0.45-0.51 ms, 0 renderer bytes/frame |
+| `--gl-probe` 320x240 Accurate, `FIVEDO_GL_PRESENT=wgl` | `ok=true`, `WGL_EXT_swap_control`, child-window `SwapBuffers`, 0 different pixels, hash `0xF84185C5`, present mean 0.26-0.29 ms, 0 renderer bytes/frame |
+| `--gl-probe` 320x240 Accurate, local `opengl32.dll` proxy present | `ok=true`, `DXGI flip-model + WGL swap hook`, 0 different pixels, 0 renderer bytes/frame |
+| `--gl-probe` 320x240 Accurate, `--gl-backend angle` | `ok=true`, OpenGL ES 3.0, `EGL_KHR_swap_interval`, 0 different pixels, hash `0xF84185C5`, present mean 0.19-0.22 ms, 0 renderer bytes/frame |
+| `--gl-probe` 3840x2160 sharp-bilinear, offscreen | `ok=true`, present mean 0.087-0.126 ms / p99 0.128-0.322 ms, GPU mean 0.142-0.145 ms / p99 0.147 ms, 0 renderer bytes/frame |
+| `--gl-probe` 640x480 sharp-bilinear, on-screen flip-model | `ok=true`, present mean 0.42-0.87 ms (includes the WGL/WGL-DXGI/d3d11 copy and Present), p99 0.55 ms, 0 renderer bytes/frame |
+| Theme Park (US ISO, `panafz1.bin`), fullscreen desktop runs, clean host | Child surface starts (`DXGI flip-model`, `WGL_DX_interop True`), game renders upright in an OS-level fullscreen capture (`theme PARK` logo readable), live window resize, `--fullscreen`, and `--library` runs complete without presenter failure; display cadence 59.91-59.95 Hz across consecutive 300-present windows, p50 16.56-16.73 ms, p95 17.40-19.34 ms, p99 18.04-21.44 ms; no long frame at the 10 s DirectInput re-enumeration |
+| PresentMon 2.6.1, Theme Park `--fullscreen`, vsync (12 s) | 713/716 presents `Hardware Composed: Independent Flip`, 3 startup `Composed: Flip`; `SyncInterval=1`, `PresentFlags=0`, `AllowsTearing=0`; `MsBetweenPresents` mean 16.68 ms, std 1.84, p99 20.16; `MsBetweenDisplayChange` p50 18.19 ms (18.2/12.1 ms snapping); `MsUntilDisplayed` p50 4.77 ms |
+| PresentMon 2.6.1, Theme Park `--fullscreen`, VRR (12 s) | 717/717 presents `Hardware: Independent Flip`, `SyncInterval=0`, `PresentFlags=512`, `AllowsTearing=1`; `MsBetweenPresents` mean 16.69 ms, std 1.23, p99 19.39; `MsBetweenDisplayChange` mean 16.69 ms, p50 16.64, p95 19.18, p99 20.58 (smooth, no 18.2/12.1 ms snapping); `MsUntilDisplayed` p50 3.59 ms |
+| `--library` with `DiscPath` configured | library opens with no `Disc opened`/`Emulation started` lines; an explicit disc argument still starts |
+
+The native OpenGL surface retries an intermittent NVidia `wglMakeCurrent` failure once
+before rebuilding the context, and a geometry/visibility update that fails triggers the
+existing OpenGL recovery path (watchdog/CPU fallback). The child surface is outside
+Avalonia's compositor, so overlays drawn over the video rectangle are obscured (same
+limitation as the native Direct3D 11 and Vulkan child surfaces). The `--gl-probe`
+off-screen path intentionally skips presentation so its present statistic measures the
+renderer pass.
+
+The Theme Park pacing pass also removed two host-side stalls without touching emulation:
+`CoreRunner` submits the completed frame before rewind-history capture and
+`FrameCompleted` callbacks, and the Windows DirectInput source performs its 10 s hot-plug
+re-enumeration on a background worker. Per-frame diagnostics before the input change
+measured a 44.4 ms `PbusSource.GetPbusData` call on the 10 s boundary (the synchronous
+`IDirectInput8::EnumDevices` call); after the change, clean fullscreen runs show no
+corresponding frame spike. Debug/Release builds complete with 0 warnings, the full suite
+passes 3,777/3,777 in both configurations, `dotnet format --verify-no-changes` is clean,
+and `jb inspectcode --severity=WARNING` reports 0 findings.
+
+The first DXGI bridge revision used `CopyResource` from the interop texture into the
+flip-model back buffer. Because the WGL default framebuffer is bottom-up while the DXGI
+back buffer is top-down, that displayed the picture upside down even though the GL
+readback parity probe reported `verticalFlip: false` (the probe read the GL framebuffer,
+not the DXGI back buffer). `PresentFlipSwapchain` now runs a point-sampled full-screen
+D3D11 blit with flipped V into the back buffer before `Present`; an OS-level fullscreen
+screen capture of Theme Park after the change shows the intro upright, presentation stays
+on the DXGI flip-model path, and the 320x240 GL parity capture remains pixel-identical
+(`0xF84185C5`). The PresentMon 2.6.1 rows above were recorded on the same flip-model
+swapchain and `Present` parameters before the blit change; the blit only replaces the
+back-buffer copy, and post-change cadence logs match the same ~59.9 Hz / p99 18-20 ms
+pacing. Window resize regenerates the interop texture, shader resource view, and back
+buffer render target view without a presenter failure.
+
+### 10.37 v1.28.0 release validation (2026-12-22)
+
+**Pre-tag validation:** v1.28.0 ships the Windows native OpenGL child surface and DXGI
+flip-model presentation (issue #33), `--library`, frame-submission and DirectInput
+pacing fixes, dependency updates, and the post-v1.27.0 deep-review fixes. No save-state
+format or recorded compatibility baseline changed; the 414-title unique baseline, 50/50
+differential panel, and 375/378 beyond-title result carry forward.
+
+| Check | Result |
+|---|---|
+| Debug/Release build | 0 warnings, 0 errors |
+| Unit/integration suites | **3,788/3,788** in Debug and **3,788/3,788** in Release |
+| Formatting | `dotnet format 5DO.sln --verify-no-changes` clean |
+| Inspect Code | `jb inspectcode 5DO.sln --severity=WARNING` 0 findings |
+| Docs | `mkdocs build --strict` and `python tools/generate-compat-site.py --check` success |
+| Windows `--gl-probe` | default DXGI flip-model, `FIVEDO_GL_PRESENT=wgl`, local `opengl32.dll` proxy, and `--gl-backend angle` paths all `ok=true`, zero different pixels against the CPU oracle |
+| Desktop smoke | `FRONTEND SMOKE OK 1.28.0` |
+| CI/docs/CodeQL/Scorecard | CI run [`51083743737`](https://github.com/purelogiccode/5DO/actions/runs/51083743737), Docs [`51083743248`](https://github.com/purelogiccode/5DO/actions/runs/51083743248), CodeQL [`51083743109`](https://github.com/purelogiccode/5DO/actions/runs/51083743109), and Scorecard [`51083743220`](https://github.com/purelogiccode/5DO/actions/runs/51083743220) passed on `a3be3ce5` |
+| Platform runtime | [`51083743512`](https://github.com/purelogiccode/5DO/actions/runs/51083743512) passed on `a3be3ce5` (Linux arm64, Windows arm64, macOS arm64) |
+| Release assets | [`v1.28.0`](https://github.com/purelogiccode/5DO/releases/tag/v1.28.0) release workflow [`51091341962`](https://github.com/purelogiccode/5DO/actions/runs/51091341962) published 19 assets (five bundles, macOS DMG, both Windows setup installers, Linux `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak, both checksum manifests); **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64 bundle reports `5DO 1.28.0`, passes `selftest` (`ok=true`) and `FRONTEND SMOKE OK 1.28.0`, and contains 0 PDB/XML files; AUR `PKGBUILD` updated to 1.28.0 checksums (`288485f5...` x64, `a8362ea4...` arm64) |
+
+### 10.38 v1.28.1 release validation (2026-12-22)
+
+**Pre-tag validation:** v1.28.1 is a maintenance release on top of v1.28.0. It changes
+Escape to a three-step shortcut, fixes save/load while the core thread is stopping
+(#71232) and corrupt-disc errors during netplay joins (#71195), and confirms the OpenAL
+shutdown warning (#71231) is routed through `WithoutBugReport()`. No save-state format or
+recorded compatibility baseline changed; the 414-title unique baseline, 50/50
+differential panel, and 375/378 beyond-title result carry forward.
+
+| Check | Result |
+|---|---|
+| Debug/Release build | 0 warnings, 0 errors |
+| Unit/integration suites | **3,792/3,792** in Debug and **3,792/3,792** in Release |
+| Formatting | `dotnet format 5DO.sln --verify-no-changes` clean |
+| Inspect Code | `jb inspectcode 5DO.sln --severity=WARNING` 0 findings |
+| Docs | `mkdocs build --strict` and `python tools/generate-compat-site.py --check` success |
+| Desktop smoke | `FRONTEND SMOKE OK 1.28.1` |
+| CI/docs/CodeQL/Scorecard | CI run [`51139525478`](https://github.com/purelogiccode/5DO/actions/runs/51139525478), Docs [`51139525509`](https://github.com/purelogiccode/5DO/actions/runs/51139525509), CodeQL [`51139525349`](https://github.com/purelogiccode/5DO/actions/runs/51139525349), and Scorecard [`51139525179`](https://github.com/purelogiccode/5DO/actions/runs/51139525179) passed on `740da42b` |
+| Platform runtime | [`51139525213`](https://github.com/purelogiccode/5DO/actions/runs/51139525213) passed on `740da42b` (Linux arm64, Windows arm64, macOS arm64) |
+| Release assets | [`v1.28.1`](https://github.com/purelogiccode/5DO/releases/tag/v1.28.1) release workflow [`51139531773`](https://github.com/purelogiccode/5DO/actions/runs/51139531773) published 19 assets (five bundles, macOS DMG, both Windows setup installers, Linux `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak, both checksum manifests); **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64 bundle reports `5DO 1.28.1`, passes `selftest` (`ok=true`) and `FRONTEND SMOKE OK 1.28.1`, and contains 0 PDB/XML files |
+
+The published 1.28.1 Linux tarball SHA-256 values are
+`2fae95c2cc87b888770f1487525ed1fcf5b4b5eeaf1714e489b5b413fa4878fc` (linux-x64) and
+`5da5182261e4ee4b57159ff30ab47735f3d5964db979ee56d8e8494bbfec12ff` (linux-arm64).
+
+### 10.39 v1.28.2 release validation (2026-12-22)
+
+**Pre-tag validation:** v1.28.2 fixes ReShade overlay mouse input on the default Windows
+DXGI flip-model OpenGL path (#34). The local `opengl32.dll` proxy's WGL drawable is now
+a visible child of the Avalonia top-level at the game-surface bounds immediately behind
+the DXGI present window, so ReShade resolves its render HWND with `EnumChildWindows` and
+maps cursor coordinates with `ScreenToClient`; the custom window procedure also uses
+`DefWindowProcW`. No save-state format or recorded compatibility baseline changed; the
+414-title unique baseline, 50/50 differential panel, and 375/378 beyond-title result
+carry forward.
+
+| Check | Result |
+|---|---|
+| Debug/Release build | 0 warnings, 0 errors |
+| Unit/integration suites | **3,792/3,792** in Debug and **3,792/3,792** in Release |
+| Formatting | `dotnet format 5DO.sln --verify-no-changes` clean |
+| Inspect Code | `jb inspectcode 5DO.sln --severity=WARNING` 0 findings |
+| Docs | `mkdocs build --strict` and `python tools/generate-compat-site.py --check` success |
+| Windows ReShade proxy probe | `--gl-probe` with ReShade 6.9.0 as local `opengl32.dll`: `ok=true`, `DXGI flip-model + WGL swap hook`, 0 renderer bytes/frame; the WGL drawable is a visible child of the Avalonia top-level at the same bounds as the present child and behind it in Z-order |
+| Desktop smoke | `FRONTEND SMOKE OK 1.28.2` |
+| CI/docs/CodeQL/Scorecard | Docs [`51157729628`](https://github.com/purelogiccode/5DO/actions/runs/51157729628), CodeQL [`51157729999`](https://github.com/purelogiccode/5DO/actions/runs/51157729999), and Scorecard [`51157729436`](https://github.com/purelogiccode/5DO/actions/runs/51157729436) passed on `527f8e42`; CI [`51157731256`](https://github.com/purelogiccode/5DO/actions/runs/51157731256) has all non-macOS jobs passed with the macOS `Build and test` job queued on GitHub-hosted runner capacity at publication |
+| Platform runtime | [`51157729208`](https://github.com/purelogiccode/5DO/actions/runs/51157729208) passed on `527f8e42` (Linux arm64, Windows arm64, macOS arm64) |
+| Release assets | [`v1.28.2`](https://github.com/purelogiccode/5DO/releases/tag/v1.28.2) release workflow [`51157736171`](https://github.com/purelogiccode/5DO/actions/runs/51157736171) published 19 assets (five bundles, macOS DMG, both Windows setup installers, Linux `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak, both checksum manifests); **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64 bundle reports `5DO 1.28.2`, passes `selftest` (`ok=true`) and `FRONTEND SMOKE OK 1.28.2`, and contains 0 PDB/XML files; AUR `PKGBUILD` updated to 1.28.2 checksums (`7d82589b...` x64, `7e3f527b...` arm64) |
+
+### 10.40 v1.28.3 release validation (2026-12-27)
+
+**Pre-tag validation:** v1.28.3 is a crash-report and dependency maintenance release on
+top of v1.28.2. It fixes the Windows desktop DirectInput enumeration-worker shutdown
+`ThreadStateException` (#71391) and the CLI `--hardware-dump` `ObjectDisposedException`
+when trace writers were already closed (#71386), hardens the secure-token process drain
+for slow runners, and updates CHDSharp 1.7.10, Meziantou.Analyzer 3.0.365, and
+Roslynator.Analyzers 5.1.1. No save-state format or recorded compatibility baseline
+changed; the 414-title unique baseline, 50/50 differential panel, and 375/378
+beyond-title result carry forward.
+
+| Check | Result |
+|---|---|
+| Debug/Release build | 0 warnings, 0 errors |
+| Unit/integration suites | **3,797/3,797** in Debug and **3,797/3,797** in Release |
+| Formatting | `dotnet format 5DO.sln --verify-no-changes` clean |
+| Inspect Code | `jb inspectcode 5DO.sln --severity=WARNING` 0 findings |
+| Docs | `mkdocs build --strict` and `python tools/generate-compat-site.py --check` success |
+| Desktop smoke | `FRONTEND SMOKE OK 1.28.3` |
+| CI/docs/CodeQL/Scorecard | CI [`52212232491`](https://github.com/purelogiccode/5DO/actions/runs/52212232491), Docs [`52212232489`](https://github.com/purelogiccode/5DO/actions/runs/52212232489), CodeQL [`52212232361`](https://github.com/purelogiccode/5DO/actions/runs/52212232361), and Scorecard [`52212232358`](https://github.com/purelogiccode/5DO/actions/runs/52212232358) passed on `d6c6a616` |
+| Platform runtime | [`52212232377`](https://github.com/purelogiccode/5DO/actions/runs/52212232377) passed on `d6c6a616` (Linux arm64, Windows arm64, macOS arm64) |
+| Release assets | [`v1.28.3`](https://github.com/purelogiccode/5DO/releases/tag/v1.28.3) release workflow [`52217462428`](https://github.com/purelogiccode/5DO/actions/runs/52217462428) (attempt 2 after a macOS runner queue cancellation) published 19 assets (five bundles, macOS DMG, both Windows setup installers, Linux `.deb`/`.rpm`/AppImage+`.zsync`/Flatpak, both checksum manifests); **17/17** `SHA256SUMS.txt` and **8/8** `SHA256SUMS-linux.txt` entries verified with 0 mismatches; extracted win-x64 bundle reports `5DO 1.28.3`, passes `selftest` (`ok=true`) and `FRONTEND SMOKE OK 1.28.3`, and contains 0 PDB/XML files; AUR `PKGBUILD` updated to 1.28.3 checksums (`2aaec119...` x64, `21b10dc2...` arm64) |
+
+The published 1.28.3 Linux tarball SHA-256 values are
+`2aaec11940f04f560c9480959e2980a9b07d86465b2b71fff8d75ebcb3d4526e` (linux-x64) and
+`21b10dc2788607c22f592fb14a494614e17de47d2ec1b9c8130e25dbf5ac4dac` (linux-arm64).
+
+### 10.41 3DO M2 sibling core (research branch, 2027-01-01)
+
+The pure C# `FiveDo.M2` sibling core on `research/3do-m2-core` (latest commit
+`d1656570`, 245 M2 tests, 3,700 solution tests on the branch, machine state version 30)
+is validated with local user-supplied MAME sets/CHDs, home BIOS, and prototype media;
+no copyrighted media is committed and media-gated tests skip cleanly when absent.
+The core is a standalone library/benchmark/test track and is **not yet integrated** into
+the 5DO desktop UI, CLI, library catalog, or release bundles (`M2-D` in
+[ImplementationPlan.md](ImplementationPlan.md) §2.9). MAME 0.289 is the behavioral
+oracle; MiSTer GPL-3 and Portfolio OS material are behavioral references only.
+
+| Konami M2 set | Validated on the C# core | Remaining |
+|---|---|---|
+| `polystar` — Tobe! Polystars | Boot/attract through 15 s pixel-identical to MAME; coin/start/stage 1 gameplay; save/resume and audio checkpoints | Deeper gameplay/NVRAM persistence; full real-time headroom (~0.91–0.95x) |
+| `totlvice` — Total Vice (EBA) | Attract, level select, STORE ROBBERY gameplay and YMZ/DSPP/CD-DA audio through 40 s with MAME parity (~1.10x real time); regional AAB/JAD/UAC/AAC/EAC shared stop points and save/resume | Regional dumps/protection and long-run gameplay/audio transitions; deeper NVRAM |
+| `btltryst` — Battle Tryst | Attract/gameplay; MPEG-1 FMV from ~15.2 s (~30 pictures/s, zero decode errors) and FMV checkpoints; character select/VS/Stage 1 gameplay; service-menu BOOKKEEPING clock; 15–18 s opening audio | Remaining service pages, longer audio, deeper gameplay, NVRAM persistence |
+| `heatof11` — Heat of Eleven '98 | Attract; Brazil and Japan team-select paths through match kickoff (dual-CPU interleave fix); service-menu SYSTEM CLOCK; 40–65 s audio hashes | Moving-gameplay MAME audio parity once input-frame injection is exact; remaining service pages/longer gameplay |
+| `evilngt` / `hellngt` — Evil Night / Hell Night | Attract; coin/start, Course Select, Chapter 1, light-gun gameplay/reload/continue/game-over (through 80 s / 104 s); service-menu SYSTEM CLOCK; 40–65 s audio captures (Evil aligned ~0.99; Hell no-trigger exact through 55–57.5 s) | Richer aim/P2 reload behavior, 512x384 ArcRes gameplay checks, longer audio windows |
+| `World Soccer Championship JAA` | Raw cue/bin with Heat board config pins DEVICE CHECK (`VER.: JAA`) and black-screen checkpoints at 5/10/12 s | Matching boot/protection media or shared stopping-point confirmation |
+
+Home FZ-35S / prototype track: the verified FZ-35S BIOS boots through DIPIR, OperaFS,
+and `System.m2`; signed `ponponland` reaches 640x480 interlaced banner/attract/Start+A
+menu checkpoints with save/resume parity; LCCD CD data/audio/subcode/speed-pitch,
+SplitterJr RTC/NVRAM, MicroSlot/PCMCIA, CDE DMA/GPIO/unique-ID, control-port pods
+(1–4 M2 pads, mouse, glasses, analog stick, steering wheel, light gun, splitter,
+keyboard), and TE compressed/regular `TEXLOAD` are implemented. Oldsmobile disc 2 boots
+partially; unsigned `multimega`/`poly-wip4`/`shootr2d` stop at the retail-RSA `Please
+Wait` screen; `imsa racing.chd` is a 16-byte-shifted dump and Oldsmobile disc 1 is
+missing/nodump. Physical/signed MicroCard/PCMCIA media validation, host-side pad audio
+routing, PAL/vertical interpolation, and EEPROM/NVRAM behavior remain open.
+
+Performance: Polystars ~0.91–0.95x and Total Vice ~1.10x real time on the dev x64 host;
+Evil Night, Hell Night, Heat of Eleven, and World Soccer remain below real time (local
+30 s runs roughly 59–79 s wall in the 2026-12-31 measurements; interpreter fallback
+around PO/TLB-heavy paths is a remaining target). Full evidence, hashes, oracle
+commands, and gaps: [Create3doM2Core.md](Create3doM2Core.md),
+[M2MpegDesign.md](M2MpegDesign.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`,
+`tools/m2-oracle/README.md`, and `tests/FiveDo.Tests/M2/`.
+
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
 The data track of each CHD was extracted to ISO with `5do disc dump`, then run with
@@ -1960,7 +2433,7 @@ Local corpus (user-provided, not distributed; see [`TestCorpus.md`](TestCorpus.m
 Suggested additional coverage:
 
 - A CD-streaming title with FMV/audio.
-- A title with a known 4DO fix flag not represented above.
+- A title with a known fix flag not represented above.
 - A homebrew/test disc if available.
 
 ---

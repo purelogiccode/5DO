@@ -78,3 +78,8 @@ site/
 
 # Local agent credentials and machine-specific notes
 AGENTS.local.md
+
+# Local M2 oracle/MAME run outputs
+/cfg/
+/nvram/
+/snap/

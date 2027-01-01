@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/UI-Avalonia-8B44AC" alt="Avalonia">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey" alt="Windows, Linux, and macOS">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-FreeDO%20modified%20LGPL-blue" alt="License: FreeDO modified LGPL"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.25.1-orange" alt="Version 1.25.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.28.3-orange" alt="Version 1.28.3"></a>
 </p>
 
 <p align="center">
@@ -35,61 +35,76 @@
 </p>
 
 > [!IMPORTANT]
-> 5DO is at **v1.25.1**, a deep-review bug-fix and packaging release on top of 1.25.0.
-> It publishes the unsigned Windows x64/arm64 setup installers alongside the portable
-> ZIP bundles: the setup installer restores pre-existing file associations on uninstall
-> and marks installed copies so the in-app updater falls back to the setup installer
-> instead of overwriting an Inno-managed directory. The release also fixes installer
-> packaging, orphan cleanup data safety (only clearly 5DO-owned files are removed from
-> shared folders), settings/token recovery, ODE path containment, VDLP/CEL/JIT high-
-> resolution and state-loading defects, CD-DA save/load, audio queue handling, netplay
-> source validation, IPC timeout recovery, RetroAchievements JSON/queue handling, CLI
-> option parsing, and frontend netplay/audio/settings/lifecycle races. The 1.25.0
-> per-device controller mapping, live audio recovery, curated compatibility
-> recommendations, CEL fast path, per-game overscan crop, right-click library settings
-> menus, and the 1.24.0 automatic updates, hardware inspector, patch creator, and
-> per-game settings remain included. **Windows x64, Linux x64, and macOS arm64** are
-> validated targets; Linux arm64 and Windows arm64 pass the native runtime smoke. No
-> BIOS ROMs, game images, or extracted game assets are distributed here; supply legally
-> obtained files.
+> 5DO is at **v1.28.3**, the crash-report maintenance release on top of v1.28.2. It fixes
+> the Windows desktop DirectInput enumeration-worker shutdown crash (#71391) and the CLI
+> `--hardware-dump` crash when trace writers were already closed (#71386), refreshes
+> CHDSharp 1.7.10 and the analyzer packages, and keeps the 1.28.2 ReShade overlay mouse
+> input fix on the default Windows DXGI flip-model OpenGL path (#34). The 1.28.2 fix
+> keeps the local `opengl32.dll` proxy's WGL drawable as a visible child of the Avalonia
+> top-level at the game-surface bounds behind the flip-model present window, so ReShade
+> resolves its render window and receives mouse movement, cursor drawing, and clicks
+> (`FIVEDO_GL_PRESENT=wgl` also remains available). The 1.28.1 three-step Escape shortcut
+> (exit fullscreen and pause, stop the game and open the library, close 5DO) and
+> crash-report fixes (#71232, #71195, #71231) remain included. The 1.28.0 Windows native
+> OpenGL child surface with DXGI flip-model presentation (WGL fallback and local
+> ReShade-style `opengl32.dll` proxy support), `--library`, frame-submission/DirectInput
+> pacing fixes, and post-v1.27.0 deep-review fixes remain included. The 1.27.0 per-game
+> configuration files and save-state directories, 1.26.0 encrypted four-player netplay,
+> ARM60 GDB stub, Windows GPU recording, TAS quality pass, unsigned Windows setup
+> installers, and earlier per-device mapping/live-audio features remain included.
+> **Windows x64, Linux x64, and macOS arm64** are validated targets; Linux arm64 and
+> Windows arm64 pass the native runtime smoke. No BIOS ROMs, game images, or extracted
+> game assets are distributed here; supply legally obtained files.
 > **Netplay > Host/Join Session** offers the online lobby with room codes, automatic
-> punching/relay fallback, forced relay or direct-only transport, and reconnect.
+> punching/relay fallback, forced relay or direct-only transport, encrypted transport,
+> and reconnect; the CLI adds 2-4 player and read-only spectator sessions.
 > **Settings > Install FFmpeg** downloads a pinned, SHA-256-verified build when
 > FFmpeg is missing; the CLI equivalent is `5do ffmpeg install`. The desktop keeps a
 > rolling autosave written on pause, clean exit, and a configurable interval, and restores
 > it at startup only when the disc game ID and effective BIOS MD5 match. ISO, BIN, and
 > CUE+BIN images can also be opened directly from ZIP and 7z archives.
-> Windows x64 and Linux x64 remain validated targets; macOS arm64, Linux arm64, and
-> Windows arm64 pass the native CLI/frontend runtime smoke. Intel macOS is no longer
-> supported. The macOS arm64 bundle includes the Vulkan loader and MoltenVK, so no
-> Homebrew install is required. The build works with only the .NET 11 SDK: the shader
-> compiler rolls forward instead of requiring the .NET 8 runtime.
+> macOS arm64 uses the bundled Vulkan loader and MoltenVK; Intel macOS is no longer
+> supported. The build works with only the .NET 11 SDK: the shader compiler rolls
+> forward instead of requiring the .NET 8 runtime.
 > Linux release downloads are validated with `SHA256SUMS.txt`/`SHA256SUMS-linux.txt`
 > only; no GPG signatures or keyring are published. The release remains under the FreeDO
 > modified GNU LGPL as non-commercial donationware; the 4DO game database is a separate
 > GPL-2.0 data component.
 
 > [!NOTE]
-> v1.25.1 retains the 1.25.0 per-device controller mapping, live audio recovery, curated
-> compatibility recommendations, and CEL fast path, along with the 1.24.0 verified
-> automatic updates, hardware inspector, visual patch creator, safe per-game settings,
-> and reorganized menus, plus the 1.23.0 runtime patches,
-> recording controls, per-game notes, IPC socket, CEL profiling, library completion,
-> compatibility badges/filter/sort, true-2x completeness, input macros, ODE virtual-disc
-> root, xdelta3/VCDIFF patches, memory viewer, performance overlay, netplay hardening,
-> Flatpak diagnostics, and theme-switch fix.
+> v1.28.3 retains the 1.28.2 ReShade overlay mouse-input fix and the 1.28.1 three-step
+> Escape and crash-report fixes, the 1.28.0 native Windows OpenGL child surface with DXGI
+> flip-model presentation and deep-review fixes, the 1.27.0 per-game config JSON files
+> and per-game save-state directories, and audio-sync features; the 1.26.0 encrypted
+> netplay, GDB stub, GPU recording, and TAS
+> quality pass; the 1.25.1 setup installers and deep-review fixes; the 1.25.0 per-device
+> controller mapping, live audio recovery, curated compatibility recommendations, and
+> CEL fast path; and the 1.24.0 automatic updates, hardware inspector, patch creator,
+> safe per-game settings, and reorganized menus. Auto-crop remains opt-in and off by
+> default.
 
 **5DO** is an accuracy-focused C# port of the FreeDO 3DO emulation core, with
 [Opera/libopera](https://github.com/libretro/opera-libretro) as the primary behavioral
 reference for new compatibility work. It combines a deterministic managed emulation
 core with a cross-platform **Avalonia** desktop frontend, a headless **CLI**, and a
-test harness designed for reproducible compatibility evidence.
+test harness designed for reproducible compatibility evidence. A pure C# **3DO M2
+sibling core** (`FiveDo.M2`) is under active development on the `research/3do-m2-core`
+branch; see [Create3doM2Core.md](docs/Create3doM2Core.md).
 
 ## Why 5DO?
 
 - **Managed from top to bottom.** The ARM60 CPU, CLIO, MADAM/CEL, DSP, SPORT, VDLP,
   XBUS, CD-ROM, storage, audio, and input paths are pure C#. No native emulator DLL,
   no C++/CLI, and no P/Invoke into FreeDOCore.
+- **3DO M2 sibling core (research branch).** `FiveDo.M2` is a pure C# sibling core for
+  the Konami M2 arcade board and the home FZ-35S/prototype track: PowerPC 602
+  interpreter/JIT/MMU, BDA/VDU/Triangle Engine, DSPP/YMZ280B/CD-DA audio, MPEG-1 video
+  and Layer II audio decoders, CDE/LCCD/ATAPI and home storage/control-port devices. All
+  six Konami sets boot to attract with MAME-aligned checkpoints, several reach gameplay
+  with save/resume parity, and signed home prototypes boot to 480i banner/attract
+  frames. The desktop UI/CLI integration is not yet wired; see
+  [ImplementationPlan.md](docs/ImplementationPlan.md) §2.9/§4.8 and
+  [Create3doM2Core.md](docs/Create3doM2Core.md).
 - **Built for determinism.** Fixed timesteps, explicit state serialization, seeded
   options, and per-frame PBUS recording make frames, audio, save states, and TAS
   movies reproducible.
@@ -105,14 +120,27 @@ test harness designed for reproducible compatibility evidence.
   loss recover in place without restarting the game; missing endpoints wait and start,
   explicit devices fall back to the system default with an OSD/log notice, and
   emulation, hashes, save states, and recordings are untouched.
-- **Two-player netplay and lobby prototype.** **Netplay > Host Session** and **Join
-  Session** transfer a compressed machine state over TCP, then exchange per-frame input
-  and frame/audio hashes over UDP. The CLI exposes the same core with `5do netplay
-  host|join`; reconnect resumes from the host's current state. The `--lobby` option adds
-  room/join codes, WebSocket signaling, and TCP/UDP relay fallback through the public
-  `https://lobby.purelogiccode.com` service. The desktop **Netplay** dialog offers the
-  same lobby host/join flow; XGrid has its own client and a recorded cross-emulator
-  session remains. Relay data is not encrypted and more than two players are out of scope.
+- **Encrypted 2-4 player netplay and read-only spectators.** **Netplay > Host Session**
+  and **Join Session** transfer a compressed machine state over TCP, then exchange
+  per-frame input and frame/audio hashes over UDP. The CLI exposes the same core with
+  `5do netplay host|join`, including `--players 2-4`, `--spectators 0-2`, and
+  `--spectator`; host state re-sync handles reconnects. Lobby protocol v2 adds
+  host-star rendezvous/relay routing, signed UDP control datagrams, one-time
+  challenge-response relay auth, and end-to-end P-256 ECDH + AES-256-GCM transport
+  authenticated by the TLS-issued room secret (or `--netkey` for direct-IP sessions).
+  The `--lobby` option uses the public `https://lobby.purelogiccode.com` service;
+  HTTPS/WSS are required unless `--allow-insecure-lobby` is explicit, and
+  `--plaintext-lan` is the explicit encryption opt-out. The desktop **Netplay** dialog
+  keeps the two-player default path; three/four-player and spectator selection are CLI
+  and protocol features.
+- **GPU hardware-encoder recording.** Windows Direct3D 11 can record MP4 video through
+  Media Foundation hardware H.264 encoders (NVENC/QSV/AMF) with a bounded six-slot GPU
+  texture ring, no per-frame CPU readback, automatic FFmpeg fallback, and per-recording
+  submit/encode/drop statistics. The CPU FFmpeg path remains the universal default.
+- **Homebrew debugging.** An opt-in loopback GDB Remote Serial Protocol stub
+  (`run --gdb <port>` or Settings > Automation) exposes ARM60 registers, memory,
+  breakpoints, stepping, interrupts, and detach to `gdb-multiarch`, using the
+  interpreter path while attached so JIT blocks cannot skip breakpoints.
 - **Modern presentation.** Two-stage OpenGL/GLES presenter with accurate, nearest,
   sharp-bilinear, bicubic, CRT, arcade CRT, xBR-lv2, FSR 1.0, GPU rule-table HQx 2x/3x/4x, and
   MMPX 2x filters, plus
@@ -144,20 +172,21 @@ test harness designed for reproducible compatibility evidence.
 
 | Area | Current state |
 |---|---|
-| Version | `1.25.1` release (GitHub Releases) |
+| Version | `1.28.3` (released 2026-12-27) |
 | Validated platform | **Windows x64, Linux x64, and macOS arm64 GPU**; Linux arm64 and Windows arm64 pass runtime smoke |
 | Build/publish targets | Windows/Linux x64+arm64 and macOS arm64 (DMG); Intel macOS is unsupported |
-| Automated tests | **3,396 tests** in the current test assembly |
+| Automated tests | **3,797 tests** in the current test assembly (v1.28.3); M2 branch **3,700** including **245 M2 tests** |
+| 3DO M2 sibling core | `research/3do-m2-core` branch: pure C# `FiveDo.M2` (state version 30), all six Konami arcade sets at attract/gameplay checkpoints, Battle Tryst FMV, home FZ-35S prototype boot; 5DO UI/CLI integration pending |
 | Optical media | 1,366 local CHDs opened and track-probed; **496 unique titles fully sector-verified**; 26-case BIOS matrix; 3 audio-only CHDs; `disc audio` exports CD-DA to WAV; physical Red Book CD-DA verified on a real drive |
 | Disc containers | ISO, BIN, CUE+BIN, CHD (parent/child), CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, and ISO/BIN/CUE+BIN inside ZIP/7z |
-| Save states | Ten numbered slots plus a rolling autosave with validated startup resume; manual slots are never overwritten |
+| Save states | Per-game `<save>/<GAMEID>/slot-NN.*` directories with legacy migration, ten numbered slots plus a rolling autosave with validated startup resume; manual slots are never overwritten |
 | macOS GPU runtime | Vulkan/MoltenVK bundled in the macOS arm64 DMG (CPU fallback if the bundled runtime is unavailable) |
 | Differential oracle | 50-title panel: **50/50 frame hashes** at frames 60/120/300; only CD cadence remains |
 | Library | **414 unique titles** across **1,371 images**; 3 audio-only CHDs catalogued |
 | Playability | **375/378** game-test-set titles playable under the binary beyond-title rule; 0 `Behind`, 0 `Regression` |
 | Loadability sweep | **594 disc images** tested; after triage **593 loadable/rendered**, 1 known no-video case, 0 not loadable |
 | First pass | 576 rendered, 13 black/blank, 5 not loadable; triage resolved the failures and the blank/black set |
-| Desktop presentation | Windows/Linux: OpenGL/GLES or optional Vulkan/Direct3D 11; macOS arm64: Vulkan/MoltenVK; CPU fallback available |
+| Desktop presentation | Windows: native OpenGL child surface with DXGI flip model (or WGL fallback), optional Vulkan/Direct3D 11; Linux: OpenGL/GLES or optional Vulkan/Direct3D 11; macOS arm64: Vulkan/MoltenVK; CPU fallback available |
 | Audio | Exact 44.1 kHz DSP clock; bundled OpenAL Soft 1.23.1 |
 
 The full compatibility picture, per-title evidence, and remaining limitations live in
@@ -172,11 +201,11 @@ One bundle per system and architecture, each containing both the desktop app and
 
 | System | Bundle / installer |
 |---|---|
-| Windows x64 | [`5do-1.25.1-win-x64-setup.exe`](https://github.com/purelogiccode/5DO/releases/download/v1.25.1/5do-1.25.1-win-x64-setup.exe) (unsigned installer) or [`5do-1.25.1-win-x64.zip`](https://github.com/purelogiccode/5DO/releases/download/v1.25.1/5do-1.25.1-win-x64.zip) |
-| Windows arm64 | [`5do-1.25.1-win-arm64-setup.exe`](https://github.com/purelogiccode/5DO/releases/download/v1.25.1/5do-1.25.1-win-arm64-setup.exe) (unsigned installer) or [`5do-1.25.1-win-arm64.zip`](https://github.com/purelogiccode/5DO/releases/download/v1.25.1/5do-1.25.1-win-arm64.zip) |
-| Linux x64 | [`5do-1.25.1-linux-x64.tar.gz`](https://github.com/purelogiccode/5DO/releases/download/v1.25.1/5do-1.25.1-linux-x64.tar.gz) |
-| Linux arm64 | [`5do-1.25.1-linux-arm64.tar.gz`](https://github.com/purelogiccode/5DO/releases/download/v1.25.1/5do-1.25.1-linux-arm64.tar.gz) |
-| macOS arm64 | [`5do-1.25.1-osx-arm64.dmg`](https://github.com/purelogiccode/5DO/releases/download/v1.25.1/5do-1.25.1-osx-arm64.dmg) |
+| Windows x64 | [`5do-1.28.3-win-x64-setup.exe`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-win-x64-setup.exe) (unsigned installer) or [`5do-1.28.3-win-x64.zip`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-win-x64.zip) |
+| Windows arm64 | [`5do-1.28.3-win-arm64-setup.exe`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-win-arm64-setup.exe) (unsigned installer) or [`5do-1.28.3-win-arm64.zip`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-win-arm64.zip) |
+| Linux x64 | [`5do-1.28.3-linux-x64.tar.gz`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-linux-x64.tar.gz) |
+| Linux arm64 | [`5do-1.28.3-linux-arm64.tar.gz`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-linux-arm64.tar.gz) |
+| macOS arm64 | [`5do-1.28.3-osx-arm64.dmg`](https://github.com/purelogiccode/5DO/releases/download/v1.28.3/5do-1.28.3-osx-arm64.dmg) |
 
 The Windows bundles contain both `OpenAL32.dll` and `soft_oal.dll`, so the bundled
 OpenAL Soft 1.23.1 runtime is loaded instead of a system copy. The Linux bundles ship
@@ -184,20 +213,20 @@ the same OpenAL Soft runtime and do not require a system OpenAL install.
 
 The apps are **self-contained single-file executables**: the .NET 11 runtime is
 embedded, so no separate runtime install is required. See the
-[release page](https://github.com/purelogiccode/5DO/releases/tag/v1.25.1)
+[release page](https://github.com/purelogiccode/5DO/releases/tag/v1.28.3)
 for `SHA256SUMS.txt` and [what's new](https://purelogiccode.github.io/5DO/WhatsNew.html).
 
 Linux users can also install the `.deb`/`.rpm` packages, run the portable AppImage, or
 install the single-file Flatpak bundle; all four are built for x64 and arm64 from the
 same bundles. The Linux files carry the platform and version in their names, for example
-`5do_1.25.1_amd64.deb`, `5do-1.25.1-1.linux.x86_64.rpm`,
-`5do-1.25.1-linux-x86_64.AppImage`, and `5do-1.25.1-linux-x86_64.flatpak`; the release
+`5do_1.28.3_amd64.deb`, `5do-1.28.3-1.linux.x86_64.rpm`,
+`5do-1.28.3-linux-x86_64.AppImage`, and `5do-1.28.3-linux-x86_64.flatpak`; the release
 page opens with a table that maps each system to the one file it needs. Verification
 commands, the checksum policy, and the optional mirror setup are in the
 [Linux distribution guide](https://purelogiccode.github.io/5DO/LinuxDistribution.html).
 
-Bundles are versioned and published for x64 and arm64, for example `5do-1.25.1-win-arm64.zip`
-or `5do-1.25.1-osx-arm64.dmg`.
+Bundles are versioned and published for x64 and arm64, for example `5do-1.28.3-win-arm64.zip`
+or `5do-1.28.3-osx-arm64.dmg`.
 
 Extract a bundle to a folder before running it. The apphosts load `libSkiaSharp`,
 `libHarfBuzzSharp`, OpenAL, and (on Windows) ANGLE from the same folder, so running
@@ -230,6 +259,11 @@ app; it now reports the missing files by name instead of crashing inside Skia.
   ISO/BIN/CUE/flat CHD.
 - IPS, BPS, and xdelta3/VCDIFF disc patches with CRC/SHA-256 checks, atomic output,
   `disc patch inspect`, and CHD extract-patch-re-encode.
+- 3DO M2 sibling core on the `research/3do-m2-core` branch: pure C# PowerPC 602
+  interpreter/JIT/protection-only TLB, BDA/VDU/Triangle Engine with compressed and regular
+  `TEXLOAD`, DSPP/YMZ280B/CD-DA audio with MAME-compatible lofi resampling, MPEG-1 video
+  and Layer II audio decoders, CDE/LCCD/CR589/ATAPI, EEPROM/timekeeper/Konami I/O, home
+  FZ-35S control-port pods and storage devices, and deterministic state version 30.
 
 ### Desktop experience
 
@@ -240,13 +274,14 @@ app; it now reports the missing files by name instead of crashing inside Skia.
 - External library-metadata lookup with a deterministic offline cache and manual media
   attachments, plus nine embedded UI catalogs (`--locale`, Settings > General) that
   switch back to English without a restart.
-- Two-step **Escape** shortcut: the first press pauses the game, the second closes 5DO.
-  Fullscreen exit, the quick menu, text entry, resume/stop, and focus changes keep the
-  shortcut from closing the app by surprise.
+- Three-step **Escape** shortcut: the first press exits fullscreen and pauses the game,
+  the second stops the game and opens the library, and the third closes 5DO. The quick
+  menu, text entry, resume/stop, and focus changes keep the shortcut from closing the
+  app by surprise.
 - BIOS manager with region/Kanji/Anvil/patch detection, auto-selection, and per-game
   overrides.
 - Shared and per-game NVRAM with backup, import, reset, and delete.
-- Ten save slots with PNG thumbnails, state inspection, state diffing, and format v3.
+- Ten per-game save slots with PNG thumbnails, state inspection, state diffing, and format v3; legacy flat slots migrate automatically to per-game directories.
 - Library completion state with badges, filters, a Completion sort, and a **Continue**
   shelf that resumes the latest game from its newest manual slot or autosave; the
   embedded compatibility grade is also available as a badge, filter, and sort.
@@ -259,7 +294,7 @@ app; it now reports the missing files by name instead of crashing inside Skia.
 - Pitch-preserving audio time stretch for fast-forward and 0.5x slow motion, with a
   configurable mute threshold; WAV/MP4 capture and hashes keep the emulated samples.
 - Latency controls: 0-2 frame run-ahead, 0-8 frame presentation delay, VRR/adaptive-sync
-  presentation, a -250..250 ms audio sync offset, and software input-to-present telemetry.
+  presentation, a -512..512 ms audio sync offset, and software input-to-present telemetry.
 - Per-game cheats with raw/typed/conditional/button codes and a desktop manager.
 - RetroAchievements: managed rcheevos-compatible achievement evaluation, 3DO disc
   identification, measured progress, a durable offline unlock queue, hardcore rules,
@@ -270,14 +305,18 @@ app; it now reports the missing files by name instead of crashing inside Skia.
   [RetroAchievements](docs/RetroAchievements.md) and
   [the compliance package](docs/RetroAchievementsCompliance.md).
 - Deterministic `.5domovie` TAS recording, replay, verification, branching, and a
-  per-frame movie editor. Lua input scripts (`--input-lua`) and **Emulation > Input
-  Timeline...** add scripted and editable timeline authoring.
+  per-frame movie editor. Chain packets with peripherals remain editable for their
+  joypad records; editing and timeline operations preserve packet layout and reject
+  pointer entries. Desktop playback verifies at the exact recorded frame boundary and
+  reports missing completion evidence. Lua input scripts (`--input-lua`) and
+  **Emulation > Input Timeline...** add scripted and editable timeline authoring.
 - Disc browser with file/directory extraction, disc info, track listing, and integrity
   verification. Data discs can boot from a host CD/DVD drive (no image file required).
 - Best-effort 4DO `.4dosav` import/export (`state import-4do` / `state export-4do`).
 - Screenshots (PNG/JPEG/WebP with tags and notes), screenshot gallery, GIF recording,
-  MP4 recording with codec/bitrate/resolution/frame-rate controls, WAV recording, and a
-  live FPS/input overlay.
+  MP4 recording with CPU FFmpeg and Windows Direct3D 11 GPU hardware-encoder backends
+  plus codec/bitrate/resolution/frame-rate controls and drop/queue statistics, WAV
+  recording, and a live FPS/input overlay.
 - Eight-player keyboard and gamepad mapping; DirectInput/HID plus XInput on Windows,
   evdev on Linux, and IOKit HID on macOS; joypad, flightstick, mouse, lightgun, arcade
   lightgun, and Orbatak trackball devices. Console hotkeys are remappable on keyboard or
@@ -325,11 +364,11 @@ app; it now reports the missing files by name instead of crashing inside Skia.
 - No system OpenAL installation is required; the build bundles OpenAL Soft 1.23.1.
 
 > [!NOTE]
-> v1.25.1 is published on GitHub Releases as five bundles (Windows/Linux x64+arm64 and
-> macOS arm64), plus unsigned Windows x64/arm64 setup installers and Linux packages, with
-> SHA-256 checksums. The .NET 11 runtime is embedded in each self-contained single-file
-> apphost, so no separate runtime install is required. Build from source below if you
-> prefer.
+> v1.28.3 is prepared as five bundles (Windows/Linux x64+arm64 and macOS arm64), plus
+> unsigned Windows x64/arm64 setup installers and Linux packages, with SHA-256 checksums
+> when the release is tagged. The .NET 11 runtime is embedded in each self-contained
+> single-file apphost, so no separate runtime install is required. Build from source below
+> if you prefer.
 > BIOS and game files are never distributed by this repository.
 
 ### Build and test
@@ -420,6 +459,8 @@ configurable for eight players in **Input**.
 | [5DO vs 4DO vs Phoenix](https://purelogiccode.github.io/5DO/CompatibilityComparison.html) | Unique-title compatibility matrix, verdicts, regressions, and evidence |
 | [Troubleshooting](https://purelogiccode.github.io/5DO/Troubleshooting.html) | Symptom-driven diagnosis and fixes |
 | [Developer guide](https://purelogiccode.github.io/5DO/DeveloperGuide.html) | Source map, invariants, extension points, and conventions |
+| [3DO M2 core](https://purelogiccode.github.io/5DO/Create3doM2Core.html) | M2 hardware model, implementation status, per-title evidence, and known gaps (research branch) |
+| [Implementation plan](https://purelogiccode.github.io/5DO/ImplementationPlan.html) | Single checklist plan covering the 3DO baseline and the 3DO M2 sibling core |
 | [Wiki](https://github.com/purelogiccode/5DO/wiki) | Concise community guides and links into the full documentation |
 
 The documentation source lives in [`docs/`](docs/), and the site is built with
@@ -497,7 +538,10 @@ Contracts        FiveDo.Core (interfaces, value types, state contracts, constant
 The core is platform-neutral and deterministic. The host owns files, devices, windows,
 and settings. The Avalonia frontend and CLI are replaceable consumers of the same host
 layer. `FiveDo.Localization` is a dependency-free support assembly embedded in both
-frontends for the UI catalogs. See [Architecture](https://purelogiccode.github.io/5DO/Architecture.html) and
+frontends for the UI catalogs. The 3DO M2 core is a separate `FiveDo.M2` sibling assembly
+with its own machine, CPUs, bus, devices, and state format; it shares storage/audio/test
+infrastructure and does not extend `FiveDoMachine` or reuse 3DO ARM/CEL types. See
+[Architecture](https://purelogiccode.github.io/5DO/Architecture.html) and
 [Developer Guide](https://purelogiccode.github.io/5DO/DeveloperGuide.html).
 
 ## Build, test, and publish
