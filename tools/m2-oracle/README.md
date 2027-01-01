@@ -380,11 +380,18 @@ they are local-only and must not be committed because they contain game code.
   component comparison against MAME native 44.1 kHz WAVs matches CD-DA exactly at
   44-49 s (lag 0), but 40-43 and 57-65 s depend on MAME Lua input-pulse frame phase.
   The unshifted run restarts CD-DA ~1860 samples late and mismatches DSPP; shifting all
-  MAME input pulses 20 ms earlier aligns the 57 s CD-DA restart to ~8 samples, gives
-  41-43 s DSPP residual correlation 0.997 at +8 and 57-59 s residual correlations
-  1.0/0.71/0.81, while 60-64 s DSPP has matching RMS with low (~0.2) correlation; a
-  -37 ms shift selects a different branch entirely. Frame-exact MAME input injection is
-  needed to close moving-gameplay Heat audio parity.
+  MAME input pulses 20 ms earlier (`23980/24980/26980` ms thresholds, 200 ms holds)
+  aligns gameplay frames at 60/63/65 s to within 61/77/88 differing pixels (99.96% of
+  the 512x384 frame identical, moving-frame callback phase) and matches total audio
+  sample-for-sample at +8 samples through 59.25 s (residual 1-3 RMS) and again during
+  60.75-61.25 s. Residual DSPP-only transient events remain at 59.25-60.5 s (up to
+  1368 RMS at 60.0-60.25 s; best shifted match -2195 samples, correlation 0.87 over
+  60.0-60.5 s) and 61.5-64.75 s (correlation 0.985-0.995, residual ~100-180 RMS with
+  0/1-sample residual phase). An earlier 23980 ms capture diverged from the fresh one
+  after 58.67 s, while the fresh capture reproduces C# through 59.25 s; a -37 ms shift
+  (`23963/24963/26963` ms) selects a different branch, shifting video by 1-2 frames and
+  audio ~1472 samples. C# Heat audio remains pinned directly by
+  `M2HeatOfElevenAudioTests`.
 - Evil Night service-menu evidence (`M2EvilNightServiceMenuTests`): a 200 ms `Service`
   pulse at 22 s opens `MAIN MENU` with cursor `I/O CHECK`; unlike Heat/Battle Tryst,
   this menu uses seven P1 Start pulses at 23.0-24.2 s to cycle the cursor to
@@ -925,7 +932,12 @@ they are local-only and must not be committed because they contain game code.
   at 5 s. Oldsmobile disc 2 (812 entries; companion browser data disc with no root
   `LaunchMe.m2`) renders `Please Wait` at 1 s (`0x66C6DB61`), `0x1676B56F` at 2 s,
   `Now Loading ...` at 5 s (`0x69CA5E55`), and black at 10 s (`0x858E7DC5`) with active
-  control-port DMA and byte-identical 5 s to 10 s save/resume state (244 M2 tests).
+  control-port DMA and byte-identical 5 s to 10 s save/resume state. A scripted periodic
+  Start+A progression (250 ms pulses every 1 s from 10 s) pins the home startup-disk
+  prompt at 12 s (`0x5160BA62`), the 16 s transition (`0xCE222ED3`), the PONPON
+  selection screen at 18 s (`0x1268820A`), the 20 s scene-select screen (`0xDA824575`),
+  and the 22 s difficulty/options screen (`0x635AB03B`), with byte-identical 20 s to 22 s
+  save/resume frames, audio, and state (245 M2 tests).
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
   persistence, host-side pad audio routing,
   PAL/vertical-interpolation refinement, and

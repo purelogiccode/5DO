@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 244 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 245 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -64,7 +64,7 @@ Landed on the branch:
   Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, DSPP
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
-  tests, 3 splitter-pod tests, 2 keyboard-pod tests, 2 home prototype validation tests, 7 MPEG Layer II audio decoder tests, 2 LCCD
+  tests, 3 splitter-pod tests, 2 keyboard-pod tests, 3 home prototype validation tests, 7 MPEG Layer II audio decoder tests, 2 LCCD
   digital-audio sector tests, 3 LCCD subcode-streaming/Q/DMA tests, 1 LCCD
   speed/fine-pitch cadence test, 15 PPC602 protection-only/TLB/TGPR/cache tests, 4
   media-gated M2 attract/save-resume tests (Evil Night, Heat of Eleven '98, Hell
@@ -82,7 +82,7 @@ Landed on the branch:
   40-65 s gameplay audio hash/RMS test, Evil Night/Hell Night AimUp-reload
   continue/game-over save/resume tests, a Heat of Eleven '98 Japan team-select/VS/match
   kickoff save/resume test, and a Battle Tryst 15-18 s opening-stream audio test;
-  3,699 solution tests passing); all six arcade sets
+  3,700 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -712,14 +712,12 @@ coin 24 s/start 25 s/Button A 27 s script is pinned by media-gated
 `M2HeatOfElevenAudioTests` (1,102,505 frames, FNV-1a hash `0x2D8A8FE53CE3B866`, L/R
 sum-of-squares 1,476,153,030,971/1,102,708,383,920). Component comparison against
 MAME 0.289 native 44.1 kHz WAVs (Heat has CD-DA + DSPP, no YMZ280B) shows exact CD-DA
-at 44-49 s (lag 0); at 57-65 s and 40-43 s the MAME Lua input-pulse frame phase matters:
-the unshifted run restarts CD-DA ~1860 samples late and mismatches DSPP, while shifting
-all MAME input pulses 20 ms earlier aligns the 57 s CD-DA restart to ~8 samples and
-41-43 s DSPP to near-exact (residual correlation 0.997 at +8) with 57-59 s residual
-correlations 1.0/0.71/0.81, but 60-64 s DSPP still has matching RMS with low (~0.2)
-correlation; a -37 ms shift selects a different branch entirely. Frame-exact MAME
-input injection is needed to close moving-gameplay Heat audio parity. Machine state
-remains version 29.
+at 44-49 s (lag 0); with MAME input pulses shifted 20 ms earlier
+(`23980/24980/26980` ms thresholds, 200 ms holds), gameplay frames at 60/63/65 s match
+to 61/77/88 differing pixels and total audio matches sample-for-sample at +8 samples
+through 59.25 s and again during 60.75-61.25 s. Residual DSPP-only transient events
+remain at 59.25-60.5 s and 61.5-64.75 s (correlation 0.985-0.995, residual 100-180 RMS);
+a -37 ms shift selects a different branch entirely. Machine state remains version 30.
 
 ### E2. Home video and boot completion
 - ~~Implement alternating VDL0/VDL1 480i fields and 640×480 frame timing; keep
@@ -1099,5 +1097,20 @@ unsigned retail-RSA `Please Wait` frame `0x66C6DB61` with no control-port DMA th
 5 s, while the Oldsmobile disc 2 companion CHD (812 entries, no root `LaunchMe.m2`)
 advances from `Please Wait` (`0x66C6DB61`) through `0x1676B56F` and `Now Loading ...`
 (`0x69CA5E55`) at 5 s to the black frame `0x858E7DC5` at 10 s with active control-port
-DMA and byte-identical 5 s to 10 s save/resume state (244 M2 tests passing; 3,699
-solution tests).
+DMA and byte-identical 5 s to 10 s save/resume state. A scripted periodic Start+A
+progression (250 ms pulses every 1 s from 10 s) pins the home startup-disk prompt at
+12 s (`0x5160BA62`), the 16 s transition (`0xCE222ED3`), the PONPON selection screen at
+18 s (`0x1268820A`), the 20 s scene-select screen (`0xDA824575`), and the 22 s
+difficulty/options screen (`0x635AB03B`), with byte-identical 20 s to 22 s save/resume
+frames, audio, and state (245 M2 tests passing; 3,700 solution tests).
+
+**Update 2026-12-31 (Heat of Eleven MAME alignment refinement):** MAME 0.289 with input
+pulse thresholds shifted 20 ms earlier (`23980/24980/26980` ms, 200 ms holds) matches C#
+gameplay frames at 60/63/65 s to within 61/77/88 pixels (99.96% of the 512x384 frame
+identical; moving-frame callback phase), and total audio matches sample-for-sample at
++8 samples through 59.25 s (residual 1-3 RMS) and again during 60.75-61.25 s. Residual
+DSPP-only transient events remain: 59.25-60.5 s (up to 1368 RMS at 60.0-60.25 s; best
+shifted match -2195 samples, correlation 0.87 over 60.0-60.5 s) and 61.5-64.75 s
+(correlation 0.985-0.995, residual ~100-180 RMS with 0/1-sample residual phase). The
+earlier `-37 ms` threshold branch (`23963/24963/26963` ms) shifts video by 1-2 frames and
+audio ~1472 samples; C# audio remains pinned directly by `M2HeatOfElevenAudioTests`.

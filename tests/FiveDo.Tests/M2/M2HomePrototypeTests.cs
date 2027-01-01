@@ -102,6 +102,75 @@ public sealed class M2HomePrototypeTests
     }
 
     [Fact]
+    public void PonPonLand_ScriptedStartPlusAProgressionAndSaveStateResume()
+    {
+        if (!File.Exists(PonPonLandIso))
+        {
+            return;
+        }
+
+        byte[]? bootRom = LoadHomeBios();
+        if (bootRom is null)
+        {
+            return;
+        }
+
+        using IDiscSource rawDisc = DiscImageFactory.Open(PonPonLandIso, chdReadAheadHunks: 2);
+        using var disc = new SingleDataTrackDisc(rawDisc);
+        var machine = new M2Machine(M2BoardConfig.CreateHomeFz35s(), bootRom, disc: disc);
+        var checkpoints = new Dictionary<ulong, uint>();
+        ulong[] checkpointTimes = [12_000, 16_000, 18_000, 20_000, 22_000];
+        byte[]? savedState = null;
+        uint savedFrameHash = 0;
+        const ulong saveMs = 20_000;
+        const ulong endMs = 22_000;
+        var audioAfterSave = new HashingAudioSink();
+        for (ulong ms = 0; ms < endMs; ms++)
+        {
+            machine.Input = StartPlusAInput(ms);
+            machine.RunMilliseconds(1);
+            ulong now = ms + 1;
+            if (now == saveMs)
+            {
+                savedState = SaveStateBytes(machine);
+                savedFrameHash = ComputeFrameHash(machine);
+                machine.AudioSink = audioAfterSave;
+            }
+
+            if (Array.IndexOf(checkpointTimes, now) >= 0)
+            {
+                checkpoints[now] = ComputeFrameHash(machine);
+            }
+        }
+
+        Assert.NotNull(savedState);
+        Assert.Equal(0x5160_BA62u, checkpoints[12_000]);
+        Assert.Equal(0xCE22_2ED3u, checkpoints[16_000]);
+        Assert.Equal(0x1268_820Au, checkpoints[18_000]);
+        Assert.Equal(0xDA82_4575u, checkpoints[20_000]);
+        Assert.Equal(0x635A_B03Bu, checkpoints[22_000]);
+        Assert.Equal(savedFrameHash, checkpoints[saveMs]);
+
+        using IDiscSource restoredRawDisc = DiscImageFactory.Open(PonPonLandIso, chdReadAheadHunks: 2);
+        using var restoredDisc = new SingleDataTrackDisc(restoredRawDisc);
+        var restored = new M2Machine(M2BoardConfig.CreateHomeFz35s(), bootRom, disc: restoredDisc);
+        restored.LoadState(new StateReader(savedState));
+        Assert.Equal(savedFrameHash, ComputeFrameHash(restored));
+        var restoredAudio = new HashingAudioSink();
+        restored.AudioSink = restoredAudio;
+        for (ulong ms = saveMs; ms < endMs; ms++)
+        {
+            restored.Input = StartPlusAInput(ms);
+            restored.RunMilliseconds(1);
+        }
+
+        Assert.Equal(checkpoints[endMs], ComputeFrameHash(restored));
+        Assert.Equal(audioAfterSave.SampleCount, restoredAudio.SampleCount);
+        Assert.Equal(audioAfterSave.Hash, restoredAudio.Hash);
+        Assert.Equal(SaveStateBytes(machine), SaveStateBytes(restored));
+    }
+
+    [Fact]
     public void HomeCompanionDiscAndUnsignedPrototypes_ValidateBootBoundaries()
     {
         byte[]? bootRom = LoadHomeBios();
@@ -129,6 +198,18 @@ public sealed class M2HomePrototypeTests
         {
             VerifyRejectedZipDisc(bootRom, PolyWip4Zip);
         }
+    }
+
+    private static M2InputState StartPlusAInput(ulong ms)
+    {
+        bool press = ms >= 10_000 && ((ms - 10_000) % 1_000) < 250;
+        return press
+            ? new M2InputState
+            {
+                StartMask = 1,
+                Player1 = new M2PlayerInput { Buttons = 0x0001 },
+            }
+            : default;
     }
 
     private static void VerifyOldsmobileDisc2(byte[] bootRom)
