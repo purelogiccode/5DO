@@ -2359,10 +2359,13 @@ The pure C# `FiveDo.M2` sibling core on `research/3do-m2-core` (latest commit
 `d1656570`, merged with v1.28.3; 245 M2 tests, 4,045 solution tests, machine state version 30)
 is validated with local user-supplied MAME sets/CHDs, home BIOS, and prototype media;
 no copyrighted media is committed and media-gated tests skip cleanly when absent.
-The core is a standalone library/benchmark/test track and is **not yet integrated** into
-the 5DO desktop UI, CLI, library catalog, or release bundles (`M2-D` in
-[ImplementationPlan.md](ImplementationPlan.md) §2.9). MAME 0.289 is the behavioral
-oracle; MiSTer GPL-3 and Portfolio OS material are behavioral references only.
+Initial desktop integration has started: **File > Boot 3DO M2 Set...** loads a ROM ZIP
+and optional disc through the host M2 loader/session runner and opens a modeless M2 game
+window with raw-frame presentation, keyboard/mouse light-gun input, and audio. Library
+catalog integration, unified MainWindow gameplay, CLI commands, and release packaging
+remain open (`M2-D` in [ImplementationPlan.md](ImplementationPlan.md) §2.9). MAME 0.289
+is the behavioral oracle; MiSTer GPL-3 and Portfolio OS material are behavioral
+references only.
 
 | Konami M2 set | Validated on the C# core | Remaining |
 |---|---|---|

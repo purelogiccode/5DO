@@ -140,6 +140,12 @@
       "fivedo.lobby.protocol": {
         "type": "Project"
       },
+      "fivedo.m2": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
+        }
+      },
       "fivedo.machine": {
         "type": "Project",
         "dependencies": {

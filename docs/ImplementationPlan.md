@@ -233,10 +233,16 @@ source archives, or local captures in tracked files (keep user media under the g
 audited BSD-3-Clause MAME code, with MiSTer GPL-3 and Portfolio OS material as behavioral
 reference only; bump `M2Machine` state versions with round-trip tests.
 
-- [ ] **M2-D — 5DO product integration** — **Not started**, L.
+- [ ] **M2-D — 5DO product integration** — **Partial**, L.
+  - Shipped (2027-01-01): host `M2BoardCatalog`/`M2MediaLoader`/`M2Session`/
+    `M2SessionRunner`/`M2CoreAudioSink`; desktop **File > Boot 3DO M2 Set...** dialog
+    and modeless 3DO M2 game window with BGRA raw-frame presentation, keyboard and
+    mouse light-gun input, live OpenAL audio, pause/reset/close, and host loader/runner
+    tests.
   - Remaining:
-    - [ ] Add a narrow M2 session/runner abstraction and raw-frame presenter; integrate
-      with Avalonia `MainWindow` without rewriting or regressing 3DO paths.
+    - [X] Add a narrow M2 session/runner abstraction and raw-frame presenter.
+    - [ ] Move M2 presentation into the unified Avalonia `MainWindow` game view without
+      regressing 3DO paths (the initial entry uses a separate M2 window).
     - [ ] Add M2 platform/catalog/library metadata separated from the 3DO game database.
     - [ ] Expose M2 input configuration/profiles (arcade sticks, light guns, home
       controller and pod types), save-state/NVRAM UI, and portable-mode storage paths.

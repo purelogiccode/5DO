@@ -25,6 +25,8 @@
                           ToolTip.Tip="Choose an ISO, BIN, CUE, CHD, CDI, NRG, MDS, CCD, ZIP, or 7z disc image and boot it." />
                 <MenuItem Header="Boot Optical Drive..." Click="OnOpenOpticalDriveAsync"
                           ToolTip.Tip="Boot a 3DO disc from an attached CD/DVD drive." />
+                <MenuItem Header="Boot 3DO M2 Set..." Click="OnOpenM2Async"
+                          ToolTip.Tip="Choose a 3DO M2 ROM ZIP and optional disc image, then start the M2 sibling core." />
                 <MenuItem x:Name="RecentMenu" Header="Boot Recent"
                           ToolTip.Tip="Boot a disc that was opened recently." />
                 <MenuItem Header="Add Game Folder..." Click="OnAddFolderAsync"

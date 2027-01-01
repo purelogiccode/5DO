@@ -1595,6 +1595,8 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _shuttingDown = true;
+        _m2Window?.Close();
+        _m2Window = null;
         StopGdbStub();
         _ipcServer?.Stop();
         _ipcServer = null;

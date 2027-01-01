@@ -1,0 +1,225 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Threading;
+using FiveDo.Core;
+using FiveDo.Host.M2;
+using FiveDo.M2;
+
+namespace FiveDo.Tests.Host;
+
+public sealed class M2HostIntegrationTests
+{
+    [Theory]
+    [InlineData("polystar", "polystar")]
+    [InlineData("polystar.zip", "polystar")]
+    [InlineData(@"G:\MAME\MAME Roms\polystar.zip", "polystar")]
+    [InlineData("totlvice", "totlvice")]
+    [InlineData("hellngt", "hellngt")]
+    [InlineData("hell night", "hellngt")]
+    [InlineData("3do_m2", "3do_m2")]
+    [InlineData("fz-35s", "3do_m2")]
+    public void BoardCatalog_ResolvesKnownSetsAndAliases(string input, string expectedSet)
+    {
+        Assert.True(M2BoardCatalog.TryResolve(input, out M2BoardDescriptor descriptor));
+        Assert.Equal(expectedSet, descriptor.SetName);
+    }
+
+    [Fact]
+    public void BoardCatalog_UnknownNameDoesNotResolve()
+    {
+        Assert.False(M2BoardCatalog.TryResolve("not-a-real-set", out _));
+    }
+
+    [Fact]
+    public void MediaLoader_LoadsRomZipEntriesAndInfersBoard()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            string zip = Path.Combine(directory, "polystar.zip");
+            WriteZip(zip, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                ["623b01.8q"] = [1, 2, 3, 4],
+                ["93c46.7k"] = new byte[128],
+            });
+
+            using M2LoadedMedia media = M2MediaLoader.Load(zip, discPath: null);
+
+            Assert.Equal("polystar", media.Board.SetName);
+            Assert.Equal(M2RasterPreset.Ntsc, media.Board.CreateBoardConfig().Raster);
+            Assert.Equal(new byte[] { 1, 2, 3, 4 }, media.BootRom.ToArray());
+            Assert.Equal(128, media.EepromImage.Length);
+            Assert.True(media.TimekeeperImage.IsEmpty);
+            Assert.True(media.Ymz280bRom.IsEmpty);
+            Assert.Null(media.Disc);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void MediaLoader_UsesParentSetEntriesForClones()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            string parentZip = Path.Combine(directory, "evilngt.zip");
+            WriteZip(parentZip, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                ["636a01.8q"] = [9, 8, 7],
+                ["93c46.7k"] = new byte[128],
+                ["m48t58y.9n"] = new byte[8192],
+                ["810a03.16h"] = [5, 6],
+            });
+            string cloneZip = Path.Combine(directory, "hellngt.zip");
+            WriteZip(cloneZip, new Dictionary<string, byte[]>(StringComparer.Ordinal));
+
+            using M2LoadedMedia media = M2MediaLoader.Load(cloneZip, discPath: null);
+
+            Assert.Equal("hellngt", media.Board.SetName);
+            Assert.Equal("evilngt", media.Board.ParentSetName);
+            Assert.Equal(new byte[] { 9, 8, 7 }, media.BootRom.ToArray());
+            Assert.Equal(8192, media.TimekeeperImage.Length);
+            Assert.Equal(new byte[] { 5, 6 }, media.Ymz280bRom.ToArray());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void MediaLoader_RejectsMissingBootRomAndUnknownBoards()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            string zip = Path.Combine(directory, "polystar.zip");
+            WriteZip(zip, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["93c46.7k"] = new byte[128] });
+            Assert.Throws<InvalidDataException>(() => M2MediaLoader.Load(zip, discPath: null));
+
+            Assert.Throws<ArgumentException>(() => M2MediaLoader.Load(zip, discPath: null, boardName: "unknown-set"));
+            Assert.Throws<FileNotFoundException>(() => M2MediaLoader.Load(Path.Combine(directory, "missing.zip")));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CoreAudioSink_PacksInterleavedStereoPairs()
+    {
+        var sink = new RecordingAudioSink();
+        var bridge = new M2CoreAudioSink(sink);
+
+        bridge.Submit([0x1234, -2, 0x0100, 0x0200, 0x7FFF]);
+
+        Assert.Equal(2, sink.Samples.Count);
+        Assert.Equal(0x1234, AudioSample.FromPacked(sink.Samples[0]).Left);
+        Assert.Equal(-2, AudioSample.FromPacked(sink.Samples[0]).Right);
+        Assert.Equal(0x0100, AudioSample.FromPacked(sink.Samples[1]).Left);
+        Assert.Equal(0x0200, AudioSample.FromPacked(sink.Samples[1]).Right);
+    }
+
+    [Fact]
+    public void BoardDescriptor_CreatesBoardConfigForEachSet()
+    {
+        var descriptorNames = new HashSet<string>(StringComparer.Ordinal);
+        var configNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (M2BoardDescriptor descriptor in M2BoardCatalog.Boards)
+        {
+            M2BoardConfig config = descriptor.CreateBoardConfig();
+            Assert.True(descriptorNames.Add(descriptor.SetName), $"Duplicate board descriptor {descriptor.SetName}.");
+            Assert.False(string.IsNullOrWhiteSpace(config.SetName));
+            configNames.Add(config.SetName);
+        }
+
+        Assert.Contains("polystar", configNames);
+        Assert.Contains("totlvice", configNames);
+        Assert.Contains("btltryst", configNames);
+        Assert.Contains("heatof11", configNames);
+        Assert.Contains("evilngt", configNames);
+        Assert.Contains("hellngt", configNames);
+        Assert.Contains("3do_m2", configNames);
+    }
+
+    [Fact]
+    public void SessionRunner_StartsPausesResumesAndStopsWithLocalPolystarMedia()
+    {
+        const string zipPath = @"G:\MAME\MAME Roms\polystar.zip";
+        const string chdPath = @"G:\MAME\MAME CHDs\polystar\623jaa02.chd";
+        if (!File.Exists(zipPath) || !File.Exists(chdPath))
+        {
+            return;
+        }
+
+        using M2LoadedMedia media = M2MediaLoader.Load(zipPath, chdPath, "polystar");
+        using var session = new M2Session(media);
+        long frames = 0;
+        using var runner = new M2SessionRunner(
+            session,
+            _ => Interlocked.Increment(ref frames));
+
+        runner.Start();
+        var clock = Stopwatch.StartNew();
+        while (Interlocked.Read(ref frames) < 1
+            && clock.Elapsed < TimeSpan.FromSeconds(10)
+            && runner.IsRunning)
+        {
+            Thread.Sleep(10);
+        }
+
+        Assert.True(runner.IsRunning, runner.Fault?.ToString());
+        Assert.True(Interlocked.Read(ref frames) >= 1);
+        Assert.Null(runner.Fault);
+
+        runner.Pause();
+        Assert.True(runner.IsPaused);
+        long pausedFields = runner.Fields;
+        Thread.Sleep(50);
+        Assert.Equal(pausedFields, runner.Fields);
+
+        runner.Resume();
+        clock.Restart();
+        while (runner.Fields <= pausedFields && clock.Elapsed < TimeSpan.FromSeconds(5) && runner.IsRunning)
+        {
+            Thread.Sleep(10);
+        }
+
+        Assert.True(runner.Fields > pausedFields);
+        Assert.True(runner.StopAndWait());
+        Assert.False(runner.IsRunning);
+    }
+
+    private static string CreateTempDirectory()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "fivedo-m2-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
+
+    private static void WriteZip(string path, IReadOnlyDictionary<string, byte[]> entries)
+    {
+        using FileStream stream = File.Create(path);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Create);
+        foreach (KeyValuePair<string, byte[]> entry in entries)
+        {
+            ZipArchiveEntry zipEntry = archive.CreateEntry(entry.Key);
+            using Stream entryStream = zipEntry.Open();
+            entryStream.Write(entry.Value);
+        }
+    }
+
+    private sealed class RecordingAudioSink : IAudioSink
+    {
+        public List<uint> Samples { get; } = [];
+
+        public void PushSample(uint packedSample) => Samples.Add(packedSample);
+    }
+}

@@ -116,9 +116,11 @@ The pure C# `FiveDo.M2` core is a separate research track on `research/3do-m2-co
 M2 tests, state version 30); the 3DO issues above remain unchanged. See
 [Compatibility.md](Compatibility.md) §10.41 and [Create3doM2Core.md](Create3doM2Core.md).
 
-- **Not integrated into 5DO yet:** there is no M2 entry in the Avalonia desktop library,
-  no CLI `run`/state/diagnostics path, no M2 input/NVRAM UI, and no M2 release bundle or
-  user documentation (`M2-D` in [ImplementationPlan.md](ImplementationPlan.md) §2.9).
+- **Limited 5DO integration:** desktop access starts with **File > Boot 3DO M2 Set...**
+  (a modeless M2 window using a BGRA bitmap presenter). There is no M2 entry in the
+  Avalonia game library, no unified MainWindow game-view integration, no CLI
+  `run`/state/diagnostics path, no M2 input-profile/NVRAM UI, and no M2 release bundle
+  or user guide yet (`M2-D` in [ImplementationPlan.md](ImplementationPlan.md) §2.9).
 - **Arcade depth:** Total Vice AAB/JAD/UAC regional dumps stop at the same solid-green
   screen as MAME; World Soccer Championship JAA stops at DEVICE CHECK; Battle Tryst and
   Heat of Eleven still need longer gameplay/audio and remaining service-menu pages;

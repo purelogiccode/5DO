@@ -20,7 +20,12 @@ sibling assembly: **desktop/CLI integration (`M2-D`), deeper per-title/NVRAM val
 (`M2-A`), broader real-time performance (`M2-B`), and home card-media/PAL edges (`M2-E`)
 remain open**. Details: [ImplementationPlan.md](ImplementationPlan.md) §2.9/§4.8,
 [Create3doM2Core.md](Create3doM2Core.md), [M2MpegDesign.md](M2MpegDesign.md), and
-`tests/FiveDo.Tests/M2/`.
+`tests/FiveDo.Tests/M2/`. Initial 5DO desktop integration has started: **File > Boot 3DO
+M2 Set...** loads a selected M2 ROM ZIP plus optional CHD/ISO through the host
+`M2MediaLoader`/`M2SessionRunner` and opens a modeless M2 window with raw-frame
+presentation, keyboard/mouse light-gun input, audio, and pause/reset/close
+(`tests/FiveDo.Tests/Host/M2HostIntegrationTests.cs`). Library catalog integration and
+CLI commands remain open under `M2-D`.
 
 **2026-12-27, v1.28.3 crash-report maintenance release:**
 5DO 1.28.3 fixes the Windows desktop DirectInput enumeration-worker shutdown crash

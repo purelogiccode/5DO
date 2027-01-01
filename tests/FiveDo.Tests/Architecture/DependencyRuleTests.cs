@@ -24,6 +24,7 @@ public sealed class DependencyRuleTests
         "FiveDo.Video",
         "FiveDo.Xbus",
         "FiveDo.Cdrom",
+        "FiveDo.M2",
     ];
 
     private static readonly string[] RendererProjects =

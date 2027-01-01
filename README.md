@@ -102,7 +102,9 @@ branch; see [Create3doM2Core.md](docs/Create3doM2Core.md).
   and Layer II audio decoders, CDE/LCCD/ATAPI and home storage/control-port devices. All
   six Konami sets boot to attract with MAME-aligned checkpoints, several reach gameplay
   with save/resume parity, and signed home prototypes boot to 480i banner/attract
-  frames. The desktop UI/CLI integration is not yet wired; see
+  frames. A preliminary desktop entry (**File > Boot 3DO M2 Set...**) opens an M2 game
+  window with raw-frame presentation, keyboard/mouse light-gun input, and audio; library
+  integration, unified MainWindow gameplay, and CLI commands are still in progress. See
   [ImplementationPlan.md](docs/ImplementationPlan.md) §2.9/§4.8 and
   [Create3doM2Core.md](docs/Create3doM2Core.md).
 - **Built for determinism.** Fixed timesteps, explicit state serialization, seeded

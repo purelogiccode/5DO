@@ -30,6 +30,7 @@
     <ProjectReference Include="..\FiveDo.Core\FiveDo.Core.csproj" />
     <ProjectReference Include="..\FiveDo.Platform\FiveDo.Platform.csproj" />
     <ProjectReference Include="..\FiveDo.Machine\FiveDo.Machine.csproj" />
+    <ProjectReference Include="..\FiveDo.M2\FiveDo.M2.csproj" />
     <ProjectReference Include="..\FiveDo.Storage\FiveDo.Storage.csproj" />
     <ProjectReference Include="..\FiveDo.Audio\FiveDo.Audio.csproj" />
     <ProjectReference Include="..\FiveDo.Input\FiveDo.Input.csproj" />

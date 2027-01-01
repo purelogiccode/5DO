@@ -348,6 +348,7 @@
           "FiveDo.Diagnostics": "[1.28.3, )",
           "FiveDo.Input": "[1.28.3, )",
           "FiveDo.Lobby.Protocol": "[1.28.3, )",
+          "FiveDo.M2": "[1.28.3, )",
           "FiveDo.Machine": "[1.28.3, )",
           "FiveDo.Platform": "[1.28.3, )",
           "FiveDo.Storage": "[1.28.3, )",
@@ -367,6 +368,12 @@
       },
       "fivedo.localization": {
         "type": "Project"
+      },
+      "fivedo.m2": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
+        }
       },
       "fivedo.machine": {
         "type": "Project",
