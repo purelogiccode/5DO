@@ -905,6 +905,9 @@
     "ui.copy": "Copia",
     "ui.save_snapshot": "Salva istantanea...",
     "ui.diagnostics": "Diagnostica...",
-    "ui.hardware_snapshot_hint": "Le istantanee sono di sola lettura e non contengono percorsi, nomi utente o timestamp. Avanza fotogramma mette prima in pausa."
+    "ui.hardware_snapshot_hint": "Le istantanee sono di sola lettura e non contengono percorsi, nomi utente o timestamp. Avanza fotogramma mette prima in pausa.",
+    "ui.boot_m2_set": "Avvia set 3DO M2...",
+    "ui.m2_input": "Input 3DO M2...",
+    "ui.m2_manager": "Gestore 3DO M2..."
   }
 }

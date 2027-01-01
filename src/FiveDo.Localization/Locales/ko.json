@@ -905,6 +905,9 @@
     "ui.copy": "복사",
     "ui.save_snapshot": "스냅샷 저장...",
     "ui.diagnostics": "진단...",
-    "ui.hardware_snapshot_hint": "스냅샷은 읽기 전용이며 경로, 사용자 이름, 타임스탬프를 포함하지 않습니다. 프레임 진행은 먼저 일시 중지합니다."
+    "ui.hardware_snapshot_hint": "스냅샷은 읽기 전용이며 경로, 사용자 이름, 타임스탬프를 포함하지 않습니다. 프레임 진행은 먼저 일시 중지합니다.",
+    "ui.boot_m2_set": "3DO M2 세트 부팅...",
+    "ui.m2_input": "3DO M2 입력...",
+    "ui.m2_manager": "3DO M2 관리자..."
   }
 }

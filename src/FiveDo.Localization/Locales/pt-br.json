@@ -905,6 +905,9 @@
     "ui.copy": "Copiar",
     "ui.save_snapshot": "Salvar instantâneo...",
     "ui.diagnostics": "Diagnóstico...",
-    "ui.hardware_snapshot_hint": "Os instantâneos são somente leitura e não contêm caminhos, nomes de usuário ou carimbos de data/hora. Avançar quadro pausa primeiro."
+    "ui.hardware_snapshot_hint": "Os instantâneos são somente leitura e não contêm caminhos, nomes de usuário ou carimbos de data/hora. Avançar quadro pausa primeiro.",
+    "ui.boot_m2_set": "Iniciar conjunto 3DO M2...",
+    "ui.m2_input": "Entrada 3DO M2...",
+    "ui.m2_manager": "Gerenciador 3DO M2..."
   }
 }

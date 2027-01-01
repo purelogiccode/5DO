@@ -244,10 +244,10 @@ public static class M2BoardCatalog
         }
 
         string value = setOrPath.Trim();
-        if (value.Contains(Path.DirectorySeparatorChar, StringComparison.Ordinal)
-            || value.Contains(Path.AltDirectorySeparatorChar, StringComparison.Ordinal))
+        int separator = value.LastIndexOfAny(['/', '\\']);
+        if (separator >= 0)
         {
-            value = Path.GetFileName(value);
+            value = value[(separator + 1)..];
         }
 
         if (value.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))

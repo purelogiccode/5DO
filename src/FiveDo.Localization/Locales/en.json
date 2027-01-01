@@ -1797,6 +1797,13 @@
     "ui.tip.dsp_program_counter_semaphore_audio_counters_loop_telemetry_and_memory_hashes": "DSP program counter, semaphore, audio counters, loop telemetry, and memory hashes.",
     "ui.tip.tray_disc_state_poll_and_drive_status_command_status_bytes_and_read_errors": "Tray/disc state, poll and drive status, command/status bytes, and read errors.",
     "ui.tip.memory_geometry_madam_red_sysbits_and_the_cpu_visible_address_map": "Memory geometry, MADAM RED SYSBITS, and the CPU-visible address map.",
-    "ui.tip.the_inspector_never_writes_registers_or_memory_and_adds_no_breakpoints": "The inspector never writes registers or memory and adds no breakpoints."
+    "ui.tip.the_inspector_never_writes_registers_or_memory_and_adds_no_breakpoints": "The inspector never writes registers or memory and adds no breakpoints.",
+    "ui.boot_m2_set": "Boot 3DO M2 Set...",
+    "ui.m2_input": "3DO M2 Input...",
+    "ui.m2_manager": "3DO M2 Manager...",
+    "ui.tip.choose_a_3do_m2_rom_zip_and_optional_disc_image_then_start_the_m2_sibling_core": "Choose a 3DO M2 ROM ZIP and optional disc image, then start the M2 sibling core.",
+    "ui.tip.choose_save_and_remap_m2_keyboard_gamepad_bindings_and_home_control_port_pods": "Choose, save, and remap M2 keyboard/gamepad bindings and home control-port pods.",
+    "ui.tip.emulated_3do_m2_video_output": "Emulated 3DO M2 video output.",
+    "ui.tip.save_load_or_delete_m2_save_slots_and_reset_persisted_m2_nvram_files": "Save, load, or delete M2 save slots and reset persisted M2 NVRAM files."
   }
 }

@@ -905,6 +905,9 @@
     "ui.copy": "Kopieren",
     "ui.save_snapshot": "Snapshot speichern...",
     "ui.diagnostics": "Diagnose...",
-    "ui.hardware_snapshot_hint": "Snapshots sind schreibgeschützt und enthalten keine Pfade, Benutzernamen oder Zeitstempel. „Einzelbild“ pausiert zuerst."
+    "ui.hardware_snapshot_hint": "Snapshots sind schreibgeschützt und enthalten keine Pfade, Benutzernamen oder Zeitstempel. „Einzelbild“ pausiert zuerst.",
+    "ui.boot_m2_set": "3DO M2-Set starten...",
+    "ui.m2_input": "3DO M2-Eingabe...",
+    "ui.m2_manager": "3DO M2-Verwaltung..."
   }
 }

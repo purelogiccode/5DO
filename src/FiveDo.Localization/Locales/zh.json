@@ -905,6 +905,9 @@
     "ui.copy": "复制",
     "ui.save_snapshot": "保存快照...",
     "ui.diagnostics": "诊断...",
-    "ui.hardware_snapshot_hint": "快照为只读，不包含路径、用户名或时间戳。单步帧会先暂停。"
+    "ui.hardware_snapshot_hint": "快照为只读，不包含路径、用户名或时间戳。单步帧会先暂停。",
+    "ui.boot_m2_set": "启动 3DO M2 套装...",
+    "ui.m2_input": "3DO M2 输入...",
+    "ui.m2_manager": "3DO M2 管理器..."
   }
 }

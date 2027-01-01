@@ -905,6 +905,9 @@
     "ui.copy": "Copier",
     "ui.save_snapshot": "Enregistrer l'instantané...",
     "ui.diagnostics": "Diagnostics...",
-    "ui.hardware_snapshot_hint": "Les instantanés sont en lecture seule et ne contiennent ni chemins, ni noms d'utilisateur, ni horodatages. Avancer d'une image met d'abord en pause."
+    "ui.hardware_snapshot_hint": "Les instantanés sont en lecture seule et ne contiennent ni chemins, ni noms d'utilisateur, ni horodatages. Avancer d'une image met d'abord en pause.",
+    "ui.boot_m2_set": "Démarrer l'ensemble 3DO M2...",
+    "ui.m2_input": "Entrée 3DO M2...",
+    "ui.m2_manager": "Gestionnaire 3DO M2..."
   }
 }

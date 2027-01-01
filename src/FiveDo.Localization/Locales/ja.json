@@ -905,6 +905,9 @@
     "ui.copy": "コピー",
     "ui.save_snapshot": "スナップショットを保存...",
     "ui.diagnostics": "診断...",
-    "ui.hardware_snapshot_hint": "スナップショットは読み取り専用で、パス、ユーザー名、タイムスタンプを含みません。フレームを進めるにはまず一時停止します。"
+    "ui.hardware_snapshot_hint": "スナップショットは読み取り専用で、パス、ユーザー名、タイムスタンプを含みません。フレームを進めるにはまず一時停止します。",
+    "ui.boot_m2_set": "3DO M2 セットを起動...",
+    "ui.m2_input": "3DO M2 入力...",
+    "ui.m2_manager": "3DO M2 マネージャー..."
   }
 }
