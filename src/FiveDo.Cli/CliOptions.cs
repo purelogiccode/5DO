@@ -18,6 +18,8 @@ internal sealed class ParsedOptions
             "--allow-unsigned-discs",
             "--audio-hash",
             "--audio-swap",
+            "--autosave-in",
+            "--autosave-out",
             "--cel-profile",
             "--cheat-auto",
             "--clear",

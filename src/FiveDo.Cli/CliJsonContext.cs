@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 using FiveDo.Host;
+using FiveDo.Host.M2;
 
 namespace FiveDo.Cli;
 
@@ -31,6 +32,9 @@ namespace FiveDo.Cli;
 [JsonSerializable(typeof(IReadOnlyList<CliM2SlotEntry>))]
 [JsonSerializable(typeof(CliM2SlotsResult))]
 [JsonSerializable(typeof(CliM2SmokeResult))]
+[JsonSerializable(typeof(CliM2AutoSaveResult))]
+[JsonSerializable(typeof(CliM2DiagnosticsResult))]
+[JsonSerializable(typeof(M2DiagnosticsReport))]
 [JsonSerializable(typeof(CliInfoResult))]
 [JsonSerializable(typeof(CliGameDbResult))]
 [JsonSerializable(typeof(CliDiscTracksResult))]

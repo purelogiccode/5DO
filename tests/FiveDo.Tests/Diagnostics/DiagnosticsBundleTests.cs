@@ -147,6 +147,56 @@ public sealed class DiagnosticsBundleTests
     }
 
     [Fact]
+    public void Create_IncludesM2ReportAndState()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"fivedo-bundle-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var reportPath = Path.Combine(root, "m2.json");
+            var jsonRoot = root.Replace("\\", "\\\\", StringComparison.Ordinal);
+            File.WriteAllText(
+                reportPath,
+                $$"""
+                {
+                  "setName": "polystar",
+                  "romZipPath": "{{jsonRoot}}\\polystar.zip"
+                }
+                """);
+            var statePath = Path.Combine(root, "autosave.m2state");
+            byte[] stateBytes = [9, 8, 7, 6];
+            File.WriteAllBytes(statePath, stateBytes);
+            var output = Path.Combine(root, "bundle.zip");
+
+            DiagnosticsBundleResult result = DiagnosticsBundle.Create(
+                output,
+                new DiagnosticsBundleOptions
+                {
+                    M2ReportPath = reportPath,
+                    M2StatePath = statePath,
+                });
+
+            Assert.Contains("m2.json", result.Entries, StringComparer.Ordinal);
+            Assert.Contains("m2-state.bin", result.Entries, StringComparer.Ordinal);
+            using ZipArchive archive = ZipFile.OpenRead(output);
+            string report = ReadText(archive, "m2.json");
+            Assert.Contains("\"setName\": \"polystar\"", report, StringComparison.Ordinal);
+            Assert.DoesNotContain(root, report, StringComparison.OrdinalIgnoreCase);
+            using Stream stateStream = archive.GetEntry("m2-state.bin")!.Open();
+            using var memory = new MemoryStream();
+            stateStream.CopyTo(memory);
+            Assert.Equal(stateBytes, memory.ToArray());
+            string manifest = ReadText(archive, "manifest.json");
+            Assert.Contains("\"m2.json\"", manifest, StringComparison.Ordinal);
+            Assert.Contains("\"m2-state.bin\"", manifest, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void SanitizeSettings_DoesNotLeakNonObjectRoot()
     {
         var root = Path.Combine(Path.GetTempPath(), $"fivedo-bundle-{Guid.NewGuid():N}");

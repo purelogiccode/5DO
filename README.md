@@ -107,7 +107,8 @@ branch; see [Create3doM2Core.md](docs/Create3doM2Core.md).
   keyboard/mouse/gamepad input and M2 input profiles (**Emulation > 3DO M2 Input...**),
   audio, 10-slot Save/Load State, screenshots, NVRAM persistence, and an M2 save-slot/
   NVRAM manager (**Emulation > 3DO M2 Manager...**); the CLI adds
-  `m2 info|verify|run|smoke|slots|nvram|state inspect`. M2 sets also appear in the
+  `m2 info|verify|run|smoke|slots|nvram|autosave|diagnostics|state inspect` with M2
+  input scripts and rolling autosave states. M2 sets also appear in the
   library when a matched M2 ROM ZIP and set disc folder are present in a game folder,
   with a **3DO M2** badge and direct launch. See
   [ImplementationPlan.md](docs/ImplementationPlan.md) §2.9/§4.8 and

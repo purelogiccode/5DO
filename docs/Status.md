@@ -37,8 +37,13 @@ keyboard/gamepad bindings, home control-port pad counts and pods (mouse, stereo 
 analog stick, steering wheel, light gun, keyboard, splitter), and an optional DIP
 override; **Emulation > 3DO M2 Manager...** lists the ten slots with save/load/delete
 and shows/resets persisted NVRAM with live default restoration
-(`tests/FiveDo.Tests/Host/M2InputTests.cs`). M2 diagnostics CLI commands and M2
-performance work remain open.
+(`tests/FiveDo.Tests/Host/M2InputTests.cs`). The CLI adds `m2 autosave path|reset`,
+`m2 diagnostics [--out report.json]`, `--input-script` M2 action/pointer scripts,
+rolling `--autosave-in`/`--autosave-out` states, and `m2 run`/`smoke` state round-trip
+script parity (`tests/FiveDo.Tests/Host/M2InputScriptTests.cs`). Diagnostics bundles
+include `m2.json` and `m2-state.bin`, and the desktop support bundle captures the
+active M2 state, report, and frame (`tests/FiveDo.Tests/Diagnostics/DiagnosticsBundleTests.cs`).
+M2 release packaging, user/release documentation, and M2 performance work remain open.
 
 **2026-12-27, v1.28.3 crash-report maintenance release:**
 5DO 1.28.3 fixes the Windows desktop DirectInput enumeration-worker shutdown crash

@@ -14,6 +14,7 @@ using FiveDo.Diagnostics;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Frontend.Avalonia.Controls;
 using FiveDo.Host;
+using FiveDo.Host.M2;
 using FiveDo.Host.Osd;
 using FiveDo.Input;
 using FiveDo.Machine;
@@ -69,6 +70,9 @@ public partial class MainWindow
         string? statePath = null;
         string? framePath = null;
         string? hardwarePath = null;
+        string? m2StatePath = null;
+        string? m2ReportPath = null;
+        string notes;
         try
         {
             if (_machine is not null)
@@ -90,6 +94,53 @@ public partial class MainWindow
                         new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                 });
                 SaveNativeScreenshot(framePath, ScreenshotFormat.Png);
+                notes = $"game={_gameName}; id={_gameId}; running={_gameSession.IsRunning}; "
+                    + $"frames={_machine?.FramesExecuted}; version={FiveDoVersion.Version}";
+            }
+            else if (IsM2Active && _m2Runner is not null && _m2Session is not null)
+            {
+                var prefix = Path.Combine(Path.GetTempPath(), $"5do-diagnostics-{Guid.NewGuid():N}");
+                m2StatePath = prefix + ".m2state";
+                m2ReportPath = prefix + ".m2.json";
+                framePath = prefix + ".png";
+                string saveRoot = _settings.ResolveSaveDirectory();
+                string nvramDirectory = _m2NvramDirectory;
+                M2InputConfig inputConfig = _m2InputProfile.Clone();
+                M2LoadedMedia media = _m2Session.Media;
+                M2DiagnosticsReport? report = null;
+                _m2Runner.Invoke(machine =>
+                {
+                    M2StateFile.Save(m2StatePath, machine, _logger);
+                    report = M2Diagnostics.Create(media, saveRoot, nvramDirectory, inputConfig, machine);
+                });
+                if (report is not null)
+                {
+                    File.WriteAllText(
+                        m2ReportPath,
+                        M2Diagnostics.ToJson(report),
+                        new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                }
+                else
+                {
+                    m2ReportPath = null;
+                }
+
+                if (_m2Presenter is not null
+                    && _m2Presenter.TryCopyFrame(out byte[] m2Pixels, out int m2Width, out int m2Height))
+                {
+                    PngDumper.WriteBgra(m2Pixels, m2Width, m2Height, framePath);
+                }
+                else
+                {
+                    framePath = null;
+                }
+
+                notes = $"game={_m2DisplayName}; id=M2_{_m2SetName}; m2=true; running={_m2Runner.IsRunning}; "
+                    + $"frames={_m2Runner.Frames}; version={FiveDoVersion.Version}";
+            }
+            else
+            {
+                notes = $"running=false; version={FiveDoVersion.Version}";
             }
 
             DiagnosticsBundleResult result = DiagnosticsBundle.Create(
@@ -101,8 +152,9 @@ public partial class MainWindow
                     StatePath = statePath,
                     FramePath = framePath,
                     HardwareSnapshotPath = hardwarePath,
-                    Notes = $"game={_gameName}; id={_gameId}; running={_gameSession.IsRunning}; "
-                        + $"frames={_machine?.FramesExecuted}; version={FiveDoVersion.Version}",
+                    M2ReportPath = m2ReportPath,
+                    M2StatePath = m2StatePath,
+                    Notes = notes,
                 });
             StatusText.Text =
                 $"Diagnostics bundle: {result.Path} ({result.Entries.Count} entries, {result.ScrubHits} scrubbed).";
@@ -125,7 +177,14 @@ public partial class MainWindow
         }
         finally
         {
-            foreach (var temporary in new[] { statePath, framePath, hardwarePath })
+            foreach (var temporary in new[]
+            {
+                statePath,
+                framePath,
+                hardwarePath,
+                m2StatePath,
+                m2ReportPath,
+            })
             {
                 if (string.IsNullOrWhiteSpace(temporary))
                 {

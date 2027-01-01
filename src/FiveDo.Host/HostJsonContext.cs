@@ -23,6 +23,16 @@ namespace FiveDo.Host;
 internal sealed partial class AppSettingsJsonContext : JsonSerializerContext;
 
 /// <summary>
+/// Source-generated JSON metadata for 3DO M2 diagnostics reports.
+/// </summary>
+[JsonSourceGenerationOptions(
+    WriteIndented = true,
+    PropertyNameCaseInsensitive = true,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(M2DiagnosticsReport))]
+internal sealed partial class M2DiagnosticsJsonContext : JsonSerializerContext;
+
+/// <summary>
 /// Source-generated JSON metadata for save-slot sidecars.
 /// </summary>
 [JsonSourceGenerationOptions(

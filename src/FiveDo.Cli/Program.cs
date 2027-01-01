@@ -1976,10 +1976,15 @@ internal static class Program
         Console.WriteLine("  m2 slots <romzip> [--save-dir dir] [--json]  List M2 save-state slots for the set.");
         Console.WriteLine("  m2 nvram path|reset <romzip> [--nvram-dir dir] [--yes] [--json]");
         Console.WriteLine("                                       Show or clear persisted M2 NVRAM files.");
-        Console.WriteLine("  m2 smoke <romzip> [--disc path] [--set name] [--frames N] [--json]");
+        Console.WriteLine("  m2 autosave path|reset <romzip> [--save-dir dir] [--yes] [--json]");
+        Console.WriteLine("                                       Show or clear the rolling M2 autosave file.");
+        Console.WriteLine("  m2 diagnostics <romzip> [--disc path] [--set name] [--out path] [--json]");
+        Console.WriteLine("                                       Report M2 media, storage, NVRAM, and input configuration.");
+        Console.WriteLine("  m2 smoke <romzip> [--disc path] [--set name] [--frames N] [--input-script path] [--json]");
         Console.WriteLine("                                       Verify deterministic frame/state round-trip parity.");
         Console.WriteLine("  m2 run <romzip> [--disc path] [--set name] [--frames N] [--state-in path] [--state-out path]");
-        Console.WriteLine("                   [--frame-out path.png] [--wav-out path.wav] [--nvram-dir dir] [--json]");
+        Console.WriteLine("                   [--frame-out path.png] [--wav-out path.wav] [--nvram-dir dir] [--save-dir dir]");
+        Console.WriteLine("                   [--input-script path] [--autosave-in] [--autosave-out] [--json]");
         Console.WriteLine("                                       Run the pure C# 3DO M2 core headless and save state/frame/audio/NVRAM.");
         Console.WriteLine("  info <disc> [--json]                 Disc geometry, volume header, and game ID.");
         Console.WriteLine("  gamedb stats [folder] [--json]       Embedded game-database count and local coverage.");

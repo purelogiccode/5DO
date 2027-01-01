@@ -57,6 +57,44 @@ public sealed class CliM2Tests
             using JsonDocument slotsJson = JsonDocument.Parse(slots.Output);
             Assert.Equal("polystar", slotsJson.RootElement.GetProperty("setName").GetString());
             Assert.Equal(10, slotsJson.RootElement.GetProperty("slots").GetArrayLength());
+
+            CliResult autoSavePath = Invoke("m2", "autosave", "path", zip, "--save-dir", directory, "--json");
+            Assert.Equal(0, autoSavePath.Code);
+            using JsonDocument autoSaveJson = JsonDocument.Parse(autoSavePath.Output);
+            JsonElement autoSaveRoot = autoSaveJson.RootElement;
+            Assert.False(autoSaveRoot.GetProperty("exists").GetBoolean());
+            Assert.EndsWith(
+                Path.Combine("M2_POLYSTAR", "autosave.m2state"),
+                autoSaveRoot.GetProperty("path").GetString(),
+                StringComparison.Ordinal);
+
+            CliResult autoSaveResetWithoutYes = Invoke("m2", "autosave", "reset", zip, "--save-dir", directory);
+            Assert.Equal(1, autoSaveResetWithoutYes.Code);
+
+            string reportPath = Path.Combine(directory, "m2-report.json");
+            CliResult diagnostics = Invoke(
+                "m2",
+                "diagnostics",
+                zip,
+                "--save-dir",
+                directory,
+                "--nvram-dir",
+                Path.Combine(directory, "nvram"),
+                "--out",
+                reportPath,
+                "--json");
+            Assert.Equal(0, diagnostics.Code);
+            using JsonDocument diagnosticsJson = JsonDocument.Parse(diagnostics.Output);
+            JsonElement reportRoot = diagnosticsJson.RootElement;
+            Assert.True(reportRoot.GetProperty("ok").GetBoolean());
+            JsonElement report = reportRoot.GetProperty("report");
+            Assert.Equal("polystar", report.GetProperty("setName").GetString());
+            Assert.Equal(0, report.GetProperty("existingSlots").GetInt32());
+            Assert.False(report.GetProperty("autoSaveExists").GetBoolean());
+            Assert.False(string.IsNullOrWhiteSpace(report.GetProperty("inputConfigName").GetString()));
+            Assert.True(File.Exists(reportPath));
+            using JsonDocument reportFileJson = JsonDocument.Parse(File.ReadAllText(reportPath));
+            Assert.Equal("polystar", reportFileJson.RootElement.GetProperty("setName").GetString());
         }
         finally
         {
@@ -84,6 +122,9 @@ public sealed class CliM2Tests
             string framePath = Path.Combine(directory, "frame.png");
             string wavPath = Path.Combine(directory, "audio.wav");
             string nvramDirectory = Path.Combine(directory, "nvram");
+            string runSaveRoot = Path.Combine(directory, "run-states");
+            string scriptPath = Path.Combine(directory, "input.txt");
+            File.WriteAllText(scriptPath, "0 None\n1 Start,A\n3 None\n");
             CliResult result = Invoke(
                 "m2",
                 "run",
@@ -100,6 +141,11 @@ public sealed class CliM2Tests
                 wavPath,
                 "--nvram-dir",
                 nvramDirectory,
+                "--save-dir",
+                runSaveRoot,
+                "--input-script",
+                scriptPath,
+                "--autosave-out",
                 "--json");
             Assert.Equal(0, result.Code);
             using JsonDocument json = JsonDocument.Parse(result.Output);
@@ -107,6 +153,13 @@ public sealed class CliM2Tests
             Assert.True(root.GetProperty("ok").GetBoolean());
             Assert.Equal("polystar", root.GetProperty("setName").GetString());
             Assert.Equal(5, root.GetProperty("frames").GetInt32());
+            Assert.Equal(scriptPath, root.GetProperty("inputScript").GetString());
+            string autoSavePath = root.GetProperty("autoSaveOut").GetString() ?? string.Empty;
+            Assert.EndsWith(
+                Path.Combine("M2_POLYSTAR", "autosave.m2state"),
+                autoSavePath,
+                StringComparison.Ordinal);
+            Assert.True(File.Exists(autoSavePath));
             Assert.True(File.Exists(statePath));
             Assert.True(File.Exists(framePath));
             Assert.True(File.Exists(wavPath));
@@ -141,13 +194,64 @@ public sealed class CliM2Tests
             Assert.False(resetJson.RootElement.GetProperty("eepromExists").GetBoolean());
             Assert.False(File.Exists(nvramTarget));
 
-            CliResult smoke = Invoke("m2", "smoke", zip, "--disc", chd, "--frames", "2", "--json");
+            CliResult autoSaveInfo = Invoke("m2", "autosave", "path", zip, "--save-dir", runSaveRoot, "--json");
+            Assert.Equal(0, autoSaveInfo.Code);
+            using JsonDocument autoSaveInfoJson = JsonDocument.Parse(autoSaveInfo.Output);
+            JsonElement autoSaveInfoRoot = autoSaveInfoJson.RootElement;
+            Assert.True(autoSaveInfoRoot.GetProperty("exists").GetBoolean());
+            Assert.True(autoSaveInfoRoot.GetProperty("payloadBytes").GetInt32() > 0);
+            Assert.Equal("polystar", autoSaveInfoRoot.GetProperty("stateSetName").GetString());
+
+            CliResult autoResume = Invoke(
+                "m2",
+                "run",
+                zip,
+                "--disc",
+                chd,
+                "--frames",
+                "1",
+                "--save-dir",
+                runSaveRoot,
+                "--autosave-in",
+                "--nvram-dir",
+                nvramDirectory,
+                "--json");
+            Assert.Equal(0, autoResume.Code);
+            using JsonDocument autoResumeJson = JsonDocument.Parse(autoResume.Output);
+            Assert.Equal(autoSavePath, autoResumeJson.RootElement.GetProperty("autoSaveIn").GetString());
+
+            CliResult autoSaveReset = Invoke(
+                "m2",
+                "autosave",
+                "reset",
+                zip,
+                "--save-dir",
+                runSaveRoot,
+                "--yes",
+                "--json");
+            Assert.Equal(0, autoSaveReset.Code);
+            using JsonDocument autoSaveResetJson = JsonDocument.Parse(autoSaveReset.Output);
+            Assert.False(autoSaveResetJson.RootElement.GetProperty("exists").GetBoolean());
+            Assert.False(File.Exists(autoSavePath));
+
+            CliResult smoke = Invoke(
+                "m2",
+                "smoke",
+                zip,
+                "--disc",
+                chd,
+                "--frames",
+                "2",
+                "--input-script",
+                scriptPath,
+                "--json");
             Assert.Equal(0, smoke.Code);
             using JsonDocument smokeJson = JsonDocument.Parse(smoke.Output);
             JsonElement smokeRoot = smokeJson.RootElement;
             Assert.True(smokeRoot.GetProperty("ok").GetBoolean());
             Assert.True(smokeRoot.GetProperty("verified").GetBoolean());
             Assert.True(smokeRoot.GetProperty("match").GetBoolean());
+            Assert.Equal(scriptPath, smokeRoot.GetProperty("inputScript").GetString());
         }
         finally
         {

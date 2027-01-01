@@ -32,6 +32,8 @@ internal static class DiagnosticsCommand
                 LogDirectory = options.Get("--logs") ?? LogPaths.GetLogDirectory(),
                 StatePath = options.Get("--state"),
                 HardwareSnapshotPath = options.Get("--hardware"),
+                M2ReportPath = options.Get("--m2-report"),
+                M2StatePath = options.Get("--m2-state"),
                 FramePath = options.Get("--frame"),
                 MoviePath = options.Get("--movie"),
                 Notes = options.Get("--notes"),

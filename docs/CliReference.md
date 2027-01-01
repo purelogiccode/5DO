@@ -110,7 +110,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `metadata lookup <title>` | Match and cache an external library-metadata catalog. |
 | `metadata media <disc>` | Add, remove, or list manual media attachments. |
 | `audio devices [--json]` | List OpenAL playback devices. |
-| `diagnostics bundle [--out path]` | Write a privacy-scrubbed support zip. Options: `--state`, `--frame`, `--hardware`, `--movie`, `--settings`, `--logs`, `--notes`, `--json`. |
+| `diagnostics bundle [--out path]` | Write a privacy-scrubbed support zip. Options: `--state`, `--frame`, `--hardware`, `--m2-report`, `--m2-state`, `--movie`, `--settings`, `--logs`, `--notes`, `--json`. |
 | `doctor [--json] [--strict] [--folder <dir>] [--recursive]` | Read-only host report: OS/session, data-folder write access, disk space, OpenGL/Vulkan/OpenAL loading, evdev and optical devices, settings access, and BIOS discovery. `--strict` exits 1 on a warning. |
 | `state diff <a> <b> [--json]` | Compare two states section by section (presence, version, length, hash, first difference). |
 | `audio analyze <wav>` | WAV format, peak, RMS, clipping, silence, DC offset. |
@@ -1670,7 +1670,42 @@ user-supplied MAME ROM ZIPs and optional disc images; no ROM/BIOS/CHD data is bu
 5do m2 nvram path polystar.zip --nvram-dir artifacts/m2/nvram --json
 5do m2 nvram reset polystar.zip --nvram-dir artifacts/m2/nvram --yes --json
 5do m2 slots polystar.zip --save-dir artifacts/m2/states --json
+
+# Scripted input and rolling autosave
+5do m2 run polystar.zip --disc 623jaa02.chd --frames 300 `
+  --input-script artifacts/m2/polystar-input.txt `
+  --save-dir artifacts/m2/states --autosave-out --json
+5do m2 run polystar.zip --disc 623jaa02.chd --frames 120 `
+  --save-dir artifacts/m2/states --autosave-in --json
+5do m2 autosave path polystar.zip --save-dir artifacts/m2/states --json
+5do m2 autosave reset polystar.zip --save-dir artifacts/m2/states --yes --json
+
+# Diagnostics report and support bundle
+5do m2 diagnostics polystar.zip --save-dir artifacts/m2/states `
+  --nvram-dir artifacts/m2/nvram --out artifacts/m2/diagnostics.json --json
+5do diagnostics bundle --out artifacts/support.zip `
+  --m2-report artifacts/m2/diagnostics.json --m2-state artifacts/m2/autosave.m2state
 ```
+
+M2 input scripts use one line per state change:
+
+```text
+# frame [actions] [pointer tokens]
+0        None
+120      Start
+180      Start,A+Right
+240      None @lightgun 320 120 trigger
+300      Start @mouse 4 -2 left @stick 512 256 512 fire
+```
+
+Frames are zero-based rendered frames from the start of the run (decimal or `0x` hex).
+Action names are `StickUp`/`Up`, `StickDown`/`Down`, `StickLeft`/`Left`,
+`StickRight`/`Right`, `A`-`F`, `Trigger`/`Fire`, `Start`, `Coin`/`Select`, `Service`,
+`Service2`, `Service3`, `AimUp`, and `Reload`, separated by commas, `+`, or `|`; each
+line replaces the complete snapshot until the next line. Pointer tokens may be
+combined: `@lightgun x y [trigger,reload,aimup]`, `@mouse dx dy
+[left,middle,right,shift]`, and `@stick x y z [fire,a,b,c,up,down,left,right,play,stop,
+leftshift,rightshift]` / `@wheel ...` for the ten-bit pod axes.
 
 - `--set <name>` selects the board when the ZIP filename does not match a known set
   (`polystar`, `totlvice`, `totlvicu`, `totlvica`, `totlvicj`, `btltryst`,
@@ -1684,6 +1719,16 @@ user-supplied MAME ROM ZIPs and optional disc images; no ROM/BIOS/CHD data is bu
 - `m2 slots <romzip> [--save-dir dir]` lists slots 1-10 with header metadata.
 - `m2 nvram path|reset <romzip> [--nvram-dir dir] [--yes]` shows or clears persisted
   `eeprom.bin`, `timekeeper.bin`, and `battery.bin` files.
+- `m2 autosave path|reset <romzip> [--save-dir dir] [--yes]` shows or clears the rolling
+  `<save-root>/M2_<SET>/autosave.m2state` file. `m2 run`/`smoke` accept
+  `--input-script <path>`; `m2 run` also accepts `--save-dir`, `--autosave-in` (loads
+  the rolling autosave; cannot be combined with `--state-in`), and `--autosave-out`.
+- `m2 diagnostics <romzip> [--disc path] [--set name] [--save-dir dir] [--nvram-dir
+  dir] [--out report.json] [--json]` reports board/media identity, storage and NVRAM
+  presence, the configured `M2Input` profile and pods, and optional live counters.
+- `diagnostics bundle` includes `m2.json` with `--m2-report` and `m2-state.bin` with
+  `--m2-state`; the desktop support bundle adds both plus the M2 frame when an M2
+  session is active.
 - `--nvram-dir` is the NVRAM root; persisted files live under
   `<root>/M2/M2_<SET>/` (`eeprom.bin`, `timekeeper.bin`, `battery.bin`).
 - `--state-in`/`--state-out` use the `5DOM2ST` container (`M2StateFile`), which rejects

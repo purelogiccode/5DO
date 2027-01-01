@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Text.Json;
 using System.Threading;
 using FiveDo.Core;
 using FiveDo.Host;
@@ -245,6 +246,57 @@ public sealed class M2HostIntegrationTests
             Assert.EndsWith(Path.Combine("M2_POLYSTAR", "slot-00.m2state"), stateFile, StringComparison.Ordinal);
             string nvramDirectory = M2StoragePaths.ResolveNvramDirectory(settings, "polystar");
             Assert.EndsWith(Path.Combine("M2", "M2_POLYSTAR"), nvramDirectory, StringComparison.Ordinal);
+            string autoSaveFile = M2StoragePaths.ResolveAutoSaveFile(settings, "polystar");
+            Assert.EndsWith(Path.Combine("M2_POLYSTAR", "autosave.m2state"), autoSaveFile, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DiagnosticsReport_ReportsStorageInputAndMachineCounters()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            string zip = Path.Combine(directory, "polystar.zip");
+            WriteZip(zip, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                ["623b01.8q"] = [1, 2, 3, 4],
+                ["93c46.7k"] = new byte[128],
+            });
+            string saveRoot = Path.Combine(directory, "states");
+            string nvramDirectory = M2StoragePaths.ResolveNvramDirectory(Path.Combine(directory, "nvram"), "polystar");
+            M2InputConfig profile = M2InputConfig.CreateHomeAnalogStick();
+            profile.Name = "Home Test";
+            using M2LoadedMedia media = M2MediaLoader.Load(zip, discPath: null);
+            using var session = new M2Session(media, nvram: null, inputProfile: profile);
+            M2StateFile.Save(M2StoragePaths.ResolveStateFile(saveRoot, "polystar", 0), session.Machine);
+            M2StateFile.Save(M2StoragePaths.ResolveAutoSaveFile(saveRoot, "polystar"), session.Machine);
+            M2NvramStore.Save(nvramDirectory, session.Machine);
+
+            M2DiagnosticsReport report = M2Diagnostics.Create(media, saveRoot, nvramDirectory, profile, session.Machine);
+
+            Assert.Equal("polystar", report.SetName);
+            Assert.Equal(1, report.ExistingSlots);
+            Assert.True(report.AutoSaveExists);
+            Assert.True(report.EepromPresent);
+            Assert.False(report.TimekeeperPresent);
+            Assert.False(report.BatteryPresent);
+            Assert.Equal("Home Test", report.InputConfigName);
+            Assert.Equal(1, report.PadCount);
+            Assert.True(report.AnalogStickEnabled);
+            Assert.False(report.MouseEnabled);
+            Assert.NotNull(report.Cpu1Pc);
+            Assert.NotNull(report.SchedulerTime);
+            Assert.NotNull(report.CtrlPortDmaTransfers);
+
+            using JsonDocument json = JsonDocument.Parse(M2Diagnostics.ToJson(report));
+            Assert.Equal("polystar", json.RootElement.GetProperty("setName").GetString());
+            Assert.True(json.RootElement.GetProperty("autoSaveExists").GetBoolean());
+            Assert.Equal("Home Test", json.RootElement.GetProperty("inputConfigName").GetString());
         }
         finally
         {

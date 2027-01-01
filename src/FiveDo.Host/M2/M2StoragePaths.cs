@@ -72,6 +72,25 @@ public static class M2StoragePaths
         return Path.Combine(ResolveStateDirectory(saveRoot, setName), $"slot-{slot:00}.m2state");
     }
 
+    /// <summary>Resolves the per-set rolling autosave state file below an explicit states root.</summary>
+    /// <param name="saveRoot">Root save-state directory.</param>
+    /// <param name="setName">M2 set name.</param>
+    /// <returns>The autosave state file path.</returns>
+    public static string ResolveAutoSaveFile(string saveRoot, string setName)
+    {
+        return Path.Combine(ResolveStateDirectory(saveRoot, setName), "autosave.m2state");
+    }
+
+    /// <summary>Resolves the per-set rolling autosave state file below the configured save root.</summary>
+    /// <param name="settings">Application settings.</param>
+    /// <param name="setName">M2 set name.</param>
+    /// <returns>The autosave state file path.</returns>
+    public static string ResolveAutoSaveFile(AppSettings settings, string setName)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return ResolveAutoSaveFile(settings.ResolveSaveDirectory(), setName);
+    }
+
     /// <summary>Resolves the per-set M2 NVRAM directory below the configured NVRAM root.</summary>
     /// <param name="settings">Application settings.</param>
     /// <param name="setName">M2 set name.</param>

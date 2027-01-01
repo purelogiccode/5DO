@@ -35,6 +35,12 @@ public sealed record DiagnosticsBundleOptions
     /// <summary>Gets the optional live hardware inspector JSON to include.</summary>
     public string? HardwareSnapshotPath { get; init; }
 
+    /// <summary>Gets the optional 3DO M2 diagnostics report JSON to include as <c>m2.json</c>.</summary>
+    public string? M2ReportPath { get; init; }
+
+    /// <summary>Gets the optional 3DO M2 save state to include as <c>m2-state.bin</c>.</summary>
+    public string? M2StatePath { get; init; }
+
     /// <summary>Gets the optional TAS movie/input replay to include.</summary>
     [SuppressMessage(
         "ReSharper",
@@ -173,6 +179,7 @@ public static class DiagnosticsBundle
                 AddEvidence(archive, entries, evidence, "state.bin", options.StatePath, ref scrubHits);
                 AddEvidence(archive, entries, evidence, "frame.png", options.FramePath, ref scrubHits);
                 AddEvidence(archive, entries, evidence, "input.replay", options.MoviePath, ref scrubHits);
+                AddEvidence(archive, entries, evidence, "m2-state.bin", options.M2StatePath, ref scrubHits);
                 if (!string.IsNullOrWhiteSpace(options.HardwareSnapshotPath)
                     && File.Exists(options.HardwareSnapshotPath))
                 {
@@ -182,6 +189,17 @@ public static class DiagnosticsBundle
                         "hardware.json",
                         ScrubText(File.ReadAllText(options.HardwareSnapshotPath), ref scrubHits));
                     evidence.Add((JsonNode?)JsonValue.Create("hardware.json"));
+                }
+
+                if (!string.IsNullOrWhiteSpace(options.M2ReportPath)
+                    && File.Exists(options.M2ReportPath))
+                {
+                    AddTextEntry(
+                        archive,
+                        entries,
+                        "m2.json",
+                        ScrubText(File.ReadAllText(options.M2ReportPath), ref scrubHits));
+                    evidence.Add((JsonNode?)JsonValue.Create("m2.json"));
                 }
 
                 manifest["evidence"] = evidence;

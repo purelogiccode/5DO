@@ -130,8 +130,11 @@ M2 tests, state version 30); the 3DO issues above remain unchanged. See
   **Emulation > 3DO M2 Manager...** manages the ten save slots and NVRAM files/reset.
   Only player 1 pad bindings drive the board, and the frontend maps light-gun pointer
   input but does not yet synthesize mouse/stick/wheel/glasses/keyboard pod input frames.
-  There is still no M2 diagnostics bundle integration, no M2 input scripting CLI, and no
-  M2 release bundle or dedicated user guide yet (`M2-D` in
+  The CLI adds `m2 autosave path|reset`, `m2 diagnostics [--out report.json]`,
+  `--input-script` M2 scripts, and rolling `--autosave-in`/`--autosave-out` states;
+  desktop diagnostics bundles include `m2.json`, `m2-state.bin`, and the M2 frame when
+  an M2 session is active. There is still no M2 release bundle or dedicated
+  compatibility/release documentation pass yet (`M2-D` in
   [ImplementationPlan.md](ImplementationPlan.md) §2.9).
 - **Arcade depth:** Total Vice AAB/JAD/UAC regional dumps stop at the same solid-green
   screen as MAME; World Soccer Championship JAA stops at DEVICE CHECK; Battle Tryst and

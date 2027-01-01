@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using FiveDo.Host.M2;
 
 namespace FiveDo.Cli;
 
@@ -44,7 +45,10 @@ internal sealed record CliM2RunResult(
     string? StateOut,
     string? FrameOut,
     string? WavOut,
-    string NvramDirectory);
+    string NvramDirectory,
+    string? InputScript,
+    string? AutoSaveIn,
+    string? AutoSaveOut);
 
 internal sealed record CliM2StateInfoResult(
     bool Ok,
@@ -89,4 +93,21 @@ internal sealed record CliM2SmokeResult(
     int Frames,
     bool Match,
     uint FrameHash,
-    double Seconds);
+    double Seconds,
+    string? InputScript);
+
+internal sealed record CliM2AutoSaveResult(
+    bool Ok,
+    string Action,
+    string SetName,
+    string Path,
+    string Directory,
+    bool Exists,
+    int FormatVersion,
+    string StateSetName,
+    int PayloadBytes,
+    long FileBytes);
+
+internal sealed record CliM2DiagnosticsResult(
+    bool Ok,
+    M2DiagnosticsReport Report);

@@ -259,11 +259,16 @@ states written with option combinations this build cannot boot.
 zip contains `manifest.json`, `environment.txt`, sanitized `settings.json`, the most
 recent log files, and, when a game is running, `state.bin`, `frame.png`, and
 `hardware.json`. The hardware file is the read-only ARM60/CLIO/MADAM/SPORT/DSP/CD/memory
-snapshot from the live hardware inspector. The CLI produces the same archive:
+snapshot from the live hardware inspector. When a 3DO M2 session is running instead, the
+archive contains `m2-state.bin` (the `5DOM2ST` state container), `m2.json` (the
+`M2Diagnostics` board/media/storage/input report), and `frame.png` from the M2 presenter.
+The CLI produces the same archive:
 
 ```powershell
 dotnet run --project src/FiveDo.Cli -- diagnostics bundle --out artifacts/support.zip
 dotnet run --project src/FiveDo.Cli -- diagnostics bundle --state save.state --frame shot.png --hardware hardware.json --movie input.replay
+dotnet run --project src/FiveDo.Cli -- m2 diagnostics polystar.zip --out artifacts/m2.json
+dotnet run --project src/FiveDo.Cli -- diagnostics bundle --out artifacts/m2-support.zip --m2-report artifacts/m2.json --m2-state artifacts/autosave.m2state
 ```
 
 Paths for the home folder, executable directory, and temp directory are replaced with

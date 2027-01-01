@@ -2366,17 +2366,20 @@ light-gun/first-controller gamepad input (`M2InputConfig` profiles with home pod
 configuration and DIP override), audio, 10-slot Save/Load State, screenshots, Escape
 pause/stop, automatic NVRAM persistence, and **Emulation > 3DO M2 Manager...** for
 save-slot and NVRAM management.
-The CLI exposes `m2 info|verify|run|smoke|slots|nvram|state inspect` with state/frame/
-audio/NVRAM outputs. The library scanner recognizes paired M2 ROM ZIP + set disc folders
+The CLI exposes `m2 info|verify|run|smoke|slots|nvram|autosave|diagnostics|state inspect`
+with state/frame/audio/NVRAM outputs, M2 input scripts, rolling autosave states, and
+diagnostics reports. The library scanner recognizes paired M2 ROM ZIP + set disc folders
 (parent ZIP fallback for clones, known home prototypes with `3do_m2.zip`), shows a
 **3DO M2** badge, and launches them from the library. **Emulation > 3DO M2 Input...**
 edits, saves, imports/exports, and presets `M2InputConfig` profiles (keyboard/gamepad
 bindings, home pad/pod configuration, optional DIP override), and **Emulation > 3DO M2
-Manager...** manages save slots and persisted NVRAM including reset-to-default.
-Diagnostics CLI commands, release packaging, and a dedicated M2 user guide remain open
-(`M2-D` in [ImplementationPlan.md](ImplementationPlan.md) §2.9). MAME 0.289 is the
-behavioral oracle; MiSTer GPL-3 and Portfolio OS material are behavioral references
-only.
+Manager...** manages save slots and persisted NVRAM including reset-to-default. M2
+diagnostics reports (`m2 diagnostics`), diagnostics-bundle `m2.json`/`m2-state.bin`
+evidence (including the desktop support bundle), and M2 input scripting (`--input-script`)
+plus rolling autosave CLI states are shipped. Release packaging and the dedicated
+release-documentation pass remain open (`M2-D` in
+[ImplementationPlan.md](ImplementationPlan.md) §2.9). MAME 0.289 is the behavioral
+oracle; MiSTer GPL-3 and Portfolio OS material are behavioral references only.
 
 | Konami M2 set | Validated on the C# core | Remaining |
 |---|---|---|

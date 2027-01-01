@@ -47,6 +47,20 @@ internal static class M2Command
             return Nvram(nvramAction, nvramOptions, nvramRomZip);
         }
 
+        if (string.Equals(subcommand, "autosave", StringComparison.Ordinal))
+        {
+            if (args.Length < 3)
+            {
+                throw new ArgumentException("m2 autosave needs path or reset plus a ROM ZIP path.", nameof(args));
+            }
+
+            var autoSaveAction = args[2].ToLowerInvariant();
+            ParsedOptions autoSaveOptions = Parse(args, startIndex: 3);
+            var autoSaveRomZip = autoSaveOptions.Positional
+                ?? throw new ArgumentException($"m2 autosave {autoSaveAction} needs a 3DO M2 ROM ZIP path.", nameof(args));
+            return AutoSave(autoSaveAction, autoSaveOptions, autoSaveRomZip);
+        }
+
         ParsedOptions options = Parse(args, startIndex: 2);
         var romZip = options.Positional
             ?? throw new ArgumentException($"m2 {subcommand} needs a 3DO M2 ROM ZIP path.", nameof(args));
@@ -60,8 +74,9 @@ internal static class M2Command
             "run" => RunFrames(options, romZip, discPath, boardName),
             "slots" => Slots(options, romZip, discPath, boardName),
             "smoke" => Smoke(options, romZip, discPath, boardName),
+            "diagnostics" => Diagnostics(options, romZip, discPath, boardName),
             _ => throw new ArgumentException(
-                $"Unknown m2 subcommand '{subcommand}'. Use info, verify, run, smoke, slots, nvram, or state inspect.",
+                $"Unknown m2 subcommand '{subcommand}'. Use info, verify, run, smoke, slots, nvram, autosave, diagnostics, or state inspect.",
                 nameof(args)),
         };
     }
@@ -173,7 +188,20 @@ internal static class M2Command
         var stateOut = options.Get("--state-out");
         var frameOut = options.Get("--frame-out");
         var wavOut = options.Get("--wav-out");
+        var inputScriptPath = options.Get("--input-script");
+        IReadOnlyList<M2InputScriptEntry>? script = string.IsNullOrWhiteSpace(inputScriptPath)
+            ? null
+            : M2InputScript.Load(inputScriptPath);
+        var autoSaveInFlag = IsTrue(options.Get("--autosave-in"));
+        var autoSaveOutFlag = IsTrue(options.Get("--autosave-out"));
+        if (autoSaveInFlag && !string.IsNullOrWhiteSpace(stateIn))
+        {
+            throw new ArgumentException("--state-in and --autosave-in cannot be combined.", nameof(options));
+        }
+
         var nvramRoot = options.Get("--nvram-dir") ?? AppSettingsStore.DefaultDirectory;
+        AppSettings settings = LoadCliSettings();
+        var saveRoot = options.Get("--save-dir") ?? settings.ResolveSaveDirectory();
         using M2LoadedMedia media = M2MediaLoader.Load(romZip, discPath, boardName);
         var nvramDirectory = M2StoragePaths.ResolveNvramDirectory(nvramRoot, media.Board.SetName);
         M2NvramImages nvram = M2NvramStore.Load(nvramDirectory);
@@ -184,27 +212,30 @@ internal static class M2Command
             session.Machine.AudioSink = wavSink;
         }
 
-        if (!string.IsNullOrWhiteSpace(stateIn))
+        string? autoSaveInPath = null;
+        if (autoSaveInFlag)
+        {
+            autoSaveInPath = M2StoragePaths.ResolveAutoSaveFile(saveRoot, media.Board.SetName);
+            if (!File.Exists(autoSaveInPath))
+            {
+                throw new FileNotFoundException($"3DO M2 autosave was not found: {autoSaveInPath}", autoSaveInPath);
+            }
+
+            M2StateFile.Load(autoSaveInPath, session.Machine);
+        }
+        else if (!string.IsNullOrWhiteSpace(stateIn))
         {
             M2StateFile.Load(stateIn, session.Machine);
         }
 
-        M2RawFrame? lastFrame = null;
-        int rendered = 0;
-        session.Machine.Vdu.FrameSink = new CallbackFrameSink(frame =>
-        {
-            lastFrame = frame;
-            rendered++;
-        });
         var clock = Stopwatch.StartNew();
-        long fields = 0;
-        while (rendered < frames)
-        {
-            ulong target = session.Machine.Timing.FrameStartTick(
-                session.Machine.Timing.FrameAt(session.Machine.Scheduler.Time) + 1);
-            session.Machine.RunUntilTime(target);
-            fields++;
-        }
+        M2RawFrame? lastFrame = RunPresentedFramesSync(
+            session.Machine,
+            frames,
+            script,
+            session.Machine.Config.DefaultDipSwitches,
+            out long fields,
+            out int rendered);
 
         clock.Stop();
         session.Machine.AudioSink = null;
@@ -212,6 +243,13 @@ internal static class M2Command
         if (!string.IsNullOrWhiteSpace(stateOut))
         {
             M2StateFile.Save(stateOut, session.Machine, Logger);
+        }
+
+        string? autoSaveOutPath = null;
+        if (autoSaveOutFlag)
+        {
+            autoSaveOutPath = M2StoragePaths.ResolveAutoSaveFile(saveRoot, media.Board.SetName);
+            M2StateFile.Save(autoSaveOutPath, session.Machine, Logger);
         }
 
         M2NvramStore.Save(nvramDirectory, session.Machine, Logger);
@@ -235,7 +273,10 @@ internal static class M2Command
             StateOut: stateOut,
             FrameOut: frameOut,
             WavOut: wavOut,
-            NvramDirectory: nvramDirectory);
+            NvramDirectory: nvramDirectory,
+            InputScript: inputScriptPath,
+            AutoSaveIn: autoSaveInPath,
+            AutoSaveOut: autoSaveOutPath);
         if (options.Json)
         {
             Console.WriteLine(JsonSerializer.Serialize(result, CliJsonContext.Default.CliM2RunResult));
@@ -254,6 +295,21 @@ internal static class M2Command
             if (result.StateOut is not null)
             {
                 Console.WriteLine($"state out:   {result.StateOut}");
+            }
+
+            if (result.AutoSaveIn is not null)
+            {
+                Console.WriteLine($"autosave in: {result.AutoSaveIn}");
+            }
+
+            if (result.AutoSaveOut is not null)
+            {
+                Console.WriteLine($"autosave out:{result.AutoSaveOut}");
+            }
+
+            if (result.InputScript is not null)
+            {
+                Console.WriteLine($"input script:{result.InputScript}");
             }
 
             if (result.FrameOut is not null)
@@ -322,10 +378,116 @@ internal static class M2Command
         return 0;
     }
 
+    private static int AutoSave(string action, ParsedOptions options, string romZip)
+    {
+        using M2LoadedMedia media = M2MediaLoader.Load(romZip, options.Get("--disc"), options.Get("--set"));
+        var saveRoot = options.Get("--save-dir") ?? LoadCliSettings().ResolveSaveDirectory();
+        var directory = M2StoragePaths.ResolveStateDirectory(saveRoot, media.Board.SetName);
+        var path = M2StoragePaths.ResolveAutoSaveFile(saveRoot, media.Board.SetName);
+        if (string.Equals(action, "reset", StringComparison.Ordinal))
+        {
+            if (!IsTrue(options.Get("--yes")))
+            {
+                throw new ArgumentException("m2 autosave reset requires --yes.", nameof(options));
+            }
+
+            DeleteIfExists(path);
+        }
+        else if (!string.Equals(action, "path", StringComparison.Ordinal))
+        {
+            throw new ArgumentException($"Unknown m2 autosave subcommand '{action}'. Use path or reset.", nameof(action));
+        }
+
+        bool exists = File.Exists(path);
+        M2StateInfo? info = exists ? M2StateFile.ReadInfo(path) : null;
+        var result = new CliM2AutoSaveResult(
+            Ok: true,
+            Action: action,
+            SetName: media.Board.SetName,
+            Path: path,
+            Directory: directory,
+            Exists: exists,
+            FormatVersion: info?.FormatVersion ?? 0,
+            StateSetName: info?.SetName ?? string.Empty,
+            PayloadBytes: info?.PayloadBytes ?? 0,
+            FileBytes: exists ? new FileInfo(path).Length : 0);
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(result, CliJsonContext.Default.CliM2AutoSaveResult));
+        }
+        else
+        {
+            Console.WriteLine($"action:       {result.Action}");
+            Console.WriteLine($"set:          {result.SetName}");
+            Console.WriteLine($"directory:    {result.Directory}");
+            Console.WriteLine($"autosave:     {result.Path} ({(result.Exists ? "present" : "absent")})");
+            if (result.Exists)
+            {
+                Console.WriteLine($"details:      {result.FileBytes} bytes, payload {result.PayloadBytes}, set {result.StateSetName}");
+            }
+        }
+
+        return 0;
+    }
+
+    private static int Diagnostics(ParsedOptions options, string romZip, string? discPath, string? boardName)
+    {
+        using M2LoadedMedia media = M2MediaLoader.Load(romZip, discPath, boardName);
+        AppSettings settings = LoadCliSettings();
+        var saveRoot = options.Get("--save-dir") ?? settings.ResolveSaveDirectory();
+        var nvramRoot = options.Get("--nvram-dir") ?? AppSettingsStore.DefaultDirectory;
+        var nvramDirectory = M2StoragePaths.ResolveNvramDirectory(nvramRoot, media.Board.SetName);
+        M2DiagnosticsReport report = M2Diagnostics.Create(media, saveRoot, nvramDirectory, settings.M2Input);
+        var outPath = options.Get("--out");
+        if (!string.IsNullOrWhiteSpace(outPath))
+        {
+            var directory = Path.GetDirectoryName(Path.GetFullPath(outPath));
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            File.WriteAllText(outPath, M2Diagnostics.ToJson(report));
+        }
+
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                new CliM2DiagnosticsResult(Ok: true, Report: report),
+                CliJsonContext.Default.CliM2DiagnosticsResult));
+        }
+        else
+        {
+            Console.WriteLine($"set:          {report.SetName} — {report.DisplayName}");
+            Console.WriteLine($"ram:          {report.RamMegabytes} MB ({report.Raster}, {report.InputProfile})");
+            Console.WriteLine($"rom zip:      {report.RomZipPath}");
+            Console.WriteLine($"disc:         {report.DiscPath ?? "(none)"} ({report.TrackCount} tracks, {report.SectorCount} sectors)");
+            Console.WriteLine($"nvram:        {report.NvramDirectory}");
+            Console.WriteLine(
+                $"nvram files:  eeprom={(report.EepromPresent ? "present" : "absent")}, "
+                + $"timekeeper={(report.TimekeeperPresent ? "present" : "absent")}, "
+                + $"battery={(report.BatteryPresent ? "present" : "absent")}");
+            Console.WriteLine($"save dir:     {report.SaveDirectory} ({report.ExistingSlots} slot(s))");
+            Console.WriteLine($"autosave:     {report.AutoSavePath} ({(report.AutoSaveExists ? "present" : "absent")})");
+            Console.WriteLine(
+                $"input:        {report.InputConfigName} (pads={report.PadCount}, "
+                + $"mouse={report.MouseEnabled}, glasses={report.StereoGlassesEnabled}, "
+                + $"stick={report.AnalogStickEnabled}, wheel={report.SteeringWheelEnabled}, "
+                + $"lightgun={report.LightGunEnabled}, keyboard={report.KeyboardEnabled}, "
+                + $"splitter={report.SplitterEnabled}, dip={report.DipOverride?.ToString("X2") ?? "board"})");
+            if (outPath is not null)
+            {
+                Console.WriteLine($"report out:   {outPath}");
+            }
+        }
+
+        return 0;
+    }
+
     private static int Slots(ParsedOptions options, string romZip, string? discPath, string? boardName)
     {
         using M2LoadedMedia media = M2MediaLoader.Load(romZip, discPath, boardName);
-        var saveRoot = options.Get("--save-dir") ?? AppSettingsStore.Load().ResolveSaveDirectory();
+        var saveRoot = options.Get("--save-dir") ?? LoadCliSettings().ResolveSaveDirectory();
         var directory = M2StoragePaths.ResolveStateDirectory(saveRoot, media.Board.SetName);
         var entries = new List<CliM2SlotEntry>(10);
         for (var slot = 0; slot < 10; slot++)
@@ -388,6 +550,10 @@ internal static class M2Command
             throw new ArgumentException("--frames must be positive.", nameof(options));
         }
 
+        var inputScriptPath = options.Get("--input-script");
+        IReadOnlyList<M2InputScriptEntry>? script = string.IsNullOrWhiteSpace(inputScriptPath)
+            ? null
+            : M2InputScript.Load(inputScriptPath);
         var clock = Stopwatch.StartNew();
         uint hash1;
         byte[] stateBytes;
@@ -399,7 +565,13 @@ internal static class M2Command
         {
             setName = media1.Board.SetName;
             displayName = media1.Board.DisplayName;
-            M2RawFrame? frame1 = RunPresentedFramesSync(session1.Machine, frames, out fields1);
+            M2RawFrame? frame1 = RunPresentedFramesSync(
+                session1.Machine,
+                frames,
+                script,
+                session1.Machine.Config.DefaultDipSwitches,
+                out fields1,
+                out _);
             hash1 = frame1 is null ? 0u : HashFrame(frame1);
             stateBytes = M2StateFile.Serialize(session1.Machine);
         }
@@ -414,7 +586,13 @@ internal static class M2Command
             using M2LoadedMedia media2 = M2MediaLoader.Load(romZip, discPath, boardName);
             using var session2 = new M2Session(media2);
             M2StateFile.Load(statePath, session2.Machine);
-            M2RawFrame? frame2 = RunPresentedFramesSync(session2.Machine, frames, out fields2);
+            M2RawFrame? frame2 = RunPresentedFramesSync(
+                session2.Machine,
+                frames,
+                script,
+                session2.Machine.Config.DefaultDipSwitches,
+                out fields2,
+                out _);
             hash2 = frame2 is null ? 0u : HashFrame(frame2);
             match = hash1 == hash2 && fields1 == fields2;
         }
@@ -432,7 +610,8 @@ internal static class M2Command
             Frames: frames,
             Match: match,
             FrameHash: hash2,
-            Seconds: clock.Elapsed.TotalSeconds);
+            Seconds: clock.Elapsed.TotalSeconds,
+            InputScript: inputScriptPath);
         if (options.Json)
         {
             Console.WriteLine(JsonSerializer.Serialize(result, CliJsonContext.Default.CliM2SmokeResult));
@@ -444,30 +623,67 @@ internal static class M2Command
             Console.WriteLine($"frames:      {result.Frames} x2");
             Console.WriteLine($"match:       {(result.Match ? "yes" : "no")}");
             Console.WriteLine($"frame hash:  0x{result.FrameHash:X8}");
+            if (result.InputScript is not null)
+            {
+                Console.WriteLine($"input script:{result.InputScript}");
+            }
+
             Console.WriteLine($"time:        {result.Seconds:F3}s");
         }
 
         return match ? 0 : 1;
     }
 
-    private static M2RawFrame? RunPresentedFramesSync(M2Machine machine, int frames, out long fields)
+    private static M2RawFrame? RunPresentedFramesSync(
+        M2Machine machine,
+        int frames,
+        IReadOnlyList<M2InputScriptEntry>? script,
+        byte dipSwitches,
+        out long fields,
+        out int rendered)
     {
         M2RawFrame? lastFrame = null;
-        int rendered = 0;
+        int frameCount = 0;
         machine.Vdu.FrameSink = new CallbackFrameSink(frame =>
         {
             lastFrame = frame;
-            rendered++;
+            frameCount++;
         });
         fields = 0;
-        while (rendered < frames)
+        while (frameCount < frames)
         {
+            if (script is not null)
+            {
+                machine.Input = M2InputScript.Evaluate(script, frameCount, dipSwitches);
+            }
+
             ulong target = machine.Timing.FrameStartTick(machine.Timing.FrameAt(machine.Scheduler.Time) + 1);
             machine.RunUntilTime(target);
             fields++;
         }
 
+        rendered = frameCount;
         return lastFrame;
+    }
+
+    private static bool IsTrue(string? value)
+    {
+        return string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static AppSettings LoadCliSettings()
+    {
+        try
+        {
+            return AppSettingsStore.Load();
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException)
+        {
+            _ = exception;
+            return new AppSettings();
+        }
     }
 
     private static void DeleteIfExists(string path)

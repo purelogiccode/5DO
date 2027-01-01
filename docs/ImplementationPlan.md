@@ -248,8 +248,12 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     configuration, optional DIP override) and **Emulation > 3DO M2 Input...**;
     **Emulation > 3DO M2 Manager...** for save-slot listing/save/load/delete and NVRAM
     status/reset with live default restoration; CLI `m2 info|verify|run|smoke|slots|
-    nvram|state inspect` with `--state-in`/`--state-out`/`--frame-out`/`--wav-out`;
-    host loader/runner/persistence/library/input/CLI tests.
+    nvram|autosave|diagnostics|state inspect` with state/frame/WAV/NVRAM/save-root
+    options, `--input-script` M2 action/pointer scripts, rolling `autosave.m2state`
+    with `--autosave-in`/`--autosave-out`, and `--out` diagnostic reports;
+    `M2Diagnostics` report plus diagnostics-bundle `m2.json`/`m2-state.bin` evidence
+    (desktop support bundle captures M2 state/report/frame when an M2 session is
+    active); host loader/runner/persistence/library/input/script/diagnostics/CLI tests.
   - Remaining:
     - [X] Add a narrow M2 session/runner abstraction and raw-frame presenter.
     - [X] Add M2 save-state and NVRAM persistence (EEPROM/timekeeper/battery) with
@@ -259,8 +263,9 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     - [X] Add M2 platform/catalog/library metadata separated from the 3DO game database.
     - [X] Expose M2 input configuration/profiles (arcade sticks, light guns, home
       controller and pod types) and full NVRAM/save-slot management UI.
-    - [ ] Extend CLI commands for diagnostics, autosave management, and input scripting
-      (`m2 info|verify|run|smoke|slots|nvram|state inspect` is shipped).
+    - [X] Extend CLI commands for diagnostics, autosave management, and input scripting
+      (`m2 info|verify|run|smoke|slots|nvram|autosave|diagnostics|state inspect`,
+      `--input-script`, and `--autosave-in`/`--autosave-out` are shipped).
     - [ ] Package all five release bundles (`win-x64`, `win-arm64`, `linux-x64`,
       `linux-arm64`, `osx-arm64`) as self-contained single-file apphosts, including legal
       notices, no PDB/XML files, and cross-platform smoke/validation gates.

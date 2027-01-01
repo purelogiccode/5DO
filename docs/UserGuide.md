@@ -1399,8 +1399,13 @@ metadata. With a running session for the selected set it can save the current st
 slot or load a slot; slots can also be deleted (two-click confirm). The dialog shows the
 persisted `eeprom.bin`, `timekeeper.bin`, and `battery.bin` files and resets NVRAM to
 board defaults, restoring the live devices when that set is running. The CLI exposes the
-same facilities through `5do m2 info|verify|run|smoke|slots|nvram|state inspect`; see
-[CliReference.md](CliReference.md) for options and JSON output.
+same facilities through
+`5do m2 info|verify|run|smoke|slots|nvram|autosave|diagnostics|state inspect`, including
+M2 input scripts (`--input-script`), rolling autosave load/save (`--autosave-in`/
+`--autosave-out`) with `m2 autosave path|reset`, and JSON diagnostic reports; see
+[CliReference.md](CliReference.md) for the script format, options, and JSON output.
+**Help > Save Diagnostics Bundle...** during an M2 session includes `m2.json`,
+`m2-state.bin`, and `frame.png` for support reports.
 
 ## CLI
 
