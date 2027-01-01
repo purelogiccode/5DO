@@ -4,26 +4,26 @@
     "net11.0": {
       "Meziantou.Analyzer": {
         "type": "Direct",
-        "requested": "[3.0.357, )",
-        "resolved": "3.0.357",
-        "contentHash": "nzWNUgf4ajISwua79dVBrv0fFCXwHWIFGUONrKsmdysiuRrkok8UIvmmETY5ZRmRGhcdrCBBBTyj2ce34Dny9w=="
+        "requested": "[3.0.365, )",
+        "resolved": "3.0.365",
+        "contentHash": "E/jzsj29ebSvdGfuj+OmLXlTPhnYFqKpXAQp+xfbkhcYyOHb1RNsqJysFUFGw5amJiFkxO5boE94WU9Mi8wI9w=="
       },
       "Roslynator.Analyzers": {
         "type": "Direct",
-        "requested": "[5.1.0, )",
-        "resolved": "5.1.0",
-        "contentHash": "hNU0wdJkQpr3VUAYwOboaIReWSLKmKH6kybXggES3dLZ9J9vtfVsZvCRyl7QMaKgsOMgjPwVc9BiUCth+tmefQ=="
+        "requested": "[5.1.1, )",
+        "resolved": "5.1.1",
+        "contentHash": "lFppVWAiTJexpalVIBajH9A1zltVqcmke3cugu59PEGO0DMr4VrfOzW0ZlUs8a8hsFojbgUQF/aqltTzMjnewA=="
       },
       "fivedo.cdrom": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.24.0, )"
+          "FiveDo.Core": "[1.28.3, )"
         }
       },
       "fivedo.clio": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.24.0, )"
+          "FiveDo.Core": "[1.28.3, )"
         }
       },
       "fivedo.core": {
@@ -32,14 +32,15 @@
       "fivedo.cpu": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.24.0, )"
+          "FiveDo.Core": "[1.28.3, )"
         }
       },
       "fivedo.diagnostics": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.24.0, )",
-          "FiveDo.Cpu": "[1.24.0, )",
+          "FiveDo.Core": "[1.28.3, )",
+          "FiveDo.Cpu": "[1.28.3, )",
+          "FiveDo.Platform": "[1.28.3, )",
           "Serilog": "[4.4.2, )",
           "Serilog.Sinks.Console": "[6.1.2, )",
           "Serilog.Sinks.File": "[8.0.0, )"
@@ -48,37 +49,43 @@
       "fivedo.dsp": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.24.0, )"
+          "FiveDo.Core": "[1.28.3, )"
         }
       },
       "fivedo.madam": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.24.0, )"
+          "FiveDo.Core": "[1.28.3, )"
         }
       },
       "fivedo.memory": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.24.0, )"
+          "FiveDo.Core": "[1.28.3, )"
+        }
+      },
+      "fivedo.platform": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
         }
       },
       "fivedo.sport": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.24.0, )"
+          "FiveDo.Core": "[1.28.3, )"
         }
       },
       "fivedo.video": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.24.0, )"
+          "FiveDo.Core": "[1.28.3, )"
         }
       },
       "fivedo.xbus": {
         "type": "Project",
         "dependencies": {
-          "FiveDo.Core": "[1.24.0, )"
+          "FiveDo.Core": "[1.28.3, )"
         }
       },
       "Serilog": {

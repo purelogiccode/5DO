@@ -1,5 +1,8 @@
 using System;
+using System.Globalization;
 using System.IO;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Video;
 
 namespace FiveDo.Frontend.Avalonia;
@@ -45,20 +48,30 @@ internal sealed record D3dProbeOptions(
     /// <param name="args">Process arguments.</param>
     /// <param name="options">Parsed options on success.</param>
     /// <param name="error">Validation error on failure.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when a valid probe request was found.</returns>
-    internal static bool TryParse(string[] args, out D3dProbeOptions? options, out string? error)
+    internal static bool TryParse(
+        string[] args,
+        out D3dProbeOptions? options,
+        out string? error,
+        IAppLogger? logger = null)
     {
-        return TryParseCore(args, "--d3d-probe", window: false, out options, out error);
+        return TryParseCore(args, "--d3d-probe", window: false, out options, out error, logger);
     }
 
     /// <summary>Parses the native-window Direct3D 11 probe options from the process arguments.</summary>
     /// <param name="args">Process arguments.</param>
     /// <param name="options">Parsed options on success.</param>
     /// <param name="error">Validation error on failure.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when a valid window probe request was found.</returns>
-    internal static bool TryParseWindow(string[] args, out D3dProbeOptions? options, out string? error)
+    internal static bool TryParseWindow(
+        string[] args,
+        out D3dProbeOptions? options,
+        out string? error,
+        IAppLogger? logger = null)
     {
-        return TryParseCore(args, "--d3d-window-probe", window: true, out options, out error);
+        return TryParseCore(args, "--d3d-window-probe", window: true, out options, out error, logger);
     }
 
     private static bool TryParseCore(
@@ -66,10 +79,12 @@ internal sealed record D3dProbeOptions(
         string optionName,
         bool window,
         out D3dProbeOptions? options,
-        out string? error)
+        out string? error,
+        IAppLogger? logger)
     {
         options = null;
         error = null;
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
 
         var output = Program.FindOptionValue(args, optionName);
         if (string.IsNullOrWhiteSpace(output))
@@ -85,7 +100,11 @@ internal sealed record D3dProbeOptions(
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            Serilog.Log.Debug(exception, "Invalid {Option} output path {Path}.", optionName, output);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Invalid {optionName} output path {output}."),
+                exception);
             error = $"{optionName} output path is invalid: {exception.Message}";
             return false;
         }
@@ -100,7 +119,11 @@ internal sealed record D3dProbeOptions(
             }
             catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
             {
-                Serilog.Log.Debug(exception, "Invalid {Option}-capture path {Path}.", optionName, capture);
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Invalid {optionName}-capture path {capture}."),
+                    exception);
                 error = $"{optionName}-capture path is invalid: {exception.Message}";
                 return false;
             }

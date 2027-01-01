@@ -8,6 +8,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="FiveDo.Host.Covers" />
+    <Using Include="FiveDo.Host.Updates" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="coverlet.collector">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -31,6 +36,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="FiveDo.Platform" />
   </ItemGroup>
 
   <ItemGroup>
@@ -39,6 +45,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FiveDo.Core\FiveDo.Core.csproj" />
+    <ProjectReference Include="..\..\src\FiveDo.Platform\FiveDo.Platform.csproj" />
     <ProjectReference Include="..\..\src\CDISharp\CDISharp.csproj" />
     <ProjectReference Include="..\..\src\NRGSharp\NRGSharp.csproj" />
     <ProjectReference Include="..\..\src\FiveDo.Cpu\FiveDo.Cpu.csproj" />

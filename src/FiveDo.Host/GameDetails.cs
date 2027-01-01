@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -108,6 +110,7 @@ public sealed record GameDetailsInfo(
     /// <param name="saveSlots">Every slot in the configured save-state directory.</param>
     /// <param name="screenshotCount">Number of screenshots whose name matches the game.</param>
     /// <param name="compatibility">Matching compatibility entry, or <see langword="null"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The details aggregate.</returns>
     /// <exception cref="ArgumentNullException">Thrown when the entry or slot sequence is null.</exception>
     public static GameDetailsInfo Create(
@@ -115,10 +118,12 @@ public sealed record GameDetailsInfo(
         LibraryMetadataRecord? metadata,
         IEnumerable<SaveStateSlotInfo> saveSlots,
         int screenshotCount,
-        CompatibilityInfo? compatibility)
+        CompatibilityInfo? compatibility,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(saveSlots);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
 
         SaveStateSlotInfo[] slots = saveSlots
             .Where(slot => slot.Exists && SaveSlotQuery.MatchesGame(slot, entry))
@@ -136,10 +141,10 @@ public sealed record GameDetailsInfo(
             slots,
             Math.Max(0, screenshotCount),
             compatibility,
-            ReadFileSize(entry.Path));
+            ReadFileSize(entry.Path, log));
     }
 
-    private static long ReadFileSize(string path)
+    private static long ReadFileSize(string path, IAppLogger logger)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -157,7 +162,7 @@ public sealed record GameDetailsInfo(
             or PathTooLongException
             or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Library details could not read the image size for {Path}.", path);
+            logger.Debug($"Library details could not read the image size for {path}.", exception);
             return 0;
         }
     }

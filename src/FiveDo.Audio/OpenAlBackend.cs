@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading;
 using FiveDo.Core;
@@ -103,11 +104,19 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
 {
     internal static readonly OpenAlSoftBackend Instance = new();
 
+    private readonly IAppLogger? _logger;
     private const int AlcConnected = 0x313;
     private const int AlcDefaultAllDevicesSpecifier = 0x1012;
     private const int AlcAllDevicesSpecifier = 0x1013;
 
     private static readonly Lock SharedLock = new();
+
+    internal OpenAlSoftBackend(IAppLogger? logger = null)
+    {
+        _logger = logger;
+    }
+
+    private IAppLogger Logger => _logger ?? NullAppLogger.Instance;
     private static readonly Dictionary<string, SharedOutputContext> SharedContexts = new(StringComparer.Ordinal);
 
     private sealed class SharedOutputContext
@@ -203,7 +212,7 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
                 acquired = true;
             }
 
-            return new OpenAlSoftSession(shared, bufferCount);
+            return new OpenAlSoftSession(shared, bufferCount, Logger);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -218,10 +227,11 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
             // runs, disconnected endpoints, and replaced OpenAL builds all reach this
             // path. Keep the exception detail at Debug and let the CLI/frontend log
             // their own user-facing warning without submitting a bug report.
-            Serilog.Log.Debug(
-                exception,
-                "OpenAL audio output could not be created: {Error}.",
-                exception.Message);
+            Logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"OpenAL audio output could not be created: {exception.Message}."),
+                exception);
             return null;
         }
     }
@@ -271,7 +281,7 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Debug(exception, "OpenAL device enumeration failed.");
+            Logger.Debug("OpenAL device enumeration failed.", exception);
         }
         finally
         {
@@ -488,14 +498,19 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
     private sealed class OpenAlSoftSession : IOpenAlBackendSession
     {
         private readonly SharedOutputContext _shared;
+        private readonly IAppLogger _logger;
         private readonly string? _deviceName;
         private uint _source;
         private readonly uint[] _buffers;
         private int _disposed;
 
-        public OpenAlSoftSession(SharedOutputContext shared, int bufferCount)
+        public OpenAlSoftSession(
+            SharedOutputContext shared,
+            int bufferCount,
+            IAppLogger logger)
         {
             _shared = shared;
+            _logger = logger;
             uint[] buffers = new uint[bufferCount];
             _buffers = buffers;
             Context* previousContext = GetCurrentThreadContext(shared);
@@ -590,7 +605,7 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
             if (OperatingSystem.IsWindows()
                 && _deviceName is not null
                 && _deviceName.StartsWith("OpenAL Soft on ", StringComparison.Ordinal)
-                && WindowsAudioEndpoint.TryGetDefaultPlaybackName(out string? friendlyName)
+                && WindowsAudioEndpoint.TryGetDefaultPlaybackName(out string? friendlyName, _logger)
                 && !string.IsNullOrWhiteSpace(friendlyName))
             {
                 return "OpenAL Soft on " + friendlyName;
@@ -753,7 +768,7 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                Serilog.Log.Debug(exception, "OpenAL session objects could not be deleted.");
+                _logger.Debug("OpenAL session objects could not be deleted.", exception);
             }
             finally
             {
@@ -820,7 +835,7 @@ internal sealed unsafe class OpenAlSoftBackend : IOpenAlBackendFactory
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                Serilog.Log.Debug(exception, "OpenAL session cleanup failed.");
+                _logger.Debug("OpenAL session cleanup failed.", exception);
             }
         }
     }

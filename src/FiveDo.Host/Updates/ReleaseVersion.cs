@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace FiveDo.Host;
+namespace FiveDo.Host.Updates;
 
 /// <summary>
 /// A semantic release version parsed from a Git tag such as <c>v1.2.0</c>.

@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using FiveDo.Cheats;
 using FiveDo.Core;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 using FiveDo.Host.Ipc;
 using FiveDo.Host.Osd;
@@ -23,7 +22,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// token in <c>ipc/control.token</c>. Every command runs on the Avalonia UI thread because
 /// it touches window state, the slot manager, and the machine, which is not thread-safe.
 /// </remarks>
-public partial class MainWindow : IIpcSessionControl
+public partial class MainWindow
 {
     private IpcControlServer? _ipcServer;
     private string? _ipcToken;
@@ -55,7 +54,7 @@ public partial class MainWindow : IIpcSessionControl
         try
         {
             IpcEndpoint endpoint = IpcEndpoint.Resolve();
-            var server = new IpcControlServer(this, endpoint, token);
+            var server = new IpcControlServer(new MainWindowIpcSession(this), endpoint, token);
             server.Start();
             _ipcServer = server;
             _ipcToken = token;
@@ -90,24 +89,24 @@ public partial class MainWindow : IIpcSessionControl
         _logger.ForCategory(LogCategory.Host).Information("IPC control socket stopped.");
     }
 
-    ValueTask<IpcStatusResult> IIpcSessionControl.GetStatusAsync(CancellationToken cancellationToken)
+    internal ValueTask<IpcStatusResult> GetIpcStatusAsync(CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(BuildIpcStatus, cancellationToken);
     }
 
-    ValueTask<IpcGameResult> IIpcSessionControl.GetGameAsync(CancellationToken cancellationToken)
+    internal ValueTask<IpcGameResult> GetIpcGameAsync(CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(BuildIpcGame, cancellationToken);
     }
 
-    ValueTask<IpcActionResult> IIpcSessionControl.StartAsync(
+    internal ValueTask<IpcActionResult> StartFromIpcAsync(
         string? discPath,
         CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(() => StartForIpc(discPath), cancellationToken);
     }
 
-    ValueTask<IpcActionResult> IIpcSessionControl.StopAsync(CancellationToken cancellationToken)
+    internal ValueTask<IpcActionResult> StopFromIpcAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
@@ -116,43 +115,43 @@ public partial class MainWindow : IIpcSessionControl
             : new ValueTask<IpcActionResult>(Dispatcher.UIThread.InvokeAsync(StopForIpcAsync));
     }
 
-    ValueTask<IpcActionResult> IIpcSessionControl.PauseAsync(CancellationToken cancellationToken)
+    internal ValueTask<IpcActionResult> PauseFromIpcAsync(CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(PauseForIpc, cancellationToken);
     }
 
-    ValueTask<IpcActionResult> IIpcSessionControl.ResumeAsync(CancellationToken cancellationToken)
+    internal ValueTask<IpcActionResult> ResumeFromIpcAsync(CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(ResumeForIpc, cancellationToken);
     }
 
-    ValueTask<IpcSlotResult> IIpcSessionControl.SaveAsync(
+    internal ValueTask<IpcSlotResult> SaveFromIpcAsync(
         int? slot,
         CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(() => SaveForIpc(slot), cancellationToken);
     }
 
-    ValueTask<IpcSlotResult> IIpcSessionControl.LoadAsync(
+    internal ValueTask<IpcSlotResult> LoadFromIpcAsync(
         int? slot,
         CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(() => LoadForIpc(slot), cancellationToken);
     }
 
-    ValueTask<IpcScreenshotResult> IIpcSessionControl.ScreenshotAsync(
+    internal ValueTask<IpcScreenshotResult> CaptureIpcScreenshotAsync(
         CancellationToken cancellationToken)
     {
         return CaptureScreenshotForIpcAsync(cancellationToken);
     }
 
-    ValueTask<IpcCheatResult[]> IIpcSessionControl.ListCheatsAsync(
+    internal ValueTask<IpcCheatResult[]> ListIpcCheatsAsync(
         CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(ListCheatsForIpc, cancellationToken);
     }
 
-    ValueTask<IpcCheatResult> IIpcSessionControl.SetCheatAsync(
+    internal ValueTask<IpcCheatResult> SetIpcCheatAsync(
         string id,
         bool enabled,
         CancellationToken cancellationToken)
@@ -160,13 +159,13 @@ public partial class MainWindow : IIpcSessionControl
         return InvokeIpcAsync(() => SetCheatForIpc(id, enabled), cancellationToken);
     }
 
-    ValueTask<IpcPatchResult[]> IIpcSessionControl.ListPatchesAsync(
+    internal ValueTask<IpcPatchResult[]> ListIpcPatchesAsync(
         CancellationToken cancellationToken)
     {
         return InvokeIpcAsync(ListPatchesForIpc, cancellationToken);
     }
 
-    ValueTask<IpcPatchResult> IIpcSessionControl.SetPatchAsync(
+    internal ValueTask<IpcPatchResult> SetIpcPatchAsync(
         string id,
         bool enabled,
         CancellationToken cancellationToken)
@@ -193,8 +192,8 @@ public partial class MainWindow : IIpcSessionControl
         CoreStatus? core = _ipcLastStatus;
         long frames = _machine?.FramesExecuted ?? 0;
         return new IpcStatusResult(
-            Running: _running,
-            Paused: _machine is not null && !_running,
+            Running: _gameSession.IsRunning,
+            Paused: _machine is not null && !_gameSession.IsRunning,
             Faulted: _ipcFaulted,
             Game: string.IsNullOrWhiteSpace(_gameName) ? null : _gameName,
             Disc: string.IsNullOrWhiteSpace(_settings.DiscPath) ? null : _settings.DiscPath,
@@ -204,8 +203,8 @@ public partial class MainWindow : IIpcSessionControl
             TargetFps: core?.TargetFramesPerSecond ?? 0,
             PresentedFps: core?.PresentedFramesPerSecond ?? 0,
             Speed: _runner?.SpeedMultiplier ?? 1,
-            SaveSlot: _slots.CurrentSlot,
-            SaveSlotCount: _slots.SlotCount);
+            SaveSlot: _saveState.Slots.CurrentSlot,
+            SaveSlotCount: _saveState.Slots.SlotCount);
     }
 
     private IpcGameResult BuildIpcGame()
@@ -215,8 +214,8 @@ public partial class MainWindow : IIpcSessionControl
             DiscPath: string.IsNullOrWhiteSpace(_settings.DiscPath) ? null : _settings.DiscPath,
             GameId: string.IsNullOrWhiteSpace(_gameId) ? null : _gameId,
             Region: null,
-            Running: _running,
-            Paused: _machine is not null && !_running,
+            Running: _gameSession.IsRunning,
+            Paused: _machine is not null && !_gameSession.IsRunning,
             Frame: _machine?.FramesExecuted ?? 0);
     }
 
@@ -252,12 +251,12 @@ public partial class MainWindow : IIpcSessionControl
                 IpcErrorCodes.SessionNotRunning,
                 "No game is loaded. Pass 'disc' to open one.");
         }
-        else if (!_running)
+        else if (!_gameSession.IsRunning)
         {
             ResumeForIpc();
         }
 
-        return new IpcActionResult(Running: _running, Paused: _machine is not null && !_running);
+        return new IpcActionResult(Running: _gameSession.IsRunning, Paused: _machine is not null && !_gameSession.IsRunning);
     }
 
     private async Task<IpcActionResult> StopForIpcAsync()
@@ -267,7 +266,7 @@ public partial class MainWindow : IIpcSessionControl
             await StopEmulationAsync().ConfigureAwait(true);
         }
 
-        return new IpcActionResult(Running: _running, Paused: _machine is not null && !_running);
+        return new IpcActionResult(Running: _gameSession.IsRunning, Paused: _machine is not null && !_gameSession.IsRunning);
     }
 
     private IpcActionResult PauseForIpc()
@@ -277,12 +276,12 @@ public partial class MainWindow : IIpcSessionControl
             throw new IpcCommandException(IpcErrorCodes.SessionNotRunning, "No game is loaded.");
         }
 
-        if (_running)
+        if (_gameSession.IsRunning)
         {
             PauseEmulation(showLibrary: false);
         }
 
-        return new IpcActionResult(Running: _running, Paused: true);
+        return new IpcActionResult(Running: _gameSession.IsRunning, Paused: true);
     }
 
     private IpcActionResult ResumeForIpc()
@@ -299,12 +298,12 @@ public partial class MainWindow : IIpcSessionControl
                 "Open a 3DO BIOS before starting emulation.");
         }
 
-        if (!_running)
+        if (!_gameSession.IsRunning)
         {
             StartEmulation(showGameView: true);
         }
 
-        return new IpcActionResult(Running: _running, Paused: false);
+        return new IpcActionResult(Running: _gameSession.IsRunning, Paused: false);
     }
 
     private IpcSlotResult SaveForIpc(int? requestedSlot)
@@ -314,21 +313,21 @@ public partial class MainWindow : IIpcSessionControl
             throw new IpcCommandException(IpcErrorCodes.SessionNotRunning, "No game is loaded.");
         }
 
-        int slot = requestedSlot ?? _slots.CurrentSlot;
-        if (slot < 0 || slot >= _slots.SlotCount)
+        int slot = requestedSlot ?? _saveState.Slots.CurrentSlot;
+        if (slot < 0 || slot >= _saveState.Slots.SlotCount)
         {
             throw new IpcCommandException(
                 IpcErrorCodes.InvalidArgument,
-                $"The slot must be between 0 and {_slots.SlotCount - 1}.");
+                $"The slot must be between 0 and {_saveState.Slots.SlotCount - 1}.");
         }
 
-        _slots.Select(slot);
+        _saveState.SelectSlot(slot);
         try
         {
             _runner.Invoke(() =>
             {
                 var discHash = _disc is null ? string.Empty : GameId.Compute(_disc);
-                _slots.Save(
+                _saveState.Slots.Save(
                     _machine,
                     discHash,
                     _gameName,
@@ -342,7 +341,8 @@ public partial class MainWindow : IIpcSessionControl
             or InvalidDataException
             or UnauthorizedAccessException
             or ArgumentException
-            or NotSupportedException)
+            or NotSupportedException
+            or InvalidOperationException)
         {
             StatusText.Text = $"State could not be saved: {exception.Message}";
             ShowOsd($"State save failed: {exception.Message}", OsdSeverity.Warning);
@@ -365,7 +365,7 @@ public partial class MainWindow : IIpcSessionControl
             slot + 1,
             _gameName);
         RefreshContinueShelf();
-        return new IpcSlotResult(slot, _slots.GetStatePath(slot), _machine.FramesExecuted);
+        return new IpcSlotResult(slot, _saveState.Slots.GetStatePath(slot), _machine.FramesExecuted);
     }
 
     private IpcSlotResult LoadForIpc(int? requestedSlot)
@@ -389,15 +389,15 @@ public partial class MainWindow : IIpcSessionControl
             throw new IpcCommandException(IpcErrorCodes.SessionNotRunning, "No game is loaded.");
         }
 
-        int slot = requestedSlot ?? _slots.CurrentSlot;
-        if (slot < 0 || slot >= _slots.SlotCount)
+        int slot = requestedSlot ?? _saveState.Slots.CurrentSlot;
+        if (slot < 0 || slot >= _saveState.Slots.SlotCount)
         {
             throw new IpcCommandException(
                 IpcErrorCodes.InvalidArgument,
-                $"The slot must be between 0 and {_slots.SlotCount - 1}.");
+                $"The slot must be between 0 and {_saveState.Slots.SlotCount - 1}.");
         }
 
-        if (!_slots.Exists(slot))
+        if (!_saveState.Slots.Exists(slot))
         {
             throw new IpcCommandException(
                 IpcErrorCodes.SlotUnavailable,
@@ -406,34 +406,41 @@ public partial class MainWindow : IIpcSessionControl
 
         Exception? loadError = null;
         SaveStateSlotInfo? info = null;
-        _runner.Invoke(() =>
+        try
         {
-            try
+            _runner.Invoke(() =>
             {
-                info = _slots.LoadWithProgress(
-                    _machine,
-                    slot,
-                    _gameId,
-                    out byte[]? achievementsProgress,
-                    _patchSetHash);
-                _inputRecorder?.ResetTimeline(_machine.FramesExecuted);
-                _input.Reset();
-                if (achievementsProgress is null
-                    || _achievements?.ImportProgress(achievementsProgress) != true)
+                try
                 {
-                    _achievements?.ResetRuntime();
+                    info = _saveState.Slots.LoadWithProgress(
+                        _machine,
+                        slot,
+                        _gameId,
+                        out byte[]? achievementsProgress,
+                        _patchSetHash);
+                    _capture.InputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                    _input.Reset();
+                    if (achievementsProgress is null
+                        || _achievements?.ImportProgress(achievementsProgress) != true)
+                    {
+                        _achievements?.ResetRuntime();
+                    }
                 }
-            }
-            catch (Exception exception) when (exception is InvalidStateException
-                or IOException
-                or InvalidDataException
-                or UnauthorizedAccessException
-                or ArgumentException
-                or NotSupportedException)
-            {
-                loadError = exception;
-            }
-        });
+                catch (Exception exception) when (exception is InvalidStateException
+                    or IOException
+                    or InvalidDataException
+                    or UnauthorizedAccessException
+                    or ArgumentException
+                    or NotSupportedException)
+                {
+                    loadError = exception;
+                }
+            });
+        }
+        catch (InvalidOperationException exception)
+        {
+            loadError = exception;
+        }
 
         if (loadError is not null)
         {
@@ -450,6 +457,9 @@ public partial class MainWindow : IIpcSessionControl
         }
 
         ResetFrameInterpolation();
+        RefreshOverscanSettings();
+        _presentation.Frames.ResetAutoCrop();
+        _presentation.Frames.InvalidateGeometry();
         if (_machine.StateWarnings.Count > 0)
         {
             StatusText.Text = $"State loaded with warnings: {string.Join(" ", _machine.StateWarnings)}";
@@ -468,7 +478,7 @@ public partial class MainWindow : IIpcSessionControl
             slot + 1);
         UpdateSlotText();
         PersistSlot();
-        return new IpcSlotResult(slot, _slots.GetStatePath(slot), info?.FramesExecuted ?? 0);
+        return new IpcSlotResult(slot, _saveState.Slots.GetStatePath(slot), info?.FramesExecuted ?? 0);
     }
 
     private async ValueTask<IpcScreenshotResult> CaptureScreenshotForIpcAsync(

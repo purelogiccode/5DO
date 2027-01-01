@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using FiveDo.Lobby.Protocol;
 
 namespace FiveDo.Host.Netplay;
 
@@ -69,11 +70,11 @@ public sealed class EncryptedNetplayTransport : IMultiPeerNetplayTransport
     private const int HelloKeyLengthOffset = 41;
     private const int HelloKeyOffset = 43;
     private const int TagSize = 16;
+    private const int MaximumPendingPackets = 1024;
 
     private static ReadOnlySpan<byte> HelloMagic => "5DNH"u8;
     private static ReadOnlySpan<byte> DataMagic => "5DNE"u8;
     private static ReadOnlySpan<byte> HelloContext => "5do-netplay-hello-v2"u8;
-    private static ReadOnlySpan<byte> KeyContext => "5do-netplay-v2 data "u8;
 
     private readonly INetplayTransport _inner;
     private readonly NetplaySecurityContext _context;
@@ -81,7 +82,6 @@ public sealed class EncryptedNetplayTransport : IMultiPeerNetplayTransport
     private readonly byte[]? _preSharedKey;
     private readonly Dictionary<byte, PeerSession> _peers = [];
     private readonly byte[] _raw = new byte[1024];
-    private readonly byte[] _helloBuffer = new byte[512];
     private readonly byte[] _sendBuffer = new byte[1024];
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private bool _disposed;
@@ -99,6 +99,35 @@ public sealed class EncryptedNetplayTransport : IMultiPeerNetplayTransport
             throw new ArgumentException("The pre-shared key must be at least 16 bytes.", nameof(context));
         }
 
+        if (context.PlayerCount is < 2 or > NetplayOptions.MaximumPlayerCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(context),
+                context.PlayerCount,
+                $"The netplay security context supports {2}-{NetplayOptions.MaximumPlayerCount} players.");
+        }
+
+        bool validLocalSlot = context.IsSpectator
+            ? LobbyProtocol.IsSpectatorSlot(context.LocalSlot)
+            : LobbyProtocol.IsPlayerSlot(context.LocalSlot, context.PlayerCount);
+        if (!validLocalSlot)
+        {
+            throw new ArgumentException(
+                context.IsSpectator
+                    ? "A spectator must use an encoded spectator slot."
+                    : "A player must use a slot inside the session player count.",
+                nameof(context));
+        }
+
+        if (!LobbyProtocol.IsPlayerSlot(context.DefaultRemoteSlot, context.PlayerCount)
+            || (!context.IsSpectator && context.DefaultRemoteSlot == context.LocalSlot)
+            || (context.IsSpectator && context.DefaultRemoteSlot != 0))
+        {
+            throw new ArgumentException(
+                "The default remote slot is not valid for the local slot and role.",
+                nameof(context));
+        }
+
         _inner = inner;
         _context = context with
         {
@@ -113,12 +142,26 @@ public sealed class EncryptedNetplayTransport : IMultiPeerNetplayTransport
     {
         get
         {
-            if (_inner is IMultiPeerNetplayTransport multi && multi.Peers.Count > 0)
+            var peers = new List<byte>();
+            if (_inner is IMultiPeerNetplayTransport multi)
             {
-                return multi.Peers;
+                foreach (byte slot in multi.Peers)
+                {
+                    if (!peers.Contains(slot))
+                    {
+                        peers.Add(slot);
+                    }
+                }
             }
 
-            var peers = new List<byte>(_peers.Keys);
+            foreach (byte slot in _peers.Keys)
+            {
+                if (!peers.Contains(slot))
+                {
+                    peers.Add(slot);
+                }
+            }
+
             if (peers.Count == 0 && _inner.HasRemote)
             {
                 peers.Add(_context.DefaultRemoteSlot);
@@ -153,7 +196,7 @@ public sealed class EncryptedNetplayTransport : IMultiPeerNetplayTransport
         EnsureHelloSent(peer, force: true);
         if (!peer.HandshakeComplete)
         {
-            if (peer.Pending.Count < 64)
+            if (peer.Pending.Count < MaximumPendingPackets)
             {
                 peer.Pending.Enqueue(packet.ToArray());
             }
@@ -228,8 +271,6 @@ public sealed class EncryptedNetplayTransport : IMultiPeerNetplayTransport
                     sourceSlot = source;
                     return true;
                 }
-
-                continue;
             }
 
             // A plaintext 5DO netplay packet is ignored while encryption is required.
@@ -360,7 +401,9 @@ public sealed class EncryptedNetplayTransport : IMultiPeerNetplayTransport
         if (packet.Length < HelloKeyOffset
             || packet[4] != ProtocolVersion
             || packet[5] != KindHello
+            || (packet[7] & ~FlagPreSharedKey) != 0
             || packet[6] != sourceSlot
+            || packet[6] == _context.LocalSlot
             || packet[8] != _context.LocalSlot
             || BinaryPrimitives.ReadUInt64LittleEndian(packet[HelloSessionOffset..]) != _context.SessionId
             || BinaryPrimitives.ReadUInt64LittleEndian(packet[HelloContentHashOffset..]) != _context.ContentHash)
@@ -408,11 +451,31 @@ public sealed class EncryptedNetplayTransport : IMultiPeerNetplayTransport
 
         if (peer.PeerHello is null)
         {
-            peer.PeerHello = packet.ToArray();
-            peer.PeerPublicKey = packet.Slice(HelloKeyOffset, keyLength).ToArray();
+            byte[] peerHello = packet.ToArray();
+            byte[] peerPublicKey = packet.Slice(HelloKeyOffset, keyLength).ToArray();
+            try
+            {
+                peer.PeerHello = peerHello;
+                peer.PeerPublicKey = peerPublicKey;
+                DeriveKeys(peer);
+            }
+            catch (Exception exception) when (exception is CryptographicException
+                or ArgumentException
+                or PlatformNotSupportedException)
+            {
+                // Ignore malformed or unusable peer public keys so a bad hello cannot
+                // fault the transport or permanently poison the handshake state.
+                peer.PeerHello = null;
+                peer.PeerPublicKey = null;
+                peer.SendCipher?.Dispose();
+                peer.SendCipher = null;
+                peer.ReceiveCipher?.Dispose();
+                peer.ReceiveCipher = null;
+                return;
+            }
+
             peer.LastHelloSent = _clock.Elapsed;
             SendRawTo(sourceSlot, peer.Hello);
-            DeriveKeys(peer);
             peer.HandshakeComplete = true;
             FlushPending(peer);
         }

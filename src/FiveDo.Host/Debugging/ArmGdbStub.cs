@@ -32,7 +32,8 @@ public sealed class ArmGdbStub : IDisposable
 
     private const int PacketSize = 0x4000;
     private const int MaxIncomingPacketLength = 0x10000;
-    private const int MaxMemoryReadBytes = 0x1000;
+    private const int MaxMemoryReadBytes = 0x2000;
+    private const int MaxMemoryWriteBytes = 0x4000;
     private const string TargetXml =
         """
         <?xml version="1.0"?>
@@ -79,7 +80,7 @@ public sealed class ArmGdbStub : IDisposable
     private ResumeMode _runMode = ResumeMode.Continue;
     private int _stopSignal = 5;
     private int _port;
-    private bool _stopping;
+    private volatile bool _stopping;
     private bool _disposed;
 
     /// <summary>Initializes a new instance of the <see cref="ArmGdbStub"/> class.</summary>
@@ -102,6 +103,21 @@ public sealed class ArmGdbStub : IDisposable
 
     /// <summary>Gets a value indicating whether a GDB client is currently connected.</summary>
     public bool IsClientConnected => _clientAttached;
+
+    /// <summary>Gets a value indicating whether the emulation thread is stopped inside the stub.</summary>
+    public bool IsTargetHalted
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _threadHalted && _clientConnected && !_stopping;
+            }
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the stub has been stopped and cannot be restarted.</summary>
+    public bool IsStopped => _stopping;
 
     /// <summary>
     /// Gets the per-instruction callback passed to <see cref="FiveDoMachine.RunFrame(bool, Action{uint, uint, uint}?)"/>.
@@ -856,24 +872,22 @@ public sealed class ArmGdbStub : IDisposable
             return;
         }
 
-        for (var index = 0; index < 17; index++)
+        Span<uint> values = stackalloc uint[17];
+        for (var index = 0; index < values.Length; index++)
         {
-            if (!GdbProtocol.TryParseUInt32(data.Substring(index * 8, 8), out uint value))
+            if (!GdbProtocol.TryParseUInt32(data.Substring(index * 8, 8), out values[index]))
             {
                 SendPacket(stream, "E01");
                 return;
             }
-
-            if (index < 16)
-            {
-                _machine.Cpu.WriteRegister(index, value);
-            }
-            else
-            {
-                _machine.Cpu.Cpsr = value;
-            }
         }
 
+        for (var index = 0; index < 16; index++)
+        {
+            _machine.Cpu.WriteRegister(index, values[index]);
+        }
+
+        _machine.Cpu.Cpsr = values[16];
         SendPacket(stream, "OK");
     }
 
@@ -969,6 +983,7 @@ public sealed class ArmGdbStub : IDisposable
             || colon < 0
             || !GdbProtocol.TryParseUInt32(payload[1..comma], out uint address)
             || !GdbProtocol.TryParseUInt32(payload[(comma + 1)..colon], out uint length)
+            || length > MaxMemoryWriteBytes
             || !WaitForTargetHalted())
         {
             SendPacket(stream, "E01");
@@ -1004,6 +1019,7 @@ public sealed class ArmGdbStub : IDisposable
             || colon < 0
             || !GdbProtocol.TryParseUInt32(payload[1..comma], out uint address)
             || !GdbProtocol.TryParseUInt32(payload[(comma + 1)..colon], out uint length)
+            || length > MaxMemoryWriteBytes
             || !WaitForTargetHalted())
         {
             SendPacket(stream, "E01");

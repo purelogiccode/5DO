@@ -247,7 +247,8 @@ public static class DiagnosticsBundle
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return $"# settings could not be read: {exception.Message}";
+            _ = exception;
+            return "# settings could not be read.";
         }
 
         try

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -8,6 +9,8 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -39,12 +42,15 @@ public sealed class MetadataCatalogClient : IDisposable
 
     private readonly HttpClient _http;
     private readonly bool _ownsClient;
+    private readonly IAppLogger _logger;
     private bool _disposed;
 
     /// <summary>Creates a client.</summary>
     /// <param name="httpClient">Optional HTTP client; a configured client is created when omitted.</param>
-    public MetadataCatalogClient(HttpClient? httpClient = null)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public MetadataCatalogClient(HttpClient? httpClient = null, IAppLogger? logger = null)
     {
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         if (httpClient is null)
         {
             var handler = new SocketsHttpHandler
@@ -120,7 +126,11 @@ public sealed class MetadataCatalogClient : IDisposable
                 or ArgumentException)
             {
                 warning = $"The external metadata catalog was unavailable: {exception.Message}";
-                Serilog.Log.Debug(exception, "External metadata lookup failed for {Url}.", url);
+                _logger.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"External metadata lookup failed for {url}."),
+                    exception);
             }
         }
 
@@ -151,16 +161,19 @@ public sealed class MetadataCatalogClient : IDisposable
     /// <param name="discPath">Disc path, or empty.</param>
     /// <param name="mediaPaths">Media files to attach.</param>
     /// <param name="metadataPath">Metadata file. Defaults to <see cref="LibraryMetadataStore.DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The updated record, or <see langword="null"/> when no record exists.</returns>
     public static LibraryMetadataRecord? AttachMedia(
         string? gameId,
         string? discPath,
         IEnumerable<string> mediaPaths,
-        string? metadataPath = null)
+        string? metadataPath = null,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(mediaPaths);
-        LibraryMetadata metadata = LibraryMetadataStore.Load(metadataPath);
-        LibraryMetadataRecord? record = metadata.Records.FirstOrDefault(item => Matches(item, gameId, discPath));
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        LibraryMetadata metadata = LibraryMetadataStore.Load(metadataPath, log);
+        LibraryMetadataRecord? record = metadata.Records.FirstOrDefault(item => Matches(item, gameId, discPath, log));
         if (record is null)
         {
             return null;
@@ -183,7 +196,7 @@ public sealed class MetadataCatalogClient : IDisposable
             }
         }
 
-        LibraryMetadataStore.Upsert(record, metadataPath);
+        LibraryMetadataStore.Upsert(record, metadataPath, log);
         return record;
     }
 
@@ -192,16 +205,19 @@ public sealed class MetadataCatalogClient : IDisposable
     /// <param name="discPath">Disc path, or empty.</param>
     /// <param name="mediaPaths">Media files to detach.</param>
     /// <param name="metadataPath">Metadata file. Defaults to <see cref="LibraryMetadataStore.DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The updated record, or <see langword="null"/> when no record exists.</returns>
     public static LibraryMetadataRecord? DetachMedia(
         string? gameId,
         string? discPath,
         IEnumerable<string> mediaPaths,
-        string? metadataPath = null)
+        string? metadataPath = null,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(mediaPaths);
-        LibraryMetadata metadata = LibraryMetadataStore.Load(metadataPath);
-        LibraryMetadataRecord? record = metadata.Records.FirstOrDefault(item => Matches(item, gameId, discPath));
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        LibraryMetadata metadata = LibraryMetadataStore.Load(metadataPath, log);
+        LibraryMetadataRecord? record = metadata.Records.FirstOrDefault(item => Matches(item, gameId, discPath, log));
         if (record is null)
         {
             return null;
@@ -224,7 +240,7 @@ public sealed class MetadataCatalogClient : IDisposable
             }
         }
 
-        LibraryMetadataStore.Upsert(record, metadataPath);
+        LibraryMetadataStore.Upsert(record, metadataPath, log);
         return record;
     }
 
@@ -243,7 +259,11 @@ public sealed class MetadataCatalogClient : IDisposable
         }
     }
 
-    private static bool Matches(LibraryMetadataRecord record, string? gameId, string? discPath)
+    private static bool Matches(
+        LibraryMetadataRecord record,
+        string? gameId,
+        string? discPath,
+        IAppLogger logger)
     {
         var normalizedId = gameId?.Trim().ToUpperInvariant() ?? string.Empty;
         var recordId = record.GameId.Trim();
@@ -267,7 +287,7 @@ public sealed class MetadataCatalogClient : IDisposable
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            Serilog.Log.Debug(exception, "A metadata record path could not be normalized.");
+            logger.Debug("A metadata record path could not be normalized.", exception);
             return false;
         }
     }
@@ -439,18 +459,21 @@ public sealed class MetadataCatalogClient : IDisposable
         return metadata;
     }
 
-    private static void SaveCache(LibraryMetadata catalog, string cachePath)
+    private void SaveCache(LibraryMetadata catalog, string cachePath)
     {
         var json = JsonSerializer.Serialize(
             catalog,
             LibraryMetadataJsonContext.Default.LibraryMetadata);
-        if (!AtomicFile.WriteAllText(cachePath, json, "metadata cache"))
+        if (!AtomicFile.WriteAllText(cachePath, json, "metadata cache", _logger))
         {
-            Serilog.Log.Debug("Metadata cache {Path} could not be written.", cachePath);
+            _logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Metadata cache {cachePath} could not be written."));
         }
     }
 
-    private static LibraryMetadata? LoadCache(string cachePath)
+    private LibraryMetadata? LoadCache(string cachePath)
     {
         try
         {
@@ -470,7 +493,11 @@ public sealed class MetadataCatalogClient : IDisposable
             or UnauthorizedAccessException
             or InvalidDataException)
         {
-            Serilog.Log.Debug(exception, "Metadata cache {Path} is unreadable; ignoring it.", cachePath);
+            _logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Metadata cache {cachePath} is unreadable; ignoring it."),
+                exception);
             return null;
         }
     }

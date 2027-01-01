@@ -14,10 +14,12 @@ public sealed record AutoSaveLoadResult(bool Loaded, string Message);
 /// Owns the single rolling autosave written by the desktop shell.
 /// </summary>
 /// <remarks>
-/// The autosave lives in its own <c>autosave</c> directory with one private slot, so manual
-/// slots are never touched. The state header records the disc and BIOS hashes; a restore is
-/// refused when either differs from the current machine. Writes are atomic and reuse the
-/// same metadata and thumbnail path as a manual slot.
+/// Use <see cref="ForGame"/> to scope the autosave to
+/// <c>&lt;save directory&gt;/&lt;GAMEID&gt;/autosave</c>. The autosave lives in its own
+/// directory with one private slot, so manual slots and other games' autosaves are never
+/// touched. The state header records the disc and BIOS hashes; a restore is refused when
+/// either differs from the current machine. Writes are atomic and reuse the same metadata
+/// and thumbnail path as a manual slot.
 /// </remarks>
 public sealed class AutoSaveManager
 {
@@ -29,12 +31,50 @@ public sealed class AutoSaveManager
     public AutoSaveManager(string saveDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(saveDirectory);
-        Directory = Path.Combine(Path.GetFullPath(saveDirectory), "autosave");
+        string rootDirectory = Path.GetFullPath(saveDirectory);
+        Directory = Path.Combine(rootDirectory, "autosave");
+        GameId = string.Empty;
         _slots = new SaveStateSlotManager(Directory, slotCount: 1);
+    }
+
+    private AutoSaveManager(string directory, string gameId)
+    {
+        Directory = Path.GetFullPath(directory);
+        GameId = SaveStateLayout.NormalizeGameId(gameId);
+        _slots = new SaveStateSlotManager(Directory, slotCount: 1);
+    }
+
+    /// <summary>Creates an autosave manager scoped to one game's subdirectory.</summary>
+    /// <param name="saveDirectory">Root save-state directory.</param>
+    /// <param name="gameId">4DO game ID; the first eight characters are used.</param>
+    /// <returns>
+    /// A manager whose directory is <c>&lt;saveDirectory&gt;/&lt;GAMEID&gt;/autosave</c>.
+    /// </returns>
+    /// <exception cref="ArgumentException">Thrown when the directory or game ID is empty or invalid.</exception>
+    public static AutoSaveManager ForGame(string saveDirectory, string? gameId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(saveDirectory);
+        string normalized = SaveStateLayout.NormalizeGameId(gameId);
+        if (normalized.Length == 0)
+        {
+            throw new ArgumentException(
+                "A 3DO game ID is required for per-game autosave storage.",
+                nameof(gameId));
+        }
+
+        string root = Path.GetFullPath(saveDirectory);
+        string directory = SaveStateLayout.GetAutoSaveDirectory(root, normalized);
+        return new AutoSaveManager(directory, normalized);
     }
 
     /// <summary>Gets the absolute autosave directory.</summary>
     public string Directory { get; }
+
+    /// <summary>Gets the normalized game ID for a scoped manager, or an empty string for legacy storage.</summary>
+    public string GameId { get; }
+
+    /// <summary>Gets a value indicating whether this manager is scoped to one game ID.</summary>
+    public bool IsPerGame => GameId.Length > 0;
 
     private SaveStateSlotManager _slots { get; }
 
@@ -68,6 +108,23 @@ public sealed class AutoSaveManager
         byte[]? achievementsProgress = null,
         string? patchSetHash = null)
     {
+        if (IsPerGame)
+        {
+            if (string.IsNullOrWhiteSpace(gameId))
+            {
+                gameId = GameId;
+            }
+            else if (!string.Equals(
+                    SaveSlotQuery.NormalizeGameId(gameId),
+                    GameId,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    $"Autosave belongs to game {GameId}, not {gameId}.",
+                    nameof(gameId));
+            }
+        }
+
         return _slots.Save(
             machine,
             gameId,
@@ -118,9 +175,25 @@ public sealed class AutoSaveManager
                 $"The autosave could not be read: {exception.Message}");
         }
 
+        if (IsPerGame
+            && !string.IsNullOrWhiteSpace(header.DiscHash)
+            && !string.Equals(
+                SaveSlotQuery.NormalizeGameId(header.DiscHash),
+                GameId,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return new AutoSaveLoadResult(
+                false,
+                $"The autosave belongs to a different disc ({ShortHash(header.DiscHash)}). "
+                + "Start the current disc and save again, or delete the autosave.");
+        }
+
         if (!string.IsNullOrWhiteSpace(expectedGameId)
             && !string.IsNullOrWhiteSpace(header.DiscHash)
-            && !string.Equals(header.DiscHash, expectedGameId, StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(
+                SaveSlotQuery.NormalizeGameId(header.DiscHash),
+                SaveSlotQuery.NormalizeGameId(expectedGameId),
+                StringComparison.OrdinalIgnoreCase))
         {
             return new AutoSaveLoadResult(
                 false,

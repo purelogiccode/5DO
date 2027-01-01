@@ -25,15 +25,13 @@ public sealed class DiscReadErrorLoggingTests
         var machine = new FiveDoMachine();
         machine.LoadBios(new byte[EmulatorConstants.RomBankSize]);
         machine.Reset();
-        using var runner = new CoreRunner(machine);
 
         var sink = new CapturingSink();
         using Logger logger = new LoggerConfiguration()
             .MinimumLevel.Verbose()
             .WriteTo.Sink(sink)
             .CreateLogger();
-        ILogger previous = Log.Logger;
-        Log.Logger = logger;
+        using var runner = new CoreRunner(machine, logger: new SerilogAppLogger(logger));
         try
         {
             MethodInfo onDiscReadError = typeof(CoreRunner).GetMethod(
@@ -46,7 +44,7 @@ public sealed class DiscReadErrorLoggingTests
         }
         finally
         {
-            Log.Logger = previous;
+            _ = logger;
         }
 
         LogEvent logEvent = Assert.IsType<LogEvent>(sink.Last);

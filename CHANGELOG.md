@@ -1,18 +1,315 @@
 # Changelog
 
-All notable changes are recorded here. The project is at v1.25.1, the deep-review
-bug-fix and packaging release on top of v1.25.0, the per-device controller mapping, live
-audio recovery, and compatibility/performance release, which follows the v1.24.0
-automatic-update, hardware-inspector, visual-patch-creator, and per-game-settings release,
-the v1.23.0 runtime-patch, recording, notes, IPC, and CEL-profiling release, the v1.22.0
-VRR and paged library release, the 1.21.3 disc-browser maintenance release, the 1.21.2
-archive-scan release, the 1.21.1 desktop maintenance release, the 1.21.0 desktop lobby,
-the 1.20.0 VPS/CLI lobby, the 1.19.0 direct-IP netplay, and the 1.18.x MDS/CCD, MP4,
-interpolation, void-bar, and live-clock features.
+All notable changes are recorded here. The project is at v1.28.3, the crash-report
+maintenance release on top of v1.28.2, the Windows ReShade overlay mouse-input fix
+release, which follows v1.28.1, the three-step Escape and crash-report maintenance
+release, which follows v1.28.0, the Windows OpenGL presentation, pacing, and maintenance
+release, which follows v1.27.0, the per-game configuration, per-game save states, and
+audio-sync release, which follows v1.26.0, the four-player encrypted netplay, ARM60 GDB
+stub, GPU hardware-encoder recording, and TAS-quality release, which follows v1.25.1,
+the deep-review bug-fix and packaging release on top of v1.25.0, the per-device
+controller mapping, live audio recovery, and compatibility/performance release, which
+follows the v1.24.0 automatic-update, hardware-inspector, visual-patch-creator, and
+per-game-settings release, the v1.23.0 runtime-patch, recording, notes, IPC, and
+CEL-profiling release, the v1.22.0 VRR and paged library release, the 1.21.3
+disc-browser maintenance release, the 1.21.2 archive-scan release, the 1.21.1 desktop
+maintenance release, the 1.21.0 desktop lobby, the 1.20.0 VPS/CLI lobby, the 1.19.0
+direct-IP netplay, and the 1.18.x MDS/CCD, MP4, interpolation, void-bar, and live-clock
+features.
 
-## [Unreleased]
+## [1.28.3] - 2026-12-27
+
+### Fixed
+
+- **Desktop DirectInput shutdown crash (#71391).** `DirectInputGamepadSource` now stores
+  its background enumeration worker only after `Thread.Start()` succeeds, resets the
+  running flag on any start failure, and treats an unstarted thread as stopped during
+  `Dispose()` instead of calling `Thread.Join` and throwing `ThreadStateException`. A
+  worker that is the current thread is still considered running so the native DirectInput
+  state stays alive. Added `DirectInputGamepadSourceTests`.
+- **CLI hardware dump with trace writers (#71386).** `RunCommand` now detaches all machine
+  trace observers (CLIO trace/read/timer writers, CD/register trace, CEL trace, FIQ
+  handlers, KPRINT, and the RAM write observer) before closing the trace streams, so
+  `--hardware-dump` can read CLIO registers through `HardwareInspectorSnapshot.Capture`
+  without writing to a disposed `StreamWriter`. Added a CLI regression test covering the
+  combined trace writers and hardware dump.
+- **Secure-token process drain stability.** The helper now allows 10 seconds for a child
+  process to finish while draining stdout/stderr concurrently, and the regression fixture
+  emits fewer lines, avoiding slow-runner timeouts.
+
+### Changed
+
+- **Dependencies.** CHDSharp 1.7.10, Meziantou.Analyzer 3.0.365, and Roslynator.Analyzers
+  5.1.1, with refreshed RID-agnostic lock files.
+
+## [1.28.2] - 2026-12-22
+
+### Fixed
+
+- **ReShade overlay mouse input on the Windows DXGI flip-model OpenGL path (#34).** The
+  separate WGL drawable used by a local `opengl32.dll` proxy is now a visible child of
+  the Avalonia top-level window, positioned at the game-surface bounds immediately behind
+  the DXGI flip-model present window. ReShade routes input by locating its render HWND
+  among the top-level window's children with `EnumChildWindows` and converting cursor
+  coordinates with `ScreenToClient(renderHwnd)`, so the drawable now covers the real
+  surface instead of hiding at `-32000,-32000`; overlay mouse movement, cursor drawing,
+  and clicks now work on the default DXGI path as well as `FIVEDO_GL_PRESENT=wgl`. The
+  window procedure also uses `DefWindowProcW`, fixing the Unicode caption query.
+
+## [1.28.1] - 2026-12-22
+
+### Changed
+
+- **Three-step Escape shortcut.** The first Escape press exits fullscreen (when active)
+  and pauses the game; the second press stops the emulation session and opens the game
+  library; the third press closes 5DO. The sequence resets when emulation resumes or
+  stops through another action, the quick menu opens, or the window loses focus; Escape
+  in the library without the sequence remains inert. README, UserGuide, Configuration,
+  DeveloperGuide, and TestCorpus were updated.
+
+### Fixed
+
+- **Save or load state while the core is stopping (#71232).** `SaveStateToCurrentSlot`
+  and `LoadSaveSlot` now catch `InvalidOperationException` from `CoreRunner.Invoke` and
+  report the failure in the status line and OSD instead of raising an unhandled UI
+  exception. The save-slots dialog and IPC save/load paths handle the same condition.
+- **Netplay disc hashing failures (#71195).** Netplay disc identity and content
+  fingerprint calculation now run through `NetplayDiscIdentity.TryCompute`, which catches
+  CHD/sector read errors and shows a Netplay error dialog instead of letting an
+  `IOException` escape the join handler.
+- **OpenAL fill-thread shutdown warning (#71231).** Confirmed already handled since
+  v1.26.0: the defensive warning when the fill thread cannot stop within one second is
+  routed through `WithoutBugReport()` and no longer files a crash report; the shutdown
+  guard itself is unchanged.
+
+## [1.28.0] - 2026-12-22
 
 ### Added
+
+- **Windows native OpenGL child surface and DXGI flip-model presentation (issue #33).**
+  The Windows WGL presenter now owns a click-through native child HWND and WGL 3.3
+  context instead of rendering inside Avalonia's library window swapchain. When
+  `WGL_NV_DX_interop` is available, frames are copied into a shared Direct3D 11 texture
+  and presented through a `DXGI_SWAP_EFFECT_FLIP_DISCARD` swapchain (tearing enabled when
+  vsync is off, with a point-sampled full-screen D3D11 blit flipping the shared texture
+  into the back buffer because the WGL framebuffer is bottom-up); otherwise presentation
+  falls back to WGL `SwapBuffers` on the child window. Local `opengl32.dll` injectors
+  such as ReShade keep their WGL swap hook via an off-screen visible drawable while the
+  processed frame is copied into the flip swapchain, and the library UI prefers ANGLE
+  when a local proxy is present. Set
+  `FIVEDO_GL_PRESENT=auto|wgl|dxgi` to override the path. `--gl-backend angle` keeps the
+  Avalonia ANGLE control. New `GlPresentationOptions`, `WindowsOpenGlPresenter` and the
+  related frontend tests cover path selection, proxy detection, and the `--library`
+  launch flag; GPU probes and OS-level captures cover parity, resize, fullscreen, and
+  DXGI flip-model presentation.
+- **`--library` launch flag.** Opens the game library without auto-resuming the configured
+  last disc when no explicit disc argument is supplied; an explicit disc argument still
+  opens and starts that disc.
+
+### Fixed
+
+- **Presentation cadence and periodic input stalls (issue #33).** `CoreRunner` now submits
+  each completed frame before rewind-history/keyframe capture and `FrameCompleted` host
+  callbacks on both the normal and run-ahead paths, so variable capture work no longer
+  stretches the presentation interval between frames. DirectInput hot-plug re-enumeration
+  (every 10 s on Windows) now runs on a background worker and is applied on the next poll
+  instead of blocking `GetPbusData` on the emulation thread; this removes the periodic
+  ~45-50 ms long frame without changing emulation, input state, or frame hashes.
+- **IPC response framing.** The IPC client now reads responses up to the 1 MiB
+  `IpcProtocol.MaxResponseBytes` limit instead of applying the 64 KiB request-line limit,
+  so valid large responses such as full cheat lists no longer fault the connection.
+- **Orphan cheat cleanup.** `library clean` and the data manager now recognize the
+  32-character MD5 game-ID cheat filenames written by the application (as well as legacy
+  8-character IDs), so stale per-game cheat files are reported and removed.
+- **Secure-token process handling.** The external secure-store helper now drains stdout
+  and stderr concurrently and enforces its timeout even when the child never closes a
+  pipe, avoiding a potential deadlock during token load/save. macOS Keychain load/save/clear
+  now use the Security framework directly so the RetroAchievements token is no longer
+  placed in `security` process arguments (the CLI fallback remains for hosts where the
+  framework binding is unavailable).
+- **Tooling resume checks.** `soak-to-docs.py` no longer emits broken image links for
+  rows without evidence, and `true2x-sweep.py` records the run mode and requires the
+  requested mode's captures before skipping a resumed title.
+- **Native OpenGL surface lifecycle.** The Windows OpenGL surface now redraws the latest
+  frame after resize, DPI, or fullscreen changes while paused; skips presentation while
+  the emulation view is hidden (screenshots still render); validates the WGL context
+  version before initializing the renderer; and falls back to Avalonia ANGLE/GLES when
+  desktop WGL 3.3 is unavailable under `--gl-backend auto` instead of dropping to the CPU
+  presenter. Non-OpenGL backends no longer enter the native WGL surface.
+- **Run-ahead, rewind, and core lifecycle.** Run-ahead falls back to the normal frame
+  path when an ODE session blocks state capture, `RewindBuffer.ResetHistory` no longer
+  throws at startup for ODE sessions, `CoreRunner.Dispose` retries rewind cleanup after
+  a timed-out stop, and DirectInput enumeration startup/shutdown and DirectInput object
+  access are guarded.
+- **GPU renderer robustness.** OpenGL clears its initialized state before re-init; the
+  OpenGL, Direct3D 11, and Vulkan renderers preserve a `Resize` made before lazy
+  initialization; Vulkan clears destroyed image/buffer handles, destroys the MMPX
+  pipeline, releases instance/surface resources on failed initialization, and recreates
+  the swapchain/surface on `VK_ERROR_SURFACE_LOST_KHR`; and the Direct3D 11 GPU MP4
+  encoder serializes `Complete`/`Dispose` with `Present`.
+- **CEL, storage, audio, diagnostics, and packaging review fixes.** MARIA packed-scale
+  repeat runs draw every repeated texel; prefetched ISO/IMG sources support in-memory
+  game patches; per-game patch entries override duplicate global IDs and a `global`
+  target loads its document once; malformed patch entries report verification errors
+  instead of throwing; disc preparation cache cleanup never deletes the directory it
+  returns; archive CUE probing rejects audio-only layouts and audio sectors in the game-ID
+  window; OpenAL failed device switches preserve the fallback session and ring resets are
+  synchronized with the producer; the WAV audio tap uses unsigned RIFF sizes and cannot
+  stop the audio fill thread; diagnostics settings read failures are fully scrubbed; and
+  macOS bundle packaging reports missing Homebrew Vulkan packages cleanly.
+
+### Changed
+
+- **Dependencies.** Updated XenoAtom.ShaderCompiler.Build 1.2.2 to 2.0.0 (BSD-2-Clause),
+  CHDSharp 1.7.7 to 1.7.9, mkdocs-material 9.8.2 to 9.8.3, and the pinned GitHub Actions
+  (`github/codeql-action` 4.39.7, `actions/upload-pages-artifact` 5.0.1). Refreshed the
+  RID-agnostic package lock files for 1.28.0 and removed stale project dependency entries.
+
+## [1.27.0] - 2026-12-20
+
+### Added
+
+- **User-editable per-game config files and loose release seeds.** Per-game settings
+  now live as individual JSON files at `<data-directory>/game-configs/<GAMEID>.json`
+  instead of inside `settings.json`. Each file holds the game's optional `recommended`
+  settings, user `overrides` from **Disc > Per-Game Settings...**/the CLI, an optional
+  saved `profile`, an optional per-game `inputProfile` from **Settings > Input
+  Bindings...**, and an optional `discPatchProfile`; older `settings.json` per-game maps,
+  input profiles, and disc-patch profiles migrate into these files. **Settings > Paths >
+  Game configs** shows the current game's file path and opens the folder;
+  **Disc > Per-Game Settings...** adds an **Open config file** action, and
+  `settings game path --game <id>` prints the resolved path.
+  Release bundles ship loose `game-configs/*.json` seed files only for games that need
+  special configuration (source: `src/FiveDo.Host/GameConfigs/`) and copy missing seeds
+  into the user settings folder on startup without overwriting user edits. Seed files
+  and user files carry `seedRevision` plus a recommendation hash so a later release can
+  update an untouched bundled recommendation while preserving any user-modified
+  recommendation and all other user sections.
+  `GameTuningRecommendations` applies the loaded file's `recommended` section when
+  **AutoGameFixes** is enabled and the game has no stored profile; overrides and profiles
+  always win. The Super Street Fighter II Turbo/X family (`07C32F10`, `5282889F`,
+  `CE57F905`, `DBB419FA`, `7340307E`) now also gets an overscan crop of `16,8,16,8`
+  native pixels, hiding the black borders around its centered 288x224 active image while
+  keeping the synced `FreeDoCompatible` CEL timing.
+
+- **Per-game save states and autosaves.** Numbered save slots and the rolling autosave
+  now live under `<save directory>/<GAMEID>/` using the normalized first eight
+  characters of the 3DO game ID. Saving, loading, deleting, auto-loading, and slot
+  selection are scoped to the current game, and a game's load refuses a state whose
+  header belongs to another game. The Continue shelf and Game Details inspect each
+  game's directory; the slot window lists only the current game. Legacy flat root slots
+  and `autosave/slot-00.*` files are migrated into the matching game directory at startup
+  without overwriting existing files. CLI `state slots` lists per-game directories or
+  accepts `--game <id>` for one game.
+
+- **Per-game emulation overrides.** **Disc > Per-Game Settings...** and
+  `5do settings game show|set|clear` now expose the emulation core and related per-game
+  controls in addition to presentation/audio: ARM timing, CLIO timers, CEL timing, CD
+  timing, CD speed, CPU clock, video region, memory layout, CPU backend, random seed,
+  fix mode, high-resolution/true 2x CEL, deinterlace, Opera DIPIR/soft reset, SWI HLE,
+  CD-DA volume/mute, run-ahead, frame delay, VRR, audio sync, active input devices,
+  NVRAM storage/version, and BIOS MD5. Explicit overrides win over stored `GameProfiles`
+  and recommendations; clearing a field restores the underlying value. Settings JSON
+  normalization rejects/repairs invalid emulation values and preserves combined known
+  fix masks.
+
+- **Audio playback sync in Emulation settings and per-game overrides.** **Settings >
+  Emulation** now exposes the -512..512 ms audio sync control alongside **Settings >
+  Audio** (both stay in sync). **Disc > Per-Game Settings...** and `settings game
+  set --audio-sync` can apply `AudioSyncMilliseconds` per title above the global default
+  and stored `GameProfiles` snapshot: positive values delay audio, negative values advance
+  it, and clearing restores the default. Use small values to correct title-specific
+  audio/video offsets such as the slight delay in *Street Fighter II*.
+
+- **Infinite-scroll game library and persisted view mode.** The **Load more** footer is
+  removed; the library loads the next batch of games automatically as the active grid or
+  list scrolls near the bottom. Grid, list, and coverless-list layouts are available, and
+  the chosen layout is stored in `settings.json` (`LibraryViewMode`, schema 19, with
+  legacy `LibraryGridView` migration) and restored on the next launch. The coverless list
+  omits cover thumbnails.
+- **Open Settings Folder menu item.** **Settings > Open Settings Folder** opens the active
+  5DO data directory (the folder containing `settings.json`) in the system file manager.
+
+### Fixed
+
+- **Deep review fixes after v1.26.0.** Per-game config persistence now tracks loaded
+  baselines so ordinary global saves do not overwrite external config edits, preserves
+  unknown fields (`notes`, `titleMatches`, future fields), skips malformed files without
+  poisoning the recommendation loader in portable mode, stamps portable seed markers,
+  backs up and leaves newer-schema files untouched, and prefers the canonical file on
+  duplicate game IDs. Legacy override setters (Settings, BIOS manager, compatibility
+  apply) update the per-game JSON model instead of being shadowed by stale `GameOverrides`.
+  **Open config file** creates a config for unseeded games, profile export/import is
+  self-contained, the Compatibility panel honors edited `recommended` sections and
+  explicit overrides, legacy migration merges partial overrides and preserves companion
+  files, CLI `state slots --game` migrates legacy root slots, and the Save Slots dialog
+  can list all games before a disc is opened. Save/autosave checks normalize short/full
+  game IDs, per-game saves reject mismatched IDs, and the encrypted multi-peer netplay
+  test completes its handshakes deterministically. CLI `settings game` rejects unknown
+  options and requires `--all` or a named flag for `clear`, normalizes `gameId` in JSON
+  output, `state slots` text output includes the game-scope prefix when listing all
+  games, and Enter/Backspace preview/conflict paths normalize key aliases.
+- **Built-in per-game configuration wording.** The Emulation setting now reads
+  **Apply built-in per-game fixes and configuration automatically**, reflecting 5DO's
+  own bundled per-game config files and fix mapping rather than attributing them to 4DO.
+
+- **Default Enter/Backspace keyboard bindings (issue #26).** Player 1's default 3DO
+  **P** and **X** bindings stored `Enter` and `Backspace`, but the Avalonia desktop
+  shell reports those physical keys as `Return` and `Back`, so the default bindings
+  never reached games. Defaults now use the desktop key names, legacy
+  `Enter`/`Backspace` profiles and hotkeys migrate on load, and the binding editor
+  still displays the friendly `Enter`/`Backspace` labels. *Super Street Fighter
+  II Turbo/X* title menus use 3DO **X**, not **P**.
+- **Street Fighter II intro audio/video sync.** Curated per-game recommendations now
+  select `FreeDoCompatible` CEL timing for `07C32F10`, `5282889F`, `CE57F905`,
+  `DBB419FA`, and `7340307E`, preventing `OperaBusy` CEL timing from stretching the
+  character intro and title-logo transitions under the Accuracy profile.
+- **Local cover images always take priority over downloaded covers.** The configured
+  **Settings > Paths > Game covers** folder (exact and fuzzy local matches) and sibling
+  images beside a disc are now resolved before any online catalog/database match, and a
+  cached download path no longer shadows a local cover. Local cover-directory fuzzy
+  matches now beat catalog game-ID/exact matches.
+- **Per-profile cover cache.** Downloaded cover images now live under
+  `<data-directory>/covers` - the same folder as `settings.json`, including inside a named
+  profile - so settings, library state, and cover thumbnails stay together.
+- **Per-Game Settings uses the selected library game.** **Disc > Per-Game Settings...**
+  now opens for the game selected in the library, falling back to the current disc only
+  when no library game is selected.
+- **Architecture hardening and post-hardening review.** The desktop shell was split into
+  domain partials with extracted display, library, save-state, session, capture, overlay,
+  input, audio, and viewer controllers; CLI commands were extracted into dedicated
+  command classes; and logging was injected through `IAppLogger` with lazy resolution of
+  the configured process logger and Fatal crash severity. The final review fixed
+  presentation high-resolution/geometry refresh after state loads, machine retuning on
+  disc reopen/swap, per-game override precedence over stored profiles, true-2x flag
+  reconciliation, settings persistence partial saves/secret ordering/stale profile
+  pruning, profile import validation, exported config normalization, legacy seed/override
+  precedence, cleared-override persistence, newer-schema preservation, autosave game-ID
+  validation, normalized game IDs, local-cover cache invalidation, per-game settings
+  rollback on save failure, legacy BIOS override preservation, GPU/MP4/RetroAchievements/
+  CLI logger wiring, capture await-state validation, and library paging reentrancy.
+
+## [1.26.0] - 2026-12-18
+
+### Added
+
+- **GPU zero-copy hardware-encoder recording (`VID-23`).** Windows Direct3D 11 MP4
+  recording gains an opt-in GPU backend (`--record-backend gpu`, Settings > Video >
+  Recording > MP4 backend, schema 18 `Mp4Backend`). `Direct3D11GpuMp4Encoder` renders
+  VDL frames into an offscreen D3D11 texture and submits DXGI surface samples through a
+  bounded six-slot ring and worker thread to a Media Foundation hardware H.264 encoder
+  (NVENC/QSV/AMF), with no per-frame CPU BGRA assembly or raw-video pipe. The CPU FFmpeg
+  path remains the default and automatic fallback; FFmpeg still muxes AAC. Per-recording
+  submit/encode/drop/queue statistics are reported in desktop logs/status and CLI
+  text/JSON. Windows x64 acceptance matched FFmpeg frame hashes/PCs with 0 drops,
+  600-frame native and 300-frame 1440x1080/30 fps runs, submit avg 0.17-0.20 ms, encode
+  avg 0.018-0.022 ms, and 62.2 dB average decoded PSNR.
+- **TAS movie editing and verification hardening (`UX-50` quality pass).** Movie and
+  timeline edits patch only the button bytes of existing controller records, preserving
+  PBUS chain packets and peripheral records and rejecting non-empty edits to slots with
+  no controller record. Pointer-device timeline entries are rejected, movie completion
+  evidence is required for verification, and desktop playback verifies the recorded
+  final frame hash/PC/state at the exact frame boundary.
 
 - **Four-player netplay, read-only spectator mode, and encrypted transport (`UX-66`,
   `UX-69`).** Lockstep now supports 2-4 players with a host-relayed star, per-player
@@ -55,6 +352,14 @@ interpolation, void-bar, and live-clock features.
   verification API failures, renderer/device fallbacks, user file/settings/cheat/movie/
   recording/export failures across the desktop shell, and invalid frontend CLI options now
   log with `WithoutBugReport()` while remaining in local logs and UI messages.
+- **Netplay reconnect accounting and hardening (`NET-02`).** Join frame accounting now
+  rebases onto the authoritative host state frame after reconnect instead of accumulating
+  pre-reconnect frames. Multi-player chat is re-sequenced by the host, malformed
+  read-only spectator packets cannot fail the players' session, lobby punch datagrams
+  cannot create or replace rendezvous-assigned peer mappings, control-channel handshakes
+  and state exchange honor the reconnect timeout (including `--reconnect-timeout 0`),
+  and CLI `--netkey` direct-IP pre-shared authentication is now implemented and
+  validated.
 
 ## [1.25.1] - 2026-12-16
 

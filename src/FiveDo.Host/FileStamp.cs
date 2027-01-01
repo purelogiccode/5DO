@@ -1,5 +1,8 @@
 using System;
+using System.Globalization;
 using System.IO;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -22,8 +25,12 @@ internal static class FileStamp
     /// <summary>Tries to read the last-write time without throwing for invalid values.</summary>
     /// <param name="info">File information to read.</param>
     /// <param name="value">The last-write time, or <see langword="default"/> on failure.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when the timestamp could be read.</returns>
-    internal static bool TryGetLastWriteTimeUtc(FileInfo info, out DateTime value)
+    internal static bool TryGetLastWriteTimeUtc(
+        FileInfo info,
+        out DateTime value,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(info);
         try
@@ -33,7 +40,12 @@ internal static class FileStamp
         }
         catch (ArgumentOutOfRangeException exception)
         {
-            Serilog.Log.Debug(exception, "The last-write timestamp for {Path} is outside the supported range.", info.FullName);
+            IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The last-write timestamp for {info.FullName} is outside the supported range."),
+                exception);
             value = default;
             return false;
         }
@@ -44,10 +56,11 @@ internal static class FileStamp
     /// system does not report a valid timestamp.
     /// </summary>
     /// <param name="info">File information to read.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The UTC ticks, or <see cref="UnknownTicks"/>.</returns>
-    internal static long GetLastWriteTimeUtcTicks(FileInfo info)
+    internal static long GetLastWriteTimeUtcTicks(FileInfo info, IAppLogger? logger = null)
     {
-        return TryGetLastWriteTimeUtc(info, out DateTime value) ? value.Ticks : UnknownTicks;
+        return TryGetLastWriteTimeUtc(info, out DateTime value, logger) ? value.Ticks : UnknownTicks;
     }
 
     /// <summary>
@@ -58,8 +71,13 @@ internal static class FileStamp
     /// <param name="info">Current file information.</param>
     /// <param name="length">Cached file length.</param>
     /// <param name="ticks">Cached UTC ticks, or <see cref="UnknownTicks"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when the cached identity still matches.</returns>
-    internal static bool Matches(FileInfo info, long length, long ticks)
+    internal static bool Matches(
+        FileInfo info,
+        long length,
+        long ticks,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(info);
         if (info.Length != length)
@@ -67,7 +85,7 @@ internal static class FileStamp
             return false;
         }
 
-        return TryGetLastWriteTimeUtc(info, out DateTime value)
+        return TryGetLastWriteTimeUtc(info, out DateTime value, logger)
             ? value.Ticks == ticks
             : ticks == UnknownTicks;
     }

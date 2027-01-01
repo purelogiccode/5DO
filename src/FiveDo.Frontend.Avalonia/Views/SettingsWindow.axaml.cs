@@ -20,6 +20,7 @@ using FiveDo.Host.Osd;
 using FiveDo.Host.Rewind;
 using FiveDo.Input;
 using FiveDo.Localization;
+using FiveDo.Platform;
 using FiveDo.Storage;
 using FiveDo.Video;
 
@@ -42,7 +43,7 @@ public partial class SettingsWindow : Window
     private bool _clearRetroAchievementsToken;
     private bool _rotateIpcToken;
 
-    /// <summary>Gets a value indicating whether a cover action changed the shared cache.</summary>
+    /// <summary>Gets or sets a value indicating whether a cover action changed the active cover cache.</summary>
     internal bool CoversChanged { get; private set; }
 
     private static RendererOption[] CreateRendererOptions()
@@ -355,10 +356,12 @@ public partial class SettingsWindow : Window
         new(AspectMode.Custom, "Custom"),
     ];
 
+    private readonly IAppLogger _logger;
     private readonly string? _gameId;
     private readonly AppSettings _settings;
     private readonly List<string> _libraryFolders = [];
     private bool _initializing = true;
+    private bool _syncingAudioSync;
     private bool _overlayPositionReset;
 
     /// <summary>Creates the dialog with the persisted settings.</summary>
@@ -371,9 +374,11 @@ public partial class SettingsWindow : Window
     /// <param name="settings">Current settings used to initialize the controls.</param>
     /// <param name="gameId">Current disc game ID, or <see langword="null"/>.</param>
     /// <param name="gameName">Current disc display name, or <see langword="null"/>.</param>
-    public SettingsWindow(AppSettings settings, string? gameId, string? gameName)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public SettingsWindow(AppSettings settings, string? gameId, string? gameName, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         InitializeComponent();
         _gameId = gameId;
         _settings = settings;
@@ -520,8 +525,8 @@ public partial class SettingsWindow : Window
             RunAheadValueText.Text = ((int)Math.Round(args.NewValue)).ToString(CultureInfo.InvariantCulture);
         FrameDelaySlider.ValueChanged += (_, args) =>
             FrameDelayValueText.Text = ((int)Math.Round(args.NewValue)).ToString(CultureInfo.InvariantCulture);
-        AudioSyncSlider.ValueChanged += (_, args) =>
-            AudioSyncValueText.Text = $"{Math.Round(args.NewValue)} ms";
+        AudioSyncSlider.ValueChanged += OnAudioSyncSliderChanged;
+        EmulationAudioSyncSlider.ValueChanged += OnAudioSyncSliderChanged;
         AudioTimeStretchMaxSlider.ValueChanged += (_, args) =>
             AudioTimeStretchMaxValueText.Text =
                 $"{(int)Math.Round(args.NewValue)}x";
@@ -535,11 +540,7 @@ public partial class SettingsWindow : Window
         AudioTimeStretchMaxValueText.Text = $"{settings.AudioTimeStretchMaxSpeed}x";
         PopulateAudioDevices(settings.AudioDevice);
         AudioBufferBox.Text = settings.AudioBufferMilliseconds.ToString(CultureInfo.InvariantCulture);
-        AudioSyncSlider.Value = Math.Clamp(
-            settings.AudioSyncMilliseconds,
-            AppSettings.MinAudioSyncMilliseconds,
-            AppSettings.MaxAudioSyncMilliseconds);
-        AudioSyncValueText.Text = $"{settings.AudioSyncMilliseconds} ms";
+        SetAudioSyncControls(settings.AudioSyncMilliseconds);
         VolumeSlider.Value = settings.Volume;
         CdVolumeSlider.Value = Math.Clamp(settings.CdAudioVolume, 0, 1);
         CdMuteCheck.IsChecked = settings.CdAudioMuted;
@@ -649,7 +650,7 @@ public partial class SettingsWindow : Window
             }
             catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
             {
-                Serilog.Log.Debug(exception, "Configured BIOS path could not be resolved in the settings dialog.");
+                _logger.Debug(exception, "Configured BIOS path could not be resolved in the settings dialog.");
             }
         }
 
@@ -657,6 +658,7 @@ public partial class SettingsWindow : Window
         GameText.Text = string.IsNullOrWhiteSpace(gameId)
             ? "No disc loaded."
             : $"{gameName ?? "Unknown"} ({gameId[..Math.Min(8, gameId.Length)]})";
+        UpdateGameConfigPath();
 
         FixMode? overrideMode = settings.GetFixModeOverride(gameId);
         FixModeBox.Text = overrideMode is null ? string.Empty : $"0x{(uint)overrideMode.Value:x}";
@@ -711,7 +713,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Could not set the default profile {Profile}.", option.Name);
+            _logger.Debug(exception, "Could not set the default profile {Profile}.", option.Name);
             ProfileStatusText.Text = $"Could not set the default profile: {exception.Message}";
         }
     }
@@ -728,7 +730,10 @@ public partial class SettingsWindow : Window
         try
         {
             AppSettings target = _settings.CreateEffectiveForGame(_gameId);
-            if (!AppSettingsStore.Save(target, AppSettingsStore.GetProfilePath(name)))
+            if (!SettingsPersistence.Save(
+                    target,
+                    AppSettingsStore.GetProfilePath(name),
+                    pruneGameConfigs: true))
             {
                 ProfileStatusText.Text = "Could not create the profile: the settings file could not be written.";
                 return;
@@ -740,7 +745,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Could not create profile {Profile}.", name);
+            _logger.Debug(exception, "Could not create profile {Profile}.", name);
             ProfileStatusText.Text = $"Could not create the profile: {exception.Message}";
         }
     }
@@ -751,6 +756,33 @@ public partial class SettingsWindow : Window
         {
             ProfileStatusText.Text = $"Could not open the profiles folder: {error}";
         }
+    }
+
+    private void UpdateGameConfigPath()
+    {
+        GameConfigPathText.Text = AppSettingsStore.GetGameConfigPath(_gameId);
+    }
+
+    private void OnOpenGameConfigsFolderClick(object? sender, RoutedEventArgs e)
+    {
+        string directory = AppSettingsStore.GameConfigsDirectory;
+        try
+        {
+            Directory.CreateDirectory(directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            GameConfigPathText.Text = $"Could not create the game configs folder: {exception.Message}";
+            return;
+        }
+
+        if (!FolderLauncher.TryOpen(directory, out var error))
+        {
+            GameConfigPathText.Text = $"Could not open the game configs folder: {error}";
+            return;
+        }
+
+        UpdateGameConfigPath();
     }
 
     private void OnImportProfileSettingsAsync(object? sender, RoutedEventArgs e)
@@ -783,8 +815,16 @@ public partial class SettingsWindow : Window
 
         try
         {
-            AppSettings imported = AppSettingsStore.Load(path);
-            if (!AppSettingsStore.Save(imported, AppSettingsStore.GetProfilePath(name)))
+            if (!AppSettingsStore.TryLoad(path, out AppSettings imported, includeGameConfigs: false))
+            {
+                ProfileStatusText.Text = "Import failed: the selected file is not a valid 5DO settings file.";
+                return;
+            }
+
+            if (!SettingsPersistence.Save(
+                    imported,
+                    AppSettingsStore.GetProfilePath(name),
+                    pruneGameConfigs: true))
             {
                 ProfileStatusText.Text = "Import failed: the profile settings file could not be written.";
                 return;
@@ -795,7 +835,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Profile settings import failed for {Path}.", path);
+            _logger.Debug(exception, "Profile settings import failed for {Path}.", path);
             ProfileStatusText.Text = $"Import failed: {exception.Message}";
         }
     }
@@ -825,7 +865,7 @@ public partial class SettingsWindow : Window
 
         try
         {
-            if (!AppSettingsStore.Save(_settings, path))
+            if (!AppSettingsStore.ExportSettings(_settings, path))
             {
                 ProfileStatusText.Text = "Export failed: the settings file could not be written.";
                 return;
@@ -835,7 +875,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Profile settings export failed for {Path}.", path);
+            _logger.Debug(exception, "Profile settings export failed for {Path}.", path);
             ProfileStatusText.Text = $"Export failed: {exception.Message}";
         }
     }
@@ -908,7 +948,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Game profile import failed for {Path}.", path);
+            _logger.Debug(exception, "Game profile import failed for {Path}.", path);
             GameProfileText.Text = $"Import failed: {exception.Message}";
         }
     }
@@ -949,7 +989,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Game profile export failed for {Path}.", path);
+            _logger.Debug(exception, "Game profile export failed for {Path}.", path);
             GameProfileText.Text = $"Export failed: {exception.Message}";
         }
     }
@@ -1066,7 +1106,7 @@ public partial class SettingsWindow : Window
         {
             // Saving a profile must not crash on an unfinished seed edit; the main
             // settings save reports the validation error.
-            Serilog.Log.Debug(exception, "Random seed text could not be parsed; keeping the saved seed.");
+            _logger.Debug(exception, "Random seed text could not be parsed; keeping the saved seed.");
             profile.RandomSeed = _settings.RandomSeed;
         }
 
@@ -1130,10 +1170,7 @@ public partial class SettingsWindow : Window
                 0,
                 AppSettings.MaxFrameDelayFrames);
             VrrCheck.IsChecked = profile.Vrr ?? _settings.Vrr;
-            AudioSyncSlider.Value = Math.Clamp(
-                profile.AudioSyncMilliseconds ?? _settings.AudioSyncMilliseconds,
-                AppSettings.MinAudioSyncMilliseconds,
-                AppSettings.MaxAudioSyncMilliseconds);
+            SetAudioSyncControls(profile.AudioSyncMilliseconds ?? _settings.AudioSyncMilliseconds);
             SelectBiosOverride(profile.BiosMd5);
             FixModeBox.Text = profile.FixMode is { } fix
                 ? $"0x{(uint)fix:x}"
@@ -1265,7 +1302,7 @@ public partial class SettingsWindow : Window
         {
             new(null, "Default device"),
         };
-        foreach (var device in OpenAlAudioOutput.EnumerateDevices())
+        foreach (var device in OpenAlAudioOutput.EnumerateDevices(_logger.ForCategory(LogCategory.Audio)))
         {
             if (!options.Exists(option => string.Equals(option.Name, device, StringComparison.Ordinal)))
             {
@@ -1292,6 +1329,65 @@ public partial class SettingsWindow : Window
             : AppSettings.DefaultDisplayRefreshRate;
         var available = rate > AppSettings.DefaultDisplayRefreshRate && VrrCheck.IsChecked != true;
         FrameInterpolationCheck.IsEnabled = available;
+    }
+
+    private void SetAudioSyncControls(int milliseconds)
+    {
+        double clamped = Math.Clamp(
+            milliseconds,
+            AppSettings.MinAudioSyncMilliseconds,
+            AppSettings.MaxAudioSyncMilliseconds);
+        _syncingAudioSync = true;
+        try
+        {
+            AudioSyncSlider.Value = clamped;
+            EmulationAudioSyncSlider.Value = clamped;
+        }
+        finally
+        {
+            _syncingAudioSync = false;
+        }
+
+        UpdateAudioSyncValueText(clamped);
+    }
+
+    private void OnAudioSyncSliderChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_syncingAudioSync)
+        {
+            return;
+        }
+
+        double value = Math.Clamp(
+            Math.Round(e.NewValue),
+            AppSettings.MinAudioSyncMilliseconds,
+            AppSettings.MaxAudioSyncMilliseconds);
+        _syncingAudioSync = true;
+        try
+        {
+            if (!ReferenceEquals(sender, AudioSyncSlider))
+            {
+                AudioSyncSlider.Value = value;
+            }
+
+            if (!ReferenceEquals(sender, EmulationAudioSyncSlider))
+            {
+                EmulationAudioSyncSlider.Value = value;
+            }
+        }
+        finally
+        {
+            _syncingAudioSync = false;
+        }
+
+        UpdateAudioSyncValueText(value);
+    }
+
+    private void UpdateAudioSyncValueText(double value)
+    {
+        var text = $"{Math.Round(value):0} ms";
+        AudioSyncValueText.Text = text;
+        EmulationAudioSyncValueText.Text = text;
     }
 
     private void OnProfileChanged(object? sender, SelectionChangedEventArgs e)
@@ -1330,7 +1426,8 @@ public partial class SettingsWindow : Window
         OpenAlAudioOutput? output = OpenAlAudioOutput.TryCreate(
             500,
             (AudioDeviceCombo.SelectedItem as AudioDeviceOption)?.Name,
-            out var error);
+            out var error,
+            _logger);
         if (output is null)
         {
             TestAudioText.Text = $"OpenAL is unavailable: {error ?? "unknown error"}.";
@@ -1359,7 +1456,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception)
         {
-            Serilog.Log.Logger.WithoutBugReport().Warning(exception, "Audio test tone failed.");
+            _logger.WithoutBugReport().Warning("Audio test tone failed.", exception);
             TestAudioText.Text = $"Test tone failed: {exception.Message}";
         }
         finally
@@ -1871,7 +1968,7 @@ public partial class SettingsWindow : Window
         }
         catch (FormatException exception)
         {
-            Serilog.Log.Debug(exception, "Settings validation failed.");
+            _logger.Debug(exception, "Settings validation failed.");
             ValidationText.Text = exception.Message;
             return;
         }
@@ -1944,7 +2041,7 @@ public partial class SettingsWindow : Window
             or System.Text.Json.JsonException)
         {
             // Never log this at warning level: a warning would itself become a bug report.
-            Serilog.Log.Debug(exception, "The privacy payload preview could not be generated.");
+            _logger.Debug(exception, "The privacy payload preview could not be generated.");
             PrivacyPayloadPreviewBox.Text = "The payload preview could not be generated.";
         }
     }
@@ -2039,7 +2136,7 @@ public partial class SettingsWindow : Window
             }
             catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
             {
-                Serilog.Log.Debug(exception, "Game folder {Folder} could not be resolved.", candidate);
+                _logger.Debug(exception, "Game folder {Folder} could not be resolved.", candidate);
                 invalid.Add(candidate);
             }
         }
@@ -2136,7 +2233,7 @@ public partial class SettingsWindow : Window
                 .RefreshCatalogAsync(force: true)
                 .ConfigureAwait(true);
             CoverCacheStatusText.Text = result.Success
-                ? $"Catalog {result.PackVersion}: {result.CoverCount} covers. {DescribeCache(service.GetCacheStats())}"
+                ? $"Catalog {result.PackVersion}: {result.CoverCount} covers. {DescribeCache(service.GetCacheStats(), service.Store.RootDirectory)}"
                 : $"Cover catalog unavailable: {result.Error}";
             if (result.Success)
             {
@@ -2149,12 +2246,12 @@ public partial class SettingsWindow : Window
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Cover catalog refresh failed.");
+            _logger.Debug(exception, "Cover catalog refresh failed.");
             CoverCacheStatusText.Text = $"Cover catalog failed: {exception.Message}";
         }
         catch (Exception exception)
         {
-            Serilog.Log.Debug(exception, "Cover catalog refresh failed unexpectedly.");
+            _logger.Debug(exception, "Cover catalog refresh failed unexpectedly.");
             CoverCacheStatusText.Text = $"Cover catalog failed unexpectedly: {exception.Message}";
         }
         finally
@@ -2205,8 +2302,8 @@ public partial class SettingsWindow : Window
             }
 
             CoverCacheStatusText.Text = result.Failed == 0
-                ? $"Downloaded {result.Downloaded}, cached {result.Skipped}. {DescribeCache(service.GetCacheStats())}"
-                : $"Downloaded {result.Downloaded}, cached {result.Skipped}, failed {result.Failed}. {DescribeCache(service.GetCacheStats())}";
+                ? $"Downloaded {result.Downloaded}, cached {result.Skipped}. {DescribeCache(service.GetCacheStats(), service.Store.RootDirectory)}"
+                : $"Downloaded {result.Downloaded}, cached {result.Skipped}, failed {result.Failed}. {DescribeCache(service.GetCacheStats(), service.Store.RootDirectory)}";
             CoversChanged = true;
         }
         catch (Exception exception) when (exception is IOException
@@ -2215,12 +2312,12 @@ public partial class SettingsWindow : Window
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Cover download failed.");
+            _logger.Debug(exception, "Cover download failed.");
             CoverCacheStatusText.Text = $"Cover download failed: {exception.Message}";
         }
         catch (Exception exception)
         {
-            Serilog.Log.Debug(exception, "Cover download failed unexpectedly.");
+            _logger.Debug(exception, "Cover download failed unexpectedly.");
             CoverCacheStatusText.Text = $"Cover download failed unexpectedly: {exception.Message}";
         }
         finally
@@ -2282,20 +2379,21 @@ public partial class SettingsWindow : Window
             {
                 CoverCacheStatusText.Text =
                     $"Catalog {loaded.Catalog!.PackVersion}: {loaded.Catalog.Covers.Count} covers. "
-                    + DescribeCache(stats);
+                    + DescribeCache(stats, store.RootDirectory);
                 return;
             }
         }
 
         CoverCacheStatusText.Text = stats.ImageCount == 0
             ? "No cover catalog cached. Click Refresh catalog to download it."
-            : $"Covers cached: {DescribeCache(stats)}";
+            : $"Covers cached: {DescribeCache(stats, store.RootDirectory)}";
     }
 
-    private static string DescribeCache(CoverCacheStats stats)
+    private static string DescribeCache(CoverCacheStats stats, string directory)
     {
         return $"Cache: {stats.ImageCount} images, {FormatBytes(stats.Bytes)}"
-               + (stats.PackPresent ? ", bulk pack present." : ".");
+               + (stats.PackPresent ? ", bulk pack present." : ".")
+               + $" Folder: {directory}";
     }
 
     private static string FormatBytes(long bytes)
@@ -2519,7 +2617,7 @@ public partial class SettingsWindow : Window
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "BIOS folder scan failed in the settings dialog.");
+            Program.Logger.Debug(exception, "BIOS folder scan failed in the settings dialog.");
             return null;
         }
     }
@@ -2607,7 +2705,7 @@ public partial class SettingsWindow : Window
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "BIOS scan failed in the settings dialog.");
+            _logger.Debug(exception, "BIOS scan failed in the settings dialog.");
             BiosScanText.Text = $"Scan failed: {exception.Message}";
         }
         finally

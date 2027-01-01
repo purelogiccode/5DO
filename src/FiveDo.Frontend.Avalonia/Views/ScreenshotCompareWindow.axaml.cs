@@ -3,6 +3,7 @@ using System.IO;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
+using FiveDo.Core;
 using FiveDo.Host;
 
 namespace FiveDo.Frontend.Avalonia.Views;
@@ -50,7 +51,7 @@ public partial class ScreenshotCompareWindow : Window
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Screenshot {Path} could not be decoded for comparison.", entry.Path);
+            Program.Logger.Debug(exception, "Screenshot {Path} could not be decoded for comparison.", entry.Path);
             return null;
         }
     }

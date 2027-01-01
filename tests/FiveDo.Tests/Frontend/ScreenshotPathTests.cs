@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using FiveDo.Frontend.Avalonia.Views;
+using FiveDo.Host;
 
 namespace FiveDo.Tests.Frontend;
 
@@ -12,11 +12,11 @@ public sealed class ScreenshotPathTests
         using var directory = new TempDirectory();
         const string baseName = "AutoBahn Tokio-20261213-235959999-f007099";
 
-        var first = MainWindow.ResolveUniquePath(directory.Path, baseName, ".png");
+        var first = ScreenshotNaming.ResolveUniquePath(directory.Path, baseName, ".png");
         File.WriteAllText(first, "first");
-        var second = MainWindow.ResolveUniquePath(directory.Path, baseName, ".png");
+        var second = ScreenshotNaming.ResolveUniquePath(directory.Path, baseName, ".png");
         File.WriteAllText(second, "second");
-        var third = MainWindow.ResolveUniquePath(directory.Path, baseName, ".png");
+        var third = ScreenshotNaming.ResolveUniquePath(directory.Path, baseName, ".png");
 
         Assert.EndsWith($"{baseName}.png", first, StringComparison.Ordinal);
         Assert.EndsWith($"{baseName}-2.png", second, StringComparison.Ordinal);
@@ -26,7 +26,7 @@ public sealed class ScreenshotPathTests
 
         const string orphanBase = "AutoBahn Tokio-20261215-000000000-f007100";
         File.WriteAllText(Path.Combine(directory.Path, orphanBase + "-native.png"), "orphan");
-        var withOrphan = MainWindow.ResolveUniquePath(directory.Path, orphanBase, ".png");
+        var withOrphan = ScreenshotNaming.ResolveUniquePath(directory.Path, orphanBase, ".png");
         Assert.EndsWith($"{orphanBase}-2.png", withOrphan, StringComparison.Ordinal);
     }
 

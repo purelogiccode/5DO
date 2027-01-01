@@ -20,7 +20,7 @@ The desktop app uses .NET's local application data folder:
 ```text
 %LOCALAPPDATA%\5DO\settings.json
 %LOCALAPPDATA%\5DO\nvram.ram
-%LOCALAPPDATA%\5DO\states\slot-00.tdos
+%LOCALAPPDATA%\5DO\states\9F7D72BC\slot-00.tdos
 ```
 
 On Linux, .NET maps `LocalApplicationData` to the XDG data directory, typically
@@ -30,12 +30,20 @@ the exact path rather than hard-coding one.
 
 | File / directory | Purpose |
 |---|---|
-| `settings.json` | All persistent desktop settings, including the input profile. |
+| `settings.json` | Persistent global desktop settings, including the input profile. Per-game settings live in `game-configs/`. |
+| `game-configs/` | User-editable per-game configuration files, one `<GAMEID>.json` per game with that game's `recommended`, `overrides`, `profile`, `inputProfile`, and `discPatchProfile` settings. Release bundles ship loose seed files for only the games that need special configuration; missing seeds are copied here on startup without overwriting user edits. **Settings > Paths > Game configs > Open folder** opens this directory and shows the current game's file path. |
 | `nvram.ram` | Shared 32 KB 3DO NVRAM image (global version 0), written atomically. |
 | `nvram.<version>.ram` | Global version 1-9 image. |
 | `nvram/per-game/<gameId>.<version>.ram` | Per-game NVRAM image. |
 | `nvram*.bad` | A corrupt NVRAM image moved aside on load; the app starts fresh. |
-| `states/` | Default save-state directory (`slot-NN.tdos`, sidecar JSON, PNG thumbnail). |
+| `states/` | Default per-game save-state root: `states/<GAMEID>/slot-NN.tdos`, sidecar JSON, PNG thumbnail, plus a per-game `autosave/` directory. |
+| `library-cache.json` | Last-known library scan cache. |
+| `library-state.json` | Favorites, play time, completion, and private notes. |
+| `library-metadata.json` | Optional offline metadata overlay. |
+| `library-health.json` | Cached disc-health verification results. |
+| `cheats/` | Default per-game cheat JSON directory. |
+| `patches/` | Default per-game patch documents and imported patch files. |
+| `covers/` | Downloaded online cover catalog, WebP images, and optional bulk pack. |
 | `settings.json.tmp` | Temporary file used during atomic settings writes. |
 
 The screenshot directory defaults to the user's **Pictures** folder when
@@ -43,24 +51,37 @@ The screenshot directory defaults to the user's **Pictures** folder when
 `<data-directory>/states` when empty.
 
 **Portable mode.** Place a `portable.flag` file next to the executable (or pass
-`--portable`) to keep `settings.json`, NVRAM, `states/`, cheats, library state, and logs
-beside the executable. `FIVEDO_DATA_DIR` overrides the data directory and is useful for
-separate instances. Portable mode never writes to `%LOCALAPPDATA%`; the executable
-directory must be writable.
+`--portable`) to keep `settings.json`, `game-configs/`, NVRAM, `states/`, cheats, library
+state, and logs beside the executable. `FIVEDO_DATA_DIR` overrides the data directory and
+is useful for separate instances. Portable mode never writes to `%LOCALAPPDATA%`; the
+executable directory must be writable.
 
 **Named profiles.** `--config-profile <name>` (or `FIVEDO_PROFILE`) selects
-`<data-directory>/profiles/<name>/` for settings, NVRAM, save states, cheats, library
-state, and logs. Profiles are created on first launch and isolated from each other.
+`<data-directory>/profiles/<name>/` for settings, `game-configs/`, NVRAM, save states,
+cheats, patches, covers, library state, and logs. Profiles are created on first launch
+and isolated from each other.
 `5do settings profiles` lists existing profile directories; `FIVEDO_DATA_DIR` takes
 precedence over a named profile. Settings > Paths selects a profile and writes
 `<base>/default-profile.txt` for the next launch, creates a profile from the current
-settings, opens the profiles folder, and imports/exports settings JSON. The desktop
+settings, opens the profiles folder, and imports/exports a self-contained settings JSON
+(including per-game maps; it does not read or write a sibling `game-configs/` folder). The desktop
 acquires `<data>/5do.instance.lock` at startup; a second process using the same directory
 shows the owner and exits. `FIVEDO_ALLOW_MULTIPLE=1` disables that guard. Different
 profiles or data directories use different lock files and may run together.
 
+**Settings > Open Settings Folder** opens this effective data directory in the system
+file manager (the folder containing `settings.json`). By default the settings, library
+cache/state/metadata/health files, NVRAM, save states, cheats, patches, downloaded tools,
+and cover cache all live under this one user-data folder. Paths that can be redirected
+in **Settings > Paths** include save states, screenshots (default: the user's Pictures
+folder), local covers, cheats, patches, NVRAM, and library metadata. Named profiles keep
+all of the above, including `covers/`, inside `<base>/profiles/<name>/`, so everything
+for that profile stays in the same folder as its `settings.json`. Game folders and BIOS
+files stay wherever you keep them. Logs are written inside this folder on Windows and in
+the platform log directory on Linux/macOS (see `FIVEDO_LOG_DIR`).
+
 Settings are written through a temporary file and an atomic replace by default and carry
-`"SettingsVersion": 17`. An older file is loaded with defaults for new properties and
+`"SettingsVersion": 19`. An older file is loaded with defaults for new properties and
 rewritten at the current version on the next save. If a cloud-sync provider, read-only
 file, or another process denies the atomic replace, the store copies the completed
 temporary file over the destination; if even that write is denied, the application keeps
@@ -79,11 +100,15 @@ The file is indented JSON with PascalCase property names and string enum values.
 Unknown properties are ignored by `System.Text.Json`. Fresh settings use the optimized
 defaults: OpenGL presentation, match-window output, sharp-bilinear filtering, vsync on,
 integer scaling, and automatic presentation frame skipping. The following table lists
-every serialized property in `AppSettings`.
+the global serialized properties in `AppSettings`. Per-game maps (`BiosOverrides`,
+`FixModeOverrides`, `FilterOverrides`, `RegionOverrides`, `InputDeviceOverrides`,
+`GameProfiles`, `GameOverrides`, `InputProfiles`, and `DiscPatchProfiles`) are read from
+older `settings.json` files and migrated to `game-configs/<GAMEID>.json`; new saves write
+them only in the per-game files.
 
 | Property | Type | Default | Meaning |
 |---|---|---|---|
-| `SettingsVersion` | int | `17` | Settings schema version. Unversioned files are migrated on load. |
+| `SettingsVersion` | int | `19` | Settings schema version. Unversioned files are migrated on load. |
 | `Language` | string | `"system"` | UI locale code (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-br`, `zh`) or `system`. Presentation-only; `--locale` overrides it for one launch. |
 | `UiTheme` | enum | `"Dark"` | Desktop palette: `Dark`, `Light`, or `HighContrast`. Presentation-only and applied without restart. |
 | `UiScale` | int | `100` | Desktop interface scale in percent (`100`–`200`). Applies on the next launch; emulation, input, audio, save states, and frame hashes are unchanged. |
@@ -104,26 +129,27 @@ every serialized property in `AppSettings`.
 | `DonationLastCheckedUtc` | string? | `null` | UTC timestamp of the last successful donation check. |
 | `DiscPath` | string | `""` | Last disc path. |
 | `RecentDiscs` | string[] | `[]` | Recent disc paths, newest first, capped at 10. |
-| `SaveDirectory` | string | `""` | Save-state directory; empty means `<LocalApplicationData>/5DO/states`. |
+| `SaveDirectory` | string | `""` | Save-state root; empty means `<LocalApplicationData>/5DO/states`. Each game stores its numbered slots and autosave under `<GAMEID>/`. |
 | `ScreenshotDirectory` | string | `""` | Screenshot directory; empty means the user's Pictures folder. |
 | `CheatsDirectory` | string | `""` | Per-game cheat JSON directory; empty means `<LocalApplicationData>/5DO/cheats`. |
 | `PatchesDirectory` | string | `""` | Per-game in-memory patch directory; empty means `<LocalApplicationData>/5DO/patches`. |
-| `SaveSlot` | int | `0` | Selected zero-based slot. Clamped to the slot count on load. |
-| `SaveSlotCount` | int | `10` | Number of slots. Clamped to 1..100 on load. |
-| `AutoSaveEnabled` | bool | `true` | Write the rolling autosave on pause, clean exit, and the configured interval. It never overwrites a manual slot and is suppressed in RetroAchievements hardcore mode. |
+| `SaveSlot` | int | `0` | Selected zero-based slot number. Clamped to the slot count on load. |
+| `SaveSlotCount` | int | `10` | Number of save slots per game. Clamped to 1..100 on load. |
+| `AutoSaveEnabled` | bool | `true` | Write the current game's rolling autosave on pause, clean exit, and the configured interval. It never overwrites a manual slot or another game's autosave and is suppressed in RetroAchievements hardcore mode. |
 | `AutoSaveIntervalSeconds` | int | `300` | Interval autosave period in seconds, clamped to 60..3600 (1-60 minutes). Zero or missing uses 300. |
-| `AutoResumeEnabled` | bool | `true` | Restore the autosave when the last disc reopens at startup, only when its disc and BIOS hashes match. Disable to leave it under **Emulation > Resume Autosave**. |
-| `AutoLoadLastManualSlot` | bool | `false` | Opt-in: when a disc opens, load the newest manual slot whose game ID matches. It runs once per open, skips hardcore/netplay/movie/smoke runs, and suppresses autosave-resume for that open. |
+| `AutoResumeEnabled` | bool | `true` | Restore the current game's per-game autosave when the last disc reopens at startup, only when its disc and BIOS hashes match. Disable to leave it under **Emulation > Resume Autosave**. |
+| `AutoLoadLastManualSlot` | bool | `false` | Opt-in: when a disc opens, load the newest manual slot from that game's directory. It runs once per open, skips hardcore/netplay/movie/smoke runs, and suppresses autosave-resume for that open. |
 | `LibraryFolders` | string[] | `[]` | Folders scanned by the game library. |
 | `LibraryCardSize` | double | `176` | Game-card width in device-independent pixels for the grid library (128-384). Invalid values fall back to the default. |
+| `LibraryViewMode` | enum string | `"Grid"` | Persisted game-library layout: `Grid` opens the cover-card grid, `List` opens the compact list with cover thumbnails, `CoverlessList` opens the text-only list without covers. Invalid values fall back to `Grid`. |
 | `LibraryMetadataPath` | string | `""` | Optional offline metadata JSON; empty means `<LocalApplicationData>/5DO/library-metadata.json`. |
 | `DiscDatPath` | string | `""` | Optional Redump/No-Intro DAT used by the library disc-health check; empty disables the known-dump match. |
 | `OdeRoot` | string | `""` | Folder exposed to ODE-aware homebrew as the virtual disc root. Empty disables the ODE CD command set. The guest browses `.iso`/`.cue` files below it and is sandboxed to the tree. |
-| `AutoGameFixes` | bool | `true` | Apply the 4DO per-game fix-mode mapping and curated per-game timing/overscan recommendations automatically when a game has no explicit profile. |
+| `AutoGameFixes` | bool | `true` | Apply the built-in per-game fix-mode mapping and configuration file recommendations (timing and overscan) automatically when a game has no explicit profile. |
 | `FixModeOverrides` | object | `{}` | Per-game fix-mode overrides, keyed by game ID. |
 | `FilterOverrides` | object | `{}` | Per-game filter overrides, keyed by game ID. |
 | `GameProfiles` | object | `{}` | Per-game profile snapshots, keyed by game ID. Each entry holds `Profile`, `Region`, `ArmTiming`, `ClioTimers`, `CelTiming`, `CdromTiming`, `CdSpeed`, `CpuClockMultiplier`, `RandomSeed`, `OperaDipir`, `OperaSoftReset`, `SwiHle`, `CpuBackend`, `CdAudioVolume`, `CdAudioMuted`, `RunAheadFrames`, `FrameDelayFrames`, `Vrr`, `AudioSyncMilliseconds`, `BiosMd5`, `FixMode`, `Filter`, `Deinterlace`, `HighResolution`, `TrueHighResolution`, `Overscan`, `InputDevices`, `NvramStorageMode`, `NvramVersion`, and `CheatBundle`. |
-| `GameOverrides` | object | `{}` | Safe per-game overrides keyed by game ID. Each entry holds optional `Renderer`, `OutputResolution`, `Filter`, `Aspect`, `CustomAspect`, `Vsync`, `AudioDevice`, `AudioVolume`, and `InputDevices`. A missing/null value uses the global setting. |
+| `GameOverrides` | object | `{}` | Per-game presentation, input, and emulation overrides keyed by game ID. Each entry holds optional `Renderer`, `OutputResolution`, `Filter`, `Aspect`, `CustomAspect`, `Overscan`, `Vsync`, `AudioDevice`, `AudioVolume`, `InputDevices`, `ActiveInputDevices`, `Region`, `ArmTiming`, `ClioTimers`, `CelTiming`, `CdromTiming`, `CdSpeed`, `CpuClockMultiplier`, `MemoryConfiguration`, `CpuBackend`, `RandomSeedOverride`/`RandomSeed`, `FixMode`, `HighResolution`, `TrueHighResolution`, `Deinterlace`, `OperaDipir`, `OperaSoftReset`, `SwiHle`, `CdAudioVolume`, `CdAudioMuted`, `RunAheadFrames`, `FrameDelayFrames`, `Vrr`, `AudioSyncMilliseconds`, `NvramStorageMode`, `NvramVersion`, and `BiosMd5`. A missing/null value uses the global setting, stored profile, or recommendation. |
 | `Filter` | enum string | `"SharpBilinear"` | Global presentation filter. |
 | `Deinterlace` | enum string | `"Auto"` | 480i/240p field handling: `Auto` (detect and weave complementary fields), `Bob` (present every field, reference-compatible hashes), `Weave` (always combine two fields into 480/576 lines), or `Blend` (average two fields). Presentation-only. |
 | `FrameSkip` | enum string | `"Auto"` | Presentation frame-skip policy: `Off`, `Auto`, `OneInTwo`, `OneInThree`, `OneInFour`, or `OneInFive`. Only presentation is skipped; emulation and audio always run every frame. |
@@ -211,7 +237,7 @@ every serialized property in `AppSettings`.
 | `CdAudioMuted` | bool | `false` | Keep CD-DA playback running but remove it from the mixed output. |
 | `AudioDevice` | string | `""` | OpenAL playback device name; empty follows the system default (including live default-endpoint changes). A configured device is preferred; while unavailable/disconnected output falls back to the system default with a warning notice and switches back when it returns. |
 | `AudioBufferMilliseconds` | int | `100` | Target OpenAL buffer latency, 20-500 ms. |
-| `AudioSyncMilliseconds` | int | `0` | Host audio/video offset, -250..250 ms. Positive delays audio by inserting silence; negative advances it by dropping the first samples. Applied when OpenAL output is created or reset. |
+| `AudioSyncMilliseconds` | int | `0` | Host audio/video offset, -512..512 ms. Positive delays audio by inserting silence; negative advances it by dropping the first samples. Applied when OpenAL output is created or reset. |
 | `AudioTimeStretchEnabled` | bool | `false` | Pitch-preserving live time stretch during fast-forward and 0.5x slow motion. Emulated PCM, recordings, the audio hash, frame hashes, and save states are unchanged. |
 | `AudioTimeStretchMaxSpeed` | int | `4` | Highest fast-forward multiplier that is time-stretched, 1..4. Higher speeds and 0.25x slow motion stay muted. |
 | `PointerPort` | int | `0` | `0` sends host pointer input to every pointer device; `1`-`8` routes it to that controller port. |
@@ -237,14 +263,24 @@ RetroAchievements window.
 The legacy `PreferOpenGl` boolean is still read when loading older files; `false` maps to
 `Renderer: "Software"`. New files write `Renderer` instead.
 
-Settings schema version 18 adds `Mp4Backend` for the GPU/FFmpeg MP4 recording backend
-(default `Ffmpeg`; invalid values fall back to `Ffmpeg`). Settings schema version 17 adds
+Settings schema version 19 adds `LibraryViewMode` for the persisted game-library
+grid/list/coverless-list layout (default `Grid`; legacy pre-release `LibraryGridView`
+`false` values migrate to `List`). Settings schema version 18 adds `Mp4Backend` for the
+GPU/FFmpeg MP4 recording backend (default `Ffmpeg`; invalid values fall back to `Ffmpeg`).
+Settings schema version 17 adds
 the opt-in loopback ARM60 GDB stub fields
 `GdbStubEnabled` (default `false`) and `GdbStubPort` (default `1234`, range `1-65535`).
 Settings schema version 16 adds `Input.DeviceProfiles` for per-device gamepad mapping
-profiles. Settings schema version 15 adds `GameOverrides` for the safe per-game
-presentation and audio fields (`Renderer`, `OutputResolution`, `Filter`, `Aspect`,
-`CustomAspect`, `Vsync`, `AudioDevice`, `AudioVolume`, and `InputDevices`). Settings
+profiles. Settings schema version 15 adds `GameOverrides` for the per-game
+presentation, input, and emulation overrides (`Renderer`, `OutputResolution`, `Filter`,
+`Aspect`, `CustomAspect`, `Overscan`, `Vsync`, `AudioDevice`, `AudioVolume`, `InputDevices`,
+`ActiveInputDevices`, `Region`, `ArmTiming`, `ClioTimers`, `CelTiming`, `CdromTiming`,
+`CdSpeed`, `CpuClockMultiplier`, `MemoryConfiguration`, `CpuBackend`,
+`RandomSeedOverride`/`RandomSeed`, `FixMode`, `HighResolution`, `TrueHighResolution`,
+`Deinterlace`, `OperaDipir`, `OperaSoftReset`, `SwiHle`, `CdAudioVolume`, `CdAudioMuted`,
+`RunAheadFrames`, `FrameDelayFrames`, `Vrr`, `AudioSyncMilliseconds`, `NvramStorageMode`,
+`NvramVersion`, and `BiosMd5`). These fields remain optional within schema 15; older files
+load with no overrides. Settings
 schema version 14
 adds `Mp4Codec`, `Mp4BitrateKbps`, `Mp4Resolution`,
 `Mp4FrameRate`, and `GifFrameRate` (and documents the existing `Mp4Quality`). Older files
@@ -329,7 +365,7 @@ player-1 defaults. See section 3 for the full input structure.
 
 ```json
 {
-  "SettingsVersion": 17,
+  "SettingsVersion": 19,
   "FirstRunCompleted": true,
   "BiosPath": "C:\\3DO\\panafz1.bin",
   "Bios2Path": "",
@@ -376,11 +412,8 @@ player-1 defaults. See section 3 for the full input structure.
   "DiscDatPath": "",
   "OdeRoot": "",
   "LibraryCardSize": 176,
+  "LibraryViewMode": "Grid",
   "AutoGameFixes": true,
-  "FixModeOverrides": {},
-  "FilterOverrides": {},
-  "GameProfiles": {},
-  "GameOverrides": {},
   "Filter": "SharpBilinear",
   "Deinterlace": "Auto",
   "Aspect": "FourThree",
@@ -459,8 +492,8 @@ player-1 defaults. See section 3 for the full input structure.
           "C": "C",
           "A": "L",
           "S": "R",
-          "Enter": "P",
-          "Backspace": "X"
+          "Return": "P",
+          "Back": "X"
         },
         "Gamepad": {
           "South": "A",
@@ -513,10 +546,13 @@ selection only runs when `BiosFolder` is set; an existing `BiosPath`-only config
 continues to use that exact BIOS. Selection order is:
 
 1. `BiosOverrides[gameId]` (MD5), if present and found in the folder.
-2. A known title requirement (Slayer Europe/USA, Powers Kingdom Europe, Arcade CD-ROM).
-3. Region matching from the game database (`US`, `JP`, `EU`, and combined strings),
+2. Game database `bios`/`bios2` fields for the title (Powers Kingdom Europe, Worldcup
+   Super Stadium).
+3. Known title filename requirements (Slayer Europe/USA, Powers Kingdom Europe, Arcade
+   CD-ROM).
+4. Region matching from the game database (`US`, `JP`, `EU`, and combined strings),
    including Kanji and patched-image preferences.
-4. `BiosPath`/`Bios2Path` as the configured fallback.
+5. `BiosPath`/`Bios2Path` as the configured fallback.
 
 `bios list`/`bios scan` and the Settings > Paths scan button validate the folder.
 Per-game overrides can be assigned in Settings > Emulation > BIOS override, with
@@ -568,7 +604,8 @@ Each `PlayerProfile`:
 | `Gamepad` | object | Physical control name to `ControllerButton`. |
 
 `ControllerButton` values: `None`, `A`, `B`, `C`, `P`, `X`, `L`, `R`, `Up`, `Down`,
-`Left`, `Right`.
+`Left`, `Right`. The main Enter and Backspace keys use their Avalonia names `Return` and
+`Back`; older `Enter` and `Backspace` entries are normalized on load.
 
 Gamepad binding names understood by `GamepadMapper`:
 
@@ -587,8 +624,8 @@ Default player-1 keyboard:
 | C | C |
 | L | A |
 | R | S |
-| P | Enter |
-| X | Backspace |
+| P | Enter (`Return`) |
+| X | Backspace (`Back`) |
 
 Default gamepad mapping:
 
@@ -621,9 +658,9 @@ bindings, selecting an entry loads it into the dialog, **Delete** requires a sec
 to confirm, and **Import**/**Export** copy a profile file. The names are normalized with
 `PortablePaths.NormalizeProfileName`, so path separators cannot escape the profile
 folder. **OK** writes the edited bindings to the active `settings.json` profile unless
-**Use for this game** is checked, in which case they are stored in
-`AppSettings.InputProfiles[gameId]`. Unchecking it for a game removes that override and
-falls back to `AppSettings.Input`.
+**Use for this game** is checked, in which case they are stored in that game's
+`<data>/game-configs/<GAMEID>.json` file (`inputProfile`). Unchecking it for a game
+removes that override and falls back to `AppSettings.Input`.
 
 The Gamepad tab also has a **Device** selector. **Global (all other gamepads)** edits the
 existing per-player bindings; selecting a detected or previously saved device edits that
@@ -648,9 +685,10 @@ and F10 (reset). Alt+Enter also
 toggles fullscreen. The shell dispatches these bindings before forwarding a key to the
 emulated pad; F11 and Alt+Enter also work from the library (after a game is loaded), and
 Escape leaves fullscreen before it reaches the pause action. Escape remains a system
-pause/quit shortcut independent of the configured Pause key. While paused, a second
-Escape closes 5DO; resuming, stopping, opening the quick menu, or losing window focus
-disarms that second press.
+pause/stop/quit shortcut independent of the configured Pause key: the first press pauses,
+the second stops the game and opens the library, and the third closes 5DO. Resuming,
+stopping through another action, opening the quick menu, or losing window focus restarts
+the sequence.
 `HotkeyRouter` resolves the persisted action names case-insensitively, so a custom key
 assignment in the profile is honored. Unknown action names and unbound keys are ignored.
 
@@ -740,7 +778,7 @@ game is running.
 Resolution order in the desktop shell:
 
 1. Explicit per-game `FixModeOverrides` entry.
-2. If `AutoGameFixes` is true, `GameCompatibility.ForGameId(gameId)` (4DO database
+2. If `AutoGameFixes` is true, `GameCompatibility.ForGameId(gameId)` (built-in per-game
    mapping).
 3. `FixMode.None`.
 
@@ -756,9 +794,79 @@ Filter resolution:
 1. Per-game `FilterOverrides` entry.
 2. Global `Filter`.
 
-`GameId` is the lowercase MD5 of the first two 2048-byte sectors. The 4DO fix mapping
-matches the first eight uppercase characters; see
+`GameId` is the lowercase MD5 of the first two 2048-byte sectors. The built-in per-game
+fix mapping matches the first eight uppercase characters; see
 [`Compatibility.md`](Compatibility.md) section 5 for the known titles.
+
+Each game with a stored configuration has a user-editable JSON file at
+`<data-directory>/game-configs/<GAMEID>.json`. The file is not embedded in the
+executable. It uses camelCase JSON:
+
+```json
+{
+  "schemaVersion": 1,
+  "seedRevision": 1,
+  "gameId": "5282889F",
+  "title": "Super Street Fighter II Turbo",
+  "recommended": {
+    "celTiming": "FreeDoCompatible",
+    "overscan": { "left": 16, "top": 8, "right": 16, "bottom": 8 }
+  },
+  "overrides": {
+    "renderer": "Vulkan"
+  }
+}
+```
+
+- `seedRevision` and `seedRecommendationHash` record the bundled seed revision and hash
+  of the recommendation last seeded. When a later release ships a higher `seedRevision`,
+  startup updates `recommended` only if the current recommendation still matches the
+  stored seed hash and merges newly seeded `overrides` fields into any currently unset
+  override slots. Existing user-set override values, `profile`, `inputProfile`,
+  `discPatchProfile`, and unknown fields are preserved; the override merge runs once per
+  seed revision, so clearing an applied override later is not undone until a future
+  revision ships. Older unmarked user files are left untouched unless they exactly match
+  a known pre-release seed recommendation or the current seed recommendation, in which
+  case that untouched copy is upgraded to the current revision and receives new seeded
+  overrides once while preserving unknown fields and all user sections.
+- `recommended` holds the built-in special-game recommendation (optional: `armTiming`,
+  `celTiming`, `overscan`). Release bundles ship loose `game-configs/*.json` seed files
+  for only the games that need special configuration; on startup 5DO copies any missing
+  seed into the user settings folder without overwriting an existing file. Editing this
+  section changes the automatic recommendation for that game, and removing it disables
+  the bundled defaults for that game. It is applied only when **AutoGameFixes** is
+  enabled and the game has no stored `profile`.
+- `overrides` holds the per-game preferences saved by **Disc > Per-Game Settings...**,
+  the CLI, and the Compatibility panel. These always win over recommendations and global
+  settings. Per-Game Settings shows the exact JSON path and has an **Open config file**
+  button; `5do settings game path --game <id>` prints the same path.
+- `profile` holds an optional saved **Game profile** snapshot from
+  **Settings > Emulation**. A profile overrides recommendations; explicit `overrides`
+  still win.
+- `inputProfile` holds an optional per-game controller binding profile saved with **Use
+  for this game** in **Settings > Input Bindings...**.
+- `discPatchProfile` holds the saved disc-patch record for the game (patch/output paths
+  and verified image hashes) used by **Game Patches** and Game Data cleanup.
+
+The per-game settings UI, Game profiles, CLI, per-game Input Bindings profiles, and disc
+patch profiles write this file directly. Existing `settings.json` per-game dictionaries
+(`GameProfiles`, `GameOverrides`, `InputProfiles`, `DiscPatchProfiles`, and the legacy
+override maps) are migrated into `game-configs/<GAMEID>.json` when an older file is
+loaded and are omitted from new `settings.json` writes; legacy partial overrides merge
+with existing per-game overrides and legacy save-state companion files are never
+overwritten.
+
+Config files preserve unrecognized fields (such as seed `notes`, `titleMatches`, or
+fields from a newer build). An unrelated global settings save does not rewrite a config
+file whose loaded values are unchanged, so edits made in an external editor survive
+until that game's settings change. A newer-schema config file is backed up as
+`<GAMEID>.json.v<version>.bak` and left untouched instead of being downgraded. Duplicate
+normalized game IDs prefer the canonical `<GAMEID>.json` filename, malformed files are
+skipped and logged, and a per-game config write failure does not prevent `settings.json`
+from being written. **Disc > Compatibility...** resolves its timing/overscan guidance from
+the loaded file's `recommended` section (falling back to bundled defaults only when no
+config file exists), and explicit overrides or a stored profile are reported as skipped
+rather than overwritten.
 
 `GameProfiles` stores a per-game snapshot keyed by game ID. `GetGameProfile` and
 `SetGameProfile` normalize the key case-insensitively; `ApplyGameProfile(gameId)` copies
@@ -771,24 +879,47 @@ Emulation edits, saves, deletes, imports, and exports the current game's profile
 `run/trace --game-profile` applies the machine options headlessly. `RegionOverrides` pins
 a disc to NTSC/PAL1/PAL2 and wins over the automatic/global region choice.
 
-`GameOverrides` stores the safe per-game overrides used by **Disc > Per-Game Settings...**
+`GameOverrides` stores the per-game overrides used by **Disc > Per-Game Settings...**
 and `settings game show|set|clear`: renderer, output resolution, filter, aspect/custom
-aspect, overscan crop, vsync, output device, volume, and PBUS devices. A missing field
-uses the global value, and these per-game graphical settings take precedence over global
-settings and curated recommendations. `CreateEffectiveForGame` applies the override
-after the full `GameProfiles` snapshot, and clearing the last field removes the map
-entry. Settings schema 15 adds this map; older files load with no overrides. Settings
-schema 16 adds `Input.DeviceProfiles`; older files load with an empty map and their
+aspect, overscan crop, vsync, audio device/volume, CD-DA volume/mute, PBUS devices,
+active input devices, region, ARM/CLIO/CEL/CD timing, CD speed, CPU clock, memory
+configuration, CPU backend, random seed, fix mode, high-resolution and true 2x modes,
+deinterlace, Opera DIPIR/soft reset, SWI HLE, run-ahead, frame delay, VRR, audio playback
+sync offset, NVRAM storage/version, and BIOS MD5. A missing field uses the global value,
+stored game profile, or automatic recommendation; explicit overrides are applied after
+the full `GameProfiles` snapshot and win over all of them. `CreateEffectiveForGame`
+applies the override after the full `GameProfiles` snapshot, and clearing the last field
+removes the map entry. For `random-seed`, `default` explicitly overrides a global seed
+with the core's default seed; `0x...` selects a fixed seed, and clearing restores the
+global value. For `fix-mode`, `automatic` clears the override, `0x0`/`None` explicitly
+disables fixes for the game, and a bitmask of the defined FreeDO fix flags (or a
+combination of them) is accepted. `bios` accepts a 32-character MD5 or `automatic`;
+`active-input-devices` accepts `automatic` or `0-8`. For `audio-sync`, a positive value
+delays host audio and a negative value advances it for that game only; clearing it restores
+the global `AudioSyncMilliseconds` default. Settings schema 15 adds this map; older files
+load with no overrides. Settings schema 16 adds `Input.DeviceProfiles`; older files load with an empty map and their
 existing player bindings intact. Settings schema 17 adds `GdbStubEnabled` and
 `GdbStubPort`; older files load with the stub disabled on port 1234.
 
-When `AutoGameFixes` is true and the title has no `GameProfiles` entry,
-`CreateEffectiveForGame` and `TryResolveManualCrop` also apply the curated
-`GameTuningRecommendations` for the 4DO game ID: AutoBahn Tokio (`7DF1AD3E`, demo
-`634269C2`) gets `Arm60Datasheet` + `OperaBusy` CEL timing, and The Eye of Typhoon
-(`F172CAB6`, `52B81082`, `11E49BBD`) gets an overscan crop of 4 native pixels left, 4
-right, and 4 bottom. A per-game `GameOverrides` crop, a stored profile, or disabling
-`AutoGameFixes` opts out; live settings are never mutated by the automatic path.
+When `AutoGameFixes` is true and the title has no stored `profile`, the
+`recommended` section of `<data-directory>/game-configs/<GAMEID>.json` is applied by
+`CreateEffectiveForGame` and `TryResolveManualCrop`. A fresh install receives the
+bundled loose seed files from the release's `game-configs/` folder for the titles that
+need special configuration: AutoBahn Tokio (`7DF1AD3E`, demo `634269C2`) gets
+`Arm60Datasheet` + `OperaBusy` CEL timing, The Eye of Typhoon (`F172CAB6`, `52B81082`,
+`11E49BBD`) gets an overscan crop of 4 native pixels left, 9 right, and 6 bottom, and
+the Super Street Fighter II Turbo/X family (`07C32F10`, `5282889F`, `CE57F905`,
+`DBB419FA`, `7340307E`) gets `FreeDoCompatible` CEL timing so the intro stays
+synchronized with its audio, a `16,8,16,8` native-pixel overscan crop that hides the
+320x240 frame's black borders around the 288x224 active image, and a seeded per-game
+`audioSyncMilliseconds=250` override (positive values delay host audio playback by
+250 ms). User overrides and saved profiles in the same file win and are always applied. `AutoGameFixes` defaults to
+`true`; clearing **Settings > Emulation > Apply built-in per-game fixes and
+configuration automatically** disables the automatic recommendation path without
+discarding your saved overrides or profiles. Live settings are never mutated by the
+automatic path. The complete built-in inventory of per-game timing, fix, input, and BIOS
+overrides is in
+[`Compatibility.md` §5.1](Compatibility.md#51-built-in-per-game-overrides).
 `settings validate [path]` reports syntax and schema version; `settings migrate [path]`
 normalizes a file and rewrites it at the current version.
 
@@ -819,6 +950,12 @@ The Settings dialog's **Emulation** page edits:
   controller port, then scale and offset the host pointer in native pixels.
 - **Output device** and **Buffer latency**: select an OpenAL device and a 20-500 ms
   target; changes recreate only the host audio output.
+- **Audio sync** (-512..512 ms): shift host audio playback relative to video. Positive
+  values delay audio by inserting silence; negative values advance it by dropping initial
+  samples. The value applies when OpenAL output is created or reset without changing
+  emulation speed or state. The same control is also available under **Settings > Audio**;
+  both controls mirror each other, and **Disc > Per-Game Settings...** can override it for
+  one title.
 - `Profile` combo: Compatible, Accuracy, Performance, or Custom. Selecting a profile
   fills the timing controls; manually changing one of them saves `Custom`.
 - `ArmTiming` combo: FreeDO-compatible N=4 or ARM60 datasheet N=2 (restarts the machine when changed).
@@ -833,6 +970,14 @@ The Settings dialog's **Emulation** page edits:
 - `SwiHle` checkbox: opt-in Portfolio OS fixed-point math SWI HLE (restarts the machine; per-game profiles can override it).
 - Current game display and fix-mode override (`0x...` hex mask, blank = automatic).
 - Per-game filter override (`Automatic` or an explicit filter).
+
+**Disc > Per-Game Settings...** (and `settings game show|set|clear`) exposes these
+emulation controls as optional per-game overrides, together with presentation, audio,
+input-device, latency, and NVRAM controls. Any field left on **Use global** follows the
+global setting, a stored profile snapshot, or a curated recommendation; an explicit
+override wins over all three. Per-game changes are saved to
+`game-configs/<GAMEID>.json` and apply the next time the disc opens. **Reset All** removes
+every per-game override but keeps stored game profiles.
 
 `CpuBackend` defaults to `Interpreter`. `Jit` is accepted on runtimes with dynamic code
 support; it falls back to the interpreter for unsupported instructions or when dynamic code
@@ -906,9 +1051,9 @@ written after the run when supplied.
 | `BiosOverrides` | Per-game MD5 pins, assigned in the Settings window or **Settings > System > Assign BIOS to Current Game...**. |
 | `DiscPath` | Last disc; used by optional startup auto-open. |
 | `RecentDiscs` | Newest first, deduplicated case-insensitively, capped at 10. |
-| `SaveDirectory` | Default `.../5DO/states`; used by `SaveStateSlotManager`. |
+| `SaveDirectory` | Default `.../5DO/states`; root for per-game `SaveStateSlotManager` directories (`<GAMEID>/...`). |
 | `ScreenshotDirectory` | Empty means Pictures; screenshots are named `<game>-<yyyyMMdd-HHmmss>-f<frame>.<ext>` with the configured `ScreenshotFormat` extension. |
-| `CoverDirectory` | Optional shared folder for cover art named after the disc files. |
+| `CoverDirectory` | Optional folder for user-supplied cover art named after the disc files; local matches always take precedence over downloaded covers. |
 | `UseOnlineCovers` | Enables the online cover catalog (default `true`). |
 | `AutoDownloadCovers` | Downloads missing covers after a library scan (default `true`). |
 | `CoverCatalogUrl` | Catalog or base URL; empty uses the 5DO asset server. |
@@ -949,11 +1094,12 @@ Library entries are sorted by title then path. Cover art is matched by file name
 sibling image with the same base name and an extension of `.png`, `.jpg`, `.jpeg`, or
 `.webp` (for example `game.png` beside `game.chd`) takes precedence. If no sibling
 exists, `CoverDirectory` is searched for `<disc base name>.<ext>`; the folder is set
-under **Settings > General > Paths > Game covers**. Unknown discs use the file
-name as the title and show `Unknown`; known discs use the embedded 4DO database
-metadata. Covers are decoded once per file at a bounded height on background threads and
-shared by path, so the game list appears before cover art finishes loading and duplicate
-discs in different library folders reuse the same bitmap.
+under **Settings > Paths > Game covers**. Local sibling images and every local cover
+folder match (exact and fuzzy) are checked before any downloaded online cover. Unknown
+discs use the file name as the title and show `Unknown`; known discs use the embedded
+4DO database metadata. Covers are decoded once per file at a bounded height on background
+threads and shared by path, so the game list appears before cover art finishes loading
+and duplicate discs in different library folders reuse the same bitmap.
 
 Optional external metadata can be matched with `5do metadata lookup` and written into
 `library-metadata.json`; the downloaded catalog is cached deterministically at
@@ -967,9 +1113,10 @@ matches the catalog locally, and fetches only the WebP images it needs. Known di
 a precomputed 4DO game-ID lookup; unknown discs fall back to exact, token, subtitle, and
 Jaro-Winkler name matching. The default threshold is 0.85. **Download all covers** fetches
 the optional bulk pack (about 27 MB) for offline use. The cache lives under
-`<LocalApplicationData>/5DO/covers` (or beside the executable in portable mode) and is
-shared by named profiles. See [`CoverArt.md`](CoverArt.md) for the catalog schema,
-matching rules, hosting, and takedown policy.
+`<data-directory>/covers` — by default `%LOCALAPPDATA%\5DO\covers` on Windows, beside the
+executable in portable mode, or inside the active `profiles/<name>/covers` directory for
+a named profile. See [`CoverArt.md`](CoverArt.md) for the catalog schema, matching rules,
+hosting, and takedown policy.
 
 Discs are listed immediately from the folder enumeration. Cover lookup enumerates each
 disc and cover directory once and indexes image base names, rather than probing every
@@ -988,11 +1135,16 @@ count (for example `653 games · 1,366 images`). Enable
 collapsed, a readable image with cover art is preferred. Audio-only CD-DA discs with no data
 track use a stable table-of-contents-derived ID instead.
 
-The **Library** view supports grid/list modes, search by title, path, game ID, format,
-metadata, or private note, an icon-size slider, All/Favorites/Playing/Completed/Abandoned/
-Played/Unplayed filters, and Title/Recently played/Most played/Completion/Release year/
-Publisher sorts. Double-click or Enter boots the selected disc. Star buttons toggle
-favorites.
+The **Library** view supports grid, list, and coverless list modes, search by title,
+path, game ID, format, metadata, or private note, an icon-size slider,
+All/Favorites/Playing/Completed/Abandoned/Played/Unplayed filters, and Title/Recently
+played/Most played/Completion/Release year/Publisher sorts. The first page loads 30 games
+and further batches of up to 100 load automatically as the active grid or list scrolls
+near the bottom. The selected layout is stored as `LibraryViewMode` (`Grid`, `List`, or
+`CoverlessList`) and restored on the next launch; **View > Grid Mode**,
+**View > List Mode**, and **View > Coverless List Mode** switch and persist it
+immediately. The coverless list omits cover thumbnails. Double-click or Enter boots the
+selected disc. Star buttons toggle favorites.
 
 The **Continue** shelf above the list shows the five most recently played games that have
 a save state. Each button boots the game and loads its newest manual slot or the rolling
@@ -1078,36 +1230,44 @@ Screenshots:
 
 Save slots:
 
-- `SaveSlotCount` defaults to 10 and is clamped to 1..100 on load.
-- Files: `slot-NN.tdos`, `slot-NN.json`, `slot-NN.png` (zero-based `NN`).
+- `SaveSlotCount` defaults to 10 per game and is clamped to 1..100 on load.
+- Files: `<GAMEID>/slot-NN.tdos`, `<GAMEID>/slot-NN.json`, `<GAMEID>/slot-NN.png`
+  (zero-based `NN`, normalized uppercase first eight game-ID characters). Saving or
+  loading in one game never shares slots with another game.
 - The state header is authoritative for game ID and frame count; the sidecar is
   metadata only and may be missing. It can also store an optional user `Name` and
   `Notes`; `SaveStateSlotManager.UpdateMetadata` updates them without rewriting the
   state.
-- `SaveSlotQuery` provides the desktop filter (all/current game), search, and sort
-  (slot/name/newest/frames). It is presentation-only and never moves slot files.
+- Scoped managers refuse a state whose header game ID differs from the manager's game.
+  `SaveSlotQuery` remains the search/sort layer for the slot window and can filter legacy
+  mixed lists; it never moves slot files.
+- Legacy flat root slots and `autosave/slot-00.*` are migrated into the matching
+  `<GAMEID>/` directory on startup using the header or sidecar game ID. Existing
+  destination files are never overwritten.
 - Writes are atomic; a failed load does not change the current slot index.
 - See [`SaveStates.md`](SaveStates.md) for the format.
 
 Autosave:
 
-- Files: `autosave/slot-00.tdos`, `slot-00.json`, `slot-00.png`; one rolling copy
-  beside the numbered slots.
+- Files: `<GAMEID>/autosave/slot-00.tdos`, `slot-00.json`, `slot-00.png`; one rolling
+  copy per game.
 - Written on pause, clean exit, and the interval (`AutoSaveIntervalSeconds`, 60..3600,
   default 300).
-- `AutoResumeEnabled` restores it after the last disc reopens, but only when the state's
-  disc game ID and effective BIOS MD5 match the current machine. A mismatch is refused
-  with an actionable message and the machine is untouched.
-- `AutoLoadLastManualSlot` (default false) loads the newest manual slot whose game ID
-  matches when a disc opens. It skips hardcore, netplay, movie, and automated smoke runs,
-  and suppresses the autosave restore for that open.
+- `AutoResumeEnabled` restores the current game's autosave after the last disc reopens,
+  but only when the state's disc game ID and effective BIOS MD5 match the current
+  machine. A mismatch is refused with an actionable message and the machine is untouched.
+- `AutoLoadLastManualSlot` (default false) loads the newest manual slot from the current
+  game's directory when a disc opens. It skips hardcore, netplay, movie, and automated
+  smoke runs, and suppresses the autosave restore for that open.
 - RetroAchievements hardcore mode suppresses autosave writes and restores.
 - Settings schema version 11 adds `AutoSaveEnabled`, `AutoSaveIntervalSeconds`, and
   `AutoResumeEnabled`; older files load with the defaults shown above.
-- Settings schema version 17 adds `GdbStubEnabled` and `GdbStubPort` (the opt-in
-  loopback ARM60 GDB stub, default off and port 1234). Version 16 adds
+- Settings schema version 19 adds `LibraryViewMode` (default `"Grid"`; legacy
+  `LibraryGridView` `false` becomes `"List"`). Version 17 adds
+  `GdbStubEnabled` and `GdbStubPort` (the opt-in loopback ARM60 GDB stub, default off and
+  port 1234). Version 16 adds
   `Input.DeviceProfiles` (per-device gamepad mapping profiles). Version 15 adds
-  `GameOverrides` (safe per-game presentation and audio overrides). Version 14 added
+  `GameOverrides` (per-game presentation, input, and emulation overrides). Version 14 added
   `IpcControlEnabled` (default off). Version 13 added `OdeRoot`, and version 12 added
   the performance-overlay and audio time-stretch options.
 
@@ -1117,7 +1277,7 @@ same inventory is available from `5do library data --game <path>`; `5do library 
 --dry-run` lists orphan candidates and `--confirm` removes them. Deletion is scoped to
 the configured save, screenshot, cheat, and cover folders and to records in the JSON
 stores. Patch files, patched images, and local covers outside those folders are refused,
-and the shared content-addressed cover cache is cleared only through **Settings >
+and the content-addressed cover cache is cleared only through **Settings >
 Cover Art > Clear Cover Cache**.
 
 ---
@@ -1165,6 +1325,7 @@ See [`Audio.md`](Audio.md) for the full pipeline and diagnostics.
 | `FIVEDO_VULKAN_TESTS` | Tests | Set to `1` to run the opt-in Vulkan renderer and window-probe integration tests. |
 | `FIVEDO_BUG_REPORTS` | Desktop/CLI | Set to `0` to disable bug-report submissions. Automated smoke/probe runs disable them automatically. |
 | `FIVEDO_GAMES` | `tools/release-soak.ps1` | Disc corpus root. |
+| `FIVEDO_GL_PRESENT` | Desktop Windows OpenGL | `auto` (default), `wgl` (child-window WGL `SwapBuffers`), or `dxgi` (DXGI flip-model bridge when `WGL_NV_DX_interop` is available). |
 
 The CLI does not read any of these except `FIVEDO_AUDIO_TAP` (through the OpenAL
 backend) and `ALSOFT_DRIVERS` (through OpenAL Soft).
@@ -1174,7 +1335,7 @@ backend) and `ALSOFT_DRIVERS` (through OpenAL Soft).
 ## 10. Precedence summary
 
 ```text
-frontend launch arguments (--disc, --bios, --fullscreen/-fullscreen/-f, --gl-backend)
+frontend launch arguments (--disc, --bios, --fullscreen/-fullscreen/-f, --library, --gl-backend)
   > CLI flags
   > per-game BIOS override (MD5)
   > known title BIOS requirement
@@ -1182,7 +1343,7 @@ frontend launch arguments (--disc, --bios, --fullscreen/-fullscreen/-f, --gl-bac
   > configured BiosPath/Bios2Path fallback
   > per-game fix/filter overrides (desktop)
   > explicit --fix-mode / --no-game-fixes (CLI)
-  > automatic 4DO database fixes
+  > automatic built-in per-game fixes
   > global settings
   > built-in defaults
 ```
@@ -1203,7 +1364,8 @@ immediately; notification lifetime changes affect new messages. `RunAheadFrames`
 rewind history and is refused while a deterministic movie is recording or playing. `Vrr`
 recreates the renderer settings and presentation loop with the swap interval disabled.
 `AudioSyncMilliseconds` recreates OpenAL output without resetting the machine. Per-game
-profiles can override these four latency fields. `GdbStubEnabled` and `GdbStubPort` start,
+profiles can override these four latency fields, and `GameOverrides` can override
+`audio-sync` above the profile and global default. `GdbStubEnabled` and `GdbStubPort` start,
 stop, or rebind the loopback ARM60 GDB stub while emulation is running; invalid ports are
 rejected in the Settings dialog and persisted invalid values fall back to `1234`.
 
@@ -1235,8 +1397,8 @@ budget.
 To reset the desktop app to defaults:
 
 1. Close the app.
-2. Back up and delete `settings.json` (and optionally `nvram.ram` and `states/`).
-3. Start the app; it creates a fresh settings file and NVRAM image on first save.
+2. Back up and delete `settings.json` (and optionally `game-configs/`, `nvram.ram`, and `states/`).
+3. Start the app; it creates a fresh settings file, re-copies missing bundled seed files into `game-configs/`, and creates a fresh NVRAM image on first save.
 
 Deleting `nvram.ram` resets the emulated console's saved settings/volume, not the
 game's save data on the disc. Save states are independent files; deleting

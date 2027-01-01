@@ -27,6 +27,7 @@ public sealed class GpuMp4RecorderTests
         Assert.Equal(
             GpuEncoderVendor.Amf,
             Direct3D11GpuMp4Encoder.SelectHardwareEncoder(0x1002, GpuEncoderVendor.Amf, encoders).Vendor);
+        Assert.Equal("NVIDIA H.264 Encoder MFT", encoders[0].FriendlyName);
 
         Assert.Throws<InvalidOperationException>(
             () => Direct3D11GpuMp4Encoder.SelectHardwareEncoder(0x10DE, GpuEncoderVendor.Amf, encoders));

@@ -1439,7 +1439,7 @@ not pin recovery.
 
 ### 1.4a Seventh pass: per-game fixes and shell features (2026-10-25)
 
-`GameCompatibility` now applies the 4DO fix mapping automatically. Alone in the
+`GameCompatibility` now applies the per-game fix mapping automatically. Alone in the
 Dark (`9f7d72bccaacfc84f230c8d1a7189329`) runs with `FIX_BIT_TIMING_6` (`0x20`);
 its 3,000-frame hash remains `0xF4BDF79B`, so the fix does not change the boot
 screen. The other four corpus IDs have no 4DO fix bits. The CLI reports `gameId`
@@ -5650,3 +5650,309 @@ re-exercised with a router-level UDP blackhole; see section 1.1dr.
 - Docs updated: [Tas.md](Tas.md), [CliReference.md](CliReference.md),
   [UserGuide.md](UserGuide.md), [KnownIssues.md](KnownIssues.md). Merged suite
   **3,453/3,453**; build, format, and mkdocs strict are clean.
+
+### 1.1dt v1.26.0 final review regression and release evidence (2026-12-18)
+
+- **Netplay/spectator fixes.** Added regression coverage for two-player plus read-only
+  spectator over the encrypted transport, two-player spectator sessions with malformed
+  spectator Input/InputRequest packets (players stay alive), three-player host-relayed
+  chat without sequence collisions, `NetplayOptions.Validate` rejecting a join-address
+  slot 0 for all player counts, control-codec rejection of out-of-range delays/player
+  counts, LobbyNetplaySession role/slot/room validation, `EncryptedNetplayTransport`
+  slot validation, and CLI `--netkey` 64-hex parsing. The Lockstep input horizon was
+  widened for spectators and symmetrical large delays so bursty future input packets are
+  not discarded before catch-up; the encrypted transport pending queue was raised to
+  1,024 frames/peer.
+- **GDB/GPU/TAS fixes.** `ArmGdbStub` rejects overflowing/oversized memory writes,
+  validates all `G` registers before writing, accepts memory reads up to 0x2000 bytes,
+  exposes target-halted/stopped state, and releases a halted core before host pause/invoke
+  operations; `Direct3D11GpuMp4Encoder` wraps renderer initialization failures, safely
+  disposes partially created ring textures, records the first worker failure, and avoids
+  disposing GPU resources while a timed-out worker is still running; desktop movie
+  playback captures verification at the exact recorded frame boundary on the core thread
+  before pausing.
+- **Final validation.** Full Debug and Release suites **3,460/3,460**; Debug/Release
+  build 0 warnings/0 errors; `dotnet format --verify-no-changes`, `jb inspectcode
+  --severity=WARNING` (0 results), `mkdocs build --strict`, compatibility-site data check,
+  and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.26.0`) pass. CI and tag release
+  workflow results are recorded in [Compatibility.md](Compatibility.md) §10.34 and
+  [Status.md](Status.md).
+
+### 1.1du v1.27.0 per-game configuration and save-state evidence (2026-12-20)
+
+- **Per-game config files and seed tracking.** Added user-editable
+  `game-configs/<GAMEID>.json` loading/saving, loose `game-configs/*.json` bundle seeds,
+  legacy `settings.json` migration for profiles/overrides/input/disc-patch maps,
+  `seedRevision`/`seedRecommendationHash` untouched-versus-edited update handling, and
+  per-game save-state/autosave directories with legacy migration. Release bundles ship
+  loose seeds for AutoBahn Tokio (`7DF1AD3E`, `634269C2`), The Eye of Typhoon
+  (`F172CAB6`, `52B81082`, `11E49BBD`), and the Super Street Fighter II Turbo/X family
+  (`07C32F10`, `5282889F`, `CE57F905`, `DBB419FA`, `7340307E`).
+- **CLI/config coverage.** Added `CliGameSettingsPathTests` covering
+  `settings game path --game <id>` text and JSON output with an explicit `--path`; the
+  desktop Per-Game Settings path and **Open config file** action use
+  `AppSettingsStore.GetGameConfigPath`.
+- **Final validation.** Full Debug and Release suites **3,528/3,528** each;
+  Debug/Release build 0 warnings/0 errors; `dotnet format --verify-no-changes`, `jb
+  inspectcode --severity=WARNING` (0 results with JetBrains ReSharper GlobalTools
+  2026.2.6; the host's 2026.3.0.2 install aborts on Windows with the known RSRP-505834
+  FileSystemWatcher disposal regression, and the earlier 2026.2.6 pass caught and fixed
+  a CA2254 warning, five nullable conditional-access warnings in `GameConfigStore`, and
+  an unused `SaveStateSlotManager.RootDirectory` getter), `mkdocs build --strict`,
+  compatibility-site data check, and source/extracted-bundle desktop `--smoke-test`
+  (`FRONTEND SMOKE OK 1.27.0`) pass. All five local RID archives (win-x64, win-arm64,
+  linux-x64, linux-arm64, osx-arm64) built; each contains `PACKAGE.txt` 1.27.0,
+  required docs/licenses, no stray PDB/XML files, and ten loose `game-configs/*.json`
+  files whose SHA-256 hashes match the source. PE/ELF/Mach-O architectures, win-arm64
+  app-local runtime DLLs, and the macOS MoltenVK/Vulkan loader were verified. The
+  extracted win-x64 bundle CLI reports `5DO 1.27.0`, passes `selftest` 15/15, fresh-data
+  seeding (10 files), edited-recommendation/override persistence, seed-revision updates,
+  legacy `settings.json` migration, and `settings game path --json`. CI and tag release
+  workflow results remain pending; the tag has not been created.
+
+### 1.1dv Post-v1.26.0 deep review fixes (2026-12-20)
+
+- **Config/storage hardening.** Added baseline-aware per-game config saves that preserve
+  external edits, unknown fields (`notes`/`titleMatches`), and portable seed markers;
+  backed up newer-schema files and left them untouched; preferred canonical filenames
+  for duplicates; merged partial legacy overrides; skipped malformed configs without
+  poisoning bundled recommendations; and made export/import self-contained. Added
+  `EnsureGameConfigFile` for **Open config file** and synchronized legacy override
+  setters with `GameOverrides`.
+- **Save states, compatibility, and tests.** Normalized short/full game IDs for
+  autosave and per-game save validation, preserved existing companion files during
+  legacy migration, fixed Continue shelf and all-games Save Slots exact-slot loading,
+  migrated legacy slots in CLI `state slots --game`, honored configured `recommended`
+  sections in the Compatibility panel, and made the encrypted multi-peer netplay test
+  complete handshakes deterministically. CLI `settings game` rejects unknown options and
+  requires `--all` or a named flag for `clear`, normalizes `gameId` in JSON output,
+  `state slots` text output includes game-scope prefixes, and Enter/Backspace aliases
+  normalize in preview/conflict paths. Regression tests cover these fixes.
+- **Final validation.** Full Debug and Release suites **3,551/3,551** each; Debug/Release
+  build 0 warnings/0 errors; `dotnet format --verify-no-changes`, InspectCode
+  (0 results), `mkdocs build --strict`, compatibility-site data check, and desktop
+  smoke passed.
+- **Rebuilt bundles and CI (2026-12-20).** Rebuilt all five RID archives from final
+  review commit `5a8e856a` and reverified checksums (`39e34384...` win-x64, `e97864a7...`
+  win-arm64, `64798039...` linux-x64, `028b79c5...` linux-arm64, `63c323c0...`
+  osx-arm64), `PACKAGE.txt`, required docs/licenses, no stray PDB/XML, PE/ELF/Mach-O
+  architectures, macOS MoltenVK/Vulkan loader, and all ten loose `game-configs/*.json`
+  hashes. The rebuilt win-x64 bundle passed `selftest` 15/15, `FRONTEND SMOKE OK 1.27.0`,
+  fresh seeding, external-edit/unknown-field preservation, seed-revision updates,
+  final-binary CLI validation, and legacy migration. CI run `50596484601`, Docs
+  `50596484531`, CodeQL `50596484447`, Scorecard `50596484460`, Platform runtime
+  `50596484451`, Differential harness `50610528000`, and Fuzz `50606893194` passed on
+  `5a8e856a`; the tag has not been created.
+
+### 1.1dw Eye of Typhoon snow-stage right-edge crop (2026-12-20)
+
+- **Capture evidence.** Loaded the `11E49BBD` autosave (`slot-00.tdos`, 640x480
+  high-resolution presentation, frame 3210) with the bundled seed configuration and
+  compared the screenshot against the raw frame. The snow-stage stale/wrapped right strip
+  spans native columns 311-319 (18 pixels in 640x480 presentation); the old 4-pixel right
+  crop removed only columns 316-319 and left native columns 311-315 visible. Native
+  columns 0-3 and bottom rows 236-239 are the only other stale regions hidden by the
+  4-pixel left/bottom crop.
+- **Recommendation and migration.** Updated the `F172CAB6`, `52B81082`, and `11E49BBD`
+  seeds to `seedRevision: 2` and overscan `left=4, top=0, right=9, bottom=4`, refreshed
+  their seed notes, and updated the compatibility tables, FAQ, KnownIssues, and
+  user/developer/configuration docs. A narrow legacy migration upgrades untouched
+  unmarked pre-release seed copies whose `recommended` still equals the old `4,0,4,4`
+  value while preserving unknown fields and user sections; edited unmarked files remain
+  untouched.
+- **Tests.** Added regression coverage for the 9-pixel right crop across all three game
+  IDs, preservation of custom unmarked files, and migration of untouched unmarked seed
+  copies (including preservation of an extra user field).
+- **Final validation.** Full Debug and Release suites **3,553/3,553** each; Debug/Release
+  build 0 warnings/0 errors; `dotnet format --verify-no-changes`, InspectCode
+  (0 results), `mkdocs build --strict`, compatibility-site data check, and desktop
+  smoke passed.
+- **Rebuilt bundles and CI (2026-12-20).** Rebuilt all five RID archives from final fix
+  commit `580541f6` and reverified checksums (`65edde15...` win-x64, `02451e59...`
+  win-arm64, `ff9968d3...` linux-x64, `d6fe7175...` linux-arm64, `cd15c8ab...`
+  osx-arm64), `PACKAGE.txt` 1.27.0/`580541f6`, required docs/licenses, no stray
+  PDB/XML, PE/ELF/Mach-O architectures, macOS MoltenVK/Vulkan loader, and all ten loose
+  `game-configs/*.json` hashes. The rebuilt win-x64 bundle passed `selftest` 15/15,
+  `FRONTEND SMOKE OK 1.27.0`, fresh seeding, external-edit/unknown-field preservation,
+  seed-revision updates, the Eye of Typhoon legacy unmarked seed migration to `4,0,9,4`,
+  final-binary CLI validation, and legacy migration. CI run `50638490646`, Docs
+  `50638490543`, CodeQL `50638490495`, Scorecard `50638490536`, and Platform runtime
+  `50638490694` passed on `580541f6`; the tag has not been created.
+
+### 1.1dx Seeded SF2 audio sync and Eye bottom crop (2026-12-20)
+
+- **Seed defaults.** Added `audioSyncMilliseconds: 250` under `overrides` to all five
+  Street Fighter II Turbo/X seeds (`07C32F10`, `5282889F`, `CE57F905`, `DBB419FA`,
+  `7340307E`) with `seedRevision: 2`; positive 250 delays host audio playback by
+  250 ms. Adjusted The Eye of Typhoon seeds (`F172CAB6`, `52B81082`, `11E49BBD`) bottom
+  overscan to 6 with `seedRevision: 3` and refreshed their notes. The schema-valid
+  seed files were verified through the CLI (`audio-sync` effective 250; Eye effective
+  `4,0,9,6`).
+- **One-time propagation to existing users.** `GameConfigStore.EnsureSeeded` now merges
+  newly seeded override fields into existing user configs when `seedRevision` increases,
+  filling only unset override slots while preserving user-set values, profiles,
+  input/disc patch profiles, and unknown fields. The merge runs once per seed revision,
+  so clearing an applied override later is not undone until a future revision. Unmarked
+  pre-release configs whose recommendation matches a known legacy value (`4,0,4,4` or
+  `4,0,9,4` for Eye) or the current seed are upgraded once and receive the seeded
+  overrides; edited or custom unmarked recommendations remain untouched.
+- **Tests.** Added regression coverage for fresh seed overrides, one-time merge on
+  revision increase, preservation of existing user override values, unmarked matching
+  config upgrade, and the Eye `4,0,9,6` recommendation. Full Debug and Release suites
+  **3,557/3,557** each; Debug/Release build 0 warnings/0 errors, `dotnet format
+  --verify-no-changes`, InspectCode (0 results), `mkdocs build --strict`,
+  compatibility-site data check, and desktop smoke passed.
+- **Rebuilt bundles and CI (2026-12-20).** Rebuilt all five RID archives from final
+  seed-update commit `415990ca` and reverified checksums (`7444d410...` win-x64,
+  `5809e0a1...` win-arm64, `b8cf1ecd...` linux-x64, `0482c946...` linux-arm64,
+  `bc45a579...` osx-arm64), `PACKAGE.txt` 1.27.0/`415990ca`, required docs/licenses, no
+  stray PDB/XML, PE/ELF/Mach-O architectures, macOS MoltenVK/Vulkan loader, and all ten
+  loose `game-configs/*.json` hashes. The rebuilt win-x64 bundle passed `selftest` 15/15,
+  `FRONTEND SMOKE OK 1.27.0`, fresh seeding with the SF2 250 ms audio-sync override,
+  external-edit/unknown-field preservation, seed-revision updates with one-time seed
+  override merge, the Eye of Typhoon legacy unmarked seed migration to `4,0,9,6`, and
+  legacy migration. CI run `50647258916`, Docs `50647258907`, CodeQL `50647258901`,
+  Scorecard `50647258900`, and Platform runtime `50647258860` passed on `415990ca`; the
+  tag has not been created.
+
+### 1.1dy Coverless library list view (2026-12-20)
+
+- **Feature.** Added `LibraryViewMode` (`Grid`, `List`, `CoverlessList`, schema 19) and a
+  third coverless text-only `ListBox` (`CoverlessListLibraryList`) that shares selection
+  synchronization, double-click/Enter boot, favorites, infinite scroll, filters, and
+  sorting with the grid and thumbnail list while omitting the cover frame and `Cover`
+  binding. **View > Coverless List Mode** and the toolbar **No Covers** button persist
+  the choice; the thumbnail list and grid remain unchanged. Legacy
+  `LibraryGridView` settings migrate (`false` -> `List`), explicit `LibraryViewMode`
+  values win over the legacy key, and invalid enum values normalize to `Grid`. Added the
+  new view, popup, button, and tooltip strings to all nine locale catalogs.
+- **Tests.** `AppSettingsStoreTests` covers `LibraryViewMode` round-trips for all three
+  modes, legacy boolean migration, explicit-value precedence, and invalid-value
+  normalization; `LibraryViewModesTests` verifies all three list selectors/event handlers
+  and asserts the coverless template has no `Image`, `coverFrame`, or `Cover` binding
+  while the thumbnail list keeps its `Cover` binding. Full Debug and Release suites
+  **3,560/3,560** each; Debug/Release build 0 warnings/0 errors, `dotnet format
+  --verify-no-changes`, InspectCode (0 results), `mkdocs build --strict`,
+  compatibility-site data check, and desktop smoke passed; source-tree smoke also passed
+  with persisted `LibraryViewMode=CoverlessList`.
+- **Rebuilt bundles and CI (2026-12-20).** Rebuilt all five RID archives from
+  `bf78635b` and verified checksums (`7414488b...` win-x64, `a7372fa4...` win-arm64,
+  `5f460ad7...` linux-x64, `a6c50d6f...` linux-arm64, `f5745dd2...` osx-arm64),
+  `PACKAGE.txt` 1.27.0/`bf78635b`, required docs/licenses, no stray PDB/XML,
+  PE/ELF/Mach-O architectures, win-arm64 app-local runtime DLLs, macOS
+  MoltenVK/Vulkan loader, and all ten loose `game-configs/*.json` hashes. The extracted
+  win-x64 bundle passed `selftest` 15/15, `FRONTEND SMOKE OK 1.27.0`, seeding, CLI, and
+  legacy migration checks. CI run `50657689333`, Docs `50657689175`, CodeQL
+  `50657689172`, Scorecard `50657689121`, and Platform runtime `50657689161` passed on
+  `bf78635b`; the tag has not been created.
+
+### 1.1dz Architecture hardening and final review (2026-12-20)
+
+- **Architecture.** Extracted CLI command classes from `Program.cs`, split `MainWindow`
+  into domain partials, and added `AudioOutputController`, `ViewerSnapshotBroker`,
+  `DisplayRefreshController`, `LibraryController`, `SaveStateController`,
+  `GameSessionController`, `CaptureController`, `OverlayController`, and
+  `InputController` with headless tests; injected `IAppLogger` across host/frontend/
+  storage/audio/achievements/renderers with lazy process-logger resolution and Fatal
+  severity.
+- **Review fixes.** Presentation high-resolution/geometry refresh after state loads,
+  machine retuning on disc reopen/swap, per-game override precedence over stored
+  profiles, true-2x reconciliation, settings persistence partial saves/secret ordering/
+  pruning, profile import validation, exported config normalization, legacy seed/override
+  precedence, cleared-override persistence, newer-schema preservation, autosave game-ID
+  validation, normalized game IDs, local-cover cache invalidation, per-game settings
+  rollback, legacy BIOS preservation, GPU/MP4/RetroAchievements/CLI logger wiring, capture
+  await-state validation, and library paging reentrancy guards; covered by
+  `ReviewRegressionTests`, `LoggingRegressionTests`, and updated host/frontend suites.
+- **Gate.** Full Debug and Release suites **3,755/3,755** each; Debug/Release build
+  0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode 2026.3.2
+  (0 results), `mkdocs build --strict`, compatibility-site data check, and desktop
+  smoke (`FRONTEND SMOKE OK 1.27.0`) passed. Tagged `v1.27.0`; CI and the native release
+  workflow run from the tagged commit.
+
+### 1.1ea Three-step Escape and crash-report fixes (2026-12-22)
+
+- **Three-step Escape.** `EscapeQuitPolicy` now returns an `EscapeAction` for a three-step
+  sequence: the first Escape exits fullscreen when active and pauses the game; the second
+  stops the emulation session and opens the library; the third closes 5DO. The sequence
+  survives the Escape-driven stop (`StopEmulationAsync(preserveEscapeSequence: true)`) and
+  is disarmed by resuming, a non-Escape stop, opening the quick menu, or losing focus.
+  Escape in the library without the sequence remains inert. README, UserGuide,
+  Configuration, and DeveloperGuide updated; `EscapeQuitPolicyTests` covers the full
+  sequence, disarm, already-paused, library-without-sequence, and stop-in-progress cases.
+- **Crash report #71232.** `SaveStateToCurrentSlot` (F5 while the core thread is stopping)
+  now catches `InvalidOperationException` from `CoreRunner.Invoke`; the save-slots dialog
+  and IPC save/load paths handle the same stopping-core condition.
+- **Crash report #71195.** Netplay disc identity and content hashing now run through
+  `NetplayDiscIdentity.TryCompute`, catching CHD/sector read failures and showing a
+  Netplay error dialog instead of letting an `IOException` escape the join handler;
+  `NetplayDiscIdentityTests` covers readable and failing discs.
+- **Crash report #71231.** The OpenAL fill-thread shutdown timeout remains a defensive
+  local warning, already routed through `WithoutBugReport()` since v1.26.0 so it no longer
+  files a crash report; the shutdown guard is unchanged.
+- **Gate.** Full Debug and Release suites **3,792/3,792** each; Debug/Release build
+  0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode 0 results,
+  `mkdocs build --strict`, and compatibility-site data check passed.
+
+### 1.1eb Windows ReShade overlay mouse input on the DXGI flip-model path (2026-12-22, issue #34)
+
+- **Fix.** The Windows OpenGL presenter's WGL drawable used by a local `opengl32.dll`
+  proxy is now a visible child of the Avalonia top-level window, positioned at the
+  game-surface bounds immediately behind the DXGI flip-model present window instead of a
+  separate `-32000,-32000` popup. ReShade 6.9.0 routes input by locating its render HWND
+  with `EnumChildWindows` from the top-level message target and converting cursor
+  coordinates with `ScreenToClient(renderHwnd)` (source verified against ReShade
+  `source/windows/user32_input.cpp`), so the hidden popup received no mouse messages and
+  produced out-of-range coordinates. `UpdateOffscreenBounds` moves/shows/hides the child
+  with the present window and places it behind it with `SetWindowPos`; the custom window
+  procedure now calls `DefWindowProcW` so Unicode caption queries return the full title.
+- **Validation.** `--gl-probe` with ReShade 6.9.0 extracted from `ReShade_Setup_6.9.0.exe`
+  as local `opengl32.dll` reports `ok=true` on `DXGI flip-model + WGL swap hook`; window
+  enumeration confirms both `FiveDoOpenGlVideoSurface` children (`5DO OpenGL video` and
+  `5DO OpenGL drawable`) are visible direct children of the Avalonia top-level with
+  identical 320x180 client bounds, with the WGL drawable immediately behind the present
+  child. Full Debug and Release suites **3,792/3,792** each; Debug/Release build
+  0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode 0 results,
+  `mkdocs build --strict`, compatibility-site data check, and desktop smoke
+  (`FRONTEND SMOKE OK 1.28.2`) passed.
+
+### 1.1ec Crash-report fixes #71391 and #71386 and dependency refresh (2026-12-27)
+
+- **Review of post-1.28.2 commits.** `be2b12e3` increased the secure-token child-process
+  completion window to 10 seconds and reduced the drain fixture to 1,000 lines per stream
+  without changing the concurrent stdout/stderr draining contract. `77f7d55b` recorded
+  the v1.28.2 release verification and updated AUR/Linux distribution checksums. The
+  crash-fix commit `bebb6c97` was also reviewed: `TryJoinWorker` initially returned
+  `true` when passed the current thread, which would have released native DirectInput
+  state while that worker was still running; it now returns `false` for the current
+  thread and the regression suite covers that case.
+- **Crash report #71391.** `DirectInputGamepadSource` stores `_enumerationThread` only
+  after `Thread.Start()` succeeds and resets `_enumerationRunning` on any start failure
+  (rethrowing `OutOfMemoryException`). `TryJoinWorker` treats an unstarted thread as
+  stopped instead of calling `Thread.Join` and throwing `ThreadStateException`, and keeps
+  native DirectInput state alive when the worker is the current thread.
+  `DirectInputGamepadSourceTests` covers null, current-thread, unstarted, and started
+  workers.
+- **Crash report #71386.** `RunCommand.DetachTraceObservers` clears CLIO trace/read/timer
+  writers, CD trace/register writers, CEL trace, KPRINT, the RAM write observer, and FIQ
+  trace event handlers before any trace stream is disposed on both success and failure
+  paths. `HardwareInspectorSnapshot.Capture` can then read CLIO registers via
+  `Clio.Peek` without writing to a closed `StreamWriter`; the
+  `Run_HardwareDumpWithTraceWriters_WritesBothOutputs` CLI test covers all trace writers
+  combined with `--hardware-dump`.
+- **Dependencies and version.** `Directory.Build.props` and `FiveDoVersion` move to
+  1.28.3; CHDSharp 1.7.10, Meziantou.Analyzer 3.0.365, and Roslynator.Analyzers 5.1.1
+  are recorded with refreshed RID-agnostic lock files. `dotnet restore 5DO.sln
+  --locked-mode` passes.
+- **Gate.** Full Debug and Release suites **3,797/3,797** each; Debug/Release build
+  0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode (0 results),
+  `mkdocs build --strict`, compatibility-site data check, and desktop smoke
+  (`FRONTEND SMOKE OK 1.28.3`) passed. CI [`52212232491`](https://github.com/purelogiccode/5DO/actions/runs/52212232491),
+  Docs [`52212232489`](https://github.com/purelogiccode/5DO/actions/runs/52212232489),
+  CodeQL [`52212232361`](https://github.com/purelogiccode/5DO/actions/runs/52212232361),
+  Scorecard [`52212232358`](https://github.com/purelogiccode/5DO/actions/runs/52212232358),
+  and Platform runtime [`52212232377`](https://github.com/purelogiccode/5DO/actions/runs/52212232377)
+  passed on `d6c6a616`; release workflow
+  [`52217462428`](https://github.com/purelogiccode/5DO/actions/runs/52217462428) published
+  19 assets (17/17 `SHA256SUMS.txt` and 8/8 `SHA256SUMS-linux.txt` verified; win-x64
+  bundle `5DO 1.28.3`, `selftest` `ok=true`, `FRONTEND SMOKE OK 1.28.3`, 0 PDB/XML).

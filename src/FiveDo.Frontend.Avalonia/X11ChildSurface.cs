@@ -1,5 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Video.Vulkan;
 
 namespace FiveDo.Frontend.Avalonia;
@@ -33,6 +35,7 @@ internal sealed class X11ChildSurface : IDisposable
     private const nuint CwBorderPixel = 1 << 3;
     private const nuint CwColormap = 1 << 13;
 
+    private readonly IAppLogger _logger;
     private nint _display;
     private nint _window;
     private nint _colormap;
@@ -41,9 +44,11 @@ internal sealed class X11ChildSurface : IDisposable
     /// <param name="parent">Avalonia toplevel X11 window id.</param>
     /// <param name="width">Initial width in device pixels.</param>
     /// <param name="height">Initial height in device pixels.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <exception cref="InvalidOperationException">X11 is unavailable or window creation failed.</exception>
-    internal X11ChildSurface(nint parent, int width, int height)
+    internal X11ChildSurface(nint parent, int width, int height, IAppLogger? logger = null)
     {
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         _display = XOpenDisplay(0);
         if (_display == 0)
         {
@@ -180,7 +185,7 @@ internal sealed class X11ChildSurface : IDisposable
                 ref attributes);
         }
 
-        Serilog.Log.Debug("No 24-bit X11 visual is available; using the parent visual.");
+        _logger.Debug("No 24-bit X11 visual is available; using the parent visual.");
         return XCreateSimpleWindow(
             _display,
             parent,
@@ -204,7 +209,7 @@ internal sealed class X11ChildSurface : IDisposable
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
         {
             // Xext is unavailable; the video area will capture pointer input.
-            Serilog.Log.Debug(exception, "X11 input shaping is unavailable.");
+            _logger.Debug("X11 input shaping is unavailable.", exception);
         }
     }
 

@@ -1,8 +1,8 @@
 # Project Status and Next Steps
 
 **2027-01-01, 3DO M2 sibling core research branch (`research/3do-m2-core`):**
-The pure C# `FiveDo.M2` sibling core now has **245 M2 tests** and **3,700 solution tests**
-passing on the branch (machine state version 30; latest commit `d1656570`). All six
+The pure C# `FiveDo.M2` sibling core now has **245 M2 tests** and **4,045 solution tests**
+passing after merging with v1.28.3 (machine state version 30; M2 work through `d1656570`). All six
 Konami M2 arcade sets (`polystar`, `totlvice`, `btltryst`, `heatof11`, `evilngt`,
 `hellngt`) boot to MAME-aligned attract checkpoints; Polystars and Total Vice have
 gameplay/save-resume coverage, Battle Tryst decodes live MPEG-1 FMV and pins

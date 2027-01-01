@@ -47,9 +47,13 @@ public static class HotkeyRouter
             return HotkeyAction.None;
         }
 
+        var normalizedKey = KeyNames.Normalize(keyName);
         foreach (var (actionName, boundKey) in profile.Hotkeys)
         {
-            if (string.Equals(boundKey, keyName, StringComparison.OrdinalIgnoreCase)
+            if (string.Equals(
+                    KeyNames.Normalize(boundKey),
+                    normalizedKey,
+                    StringComparison.OrdinalIgnoreCase)
                 && Actions.TryGetValue(actionName, out HotkeyAction action))
             {
                 return action;

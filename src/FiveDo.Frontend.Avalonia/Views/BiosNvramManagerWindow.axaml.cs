@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 using FiveDo.Storage;
 
@@ -23,6 +25,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </remarks>
 public partial class BiosNvramManagerWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly AppSettings _settings;
     private readonly string _gameId;
     private readonly string _gameName;
@@ -74,7 +77,7 @@ public partial class BiosNvramManagerWindow : Window
             }
             catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
             {
-                Serilog.Log.Debug(exception, "The configured BIOS path could not be resolved in the manager.");
+                _logger.Debug(exception, "The configured BIOS path could not be resolved in the manager.");
             }
         }
 
@@ -181,7 +184,7 @@ public partial class BiosNvramManagerWindow : Window
             or NotSupportedException)
         {
             BiosStatusText.Text = $"BIOS import failed: {exception.Message}";
-            Serilog.Log.Debug(exception, "BIOS import failed.");
+            _logger.Debug(exception, "BIOS import failed.");
         }
     }
 
@@ -408,7 +411,7 @@ public partial class BiosNvramManagerWindow : Window
             or NotSupportedException)
         {
             NvramStatusText.Text = $"NVRAM backup failed: {exception.Message}";
-            Serilog.Log.Debug(exception, "NVRAM backup failed.");
+            _logger.Debug(exception, "NVRAM backup failed.");
         }
     }
 
@@ -450,7 +453,7 @@ public partial class BiosNvramManagerWindow : Window
                 or NotSupportedException)
             {
                 NvramStatusText.Text = $"NVRAM import failed: {exception.Message}";
-                Serilog.Log.Debug(exception, "NVRAM import failed.");
+                _logger.Debug(exception, "NVRAM import failed.");
             }
 
             return;
@@ -511,7 +514,7 @@ public partial class BiosNvramManagerWindow : Window
             or NotSupportedException)
         {
             NvramStatusText.Text = $"NVRAM reset failed: {exception.Message}";
-            Serilog.Log.Debug(exception, "NVRAM reset failed.");
+            _logger.Debug(exception, "NVRAM reset failed.");
         }
     }
 
@@ -550,7 +553,7 @@ public partial class BiosNvramManagerWindow : Window
             or NotSupportedException)
         {
             NvramStatusText.Text = $"NVRAM delete failed: {exception.Message}";
-            Serilog.Log.Debug(exception, "NVRAM delete failed.");
+            _logger.Debug(exception, "NVRAM delete failed.");
         }
     }
 
@@ -602,7 +605,7 @@ public partial class BiosNvramManagerWindow : Window
             or NotSupportedException)
         {
             NvramStatusText.Text = $"NVRAM backup failed: {exception.Message}";
-            Serilog.Log.Debug(exception, "NVRAM backup-all failed.");
+            _logger.Debug(exception, "NVRAM backup-all failed.");
         }
     }
 
@@ -677,7 +680,7 @@ public partial class BiosNvramManagerWindow : Window
         {
             BiosSummaryText.Text = $"BIOS scan failed: {exception.Message}";
             BiosStatusText.Text = exception.Message;
-            Serilog.Log.Debug(exception, "BIOS folder scan failed.");
+            _logger.Debug(exception, "BIOS folder scan failed.");
         }
 
         UpdateAssignmentButtons();
@@ -719,7 +722,7 @@ public partial class BiosNvramManagerWindow : Window
         {
             NvramSummaryText.Text = $"NVRAM scan failed: {exception.Message}";
             NvramStatusText.Text = exception.Message;
-            Serilog.Log.Debug(exception, "NVRAM folder scan failed.");
+            _logger.Debug(exception, "NVRAM folder scan failed.");
         }
 
         UpdateNvramButtons();
@@ -774,7 +777,7 @@ public partial class BiosNvramManagerWindow : Window
             }
             catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
             {
-                Serilog.Log.Debug(exception, "The current folder could not be used as a picker start location.");
+                _logger.Debug(exception, "The current folder could not be used as a picker start location.");
             }
         }
 

@@ -1,4 +1,6 @@
 using System;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Frontend.Avalonia;
 
@@ -14,18 +16,21 @@ namespace FiveDo.Frontend.Avalonia;
 /// </remarks>
 internal sealed class MacProcessActivity : IDisposable
 {
+    private readonly IAppLogger _logger;
     private nint _activity;
     private bool _disposed;
 
-    private MacProcessActivity(nint activity)
+    private MacProcessActivity(nint activity, IAppLogger logger)
     {
         _activity = activity;
+        _logger = logger;
     }
 
     /// <summary>Starts the activity assertion, or returns <see langword="null"/> when unavailable.</summary>
     /// <param name="reason">Reason shown in macOS power diagnostics.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The assertion, or <see langword="null"/> on other platforms or on failure.</returns>
-    internal static MacProcessActivity? Begin(string reason)
+    internal static MacProcessActivity? Begin(string reason, IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
         if (!OperatingSystem.IsMacOS())
@@ -36,11 +41,11 @@ internal sealed class MacProcessActivity : IDisposable
         try
         {
             nint activity = MacObjC.BeginProcessActivity(reason);
-            return activity == 0 ? null : new MacProcessActivity(activity);
+            return activity == 0 ? null : new MacProcessActivity(activity, logger ?? SerilogAppLogger.Create(LogCategory.Host));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Debug(exception, "The macOS process activity could not be started.");
+            (logger ?? SerilogAppLogger.Create(LogCategory.Host)).Debug("The macOS process activity could not be started.", exception);
             return null;
         }
     }
@@ -67,7 +72,7 @@ internal sealed class MacProcessActivity : IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Debug(exception, "The macOS process activity could not be ended.");
+            _logger.Debug("The macOS process activity could not be ended.", exception);
         }
     }
 }

@@ -175,7 +175,7 @@ branch; see [Create3doM2Core.md](docs/Create3doM2Core.md).
 | Version | `1.28.3` (released 2026-12-27) |
 | Validated platform | **Windows x64, Linux x64, and macOS arm64 GPU**; Linux arm64 and Windows arm64 pass runtime smoke |
 | Build/publish targets | Windows/Linux x64+arm64 and macOS arm64 (DMG); Intel macOS is unsupported |
-| Automated tests | **3,797 tests** in the current test assembly (v1.28.3); M2 branch **3,700** including **245 M2 tests** |
+| Automated tests | **4,045 tests** after merging the M2 branch with v1.28.3 (includes **245 M2 tests**) |
 | 3DO M2 sibling core | `research/3do-m2-core` branch: pure C# `FiveDo.M2` (state version 30), all six Konami arcade sets at attract/gameplay checkpoints, Battle Tryst FMV, home FZ-35S prototype boot; 5DO UI/CLI integration pending |
 | Optical media | 1,366 local CHDs opened and track-probed; **496 unique titles fully sector-verified**; 26-case BIOS matrix; 3 audio-only CHDs; `disc audio` exports CD-DA to WAV; physical Red Book CD-DA verified on a real drive |
 | Disc containers | ISO, BIN, CUE+BIN, CHD (parent/child), CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, and ISO/BIN/CUE+BIN inside ZIP/7z |

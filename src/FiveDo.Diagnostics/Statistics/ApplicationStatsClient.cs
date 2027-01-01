@@ -1,10 +1,13 @@
 using System;
+using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Diagnostics.Statistics;
 
@@ -29,7 +32,8 @@ public static class ApplicationStatsClient
     private static Task? _pending;
 
     /// <summary>Starts a background launch-statistics request unless disabled.</summary>
-    public static void TrackLaunch()
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public static void TrackLaunch(IAppLogger? logger = null)
     {
         if (!IsEnabled())
         {
@@ -43,7 +47,7 @@ public static class ApplicationStatsClient
                 return;
             }
 
-            _pending = TrackLaunchAsync(CreateOptions(), Http);
+            _pending = TrackLaunchAsync(CreateOptions(), Http, logger);
         }
     }
 
@@ -70,12 +74,17 @@ public static class ApplicationStatsClient
     /// <summary>Sends one launch hit. Exposed to tests with an injected HTTP handler.</summary>
     /// <param name="options">Endpoint, credentials, and application identity.</param>
     /// <param name="httpClient">HTTP client to use.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>A task that completes when the request finishes.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    internal static async Task TrackLaunchAsync(ApplicationStatsOptions options, HttpClient httpClient)
+    internal static async Task TrackLaunchAsync(
+        ApplicationStatsOptions options,
+        HttpClient httpClient,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(httpClient);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         try
         {
             var payload = new ApplicationStatsPayload(options.ApplicationId, options.Version);
@@ -87,30 +96,31 @@ public static class ApplicationStatsClient
                 .ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                Serilog.Log.Debug(
-                    "Application stats request returned HTTP {Status}.",
-                    (int)response.StatusCode);
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Application stats request returned HTTP {(int)response.StatusCode}."));
                 return;
             }
 
             var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             if (body.Contains("\"error\"", StringComparison.OrdinalIgnoreCase))
             {
-                Serilog.Log.Debug("Application stats request was rejected: {Body}.", body);
+                log.Debug(string.Create(CultureInfo.InvariantCulture, $"Application stats request was rejected: {body}."));
                 return;
             }
 
-            Serilog.Log.Debug(
-                "Application stats recorded for {ApplicationId} {Version}.",
-                options.ApplicationId,
-                options.Version);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Application stats recorded for {options.ApplicationId} {options.Version}."));
         }
         catch (Exception exception) when (exception is HttpRequestException
             or TaskCanceledException
             or InvalidOperationException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Application stats request failed.");
+            log.Debug("Application stats request failed.", exception);
         }
     }
 

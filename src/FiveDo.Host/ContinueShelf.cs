@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -54,7 +56,8 @@ public sealed record ContinueEntry(
 /// <remarks>
 /// Every game is resumed from its newest state. A manual slot wins a tie against the
 /// rolling autosave, so an explicit save is never shadowed by an equally new autosave.
-/// The autosave is global, so it is only offered for the game recorded in its header.
+/// Autosaves live in each game's own directory and are matched by the game ID recorded in
+/// their header and metadata.
 /// </remarks>
 public static class ContinueShelf
 {
@@ -77,11 +80,77 @@ public static class ContinueShelf
         SaveStateSlotInfo? autoSave,
         int maxEntries = DefaultMaxEntries)
     {
+        return BuildCore(
+            entries,
+            manualSlots,
+            autoSave is null ? [] : [autoSave],
+            maxEntries);
+    }
+
+    /// <summary>Builds the Continue shelf from the configured save directory.</summary>
+    /// <param name="entries">Decorated library entries.</param>
+    /// <param name="saveDirectory">
+    /// Save-state root that holds each game's numbered slots and autosave; empty disables
+    /// the shelf.
+    /// </param>
+    /// <param name="slotCount">Number of numbered slots to inspect per game.</param>
+    /// <param name="maxEntries">Maximum number of games to return.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    /// <returns>Resumable games ordered by the most recent play time, then title.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when entries is null.</exception>
+    public static IReadOnlyList<ContinueEntry> Build(
+        IEnumerable<GameLibraryEntry> entries,
+        string? saveDirectory,
+        int slotCount = 10,
+        int maxEntries = DefaultMaxEntries,
+        IAppLogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxEntries);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        if (string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return [];
+        }
+
+        try
+        {
+            int clampedSlotCount = Math.Clamp(slotCount, 1, 100);
+            SaveStateLayout.MigrateLegacyLayout(saveDirectory, log);
+            IReadOnlyList<SaveStateSlotInfo> slots = SaveStateLayout.ListAllSlots(
+                saveDirectory,
+                clampedSlotCount);
+            IReadOnlyList<SaveStateSlotInfo> autoSaves = SaveStateLayout.ListAllAutoSaves(saveDirectory);
+            return BuildCore(entries, slots, autoSaves, maxEntries);
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException)
+        {
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The Continue shelf could not inspect {saveDirectory}."),
+                exception);
+            return [];
+        }
+    }
+
+    private static ContinueEntry[] BuildCore(
+        IEnumerable<GameLibraryEntry> entries,
+        IEnumerable<SaveStateSlotInfo> manualSlots,
+        IReadOnlyList<SaveStateSlotInfo> autoSaves,
+        int maxEntries)
+    {
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(manualSlots);
         ArgumentOutOfRangeException.ThrowIfNegative(maxEntries);
 
         SaveStateSlotInfo[] slots = manualSlots
+            .Where(slot => slot.Exists && slot.SavedAtUtc is not null)
+            .ToArray();
+        SaveStateSlotInfo[] autoSaveSlots = autoSaves
             .Where(slot => slot.Exists && slot.SavedAtUtc is not null)
             .ToArray();
         var resumable = new List<ContinueEntry>();
@@ -101,12 +170,20 @@ public static class ContinueShelf
                 }
             }
 
-            var isAutoSave = false;
-            if (autoSave is { Exists: true, SavedAtUtc: not null }
-                && SaveSlotQuery.MatchesGame(autoSave, entry)
-                && IsNewer(autoSave, newest))
+            SaveStateSlotInfo? newestAutoSave = null;
+            foreach (SaveStateSlotInfo autoSave in autoSaveSlots)
             {
-                newest = autoSave;
+                if (SaveSlotQuery.MatchesGame(autoSave, entry)
+                    && IsNewer(autoSave, newestAutoSave))
+                {
+                    newestAutoSave = autoSave;
+                }
+            }
+
+            var isAutoSave = false;
+            if (newestAutoSave is not null && IsNewer(newestAutoSave, newest))
+            {
+                newest = newestAutoSave;
                 isAutoSave = true;
             }
 
@@ -122,45 +199,6 @@ public static class ContinueShelf
             .ThenBy(candidate => candidate.Entry.Path, StringComparer.OrdinalIgnoreCase)
             .Take(maxEntries)
             .ToArray();
-    }
-
-    /// <summary>Builds the Continue shelf from the configured save directory.</summary>
-    /// <param name="entries">Decorated library entries.</param>
-    /// <param name="saveDirectory">
-    /// Save-state directory that holds the numbered slots and the autosave; empty disables
-    /// the shelf.
-    /// </param>
-    /// <param name="slotCount">Number of numbered slots to inspect.</param>
-    /// <param name="maxEntries">Maximum number of games to return.</param>
-    /// <returns>Resumable games ordered by the most recent play time, then title.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when entries is null.</exception>
-    public static IReadOnlyList<ContinueEntry> Build(
-        IEnumerable<GameLibraryEntry> entries,
-        string? saveDirectory,
-        int slotCount = 10,
-        int maxEntries = DefaultMaxEntries)
-    {
-        ArgumentNullException.ThrowIfNull(entries);
-        if (string.IsNullOrWhiteSpace(saveDirectory))
-        {
-            return [];
-        }
-
-        try
-        {
-            var slots = new SaveStateSlotManager(saveDirectory, Math.Clamp(slotCount, 1, 100));
-            var autoSave = new AutoSaveManager(saveDirectory);
-            SaveStateSlotInfo? autoSaveInfo = autoSave.Exists ? autoSave.Inspect() : null;
-            return Build(entries, slots.List(), autoSaveInfo, maxEntries);
-        }
-        catch (Exception exception) when (exception is IOException
-            or UnauthorizedAccessException
-            or ArgumentException
-            or NotSupportedException)
-        {
-            Serilog.Log.Debug(exception, "The Continue shelf could not inspect {Directory}.", saveDirectory);
-            return [];
-        }
     }
 
     private static bool IsNewer(SaveStateSlotInfo candidate, SaveStateSlotInfo? current)

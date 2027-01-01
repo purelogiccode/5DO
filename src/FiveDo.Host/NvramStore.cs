@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -28,6 +29,7 @@ public sealed class NvramStore : IDisposable
     private readonly string _path;
     private readonly IReadOnlyList<string> _fallbackPaths;
     private readonly TimeProvider _timeProvider;
+    private readonly IAppLogger _logger;
     private readonly Lock _gate = new();
     private readonly byte[] _pending = new byte[EmulatorConstants.NvramSize];
 
@@ -38,8 +40,9 @@ public sealed class NvramStore : IDisposable
     /// <summary>Initializes a new instance of the <see cref="NvramStore"/> class.</summary>
     /// <param name="path">NVRAM file path.</param>
     /// <param name="timeProvider">Optional clock, for tests.</param>
-    public NvramStore(string path, TimeProvider? timeProvider = null)
-        : this(path, [], timeProvider)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public NvramStore(string path, TimeProvider? timeProvider = null, IAppLogger? logger = null)
+        : this(path, [], timeProvider, logger)
     {
     }
 
@@ -50,9 +53,15 @@ public sealed class NvramStore : IDisposable
     /// supports migration from a shared image to a per-game image without copying data.
     /// </param>
     /// <param name="timeProvider">Optional clock, for tests.</param>
-    public NvramStore(string path, IEnumerable<string> fallbackPaths, TimeProvider? timeProvider = null)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public NvramStore(
+        string path,
+        IEnumerable<string> fallbackPaths,
+        TimeProvider? timeProvider = null,
+        IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         _path = path;
         _fallbackPaths = fallbackPaths
             .Where(candidate => !string.IsNullOrWhiteSpace(candidate))
@@ -85,10 +94,11 @@ public sealed class NvramStore : IDisposable
             {
                 // Preserve the bad image for diagnosis and start from a fresh volume.
                 // Do not silently fall back to an older image after primary corruption.
-                Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                    exception,
-                    "NVRAM image {Path} is invalid; starting a fresh volume.",
-                    _path);
+                _logger.WithoutBugReport().Warning(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"NVRAM image {_path} is invalid; starting a fresh volume."),
+                    exception);
                 TryPreserveInvalidImage();
                 return NvramImage.CreateFresh();
             }
@@ -104,18 +114,19 @@ public sealed class NvramStore : IDisposable
             try
             {
                 NvramImage image = NvramImage.Load(fallback);
-                Serilog.Log.Information(
-                    "NVRAM image {Path} is missing; using {Fallback} until the next save.",
-                    _path,
-                    fallback);
+                _logger.Information(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"NVRAM image {_path} is missing; using {fallback} until the next save."));
                 return image;
             }
             catch (InvalidDataException exception)
             {
-                Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                    exception,
-                    "Fallback NVRAM image {Path} is invalid; continuing with the next candidate.",
-                    fallback);
+                _logger.WithoutBugReport().Warning(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Fallback NVRAM image {fallback} is invalid; continuing with the next candidate."),
+                    exception);
             }
         }
 
@@ -197,7 +208,7 @@ public sealed class NvramStore : IDisposable
 
     private bool WritePending()
     {
-        if (AtomicFile.WriteAllBytes(_path, _pending, "NVRAM image"))
+        if (AtomicFile.WriteAllBytes(_path, _pending, "NVRAM image", _logger))
         {
             _dirty = false;
             return true;
@@ -215,10 +226,11 @@ public sealed class NvramStore : IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                exception,
-                "The invalid NVRAM image {Path} could not be kept as a .bad file.",
-                _path);
+            _logger.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The invalid NVRAM image {_path} could not be kept as a .bad file."),
+                exception);
         }
     }
 }

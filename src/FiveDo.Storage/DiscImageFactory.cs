@@ -34,6 +34,7 @@ public static class DiscImageFactory
     /// CHD hunks to decompress in the background. Zero disables CHD read-ahead for
     /// metadata-only callers such as the game-library scanner.
     /// </param>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <returns>An open disc source. The caller owns and must dispose it.</returns>
     /// <exception cref="DiscImageException">Thrown when the image cannot be opened or its format is unsupported.</exception>
     public static IDiscSource Open(
@@ -42,7 +43,8 @@ public static class DiscImageFactory
         bool prefetch = false,
         int prefetchAhead = 32,
         int prefetchCapacity = 128,
-        int chdReadAheadHunks = 4)
+        int chdReadAheadHunks = 4,
+        IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (PhysicalDiscSource.IsOpticalDrivePath(path))
@@ -50,7 +52,7 @@ public static class DiscImageFactory
             // A drive root is not a file; the cooked block-device reader presents the same
             // 2048-byte user-data sectors as an image. Read-ahead is skipped because a
             // disc change or media error must be reported immediately.
-            return PhysicalDiscSource.Open(path);
+            return PhysicalDiscSource.Open(path, logger);
         }
 
         path = Path.GetFullPath(path);
@@ -89,7 +91,7 @@ public static class DiscImageFactory
 
         try
         {
-            return new PrefetchingDiscSource(source, prefetchAhead, prefetchCapacity);
+            return new PrefetchingDiscSource(source, prefetchAhead, prefetchCapacity, logger);
         }
         catch
         {

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using FiveDo.Core;
+using FiveDo.Platform;
 
 namespace FiveDo.Input;
 

@@ -8,13 +8,13 @@ using System.Text.Json;
 using System.Threading;
 using FiveDo.Audio;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 using FiveDo.Host.Rewind;
+using FiveDo.Host.Session;
 using FiveDo.Input;
-using FiveDo.Machine;
 using FiveDo.Storage;
 using FiveDo.Video;
-using Serilog;
 
 namespace FiveDo.Frontend.Avalonia.Audio;
 
@@ -90,9 +90,11 @@ internal static class FrontendAudioSoak
         var syncText = Program.FindOptionValue(args, "--audio-sync");
         if (syncText is not null
             && (!int.TryParse(syncText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sync)
-                || sync is < -250 or > 250))
+                || sync is < AppSettings.MinAudioSyncMilliseconds
+                    or > AppSettings.MaxAudioSyncMilliseconds))
         {
-            error = "--audio-sync must be between -250 and 250 milliseconds.";
+            error = $"--audio-sync must be between {AppSettings.MinAudioSyncMilliseconds} "
+                + $"and {AppSettings.MaxAudioSyncMilliseconds} milliseconds.";
             return true;
         }
 
@@ -123,10 +125,12 @@ internal static class FrontendAudioSoak
 
     /// <summary>Runs the soak and writes its JSON result.</summary>
     /// <param name="options">Parsed soak options.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>Zero when the run finished with zero drops and zero underruns.</returns>
-    internal static int Run(FrontendAudioSoakOptions options)
+    internal static int Run(FrontendAudioSoakOptions options, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(options);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
 
         var result = new SoakResult
         {
@@ -150,7 +154,7 @@ internal static class FrontendAudioSoak
             result.DiscPath = discPath;
             result.BiosPath = biosPath;
 
-            using IDiscSource disc = DiscImageFactory.Open(discPath);
+            using IDiscSource disc = DiscImageFactory.Open(discPath, logger: log);
             result.DiscHash = GameId.Compute(disc);
 
             BiosImage bios = BiosImage.Load(
@@ -174,7 +178,8 @@ internal static class FrontendAudioSoak
                 options.BufferMilliseconds,
                 options.Device,
                 options.SyncMilliseconds,
-                out var openAlError);
+                out var openAlError,
+                log);
             if (audio is null)
             {
                 throw new InvalidOperationException(
@@ -189,7 +194,7 @@ internal static class FrontendAudioSoak
             {
                 Region = region,
             };
-            var machine = new FiveDoMachine(tuning);
+            var machine = GameSessionBootstrapper.CreateMachine(tuning);
             machine.LoadBios(bios.Bios1.Span, bios.Bios2.Span);
             machine.InsertDisc(disc);
             machine.Reset();
@@ -202,9 +207,10 @@ internal static class FrontendAudioSoak
             result.FieldRate = machine.RegionProfile.FieldRate;
 
             Exception? fault = null;
-            using var runner = new CoreRunner(
+            using var runner = GameSessionBootstrapper.CreateRunner(
                 machine,
-                rewindOptions: new RewindOptions { Enabled = false });
+                rewindOptions: new RewindOptions { Enabled = false },
+                logger: log);
             runner.Faulted += (_, args) => fault = args.Exception;
 
             var clock = Stopwatch.StartNew();
@@ -262,12 +268,12 @@ internal static class FrontendAudioSoak
             or EntryPointNotFoundException)
         {
             result.Error = exception.Message;
-            Log.Error(exception, "Frontend audio soak failed.");
+            log.Error("Frontend audio soak failed.", exception);
         }
         finally
         {
             result.FinishedUtc = DateTimeOffset.UtcNow;
-            WriteResult(options.OutputPath, result);
+            WriteResult(options.OutputPath, result, log);
         }
 
         if (!result.Ok)
@@ -300,7 +306,7 @@ internal static class FrontendAudioSoak
         }
     }
 
-    private static void WriteResult(string path, SoakResult result)
+    private static void WriteResult(string path, SoakResult result, IAppLogger logger)
     {
         try
         {
@@ -365,7 +371,7 @@ internal static class FrontendAudioSoak
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Log.Error(exception, "Frontend audio soak result write failed.");
+            logger.Error("Frontend audio soak result write failed.", exception);
         }
     }
 

@@ -148,6 +148,13 @@ in the title.
   requirements; a per-game BIOS override still wins.
 - `GameControlDefaults` reads `inputDevices` before its title-prefix fallback, so a new
   lightgun or trackball title needs data rather than code.
+- Curated timing and overscan recommendations are shipped as loose per-game JSON files
+  in the bundle's `game-configs/` folder (source: `src/FiveDo.Host/GameConfigs/*.json`)
+  and copied into `<data-directory>/game-configs/<GAMEID>.json` when missing. Each file
+  is keyed by game ID, can be inspected/edited without reading code, and also stores that
+  game's user overrides and profile.
+- The complete built-in inventory of per-game overrides is in
+  [`Compatibility.md` §5.1](Compatibility.md#51-built-in-per-game-overrides).
 - `info --json` exposes `revision`, `discNumber`, `discTotal`, `bios`, `bios2`,
   `inputDevices`, `nvram`, and `cheats`.
 - `nvram` and `cheats` are parsed, exported, and displayed. `GameProfile.CheatBundle`

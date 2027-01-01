@@ -1,10 +1,10 @@
 using System;
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -143,6 +143,10 @@ public sealed class NetplayControlChannel : IDisposable
     }
 
     /// <summary>Gets the local logical slot assigned to this channel.</summary>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Part of the public control-channel descriptor for callers and diagnostics.")]
     public byte LocalSlot { get; }
 
     /// <summary>Gets the paired remote logical slot.</summary>
@@ -214,7 +218,20 @@ public sealed class NetplayControlChannel : IDisposable
         }
 
         ParsedHello parsed = ParseAndVerifyHello(peerHello, options);
-        byte[] sharedSecret = NetplayCrypto.DeriveSharedSecret(localKey, parsed.PublicKey);
+        byte[] sharedSecret;
+        try
+        {
+            sharedSecret = NetplayCrypto.DeriveSharedSecret(localKey, parsed.PublicKey);
+        }
+        catch (Exception exception) when (exception is CryptographicException
+            or ArgumentException
+            or PlatformNotSupportedException)
+        {
+            throw new InvalidDataException(
+                "The peer control-channel handshake public key is not usable.",
+                exception);
+        }
+
         byte[] hostHello = options.IsHost ? localHello : peerHello;
         byte[] joinHello = options.IsHost ? peerHello : localHello;
         var transcript = new byte[hostHello.Length + joinHello.Length];
@@ -421,6 +438,7 @@ public sealed class NetplayControlChannel : IDisposable
         if (payload.Length < HandshakeFixedSize
             || payload[0] != HandshakeHello
             || payload[3] != 0
+            || (payload[2] & ~(FlagEncrypted | FlagPreSharedKey)) != 0
             || payload[1] > 1
             || payload[1] == (options.IsHost ? 1 : 0))
         {
@@ -501,7 +519,8 @@ public sealed class NetplayControlChannel : IDisposable
         }
 
         if (BinaryPrimitives.ReadUInt32LittleEndian(header) != Magic
-            || header[4] != Version)
+            || header[4] != Version
+            || header[5] != 0)
         {
             throw new InvalidDataException("The netplay control header is not recognized.");
         }

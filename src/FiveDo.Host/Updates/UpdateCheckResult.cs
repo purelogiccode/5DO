@@ -1,4 +1,4 @@
-namespace FiveDo.Host;
+namespace FiveDo.Host.Updates;
 
 /// <summary>
 /// Outcome of one GitHub release check.

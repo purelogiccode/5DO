@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
 using System.IO;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Video;
 
 namespace FiveDo.Frontend.Avalonia;
@@ -44,11 +46,17 @@ internal sealed record GlProbeOptions(
     /// <param name="args">Process arguments.</param>
     /// <param name="options">Parsed options on success.</param>
     /// <param name="error">Validation error on failure.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when a valid probe request was found.</returns>
-    internal static bool TryParse(string[] args, out GlProbeOptions? options, out string? error)
+    internal static bool TryParse(
+        string[] args,
+        out GlProbeOptions? options,
+        out string? error,
+        IAppLogger? logger = null)
     {
         options = null;
         error = null;
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
 
         var output = Program.FindOptionValue(args, "--gl-probe");
         if (string.IsNullOrWhiteSpace(output))
@@ -64,7 +72,9 @@ internal sealed record GlProbeOptions(
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            Serilog.Log.Debug(exception, "Invalid --gl-probe output path {Path}.", output);
+            log.Debug(
+                string.Create(CultureInfo.InvariantCulture, $"Invalid --gl-probe output path {output}."),
+                exception);
             error = $"--gl-probe output path is invalid: {exception.Message}";
             return false;
         }
@@ -79,7 +89,9 @@ internal sealed record GlProbeOptions(
             }
             catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
             {
-                Serilog.Log.Debug(exception, "Invalid --gl-probe-capture path {Path}.", capture);
+                log.Debug(
+                    string.Create(CultureInfo.InvariantCulture, $"Invalid --gl-probe-capture path {capture}."),
+                    exception);
                 error = $"--gl-probe-capture path is invalid: {exception.Message}";
                 return false;
             }

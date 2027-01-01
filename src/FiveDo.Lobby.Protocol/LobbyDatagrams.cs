@@ -179,6 +179,7 @@ public static class LobbyDatagramCodec
             || packet[7] is > (byte)LobbyTransportMode.Relay
             || packet[49] != 0
             || packet[50] != 0
+            || packet[51] != 0
             || packet[52] != 0
             || packet[53] != 0
             || packet[54] != 0

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace FiveDo.Host;
+namespace FiveDo.Host.Covers;
 
 /// <summary>Source-generated JSON metadata for the cover catalog and cache sidecar.</summary>
 [JsonSourceGenerationOptions(

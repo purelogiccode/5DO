@@ -99,12 +99,13 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     private readonly int _height;
     private readonly int _frameRateNumerator;
     private readonly int _frameRateDenominator;
-    private readonly ID3D11Texture2D[]? _ringTextures;
+    private readonly ID3D11Texture2D?[]? _ringTextures;
     private readonly Stack<int> _freeSlots = new();
     private readonly Queue<FrameJob> _queue = new();
     private readonly SemaphoreSlim _frameAvailable = new(0);
     private readonly Lock _gate = new();
     private readonly Lock _submitLock = new();
+    private readonly Lock _lifecycleLock = new();
     private readonly Thread _worker;
     private readonly GpuVideoEncoderInfo _encoder;
 
@@ -136,6 +137,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     /// Presentation settings applied by the offscreen renderer; the default is the accurate
     /// nearest-neighbor full-frame output matching the CPU oracle geometry.
     /// </param>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <exception cref="PlatformNotSupportedException">The platform is not Windows.</exception>
     /// <exception cref="ArgumentException">The path or frame rate is invalid.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A dimension or bitrate is invalid.</exception>
@@ -150,8 +152,10 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         int frameRateDenominator,
         int bitrateBitsPerSecond,
         GpuEncoderVendor preferredVendor = GpuEncoderVendor.Auto,
-        RendererSettings? rendererSettings = null)
+        RendererSettings? rendererSettings = null,
+        IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? NullAppLogger.Instance;
         if (!OperatingSystem.IsWindows())
         {
             throw new PlatformNotSupportedException(
@@ -176,22 +180,22 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         _height = height;
         _frameRateNumerator = frameRateNumerator;
         _frameRateDenominator = frameRateDenominator;
-        _renderer = new Direct3D11Renderer
+        _renderer = new Direct3D11Renderer(log)
         {
             Settings = rendererSettings ?? CreateDefaultRendererSettings(),
             CaptureToFrame = false,
         };
-        _renderer.Initialize(width, height);
 
         try
         {
+            _renderer.Initialize(width, height);
             AcquireMediaFoundation();
             _mediaFoundationAcquired = true;
             int adapterVendorId = ReadAdapterVendorId(_renderer.Device);
             _encoder = SelectHardwareEncoder(
                 adapterVendorId,
                 preferredVendor,
-                EnumerateHardwareH264Encoders());
+                EnumerateHardwareH264Encoders(log));
             _deviceManager = MediaFactory.MFCreateDXGIDeviceManager();
             _deviceManager.ResetDevice(_renderer.Device).CheckError();
 
@@ -227,7 +231,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
             MediaFactory.MFSetAttributeRatio(inputType, MediaTypeAttributeKeys.PixelAspectRatio, 1, 1);
             _writer.SetInputMediaType(_streamIndex, inputType, null);
 
-            _ringTextures = new ID3D11Texture2D[RingTextureCount];
+            _ringTextures = new ID3D11Texture2D?[RingTextureCount];
             for (var i = 0; i < RingTextureCount; i++)
             {
                 _ringTextures[i] = _renderer.Device.CreateTexture2D(new Texture2DDescription
@@ -329,8 +333,12 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     /// </summary>
     /// <param name="preferredVendor">The requested encoder vendor, or Auto.</param>
     /// <param name="error">A short reason when no encoder is available.</param>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <returns>The selected encoder information, or <see langword="null"/> when unavailable.</returns>
-    public static GpuVideoEncoderInfo? Probe(GpuEncoderVendor preferredVendor, out string? error)
+    public static GpuVideoEncoderInfo? Probe(
+        GpuEncoderVendor preferredVendor,
+        out string? error,
+        IAppLogger? logger = null)
     {
         error = null;
         if (!OperatingSystem.IsWindows())
@@ -344,7 +352,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         {
             AcquireMediaFoundation();
             acquired = true;
-            IReadOnlyList<GpuVideoEncoderInfo> encoders = EnumerateHardwareH264Encoders();
+            IReadOnlyList<GpuVideoEncoderInfo> encoders = EnumerateHardwareH264Encoders(logger);
             if (encoders.Count == 0)
             {
                 error = "No Media Foundation hardware H.264 encoder is installed for the active Direct3D 11 adapter.";
@@ -387,8 +395,9 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     }
 
     /// <summary>Enumerates registered Media Foundation hardware H.264 encoder MFTs.</summary>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <returns>The available encoders, in Media Foundation merit order.</returns>
-    public static IReadOnlyList<GpuVideoEncoderInfo> EnumerateHardwareH264Encoders()
+    public static IReadOnlyList<GpuVideoEncoderInfo> EnumerateHardwareH264Encoders(IAppLogger? logger = null)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -445,7 +454,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         }
         catch (Exception exception) when (exception is SharpGenException or InvalidOperationException)
         {
-            Serilog.Log.Debug(exception, "Media Foundation hardware H.264 encoder enumeration failed.");
+            (logger ?? NullAppLogger.Instance).Debug("Media Foundation hardware H.264 encoder enumeration failed.", exception);
         }
         finally
         {
@@ -615,26 +624,44 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     /// </exception>
     public void Complete()
     {
-        if (_completed)
+        lock (_lifecycleLock)
         {
-            if (Volatile.Read(ref _failure) is { } repeatedFailure)
+            CompleteLocked();
+        }
+    }
+
+    private void CompleteLocked()
+    {
+        lock (_submitLock)
+        {
+            if (_completed)
             {
-                throw new InvalidOperationException("The Media Foundation hardware encoder failed: " + repeatedFailure);
+                if (Volatile.Read(ref _failure) is { } repeatedFailure)
+                {
+                    throw new InvalidOperationException("The Media Foundation hardware encoder failed: " + repeatedFailure);
+                }
+
+                return;
             }
 
-            return;
+            // Block new Present calls before draining the worker and releasing the
+            // renderer/ring resources those calls use.
+            _completed = true;
         }
 
-        _completed = true;
         lock (_gate)
         {
             _stopping = true;
             _frameAvailable.Release();
         }
 
-        if (!_worker.Join(ProcessTimeoutMilliseconds))
+        bool workerStopped = _worker.Join(ProcessTimeoutMilliseconds);
+        if (!workerStopped)
         {
-            Volatile.Write(ref _failure, "The Media Foundation hardware encoder did not finish in time.");
+            Interlocked.CompareExchange(
+                ref _failure,
+                "The Media Foundation hardware encoder did not finish in time.",
+                null);
         }
 
         string? failure = Volatile.Read(ref _failure);
@@ -648,11 +675,14 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         catch (SharpGenException exception)
         {
             failure = "The Media Foundation hardware encoder failed to finalize: " + exception.Message;
-            Volatile.Write(ref _failure, failure);
+            Interlocked.CompareExchange(ref _failure, failure, null);
         }
         finally
         {
-            DisposeResources();
+            if (workerStopped)
+            {
+                DisposeResources();
+            }
         }
 
         if (failure is not null)
@@ -664,27 +694,37 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed)
+        lock (_lifecycleLock)
         {
-            return;
-        }
-
-        if (!_completed)
-        {
-            try
+            if (_disposed)
             {
-                Complete();
+                return;
             }
-            catch (Exception exception) when (exception is InvalidOperationException
-                or SharpGenException
-                or IOException)
+
+            if (!_completed)
             {
-                Volatile.Write(ref _failure, exception.Message);
+                try
+                {
+                    CompleteLocked();
+                }
+                catch (Exception exception) when (exception is InvalidOperationException
+                    or SharpGenException
+                    or IOException)
+                {
+                    Volatile.Write(ref _failure, exception.Message);
+                    if (!_worker.IsAlive)
+                    {
+                        DisposeResources();
+                    }
+                }
+            }
+            else if (!_worker.IsAlive)
+            {
                 DisposeResources();
             }
-        }
 
-        _disposed = true;
+            _disposed = true;
+        }
     }
 
     private static RendererSettings CreateDefaultRendererSettings()
@@ -830,6 +870,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
             }
 
             long start = Stopwatch.GetTimestamp();
+            bool failed = false;
             try
             {
                 WriteSample(next);
@@ -838,11 +879,10 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
                 UpdateMaximum(ref _maxEncodeTicks, elapsed);
                 Interlocked.Increment(ref _encodedFrames);
             }
-            catch (Exception exception) when (exception is SharpGenException
-                or InvalidOperationException
-                or ArgumentException)
+            catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                Volatile.Write(ref _failure, exception.Message);
+                Interlocked.CompareExchange(ref _failure, exception.Message, null);
+                failed = true;
             }
             finally
             {
@@ -850,6 +890,11 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
                 {
                     _freeSlots.Push(next.Slot);
                 }
+            }
+
+            if (failed)
+            {
+                return;
             }
         }
     }
@@ -859,7 +904,7 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
         using IMFSample sample = MediaFactory.MFCreateSample();
         using IMFMediaBuffer buffer = MediaFactory.MFCreateDXGISurfaceBuffer(
             typeof(ID3D11Texture2D).GUID,
-            _ringTextures![job.Slot],
+            _ringTextures![job.Slot]!,
             0,
             false);
         buffer.CurrentLength = checked(_width * _height * 4);
@@ -898,24 +943,30 @@ public sealed class Direct3D11GpuMp4Encoder : IDisposable
             _frameAvailable.Release();
         }
 
-        if (_ringTextures is not null)
+        try
         {
-            foreach (ID3D11Texture2D texture in _ringTextures)
+            if (_ringTextures is not null)
             {
-                texture.Dispose();
+                foreach (ID3D11Texture2D? texture in _ringTextures)
+                {
+                    texture?.Dispose();
+                }
             }
-        }
 
-        _writer?.Dispose();
-        _deviceManager?.Dispose();
-        _renderer.Dispose();
-        if (_mediaFoundationAcquired)
+            _writer?.Dispose();
+            _deviceManager?.Dispose();
+            _renderer.Dispose();
+        }
+        finally
         {
-            _mediaFoundationAcquired = false;
-            ReleaseMediaFoundation();
-        }
+            if (_mediaFoundationAcquired)
+            {
+                _mediaFoundationAcquired = false;
+                ReleaseMediaFoundation();
+            }
 
-        _disposed = true;
+            _disposed = true;
+        }
     }
 
     private sealed record FrameJob(int Slot, long SampleTime, long SampleDuration);

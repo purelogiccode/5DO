@@ -25,7 +25,8 @@ def table(rows: list[dict[str, str]], assets: str, limit: int | None = None) -> 
         "|---|---|---|---|---:|---|---|",
     ]
     for row in rows[:limit] if limit else rows:
-        image = f"{assets}/{slug(row)}.png"
+        slug_value = slug(row)
+        image = f"{assets}/{slug_value}.png" if slug_value else ""
         link = f"[render]({image})" if image else ""
         lines.append(
             "| {title} | {kind} | {ledger} | {renders} | {frames} | {hash} | {link} |".format(

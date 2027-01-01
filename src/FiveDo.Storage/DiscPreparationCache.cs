@@ -71,8 +71,8 @@ internal static class DiscPreparationCache
                 SHA256.HashData(Encoding.UTF8.GetBytes(identity.ToString())))
             .ToLowerInvariant()[..16];
         string directory = Path.Combine(Root, format, hash);
+        CleanupOnce(directory);
         Directory.CreateDirectory(directory);
-        CleanupOnce();
         return directory;
     }
 
@@ -162,7 +162,7 @@ internal static class DiscPreparationCache
         }
     }
 
-    private static void CleanupOnce()
+    private static void CleanupOnce(string keepDirectory)
     {
         if (Interlocked.Exchange(ref _cleanupStarted, 1) != 0)
         {
@@ -183,7 +183,8 @@ internal static class DiscPreparationCache
                 {
                     try
                     {
-                        if (Directory.GetLastWriteTimeUtc(directory) < cutoff)
+                        if (!string.Equals(directory, keepDirectory, StringComparison.OrdinalIgnoreCase)
+                            && Directory.GetLastWriteTimeUtc(directory) < cutoff)
                         {
                             Directory.Delete(directory, recursive: true);
                         }

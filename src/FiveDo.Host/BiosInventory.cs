@@ -1,5 +1,8 @@
 using System;
+using System.Globalization;
 using System.IO;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Storage;
 
 namespace FiveDo.Host;
@@ -46,14 +49,16 @@ public static class BiosInventory
     /// </summary>
     /// <param name="sourcePath">BIOS file to import.</param>
     /// <param name="folder">Destination BIOS folder. It is created when missing.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The import result.</returns>
     /// <exception cref="ArgumentException">Thrown when a path is empty.</exception>
     /// <exception cref="InvalidDataException">Thrown when the source is not a supported BIOS image.</exception>
     /// <exception cref="IOException">Thrown when the file cannot be read or written.</exception>
-    public static BiosImportResult Import(string sourcePath, string folder)
+    public static BiosImportResult Import(string sourcePath, string folder, IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
 
         var source = Path.GetFullPath(sourcePath);
         if (!File.Exists(source))
@@ -67,7 +72,7 @@ public static class BiosInventory
 
         // An identical image already in the library is reused. This keeps repeated
         // imports from filling the folder with copies of the same ROM.
-        BiosProfile? existing = FindByMd5(destinationFolder, profile.Md5);
+        BiosProfile? existing = FindByMd5(destinationFolder, profile.Md5, log);
         if (existing is not null)
         {
             return new BiosImportResult(
@@ -86,7 +91,7 @@ public static class BiosInventory
         }
         finally
         {
-            TryDelete(temporary);
+            TryDelete(temporary, log);
         }
 
         BiosProfile imported = BiosLibrary.Describe(destination);
@@ -134,7 +139,7 @@ public static class BiosInventory
         return sanitized.Length <= maximumLength ? sanitized : sanitized[..maximumLength];
     }
 
-    private static BiosProfile? FindByMd5(string folder, string md5)
+    private static BiosProfile? FindByMd5(string folder, string md5, IAppLogger logger)
     {
         foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
         {
@@ -157,7 +162,11 @@ public static class BiosInventory
                 or ArgumentException)
             {
                 // An unrelated malformed file must not block a valid import.
-                Serilog.Log.Debug(exception, "Skipping an unreadable BIOS candidate while importing {Path}.", path);
+                logger.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Skipping an unreadable BIOS candidate while importing {path}."),
+                    exception);
             }
         }
 
@@ -204,7 +213,7 @@ public static class BiosInventory
                 && char.IsAsciiDigit(stem[3]));
     }
 
-    private static void TryDelete(string path)
+    private static void TryDelete(string path, IAppLogger logger)
     {
         try
         {
@@ -216,7 +225,11 @@ public static class BiosInventory
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Best effort; the original exception is more useful.
-            Serilog.Log.Debug(exception, "Could not delete the temporary BIOS file {Path}.", path);
+            logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Could not delete the temporary BIOS file {path}."),
+                exception);
         }
     }
 }

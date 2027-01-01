@@ -10,23 +10,21 @@ using System.Threading.Tasks;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using FiveDo.Core;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 using FiveDo.Host.Netplay;
 using FiveDo.Host.Netplay.Lobby;
 using FiveDo.Host.Osd;
 using FiveDo.Input;
 using FiveDo.Lobby.Protocol;
-using FiveDo.Storage;
 using FiveDo.Video;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
 public partial class MainWindow
 {
-    private NetplayRuntime? _netplay;
+    private volatile NetplayRuntime? _netplay;
     private NetplayControlListener? _netplayListener;
-    private bool _netplayEnding;
+    private volatile bool _netplayEnding;
     private bool _netplayHostMode;
     private ulong _netplayContentHash;
     private ulong _netplaySessionId;
@@ -195,7 +193,7 @@ public partial class MainWindow
             return;
         }
 
-        if (_moviePlayback is not null || _movieRecorder is not null)
+        if (_capture.IsMoviePlayback || _capture.IsMovieRecording)
         {
             ShowError("Netplay", "Stop movie playback or recording before starting netplay.");
             return;
@@ -212,14 +210,25 @@ public partial class MainWindow
         }
 
         _netplayHostMode = host;
-        _netplayDiscId = GameId.Compute(_disc);
-        _netplayContentHash = NetplayContentHash.Compute(
-            _biosBytes,
-            _biosBytes2 ?? [],
-            _netplayDiscId,
-            DiscContentHash.Compute(_disc),
-            _machine.Tuning,
-            _patchSetHash);
+        if (!NetplayDiscIdentity.TryCompute(
+                _disc,
+                _biosBytes,
+                _biosBytes2 ?? [],
+                _machine.Tuning,
+                _patchSetHash,
+                out string discId,
+                out ulong contentHash,
+                out string hashError))
+        {
+            _logger.ForCategory(LogCategory.Storage).WithoutBugReport().Warning(
+                "Netplay disc identity could not be computed: {Error}",
+                hashError);
+            ShowError("Netplay", $"The disc could not be read for netplay: {hashError}");
+            return;
+        }
+
+        _netplayDiscId = discId;
+        _netplayContentHash = contentHash;
 
         var mode = reconnect
             ? host ? NetplayDialogMode.ReconnectHost : NetplayDialogMode.ReconnectJoin
@@ -250,7 +259,7 @@ public partial class MainWindow
             ApplyState = ApplyNetplayState,
         };
 
-        bool resumeRunnerOnFailure = _running && _netplay is null;
+        bool resumeRunnerOnFailure = _gameSession.IsRunning && _netplay is null;
         _runner.Pause();
         NetplaySetup? setup;
         try
@@ -421,7 +430,9 @@ public partial class MainWindow
         }
 
         bool host = setup.Mode is NetplayDialogMode.Host or NetplayDialogMode.ReconnectHost;
-        byte localPlayer = host ? (byte)0 : (byte)1;
+        bool spectator = setup.Lobby?.IsSpectator == true;
+        byte localPlayer = setup.Lobby?.Slot ?? (host ? (byte)0 : (byte)1);
+        byte inputPlayer = spectator ? (byte)0 : localPlayer;
         INetplayTransport rawUdp;
         if (setup.Lobby is { } lobby)
         {
@@ -434,6 +445,8 @@ public partial class MainWindow
                     RoomId = lobby.RoomId,
                     Token = lobby.Token,
                     Slot = lobby.Slot,
+                    MaxPlayers = lobby.Room.MaxPlayers,
+                    MaxSpectators = lobby.Room.MaxSpectators,
                     Mode = lobby.Mode,
                     DirectTimeout = lobby.DirectTimeout,
                 });
@@ -464,7 +477,7 @@ public partial class MainWindow
                 LocalSlot = localPlayer,
                 DefaultRemoteSlot = host ? (byte)1 : (byte)0,
                 PlayerCount = setup.Lobby?.PlayerCount ?? 2,
-                IsSpectator = setup.Lobby?.IsSpectator == true,
+                IsSpectator = spectator,
                 PreSharedKey = setup.Lobby?.SecretKey,
                 SessionId = setup.SessionId,
                 ContentHash = setup.ContentHash,
@@ -475,13 +488,16 @@ public partial class MainWindow
             {
                 Role = host ? NetplayRole.Host : NetplayRole.Join,
                 InputDelayFrames = setup.InputDelay,
+                PlayerCount = (byte)(setup.Lobby?.PlayerCount ?? 2),
+                LocalSlot = spectator ? byte.MaxValue : localPlayer,
+                IsSpectator = spectator,
                 SessionId = setup.SessionId,
                 ContentHash = setup.ContentHash,
                 FirstFrame = setup.StartFrame,
                 CompareAudioHashes = true,
                 StepTimeout = TimeSpan.FromSeconds(5),
             },
-            _ => ReadLocalNetplayInput(localPlayer));
+            _ => ReadLocalNetplayInput(inputPlayer));
         if (!session.StartNegotiated())
         {
             string message = session.FailureMessage ?? "The netplay session did not start.";
@@ -530,7 +546,7 @@ public partial class MainWindow
             _runner.Start();
         }
 
-        _running = true;
+        _gameSession.MarkNetplayRunning();
         SetPlayState(running: true);
 
         ShowEmulationView();
@@ -658,7 +674,7 @@ public partial class MainWindow
             UpdateSlowMotionUi();
         }
 
-        if (!keepListener && !_netplayEnding && _running && _runner?.IsRunning == true)
+        if (!keepListener && !_netplayEnding && _gameSession.IsRunning && _runner?.IsRunning == true)
         {
             _runner.Resume();
         }
@@ -682,6 +698,7 @@ public partial class MainWindow
         CaptureRequestedMemorySnapshot();
         CaptureRequestedHardwareSnapshot();
         _achievements?.Tick();
+        CheckMoviePlaybackBoundaryOnCoreThread();
         if (_netplay is { } netplay && !_netplayEnding && _machine is not null)
         {
             if (!netplay.Source.LastStepSucceeded)
@@ -754,7 +771,7 @@ public partial class MainWindow
             or JsonException
             or TaskCanceledException)
         {
-            Serilog.Log.Debug(exception, "Could not close the lobby room {Room}.", lobby.JoinCode);
+            Program.Logger.Debug(exception, "Could not close the lobby room {Room}.", lobby.JoinCode);
         }
     }
 }

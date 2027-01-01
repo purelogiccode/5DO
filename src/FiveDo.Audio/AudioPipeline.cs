@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using FiveDo.Core;
 
 namespace FiveDo.Audio;
@@ -17,6 +18,7 @@ public sealed class AudioPipeline : IAudioSink
 
     private readonly AudioRingBuffer _buffer;
     private readonly float[] _pair = new float[2];
+    private readonly Lock _gate = new();
     private long _pushed;
     private long _dropped;
 
@@ -43,13 +45,16 @@ public sealed class AudioPipeline : IAudioSink
         _pair[0] = sample.Left * SampleScale;
         _pair[1] = sample.Right * SampleScale;
 
-        if (_buffer.Write(_pair) == 1)
+        lock (_gate)
         {
-            _pushed++;
-        }
-        else
-        {
-            _dropped++;
+            if (_buffer.Write(_pair) == 1)
+            {
+                _pushed++;
+            }
+            else
+            {
+                _dropped++;
+            }
         }
     }
 
@@ -58,14 +63,20 @@ public sealed class AudioPipeline : IAudioSink
     /// <returns>The number of frames read.</returns>
     public int Read(Span<float> destination)
     {
-        return _buffer.Read(destination);
+        lock (_gate)
+        {
+            return _buffer.Read(destination);
+        }
     }
 
     /// <summary>Resets the counters and empties the ring.</summary>
     public void Reset()
     {
-        _buffer.Clear();
-        _pushed = 0;
-        _dropped = 0;
+        lock (_gate)
+        {
+            _buffer.Clear();
+            _pushed = 0;
+            _dropped = 0;
+        }
     }
 }

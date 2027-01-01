@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using FiveDo.Core;
 using FiveDo.Diagnostics;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Machine;
 using FiveDo.Video;
 
@@ -13,10 +15,12 @@ namespace FiveDo.Host;
 /// Manages numbered quick-save slots under one directory.
 /// </summary>
 /// <remarks>
-/// Each slot is a native <c>.tdos</c> state plus an optional JSON sidecar with the game
-/// name and save time. The state header remains authoritative for the game ID and frame
-/// count; the sidecar is metadata only and may be missing for states copied from elsewhere.
-/// Writes are atomic and loading never mutates the slot index on failure.
+/// Use <see cref="ForGame"/> to scope the manager to a game's
+/// <c>&lt;save directory&gt;/&lt;GAMEID&gt;</c> directory. Each slot is a native
+/// <c>.tdos</c> state plus an optional JSON sidecar with the game name and save time.
+/// The state header remains authoritative for the game ID and frame count; the sidecar is
+/// metadata only and may be missing for states copied from elsewhere. Writes are atomic
+/// and loading never mutates the slot index on failure.
 /// </remarks>
 public sealed class SaveStateSlotManager
 {
@@ -24,21 +28,64 @@ public sealed class SaveStateSlotManager
     private const string MetadataExtension = ".json";
     private const string ThumbnailExtension = ".png";
 
+    private readonly IAppLogger _logger;
+
     /// <summary>Initializes a new instance of the <see cref="SaveStateSlotManager"/> class.</summary>
     /// <param name="directory">Directory that holds the slot files.</param>
     /// <param name="slotCount">Number of slots. Defaults to ten.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <exception cref="ArgumentException">Thrown when the directory is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the slot count is not positive.</exception>
-    public SaveStateSlotManager(string directory, int slotCount = 10)
+    public SaveStateSlotManager(string directory, int slotCount = 10, IAppLogger? logger = null)
     {
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.State);
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentOutOfRangeException.ThrowIfLessThan(slotCount, 1);
         Directory = Path.GetFullPath(directory);
+        GameId = string.Empty;
         SlotCount = slotCount;
+    }
+
+    internal SaveStateSlotManager(string directory, int slotCount, string gameId)
+        : this(directory, slotCount)
+    {
+        GameId = SaveStateLayout.NormalizeGameId(gameId);
+    }
+
+    /// <summary>Creates a slot manager scoped to one game's subdirectory.</summary>
+    /// <param name="saveDirectory">Root save-state directory.</param>
+    /// <param name="gameId">4DO game ID; the first eight characters are used.</param>
+    /// <param name="slotCount">Number of slots. Defaults to ten.</param>
+    /// <returns>A manager whose directory is <c>&lt;saveDirectory&gt;/&lt;GAMEID&gt;</c>.</returns>
+    /// <exception cref="ArgumentException">Thrown when the directory or game ID is empty or invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the slot count is not positive.</exception>
+    public static SaveStateSlotManager ForGame(
+        string saveDirectory,
+        string? gameId,
+        int slotCount = 10)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(saveDirectory);
+        string normalized = SaveStateLayout.NormalizeGameId(gameId);
+        if (normalized.Length == 0)
+        {
+            throw new ArgumentException(
+                "A 3DO game ID is required for per-game save-state storage.",
+                nameof(gameId));
+        }
+
+        string root = Path.GetFullPath(saveDirectory);
+        string directory = SaveStateLayout.GetGameDirectory(root, normalized);
+        return new SaveStateSlotManager(directory, slotCount, normalized);
     }
 
     /// <summary>Gets the absolute slot directory.</summary>
     public string Directory { get; }
+
+    /// <summary>Gets the normalized game ID for a scoped manager, or an empty string for a raw manager.</summary>
+    public string GameId { get; }
+
+    /// <summary>Gets a value indicating whether this manager is scoped to one game ID.</summary>
+    public bool IsPerGame => GameId.Length > 0;
 
     /// <summary>Gets the number of slots.</summary>
     public int SlotCount { get; }
@@ -132,6 +179,23 @@ public sealed class SaveStateSlotManager
         ArgumentNullException.ThrowIfNull(machine);
         var target = slot ?? CurrentSlot;
         ValidateSlot(target);
+        if (IsPerGame)
+        {
+            if (string.IsNullOrWhiteSpace(gameId))
+            {
+                gameId = GameId;
+            }
+            else if (!string.Equals(
+                    SaveSlotQuery.NormalizeGameId(gameId),
+                    GameId,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    $"Save slot {target + 1} belongs to game {GameId}, not {gameId}.",
+                    nameof(gameId));
+            }
+        }
+
         System.IO.Directory.CreateDirectory(Directory);
         SaveStateSlotMetadata? previous = ReadMetadata(target);
 
@@ -166,7 +230,7 @@ public sealed class SaveStateSlotManager
             or JsonException or NotSupportedException)
         {
             // The sidecar is optional; the state file is already complete.
-            Serilog.Log.Debug(exception, "Save-slot metadata could not be written for slot {Slot}.", target);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Save-slot metadata could not be written for slot {target}."), exception);
         }
 
         CurrentSlot = target;
@@ -229,6 +293,25 @@ public sealed class SaveStateSlotManager
         }
 
         retroAchievementsState = null;
+        if (IsPerGame)
+        {
+            try
+            {
+                string stateGameId = SaveSlotQuery.NormalizeGameId(
+                    StateInspector.ReadHeader(path).DiscHash);
+                if (stateGameId.Length > 0
+                    && !string.Equals(stateGameId, GameId, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException(
+                        $"Save slot {target + 1} belongs to game {stateGameId}, not {GameId}.");
+                }
+            }
+            catch (InvalidStateException)
+            {
+                // Let the machine loader report the malformed state with its normal error.
+            }
+        }
+
         byte[] stateData = File.ReadAllBytes(path);
         try
         {
@@ -350,7 +433,7 @@ public sealed class SaveStateSlotManager
         }
         catch (Exception exception) when (exception is InvalidStateException or IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Save slot {Slot} could not be inspected.", slot);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Save slot {slot} could not be inspected."), exception);
             return new SaveStateSlotInfo(
                 slot,
                 statePath,
@@ -388,7 +471,7 @@ public sealed class SaveStateSlotManager
         return CurrentSlot;
     }
 
-    private static void WriteStateFile(string path, byte[] bytes)
+    private void WriteStateFile(string path, byte[] bytes)
     {
         var temporary = path + "." + Path.GetRandomFileName() + ".tmp";
         try
@@ -423,7 +506,7 @@ public sealed class SaveStateSlotManager
             or NotSupportedException)
         {
             // A thumbnail is optional; never fail a state save because the preview could not be written.
-            Serilog.Log.Debug(exception, "Save-slot thumbnail could not be written for slot {Slot}.", slot);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Save-slot thumbnail could not be written for slot {slot}."), exception);
         }
     }
 
@@ -444,7 +527,7 @@ public sealed class SaveStateSlotManager
         }
     }
 
-    private static void TryDelete(string path)
+    private void TryDelete(string path)
     {
         try
         {
@@ -455,7 +538,7 @@ public sealed class SaveStateSlotManager
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "The temporary save-slot file {Path} could not be deleted.", path);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"The temporary save-slot file {path} could not be deleted."), exception);
         }
     }
 
@@ -475,7 +558,7 @@ public sealed class SaveStateSlotManager
         }
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Save-slot metadata could not be read for slot {Slot}.", slot);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Save-slot metadata could not be read for slot {slot}."), exception);
             return null;
         }
     }

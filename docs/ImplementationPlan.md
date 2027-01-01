@@ -2,8 +2,8 @@
 
 **Snapshot:** 2027-01-01
 **Release:** v1.28.3 (3DO baseline; crash-report and dependency maintenance)
-**M2 branch:** `research/3do-m2-core` (pure C# 3DO M2 sibling core; state version 30)
-**Suite:** 3,797/3,797 (v1.28.3); M2 branch 3,700/3,700 including 245 M2 tests
+**M2 branch:** `research/3do-m2-core` (pure C# 3DO M2 sibling core; state version 30; merged with v1.28.3)
+**Suite:** 4,045/4,045 (merged branch; includes 245 M2 tests)
 
 This is the single plan and completed-feature record for both the 3DO emulator and the
 `FiveDo.M2` sibling core on `research/3do-m2-core`. Open work is listed first. Each
@@ -343,8 +343,8 @@ and published Windows setup installers):
   `.deb`/`.rpm`/AppImage/Flatpak, AUR PKGBUILD, SHA-256 manifests, and the unsigned
   download/verify/stage/restart updater with rollback.
 - **3DO M2 sibling core (`research/3do-m2-core`, not yet merged):** pure C# `FiveDo.M2`
-  project with 245 M2 tests (3,700 solution tests on the branch; machine state version
-  30), covering PPC602 interpreter/JIT/PO-TLB, BDA/VDU/TE/audio/CDE/MPEG, all six Konami
+  project with 245 M2 tests (4,045 solution tests after merging v1.28.3; machine state
+  version 30), covering PPC602 interpreter/JIT/PO-TLB, BDA/VDU/TE/audio/CDE/MPEG, all six Konami
   arcade sets through attract and gameplay checkpoints, and the FZ-35S/home-prototype
   boot/storage/input track. Integration is `M2-D` (§2.9).
 
@@ -955,7 +955,8 @@ and implementation in `Architecture.md` and `DeveloperGuide.md`.
 
 Pure C# sibling core under `src/FiveDo.M2` (no C/C++ sidecar or native dependency; does
 not extend `FiveDoMachine` or reuse 3DO ARM/CEL types). The branch baseline is
-`d1656570` (2027-01-01) with 245 M2 tests and state version 30. Open follow-up work is
+`d1656570` (2027-01-01), merged with v1.28.3; 245 M2 tests, 4,045 solution tests, and
+state version 30. Open follow-up work is
 `M2-A` through `M2-E` in §2.9. Evidence and detailed hardware notes:
 [Create3doM2Core.md](Create3doM2Core.md), [M2MpegDesign.md](M2MpegDesign.md),
 `benchmarks/FiveDo.M2.Benchmarks/README.md`, `tools/m2-oracle/README.md`, and

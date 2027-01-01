@@ -125,7 +125,22 @@ public sealed class InputProfile
         NormalizeDeviceProfiles();
         NormalizeAssists();
         AddMissingDefaultHotkeys();
+        NormalizeHotkeyKeys();
         MigrateLegacyPauseKey();
+    }
+
+    private void NormalizeHotkeyKeys()
+    {
+        foreach (var action in new List<string>(Hotkeys.Keys))
+        {
+            var key = Hotkeys[action];
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                continue;
+            }
+
+            Hotkeys[action] = KeyNames.Normalize(key);
+        }
     }
 
     private void NormalizeDeviceProfiles()

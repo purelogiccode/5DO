@@ -93,7 +93,7 @@
 ## Current snapshot
 
 **2027-01-01, 3DO M2 sibling core research branch.** The pure C# `FiveDo.M2` core on
-`research/3do-m2-core` has 245 M2 tests and state version 30: all six Konami M2 arcade
+`research/3do-m2-core` (merged with v1.28.3) has 245 M2 tests, 4,045 solution tests, and state version 30: all six Konami M2 arcade
 sets reach MAME-aligned attract/gameplay checkpoints, Battle Tryst decodes live MPEG-1
 FMV, and the FZ-35S/prototype track boots signed home media to 480i banner/attract
 frames with home control-port/storage devices. It is not yet integrated into the 5DO

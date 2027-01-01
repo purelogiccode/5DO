@@ -1,4 +1,5 @@
 using System;
+using FiveDo.Core;
 using SharpGen.Runtime;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
@@ -105,7 +106,7 @@ public sealed partial class Direct3D11Renderer
         }
         catch (SharpGenException exception)
         {
-            Serilog.Log.Debug(exception, "AllowTearing swapchain creation failed; retrying without tearing.");
+            _logger.Debug("AllowTearing swapchain creation failed; retrying without tearing.", exception);
             description.Flags = SwapChainFlags.None;
             _swapChain = _factory.CreateSwapChainForHwnd(
                 _device,

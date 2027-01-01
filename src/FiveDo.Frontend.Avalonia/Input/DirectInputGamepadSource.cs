@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Threading;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Input;
 
 namespace FiveDo.Frontend.Avalonia.Input;
@@ -517,6 +521,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
 
     private static readonly Guid DirectInput8W = new("BF798031-483A-4DA2-AA99-5D64ED369700");
 
+    private readonly IAppLogger _logger;
     private readonly IntPtr _library;
     private readonly IntPtr _directInput;
     private readonly DirectInputDataFormat _dataFormat;
@@ -525,14 +530,22 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     private readonly List<GamepadState> _samples = [];
     private readonly List<GamepadDeviceInfo> _sampleInfos = [];
     private readonly long _reenumerationTicks = Stopwatch.Frequency * ReenumerationMilliseconds / 1000;
+    private readonly Lock _enumerationGate = new();
+    private readonly Lock _directInputGate = new();
+    private List<(Guid Id, string InstanceName, string ProductName)>? _pendingDiscovery;
+    private Thread? _enumerationThread;
+    private bool _enumerationRunning;
+    private bool _disposed;
     private long _lastEnumeration;
     private int _count;
 
     private DirectInputGamepadSource(
         IntPtr library,
         IntPtr directInput,
-        DirectInputDataFormat dataFormat)
+        DirectInputDataFormat dataFormat,
+        IAppLogger logger)
     {
+        _logger = logger;
         _library = library;
         _directInput = directInput;
         _dataFormat = dataFormat;
@@ -548,8 +561,9 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
 
     /// <summary>Loads DirectInput 8 and creates the source.</summary>
     /// <returns>The source, or <see langword="null"/> when DirectInput is unavailable.</returns>
-    internal static DirectInputGamepadSource? TryCreate()
+    internal static DirectInputGamepadSource? TryCreate(IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Input);
         if (!OperatingSystem.IsWindows()
             || !NativeLibrary.TryLoad("dinput8.dll", out var library))
         {
@@ -583,14 +597,14 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
                 return null;
             }
 
-            return new DirectInputGamepadSource(library, directInput, dataFormat);
+            return new DirectInputGamepadSource(library, directInput, dataFormat, log);
         }
         catch (Exception exception) when (exception is DllNotFoundException
             or EntryPointNotFoundException
             or InvalidOperationException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "DirectInput gamepad initialization failed.");
+            log.Debug("DirectInput gamepad initialization failed.", exception);
             if (directInput != IntPtr.Zero)
             {
                 Release(directInput);
@@ -605,12 +619,37 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     /// <inheritdoc />
     public void Poll()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        List<(Guid Id, string InstanceName, string ProductName)>? discovered = null;
+        lock (_enumerationGate)
+        {
+            if (_pendingDiscovery is not null)
+            {
+                discovered = _pendingDiscovery;
+                _pendingDiscovery = null;
+            }
+        }
+
+        if (discovered is not null)
+        {
+            ApplyDiscovery(discovered);
+        }
+
         _samples.Clear();
         _sampleInfos.Clear();
         var now = Stopwatch.GetTimestamp();
         if (now - _lastEnumeration >= _reenumerationTicks)
         {
-            Enumerate();
+            // IDirectInput8::EnumDevices can take tens of milliseconds on some
+            // systems (notably with no pads attached). Run it on a worker so the
+            // emulation thread never stalls a presentation frame; the result is
+            // applied on the next poll.
+            _lastEnumeration = now;
+            StartDiscovery();
         }
 
         var stale = new List<Guid>();
@@ -635,6 +674,68 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         _count = _samples.Count;
     }
 
+    private void StartDiscovery()
+    {
+        lock (_enumerationGate)
+        {
+            if (_enumerationRunning || _disposed)
+            {
+                return;
+            }
+
+            _enumerationRunning = true;
+            var thread = new Thread(DiscoverOnWorker)
+            {
+                IsBackground = true,
+                Name = "5DO DirectInput enumeration",
+            };
+            try
+            {
+                thread.Start();
+
+                // Only store a started thread: Dispose joins this reference, and Join
+                // throws ThreadStateException for a thread whose Start never ran.
+                _enumerationThread = thread;
+            }
+            catch (Exception exception)
+            {
+                _enumerationRunning = false;
+                if (exception is OutOfMemoryException)
+                {
+                    throw;
+                }
+
+                _logger.Debug("DirectInput background enumeration could not start.", exception);
+            }
+        }
+    }
+
+    private void DiscoverOnWorker()
+    {
+        try
+        {
+            List<(Guid Id, string InstanceName, string ProductName)>? discovered = DiscoverDevices();
+            lock (_enumerationGate)
+            {
+                if (!_disposed)
+                {
+                    _pendingDiscovery = discovered;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.Debug("DirectInput background enumeration failed.", exception);
+        }
+        finally
+        {
+            lock (_enumerationGate)
+            {
+                _enumerationRunning = false;
+            }
+        }
+    }
+
     /// <inheritdoc />
     public GamepadState Read(int index)
     {
@@ -650,6 +751,27 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     /// <inheritdoc />
     public void Dispose()
     {
+        Thread? worker;
+        lock (_enumerationGate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _pendingDiscovery = null;
+            worker = _enumerationThread;
+        }
+
+        // Do not release DirectInput while the worker is still using it.
+        var workerStopped = TryJoinWorker(worker);
+        if (!workerStopped)
+        {
+            _logger.WithoutBugReport().Warning(
+                "The DirectInput enumeration worker did not stop within the shutdown timeout; keeping its native state alive.");
+        }
+
         foreach (Device device in _devices.Values)
         {
             device.Dispose();
@@ -659,28 +781,65 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         _samples.Clear();
         _sampleInfos.Clear();
         _count = 0;
-        Release(_directInput);
-        if (_library != IntPtr.Zero)
+        if (workerStopped)
         {
-            NativeLibrary.Free(_library);
+            Release(_directInput);
+            if (_library != IntPtr.Zero)
+            {
+                NativeLibrary.Free(_library);
+            }
+
+            _dataFormat.Dispose();
+        }
+    }
+
+    /// <summary>Waits briefly for the enumeration worker without failing on an unstarted thread.</summary>
+    /// <param name="worker">The worker thread, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the worker is not running.</returns>
+    internal static bool TryJoinWorker(Thread? worker)
+    {
+        if (worker is null)
+        {
+            return true;
         }
 
-        _dataFormat.Dispose();
+        if (worker == Thread.CurrentThread)
+        {
+            return false;
+        }
+
+        try
+        {
+            return worker.Join(TimeSpan.FromSeconds(2));
+        }
+        catch (ThreadStateException)
+        {
+            // A worker whose Start failed was never scheduled, so there is nothing to wait for.
+            return true;
+        }
     }
 
     private void Enumerate()
     {
         _lastEnumeration = Stopwatch.GetTimestamp();
+        List<(Guid Id, string InstanceName, string ProductName)>? discovered = DiscoverDevices();
+        if (discovered is not null)
+        {
+            ApplyDiscovery(discovered);
+        }
+    }
+
+    private List<(Guid Id, string InstanceName, string ProductName)>? DiscoverDevices()
+    {
         var found = new List<(Guid Id, string InstanceName, string ProductName)>();
         NativeMethods.EnumCallbackDelegate callback = (instance, _) =>
         {
             DidDeviceInstance device = Marshal.PtrToStructure<DidDeviceInstance>(instance);
             bool filtered = IsXInputDevice(device.ProductName) || IsXInputDevice(device.InstanceName);
-            Serilog.Log.Debug(
-                "DirectInput device {InstanceName} ({ProductName}) filtered={Filtered}.",
-                device.InstanceName,
-                device.ProductName,
-                filtered);
+            _logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"DirectInput device {device.InstanceName} ({device.ProductName}) filtered={filtered}."));
             if (!filtered)
             {
                 found.Add((device.Instance, device.InstanceName ?? string.Empty, device.ProductName ?? string.Empty));
@@ -689,25 +848,29 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             return 1;
         };
 
-        int result = GetDelegate<NativeMethods.EnumDevicesDelegate>(_directInput, 4)(
-            _directInput,
-            Di8DevClassGameControl,
-            Marshal.GetFunctionPointerForDelegate(callback),
-            IntPtr.Zero,
-            DiEDflAttachedOnly);
+        int result;
+        lock (_directInputGate)
+        {
+            result = GetDelegate<NativeMethods.EnumDevicesDelegate>(_directInput, 4)(
+                _directInput,
+                Di8DevClassGameControl,
+                Marshal.GetFunctionPointerForDelegate(callback),
+                IntPtr.Zero,
+                DiEDflAttachedOnly);
+        }
 
         // The native enumerator calls through a function pointer that the GC cannot
         // see. Keep the delegate rooted until EnumDevices returns.
         GC.KeepAlive(callback);
-        Serilog.Log.Debug(
-            "DirectInput enumeration returned 0x{Result:X8} with {Count} device(s).",
-            result,
-            found.Count);
-        if (result < 0)
-        {
-            return;
-        }
+        _logger.Debug(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"DirectInput enumeration returned 0x{result:X8} with {found.Count} device(s)."));
+        return result < 0 ? null : found;
+    }
 
+    private void ApplyDiscovery(List<(Guid Id, string InstanceName, string ProductName)> found)
+    {
         foreach ((Guid id, string instanceName, string productName) in found)
         {
             if (!_devices.ContainsKey(id)
@@ -751,17 +914,21 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
     {
         device = null;
         IntPtr handle;
-        int result = GetDelegate<NativeMethods.CreateDeviceDelegate>(_directInput, 3)(
-            _directInput,
-            ref id,
-            out handle,
-            IntPtr.Zero);
+        int result;
+        lock (_directInputGate)
+        {
+            result = GetDelegate<NativeMethods.CreateDeviceDelegate>(_directInput, 3)(
+                _directInput,
+                ref id,
+                out handle,
+                IntPtr.Zero);
+        }
         if (result < 0 || handle == IntPtr.Zero)
         {
-            Serilog.Log.Debug(
-                "DirectInput CreateDevice returned 0x{Result:X8} (handle={Handle}).",
-                result,
-                handle);
+            _logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"DirectInput CreateDevice returned 0x{result:X8} (handle={handle})."));
             return false;
         }
 
@@ -770,7 +937,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             result = GetDelegate<NativeMethods.SetDataFormatDelegate>(handle, 11)(handle, _dataFormat.Pointer);
             if (result < 0)
             {
-                Serilog.Log.Debug("DirectInput SetDataFormat returned 0x{Result:X8}.", result);
+                _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"DirectInput SetDataFormat returned 0x{result:X8}."));
                 Release(handle);
                 return false;
             }
@@ -781,7 +948,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
                 DisclBackground | DisclNonExclusive);
             if (result < 0)
             {
-                Serilog.Log.Debug("DirectInput SetCooperativeLevel returned 0x{Result:X8}.", result);
+                _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"DirectInput SetCooperativeLevel returned 0x{result:X8}."));
                 Release(handle);
                 return false;
             }
@@ -790,7 +957,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             result = GetDelegate<NativeMethods.AcquireDelegate>(handle, 7)(handle);
             if (result < 0)
             {
-                Serilog.Log.Debug("DirectInput Acquire returned 0x{Result:X8}.", result);
+                _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"DirectInput Acquire returned 0x{result:X8}."));
             }
 
             device = new Device(handle, Marshal.AllocHGlobal(DirectInputDataFormat.DataSize), info);
@@ -798,13 +965,13 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "DirectInput device setup failed.");
+            _logger.Debug("DirectInput device setup failed.", exception);
             Release(handle);
             return false;
         }
     }
 
-    private static void SetAxisRange(IntPtr handle)
+    private void SetAxisRange(IntPtr handle)
     {
         var setProperty = GetDelegate<NativeMethods.SetPropertyDelegate>(handle, 6);
         int size = Marshal.SizeOf<DidPropertyRange>();
@@ -826,10 +993,10 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
                 int result = setProperty(handle, DipropRange, buffer);
                 if (result < 0 && axis < 6)
                 {
-                    Serilog.Log.Debug(
-                        "DirectInput DIPROP_RANGE for axis {Axis} returned 0x{Result:X8}.",
-                        axis,
-                        result);
+                    _logger.Debug(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"DirectInput DIPROP_RANGE for axis {axis} returned 0x{result:X8}."));
                 }
             }
         }
@@ -855,7 +1022,7 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
         return result != DiInputLost;
     }
 
-    private static GamepadState ReadDevice(Device device)
+    private GamepadState ReadDevice(Device device)
     {
         int result = device.GetState(device.Handle, DirectInputDataFormat.DataSize, device.State);
         if (result == DiNotAcquired)
@@ -900,12 +1067,10 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
 
         if (device.ShouldReportRaw(buttons))
         {
-            Serilog.Log.Debug(
-                "DirectInput raw sample: axes={Axes} pov={Pov} pressed=[{Pressed}] layout={Layout}.",
-                string.Join(',', axes.ToArray()),
-                string.Join(',', pov.ToArray()),
-                PressedIndices(buttons),
-                device.Layout);
+            _logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"DirectInput raw sample: axes={string.Join(',', axes.ToArray())} pov={string.Join(',', pov.ToArray())} pressed=[{PressedIndices(buttons)}] layout={device.Layout}."));
         }
 
         device.CalibrateTriggers(normalized);

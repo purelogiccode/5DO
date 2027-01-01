@@ -34,10 +34,18 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
         MacVulkanBootstrap.Initialize();
     }
 
+    /// <summary>Initializes a new headless Vulkan renderer.</summary>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
+    public VulkanOffscreenRenderer(IAppLogger? logger = null)
+    {
+        _logger = logger ?? NullAppLogger.Instance;
+    }
+
     private const int MaxSourceWidth = VdlFrameUploader.MaxWidth;
     private const int MaxSourceHeight = VdlFrameUploader.MaxHeight;
     private const int ClutEntries = VdlFrameUploader.ClutEntries;
 
+    private readonly IAppLogger _logger;
     private readonly VdlFrameUploader _uploader = new();
     private readonly uint[] _clutRgba = new uint[ClutEntries * MaxSourceHeight];
     private readonly ulong[] _timestamps = new ulong[2];
@@ -315,7 +323,9 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_initialized)
         {
-            Initialize(EmulatorConstants.VideoWidth, EmulatorConstants.VideoHeight);
+            Initialize(
+                _outputWidth > 0 ? _outputWidth : EmulatorConstants.VideoWidth,
+                _outputHeight > 0 ? _outputHeight : EmulatorConstants.VideoHeight);
         }
 
         _uploader.Update(frame);
@@ -518,7 +528,7 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
         }
     }
 
-    private static VkApi CreateVkApi()
+    private VkApi CreateVkApi()
     {
         if (!OperatingSystem.IsMacOS())
         {
@@ -564,7 +574,7 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
                     or InvalidOperationException)
             {
                 // Try the next known installation path.
-                Serilog.Log.Debug(exception, "Vulkan runtime candidate {Candidate} could not be loaded.", candidate);
+                _logger.Debug($"Vulkan runtime candidate {candidate} could not be loaded.", exception);
             }
         }
 
@@ -2608,8 +2618,21 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
 
     private void DestroyResources()
     {
-        if (_vk is null || _device.Handle == 0)
+        if (_vk is null)
         {
+            _initialized = false;
+            return;
+        }
+
+        if (_device.Handle == 0)
+        {
+            DestroySurfaceResources();
+            if (_instance.Handle != 0)
+            {
+                _vk.DestroyInstance(_instance, null);
+                _instance = default;
+            }
+
             _initialized = false;
             return;
         }
@@ -2627,6 +2650,23 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
         DestroyBuffer(_paramStaging, _paramStagingMemory, _paramStagingMapped);
         DestroyBuffer(_hqxRulesStaging, _hqxRulesStagingMemory, _hqxRulesStagingMapped);
         DestroyBuffer(_readbackBuffer, _readbackMemory, _readbackMapped);
+        _pixelImage = default;
+        _pixelMemory = default;
+        _pixelView = default;
+        _clutImage = default;
+        _clutMemory = default;
+        _clutView = default;
+        _paramImage = default;
+        _paramMemory = default;
+        _paramView = default;
+        _pixelStaging = default;
+        _pixelStagingMemory = default;
+        _clutStaging = default;
+        _clutStagingMemory = default;
+        _paramStaging = default;
+        _paramStagingMemory = default;
+        _readbackBuffer = default;
+        _readbackMemory = default;
         _pixelStagingMapped = null;
         _clutStagingMapped = null;
         _paramStagingMapped = null;
@@ -2655,6 +2695,12 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
         {
             _vk.DestroyPipeline(_device, _hqxPipeline, null);
             _hqxPipeline = default;
+        }
+
+        if (_mmpxPipeline.Handle != 0)
+        {
+            _vk.DestroyPipeline(_device, _mmpxPipeline, null);
+            _mmpxPipeline = default;
         }
 
         if (_xbrPipeline.Handle != 0)
@@ -2719,6 +2765,8 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
         _fsrRcasSet = default;
         _hqxScaleSet = default;
         _hqxSet = default;
+        _mmpxScaleSet = default;
+        _mmpxSet = default;
 
         if (_paletteLayout.Handle != 0)
         {

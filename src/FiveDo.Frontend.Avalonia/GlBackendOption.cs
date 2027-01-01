@@ -68,4 +68,33 @@ internal static class GlBackendOption
             _ => [global::Avalonia.Win32RenderingMode.Wgl, global::Avalonia.Win32RenderingMode.AngleEgl, global::Avalonia.Win32RenderingMode.Software],
         };
     }
+
+    /// <summary>
+    /// Gets the Avalonia UI rendering-mode preference list, optionally avoiding WGL for
+    /// the library UI when a local OpenGL proxy (such as ReShade's <c>opengl32.dll</c>)
+    /// is present next to the executable.
+    /// </summary>
+    /// <param name="backend">Requested game backend.</param>
+    /// <param name="isolateUiFromOpenGlInjector">Whether the UI should avoid WGL first.</param>
+    /// <returns>The ordered UI rendering modes.</returns>
+    internal static global::Avalonia.Win32RenderingMode[] ToRenderingModes(
+        GlBackend backend,
+        bool isolateUiFromOpenGlInjector)
+    {
+        if (!isolateUiFromOpenGlInjector)
+        {
+            return ToRenderingModes(backend);
+        }
+
+        return backend switch
+        {
+            GlBackend.Wgl or GlBackend.Auto =>
+            [
+                global::Avalonia.Win32RenderingMode.AngleEgl,
+                global::Avalonia.Win32RenderingMode.Wgl,
+                global::Avalonia.Win32RenderingMode.Software,
+            ],
+            _ => ToRenderingModes(backend),
+        };
+    }
 }

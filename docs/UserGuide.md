@@ -119,6 +119,7 @@ FiveDo.exe "D:\Games\Road Rash (USA).chd" `
 | `--disc <path>` | Explicit disc path; same behavior as the positional form. |
 | `--bios <path>` | BIOS image for this launch; overrides the saved BIOS path. A missing file prints an error and exits with code 1. |
 | `-f`, `-fullscreen`, `--fullscreen` | Start in fullscreen. Works with a disc or with the library view. F11 toggles fullscreen; Escape exits fullscreen and pauses a running game. |
+| `--library` | Open the game library without auto-resuming the configured last disc when no disc argument is given. An explicit disc argument still opens and starts that disc. |
 | `--gl-backend <mode>` | `auto` (default), `wgl`, `angle`, `software`, `vulkan`, or `d3d11`. Direct3D is Windows-only. |
 | `--gl-probe-backend <mode>` | Alias for `--gl-backend` retained for the GPU probe. |
 | `--no-update-check` | Skip the startup GitHub release check for this launch. |
@@ -184,6 +185,11 @@ Default player 1 keyboard bindings:
 Games that display **"Press P to start"** mean the 3DO **P** button, which is
 **Enter** by default. The keyboard **P** key is the emulator **Pause** hotkey, so it
 toggles pause/resume instead of reaching the game. Gamepad **Start** also maps to P.
+Some titles use the 3DO **X** button instead: for example, *Super Street Fighter II
+Turbo/X* uses **X** to bypass the attract demo and confirm menu selections while **P**
+pauses during a match. The default 3DO **X** binding is **Backspace** (or gamepad
+**Select**). Profiles store Enter as `Return` and Backspace as `Back`, matching the
+desktop key names; older `Enter`/`Backspace` profiles migrate automatically.
 
 **Input** opens the binding editor. Keyboard bindings can be captured for all six
 players. The **Gamepad** tab maps physical controls to 3DO buttons; left-stick
@@ -203,10 +209,10 @@ JSON format. Named profiles live in the 5DO data folder under `input-profiles/`,
 names are normalized so a profile cannot escape that folder. Choosing **OK** still
 applies the edited bindings to the active configuration.
 
-The **Use for this game** checkbox saves the edited profile as a per-game override in
-`InputProfiles` instead of changing the global profile. Opening that disc then uses its
-per-game keyboard, gamepad, device, and hotkey bindings; unchecking it restores the
-global profile. The keyboard tab's **Set All** starts at the first unbound button and
+The **Use for this game** checkbox saves the edited profile as that game's
+`inputProfile` in `<data-directory>/game-configs/<GAMEID>.json` instead of changing the
+global profile. Opening that disc then uses its per-game keyboard, gamepad, device, and
+hotkey bindings; unchecking it restores the global profile. The keyboard tab's **Set All** starts at the first unbound button and
 advances through the remaining buttons as you press keys; **Clear All** removes every
 keyboard binding for the current player. The Gamepad tab has its own **Clear All**.
 **Rumble on gamepad hotkeys** is an opt-in pulse for XInput controllers when a gamepad
@@ -313,10 +319,10 @@ is widened.
 - **F2** toggles the input display (frame, lag, skip counters, and the selected
   controller's buttons) or use **View > Input Display**. Choose the controller port in
   **Settings > Video > Input display player**.
-- **Escape** pauses emulation; press **Escape** again while paused to close 5DO. When a
-  running game is fullscreen, the first press leaves fullscreen and pauses together, and
-  the second press closes 5DO. Resuming or stopping emulation, opening the quick menu, or
-  switching away from the window disarms the second press.
+- **Escape** is a three-step system shortcut: the first press leaves fullscreen (when
+  active) and pauses the game; the second stops the game and opens the game library; the
+  third closes 5DO. Resuming or stopping emulation through another action, opening the
+  quick menu, or switching away from the window restarts the sequence.
 - **Save State**, **Load State**, **Screenshot**, **Reset**, **Slow Motion**, slot
   changes, and fullscreen are also available from the toolbar and the **Emulation** menu.
 
@@ -329,8 +335,8 @@ without the keyboard. Gamepad hotkeys are opt-in and edge-triggered; they also w
 while emulation is paused, and holding a control bound to **Fast forward** starts it
 while releasing stops it. Custom key assignments are
 resolved case-insensitively; an unbound key falls through to the emulated pad. **P** is
-the default Pause binding. **Escape** remains a system shortcut: it pauses and arms the
-second-press quit, independent of the configured Pause key.
+the default Pause binding. **Escape** remains a system shortcut: it pauses, then stops
+the game and opens the library, then closes 5DO, independent of the configured Pause key.
 
 **Turbo and macros.** **Settings > Input Bindings... > Turbo & Macros** adds
 per-button autofire and recorded button macros for the player selected at the top of the
@@ -849,9 +855,11 @@ field without a compositor re-presentation loop, so a VRR display can follow the
 rate instead of staying at its maximum refresh. The monitor, GPU driver, and desktop must
 already support VRR. The FPS overlay shows the
 software input-poll-to-frame-submit time as `in mean/max ms` and the active `raN`/`fdN`
-settings. **Audio sync** (Settings > Audio, -250 to 250 ms) shifts the host audio stream
-against video; positive values delay audio and negative values advance it without changing
-emulated state.
+settings. **Audio sync** (Settings > Emulation and Settings > Audio, -512 to 512 ms) shifts
+the host audio stream against video; positive values delay audio and negative values
+advance it without changing emulated state. Set a per-game correction in **Disc > Per-Game
+Settings... > Audio playback sync (ms)** when only one title drifts, such as a small audio
+delay in *Street Fighter II*.
 
 The fresh-install defaults are tuned for 60 fps without lowering quality: OpenGL,
 match-window output, **SharpBilinear**, vsync on, integer scaling, and **Auto** frame
@@ -861,7 +869,11 @@ starting the app from the IDE should stay near Release speed.
 
 On Windows, the frontend accepts `--gl-backend auto|wgl|angle|software|vulkan|d3d11` to
 force a renderer backend for troubleshooting or validation. `auto` is the default
-(desktop WGL, then ANGLE/GLES, then software). The developer probes use the same option
+(desktop WGL, then ANGLE/GLES, then software). The default Windows OpenGL path hosts a
+native WGL child surface with its own swapchain and uses a DXGI flip-model presentation
+when `WGL_NV_DX_interop` is available (with child-window WGL `SwapBuffers` fallback and
+an off-screen WGL swap hook for local `opengl32.dll` injectors such as ReShade;
+`FIVEDO_GL_PRESENT=wgl|dxgi` selects the path). The developer probes use the same option
 and can capture a 1:1 Accurate frame for CPU/GPU parity; see
 [`Performance.md`](Performance.md).
 
@@ -886,26 +898,32 @@ fields and restarts the machine when toggled.
 
 ## Save states and screenshots
 
-The shell exposes ten numbered slots. **Save State** and **Load State** use the
-selected slot; **<** and **>** change slots. **Slots** lists, saves, loads, and deletes
-states. Each slot writes `slot-NN.tdos`, a JSON sidecar, and a PNG thumbnail. Writes are
-atomic. Large sections are Brotli-compressed, so a state is typically 0.6-2.0 MB on disk
-(the uncompressed payload is ~10 MB for the stock layout). Version-1 states still load;
-see [`SaveStates.md`](SaveStates.md) for the format and limits.
+The shell exposes ten numbered slots **per game**. **Save State** and **Load State** use
+the selected slot in the current game's directory; **<** and **>** change slots.
+**Slots** lists, saves, loads, and deletes only that game's states. Saving or loading one
+title never overwrites or selects another title's slot files. Each slot writes
+`states/<GAMEID>/slot-NN.tdos`, a JSON sidecar, and a PNG thumbnail, where `GAMEID` is
+the normalized uppercase first eight characters of the 3DO game ID. Writes are atomic.
+Legacy flat `states/slot-NN.*` and `states/autosave/slot-00.*` files are moved into the
+matching per-game directory on startup without overwriting existing files. Large
+sections are Brotli-compressed, so a state is typically 0.6-2.0 MB on disk (the
+uncompressed payload is ~10 MB for the stock layout). Version-1 states still load; see
+[`SaveStates.md`](SaveStates.md) for the format and limits.
 
-**Autosave and resume.** The shell also keeps one rolling autosave under
-`states/autosave/`. It is written when emulation pauses, when the app exits cleanly, and
-every five minutes while a game is running. Numbered manual slots are never touched.
-**Settings > Emulation > Autosave** enables or disables writing, sets the interval
-(1-60 minutes), and controls **Resume the newest autosave at startup**. On launch, the
-last disc is reopened and the autosave is restored only when its disc game ID and
-effective BIOS MD5 match; a renamed, re-burned, or different disc is refused with an
-actionable message instead of loading the wrong save. **Emulation > Resume Autosave**
-loads it on demand, and **Emulation > Delete Autosave** removes only the autosave files.
+**Autosave and resume.** The shell also keeps one rolling autosave per game under
+`states/<GAMEID>/autosave/`. It is written when emulation pauses, when the app exits
+cleanly, and every five minutes while a game is running. Numbered manual slots and other
+games' autosaves are never touched. **Settings > Emulation > Autosave** enables or
+disables writing, sets the interval (1-60 minutes), and controls **Resume the newest
+autosave at startup**. On launch, the last disc is reopened and its autosave is restored
+only when its disc game ID and effective BIOS MD5 match; a renamed, re-burned, or
+different disc is refused with an actionable message instead of loading the wrong save.
+**Emulation > Resume Autosave** loads the current game's autosave on demand, and
+**Emulation > Delete Autosave** removes only that game's autosave files.
 The slot manager also stores an optional **Name** and **Notes** next to each slot:
 select a slot, edit the fields below the thumbnail, and choose **Save Details**. Saving
-over a slot keeps its custom name and notes unless you change them. The toolbar filters
-the list to the current game, searches by name/game/notes/ID/slot number, and sorts by
+over a slot keeps its custom name and notes unless you change them. The slot window
+lists the current game's slots, searches by name/game/notes/ID/slot number, and sorts by
 slot, name, newest save, or frame count. **Settings > Emulation > Load the newest manual
 slot when a game opens** is an opt-in startup convenience; it runs once per disc open and
 skips hardcore, netplay, movie, and automated test sessions.
@@ -980,10 +998,13 @@ every disc, so the list appears quickly even with a large cover collection.
 **Settings > Covers** enables the optional online cover catalog. Known discs use a
 precomputed 4DO game-ID lookup; other titles use exact, annotation-stripped, token,
 subtitle, and Jaro-Winkler matching. The default threshold is 0.85. Covers download in
-the background after a scan and are cached under `%LOCALAPPDATA%\5DO\covers` (or beside
-the executable in portable mode). **Settings > Cover Art** can refresh the catalog,
-download missing covers, download the full ~27 MB pack, or clear the cache. Local covers
-still take precedence when they match, and the library works offline with cached covers.
+the background after a scan and are cached under `%LOCALAPPDATA%\5DO\covers` — in portable
+mode beside the executable, and for named profiles inside the profile's `covers/`
+directory alongside `settings.json`. **Settings > Cover Art** can refresh the catalog,
+download missing covers, download the full ~27 MB pack, or clear the cache. Local sibling
+images and matches from the configured **Settings > Paths > Game covers** folder always
+take precedence over downloaded covers, including local fuzzy matches; the library works
+offline with cached covers.
 See [`CoverArt.md`](CoverArt.md) for hosting, the catalog format, and the takedown policy.
 
 Each disc is identified by a **game ID**: the MD5 of its first two 2048-byte data sectors,
@@ -1003,12 +1024,16 @@ catalog has a definite grade for the title; ungraded titles show no badge. List 
 the same grade as a column. The **Playable**/**Unplayable**/**No grade** filters and the
 **Compatibility** sort (playable first, then ungraded, then unplayable) use the same grade
 that **Disc > Compatibility...** displays; they never change game fixes or boot behavior.
-The grid opens with the first **30** games and a **Load more** footer; each additional
-page adds up to **100** rows without changing the search, filter, or sort order. Cached
-entries are shown before the background folder scan completes, so a large or remote
-library does not leave the window blank while it is enumerated.
-The **Icon size** slider resizes the cover cards from 128 to 384 pixels, and the chosen
-size is remembered between sessions.
+The grid opens with the first **30** games and loads additional batches of up to **100**
+games automatically as you scroll near the bottom; there is no **Load more** button.
+Loading more never changes the search, filter, or sort order. Cached entries are shown
+before the background folder scan completes, so a large or remote library does not leave
+the window blank while it is enumerated. The **Icon size** slider resizes the cover cards
+from 128 to 384 pixels. The grid, list, and coverless list layout choice and the icon
+size are remembered between sessions; **View > Grid Mode**, **View > List Mode**, and
+**View > Coverless List Mode** (and the toolbar **List**, **Grid**, and **No Covers**
+buttons) also switch layouts and save the choice immediately. The coverless list shows
+the same rows without cover thumbnails, so no cover images are displayed in that view.
 
 The **Continue** shelf above the list shows the five most recently played games that have
 a save state. Choosing one boots the disc and loads its newest manual slot or the rolling
@@ -1054,8 +1079,9 @@ title, and points. The **Include unofficial** option activates unofficial achiev
 locally without adding them to official totals or awards.
 
 **Manage Game Data...** (in Game Details or **Disc > Manage Game Data...**) shows the
-disk usage of this game's save states, screenshots, recordings, cheats, patch files and
-profile, cover, offline metadata, and library-state record. Each category has **Open** to
+disk usage of this game's save states (including its per-game autosave), screenshots,
+recordings, cheats, patch files and profile, cover, offline metadata, and library-state
+record. Each category has **Open** to
 reveal its folder and **Delete...** to remove only this game's items after a second
 confirmation click. Files inside the managed save, screenshot, cheat, and cover folders
 are deleted directly; patch files, patched images, and covers outside those folders are
@@ -1063,29 +1089,39 @@ listed but refused. Deleting **Metadata** also clears the game's favorite, play-
 completion, and private-note record, so use it when you want a clean slate for a removed
 game.
 
-**Disc > Per-Game Settings...** opens the safe per-game override page. Right-click a
+**Disc > Per-Game Settings...** opens the per-game override page for the game selected
+in the library, or for the current disc when no library game is selected. Right-click a
 game card in the library (grid or list), a Continue-shelf game button, or use the
 **Per-Game Settings...** button in Game Details to open it directly for that game.
-Renderer, output resolution, filter, aspect, overscan crop (L/T/R/B native pixels),
-vsync, output device, volume, and input devices each have a **Use global** choice;
-selecting another value writes an override for this game only and leaves the global
-settings untouched. Per-game graphical settings take precedence over global settings and
-automatic recommendations. Leave all four overscan crop fields empty to use the global
-or recommended crop, or enter any value (including 0) to set an explicit per-game crop.
-**Reset All** removes every safe override. The values are saved to `settings.json`
-(schema 16) and apply at the next disc boot. The CLI exposes the same page:
+Renderer, output resolution, filter, aspect, custom aspect, overscan crop (L/T/R/B native
+pixels), vsync, output device, volume, input devices, active input devices, CD-DA volume
+and mute, and the emulation core controls each have a **Use global** choice: video region,
+ARM timing, CLIO timers, CEL timing, CD timing, CD speed, CPU clock multiplier, memory
+layout, CPU backend, random seed, fix-mode override, high-resolution and true 2x CEL
+modes, deinterlace mode, Opera DIPIR, Opera soft reset, SWI HLE, run-ahead, frame delay,
+VRR, audio playback sync (ms; negative advances audio, positive delays it), NVRAM
+storage/version, and BIOS override (MD5). Selecting another value writes an override for
+this game only and leaves the global settings untouched. Overrides take precedence over
+global settings, stored game profiles, and automatic recommendations; fields left on
+**Use global** keep following those sources. Leave all four overscan crop fields empty to
+use the global or recommended crop, or enter any value (including 0) to set an explicit
+per-game crop. **Reset All** removes every per-game override but keeps stored game
+profiles. The values are saved to `settings.json` and apply at the next disc boot. The
+CLI exposes the same page:
 
 ```powershell
 5do settings game show --game game.chd
 5do settings game set --game game.chd --renderer Vulkan --output Hd720 --volume 0.4
-5do settings game set --game F172CAB6 --overscan 4,0,4,4
+5do settings game set --game game.chd --arm-timing Arm60Datasheet --cel-timing OperaBusy --cpu-clock 1.5
+5do settings game set --game game.chd --audio-sync -20
+5do settings game set --game F172CAB6 --overscan 4,0,9,6
 5do settings game clear --game game.chd --all
 ```
 
 The same window can **Scan for Orphans**: it lists save states, screenshots, recordings,
 cheats, patch profiles, metadata records, and library-state records that no longer match
 a game in the library. The scan is always a dry run; **Delete Orphans...** asks for a
-second confirmation before removing the listed items. The shared online cover cache is
+second confirmation before removing the listed items. The online cover cache is
 not touched by orphan cleanup; clear it separately under **Settings > Cover Art**.
 Recordings are the GIF, MP4, and WAV files in the configured screenshot folder; a
 recording saved to another folder is not counted. Pause or stop the game before deleting
@@ -1148,9 +1184,14 @@ single-track ISO/IMG; convert BIN/CUE, CHD, CDI, NRG, MDS, or CCD first. CLI:
 known issues, and recommended BIOS, region, input devices, ARM and CEL timing, overscan
 crop, and fix mode for the current game. **Apply Recommended Settings** writes only
 per-game overrides and keeps any explicit region, BIOS, input, fix, timing, or overscan
-override you already set. With **Apply the 4DO per-game fixes automatically** enabled
-(the default), curated per-game timing and overscan recommendations are also applied at
-game start when the title has no per-game profile; a per-game profile always wins.
+override you already set. With **Apply built-in per-game fixes and configuration
+automatically** enabled (the default), curated per-game timing and overscan
+recommendations from the editable files in `<data-directory>/game-configs/<GAMEID>.json`
+are also applied at game start when the title has no per-game profile and are what the
+panel displays for configured games; explicit overrides and profiles always win and are
+reported as kept. The release bundle ships loose seed files under
+`game-configs/` for only the games that need special configuration, and missing seeds
+are copied into your settings directory on startup without overwriting your edits.
 Restart the game after applying saved settings; the panel never modifies the source
 compatibility data. See
 [`Compatibility.md`](Compatibility.md) §5.1.
@@ -1162,6 +1203,25 @@ Settings persist under the user local application data folder:
 - Library metadata cache: `%LOCALAPPDATA%\5DO\library-cache.json`.
 - Library disc-health cache: `%LOCALAPPDATA%\5DO\library-health.json`.
 
+**Settings > Open Settings Folder** opens the active data directory (the folder holding
+`settings.json`) in the system file manager. Subfolders such as `game-configs/`,
+`states/`, `cheats/`, `patches/`, `nvram/`, and `covers/` live below that folder by
+default; individual directories can be redirected in **Settings > Paths**, and
+screenshots default to the user's Pictures folder. Per-game settings, profiles,
+controller bindings, and disc-patch records are stored as one editable `<GAMEID>.json`
+file per game under `game-configs/`; older `settings.json` per-game entries migrate
+into that folder automatically. Each seeded file records `seedRevision` and
+`seedRecommendationHash` so later releases can update untouched recommendations and merge
+newly seeded default overrides once into unset fields without overwriting your edits.
+Street Fighter II seed files ship a 250 ms per-game audio playback sync override. **Settings > Paths > Game configs** shows the current game's exact
+JSON path and has an **Open folder** shortcut; **Disc > Per-Game Settings...** also shows
+the path and has an **Open config file** button; the button creates the file for an
+unseeded game if it does not exist yet. Config files keep unknown fields and external
+edits are not overwritten by unrelated global saves; a newer-schema file is backed up as
+`<GAMEID>.json.v<version>.bak`. **Settings > Save Slots...** before a disc is open shows
+all games' existing slots, and legacy flat slots can be migrated from the CLI with
+`state slots <dir> --game <id>`.
+
 For a USB stick or self-contained folder, place an empty `portable.flag` next to the
 executable or start with `--portable`. Settings, NVRAM, save states, cheats, library
 state, and logs then stay beside the executable. `FIVEDO_DATA_DIR` selects an explicit
@@ -1169,7 +1229,8 @@ data folder for separate instances. `--config-profile <name>` (or `FIVEDO_PROFIL
 uses `profiles/<name>/` under the data directory for an isolated named configuration;
 `5do settings profiles` lists them. **Settings > Paths** selects a profile, sets it as
 the next-launch default (`default-profile.txt`), creates a profile from the current
-settings, opens the profiles folder, and imports/exports settings JSON. The desktop takes an exclusive lock on the data
+settings, opens the profiles folder, and imports/exports a self-contained settings JSON
+that embeds per-game maps without reading or writing sibling config folders. The desktop takes an exclusive lock on the data
 directory, so a second window using the same profile reports the owning process and
 exits; start it with `--config-profile` or `FIVEDO_DATA_DIR` for an isolated second
 instance. `FIVEDO_ALLOW_MULTIPLE=1` bypasses the lock for automation.
@@ -1182,10 +1243,10 @@ or imports/exports the profile as JSON. A stored profile is applied the next tim
 machine is created; the dialog states when a restart is required. Changing the **CPU
 clock** multiplier for the running machine applies at the next frame boundary without
 recreating it; a post-switch save state is deterministic and stock-speed runs are
-unchanged. Per-game fix-mode overrides, automatic
-4DO fixes, audio enable/volume, high-resolution
+unchanged. Per-game fix-mode overrides, automatic built-in per-game fixes and
+configuration, audio enable/volume, high-resolution
 mode, the timing profile, ARM/CLIO/CEL/CD timing, CD speed, NVRAM storage/version,
-save/screenshot paths, input bindings, and the current slot are stored there.
+save/screenshot paths, input bindings, the library view mode, and the current slot are stored there.
 NVRAM defaults to `nvram.ram` in the same directory. Choose **Settings > Emulation >
 NVRAM storage > Per game** to keep each title's save data in
 `nvram/per-game/<gameId>.<version>.ram`, or pick a version 0-9 for independent save

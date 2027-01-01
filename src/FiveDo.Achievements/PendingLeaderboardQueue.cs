@@ -4,7 +4,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
-using Serilog;
+using FiveDo.Core;
 
 namespace FiveDo.Achievements;
 
@@ -34,12 +34,14 @@ internal sealed class PendingLeaderboardQueue
     private const int MaxEntries = 500;
     private static readonly TimeSpan MaxAge = TimeSpan.FromDays(30);
 
+    private readonly IAppLogger _logger;
     private readonly Lock _gate = new();
     private readonly List<PendingLeaderboardScore> _entries = [];
     private readonly string? _path;
 
-    public PendingLeaderboardQueue(string? path)
+    public PendingLeaderboardQueue(string? path, IAppLogger? logger = null)
     {
+        _logger = logger ?? NullAppLogger.Instance;
         _path = string.IsNullOrWhiteSpace(path) ? null : path;
         Load();
     }
@@ -236,9 +238,9 @@ internal sealed class PendingLeaderboardQueue
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // A transient read failure must not rename a queue that may still be valid.
-            Log.ForContext("SuppressBugReport", false).Warning(
-                exception,
-                "RetroAchievements pending leaderboard queue could not be read");
+            _logger.WithoutBugReport().Warning(
+                "RetroAchievements pending leaderboard queue could not be read",
+                exception);
         }
         catch (Exception exception) when (exception is JsonException or FormatException
             or ArgumentException or NotSupportedException)
@@ -360,7 +362,7 @@ internal sealed class PendingLeaderboardQueue
                 }
                 catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
                 {
-                    Log.Debug(cleanup, "The temporary pending-leaderboard queue {Path} could not be deleted.", temporary);
+                    _logger.Debug($"The temporary pending-leaderboard queue {temporary} could not be deleted.", cleanup);
                 }
             }
 
@@ -369,10 +371,9 @@ internal sealed class PendingLeaderboardQueue
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or NotSupportedException)
         {
-            Log.ForContext("SuppressBugReport", false).Warning(
-                exception,
-                "RetroAchievements pending-leaderboard queue could not be saved to {Path}",
-                _path);
+            _logger.WithoutBugReport().Warning(
+                $"RetroAchievements pending-leaderboard queue could not be saved to {_path}",
+                exception);
             return false;
         }
     }
@@ -407,10 +408,8 @@ internal sealed class PendingLeaderboardQueue
 
     private void Quarantine(string reason)
     {
-        Log.ForContext("SuppressBugReport", false).Warning(
-            "RetroAchievements pending-leaderboard queue at {Path} is invalid: {Reason}",
-            _path,
-            reason);
+        _logger.WithoutBugReport().Warning(
+            $"RetroAchievements pending-leaderboard queue at {_path} is invalid: {reason}");
         if (_path is null)
         {
             return;
@@ -423,7 +422,7 @@ internal sealed class PendingLeaderboardQueue
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Log.Debug(exception, "RetroAchievements pending-leaderboard queue could not be quarantined");
+            _logger.Debug("RetroAchievements pending-leaderboard queue could not be quarantined", exception);
         }
     }
 }

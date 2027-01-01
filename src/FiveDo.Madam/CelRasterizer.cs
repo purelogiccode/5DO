@@ -407,6 +407,33 @@ internal sealed class CelRasterizer
                             break;
                         case 3:
                             PixelDecodeResult repeat = DecodePixel(bpp);
+                            if ((_ccbFlags & CcbControl.Maria) != CcbControl.None)
+                            {
+                                // Opera's MARIA branch consumes one source texel per
+                                // repeat step and stops after the first drawn texel.
+                                while (remaining != 0)
+                                {
+                                    remaining--;
+                                    if (!repeat.Transparent
+                                        && TexelDrawScale(
+                                            repeat.Pixel,
+                                            repeat.RawVhBits,
+                                            repeat.Amv,
+                                            xcur >> 16,
+                                            ycur >> 16,
+                                            (xcur + geometry.Hdx1616 + geometry.Vdx1616) >> 16,
+                                            (ycur + geometry.Hdy1616 + geometry.Vdy1616) >> 16) != 0)
+                                    {
+                                        break;
+                                    }
+
+                                    xcur = unchecked(xcur + geometry.Hdx1616);
+                                    ycur = unchecked(ycur + geometry.Hdy1616);
+                                }
+
+                                break;
+                            }
+
                             if (!repeat.Transparent)
                             {
                                 if (TexelDrawScale(

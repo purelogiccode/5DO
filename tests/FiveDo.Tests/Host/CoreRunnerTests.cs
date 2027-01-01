@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using FiveDo.Audio;
@@ -388,6 +389,64 @@ public sealed class CoreRunnerTests
         machine.Madam.Poke(0x570, 0x1000);
         machine.Madam.Poke(0x574, 8);
         machine.Madam.Poke(0x008, 0x8000);
+    }
+
+    [Fact]
+    public void RunAhead_PresentsVisibleFrameBeforeCaptureCallbacks()
+    {
+        FiveDoMachine machine = CreateMachine();
+        var gate = new Lock();
+        var order = new List<string>();
+        using var runner = new CoreRunner(
+            machine,
+            _ =>
+            {
+                lock (gate)
+                {
+                    order.Add("sink");
+                }
+            });
+        runner.GuestDiscEjected += (_, _) =>
+        {
+            lock (gate)
+            {
+                order.Add("eject");
+            }
+        };
+        runner.RunAhead = 1;
+
+        runner.Start();
+        Assert.True(SpinWait.SpinUntil(() => runner.Frames >= 2, TimeSpan.FromSeconds(5)));
+        runner.Invoke(() =>
+        {
+            lock (gate)
+            {
+                order.Clear();
+            }
+
+            EjectFromGuest(machine);
+        });
+        Assert.True(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    lock (gate)
+                    {
+                        return order.Contains("eject");
+                    }
+                },
+                TimeSpan.FromSeconds(5)));
+        runner.Pause();
+        runner.Stop();
+
+        lock (gate)
+        {
+            int sink = order.IndexOf("sink");
+            int eject = order.IndexOf("eject");
+            Assert.True(sink >= 0, "The visible frame was not submitted to the sink.");
+            Assert.True(eject >= 0, "The guest eject capture callback did not run.");
+            Assert.True(sink < eject, $"Expected sink before eject, got: {string.Join(',', order)}.");
+        }
     }
 
     [Fact]

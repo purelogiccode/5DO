@@ -6,8 +6,11 @@ This is the short public roadmap. The authoritative active plan is
 
 ## Current phase
 
-The project is at **v1.25.1** (the deep-review bug-fix and Windows setup-installer
-release on top of v1.25.0).
+The project is at **v1.28.3** (the crash-report and dependency maintenance release on top
+of v1.28.2, the Windows ReShade overlay mouse-input fix release, which follows v1.28.1,
+the three-step Escape and crash-report maintenance release, which follows v1.28.0, the
+Windows OpenGL presentation, pacing, and maintenance release, which follows v1.27.0, the
+per-game configuration, per-game save-state, and audio-sync release).
 Windows x64 and Linux x64 are the validated desktop targets; macOS arm64 renders through
 Vulkan/MoltenVK; Linux arm64 and Windows arm64 pass native CLI/frontend runtime smoke.
 The compatibility program is complete on the current corpus:
@@ -20,7 +23,42 @@ The compatibility program is complete on the current corpus:
 - Five self-contained bundles are published (Windows/Linux x64+arm64 and macOS arm64);
   Linux also has `.deb`, `.rpm`, AppImage, and Flatpak assets. The .NET 11 runtime is
   embedded, so no separate runtime is required. Intel macOS is unsupported.
-- v1.25.1 is a deep-review maintenance release that fixes data-safety, emulation,
+- v1.28.3 fixes the Windows desktop DirectInput enumeration-worker shutdown crash
+  (#71391) and the CLI `--hardware-dump` crash with closed trace writers (#71386),
+  hardens the secure-token process drain test, and updates CHDSharp 1.7.10 with
+  Meziantou.Analyzer 3.0.365 and Roslynator.Analyzers 5.1.1.
+- v1.28.2 fixes ReShade overlay mouse input on the default Windows DXGI flip-model
+  OpenGL path (#34) by keeping the local `opengl32.dll` proxy's WGL drawable as a visible
+  child of the Avalonia top-level at the game-surface bounds behind the flip-model
+  present window, so ReShade resolves its render HWND and mouse coordinates; the window
+  procedure also uses `DefWindowProcW`.
+- v1.28.1 changes Escape to a three-step shortcut (exit fullscreen and pause, stop the
+  game and open the library, then close 5DO), fixes save/load while the core thread is
+  stopping (#71232) across save-state/dialog/IPC paths, catches CHD/sector read failures
+  during netplay disc hashing (#71195) with a Netplay error dialog, and confirms the
+  OpenAL shutdown warning (#71231) is routed through `WithoutBugReport()`.
+- v1.28.0 adds the native Windows OpenGL child surface with DXGI flip-model presentation
+  (`WGL_NV_DX_interop`, WGL `SwapBuffers` fallback, local ReShade-style `opengl32.dll`
+  proxy support, and UI ANGLE isolation), the `--library` launch flag, frame submission
+  before rewind/host capture work on normal and run-ahead paths, background DirectInput
+  hot-plug enumeration, and review fixes for IPC framing, orphan cheat cleanup,
+  secure-token process handling, and soak/true-2x tooling. It also updates
+  XenoAtom.ShaderCompiler.Build 2.0.0, CHDSharp 1.7.9, and mkdocs-material 9.8.3.
+- v1.27.0 moves per-game settings to editable `game-configs/<GAMEID>.json` files with
+  loose release seeds and seed-revision updates, stores save slots and autosaves under
+  per-game directories with legacy migration, expands per-game emulation overrides, and
+  widens audio playback sync to -512..512 ms. It also adds `settings game path`,
+  **Settings > Paths > Game configs**, **Open config file** in Per-Game Settings,
+  infinite-scroll library loading, and the Street Fighter II `16,8,16,8` overscan
+  recommendation.
+- v1.26.0 adds four-player netplay with read-only spectator slots and encrypted
+  ECDH/AES-GCM transport (lobby protocol v2, signed UDP control, challenge-response relay
+  auth, and optional `--netkey` direct-IP authentication), an opt-in loopback ARM60 GDB
+  stub, Windows Direct3D 11 GPU zero-copy MP4 recording through Media Foundation hardware
+  H.264 encoders with FFmpeg fallback, and hardened TAS movie editing, verification, and
+  desktop playback. It also fixes join reconnect frame accounting and hardens
+  multi-player chat, spectator traffic, lobby punch handling, and control timeouts.
+- v1.25.1 is the deep-review maintenance release that fixes data-safety, emulation,
   audio, frontend, input, networking, IPC, RetroAchievements, CLI, and installer/updater
   defects; publishes the unsigned Windows x64/arm64 setup installers with association
   backup/restore and setup-update fallback; and includes per-game overscan crop overrides
@@ -71,7 +109,7 @@ The compatibility program is complete on the current corpus:
   containers, physical CD-DA and read-error recovery, the Steam Deck first-run layout,
   Arcade CRT, RetroAchievements, TAS movies, rewind/run-ahead, cheats, and the library.
 
-## Next (post-1.25.1)
+## Next (post-1.28.3)
 
 The full ordered backlog is in [ImplementationPlan.md](ImplementationPlan.md). The
 short version:
@@ -100,6 +138,25 @@ short version:
 
 **Product and UX**
 
+- Landed in 1.28.3: DirectInput enumeration-worker shutdown crash fix (#71391), CLI
+  trace-observer detachment before hardware dump (#71386), secure-token drain-test
+  hardening, and CHDSharp 1.7.10 plus analyzer package updates.
+- Landed in 1.28.2: Windows ReShade overlay mouse-input fix on the DXGI flip-model OpenGL
+  path (#34), with the WGL drawable positioned as a surface-sized child behind the
+  present window and `DefWindowProcW` for Unicode captions.
+- Landed in 1.28.1: three-step Escape shortcut, stopping-core save/load handling
+  (#71232), netplay corrupt-disc error dialog (#71195), and confirmation that the OpenAL
+  shutdown warning no longer files a crash report (#71231).
+- Landed in 1.28.0: native Windows OpenGL child surface with DXGI flip-model
+  presentation, `--library`, presentation/input pacing fixes, and deep-review fixes for
+  IPC framing, orphan cheat cleanup, secure-token process handling, and soak/true-2x
+  tooling.
+- Landed in 1.27.0: editable per-game config JSON files with loose release seeds and
+  seed-revision updates, per-game save-state/autosave directories, expanded per-game
+  emulation overrides, -512..512 ms audio sync, and Street Fighter II overscan.
+- Landed in 1.26.0: four-player netplay/spectators and encrypted transport, ARM60 GDB
+  stub, Windows D3D11 GPU hardware-encoder MP4 recording, TAS movie quality pass, and
+  netplay reconnect/hardening fixes.
 - Landed in 1.25.1: deep-review safety/correctness fixes, published Windows setup
   installers, per-game overscan crop overrides, and right-click library settings menus.
 - Landed in 1.25.0: per-device controller mapping with Detect and map, live audio

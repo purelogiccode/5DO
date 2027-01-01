@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -177,10 +178,12 @@ public static class NvramLayout
 
     /// <summary>Enumerates recognized NVRAM images below a root directory.</summary>
     /// <param name="rootDirectory">Base directory that owns the NVRAM layout.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>Recognized images, ordered by path.</returns>
-    public static IReadOnlyList<NvramFile> Enumerate(string rootDirectory)
+    public static IReadOnlyList<NvramFile> Enumerate(string rootDirectory, IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Storage);
         var root = Path.GetFullPath(rootDirectory);
         var files = new List<NvramFile>();
 
@@ -188,7 +191,7 @@ public static class NvramLayout
         {
             foreach (var path in Directory.EnumerateFiles(root, "nvram*.ram", SearchOption.TopDirectoryOnly))
             {
-                if (TryParseFileName(path, out NvramFile? file) && file is not null)
+                if (TryParseFileName(path, out NvramFile? file, log) && file is not null)
                 {
                     files.Add(file);
                 }
@@ -199,7 +202,7 @@ public static class NvramLayout
             {
                 foreach (var path in Directory.EnumerateFiles(perGameDirectory, "*.ram", SearchOption.TopDirectoryOnly))
                 {
-                    if (TryParseFileName(path, out NvramFile? file) && file is not null)
+                    if (TryParseFileName(path, out NvramFile? file, log) && file is not null)
                     {
                         files.Add(file);
                     }
@@ -215,14 +218,17 @@ public static class NvramLayout
     /// <summary>Parses a recognized NVRAM path into its layout metadata.</summary>
     /// <param name="path">Path to inspect.</param>
     /// <param name="file">Receives the metadata when the path is recognized.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when the path follows the NVRAM layout.</returns>
-    public static bool TryParseFileName(string path, out NvramFile? file)
+    public static bool TryParseFileName(string path, out NvramFile? file, IAppLogger? logger = null)
     {
         file = null;
         if (string.IsNullOrWhiteSpace(path))
         {
             return false;
         }
+
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Storage);
 
         var fullPath = Path.GetFullPath(path);
         var fileName = Path.GetFileName(fullPath);
@@ -249,17 +255,13 @@ public static class NvramLayout
                 return false;
             }
 
-            file = CreateFile(
-                fullPath,
-                NvramStorageMode.PerGame,
-                perGameVersion,
-                NormalizeGameId(parts[0]));
+            file = CreateFile(fullPath, NvramStorageMode.PerGame, perGameVersion, NormalizeGameId(parts[0]), log);
             return true;
         }
 
         if (string.Equals(fileName, LegacyFileName, StringComparison.OrdinalIgnoreCase))
         {
-            file = CreateFile(fullPath, NvramStorageMode.Global, MinVersion, null);
+            file = CreateFile(fullPath, NvramStorageMode.Global, MinVersion, null, log);
             return true;
         }
 
@@ -269,7 +271,7 @@ public static class NvramLayout
             var versionText = fileName[6..^4];
             if (TryParseVersion(versionText, out var globalVersion))
             {
-                file = CreateFile(fullPath, NvramStorageMode.Global, globalVersion, null);
+                file = CreateFile(fullPath, NvramStorageMode.Global, globalVersion, null, log);
                 return true;
             }
         }
@@ -281,7 +283,8 @@ public static class NvramLayout
         string path,
         NvramStorageMode mode,
         int version,
-        string? gameId)
+        string? gameId,
+        IAppLogger logger)
     {
         var info = new FileInfo(path);
         long length = 0;
@@ -299,7 +302,11 @@ public static class NvramLayout
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
         {
-            Serilog.Log.Debug(exception, "NVRAM file {Path} metadata could not be read.", path);
+            logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"NVRAM file {path} metadata could not be read."),
+                exception);
         }
 
         return new NvramFile(path, mode, version, gameId, length, modified);

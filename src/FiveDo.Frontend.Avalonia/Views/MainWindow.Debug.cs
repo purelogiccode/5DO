@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Net.Sockets;
 using FiveDo.Core;
-using FiveDo.Diagnostics.Logging;
 using FiveDo.Host.Debugging;
 using FiveDo.Host.Osd;
 
@@ -18,13 +17,14 @@ public partial class MainWindow
 
     private void ApplyGdbStubSettings()
     {
-        if (!_settings.GdbStubEnabled || _machine is null || _runner is null || !_running)
+        if (!_settings.GdbStubEnabled || _machine is null || _runner is null || !_gameSession.IsRunning)
         {
             StopGdbStub();
             return;
         }
 
         if (_gdbStub is not null
+            && !_gdbStub.IsStopped
             && ReferenceEquals(_gdbStub.Machine, _machine)
             && _gdbStubPort == _settings.GdbStubPort
             && ReferenceEquals(_runner.DebugStub, _gdbStub))
@@ -75,7 +75,7 @@ public partial class MainWindow
             return;
         }
 
-        _gdbStub.Stop();
+        _gdbStub.Dispose();
         _logger.ForCategory(LogCategory.Host).Information("ARM60 GDB stub stopped.");
         _gdbStub = null;
         _gdbStubPort = 0;

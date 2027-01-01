@@ -7,6 +7,8 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using FiveDo.Achievements;
 using FiveDo.Achievements.Models;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 
 namespace FiveDo.Frontend.Avalonia.Views;
@@ -14,6 +16,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// <summary>Account, notification, and achievement progress for RetroAchievements.</summary>
 public partial class RetroAchievementsWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly RetroAchievementsService _service;
     private readonly Action<RetroAchievementsSettings> _persist;
     private readonly Action<string>? _persistWebApiKey;
@@ -23,7 +26,7 @@ public partial class RetroAchievementsWindow : Window
     /// <summary>Creates an empty dialog for the XAML smoke test.</summary>
     public RetroAchievementsWindow()
         : this(
-            new RetroAchievementsService(new ZeroAchievementMemory(), new RetroAchievementsSettings()),
+            new RetroAchievementsService(new ZeroAchievementMemory(), new RetroAchievementsSettings(), logger: Program.Logger),
             new RetroAchievementsSettings(),
             _ => { })
     {
@@ -358,7 +361,7 @@ public partial class RetroAchievementsWindow : Window
             or System.ComponentModel.Win32Exception)
         {
             StatusText.Text = $"The leaderboard page could not be opened: {exception.Message}";
-            Serilog.Log.Debug(exception, "The RetroAchievements leaderboard page could not be opened.");
+            _logger.Debug(exception, "The RetroAchievements leaderboard page could not be opened.");
         }
     }
 }

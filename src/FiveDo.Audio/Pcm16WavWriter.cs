@@ -89,12 +89,16 @@ internal sealed class Pcm16WavWriter : IDisposable
         var position = _stream.Position;
         _stream.Seek(4, SeekOrigin.Begin);
         Span<byte> riffSize = stackalloc byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(riffSize, checked((int)(HeaderSize - 8 + _dataBytes)));
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            riffSize,
+            (uint)Math.Min(HeaderSize - 8 + _dataBytes, uint.MaxValue));
         _stream.Write(riffSize);
 
         _stream.Seek(40, SeekOrigin.Begin);
         Span<byte> dataSize = stackalloc byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(dataSize, checked((int)_dataBytes));
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            dataSize,
+            (uint)Math.Min(_dataBytes, uint.MaxValue));
         _stream.Write(dataSize);
         _stream.Seek(position, SeekOrigin.Begin);
     }
@@ -114,12 +118,16 @@ internal sealed class Pcm16WavWriter : IDisposable
             _stream.Flush();
             _stream.Seek(4, SeekOrigin.Begin);
             Span<byte> riffSize = stackalloc byte[4];
-            BinaryPrimitives.WriteInt32LittleEndian(riffSize, checked((int)(HeaderSize - 8 + _dataBytes)));
+            BinaryPrimitives.WriteUInt32LittleEndian(
+                riffSize,
+                (uint)Math.Min(HeaderSize - 8 + _dataBytes, uint.MaxValue));
             _stream.Write(riffSize);
 
             _stream.Seek(40, SeekOrigin.Begin);
             Span<byte> dataSize = stackalloc byte[4];
-            BinaryPrimitives.WriteInt32LittleEndian(dataSize, checked((int)_dataBytes));
+            BinaryPrimitives.WriteUInt32LittleEndian(
+                dataSize,
+                (uint)Math.Min(_dataBytes, uint.MaxValue));
             _stream.Write(dataSize);
         }
         finally

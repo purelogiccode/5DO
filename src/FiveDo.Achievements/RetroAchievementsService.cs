@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using FiveDo.Achievements.Models;
 using FiveDo.Achievements.Rcheevos;
 using FiveDo.Core;
-using Serilog;
 
 namespace FiveDo.Achievements;
 
@@ -29,6 +28,7 @@ public sealed class RetroAchievementsService : IDisposable
     private const uint WarningAchievementId = 101_000_000;
 
     private readonly IAchievementMemory _memory;
+    private readonly IAppLogger _logger;
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
     private readonly Lock _gate = new();
@@ -67,23 +67,26 @@ public sealed class RetroAchievementsService : IDisposable
     /// Optional path for the durable offline-leaderboard queue. When omitted, scores are
     /// only retried for the lifetime of this service instance.
     /// </param>
+    /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     public RetroAchievementsService(
         IAchievementMemory memory,
         RetroAchievementsSettings settings,
         HttpClient? httpClient = null,
         string? pendingUnlockPath = null,
-        string? pendingLeaderboardPath = null)
+        string? pendingLeaderboardPath = null,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(memory);
         ArgumentNullException.ThrowIfNull(settings);
 
         _memory = memory;
+        _logger = logger ?? NullAppLogger.Instance;
         _settings = settings;
         _httpClient = httpClient ?? new HttpClient();
         _ownsHttpClient = httpClient is null;
-        _client = new RetroAchievementsClient(settings.Host, _httpClient);
-        _pendingUnlocks = new PendingUnlockQueue(pendingUnlockPath);
-        _pendingLeaderboards = new PendingLeaderboardQueue(pendingLeaderboardPath);
+        _client = new RetroAchievementsClient(settings.Host, _httpClient, logger: _logger);
+        _pendingUnlocks = new PendingUnlockQueue(pendingUnlockPath, _logger);
+        _pendingLeaderboards = new PendingLeaderboardQueue(pendingLeaderboardPath, _logger);
         UpdateState(state => state with
         {
             Enabled = settings.Enabled,
@@ -225,7 +228,7 @@ public sealed class RetroAchievementsService : IDisposable
         if (!string.Equals(oldHost, settings.Host, StringComparison.OrdinalIgnoreCase))
         {
             _client.Dispose();
-            _client = new RetroAchievementsClient(settings.Host, _httpClient);
+            _client = new RetroAchievementsClient(settings.Host, _httpClient, logger: _logger);
         }
 
         UpdateState(state => state with
@@ -311,7 +314,7 @@ public sealed class RetroAchievementsService : IDisposable
                     }
                     catch (Exception exception) when (exception is not OutOfMemoryException)
                     {
-                        Log.Warning(exception, "RetroAchievements login handler failed");
+                        _logger.Warning("RetroAchievements login handler failed", exception);
                     }
                 }
             }
@@ -391,7 +394,7 @@ public sealed class RetroAchievementsService : IDisposable
     {
         ArgumentNullException.ThrowIfNull(disc);
 
-        if (!ThreeDoHasher.TryHash(disc, out string hash))
+        if (!ThreeDoHasher.TryHash(disc, out string hash, _logger))
         {
             lock (_gate)
             {
@@ -584,7 +587,7 @@ public sealed class RetroAchievementsService : IDisposable
 
         if (game is null
             || progress.IsEmpty
-            || !RcProgressCodec.TryDeserialize(progress, game.Hash, game.Runtime))
+            || !RcProgressCodec.TryDeserialize(progress, game.Hash, game.Runtime, _logger))
         {
             return false;
         }
@@ -690,7 +693,7 @@ public sealed class RetroAchievementsService : IDisposable
         }
         catch (Exception exception)
         {
-            Log.Error(exception, "RetroAchievements evaluation failed; detaching the runtime");
+            _logger.Error("RetroAchievements evaluation failed; detaching the runtime", exception);
 
             lock (_gate)
             {
@@ -749,14 +752,14 @@ public sealed class RetroAchievementsService : IDisposable
         {
             // A faulted queue has stopped; log the failure but continue shutting down.
             queueStopped = _queueTask.IsCompleted;
-            Log.Debug(exception, "The RetroAchievements unlock queue faulted during shutdown.");
+            _logger.Debug("The RetroAchievements unlock queue faulted during shutdown.", exception);
         }
 
         if (!queueStopped)
         {
             // Do not dispose the client or the gates under a worker that is still using
             // them. The process is exiting, so leaving them for the runtime is safer.
-            Log.Debug("The RetroAchievements unlock queue did not stop within the shutdown window.");
+            _logger.Debug("The RetroAchievements unlock queue did not stop within the shutdown window.");
             return;
         }
 
@@ -917,10 +920,10 @@ public sealed class RetroAchievementsService : IDisposable
                     if (error != RcError.Ok)
                     {
                         unsupported = true;
-                        Log.ForContext("SuppressBugReport", false).Warning(
-                            "RetroAchievements achievement {AchievementId} has an unsupported definition: {Error}",
-                            achievement.Id,
-                            error);
+                        _logger.WithoutBugReport().Warning(
+                            string.Create(
+                                CultureInfo.InvariantCulture,
+                                $"RetroAchievements achievement {achievement.Id} has an unsupported definition: {error}"));
                     }
                 }
 
@@ -947,10 +950,10 @@ public sealed class RetroAchievementsService : IDisposable
                 RcError richPresenceError = runtime.ActivateRichPresence(game.RichPresence);
                 if (richPresenceError != RcError.Ok)
                 {
-                    Log.ForContext("SuppressBugReport", false).Warning(
-                        "RetroAchievements rich-presence script for game {GameId} failed to parse: {Error}",
-                        game.GameId,
-                        richPresenceError);
+                    _logger.WithoutBugReport().Warning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"RetroAchievements rich-presence script for game {game.GameId} failed to parse: {richPresenceError}"));
                 }
             }
 
@@ -977,19 +980,17 @@ public sealed class RetroAchievementsService : IDisposable
                 _nextPingUtc = DateTime.UtcNow.AddSeconds(5);
             }
 
-            Log.Information(
-                "RetroAchievements loaded {GameTitle} ({GameId}): {AchievementCount} achievements, {LeaderboardCount} leaderboards",
-                game.Title,
-                game.GameId,
-                game.Achievements.Count,
-                game.Leaderboards.Count);
+            _logger.Information(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"RetroAchievements loaded {game.Title} ({game.GameId}): {game.Achievements.Count} achievements, {game.Leaderboards.Count} leaderboards"));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
         catch (Exception exception)
         {
-            Log.Error(exception, "RetroAchievements failed to load the current game");
+            _logger.Error("RetroAchievements failed to load the current game", exception);
             Fail("RetroAchievements failed to load the current game.");
         }
     }
@@ -1164,9 +1165,10 @@ public sealed class RetroAchievementsService : IDisposable
         {
             // Unofficial definitions are a local completion aid. They never enter the
             // official totals and are not sent to the award endpoint.
-            Log.Information(
-                "RetroAchievements unofficial achievement {AchievementId} unlocked locally",
-                achievementId);
+            _logger.Information(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"RetroAchievements unofficial achievement {achievementId} unlocked locally"));
             return;
         }
 
@@ -1321,10 +1323,10 @@ public sealed class RetroAchievementsService : IDisposable
                 await Task.Delay(AwardRetryDelayMilliseconds, cancellationToken).ConfigureAwait(false);
             }
 
-            Log.ForContext("SuppressBugReport", false).Warning(
-                "RetroAchievements could not award achievement {AchievementId}; it remains queued: {Error}",
-                pending.AchievementId,
-                error);
+            _logger.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"RetroAchievements could not award achievement {pending.AchievementId}; it remains queued: {error}"));
 
             Notify(new AchievementNotification
             {
@@ -1342,7 +1344,7 @@ public sealed class RetroAchievementsService : IDisposable
         }
         catch (Exception exception)
         {
-            Log.Error(exception, "RetroAchievements award request failed; the unlock remains queued");
+            _logger.Error("RetroAchievements award request failed; the unlock remains queued", exception);
         }
         finally
         {
@@ -1386,10 +1388,10 @@ public sealed class RetroAchievementsService : IDisposable
                     QueueLeaderboardScore(game, leaderboardId, value, username);
                 }
 
-                Log.ForContext("SuppressBugReport", false).Warning(
-                    "RetroAchievements leaderboard {LeaderboardId} submission failed: {Error}",
-                    leaderboardId,
-                    result.Error);
+                _logger.WithoutBugReport().Warning(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"RetroAchievements leaderboard {leaderboardId} submission failed: {result.Error}"));
             }
             else
             {
@@ -1401,13 +1403,10 @@ public sealed class RetroAchievementsService : IDisposable
                     });
                 }
 
-                Log.Information(
-                    "RetroAchievements leaderboard {LeaderboardId} submitted {Score} (best {BestScore}, rank {Rank}/{Entries})",
-                    leaderboardId,
-                    result.SubmittedScore,
-                    result.BestScore,
-                    result.NewRank,
-                    result.NumEntries);
+                _logger.Information(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"RetroAchievements leaderboard {leaderboardId} submitted {result.SubmittedScore} (best {result.BestScore}, rank {result.NewRank}/{result.NumEntries})"));
 
                 if (_settings.ShowLeaderboardNotifications)
                 {
@@ -1429,7 +1428,7 @@ public sealed class RetroAchievementsService : IDisposable
         catch (Exception exception)
         {
             QueueLeaderboardScore(game, leaderboardId, value, username);
-            Log.Error(exception, "RetroAchievements leaderboard submission failed");
+            _logger.Error("RetroAchievements leaderboard submission failed", exception);
         }
     }
 
@@ -1449,10 +1448,10 @@ public sealed class RetroAchievementsService : IDisposable
             GetLeaderboardTitle(game, leaderboardId)));
         if (added)
         {
-            Log.Information(
-                "RetroAchievements queued leaderboard {LeaderboardId} score {Score} for offline sync",
-                leaderboardId,
-                value);
+            _logger.Information(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"RetroAchievements queued leaderboard {leaderboardId} score {value} for offline sync"));
             UpdateState(state => state with
             {
                 PendingLeaderboardScores = _pendingLeaderboards.Count,
@@ -1486,7 +1485,7 @@ public sealed class RetroAchievementsService : IDisposable
 
             if (!result.Success && !string.IsNullOrWhiteSpace(result.Error))
             {
-                Log.Debug("RetroAchievements ping failed: {Error}", result.Error);
+                _logger.Debug($"RetroAchievements ping failed: {result.Error}");
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -1494,7 +1493,7 @@ public sealed class RetroAchievementsService : IDisposable
         }
         catch (Exception exception)
         {
-            Log.Debug(exception, "RetroAchievements ping failed");
+            _logger.Debug("RetroAchievements ping failed", exception);
         }
     }
 
@@ -1681,7 +1680,7 @@ public sealed class RetroAchievementsService : IDisposable
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 // Achievement state must never fault emulation or the network loop.
-                Log.Warning(exception, "RetroAchievements state-change handler failed");
+                _logger.Warning("RetroAchievements state-change handler failed", exception);
             }
         }
     }
@@ -1705,7 +1704,7 @@ public sealed class RetroAchievementsService : IDisposable
             {
                 // A notification handler (for example a closing UI window) must not
                 // interrupt frame evaluation.
-                Log.Debug(exception, "RetroAchievements notification handler failed");
+                _logger.Debug("RetroAchievements notification handler failed", exception);
             }
         }
     }
@@ -1730,7 +1729,7 @@ public sealed class RetroAchievementsService : IDisposable
                 }
                 catch (Exception exception)
                 {
-                    Log.Debug(exception, "RetroAchievements unlock-queue flush failed");
+                    _logger.Debug("RetroAchievements unlock-queue flush failed", exception);
                 }
             },
             _lifetime.Token);
@@ -1751,7 +1750,7 @@ public sealed class RetroAchievementsService : IDisposable
             }
             catch (Exception exception)
             {
-                Log.Debug(exception, "RetroAchievements pending-unlock queue flush failed");
+                _logger.Debug("RetroAchievements pending-unlock queue flush failed", exception);
             }
 
             try
@@ -1838,10 +1837,10 @@ public sealed class RetroAchievementsService : IDisposable
                     if (result.Success)
                     {
                         _pendingUnlocks.Remove(pending.AchievementId, pending.Username, pending.Hardcore);
-                        Log.Information(
-                            "RetroAchievements synced queued unlock {AchievementId} ({Title})",
-                            pending.AchievementId,
-                            pending.Title);
+                        _logger.Information(
+                            string.Create(
+                                CultureInfo.InvariantCulture,
+                                $"RetroAchievements synced queued unlock {pending.AchievementId} ({pending.Title})"));
                         UpdateState(state => state with
                         {
                             Score = result.NewScore != 0 ? result.NewScore : state.Score,
@@ -1852,18 +1851,18 @@ public sealed class RetroAchievementsService : IDisposable
                     else if (IsPermanentAwardError(result.Error))
                     {
                         _pendingUnlocks.Remove(pending.AchievementId, pending.Username, pending.Hardcore);
-                        Log.ForContext("SuppressBugReport", false).Warning(
-                            "RetroAchievements dropped rejected queued unlock {AchievementId}: {Error}",
-                            pending.AchievementId,
-                            result.Error);
+                        _logger.WithoutBugReport().Warning(
+                            string.Create(
+                                CultureInfo.InvariantCulture,
+                                $"RetroAchievements dropped rejected queued unlock {pending.AchievementId}: {result.Error}"));
                         UpdateState(state => state with { PendingUnlocks = _pendingUnlocks.Count });
                     }
                     else
                     {
-                        Log.Debug(
-                            "RetroAchievements queued unlock {AchievementId} will retry: {Error}",
-                            pending.AchievementId,
-                            result.Error);
+                        _logger.Debug(
+                            string.Create(
+                                CultureInfo.InvariantCulture,
+                                $"RetroAchievements queued unlock {pending.AchievementId} will retry: {result.Error}"));
                         break;
                     }
                 }
@@ -1936,11 +1935,10 @@ public sealed class RetroAchievementsService : IDisposable
                     if (result.Success)
                     {
                         _pendingLeaderboards.Remove(pending);
-                        Log.Information(
-                            "RetroAchievements synced queued leaderboard {LeaderboardId} score {Score} ({Title})",
-                            pending.LeaderboardId,
-                            pending.Score,
-                            pending.Title);
+                        _logger.Information(
+                            string.Create(
+                                CultureInfo.InvariantCulture,
+                                $"RetroAchievements synced queued leaderboard {pending.LeaderboardId} score {pending.Score} ({pending.Title})"));
                         UpdateState(state => state with
                         {
                             PendingLeaderboardScores = _pendingLeaderboards.Count,
@@ -1960,10 +1958,10 @@ public sealed class RetroAchievementsService : IDisposable
                     else if (!IsTransientAwardError(result.Error))
                     {
                         _pendingLeaderboards.Remove(pending);
-                        Log.ForContext("SuppressBugReport", false).Warning(
-                            "RetroAchievements dropped queued leaderboard {LeaderboardId}: {Error}",
-                            pending.LeaderboardId,
-                            result.Error);
+                        _logger.WithoutBugReport().Warning(
+                            string.Create(
+                                CultureInfo.InvariantCulture,
+                                $"RetroAchievements dropped queued leaderboard {pending.LeaderboardId}: {result.Error}"));
                         UpdateState(state => state with
                         {
                             PendingLeaderboardScores = _pendingLeaderboards.Count,
@@ -1971,10 +1969,10 @@ public sealed class RetroAchievementsService : IDisposable
                     }
                     else
                     {
-                        Log.Debug(
-                            "RetroAchievements queued leaderboard {LeaderboardId} will retry: {Error}",
-                            pending.LeaderboardId,
-                            result.Error);
+                        _logger.Debug(
+                            string.Create(
+                                CultureInfo.InvariantCulture,
+                                $"RetroAchievements queued leaderboard {pending.LeaderboardId} will retry: {result.Error}"));
                         break;
                     }
                 }
@@ -1984,10 +1982,11 @@ public sealed class RetroAchievementsService : IDisposable
                 }
                 catch (Exception exception)
                 {
-                    Log.Debug(
-                        exception,
-                        "RetroAchievements queued leaderboard {LeaderboardId} will retry",
-                        pending.LeaderboardId);
+                    _logger.Debug(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"RetroAchievements queued leaderboard {pending.LeaderboardId} will retry"),
+                        exception);
                     break;
                 }
             }

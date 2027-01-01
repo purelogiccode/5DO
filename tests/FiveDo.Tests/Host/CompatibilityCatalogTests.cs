@@ -241,12 +241,18 @@ public sealed class CompatibilityCatalogTests
     {
         CompatibilityInfo? info = CompatibilityCatalog.Default.Find("Eye of Typhoon, The", null);
         Assert.NotNull(info);
-        Assert.Equal(new CropInsets(4, 0, 4, 4), info.RecommendedOverscan);
+        Assert.Equal(new CropInsets(4, 0, 9, 6), info.RecommendedOverscan);
+        foreach (var gameId in new[] { "F172CAB6", "52B81082", "11E49BBD" })
+        {
+            Assert.Equal(
+                new CropInsets(4, 0, 9, 6),
+                GameTuningRecommendations.ForGameId(gameId)!.Overscan);
+        }
 
         CompatibilityRecommendation recommendation = CompatibilityRecommendation.Create(
             info,
             "F172CAB6");
-        Assert.Equal(new CropInsets(4, 0, 4, 4), recommendation.RecommendedOverscan);
+        Assert.Equal(new CropInsets(4, 0, 9, 6), recommendation.RecommendedOverscan);
 
         var settings = new AppSettings();
         CompatibilityApplyResult result = recommendation.Apply(settings, "F172CAB6");
@@ -254,7 +260,7 @@ public sealed class CompatibilityCatalogTests
         Assert.Contains("overscan", result.Applied, StringComparer.Ordinal);
         GameProfile? profile = settings.GetGameProfile("F172CAB6");
         Assert.NotNull(profile);
-        Assert.Equal(new CropInsets(4, 0, 4, 4), profile.Overscan);
+        Assert.Equal(new CropInsets(4, 0, 9, 6), profile.Overscan);
         Assert.Equal(ArmTimingMode.FreeDoCompatible, profile.ArmTiming);
         Assert.Equal(CelTimingMode.FreeDoCompatible, profile.CelTiming);
 
@@ -268,7 +274,7 @@ public sealed class CompatibilityCatalogTests
         withGlobalCrop.SetOverscan(new CropInsets(1, 1, 1, 1));
         CompatibilityApplyResult withGlobalResult = recommendation.Apply(withGlobalCrop, "F172CAB6");
         Assert.Contains("overscan", withGlobalResult.Applied, StringComparer.Ordinal);
-        Assert.Equal(new CropInsets(4, 0, 4, 4), withGlobalCrop.GetGameProfile("F172CAB6")!.Overscan);
+        Assert.Equal(new CropInsets(4, 0, 9, 6), withGlobalCrop.GetGameProfile("F172CAB6")!.Overscan);
     }
 
     [Fact]
@@ -278,9 +284,9 @@ public sealed class CompatibilityCatalogTests
         Assert.True(settings.TryResolveManualCrop(
             "f172cab6b85ea1d46cb89ca4b629baba",
             out CropInsets recommended));
-        Assert.Equal(new CropInsets(4, 0, 4, 4), recommended);
+        Assert.Equal(new CropInsets(4, 0, 9, 6), recommended);
         Assert.Equal(
-            new CropInsets(4, 0, 4, 4),
+            new CropInsets(4, 0, 9, 6),
             settings.CreateEffectiveForGame("F172CAB6").ResolveOverscan());
 
         settings.AutoGameFixes = false;
@@ -334,16 +340,197 @@ public sealed class CompatibilityCatalogTests
         Assert.Contains("overscan", result.Applied, StringComparer.Ordinal);
     }
 
+    [Fact]
+    public void StreetFighterII_RecommendsFreeDoCelTimingForIntroSync()
+    {
+        CompatibilityInfo? info = CompatibilityCatalog.Default.Find(
+            "Super Street Fighter II Turbo",
+            null);
+        Assert.NotNull(info);
+        Assert.Equal(CelTimingMode.FreeDoCompatible, info.RecommendedCelTiming);
+        Assert.Equal(new CropInsets(16, 8, 16, 8), info.RecommendedOverscan);
+
+        var settings = new AppSettings
+        {
+            Profile = EmulationProfile.Accuracy,
+            ArmTiming = ArmTimingMode.Arm60Datasheet,
+            ClioTimers = ClioTimerMode.OperaScheduler,
+            CelTiming = CelTimingMode.OperaBusy,
+            CdromTiming = CdromTimingMode.OperaCycleBased,
+        };
+        AppSettings effective = settings.CreateEffectiveForGame("5282889F");
+        Assert.Equal(CelTimingMode.FreeDoCompatible, effective.CelTiming);
+        Assert.Equal(ArmTimingMode.Arm60Datasheet, effective.ArmTiming);
+        Assert.Equal(ClioTimerMode.OperaScheduler, effective.ClioTimers);
+        Assert.Equal(CdromTimingMode.OperaCycleBased, effective.CdromTiming);
+        Assert.Equal(new CropInsets(16, 8, 16, 8), effective.ResolveOverscan());
+        Assert.Equal(CelTimingMode.OperaBusy, settings.CelTiming);
+
+        settings.AutoGameFixes = false;
+        AppSettings disabled = settings.CreateEffectiveForGame("5282889F");
+        Assert.Equal(CelTimingMode.OperaBusy, disabled.CelTiming);
+        Assert.Equal(CropInsets.None, disabled.ResolveOverscan());
+
+        settings.AutoGameFixes = true;
+        settings.SetGameProfile(
+            "5282889F",
+            new GameProfile { CelTiming = CelTimingMode.OperaBusy });
+        Assert.Equal(
+            CelTimingMode.OperaBusy,
+            settings.CreateEffectiveForGame("5282889F").CelTiming);
+    }
+
+    [Fact]
+    public void StreetFighterII_AppliesOverscanCropForEveryRelease()
+    {
+        var expected = new CropInsets(16, 8, 16, 8);
+        string[] gameIds =
+        [
+            "07C32F10",
+            "5282889F",
+            "CE57F905",
+            "DBB419FA",
+            "7340307E",
+        ];
+
+        foreach (var gameId in gameIds)
+        {
+            GameTuningRecommendation? recommendation = GameTuningRecommendations.ForGameId(gameId);
+            Assert.NotNull(recommendation);
+            Assert.Equal(CelTimingMode.FreeDoCompatible, recommendation.CelTiming);
+            Assert.Equal(expected, recommendation.Overscan);
+
+            var settings = new AppSettings();
+            Assert.True(settings.TryResolveManualCrop(gameId, out CropInsets crop));
+            Assert.Equal(expected, crop);
+            Assert.Equal(expected, settings.CreateEffectiveForGame(gameId).ResolveOverscan());
+            Assert.Equal(CropInsets.None, settings.ResolveOverscan());
+
+            settings.AutoGameFixes = false;
+            Assert.False(settings.TryResolveManualCrop(gameId, out _));
+            Assert.Equal(CropInsets.None, settings.CreateEffectiveForGame(gameId).ResolveOverscan());
+
+            settings.AutoGameFixes = true;
+            GameSettingsOverrides.Set(settings, gameId, "overscan", "0,0,0,0");
+            Assert.True(settings.TryResolveManualCrop(gameId, out CropInsets disabled));
+            Assert.Equal(CropInsets.None, disabled);
+            Assert.Equal(CropInsets.None, settings.CreateEffectiveForGame(gameId).ResolveOverscan());
+        }
+    }
+
+    [Fact]
+    public void StreetFighterIIConfig_MatchesTurboAndXCatalogTitles()
+    {
+        var expected = new CropInsets(16, 8, 16, 8);
+        CompatibilityInfo? turbo = CompatibilityCatalog.Default.Find(
+            "Super Street Fighter II Turbo",
+            null);
+        CompatibilityInfo? x = CompatibilityCatalog.Default.Find(
+            "Super Street Fighter II X - Grand Master Challenge",
+            null);
+        Assert.NotNull(turbo);
+        Assert.NotNull(x);
+        Assert.Equal(expected, turbo.RecommendedOverscan);
+        Assert.Equal(expected, x.RecommendedOverscan);
+        Assert.Equal(
+            expected,
+            GameTuningRecommendations
+                .ForTitle("Super Street Fighter II X - Grand Master Challenge")?
+                .Overscan);
+    }
+
+    [Fact]
+    public void BundledGameConfigFiles_LoadEveryCuratedGameWithoutEmbedding()
+    {
+        var files = GameTuningRecommendations.BundledFilePaths();
+        Assert.Equal(10, files.Count);
+        Assert.Contains(files, path => path.EndsWith("7DF1AD3E.json", StringComparison.Ordinal));
+        Assert.Contains(files, path => path.EndsWith("634269C2.json", StringComparison.Ordinal));
+        Assert.Contains(files, path => path.EndsWith("F172CAB6.json", StringComparison.Ordinal));
+        Assert.Contains(files, path => path.EndsWith("5282889F.json", StringComparison.Ordinal));
+        Assert.Contains(files, path => path.EndsWith("7340307E.json", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            typeof(GameTuningRecommendations).Assembly.GetManifestResourceNames(),
+            name => name.StartsWith("FiveDo.Host.GameConfigs.", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("7DF1AD3E")]
     [InlineData("7df1ad3e67c1a66c92899ef2d1da3161")]
     [InlineData("F172CAB6")]
     [InlineData("11E49BBD828306056AD018DF74A3752A")]
     [InlineData("52B81082D27AD5C313A5E7D963034273")]
+    [InlineData("07C32F10")]
+    [InlineData("5282889F1A84CDD0D4656B83605BFB3E")]
+    [InlineData("CE57F905")]
+    [InlineData("DBB419FA")]
+    [InlineData("7340307E")]
     public void GameTuningRecommendations_MatchesFullAndShortIds(string gameId)
     {
         Assert.NotNull(GameTuningRecommendations.ForGameId(gameId));
         Assert.Null(GameTuningRecommendations.ForGameId("00000000"));
+    }
+
+    [Fact]
+    public void CompatibilityPanel_UsesConfiguredRecommendationInsteadOfBundledDefault()
+    {
+        CompatibilityInfo info = Assert.IsType<CompatibilityInfo>(
+            CompatibilityCatalog.Default.Find("Super Street Fighter II Turbo", null));
+        var settings = new AppSettings();
+        settings.SetGameConfigRecommendation(
+            "5282889F",
+            new GameTuningRecommendation(
+                CelTiming: CelTimingMode.OperaBusy,
+                Overscan: new CropInsets(1, 2, 3, 4)));
+
+        CompatibilityRecommendation configured = CompatibilityRecommendation.Create(
+            info,
+            "5282889F",
+            settings);
+        Assert.Equal(CelTimingMode.OperaBusy, configured.RecommendedCelTiming);
+        Assert.Equal(new CropInsets(1, 2, 3, 4), configured.RecommendedOverscan);
+
+        settings.SetGameConfigRecommendation("5282889F", null);
+        CompatibilityRecommendation removed = CompatibilityRecommendation.Create(
+            info,
+            "5282889F",
+            settings);
+        Assert.Null(removed.RecommendedCelTiming);
+        Assert.Null(removed.RecommendedOverscan);
+    }
+
+    [Fact]
+    public void Recommendation_SkipsExplicitOverscanOverrideAndStoredProfileRegion()
+    {
+        CompatibilityInfo info = Assert.IsType<CompatibilityInfo>(
+            CompatibilityCatalog.Default.Find("Eye of Typhoon, The", null));
+        CompatibilityRecommendation recommendation = CompatibilityRecommendation.Create(
+            info,
+            "F172CAB6");
+        var settings = new AppSettings();
+        GameSettingsOverrides.Set(settings, "F172CAB6", "overscan", "0,0,0,0");
+
+        CompatibilityApplyResult result = recommendation.Apply(settings, "F172CAB6");
+
+        Assert.Contains("overscan", result.Skipped, StringComparer.Ordinal);
+        Assert.Null(settings.GetGameProfile("F172CAB6")?.Overscan);
+
+        CompatibilityInfo crashInfo = Assert.IsType<CompatibilityInfo>(
+            CompatibilityCatalog.Default.Find("Crash 'n Burn", null));
+        CompatibilityRecommendation crashRecommendation = CompatibilityRecommendation.Create(
+            crashInfo,
+            "F3AF1B13");
+        var withProfile = new AppSettings();
+        withProfile.SetGameProfile("F3AF1B13", new GameProfile { Region = VideoRegion.Pal1 });
+
+        CompatibilityApplyResult profileResult = crashRecommendation.Apply(withProfile, "F3AF1B13");
+
+        Assert.Contains("region", profileResult.Skipped, StringComparer.Ordinal);
+        Assert.Null(withProfile.GetRegionOverride("F3AF1B13"));
+        Assert.Equal(VideoRegion.Pal1, withProfile.GetGameProfile("F3AF1B13")!.Region);
+        Assert.Equal(
+            VideoRegion.Pal1,
+            withProfile.CreateEffectiveForGame("F3AF1B13").Region);
     }
 
     [Fact]

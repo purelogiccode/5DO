@@ -76,8 +76,8 @@ A positional disc path or `--disc <path>` opens and auto-starts the game. See
 
 ### Is there a download?
 
-Yes - **v1.25.1** is available on
-[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.25.1). There are
+Yes - **v1.28.3** is available on
+[GitHub Releases](https://github.com/purelogiccode/5DO/releases/tag/v1.28.3). There are
 five bundles: Windows x64/arm64 and Linux x64/arm64 ZIP/tar.gz archives, plus a macOS
 arm64 DMG. Windows also has unsigned x64/arm64 setup installers, and Linux has
 `.deb`, `.rpm`, AppImage, and Flatpak downloads. Each bundle contains both the desktop
@@ -127,22 +127,42 @@ game. This can look like a freeze in games such as *AutoBahn Tokio*, which waits
 Press **Enter**, then **Z** to choose a mode. Both bindings can be changed in
 **Settings > Input Bindings...**; see [Controls](UserGuide.md#controls).
 
+*Super Street Fighter II Turbo* and *Super Street Fighter II X* are different: the 3DO
+versions use the **X** button (**Backspace** by default) to bypass the demo and confirm
+menu selections; **P** pauses during a match. If only the P binding was changed, use
+**Backspace** (3DO X) at the title screen to open the mode menu.
+
 ### Why does AutoBahn Tokio slow down during its attract intro?
 
 The attract race scene is CEL-heavy and relies on the 3DO's CEL busy timing. With
-**Apply the 4DO per-game fixes automatically** enabled (the default), 5DO applies a
+**Apply built-in per-game fixes and configuration automatically** enabled (the default), 5DO applies a
 per-game recommendation of **ARM60 datasheet timing + CEL Opera busy timing** for
 AutoBahn Tokio, which keeps the intro smooth at ~60 fps. If you disabled automatic fixes
 or saved a per-game profile, open **Disc > Compatibility...** and apply the recommended
-settings, or set **ARM timing** and **CEL timing** in **Settings > Emulation**.
+settings, or set **ARM timing** and **CEL timing** in **Disc > Per-Game Settings...**
+(or globally in **Settings > Emulation**).
 
 ### Why does Eye of Typhoon show a narrow glitch on the left, right, or bottom edge?
 
-The game draws into outer pixels that a CRT's overscan normally hides; the same strip
-appears in the reference emulator. 5DO recommends a **4-pixel left, 4-pixel right, and
-4-pixel bottom overscan crop** for The Eye of Typhoon when automatic fixes are enabled.
-Apply it from **Disc > Compatibility...** or adjust the per-game overscan in **Disc >
-Per-Game Settings...** (also available by right-clicking the game in the library).
+The game draws into outer pixels that a CRT's overscan normally hides; the snow stage's
+stale right strip extends 9 native pixels from the edge and the bottom strip extends 6
+native pixels. 5DO recommends a **4-pixel left, 9-pixel right, and 6-pixel bottom
+overscan crop** for The Eye of Typhoon when automatic fixes are enabled. Apply it from
+**Disc > Compatibility...** or adjust the per-game overscan in **Disc > Per-Game
+Settings...** (also available by right-clicking the game in the library).
+
+### How do I fix a small audio/video synchronization mismatch?
+
+Use **Settings > Emulation > Audio sync** (also in **Settings > Audio**) for a global host
+audio offset from -512 to 512 milliseconds. Positive values delay audio playback; negative
+values advance it. For a single title, open **Disc > Per-Game Settings...** and set
+**Audio playback sync (ms)** (or run
+`5do settings game set --game <gameId|disc> --audio-sync -20`). If audio trails the video,
+start with a small negative value such as `-20`; if audio leads, start with a small
+positive value. The override is stored per game and wins over the global default and a
+stored game profile. Clearing the field restores the default. Changes recreate the host
+OpenAL output without resetting the machine or changing emulation speed, save states, or
+frame hashes.
 
 ### Does 5DO support PAL games?
 
@@ -208,7 +228,8 @@ frames and save states are unchanged.
 ### Where are saves, screenshots, and logs?
 
 Under the 5DO data directory shown in **Settings > Paths** or **About**, unless portable
-mode is active. Typical Windows location:
+mode is active. **Settings > Open Settings Folder** opens the active data directory in
+your file manager. Typical Windows location:
 
 ```text
 %LOCALAPPDATA%\5DO\

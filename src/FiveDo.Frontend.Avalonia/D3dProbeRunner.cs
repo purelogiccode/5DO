@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using FiveDo.Core;
 using FiveDo.Diagnostics;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Video;
 using FiveDo.Video.Direct3D;
 
@@ -21,14 +22,16 @@ internal static class D3dProbeRunner
 
     /// <summary>Runs one probe request.</summary>
     /// <param name="options">Probe options.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>Process exit code: 0 on success, 2 on failure.</returns>
-    internal static int Run(D3dProbeOptions options)
+    internal static int Run(D3dProbeOptions options, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return options.Window ? RunWindow(options) : RunOffscreen(options);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        return options.Window ? RunWindow(options, log) : RunOffscreen(options, log);
     }
 
-    private static int RunOffscreen(D3dProbeOptions options)
+    private static int RunOffscreen(D3dProbeOptions options, IAppLogger logger)
     {
         var frame = new VdlFrame();
         SyntheticVdlFrame.Initialize(frame);
@@ -41,7 +44,7 @@ internal static class D3dProbeRunner
         byte[]? capturedPixels = null;
         try
         {
-            renderer = new Direct3D11Renderer
+            renderer = new Direct3D11Renderer(logger)
             {
                 Settings = new RendererSettings
                 {
@@ -119,7 +122,7 @@ internal static class D3dProbeRunner
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Error(exception, "Direct3D 11 probe failed.");
+            logger.Error("Direct3D 11 probe failed.", exception);
             try
             {
                 GlProbeReport report = BuildReport(
@@ -140,7 +143,7 @@ internal static class D3dProbeRunner
             }
             catch (Exception reportException) when (reportException is IOException or UnauthorizedAccessException)
             {
-                Serilog.Log.Error(reportException, "Direct3D 11 probe report failed.");
+                logger.Error("Direct3D 11 probe report failed.", reportException);
             }
 
             return 2;
@@ -151,7 +154,7 @@ internal static class D3dProbeRunner
         }
     }
 
-    private static int RunWindow(D3dProbeOptions options)
+    private static int RunWindow(D3dProbeOptions options, IAppLogger logger)
     {
         var frame = new VdlFrame();
         SyntheticVdlFrame.Initialize(frame);
@@ -166,7 +169,7 @@ internal static class D3dProbeRunner
         try
         {
             window = new Win32ProbeWindow(options.Width, options.Height);
-            renderer = new Direct3D11Renderer
+            renderer = new Direct3D11Renderer(logger)
             {
                 Settings = new RendererSettings
                 {
@@ -245,7 +248,7 @@ internal static class D3dProbeRunner
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Error(exception, "Direct3D 11 window probe failed.");
+            logger.Error("Direct3D 11 window probe failed.", exception);
             try
             {
                 GlProbeReport report = BuildReport(
@@ -266,7 +269,7 @@ internal static class D3dProbeRunner
             }
             catch (Exception reportException) when (reportException is IOException or UnauthorizedAccessException)
             {
-                Serilog.Log.Error(reportException, "Direct3D 11 window probe report failed.");
+                logger.Error("Direct3D 11 window probe report failed.", reportException);
             }
 
             return 2;

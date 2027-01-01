@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace FiveDo.Host;
+namespace FiveDo.Host.Covers;
 
 /// <summary>
 /// Normalizes cover and game names and compares them with exact, token, and

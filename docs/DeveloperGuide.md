@@ -12,8 +12,9 @@ for porting rules, see [`PortingNotes.md`](PortingNotes.md); for tests, see
 
 ```text
 src/
-  FiveDo.Core/               contracts, value types, constants, state primitives, logging
-  FiveDo.Cpu/                ARM60 interpreter, decoder, ALU, shifter, disassembler, SWI HLE
+  FiveDo.Core/               contracts, value types, constants, state primitives, logging abstraction
+  FiveDo.Platform/           portable/profile paths and cross-process instance lock
+  FiveDo.Cpu/                ARM60 interpreter, optional managed IL JIT, decoder, ALU, shifter, disassembler, SWI HLE
   FiveDo.Memory/             DRAM/VRAM, ROM banks, NVRAM, CPU address bus
   FiveDo.Madam/              registers, CEL engine, pixel decode/process/project, matrix
   FiveDo.Clio/               registers, timers, FIFOs, DMA, interrupts, XBUS/DSP windows
@@ -22,6 +23,7 @@ src/
   FiveDo.Video/              VDLP, frame assembly, mailbox, CPU presenter, viewport
   FiveDo.Video.OpenGL/       OpenGL/GLES presenter, shaders, filters, swap interval
   FiveDo.Video.Vulkan/       optional Vulkan presenter, Win32 swapchain surface, SPIR-V shaders
+  FiveDo.Video.Direct3D/     optional Direct3D 11 presenter and Media Foundation H.264 encoder
   FiveDo.Xbus/               XBUS controller and device slots
   FiveDo.Cdrom/              MEI CD-ROM device
   FiveDo.Storage/            ISO/BIN/CUE/CHD/CDI/NRG and ZIP/7z, BIOS/NVRAM, game database, prefetch
@@ -29,14 +31,17 @@ src/
   NRGSharp/                  Nero NRG container reader
   FiveDo.Audio/              ring, WAV, OpenAL, limiter, tap, analysis
   FiveDo.Input/              controller state, PBUS, profiles, scripts, gamepad mapper
-  FiveDo.Diagnostics/        PNG/frame dumps, tracing, timing, benchmark gates
+  FiveDo.Diagnostics/        PNG/frame dumps, tracing, timing, benchmark gates, Serilog adapter
   FiveDo.Machine/            composition root, frame loop, Quartz scheduler
   FiveDo.Cheats/             per-game cheat parser, engine, and JSON document store
   FiveDo.Tas/                TAS movie container, record/replay, branching, verification, input timeline
   FiveDo.Scripting/          Sandboxed Lua input scripting (MoonSharp)
-  FiveDo.Host/               core runner, pacing, settings, slots, library, fixes, autopilot, cheats
+  FiveDo.Achievements/       RetroAchievements client, managed evaluator, offline queues
+  FiveDo.Lobby.Protocol/     shared lobby protocol contracts
+  FiveDo.Localization/       UI locale catalogs and translation lookup
+  FiveDo.Host/               session bootstrap, presentation pipeline, settings persistence, library, netplay, updates, IPC, fixes, autopilot
   FiveDo.Cli/                headless commands and JSON contracts
-  FiveDo.Frontend.Avalonia/  desktop shell, video surface, dialogs, GPU probe
+  FiveDo.Frontend.Avalonia/  desktop shell, video surfaces, dialogs, GPU probe
 tests/FiveDo.Tests/          xUnit suite, one folder per subsystem
 benchmarks/FiveDo.Benchmarks custom frame benchmark and CI gate
 packaging/                   bundle/archive, Windows/Linux/macOS installer scripts, desktop entry
@@ -49,32 +54,35 @@ docs/                        this documentation set
 ## 2. Dependency graph
 
 ```text
-FiveDo.Frontend.Avalonia ---> FiveDo.Host
-        |                         |
-        +--> FiveDo.Video.OpenGL  +--> FiveDo.Machine
-                                  +--> FiveDo.Cheats
-                                  +--> FiveDo.Tas
-                                  +--> FiveDo.Storage
-                                  +--> FiveDo.Audio
-                                  +--> FiveDo.Input
-                                  +--> FiveDo.Video
-                                  +--> FiveDo.Diagnostics
-                                  +--> FiveDo.Core
+FiveDo.Frontend.Avalonia ---> FiveDo.Host, FiveDo.Platform, FiveDo.Lobby.Protocol,
+        |                    FiveDo.Tas, FiveDo.Localization, Video.OpenGL,
+        |                    Video.Vulkan, Video.Direct3D
+        +--> FiveDo.Video.OpenGL / Video.Vulkan / Video.Direct3D
+FiveDo.Host ---------------> FiveDo.Platform, FiveDo.Core, FiveDo.Machine,
+                             FiveDo.Achievements, FiveDo.Cheats, FiveDo.Storage,
+                             FiveDo.Audio, FiveDo.Input, FiveDo.Lobby.Protocol,
+                             FiveDo.Video, FiveDo.Video.Direct3D, FiveDo.Diagnostics
 
-FiveDo.Cli ----------------> FiveDo.Host
+FiveDo.Cli ----------------> FiveDo.Host, FiveDo.Platform, FiveDo.Scripting,
+                             FiveDo.Tas, FiveDo.Localization
+
+FiveDo.Platform -----------> FiveDo.Core
+FiveDo.Achievements -------> FiveDo.Core, FiveDo.Storage
+FiveDo.Cheats -------------> FiveDo.Machine, FiveDo.Input, FiveDo.Platform
+FiveDo.Input --------------> FiveDo.Core, FiveDo.Platform
+FiveDo.Storage ------------> FiveDo.Core, FiveDo.Platform (+ CHDSharp, CDISharp, NRGSharp)
+FiveDo.Diagnostics -------> FiveDo.Core, FiveDo.Cpu, FiveDo.Platform (+ Serilog)
 
 FiveDo.Machine ------------> Core, Cpu, Memory, Madam, Clio, Dsp, Sport,
                              Video, Xbus, Cdrom, Diagnostics
 
 FiveDo.Video.OpenGL -------> Core, Video
-FiveDo.Storage ------------> Core (+ CHDSharp)
+FiveDo.Video.Vulkan -------> Core, Video
+FiveDo.Video.Direct3D -----> Core, Video
 FiveDo.Audio --------------> Core (+ Silk.NET.OpenAL)
-FiveDo.Input --------------> Core
-FiveDo.Cheats ------------> Machine, Input
-FiveDo.Tas --------------> Core, Input
-FiveDo.Scripting --------> Core, Input, Tas, MoonSharp
+FiveDo.Tas ---------------> Core, Input
+FiveDo.Scripting ----------> Core, Input, Tas, MoonSharp
 FiveDo.Video --------------> Core
-FiveDo.Diagnostics --------> Core
 FiveDo.Memory -------------> Core
 FiveDo.Cpu ----------------> Core
 FiveDo.Madam --------------> Core
@@ -91,9 +99,13 @@ FiveDo.Cdrom --------------> Core
 2. No chip references another chip; they communicate through Core interfaces and are
    wired by `FiveDo.Machine`.
 3. The core is platform-neutral: no UI, file I/O, wall clock, or native interop in
-   `Core`/chips. `FiveDo.Host` and frontends own the outside world.
+   `Core`/chips. `FiveDo.Platform`, `FiveDo.Host`, and frontends own host filesystem and
+   outside-world policy.
 4. `FiveDo.Video.OpenGL` consumes `VdlFrame` only; it never touches emulated state.
 5. The CLI and desktop both consume `FiveDo.Host`; neither is referenced by the core.
+6. `FiveDo.Host` modules (`Ipc`, `Netplay`, `Debugging`, `Osd`, `Rewind`, `Presentation`,
+   `Session`) have explicit namespaces and are guarded by
+   `tests/FiveDo.Tests/Architecture`.
 
 ---
 
@@ -101,7 +113,8 @@ FiveDo.Cdrom --------------> Core
 
 | Project | Responsibility | Key types | References |
 |---|---|---|---|
-| `FiveDo.Core` | Contracts, shared types, constants, fix mode, logging, state primitives | `IAddressBus`, `IRam`, `ICpuBackend`, `IInterruptSink`, `IFrameSink`, `IAudioSink`, `IPbusSource`, `IDiscSource`, `IXbusDevice`, `IVdlp`, `IMadamBus`, `VdlFrame`, `VdlLine`, `FrameBuffer`, `FixMode`, `EmulatorTuning`, `IStateReader/Writer`, `StateFormat`, `StateSectionIds` | none |
+| `FiveDo.Core` | Contracts, shared types, constants, fix mode, logging abstraction, state primitives | `IAddressBus`, `IRam`, `ICpuBackend`, `IInterruptSink`, `IFrameSink`, `IAudioSink`, `IPbusSource`, `IDiscSource`, `IXbusDevice`, `IVdlp`, `IMadamBus`, `IAppLogger`, `VdlFrame`, `VdlLine`, `FrameBuffer`, `FixMode`, `EmulatorTuning`, `IStateReader/Writer`, `StateFormat`, `StateSectionIds` | none |
+| `FiveDo.Platform` | Portable/profile data paths and cross-process instance lock | `PortablePaths`, `InstanceLock` | Core |
 | `FiveDo.Cpu` | ARM60 interpreter, optional managed IL JIT, decoder, ALU, shifter, disassembler, Portfolio OS SWI HLE | `Arm60`, `Arm60State`, `ArmDecoder`, `ArmAlu`, `ArmBarrelShifter`, `ArmDisassembler`, `ArmSwiHle` | Core |
 | `FiveDo.Memory` | RAM/ROM/NVRAM, word-swapped representation, mirrors, bus decode | `FiveDoMemory`, `Ram`, `RomBank`, `Nvram` | Core |
 | `FiveDo.Madam` | MADAM registers, CEL engine, pixel decoder/processor/projector, matrix, PLUT, PBUS | `Madam`, `CelEngine`, `CelBitReader`, `PixelDecoder`, `PixelProcessor`, `Projector`, `CelRasterizer`, `CelGeometry`, `CcbParser` | Core |
@@ -111,6 +124,7 @@ FiveDo.Cdrom --------------> Core
 | `FiveDo.Video` | VDLP display-list parser, line/frame assembly, CPU oracle, mailbox, viewport, CPU fallback, shared HQx rule table, CPU reference filter, and MMPX CPU reference filter | `Vdlp`, `FrameAssembler`, `GpuPalette`, `VdlFrameUploader`, `VdlFrameMailbox`, `ViewportCalculator`, `CpuVideoRenderer`, `RendererSettings`, `IVideoRenderer`, `HqxFilter`, `HqxRuleTable`, `MmpxFilter` | Core |
 | `FiveDo.Video.OpenGL` | Desktop GL/GLES presenter, two-stage palette/scale, filters, shaders, swap interval | `OpenGlRenderer`, `OpenGlCapabilities`, `SwapInterval`, `Shaders`, `GlContextAdapter`, `OffscreenRenderTarget` | Core, Video, Silk.NET.OpenGL |
 | `FiveDo.Video.Vulkan` | Optional offscreen Vulkan 1.0 presenter, build-time SPIR-V palette/scale/HQx/MMPX/xBR/FSR shaders, accurate/nearest/sharp-bilinear/bicubic/CRT/xBR/FSR/HQx/MMPX, readback | `VulkanOffscreenRenderer`, generated `VulkanShaders` | Core, Video, Silk.NET.Vulkan |
+| `FiveDo.Video.Direct3D` | Optional Windows Direct3D 11 renderer and Media Foundation hardware H.264 encoder for GPU MP4 recording | `Direct3D11Renderer`, `Direct3D11GpuMp4Encoder` | Core, Video, Vortice |
 | `FiveDo.Xbus` | XBUS controller, device slots, poll/status/data FIFOs | `Xbus` | Core |
 | `FiveDo.Cdrom` | MEI CD-ROM command state machine, TOC/MSF/LBA, sector streaming | `CdromDevice` | Core |
 | `FiveDo.Storage` | ISO/BIN/CUE/CHD/CDI/NRG and ZIP/7z readers, prefetch, BIOS/NVRAM, volume header, game ID/database | `IsoImage`, `BinImage`, `CueSheet`, `ChdDiscImage`, `CdiDiscImage`, `NrgDiscImage`, `ArchiveDiscImage`, `PrefetchingDiscSource`, `DiscImageFactory`, `BiosImage`, `NvramImage`, `VolumeHeader`, `GameId`, `GameDatabase`, `GameDatabaseScanner`, `GameDatabaseNameParser` | Core, CHDSharp, CDISharp, NRGSharp, SharpCompress |
@@ -121,9 +135,12 @@ FiveDo.Cdrom --------------> Core
 | `FiveDo.Cheats` | Per-game cheat parser, typed/conditional/button engine, atomic JSON store | `CheatSet`, `CheatEntry`, `CheatDocument`, `CheatStore` | Machine, Input |
 | `FiveDo.Tas` | TAS movie container, recorder/playback PBUS sources, branch/trim editor, frame/PC/state verifier | `MovieFile`, `Movie`, `MovieHeader`, `MovieRecorder`, `MoviePbusSource`, `MovieEditor`, `MovieVerifier` | Core, Input |
 | `FiveDo.Scripting` | Sandboxed Lua input scripting and frame/button emission | `LuaInputScript` | Core, Input, Tas, MoonSharp |
-| `FiveDo.Host` | Core thread/pacing, slow motion, settings, BIOS/disc/NVRAM loading, audio/input backends, save slots, library, fixes, autopilot | `CoreRunner`, `AudioFramePacer`, `AppSettings`, `AppSettingsStore`, `NvramStore`, `SaveStateSlotManager`, `StateInspector`, `GameLibraryScanner`, `GameCompatibility`, `MemoryPatch`, `RoadRashAutopilot` | Core, Machine, Storage, Audio, Input, Video, Diagnostics |
-| `FiveDo.Cli` | Headless commands, JSON contracts | `Program`, `CliJsonModels` | Host |
-| `FiveDo.Frontend.Avalonia` | Desktop shell, library, settings, input, save slots, logs, donation banner, GPU probes | `MainWindow`, `VideoSurface`, `SettingsWindow`, `InputBindingsWindow`, `SaveSlotsWindow`, `LogsWindow`, `WelcomeWindow`, `DonationEmailWindow`, `GlProbeWindow`, `GlProbeOptions`, `VkProbeRunner`, `VkProbeOptions`, `GlBackendOption`, `PlatformGamepadBackend` | Host, Video.OpenGL, Video.Vulkan, Avalonia |
+| `FiveDo.Achievements` | RetroAchievements client, managed evaluator, offline queues, progress and hashing | `RetroAchievementsService`, `RetroAchievementsClient`, `ThreeDoHasher` | Core, Storage |
+| `FiveDo.Lobby.Protocol` | Shared lobby protocol contracts and room/session wire types | lobby protocol models | none |
+| `FiveDo.Localization` | UI locale catalogs and translation lookup | localization catalogs | none |
+| `FiveDo.Host` | Core thread/pacing, session bootstrapper, presentation pipeline, transactional settings persistence, slow motion, settings, BIOS/disc/NVRAM loading, audio/input backends, save slots, library, covers, updates, netplay, IPC, fixes, autopilot | `CoreRunner`, `AudioFramePacer`, `GameSessionBootstrapper`, `EmulationSession`, `PresentationController`, `PresentationFramePipeline`, `SettingsPersistence`, `AppSettings`, `AppSettingsStore`, `SaveStateSlotManager`, `GameLibraryScanner`, `UpdateChecker`, `IpcControlServer` | Platform, Core, Machine, Achievements, Cheats, Storage, Audio, Input, Lobby.Protocol, Video, Video.Direct3D, Diagnostics |
+| `FiveDo.Cli` | Headless commands, JSON contracts | `Program`, `CliJsonModels` | Host, Platform, Scripting, Tas, Localization |
+| `FiveDo.Frontend.Avalonia` | Desktop shell, library, settings, input, save slots, logs, donation banner, GPU probes, video surfaces | `MainWindow`, `VideoSurface`, `VulkanVideoSurface`, `Direct3DVideoSurface`, `SettingsWindow`, `InputBindingsWindow`, `SaveSlotsWindow`, `LogsWindow`, `WelcomeWindow`, `GlProbeOptions`, `VkProbeRunner`, `D3dProbeRunner`, `PlatformGamepadBackend` | Host, Platform, Lobby.Protocol, Tas, Video.OpenGL, Video.Vulkan, Video.Direct3D, Localization, Avalonia |
 | `FiveDo.Tests` | Unit/integration/golden/CLI/frontend tests | subsystem fixtures, ARM test assembler/rig, fake chips/MMIO, PNG writer | all production projects |
 | `FiveDo.Benchmarks` | Synthetic/real-content frame benchmark, gate, baseline | `Program` | Cpu, Madam, Dsp, Diagnostics, Machine, Storage, Video |
 | `FiveDo.DiffHarness` | 5DO vs OperaCore differential runs, manifests, allowlists, reports, baseline gate | `Program`, `DiffManifestLoader`, `DiffComparer`, `OperaCoreHost`, `DiffReportWriter` | Core, Video, Audio, Input, Storage |
@@ -350,9 +367,10 @@ lines from the current VDLP state for the optional multitask path.
   fast-forward, Space toggles fast-forward, and F1 connects or disconnects the Gamegun.
   F11 and Alt+Enter work from the library,
   and Escape leaves fullscreen before the pause action runs. `EscapeQuitPolicy`
-  turns Escape into a two-step shortcut: pause first, close the shell on the next
-  press while still paused. It is disarmed when emulation resumes or stops, when the
-  quick menu opens, and when the window loses focus. F6/F7 change slots;
+  tracks the three-step shortcut: pause first, stop the game and open the library on the
+  second press, and close the shell on the third. It is disarmed when emulation resumes or
+  stops through another action, when the quick menu opens, and when the window loses
+  focus. F6/F7 change slots;
   F9 steps one frame through `CoreRunner.StepFrame` and leaves emulation paused.
 
 ### Diagnostics
@@ -375,17 +393,21 @@ lines from the current VDLP state for the optional multitask path.
 
 - `CoreRunner` owns the core thread; all machine access goes through `Invoke`.
 - `AudioFramePacer` derives the period from samples; 60 Hz fallback; 50-70 clamp.
-- `AppSettings`/`AppSettingsStore` are source-generated JSON, atomic writes.
+- `AppSettings`/`AppSettingsStore`/`SettingsPersistence` are source-generated JSON with atomic writes; failed multi-file saves roll back config writes, settings.json still persists when one per-game file fails, secrets are written after the file transaction, profile imports can prune stale configs, and per-game seed/cleared-override precedence is preserved.
 - `NvramStore` 250 ms debounce, atomic writes, `.bad` on corruption.
-- `SaveStateSlotManager` slots/metadata/thumbnails; state header authoritative.
-  `SaveSlotQuery` is the presentation-only filter/search/sort layer for the slot window.
+- `SaveStateSlotManager` manages slots/metadata/thumbnails per game under
+  `<save directory>/<GAMEID>/`; `StateInspector` reads headers, and `SaveStateLayout`
+  resolves scoped directories and migrates legacy flat slots. `SaveSlotQuery` is the
+  search/filter/sort layer for the slot window.
 - `GameLibraryScanner` extensions/depth/cover art.
 - `GameCompatibility` maps 4DO IDs to fix bits.
 - `RoadRashAutopilot` is a test harness; do not generalize it without evidence.
 
 ### CLI
 
-- `Program` dispatches commands; `ParsedOptions` parses `--name value`/flags.
+- Every CLI command lives in its own `internal static class *Command` with
+  `using static FiveDo.Cli.Program;`; `Program` dispatches and keeps shared
+  parsing/session helpers. `ParsedOptions` parses `--name value`/flags.
 - JSON contracts are source-generated in `CliJsonModels.cs`.
 - Most JSON is camelCase; `state inspect`/`state slots` are PascalCase.
 - Exit codes 0/1/2; benchmark 3/4.
@@ -393,7 +415,22 @@ lines from the current VDLP state for the optional multitask path.
 
 ### Frontend
 
-- `MainWindow` owns the shell, session lifecycle, settings, library, logs, screenshots.
+- `MainWindow.axaml.cs` owns shell startup, view/window switching, and shutdown; domain
+  handlers live in `MainWindow.*.cs` partials (media, session, save-state, capture,
+  library, dialogs, viewers, settings, overlay, presentation, machine, input, IPC,
+  netplay, debug). `DisplayRefreshController` owns display refresh, VRR,
+  frame-interpolation state, and renderer policy; `LibraryController` owns library
+  filter/sort/paging state and selection sync; `SaveStateController` owns slot/autosave
+  managers and scheduling decisions; `GameSessionController` owns run/session flags and
+  ordered start/pause/stop/reset transitions; `CaptureController` owns recording
+  state, capture gates, movie boundary decisions, and screenshot planning;
+  `OverlayController` owns cadence/overlay windows and formatting; `InputController`
+  owns pointer/held-key/gamepad routing state;
+  `AudioOutputController` owns live
+  OpenAL output and device notices;
+  `ViewerSnapshotBroker<T>` owns viewer snapshot handoff; `PresentationController`,
+  `PresentationFramePipeline`, `CpuFrameSurface`, and `OsdOverlayPresenter` own
+  presentation state and loops.
 - `VideoSurface` hosts the GL context and `OpenGlRenderer`.
 - `CpuVideoRenderer` + `WriteableBitmap` fallback.
 - `SettingsWindow`, `InputBindingsWindow`, `SaveSlotsWindow`,
@@ -471,7 +508,19 @@ last millisecond; a >100 ms stall resyncs rather than chasing the past.
 - **Logging:** Serilog with levels/categories. `LoggingSetup` configures rolling
   files, the in-memory viewer, stderr (desktop), and the bug-report sink. The
   desktop uses `InMemorySerilogSink` (4000 entries). The CLI keeps stdout/stderr
-  for its JSON/product contract and writes diagnostics to the file/API.
+  for its JSON/product contract and writes diagnostics to the file/API. Services
+  such as `UpdateChecker`, `CoreRunner`, `GameDataService`, the settings stack,
+  library scanner, metadata/state stores, metadata catalog client, BIOS/disc/NVRAM/
+  save-state helpers, update services, and IPC server accept a
+  `FiveDo.Core.IAppLogger`; `SerilogAppLogger` is the adapter used at the host
+  composition edge, resolves the process logger lazily so pre-initialization adapters
+  still reach configured sinks, maps Fatal crashes, and bug reports fall back to
+  `Category` when `SourceContext` is absent; template overloads on `IAppLogger` preserve
+  structured Serilog-style messages without a Serilog logger type. No source outside
+  `FiveDo.Diagnostics/Logging` calls the global Serilog facade or imports the Serilog
+  alias (enforced by architecture tests); only `FiveDo.Diagnostics` and the frontend
+  log viewer reference Serilog packages. Entry points and UI windows default to
+  `SerilogAppLogger.Create(...)` and accept/log through `IAppLogger`.
 - **State warnings:** `FiveDoMachine.StateWarnings` reports version/BIOS/unknown-section
   warnings; the CLI includes them in `run --json` and the UI logs them.
 - **Core faults:** `CoreRunner.Faulted` reports the exception; the thread stops and
@@ -488,7 +537,7 @@ last millisecond; a >100 ms stall resyncs rather than chasing the past.
 | Input backend | `IPbusSource`, `IGamepadBackend` | keyboard, scripted, XInput, evdev, IOKit HID |
 | Disc format | `IDiscSource` | ISO, BIN, CUE, CHD, CDI, NRG, ZIP/7z, prefetch wrapper |
 | Save state | `IStateReader`/`IStateWriter`, `IStateSection` | native `.tdos` sections |
-| CPU backend | `ICpuBackend` | ARM60 interpreter; optional IL JIT (not implemented) |
+| CPU backend | `ICpuBackend` | ARM60 interpreter (default/oracle); optional managed IL JIT (`Arm60.Jit.cs`) |
 | XBUS device | `IXbusDevice` | CD-ROM; future peripherals |
 | Renderer/filter | `IVideoRenderer`, shader variants | nearest, sharp-bilinear, bicubic, CRT, xBR, HQx, MMPX, FSR |
 | Logging | `Serilog.ILogger`, `ILogEventSink` | file, stderr, in-memory viewer, bug-report API |
@@ -633,11 +682,53 @@ CLI equivalents are in [`Diagnostics.md`](Diagnostics.md).
 | `Filters/` | `FiveDo.Video.OpenGL` shaders/filters |
 | `Worker.cpp` | `FiveDo.Host/CoreRunner`, `AudioFramePacer` |
 | `GameDatabase.xml` | `FiveDo.Storage/GameDatabase` (embedded resource) |
+| `GameConfigs/*.json` | `FiveDo.Host/GameConfigStore` and `GameTuningRecommendations` (loose `game-configs/` bundle files seeded into the user settings directory) |
 | Opera/libopera | Behavioral reference, not a source port; see [`ReferenceStrategy.md`](ReferenceStrategy.md) |
 
 ---
 
-## 15. Known architectural debt
+## 15. Per-game configuration files and seed updates
+
+Special-game seed files live in `src/FiveDo.Host/GameConfigs/<GAMEID>.json` and are
+copied loose (not embedded) into every release bundle's `game-configs/` directory by
+`packaging/package-bundle.ps1`. On startup `GameConfigStore.EnsureSeeded` copies each
+missing seed into `<data-directory>/game-configs/<GAMEID>.json` without overwriting an
+existing user file. Seeded copies and later saves preserve `notes`, `titleMatches`, and
+other unrecognized JSON fields; unchanged per-game files are not rewritten by unrelated
+global settings saves.
+
+To add a new special-game seed:
+
+1. Create `<8-character-game-id>.json` containing `schemaVersion: 1`,
+   `seedRevision: 1`, `gameId`, `title`, optional `titleMatches`, a `recommended`
+   object (`armTiming`, `celTiming`, and/or `overscan`), and optional `overrides` for a
+   seeded per-game default such as `audioSyncMilliseconds` (do not put user-specific
+   profiles in seeds). Include `notes` when useful.
+2. Add or update tests in `tests/FiveDo.Tests/Host/GameConfigStoreTests.cs` and
+   `CompatibilityCatalogTests.cs`, and record the title in `docs/Compatibility.md` §5.1.1.
+3. Run the tests and confirm `GameTuningRecommendations.BundledFilePaths` finds the file.
+
+To change an existing bundled recommendation:
+
+1. Edit that game's `recommended` section and/or add newly seeded `overrides` fields,
+   then increment `seedRevision`. Use `overrides` for a default that should have
+   per-game-override precedence (for example the 250 ms Street Fighter II audio sync).
+2. User files store `seedRecommendationHash`, the hash of the recommendation last seeded
+   into `recommended`. On startup, if the file's current `recommended` still matches
+   that hash, the new seed replaces it and both markers advance. If the user edited or
+   removed `recommended`, their version is preserved. Newly seeded `overrides` fields are
+   merged into currently unset override slots; existing user-set override values,
+   `profile`, `inputProfile`, `discPatchProfile`, and unknown fields are preserved.
+   The override merge runs once per seed revision, so clearing an applied override stays
+   cleared until a future revision.
+3. Older user files without seed markers are left untouched unless they exactly match a
+   known pre-release seed recommendation (recorded in
+   `GameConfigStore.LegacyUnmarkedRecommendations`) or the current seed recommendation;
+   that narrow migration upgrades the matching copy to the current revision and merges
+   new seeded overrides once while preserving unknown fields and user sections. Never
+   decrement or remove the marker from an existing release seed.
+
+## 16. Known architectural debt
 
 These are real, current limitations. Do not "fix" them casually without tests.
 
@@ -650,8 +741,11 @@ These are real, current limitations. Do not "fix" them casually without tests.
    and the uncompressed payloads remain ~10 MB for the stock layout and ~26 MB for the
    largest. Version-1 states are still readable. Further reductions (trimming duplicate
    mirrors or the ROM) are a format change.
-3. **Disc hash is warned, not enforced.** Loading a state from a different disc adds
-   a `StateWarnings` entry but still loads; the CLI and desktop surface the warning.
+3. **Disc hash is scoped per game in the desktop and warned only on raw loads.**
+   Per-game slot managers live under `<save directory>/<GAMEID>/` and refuse a state
+   whose header belongs to another game. The low-level `FiveDoMachine.LoadState` path
+   used by raw `--state-in` and manual imports adds a `StateWarnings` entry but still
+   loads; the CLI and desktop surface that warning.
 4. **`Renderer` and `OutputResolution` are honored at startup and when Settings is
    applied.** The shell can use OpenGL, Vulkan, or the CPU renderer; changing the
    backend recreates the active presenter without restarting emulation. Fixed output
@@ -670,8 +764,9 @@ These are real, current limitations. Do not "fix" them casually without tests.
    runs the real machine/CoreRunner/OpenAL path through the null and default playback
    devices; the 2026-11-10 10-minute soaks report 0 drops/0 underruns. See
    `Audio.md` §9.
-9. **No guest JIT.** The ARM60 interpreter is the only backend; `ICpuBackend` exists
-    for a future managed IL JIT.
+9. **The managed IL JIT is optional, not the default.** `Arm60.Jit.cs` implements the
+   experimental `CpuBackendKind.Jit` strategy behind `ICpuBackend`; the interpreter remains
+   the default and accuracy oracle. Native executable-memory JITs are out of scope.
 10. **`AudioPipeline` is not the live path.** It is a reusable host ring sink; the
     desktop/CLI live path uses `OpenAlAudioOutput` and `WavAudioSink` directly.
 12. **Custom aspect is edited as a numeric ratio.** `RendererSettings.CustomAspect`
@@ -686,7 +781,7 @@ These are real, current limitations. Do not "fix" them casually without tests.
 
 ---
 
-## 16. Related documents
+## 17. Related documents
 
 - [`Architecture.md`](Architecture.md) - design goals, composition, pipelines.
 - [`BuildAndTest.md`](BuildAndTest.md) - build/test/publish/CI.

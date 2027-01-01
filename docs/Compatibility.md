@@ -2356,7 +2356,7 @@ The published 1.28.3 Linux tarball SHA-256 values are
 ### 10.41 3DO M2 sibling core (research branch, 2027-01-01)
 
 The pure C# `FiveDo.M2` sibling core on `research/3do-m2-core` (latest commit
-`d1656570`, 245 M2 tests, 3,700 solution tests on the branch, machine state version 30)
+`d1656570`, merged with v1.28.3; 245 M2 tests, 4,045 solution tests, machine state version 30)
 is validated with local user-supplied MAME sets/CHDs, home BIOS, and prototype media;
 no copyrighted media is committed and media-gated tests skip cleanly when absent.
 The core is a standalone library/benchmark/test track and is **not yet integrated** into

@@ -37,6 +37,24 @@ public sealed class CliProcessTests
     }
 
     [Fact]
+    public void CliRuntimeConfig_EnablesReflectionJsonFallback()
+    {
+        string configPath = Path.Combine(AppContext.BaseDirectory, "FiveDo.Cli.runtimeconfig.json");
+        Assert.True(File.Exists(configPath), $"Missing CLI runtime config at {configPath}.");
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(configPath));
+        JsonElement properties = document.RootElement
+            .GetProperty("runtimeOptions")
+            .GetProperty("configProperties");
+
+        Assert.True(
+            properties.TryGetProperty(
+                "System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault",
+                out JsonElement reflection),
+            "The CLI runtime config must enable the reflection JSON fallback.");
+        Assert.True(reflection.GetBoolean());
+    }
+
+    [Fact]
     public void UnknownCommand_ReturnsTwo()
     {
         CliResult result = Invoke("not-a-command");
@@ -164,6 +182,67 @@ public sealed class CliProcessTests
             Assert.Contains("\"dsp\"", json, StringComparison.Ordinal);
             Assert.Contains("\"cdrom\"", json, StringComparison.Ordinal);
             Assert.Contains("\"memory\"", json, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Run_HardwareDumpWithTraceWriters_WritesBothOutputs()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "fivedo-cli-hardware-trace-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var biosPath = Path.Combine(directory, "bios.bin");
+            var hardwarePath = Path.Combine(directory, "hardware.json");
+            var clioReadTracePath = Path.Combine(directory, "clio-read.txt");
+            var clioTracePath = Path.Combine(directory, "clio.txt");
+            var clioTimerTracePath = Path.Combine(directory, "clio-timer.txt");
+            var fiqTracePath = Path.Combine(directory, "fiq.txt");
+            var cdTracePath = Path.Combine(directory, "cd.txt");
+            var cdRegisterTracePath = Path.Combine(directory, "cd-register.txt");
+            var celTracePath = Path.Combine(directory, "cel.txt");
+            var kprintPath = Path.Combine(directory, "kprint.txt");
+            var watchLowMemPath = Path.Combine(directory, "watch.txt");
+            File.WriteAllBytes(biosPath, new byte[1_048_576]);
+
+            CliResult result = Invoke(
+                "run",
+                "--bios",
+                biosPath,
+                "--frames",
+                "0",
+                "--clio-read-trace",
+                clioReadTracePath,
+                "--clio-trace",
+                clioTracePath,
+                "--clio-timer-trace",
+                clioTimerTracePath,
+                "--fiq-trace",
+                fiqTracePath,
+                "--cd-trace",
+                cdTracePath,
+                "--cd-register-trace",
+                cdRegisterTracePath,
+                "--cel-trace",
+                celTracePath,
+                "--kprint",
+                kprintPath,
+                "--watch-lowmem",
+                watchLowMemPath,
+                "--hardware-dump",
+                hardwarePath,
+                "--json");
+
+            Assert.Equal(0, result.Code);
+            Assert.True(File.Exists(hardwarePath));
+            Assert.Contains("\"clio\"", File.ReadAllText(hardwarePath), StringComparison.Ordinal);
+            Assert.True(File.Exists(clioReadTracePath));
         }
         finally
         {

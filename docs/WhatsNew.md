@@ -1,5 +1,294 @@
 # What's new in 5DO
 
+## 1.28.3 - 2026-12-27
+
+**Released:** 2026-12-27
+
+5DO 1.28.3 is a crash-report and dependency maintenance release on top of 1.28.2.
+Save-state formats and recorded compatibility baselines are unchanged.
+
+- **DirectInput shutdown crash (#71391).** The Windows DirectInput gamepad source now
+  records its background enumeration worker only after the thread has started, resets its
+  enumeration state if a start fails, and treats an unstarted worker as stopped when the
+  desktop shell shuts down. A worker that is the current thread still counts as running
+  so native DirectInput state is kept alive.
+- **CLI hardware dump with trace writers (#71386).** `run --hardware-dump` now detaches
+  every machine trace observer (CLIO read/timer/trace writers, CD and register traces, CEL
+  trace, FIQ trace handlers, KPRINT, and the RAM watch observer) before closing the trace
+  files, so the hardware snapshot can read CLIO registers without writing to a disposed
+  stream. The combined trace-writer and hardware-dump case is covered by a CLI regression
+  test.
+- **Secure-token process drain stability.** The secure-token helper allows 10 seconds for
+  a child process to finish while draining stdout and stderr concurrently, and its
+  regression fixture emits fewer lines to avoid slow-runner timeouts.
+- **Dependencies.** CHDSharp 1.7.10, Meziantou.Analyzer 3.0.365, and
+  Roslynator.Analyzers 5.1.1, with refreshed RID-agnostic lock files.
+- **1.28.2 fixes remain included.** The ReShade overlay mouse-input fix on the default
+  Windows DXGI flip-model OpenGL path (#34), the 1.28.1 three-step Escape flow and
+  crash-report fixes (#71232, #71195, #71231), and earlier 1.28.0/1.27.0 features carry
+  forward.
+
+Validation: **3,797/3,797 tests** in both Debug and Release, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode (0 results),
+`mkdocs --strict` plus the compatibility-site data check, and desktop `--smoke-test`
+(`FRONTEND SMOKE OK 1.28.3`). CI ([`52212232491`](https://github.com/purelogiccode/5DO/actions/runs/52212232491)),
+Docs ([`52212232489`](https://github.com/purelogiccode/5DO/actions/runs/52212232489)),
+CodeQL ([`52212232361`](https://github.com/purelogiccode/5DO/actions/runs/52212232361)),
+Scorecard ([`52212232358`](https://github.com/purelogiccode/5DO/actions/runs/52212232358)),
+and Platform runtime ([`52212232377`](https://github.com/purelogiccode/5DO/actions/runs/52212232377))
+passed on `d6c6a616`; the v1.28.3 tag release workflow
+([`52217462428`](https://github.com/purelogiccode/5DO/actions/runs/52217462428))
+published 19 assets including the five bundles, macOS DMG, Windows setup installers,
+Linux packages, and checksum manifests (17/17 `SHA256SUMS.txt` and 8/8
+`SHA256SUMS-linux.txt` verified).
+
+## 1.28.2 - 2026-12-22
+
+**Released:** 2026-12-22
+
+5DO 1.28.2 is a maintenance release on top of 1.28.1. Save-state formats and recorded
+compatibility baselines are unchanged.
+
+- **ReShade overlay mouse input on the DXGI flip-model OpenGL path (#34).** The WGL
+  drawable used by a local `opengl32.dll` proxy is now a visible child of the Avalonia
+  top-level window at the game-surface bounds, immediately behind the DXGI flip-model
+  present window. ReShade finds its render HWND among the top-level children with
+  `EnumChildWindows` and maps cursor coordinates with `ScreenToClient`, so moving the
+  mouse, drawing the overlay cursor, and clicking tabs or settings now work on the default
+  DXGI path as they do with `FIVEDO_GL_PRESENT=wgl`. The custom window procedure also uses
+  the Unicode `DefWindowProcW` entry point.
+- **Escape and crash-report fixes from 1.28.1 remain included.** The three-step Escape
+  flow, stopping-core save/load handling (#71232), and Netplay corrupt-disc error dialog
+  (#71195) carry forward, as does the OpenAL shutdown-warning classification (#71231).
+
+Validation: **3,792/3,792 tests** in both Debug and Release, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode (0 results),
+`mkdocs --strict` plus the compatibility-site data check, Windows `--gl-probe` with the
+local ReShade `opengl32.dll` proxy (`ok=true` on the DXGI flip-model + WGL swap-hook
+path), and desktop `--smoke-test` (`FRONTEND SMOKE OK 1.28.2`). Docs, CodeQL, Scorecard,
+and Platform runtime workflows passed on the release commit, and the CI run's macOS job
+was queued on GitHub-hosted runner capacity while all other CI jobs passed; the v1.28.2
+tag triggers the native release workflow that publishes the five bundles, macOS DMG,
+Windows setup installers, Linux packages, and checksum manifests.
+
+## 1.28.1 - 2026-12-22
+
+**Released:** 2026-12-22
+
+5DO 1.28.1 is a maintenance release on top of 1.28.0. Save-state formats and recorded
+compatibility baselines are unchanged.
+
+- **Three-step Escape shortcut.** The first press exits fullscreen (when active) and
+  pauses the game; the second stops the game and opens the game library; the third closes
+  5DO. The sequence resets on resume, a non-Escape stop, opening the quick menu, or
+  losing focus, and Escape in the library without the sequence still does nothing.
+- **Save/load while the core is stopping (#71232).** F5 save state, load state, the
+  save-slots dialog, and IPC save/load now catch `InvalidOperationException` from the
+  stopping core runner and report the failure in the status line/OSD instead of raising
+  an unhandled UI exception.
+- **Netplay disc hashing failures (#71195).** A CHD/sector read error while computing
+  netplay identity or content hash now shows a Netplay error dialog instead of escaping
+  the join handler as an unhandled exception. `NetplayDiscIdentity` covers readable and
+  failing discs with regression tests.
+- **OpenAL shutdown warning (#71231).** Already handled since v1.26.0: the one-second
+  fill-thread shutdown guard logs locally with `WithoutBugReport()` and no longer files a
+  crash report.
+
+Validation: **3,792/3,792 tests** in both Debug and Release, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode (0 results),
+`mkdocs --strict` plus the compatibility-site data check, and desktop `--smoke-test`
+(`FRONTEND SMOKE OK 1.28.1`). CI, Docs, CodeQL, Scorecard, and Platform runtime workflows
+pass on the release commit; the v1.28.1 tag triggers the native release workflow that
+publishes the five bundles, macOS DMG, Windows setup installers, Linux packages, and
+checksum manifests.
+
+## 1.28.0 - 2026-12-22
+
+**Released:** 2026-12-22
+
+5DO 1.28.0 is the Windows OpenGL presentation, pacing, and maintenance release on top of
+1.27.0. Save-state formats and recorded compatibility baselines are unchanged.
+
+- **Native Windows OpenGL child surface and DXGI flip-model presentation (issue #33).**
+  The Windows WGL renderer now owns a click-through native child HWND and its own WGL
+  3.3 context instead of sharing Avalonia's library window swapchain. When
+  `WGL_NV_DX_interop` is available, frames are copied into a shared Direct3D 11 texture
+  and presented through a `DXGI_SWAP_EFFECT_FLIP_DISCARD` swapchain (tearing enabled when
+  vsync is off, with a full-screen D3D11 blit that flips the bottom-up WGL framebuffer);
+  otherwise presentation falls back to WGL `SwapBuffers` on the child window. Local
+  `opengl32.dll` injectors such as ReShade keep their WGL swap hook through an off-screen
+  visible drawable while the processed frame is copied into the flip swapchain, and the
+  library UI prefers ANGLE when a local proxy is present so the effect only targets the
+  game surface. `FIVEDO_GL_PRESENT=auto|wgl|dxgi` overrides the path; `--gl-backend angle`
+  keeps the Avalonia ANGLE control.
+- **`--library` launch flag.** Opens the game library without auto-resuming the configured
+  last disc when no explicit disc argument is supplied; an explicit positional or
+  `--disc` path still opens and starts that disc.
+- **Presentation cadence and periodic input stalls.** `CoreRunner` submits each completed
+  frame before rewind-history/keyframe capture and `FrameCompleted` callbacks on both
+  normal and run-ahead paths. Windows DirectInput hot-plug re-enumeration every 10 seconds
+  now runs on a background worker and is applied on the next poll instead of blocking
+  `GetPbusData` on the emulation thread, removing the periodic ~45-50 ms long frame
+  without changing emulation, input state, or frame hashes.
+- **Deep-review fixes.** The IPC client accepts responses up to the 1 MiB response limit
+  instead of applying the 64 KiB request limit; orphan cheat cleanup recognizes the
+  32-character MD5 game-ID filenames the application writes; the secure-token helper
+  drains stdout and stderr concurrently with an effective timeout, and macOS Keychain
+  operations use the Security framework directly so the token is not exposed in process
+  arguments (with CLI fallback retained); `soak-to-docs.py` omits empty image links; and
+  `true2x-sweep.py` records the run mode and requires the requested captures when
+  resuming. Additional review fixes cover native OpenGL resize/visibility/ANGLE-fallback
+  lifecycle, ODE run-ahead/rewind startup, GPU renderer re-init/resize/Vulkan surface-loss
+  and GPU MP4 lifecycle races, MARIA packed-scale repeats, prefetched game patches and
+  patch precedence/validation, disc-cache cleanup, archive CUE probing, OpenAL fallback
+  switching and ring-reset synchronization, WAV tap overflow handling, diagnostics path
+  scrubbing, and macOS packaging Homebrew errors.
+- **Dependencies.** XenoAtom.ShaderCompiler.Build 2.0.0 (BSD-2-Clause), CHDSharp 1.7.9,
+  mkdocs-material 9.8.3, and pinned GitHub Actions updates (`github/codeql-action`
+  4.39.7, `actions/upload-pages-artifact` 5.0.1), with refreshed RID-agnostic package lock
+  files for 1.28.0.
+
+Validation: **3,788/3,788 tests** in both Debug and Release, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode (0 results),
+`mkdocs --strict` plus the compatibility-site data check, Windows `--gl-probe` parity for
+the DXGI flip-model, WGL fallback, local `opengl32.dll` proxy, and ANGLE paths, and
+desktop `--smoke-test` (`FRONTEND SMOKE OK 1.28.0`). CI, Docs, CodeQL, Scorecard, and
+Platform runtime workflows pass on the release commit; the v1.28.0 tag triggers the native
+release workflow that publishes the five bundles, macOS DMG, Windows setup installers,
+Linux packages, and checksum manifests.
+
+## 1.27.0 - 2026-12-20
+
+**Released:** 2026-12-20
+
+5DO 1.27.0 is the per-game configuration, per-game save-state, and audio-sync release on
+top of 1.26.0. Save-state formats and recorded compatibility baselines are unchanged.
+
+- **User-editable per-game config files and loose release seeds.** Per-game settings now
+  live at `<data-directory>/game-configs/<GAMEID>.json` instead of inside `settings.json`.
+  Each file stores optional `recommended` settings, user `overrides`, an optional saved
+  `profile`, an optional per-game `inputProfile`, and an optional `discPatchProfile`.
+  Release bundles ship loose `game-configs/*.json` seeds only for games that need special
+  configuration and copy missing seeds into the user settings folder without overwriting
+  edits. `seedRevision` and `seedRecommendationHash` let future releases update untouched
+  recommendations while preserving edited recommendations and all other user sections.
+  **Settings > Paths > Game configs** shows the current game's path and opens the folder;
+  Per-Game Settings adds **Open config file**; CLI adds `settings game path --game <id>`.
+- **Per-game save states and autosaves.** Slots and the rolling autosave now live under
+  `<save directory>/<GAMEID>/slot-NN.*` and
+  `<save directory>/<GAMEID>/autosave/slot-00.*`. Operations are scoped to the current
+  game, loads reject states from another game, and legacy flat slots/autosaves migrate
+  without overwriting. CLI `state slots` supports per-game filtering with `--game`.
+- **Expanded per-game emulation overrides and audio sync.** **Disc > Per-Game Settings...**
+  and `settings game show|set|clear` expose every emulation/presentation override,
+  including ARM/CLIO/CEL/CD timing, CPU clock, memory layout, CPU backend, random seed,
+  fix mode, high-resolution/true 2x, deinterlace, Opera DIPIR/soft reset, SWI HLE, CD-DA
+  volume/mute, run-ahead, frame delay, VRR, audio sync, active input devices, NVRAM
+  storage/version, and BIOS MD5. Audio playback sync spans -512..512 ms everywhere.
+- **Curated special-game configuration.** AutoBahn Tokio, The Eye of Typhoon, and the
+  Super Street Fighter II Turbo/X family apply their timing/overscan recommendations from
+  the editable per-game files when **AutoGameFixes** is enabled (on by default). Street
+  Fighter II gets a `16,8,16,8` native-pixel overscan crop hiding the 320x240 borders
+  around its 288x224 active image, Street Fighter II seeds a 250 ms per-game audio
+  playback sync override, and The Eye of Typhoon gets `4,0,9,6` to hide its snow-stage
+  stale right/bottom strips; **AutoGameFixes** remains changeable in Settings > Emulation.
+- **Library, input, cover, and settings fixes.** Infinite-scroll library with persisted
+  grid, list, and coverless-list layouts (`LibraryViewMode`); **Settings > Open Settings
+  Folder**; default Enter/Backspace key names
+  and legacy profile migration fix Street Fighter II's 3DO **P**/**X** controls; local
+  cover images always beat downloaded covers and cover cache stays with the active
+  settings profile; Per-Game Settings opens for the selected library game; auto-crop
+  remains opt-in and off by default.
+- **Review hardening for per-game configs and save states.** Per-game config files
+  preserve unknown fields such as `notes`/`titleMatches`, external edits survive unrelated
+  global saves, newer-schema files are backed up instead of rewritten, duplicate files
+  prefer the canonical filename, and legacy override setters stay synchronized with the
+  per-game JSON document. The Eye of Typhoon's snow-stage right-edge overscan was widened
+  from 4 to 9 native pixels with seed revision 2 and a narrow migration for untouched
+  pre-release seed copies. **Open config file** creates a file for unseeded games,
+  settings export/import is self-contained and no longer touches a sibling
+  `game-configs` folder, the Compatibility panel uses the configured `recommended`
+  section, the Continue shelf and all-games Save Slots view load the exact advertised
+  state, portable seed markers and malformed user configs are handled safely, and legacy
+  `state slots --game` runs the migration before listing. CLI `settings game` rejects
+  unknown options and requires `--all` or a named flag for `clear`, normalizes `gameId`
+  in JSON output, `state slots` text output prefixes the game directory when listing
+  all games, and Enter/Backspace aliases normalize in preview and conflict checks.
+- **Architecture hardening and final review.** The desktop shell is split into cohesive
+  domain partials with extracted `DisplayRefreshController`, `LibraryController`,
+  `SaveStateController`, `GameSessionController`, `CaptureController`,
+  `OverlayController`, `InputController`, `AudioOutputController`, and
+  `ViewerSnapshotBroker`; CLI commands are separate command classes; and services accept
+  injected `IAppLogger` instances through a lazy process-logger adapter. The post-
+  hardening review fixed presentation high-resolution/geometry refresh after state loads,
+  machine retuning when reopening or swapping discs, per-game override precedence over
+  stored profiles, true-2x flag reconciliation, settings persistence partial-save and
+  secret-order behavior, profile import validation/stale-config pruning, exported config
+  normalization, legacy seed/override precedence, cleared-override persistence, newer-
+  schema preservation, autosave game validation, normalized game IDs, local-cover cache
+  invalidation, per-game settings rollback on save failure, legacy BIOS override
+  preservation, lazy/fatal logging behavior, GPU renderer/MP4/RetroAchievements/CLI
+  logger wiring, capture await-state validation, and library paging reentrancy guards.
+
+Validation: **3,755/3,755 tests** in both Debug and Release, Debug/Release build
+0 warnings/0 errors, `dotnet format --verify-no-changes`, InspectCode 2026.3.2
+(0 results), `mkdocs --strict` plus the compatibility-site data check, and desktop
+`--smoke-test` (`FRONTEND SMOKE OK 1.27.0`) passed. The five-RID bundle verification
+from `bf78635b` (loose `game-configs/*.json` hashes, bundle CLI selftest 15/15, first-run
+seeding with SF2 250 ms audio sync, external-edit/seed-revision persistence, Eye of
+Typhoon legacy unmarked seed migration to `4,0,9,6`, CLI validation, and legacy
+migration) carries forward; the tagged v1.27.0 release workflow publishes the five
+bundles, macOS DMG, Windows setup installers, Linux packages, and checksum manifests.
+
+## 1.26.0 - 2026-12-18
+
+**Released:** 2026-12-18
+
+5DO 1.26.0 is the netplay, homebrew-debugging, GPU-recording, and TAS-quality release on
+top of 1.25.1. Save-state formats and recorded compatibility baselines are unchanged.
+
+- **Four-player netplay, read-only spectators, and encrypted transport.** Lockstep now
+  supports 2-4 players with a host-relayed star, per-player input delays, PBUS slot
+  assignment, read-only spectator slots, and host-state re-sync on reconnect. Lobby
+  protocol v2 adds host-star rendezvous/relay routing, signed/replay-protected UDP
+  control datagrams, and one-time challenge-response TCP relay authentication. Control,
+  state, input, hash, and chat traffic use ephemeral P-256 ECDH + HKDF + AES-256-GCM,
+  authenticated by the TLS-issued room secret in lobby sessions or a `--netkey <64-hex>`
+  pre-shared key for direct-IP sessions; HTTPS/WSS and redirect checks are enforced
+  unless `--allow-insecure-lobby` is explicit, and `--plaintext-lan` is the explicit
+  encryption opt-out. CLI adds `--players`, `--spectators`, `--spectator`, `--netkey`,
+  `--allow-insecure-lobby`, and `--plaintext-lan`. The desktop Netplay dialog remains the
+  two-player default path.
+- **ARM60 GDB remote stub.** `5do run --gdb <port>` and Settings > Automation host an
+  opt-in loopback `gdb-multiarch` Remote Serial Protocol server with ARM60 registers
+  (`r0`-`r15`, `cpsr`), CPU-visible memory, execution breakpoints, stepping, continue,
+  Ctrl-C interrupt, detach, and a standard `org.gnu.gdb.arm.core` description. While
+  attached, run-ahead is disabled and the interpreter path prevents JIT blocks from
+  skipping breakpoints. Settings schema 17 adds the stub switch and port.
+- **GPU zero-copy MP4 recording.** Windows Direct3D 11 can render offscreen frames into
+  a six-slot GPU texture ring and submit DXGI surfaces to a Media Foundation hardware
+  H.264 encoder (NVENC/QSV/AMF) with no per-frame CPU readback or raw-video pipe. Opt in
+  with `--record-backend gpu` or Settings > Video > Recording > MP4 backend (schema 18);
+  software codecs, unavailable encoders, and non-Windows hosts fall back automatically to
+  FFmpeg, and FFmpeg remains required for AAC muxing. Per-recording submit/encode/drop
+  and queue statistics appear in logs and CLI text/JSON.
+- **TAS movie quality pass.** Movie and timeline edits patch only the button bytes of
+  existing controller records, preserving PBUS chain packets and peripheral records,
+  and reject non-empty edits to slots without a controller record. Pointer-device
+  timeline entries are rejected explicitly. Desktop playback verifies at the exact
+  recorded frame boundary, reports missing completion evidence, and warns on mismatched
+  disc/BIOS metadata.
+- **Netplay and logging hardening.** Join frame accounting after reconnect now rebases on
+  the host state frame, multi-player chat is re-sequenced by the host to avoid leaf
+  sequence collisions, malformed read-only spectator traffic cannot terminate the
+  players' session, unauthenticated lobby punch datagrams cannot create or replace peer
+  mappings, and control-channel state exchange is bounded by the reconnect timeout.
+  Handled fallback/environmental warnings across the host, desktop, and CLI no longer
+  file bug reports while remaining in local logs.
+
+Validation: **3,460/3,460 tests**, Release build, format, InspectCode clean,
+`mkdocs --strict`, desktop smoke, and the CI/release workflows passed.
+
 ## 1.25.1 - 2026-12-16
 
 **Released:** 2026-12-16

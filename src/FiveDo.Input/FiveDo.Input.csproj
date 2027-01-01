@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FiveDo.Core\FiveDo.Core.csproj" />
+    <ProjectReference Include="..\FiveDo.Platform\FiveDo.Platform.csproj" />
   </ItemGroup>
 
   <ItemGroup>

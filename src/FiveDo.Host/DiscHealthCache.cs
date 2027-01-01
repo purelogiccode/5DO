@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -182,6 +185,26 @@ public sealed class DiscHealthCache
     /// <summary>Current cache schema version.</summary>
     public const int CurrentVersion = 1;
 
+    private IAppLogger _logger;
+
+    /// <summary>Creates an empty cache using the process host logger.</summary>
+    public DiscHealthCache()
+        : this(null)
+    {
+    }
+
+    /// <summary>Creates an empty cache.</summary>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public DiscHealthCache(IAppLogger? logger)
+    {
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+    }
+
+    internal void UseLogger(IAppLogger logger)
+    {
+        _logger = logger;
+    }
+
     /// <summary>Gets or sets the cache schema version.</summary>
     public int Version { get; set; } = CurrentVersion;
 
@@ -207,7 +230,11 @@ public sealed class DiscHealthCache
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
         {
-            Serilog.Log.Debug(exception, "The cached disc health record for {Path} could not be validated.", path);
+            _logger.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The cached disc health record for {path} could not be validated."),
+                exception);
             return null;
         }
     }
@@ -317,23 +344,26 @@ public static class DiscHealthCacheStore
 
     /// <summary>Loads the cache, returning an empty cache when it is missing or invalid.</summary>
     /// <param name="path">Optional cache path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The loaded cache.</returns>
-    public static DiscHealthCache Load(string? path = null)
+    public static DiscHealthCache Load(string? path = null, IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var resolved = path ?? DefaultPath;
         try
         {
             if (!File.Exists(resolved))
             {
-                return new DiscHealthCache();
+                return new DiscHealthCache(log);
             }
 
             DiscHealthCache cache = JsonSerializer.Deserialize(
                 File.ReadAllText(resolved),
-                DiscHealthCacheJsonContext.Default.DiscHealthCache) ?? new DiscHealthCache();
+                DiscHealthCacheJsonContext.Default.DiscHealthCache) ?? new DiscHealthCache(log);
+            cache.UseLogger(log);
             if (cache.Version != DiscHealthCache.CurrentVersion)
             {
-                return new DiscHealthCache();
+                return new DiscHealthCache(log);
             }
 
             // JSON can deserialize null entries and strings despite the annotations.
@@ -368,29 +398,42 @@ public static class DiscHealthCacheStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            Serilog.Log.Debug(exception, "Disc-health cache {Path} is unreadable; rebuilding it.", resolved);
-            return new DiscHealthCache();
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Disc-health cache {resolved} is unreadable; rebuilding it."),
+                exception);
+            return new DiscHealthCache(log);
         }
     }
 
     /// <summary>Saves the cache atomically.</summary>
     /// <param name="cache">Cache to save.</param>
     /// <param name="path">Optional cache path. Defaults to <see cref="DefaultPath"/>.</param>
-    public static void Save(DiscHealthCache cache, string? path = null)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public static void Save(DiscHealthCache cache, string? path = null, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(cache);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var resolved = path ?? DefaultPath;
         try
         {
             var json = JsonSerializer.Serialize(cache, DiscHealthCacheJsonContext.Default.DiscHealthCache);
-            if (!AtomicFile.WriteAllText(resolved, json, "disc-health cache"))
+            if (!AtomicFile.WriteAllText(resolved, json, "disc-health cache", log))
             {
-                Serilog.Log.Debug("Disc-health cache {Path} could not be written.", resolved);
+                log.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Disc-health cache {resolved} could not be written."));
             }
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Disc-health cache {Path} could not be serialized.", resolved);
+            log.Debug(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Disc-health cache {resolved} could not be serialized."),
+                exception);
         }
     }
 }

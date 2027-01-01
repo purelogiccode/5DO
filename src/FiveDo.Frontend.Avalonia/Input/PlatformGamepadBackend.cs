@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Input;
 
 namespace FiveDo.Frontend.Avalonia.Input;
@@ -37,20 +40,22 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
 
     /// <summary>Creates the backend for the current platform.</summary>
     /// <param name="profile">Initial input profile.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The backend, or <see langword="null"/> when platform initialization failed.</returns>
-    public static PlatformGamepadBackend? TryCreate(InputProfile profile)
+    public static PlatformGamepadBackend? TryCreate(InputProfile profile, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Input);
         try
         {
-            return new PlatformGamepadBackend(PlatformRawGamepadSource.Create(), profile);
+            return new PlatformGamepadBackend(PlatformRawGamepadSource.Create(log), profile);
         }
         catch (Exception exception) when (exception is DllNotFoundException
             or EntryPointNotFoundException
             or InvalidOperationException
             or PlatformNotSupportedException)
         {
-            Serilog.Log.Debug(exception, "No platform gamepad backend is available.");
+            log.Debug("No platform gamepad backend is available.", exception);
             return null;
         }
     }
@@ -331,21 +336,21 @@ public sealed class PlatformGamepadBackend : IGamepadBackend, IDisposable
 /// <summary>Selects the native gamepad source for the current operating system.</summary>
 internal static class PlatformRawGamepadSource
 {
-    internal static IRawGamepadSource Create()
+    internal static IRawGamepadSource Create(IAppLogger? logger = null)
     {
         if (OperatingSystem.IsWindows())
         {
-            return WindowsGamepadSource.TryCreate() ?? (IRawGamepadSource)NullRawGamepadSource.Instance;
+            return WindowsGamepadSource.TryCreate(logger) ?? (IRawGamepadSource)NullRawGamepadSource.Instance;
         }
 
         if (OperatingSystem.IsLinux())
         {
-            return EvdevGamepadSource.TryCreate() ?? (IRawGamepadSource)NullRawGamepadSource.Instance;
+            return EvdevGamepadSource.TryCreate(logger) ?? (IRawGamepadSource)NullRawGamepadSource.Instance;
         }
 
         if (OperatingSystem.IsMacOS())
         {
-            return MacOsGamepadSource.TryCreate() ?? (IRawGamepadSource)NullRawGamepadSource.Instance;
+            return MacOsGamepadSource.TryCreate(logger) ?? (IRawGamepadSource)NullRawGamepadSource.Instance;
         }
 
         return NullRawGamepadSource.Instance;
@@ -377,18 +382,20 @@ internal sealed class WindowsGamepadSource : IRawGamepadSource
 
     /// <summary>Creates the Windows source.</summary>
     /// <returns>The source, or <see langword="null"/> when neither backend is available.</returns>
-    internal static WindowsGamepadSource? TryCreate()
+    internal static WindowsGamepadSource? TryCreate(IAppLogger? logger = null)
     {
-        DirectInputGamepadSource? directInput = DirectInputGamepadSource.TryCreate();
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Input);
+        DirectInputGamepadSource? directInput = DirectInputGamepadSource.TryCreate(log);
         XInputGamepadSource? xinput = XInputGamepadSource.TryCreate();
         if (directInput is null && xinput is null)
         {
             return null;
         }
 
-        Serilog.Log.Information(
-            "Windows gamepad backend ready (DirectInput {DirectInputDevices} device(s), XInput fallback active).",
-            directInput?.DeviceCount ?? 0);
+        log.Information(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"Windows gamepad backend ready (DirectInput {directInput?.DeviceCount ?? 0} device(s), XInput fallback active)."));
         return new WindowsGamepadSource(directInput, xinput);
     }
 

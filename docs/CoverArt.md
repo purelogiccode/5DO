@@ -96,31 +96,32 @@ its SHA-256 before it is moved into the cache.
 
 ## 4. Client cache
 
-The client stores the catalog and images under the shared base data directory:
+The client stores the catalog and images under the active data directory (the same folder
+as `settings.json`; a named profile keeps its own cache inside its profile directory):
 
 ```text
-<BaseData>/covers/catalog.json
-<BaseData>/covers/catalog.meta.json
-<BaseData>/covers/images/<sha256>.webp
-<BaseData>/covers/tmp/
-<BaseData>/covers/packs/covers-v1.zip
+<Data>/covers/catalog.json
+<Data>/covers/catalog.meta.json
+<Data>/covers/images/<sha256>.webp
+<Data>/covers/tmp/
+<Data>/covers/packs/covers-v1.zip
 ```
 
-The cache is shared across named profiles. Portable mode keeps it beside the
-executable. The catalog is revalidated with `If-None-Match`; a cached catalog is used
-when the server is unavailable.
+Portable mode keeps it beside the executable. The catalog is revalidated with
+`If-None-Match`; a cached catalog is used when the server is unavailable.
 
 ## 5. Matching
 
-Resolution order:
+Local files always take priority over downloaded catalog covers. Resolution order:
 
 1. Sibling image beside the disc (existing behavior).
 2. Exact base name in `CoverDirectory` (existing behavior).
-3. Annotation-stripped exact match in `CoverDirectory`.
-4. Catalog exact **game ID**.
-5. Catalog exact normalized/token/no-space/subtitle match.
-6. Local fuzzy match.
-7. Catalog fuzzy match.
+3. Annotation-stripped or normalized exact match in `CoverDirectory`.
+4. Local fuzzy match in `CoverDirectory`.
+5. Local sibling fuzzy match.
+6. Catalog exact **game ID**.
+7. Catalog exact normalized/token/no-space/subtitle match.
+8. Catalog fuzzy match.
 
 The matcher:
 

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Input;
 
 namespace FiveDo.Frontend.Avalonia.Input;
@@ -31,6 +33,7 @@ internal sealed class EvdevGamepadSource : IRawGamepadSource
 
     private static readonly int EventSize = Marshal.SizeOf<InputEvent>();
 
+    private readonly IAppLogger _logger;
     private readonly List<Device> _devices = [];
     private readonly byte[] _keyBits = new byte[(KeyMax / 8) + 1];
     private readonly byte[] _absBits = new byte[(AbsMax / 8) + 1];
@@ -38,19 +41,20 @@ internal sealed class EvdevGamepadSource : IRawGamepadSource
     private long _nextRescan;
     private bool _disposed;
 
-    private EvdevGamepadSource()
+    private EvdevGamepadSource(IAppLogger logger)
     {
+        _logger = logger;
     }
 
     /// <summary>Creates the source when the platform exposes readable event devices.</summary>
-    internal static EvdevGamepadSource? TryCreate()
+    internal static EvdevGamepadSource? TryCreate(IAppLogger? logger = null)
     {
         if (!Directory.Exists("/dev/input"))
         {
             return null;
         }
 
-        var source = new EvdevGamepadSource();
+        var source = new EvdevGamepadSource(logger ?? SerilogAppLogger.Create(LogCategory.Input));
         source.Rescan();
         return source;
     }
@@ -122,7 +126,7 @@ internal sealed class EvdevGamepadSource : IRawGamepadSource
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "evdev input scan failed.");
+            _logger.Debug("evdev input scan failed.", exception);
             return;
         }
 
@@ -211,7 +215,7 @@ internal sealed class EvdevGamepadSource : IRawGamepadSource
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
         {
-            Serilog.Log.Debug(exception, "evdev device open failed.");
+            _logger.Debug("evdev device open failed.", exception);
             _ = CloseDevice(fd);
             return null;
         }

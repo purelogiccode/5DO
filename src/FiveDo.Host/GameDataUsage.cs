@@ -6,6 +6,8 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using FiveDo.Cheats;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Host;
 
@@ -287,16 +289,19 @@ public sealed class GameDataService
     private static readonly string[] RecordingExtensions = [".gif", ".mp4", ".wav"];
 
     private readonly AppSettings _settings;
+    private readonly IAppLogger _logger;
     private readonly int _slotCount;
     private bool _settingsChanged;
 
     /// <summary>Creates a service over the configured data folders.</summary>
     /// <param name="options">Managed paths and settings.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <exception cref="ArgumentNullException">Thrown when options are null.</exception>
-    public GameDataService(GameDataOptions options)
+    public GameDataService(GameDataOptions options, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         _settings = options.Settings;
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         _slotCount = Math.Clamp(options.SlotCount > 0 ? options.SlotCount : _settings.SaveSlotCount, 1, 100);
         SaveDirectory = ResolvePath(
             options.SaveDirectory,
@@ -490,7 +495,7 @@ public sealed class GameDataService
                 or InvalidDataException)
             {
                 errors.Add($"{item.Path}: {exception.Message}");
-                Serilog.Log.Debug(exception, "Game data item {Path} could not be removed.", item.Path);
+                _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Game data item {item.Path} could not be removed."), exception);
             }
         }
 
@@ -533,60 +538,89 @@ public sealed class GameDataService
 
         try
         {
-            var manager = new SaveStateSlotManager(SaveDirectory, _slotCount);
-            foreach (SaveStateSlotInfo slot in manager.List())
+            SaveStateLayout.MigrateLegacyLayout(SaveDirectory, _logger);
+            foreach (SaveStateSlotManager manager in SaveStateLayout.EnumerateAllSlotManagers(
+                SaveDirectory,
+                _slotCount))
             {
-                if (!slot.Exists || !SaveSlotQuery.MatchesGame(slot, game.GameId, game.GameName))
+                foreach (SaveStateSlotInfo slot in manager.List())
                 {
-                    continue;
-                }
+                    if (!slot.Exists || !SaveSlotQuery.MatchesGame(slot, game.GameId, game.GameName))
+                    {
+                        continue;
+                    }
 
-                AddFile(
-                    items,
-                    seen,
-                    GameDataCategory.SaveStates,
-                    slot.StatePath,
-                    $"Save slot {slot.DisplaySlot} state");
-                AddFile(
-                    items,
-                    seen,
-                    GameDataCategory.SaveStates,
-                    manager.GetMetadataPath(slot.Slot),
-                    $"Save slot {slot.DisplaySlot} metadata");
-                AddFile(
-                    items,
-                    seen,
-                    GameDataCategory.SaveStates,
-                    manager.GetThumbnailPath(slot.Slot),
-                    $"Save slot {slot.DisplaySlot} thumbnail");
+                    AddSaveSlotFiles(items, seen, manager, slot, "Save slot");
+                }
             }
 
-            var autoSave = new AutoSaveManager(SaveDirectory);
-            SaveStateSlotInfo auto = autoSave.Inspect();
-            if (auto.Exists && SaveSlotQuery.MatchesGame(auto, game.GameId, game.GameName))
+            foreach (AutoSaveManager autoSave in SaveStateLayout.EnumerateAllAutoSaveManagers(SaveDirectory))
             {
-                var autoSlots = new SaveStateSlotManager(autoSave.Directory, 1);
-                AddFile(items, seen, GameDataCategory.SaveStates, autoSave.StatePath, "Autosave state");
-                AddFile(
-                    items,
-                    seen,
-                    GameDataCategory.SaveStates,
-                    autoSlots.GetMetadataPath(0),
-                    "Autosave metadata");
-                AddFile(
-                    items,
-                    seen,
-                    GameDataCategory.SaveStates,
-                    autoSave.ThumbnailPath,
-                    "Autosave thumbnail");
+                AddAutoSaveFiles(items, seen, autoSave, game.GameId, game.GameName);
             }
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Game data could not inspect save states.");
+            _logger.Debug("Game data could not inspect save states.", exception);
         }
+    }
+
+    private void AddSaveSlotFiles(
+        List<GameDataItem> items,
+        HashSet<string> seen,
+        SaveStateSlotManager manager,
+        SaveStateSlotInfo slot,
+        string label)
+    {
+        AddFile(
+            items,
+            seen,
+            GameDataCategory.SaveStates,
+            slot.StatePath,
+            $"{label} {slot.DisplaySlot} state");
+        AddFile(
+            items,
+            seen,
+            GameDataCategory.SaveStates,
+            manager.GetMetadataPath(slot.Slot),
+            $"{label} {slot.DisplaySlot} metadata");
+        AddFile(
+            items,
+            seen,
+            GameDataCategory.SaveStates,
+            manager.GetThumbnailPath(slot.Slot),
+            $"{label} {slot.DisplaySlot} thumbnail");
+    }
+
+    private void AddAutoSaveFiles(
+        List<GameDataItem> items,
+        HashSet<string> seen,
+        AutoSaveManager autoSave,
+        string? gameId,
+        string? gameName)
+    {
+        SaveStateSlotInfo auto = autoSave.Inspect();
+        if (!auto.Exists || !SaveSlotQuery.MatchesGame(auto, gameId, gameName))
+        {
+            return;
+        }
+
+        var autoSlots = new SaveStateSlotManager(autoSave.Directory, 1);
+        AddFile(items, seen, GameDataCategory.SaveStates, autoSave.StatePath, "Autosave state");
+        AddFile(
+            items,
+            seen,
+            GameDataCategory.SaveStates,
+            autoSlots.GetMetadataPath(0),
+            "Autosave metadata");
+        AddFile(
+            items,
+            seen,
+            GameDataCategory.SaveStates,
+            autoSave.ThumbnailPath,
+            "Autosave thumbnail");
     }
 
     private void AddScreenshotItems(GameDataGame game, List<GameDataItem> items, HashSet<string> seen)
@@ -600,7 +634,7 @@ public sealed class GameDataService
         {
             foreach (ScreenshotEntry entry in ScreenshotLibrary.List(ScreenshotDirectory))
             {
-                ScreenshotMetadata? metadata = ScreenshotMetadata.Load(entry.Path);
+                ScreenshotMetadata? metadata = ScreenshotMetadata.Load(entry.Path, _logger);
                 if (metadata is null && !ScreenshotLibrary.IsGeneratedFileName(entry.FileName))
                 {
                     continue;
@@ -624,7 +658,7 @@ public sealed class GameDataService
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Game data could not inspect screenshots.");
+            _logger.Debug("Game data could not inspect screenshots.", exception);
         }
     }
 
@@ -689,7 +723,7 @@ public sealed class GameDataService
             seen,
             GameDataCategory.Patches,
             GameDataItemKind.PatchProfile,
-            AppSettingsStore.DefaultPath,
+            AppSettingsStore.GetGameConfigPath(game.GameId),
             key,
             EstimatePatchProfileSize(key, profile),
             "Disc patch profile");
@@ -720,7 +754,7 @@ public sealed class GameDataService
     {
         if (!string.IsNullOrWhiteSpace(game.DiscPath))
         {
-            LibraryMetadataCatalog catalog = LibraryMetadataCatalog.Load(MetadataPath);
+            LibraryMetadataCatalog catalog = LibraryMetadataCatalog.Load(MetadataPath, _logger);
             LibraryMetadataRecord? record = catalog.Find(game.GameId, game.DiscPath);
             if (record is not null)
             {
@@ -736,7 +770,7 @@ public sealed class GameDataService
             }
         }
 
-        LibraryState state = LibraryStateStore.Load(LibraryStatePath);
+        LibraryState state = LibraryStateStore.Load(LibraryStatePath, _logger);
         string? stateKey = FindLibraryStateKey(state, game);
         if (stateKey is not null)
         {
@@ -766,33 +800,42 @@ public sealed class GameDataService
 
         try
         {
-            var manager = new SaveStateSlotManager(SaveDirectory, _slotCount);
-            foreach (SaveStateSlotInfo slot in manager.List())
+            SaveStateLayout.MigrateLegacyLayout(SaveDirectory, _logger);
+            foreach (SaveStateSlotManager manager in SaveStateLayout.EnumerateAllSlotManagers(
+                SaveDirectory,
+                _slotCount))
             {
-                if (!slot.Exists || IsKnownGame(slot.GameId, slot.GameName, ids, names))
+                foreach (SaveStateSlotInfo slot in manager.List())
+                {
+                    if (!slot.Exists || IsKnownGame(slot.GameId, slot.GameName, ids, names))
+                    {
+                        continue;
+                    }
+
+                    AddOrphanFile(items, seen, GameDataCategory.SaveStates, slot.StatePath, "Orphaned save state");
+                    AddOrphanFile(
+                        items,
+                        seen,
+                        GameDataCategory.SaveStates,
+                        manager.GetMetadataPath(slot.Slot),
+                        "Orphaned save-state metadata");
+                    AddOrphanFile(
+                        items,
+                        seen,
+                        GameDataCategory.SaveStates,
+                        manager.GetThumbnailPath(slot.Slot),
+                        "Orphaned save-state thumbnail");
+                }
+            }
+
+            foreach (AutoSaveManager autoSave in SaveStateLayout.EnumerateAllAutoSaveManagers(SaveDirectory))
+            {
+                SaveStateSlotInfo auto = autoSave.Inspect();
+                if (!auto.Exists || IsKnownGame(auto.GameId, auto.GameName, ids, names))
                 {
                     continue;
                 }
 
-                AddOrphanFile(items, seen, GameDataCategory.SaveStates, slot.StatePath, "Orphaned save state");
-                AddOrphanFile(
-                    items,
-                    seen,
-                    GameDataCategory.SaveStates,
-                    manager.GetMetadataPath(slot.Slot),
-                    "Orphaned save-state metadata");
-                AddOrphanFile(
-                    items,
-                    seen,
-                    GameDataCategory.SaveStates,
-                    manager.GetThumbnailPath(slot.Slot),
-                    "Orphaned save-state thumbnail");
-            }
-
-            var autoSave = new AutoSaveManager(SaveDirectory);
-            SaveStateSlotInfo auto = autoSave.Inspect();
-            if (auto.Exists && !IsKnownGame(auto.GameId, auto.GameName, ids, names))
-            {
                 var autoSlots = new SaveStateSlotManager(autoSave.Directory, 1);
                 AddOrphanFile(items, seen, GameDataCategory.SaveStates, autoSave.StatePath, "Orphaned autosave");
                 AddOrphanFile(
@@ -813,7 +856,7 @@ public sealed class GameDataService
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Game data could not scan save states.");
+            _logger.Debug("Game data could not scan save states.", exception);
         }
     }
 
@@ -832,7 +875,7 @@ public sealed class GameDataService
         {
             foreach (ScreenshotEntry entry in ScreenshotLibrary.List(ScreenshotDirectory))
             {
-                ScreenshotMetadata? metadata = ScreenshotMetadata.Load(entry.Path);
+                ScreenshotMetadata? metadata = ScreenshotMetadata.Load(entry.Path, _logger);
                 if (metadata is null && !ScreenshotLibrary.IsGeneratedFileName(entry.FileName))
                 {
                     continue;
@@ -858,7 +901,7 @@ public sealed class GameDataService
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Game data could not scan screenshots.");
+            _logger.Debug("Game data could not scan screenshots.", exception);
         }
     }
 
@@ -924,7 +967,7 @@ public sealed class GameDataService
                 seen,
                 GameDataCategory.Patches,
                 GameDataItemKind.PatchProfile,
-                AppSettingsStore.DefaultPath,
+                AppSettingsStore.GetGameConfigPath(key),
                 key,
                 EstimatePatchProfileSize(key, profile),
                 "Orphaned disc patch profile");
@@ -937,7 +980,7 @@ public sealed class GameDataService
         List<GameDataItem> items,
         HashSet<string> seen)
     {
-        LibraryMetadata metadata = LibraryMetadataStore.Load(MetadataPath);
+        LibraryMetadata metadata = LibraryMetadataStore.Load(MetadataPath, _logger);
         foreach (LibraryMetadataRecord record in metadata.Records)
         {
             var id = NormalizeGameId(record.GameId);
@@ -970,7 +1013,7 @@ public sealed class GameDataService
         List<GameDataItem> items,
         HashSet<string> seen)
     {
-        LibraryState state = LibraryStateStore.Load(LibraryStatePath);
+        LibraryState state = LibraryStateStore.Load(LibraryStatePath, _logger);
         foreach ((var key, LibraryGameState gameState) in state.Games.ToArray())
         {
             bool known;
@@ -1006,7 +1049,7 @@ public sealed class GameDataService
 
     private bool RemoveMetadataRecord(string path, string key)
     {
-        LibraryMetadata metadata = LibraryMetadataStore.Load(path);
+        LibraryMetadata metadata = LibraryMetadataStore.Load(path, _logger);
         var removed = false;
         for (var index = metadata.Records.Count - 1; index >= 0; index--)
         {
@@ -1025,7 +1068,7 @@ public sealed class GameDataService
 
         if (removed)
         {
-            LibraryMetadataStore.Save(metadata, path);
+            LibraryMetadataStore.Save(metadata, path, _logger);
         }
 
         return removed;
@@ -1033,13 +1076,13 @@ public sealed class GameDataService
 
     private bool RemoveLibraryStateRecord(string path, string key)
     {
-        LibraryState state = LibraryStateStore.Load(path);
+        LibraryState state = LibraryStateStore.Load(path, _logger);
         if (!state.Games.Remove(key))
         {
             return false;
         }
 
-        LibraryStateStore.Save(state, path);
+        LibraryStateStore.Save(state, path, _logger);
         return true;
     }
 
@@ -1070,7 +1113,7 @@ public sealed class GameDataService
         return normalized;
     }
 
-    private static string? FindLibraryStateKey(LibraryState state, GameDataGame game)
+    private string? FindLibraryStateKey(LibraryState state, GameDataGame game)
     {
         if (!string.IsNullOrWhiteSpace(game.DiscPath))
         {
@@ -1140,7 +1183,7 @@ public sealed class GameDataService
         }
     }
 
-    private static void AddFile(
+    private void AddFile(
         List<GameDataItem> items,
         HashSet<string> seen,
         GameDataCategory category,
@@ -1185,11 +1228,11 @@ public sealed class GameDataService
             or PathTooLongException
             or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Game data could not inspect {Path}.", path);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Game data could not inspect {path}."), exception);
         }
     }
 
-    private static void AddOrphanFile(
+    private void AddOrphanFile(
         List<GameDataItem> items,
         HashSet<string> seen,
         GameDataCategory category,
@@ -1224,7 +1267,7 @@ public sealed class GameDataService
             CanDelete: true));
     }
 
-    private static string[] EnumerateFiles(string directory, IReadOnlyCollection<string> extensions)
+    private string[] EnumerateFiles(string directory, IReadOnlyCollection<string> extensions)
     {
         if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
         {
@@ -1242,7 +1285,7 @@ public sealed class GameDataService
             or UnauthorizedAccessException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Game data could not enumerate {Directory}.", directory);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Game data could not enumerate {directory}."), exception);
             return [];
         }
     }
@@ -1346,7 +1389,7 @@ public sealed class GameDataService
         }
 
         var trimmed = stem.Trim();
-        if (trimmed.Length != 8)
+        if (trimmed.Length is < 8 or > 64)
         {
             return false;
         }
@@ -1413,7 +1456,7 @@ public sealed class GameDataService
             && names.Contains(gameName.Trim());
     }
 
-    private static string RecordKey(string? gameId, string? path)
+    private string RecordKey(string? gameId, string? path)
     {
         var normalizedId = NormalizeGameId(gameId);
         if (normalizedId.Length > 0)
@@ -1424,7 +1467,7 @@ public sealed class GameDataService
         return string.IsNullOrWhiteSpace(path) ? "invalid" : "path:" + NormalizePath(path);
     }
 
-    private static long EstimateMetadataSize(LibraryMetadataRecord record)
+    private long EstimateMetadataSize(LibraryMetadataRecord record)
     {
         try
         {
@@ -1435,12 +1478,12 @@ public sealed class GameDataService
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Game data could not size a metadata record.");
+            _logger.Debug("Game data could not size a metadata record.", exception);
             return 1;
         }
     }
 
-    private static long EstimateStateSize(string key, LibraryGameState state)
+    private long EstimateStateSize(string key, LibraryGameState state)
     {
         try
         {
@@ -1458,12 +1501,12 @@ public sealed class GameDataService
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Game data could not size a library-state record.");
+            _logger.Debug("Game data could not size a library-state record.", exception);
             return 1;
         }
     }
 
-    private static long EstimatePatchProfileSize(string key, DiscPatchProfile profile)
+    private long EstimatePatchProfileSize(string key, DiscPatchProfile profile)
     {
         try
         {
@@ -1474,7 +1517,7 @@ public sealed class GameDataService
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Game data could not size a patch profile.");
+            _logger.Debug("Game data could not size a patch profile.", exception);
             return 1;
         }
     }
@@ -1485,7 +1528,7 @@ public sealed class GameDataService
         return normalized.Length > 8 ? normalized[..8] : normalized;
     }
 
-    private static string NormalizePath(string path)
+    private string NormalizePath(string path)
     {
         try
         {
@@ -1495,7 +1538,7 @@ public sealed class GameDataService
             or NotSupportedException
             or PathTooLongException)
         {
-            Serilog.Log.Debug(exception, "Game data is using the unnormalized path {Path}.", path);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Game data is using the unnormalized path {path}."), exception);
             return path.Trim();
         }
     }
@@ -1515,7 +1558,7 @@ public sealed class GameDataService
         return new string(buffer).Trim();
     }
 
-    private static string ResolvePath(string explicitValue, Func<string> fallback, string defaultPath)
+    private string ResolvePath(string explicitValue, Func<string> fallback, string defaultPath)
     {
         string value;
         try
@@ -1526,7 +1569,7 @@ public sealed class GameDataService
             or NotSupportedException
             or PathTooLongException)
         {
-            Serilog.Log.Debug(exception, "Game data is using the default path {Path}.", defaultPath);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Game data is using the default path {defaultPath}."), exception);
             value = defaultPath;
         }
 
@@ -1548,7 +1591,7 @@ public sealed class GameDataService
             or NotSupportedException
             or PathTooLongException)
         {
-            Serilog.Log.Debug(exception, "Game data is using the default path {Path}.", defaultPath);
+            _logger.Debug(string.Create(CultureInfo.InvariantCulture, $"Game data is using the default path {defaultPath}."), exception);
             if (string.IsNullOrWhiteSpace(defaultPath))
             {
                 return string.Empty;
@@ -1562,7 +1605,7 @@ public sealed class GameDataService
                 or NotSupportedException
                 or PathTooLongException)
             {
-                Serilog.Log.Debug(fallbackException, "The default game-data path is invalid.");
+                _logger.Debug("The default game-data path is invalid.", fallbackException);
                 return string.Empty;
             }
         }

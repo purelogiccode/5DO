@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using FiveDo.Core;
 
 namespace FiveDo.Audio;
 
@@ -34,14 +35,17 @@ internal static unsafe class WindowsAudioEndpoint
 
     /// <summary>Gets the friendly name of the current default playback endpoint.</summary>
     /// <param name="friendlyName">Receives the endpoint friendly name (for example, "Headphones (JBL DUET NC)").</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when a default endpoint name was read.</returns>
-    internal static bool TryGetDefaultPlaybackName(out string? friendlyName)
+    internal static bool TryGetDefaultPlaybackName(out string? friendlyName, IAppLogger? logger = null)
     {
         friendlyName = null;
         if (!OperatingSystem.IsWindows())
         {
             return false;
         }
+
+        IAppLogger log = logger ?? NullAppLogger.Instance;
 
         int initResult = CoInitializeEx(0, CoInitMultithreaded);
         bool uninitialize = initResult >= 0;
@@ -123,14 +127,14 @@ internal static unsafe class WindowsAudioEndpoint
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Debug(exception, "The Windows default audio endpoint could not be queried.");
+            log.Debug("The Windows default audio endpoint could not be queried.", exception);
             return false;
         }
         finally
         {
-            ReleaseCom(store);
-            ReleaseCom(device);
-            ReleaseCom(enumerator);
+            ReleaseCom(store, log);
+            ReleaseCom(device, log);
+            ReleaseCom(enumerator, log);
             if (uninitialize)
             {
                 CoUninitialize();
@@ -138,7 +142,7 @@ internal static unsafe class WindowsAudioEndpoint
         }
     }
 
-    private static void ReleaseCom(nint unknown)
+    private static void ReleaseCom(nint unknown, IAppLogger logger)
     {
         if (unknown == 0)
         {
@@ -153,7 +157,7 @@ internal static unsafe class WindowsAudioEndpoint
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Debug(exception, "A Core Audio COM object could not be released.");
+            logger.Debug("A Core Audio COM object could not be released.", exception);
         }
     }
 

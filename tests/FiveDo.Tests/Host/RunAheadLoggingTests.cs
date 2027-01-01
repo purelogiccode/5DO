@@ -22,32 +22,24 @@ public sealed class RunAheadLoggingTests
     [Fact]
     public void CoreRunner_RunAheadOverrunAutoDisable_IsLoggedWithoutFilingABugReport()
     {
-        var machine = new FiveDoMachine();
-        machine.LoadBios(new byte[EmulatorConstants.RomBankSize]);
-        machine.Reset();
-
         var sink = new CapturingSink();
         using Logger logger = new LoggerConfiguration()
             .MinimumLevel.Verbose()
             .WriteTo.Sink(sink)
             .CreateLogger();
-        ILogger previous = Log.Logger;
-        Log.Logger = logger;
-        try
-        {
-            // A slow frame sink reliably pushes each frame past the overrun threshold.
-            using var runner = new CoreRunner(machine, _ => Thread.Sleep(30));
-            runner.RunAhead = 1;
-            runner.Start();
-            Assert.True(
-                SpinWait.SpinUntil(() => runner.RunAheadAutoDisabled, TimeSpan.FromSeconds(10)),
-                $"frames={runner.Frames} presented={runner.PresentedFrames}");
-            runner.Stop();
-        }
-        finally
-        {
-            Log.Logger = previous;
-        }
+        var machine = new FiveDoMachine();
+        machine.LoadBios(new byte[EmulatorConstants.RomBankSize]);
+        machine.Reset();
+        using var runner = new CoreRunner(
+            machine,
+            frameSink: _ => Thread.Sleep(30),
+            logger: new SerilogAppLogger(logger));
+        runner.RunAhead = 1;
+        runner.Start();
+        Assert.True(
+            SpinWait.SpinUntil(() => runner.RunAheadAutoDisabled, TimeSpan.FromSeconds(10)),
+            $"frames={runner.Frames} presented={runner.PresentedFrames}");
+        runner.Stop();
 
         LogEvent? warning = sink.Events.Find(logEvent =>
             logEvent.Level == LogEventLevel.Warning
@@ -66,20 +58,15 @@ public sealed class RunAheadLoggingTests
             .MinimumLevel.Verbose()
             .WriteTo.Sink(sink)
             .CreateLogger();
-        ILogger previous = Log.Logger;
-        Log.Logger = logger;
-        try
-        {
-            MethodInfo logRejection = typeof(CoreRunner).GetMethod(
-                "LogRunAheadSnapshotRejected",
-                BindingFlags.Static | BindingFlags.NonPublic)
-                ?? throw new InvalidOperationException("LogRunAheadSnapshotRejected was not found.");
-            logRejection.Invoke(null, [new InvalidStateException("incompatible section")]);
-        }
-        finally
-        {
-            Log.Logger = previous;
-        }
+        var machine = new FiveDoMachine();
+        machine.LoadBios(new byte[EmulatorConstants.RomBankSize]);
+        machine.Reset();
+        using var runner = new CoreRunner(machine, logger: new SerilogAppLogger(logger));
+        MethodInfo logRejection = typeof(CoreRunner).GetMethod(
+            "LogRunAheadSnapshotRejected",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("LogRunAheadSnapshotRejected was not found.");
+        logRejection.Invoke(runner, [new InvalidStateException("incompatible section")]);
 
         LogEvent? warning = sink.Events.Find(logEvent =>
             logEvent.Level == LogEventLevel.Warning

@@ -47,16 +47,20 @@ public sealed class KeyboardInputMapper
     public bool SetKey(string key, bool pressed)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        var normalized = KeyNames.Normalize(key);
         lock (_gate)
         {
             var matched = false;
             for (var player = 0; player < _profiles.Length; player++)
             {
-                if (!_profiles[player].Keyboard.TryGetValue(key, out ControllerButton button))
+                if (!_profiles[player].Keyboard.TryGetValue(normalized, out ControllerButton button))
                 {
                     foreach ((var name, ControllerButton value) in _profiles[player].Keyboard)
                     {
-                        if (string.Equals(name, key, StringComparison.OrdinalIgnoreCase))
+                        if (string.Equals(
+                                KeyNames.Normalize(name),
+                                normalized,
+                                StringComparison.OrdinalIgnoreCase))
                         {
                             button = value;
                             break;

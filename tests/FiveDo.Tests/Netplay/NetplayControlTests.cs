@@ -108,6 +108,81 @@ public sealed class NetplayControlTests
     }
 
     [Fact]
+    public void Decoder_RejectsOutOfRangeDelaysAndPlayerCounts()
+    {
+        var badDelayRequest = new NetplayJoinRequest(
+            NetplayJoinKind.Fresh,
+            1,
+            2,
+            3,
+            4,
+            121,
+            2,
+            "disc");
+        Assert.False(NetplayControlCodec.TryDecodeJoinRequest(
+            NetplayControlCodec.Encode(badDelayRequest),
+            out _));
+
+        var badCountRequest = new NetplayJoinRequest(
+            NetplayJoinKind.Fresh,
+            1,
+            2,
+            3,
+            4,
+            2,
+            5,
+            "disc");
+        Assert.False(NetplayControlCodec.TryDecodeJoinRequest(
+            NetplayControlCodec.Encode(badCountRequest),
+            out _));
+
+        var badDelayResponse = new NetplayJoinResponse(
+            true,
+            NetplayControlReason.Accepted,
+            1,
+            2,
+            0,
+            121,
+            2,
+            "ready");
+        Assert.False(NetplayControlCodec.TryDecodeJoinResponse(
+            NetplayControlCodec.Encode(badDelayResponse),
+            out _));
+
+        var badProfile = new NetplayJoinResponse(
+            true,
+            NetplayControlReason.Accepted,
+            1,
+            2,
+            0,
+            2,
+            2,
+            "ready")
+        {
+            PlayerInputDelays = [2, 121],
+        };
+        Assert.False(NetplayControlCodec.TryDecodeJoinResponse(
+            NetplayControlCodec.Encode(badProfile),
+            out _));
+
+        var badProfileLength = new NetplayJoinResponse(
+            true,
+            NetplayControlReason.Accepted,
+            1,
+            2,
+            0,
+            2,
+            2,
+            "ready")
+        {
+            PlayerInputDelays = [2],
+        };
+        Assert.False(NetplayControlCodec.TryDecodeJoinResponse(
+            NetplayControlCodec.Encode(badProfileLength),
+            out _));
+    }
+
+    [Fact]
     public void State_RoundTripsLargePayload()
     {
         var state = new NetplayStateMessage(3600, 0x110E7DC5, new byte[700_000]);

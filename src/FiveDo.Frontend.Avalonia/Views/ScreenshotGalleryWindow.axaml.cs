@@ -10,6 +10,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 
@@ -21,6 +22,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class ScreenshotGalleryWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private static readonly DateFilterOption[] DateFilters =
     [
         new("All dates", null),
@@ -138,7 +140,7 @@ public partial class ScreenshotGalleryWindow : Window
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            Serilog.Log.Debug(exception, "Screenshot {Path} could not be opened.", row.Entry.Path);
+            _logger.Debug(exception, "Screenshot {Path} could not be opened.", row.Entry.Path);
             StatusText.Text = $"Could not open the screenshot: {exception.Message}";
         }
     }
@@ -184,7 +186,7 @@ public partial class ScreenshotGalleryWindow : Window
             or System.Text.Json.JsonException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Screenshot details could not be saved for {Path}.", row.Entry.Path);
+            _logger.Debug(exception, "Screenshot details could not be saved for {Path}.", row.Entry.Path);
             StatusText.Text = $"Could not save screenshot details: {exception.Message}";
         }
     }
@@ -218,7 +220,7 @@ public partial class ScreenshotGalleryWindow : Window
             or InvalidOperationException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Screenshot file clipboard copy failed.");
+            _logger.Debug(exception, "Screenshot file clipboard copy failed.");
             StatusText.Text = $"Could not copy the screenshot file: {exception.Message}";
         }
     }
@@ -275,7 +277,7 @@ public partial class ScreenshotGalleryWindow : Window
         {
             // An exception escaping an async void handler terminates the process, so
             // every failure (including picker and platform errors) must be contained.
-            Serilog.Log.Logger.WithoutBugReport().Error(exception, "Screenshot export failed.");
+            _logger.WithoutBugReport().Error(exception, "Screenshot export failed.");
             StatusText.Text = $"Could not export the screenshot: {exception.Message}";
         }
     }
@@ -297,7 +299,7 @@ public partial class ScreenshotGalleryWindow : Window
         {
             // An exception escaping an async void handler terminates the process, so
             // every failure (including window lifetime errors) must be contained.
-            Serilog.Log.Error(exception, "Screenshot comparison failed.");
+            _logger.Error(exception, "Screenshot comparison failed.");
             StatusText.Text = $"Could not compare the screenshots: {exception.Message}";
         }
     }
@@ -325,7 +327,7 @@ public partial class ScreenshotGalleryWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Screenshot {Path} could not be deleted.", row.Entry.Path);
+            _logger.Debug(exception, "Screenshot {Path} could not be deleted.", row.Entry.Path);
             _pendingDeletePath = null;
             StatusText.Text = $"Could not delete the screenshot: {exception.Message}";
         }
@@ -415,6 +417,7 @@ public partial class ScreenshotGalleryWindow : Window
 /// <summary>One gallery row with a decoded thumbnail.</summary>
 public sealed class ScreenshotRow : IDisposable
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     /// <summary>Initializes a row and decodes its thumbnail.</summary>
     /// <param name="entry">Screenshot metadata.</param>
     public ScreenshotRow(ScreenshotEntry entry)
@@ -430,7 +433,7 @@ public sealed class ScreenshotRow : IDisposable
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Screenshot thumbnail {Path} could not be decoded.", entry.Path);
+            _logger.Debug(exception, "Screenshot thumbnail {Path} could not be decoded.", entry.Path);
             Thumbnail = null;
         }
     }

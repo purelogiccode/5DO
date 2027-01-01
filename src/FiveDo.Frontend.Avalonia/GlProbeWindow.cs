@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using FiveDo.Core;
 using FiveDo.Diagnostics;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Frontend.Avalonia.Controls;
 using FiveDo.Video;
 
@@ -26,6 +27,7 @@ namespace FiveDo.Frontend.Avalonia;
 /// </remarks>
 internal sealed class GlProbeWindow : Window, IDisposable
 {
+    private readonly IAppLogger _logger;
     private const int SourceWidth = EmulatorConstants.VideoWidth;
     private const int SourceHeight = EmulatorConstants.VideoHeight;
 
@@ -52,10 +54,12 @@ internal sealed class GlProbeWindow : Window, IDisposable
     /// <summary>Initializes a new instance of the <see cref="GlProbeWindow"/> class.</summary>
     /// <param name="options">Probe options.</param>
     /// <param name="exit">Callback that shuts down the application with an exit code.</param>
-    internal GlProbeWindow(GlProbeOptions options, Action<int> exit)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    internal GlProbeWindow(GlProbeOptions options, Action<int> exit, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(exit);
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         _options = options;
         _exit = exit;
         _presentSamples = new List<double>(options.Frames);
@@ -266,7 +270,7 @@ internal sealed class GlProbeWindow : Window, IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Serilog.Log.Error(exception, "GPU probe capture failed.");
+            _logger.Error("GPU probe capture failed.", exception);
             Finish(false, $"The probe capture failed: {exception.Message}");
             return;
         }
@@ -390,7 +394,7 @@ internal sealed class GlProbeWindow : Window, IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.Error(exception, "GPU probe report failed.");
+            _logger.Error("GPU probe report failed.", exception);
             _exit(2);
             return;
         }

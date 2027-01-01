@@ -74,6 +74,7 @@ public sealed record LobbyNetplaySession
         ArgumentNullException.ThrowIfNull(response);
         ArgumentNullException.ThrowIfNull(response.Room, nameof(response));
         LobbyTlsPolicy.ValidateBaseUri(lobbyUri, allowInsecureLan, nameof(lobbyUri));
+        ValidateRoom(response.Room);
         return new LobbyNetplaySession
         {
             LobbyUri = lobbyUri,
@@ -112,7 +113,19 @@ public sealed record LobbyNetplaySession
         ArgumentNullException.ThrowIfNull(response);
         ArgumentNullException.ThrowIfNull(response.Room, nameof(response));
         LobbyTlsPolicy.ValidateBaseUri(lobbyUri, allowInsecureLan, nameof(lobbyUri));
+        ValidateRoom(response.Room);
         byte slot = ParseSlot(response.Slot);
+        bool spectator = LobbyProtocol.IsSpectatorSlot(slot);
+        if (response.IsSpectator != spectator)
+        {
+            throw new FormatException("The lobby slot role does not match the assigned slot.");
+        }
+
+        if (!LobbyProtocol.IsValidSlot(slot, response.Room.MaxPlayers, response.Room.MaxSpectators))
+        {
+            throw new FormatException("The lobby slot is not enabled in the room.");
+        }
+
         return new LobbyNetplaySession
         {
             LobbyUri = lobbyUri,
@@ -122,7 +135,7 @@ public sealed record LobbyNetplaySession
             Token = ParseToken(response.SlotToken, "slot token"),
             Slot = slot,
             IsHost = false,
-            IsSpectator = response.IsSpectator || LobbyProtocol.IsSpectatorSlot(slot),
+            IsSpectator = spectator,
             SecretKey = ParseSecret(response.RoomSecret),
             Mode = mode,
             DirectTimeout = directTimeout,
@@ -161,11 +174,23 @@ public sealed record LobbyNetplaySession
         return roomId;
     }
 
+    private static void ValidateRoom(RoomConnectionInfo room)
+    {
+        if (room.MaxPlayers is < LobbyProtocol.MinimumPlayerSlots or > LobbyProtocol.MaximumPlayerSlots)
+        {
+            throw new FormatException("The lobby room player count is outside the supported range.");
+        }
+
+        if (room.MaxSpectators is < 0 or > LobbyProtocol.MaximumSpectatorSlots)
+        {
+            throw new FormatException("The lobby room spectator count is outside the supported range.");
+        }
+    }
+
     private static byte ParseSlot(int slot)
     {
         if (slot == 0
-            || (!LobbyProtocol.IsPlayerSlot(slot, LobbyProtocol.MaximumPlayerSlots)
-                && !LobbyProtocol.IsSpectatorSlot(slot)))
+            || (!LobbyProtocol.IsPlayerSlot(slot) && !LobbyProtocol.IsSpectatorSlot(slot)))
         {
             throw new FormatException("The lobby slot is outside the supported range.");
         }

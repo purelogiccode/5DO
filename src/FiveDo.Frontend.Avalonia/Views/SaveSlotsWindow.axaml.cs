@@ -7,6 +7,8 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 
 namespace FiveDo.Frontend.Avalonia.Views;
@@ -16,10 +18,14 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class SaveSlotsWindow : Window, IDisposable
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly SaveStateSlotManager _manager;
     private readonly Func<int, SaveStateSlotInfo?> _saveCurrent;
     private readonly Action<int> _load;
     private readonly Action<int> _delete;
+    private readonly Func<IReadOnlyList<SaveStateSlotInfo>>? _listSlots;
+    private readonly Func<SaveStateSlotInfo, string?, string?, SaveStateSlotInfo>? _updateSlotDetails;
+    private readonly Action<SaveStateSlotInfo>? _deleteSlot;
     private readonly bool _allowLoad;
     private readonly string? _currentGameId;
     private Bitmap? _thumbnail;
@@ -45,13 +51,19 @@ public partial class SaveSlotsWindow : Window, IDisposable
     /// deleting states but blocks loading them.
     /// </param>
     /// <param name="currentGameId">Current game ID for the per-game filter, or null.</param>
+    /// <param name="listSlots">Optional provider for all-games slot listing when no disc is open.</param>
+    /// <param name="updateSlotDetails">Optional metadata updater used with <paramref name="listSlots"/>.</param>
+    /// <param name="deleteSlot">Optional deletion callback used with <paramref name="listSlots"/>.</param>
     public SaveSlotsWindow(
         SaveStateSlotManager manager,
         Func<int, SaveStateSlotInfo?> saveCurrent,
         Action<int> load,
         Action<int> delete,
         bool allowLoad = true,
-        string? currentGameId = null)
+        string? currentGameId = null,
+        Func<IReadOnlyList<SaveStateSlotInfo>>? listSlots = null,
+        Func<SaveStateSlotInfo, string?, string?, SaveStateSlotInfo>? updateSlotDetails = null,
+        Action<SaveStateSlotInfo>? deleteSlot = null)
     {
         ArgumentNullException.ThrowIfNull(manager);
         ArgumentNullException.ThrowIfNull(saveCurrent);
@@ -62,9 +74,23 @@ public partial class SaveSlotsWindow : Window, IDisposable
         _saveCurrent = saveCurrent;
         _load = load;
         _delete = delete;
+        _listSlots = listSlots;
+        _updateSlotDetails = updateSlotDetails;
+        _deleteSlot = deleteSlot;
         _allowLoad = allowLoad;
         _currentGameId = currentGameId;
-        FilterCombo.IsEnabled = !string.IsNullOrWhiteSpace(currentGameId);
+        if (manager.IsPerGame)
+        {
+            // A per-game manager only exposes this game's slots; keep the selector disabled
+            // instead of offering an "All games" view that would show the same list.
+            FilterCombo.SelectedIndex = 1;
+        }
+        else if (listSlots is not null)
+        {
+            FilterCombo.SelectedIndex = 0;
+        }
+
+        FilterCombo.IsEnabled = listSlots is null && !manager.IsPerGame && !string.IsNullOrWhiteSpace(currentGameId);
         LoadButton.IsEnabled = allowLoad;
         ToolTip.SetTip(
             LoadButton,
@@ -116,7 +142,7 @@ public partial class SaveSlotsWindow : Window, IDisposable
         }
         catch (Exception exception) when (exception is IOException or ArgumentException or UnauthorizedAccessException)
         {
-            Serilog.Log.Debug(exception, "Save-slot thumbnail could not be loaded for {Path}.", info.ThumbnailPath);
+            _logger.Debug(exception, "Save-slot thumbnail could not be loaded for {Path}.", info.ThumbnailPath);
             NoThumbnailText.IsVisible = true;
         }
     }
@@ -157,7 +183,9 @@ public partial class SaveSlotsWindow : Window, IDisposable
 
         try
         {
-            SaveStateSlotInfo updated = _manager.UpdateMetadata(info.Slot, NameBox.Text, NotesBox.Text);
+            SaveStateSlotInfo updated = _updateSlotDetails is not null
+                ? _updateSlotDetails(info, NameBox.Text, NotesBox.Text)
+                : _manager.UpdateMetadata(info.Slot, NameBox.Text, NotesBox.Text);
             StatusText.Text = $"Saved details for slot {updated.DisplaySlot}.";
             Refresh();
         }
@@ -218,7 +246,15 @@ public partial class SaveSlotsWindow : Window, IDisposable
             return;
         }
 
-        _delete(slot);
+        if (_deleteSlot is not null)
+        {
+            _deleteSlot(info);
+        }
+        else
+        {
+            _delete(slot);
+        }
+
         StatusText.Text = $"Deleted slot {slot + 1}.";
         Refresh();
     }
@@ -276,6 +312,11 @@ public partial class SaveSlotsWindow : Window, IDisposable
 
     private SaveSlotFilter CurrentFilter()
     {
+        if (_manager.IsPerGame || _listSlots is not null)
+        {
+            return SaveSlotFilter.All;
+        }
+
         return FilterCombo.SelectedItem is ComboBoxItem { Tag: "Current" }
             ? SaveSlotFilter.CurrentGame
             : SaveSlotFilter.All;
@@ -304,8 +345,11 @@ public partial class SaveSlotsWindow : Window, IDisposable
         int selectedSlot = SlotList.SelectedItem is SaveStateSlotInfo selected
             ? selected.Slot
             : _manager.CurrentSlot;
+        IReadOnlyList<SaveStateSlotInfo> source = _listSlots is not null
+            ? _listSlots()
+            : _manager.List();
         IReadOnlyList<SaveStateSlotInfo> slots = SaveSlotQuery.Apply(
-            _manager.List(),
+            source,
             _currentGameId,
             SearchBox.Text,
             CurrentFilter(),

@@ -9,6 +9,12 @@
     <!-- Opt-in NativeAOT publish: -p:FiveDoNativeAot=true. The default CI
          publish remains trimmed IL so all six RIDs can be produced on one OS. -->
     <PublishAot Condition="'$(FiveDoNativeAot)' == 'true'">true</PublishAot>
+    <!-- PublishTrimmed also sets JsonSerializerIsReflectionEnabledByDefault=false
+         in regular Release builds, which makes any reflection-based diagnostic or
+         trace serialization crash with "Reflection-based serialization has been
+         disabled". Keep source-generated contexts as the default and the NativeAOT
+         path strict, but allow reflection-based JSON in trimmed IL CLI builds. -->
+    <JsonSerializerIsReflectionEnabledByDefault Condition="'$(PublishAot)' != 'true'">true</JsonSerializerIsReflectionEnabledByDefault>
     <!-- Silk.NET.Core's native-asset loader flags IL3000/IL3002 for single-file.
          The loader falls back to AppContext.BaseDirectory, where the OpenAL Soft
          runtime is copied; keep the warnings visible without failing the build. -->
@@ -26,6 +32,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="FiveDo.Host.Covers" />
+    <Using Include="FiveDo.Host.Updates" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Meziantou.Analyzer">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -34,12 +45,12 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Serilog" />
     <PackageReference Include="System.CommandLine" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\FiveDo.Host\FiveDo.Host.csproj" />
+    <ProjectReference Include="..\FiveDo.Platform\FiveDo.Platform.csproj" />
     <ProjectReference Include="..\FiveDo.Scripting\FiveDo.Scripting.csproj" />
     <ProjectReference Include="..\FiveDo.Tas\FiveDo.Tas.csproj" />
     <ProjectReference Include="..\FiveDo.Localization\FiveDo.Localization.csproj" />

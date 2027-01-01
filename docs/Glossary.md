@@ -124,9 +124,8 @@ through the bit reader.
 **FIQ** - Fast Interrupt Request on the ARM60. CLIO raises FIQ reasons for V0/V1,
 timers, DSP, CD, and DMA.
 
-**Fix mode** - FreeDO/4DO compatibility flag bits (`BitTiming1`...`GraphicsStepY`) that
-work around per-game timing/graphics quirks. Stored in save states and per-game
-overrides.
+**Fix mode** - Compatibility flag bits (`BitTiming1`...`GraphicsStepY`) that work around
+per-game timing/graphics quirks. Stored in save states and per-game overrides.
 
 **FrameAssembler** - The CPU palette-expansion/frame-assembly oracle. The GPU
 `Accurate` mode must match it pixel-for-pixel.

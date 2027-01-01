@@ -220,6 +220,7 @@ public static partial class DiscPatch
     /// <param name="expectedSourceSha256">Optional expected source SHA-256.</param>
     /// <param name="expectedTargetSha256">Optional expected patched SHA-256.</param>
     /// <param name="chdParentPath">Optional parent CHD for a differential CHD source.</param>
+    /// <param name="logger">Optional logger for disc diagnostics.</param>
     /// <returns>Patch details, including both SHA-256 values.</returns>
     /// <exception cref="ArgumentException">Thrown when a path is empty or equal to another path.</exception>
     /// <exception cref="DiscPatchException">Thrown when the patch is malformed or a hash does not match.</exception>
@@ -230,7 +231,8 @@ public static partial class DiscPatch
         string outputPath,
         string? expectedSourceSha256 = null,
         string? expectedTargetSha256 = null,
-        string? chdParentPath = null)
+        string? chdParentPath = null,
+        IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(patchPath);
@@ -282,7 +284,7 @@ public static partial class DiscPatch
         byte[] patch = File.ReadAllBytes(patchFull);
         DiscPatchFormat format = DetectFormat(patch);
 
-        using PreparedPatchSource prepared = PreparePatchSource(sourceFull, chdParentPath);
+        using PreparedPatchSource prepared = PreparePatchSource(sourceFull, chdParentPath, logger);
         var sourceInfo = new FileInfo(prepared.Path);
         if (sourceInfo.Length > MaxImageBytes)
         {
@@ -360,7 +362,7 @@ public static partial class DiscPatch
                 temporaryChdPath = outputFull + ".tmp-" + Guid.NewGuid().ToString("N");
                 try
                 {
-                    using IDiscSource patched = DiscImageFactory.Open(temporaryImagePath);
+                    using IDiscSource patched = DiscImageFactory.Open(temporaryImagePath, logger: logger);
                     DiscImageWriter.Write(patched, temporaryChdPath, DiscImageFormat.Chd);
                 }
                 catch (Exception exception) when (exception is IOException
@@ -430,7 +432,7 @@ public static partial class DiscPatch
             StringComparison.OrdinalIgnoreCase);
     }
 
-    private static PreparedPatchSource PreparePatchSource(string sourceFull, string? chdParentPath)
+    private static PreparedPatchSource PreparePatchSource(string sourceFull, string? chdParentPath, IAppLogger? logger = null)
     {
         if (!IsChdPath(sourceFull))
         {
@@ -442,7 +444,7 @@ public static partial class DiscPatch
             $"5do-patch-source-{Guid.NewGuid():N}.iso");
         try
         {
-            using IDiscSource source = DiscImageFactory.Open(sourceFull, chdParentPath);
+            using IDiscSource source = DiscImageFactory.Open(sourceFull, chdParentPath, logger: logger);
             DiscImageWriter.Write(source, temporaryPath, DiscImageFormat.Iso);
         }
         catch (Exception exception) when (exception is IOException

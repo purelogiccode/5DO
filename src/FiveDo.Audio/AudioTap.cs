@@ -72,15 +72,27 @@ internal sealed class AudioTap : IDisposable
             return;
         }
 
-        _wav.Write(samples);
-        var elapsed = Stopwatch.GetElapsedTime(_start).TotalMilliseconds;
-        _log.WriteLine(string.Create(
-            CultureInfo.InvariantCulture,
-            $"{elapsed:F3},{_buffers},{frames},{ringFrames},{queuedBuffers},{queuedFrames},{(underrun ? 1 : 0)},{peak:F4},{openAlError}"));
-        _buffers++;
-        if (_buffers % PatchIntervalBuffers == 0)
+        try
         {
-            _wav.PatchHeader();
+            _wav.Write(samples);
+            var elapsed = Stopwatch.GetElapsedTime(_start).TotalMilliseconds;
+            _log.WriteLine(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{elapsed:F3},{_buffers},{frames},{ringFrames},{queuedBuffers},{queuedFrames},{(underrun ? 1 : 0)},{peak:F4},{openAlError}"));
+            _buffers++;
+            if (_buffers % PatchIntervalBuffers == 0)
+            {
+                _wav.PatchHeader();
+            }
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or OverflowException)
+        {
+            // Diagnostics must never stop the audio fill thread.
+            _ = exception;
+            _disposed = true;
         }
     }
 
@@ -93,7 +105,22 @@ internal sealed class AudioTap : IDisposable
         }
 
         _disposed = true;
-        _wav.Dispose();
-        _log.Dispose();
+        try
+        {
+            _wav.Dispose();
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            _ = exception;
+        }
+
+        try
+        {
+            _log.Dispose();
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            _ = exception;
+        }
     }
 }

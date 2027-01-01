@@ -1,7 +1,10 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 
 namespace FiveDo.Frontend.Avalonia;
 
@@ -20,10 +23,12 @@ internal static class FolderLauncher
     /// <summary>Creates the folder when needed and opens it in the platform file manager.</summary>
     /// <param name="folder">Folder to open.</param>
     /// <param name="error">An error message when the folder could not be opened.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when the file manager was started.</returns>
-    public static bool TryOpen(string? folder, out string? error)
+    public static bool TryOpen(string? folder, out string? error, IAppLogger? logger = null)
     {
         error = null;
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         if (string.IsNullOrWhiteSpace(folder))
         {
             error = "No folder was selected.";
@@ -41,7 +46,9 @@ internal static class FolderLauncher
             or NotSupportedException)
         {
             error = exception.Message;
-            Serilog.Log.Debug(exception, "The folder {Folder} could not be created.", folder);
+            log.Debug(
+                string.Create(CultureInfo.InvariantCulture, $"The folder {folder} could not be created."),
+                exception);
             return false;
         }
 
@@ -67,7 +74,9 @@ internal static class FolderLauncher
             or NotSupportedException)
         {
             error = exception.Message;
-            Serilog.Log.Debug(exception, "The folder {Folder} could not be opened.", folder);
+            log.Debug(
+                string.Create(CultureInfo.InvariantCulture, $"The folder {folder} could not be opened."),
+                exception);
             return false;
         }
     }

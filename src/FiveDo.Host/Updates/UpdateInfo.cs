@@ -2,7 +2,7 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using FiveDo.Core;
 
-namespace FiveDo.Host;
+namespace FiveDo.Host.Updates;
 
 /// <summary>
 /// Describes the newest release reported by the GitHub releases API.

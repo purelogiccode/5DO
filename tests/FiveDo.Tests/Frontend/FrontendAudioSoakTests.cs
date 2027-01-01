@@ -81,7 +81,8 @@ public sealed class FrontendAudioSoakTests
     [Theory]
     [InlineData("--audio-buffer", "19")]
     [InlineData("--audio-buffer", "501")]
-    [InlineData("--audio-sync", "251")]
+    [InlineData("--audio-sync", "513")]
+    [InlineData("--audio-sync", "-513")]
     [InlineData("--region", "unknown")]
     public void TryParse_RejectsInvalidAudioOptions(string option, string value)
     {
@@ -93,5 +94,21 @@ public sealed class FrontendAudioSoakTests
         Assert.True(parsed);
         Assert.Null(options);
         Assert.NotNull(error);
+    }
+
+    [Theory]
+    [InlineData("-512", -512)]
+    [InlineData("512", 512)]
+    public void TryParse_AcceptsAudioSyncRangeEndpoints(string value, int expected)
+    {
+        var parsed = FrontendAudioSoak.TryParse(
+            ["--audio-soak", "10", "--audio-sync", value],
+            out FrontendAudioSoakOptions? options,
+            out var error);
+
+        Assert.True(parsed);
+        Assert.Null(error);
+        Assert.NotNull(options);
+        Assert.Equal(expected, options.SyncMilliseconds);
     }
 }

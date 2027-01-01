@@ -114,13 +114,19 @@ public static class BugReportFormatter
 
     private static string FormatSource(LogEvent logEvent)
     {
-        if (!logEvent.Properties.TryGetValue("SourceContext", out LogEventPropertyValue? value)
-            || value is not ScalarValue { Value: string source })
+        if (logEvent.Properties.TryGetValue("SourceContext", out LogEventPropertyValue? value)
+            && value is ScalarValue { Value: string source })
         {
-            return "Source: (unknown)";
+            return $"Source: {source}";
         }
 
-        return $"Source: {source}";
+        if (logEvent.Properties.TryGetValue("Category", out LogEventPropertyValue? categoryValue)
+            && categoryValue is ScalarValue { Value: LogCategory category })
+        {
+            return $"Source: FiveDo.{category}";
+        }
+
+        return "Source: (unknown)";
     }
 
     private static void AppendException(StringBuilder builder, Exception exception, int depth)

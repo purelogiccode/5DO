@@ -7,7 +7,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FiveDo.Host;
 
 namespace FiveDo.Tests.Host;
 

@@ -260,7 +260,7 @@ vertical flip, CPU and GPU hash `4167670981`. The desktop shell presents the sam
 ## Build and packaging
 
 - `Silk.NET.Vulkan` 2.23.0 provides the Vulkan bindings.
-- `XenoAtom.ShaderCompiler.Build` 1.2.2 compiles `Frame.vert`, `Palette.frag`,
+- `XenoAtom.ShaderCompiler.Build` 2.0.0 compiles `Frame.vert`, `Palette.frag`,
   `Scale.frag`, `Xbr.frag`, `Hqx.frag`, `Mmpx.frag`, `FsrEasu.frag`, and `FsrRcas.frag`
   to SPIR-V at build time and embeds the byte arrays in the assembly. No shader compiler
   or Vulkan SDK is required at runtime.

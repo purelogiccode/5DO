@@ -133,6 +133,17 @@ public sealed class AutoSaveManagerTests
         Assert.Equal("No autosave is available.", manager.TryLoad(machine, "9F7D72BC", null, out _).Message);
     }
 
+    [Fact]
+    public void ScopedManager_RejectsSaveForAnotherGame()
+    {
+        using var directory = new TempDirectory();
+        AutoSaveManager manager = AutoSaveManager.ForGame(directory.Path, "9F7D72BC");
+        FiveDoMachine machine = CreateMachine();
+
+        Assert.Throws<ArgumentException>(() => manager.Save(machine, "D7672550", "Wrong Game"));
+        Assert.False(manager.Exists);
+    }
+
     private static FiveDoMachine CreateMachine()
     {
         var machine = new FiveDoMachine();

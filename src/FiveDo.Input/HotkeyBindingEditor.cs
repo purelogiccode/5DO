@@ -152,10 +152,14 @@ public sealed class HotkeyBindingEditor
             return;
         }
 
+        key = KeyNames.Normalize(key);
         foreach (HotkeyAction existing in new List<HotkeyAction>(_bindings.Keys))
         {
             if (existing != action
-                && string.Equals(_bindings[existing], key, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(
+                    KeyNames.Normalize(_bindings[existing]),
+                    key,
+                    StringComparison.OrdinalIgnoreCase))
             {
                 _bindings[existing] = string.Empty;
             }
@@ -185,9 +189,10 @@ public sealed class HotkeyBindingEditor
         ArgumentNullException.ThrowIfNull(profile);
         var conflicts = new List<string>();
         var keys = new Dictionary<string, HotkeyAction>(StringComparer.OrdinalIgnoreCase);
-        foreach ((HotkeyAction action, var key) in _bindings)
+        foreach ((HotkeyAction action, var rawKey) in _bindings)
         {
-            if (string.IsNullOrWhiteSpace(key))
+            string key = KeyNames.Normalize(rawKey);
+            if (key.Length == 0)
             {
                 continue;
             }
@@ -195,7 +200,7 @@ public sealed class HotkeyBindingEditor
             if (keys.TryGetValue(key, out HotkeyAction existing))
             {
                 conflicts.Add(
-                    $"Hotkey '{key}' is bound to both {GetDisplayName(existing)} and {GetDisplayName(action)}.");
+                    $"Hotkey '{KeyNames.DisplayName(key)}' is bound to both {GetDisplayName(existing)} and {GetDisplayName(action)}.");
             }
             else
             {
@@ -205,9 +210,10 @@ public sealed class HotkeyBindingEditor
 
         for (var i = 0; i < profile.Players.Length; i++)
         {
-            foreach ((var key, ControllerButton button) in profile.Players[i].Keyboard)
+            foreach ((var rawKey, ControllerButton button) in profile.Players[i].Keyboard)
             {
-                if (string.IsNullOrWhiteSpace(key)
+                string key = KeyNames.Normalize(rawKey);
+                if (key.Length == 0
                     || button == ControllerButton.None
                     || !keys.TryGetValue(key, out HotkeyAction action))
                 {
@@ -215,7 +221,7 @@ public sealed class HotkeyBindingEditor
                 }
 
                 conflicts.Add(
-                    $"Hotkey '{key}' ({GetDisplayName(action)}) is also bound to Player {i + 1} {button}.");
+                    $"Hotkey '{KeyNames.DisplayName(key)}' ({GetDisplayName(action)}) is also bound to Player {i + 1} {button}.");
             }
         }
 
@@ -303,7 +309,7 @@ public sealed class HotkeyBindingEditor
             if (profile.Hotkeys.TryGetValue(HotkeyRouter.GetActionName(action), out string? key)
                 && !string.IsNullOrWhiteSpace(key))
             {
-                _bindings[action] = key;
+                _bindings[action] = KeyNames.Normalize(key);
             }
 
             if (profile.GamepadHotkeys.TryGetValue(HotkeyRouter.GetActionName(action), out string? control)

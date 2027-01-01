@@ -266,6 +266,18 @@ try {
     Copy-PublishTree -Source $cliPath -Destination $staging
     Copy-PublishTree -Source $frontendPath -Destination $staging
 
+    # Per-game config files are shipped as loose JSON files, not embedded resources.
+    # On first run 5DO copies missing files into the user's settings-directory
+    # game-configs/ folder so users can edit them without modifying the bundle.
+    $gameConfigSource = Join-Path $repoRoot 'src/FiveDo.Host/GameConfigs'
+    if (Test-Path -LiteralPath $gameConfigSource) {
+        $gameConfigStaging = Join-Path $staging 'game-configs'
+        New-Item -ItemType Directory -Path $gameConfigStaging -Force | Out-Null
+        foreach ($file in Get-ChildItem -LiteralPath $gameConfigSource -File -Filter '*.json') {
+            Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $gameConfigStaging $file.Name) -Force
+        }
+    }
+
     # Silk.NET loads the loader name (OpenAL32.dll on Windows, libopenal.so on
     # Linux, libopenal.dylib on macOS), not the NuGet package's soft_oal.dll. A
     # bundle that ships only the package name silently falls back to a system
@@ -322,8 +334,17 @@ try {
             throw 'Homebrew is required to stage the macOS MoltenVK runtime.'
         }
 
-        $moltenPrefix = (& $brew.Source --prefix molten-vk 2>$null).Trim()
-        $loaderPrefix = (& $brew.Source --prefix vulkan-loader 2>$null).Trim()
+        $moltenPrefix = & $brew.Source --prefix molten-vk 2>$null
+        $loaderPrefix = & $brew.Source --prefix vulkan-loader 2>$null
+        if ($LASTEXITCODE -ne 0 -or
+            [string]::IsNullOrWhiteSpace(($moltenPrefix -join '')) -or
+            [string]::IsNullOrWhiteSpace(($loaderPrefix -join ''))) {
+            throw ('Install the macOS Vulkan runtime before packaging: ' +
+                'brew install molten-vk vulkan-loader.')
+        }
+
+        $moltenPrefix = (($moltenPrefix -join "`n").Trim())
+        $loaderPrefix = (($loaderPrefix -join "`n").Trim())
         $loaderLibrary = Join-Path $loaderPrefix 'lib/libvulkan.1.dylib'
         $moltenLibrary = Join-Path $moltenPrefix 'lib/libMoltenVK.dylib'
         if (-not (Test-Path -LiteralPath $loaderLibrary) -or
@@ -462,6 +483,7 @@ try {
         "built: $([DateTimeOffset]::UtcNow.ToString('u'))"
         $runtimeNotice
         'apps: FiveDo.Cli and FiveDo (self-contained single-file apphosts)'
+        'per-game configs: game-configs/*.json (seeded into the user settings directory)'
         "launch: $launch"
         ''
         'BIOS ROMs and game images are not included.'
@@ -507,6 +529,7 @@ try {
     # deterministic intermediate used by the smoke-test extraction, while the
     # release workflow uploads the DMG.
     $extraArtifacts = @()
+    $precomputedHashes = @{}
     $onMacOS = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
         [System.Runtime.InteropServices.OSPlatform]::OSX)
     if ($Rid -like 'osx-*' -and $onMacOS) {
@@ -531,6 +554,18 @@ try {
 
         $extraArtifacts += $dmg.FullName
         Write-Output $dmg.FullName
+
+        # The shell packager already hashed the DMG before exiting. On macOS,
+        # diskimages-helper can keep the freshly created image open for longer than
+        # the retry window, so reuse that checksum instead of reopening the file.
+        $macChecksums = Join-Path $outputPath "SHA256SUMS-macos-$Rid.txt"
+        if (Test-Path -LiteralPath $macChecksums) {
+            foreach ($line in Get-Content -LiteralPath $macChecksums) {
+                if ($line -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
+                    $precomputedHashes[[System.IO.Path]::GetFileName($Matches[2].Trim())] = $Matches[1].ToLowerInvariant()
+                }
+            }
+        }
     }
 
     $checksumFile = Join-Path $outputPath 'SHA256SUMS.txt'
@@ -548,7 +583,13 @@ try {
 
     foreach ($artifact in $artifacts) {
         $artifactName = [System.IO.Path]::GetFileName($artifact)
-        $hash = (Get-FileHashWithRetry -LiteralPath $artifact).ToLowerInvariant()
+        $hash = if ($precomputedHashes.ContainsKey($artifactName)) {
+            $precomputedHashes[$artifactName]
+        }
+        else {
+            (Get-FileHashWithRetry -LiteralPath $artifact).ToLowerInvariant()
+        }
+
         $lines += "$hash  $artifactName"
     }
 

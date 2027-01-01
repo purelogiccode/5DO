@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FiveDo.Core;
-using Serilog;
 
 namespace FiveDo.Achievements.Rcheevos;
 
@@ -68,7 +67,8 @@ internal static class RcProgressCodec
     internal static bool TryDeserialize(
         ReadOnlySpan<byte> payload,
         string expectedGameHash,
-        RcRuntime runtime)
+        RcRuntime runtime,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(expectedGameHash);
         ArgumentNullException.ThrowIfNull(runtime);
@@ -207,7 +207,7 @@ internal static class RcProgressCodec
             or OverflowException
             or InvalidOperationException)
         {
-            Log.Debug(exception, "RetroAchievements save-state progress could not be read");
+            (logger ?? NullAppLogger.Instance).Debug("RetroAchievements save-state progress could not be read", exception);
             return false;
         }
     }

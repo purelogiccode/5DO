@@ -77,6 +77,73 @@
   </languages>
 
   <releases>
+    <release version="1.28.3" date="2026-12-27">
+       <description>
+         <p>
+           Crash-report maintenance release: the Windows DirectInput enumeration worker
+           shutdown no longer throws ThreadStateException for a worker that never
+           started, and CLI trace observers are detached before trace writers close so
+           --hardware-dump can capture the machine snapshot without writing to a closed
+           stream. Updates CHDSharp to 1.7.10 and refreshes the analyzer packages.
+         </p>
+       </description>
+    </release>
+    <release version="1.28.2" date="2026-12-22">
+       <description>
+         <p>
+           Windows ReShade overlay mouse-input fix: the local opengl32 proxy's WGL
+           drawable is now a visible child of the Avalonia top-level at the game-surface
+           bounds behind the DXGI flip-model present window, so ReShade resolves its
+           render HWND and mouse coordinates correctly; the custom window procedure also
+           uses DefWindowProcW.
+         </p>
+       </description>
+    </release>
+    <release version="1.28.1" date="2026-12-22">
+       <description>
+         <p>
+           Three-step Escape shortcut and crash-report maintenance release: Escape exits
+           fullscreen and pauses, then stops the game and opens the library, then closes
+           5DO; save/load paths and IPC handle a stopping core thread without an
+           unhandled exception (#71232); netplay disc hashing reports corrupt-disc read
+           errors in a dialog (#71195); and the OpenAL shutdown warning is confirmed
+           non-reporting (#71231).
+         </p>
+       </description>
+    </release>
+    <release version="1.28.0" date="2026-12-22">
+       <description>
+         <p>
+           Windows OpenGL presentation, pacing, and maintenance release: native Windows
+           WGL child surface with DXGI flip-model presentation (WGL fallback and local
+           ReShade-style opengl32 proxy support), the --library launch flag, frame
+           submission before rewind/host capture work, background DirectInput hot-plug
+           enumeration, and review fixes for IPC framing, orphan cheat cleanup,
+           secure-token process handling, and soak/true-2x tooling.
+         </p>
+       </description>
+    </release>
+    <release version="1.27.0" date="2026-12-20">
+       <description>
+         <p>
+           Per-game configuration, per-game save states, and audio-sync release:
+           user-editable game-configs JSON files with loose release seeds and seed update
+           tracking, per-game save slots and autosaves, expanded per-game emulation
+           overrides, -512..512 ms audio sync, and the 16/8/16/8 Street Fighter II
+           overscan recommendation.
+         </p>
+       </description>
+    </release>
+    <release version="1.26.0" date="2026-12-18">
+       <description>
+         <p>
+           Four-player netplay with read-only spectators and encrypted ECDH/AES-GCM transport,
+           opt-in ARM60 GDB remote stub, Windows Direct3D 11 GPU zero-copy hardware H.264
+           recording with FFmpeg fallback, and hardened TAS movie editing/verification and
+           desktop playback.
+         </p>
+       </description>
+    </release>
     <release version="1.25.1" date="2026-12-16"></release>
     <release version="1.25.0" date="2026-12-15">
        <description>

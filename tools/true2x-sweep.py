@@ -471,6 +471,7 @@ def run_title(args: argparse.Namespace, item: dict[str, object], log_path: Path)
 
     result: dict[str, object] = {
         **item,
+        "mode": args.mode,
         "frames": args.frames,
         "captures": frames,
         "script": str(script) if script else None,
@@ -525,14 +526,21 @@ def load_results(out: Path) -> dict[str, dict[str, object]]:
 def should_skip(args: argparse.Namespace, existing: dict[str, object] | None) -> bool:
     if args.force or existing is None:
         return False
+    if existing.get("mode") != args.mode:
+        return False
     if existing.get("frames") != args.frames:
         return False
     if existing.get("status") != "ok":
         return not args.retry_failed
+    required = {
+        "pair": ("native", "true2x"),
+        "native": ("native",),
+        "true2x": ("true2x",),
+    }.get(args.mode, ())
     return all(
-        (existing.get(key) or {}).get("status") == "ok"
-        for key in ("native", "true2x")
-        if key in existing
+        isinstance(existing.get(key), dict)
+        and (existing.get(key) or {}).get("status") == "ok"
+        for key in required
     )
 
 

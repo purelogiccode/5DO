@@ -3,6 +3,7 @@ using System.Net.Mail;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using FiveDo.Core;
 
 namespace FiveDo.Frontend.Avalonia.Views;
 
@@ -50,7 +51,7 @@ public partial class DonationEmailWindow : Window
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Serilog.Log.Error(exception, "The donation email dialog failed.");
+            Program.Logger.Error(exception, "The donation email dialog failed.");
             throw;
         }
     }

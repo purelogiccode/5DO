@@ -1,8 +1,8 @@
 using System;
 using System.IO;
-using FiveDo.Core;
+using FiveDo.Platform;
 
-namespace FiveDo.Host;
+namespace FiveDo.Host.Covers;
 
 /// <summary>
 /// Shared defaults for the online cover-art catalog.
@@ -36,8 +36,8 @@ public static class CoverDefaults
     /// <summary>The maximum accepted bulk-pack size.</summary>
     internal const long MaxPackBytes = 512L * 1024 * 1024;
 
-    /// <summary>Gets the default cover-cache root shared by all profiles.</summary>
-    public static string DefaultCacheDirectory => Path.Combine(PortablePaths.BaseDataDirectory, "covers");
+    /// <summary>Gets the default cover-cache root inside the active data directory.</summary>
+    public static string DefaultCacheDirectory => Path.Combine(PortablePaths.DataDirectory, "covers");
 
     /// <summary>Clamps a fuzzy threshold to the supported range.</summary>
     /// <param name="value">Requested threshold.</param>

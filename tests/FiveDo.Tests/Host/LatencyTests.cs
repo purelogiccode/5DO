@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using FiveDo.Core;
 using FiveDo.Host;
@@ -75,6 +76,54 @@ public sealed class LatencyTests
         for (var i = 0; i < Math.Min(presented.Count, baselineHashes.Count - depth); i++)
         {
             Assert.Equal(baselineHashes[i + depth], presented[i]);
+        }
+    }
+
+    [Fact]
+    public void RunAhead_WithOdeSaveStateBlock_FallsBackWithoutFaulting()
+    {
+        string root = Directory.CreateTempSubdirectory("5do-ode-run-ahead-").FullName;
+        try
+        {
+            FiveDoMachine machine = CreateMachine();
+            machine.Cdrom.OdeRoot = root;
+            machine.Cdrom.SetCommand(0x93);
+            for (var i = 1; i < 7; i++)
+            {
+                machine.Cdrom.SetCommand(0);
+            }
+
+            for (var i = 0; i < 12; i++)
+            {
+                _ = machine.Cdrom.GetStatus();
+            }
+
+            Assert.True(machine.Cdrom.OdeSaveStateBlocked);
+            var faults = 0;
+            using var runner = new CoreRunner(machine);
+            runner.Faulted += (_, _) => Interlocked.Increment(ref faults);
+            runner.RunAhead = 1;
+            runner.Start();
+            Assert.True(
+                SpinWait.SpinUntil(() => runner.Frames >= 2 || Volatile.Read(ref faults) > 0, TimeSpan.FromSeconds(5)),
+                $"frames={runner.Frames} faults={faults}");
+            runner.Stop();
+
+            Assert.Equal(0, faults);
+            Assert.True(runner.Frames >= 2);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(root, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 

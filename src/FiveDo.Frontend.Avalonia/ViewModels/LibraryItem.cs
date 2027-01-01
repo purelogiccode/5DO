@@ -8,6 +8,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 
 namespace FiveDo.Frontend.Avalonia.ViewModels;
@@ -20,11 +22,15 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
 {
     /// <summary>Creates the item. Cover art is decoded on first access in the background.</summary>
     /// <param name="entry">Scanner result for the disc.</param>
-    public LibraryItem(GameLibraryEntry entry)
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    public LibraryItem(GameLibraryEntry entry, IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        _logger = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         Entry = entry;
     }
+
+    private readonly IAppLogger _logger;
 
     private Bitmap? _cover;
     private bool _coverRequested;
@@ -162,7 +168,7 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
 
     private async Task LoadCoverAsync(string path)
     {
-        Bitmap? cover = await CoverCache.LoadAsync(path).ConfigureAwait(false);
+        Bitmap? cover = await CoverCache.LoadAsync(path, _logger).ConfigureAwait(false);
         if (cover is null)
         {
             return;
@@ -347,8 +353,9 @@ internal static class CoverCache
 
     /// <summary>Starts or joins a background cover decode.</summary>
     /// <param name="path">Cover image path.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The shared bitmap, or <see langword="null"/> when the image cannot be decoded.</returns>
-    internal static Task<Bitmap?> LoadAsync(string path)
+    internal static Task<Bitmap?> LoadAsync(string path, IAppLogger? logger = null)
     {
         lock (Gate)
         {
@@ -363,13 +370,13 @@ internal static class CoverCache
             }
 
             var generation = _generation;
-            Task<Bitmap?> task = Task.Run(() => LoadCoreAsync(path, generation));
+            Task<Bitmap?> task = Task.Run(() => LoadCoreAsync(path, generation, logger));
             Pending[path] = task;
             return task;
         }
     }
 
-    private static async Task<Bitmap?> LoadCoreAsync(string path, int generation)
+    private static async Task<Bitmap?> LoadCoreAsync(string path, int generation, IAppLogger? logger)
     {
         await DecodeGate.WaitAsync().ConfigureAwait(false);
         try
@@ -399,7 +406,9 @@ internal static class CoverCache
             or NotSupportedException
             or InvalidOperationException)
         {
-            Serilog.Log.Debug(exception, "Cover art could not be decoded for {Path}.", path);
+            (logger ?? SerilogAppLogger.Create(LogCategory.Host)).Debug(
+                $"Cover art could not be decoded for {path}.",
+                exception);
             lock (Gate)
             {
                 Pending.Remove(path);

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -8,10 +9,12 @@ using Avalonia.Media;
 using Avalonia.OpenGL;
 using Avalonia.Threading;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Frontend.Avalonia.Accessibility;
 using FiveDo.Frontend.Avalonia.Localization;
 using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Frontend.Avalonia.Views;
+using FiveDo.Platform;
 
 namespace FiveDo.Frontend.Avalonia;
 
@@ -21,6 +24,7 @@ namespace FiveDo.Frontend.Avalonia;
 /// </summary>
 public class App : Application
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private InstanceLock? _instanceLock;
     private int _openGlSurfaceFailures;
     private DateTime _lastOpenGlSurfaceFailureUtc;
@@ -45,7 +49,7 @@ public class App : Application
         }
         catch (Exception exception)
         {
-            Serilog.Log.Fatal(exception, "Avalonia XAML resources could not be loaded.");
+            _logger.Fatal("Avalonia XAML resources could not be loaded.", exception);
             throw;
         }
     }
@@ -70,7 +74,7 @@ public class App : Application
 
             // Exceptions raised by async void event handlers surface on the dispatcher.
             // Log them and keep the process alive instead of letting it terminate.
-            Serilog.Log.Error(eventArgs.Exception, "Unhandled UI thread exception.");
+            _logger.Error("Unhandled UI thread exception.", eventArgs.Exception);
             eventArgs.Handled = true;
         };
 
@@ -131,7 +135,7 @@ public class App : Application
         }
         catch (Exception exception)
         {
-            Serilog.Log.Fatal(exception, "Desktop shell initialization failed.");
+            _logger.Fatal("Desktop shell initialization failed.", exception);
             throw;
         }
     }
@@ -166,10 +170,11 @@ public class App : Application
 
         _lastOpenGlSurfaceFailureUtc = now;
         _openGlSurfaceFailures++;
-        Serilog.Log.Debug(
-            openGlException,
-            "The Avalonia OpenGL surface could not allocate its framebuffer (attempt {Attempt}).",
-            _openGlSurfaceFailures);
+        _logger.Debug(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"The Avalonia OpenGL surface could not allocate its framebuffer (attempt {_openGlSurfaceFailures})."),
+            openGlException);
 
         if (!forceFallback && _openGlSurfaceFailures < 3)
         {
@@ -216,9 +221,9 @@ public class App : Application
         {
             if (!app.TryHandleOpenGlSurfaceFailure(openGlException, forceFallback: true))
             {
-                Serilog.Log.Error(
-                    openGlException,
-                    "The unobserved OpenGL framebuffer failure could not be routed to a presenter fallback.");
+                Program.Logger.Error(
+                    "The unobserved OpenGL framebuffer failure could not be routed to a presenter fallback.",
+                    openGlException);
             }
         });
         return true;

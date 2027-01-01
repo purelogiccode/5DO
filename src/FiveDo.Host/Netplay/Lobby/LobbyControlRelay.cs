@@ -56,7 +56,12 @@ public static class LobbyControlRelay
             var paired = new byte[LobbyRelayProtocol.PairedSize];
             await stream.ReadExactlyAsync(paired, cancellationToken).ConfigureAwait(false);
             if (!LobbyRelayProtocol.TryDecodePaired(paired, out byte localSlot, out byte peerSlot)
-                || localSlot != slot)
+                || localSlot != slot
+                || (slot == 0
+                    ? peerSlot == 0
+                        || (!LobbyProtocol.IsPlayerSlot(peerSlot)
+                            && !LobbyProtocol.IsSpectatorSlot(peerSlot))
+                    : peerSlot != 0))
             {
                 throw new InvalidDataException("The lobby control relay preamble is not recognized.");
             }

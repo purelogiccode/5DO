@@ -64,10 +64,15 @@ public sealed class HandledFallbackLoggingTests
                 """{"payload":"eyJlbnRyaWVzIjpbXX0=","sha256":"0000000000000000000000000000000000000000000000000000000000000000"}""",
                 Encoding.UTF8);
 
-            LogEvent warning = Capture(
-                () => Assert.Equal(0, new PendingLeaderboardQueue(path).Count),
-                "pending-leaderboard queue");
+            var sink = new CapturingSink();
+            using Logger logger = new LoggerConfiguration()
+                .MinimumLevel.Verbose()
+                .WriteTo.Sink(sink)
+                .CreateLogger();
+            var queue = new PendingLeaderboardQueue(path, new SerilogAppLogger(logger));
 
+            Assert.Equal(0, queue.Count);
+            LogEvent warning = FindWarning(sink, "pending-leaderboard queue");
             Assert.True(BugReportSink.IsSuppressed(warning));
         }
         finally

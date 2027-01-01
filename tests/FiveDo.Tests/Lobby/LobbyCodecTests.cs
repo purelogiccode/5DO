@@ -72,8 +72,7 @@ public sealed class LobbyCodecTests
                 7,
                 new IPEndPoint(IPAddress.Parse("203.0.113.4"), 6000),
                 41000,
-                LobbyTransportMode.Auto,
-                0));
+                LobbyTransportMode.Auto));
 
         Assert.True(LobbyDatagramCodec.TrySign(packet, token));
         Assert.True(LobbyDatagramCodec.VerifyTag(packet, token));
@@ -152,8 +151,8 @@ public sealed class LobbyCodecTests
     {
         Assert.Equal(2, LobbyProtocol.Version);
         Assert.Equal(4, LobbyProtocol.MaximumPlayerSlots);
-        Assert.True(LobbyProtocol.IsPlayerSlot(3, 4));
-        Assert.False(LobbyProtocol.IsPlayerSlot(4, 4));
+        Assert.True(LobbyProtocol.IsPlayerSlot(3));
+        Assert.False(LobbyProtocol.IsPlayerSlot(4));
         Assert.True(LobbyProtocol.IsSpectatorSlot(LobbyProtocol.SpectatorSlot(0)));
         Assert.Equal("spectator1", LobbyProtocol.SlotName(LobbyProtocol.SpectatorSlot(0)));
         Assert.Equal("slot2", LobbyProtocol.SlotName(2));

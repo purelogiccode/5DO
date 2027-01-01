@@ -4,10 +4,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
 using FiveDo.Host.Osd;
 using FiveDo.Input;
+using FiveDo.Platform;
 using FiveDo.Video;
 
 namespace FiveDo.Host;
@@ -33,6 +35,32 @@ public static class AppSettingsStore
 
     /// <summary>Gets the default settings file path.</summary>
     public static string DefaultPath => Path.Combine(DefaultDirectory, "settings.json");
+
+    /// <summary>Gets the active profile's per-game configuration directory.</summary>
+    public static string GameConfigsDirectory =>
+        Path.Combine(DefaultDirectory, GameConfigStore.DirectoryName);
+
+    /// <summary>Gets the per-game configuration folder or a game's JSON file path.</summary>
+    /// <param name="gameId">Game ID, or null/empty to return the folder.</param>
+    /// <returns>The configuration folder or the game's editable JSON path.</returns>
+    public static string GetGameConfigPath(string? gameId)
+    {
+        return GetGameConfigPath(gameId, settingsPath: null);
+    }
+
+    /// <summary>Gets a game's JSON configuration path beside a settings file.</summary>
+    /// <param name="gameId">Game ID.</param>
+    /// <param name="settingsPath">Settings file path, or null for the active default settings file.</param>
+    /// <returns>The game's editable JSON configuration path.</returns>
+    public static string GetGameConfigPath(string? gameId, string? settingsPath)
+    {
+        string directory = string.IsNullOrWhiteSpace(settingsPath)
+            ? GameConfigsDirectory
+            : GameConfigStore.GetDirectoryForSettingsPath(settingsPath);
+        return string.IsNullOrWhiteSpace(gameId)
+            ? directory
+            : GameConfigStore.GetConfigPath(directory, gameId);
+    }
 
     /// <summary>Lists named configuration profiles under the data directory.</summary>
     /// <param name="profilesDirectory">Optional explicit profiles directory for tests and tools.</param>
@@ -95,12 +123,14 @@ public static class AppSettingsStore
 
     /// <summary>Loads, normalizes, and rewrites a settings file at the current schema version.</summary>
     /// <param name="path">Settings path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The schema version read before migration.</returns>
     /// <exception cref="FileNotFoundException">The settings file does not exist.</exception>
     /// <exception cref="InvalidDataException">The settings file is not valid JSON.</exception>
     /// <exception cref="IOException">The migrated settings file could not be written.</exception>
-    public static int Migrate(string? path = null)
+    public static int Migrate(string? path = null, IAppLogger? logger = null)
     {
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var resolved = path ?? DefaultPath;
         SettingsFileInfo info = Inspect(resolved);
         if (!info.Exists)
@@ -113,8 +143,8 @@ public static class AppSettingsStore
             throw new InvalidDataException($"Settings file is not valid JSON: {info.Error}");
         }
 
-        AppSettings settings = Load(resolved);
-        if (!Save(settings, resolved))
+        AppSettings settings = Load(resolved, log);
+        if (!Save(settings, resolved, log))
         {
             throw new IOException($"Settings file '{resolved}' could not be written.");
         }
@@ -124,58 +154,127 @@ public static class AppSettingsStore
 
     /// <summary>Loads settings, creating defaults when the file does not exist or is invalid.</summary>
     /// <param name="path">Settings path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The loaded or default settings.</returns>
-    public static AppSettings Load(string? path = null)
+    public static AppSettings Load(string? path = null, IAppLogger? logger = null)
     {
-        return Load(path, SecureTokenStore.Default, SecureTokenStore.DefaultWebApiKey);
+        return Load(path, includeGameConfigs: true, logger);
+    }
+
+    /// <summary>Loads settings and optionally the sibling per-game configuration directory.</summary>
+    /// <param name="path">Settings path, or null for the default settings file.</param>
+    /// <param name="includeGameConfigs">
+    /// Whether to load, migrate, or seed <c>game-configs</c> beside <paramref name="path"/>.
+    /// Profile import passes <see langword="false"/> so an arbitrary JSON file cannot read
+    /// or write a sibling config folder.
+    /// </param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    /// <returns>The loaded or default settings.</returns>
+    public static AppSettings Load(string? path, bool includeGameConfigs, IAppLogger? logger = null)
+    {
+        return Load(
+            path,
+            SecureTokenStore.Default,
+            SecureTokenStore.DefaultWebApiKey,
+            includeGameConfigs,
+            logger);
+    }
+
+    /// <summary>Attempts to load a settings file, rejecting malformed or non-settings JSON.</summary>
+    /// <param name="path">Settings path, or null for the default settings file.</param>
+    /// <param name="settings">Loaded settings when successful.</param>
+    /// <param name="includeGameConfigs">Whether to load sibling per-game config files.</param>
+    /// <param name="logger">Optional logger.</param>
+    /// <returns><see langword="true"/> when the file is a readable 5DO settings document.</returns>
+    public static bool TryLoad(
+        string? path,
+        out AppSettings settings,
+        bool includeGameConfigs = true,
+        IAppLogger? logger = null)
+    {
+        settings = new AppSettings();
+        var resolved = path ?? DefaultPath;
+        if (!File.Exists(resolved))
+        {
+            return false;
+        }
+
+        try
+        {
+            string json = File.ReadAllText(resolved);
+            using JsonDocument document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !HasSettingsShape(document.RootElement))
+            {
+                return false;
+            }
+
+            settings = Load(path, includeGameConfigs, logger);
+            return true;
+        }
+        catch (Exception exception) when (exception is JsonException
+            or IOException
+            or UnauthorizedAccessException
+            or InvalidDataException)
+        {
+            return false;
+        }
     }
 
     internal static AppSettings Load(
         string? path,
         SecureTokenStore tokenStore,
-        SecureTokenStore? webApiKeyStore = null)
+        SecureTokenStore? webApiKeyStore = null,
+        bool includeGameConfigs = true,
+        IAppLogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(tokenStore);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         webApiKeyStore ??= SecureTokenStore.DefaultWebApiKey;
         var resolved = path ?? DefaultPath;
         if (!File.Exists(resolved))
         {
-            return CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
+            AppSettings defaults = CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
+            if (includeGameConfigs)
+            {
+                LoadGameConfigs(defaults, resolved, log);
+            }
+
+            return defaults;
         }
 
         try
         {
             var json = File.ReadAllText(resolved);
+            bool selfContainedExport = HasExportedGameConfigs(json);
+            bool loadSiblingGameConfigs = includeGameConfigs && !selfContainedExport;
             AppSettings settings = JsonSerializer.Deserialize(
                 json,
                 AppSettingsJsonContext.Default.AppSettings)
                 ?? throw new JsonException("The settings file root must be a JSON object.");
+            ApplyLegacyPerGameSettings(json, settings);
             int loadedVersion = settings.SettingsVersion;
             if (settings.SettingsVersion > AppSettings.CurrentVersion)
             {
                 int fileVersion = settings.SettingsVersion;
-                if (TryBackupNewerSchemaFile(resolved, fileVersion))
+                if (TryBackupNewerSchemaFile(resolved, fileVersion, log))
                 {
-                    Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                        "Settings file {Path} uses schema version {Version}; this build supports version {Supported}. "
-                        + "The original was preserved as {Backup}.",
-                        resolved,
-                        fileVersion,
-                        AppSettings.CurrentVersion,
-                        GetNewerSchemaBackupPath(resolved, fileVersion));
+                    log.WithoutBugReport().Warning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Settings file {resolved} uses schema version {fileVersion}; this build supports version {AppSettings.CurrentVersion}. The original was preserved as {GetNewerSchemaBackupPath(resolved, fileVersion)}."));
                 }
                 else
                 {
-                    Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                        "Settings file {Path} uses schema version {Version}; this build supports version {Supported}. "
-                        + "The original could not be backed up.",
-                        resolved,
-                        fileVersion,
-                        AppSettings.CurrentVersion);
+                    log.WithoutBugReport().Warning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Settings file {resolved} uses schema version {fileVersion}; this build supports version {AppSettings.CurrentVersion}. The original could not be backed up."));
                 }
             }
 
             ApplyLegacyRendererPreference(json, settings);
+            ApplyLegacyLibraryViewMode(json, settings);
             // JSON can deserialize null despite the non-nullable annotation.
             // ReSharper disable once NullCoalescingConditionIsAlwaysNotNullAccordingToAPIContract
             settings.Language = string.IsNullOrWhiteSpace(settings.Language)
@@ -273,6 +372,11 @@ public static class AppSettingsStore
             if (!Enum.IsDefined(settings.Renderer))
             {
                 settings.Renderer = VideoRendererKind.OpenGl;
+            }
+
+            if (!Enum.IsDefined(settings.LibraryViewMode))
+            {
+                settings.LibraryViewMode = LibraryViewMode.Grid;
             }
 
             if (!Enum.IsDefined(settings.UiTheme))
@@ -453,58 +557,7 @@ public static class AppSettingsStore
                     continue;
                 }
 
-                if (value.Renderer is { } renderer && !Enum.IsDefined(renderer))
-                {
-                    value.Renderer = null;
-                }
-
-                if (value.OutputResolution is { } output && !Enum.IsDefined(output))
-                {
-                    value.OutputResolution = null;
-                }
-
-                if (value.Filter is { } filter && !Enum.IsDefined(filter))
-                {
-                    value.Filter = null;
-                }
-
-                if (value.Aspect is { } aspect && !Enum.IsDefined(aspect))
-                {
-                    value.Aspect = null;
-                }
-
-                if (value.CustomAspect is { } customAspect
-                    && (!double.IsFinite(customAspect) || customAspect is < 0.1 or > 10))
-                {
-                    value.CustomAspect = null;
-                }
-
-                if (value.AudioVolume is { } volume
-                    && (!float.IsFinite(volume) || volume is < 0 or > 1))
-                {
-                    value.AudioVolume = null;
-                }
-
-                if (value.Overscan is { } overscan)
-                {
-                    value.Overscan = overscan.Clamp();
-                }
-
-                if (value.AudioDevice is not null)
-                {
-                    value.AudioDevice = value.AudioDevice.Trim();
-                }
-
-                // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-                if (value.InputDevices is null)
-                {
-                    value.InputDevices = new List<string>();
-                }
-                else if (value.InputDevices.Count > 0)
-                {
-                    value.InputDevices = AppSettings.NormalizeInputDevices(value.InputDevices).ToList();
-                }
-
+                value.Normalize();
                 if (!value.HasAny)
                 {
                     settings.GameOverrides.Remove(key);
@@ -589,6 +642,12 @@ public static class AppSettingsStore
                 settings.Profile = detectedProfile;
             }
 
+            settings.SettingsVersion = AppSettings.CurrentVersion;
+            if (loadSiblingGameConfigs)
+            {
+                LoadGameConfigs(settings, resolved, log);
+            }
+
             // The token moved out of settings.json. Prefer an existing secure value,
             // otherwise migrate a legacy plaintext value and rewrite the file without it.
             string? legacyToken = TryReadLegacyToken(json);
@@ -603,45 +662,246 @@ public static class AppSettingsStore
                     && tokenStore.Save(settings.RetroAchievementsToken);
                 if (!migrated)
                 {
-                    Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
+                    log.WithoutBugReport().Warning(
                         "The legacy RetroAchievements token could not be moved to a secure store; "
                         + "it will not persist after this session.");
                 }
 
                 try
                 {
-                    _ = Save(settings, resolved, tokenStore, webApiKeyStore);
+                    _ = Save(
+                        settings,
+                        resolved,
+                        tokenStore,
+                        webApiKeyStore,
+                        persistGameConfigs: loadSiblingGameConfigs,
+                        logger: log);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
-                    Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                        exception,
-                        "The settings file {Path} could not be rewritten without the legacy token.",
-                        resolved);
+                    log.WithoutBugReport().Warning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"The settings file {resolved} could not be rewritten without the legacy token."),
+                        exception);
                 }
             }
 
-            settings.SettingsVersion = AppSettings.CurrentVersion;
             return settings;
         }
         catch (JsonException exception)
         {
-            TryBackupInvalidFile(resolved);
-            Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                exception,
-                "Settings file {Path} is invalid; using defaults.",
-                resolved);
-            return CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
+            TryBackupInvalidFile(resolved, log);
+            log.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Settings file {resolved} is invalid; using defaults."),
+                exception);
+            AppSettings defaults = CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
+            if (includeGameConfigs)
+            {
+                LoadGameConfigs(defaults, resolved, log);
+            }
+
+            return defaults;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            TryBackupInvalidFile(resolved);
-            Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                exception,
-                "Settings file {Path} could not be read; using defaults.",
-                resolved);
-            return CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
+            TryBackupInvalidFile(resolved, log);
+            log.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Settings file {resolved} could not be read; using defaults."),
+                exception);
+            AppSettings defaults = CreateDefaultsWithSecrets(tokenStore, webApiKeyStore);
+            if (includeGameConfigs)
+            {
+                LoadGameConfigs(defaults, resolved, log);
+            }
+
+            return defaults;
         }
+    }
+
+    /// <summary>
+    /// Writes a self-contained settings export JSON without touching a sibling
+    /// <c>game-configs</c> directory. Per-game overrides, profiles, input profiles, and
+    /// disc-patch records are included in the export document.
+    /// </summary>
+    /// <param name="settings">Settings to export.</param>
+    /// <param name="path">Destination path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    /// <returns><see langword="true"/> when the file was written; otherwise <see langword="false"/>.</returns>
+    public static bool ExportSettings(
+        AppSettings settings,
+        string? path = null,
+        IAppLogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        var resolved = path ?? DefaultPath;
+        string globalJson = JsonSerializer.Serialize(
+            settings,
+            AppSettingsJsonContext.Default.AppSettings);
+        string legacyJson = JsonSerializer.Serialize(
+            GameConfigStore.BuildLegacyExport(settings),
+            AppSettingsJsonContext.Default.LegacyPerGameSettingsData);
+        if (JsonNode.Parse(globalJson) is not JsonObject root
+            || JsonNode.Parse(legacyJson) is not JsonObject legacy)
+        {
+            return false;
+        }
+
+        foreach ((string key, JsonNode? value) in legacy.ToArray())
+        {
+            legacy.Remove(key);
+            root[key] = value;
+        }
+
+        string json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        return AtomicFile.WriteAllText(resolved, json, "settings export", log);
+    }
+
+    /// <summary>Creates a game's per-game configuration file when it does not exist.</summary>
+    /// <param name="settings">Settings that own the game's configuration values.</param>
+    /// <param name="gameId">3DO game ID.</param>
+    /// <param name="path">Settings path, or null for the default settings file.</param>
+    /// <param name="title">Optional display title for a newly created document.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
+    /// <returns>The per-game configuration file path.</returns>
+    /// <exception cref="IOException">Thrown when the file could not be written.</exception>
+    public static string EnsureGameConfigFile(
+        AppSettings settings,
+        string gameId,
+        string? path = null,
+        string? title = null,
+        IAppLogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
+        ArgumentException.ThrowIfNullOrWhiteSpace(gameId);
+        var resolved = path ?? DefaultPath;
+        string directory = GameConfigStore.GetDirectoryForSettingsPath(resolved);
+        if (!GameConfigStore.EnsureDocument(settings, directory, gameId, title, log))
+        {
+            throw new IOException($"The per-game configuration file for {gameId} could not be written.");
+        }
+
+        return GameConfigStore.GetConfigPath(directory, gameId);
+    }
+
+    private static bool HasSettingsShape(JsonElement root)
+    {
+        string[] known =
+        [
+            "SettingsVersion",
+            "Renderer",
+            "Language",
+            "UiTheme",
+            "BiosPath",
+            "SaveDirectory",
+            "LibraryRoots",
+            "Input",
+            "AudioVolume",
+            "HighResolution",
+            "WindowWidth",
+            "RecentDiscs",
+        ];
+        foreach (string name in known)
+        {
+            if (root.TryGetProperty(name, out _))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasExportedGameConfigs(string json)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("GameConfigs", out JsonElement configs)
+                && configs.ValueKind == JsonValueKind.Object
+                && configs.EnumerateObject().Any();
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static void ApplyLegacyPerGameSettings(string json, AppSettings settings)
+    {
+        LegacyPerGameSettingsData? legacy = JsonSerializer.Deserialize(
+            json,
+            AppSettingsJsonContext.Default.LegacyPerGameSettingsData);
+        if (legacy is null)
+        {
+            return;
+        }
+
+        if (legacy.BiosOverrides is not null)
+        {
+            settings.BiosOverrides = legacy.BiosOverrides;
+        }
+
+        if (legacy.FixModeOverrides is not null)
+        {
+            settings.FixModeOverrides = legacy.FixModeOverrides;
+        }
+
+        if (legacy.FilterOverrides is not null)
+        {
+            settings.FilterOverrides = legacy.FilterOverrides;
+        }
+
+        if (legacy.RegionOverrides is not null)
+        {
+            settings.RegionOverrides = legacy.RegionOverrides;
+        }
+
+        if (legacy.InputDeviceOverrides is not null)
+        {
+            settings.InputDeviceOverrides = legacy.InputDeviceOverrides;
+        }
+
+        if (legacy.GameProfiles is not null)
+        {
+            settings.GameProfiles = legacy.GameProfiles;
+        }
+
+        if (legacy.GameOverrides is not null)
+        {
+            settings.GameOverrides = legacy.GameOverrides;
+        }
+
+        if (legacy.InputProfiles is not null)
+        {
+            settings.InputProfiles = legacy.InputProfiles;
+        }
+
+        if (legacy.DiscPatchProfiles is not null)
+        {
+            settings.DiscPatchProfiles = legacy.DiscPatchProfiles;
+        }
+
+        GameConfigStore.ApplyExportedDocuments(settings, legacy.GameConfigs);
+    }
+
+    private static void LoadGameConfigs(
+        AppSettings settings,
+        string resolvedSettingsPath,
+        IAppLogger logger)
+    {
+        string directory = GameConfigStore.GetDirectoryForSettingsPath(resolvedSettingsPath);
+        string? seedDirectory = PathsEqual(resolvedSettingsPath, DefaultPath)
+            ? GameConfigStore.GetApplicationSeedDirectory()
+            : null;
+        GameConfigStore.LoadInto(settings, directory, seedDirectory, logger);
     }
 
     private static AppSettings CreateDefaultsWithSecrets(
@@ -670,7 +930,7 @@ public static class AppSettingsStore
             .ToList();
     }
 
-    private static void TryBackupInvalidFile(string path)
+    private static void TryBackupInvalidFile(string path, IAppLogger logger)
     {
         try
         {
@@ -679,10 +939,11 @@ public static class AppSettingsStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                exception,
-                "Could not back up the invalid settings file {Path}.",
-                path);
+            logger.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Could not back up the invalid settings file {path}."),
+                exception);
         }
     }
 
@@ -691,7 +952,7 @@ public static class AppSettingsStore
         return $"{path}.v{version}.bak";
     }
 
-    private static bool TryBackupNewerSchemaFile(string path, int version)
+    private static bool TryBackupNewerSchemaFile(string path, int version, IAppLogger logger)
     {
         try
         {
@@ -700,10 +961,11 @@ public static class AppSettingsStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                exception,
-                "Could not back up the newer settings file {Path}.",
-                path);
+            logger.WithoutBugReport().Warning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Could not back up the newer settings file {path}."),
+                exception);
             return false;
         }
     }
@@ -721,58 +983,44 @@ public static class AppSettingsStore
         }
     }
 
+    private static void ApplyLegacyLibraryViewMode(string json, AppSettings settings)
+    {
+        using var document = JsonDocument.Parse(json);
+        JsonElement root = document.RootElement;
+        if (root.ValueKind == JsonValueKind.Object
+            && !root.TryGetProperty(nameof(AppSettings.LibraryViewMode), out _)
+            && root.TryGetProperty("LibraryGridView", out JsonElement gridView)
+            && gridView.ValueKind == JsonValueKind.False)
+        {
+            settings.LibraryViewMode = LibraryViewMode.List;
+        }
+    }
+
     /// <summary>Saves settings, preferring an atomic replace.</summary>
     /// <param name="settings">Settings to save.</param>
     /// <param name="path">Settings path. Defaults to <see cref="DefaultPath"/>.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns><see langword="true"/> when the file was written; otherwise <see langword="false"/>.</returns>
-    public static bool Save(AppSettings settings, string? path = null)
+    public static bool Save(AppSettings settings, string? path = null, IAppLogger? logger = null)
     {
-        return Save(settings, path, SecureTokenStore.Default, SecureTokenStore.DefaultWebApiKey);
+        return SettingsPersistence.Save(settings, path, logger);
     }
 
     internal static bool Save(
         AppSettings settings,
         string? path,
         SecureTokenStore tokenStore,
-        SecureTokenStore? webApiKeyStore = null)
+        SecureTokenStore? webApiKeyStore = null,
+        bool persistGameConfigs = true,
+        IAppLogger? logger = null)
     {
-        ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(tokenStore);
-        webApiKeyStore ??= SecureTokenStore.DefaultWebApiKey;
-        var resolved = path ?? DefaultPath;
-        if (!string.IsNullOrWhiteSpace(settings.RetroAchievementsToken))
-        {
-            if (!tokenStore.Save(settings.RetroAchievementsToken))
-            {
-                Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                    "The RetroAchievements token could not be saved to {Backend}; it will not persist.",
-                    tokenStore.BackendName);
-            }
-        }
-        else if (PathsEqual(resolved, DefaultPath))
-        {
-            _ = tokenStore.Clear();
-        }
-
-        if (!string.IsNullOrWhiteSpace(settings.RetroAchievementsWebApiKey))
-        {
-            if (!webApiKeyStore.Save(settings.RetroAchievementsWebApiKey))
-            {
-                Serilog.Log.ForContext(BugReportSink.SuppressProperty, false).Warning(
-                    "The RetroAchievements web API key could not be saved to {Backend}; it will not persist.",
-                    webApiKeyStore.BackendName);
-            }
-        }
-        else if (PathsEqual(resolved, DefaultPath))
-        {
-            _ = webApiKeyStore.Clear();
-        }
-
-        settings.SettingsVersion = AppSettings.CurrentVersion;
-        return AtomicFile.WriteAllText(
-            resolved,
-            JsonSerializer.Serialize(settings, AppSettingsJsonContext.Default.AppSettings),
-            "settings file");
+        return SettingsPersistence.SaveWithResult(
+            settings,
+            path,
+            tokenStore,
+            webApiKeyStore,
+            persistGameConfigs,
+            logger).Succeeded;
     }
 
     private static bool PathsEqual(string left, string right)

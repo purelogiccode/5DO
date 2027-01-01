@@ -150,7 +150,8 @@ Notes:
 
 - `start` with a `disc` opens the image and starts emulation. Without `disc`, it resumes
   the loaded game; if no game is loaded the server returns `session.not_running`.
-- `save` and `load` use the selected slot when `slot` is omitted.
+- `save` and `load` use the selected slot in the current game's per-game slot directory
+  when `slot` is omitted.
 - `screenshot` writes through the active presenter (Direct3D, OpenGL, Vulkan, or the CPU
   frame) and waits for the file before responding.
 - Cheat identifiers are the cheat names shown in the cheat editor. Toggling persists

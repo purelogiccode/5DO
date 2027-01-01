@@ -68,6 +68,19 @@ public sealed class ArmGdbStubTests
                 Assert.Equal("OK", client.SendCommand("M00002000,4:deadbeef"));
                 Assert.Equal("deadbeef", client.SendCommand("m00002000,4"));
                 Assert.Equal(0xdeadbeefu, machine.Memory.Bus.Read32(0x2000));
+                Assert.Equal("E01", client.SendCommand("M00002000,80000001:00"));
+                Assert.Equal("deadbeef", client.SendCommand("m00002000,4"));
+
+                Assert.Equal("OK", client.SendCommand("X00002004,4:WXYZ"));
+                Assert.Equal("5758595a", client.SendCommand("m00002004,4"));
+
+                Assert.Equal("OK", client.SendCommand("P0=11111111"));
+                string invalidRegisters = string.Concat(
+                    new string('0', 8),
+                    "zzzzzzzz",
+                    new string('0', (17 * 8) - 16));
+                Assert.Equal("E01", client.SendCommand("G" + invalidRegisters));
+                Assert.Equal("11111111", client.SendCommand("p0"));
             });
     }
 

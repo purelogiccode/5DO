@@ -147,6 +147,7 @@ report and backend.
 | Pitch too high / 600 frames = 10.07 s | Old 8.24 DSP clock; current builds produce 10.000 s. |
 | Audio drifts/stutters | Check dropped/underrun counters; reduce UI load; the frontend ring is 8192 frames. |
 | High latency | The frontend uses a 3072-frame prefill (~70 ms) plus queued buffers (~113 ms steady state). Lower the audio buffer or use a negative `AudioSyncMilliseconds` only if you accept underruns; enable 1-frame run-ahead if the title has CPU headroom. Frame delay above 0 intentionally adds latency. |
+| Title-specific audio/video offset | Set a per-game **Audio playback sync (ms)** in **Disc > Per-Game Settings...** (or `--audio-sync` with `5do settings game set`). Positive delays audio; negative advances it. |
 | CLI live audio is a short burst | Add `--realtime`. |
 | WAV silent | `--audio null` discards; use `--audio wav --wav-out <path>`. |
 | WAV click at state load | WAV capture spans resets/loads by design; split the capture. |
@@ -174,6 +175,7 @@ See [`Audio.md`](Audio.md) for metric definitions and the tap workflow.
 | Gamepad not detected (Linux) | Ensure the user is in the `input` group and `/dev/input/event*` is readable. |
 | Gamepad not detected (macOS) | No platform backend yet; use a keyboard. |
 | Game waits at "Press P to start" | The prompt means the 3DO **P** button, not the keyboard P key. Press **Enter** (default 3DO P binding), then **Z** for 3DO A. The keyboard **P** is the emulator Pause hotkey; see [Controls](UserGuide.md#controls). |
+| Super Street Fighter II Turbo/X ignores P at the title/menu | These titles use the 3DO **X** button (**Backspace** by default, or gamepad **Select**) to bypass the demo and confirm menu selections; **P** pauses during a match. |
 | Analog stick does nothing | Left-stick directions fall back to D-pad bindings; explicit stick bindings win. Triggers fall back to shoulders. |
 | Two gamepads share one mapping | Open **Input Bindings > Gamepad**, pick the device in the **Device** selector, assign its player, and edit or use **Detect and map...**. Remove a device profile to return it to global bindings. |
 | Hotkeys F5/F8/F6/F7/F9/F12/F10 do nothing | The shell dispatches the bindings in the input profile; check **Input Bindings** for a custom map, and make sure the game view has focus. The Library view and TextBox focus deliberately swallow game keys. |
@@ -192,7 +194,7 @@ See [`Audio.md`](Audio.md) for metric definitions and the tap workflow.
 | Duplicate entries | A CUE and its BIN may both be scanned; use the CUE or remove the duplicate. |
 | Wrong title | Check `info <disc> --json`; the database is keyed by the two-sector MD5. |
 | Library slow | Large folders/CHDs are scanned on a background task; narrow the folders or use list mode. |
-| `Not a valid Win32 FileTime` | A removable or network volume reported a timestamp outside the `DateTime` range. Fixed in Unreleased: the disc stays listed and is cached with an unknown stamp. |
+| `Not a valid Win32 FileTime` | A removable or network volume reported a timestamp outside the `DateTime` range. Fixed in 1.28.0: the disc stays listed and is cached with an unknown stamp. |
 
 ---
 
@@ -205,7 +207,7 @@ See [`Audio.md`](Audio.md) for metric definitions and the tap workflow.
 | `failed its CRC check` | Corruption/partial copy; restore from backup. |
 | `missing sections` | Truncated/incomplete state. |
 | BIOS hash warning | The loaded BIOS differs from the one used to write the state; the load continues but may diverge. |
-| Different disc accepted | The loader records the disc hash but does not reject a mismatch; verify the slot metadata/game ID. |
+| Different disc accepted | Desktop slots are per game and reject a state whose header belongs to another game. Raw `--state-in`/manual state imports still record a disc-hash warning and load; verify the state's game ID. |
 | State loads but audio glitches | Live audio is reset on load; the DSP resumes. A WAV may span both timelines. |
 | Thumbnail missing | Optional; the state is still valid. |
 | Metadata missing | The sidecar is optional; the header has game ID/frame count. |

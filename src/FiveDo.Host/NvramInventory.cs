@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Storage;
 
 namespace FiveDo.Host;
@@ -67,12 +68,16 @@ public static class NvramInventory
 {
     /// <summary>Enumerates and validates recognized NVRAM images below a root directory.</summary>
     /// <param name="rootDirectory">Base directory that owns the NVRAM layout.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>Entries ordered by path, with validation and game metadata.</returns>
-    public static IReadOnlyList<NvramInventoryEntry> Enumerate(string rootDirectory)
+    public static IReadOnlyList<NvramInventoryEntry> Enumerate(
+        string rootDirectory,
+        IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var entries = new List<NvramInventoryEntry>();
-        foreach (NvramFile file in NvramLayout.Enumerate(rootDirectory))
+        foreach (NvramFile file in NvramLayout.Enumerate(rootDirectory, log))
         {
             var valid = false;
             string? error = null;
@@ -133,15 +138,20 @@ public static class NvramInventory
     /// <summary>Copies every recognized image below a root into a backup folder.</summary>
     /// <param name="rootDirectory">Base directory that owns the NVRAM layout.</param>
     /// <param name="destinationFolder">Folder that receives the layout-preserving copies.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The number of copied images.</returns>
-    public static int BackupAll(string rootDirectory, string destinationFolder)
+    public static int BackupAll(
+        string rootDirectory,
+        string destinationFolder,
+        IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationFolder);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         var root = Path.GetFullPath(rootDirectory);
         var destination = Path.GetFullPath(destinationFolder);
         var count = 0;
-        foreach (NvramFile file in NvramLayout.Enumerate(root))
+        foreach (NvramFile file in NvramLayout.Enumerate(root, log))
         {
             var relative = Path.GetRelativePath(root, file.Path);
             Backup(file.Path, Path.Combine(destination, relative));
@@ -154,25 +164,29 @@ public static class NvramInventory
     /// <summary>Validates and replaces an NVRAM image with a file from another location.</summary>
     /// <param name="sourcePath">32 KB image to import.</param>
     /// <param name="destinationPath">Image path to replace or create.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The absolute destination path.</returns>
     /// <exception cref="InvalidDataException">Thrown when the source is not a 32 KB image.</exception>
-    public static string Import(string sourcePath, string destinationPath)
+    public static string Import(string sourcePath, string destinationPath, IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         NvramImage image = NvramImage.Load(sourcePath);
-        WriteAtomic(destinationPath, image.Data.Span);
+        WriteAtomic(destinationPath, image.Data.Span, log);
         return Path.GetFullPath(destinationPath);
     }
 
     /// <summary>Replaces an NVRAM image with a fresh initialized volume.</summary>
     /// <param name="destinationPath">Image path to reset or create.</param>
+    /// <param name="logger">Optional logger; defaults to the process host logger.</param>
     /// <returns>The absolute destination path.</returns>
-    public static string Reset(string destinationPath)
+    public static string Reset(string destinationPath, IAppLogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
+        IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         NvramImage image = NvramImage.CreateFresh();
-        WriteAtomic(destinationPath, image.Data.Span);
+        WriteAtomic(destinationPath, image.Data.Span, log);
         return Path.GetFullPath(destinationPath);
     }
 
@@ -224,7 +238,10 @@ public static class NvramInventory
         return string.IsNullOrWhiteSpace(record?.Name) ? null : record.Name;
     }
 
-    private static void WriteAtomic(string destinationPath, ReadOnlySpan<byte> data)
+    private static void WriteAtomic(
+        string destinationPath,
+        ReadOnlySpan<byte> data,
+        IAppLogger logger)
     {
         var destination = Path.GetFullPath(destinationPath);
         var directory = Path.GetDirectoryName(destination);
@@ -251,7 +268,11 @@ public static class NvramInventory
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 // Best effort; the original exception is more useful.
-                Serilog.Log.Debug(exception, "Could not delete the temporary NVRAM file {Path}.", temporary);
+                logger.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Could not delete the temporary NVRAM file {temporary}."),
+                    exception);
             }
         }
     }

@@ -52,4 +52,24 @@ public sealed class GlBackendOptionTests
             [Win32RenderingMode.Wgl, Win32RenderingMode.AngleEgl, Win32RenderingMode.Software],
             GlBackendOption.ToRenderingModes(GlBackend.Auto));
     }
+
+    [Fact]
+    public void ToRenderingModes_IsolatesTheUiFromALocalOpenGlInjector()
+    {
+        Assert.Equal(
+            [Win32RenderingMode.AngleEgl, Win32RenderingMode.Wgl, Win32RenderingMode.Software],
+            GlBackendOption.ToRenderingModes(GlBackend.Wgl, isolateUiFromOpenGlInjector: true));
+        Assert.Equal(
+            [Win32RenderingMode.AngleEgl, Win32RenderingMode.Wgl, Win32RenderingMode.Software],
+            GlBackendOption.ToRenderingModes(GlBackend.Auto, isolateUiFromOpenGlInjector: true));
+        Assert.Equal(
+            [Win32RenderingMode.AngleEgl],
+            GlBackendOption.ToRenderingModes(GlBackend.Angle, isolateUiFromOpenGlInjector: true));
+        Assert.Equal(
+            [Win32RenderingMode.Software],
+            GlBackendOption.ToRenderingModes(GlBackend.Vulkan, isolateUiFromOpenGlInjector: true));
+        Assert.Equal(
+            [Win32RenderingMode.Wgl],
+            GlBackendOption.ToRenderingModes(GlBackend.Wgl, isolateUiFromOpenGlInjector: false));
+    }
 }

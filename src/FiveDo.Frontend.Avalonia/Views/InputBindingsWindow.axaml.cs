@@ -12,6 +12,8 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Input;
 
 namespace FiveDo.Frontend.Avalonia.Views;
@@ -21,6 +23,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class InputBindingsWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private static readonly string[] GamepadHotkeyChoices =
         new[] { "(none)" }.Concat(GamepadMapper.BindingNames).ToArray();
 
@@ -808,7 +811,7 @@ public partial class InputBindingsWindow : Window
             or InvalidDataException
             or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Input profile {Name} could not be loaded.", name);
+            _logger.Debug(exception, "Input profile {Name} could not be loaded.", name);
             StatusText.Text = $"Could not load input profile {name}: {exception.Message}";
             PopulateNamedProfiles(null);
         }
@@ -894,7 +897,7 @@ public partial class InputBindingsWindow : Window
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Input profile {Name} could not be saved.", name);
+            _logger.Debug(exception, "Input profile {Name} could not be saved.", name);
             StatusText.Text = $"Could not save input profile: {exception.Message}";
         }
     }
@@ -926,7 +929,7 @@ public partial class InputBindingsWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Serilog.Log.Debug(exception, "Input profile {Name} could not be deleted.", name);
+            _logger.Debug(exception, "Input profile {Name} could not be deleted.", name);
             StatusText.Text = $"Could not delete input profile {name}: {exception.Message}";
         }
     }
@@ -963,7 +966,7 @@ public partial class InputBindingsWindow : Window
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Input profile import failed.");
+            _logger.Debug(exception, "Input profile import failed.");
             StatusText.Text = $"Could not import the input profile: {exception.Message}";
         }
     }
@@ -1002,7 +1005,7 @@ public partial class InputBindingsWindow : Window
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Input profile export failed.");
+            _logger.Debug(exception, "Input profile export failed.");
             StatusText.Text = $"Could not export the input profile: {exception.Message}";
         }
     }
@@ -1026,11 +1029,11 @@ public partial class InputBindingsWindow : Window
                 return;
             }
 
-            var key = e.Key.ToString();
+            var key = KeyNames.Normalize(e.Key.ToString());
             _hotkeyEditor.Rebind(hotkey, key);
             _pendingHotkey = null;
             StatusText.Text = ReportHotkeyStatus(
-                $"Bound {HotkeyBindingEditor.GetDisplayName(hotkey)} to {key}.");
+                $"Bound {HotkeyBindingEditor.GetDisplayName(hotkey)} to {KeyNames.DisplayName(key)}.");
             RefreshHotkeyRows();
             e.Handled = true;
             return;
@@ -1058,11 +1061,12 @@ public partial class InputBindingsWindow : Window
         }
 
         ControllerButton button = _pendingButton.Value;
-        var keyName = e.Key.ToString();
+        var keyName = KeyNames.Normalize(e.Key.ToString());
         _editor.Rebind(button, keyName);
         _pendingButton = null;
         _selectedButton = button;
-        StatusText.Text = $"Bound player {_playerIndex + 1} {button} to {keyName}.";
+        StatusText.Text =
+            $"Bound player {_playerIndex + 1} {button} to {KeyNames.DisplayName(keyName)}.";
         if (_settingAll)
         {
             StartNextSetAll();
@@ -1211,7 +1215,9 @@ public partial class InputBindingsWindow : Window
 
             var key = new TextBox
             {
-                Text = _editor.GetKey(button) ?? "(unbound)",
+                Text = _editor.GetKey(button) is { } boundKey
+                    ? KeyNames.DisplayName(boundKey)
+                    : "(unbound)",
                 IsReadOnly = true,
                 Margin = new global::Avalonia.Thickness(0, 0, 6, 0),
             };
@@ -1329,7 +1335,9 @@ public partial class InputBindingsWindow : Window
 
                 var key = new TextBox
                 {
-                    Text = _hotkeyEditor.GetKey(action) ?? "(unbound)",
+                    Text = _hotkeyEditor.GetKey(action) is { } boundHotkey
+                        ? KeyNames.DisplayName(boundHotkey)
+                        : "(unbound)",
                     IsReadOnly = true,
                     Margin = new global::Avalonia.Thickness(0, 0, 6, 0),
                 };
@@ -1663,7 +1671,7 @@ public partial class InputBindingsWindow : Window
         string? key = ControllerPreview.FindKeyboardKey(profile, _selectedButton);
         if (key is not null)
         {
-            parts.Add($"key {key}");
+            parts.Add($"key {KeyNames.DisplayName(key)}");
         }
 
         IReadOnlyList<string> gamepad = ControllerPreview.FindGamepadNames(profile, _selectedButton);
@@ -1962,7 +1970,7 @@ public partial class InputBindingsWindow : Window
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Input macro import failed.");
+            _logger.Debug(exception, "Input macro import failed.");
             StatusText.Text = $"Could not import the input macro: {exception.Message}";
         }
     }
@@ -2020,7 +2028,7 @@ public partial class InputBindingsWindow : Window
             or ArgumentException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "Input macro export failed.");
+            _logger.Debug(exception, "Input macro export failed.");
             StatusText.Text = $"Could not export the input macro: {exception.Message}";
         }
     }

@@ -169,6 +169,28 @@ public sealed class DiagnosticsBundleTests
         }
     }
 
+    [Fact]
+    public void SanitizeSettings_ScrubsTheReadFailureMessage()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"fivedo-bundle-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var settingsPath = Path.Combine(root, "settings.json");
+            Directory.CreateDirectory(settingsPath);
+            int hits = 0;
+
+            string sanitized = DiagnosticsBundle.SanitizeSettings(settingsPath, ref hits);
+
+            Assert.DoesNotContain(root, sanitized, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("could not be read", sanitized, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static string ReadText(ZipArchive archive, string name)
     {
         ZipArchiveEntry entry = archive.GetEntry(name) ?? throw new InvalidDataException(name);

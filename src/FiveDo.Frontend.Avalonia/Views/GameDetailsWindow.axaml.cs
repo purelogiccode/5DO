@@ -10,6 +10,8 @@ using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using FiveDo.Achievements;
 using FiveDo.Achievements.Models;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Frontend.Avalonia.ViewModels;
 using FiveDo.Host;
 
@@ -21,6 +23,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
 /// </summary>
 public partial class GameDetailsWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly LibraryItem _item;
     private readonly LibraryState _libraryState;
     private readonly IReadOnlyList<GameLibraryEntry> _libraryEntries;
@@ -177,13 +180,14 @@ public partial class GameDetailsWindow : Window
         {
             try
             {
-                slots = new SaveStateSlotManager(_saveDirectory, _slotCount).List();
+                SaveStateLayout.MigrateLegacyLayout(_saveDirectory);
+                slots = SaveStateLayout.ListAllSlots(_saveDirectory, _slotCount);
             }
             catch (Exception exception) when (exception is IOException
                 or UnauthorizedAccessException
                 or ArgumentException)
             {
-                Serilog.Log.Debug(exception, "Game details could not list save slots.");
+                _logger.Debug(exception, "Game details could not list save slots.");
             }
         }
 
@@ -198,7 +202,7 @@ public partial class GameDetailsWindow : Window
                 or UnauthorizedAccessException
                 or ArgumentException)
             {
-                Serilog.Log.Debug(exception, "Game details could not list screenshots.");
+                _logger.Debug(exception, "Game details could not list screenshots.");
             }
         }
 
@@ -230,7 +234,7 @@ public partial class GameDetailsWindow : Window
             or NotSupportedException
             or InvalidOperationException)
         {
-            Serilog.Log.Debug(exception, "Game details could not decode the cover for {Path}.", path);
+            _logger.Debug(exception, "Game details could not decode the cover for {Path}.", path);
         }
     }
 
@@ -420,7 +424,7 @@ public partial class GameDetailsWindow : Window
         await window.ShowDialog(this).ConfigureAwait(true);
         if (service.ConsumeSettingsChanged())
         {
-            AppSettingsStore.Save(settings);
+            SettingsPersistence.Save(settings);
         }
 
         if (!window.ConsumeChanged())
@@ -457,7 +461,7 @@ public partial class GameDetailsWindow : Window
         try
         {
             LibraryAchievementProgress progress = await RetroAchievementsLibraryProgress
-                .LoadAsync(_details.Entry.Path, _achievementSettings)
+                .LoadAsync(_details.Entry.Path, _achievementSettings, logger: _logger)
                 .ConfigureAwait(true);
             if (!progress.Success)
             {

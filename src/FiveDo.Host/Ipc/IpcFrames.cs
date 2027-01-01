@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace FiveDo.Host.Ipc;
 
-/// <summary>Signals that a request line exceeded <see cref="IpcProtocol.MaxRequestBytes"/>.</summary>
+/// <summary>Signals that a frame line exceeded the reader's size limit.</summary>
 internal sealed class IpcFrameTooLargeException : Exception
 {
     public IpcFrameTooLargeException()
@@ -33,15 +33,19 @@ internal sealed class IpcFrameReader
     private static readonly byte[] NewLine = [(byte)'\n'];
 
     private readonly Stream _stream;
+    private readonly int _maxLineBytes;
     private readonly byte[] _buffer = new byte[4096];
-    private readonly byte[] _line = new byte[IpcProtocol.MaxRequestBytes + 1];
+    private readonly byte[] _line;
     private int _start;
     private int _end;
 
-    public IpcFrameReader(Stream stream)
+    public IpcFrameReader(Stream stream, int maxLineBytes = IpcProtocol.MaxRequestBytes)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLineBytes);
         _stream = stream;
+        _maxLineBytes = maxLineBytes;
+        _line = new byte[maxLineBytes + 1];
     }
 
     /// <summary>Reads the next line, or <see langword="null"/> at end of stream.</summary>
@@ -91,7 +95,7 @@ internal sealed class IpcFrameReader
 
     private void EnsureRoom(int length, int count)
     {
-        if (length + count > IpcProtocol.MaxRequestBytes)
+        if (length + count > _maxLineBytes)
         {
             throw new IpcFrameTooLargeException();
         }

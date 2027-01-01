@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -259,6 +260,12 @@ public static class NetplayControlCodec
             var inputDelay = (byte)(rawDelay & 0x7F);
             var autoDelay = (rawDelay & 0x80) != 0;
             var playerCount = reader.ReadByte();
+            if (inputDelay > NetplayOptions.MaximumInputDelayFrames
+                || playerCount is < 2 or > NetplayOptions.MaximumPlayerCount)
+            {
+                return false;
+            }
+
             var discId = reader.ReadString();
             var spectator = reader.ReadBoolean();
             if (!AtEnd(reader))
@@ -339,13 +346,21 @@ public static class NetplayControlCodec
             var startFrame = reader.ReadInt64();
             var inputDelay = reader.ReadByte();
             var playerCount = reader.ReadByte();
+            if (inputDelay > NetplayOptions.MaximumInputDelayFrames
+                || playerCount is < 2 or > NetplayOptions.MaximumPlayerCount)
+            {
+                return false;
+            }
+
             var message = reader.ReadString();
             byte[] playerInputDelays = [];
             if (reader.BaseStream.Position < reader.BaseStream.Length)
             {
                 int delayCount = reader.ReadByte();
                 playerInputDelays = reader.ReadBytes(delayCount);
-                if (playerInputDelays.Length != delayCount)
+                if (playerInputDelays.Length != delayCount
+                    || (delayCount > 0 && delayCount != playerCount)
+                    || playerInputDelays.Any(static delay => delay > NetplayOptions.MaximumInputDelayFrames))
                 {
                     return false;
                 }

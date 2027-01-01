@@ -100,7 +100,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `nvram list` | List global and per-game NVRAM images. |
 | `nvram export\|import\|reset` | Back up, restore, or clear an NVRAM image. |
 | `settings validate\|migrate` | Check or normalize a `settings.json` file. |
-| `settings game show\|set\|clear` | Show, set, or clear safe per-game renderer, output, filter, aspect, overscan crop, vsync, audio, and input overrides. |
+| `settings game show\|set\|clear\|path` | Show, set, or clear per-game presentation, input, and emulation overrides, or print the game's editable JSON configuration path. |
 | `settings profiles` | List named configuration profiles under the data directory. |
 | `settings options` | Print the validated machine-option registry as Markdown, text, or JSON. |
 | `cheat list\|add\|enable\|disable\|remove\|import\|export\|search` | Manage per-game RAM cheat files and search guest RAM for write codes. |
@@ -114,7 +114,7 @@ CI, frame/state/audio capture, and debugging. The desktop app is documented in
 | `state diff <a> <b> [--json]` | Compare two states section by section (presence, version, length, hash, first difference). |
 | `audio analyze <wav>` | WAV format, peak, RMS, clipping, silence, DC offset. |
 | `state inspect <path>` | Save-state header and section table (full CRC validation, including Brotli sections). |
-| `state slots <dir>` | List numbered save slots and metadata. |
+| `state slots <dir> [--game <id>]` | List per-game numbered save slots and metadata. |
 | `state import-4do <file>` | Import a 4DO `.4dosav` into a native `.tdos` state. |
 | `state export-4do <state>` | Export a native `.tdos` state as a 4DO `.4dosav`. |
 | `disasm <file>` | Disassemble raw little-endian ARM words. |
@@ -150,8 +150,8 @@ the BIOS file.
 ### Order of operations
 
 1. Open the disc (if any) and compute its game ID.
-2. Resolve the fix mode: explicit `--fix-mode`, else `--no-game-fixes`, else the 4DO
-   database mapping for the game ID.
+2. Resolve the fix mode: explicit `--fix-mode`, else `--no-game-fixes`, else the
+   built-in per-game mapping for the game ID.
 3. Apply `--profile` (if any), then create the machine with `--high-res`,
    `--deinterlace`, `--arm-timing`, `--clio-timers`, `--cel-timing`, `--cd-timing`,
    `--cd-speed`, `--memory`, `--cpu-clock`, `--random-seed`, `--opera-dipir`,
@@ -220,7 +220,7 @@ the BIOS file.
 | `--swap-disc <path>` | none | Disc opened at `--swap-at`; the reported disc hash updates after the swap. |
 | `--ode-root <dir>` | none | Enable the Opera ODE virtual-disc guest API with `<dir>` as the root. The guest browses `.iso`/`.cue` files and subdirectories through CD commands `0x93`, `0xC0`-`0xC5`, `0xD1`, `0xE0`-`0xE8`, and `0xF0`; file paths are sandboxed to this tree. A `0xC5` playlist launch opens the selected image and cold-resets the machine. Once the guest issues an ODE command, save states are unavailable until the root is reset. |
 | `--fix-mode 0xMASK` | database | Explicit `FixMode` bits. Accepts hex with or without `0x`. Overrides `--no-game-fixes`. |
-| `--no-game-fixes` | off | Disable automatic 4DO fixes. |
+| `--no-game-fixes` | off | Disable automatic built-in per-game fixes. |
 | `--poke ADDR=HEX[;...]` | none | Patch RAM bytes after state load. Address decimal or `0x`; bytes hex with optional spaces/commas. |
 | `--cheat <path>` | none | Load a cheat document and apply its enabled entries every frame. The file must exist. |
 | `--cheat-code <code>` | none | Add a one-off enabled cheat. Can be combined with `--cheat` or `--cheat-auto`. |
@@ -245,7 +245,7 @@ the BIOS file.
 | `--volume 0..1` | 1.0 | OpenAL gain. Invalid values fail. |
 | `--audio-device <name>` | default | OpenAL playback device; use `audio devices` to list names. |
 | `--audio-buffer 20..500` | 100 | Target OpenAL buffer latency in milliseconds. |
-| `--audio-sync -250..250` | 0 | Host audio/video offset in milliseconds. Positive delays audio; negative advances it. |
+| `--audio-sync -512..512` | 0 | Host audio/video offset in milliseconds. Positive delays audio; negative advances it. |
 | `--audio-swap` | off | Swap left/right on the live `openal` output. The audio hash and WAV captures keep the emulated channel order. |
 | `--record-gif <path>` | off | Record emulated frames as an animated GIF. |
 | `--record-fps 1..60` | 30 | GIF capture rate (legacy alias of `--record-gif-fps`). The effective rate is clamped to 50 fps. |
@@ -955,7 +955,8 @@ matches with their score, game IDs, and matched alias; the default threshold is 
 the command is useful for diagnosing a catalog entry without listing unrelated covers. `download` scans the configured
 library (or `--folder`) and fetches only the covers that are not cached; `--all` downloads
 the bulk pack instead. `verify` checks every cached image against its SHA-256; `--fix`
-deletes corrupt files. `cache path` and `cache clear` manage the shared cover cache.
+deletes corrupt files. `cache path` and `cache clear` manage the cover cache in the
+active data directory (or the active named profile).
 
 `--catalog <path>` accepts a local `catalog.json` and resolves relative image paths
 beside it, which makes the commands usable offline and in tests. `--url` overrides the
@@ -1197,9 +1198,19 @@ replay determinism still comes from the resulting movie. See [`Tas.md`](Tas.md) 
 5do settings validate "C:\Users\me\AppData\Local\5DO\settings.json" --json
 5do settings migrate --path settings.json
 5do settings game show --game "C:\3DO\Road Rash (USA).chd"
+5do settings game path --game ABC123
+5do settings game path --game ABC123 --json
 5do settings game set --game ABC123 --renderer Vulkan --output Hd720 --vsync false
 5do settings game set --game ABC123 --overscan 4,0,4,4 --audio-device Headphones --volume 0.4
 5do settings game set --game ABC123 --input-devices Joypad,Mouse,Joypad,Joypad
+5do settings game set --game ABC123 --arm-timing Arm60Datasheet --clio-timers OperaScheduler --cel-timing OperaBusy
+5do settings game set --game ABC123 --cd-timing OperaCycleBased --cd-speed X8 --cpu-clock 1.5
+5do settings game set --game ABC123 --memory Dram4MbVram2Mb --cpu-backend Jit --random-seed 0x1234
+5do settings game set --game ABC123 --high-res true --true-2x false --deinterlace Bob
+5do settings game set --game ABC123 --opera-dipir true --opera-soft-reset true --swi-hle true
+5do settings game set --game ABC123 --run-ahead 1 --frame-delay 2 --vrr true --audio-sync -20
+5do settings game set --game ABC123 --nvram-storage PerGame --nvram-version 2 --bios-md5 0123456789ABCDEF0123456789ABCDEF
+5do settings game clear --game ABC123 --arm-timing
 5do settings game clear --game ABC123 --all
 5do settings options --format markdown
 5do settings options --json
@@ -1213,12 +1224,34 @@ defaults to `AppSettingsStore.DefaultPath` (`%LOCALAPPDATA%\5DO\settings.json` o
 Windows). JSON output: `{ "ok", "path", "exists", "valid", "version", "error" }` for
 validate and `{ "ok", "path", "fromVersion", "toVersion", "changed" }` for migrate.
 
+`settings game path` prints the game's resolved `game-configs/<GAMEID>.json` path; with
+`--json` it returns `{ "ok", "gameId", "settingsPath", "configPath", "exists" }`.
 `settings game show` prints the global, per-game override, and effective value for
-`renderer`, `output`, `filter`, `aspect`, `overscan`, `vsync`, `audio-device`, `volume`,
-and `input-devices`. `--overscan` takes four comma-separated native pixel values
-(`left,top,right,bottom`, each 0-32); an explicit `0,0,0,0` disables the crop. `set`
+every per-game key. Presentation keys are `renderer`, `output`, `filter`, `aspect`,
+`custom-aspect`, `overscan`, `vsync`, `audio-device`, `volume`, `cd-volume`, and `cd-mute`;
+input keys are `input-devices` and `active-input-devices`; emulation keys are `region`,
+`arm-timing`, `clio-timers`, `cel-timing`, `cd-timing`, `cd-speed`, `cpu-clock`, `memory`,
+`cpu-backend`, `random-seed`, `fix-mode`, `high-res`, `true-2x`, `deinterlace`,
+`opera-dipir`, `opera-soft-reset`, `swi-hle`, `run-ahead`, `frame-delay`, `vrr`,
+`audio-sync`, `nvram-storage`, `nvram-version`, and `bios`. CLI option names mirror the
+keys (`--arm-timing`, `--cpu-clock`, `--high-res`, `--bios-md5`, and so on). `--audio-sync
+-512..512` sets a per-game host audio playback offset in milliseconds: positive values
+delay audio and negative values advance it. `--overscan`
+takes four comma-separated native pixel values (`left,top,right,bottom`, each 0-32); an
+explicit `0,0,0,0` disables the crop. `--random-seed` accepts `default` to override the
+global seed with the core default or a 32-bit hexadecimal value; `--fix-mode` accepts a
+hexadecimal mask, `None`, or `automatic` to clear the override; `--bios-md5` accepts a
+32-character MD5 or `automatic`; and `--active-input-devices` accepts 0-8 or `automatic`.
+Boolean options accept `true`/`false` (also `on`/`off` and `enabled`/`disabled`). `set`
 accepts one or more matching options; `clear` removes the named overrides or every
-override with `--all`. `--game` accepts a game ID or a disc path.
+override with `--all`. Unknown options are rejected, and `clear` requires `--all` or at
+least one named override flag. `--game` accepts a game ID or a disc path; JSON output
+normalizes `gameId` to the 8-character uppercase ID used by `game-configs/`, even for
+full hashes or disc paths. Any explicit override
+wins over a stored profile snapshot, curated recommendations, and global settings;
+clearing it restores the underlying value. Per-game settings are stored in
+`<settings-directory>/game-configs/<GAMEID>.json`; the printed `path` is the settings
+file path and the per-game file sits in the sibling `game-configs/` folder.
 JSON output uses `{ "ok", "gameId", "path", "settings": [{ "key", "global", "override",
 "effective" }] }`.
 
@@ -1290,11 +1323,17 @@ Text output prints the header fields, the stored file size, and one
 
 ```powershell
 5do state slots artifacts/states
-5do state slots artifacts/states --count 10 --json
+5do state slots artifacts/states --game 9F7D72BC --count 10 --json
 ```
 
-Lists `slot-00` through `slot-(count-1)` in the directory. `--count` defaults to 10.
-JSON is a PascalCase array of `SaveStateSlotInfo`:
+Lists `slot-00` through `slot-(count-1)` in each per-game subdirectory under the save
+root (or in a raw directory); legacy flat root slots are migrated into their per-game
+directories before listing, including with `--game`. `--game` restricts the listing to
+one game's normalized game ID and accepts a game ID or disc path; `--count` defaults to
+10. Without `--game`, text output prefixes each line with the relative game directory
+(for example `[9F7D72BC] slot 00: ...` or `[root]`) so slots from multiple games are
+distinguishable; with `--game`, lines keep the `slot NN:` prefix. JSON is a PascalCase
+array of `SaveStateSlotInfo`:
 
 ### `state import-4do` / `state export-4do`
 
@@ -1675,7 +1714,7 @@ dotnet run --project src/FiveDo.Cli -- trace game.chd --bios panafz1.bin `
 ### Inspect a state and its slot metadata
 
 ```powershell
-dotnet run --project src/FiveDo.Cli -- state inspect artifacts/states/slot-00.tdos --json
+dotnet run --project src/FiveDo.Cli -- state inspect artifacts/states/9F7D72BC/slot-00.tdos --json
 dotnet run --project src/FiveDo.Cli -- state slots artifacts/states --count 10 --json
 ```
 

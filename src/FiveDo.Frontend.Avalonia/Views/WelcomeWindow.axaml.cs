@@ -4,6 +4,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using FiveDo.Core;
+using FiveDo.Diagnostics.Logging;
 using FiveDo.Host;
 using FiveDo.Localization;
 using FiveDo.Storage;
@@ -24,6 +26,7 @@ namespace FiveDo.Frontend.Avalonia.Views;
     Justification = "Read by the Avalonia main window after the dialog closes.")]
 public partial class WelcomeWindow : Window
 {
+    private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly bool _deckLayout;
     private readonly Func<BiosDiscoveryResult?>? _rescan;
 
@@ -156,7 +159,7 @@ public partial class WelcomeWindow : Window
             or InvalidOperationException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "The welcome guide could not resolve the BIOS folder.");
+            Program.Logger.Debug(exception, "The welcome guide could not resolve the BIOS folder.");
             return null;
         }
     }
@@ -204,7 +207,7 @@ public partial class WelcomeWindow : Window
             or InvalidOperationException
             or NotSupportedException)
         {
-            Serilog.Log.Debug(exception, "BIOS re-scan from the welcome guide failed.");
+            _logger.Debug(exception, "BIOS re-scan from the welcome guide failed.");
         }
         finally
         {
@@ -222,7 +225,7 @@ public partial class WelcomeWindow : Window
 
         if (!FolderLauncher.TryOpen(folder, out var error))
         {
-            Serilog.Log.Debug(
+            _logger.Debug(
                 "The BIOS folder could not be opened from the welcome guide: {Error}",
                 error);
         }
