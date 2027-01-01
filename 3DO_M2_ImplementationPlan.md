@@ -55,12 +55,12 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 239 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 240 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
-  register readback/lane writes, Battle Tryst FMV display and input-script
-  character-select/gameplay save/resume checkpoints, CDE
+  register readback/lane writes, Battle Tryst FMV display, opening-stream audio, and
+  input-script character-select/gameplay save/resume checkpoints, CDE
   Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, DSPP
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
@@ -80,8 +80,9 @@ Landed on the branch:
   audio hash/RMS parity test, a Hell Night 40-65 s gameplay audio hash/RMS test, and a
   Hell Night 40-58 s no-trigger audio hash/RMS parity test, and a Heat of Eleven '98
   40-65 s gameplay audio hash/RMS test, Evil Night/Hell Night AimUp-reload
-  continue/game-over save/resume tests, and a Heat of Eleven '98 Japan team-select/VS/match
-  kickoff save/resume test; 3,694 solution tests passing); all six arcade sets
+  continue/game-over save/resume tests, a Heat of Eleven '98 Japan team-select/VS/match
+  kickoff save/resume test, and a Battle Tryst 15-18 s opening-stream audio test;
+  3,695 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -369,9 +370,10 @@ remaining: broader service-menu page validation and title integration docs.
 
 ### C3. Per-title functionality
 - **Battle Tryst:** compressed TE loads are implemented (character-select/VS and
-  gameplay checkpoints pinned), and the service-menu BOOKKEEPING clock page is pinned
-  with save/resume parity; remaining service pages, deeper gameplay, end-to-end
-  FMV/audio integration, and NVRAM persistence remain.
+  gameplay checkpoints pinned), the 15-18 s opening-stream audio mix is pinned with
+  save/resume parity, and the service-menu BOOKKEEPING clock page is pinned with
+  save/resume parity; remaining service pages, deeper gameplay, longer audio, and
+  NVRAM persistence remain.
 - **Heat of Eleven '98:** attract/save-resume checkpoints pinned through 30 s, and a
   coin/start/Button-A script selects Brazil on team select and reaches SELECT A VIEW,
   GROUP A ROUND 1, Brazil vs Scotland VS, and match kickoff gameplay with save/resume
@@ -652,6 +654,20 @@ page shows the live M48T58 `CLOCK ADJUSTMENT` (Jan 1 2000 00:00:26-29 GMT over
 `M2BattleTrystServiceMenuTests` pins 23.5-30 s frame hashes and save at 28 s resumed to
 30 s with byte-identical frames, audio, and state; other service pages and other-title
 service menus remain open. Machine state remains version 29.
+
+**Update 2026-12-31 (Battle Tryst opening-stream audio):** a no-input run captures the
+15-18 s opening-stream mix, which is DSPP-only (CD-DA inactive). The C# guest applies
+the game's 0.72 volume from the `opening.stream` descriptor (`SetStreamVolume` at
+~15.28 s), and the media-gated `M2BattleTrystAudioTests` pins 132,301 frames from 15 s,
+FNV-1a hash `0x36330F6EF2F52F51`, and L/R sum-of-squares 46,724,712,944, plus the
+16-18 s segment (88,200 frames, hash `0x8E4A12BB1E8330B1`, sums 39,093,597,152) with
+save at 16 s resumed to 18 s byte-identical for frames, audio, and state. Locally,
+MAME 0.289's WAV matches the C# waveform shape at a +2573-sample alignment over the
+15.25-15.50 s C# capture window (correlation 0.9999), but MAME stays at the default 1.0
+stream volume (consistent with its stubbed MPEG unit stalling the FMV/theater path
+before the 0.72 volume command), and its DSPP output then holds stale values after
+~15.5 s; MAME is therefore only a partial oracle for Battle Tryst audio. Machine state
+remains version 29.
 
 **Update 2026-12-31 (Heat of Eleven '98 service menu):** a 200 ms `Service` pulse at
 22 s opens the service `MAIN MENU` (default cursor `I/O CHECK`); two 100 ms P1 Up
@@ -1032,12 +1048,13 @@ Test expansion targets:
    checkpoint, an Evil Night 40-65 s gameplay audio
    capture checkpoint, a Hell Night 40-65 s gameplay audio capture checkpoint, a
    Hell Night 40-58 s no-trigger audio parity checkpoint, a Heat of Eleven '98
-   40-65 s gameplay audio capture checkpoint, and a Heat of Eleven '98 Japan
+   40-65 s gameplay audio capture checkpoint, a Battle Tryst 15-18 s opening-stream
+   audio checkpoint, and a Heat of Eleven '98 Japan
    team-select/VS/match kickoff checkpoint. Next home
    work is physical/signed card media and persistence validation, the
    keyboard pod type, and broader prototype media validation;
    remaining audio work is Heat of Eleven moving-gameplay audio parity once MAME
-   input-frame injection is exact, and Battle Tryst audio validation (Evil Night
+   input-frame injection is exact (Evil Night
    40-65 s and Hell Night 40-65 s triggered/40-58 s no-trigger audio are MAME-matched
-   and pinned, and Heat 40-65 s C# audio is pinned; MPEG-1 Layer II audio has the
-   standalone `M2Mpeg1AudioDecoder` codec).
+   and pinned, and Heat 40-65 s and Battle Tryst 15-18 s C# audio are pinned;
+   MPEG-1 Layer II audio has the standalone `M2Mpeg1AudioDecoder` codec).

@@ -295,8 +295,9 @@ they are local-only and must not be committed because they contain game code.
   2,604 leading stream-silence frames and a 638-frame stale previous-track tail at the
   volume unmute from its streaming buffer; C# starts at the first DAC tick. C#
   `READ SUB-CHANNEL` LBA progression matches MAME (`12080, 12082, ...`; after the
-  track switch `211130, 211132, ...`). Remaining M4: audio validation for the other
-  Konami titles; MPEG Layer II audio decoding is available as the standalone
+  track switch `211130, 211132, ...`). Remaining M4: audio validation for the
+  remaining Konami titles (Battle Tryst's 15-18 s opening-stream audio is now
+  pinned); MPEG Layer II audio decoding is available as the standalone
   `M2Mpeg1AudioDecoder` codec and validated against ffmpeg within 1 LSB.
 
 ### PowerPC 602 cycle timing and input-injection oracle
@@ -587,10 +588,21 @@ they are local-only and must not be committed because they contain game code.
   pinned above (longer Heat gameplay remains open); Battle Tryst
   MPEG-1 video decoding and end-to-end VDU display hashes/save-resume parity are
   implemented and locally validated (see the MPEG section below), while deeper P2
-  reload/aiming behavior and other-title gameplay checkpoints remain; Heat of Eleven
-  moving-gameplay audio parity (pending frame-exact MAME input injection), Battle Tryst
-  audio parity, and MPEG Layer II title integration remain open (MPEG Layer II audio
-  has a standalone pure-C# decoder validated against ffmpeg).
+  reload/aiming behavior and other-title gameplay checkpoints remain. Battle Tryst
+  15-18 s no-input opening-stream audio is pinned by `M2BattleTrystAudioTests`: the
+  mix is DSPP-only (CD-DA inactive), with 132,301 frames from 15 s, FNV-1a hash
+  `0x36330F6EF2F52F51`, L/R sum-of-squares 46,724,712,944, and a 16-18 s segment
+  (88,200 frames, hash `0x8E4A12BB1E8330B1`, sums 39,093,597,152) whose 16 s save
+  resumes to 18 s byte-identically for frames, audio, and state. The C# guest applies
+  the game's 0.72 opening-stream volume (`SetStreamVolume` from the `opening.stream`
+  descriptor, DSPP data word `0xD4`=0x0E31). MAME 0.289 matches the overlapping
+  15.25-15.50 s C# WAV window's waveform shape at +2573 samples (correlation 0.9999)
+  and a 1.389x MAME/C# gain, but its stubbed MPEG unit is consistent with the game's
+  FMV/theater path stalling before the 0.72 volume command (MAME stays at default 1.0,
+  `0xD4`=0x13B6) and its DSPP output then holds stale values after ~15.5 s; MAME is a
+  partial oracle for this title. Remaining audio work is Heat of Eleven moving-gameplay audio parity (pending
+  frame-exact MAME input injection) and MPEG Layer II title integration (MPEG Layer II
+  audio has a standalone pure-C# decoder validated against ffmpeg).
 - Total Vice regional coverage (`M2TotalViceRegionalTests`): local AAB (`totlvica.zip` +
   `639aab01.chd`), JAD (`totlvicj.zip` + `639jad01.chd`), and UAC (`totlvicu.zip` +
   `639uac01.chd`) share parent `totlvice.zip` EEPROM/boot/YMZ and reach the 1 s
