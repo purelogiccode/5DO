@@ -87,8 +87,7 @@ public sealed class M2DeviceTests
     public void Scheduler_SavedArmedTimersRestoreAndFire()
     {
         var original = new M2Scheduler();
-        var firedOriginal = new List<string>();
-        original.CreateTimer("a", p => firedOriginal.Add($"a:{p}")).Schedule(5, 1);
+        original.CreateTimer("a", _ => { }).Schedule(5, 1);
         var writer = new StateWriter();
         original.Save(writer);
 
@@ -331,8 +330,8 @@ public sealed class M2DeviceTests
             StartMask = 0b0010,
             Player1 = new M2PlayerInput { StickX = -1, StickY = 1, Buttons = 0x01 },
         };
-        bool ata = true;
-        var io1 = new M2KonamiIo(M2KonamiIoWindow.Io1, () => state, eeprom, () => ata);
+        var ata = new TestSignal(true);
+        var io1 = new M2KonamiIo(M2KonamiIoWindow.Io1, () => state, eeprom, () => ata.Value);
         Assert.Equal(0xFFFF, io1.PeekRegister(0));
         Assert.Equal(0x5A, io1.PeekRegister(2));
         ushort port3 = io1.PeekRegister(3);
@@ -342,7 +341,7 @@ public sealed class M2DeviceTests
         Assert.NotEqual(0, port3 & 0x2000);
         Assert.Equal(0x1C00, port3 & 0x1C00);
         Assert.Equal(0, io1.PeekRegister(6) & 0x0004); // service active low
-        ata = false;
+        ata.Value = false;
         Assert.Equal(0, io1.PeekRegister(3) & 0x2000);
 
         var gunState = new M2InputState
@@ -361,7 +360,7 @@ public sealed class M2DeviceTests
         Assert.Equal(0, p4 & 0x0080);
         Assert.Equal(0, p4 & 0x8000);
 
-        var sio = new M2KonamiIo(M2KonamiIoWindow.Sio, () => state, eeprom, () => ata);
+        var sio = new M2KonamiIo(M2KonamiIoWindow.Sio, () => state, eeprom, () => ata.Value);
         sio.WriteUInt16(0x0E, 0xAB00);
         Assert.Equal(0xAB00, sio.ReadUInt16(0x0E));
         Assert.Equal(0xAB, sio.ReadByte(0x0E));
@@ -378,17 +377,17 @@ public sealed class M2DeviceTests
         {
             Player1 = new M2PlayerInput { GunX = 320, GunY = 120, Trigger = true, AimUp = true },
         };
-        var io0 = new M2KonamiIo(M2KonamiIoWindow.Io0, () => input, eeprom, () => false, M2InputProfile.LightGun, 639, 239);
+        var io0 = new M2KonamiIo(M2KonamiIoWindow.Io0, () => input, eeprom, () => false, M2InputProfile.LightGun);
         Assert.Equal(0x4001, io0.PeekRegister(0)); // Swap16(320)
         Assert.Equal(0x7800, io0.PeekRegister(4)); // Swap16(120)
         Assert.Equal(0, io0.PeekRegister(8) & 0x0100);
 
-        bool low = true;
-        var cpu1 = new M2CpuId(false, () => low);
-        var cpu2 = new M2CpuId(true, () => low);
+        var low = new TestSignal(true);
+        var cpu1 = new M2CpuId(false, () => low.Value);
+        var cpu2 = new M2CpuId(true, () => low.Value);
         Assert.Equal(0x4000_0000u, cpu1.ReadUInt32(0));
         Assert.Equal(0xC000_0000u, cpu2.ReadUInt32(0));
-        low = false;
+        low.Value = false;
         Assert.Equal(0u, cpu1.Value);
         Assert.Equal(0x8000_0000u, cpu2.Value);
     }
@@ -1727,8 +1726,8 @@ public sealed class M2DeviceTests
         private const int AudioSectors = 2;
         private readonly DiscTrack[] _tracks =
         [
-            new DiscTrack(1, DiscTrackKind.Data, 0, DataSectors, 2048, 0),
-            new DiscTrack(2, DiscTrackKind.Audio, DataSectors, AudioSectors, 2352, 0),
+            new DiscTrack(1, DiscTrackKind.Data, 0, DataSectors, 2048),
+            new DiscTrack(2, DiscTrackKind.Audio, DataSectors, AudioSectors, 2352),
         ];
 
         public IReadOnlyList<DiscTrack> Tracks => _tracks;
@@ -1786,5 +1785,10 @@ public sealed class M2DeviceTests
         public void Dispose()
         {
         }
+    }
+
+    private sealed class TestSignal(bool initial)
+    {
+        public bool Value { get; set; } = initial;
     }
 }

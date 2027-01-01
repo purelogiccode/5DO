@@ -30,7 +30,7 @@ public sealed class M2BootTraceTests
             return;
         }
 
-        using ITrackedDiscSource disc = (ITrackedDiscSource)DiscImageFactory.Open(chdPath, null, false, chdReadAheadHunks: 2);
+        using ITrackedDiscSource disc = (ITrackedDiscSource)DiscImageFactory.Open(chdPath, chdReadAheadHunks: 2);
         var machine = new M2Machine(M2BoardConfig.CreatePolystar(), bootRom, eepromImage, default, disc);
         machine.RunMilliseconds(9000);
 
@@ -272,7 +272,7 @@ public sealed class M2BootTraceTests
             return;
         }
 
-        using ITrackedDiscSource disc = (ITrackedDiscSource)DiscImageFactory.Open(chdPath, null, false, chdReadAheadHunks: 2);
+        using ITrackedDiscSource disc = (ITrackedDiscSource)DiscImageFactory.Open(chdPath, chdReadAheadHunks: 2);
         var machine = new M2Machine(M2BoardConfig.CreatePolystar(), bootRom, eepromImage, default, disc);
         machine.RunMilliseconds(500);
         M2RawFrame frame = machine.Vdu.RenderFrame(0);

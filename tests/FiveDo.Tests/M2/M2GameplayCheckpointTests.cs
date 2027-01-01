@@ -301,7 +301,7 @@ public sealed class M2GameplayCheckpointTests
 
     private static ITrackedDiscSource OpenDisc(string path)
     {
-        return (ITrackedDiscSource)DiscImageFactory.Open(path, null, false, chdReadAheadHunks: 2);
+        return (ITrackedDiscSource)DiscImageFactory.Open(path, chdReadAheadHunks: 2);
     }
 
     private static byte[] SaveStateBytes(M2Machine machine)
