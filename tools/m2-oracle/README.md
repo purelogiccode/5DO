@@ -914,6 +914,18 @@ they are local-only and must not be committed because they contain game code.
   cover the scancode stream, duplicate separation, LED output, full light-gun/keyboard
   chain offsets, reset, and machine-state round-trip with queued and pending bytes
   (242 M2 tests).
+- Home prototype validation evidence (2026-12-31): media-gated `M2HomePrototypeTests`
+  pins `ponponland.iso` no-input attract frame hashes at 10/12/15/20/25/30/35 s
+  (`0x2E175A95`/`0x04103EB5`/`0x20803ACF`/`0x30628539`/`0xDA009519`/`0x68046615`/
+  `0xF88595ED`), the combined 640x480 interlaced frame at 10 s, control-port DMA
+  activity, and byte-identical 30 s to 35 s save/resume frames, audio, and state.
+  `multimega.iso`, `poly-wip4.iso` (extracted from `poly-wip4.iso.zip` because the ZIP
+  also contains a `__MACOSX/._poly-wip4.iso` resource fork), and `shootr2d.chd` all stop
+  at the unsigned retail-RSA `Please Wait` frame `0x66C6DB61` with zero control-port DMA
+  at 5 s. Oldsmobile disc 2 (812 entries; companion browser data disc with no root
+  `LaunchMe.m2`) renders `Please Wait` at 1 s (`0x66C6DB61`), `0x1676B56F` at 2 s,
+  `Now Loading ...` at 5 s (`0x69CA5E55`), and black at 10 s (`0x858E7DC5`) with active
+  control-port DMA and byte-identical 5 s to 10 s save/resume state (244 M2 tests).
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
   persistence, host-side pad audio routing,
   PAL/vertical-interpolation refinement, and

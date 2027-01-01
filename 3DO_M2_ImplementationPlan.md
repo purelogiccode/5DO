@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 242 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 244 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -64,7 +64,7 @@ Landed on the branch:
   Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, DSPP
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
-  tests, 3 splitter-pod tests, 2 keyboard-pod tests, 7 MPEG Layer II audio decoder tests, 2 LCCD
+  tests, 3 splitter-pod tests, 2 keyboard-pod tests, 2 home prototype validation tests, 7 MPEG Layer II audio decoder tests, 2 LCCD
   digital-audio sector tests, 3 LCCD subcode-streaming/Q/DMA tests, 1 LCCD
   speed/fine-pitch cadence test, 15 PPC602 protection-only/TLB/TGPR/cache tests, 4
   media-gated M2 attract/save-resume tests (Evil Night, Heat of Eleven '98, Hell
@@ -82,7 +82,7 @@ Landed on the branch:
   40-65 s gameplay audio hash/RMS test, Evil Night/Hell Night AimUp-reload
   continue/game-over save/resume tests, a Heat of Eleven '98 Japan team-select/VS/match
   kickoff save/resume test, and a Battle Tryst 15-18 s opening-stream audio test;
-  3,697 solution tests passing); all six arcade sets
+  3,699 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -962,8 +962,20 @@ remains version 29.
 - Add remaining home I/O, PCMCIA card persistence/media validation, and EEPROM/NVRAM
   behavior; MicroSlot/MicroCard and PCMCIA protocol are implemented with optional
   synthetic card images.
-- Validate `multimega`, `poly-wip4`, `ponponland`, Olds disc 2, Shooter 2D; document
-  `imsa racing.chd` 16-byte dump offset and missing Oldsmobile disc 1.
+- ~~Validate `multimega`, `poly-wip4`, `ponponland`, Olds disc 2, Shooter 2D; document
+  `imsa racing.chd` 16-byte dump offset and missing Oldsmobile disc 1.~~ **Done
+  2026-12-31:** `M2HomePrototypeTests` pins `ponponland` no-input attract hashes at
+  10/12/15/20/25/30/35 s (`0x2E175A95`/`0x04103EB5`/`0x20803ACF`/`0x30628539`/
+  `0xDA009519`/`0x68046615`/`0xF88595ED`), a full 640x480 interlaced frame at 10 s,
+  control-port DMA activity, and byte-identical 30 s to 35 s save/resume frames, audio,
+  and state. `multimega.iso`, `poly-wip4.iso` (from the ZIP's `poly-wip4.iso` entry),
+  and `shootr2d.chd` all stop at the unsigned/retail-RSA `Please Wait` frame
+  `0x66C6DB61` with zero control-port DMA at 5 s. Oldsmobile disc 2 (812 entries, a
+  companion browser disc with no root `LaunchMe.m2`) boots the BIOS to `0x66C6DB61` at
+  1 s, `0x1676B56F` at 2 s, `0x69CA5E55` (`Now Loading ...`) at 5 s, and the black frame
+  `0x858E7DC5` at 10 s with active control-port DMA and byte-identical 5 s to 10 s
+  save/resume state. `imsa racing.chd` remains a 16-byte-shifted dump; Oldsmobile disc 1
+  remains missing/nodump.
 - Record home tests as local-media-gated; do not commit BIOS/ISO assets.
 
 ## 9. Test, State, and Quality Gates
@@ -1076,3 +1088,16 @@ scancode state, and output-bit offsets shift downstream pod layouts and serializ
 separation, LED output decode, full light-gun/keyboard chain offsets, reset, and
 machine-state round-trip with queued and pending keyboard bytes (242 M2 tests passing;
 3,697 solution tests).
+
+**Update 2026-12-31 (home prototype validation):** media-gated `M2HomePrototypeTests`
+pins the signed `ponponland` no-input attract sequence at 10/12/15/20/25/30/35 s
+(`0x2E175A95`, `0x04103EB5`, `0x20803ACF`, `0x30628539`, `0xDA009519`, `0x68046615`,
+`0xF88595ED`) with a 640x480 combined interlaced frame at 10 s and byte-identical 30 s
+to 35 s save/resume frames, audio, and serialized state. The same test verifies that
+`multimega.iso`, the extracted `poly-wip4.iso` entry, and `shootr2d.chd` remain on the
+unsigned retail-RSA `Please Wait` frame `0x66C6DB61` with no control-port DMA through
+5 s, while the Oldsmobile disc 2 companion CHD (812 entries, no root `LaunchMe.m2`)
+advances from `Please Wait` (`0x66C6DB61`) through `0x1676B56F` and `Now Loading ...`
+(`0x69CA5E55`) at 5 s to the black frame `0x858E7DC5` at 10 s with active control-port
+DMA and byte-identical 5 s to 10 s save/resume state (244 M2 tests passing; 3,699
+solution tests).
