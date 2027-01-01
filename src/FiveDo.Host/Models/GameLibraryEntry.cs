@@ -5,6 +5,15 @@ using System.Globalization;
 
 namespace FiveDo.Host;
 
+/// <summary>Emulated platform that owns a library entry.</summary>
+public enum GamePlatform
+{
+    /// <summary>Original 3DO Interactive Multiplayer.</summary>
+    ThreeDo,
+
+    /// <summary>3DO M2 / Konami M2 sibling core.</summary>
+    M2,
+}
 
 /// <summary>One disc found by the library scanner.</summary>
 /// <param name="Path">Disc file path.</param>
@@ -74,6 +83,18 @@ public sealed record GameLibraryEntry(
 
     /// <summary>Gets the number of times the disc was opened.</summary>
     public int LaunchCount { get; init; }
+
+    /// <summary>Gets the emulated platform for this entry.</summary>
+    public GamePlatform Platform { get; init; } = GamePlatform.ThreeDo;
+
+    /// <summary>Gets a value indicating whether this entry belongs to the 3DO M2 core.</summary>
+    public bool IsM2 => Platform == GamePlatform.M2;
+
+    /// <summary>Gets the M2 board set name when <see cref="Platform"/> is <see cref="GamePlatform.M2"/>.</summary>
+    public string M2SetName { get; init; } = string.Empty;
+
+    /// <summary>Gets the paired M2 ROM ZIP path when <see cref="Platform"/> is <see cref="GamePlatform.M2"/>.</summary>
+    public string M2RomZipPath { get; init; } = string.Empty;
 
     /// <summary>Gets a value indicating whether the user hid this game from the main library.</summary>
     public bool Hidden { get; init; }

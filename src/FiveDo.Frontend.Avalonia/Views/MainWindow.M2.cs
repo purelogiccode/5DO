@@ -98,6 +98,41 @@ public partial class MainWindow
         }
     }
 
+    private async Task OpenM2FromLibraryAsync(GameLibraryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (IsM2Active)
+        {
+            ShowOsd("A 3DO M2 session is already running.", OsdSeverity.Success);
+            return;
+        }
+
+        if (_gameSession.IsRunning || _runner?.IsRunning == true)
+        {
+            await StopEmulationAsync().ConfigureAwait(true);
+            if (_gameSession.IsRunning || _runner?.IsRunning == true)
+            {
+                StatusText.Text = "Stop the current 3DO game before starting 3DO M2.";
+                return;
+            }
+        }
+
+        try
+        {
+            M2LoadedMedia media = M2MediaLoader.Load(entry.M2RomZipPath, entry.Path, entry.M2SetName);
+            StartM2Session(media);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException)
+        {
+            StatusText.Text = $"3DO M2 launch failed: {exception.Message}";
+            ShowError("3DO M2 launch failed", exception.Message);
+        }
+    }
+
     private void StartM2Session(M2LoadedMedia media)
     {
         M2BoardConfig config = media.Board.CreateBoardConfig();

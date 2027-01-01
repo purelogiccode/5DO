@@ -105,10 +105,12 @@ branch; see [Create3doM2Core.md](docs/Create3doM2Core.md).
   frames. A preliminary desktop entry (**File > Boot 3DO M2 Set...**) runs M2 inside the
   unified main emulation view with raw-frame presentation, keyboard/mouse light-gun and
   first-controller gamepad input, audio, 10-slot Save/Load State, screenshots, and NVRAM
-  persistence; the CLI
-  adds `m2 info|verify|run`. Library integration and input-profile management UI are
-  still in progress. See [ImplementationPlan.md](docs/ImplementationPlan.md) §2.9/§4.8
-  and [Create3doM2Core.md](docs/Create3doM2Core.md).
+  persistence; the CLI adds `m2 info|verify|run|smoke|slots|nvram|state inspect`.
+  M2 sets also appear in the library when a matched M2 ROM ZIP and set disc folder are
+  present in a game folder, with a **3DO M2** badge and direct launch. Input-profile
+  management UI is still in progress. See
+  [ImplementationPlan.md](docs/ImplementationPlan.md) §2.9/§4.8 and
+  [Create3doM2Core.md](docs/Create3doM2Core.md).
 - **Built for determinism.** Fixed timesteps, explicit state serialization, seeded
   options, and per-frame PBUS recording make frames, audio, save states, and TAS
   movies reproducible.

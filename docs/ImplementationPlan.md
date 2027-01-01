@@ -240,16 +240,19 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     keyboard/mouse light-gun/gamepad input (D-pad/left stick, face/shoulder buttons,
     triggers, Start/Select), live OpenAL audio, pause/resume/reset/stop, header Save/Load
     State with 10 slots, screenshots, and automatic NVRAM persistence on pause/stop;
-    `M2StateFile`/`M2NvramStore`/`M2StoragePaths`; CLI `m2 info|verify|run|smoke|slots|
-    nvram|state inspect` with `--state-in`/`--state-out`/`--frame-out`/`--wav-out`;
-    host loader/runner/persistence/CLI tests.
+    `M2StateFile`/`M2NvramStore`/`M2StoragePaths`; library scanner pairing of M2 ROM ZIPs
+    with set disc folders (including parent ZIP fallback for clones and known home
+    prototypes), `GamePlatform.M2` entry metadata, M2 library badge, and library launch;
+    CLI `m2 info|verify|run|smoke|slots|nvram|state inspect` with `--state-in`/
+    `--state-out`/`--frame-out`/`--wav-out`; host loader/runner/persistence/library/CLI
+    tests.
   - Remaining:
     - [X] Add a narrow M2 session/runner abstraction and raw-frame presenter.
     - [X] Add M2 save-state and NVRAM persistence (EEPROM/timekeeper/battery) with
       portable-mode storage paths and desktop Save/Load State controls.
     - [X] Move M2 presentation into the unified Avalonia `MainWindow` game view with
       header pause/stop/state/slot/screenshot controls and Escape handling.
-    - [ ] Add M2 platform/catalog/library metadata separated from the 3DO game database.
+    - [X] Add M2 platform/catalog/library metadata separated from the 3DO game database.
     - [ ] Expose M2 input configuration/profiles (arcade sticks, light guns, home
       controller and pod types) and full NVRAM/save-slot management UI. Basic keyboard,
       mouse light-gun, and first-controller gamepad mapping is shipped in the main

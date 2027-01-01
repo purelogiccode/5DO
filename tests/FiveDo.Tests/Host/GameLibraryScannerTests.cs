@@ -94,6 +94,61 @@ public sealed class GameLibraryScannerTests
     }
 
     [Fact]
+    public void Scan_PairsAnM2RomZipWithItsSetDiscFolder()
+    {
+        using var directory = new TempDirectory();
+        var zipPath = Path.Combine(directory.Path, "polystar.zip");
+        WriteZip(zipPath, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            ["623b01.8q"] = [1, 2, 3, 4],
+            ["93c46.7k"] = new byte[128],
+        });
+        var setFolder = Path.Combine(directory.Path, "polystar");
+        Directory.CreateDirectory(setFolder);
+        var discPath = Path.Combine(setFolder, "623jaa02.chd");
+        File.WriteAllBytes(discPath, [0x4D, 0x43, 0x48, 0x44]);
+
+        IReadOnlyList<GameLibraryEntry> entries = GameLibraryScanner.Scan([directory.Path]);
+
+        GameLibraryEntry entry = Assert.Single(entries);
+        Assert.Equal(GamePlatform.M2, entry.Platform);
+        Assert.True(entry.IsM2);
+        Assert.Equal("M2", entry.Format);
+        Assert.Equal("polystar", entry.M2SetName);
+        Assert.Equal(zipPath, entry.M2RomZipPath, ignoreCase: true);
+        Assert.Equal(discPath, entry.Path, ignoreCase: true);
+        Assert.Equal("Tobe! Polystars (ver JAA)", entry.Name);
+        Assert.True(entry.Known);
+        Assert.Empty(entry.Error);
+    }
+
+    [Fact]
+    public void Scan_PairsCloneDiscWithParentM2RomZip()
+    {
+        using var directory = new TempDirectory();
+        var zipPath = Path.Combine(directory.Path, "evilngt.zip");
+        WriteZip(zipPath, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            ["636a01.8q"] = [9, 8, 7],
+            ["93c46.7k"] = new byte[128],
+            ["m48t58y.9n"] = new byte[8192],
+            ["810a03.16h"] = [5, 6],
+        });
+        var setFolder = Path.Combine(directory.Path, "hellngt");
+        Directory.CreateDirectory(setFolder);
+        var discPath = Path.Combine(setFolder, "810eaa02.chd");
+        File.WriteAllBytes(discPath, [0x4D, 0x43, 0x48, 0x44]);
+
+        IReadOnlyList<GameLibraryEntry> entries = GameLibraryScanner.Scan([directory.Path]);
+
+        GameLibraryEntry entry = Assert.Single(entries);
+        Assert.Equal(GamePlatform.M2, entry.Platform);
+        Assert.Equal("hellngt", entry.M2SetName);
+        Assert.Equal(zipPath, entry.M2RomZipPath, ignoreCase: true);
+        Assert.Equal("Hell Night (ver EAA)", entry.Name);
+    }
+
+    [Fact]
     public void Inspect_ReturnsNullForUnknownExtension()
     {
         Assert.Null(GameLibraryScanner.Inspect(Path.Combine(Path.GetTempPath(), "not-a-disc.txt")));
@@ -428,6 +483,18 @@ public sealed class GameLibraryScannerTests
         Assert.False(cachedEntry.Pending);
         Assert.Equal(3, cachedEntry.SectorCount);
         Assert.Empty(cached.PendingPaths);
+    }
+
+    private static void WriteZip(string path, IReadOnlyDictionary<string, byte[]> entries)
+    {
+        using FileStream stream = File.Create(path);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Create);
+        foreach (KeyValuePair<string, byte[]> entry in entries)
+        {
+            ZipArchiveEntry zipEntry = archive.CreateEntry(entry.Key);
+            using Stream entryStream = zipEntry.Open();
+            entryStream.Write(entry.Value);
+        }
     }
 
     private static void WriteIso(string path, int sectors)

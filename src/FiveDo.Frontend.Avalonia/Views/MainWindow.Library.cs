@@ -141,6 +141,12 @@ public partial class MainWindow
             RefreshLibraryDecorations();
         }
 
+        if (boot && item.Entry.IsM2)
+        {
+            await OpenM2FromLibraryAsync(item.Entry).ConfigureAwait(true);
+            return;
+        }
+
         if (boot)
         {
             (string? playPath, IReadOnlyList<string>? playlistPaths) = window.ConsumePlayback();
@@ -526,6 +532,12 @@ public partial class MainWindow
         if (item is null)
         {
             StatusText.Text = "Select a game first.";
+            return;
+        }
+
+        if (item.Entry.IsM2)
+        {
+            AsyncEvent.Run(() => OpenM2FromLibraryAsync(item.Entry), "opening a 3DO M2 game", _logger);
             return;
         }
 

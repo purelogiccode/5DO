@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FiveDo.Core;
 using FiveDo.Diagnostics.Logging;
+using FiveDo.Host.M2;
 using FiveDo.Storage;
 
 namespace FiveDo.Host;
@@ -78,13 +79,21 @@ public static class GameLibraryScanner
             }
         }
 
-        var entries = new List<GameLibraryEntry>(files.Count);
-        var pending = new List<string>();
-        var listedFiles = 0;
         var coverIndex = new CoverIndex(coverDirectory, log);
+        (List<GameLibraryEntry> m2Entries, HashSet<string> m2ClaimedPaths) =
+            DiscoverM2Entries(files, coverIndex, log, cancellationToken);
+        var entries = new List<GameLibraryEntry>(files.Count + m2Entries.Count);
+        entries.AddRange(m2Entries);
+        var pending = new List<string>();
+        var listedFiles = m2Entries.Count;
         foreach (var file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (m2ClaimedPaths.Contains(file))
+            {
+                continue;
+            }
+
             try
             {
                 var info = new FileInfo(file);
@@ -561,6 +570,145 @@ public static class GameLibraryScanner
         ArgumentException.ThrowIfNullOrWhiteSpace(discPath);
         IAppLogger log = logger ?? SerilogAppLogger.Create(LogCategory.Host);
         return new CoverIndex(coverDirectory, log).Find(discPath);
+    }
+
+    private static (List<GameLibraryEntry> Entries, HashSet<string> ClaimedPaths) DiscoverM2Entries(
+        HashSet<string> files,
+        CoverIndex coverIndex,
+        IAppLogger logger,
+        CancellationToken cancellationToken)
+    {
+        var claimedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var romBySet = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var zipCandidates = files
+            .Where(static file => string.Equals(Path.GetExtension(file), ".zip", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(static file => file, StringComparer.OrdinalIgnoreCase);
+        foreach (string zipPath in zipCandidates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!M2BoardCatalog.TryResolve(zipPath, out M2BoardDescriptor descriptor))
+            {
+                continue;
+            }
+
+            try
+            {
+                using M2LoadedMedia media = M2MediaLoader.Load(zipPath, discPath: null, boardName: descriptor.SetName);
+            }
+            catch (Exception exception) when (exception is IOException
+                or InvalidDataException
+                or UnauthorizedAccessException
+                or ArgumentException
+                or NotSupportedException)
+            {
+                logger.Debug(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Skipped non-M2 library archive {zipPath}."),
+                    exception);
+                continue;
+            }
+
+            claimedPaths.Add(zipPath);
+            if (!romBySet.ContainsKey(descriptor.SetName))
+            {
+                romBySet[descriptor.SetName] = zipPath;
+            }
+        }
+
+        var entries = new List<GameLibraryEntry>();
+        if (romBySet.Count == 0)
+        {
+            return (entries, claimedPaths);
+        }
+
+        var discCandidates = files
+            .Where(static file => IsM2DiscCandidate(file))
+            .OrderBy(static file => file, StringComparer.OrdinalIgnoreCase);
+        foreach (string discPath in discCandidates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            M2BoardDescriptor? board = null;
+            var parentName = Path.GetFileName(Path.GetDirectoryName(discPath)) ?? string.Empty;
+            var stem = Path.GetFileNameWithoutExtension(discPath);
+            if (M2BoardCatalog.TryResolve(parentName, out M2BoardDescriptor parentBoard)
+                && HasRomForBoard(romBySet, parentBoard))
+            {
+                board = parentBoard;
+            }
+            else if (M2BoardCatalog.TryResolve(stem, out M2BoardDescriptor stemBoard)
+                && HasRomForBoard(romBySet, stemBoard))
+            {
+                board = stemBoard;
+            }
+            else if (romBySet.ContainsKey("3do_m2") && IsM2HomePrototypeDisc(discPath))
+            {
+                board = M2BoardCatalog.TryResolve("3do_m2", out M2BoardDescriptor homeBoard)
+                    ? homeBoard
+                    : null;
+            }
+
+            if (board is null)
+            {
+                continue;
+            }
+
+            string? romZip = null;
+            if (!romBySet.TryGetValue(board.SetName, out romZip)
+                && board.ParentSetName is { } parentSet)
+            {
+                romBySet.TryGetValue(parentSet, out romZip);
+            }
+
+            if (romZip is null)
+            {
+                continue;
+            }
+
+            claimedPaths.Add(discPath);
+            entries.Add(new GameLibraryEntry(
+                discPath,
+                "M2",
+                0,
+                string.Empty,
+                board.DisplayName,
+                true,
+                string.Empty,
+                coverIndex.Find(discPath))
+            {
+                Platform = GamePlatform.M2,
+                M2SetName = board.SetName,
+                M2RomZipPath = romZip,
+            });
+        }
+
+        return (entries, claimedPaths);
+    }
+
+    private static bool HasRomForBoard(Dictionary<string, string> romBySet, M2BoardDescriptor board)
+    {
+        return romBySet.ContainsKey(board.SetName)
+            || (board.ParentSetName is { } parent && romBySet.ContainsKey(parent));
+    }
+
+    private static bool IsM2DiscCandidate(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return extension.Equals(".chd", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".iso", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".cue", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".bin", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsM2HomePrototypeDisc(string path)
+    {
+        var stem = Path.GetFileNameWithoutExtension(path);
+        return stem.StartsWith("ponponland", StringComparison.OrdinalIgnoreCase)
+            || stem.StartsWith("multimega", StringComparison.OrdinalIgnoreCase)
+            || stem.StartsWith("poly-wip", StringComparison.OrdinalIgnoreCase)
+            || stem.StartsWith("shootr2d", StringComparison.OrdinalIgnoreCase)
+            || stem.StartsWith("oldsmobile", StringComparison.OrdinalIgnoreCase)
+            || stem.StartsWith("ols", StringComparison.OrdinalIgnoreCase);
     }
 
     private static GameLibraryEntry CreateEntry(CachedLibraryEntry cached, CoverIndex coverIndex)

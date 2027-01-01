@@ -47,8 +47,11 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
     /// <summary>Gets the disc path.</summary>
     public string Path => Entry.Path;
 
-    /// <summary>Gets the container format label (ISO, BIN, CUE, CHD).</summary>
+    /// <summary>Gets the container format label (ISO, BIN, CUE, CHD, or M2).</summary>
     public string Format => Entry.Format;
+
+    /// <summary>Gets a value indicating whether the entry is a 3DO M2 set.</summary>
+    public bool IsM2 => Entry.IsM2;
 
     /// <summary>Gets a value indicating whether the 4DO database recognized the disc.</summary>
     public bool Known => Entry.Known;
@@ -57,7 +60,9 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
     public bool IsUnknown => !Known;
 
     /// <summary>Gets the database badge text.</summary>
-    public string DatabaseBadge => Entry.Pending ? "Scanning" : Known ? "4DO DB" : "Unknown";
+    public string DatabaseBadge => Entry.Pending
+        ? "Scanning"
+        : IsM2 ? "3DO M2" : Known ? "4DO DB" : "Unknown";
 
     /// <summary>Gets the short game identifier shown under the title.</summary>
     public string GameIdText => Entry.GameId.Length >= 8
@@ -67,9 +72,11 @@ public sealed class LibraryItem : IDisposable, INotifyPropertyChanged
     /// <summary>Gets the formatted sector count.</summary>
     public string SectorText => Entry.Pending
         ? "Scanning metadata..."
-        : Entry.SectorCount > 0
-            ? string.Create(CultureInfo.InvariantCulture, $"{Entry.SectorCount:N0} sectors")
-            : "Unreadable image";
+        : IsM2
+            ? "3DO M2 media"
+            : Entry.SectorCount > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"{Entry.SectorCount:N0} sectors")
+                : "Unreadable image";
 
     /// <summary>Gets the favorite indicator shown on the card.</summary>
     public string FavoriteGlyph => Entry.FavoriteGlyph;

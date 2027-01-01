@@ -2364,10 +2364,13 @@ and optional disc through the host M2 loader/session runner and runs inside the 
 `MainWindow` emulation view with raw-frame presentation, keyboard/mouse light-gun and
 first-controller gamepad input, audio, 10-slot Save/Load State, screenshots, Escape
 pause/stop, and NVRAM persistence.
-The CLI exposes `m2 info|verify|run` with state/frame/NVRAM outputs. Library catalog
-integration, input-profile/NVRAM management UI, and release packaging remain open
-(`M2-D` in [ImplementationPlan.md](ImplementationPlan.md) §2.9). MAME 0.289 is the
-behavioral oracle; MiSTer GPL-3 and Portfolio OS material are behavioral references only.
+The CLI exposes `m2 info|verify|run|smoke|slots|nvram|state inspect` with state/frame/
+audio/NVRAM outputs. The library scanner recognizes paired M2 ROM ZIP + set disc folders
+(parent ZIP fallback for clones, known home prototypes with `3do_m2.zip`), shows a
+**3DO M2** badge, and launches them from the library. Remappable input-profile/NVRAM
+management UI and release packaging remain open (`M2-D` in
+[ImplementationPlan.md](ImplementationPlan.md) §2.9). MAME 0.289 is the behavioral
+oracle; MiSTer GPL-3 and Portfolio OS material are behavioral references only.
 
 | Konami M2 set | Validated on the C# core | Remaining |
 |---|---|---|
