@@ -2361,8 +2361,9 @@ is validated with local user-supplied MAME sets/CHDs, home BIOS, and prototype m
 no copyrighted media is committed and media-gated tests skip cleanly when absent.
 Initial desktop integration has started: **File > Boot 3DO M2 Set...** loads a ROM ZIP
 and optional disc through the host M2 loader/session runner and runs inside the unified
-`MainWindow` emulation view with raw-frame presentation, keyboard/mouse light-gun input,
-audio, 10-slot Save/Load State, screenshots, Escape pause/stop, and NVRAM persistence.
+`MainWindow` emulation view with raw-frame presentation, keyboard/mouse light-gun and
+first-controller gamepad input, audio, 10-slot Save/Load State, screenshots, Escape
+pause/stop, and NVRAM persistence.
 The CLI exposes `m2 info|verify|run` with state/frame/NVRAM outputs. Library catalog
 integration, input-profile/NVRAM management UI, and release packaging remain open
 (`M2-D` in [ImplementationPlan.md](ImplementationPlan.md) §2.9). MAME 0.289 is the

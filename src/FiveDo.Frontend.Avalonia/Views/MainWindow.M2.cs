@@ -15,6 +15,7 @@ using FiveDo.Frontend.Avalonia.Controls;
 using FiveDo.Host;
 using FiveDo.Host.M2;
 using FiveDo.Host.Osd;
+using FiveDo.Input;
 using FiveDo.M2;
 
 namespace FiveDo.Frontend.Avalonia.Views;
@@ -510,53 +511,72 @@ public partial class MainWindow
             return;
         }
 
-        int stickX = (IsM2KeyDown(Key.Right) ? 1 : 0) - (IsM2KeyDown(Key.Left) ? 1 : 0);
-        int stickY = (IsM2KeyDown(Key.Down) ? 1 : 0) - (IsM2KeyDown(Key.Up) ? 1 : 0);
+        GamepadState pad = _gamepad?.GetRawState(0) ?? GamepadState.Empty;
+        bool padLeft = pad.Buttons.HasFlag(GamepadButtons.DpadLeft) || pad.LeftStickX <= -0.45f;
+        bool padRight = pad.Buttons.HasFlag(GamepadButtons.DpadRight) || pad.LeftStickX >= 0.45f;
+        bool padUp = pad.Buttons.HasFlag(GamepadButtons.DpadUp) || pad.LeftStickY >= 0.45f;
+        bool padDown = pad.Buttons.HasFlag(GamepadButtons.DpadDown) || pad.LeftStickY <= -0.45f;
+        int stickX = IsM2KeyDown(Key.Right) || padRight
+            ? 1
+            : IsM2KeyDown(Key.Left) || padLeft ? -1 : 0;
+        int stickY = IsM2KeyDown(Key.Down) || padDown
+            ? 1
+            : IsM2KeyDown(Key.Up) || padUp ? -1 : 0;
         ushort buttons = 0;
-        if (IsM2KeyDown(Key.Z))
+        if (IsM2KeyDown(Key.Z) || pad.Buttons.HasFlag(GamepadButtons.South))
         {
             buttons |= 1 << 0;
         }
 
-        if (IsM2KeyDown(Key.X))
+        if (IsM2KeyDown(Key.X) || pad.Buttons.HasFlag(GamepadButtons.East))
         {
             buttons |= 1 << 1;
         }
 
-        if (IsM2KeyDown(Key.C))
+        if (IsM2KeyDown(Key.C) || pad.Buttons.HasFlag(GamepadButtons.North))
         {
             buttons |= 1 << 2;
         }
 
-        if (IsM2KeyDown(Key.A))
+        if (IsM2KeyDown(Key.A) || pad.Buttons.HasFlag(GamepadButtons.West))
         {
             buttons |= 1 << 3;
         }
 
-        if (IsM2KeyDown(Key.S))
+        if (IsM2KeyDown(Key.S) || pad.Buttons.HasFlag(GamepadButtons.LeftShoulder))
         {
             buttons |= 1 << 4;
         }
 
-        if (IsM2KeyDown(Key.D))
+        if (IsM2KeyDown(Key.D) || pad.Buttons.HasFlag(GamepadButtons.RightShoulder))
         {
             buttons |= 1 << 5;
         }
 
-        bool fire = IsM2KeyDown(Key.F) || IsM2KeyDown(Key.Space) || _m2PointerTrigger;
+        bool padFire = pad.LeftTrigger >= 0.5f || pad.RightTrigger >= 0.5f;
+        bool fire = IsM2KeyDown(Key.F) || IsM2KeyDown(Key.Space) || _m2PointerTrigger || padFire;
         if (fire)
         {
             buttons |= 1 << 6;
         }
 
+        bool padStart = pad.Buttons.HasFlag(GamepadButtons.Start);
+        bool padCoin = pad.Buttons.HasFlag(GamepadButtons.Select);
+        bool padAimUp = pad.Buttons.HasFlag(GamepadButtons.LeftStick) || pad.RightStickY >= 0.5f;
+        bool padReload = pad.Buttons.HasFlag(GamepadButtons.RightStick) || pad.RightStickY <= -0.5f;
         var input = new M2InputState
         {
             DipSwitches = _m2DefaultDip,
             Service = IsM2KeyDown(Key.D6),
             Service2 = IsM2KeyDown(Key.D7),
             Service3 = IsM2KeyDown(Key.D8),
-            CoinMask = (byte)(IsM2KeyDown(Key.D5) ? 0x01 : 0x00),
-            StartMask = (byte)(IsM2KeyDown(Key.D1) || IsM2KeyDown(Key.Enter) || IsM2KeyDown(Key.NumPad1) ? 0x01 : 0x00),
+            CoinMask = (byte)(IsM2KeyDown(Key.D5) || padCoin ? 0x01 : 0x00),
+            StartMask = (byte)(IsM2KeyDown(Key.D1)
+                || IsM2KeyDown(Key.Enter)
+                || IsM2KeyDown(Key.NumPad1)
+                || padStart
+                    ? 0x01
+                    : 0x00),
             Player1 = new M2PlayerInput
             {
                 StickX = (sbyte)stickX,
@@ -565,8 +585,8 @@ public partial class MainWindow
                 GunX = (ushort)_m2GunX,
                 GunY = (ushort)_m2GunY,
                 Trigger = fire,
-                Reload = IsM2KeyDown(Key.E),
-                AimUp = IsM2KeyDown(Key.Q),
+                Reload = IsM2KeyDown(Key.E) || padReload,
+                AimUp = IsM2KeyDown(Key.Q) || padAimUp,
             },
         };
         runner.SetInput(input);

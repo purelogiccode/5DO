@@ -118,9 +118,10 @@ M2 tests, state version 30); the 3DO issues above remain unchanged. See
 
 - **Limited 5DO integration:** desktop access starts with **File > Boot 3DO M2 Set...**
   and runs inside the unified `MainWindow` emulation view (BGRA bitmap presenter with
-  header pause/stop, 10 save slots, screenshots, Escape handling, and automatic NVRAM
-  persistence). The CLI adds `m2 info|verify|run` with state/frame/NVRAM options. There
-  is still no M2 entry in the Avalonia game library, no full input-profile/NVRAM
+  header pause/stop, 10 save slots, screenshots, Escape handling, automatic NVRAM
+  persistence, keyboard/mouse light gun, and a fixed first-controller gamepad mapping).
+  The CLI adds `m2 info|verify|run` with state/frame/NVRAM options. There is still no
+  M2 entry in the Avalonia game library, no remappable M2 input profiles or NVRAM
   management UI, no M2 diagnostics/smoke CLI commands, and no M2 release bundle or user
   guide yet (`M2-D` in [ImplementationPlan.md](ImplementationPlan.md) §2.9).
 - **Arcade depth:** Total Vice AAB/JAD/UAC regional dumps stop at the same solid-green

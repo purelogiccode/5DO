@@ -103,8 +103,9 @@ branch; see [Create3doM2Core.md](docs/Create3doM2Core.md).
   six Konami sets boot to attract with MAME-aligned checkpoints, several reach gameplay
   with save/resume parity, and signed home prototypes boot to 480i banner/attract
   frames. A preliminary desktop entry (**File > Boot 3DO M2 Set...**) runs M2 inside the
-  unified main emulation view with raw-frame presentation, keyboard/mouse light-gun
-  input, audio, 10-slot Save/Load State, screenshots, and NVRAM persistence; the CLI
+  unified main emulation view with raw-frame presentation, keyboard/mouse light-gun and
+  first-controller gamepad input, audio, 10-slot Save/Load State, screenshots, and NVRAM
+  persistence; the CLI
   adds `m2 info|verify|run`. Library integration and input-profile management UI are
   still in progress. See [ImplementationPlan.md](docs/ImplementationPlan.md) §2.9/§4.8
   and [Create3doM2Core.md](docs/Create3doM2Core.md).

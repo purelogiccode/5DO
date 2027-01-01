@@ -237,9 +237,10 @@ reference only; bump `M2Machine` state versions with round-trip tests.
   - Shipped (2027-01-01): host `M2BoardCatalog`/`M2MediaLoader`/`M2Session`/
     `M2SessionRunner`/`M2CoreAudioSink`; desktop **File > Boot 3DO M2 Set...** dialog
     and unified `MainWindow` emulation view (`M2Video` BGRA bitmap presenter) with
-    keyboard and mouse light-gun input, live OpenAL audio, pause/resume/reset/stop,
-    header Save/Load State with 10 slots, screenshots, and automatic NVRAM persistence
-    on pause/stop; `M2StateFile`/`M2NvramStore`/`M2StoragePaths`; CLI `m2 info|verify|run`
+    keyboard/mouse light-gun/gamepad input (D-pad/left stick, face/shoulder buttons,
+    triggers, Start/Select), live OpenAL audio, pause/resume/reset/stop, header Save/Load
+    State with 10 slots, screenshots, and automatic NVRAM persistence on pause/stop;
+    `M2StateFile`/`M2NvramStore`/`M2StoragePaths`; CLI `m2 info|verify|run`
     with `--state-in`/`--state-out`/`--frame-out`; host loader/runner/persistence/CLI
     tests.
   - Remaining:
@@ -250,7 +251,9 @@ reference only; bump `M2Machine` state versions with round-trip tests.
       header pause/stop/state/slot/screenshot controls and Escape handling.
     - [ ] Add M2 platform/catalog/library metadata separated from the 3DO game database.
     - [ ] Expose M2 input configuration/profiles (arcade sticks, light guns, home
-      controller and pod types) and full NVRAM/save-slot management UI.
+      controller and pod types) and full NVRAM/save-slot management UI. Basic keyboard,
+      mouse light-gun, and first-controller gamepad mapping is shipped in the main
+      window; remapping/profiles remain open.
     - [ ] Extend CLI commands for smoke tests, diagnostics, slot/autosave management,
       and input scripting (`m2 info|verify|run` is shipped).
     - [ ] Package all five release bundles (`win-x64`, `win-arm64`, `linux-x64`,

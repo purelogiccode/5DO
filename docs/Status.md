@@ -23,9 +23,9 @@ remain open**. Details: [ImplementationPlan.md](ImplementationPlan.md) §2.9/§4
 `tests/FiveDo.Tests/M2/`. Initial 5DO desktop integration has started: **File > Boot 3DO
 M2 Set...** loads a selected M2 ROM ZIP plus optional CHD/ISO through the host
 `M2MediaLoader`/`M2SessionRunner` and runs the core inside the unified `MainWindow`
-emulation view (BGRA `M2Video` presenter) with keyboard/mouse light-gun input, audio,
-header Save/Load State across 10 slots, screenshots, Escape pause/stop, and automatic
-NVRAM persistence (`tests/FiveDo.Tests/Host/M2HostIntegrationTests.cs`). The CLI adds
+emulation view (BGRA `M2Video` presenter) with keyboard, mouse light-gun, and
+first-controller gamepad input, audio, header Save/Load State across 10 slots,
+screenshots, Escape pause/stop, and automatic NVRAM persistence (`tests/FiveDo.Tests/Host/M2HostIntegrationTests.cs`). The CLI adds
 `m2 info|verify|run` with `--state-in`/`--state-out`/`--frame-out`/`--nvram-dir`
 (`tests/FiveDo.Tests/Cli/CliM2Tests.cs`). Library catalog integration and input-profile/
 NVRAM management UI remain open under `M2-D`.

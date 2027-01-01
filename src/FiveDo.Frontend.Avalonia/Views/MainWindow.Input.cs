@@ -427,6 +427,12 @@ public partial class MainWindow
             _gamepad.Poll();
         }
 
+        if (IsM2Active)
+        {
+            UpdateM2Input();
+            return;
+        }
+
         if (!ShouldUseDesktopGamepadNavigation())
         {
             ProcessGamepadHotkeys();
