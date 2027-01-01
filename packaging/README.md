@@ -59,6 +59,7 @@ LICENSE
 THIRD-PARTY-NOTICES.md
 docs/Licensing.md
 docs/ReleaseLegalReview.md
+docs/M2-Notices.md
 docs/OpenALSoft.md
 docs/OpenAL-Soft-COPYING.txt
 docs/GPL-2.0.txt
@@ -87,7 +88,12 @@ The apphosts are published with:
 ```
 
 Each app is a single self-contained executable with the .NET runtime embedded. The
-bundle deliberately does **not** contain a `runtime/` folder.
+bundle deliberately does **not** contain a `runtime/` folder. Both apphosts include
+the pure C# 3DO M2 sibling core (`FiveDo.M2`); `FiveDo.Cli selftest` runs headless M2
+catalog, input-mapping, input-script, storage-path, and state round-trip checks without
+needing user-supplied ROM/disc media, and the bundle workflows require those checks to
+pass. `docs/M2-Notices.md` carries the MAME BSD-3-Clause attribution and the
+MiSTer/Portfolio behavioral-reference notices.
 
 ### XML documentation files
 

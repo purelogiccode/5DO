@@ -1729,6 +1729,10 @@ leftshift,rightshift]` / `@wheel ...` for the ten-bit pod axes.
 - `diagnostics bundle` includes `m2.json` with `--m2-report` and `m2-state.bin` with
   `--m2-state`; the desktop support bundle adds both plus the M2 frame when an M2
   session is active.
+- `selftest` includes six `m2 ...` checks (board catalog, machine/container state
+  round-trips, input profile mapping, input-script parsing, and autosave storage
+  paths) that run without ROM/disc media; release bundle workflows require them to
+  pass.
 - `--nvram-dir` is the NVRAM root; persisted files live under
   `<root>/M2/M2_<SET>/` (`eeprom.bin`, `timekeeper.bin`, `battery.bin`).
 - `--state-in`/`--state-out` use the `5DOM2ST` container (`M2StateFile`), which rejects

@@ -88,8 +88,9 @@
 reference for new compatibility work. It combines a deterministic managed emulation
 core with a cross-platform **Avalonia** desktop frontend, a headless **CLI**, and a
 test harness designed for reproducible compatibility evidence. A pure C# **3DO M2
-sibling core** (`FiveDo.M2`) is under active development on the `research/3do-m2-core`
-branch; see [Create3doM2Core.md](docs/Create3doM2Core.md).
+sibling core** (`FiveDo.M2`) is integrated into the desktop/CLI products and release
+bundles; see [Create3doM2Core.md](docs/Create3doM2Core.md) and
+[M2-Notices.md](docs/M2-Notices.md).
 
 ## Why 5DO?
 
@@ -111,7 +112,8 @@ branch; see [Create3doM2Core.md](docs/Create3doM2Core.md).
   input scripts and rolling autosave states. M2 sets also appear in the
   library when a matched M2 ROM ZIP and set disc folder are present in a game folder,
   with a **3DO M2** badge and direct launch. See
-  [ImplementationPlan.md](docs/ImplementationPlan.md) §2.9/§4.8 and
+  [ImplementationPlan.md](docs/ImplementationPlan.md) §2.9/§4.8,
+  [M2-Notices.md](docs/M2-Notices.md), and
   [Create3doM2Core.md](docs/Create3doM2Core.md).
 - **Built for determinism.** Fixed timesteps, explicit state serialization, seeded
   options, and per-frame PBUS recording make frames, audio, save states, and TAS

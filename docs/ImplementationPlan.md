@@ -253,7 +253,12 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     with `--autosave-in`/`--autosave-out`, and `--out` diagnostic reports;
     `M2Diagnostics` report plus diagnostics-bundle `m2.json`/`m2-state.bin` evidence
     (desktop support bundle captures M2 state/report/frame when an M2 session is
-    active); host loader/runner/persistence/library/input/script/diagnostics/CLI tests.
+    active); `docs/M2-Notices.md` MAME BSD-3-Clause attribution/license and
+    MiSTer/Portfolio notice copied into every bundle by `packaging/package-bundle.ps1`;
+    six media-free `m2 ...` checks in `FiveDo.Cli selftest` required by bundle
+    workflows; local win-x64 and linux-x64 bundle smoke verified the M2 self-test
+    checks and `docs/M2-Notices.md`; host
+    loader/runner/persistence/library/input/script/diagnostics/CLI tests.
   - Remaining:
     - [X] Add a narrow M2 session/runner abstraction and raw-frame presenter.
     - [X] Add M2 save-state and NVRAM persistence (EEPROM/timekeeper/battery) with
@@ -268,8 +273,12 @@ reference only; bump `M2Machine` state versions with round-trip tests.
       `--input-script`, and `--autosave-in`/`--autosave-out` are shipped).
     - [ ] Package all five release bundles (`win-x64`, `win-arm64`, `linux-x64`,
       `linux-arm64`, `osx-arm64`) as self-contained single-file apphosts, including legal
-      notices, no PDB/XML files, and cross-platform smoke/validation gates.
-    - [ ] Update user-facing compatibility/known-issues/release docs and licensing
+      notices, no PDB/XML files, and cross-platform smoke/validation gates. Shipped:
+      `docs/M2-Notices.md` copy, M2 `selftest` gates, and M2 CLI/frontend checks are in
+      the bundle workflow; local 2027-01-01 win-x64 and linux-x64 bundle smoke passed
+      all six M2 checks. Remaining: run the full five-bundle release tag build and
+      record win-arm64/linux-arm64/osx-arm64 bundle evidence.
+    - [X] Update user-facing compatibility/known-issues/release docs and licensing
       notices when M2 ships.
   - Done when: M2 launches from the desktop UI and CLI with input, saves, NVRAM,
     packaging, docs, and no 3DO regressions.

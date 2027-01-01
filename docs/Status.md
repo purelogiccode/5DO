@@ -43,7 +43,14 @@ rolling `--autosave-in`/`--autosave-out` states, and `m2 run`/`smoke` state roun
 script parity (`tests/FiveDo.Tests/Host/M2InputScriptTests.cs`). Diagnostics bundles
 include `m2.json` and `m2-state.bin`, and the desktop support bundle captures the
 active M2 state, report, and frame (`tests/FiveDo.Tests/Diagnostics/DiagnosticsBundleTests.cs`).
-M2 release packaging, user/release documentation, and M2 performance work remain open.
+M2 release integration is wired: `docs/M2-Notices.md` carries the MAME BSD-3-Clause
+attribution/license text and the MiSTer/Portfolio behavioral-reference boundary and is
+copied into every bundle; `FiveDo.Cli selftest` adds six media-free M2 checks
+(catalog, machine/container state round-trips, input mapping, input-script parsing,
+autosave paths) that the bundle workflows require; local 2027-01-01 win-x64 and
+linux-x64 bundle smoke runs passed the M2 selftest checks and frontend smoke. Full
+five-bundle release-tag validation (win-arm64/linux-arm64/osx-arm64) and M2
+performance work remain open.
 
 **2026-12-27, v1.28.3 crash-report maintenance release:**
 5DO 1.28.3 fixes the Windows desktop DirectInput enumeration-worker shutdown crash

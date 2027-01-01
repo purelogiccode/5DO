@@ -133,8 +133,11 @@ M2 tests, state version 30); the 3DO issues above remain unchanged. See
   The CLI adds `m2 autosave path|reset`, `m2 diagnostics [--out report.json]`,
   `--input-script` M2 scripts, and rolling `--autosave-in`/`--autosave-out` states;
   desktop diagnostics bundles include `m2.json`, `m2-state.bin`, and the M2 frame when
-  an M2 session is active. There is still no M2 release bundle or dedicated
-  compatibility/release documentation pass yet (`M2-D` in
+  an M2 session is active. Both apphosts embed the M2 core in release bundles, every
+  bundle ships `docs/M2-Notices.md`, and `FiveDo.Cli selftest` runs six media-free M2
+  checks that bundle workflows require; local win-x64 and linux-x64 bundle smoke
+  passed. Release-tag validation for the win-arm64/linux-arm64/osx-arm64 bundles and
+  deeper M2 title/performance work remain open (`M2-D`/`M2-B` in
   [ImplementationPlan.md](ImplementationPlan.md) §2.9).
 - **Arcade depth:** Total Vice AAB/JAD/UAC regional dumps stop at the same solid-green
   screen as MAME; World Soccer Championship JAA stops at DEVICE CHECK; Battle Tryst and

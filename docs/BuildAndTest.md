@@ -464,13 +464,16 @@ pwsh -File packaging/package-bundle.ps1 -Rid win-x64 `
   -OutputDirectory artifacts/bundles
 ```
 
-The bundle contains both self-contained apphosts and their native libraries,
-`README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `whatsnew.md`,
-`docs/Licensing.md`, `docs/ReleaseLegalReview.md`, the exact
+The bundle contains both self-contained apphosts (with the pure C# 3DO M2 sibling core
+embedded) and their native libraries, `README.md`, `LICENSE`,
+`THIRD-PARTY-NOTICES.md`, `whatsnew.md`, `docs/Licensing.md`,
+`docs/ReleaseLegalReview.md`, `docs/M2-Notices.md`, the exact
 `docs/ReleaseNotes-<version>.md`, and a generated `PACKAGE.txt` with component, RID, version,
 commit, and build time. Linux bundles also include `5do.desktop`. PDB and XML
 documentation files are removed, and the .NET runtime is embedded in the single-file
-apphosts (no separate runtime folder). The archive name includes the product version,
+apphosts (no separate runtime folder). Bundle smoke runs include `FiveDo.Cli selftest`,
+whose six `m2 ...` checks verify the M2 catalog, state round-trips, input mapping,
+input-script parsing, and autosave paths without external media. The archive name includes the product version,
 for example `5do-1.12.0-win-x64.zip`, `5do-1.12.0-win-arm64.zip`, or
 `5do-1.12.0-linux-arm64.tar.gz`; the version is read from
 `Directory.Build.props` unless `-Version` is supplied. On macOS the same script

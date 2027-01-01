@@ -1240,6 +1240,12 @@ public sealed class CliProcessTests
         Assert.Contains("accuracy state roundtrip", result.Output, StringComparison.Ordinal);
         Assert.Contains("performance profile detected", result.Output, StringComparison.Ordinal);
         Assert.Contains("performance state roundtrip", result.Output, StringComparison.Ordinal);
+        Assert.Contains("m2 board catalog resolves", result.Output, StringComparison.Ordinal);
+        Assert.Contains("m2 state roundtrip", result.Output, StringComparison.Ordinal);
+        Assert.Contains("m2 container roundtrip", result.Output, StringComparison.Ordinal);
+        Assert.Contains("m2 input profile mapping", result.Output, StringComparison.Ordinal);
+        Assert.Contains("m2 input script parse", result.Output, StringComparison.Ordinal);
+        Assert.Contains("m2 storage paths", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

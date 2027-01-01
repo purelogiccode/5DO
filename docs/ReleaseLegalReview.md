@@ -10,6 +10,19 @@ terms.
 **Distribution model:** **donationware** - non-commercial, source-available, voluntary
 donations only (no sales). See [Licensing.md](Licensing.md).
 
+**2027-01-01 3DO M2 integration audit:** the pure C# `FiveDo.M2` sibling core is now
+merged into the product baseline and embedded in both self-contained apphosts. Its
+source licensing was audited against the pinned MAME 0.289 snapshot: only files whose
+headers carry `// license:BSD-3-Clause` were used as porting material, with copyright
+headers preserved and the full attribution plus BSD-3-Clause text shipped in
+[`M2-Notices.md`](M2-Notices.md) (copied into every bundle). No MAME binary, source
+tree, or GPL-only MAME file is included. `Arcade-KonamiM2_MiSTer` (GPL-3.0-or-later)
+and Portfolio OS documentation remain behavioral/test references only; no GPL-3 RTL,
+helper, or Portfolio OS code is translated or distributed, and the MPEG-1 decoder is
+an independent C# implementation. M2 ROM ZIPs, FZ-35S BIOS, CHDs/ISOs, and prototype
+discs remain user-supplied and are never committed or bundled. The retained FreeDO
+modified GNU LGPL and separate 4DO GPL-2.0 database decisions are unchanged.
+
 **1.28.3 scope:** crash-report maintenance release. It fixes the desktop DirectInput
 enumeration-worker shutdown `ThreadStateException` (#71391) and the CLI
 `--hardware-dump` `ObjectDisposedException` when trace output was enabled (#71386), and
@@ -125,9 +138,10 @@ The release is **one bundle per system/architecture**:
 Linux releases also publish `.deb`, `.rpm`, AppImage, and Flatpak assets. Each bundle
 contains only the self-contained single-file CLI and desktop apphosts, their native
 dependencies, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `whatsnew.md`,
-`docs/Licensing.md`, `docs/ReleaseLegalReview.md`, `docs/OpenALSoft.md`,
-`docs/OpenAL-Soft-COPYING.txt`, `docs/GPL-2.0.txt`, `PACKAGE.txt`, the release notes,
-and the packaged desktop/MIME/AppStream files.
+`docs/Licensing.md`, `docs/ReleaseLegalReview.md`, `docs/M2-Notices.md`,
+`docs/OpenALSoft.md`, `docs/OpenAL-Soft-COPYING.txt`, `docs/GPL-2.0.txt`,
+`PACKAGE.txt`, the release notes, and the packaged desktop/MIME/AppStream files. Both
+apphosts embed `FiveDo.M2`; no M2 ROMs, BIOS images, discs, or captures are included.
 
 They do **not** contain `References/`, `artifacts/`, `bios/`, test corpora, disc images,
 BIOS ROMs, extracted assets, screenshots, WAV captures, PDB files, XML documentation
@@ -149,12 +163,15 @@ the self-contained apphosts.
       text is in `docs/GPL-2.0.txt`, `packaging/package-bundle.ps1` copies it into each
       bundle, and `src/FiveDo.Storage/Data/GameDatabase.xml` carries the
       copyright/license header.
-- [x] `THIRD-PARTY-NOTICES.md` covers FreeDO, 4DO, Opera/libopera, xBR-lv2, HQx,
-      CHDSharp 1.7.10, MDSSharp 1.3.3, CCDSharp 1.0.5, SharpCompress, Avalonia,
-      CommunityToolkit.Mvvm, Microsoft.Extensions.*, System.CommandLine,
-      Silk.NET/OpenAL/Vulkan, XenoAtom.ShaderCompiler.Build 2.0.0, xUnit, BenchmarkDotNet,
-      the embedded .NET 11 runtime, the bundled OpenAL Soft 1.23.1 runtime, and the
-      Windows app-local Microsoft Visual C++ runtime.
+- [x] `THIRD-PARTY-NOTICES.md` covers FreeDO, 4DO, Opera/libopera, MAME BSD-3-Clause
+      M2 source files (`FiveDo.M2`), xBR-lv2, HQx, CHDSharp 1.7.10, MDSSharp 1.3.3,
+      CCDSharp 1.0.5, SharpCompress, Avalonia, CommunityToolkit.Mvvm,
+      Microsoft.Extensions.*, System.CommandLine, Silk.NET/OpenAL/Vulkan,
+      XenoAtom.ShaderCompiler.Build 2.0.0, xUnit, BenchmarkDotNet, the embedded .NET 11
+      runtime, the bundled OpenAL Soft 1.23.1 runtime, and the Windows app-local
+      Microsoft Visual C++ runtime. Every bundle also ships `docs/M2-Notices.md` with
+      the complete MAME BSD-3-Clause attribution and license text and the
+      MiSTer/Portfolio behavioral-reference boundary.
 - [x] The OpenAL Soft native runtime is included in every Windows/Linux/macOS bundle
       through `Silk.NET.OpenAL.Soft.Native`; Windows copies `soft_oal.dll` as
       `OpenAL32.dll`. The notice, exact upstream 1.23.1 source, three-year written source

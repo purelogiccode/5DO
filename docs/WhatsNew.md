@@ -1,5 +1,35 @@
 # What's new in 5DO
 
+## Unreleased - 3DO M2 sibling core integration
+
+The pure C# `FiveDo.M2` 3DO M2 sibling core is now part of the desktop and CLI
+products and is embedded in every self-contained release bundle. User-supplied MAME
+ROM ZIPs, FZ-35S BIOS, and CHD/ISO media are required; no copyrighted media is
+included.
+
+- **Desktop:** **File > Boot 3DO M2 Set...** boots Konami M2 arcade sets and the home
+  FZ-35S/prototype track in the unified emulation view with BGRA frame presentation,
+  live audio, keyboard/mouse light-gun/first-controller gamepad input, Escape
+  pause/stop, screenshots, ten save slots, and automatic EEPROM/timekeeper/battery
+  NVRAM persistence. The library scanner pairs M2 ROM ZIPs with set disc folders
+  (including parent-ZIP clone fallback and known home prototypes), shows a **3DO M2**
+  badge, and launches entries directly.
+- **M2 input and manager:** **Emulation > 3DO M2 Input...** edits and saves remappable
+  `M2InputConfig` keyboard/gamepad profiles (named profile store, import/export,
+  presets, home control-port pad/pod configuration, optional DIP override);
+  **Emulation > 3DO M2 Manager...** lists ten save slots with save/load/delete and
+  shows/resets persisted NVRAM with live default restoration.
+- **CLI:** `m2 info|verify|run|smoke|slots|nvram|autosave|diagnostics|state inspect`
+  with state/frame/WAV/NVRAM/save-root options, M2 action/pointer `--input-script`
+  replay, rolling `autosave.m2state` (`--autosave-in`/`--autosave-out`), and
+  `m2 diagnostics [--out report.json]`. `diagnostics bundle` and the desktop support
+  bundle include `m2.json` and `m2-state.bin` (plus the M2 frame). `selftest` adds
+  headless M2 checks that require no media.
+- **Licensing and bundles:** `docs/M2-Notices.md` records the MAME BSD-3-Clause
+  attribution and license text and the MiSTer/Portfolio behavioral-reference
+  boundaries; every bundle ships it, and bundle workflows verify the M2 self-test
+  checks and required documentation.
+
 ## 1.28.3 - 2026-12-27
 
 **Released:** 2026-12-27

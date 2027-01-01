@@ -43,7 +43,9 @@ sidecar dependency. Only audited BSD-3-Clause MAME M2/PPC602/device source code 
 ported; the MiSTer Konami M2 core (GPL-3.0 RTL/helpers) and Portfolio OS material are
 behavioral reference only and are not translated into the repository. ROMs, BIOS
 images, CHDs, prototype discs, source archives, and local captures are never committed
-and remain under gitignored user-media paths. See
+and remain under gitignored user-media paths. MAME BSD-3-Clause attribution, the full
+license text, and the MiSTer/Portfolio reference boundary are recorded in
+[`M2-Notices.md`](M2-Notices.md), which ships in every bundle. See
 [Create3doM2Core.md](Create3doM2Core.md) §11 and [ImplementationPlan.md](ImplementationPlan.md)
 §7.
 
@@ -99,6 +101,9 @@ At minimum, preserve:
 - The Opera/libopera project attribution and its contributors, including the
   `opera-libretro` and `opera-boot` work where applicable.
 - The original file headers in ported source files.
+- The MAME BSD-3-Clause copyright holders (Phil Bennett, Aaron Giles, R. Belmont, smf,
+  and other MAMEdev contributors) and the BSD-3-Clause license text in
+  [`M2-Notices.md`](M2-Notices.md) for the adapted `FiveDo.M2` portions.
 - A statement that the C# port is a derivative work of FreeDO/4DO and uses Opera as a
   behavioral reference.
 
@@ -127,6 +132,10 @@ The planned dependencies have their own licenses. Record them in `THIRD-PARTY-NO
 - rcheevos (MIT; the managed RetroAchievements evaluation engine and 3DO hash are C#
   ports; attribution and the original notice are preserved in `THIRD-PARTY-NOTICES.md`
   and `docs/RetroAchievements.md`)
+- MAME BSD-3-Clause source files (Konami M2/BDA/TE/PowerPC 602/DSPP/ATA/EEPROM/sound;
+  the pure C# `FiveDo.M2` sibling core ports behavior and adapted code; complete
+  attribution and BSD-3-Clause text in [`M2-Notices.md`](M2-Notices.md), shipped in
+  every bundle; the MAME tree as a whole and GPL-only files are not used)
 - xBR-lv2 shader algorithm by Hyllian (MIT; attribution preserved in the shader and
   `THIRD-PARTY-NOTICES.md`)
 - MMPX 2x filter by Morgan McGuire and Mara Gagiu (MIT; attribution preserved in the

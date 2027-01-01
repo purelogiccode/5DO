@@ -96,6 +96,27 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
 
 ---
 
+## 3DO M2 integration gate (unreleased, 2027-01-01)
+
+- [x] Pure C# `FiveDo.M2` core embedded in both CLI and desktop apphosts; no native
+      sidecar, MAME binary/source tree, ROMs, BIOS images, CHDs, or captures are
+      tracked or bundled.
+- [x] MAME BSD-3-Clause attribution, license text, and MiSTer/Portfolio
+      behavioral-reference boundaries recorded in `docs/M2-Notices.md`, referenced
+      from `THIRD-PARTY-NOTICES.md`/`docs/Licensing.md`/`docs/ReleaseLegalReview.md`,
+      and copied into every bundle by `packaging/package-bundle.ps1`.
+- [x] `FiveDo.Cli selftest` includes six media-free `m2 ...` checks; bundle workflows
+      (Windows CLI, Linux CLI, Windows installed CLI) require all of them to pass.
+- [x] Desktop CLI/library/input/manager/diagnostics bundle M2 tests and frontend
+      `--smoke-test` pass; M2 media-gated tests skip cleanly when user media is absent.
+- [x] Local 2027-01-01 bundle smoke: win-x64 ZIP (CLI `selftest` 6/6 M2 checks,
+      frontend `--smoke-test`, `docs/M2-Notices.md`, no PDB/XML) and linux-x64 tar.gz
+      under WSL Ubuntu (CLI `selftest` 6/6 M2 checks, `docs/M2-Notices.md`, no
+      PDB/XML) passed; trimmed win-x64 CLI publish also passed all M2 selftest checks.
+- [ ] Run the full five-bundle release build (`win-x64`, `win-arm64`, `linux-x64`,
+      `linux-arm64`, `osx-arm64` DMG) and record the cross-platform M2 self-test bundle
+      evidence for the release tag.
+
 ## 1.28.3 crash-report and dependency maintenance gate
 
 - [x] Fix the desktop DirectInput enumeration-worker shutdown crash (#71391): store the

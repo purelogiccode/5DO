@@ -1404,8 +1404,10 @@ same facilities through
 M2 input scripts (`--input-script`), rolling autosave load/save (`--autosave-in`/
 `--autosave-out`) with `m2 autosave path|reset`, and JSON diagnostic reports; see
 [CliReference.md](CliReference.md) for the script format, options, and JSON output.
-**Help > Save Diagnostics Bundle...** during an M2 session includes `m2.json`,
-`m2-state.bin`, and `frame.png` for support reports.
+`5do selftest` includes headless M2 catalog, input-mapping, input-script,
+storage-path, and state round-trip checks so a release bundle verifies the M2 core
+without user-supplied media. **Help > Save Diagnostics Bundle...** during an M2
+session includes `m2.json`, `m2-state.bin`, and `frame.png` for support reports.
 
 ## CLI
 

@@ -33,6 +33,25 @@ This file records the projects and licenses that influence or ship with 5DO. It 
   remains FreeDO/4DO-based; Opera is used to trace structure, comments, and hardware
   behavior for fixes added after the initial port.
 
+### MAME (3DO M2 BSD-3-Clause source files)
+
+- Source: `mamedev/mame` commit `5f27a4278175a8709b4dfb9efb4ea04b6616ba40`
+  (2026-12-18). The MAME tree as a whole is GPL-2.0-or-later; only files carrying
+  `// license:BSD-3-Clause` in their headers were ported or used as source material.
+- Copyright holders noted in the audited headers include Phil Bennett, Aaron Giles,
+  R. Belmont, smf, and other MAMEdev contributors; the BSD-3-Clause permission terms
+  apply to the adapted portions.
+- Use: the pure C# `FiveDo.M2` 3DO M2 sibling core ports behavior and adapted code
+  from MAME's Konami M2 driver, Bulldog BDA/VDU/TE/CDE/MPEG, PowerPC 602 core, DSPP,
+  ATAPI/CR589 and CD helpers, EEPROM/timekeeper, and YMZ280B/DAC/CD-DA sound devices.
+  No MAME binary, source tree, or GPL-only file is linked or shipped. The full
+  attribution, file list, and BSD-3-Clause license text are in
+  [`docs/M2-Notices.md`](docs/M2-Notices.md), which is copied into every bundle.
+- Behavioral references only: the GPL-3.0-or-later `Arcade-KonamiM2_MiSTer` core and
+  Portfolio OS v3.0 documentation were used for hardware behavior and test oracles;
+  no GPL-3 RTL/helper code or Portfolio OS source is translated into or distributed
+  with 5DO. User-supplied M2 ROM ZIPs/BIOS/discs are not included.
+
 ## RetroAchievements
 
 ### rcheevos

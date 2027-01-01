@@ -2376,8 +2376,11 @@ bindings, home pad/pod configuration, optional DIP override), and **Emulation > 
 Manager...** manages save slots and persisted NVRAM including reset-to-default. M2
 diagnostics reports (`m2 diagnostics`), diagnostics-bundle `m2.json`/`m2-state.bin`
 evidence (including the desktop support bundle), and M2 input scripting (`--input-script`)
-plus rolling autosave CLI states are shipped. Release packaging and the dedicated
-release-documentation pass remain open (`M2-D` in
+plus rolling autosave CLI states are shipped. Every release bundle embeds the M2 core,
+ships `docs/M2-Notices.md` (MAME BSD-3-Clause attribution/license and
+MiSTer/Portfolio behavioral-reference boundary), and requires the six media-free M2
+`selftest` checks in its smoke gate; local 2027-01-01 win-x64 and linux-x64 bundle
+smoke passed. Full five-bundle release-tag validation remains open (`M2-D` in
 [ImplementationPlan.md](ImplementationPlan.md) §2.9). MAME 0.289 is the behavioral
 oracle; MiSTer GPL-3 and Portfolio OS material are behavioral references only.
 

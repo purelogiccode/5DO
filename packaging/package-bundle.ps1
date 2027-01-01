@@ -394,7 +394,7 @@ try {
     }
 
     $docsStaging = Join-Path $staging 'docs'
-    foreach ($docName in @('Licensing.md', 'ReleaseLegalReview.md', 'OpenALSoft.md')) {
+    foreach ($docName in @('Licensing.md', 'ReleaseLegalReview.md', 'M2-Notices.md', 'OpenALSoft.md')) {
         $docSource = Join-Path $repoRoot "docs/$docName"
         if (Test-Path -LiteralPath $docSource) {
             New-Item -ItemType Directory -Path $docsStaging -Force | Out-Null
@@ -486,8 +486,9 @@ try {
         'per-game configs: game-configs/*.json (seeded into the user settings directory)'
         "launch: $launch"
         ''
-        'BIOS ROMs and game images are not included.'
-        'See README.md, whatsnew.md, LICENSE, THIRD-PARTY-NOTICES.md, docs/Licensing.md, and docs/OpenALSoft.md.'
+        'BIOS ROMs, M2 ROM ZIPs, and game images are not included.'
+        'See README.md, whatsnew.md, LICENSE, THIRD-PARTY-NOTICES.md, docs/Licensing.md, docs/M2-Notices.md, and docs/OpenALSoft.md.'
+        'The 3DO M2 sibling core (FiveDo.M2) ports audited MAME BSD-3-Clause behavior; attribution and license text are in docs/M2-Notices.md.'
         'The bundled OpenAL Soft runtime is LGPL-2.0-or-later; the license text is in docs/OpenAL-Soft-COPYING.txt.'
         'The 4DO game database is GPL-2.0; the complete text is in docs/GPL-2.0.txt.'
         'macOS arm64 bundles include the Vulkan loader and MoltenVK (Apache-2.0); see docs/MoltenVK-LICENSE.txt and docs/Vulkan-Loader-LICENSE.txt.'
