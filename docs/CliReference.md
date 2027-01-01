@@ -1662,6 +1662,14 @@ user-supplied MAME ROM ZIPs and optional disc images; no ROM/BIOS/CHD data is bu
 # Resume from a state
 5do m2 run polystar.zip --disc 623jaa02.chd --frames 120 `
   --state-in artifacts/m2/polystar.m2state --json
+
+# Verify deterministic frame/state round-trip parity
+5do m2 smoke polystar.zip --disc 623jaa02.chd --frames 30 --json
+
+# Inspect or reset persisted NVRAM, and list save slots
+5do m2 nvram path polystar.zip --nvram-dir artifacts/m2/nvram --json
+5do m2 nvram reset polystar.zip --nvram-dir artifacts/m2/nvram --yes --json
+5do m2 slots polystar.zip --save-dir artifacts/m2/states --json
 ```
 
 - `--set <name>` selects the board when the ZIP filename does not match a known set
@@ -1671,6 +1679,11 @@ user-supplied MAME ROM ZIPs and optional disc images; no ROM/BIOS/CHD data is bu
 - `--frame-out` writes the final visible area as a PNG.
 - `--wav-out` captures the 44.1 kHz stereo mixed output to a 16-bit WAV while running.
 - `m2 state inspect <path>` reads the `5DOM2ST` header without restoring the state.
+- `m2 smoke` runs the frame count twice (original then state restore) and exits 1 if
+  the frame hashes or field counts differ.
+- `m2 slots <romzip> [--save-dir dir]` lists slots 1-10 with header metadata.
+- `m2 nvram path|reset <romzip> [--nvram-dir dir] [--yes]` shows or clears persisted
+  `eeprom.bin`, `timekeeper.bin`, and `battery.bin` files.
 - `--nvram-dir` is the NVRAM root; persisted files live under
   `<root>/M2/M2_<SET>/` (`eeprom.bin`, `timekeeper.bin`, `battery.bin`).
 - `--state-in`/`--state-out` use the `5DOM2ST` container (`M2StateFile`), which rejects

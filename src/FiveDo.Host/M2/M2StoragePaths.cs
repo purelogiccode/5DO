@@ -33,7 +33,17 @@ public static class M2StoragePaths
     public static string ResolveStateDirectory(AppSettings settings, string setName)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return Path.Combine(Path.GetFullPath(settings.ResolveSaveDirectory()), GetGameId(setName));
+        return ResolveStateDirectory(settings.ResolveSaveDirectory(), setName);
+    }
+
+    /// <summary>Resolves the per-set M2 save-state directory below an explicit states root.</summary>
+    /// <param name="saveRoot">Root save-state directory.</param>
+    /// <param name="setName">M2 set name.</param>
+    /// <returns>The state directory.</returns>
+    public static string ResolveStateDirectory(string saveRoot, string setName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(saveRoot);
+        return Path.Combine(Path.GetFullPath(saveRoot), GetGameId(setName));
     }
 
     /// <summary>Resolves one M2 save-state slot path.</summary>
@@ -43,12 +53,23 @@ public static class M2StoragePaths
     /// <returns>The full state file path.</returns>
     public static string ResolveStateFile(AppSettings settings, string setName, int slot = 0)
     {
+        ArgumentNullException.ThrowIfNull(settings);
+        return ResolveStateFile(settings.ResolveSaveDirectory(), setName, slot);
+    }
+
+    /// <summary>Resolves one M2 save-state slot path below an explicit states root.</summary>
+    /// <param name="saveRoot">Root save-state directory.</param>
+    /// <param name="setName">M2 set name.</param>
+    /// <param name="slot">Zero-based slot index (0-9).</param>
+    /// <returns>The full state file path.</returns>
+    public static string ResolveStateFile(string saveRoot, string setName, int slot = 0)
+    {
         if (slot is < 0 or > 9)
         {
             throw new ArgumentOutOfRangeException(nameof(slot), slot, "M2 save slots must be 0-9.");
         }
 
-        return Path.Combine(ResolveStateDirectory(settings, setName), $"slot-{slot:00}.m2state");
+        return Path.Combine(ResolveStateDirectory(saveRoot, setName), $"slot-{slot:00}.m2state");
     }
 
     /// <summary>Resolves the per-set M2 NVRAM directory below the configured NVRAM root.</summary>

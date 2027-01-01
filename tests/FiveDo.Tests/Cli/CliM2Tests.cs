@@ -41,6 +41,22 @@ public sealed class CliM2Tests
             Assert.True(verifyRoot.GetProperty("verified").GetBoolean());
             Assert.True(verifyRoot.GetProperty("hasEeprom").GetBoolean());
             Assert.False(verifyRoot.GetProperty("hasYmz280b").GetBoolean());
+
+            string nvramDirectory = Path.Combine(directory, "nvram");
+            CliResult nvramPath = Invoke("m2", "nvram", "path", zip, "--nvram-dir", nvramDirectory, "--json");
+            Assert.Equal(0, nvramPath.Code);
+            using JsonDocument nvramJson = JsonDocument.Parse(nvramPath.Output);
+            Assert.EndsWith(
+                Path.Combine("M2", "M2_POLYSTAR"),
+                nvramJson.RootElement.GetProperty("directory").GetString(),
+                StringComparison.Ordinal);
+            Assert.False(nvramJson.RootElement.GetProperty("eepromExists").GetBoolean());
+
+            CliResult slots = Invoke("m2", "slots", zip, "--save-dir", directory, "--json");
+            Assert.Equal(0, slots.Code);
+            using JsonDocument slotsJson = JsonDocument.Parse(slots.Output);
+            Assert.Equal("polystar", slotsJson.RootElement.GetProperty("setName").GetString());
+            Assert.Equal(10, slotsJson.RootElement.GetProperty("slots").GetArrayLength());
         }
         finally
         {
@@ -105,6 +121,33 @@ public sealed class CliM2Tests
             Assert.Equal(1, inspectRoot.GetProperty("formatVersion").GetInt32());
             Assert.Equal("polystar", inspectRoot.GetProperty("setName").GetString());
             Assert.True(inspectRoot.GetProperty("payloadBytes").GetInt32() > 0);
+
+            string saveRoot = Path.Combine(directory, "states");
+            string setDirectory = Path.Combine(saveRoot, "M2_POLYSTAR");
+            Directory.CreateDirectory(setDirectory);
+            File.Copy(statePath, Path.Combine(setDirectory, "slot-00.m2state"), overwrite: true);
+            CliResult slots = Invoke("m2", "slots", zip, "--save-dir", saveRoot, "--json");
+            Assert.Equal(0, slots.Code);
+            using JsonDocument slotsJson = JsonDocument.Parse(slots.Output);
+            JsonElement firstSlot = slotsJson.RootElement.GetProperty("slots")[0];
+            Assert.True(firstSlot.GetProperty("exists").GetBoolean());
+            Assert.Equal(1, firstSlot.GetProperty("formatVersion").GetInt32());
+
+            string nvramTarget = Path.Combine(nvramDirectory, "M2", "M2_POLYSTAR", "eeprom.bin");
+            Assert.True(File.Exists(nvramTarget));
+            CliResult nvramReset = Invoke("m2", "nvram", "reset", zip, "--nvram-dir", nvramDirectory, "--yes", "--json");
+            Assert.Equal(0, nvramReset.Code);
+            using JsonDocument resetJson = JsonDocument.Parse(nvramReset.Output);
+            Assert.False(resetJson.RootElement.GetProperty("eepromExists").GetBoolean());
+            Assert.False(File.Exists(nvramTarget));
+
+            CliResult smoke = Invoke("m2", "smoke", zip, "--disc", chd, "--frames", "2", "--json");
+            Assert.Equal(0, smoke.Code);
+            using JsonDocument smokeJson = JsonDocument.Parse(smoke.Output);
+            JsonElement smokeRoot = smokeJson.RootElement;
+            Assert.True(smokeRoot.GetProperty("ok").GetBoolean());
+            Assert.True(smokeRoot.GetProperty("verified").GetBoolean());
+            Assert.True(smokeRoot.GetProperty("match").GetBoolean());
         }
         finally
         {

@@ -26,9 +26,10 @@ M2 Set...** loads a selected M2 ROM ZIP plus optional CHD/ISO through the host
 emulation view (BGRA `M2Video` presenter) with keyboard, mouse light-gun, and
 first-controller gamepad input, audio, header Save/Load State across 10 slots,
 screenshots, Escape pause/stop, and automatic NVRAM persistence (`tests/FiveDo.Tests/Host/M2HostIntegrationTests.cs`). The CLI adds
-`m2 info|verify|run` with `--state-in`/`--state-out`/`--frame-out`/`--nvram-dir`
-(`tests/FiveDo.Tests/Cli/CliM2Tests.cs`). Library catalog integration and input-profile/
-NVRAM management UI remain open under `M2-D`.
+`m2 info|verify|run|smoke|slots|nvram|state inspect` with `--state-in`/`--state-out`/
+`--frame-out`/`--wav-out`/`--nvram-dir` (`tests/FiveDo.Tests/Cli/CliM2Tests.cs`).
+Library catalog integration and input-profile/NVRAM management UI remain open under
+`M2-D`.
 
 **2026-12-27, v1.28.3 crash-report maintenance release:**
 5DO 1.28.3 fixes the Windows desktop DirectInput enumeration-worker shutdown crash

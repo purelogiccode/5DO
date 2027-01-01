@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -32,6 +33,20 @@ internal static class M2Command
             return InspectState(stateOptions);
         }
 
+        if (string.Equals(subcommand, "nvram", StringComparison.Ordinal))
+        {
+            if (args.Length < 3)
+            {
+                throw new ArgumentException("m2 nvram needs path or reset plus a ROM ZIP path.", nameof(args));
+            }
+
+            var nvramAction = args[2].ToLowerInvariant();
+            ParsedOptions nvramOptions = Parse(args, startIndex: 3);
+            var nvramRomZip = nvramOptions.Positional
+                ?? throw new ArgumentException($"m2 nvram {nvramAction} needs a 3DO M2 ROM ZIP path.", nameof(args));
+            return Nvram(nvramAction, nvramOptions, nvramRomZip);
+        }
+
         ParsedOptions options = Parse(args, startIndex: 2);
         var romZip = options.Positional
             ?? throw new ArgumentException($"m2 {subcommand} needs a 3DO M2 ROM ZIP path.", nameof(args));
@@ -43,8 +58,10 @@ internal static class M2Command
             "info" => Info(options, romZip, discPath, boardName),
             "verify" => Verify(options, romZip, discPath, boardName),
             "run" => RunFrames(options, romZip, discPath, boardName),
+            "slots" => Slots(options, romZip, discPath, boardName),
+            "smoke" => Smoke(options, romZip, discPath, boardName),
             _ => throw new ArgumentException(
-                $"Unknown m2 subcommand '{subcommand}'. Use info, verify, run, or state inspect.",
+                $"Unknown m2 subcommand '{subcommand}'. Use info, verify, run, smoke, slots, nvram, or state inspect.",
                 nameof(args)),
         };
     }
@@ -253,6 +270,214 @@ internal static class M2Command
         }
 
         return 0;
+    }
+
+    private static int Nvram(string action, ParsedOptions options, string romZip)
+    {
+        using M2LoadedMedia media = M2MediaLoader.Load(romZip, options.Get("--disc"), options.Get("--set"));
+        var root = options.Get("--nvram-dir") ?? AppSettingsStore.DefaultDirectory;
+        var directory = M2StoragePaths.ResolveNvramDirectory(root, media.Board.SetName);
+        var eepromPath = Path.Combine(directory, M2NvramStore.EepromFileName);
+        var timekeeperPath = Path.Combine(directory, M2NvramStore.TimekeeperFileName);
+        var batteryPath = Path.Combine(directory, M2NvramStore.BatteryFileName);
+        if (string.Equals(action, "reset", StringComparison.Ordinal))
+        {
+            if (!string.Equals(options.Get("--yes"), "true", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("m2 nvram reset requires --yes.", nameof(options));
+            }
+
+            DeleteIfExists(eepromPath);
+            DeleteIfExists(timekeeperPath);
+            DeleteIfExists(batteryPath);
+        }
+        else if (!string.Equals(action, "path", StringComparison.Ordinal))
+        {
+            throw new ArgumentException($"Unknown m2 nvram subcommand '{action}'. Use path or reset.", nameof(action));
+        }
+
+        var result = new CliM2NvramResult(
+            Ok: true,
+            Action: action,
+            SetName: media.Board.SetName,
+            Directory: directory,
+            EepromPath: eepromPath,
+            EepromExists: File.Exists(eepromPath),
+            TimekeeperPath: timekeeperPath,
+            TimekeeperExists: File.Exists(timekeeperPath),
+            BatteryPath: batteryPath,
+            BatteryExists: File.Exists(batteryPath));
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(result, CliJsonContext.Default.CliM2NvramResult));
+        }
+        else
+        {
+            Console.WriteLine($"action:       {result.Action}");
+            Console.WriteLine($"set:          {result.SetName}");
+            Console.WriteLine($"directory:    {result.Directory}");
+            Console.WriteLine($"eeprom:       {result.EepromPath} ({(result.EepromExists ? "present" : "absent")})");
+            Console.WriteLine($"timekeeper:   {result.TimekeeperPath} ({(result.TimekeeperExists ? "present" : "absent")})");
+            Console.WriteLine($"battery:      {result.BatteryPath} ({(result.BatteryExists ? "present" : "absent")})");
+        }
+
+        return 0;
+    }
+
+    private static int Slots(ParsedOptions options, string romZip, string? discPath, string? boardName)
+    {
+        using M2LoadedMedia media = M2MediaLoader.Load(romZip, discPath, boardName);
+        var saveRoot = options.Get("--save-dir") ?? AppSettingsStore.Load().ResolveSaveDirectory();
+        var directory = M2StoragePaths.ResolveStateDirectory(saveRoot, media.Board.SetName);
+        var entries = new List<CliM2SlotEntry>(10);
+        for (var slot = 0; slot < 10; slot++)
+        {
+            var path = M2StoragePaths.ResolveStateFile(saveRoot, media.Board.SetName, slot);
+            if (File.Exists(path))
+            {
+                M2StateInfo info = M2StateFile.ReadInfo(path);
+                entries.Add(new CliM2SlotEntry(
+                    Slot: slot,
+                    Path: path,
+                    Exists: true,
+                    FormatVersion: info.FormatVersion,
+                    SetName: info.SetName,
+                    PayloadBytes: info.PayloadBytes,
+                    FileBytes: new FileInfo(path).Length));
+            }
+            else
+            {
+                entries.Add(new CliM2SlotEntry(slot, path, false, 0, string.Empty, 0, 0));
+            }
+        }
+
+        var result = new CliM2SlotsResult(true, media.Board.SetName, directory, entries);
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(result, CliJsonContext.Default.CliM2SlotsResult));
+        }
+        else
+        {
+            Console.WriteLine($"set:        {result.SetName}");
+            Console.WriteLine($"directory:  {result.Directory}");
+            var any = false;
+            foreach (CliM2SlotEntry entry in result.Slots)
+            {
+                if (!entry.Exists)
+                {
+                    continue;
+                }
+
+                any = true;
+                Console.WriteLine(
+                    $"slot {entry.Slot + 1:00}:    {entry.Path} ({entry.FileBytes} bytes, payload {entry.PayloadBytes})");
+            }
+
+            if (!any)
+            {
+                Console.WriteLine("slots:      (none)");
+            }
+        }
+
+        return 0;
+    }
+
+    private static int Smoke(ParsedOptions options, string romZip, string? discPath, string? boardName)
+    {
+        var frames = options.GetInt("--frames", 30);
+        if (frames <= 0)
+        {
+            throw new ArgumentException("--frames must be positive.", nameof(options));
+        }
+
+        var clock = Stopwatch.StartNew();
+        uint hash1;
+        byte[] stateBytes;
+        long fields1;
+        string setName;
+        string displayName;
+        using (M2LoadedMedia media1 = M2MediaLoader.Load(romZip, discPath, boardName))
+        using (var session1 = new M2Session(media1))
+        {
+            setName = media1.Board.SetName;
+            displayName = media1.Board.DisplayName;
+            M2RawFrame? frame1 = RunPresentedFramesSync(session1.Machine, frames, out fields1);
+            hash1 = frame1 is null ? 0u : HashFrame(frame1);
+            stateBytes = M2StateFile.Serialize(session1.Machine);
+        }
+
+        var statePath = Path.Combine(Path.GetTempPath(), $"fivedo-m2-smoke-{Guid.NewGuid():N}.m2state");
+        uint hash2;
+        long fields2;
+        bool match;
+        try
+        {
+            File.WriteAllBytes(statePath, stateBytes);
+            using M2LoadedMedia media2 = M2MediaLoader.Load(romZip, discPath, boardName);
+            using var session2 = new M2Session(media2);
+            M2StateFile.Load(statePath, session2.Machine);
+            M2RawFrame? frame2 = RunPresentedFramesSync(session2.Machine, frames, out fields2);
+            hash2 = frame2 is null ? 0u : HashFrame(frame2);
+            match = hash1 == hash2 && fields1 == fields2;
+        }
+        finally
+        {
+            DeleteIfExists(statePath);
+        }
+
+        clock.Stop();
+        var result = new CliM2SmokeResult(
+            Ok: match,
+            Verified: match,
+            SetName: setName,
+            DisplayName: displayName,
+            Frames: frames,
+            Match: match,
+            FrameHash: hash2,
+            Seconds: clock.Elapsed.TotalSeconds);
+        if (options.Json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(result, CliJsonContext.Default.CliM2SmokeResult));
+        }
+        else
+        {
+            Console.WriteLine($"ok:          {(result.Ok ? "yes" : "no")}");
+            Console.WriteLine($"set:         {result.SetName} — {result.DisplayName}");
+            Console.WriteLine($"frames:      {result.Frames} x2");
+            Console.WriteLine($"match:       {(result.Match ? "yes" : "no")}");
+            Console.WriteLine($"frame hash:  0x{result.FrameHash:X8}");
+            Console.WriteLine($"time:        {result.Seconds:F3}s");
+        }
+
+        return match ? 0 : 1;
+    }
+
+    private static M2RawFrame? RunPresentedFramesSync(M2Machine machine, int frames, out long fields)
+    {
+        M2RawFrame? lastFrame = null;
+        int rendered = 0;
+        machine.Vdu.FrameSink = new CallbackFrameSink(frame =>
+        {
+            lastFrame = frame;
+            rendered++;
+        });
+        fields = 0;
+        while (rendered < frames)
+        {
+            ulong target = machine.Timing.FrameStartTick(machine.Timing.FrameAt(machine.Scheduler.Time) + 1);
+            machine.RunUntilTime(target);
+            fields++;
+        }
+
+        return lastFrame;
+    }
+
+    private static void DeleteIfExists(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
     }
 
     private static CliM2InfoResult BuildInfo(M2LoadedMedia media)

@@ -1973,6 +1973,11 @@ internal static class Program
         Console.WriteLine("  m2 verify <romzip> [--disc path] [--set name] [--json]");
         Console.WriteLine("                                       Validate a 3DO M2 ROM ZIP and optional disc image.");
         Console.WriteLine("  m2 state inspect <path> [--json]     Show a 3DO M2 state container's set and payload size.");
+        Console.WriteLine("  m2 slots <romzip> [--save-dir dir] [--json]  List M2 save-state slots for the set.");
+        Console.WriteLine("  m2 nvram path|reset <romzip> [--nvram-dir dir] [--yes] [--json]");
+        Console.WriteLine("                                       Show or clear persisted M2 NVRAM files.");
+        Console.WriteLine("  m2 smoke <romzip> [--disc path] [--set name] [--frames N] [--json]");
+        Console.WriteLine("                                       Verify deterministic frame/state round-trip parity.");
         Console.WriteLine("  m2 run <romzip> [--disc path] [--set name] [--frames N] [--state-in path] [--state-out path]");
         Console.WriteLine("                   [--frame-out path.png] [--wav-out path.wav] [--nvram-dir dir] [--json]");
         Console.WriteLine("                                       Run the pure C# 3DO M2 core headless and save state/frame/audio/NVRAM.");

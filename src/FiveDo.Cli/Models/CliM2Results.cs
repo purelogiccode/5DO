@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace FiveDo.Cli;
 
 internal sealed record CliM2InfoResult(
@@ -51,3 +53,40 @@ internal sealed record CliM2StateInfoResult(
     string SetName,
     int PayloadBytes,
     long FileBytes);
+
+internal sealed record CliM2NvramResult(
+    bool Ok,
+    string Action,
+    string SetName,
+    string Directory,
+    string EepromPath,
+    bool EepromExists,
+    string TimekeeperPath,
+    bool TimekeeperExists,
+    string BatteryPath,
+    bool BatteryExists);
+
+internal sealed record CliM2SlotEntry(
+    int Slot,
+    string Path,
+    bool Exists,
+    int FormatVersion,
+    string SetName,
+    int PayloadBytes,
+    long FileBytes);
+
+internal sealed record CliM2SlotsResult(
+    bool Ok,
+    string SetName,
+    string Directory,
+    IReadOnlyList<CliM2SlotEntry> Slots);
+
+internal sealed record CliM2SmokeResult(
+    bool Ok,
+    bool Verified,
+    string SetName,
+    string DisplayName,
+    int Frames,
+    bool Match,
+    uint FrameHash,
+    double Seconds);

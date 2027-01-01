@@ -240,9 +240,9 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     keyboard/mouse light-gun/gamepad input (D-pad/left stick, face/shoulder buttons,
     triggers, Start/Select), live OpenAL audio, pause/resume/reset/stop, header Save/Load
     State with 10 slots, screenshots, and automatic NVRAM persistence on pause/stop;
-    `M2StateFile`/`M2NvramStore`/`M2StoragePaths`; CLI `m2 info|verify|run|state inspect`
-    with `--state-in`/`--state-out`/`--frame-out`/`--wav-out`; host loader/runner/
-    persistence/CLI tests.
+    `M2StateFile`/`M2NvramStore`/`M2StoragePaths`; CLI `m2 info|verify|run|smoke|slots|
+    nvram|state inspect` with `--state-in`/`--state-out`/`--frame-out`/`--wav-out`;
+    host loader/runner/persistence/CLI tests.
   - Remaining:
     - [X] Add a narrow M2 session/runner abstraction and raw-frame presenter.
     - [X] Add M2 save-state and NVRAM persistence (EEPROM/timekeeper/battery) with
@@ -254,8 +254,8 @@ reference only; bump `M2Machine` state versions with round-trip tests.
       controller and pod types) and full NVRAM/save-slot management UI. Basic keyboard,
       mouse light-gun, and first-controller gamepad mapping is shipped in the main
       window; remapping/profiles remain open.
-    - [ ] Extend CLI commands for smoke tests, diagnostics, slot/autosave management,
-      and input scripting (`m2 info|verify|run` is shipped).
+    - [ ] Extend CLI commands for diagnostics, autosave management, and input scripting
+      (`m2 info|verify|run|smoke|slots|nvram|state inspect` is shipped).
     - [ ] Package all five release bundles (`win-x64`, `win-arm64`, `linux-x64`,
       `linux-arm64`, `osx-arm64`) as self-contained single-file apphosts, including legal
       notices, no PDB/XML files, and cross-platform smoke/validation gates.
