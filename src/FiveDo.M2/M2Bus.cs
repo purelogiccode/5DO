@@ -40,6 +40,9 @@ public sealed class M2Bus : IM2MemoryBus
     /// <summary>Gets or sets an optional callback invoked after every bus write for code-cache invalidation.</summary>
     internal Action<uint, int>? CodeWriteObserver { get; set; }
 
+    /// <summary>Gets a value indicating whether a diagnostic bus access observer is attached.</summary>
+    internal bool HasAccessObserver => AccessObserver is not null;
+
     /// <summary>Maps a device into the physical address space.</summary>
     /// <param name="baseAddress">First physical address of the region.</param>
     /// <param name="size">Region size in bytes.</param>
@@ -83,7 +86,7 @@ public sealed class M2Bus : IM2MemoryBus
     {
         AccessObserver?.Invoke(address, sizeof(byte), false);
         M2BusRegion? region = FindRegion(address, sizeof(byte));
-        return region is null ? ZeroRead<byte>(address, sizeof(byte)) : region.Value.Device.ReadByte(address - region.Value.BaseAddress);
+        return region is null ? ZeroRead<byte>(address, sizeof(byte)) : region.Device.ReadByte(address - region.BaseAddress);
     }
 
     /// <inheritdoc />
@@ -91,7 +94,7 @@ public sealed class M2Bus : IM2MemoryBus
     {
         AccessObserver?.Invoke(address, sizeof(ushort), false);
         M2BusRegion? region = FindRegion(address, sizeof(ushort));
-        return region is null ? ZeroRead<ushort>(address, sizeof(ushort)) : region.Value.Device.ReadUInt16(address - region.Value.BaseAddress);
+        return region is null ? ZeroRead<ushort>(address, sizeof(ushort)) : region.Device.ReadUInt16(address - region.BaseAddress);
     }
 
     /// <inheritdoc />
@@ -99,7 +102,7 @@ public sealed class M2Bus : IM2MemoryBus
     {
         AccessObserver?.Invoke(address, sizeof(uint), false);
         M2BusRegion? region = FindRegion(address, sizeof(uint));
-        return region is null ? ZeroRead<uint>(address, sizeof(uint)) : region.Value.Device.ReadUInt32(address - region.Value.BaseAddress);
+        return region is null ? ZeroRead<uint>(address, sizeof(uint)) : region.Device.ReadUInt32(address - region.BaseAddress);
     }
 
     /// <inheritdoc />
@@ -107,7 +110,7 @@ public sealed class M2Bus : IM2MemoryBus
     {
         AccessObserver?.Invoke(address, sizeof(ulong), false);
         M2BusRegion? region = FindRegion(address, sizeof(ulong));
-        return region is null ? ZeroRead<ulong>(address, sizeof(ulong)) : region.Value.Device.ReadUInt64(address - region.Value.BaseAddress);
+        return region is null ? ZeroRead<ulong>(address, sizeof(ulong)) : region.Device.ReadUInt64(address - region.BaseAddress);
     }
 
     /// <inheritdoc />
@@ -122,7 +125,7 @@ public sealed class M2Bus : IM2MemoryBus
             return;
         }
 
-        region.Value.Device.WriteByte(address - region.Value.BaseAddress, value);
+        region.Device.WriteByte(address - region.BaseAddress, value);
     }
 
     /// <inheritdoc />
@@ -137,7 +140,7 @@ public sealed class M2Bus : IM2MemoryBus
             return;
         }
 
-        region.Value.Device.WriteUInt16(address - region.Value.BaseAddress, value);
+        region.Device.WriteUInt16(address - region.BaseAddress, value);
     }
 
     /// <inheritdoc />
@@ -152,7 +155,7 @@ public sealed class M2Bus : IM2MemoryBus
             return;
         }
 
-        region.Value.Device.WriteUInt32(address - region.Value.BaseAddress, value);
+        region.Device.WriteUInt32(address - region.BaseAddress, value);
     }
 
     /// <inheritdoc />
@@ -167,10 +170,10 @@ public sealed class M2Bus : IM2MemoryBus
             return;
         }
 
-        region.Value.Device.WriteUInt64(address - region.Value.BaseAddress, value);
+        region.Device.WriteUInt64(address - region.BaseAddress, value);
     }
 
-    private void NotifyCodeWrite(uint address, int width)
+    internal void NotifyCodeWrite(uint address, int width)
     {
         Action<uint, int>? observer = CodeWriteObserver;
         if (observer is not null)
@@ -280,7 +283,7 @@ public sealed class M2Bus : IM2MemoryBus
         }
     }
 
-    private readonly record struct M2BusRegion(
+    private sealed record class M2BusRegion(
         uint BaseAddress,
         ulong EndAddress,
         IM2BusDevice Device,

@@ -32,17 +32,20 @@ public sealed class M2Scheduler : IM2Stateful
     internal ulong BaseTime => _time;
 
     /// <summary>Sets a temporary per-batch execution time offset used by batched CPU reads.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void SetExecutionOffset(ulong offset)
     {
         _executionOffset = offset;
     }
 
     /// <summary>Reports the executing CPU's absolute local time while it runs a timeslice.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void SetExecutionTime(ulong absoluteTime)
     {
         _executionOffset = absoluteTime > _time ? absoluteTime - _time : 0;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void BeginCpuExecution(ulong absoluteTime)
     {
         _cpuExecuting = true;
@@ -50,6 +53,7 @@ public sealed class M2Scheduler : IM2Stateful
         SetExecutionTime(absoluteTime);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool EndCpuExecution()
     {
         bool aborted = _abortPending;
@@ -59,6 +63,7 @@ public sealed class M2Scheduler : IM2Stateful
         return aborted;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool ConsumeAbortRequest()
     {
         bool aborted = _abortPending;

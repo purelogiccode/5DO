@@ -298,15 +298,23 @@ reference only; bump `M2Machine` state versions with round-trip tests.
   - Done when: per-title workstream A/C/D exit criteria are met and user-facing status is
     recorded in [Compatibility.md](Compatibility.md) and [KnownIssues.md](KnownIssues.md).
 
-- [ ] **M2-B — Performance and benchmark gate** — **Partial**, M.
+- [ ] **M2-B - Performance and benchmark gate** - **Partial**, M.
   - Shipped: `benchmarks/FiveDo.M2.Benchmarks`; host-only PPC602 decoded block cache and
     managed IL JIT, 16-cycle machine batching, shared code-page invalidation, VDU/TE hot
-    paths; Polystars ~0.91–0.95x and Total Vice ~1.10x real time; synthetic machine
-    ~2.0–2.1 s for 180 frames.
+    paths; 2027-01-01 pass: per-code-page write-generation validation, precomputed
+    window-local block links, PO/TLB cache fast paths, skipped redundant translation
+    signature recomputes, fast writable main-RAM stores, reference-type bus regions, JIT
+    tight self-loop emission, and removed redundant per-flush scheduler offset updates.
+    Local dev x64 measurements: synthetic machine 2.10 s for 180 frames (`1.44x` real
+    time, checksum unchanged), Polystars 950 frames 33.59 s (`0.476x`, hash
+    `1DBCA925`), Total Vice 950 frames 30.49 s (`0.525x`), CPU synthetic ~49.5 MIPS;
+    save/resume state remains byte-identical.
   - Remaining: interpreter fallback and per-block dispatch optimization (notably
-    PO/TLB-heavy code paths), audio/CDE DMA batching evaluation, and broader real-time
-    coverage for Evil Night, Hell Night, Heat of Eleven, and World Soccer (local 30 s
-    runs remain roughly 59–79 s wall in the 2026-12-31 measurements).
+    PO/TLB-heavy code paths and multi-block idle loops), audio/CDE DMA batching
+    evaluation, and broader real-time coverage for Evil Night, Hell Night, Heat of
+    Eleven, and World Soccer (local 30 s runs remain roughly 59-79 s wall in the
+    2026-12-31 measurements; Polystars/Total Vice are below real time in the 2027-01-01
+    snapshot after the PO/MMU work).
   - Done when: benchmark baseline/gate is committed, interpreter vs cached/JIT execution
     is differentially clean, and every arcade title has documented real-time coverage or
     a stated gap.

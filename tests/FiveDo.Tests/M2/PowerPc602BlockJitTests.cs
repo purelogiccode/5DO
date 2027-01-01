@@ -200,6 +200,26 @@ public sealed class PowerPc602BlockJitTests
     }
 
     [Fact]
+    public void RunCycles_MatchesStepCycle_ForTightSelfLoopJit()
+    {
+        uint[] program = [Branch(0)];
+        var reference = CreateFastCpu(program, out M2Memory referenceRam);
+        var tested = CreateFastCpu(program, out M2Memory testedRam);
+        const int cycles = 100_000;
+        for (int i = 0; i < cycles; i++)
+        {
+            reference.StepCycle();
+        }
+
+        tested.RunCycles(cycles);
+
+        Assert.True(tested.JitBlocksCompiled > 0);
+        Assert.Equal(SaveCpu(reference), SaveCpu(tested));
+        Assert.Equal(reference.InstructionsExecuted, tested.InstructionsExecuted);
+        Assert.Equal(referenceRam.Span.ToArray(), testedRam.Span.ToArray());
+    }
+
+    [Fact]
     public void SharedCodePageFlags_InvalidateUnchangedPeerBlocks()
     {
         var ram = new M2Memory(0x10000);

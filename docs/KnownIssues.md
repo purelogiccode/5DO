@@ -138,7 +138,11 @@ M2 tests, state version 30); the 3DO issues above remain unchanged. See
   checks that bundle workflows require; local win-x64 and linux-x64 bundle smoke
   passed. Release-tag validation for the win-arm64/linux-arm64/osx-arm64 bundles and
   deeper M2 title/performance work remain open (`M2-D`/`M2-B` in
-  [ImplementationPlan.md](ImplementationPlan.md) §2.9).
+  [ImplementationPlan.md](ImplementationPlan.md) §2.9). The 2027-01-01 performance pass
+  cut local Polystars 950-frame wall time from 40.44 s to 33.59 s and synthetic machine
+  180-frame time from 2.61 s to 2.10 s, but all arcade titles remain below real time on
+  the dev host; interpreter fallback on PO/TLB-heavy code and multi-block idle/spin
+  loops are the main remaining gaps.
 - **Arcade depth:** Total Vice AAB/JAD/UAC regional dumps stop at the same solid-green
   screen as MAME; World Soccer Championship JAA stops at DEVICE CHECK; Battle Tryst and
   Heat of Eleven still need longer gameplay/audio and remaining service-menu pages;

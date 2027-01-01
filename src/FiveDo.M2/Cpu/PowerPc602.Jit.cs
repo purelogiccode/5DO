@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 
 namespace FiveDo.M2.Cpu;
 
@@ -56,6 +57,7 @@ public sealed partial class PowerPc602
     private static readonly MethodInfo JitPreFlushSlowSprMethod = GetJitMethod(nameof(JitPreFlushSlowSpr), typeof(uint), typeof(int));
     private static readonly MethodInfo JitAfterMemoryMethod = GetJitMethod(nameof(JitAfterMemory), typeof(uint));
     private static readonly MethodInfo JitAfterBranchMethod = GetJitMethod(nameof(JitAfterBranch), typeof(uint), typeof(bool), typeof(bool));
+    private static readonly MethodInfo JitCanContinueSelfLoopMethod = GetJitMethod(nameof(JitCanContinueSelfLoop), typeof(uint));
     private static readonly MethodInfo JitAfterSequenceMethod = GetJitMethod(nameof(JitAfterSequence), typeof(uint));
     private static readonly MethodInfo JitAfterMtmsrMethod = GetJitMethod(nameof(JitAfterMtmsr), typeof(uint));
     private static readonly MethodInfo JitSetMsrMethod = GetJitMethod(nameof(SetMsr), typeof(uint));
@@ -728,6 +730,7 @@ public sealed partial class PowerPc602
         return PreFlushSlowSpr(pc, cycles);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool JitAfterMemory(uint nextPc)
     {
         PollSchedulerAbort();
@@ -741,6 +744,7 @@ public sealed partial class PowerPc602
         return exited || _pc != nextPc;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void JitAfterBranch(uint pc, bool unconditional, bool endsSequence)
     {
         PollSchedulerAbort();
@@ -754,17 +758,29 @@ public sealed partial class PowerPc602
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool JitAfterSequence(uint nextPc)
     {
         PollSchedulerAbort();
         return FlushTiming(allowExit: true, nextPc);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool JitAfterMtmsr(uint nextPc)
     {
         PollSchedulerAbort();
         _checkInts = true;
         return FlushTiming(allowExit: true, nextPc);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool JitCanContinueSelfLoop(uint expectedPc)
+    {
+        return !_sliceExited
+            && !_externalControlTransfer
+            && !_softResetPending
+            && _pc == expectedPc
+            && _codeWriteGeneration == _selfLoopExpectedGeneration;
     }
 
     private JitBlockDelegate? CompileJitBlock(DecodedBlock block)
@@ -779,6 +795,10 @@ public sealed partial class PowerPc602
 
         try
         {
+            DecodedInstruction lastInstruction = instructions[count - 1];
+            bool selfLoop = ReferenceEquals(block.BranchTargetBlock, block)
+                && lastInstruction.UnconditionalBranch
+                && lastInstruction.TimingOp is PpcTimingOp.Branch or PpcTimingOp.BranchConditional;
             var method = new DynamicMethod(
                 FormattableString.Invariant($"Ppc602Jit_{startPc:X8}"),
                 typeof(int),
@@ -790,6 +810,11 @@ public sealed partial class PowerPc602
             LocalBuilder operandLocal = il.DeclareLocal(typeof(uint));
             Label returnLabel = il.DefineLabel();
             Label earlyReturnLabel = il.DefineLabel();
+            Label loopStartLabel = il.DefineLabel();
+            if (selfLoop)
+            {
+                il.MarkLabel(loopStartLabel);
+            }
 
             for (int i = 0; i < count; i++)
             {
@@ -834,7 +859,19 @@ public sealed partial class PowerPc602
                         case PpcTimingOp.Branch:
                         case PpcTimingOp.RegisterBranch:
                             EmitAfterBranch(il, instruction);
-                            il.Emit(OpCodes.Br, returnLabel);
+                            if (selfLoop)
+                            {
+                                il.Emit(OpCodes.Ldarg_0);
+                                il.Emit(OpCodes.Ldc_I4, unchecked((int)block.StartPc));
+                                il.Emit(OpCodes.Call, JitCanContinueSelfLoopMethod);
+                                il.Emit(OpCodes.Brtrue, loopStartLabel);
+                                il.Emit(OpCodes.Br, earlyReturnLabel);
+                            }
+                            else
+                            {
+                                il.Emit(OpCodes.Br, returnLabel);
+                            }
+
                             break;
                         case PpcTimingOp.Mtmsr:
                             EmitCallBoolHelper(il, JitAfterMtmsrMethod, unchecked((int)(instruction.Pc + 4)), earlyReturnLabel);
@@ -869,6 +906,7 @@ public sealed partial class PowerPc602
             il.Emit(OpCodes.Ldc_I4_0);
             il.Emit(OpCodes.Ret);
             JitBlockDelegate result = method.CreateDelegate<JitBlockDelegate>();
+            block.JitSelfLoop = selfLoop;
             return result;
         }
         catch (Exception exception) when (exception is InvalidProgramException

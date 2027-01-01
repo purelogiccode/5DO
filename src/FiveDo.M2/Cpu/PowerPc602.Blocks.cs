@@ -2,6 +2,8 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using FiveDo.Core;
 
 namespace FiveDo.M2.Cpu;
@@ -28,6 +30,7 @@ public sealed partial class PowerPc602
     private uint _translationGeneration;
     private uint _translationSignature;
     private readonly byte[] _ramCodePageFlags;
+    private readonly uint[] _ramCodePageWriteGeneration = new uint[RamCodePageCount];
     private const uint RamCodePageBase = M2Constants.MainRamBaseAddress >> 12;
     private const int RamCodePageCount = (int)(M2Constants.MainRamMaxSize >> 12);
 
@@ -70,6 +73,12 @@ public sealed partial class PowerPc602
         public List<DecodedBlock> Blocks { get; } = [];
 
         public List<(uint Physical, uint Raw)> ValidationWords { get; } = [];
+
+        public List<uint> ValidationPages { get; } = [];
+
+        public uint[]? ValidationPageGenerations { get; set; }
+
+        public bool ChecksumValidationPending { get; set; }
 
         public bool ValidateChecksum { get; set; }
 
@@ -160,6 +169,12 @@ public sealed partial class PowerPc602
         public uint CachedTlbEntry { get; set; }
 
         public bool Invalid { get; set; }
+
+        public DecodedBlock? LinearNextBlock { get; set; }
+
+        public DecodedBlock? BranchTargetBlock { get; set; }
+
+        public bool JitSelfLoop { get; set; }
     }
 
     /// <summary>Gets the number of instruction blocks compiled to managed IL since construction.</summary>
@@ -287,19 +302,37 @@ public sealed partial class PowerPc602
         uint lastPage = lastAddress >> 12;
         if (firstPage >= RamCodePageBase && lastPage < RamCodePageBase + RamCodePageCount)
         {
+            var anyCodePage = false;
             for (uint page = firstPage; page <= lastPage; page++)
             {
-                if (_ramCodePageFlags[page - RamCodePageBase] != 0)
+                int index = (int)(page - RamCodePageBase);
+                if (_ramCodePageFlags[index] != 0)
                 {
-                    _codeWriteGeneration++;
-                    return;
+                    _ramCodePageWriteGeneration[index]++;
+                    anyCodePage = true;
                 }
+            }
+
+            if (anyCodePage)
+            {
+                _codeWriteGeneration++;
             }
 
             return;
         }
 
         _codeWriteGeneration++;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private uint GetRamCodePageWriteGeneration(uint physicalPage)
+    {
+        if (physicalPage < RamCodePageBase || physicalPage >= RamCodePageBase + RamCodePageCount)
+        {
+            return 0;
+        }
+
+        return _ramCodePageWriteGeneration[physicalPage - RamCodePageBase];
     }
 
     private DecodedBlock GetBlock(uint pc)
@@ -382,22 +415,60 @@ public sealed partial class PowerPc602
             }
         }
 
-        if (sequence.ValidateChecksum && sequence.ChecksumGeneration != _codeWriteGeneration)
+        if (sequence.ValidateChecksum
+            && (sequence.ChecksumGeneration != _codeWriteGeneration || sequence.ChecksumValidationPending))
         {
-            foreach ((uint physical, uint raw) in sequence.ValidationWords)
+            bool validateWords = sequence.ChecksumValidationPending;
+            uint[]? snapshots = sequence.ValidationPageGenerations;
+            if (!validateWords)
             {
-                if (!TryReadMainRamWord(physical, out uint current) || current != raw)
+                if (snapshots is not null && snapshots.Length == sequence.ValidationPages.Count)
                 {
-                    return false;
+                    for (int i = 0; i < snapshots.Length; i++)
+                    {
+                        if (snapshots[i] != GetRamCodePageWriteGeneration(sequence.ValidationPages[i]))
+                        {
+                            validateWords = true;
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    validateWords = true;
+                }
+            }
+
+            if (validateWords)
+            {
+                foreach ((uint physical, uint raw) in sequence.ValidationWords)
+                {
+                    if (!TryReadMainRamWord(physical, out uint current) || current != raw)
+                    {
+                        return false;
+                    }
+                }
+
+                if (snapshots is null || snapshots.Length != sequence.ValidationPages.Count)
+                {
+                    snapshots = new uint[sequence.ValidationPages.Count];
+                    sequence.ValidationPageGenerations = snapshots;
+                }
+
+                for (int i = 0; i < snapshots.Length; i++)
+                {
+                    snapshots[i] = GetRamCodePageWriteGeneration(sequence.ValidationPages[i]);
                 }
             }
 
             sequence.ChecksumGeneration = _codeWriteGeneration;
+            sequence.ChecksumValidationPending = false;
         }
 
         return true;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryReadMainRamWord(uint physical, out uint value)
     {
         if (TryGetMainRamSpan(physical, sizeof(uint), out ReadOnlySpan<byte> span))
@@ -441,6 +512,69 @@ public sealed partial class PowerPc602
                 RegisterHashEntry(sequence.StartPc, head);
             }
         }
+
+        LinkLocalBlocks(window);
+    }
+
+    private void LinkLocalBlocks(CompiledWindow window)
+    {
+        foreach (DecodedBlock block in window.BlocksByPc.Values)
+        {
+            DecodedInstruction last = block.Instructions[^1];
+            uint linearPc = unchecked(last.Pc + 4);
+            if (TryFindLocalNextBlock(window, linearPc, out DecodedBlock? next))
+            {
+                bool sameSequenceContinuation = !next.IsSequenceStart
+                    && ReferenceEquals(next.Sequence, block.Sequence);
+                bool inlineSequenceFallthrough = last.EndsSequence
+                    && !last.ReturnToStart
+                    && next.IsSequenceStart;
+                if (sameSequenceContinuation || inlineSequenceFallthrough)
+                {
+                    block.LinearNextBlock = next;
+                }
+            }
+
+            if ((last.TimingOp is PpcTimingOp.Branch or PpcTimingOp.BranchConditional)
+                && last.IntraBlockBranch)
+            {
+                uint targetPc = BranchTargetPc(last.Raw, last.Pc);
+                if (TryFindLocalNextBlock(window, targetPc, out DecodedBlock? target)
+                    && target.IsSequenceStart)
+                {
+                    block.BranchTargetBlock = target;
+                }
+            }
+        }
+    }
+
+    private static bool TryFindLocalNextBlock(
+        CompiledWindow window,
+        uint pc,
+        [NotNullWhen(true)] out DecodedBlock? block)
+    {
+        if (window.BlocksByPc.TryGetValue(pc, out DecodedBlock? local)
+            && !local.Invalid
+            && !local.Window.Invalid)
+        {
+            block = local;
+            return true;
+        }
+
+        block = null;
+        return false;
+    }
+
+    private static uint BranchTargetPc(uint raw, uint pc)
+    {
+        if ((raw >> 26) == 0x10)
+        {
+            int offset = SignExtend14(raw);
+            return (raw & 2) != 0 ? unchecked((uint)offset) : unchecked(pc + (uint)offset);
+        }
+
+        int branchOffset = SignExtend24(raw);
+        return (raw & 2) != 0 ? unchecked((uint)branchOffset) : unchecked(pc + (uint)branchOffset);
     }
 
     private void RegisterHashEntry(uint startPc, DecodedBlock head)
@@ -545,12 +679,37 @@ public sealed partial class PowerPc602
                         break;
                     }
                 }
+
+                if (compiled.ValidateChecksum)
+                {
+                    BuildValidationPages(compiled);
+                    compiled.ValidationPageGenerations = new uint[compiled.ValidationPages.Count];
+                    for (int i = 0; i < compiled.ValidationPages.Count; i++)
+                    {
+                        compiled.ValidationPageGenerations[i] =
+                            GetRamCodePageWriteGeneration(compiled.ValidationPages[i]);
+                    }
+                }
             }
 
             compiled.ChecksumGeneration = _codeWriteGeneration;
         }
 
         return head;
+    }
+
+    private static void BuildValidationPages(CompiledSequence sequence)
+    {
+        sequence.ValidationPages.Clear();
+        var seen = new HashSet<uint>();
+        foreach ((uint physical, _) in sequence.ValidationWords)
+        {
+            uint page = physical >> 12;
+            if (seen.Add(page))
+            {
+                sequence.ValidationPages.Add(page);
+            }
+        }
     }
 
     private DecodedBlock RegisterBlock(
@@ -623,6 +782,7 @@ public sealed partial class PowerPc602
         return _bus.ReadUInt32(physical);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryGetMainRamSpan(uint physical, int width, out ReadOnlySpan<byte> span)
     {
         if (_fastRam is { } ram)
@@ -631,6 +791,23 @@ public sealed partial class PowerPc602
             if (offset <= (uint)(ram.Size - width))
             {
                 span = ram.Span.Slice((int)offset, width);
+                return true;
+            }
+        }
+
+        span = default;
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool TryGetMainRamSpanWritable(uint physical, int width, out Span<byte> span)
+    {
+        if (_fastRam is { } ram)
+        {
+            uint offset = unchecked(physical - M2Constants.MainRamBaseAddress);
+            if (offset <= (uint)(ram.Size - width))
+            {
+                span = ram.WritableSpan.Slice((int)offset, width);
                 return true;
             }
         }
@@ -648,46 +825,28 @@ public sealed partial class PowerPc602
             return null;
         }
 
-        if (!window.BlocksByPc.TryGetValue(nextPc, out DecodedBlock? next) || next.Invalid || next.Window.Invalid)
-        {
-            return null;
-        }
-
         DecodedInstruction last = block.Instructions[^1];
-        if (last.CanChangeModes)
+        if (last.CanChangeModes && last.TimingOp != PpcTimingOp.Mtmsr)
         {
             return null;
         }
 
-        bool sameSequenceContinuation = !next.IsSequenceStart
-            && ReferenceEquals(next.Sequence, block.Sequence)
-            && nextPc == unchecked(last.Pc + 4);
-        bool inlineSequenceFallthrough = last.EndsSequence
-            && !last.ReturnToStart
-            && next.IsSequenceStart
-            && nextPc == unchecked(last.Pc + 4);
-        switch (last.TimingOp)
+        DecodedBlock? next = last.TimingOp switch
         {
-            case PpcTimingOp.Branch:
-            case PpcTimingOp.BranchConditional:
-                if (_lastBranchTaken)
-                {
-                    // An intrablock branch jumps to the local label after the
-                    // target sequence's validation preamble, matching MAME.
-                    return last.IntraBlockBranch && next.IsSequenceStart ? next : null;
-                }
-
-                return sameSequenceContinuation || inlineSequenceFallthrough ? next : null;
-            case PpcTimingOp.RegisterBranch:
-                if (_lastBranchTaken)
-                {
-                    return null;
-                }
-
-                return sameSequenceContinuation || inlineSequenceFallthrough ? next : null;
-            default:
-                return sameSequenceContinuation || inlineSequenceFallthrough ? next : null;
+            PpcTimingOp.Branch or PpcTimingOp.BranchConditional
+                => _lastBranchTaken ? block.BranchTargetBlock : block.LinearNextBlock,
+            PpcTimingOp.RegisterBranch => _lastBranchTaken ? null : block.LinearNextBlock,
+            _ => block.LinearNextBlock,
+        };
+        if (next is null
+            || next.Invalid
+            || next.Window.Invalid
+            || next.StartPc != nextPc)
+        {
+            return null;
         }
+
+        return next;
     }
 
     private bool TryReadCodeCacheWord(uint physical, out uint raw)
@@ -959,6 +1118,7 @@ public sealed partial class PowerPc602
     private void LoadCodeCache(IStateReader reader)
     {
         ClearDecodedBlocks();
+        Array.Clear(_ramCodePageWriteGeneration);
         uint codeWriteGeneration = reader.ReadUInt32();
         uint translationGeneration = reader.ReadUInt32();
         uint translationSignature = reader.ReadUInt32();
@@ -993,6 +1153,7 @@ public sealed partial class PowerPc602
         }
 
         var windowBlockLists = new List<List<DecodedBlock>>(windowCount);
+        var loadedWindows = new List<CompiledWindow>(windowCount);
         int totalSequences = 0;
         for (int windowIndex = 0; windowIndex < windowCount; windowIndex++)
         {
@@ -1010,7 +1171,7 @@ public sealed partial class PowerPc602
             var blocks = new List<DecodedBlock>();
             for (int sequence = 0; sequence < sequenceCount; sequence++)
             {
-                ReadCodeCacheSequence(reader, window, blocks);
+                ReadCodeCacheSequence(reader, window, blocks, codeWriteGeneration);
             }
 
             int mapCount = reader.ReadInt32();
@@ -1031,6 +1192,7 @@ public sealed partial class PowerPc602
                 window.BlocksByPc[pc] = blocks[blockId];
             }
 
+            loadedWindows.Add(window);
             windowBlockLists.Add(blocks);
         }
 
@@ -1084,9 +1246,17 @@ public sealed partial class PowerPc602
         _codeWriteGeneration = codeWriteGeneration;
         _translationGeneration = translationGeneration;
         _translationSignature = translationSignature;
+        foreach (CompiledWindow window in loadedWindows)
+        {
+            LinkLocalBlocks(window);
+        }
     }
 
-    private void ReadCodeCacheSequence(IStateReader reader, CompiledWindow window, List<DecodedBlock> blocks)
+    private void ReadCodeCacheSequence(
+        IStateReader reader,
+        CompiledWindow window,
+        List<DecodedBlock> blocks,
+        uint savedCodeWriteGeneration)
     {
         uint pc = reader.ReadUInt32();
         byte seqFlags = reader.ReadByte();
@@ -1142,6 +1312,7 @@ public sealed partial class PowerPc602
         {
             ValidateChecksum = validateChecksum,
             ChecksumGeneration = checksumGeneration,
+            ChecksumValidationPending = validateChecksum && checksumGeneration != savedCodeWriteGeneration,
         };
 
         uint nextPc = pc;
@@ -1229,6 +1400,17 @@ public sealed partial class PowerPc602
             }
 
             pageBlocks.Add(block);
+        }
+
+        if (validateChecksum)
+        {
+            BuildValidationPages(sequence);
+            sequence.ValidationPageGenerations = new uint[sequence.ValidationPages.Count];
+            for (int i = 0; i < sequence.ValidationPages.Count; i++)
+            {
+                sequence.ValidationPageGenerations[i] =
+                    GetRamCodePageWriteGeneration(sequence.ValidationPages[i]);
+            }
         }
     }
 

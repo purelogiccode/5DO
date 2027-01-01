@@ -2386,8 +2386,8 @@ oracle; MiSTer GPL-3 and Portfolio OS material are behavioral references only.
 
 | Konami M2 set | Validated on the C# core | Remaining |
 |---|---|---|
-| `polystar` — Tobe! Polystars | Boot/attract through 15 s pixel-identical to MAME; coin/start/stage 1 gameplay; save/resume and audio checkpoints | Deeper gameplay/NVRAM persistence; full real-time headroom (~0.91–0.95x) |
-| `totlvice` — Total Vice (EBA) | Attract, level select, STORE ROBBERY gameplay and YMZ/DSPP/CD-DA audio through 40 s with MAME parity (~1.10x real time); regional AAB/JAD/UAC/AAC/EAC shared stop points and save/resume | Regional dumps/protection and long-run gameplay/audio transitions; deeper NVRAM |
+| `polystar` - Tobe! Polystars | Boot/attract through 15 s pixel-identical to MAME; coin/start/stage 1 gameplay; save/resume and audio checkpoints | Deeper gameplay/NVRAM persistence; real-time headroom (~0.48x on the 2027-01-01 local snapshot) |
+| `totlvice` - Total Vice (EBA) | Attract, level select, STORE ROBBERY gameplay and YMZ/DSPP/CD-DA audio through 40 s with MAME parity; regional AAB/JAD/UAC/AAC/EAC shared stop points and save/resume | Regional dumps/protection and long-run gameplay/audio transitions; deeper NVRAM; real-time headroom (~0.52x) |
 | `btltryst` — Battle Tryst | Attract/gameplay; MPEG-1 FMV from ~15.2 s (~30 pictures/s, zero decode errors) and FMV checkpoints; character select/VS/Stage 1 gameplay; service-menu BOOKKEEPING clock; 15–18 s opening audio | Remaining service pages, longer audio, deeper gameplay, NVRAM persistence |
 | `heatof11` — Heat of Eleven '98 | Attract; Brazil and Japan team-select paths through match kickoff (dual-CPU interleave fix); service-menu SYSTEM CLOCK; 40–65 s audio hashes | Moving-gameplay MAME audio parity once input-frame injection is exact; remaining service pages/longer gameplay |
 | `evilngt` / `hellngt` — Evil Night / Hell Night | Attract; coin/start, Course Select, Chapter 1, light-gun gameplay/reload/continue/game-over (through 80 s / 104 s); service-menu SYSTEM CLOCK; 40–65 s audio captures (Evil aligned ~0.99; Hell no-trigger exact through 55–57.5 s) | Richer aim/P2 reload behavior, 512x384 ArcRes gameplay checks, longer audio windows |
@@ -2404,11 +2404,15 @@ Wait` screen; `imsa racing.chd` is a 16-byte-shifted dump and Oldsmobile disc 1 
 missing/nodump. Physical/signed MicroCard/PCMCIA media validation, host-side pad audio
 routing, PAL/vertical interpolation, and EEPROM/NVRAM behavior remain open.
 
-Performance: Polystars ~0.91–0.95x and Total Vice ~1.10x real time on the dev x64 host;
-Evil Night, Hell Night, Heat of Eleven, and World Soccer remain below real time (local
-30 s runs roughly 59–79 s wall in the 2026-12-31 measurements; interpreter fallback
-around PO/TLB-heavy paths is a remaining target). Full evidence, hashes, oracle
-commands, and gaps: [Create3doM2Core.md](Create3doM2Core.md),
+Performance: the 2027-01-01 `M2-B` pass improved the synthetic machine from 2.61 s to
+2.10 s for 180 frames (`1.44x` real time), Polystars 950 frames from 40.44 s to 33.59 s
+(`0.476x`, hash `1DBCA925`), and Total Vice 950 frames to 30.49 s (`0.525x`); the
+earlier ~0.91-0.95x/~1.10x figures predate the PO/MMU work. All arcade titles remain
+below real time in the current local snapshot (Evil Night, Hell Night, Heat of Eleven,
+and World Soccer 30 s runs are roughly 59-79 s wall in the 2026-12-31 measurements);
+interpreter fallback around PO/TLB-heavy paths and idle-loop dispatch remain open
+targets. Full evidence, hashes, oracle commands, and gaps:
+[Create3doM2Core.md](Create3doM2Core.md),
 [M2MpegDesign.md](M2MpegDesign.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`,
 `tools/m2-oracle/README.md`, and `tests/FiveDo.Tests/M2/`.
 

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using FiveDo.Core;
 
 namespace FiveDo.M2.Cpu;
@@ -37,11 +38,13 @@ public sealed partial class PowerPc602
     private uint[]? _poDtlbCache;
     private uint _poCacheGeneration = 1;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsProtectionOnlyMode()
     {
         return (_spr[SprHid0] & 0x80u) != 0;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsUserTranslationAccess()
     {
         return (_msr & MsrPr) != 0;
@@ -80,7 +83,10 @@ public sealed partial class PowerPc602
             FlushVtlbDynamic();
         }
 
-        UpdateTranslationSignature();
+        if (((oldMsr ^ value) & (MsrIr | MsrDr | MsrPr)) != 0)
+        {
+            UpdateTranslationSignature();
+        }
     }
 
     private static uint KeyMaskForAccess(bool user)
@@ -134,6 +140,7 @@ public sealed partial class PowerPc602
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryLookupProtectionOnlyCache(
         bool instruction,
         uint effectiveAddress,

@@ -50,7 +50,14 @@ copied into every bundle; `FiveDo.Cli selftest` adds six media-free M2 checks
 autosave paths) that the bundle workflows require; local 2027-01-01 win-x64 and
 linux-x64 bundle smoke runs passed the M2 selftest checks and frontend smoke. Full
 five-bundle release-tag validation (win-arm64/linux-arm64/osx-arm64) and M2
-performance work remain open.
+performance work remain open. A 2027-01-01 `M2-B` pass optimized code-page validation,
+window-local block dispatch links, PO/TLB fast paths, main-RAM stores, bus region
+lookups, tight self-loop JIT emission, and scheduler offset updates: synthetic machine
+180 frames 2.61 s → 2.10 s (`1.44x` real time), Polystars 950 frames 40.44 s → 33.59 s
+(`0.476x`, frame hash `1DBCA925`), Total Vice 950 frames 30.49 s (`0.525x`), and
+save/resume state remains byte-identical (1,000+ core/M2/host/CLI tests green).
+Polystars/Total Vice and the other arcade titles are still below real time on the dev
+host, so longer real-time and idle-loop performance work remains under `M2-B`.
 
 **2026-12-27, v1.28.3 crash-report maintenance release:**
 5DO 1.28.3 fixes the Windows desktop DirectInput enumeration-worker shutdown crash

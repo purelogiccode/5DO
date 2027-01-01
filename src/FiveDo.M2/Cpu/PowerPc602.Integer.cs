@@ -1625,6 +1625,15 @@ public sealed partial class PowerPc602
     private void WriteByteData(uint effectiveAddress, byte value)
     {
         uint physical = TranslateDataAddress(effectiveAddress, isWrite: true);
+        if (_bus is M2Bus fastBus
+            && !fastBus.HasAccessObserver
+            && TryGetMainRamSpanWritable(physical, sizeof(byte), out Span<byte> span))
+        {
+            fastBus.NotifyCodeWrite(physical, sizeof(byte));
+            span[0] = value;
+            return;
+        }
+
         UpdateSchedulerOffsetForBusAccess();
         _bus.WriteByte(physical, value);
     }
@@ -1634,6 +1643,15 @@ public sealed partial class PowerPc602
         if ((effectiveAddress & 1) == 0)
         {
             uint physical = TranslateDataAddress(effectiveAddress, isWrite: true);
+            if (_bus is M2Bus fastBus
+                && !fastBus.HasAccessObserver
+                && TryGetMainRamSpanWritable(physical, sizeof(ushort), out Span<byte> span))
+            {
+                fastBus.NotifyCodeWrite(physical, sizeof(ushort));
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(span, value);
+                return;
+            }
+
             UpdateSchedulerOffsetForBusAccess();
             _bus.WriteUInt16(physical, value);
             return;
@@ -1648,6 +1666,15 @@ public sealed partial class PowerPc602
         if ((effectiveAddress & 3) == 0)
         {
             uint physical = TranslateDataAddress(effectiveAddress, isWrite: true);
+            if (_bus is M2Bus fastBus
+                && !fastBus.HasAccessObserver
+                && TryGetMainRamSpanWritable(physical, sizeof(uint), out Span<byte> span))
+            {
+                fastBus.NotifyCodeWrite(physical, sizeof(uint));
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(span, value);
+                return;
+            }
+
             UpdateSchedulerOffsetForBusAccess();
             _bus.WriteUInt32(physical, value);
             return;
@@ -1664,6 +1691,15 @@ public sealed partial class PowerPc602
         if ((effectiveAddress & 7) == 0)
         {
             uint physical = TranslateDataAddress(effectiveAddress, isWrite: true);
+            if (_bus is M2Bus fastBus
+                && !fastBus.HasAccessObserver
+                && TryGetMainRamSpanWritable(physical, sizeof(ulong), out Span<byte> span))
+            {
+                fastBus.NotifyCodeWrite(physical, sizeof(ulong));
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt64BigEndian(span, value);
+                return;
+            }
+
             UpdateSchedulerOffsetForBusAccess();
             _bus.WriteUInt64(physical, value);
             return;

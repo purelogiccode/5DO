@@ -96,9 +96,13 @@ public sealed partial class PowerPc602
 
         if (IsProtectionOnlyMode())
         {
-            return TranslateAddress(
-                effectiveAddress,
-                isWrite ? M2CpuAccessType.Write : M2CpuAccessType.Read);
+            M2CpuAccessType accessType = isWrite ? M2CpuAccessType.Write : M2CpuAccessType.Read;
+            if (TryLookupProtectionOnlyCache(instruction: false, effectiveAddress, accessType))
+            {
+                return effectiveAddress;
+            }
+
+            return TranslateAddress(effectiveAddress, accessType);
         }
 
         EnsureVtlb();
@@ -130,7 +134,11 @@ public sealed partial class PowerPc602
 
         if (IsProtectionOnlyMode())
         {
-            _ = TranslateAddress(block.StartPc, M2CpuAccessType.Fetch);
+            if (!TryLookupProtectionOnlyCache(instruction: true, block.StartPc, M2CpuAccessType.Fetch))
+            {
+                _ = TranslateAddress(block.StartPc, M2CpuAccessType.Fetch);
+            }
+
             return true;
         }
 

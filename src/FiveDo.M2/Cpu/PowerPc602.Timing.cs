@@ -29,6 +29,7 @@ public sealed partial class PowerPc602
     private bool _externalControlTransfer;
     private bool _softResetPending;
     private ulong _standaloneTime;
+    private uint _selfLoopExpectedGeneration;
 
     /// <summary>
     /// Advances the CPU through a MAME-compatible scheduler timeslice ending at
@@ -89,7 +90,10 @@ public sealed partial class PowerPc602
                         block = GetBlock(_pc);
                     }
 
-                    if (!CheckAndRefillBlockTlb(block, out bool tlbRecompile) && tlbRecompile)
+                    if (block.TlbCheck
+                        && (block.Mode & ModeDataTranslation) != 0
+                        && !CheckAndRefillBlockTlb(block, out bool tlbRecompile)
+                        && tlbRecompile)
                     {
                         block = RecompileBlockAt(block);
                     }
@@ -125,6 +129,11 @@ public sealed partial class PowerPc602
                 bool blockCompleted;
                 if (block.Jit is not null)
                 {
+                    if (block.JitSelfLoop)
+                    {
+                        _selfLoopExpectedGeneration = _codeWriteGeneration;
+                    }
+
                     try
                     {
                         blockCompleted = block.Jit(this) == 0;
@@ -289,7 +298,6 @@ public sealed partial class PowerPc602
         if (cycles > 0)
         {
             _cycles += (ulong)cycles;
-            UpdateSchedulerExecutionTime();
             if (_scheduler is null)
             {
                 UpdateDecrementer();
@@ -331,7 +339,6 @@ public sealed partial class PowerPc602
         {
             _cycles += (ulong)_pendingCycles;
             _pendingCycles = 0;
-            UpdateSchedulerExecutionTime();
             if (_scheduler is null)
             {
                 UpdateDecrementer();
@@ -436,7 +443,6 @@ public sealed partial class PowerPc602
         {
             _cycles += (ulong)_pendingCycles;
             _pendingCycles = 0;
-            UpdateSchedulerExecutionTime();
             if (_scheduler is null)
             {
                 UpdateDecrementer();
@@ -453,6 +459,7 @@ public sealed partial class PowerPc602
         return false;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void PollSchedulerAbort()
     {
         if (_scheduler is not null && _scheduler.ConsumeAbortRequest())
@@ -461,11 +468,7 @@ public sealed partial class PowerPc602
         }
     }
 
-    private void UpdateSchedulerExecutionTime()
-    {
-        _scheduler?.SetExecutionTime(_cycles);
-    }
-
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsOutOfCycles()
     {
         return _strictOutOfCycles ? _cycles > _runTarget : _cycles >= _runTarget;
@@ -480,7 +483,6 @@ public sealed partial class PowerPc602
 
         _cycles += (ulong)_pendingCycles;
         _pendingCycles = 0;
-        UpdateSchedulerExecutionTime();
         if (_scheduler is null)
         {
             UpdateDecrementer();
