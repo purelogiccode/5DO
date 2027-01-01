@@ -93,12 +93,12 @@ shared main-RAM window are skipped.
 ### Save state
 
 MPEG fields were added in `M2Machine` state version 9 (the current machine state is
-version 29 after the later CDE/LCCD, control-port, PCMCIA, DMA, output-capture,
+version 30 after the later CDE/LCCD, control-port, PCMCIA, DMA, output-capture,
 multi-pad chain, CDE GPIO, mouse/stereo-glasses pod, VDU readback, CDE unique-ID,
 YMZ280B lofi-resampler, DSPP DAC/lofi-stream, YMZ280B stream-update, extended
 analog-stick/steering-wheel pod, light-gun pod, PPC602 cache/VTLB, MPEG
-`VBSCONFIG`/`DRIVERTYPE`, splitter-pod, LCCD subcode-enable, and PPC602 protection-only
-TLB/TGPR passes).
+`VBSCONFIG`/`DRIVERTYPE`, splitter-pod, LCCD subcode-enable, PPC602 protection-only
+TLB/TGPR, and 0x4B keyboard-pod queue/scancode passes).
 `M2Mpeg.Save`/`Load` serializes all
 registers (including `VBSCONFIG` snoop enable and `DRIVERTYPE`), parser
 state/read-ahead, collected picture bytes, quant tables, diagnostic counters,
@@ -107,8 +107,8 @@ delay timer is part of the scheduler state. Round-trip tests cover parser,
 reference-picture decoding, formatting, and full machine state. The Layer II
 audio decoder owns its synthesis filter history and frame counters behind
 `Reset()`; it is not part of the MPEG hardware unit, so the decoder adds no
-serialized state (machine state is version 29 after the splitter-pod, LCCD
-subcode-enable, and PPC602 protection-only TLB/TGPR passes).
+serialized state (machine state is version 30 after the splitter-pod, LCCD
+subcode-enable, PPC602 protection-only TLB/TGPR, and keyboard-pod passes).
 
 ## 3. Video decoder details (`M2Mpeg1VideoDecoder`)
 
@@ -143,7 +143,7 @@ subcode-enable, and PPC602 protection-only TLB/TGPR passes).
   failed/truncated/undersized inputs leave committed decoder state untouched.
 - The decoder is standalone because M2 MPEG audio playback is performed by
   guest software/Portfolio folio code; it does not change `M2Machine` wiring or
-  serialized state (current version 29).
+  serialized state (current version 30).
 
 ## 5. Validation evidence (local, 2026-12-30/31)
 

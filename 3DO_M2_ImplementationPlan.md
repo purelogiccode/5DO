@@ -55,7 +55,7 @@ Landed on the branch:
   side effects and lofi 88.2-to-44.1 kHz resampler, CD-DA, WAV capture, deterministic
   44.1 kHz mixer, and a standalone pure-C# ISO/IEC 11172-3 MPEG-1 Layer II audio
   decoder (`M2Mpeg1AudioDecoder`; guest-software codec, no machine-state change).
-- **Validation:** 240 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
+- **Validation:** 242 M2 tests passing (including 3 TE regular-TEXLOAD/literal-sampling
   tests, a compressed-TEXLOAD string/run/transparent group test, a CDE register
   byte/halfword lane-write preservation test, 6 SplitterJr home
   battery/RTC tests, 5 home MicroSlot storage tests, VDU
@@ -64,7 +64,7 @@ Landed on the branch:
   Dallas/LoneStar unique-ID tests, YMZ280B lofi interpolation/state tests, DSPP
   DAC/lofi golden/state tests, YMZ280B stream-update tests, PPC602 TBL/DEC
   read-cost tests, extended analog-stick/steering-wheel pod tests, light-gun pod
-  tests, 3 splitter-pod tests, 7 MPEG Layer II audio decoder tests, 2 LCCD
+  tests, 3 splitter-pod tests, 2 keyboard-pod tests, 7 MPEG Layer II audio decoder tests, 2 LCCD
   digital-audio sector tests, 3 LCCD subcode-streaming/Q/DMA tests, 1 LCCD
   speed/fine-pitch cadence test, 15 PPC602 protection-only/TLB/TGPR/cache tests, 4
   media-gated M2 attract/save-resume tests (Evil Night, Heat of Eleven '98, Hell
@@ -82,7 +82,7 @@ Landed on the branch:
   40-65 s gameplay audio hash/RMS test, Evil Night/Hell Night AimUp-reload
   continue/game-over save/resume tests, a Heat of Eleven '98 Japan team-select/VS/match
   kickoff save/resume test, and a Battle Tryst 15-18 s opening-stream audio test;
-  3,695 solution tests passing); all six arcade sets
+  3,697 solution tests passing); all six arcade sets
   reach attract/boot checkpoints with
   MAME frame parity; Total Vice gameplay audio and frames validated through 40 s;
   YMZ280B real-set audio and M48T58 lane mapping fixed. Battle Tryst MPEG-1 FMV video
@@ -412,7 +412,7 @@ explicitly prioritized:
   implemented).
 - CDE remaining register/control quirks (PowerBus↔BioBus DMA, 8-bit DMA,
   current/next descriptor chaining, and GPIO1/GPIO2 are now implemented).
-- Control-port additional non-pad pod types (splitter/keyboard; mouse, stereo glasses,
+- Control-port additional non-pad pod types (splitter, keyboard, mouse, stereo glasses,
   analog joystick, steering wheel, and light gun are now implemented) and host-side pad
   audio routing (registers, DMA, interrupt line 22, 1-4 audio-capable virtual M2 pads,
   output capture, and per-pad channel settings are now implemented); VDU PAL/raw
@@ -876,7 +876,9 @@ remains version 29.
   decode that word, and its 32 output bits shift the peripheral output offsets; the pod
   setting serializes in machine state version 27, with three new tests covering
   readback/shifting, the `SplitterDriver` configuration-word formula, and machine-state
-  round-trip (196 M2 tests). The keyboard pod type remains open.
+  round-trip (196 M2 tests). The keyboard pod type is implemented in machine state
+  version 30 (optional 0x4B pod with a queued PS/2 Scan Code Set 2 byte stream, 24-bit
+  input/16-bit output format, PS/2 0xED set-LEDs command decode, and state round-trip).
 - ~~Implement CDE Dallas/LoneStar unique-ID interface.~~ **Done 2026-12-30.**
   `M2Cde` accepts an optional 64-bit `UniqueIdRom`, generates valid family/serial/CRC
   values through `CreateDallasUniqueId`, decodes reset/write/read `CDE_UNIQ_ID_CMD`
@@ -1035,7 +1037,8 @@ Test expansion targets:
    version 26), the control-port splitter pod setting (state version 27), LCCD
    raw subcode streaming with Q generation and its enable setting (state version 28),
    PPC602 architectural TLB/LRU/TGPR state with protection-only mode (state version
-   29), the host-only generation-invalidated PO translation cache, pinned
+   29), the control-port 0x4B keyboard pod with queued PS/2 scancodes and LED output
+   (state version 30), the host-only generation-invalidated PO translation cache, pinned
    Evil Night/Heat of Eleven/Hell Night/World Soccer attract save/resume checkpoints,
    Evil Night/Hell Night coin-start/Chapter 1 gameplay checkpoints, Heat of Eleven
    '98 team-select/view/bracket/match kickoff gameplay checkpoints, Total Vice
@@ -1051,10 +1054,25 @@ Test expansion targets:
    40-65 s gameplay audio capture checkpoint, a Battle Tryst 15-18 s opening-stream
    audio checkpoint, and a Heat of Eleven '98 Japan
    team-select/VS/match kickoff checkpoint. Next home
-   work is physical/signed card media and persistence validation, the
-   keyboard pod type, and broader prototype media validation;
+   work is physical/signed card media and persistence validation and
+   broader prototype media validation;
    remaining audio work is Heat of Eleven moving-gameplay audio parity once MAME
    input-frame injection is exact (Evil Night
    40-65 s and Hell Night 40-65 s triggered/40-58 s no-trigger audio are MAME-matched
    and pinned, and Heat 40-65 s and Battle Tryst 15-18 s C# audio are pinned;
    MPEG-1 Layer II audio has the standalone `M2Mpeg1AudioDecoder` codec).
+
+**Update 2026-12-31 (control-port keyboard pod):** `M2CtrlPort` gains an optional 0x4B
+keyboard pod after the light gun, modeled on Portfolio `EventBroker`'s 24-bit-input /
+16-bit-output keyboard entry and the 3DO PS/2 Scan Code Set 2 driverlet behavior: the
+three-byte input frame is `0x4B`, the current PS/2 scancode byte, and zero padding;
+`EnqueueKeyboardScancode` feeds a serialized FIFO that advances one byte per control-port
+DMA, repeats the last byte while idle, and inserts a zero-valued no-key frame between
+identical consecutive bytes so the guest driver sees each transition; the 16-bit output
+word decodes PS/2 set-LEDs command `0xED` and its LED mask (`KeyboardOutput`,
+`KeyboardLedCommand`, `KeyboardLeds`). `KeyboardEnabled`, the queue, current/pending
+scancode state, and output-bit offsets shift downstream pod layouts and serialize in
+`M2Machine` state version 30; two committed tests cover the scancode stream, duplicate
+separation, LED output decode, full light-gun/keyboard chain offsets, reset, and
+machine-state round-trip with queued and pending keyboard bytes (242 M2 tests passing;
+3,697 solution tests).

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using FiveDo.Core;
 
 namespace FiveDo.M2;
@@ -27,10 +28,13 @@ namespace FiveDo.M2;
 /// and <c>SteeringWheelDriver</c> (three packed ten-bit axes and upper button bits).
 /// An optional 0x4D light-gun pod follows with the five-byte input layout decoded by
 /// <c>LightGunDriver</c> (five upper button bits, a 20-bit timing counter, and a
-/// five-bit line-pulse count). An optional 0x56 control-port splitter pod follows the
-/// pads and precedes the peripheral pods: its four-byte input block is the device byte
-/// followed by the 24-bit big-endian readback of its captured 32-bit output word, as
-/// decoded by Portfolio's <c>SplitterDriver</c>.
+/// five-bit line-pulse count). An optional 0x4B keyboard pod follows with a
+/// three-byte 24-bit input frame (device byte, current PS/2 Scan Code Set 2 byte, and
+/// zero padding) and a 16-bit PS/2 command/LED output word. An optional 0x56
+/// control-port splitter pod follows the pads and precedes the peripheral pods: its
+/// four-byte input block is the device byte followed by the 24-bit big-endian
+/// readback of its captured 32-bit output word, as decoded by Portfolio's
+/// <c>SplitterDriver</c>.
 /// Captured output bytes carry pad audio-channel settings in bits 7-6, packed from the
 /// end of the buffer in pad order (pad 1 in the final byte, pad 2 in the preceding byte,
 /// and so on); appended pods consume output bits after those pad bytes. When enabled,
@@ -60,13 +64,18 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     private const int MouseStreamBytes = 4;
     private const int StickStreamBytes = 9;
     private const int LightGunStreamBytes = 5;
+    private const int KeyboardStreamBytes = 3;
     private const int SplitterStreamBytes = 4;
     private const int SplitterOutputBits = 32;
+    private const int KeyboardOutputBits = 16;
+    private const int MaxQueuedKeyboardScancodes = 4096;
     private const uint SplitterReadbackMask = 0x00FF_FFFFu;
     private const byte M2PadId = 0xA0;
     private const byte MouseId = 0x49;
     private const byte GlassesId = 0x41;
     private const byte LightGunId = 0x4D;
+    private const byte KeyboardId = 0x4B;
+    private const byte KeyboardSetLedsCommand = 0xED;
     private const byte SplitterId = 0x56;
     private const byte AnalogStickId = 0x01;
     private const byte SteeringWheelId = 0x06;
@@ -114,7 +123,12 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     private bool _analogStickEnabled;
     private bool _steeringWheelEnabled;
     private bool _lightGunEnabled;
+    private bool _keyboardEnabled;
     private bool _splitterEnabled;
+    private readonly Queue<byte> _keyboardScancodes = new();
+    private byte _keyboardCurrentScancode;
+    private bool _keyboardRepeatPending;
+    private byte _keyboardPendingScancode;
     private readonly byte[] _padAudioChannels =
     [
         AudioChannelsStereo,
@@ -254,6 +268,25 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
     }
 
     /// <summary>
+    /// Gets or sets a value indicating whether a 0x4B keyboard pod follows the light gun.
+    /// </summary>
+    /// <remarks>
+    /// The keyboard emits the three-byte input layout parsed by Portfolio's
+    /// <c>EventBroker</c> as 24 input bits and 16 output bits: the 0x4B device byte, the
+    /// current PS/2 Scan Code Set 2 byte, and a reserved zero byte. The guest sends the
+    /// PS/2 set-LEDs command (0xED) and LED mask in the two output bytes. The setting is
+    /// part of serialized control-port state.
+    /// </remarks>
+    public bool KeyboardEnabled
+    {
+        get => _keyboardEnabled;
+        set => _keyboardEnabled = value;
+    }
+
+    /// <summary>Gets the number of queued PS/2 scancode bytes waiting for the keyboard pod.</summary>
+    public int QueuedKeyboardScancodeCount => _keyboardScancodes.Count;
+
+    /// <summary>
     /// Gets or sets a value indicating whether a 0x56 control-port splitter pod sits
     /// after the pads and before the peripheral pods on the chain.
     /// </summary>
@@ -346,6 +379,59 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         }
     }
 
+    /// <summary>
+    /// Gets the 16-bit keyboard output word decoded from the most recent captured output
+    /// buffer when <see cref="KeyboardEnabled"/> is set.
+    /// </summary>
+    public ushort KeyboardOutput
+    {
+        get
+        {
+            if (!_keyboardEnabled)
+            {
+                return 0;
+            }
+
+            int bitOffset = SplitterOutputBitOffset
+                + (_splitterEnabled ? SplitterOutputBits : 0)
+                + (_mouseEnabled ? 2 : 0)
+                + (_glassesEnabled ? 4 : 0)
+                + (_analogStickEnabled ? 2 : 0)
+                + (_steeringWheelEnabled ? 2 : 0)
+                + (_lightGunEnabled ? 8 : 0);
+            return (ushort)ReadOutputBits(bitOffset, KeyboardOutputBits);
+        }
+    }
+
+    /// <summary>Gets the PS/2 command byte from the keyboard output word.</summary>
+    public byte KeyboardLedCommand => (byte)(KeyboardOutput >> 8);
+
+    /// <summary>Gets the LED mask when the keyboard output carries the PS/2 set-LEDs command (0xED).</summary>
+    public byte KeyboardLeds => KeyboardLedCommand == KeyboardSetLedsCommand
+        ? (byte)(KeyboardOutput & 0xFFu)
+        : (byte)0;
+
+    /// <summary>
+    /// Queues one PS/2 Scan Code Set 2 byte for the next keyboard pod transfer.
+    /// </summary>
+    /// <param name="scancode">Nonzero PS/2 scancode byte (make, release, or prefix).</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="scancode"/> is zero.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the keyboard byte queue is full.</exception>
+    public void EnqueueKeyboardScancode(byte scancode)
+    {
+        if (scancode == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scancode), scancode, "PS/2 scancode bytes are nonzero; zero means no key in flight.");
+        }
+
+        if (_keyboardScancodes.Count >= MaxQueuedKeyboardScancodes)
+        {
+            throw new InvalidOperationException("M2 keyboard scancode queue is full.");
+        }
+
+        _keyboardScancodes.Enqueue(scancode);
+    }
+
     /// <summary>Gets a pad's two-bit audio channel setting.</summary>
     /// <param name="padNumber">One-based pad number from 1 to 4.</param>
     /// <returns>The pad audio channel setting.</returns>
@@ -378,6 +464,10 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         _dmaTransferCount = 0;
         _outputCapture = [];
         _outputLength = 0;
+        _keyboardScancodes.Clear();
+        _keyboardCurrentScancode = 0;
+        _keyboardRepeatPending = false;
+        _keyboardPendingScancode = 0;
         Array.Fill(_padAudioChannels, AudioChannelsStereo);
         _dmaTimer.Cancel();
         UpdateInterrupt();
@@ -463,7 +553,16 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         writer.WriteBoolean(_analogStickEnabled);
         writer.WriteBoolean(_steeringWheelEnabled);
         writer.WriteBoolean(_lightGunEnabled);
+        writer.WriteBoolean(_keyboardEnabled);
         writer.WriteBoolean(_splitterEnabled);
+        writer.WriteByte(_keyboardCurrentScancode);
+        writer.WriteBoolean(_keyboardRepeatPending);
+        writer.WriteByte(_keyboardPendingScancode);
+        writer.WriteInt32(_keyboardScancodes.Count);
+        foreach (byte scancode in _keyboardScancodes)
+        {
+            writer.WriteByte(scancode);
+        }
     }
 
     /// <inheritdoc />
@@ -514,7 +613,29 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         _analogStickEnabled = reader.ReadBoolean();
         _steeringWheelEnabled = reader.ReadBoolean();
         _lightGunEnabled = reader.ReadBoolean();
+        _keyboardEnabled = reader.ReadBoolean();
         _splitterEnabled = reader.ReadBoolean();
+        _keyboardCurrentScancode = reader.ReadByte();
+        _keyboardRepeatPending = reader.ReadBoolean();
+        _keyboardPendingScancode = reader.ReadByte();
+        int queuedScancodes = reader.ReadInt32();
+        if (queuedScancodes < 0 || queuedScancodes > MaxQueuedKeyboardScancodes)
+        {
+            throw new InvalidOperationException("M2 control-port keyboard scancode queue length is out of range.");
+        }
+
+        _keyboardScancodes.Clear();
+        for (int i = 0; i < queuedScancodes; i++)
+        {
+            byte scancode = reader.ReadByte();
+            if (scancode == 0)
+            {
+                throw new InvalidOperationException("M2 control-port keyboard scancode queue contains a zero byte.");
+            }
+
+            _keyboardScancodes.Enqueue(scancode);
+        }
+
         _interruptLine = false;
         UpdateInterrupt();
     }
@@ -733,6 +854,13 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
         int analogStickOffset = glassesOffset + (_glassesEnabled ? 1 : 0);
         int steeringWheelOffset = analogStickOffset + (_analogStickEnabled ? StickStreamBytes : 0);
         int lightGunOffset = steeringWheelOffset + (_steeringWheelEnabled ? StickStreamBytes : 0);
+        int keyboardOffset = lightGunOffset + (_lightGunEnabled ? LightGunStreamBytes : 0);
+        byte keyboardScancode = 0;
+        if (_keyboardEnabled && available > keyboardOffset + 1)
+        {
+            keyboardScancode = NextKeyboardScancode();
+        }
+
         uint splitterReadback = _splitterEnabled ? SplitterReadback : 0u;
         for (int i = 0; i < available; i++)
         {
@@ -774,6 +902,10 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
             else if (_lightGunEnabled && i < lightGunOffset + LightGunStreamBytes)
             {
                 value = LightGunByte(i - lightGunOffset, state.LightGun);
+            }
+            else if (_keyboardEnabled && i < keyboardOffset + KeyboardStreamBytes)
+            {
+                value = KeyboardByte(i - keyboardOffset, keyboardScancode);
             }
             else
             {
@@ -854,6 +986,48 @@ public sealed class M2CtrlPort : IM2BusDevice, IM2Stateful
             3 => (byte)((counter >> 3) & 0xFFu),
             _ => (byte)(((counter & 0x07u) << 5) | linePulseCount),
         };
+    }
+
+    private static byte KeyboardByte(int index, byte scancode)
+    {
+        return index switch
+        {
+            0 => KeyboardId,
+            1 => scancode,
+            _ => 0,
+        };
+    }
+
+    private byte NextKeyboardScancode()
+    {
+        if (_keyboardRepeatPending)
+        {
+            _keyboardRepeatPending = false;
+            _keyboardCurrentScancode = _keyboardPendingScancode;
+            return _keyboardCurrentScancode;
+        }
+
+        while (_keyboardScancodes.Count > 0)
+        {
+            byte scancode = _keyboardScancodes.Dequeue();
+            if (scancode == _keyboardCurrentScancode)
+            {
+                if (scancode == 0)
+                {
+                    continue;
+                }
+
+                _keyboardPendingScancode = scancode;
+                _keyboardRepeatPending = true;
+                _keyboardCurrentScancode = 0;
+                return 0;
+            }
+
+            _keyboardCurrentScancode = scancode;
+            return scancode;
+        }
+
+        return _keyboardCurrentScancode;
     }
 
     private static byte MouseByte(int index, M2MouseInput mouse)

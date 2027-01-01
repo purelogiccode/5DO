@@ -676,7 +676,9 @@ they are local-only and must not be committed because they contain game code.
   register state, and the 0x56 splitter pod setting; state version 28 adds the LCCD
   subcode-enable setting for raw subcode streaming on CD-DMA channel 1; state version
   29 adds the PPC602 architectural ITLB/DTLB tags/protection bits/LRU masks and TGPR
-  bank for protection-only mode and normal page TLB hits.
+  bank for protection-only mode and normal page TLB hits; state version 30 adds the
+  optional 0x4B keyboard pod setting, serialized PS/2 scancode queue, and
+  current/pending scancode state.
 - Control-port evidence (local `ponponland.iso` run): the Portfolio `controlport`
   driver initializes around 4.7 s and `EventBroker` starts polling it. `M2CtrlPort`
   models `CPIS`/`CPIE`/`CPCFG1`/`CPCFG2`/`CPST`/`CPIA`/`CPOA`/`CPCT`; a `CPCT` write
@@ -898,8 +900,22 @@ they are local-only and must not be committed because they contain game code.
   local title runtimes over the pre-MMU baseline: Evil Night 30 s 61.6→58.7 s,
   Heat 30 s 80.1→78.5 s, Hell Night 30 s 66.4→63.1 s, World Soccer 12 s 26.0 s
   uncached→21.8 s (baseline 21.1 s). No serialized-state change; state remains 29.
+- Keyboard control-port pod evidence (2026-12-31): Portfolio `EventBroker`'s
+  `BitTable[24]` gives the 0x4B keyboard 24 input bits and 16 output bits, and the
+  PS/2 Scan Code Set 2 driverlet behavior uses the byte after the device ID as the
+  freshest scancode byte (repeated until a new byte arrives). `M2CtrlPort.KeyboardEnabled`
+  adds the optional pod after the light gun: its three-byte input frame is `0x4B`,
+  the current scancode byte, and zero padding; `EnqueueKeyboardScancode` queues
+  nonzero bytes consumed one per control-port DMA, idle transfers repeat the last
+  byte, and adjacent duplicates insert a zero no-key frame so the guest sees each
+  transition; the 16-bit output word decodes PS/2 set-LEDs command `0xED` and its LED
+  mask (`KeyboardOutput`, `KeyboardLedCommand`, `KeyboardLeds`). The setting, queue,
+  and current/pending state serialize in machine state version 30. Two committed tests
+  cover the scancode stream, duplicate separation, LED output, full light-gun/keyboard
+  chain offsets, reset, and machine-state round-trip with queued and pending bytes
+  (242 M2 tests).
 - Remaining home work: physical/signed MicroCard/PCMCIA media validation and card
-  persistence, keyboard control-port pod type, host-side pad audio routing,
+  persistence, host-side pad audio routing,
   PAL/vertical-interpolation refinement, and
   other prototype media. `imsa racing.chd` does not mount because its sector-0 volume header is shifted
   by 16 bytes (old dump padding artifact), not because of an OperaFS parser gap.

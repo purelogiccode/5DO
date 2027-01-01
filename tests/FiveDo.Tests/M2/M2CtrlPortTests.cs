@@ -674,6 +674,129 @@ public sealed class M2CtrlPortTests
     }
 
     [Fact]
+    public void CtrlPort_KeyboardPodEmitsScancodeFramesAndDecodesSetLedsOutput()
+    {
+        var scheduler = new M2Scheduler();
+        M2ScreenTiming timing = M2ScreenTiming.Create(M2RasterPreset.HomeNtsc);
+        var ram = new M2Memory(4 * 1024 * 1024);
+        var ctrl = new M2CtrlPort(scheduler, timing, ram);
+        uint inputOffset = InputAddress - M2Constants.MainRamBaseAddress;
+        uint outputOffset = OutputAddress - M2Constants.MainRamBaseAddress;
+        for (int i = 0; i < 16; i++)
+        {
+            ram.WriteByte(outputOffset + (uint)i, 0);
+        }
+
+        SetOutputBits(ram, outputOffset, 16, 8, 16, 0xED17);
+        ram.WriteByte(outputOffset + 15, 0xC0);
+        ctrl.EnqueueKeyboardScancode(0x1C);
+        ctrl.EnqueueKeyboardScancode(0xF0);
+        ctrl.EnqueueKeyboardScancode(0x1C);
+        ctrl.EnqueueKeyboardScancode(0x1C);
+        Assert.Equal(4, ctrl.QueuedKeyboardScancodeCount);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ctrl.EnqueueKeyboardScancode(0));
+        Assert.True(ctrl.KeyboardOutput == 0);
+        Assert.Equal(0, ctrl.KeyboardLedCommand);
+        Assert.Equal(0, ctrl.KeyboardLeds);
+
+        ctrl.KeyboardEnabled = true;
+        byte[] expectedScancodes = [0x1C, 0xF0, 0x1C, 0x00, 0x1C, 0x1C];
+        for (ulong frame = 1; frame <= (ulong)expectedScancodes.Length; frame++)
+        {
+            ctrl.WriteUInt32(0x10, 20);
+            ctrl.WriteUInt32(0x14, InputAddress);
+            ctrl.WriteUInt32(0x18, OutputAddress);
+            ctrl.WriteUInt32(0x1C, 16 | 0x8000_0000u);
+            scheduler.AdvanceTo(timing.FrameStartTick(frame));
+
+            Assert.Equal(0x4B, ram.ReadByte(inputOffset + 8));
+            Assert.Equal(expectedScancodes[frame - 1], ram.ReadByte(inputOffset + 9));
+            Assert.Equal(0x00, ram.ReadByte(inputOffset + 10));
+            Assert.Equal(0xFF, ram.ReadByte(inputOffset + 11));
+            Assert.Equal(0xED17, ctrl.KeyboardOutput);
+            Assert.Equal((byte)0xED, ctrl.KeyboardLedCommand);
+            Assert.Equal((byte)0x17, ctrl.KeyboardLeds);
+            Assert.Equal(M2CtrlPort.AudioChannelsStereo, ctrl.PadAudioChannels);
+        }
+
+        Assert.Equal(0, ctrl.QueuedKeyboardScancodeCount);
+        ctrl.EnqueueKeyboardScancode(0x1C);
+        ctrl.Reset();
+        Assert.Equal(0, ctrl.QueuedKeyboardScancodeCount);
+        Assert.True(ctrl.KeyboardEnabled);
+    }
+
+    [Fact]
+    public void CtrlPort_KeyboardPodFollowsLightGunAndMachineStateResumesQueue()
+    {
+        var config = M2BoardConfig.CreateHomeFz35s();
+        var machine = new M2Machine(config, new byte[0x200]);
+        machine.CtrlPort.MouseEnabled = true;
+        machine.CtrlPort.StereoGlassesEnabled = true;
+        machine.CtrlPort.AnalogStickEnabled = true;
+        machine.CtrlPort.SteeringWheelEnabled = true;
+        machine.CtrlPort.LightGunEnabled = true;
+        machine.CtrlPort.KeyboardEnabled = true;
+        machine.Input = new M2InputState
+        {
+            Mouse = new M2MouseInput { Buttons = M2MouseInput.ButtonLeft, DeltaX = 10, DeltaY = -20 },
+            LightGun = new M2LightGunInput { Buttons = 0x8000_0000u, Counter = 0x12345, LinePulseCount = 0x15 },
+        };
+        machine.CtrlPort.EnqueueKeyboardScancode(0x1C);
+        machine.CtrlPort.EnqueueKeyboardScancode(0x1C);
+        machine.CtrlPort.EnqueueKeyboardScancode(0xF0);
+
+        uint inputOffset = InputAddress - M2Constants.MainRamBaseAddress;
+        uint outputOffset = OutputAddress - M2Constants.MainRamBaseAddress;
+        for (int i = 0; i < 64; i++)
+        {
+            machine.Ram.WriteByte(outputOffset + (uint)i, 0);
+        }
+
+        SetOutputBits(machine.Ram, outputOffset, 64, 8, 2, 0x02);
+        SetOutputBits(machine.Ram, outputOffset, 64, 10, 4, 0x09);
+        SetOutputBits(machine.Ram, outputOffset, 64, 14, 2, 0x01);
+        SetOutputBits(machine.Ram, outputOffset, 64, 16, 2, 0x02);
+        SetOutputBits(machine.Ram, outputOffset, 64, 18, 8, 0xC5);
+        SetOutputBits(machine.Ram, outputOffset, 64, 26, 16, 0xED05);
+        machine.Ram.WriteByte(outputOffset + 63, 0xC0);
+
+        RunKeyboardDma(machine, frame: 1);
+        const int keyboardOffset = 8 + 4 + 1 + 9 + 9 + 5;
+        Assert.Equal(0x4B, machine.Ram.ReadByte(inputOffset + keyboardOffset));
+        Assert.Equal(0x1C, machine.Ram.ReadByte(inputOffset + keyboardOffset + 1));
+        Assert.Equal(0x00, machine.Ram.ReadByte(inputOffset + keyboardOffset + 2));
+        Assert.Equal(0xFF, machine.Ram.ReadByte(inputOffset + keyboardOffset + 3));
+        Assert.Equal(0xC5, machine.CtrlPort.LightGunOutput);
+        Assert.Equal(0xED05, machine.CtrlPort.KeyboardOutput);
+        Assert.Equal((byte)0xED, machine.CtrlPort.KeyboardLedCommand);
+        Assert.Equal((byte)0x05, machine.CtrlPort.KeyboardLeds);
+
+        var writer = new StateWriter(4 * 1024 * 1024);
+        machine.SaveState(writer);
+        var restored = new M2Machine(config, new byte[0x200]);
+        restored.LoadState(new StateReader(writer.ToArray()));
+        Assert.True(restored.CtrlPort.KeyboardEnabled);
+        Assert.Equal(2, restored.CtrlPort.QueuedKeyboardScancodeCount);
+        Assert.Equal(0xED05, restored.CtrlPort.KeyboardOutput);
+
+        RunKeyboardDma(restored, frame: 2);
+        Assert.Equal(0x00, restored.Ram.ReadByte(inputOffset + keyboardOffset + 1));
+
+        writer = new StateWriter(4 * 1024 * 1024);
+        restored.SaveState(writer);
+        var restoredPending = new M2Machine(config, new byte[0x200]);
+        restoredPending.LoadState(new StateReader(writer.ToArray()));
+        RunKeyboardDma(restoredPending, frame: 3);
+        Assert.Equal(0x1C, restoredPending.Ram.ReadByte(inputOffset + keyboardOffset + 1));
+        RunKeyboardDma(restoredPending, frame: 4);
+        Assert.Equal(0xF0, restoredPending.Ram.ReadByte(inputOffset + keyboardOffset + 1));
+        RunKeyboardDma(restoredPending, frame: 5);
+        Assert.Equal(0xF0, restoredPending.Ram.ReadByte(inputOffset + keyboardOffset + 1));
+        Assert.Equal(0, restoredPending.CtrlPort.QueuedKeyboardScancodeCount);
+    }
+
+    [Fact]
     public void CtrlPort_StateRoundTripsPendingTransfer()
     {
         var scheduler = new M2Scheduler();
@@ -714,6 +837,38 @@ public sealed class M2CtrlPortTests
         Assert.Equal(0xA0, restoredRam.ReadByte(InputAddress - M2Constants.MainRamBaseAddress));
         Assert.Equal(0x80, restoredRam.ReadByte(InputAddress - M2Constants.MainRamBaseAddress + 1));
         Assert.Equal(0xFF, restoredRam.ReadByte(InputAddress - M2Constants.MainRamBaseAddress + 63));
+    }
+
+    private static void RunKeyboardDma(M2Machine machine, ulong frame)
+    {
+        machine.CtrlPort.WriteUInt32(0x10, 20);
+        machine.CtrlPort.WriteUInt32(0x14, InputAddress);
+        machine.CtrlPort.WriteUInt32(0x18, OutputAddress);
+        machine.CtrlPort.WriteUInt32(0x1C, 64 | 0x8000_0000u);
+        machine.Scheduler.AdvanceTo(machine.Timing.FrameStartTick(frame));
+    }
+
+    private static void SetOutputBits(
+        M2Memory ram,
+        uint outputOffset,
+        int outputLength,
+        int bitOffset,
+        int bitCount,
+        uint value)
+    {
+        for (int i = 0; i < bitCount; i++)
+        {
+            if (((value >> i) & 1u) == 0)
+            {
+                continue;
+            }
+
+            int bit = bitOffset + i;
+            uint byteOffset = outputOffset + (uint)(outputLength - 1 - (bit / 8));
+            byte current = ram.ReadByte(byteOffset);
+            current |= (byte)(1 << (bit % 8));
+            ram.WriteByte(byteOffset, current);
+        }
     }
 
     private static void DecodeStick(M2Memory ram, uint offset, out int x, out int y, out int z, out uint buttons)
