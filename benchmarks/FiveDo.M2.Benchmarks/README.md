@@ -467,3 +467,90 @@ Phase 3/G2 validation: M2 suite 267/267, full solution suite 4,192/4,192 tests P
 new JIT differential and DSPP cache-invalidation tests green. G2 passes; no §7 native
 fallback is triggered. Phase 4 should continue TE/DSPP/MPEG work for remaining gameplay
 and FMV windows and optional cross-block linking.
+
+## Phase 4 results - per-title gameplay/FMV windows and remaining subsystems (2027-01-02)
+
+Local artifacts (gitignored): `artifacts/m2-bench/phase4/`. All timing runs were sequential
+Release headless runs on the reference host above.
+
+### Changes
+
+- **DSPP:** cached FIFO DMA-ready mask with targeted refresh/rebuild, compact
+  `OperandSlot[]` operand templates (no per-instruction clear/fill), bulk inline
+  skip-cycle consumption, and exact acceleration of the dominant tight
+  `outputFifoCount` subtract/branch poll loop. Added
+  `Dspp_FifoPollLoopAccelerationPreservesStateAndCycles` (validates PC, accumulator, FIFO
+  count, and T-clock delta).
+- **Scheduler:** `AdvanceTo` early return for no-work same-time calls and no timer-expiry
+  recompute when no timer fired.
+- **TE sampling/texture:** simple index-PIP point and bilinear fast paths, packed
+  16-bit-lane RG/BA bilinear interpolation, full-range sampler clamp elision, single
+  little-endian span loads/stores for tram words, compact bit reader, and exact
+  point/bilinear output on all measured windows.
+- **TE spans/blends:** broader `TextureBlendPipeline` shortcuts; destination pipeline
+  precomputes blend coefficient selectors, ALU op/shift, alpha selection, dither table,
+  discard/clip flags, and source layout; full-mask destination write paths; dither lookup
+  table; specialized affine point/bilinear and solid span loops with hoisted
+  span/pipeline state; `SpanContext` kind dispatch extracted to avoid JIT code bloat.
+- **CPU:** runtime global block-link lookup caching in `ResolveLocalNext`, inline
+  Normal-timing fast path in `ExecuteBlock`, and deterministic normalization of global
+  links on code-cache load and before save so host cache history never affects serialized
+  state. State version remains 31 and save/resume state bytes remain identical.
+- **Measured but not changed:** lowering `JitCompileThreshold` below 16,384 was re-tested
+  on Battle Tryst/Heat of Eleven/Polystars windows (8,192 neutral within noise, 4,096 and
+  2,048 slower on Battle Tryst and Heat of Eleven); 16,384 remains.
+
+### Five-run scenario medians (reference host)
+
+| Scenario | Window | Emulated ms | Median ms | Min-max ms | Real-time | Checksum |
+|---|---|---:|---:|---:|---:|---|
+| `polystar` A (boot/attract 950 f) | 0-16 s | 16004.043 | 7742.7 | 7627.1-7858.4 | **2.0670x** | `400BC8E8:400BDB04:1DBCA925` |
+| `polystar` B (Stage 1 gameplay) | 28-42 s | 14000 | 8257.3 | 8122.2-8262.3 | **1.6955x** | `400C11B8:400C0DD0:727BC213` |
+| `totlvice` A (boot/attract 950 f) | 0-16 s | 16004.043 | 7710.5 | 7529.2-7900.6 | **2.0756x** | `4005BD68:40010F0C:BDE36783` |
+| `totlvice` B (STORE ROBBERY) | 28-40 s | 12000 | 6599.1 | 6458.0-6714.6 | **1.8184x** | `400115A0:40010F08:1A1A395F` |
+| `btltryst` A (attract/FMV) | 0-22 s | 22000 | 12287.2 | 11885.5-12338.3 | **1.7905x** | `4001164C:40010F74:7AE1E4BA` |
+| `btltryst` B (select/VS/Stage 1) | 22-30 s | 8000 | 6725.2 | 6684.1-6810.8 | **1.1896x** | `4001164C:40010F78:A9D9EAAA` |
+| `heatof11` A (attract/team select) | 0-24 s | 24000 | 13059.2 | 12646.2-13201.0 | **1.8378x** | `400DB29C:40010F74:E253CA9C` |
+| `heatof11` B (Brazil through kickoff) | 24-65 s | 41000 | 28426.8 | 28319.3-28806.6 | **1.4423x** | `4001164C:40010F74:ED58B97D` |
+| `heatof11` C (Japan path) | 56-70 s | 14000 | 11744.3 | 11680.4-11780.7 | **1.1921x** | `4001164C:40010F74:B2B8BEEC` |
+| `evilngt` attract/start | 0-44 s | 44000 | 18016.9 | 17938.5-18164.1 | **2.4422x** | `4001164C:40010F74:A2FAC9C9` |
+| `evilngt` gameplay (light gun) | 44-65 s | 21000 | 12390.7 | 12294.5-12875.3 | **1.6948x** | `40059D20:40010F74:918E673F` |
+| `hellngt` attract/start | 0-44 s | 44000 | 22783.4 | 22702.3-23337.4 | **1.9312x** | `40011650:40010F74:A0C08FB5` |
+| `hellngt` gameplay (light gun) | 44-65 s | 21000 | 13743.2 | 13557.7-13844.1 | **1.5280x** | `40011650:40010F74:C586889E` |
+
+All gated §5 scenarios (A/B/C above) exceed the 1.15x median target, with the two
+44-65 s gameplay windows also well above 1.15x. Evil/Hell 0-44 s are context
+attract/start windows. Every window was also run once from a cold 0-to-window-end boot
+pass (no `--state-in`): Polystars 0-42 s 22713.2 ms (**1.8491x**, `727BC213`), Total Vice
+0-40 s 18418.9 ms (**2.1717x**, `1A1A395F`), Battle Tryst 0-30 s 18396.9 ms (**1.6307x**,
+`A9D9EAAA`), Heat of Eleven Brazil 0-65 s 40859.0 ms (**1.5908x**, `ED58B97D`), Heat of
+Eleven Japan 0-70 s 45170.3 ms (**1.5497x**, `B2B8BEEC`), Evil Night 0-65 s 29695.3 ms
+(**2.1889x**, `918E673F`), Hell Night 0-65 s 35882.1 ms (**1.8115x**, `C586889E`).
+
+The `heatof11` B benchmark checksum `...:ED58B97D` is produced by both the pre-Phase-4
+run and the current `M2Session`/media-loader harness path; the full solution suite
+validates every §5 frame-hash anchor, including 65,000 ms `0x63427FFB`.
+
+### Synthetic 5-run medians
+
+| Workload | Median | Min-max | Throughput / ratio | Checksum |
+|---|---:|---:|---:|---|
+| `cpu` 10M cycles | 55.53 ms | 55.14-55.90 ms | ~163.7 MIPS | `40001010:6A5A2920` |
+| `te/solid-shaded` 60 f | 24.16 ms | 23.84-24.25 ms | 1.242 ms/frame | `FFB39FFD889D3139` |
+| `te/textured-point` 30 f | 8.97 ms | 8.87-9.28 ms | 0.299 ms/frame | `9A2AD1A03311AB86` |
+| `machine/synthetic-busy-loop` 180 f | 531.48 ms | 525.86-534.78 ms | **5.71x** real time | `FFF00118:FFF00118:C0CA990` |
+
+No scenario regressed against Phase 3 or the committed baseline JSON (all gated gameplay
+windows and synthetic workloads improved; local-mode frame hashes and checksums are
+unchanged).
+
+### Phase 4 exit validation
+
+- Five-run medians: every gated §5 scenario ≥1.19x real time (target ≥1.15x), every
+  attract/boot window ≥1.69x.
+- Full solution suite 4,193/4,193 tests PASS (M2 268/268, including save/resume byte
+  equality and all §5 frame-hash anchors).
+- `dotnet format --verify-no-changes` clean; `jb inspectcode --severity=WARNING` reports
+  0 warnings; state version 31 unchanged.
+- Local allocations remain reported per window (data/media loading and audio buffers in
+  boot/state runs); synthetic steady-state machine/CPU allocations remain unchanged.

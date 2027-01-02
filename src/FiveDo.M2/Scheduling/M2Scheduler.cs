@@ -146,6 +146,12 @@ public sealed class M2Scheduler : IM2Stateful
                     $"Scheduler time cannot move backwards from 0x{_time:X} to 0x{targetTime:X}."));
         }
 
+        if (targetTime == _time && _nextExpiry > targetTime)
+        {
+            return;
+        }
+
+        bool fired = false;
         while (_queue.TryPeek(out M2TimerEvent pending, out _) && pending.Expiry <= targetTime)
         {
             _queue.Dequeue();
@@ -156,6 +162,7 @@ public sealed class M2Scheduler : IM2Stateful
             }
 
             _time = pending.Expiry;
+            fired = true;
             if (counters is not null)
             {
                 counters.SchedulerTimerEvents++;
@@ -174,7 +181,10 @@ public sealed class M2Scheduler : IM2Stateful
         }
 
         _time = targetTime;
-        _nextExpiry = EarliestTimerExpiry();
+        if (fired)
+        {
+            _nextExpiry = EarliestTimerExpiry();
+        }
     }
 
     private ulong EarliestTimerExpiry()

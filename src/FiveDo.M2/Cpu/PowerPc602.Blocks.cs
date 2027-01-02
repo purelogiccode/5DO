@@ -163,7 +163,11 @@ public sealed partial class PowerPc602
 
         public CompiledSequence Sequence { get; }
 
-        public bool IsSequenceStart => Sequence.Blocks.Count > 0 && ReferenceEquals(Sequence.Blocks[0], this);
+        public bool IsSequenceStart { get; set; }
+
+        public PpcTimingOp LastTimingOp { get; set; }
+
+        public bool LastCanChangeModes { get; set; }
 
         public uint StartPc { get; }
 
@@ -631,6 +635,8 @@ public sealed partial class PowerPc602
         foreach (DecodedBlock block in window.BlocksByPc.Values)
         {
             DecodedInstruction last = block.Instructions[^1];
+            block.LastTimingOp = last.TimingOp;
+            block.LastCanChangeModes = last.CanChangeModes;
             uint linearPc = unchecked(last.Pc + 4);
             if (TryFindLocalNextBlock(window, linearPc, out DecodedBlock? next))
             {
@@ -860,6 +866,9 @@ public sealed partial class PowerPc602
                 && decoded[0].ValidateTlb
                 && (window.Mode & ModeDataTranslation) != 0,
             CachedTlbEntry = decoded.Length > 0 ? VtlbGetEntry(decoded[0].Pc >> VtlbPageShift) : 0,
+            IsSequenceStart = sequence.Blocks.Count == 0,
+            LastTimingOp = decoded[^1].TimingOp,
+            LastCanChangeModes = decoded[^1].CanChangeModes,
         };
 
         sequence.Blocks.Add(block);
@@ -1205,18 +1214,18 @@ public sealed partial class PowerPc602
             return null;
         }
 
-        DecodedInstruction last = block.Instructions[^1];
-        if (last.CanChangeModes && last.TimingOp != PpcTimingOp.Mtmsr)
+        PpcTimingOp timingOp = block.LastTimingOp;
+        if (block.LastCanChangeModes && timingOp != PpcTimingOp.Mtmsr)
         {
             return null;
         }
 
         DecodedBlock? next;
-        if (last.TimingOp is PpcTimingOp.Branch or PpcTimingOp.BranchConditional)
+        if (timingOp is PpcTimingOp.Branch or PpcTimingOp.BranchConditional)
         {
             next = _lastBranchTaken ? block.BranchTargetBlock : block.LinearNextBlock;
         }
-        else if (last.TimingOp == PpcTimingOp.RegisterBranch)
+        else if (timingOp == PpcTimingOp.RegisterBranch)
         {
             if (_lastBranchTaken)
             {
@@ -1261,8 +1270,8 @@ public sealed partial class PowerPc602
             return null;
         }
 
-        DecodedInstruction last = block.Instructions[^1];
-        if (last.CanChangeModes && last.TimingOp != PpcTimingOp.Mtmsr)
+        PpcTimingOp timingOp = block.LastTimingOp;
+        if (block.LastCanChangeModes && timingOp != PpcTimingOp.Mtmsr)
         {
             if (counters is not null)
             {
@@ -1272,11 +1281,16 @@ public sealed partial class PowerPc602
             return null;
         }
 
-        DecodedBlock? next = last.TimingOp switch
+        if (timingOp == PpcTimingOp.RegisterBranch && _lastBranchTaken)
+        {
+            return null;
+        }
+
+        bool branchTaken = timingOp is PpcTimingOp.Branch or PpcTimingOp.BranchConditional && _lastBranchTaken;
+        DecodedBlock? next = timingOp switch
         {
             PpcTimingOp.Branch or PpcTimingOp.BranchConditional
                 => _lastBranchTaken ? block.BranchTargetBlock : block.LinearNextBlock,
-            PpcTimingOp.RegisterBranch => _lastBranchTaken ? null : block.LinearNextBlock,
             _ => block.LinearNextBlock,
         };
         if (next is null
@@ -1287,6 +1301,29 @@ public sealed partial class PowerPc602
             if (counters is not null)
             {
                 counters.LocalChainRejectedNext++;
+            }
+
+            if (_blocksByPc.TryGetValue(HashKey(block.Mode, nextPc), out DecodedBlock? globalNext)
+                && !globalNext.Invalid
+                && !globalNext.Window.Invalid
+                && globalNext.StartPc == nextPc
+                && globalNext.Mode == block.Mode)
+            {
+                if (branchTaken)
+                {
+                    block.BranchTargetBlock = globalNext;
+                }
+                else
+                {
+                    block.LinearNextBlock = globalNext;
+                }
+
+                if (counters is not null)
+                {
+                    counters.LocalChainSuccesses++;
+                }
+
+                return globalNext;
             }
 
             return null;
@@ -1344,6 +1381,7 @@ public sealed partial class PowerPc602
 
     private void SaveCodeCache(IStateWriter writer)
     {
+        NormalizeGlobalLinks();
         writer.WriteUInt32(_codeWriteGeneration);
         writer.WriteUInt32(_translationGeneration);
         writer.WriteUInt32(_translationSignature);
@@ -1701,6 +1739,77 @@ public sealed partial class PowerPc602
         {
             LinkLocalBlocks(window);
         }
+
+        NormalizeGlobalLinks();
+    }
+
+    private void NormalizeGlobalLinks()
+    {
+        var seen = new HashSet<DecodedBlock>();
+        var pending = new Stack<DecodedBlock>();
+        foreach (DecodedBlock block in _blocksByPc.Values)
+        {
+            if (seen.Add(block))
+            {
+                pending.Push(block);
+            }
+        }
+
+        for (int slot = 0; slot < _blockCache.Length; slot++)
+        {
+            DecodedBlock? block = _blockCache[slot];
+            if (block is not null && seen.Add(block))
+            {
+                pending.Push(block);
+            }
+        }
+
+        while (pending.Count > 0)
+        {
+            DecodedBlock block = pending.Pop();
+            foreach (DecodedBlock windowBlock in block.Window.BlocksByPc.Values)
+            {
+                if (seen.Add(windowBlock))
+                {
+                    pending.Push(windowBlock);
+                }
+            }
+        }
+
+        foreach (DecodedBlock block in seen)
+        {
+            DecodedInstruction last = block.Instructions[^1];
+            block.LastTimingOp = last.TimingOp;
+            block.LastCanChangeModes = last.CanChangeModes;
+            uint mode = block.Mode;
+            uint linearPc = unchecked(last.Pc + 4);
+            block.LinearNextBlock = FindLinkTarget(block, mode, linearPc);
+            block.BranchTargetBlock = last.TimingOp is PpcTimingOp.Branch or PpcTimingOp.BranchConditional
+                ? FindLinkTarget(block, mode, BranchTargetPc(last.Raw, last.Pc))
+                : null;
+        }
+    }
+
+    private DecodedBlock? FindLinkTarget(DecodedBlock block, uint mode, uint targetPc)
+    {
+        if (block.Window.BlocksByPc.TryGetValue(targetPc, out DecodedBlock? local)
+            && !local.Invalid
+            && !local.Window.Invalid
+            && local.StartPc == targetPc)
+        {
+            return local;
+        }
+
+        if (_blocksByPc.TryGetValue(HashKey(mode, targetPc), out DecodedBlock? root)
+            && !root.Invalid
+            && !root.Window.Invalid
+            && root.StartPc == targetPc
+            && root.Mode == mode)
+        {
+            return root;
+        }
+
+        return null;
     }
 
     private void ReadCodeCacheSequence(
@@ -1839,6 +1948,9 @@ public sealed partial class PowerPc602
                 DataMappingSensitive = (blockFlags[blockIndex] & 0x02) != 0,
                 TlbCheck = instructions[0].ValidateTlb && (window.Mode & ModeDataTranslation) != 0,
                 JitLimit = allJit ? instructions.Length : 0,
+                IsSequenceStart = blockIndex == 0,
+                LastTimingOp = instructions[^1].TimingOp,
+                LastCanChangeModes = instructions[^1].CanChangeModes,
             };
             sequence.Blocks.Add(block);
             blocks.Add(block);

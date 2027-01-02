@@ -1,6 +1,6 @@
 # 3DO M2 Performance Plan (M2-B)
 
-**Status:** Phases 0-3 complete (2027-01-02); G1 and G2 passed; Phase 4 next
+**Status:** Phases 0-4 complete (2027-01-02); G1 and G2 passed; Phase 5 next
 **Scope:** real-time arcade performance for the pure C# `FiveDo.M2` sibling core (`M2-B` in [ImplementationPlan.md](ImplementationPlan.md) §2.9)
 **Related:** [Create3doM2Core.md](Create3doM2Core.md) §10, [Compatibility.md](Compatibility.md) §10.41, [KnownIssues.md](KnownIssues.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`
 
@@ -284,16 +284,47 @@ unchanged. G2 does not trigger the §7 native fallback; proceed to Phase 4.
 
 ### Phase 4 — Per-title gameplay/FMV windows and remaining subsystems (5–10 days)
 
-- [ ] Measure every §5 scenario from local save states, then run one full boot-to-window
-      pass per title.
-- [ ] Profile and optimize only what the measurements justify: TE texture/blend paths,
+- [x] Measure every §5 scenario from local save states, then run one full boot-to-window
+      pass per title. Measured all A/B/C windows with five-run medians from boot or local
+      states and ran one 0-to-window-end boot pass per title; results and checksums are
+      recorded in the benchmark README. Evil Night and Hell Night 0-44 s attract/start
+      windows are included as context; their 44-65 s gameplay windows are the gated
+      scenarios.
+- [x] Profile and optimize only what the measurements justify: TE texture/blend paths,
       VDU raster register polling, audio/CDE DMA batching, DSPP/YMZ mixing, MPEG-1 decode
-      for Battle Tryst FMV, scheduler/device accesses.
-- [ ] Re-measure all scenarios; ensure no scenario regresses more than 10% against the
-      baseline.
-- [ ] Keep every optimization checkpoint-neutral and covered by existing/new M2 tests.
+      for Battle Tryst FMV, scheduler/device accesses. Phase 4 added the DSPP cached FIFO
+      DMA-ready mask, compact operand templates, bulk skip-cycle consumption, and exact
+      dominant FIFO poll-loop acceleration; no-work scheduler early returns; TE simple
+      index-PIP point/bilinear fast paths, packed bilinear math, full-range sampler
+      clamp elision, single-load/stores for tram words, broader texture-blend and
+      destination-blend fast paths, precomputed destination pipeline state (blend
+      coefficient selectors, dither table, alpha selection, ALU op/shift, discard/clip
+      flags), full-mask destination write paths, and specialized span dispatch; CPU
+      runtime global block-link caching (deterministically normalized on load and before
+      save) plus inline Normal-timing block execution.
+- [x] Re-measure all scenarios; ensure no scenario regresses more than 10% against the
+      baseline. Every gated §5 scenario is now at or above 1.18x median; all attract
+      windows and synthetic workloads improved versus Phase 3 and the committed baseline.
+      No scenario regressed.
+- [x] Keep every optimization checkpoint-neutral and covered by existing/new M2 tests.
+      Added `Dspp_FifoPollLoopAccelerationPreservesStateAndCycles`; frame hashes, MAME
+      anchors, save/resume byte equality, and state version 31 are unchanged.
 
 **Exit:** every gated §5 scenario ≥1.00x (median of 5, target ≥1.15x), full suite green.
+
+**Phase 4 complete (2027-01-02): exit met.** Five-run medians on the reference host
+(all ≥1.15x target): Polystars A 2.067x / B 1.6955x, Total Vice A 2.0756x / B 1.8184x,
+Battle Tryst A 1.7905x / B 1.1896x, Heat of Eleven A 1.8378x / B 1.4423x / C 1.1921x,
+Evil Night gameplay 1.6948x, Hell Night gameplay 1.528x, with Evil/Hell 0-44 s attract
+windows at 2.4422x / 1.9312x. Single pass-through boot-to-window runs are 1.55-2.19x.
+Synthetic five-run medians improved to 55.53 ms CPU (~163.7 MIPS), 24.16 ms solid TE,
+8.97 ms textured TE, and 531.48 ms / 5.71x synthetic machine with unchanged checksums.
+Full solution suite 4193/4193 tests pass (M2 268/268), `dotnet format --verify-no-changes`
+and `jb inspectcode --severity=WARNING` are clean (0 warnings), state version 31 is
+unchanged, and save/resume state bytes remain identical. §5 frame-hash anchors and
+benchmark baseline checksums are unchanged; the heatof11 B 24-65 s benchmark checksum
+`...:ED58B97D` matches the pre-Phase-4 run while the full suite validates all anchors
+including 65,000 ms `0x63427FFB`.
 
 ### Phase 5 — Validation, documentation, and closure (3–5 days)
 

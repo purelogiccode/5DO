@@ -346,11 +346,21 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     Tryst 1.1991x, Heat of Eleven 0.9675x, Evil Night 1.4638x, Hell Night 1.2897x) with
     identical checksums. Polystars gameplay 28-42 s is 0.8347x (`727BC213`, TE+DSPP
     dominated) and Total Vice 28-40 s is 1.0413x (`1A1A395F`), recorded for Phase 4.
-  - Remaining: Phase 4 TE/DSPP/MPEG work for the remaining gated gameplay/FMV windows
-    (Polystars 28-42 s, Battle Tryst FMV, Evil Night/Hell Night/Heat of Eleven scripted
-    windows) and optional cross-block superblock/direct-call linking; Phase 5 final
-    five-run acceptance sweep, bundle/desktop validation, and Compatibility/KnownIssues/
-    Status closure. Native fallback rejected for this cycle by G2.
+    Phase 4 (2027-01-02, exit met): exact DSPP FIFO/poll-loop and operand-template
+    optimizations, scheduler fast paths, broader TE span/texture/destination-blend fast
+    paths (precomputed pipeline state, full-range simple samplers, packed tram word
+    access, specialized span dispatch), CPU runtime block-link caching normalized
+    deterministically on load/save, and an exact poll-loop regression test. Five-run
+    medians for every gated §5 scenario are ≥1.19x real time (Polystars A 2.0670x /
+    B 1.6955x, Total Vice A 2.0756x / B 1.8184x, Battle Tryst A 1.7905x / B 1.1896x,
+    Heat of Eleven A 1.8378x / B 1.4423x / C 1.1921x, Evil Night gameplay 1.6948x,
+    Hell Night gameplay 1.5280x) with all anchors/checksums unchanged; single
+    boot-to-window passes are 1.55-2.19x. Full solution suite 4193/4193, M2 268/268,
+    format and InspectCode clean (0 warnings), state version 31 unchanged.
+  - Remaining: Phase 5 final five-run acceptance sweep and baseline JSON refresh,
+    bundle/desktop validation, and Compatibility/KnownIssues/Status closure. Optional
+    cross-block superblock/direct-call linking remains deferred; native fallback was
+    rejected for this cycle by G2.
   - Done when: benchmark baseline/gate is committed, interpreter vs cached/JIT execution
     is differentially clean, and every arcade title has documented real-time coverage or
     a stated gap.

@@ -7,8 +7,6 @@ public sealed partial class M2TriangleEngine
     private readonly struct DestinationPipeline
     {
         public bool BlendEnabled { get; init; }
-        public uint UserGenCtrl { get; init; }
-        public uint MasterMode { get; init; }
         public uint DestOutMask { get; init; }
         public bool DestOutEn { get; init; }
         public uint FbClipX { get; init; }
@@ -19,8 +17,6 @@ public sealed partial class M2TriangleEngine
         public uint YMin { get; init; }
         public uint YMax { get; init; }
         public bool DitherEnabled { get; init; }
-        public uint DitherMatA { get; init; }
-        public uint DitherMatB { get; init; }
         public bool ZEnabled { get; init; }
         public bool ZOutEn { get; init; }
         public int ZOffX { get; init; }
@@ -34,6 +30,56 @@ public sealed partial class M2TriangleEngine
         public bool Dst32 { get; init; }
         public uint DstBase { get; init; }
         public uint AlphaCtrl { get; init; }
+        public byte FastMode { get; init; }
+        public bool SrcRead { get; init; }
+        public bool Src32 { get; init; }
+        public bool SrcMsbRep { get; init; }
+        public bool SrcConstantPath { get; init; }
+        public uint SrcBaseAddr { get; init; }
+        public uint SrcStride { get; init; }
+        public int SrcOffX { get; init; }
+        public int SrcOffY { get; init; }
+        public uint ConstIn { get; init; }
+        public uint SrcCoefConst0 { get; init; }
+        public uint SrcCoefConst1 { get; init; }
+        public byte SrcMultKind { get; init; }
+        public bool WinClipIn { get; init; }
+        public bool WinClipOut { get; init; }
+        public bool DiscardZClip { get; init; }
+        public bool DiscardSsb { get; init; }
+        public bool DiscardA { get; init; }
+        public bool DiscardRgb { get; init; }
+        public uint SrcInSel { get; init; }
+        public bool SrcRJust { get; init; }
+        public uint TxtInSel { get; init; }
+        public bool TxtRJust { get; init; }
+        public uint SrcCoefSel { get; init; }
+        public bool SrcCoefCmp { get; init; }
+        public uint SrcConstCntl { get; init; }
+        public uint TxtCoefSel { get; init; }
+        public bool TxtCoefCmp { get; init; }
+        public uint TxtConstCntl { get; init; }
+        public uint DstAdestSel { get; init; }
+        public uint DstAdestConstCntl { get; init; }
+        public byte DstAlphaConst0 { get; init; }
+        public byte DstAlphaConst1 { get; init; }
+        public uint DsbSel { get; init; }
+        public byte DsbConst { get; init; }
+        public byte AluOp { get; init; }
+        public sbyte AluShift { get; init; }
+        public byte TxtCoefB0 { get; init; }
+        public byte TxtCoefB1 { get; init; }
+        public byte TxtCoefG0 { get; init; }
+        public byte TxtCoefG1 { get; init; }
+        public byte TxtCoefR0 { get; init; }
+        public byte TxtCoefR1 { get; init; }
+        public byte SrcCoefB0 { get; init; }
+        public byte SrcCoefB1 { get; init; }
+        public byte SrcCoefG0 { get; init; }
+        public byte SrcCoefG1 { get; init; }
+        public byte SrcCoefR0 { get; init; }
+        public byte SrcCoefR1 { get; init; }
+        public ulong DitherBits { get; init; }
     }
 
     private DestinationPipeline CreateDestinationPipeline()
@@ -46,26 +92,71 @@ public sealed partial class M2TriangleEngine
         uint yWinClip = db[DbYWinClip];
         uint zOffset = db[DbZOffset];
         uint zClip = db[DbZClip];
+        bool blendEnabled = (userGenCtrl & DbUserGenCtrlBlendEn) != 0
+            && (masterMode & MasterModeDblend) == 0;
+        bool destOutEn = (db[DbSuperGenCtrl] & DbSuperGenCtrlDestOutEn) != 0;
+        uint winClipEn = userGenCtrl & (DbUserGenCtrlWClipInEn | DbUserGenCtrlWClipOutEn);
+        bool ditherEnabled = (userGenCtrl & DbUserGenCtrlDitherEn) != 0;
+        bool zEnabled = (masterMode & MasterModeDzbuf) == 0
+            && (userGenCtrl & DbUserGenCtrlZBufEn) != 0;
+        uint discardCtrl = db[DbDiscardCtrl];
+        bool dst32 = (db[DbDstCtrl] & DbDestCntl32Bpp) != 0;
+        uint destOutMask = userGenCtrl & DbUserGenCtrlDestOutMask;
+        uint srcCtrl = db[DbSrcCtrl];
+        uint srcMultCntl = db[DbSrcMultCntl];
+        uint txtMultCntl = db[DbTxtMultCntl];
+        uint aluCtrl = db[DbAluCtrl];
+        uint dstAlphaCtrl = db[DbDstAlphaCtrl];
+        uint srcAlphaCtrl = db[DbSrcAlphaCtrl];
+        bool srcRead = (userGenCtrl & DbUserGenCtrlSrcInEn) != 0;
+        bool fastBlend = blendEnabled
+            && !ditherEnabled
+            && destOutEn
+            && destOutMask == 0xFu
+            && txtMultCntl == 0
+            && srcAlphaCtrl == 0
+            && dstAlphaCtrl == 0
+            && aluCtrl == 0
+            && db[DbSsbDsbCtrl] == 5
+            && (srcMultCntl == 0x2u || srcMultCntl == 0x20u || srcMultCntl == 0x42u)
+            && (srcMultCntl != 0x42u || !srcRead);
+        byte fastMode = 2;
+        if (blendEnabled)
+        {
+            if (fastBlend)
+            {
+                fastMode = 3;
+            }
+        }
+        else if (destOutEn && !dst32)
+        {
+            fastMode = (!ditherEnabled && !zEnabled && winClipEn == 0 && discardCtrl == 0) ? (byte)0 : (byte)1;
+        }
+
+        uint ditherMatA = db[DbDitherMatA];
+        uint ditherMatB = db[DbDitherMatB];
+        uint txtCoef0 = db[DbTxtCoefConst0];
+        uint txtCoef1 = db[DbTxtCoefConst1];
+        uint srcCoef0 = db[DbSrcCoefConst0];
+        uint srcCoef1 = db[DbSrcCoefConst1];
+        uint dstAlphaConst = db[DbDstAlphaConst];
+        uint ssbDsbCtrl = db[DbSsbDsbCtrl];
+        uint aluFinal = aluCtrl & DbAluCntlFinalDivideMask;
         return new DestinationPipeline
         {
-            BlendEnabled = (userGenCtrl & DbUserGenCtrlBlendEn) != 0
-                && (masterMode & MasterModeDblend) == 0,
-            UserGenCtrl = userGenCtrl,
-            MasterMode = masterMode,
-            DestOutMask = userGenCtrl & DbUserGenCtrlDestOutMask,
-            DestOutEn = (db[DbSuperGenCtrl] & DbSuperGenCtrlDestOutEn) != 0,
+            BlendEnabled = blendEnabled,
+            DestOutMask = destOutMask,
+            DestOutEn = destOutEn,
             FbClipX = (fbClip & DbFbClipXMask) >> DbFbClipXShift,
             FbClipY = fbClip & DbFbClipYMask,
-            WinClipEn = userGenCtrl & (DbUserGenCtrlWClipInEn | DbUserGenCtrlWClipOutEn),
+            WinClipEn = winClipEn,
             XMin = (xWinClip & DbXWinClipXMinMask) >> DbXWinClipXMinShift,
             XMax = xWinClip & DbXWinClipXMaxMask,
             YMin = (yWinClip & DbYWinClipYMinMask) >> DbYWinClipYMinShift,
             YMax = yWinClip & DbYWinClipYMaxMask,
-            DitherEnabled = (userGenCtrl & DbUserGenCtrlDitherEn) != 0,
-            DitherMatA = db[DbDitherMatA],
-            DitherMatB = db[DbDitherMatB],
-            ZEnabled = (masterMode & MasterModeDzbuf) == 0
-                && (userGenCtrl & DbUserGenCtrlZBufEn) != 0,
+            DitherEnabled = ditherEnabled,
+            DitherBits = PackDitherBits(ditherMatA, ditherMatB),
+            ZEnabled = zEnabled,
             ZOutEn = (userGenCtrl & DbUserGenCtrlZOutEn) != 0,
             ZOffX = SignExtend12((zOffset & DbZOffsXMask) >> DbZOffsXShift),
             ZOffY = SignExtend12(zOffset & DbZOffsYMask),
@@ -74,23 +165,125 @@ public sealed partial class M2TriangleEngine
             ZBaseAddr = db[DbZBaseAddr],
             DstStride = db[DbDstXStride],
             ZCtrl = db[DbZCtrl],
-            DiscardCtrl = db[DbDiscardCtrl],
-            Dst32 = (db[DbDstCtrl] & DbDestCntl32Bpp) != 0,
+            DiscardCtrl = discardCtrl,
+            Dst32 = dst32,
             DstBase = db[DbDstBaseAddr],
-            AlphaCtrl = db[DbSrcAlphaCtrl],
+            AlphaCtrl = srcAlphaCtrl,
+            FastMode = fastMode,
+            SrcRead = srcRead,
+            Src32 = (srcCtrl & DbSrcCntl32Bpp) != 0,
+            SrcMsbRep = (srcCtrl & DbSrcCntlMsbRep) != 0,
+            SrcConstantPath = srcMultCntl == 0x42u,
+            SrcBaseAddr = db[DbSrcBaseAddr],
+            SrcStride = db[DbSrcXStride],
+            SrcOffX = SignExtend12((db[DbSrcOffset] & DbSrcOffsXMask) >> DbSrcOffsXShift),
+            SrcOffY = SignExtend12(db[DbSrcOffset] & DbSrcOffsYMask),
+            ConstIn = db[DbConstIn],
+            SrcCoefConst0 = srcCoef0,
+            SrcCoefConst1 = srcCoef1,
+            SrcMultKind = srcMultCntl == 0x20u ? (byte)2 : (byte)1,
+            WinClipIn = (userGenCtrl & DbUserGenCtrlWClipInEn) != 0,
+            WinClipOut = (userGenCtrl & DbUserGenCtrlWClipOutEn) != 0,
+            DiscardZClip = (discardCtrl & DbDiscardCtrlZClipDisEn) != 0,
+            DiscardSsb = (discardCtrl & DbDiscardCtrlSsbDisEn) != 0,
+            DiscardA = (discardCtrl & DbDiscardCtrlAdisEn) != 0,
+            DiscardRgb = (discardCtrl & DbDiscardCtrlRgbDisEn) != 0,
+            SrcInSel = (srcMultCntl & DbSrcMultCntlInSelMask) >> DbSrcMultCntlInSelShift,
+            SrcRJust = (srcMultCntl & DbSrcMultCntlSrcRJust) != 0,
+            TxtInSel = (txtMultCntl & DbTxtMultCntlInSelMask) >> DbTxtMultCntlInSelShift,
+            TxtRJust = (txtMultCntl & DbTxtMultCntlTxtRJust) != 0,
+            SrcCoefSel = (srcMultCntl & DbSrcMultCntlCoefSelMask) >> DbSrcMultCntlCoefSelShift,
+            SrcCoefCmp = (srcMultCntl & DbSrcMultCntlSrcCoefCmp) != 0,
+            SrcConstCntl = (srcMultCntl & DbSrcMultCntlSrcConstCntlMask) >> DbSrcMultCntlSrcConstCntlShift,
+            TxtCoefSel = (txtMultCntl & DbTxtMultCntlCoefSelMask) >> DbTxtMultCntlCoefSelShift,
+            TxtCoefCmp = (txtMultCntl & DbTxtMultCntlTxtCoefCmp) != 0,
+            TxtConstCntl = (txtMultCntl & DbTxtMultCntlTxtConstCntlMask) >> DbTxtMultCntlTxtConstCntlShift,
+            DstAdestSel = dstAlphaCtrl & DbDstAlphaCtrlAdestSelMask,
+            DstAdestConstCntl = (dstAlphaCtrl & DbDstAlphaCtrlAdestConstCntlMask) >> DbDstAlphaCtrlAdestConstCntlShift,
+            DstAlphaConst0 = (byte)((dstAlphaConst & DbDstAlphaConstConst0Mask) >> DbDstAlphaConstConst0Shift),
+            DstAlphaConst1 = (byte)(dstAlphaConst & DbDstAlphaConstConst1Mask),
+            DsbSel = ssbDsbCtrl & DbSsbDsbCtrlDsbSelMask,
+            DsbConst = (byte)((ssbDsbCtrl & DbSsbDsbCtrlDsbConst) >> 2),
+            AluOp = (byte)((aluCtrl & DbAluCntlAluOpMask) >> DbAluCntlAluOpShift),
+            AluShift = aluFinal switch
+            {
+                1 => 1,
+                2 => 2,
+                3 => 3,
+                7 => -1,
+                6 => -2,
+                5 => -3,
+                _ => 0,
+            },
+            TxtCoefB0 = (byte)(txtCoef0 & 0xFFu),
+            TxtCoefB1 = (byte)(txtCoef1 & 0xFFu),
+            TxtCoefG0 = (byte)((txtCoef0 >> 8) & 0xFFu),
+            TxtCoefG1 = (byte)((txtCoef1 >> 8) & 0xFFu),
+            TxtCoefR0 = (byte)((txtCoef0 >> 16) & 0xFFu),
+            TxtCoefR1 = (byte)((txtCoef1 >> 16) & 0xFFu),
+            SrcCoefB0 = (byte)(srcCoef0 & 0xFFu),
+            SrcCoefB1 = (byte)(srcCoef1 & 0xFFu),
+            SrcCoefG0 = (byte)((srcCoef0 >> 8) & 0xFFu),
+            SrcCoefG1 = (byte)((srcCoef1 >> 8) & 0xFFu),
+            SrcCoefR0 = (byte)((srcCoef0 >> 16) & 0xFFu),
+            SrcCoefR1 = (byte)((srcCoef1 >> 16) & 0xFFu),
+        };
+    }
+
+    private static ulong PackDitherBits(uint matA, uint matB)
+    {
+        ulong bits = 0;
+        for (uint y = 0; y < 4; y++)
+        {
+            for (uint x = 0; x < 4; x++)
+            {
+                uint mat = (y & 2u) != 0 ? matB : matA;
+                uint idx = 7u ^ (((y & 1u) << 2) | x);
+                byte val = (byte)((mat >> (int)(idx * 4u)) & 0xFu);
+                bits |= (ulong)val << (int)(((y << 4) | (x << 2)));
+            }
+        }
+
+        return bits;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static byte DitherAt(in DestinationPipeline cfg, uint x, uint y)
+    {
+        uint shift = ((y & 3u) << 4) | ((x & 3u) << 2);
+        return (byte)((cfg.DitherBits >> (int)shift) & 0xFu);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static byte SelectAlphaValue(uint alphaCtrl, byte tiAlpha, byte previous)
+    {
+        if (alphaCtrl == 0)
+        {
+            return tiAlpha;
+        }
+
+        uint alphaSelect = tiAlpha == 0
+            ? (alphaCtrl >> 4) & 3u
+            : tiAlpha == 255 ? alphaCtrl & 3u : (alphaCtrl >> 2) & 3u;
+        return alphaSelect switch
+        {
+            0 => tiAlpha,
+            1 => 255,
+            2 => 0,
+            _ => previous,
         };
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void DestinationBlend(in DestinationPipeline cfg, uint x, uint y, uint w, Rgba tiColor, byte ssb)
     {
-        if (!cfg.BlendEnabled
-            && !cfg.DitherEnabled
-            && !cfg.ZEnabled
-            && cfg.WinClipEn == 0
-            && cfg.DiscardCtrl == 0
-            && !cfg.Dst32
-            && cfg.DestOutEn)
+        if (cfg.FastMode == 3)
+        {
+            DestinationBlendFastBlend(in cfg, x, y, w, tiColor, ssb);
+            return;
+        }
+
+        if (cfg.FastMode == 0)
         {
             if (x >= cfg.FbClipX || y >= cfg.FbClipY)
             {
@@ -115,20 +308,13 @@ public sealed partial class M2TriangleEngine
                     break;
             }
 
-            uint mask = cfg.DestOutMask;
-            uint dstAddr = unchecked(cfg.DstBase + (((y * cfg.DstStride) + x) * 2u));
-            ushort old = mask == 0xFu ? (ushort)0 : ReadBus16(dstAddr);
-            byte sdsbA = (byte)((old >> 15) & 1u);
-            byte sr = (byte)((old >> 10) & 0x1Fu);
-            byte sg = (byte)((old >> 5) & 0x1Fu);
-            byte sb = (byte)(old & 0x1Fu);
-            ushort output = 0;
-            output |= (ushort)(((mask & 8u) != 0 ? ssb : sdsbA) << 15);
-            output |= (ushort)(((mask & 4u) != 0 ? tiColor.R >> 3 : sr) << 10);
-            output |= (ushort)(((mask & 2u) != 0 ? tiColor.G >> 3 : sg) << 5);
-            output |= (ushort)((mask & 1u) != 0 ? tiColor.B >> 3 : sb);
-            WriteBus16(dstAddr, output);
-            _statPixelStores++;
+            WriteDstPixel16(cfg, x, y, tiColor.R, tiColor.G, tiColor.B, ssb);
+            return;
+        }
+
+        if (cfg.FastMode == 1)
+        {
+            DestinationBlendSimpleZClip(in cfg, x, y, w, tiColor, ssb);
             return;
         }
 
@@ -149,8 +335,7 @@ public sealed partial class M2TriangleEngine
         if (cfg.WinClipEn != 0)
         {
             bool inside = (x >= cfg.XMin) && (x < cfg.XMax) && (y >= cfg.YMin) && (y < cfg.YMax);
-            winclipdis = (((cfg.UserGenCtrl & DbUserGenCtrlWClipInEn) != 0) && inside)
-                || (((cfg.UserGenCtrl & DbUserGenCtrlWClipOutEn) != 0) && !inside);
+            winclipdis = (cfg.WinClipIn && inside) || (cfg.WinClipOut && !inside);
             if (winclipdis)
             {
                 status |= DbStatusWinClip;
@@ -159,82 +344,43 @@ public sealed partial class M2TriangleEngine
 
         if (cfg.BlendEnabled)
         {
-            SelectSrcPixel(cfg.UserGenCtrl, cfg.MasterMode);
-            SelectTexPixel();
-            SelectAlphaDsb(cfg.UserGenCtrl, cfg.MasterMode);
-            uint txtcnst0 = db[DbTxtCoefConst0];
-            uint txtcnst1 = db[DbTxtCoefConst1];
-            uint srccnst0 = db[DbSrcCoefConst0];
-            uint srccnst1 = db[DbSrcCoefConst1];
-            uint dm10 = txtcnst0 & 0xFFu;
-            txtcnst0 >>= 8;
-            uint dm11 = txtcnst1 & 0xFFu;
-            txtcnst1 >>= 8;
-            uint dm20 = srccnst0 & 0xFFu;
-            srccnst0 >>= 8;
-            uint dm21 = srccnst1 & 0xFFu;
-            srccnst1 >>= 8;
+            SelectSrcPixel(in cfg);
+            SelectTexPixel(in cfg);
+            SelectAlphaDsb(in cfg);
             _dbStateBlend.B = ColorBlend(
+                in cfg,
                 _dbStateTexPath.B,
                 _dbStateTi.B,
                 _dbStateSrcPath.B,
                 _dbStateSrc.B,
-                (byte)dm10,
-                (byte)dm11,
-                (byte)dm20,
-                (byte)dm21);
-
-            dm10 = txtcnst0 & 0xFFu;
-            txtcnst0 >>= 8;
-            dm11 = txtcnst1 & 0xFFu;
-            txtcnst1 >>= 8;
-            dm20 = srccnst0 & 0xFFu;
-            srccnst0 >>= 8;
-            dm21 = srccnst1 & 0xFFu;
-            srccnst1 >>= 8;
+                cfg.TxtCoefB0,
+                cfg.TxtCoefB1,
+                cfg.SrcCoefB0,
+                cfg.SrcCoefB1);
             _dbStateBlend.G = ColorBlend(
+                in cfg,
                 _dbStateTexPath.G,
                 _dbStateTi.G,
                 _dbStateSrcPath.G,
                 _dbStateSrc.G,
-                (byte)dm10,
-                (byte)dm11,
-                (byte)dm20,
-                (byte)dm21);
-
-            dm10 = txtcnst0 & 0xFFu;
-            dm11 = txtcnst1 & 0xFFu;
-            dm20 = srccnst0 & 0xFFu;
-            dm21 = srccnst1 & 0xFFu;
+                cfg.TxtCoefG0,
+                cfg.TxtCoefG1,
+                cfg.SrcCoefG0,
+                cfg.SrcCoefG1);
             _dbStateBlend.R = ColorBlend(
+                in cfg,
                 _dbStateTexPath.R,
                 _dbStateTi.R,
                 _dbStateSrcPath.R,
                 _dbStateSrc.R,
-                (byte)dm10,
-                (byte)dm11,
-                (byte)dm20,
-                (byte)dm21);
+                cfg.TxtCoefR0,
+                cfg.TxtCoefR1,
+                cfg.SrcCoefR0,
+                cfg.SrcCoefR1);
         }
         else
         {
-            uint alphaCtrl = cfg.AlphaCtrl;
-            uint alphaSelect = tiColor.A == 0
-                ? (alphaCtrl >> 4) & 3u
-                : tiColor.A == 255 ? alphaCtrl & 3u : (alphaCtrl >> 2) & 3u;
-            switch (alphaSelect)
-            {
-                case 0:
-                    _dbStateTexPath.A = tiColor.A;
-                    break;
-                case 1:
-                    _dbStateTexPath.A = 255;
-                    break;
-                case 2:
-                    _dbStateTexPath.A = 0;
-                    break;
-            }
-
+            _dbStateTexPath.A = SelectAlphaValue(cfg.AlphaCtrl, tiColor.A, _dbStateTexPath.A);
             _dbStateDst.A = _dbStateTexPath.A;
             _dbStateDsb = ssb;
             _dbStateBlend.R = tiColor.R;
@@ -244,11 +390,7 @@ public sealed partial class M2TriangleEngine
 
         if (cfg.DitherEnabled)
         {
-            uint dithX = x & 3u;
-            uint dithY = y & 3u;
-            uint dithMtx = (dithY & 2u) != 0 ? cfg.DitherMatB : cfg.DitherMatA;
-            uint idx = 7u ^ (((dithY & 1u) << 2) | dithX);
-            byte val = (byte)((dithMtx >> (int)(idx * 4u)) & 0xFu);
+            byte val = DitherAt(in cfg, x, y);
             _dbStateDst.R = Dither(_dbStateBlend.R, val);
             _dbStateDst.G = Dither(_dbStateBlend.G, val);
             _dbStateDst.B = Dither(_dbStateBlend.B, val);
@@ -275,7 +417,7 @@ public sealed partial class M2TriangleEngine
                 + ((unchecked((uint)xOffs) + (unchecked((uint)yOffs) * cfg.DstStride)) * 2u));
         }
 
-        bool zclipdis = zclip && ((cfg.DiscardCtrl & DbDiscardCtrlZClipDisEn) != 0);
+        bool zclipdis = zclip && cfg.DiscardZClip;
         if (zclipdis)
         {
             status |= DbStatusZClip;
@@ -337,24 +479,424 @@ public sealed partial class M2TriangleEngine
         db[DbStatus] = status;
     }
 
-    private void SelectSrcPixel(uint userGenCtrl, uint masterMode)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void DestinationBlendSimpleZClip(
+        in DestinationPipeline cfg,
+        uint x,
+        uint y,
+        uint w,
+        Rgba tiColor,
+        byte ssb)
     {
         uint[] db = _db;
-        if ((userGenCtrl & DbUserGenCtrlSrcInEn) != 0
-            && (userGenCtrl & DbUserGenCtrlBlendEn) != 0
-            && (masterMode & MasterModeDblend) == 0)
+        uint status = db[DbStatus];
+        bool fbclipdis = (x >= cfg.FbClipX) || (y >= cfg.FbClipY);
+        if (fbclipdis)
         {
-            int xOffs = SignExtend12((db[DbSrcOffset] & DbSrcOffsXMask) >> DbSrcOffsXShift);
-            int yOffs = SignExtend12(db[DbSrcOffset] & DbSrcOffsYMask);
-            xOffs = unchecked(xOffs + (int)_dbStateX);
-            yOffs = unchecked(yOffs + (int)_dbStateY);
-            uint addr = unchecked((unchecked((uint)yOffs) * db[DbSrcXStride]) + unchecked((uint)xOffs));
-            if ((db[DbSrcCtrl] & DbSrcCntl32Bpp) != 0)
+            status |= DbStatusFbClip;
+        }
+
+        bool winclipdis = false;
+        if (cfg.WinClipEn != 0)
+        {
+            bool inside = (x >= cfg.XMin) && (x < cfg.XMax) && (y >= cfg.YMin) && (y < cfg.YMax);
+            winclipdis = (cfg.WinClipIn && inside) || (cfg.WinClipOut && !inside);
+            if (winclipdis)
             {
-                uint srcAddr = unchecked(db[DbSrcBaseAddr] + (addr * 4u));
+                status |= DbStatusWinClip;
+            }
+        }
+
+        byte texA = SelectAlphaValue(cfg.AlphaCtrl, tiColor.A, _dbStateTexPath.A);
+        _dbStateTexPath.A = texA;
+
+        byte red = tiColor.R;
+        byte green = tiColor.G;
+        byte blue = tiColor.B;
+        if (cfg.DitherEnabled)
+        {
+            byte val = DitherAt(in cfg, x, y);
+            red = Dither(red, val);
+            green = Dither(green, val);
+            blue = Dither(blue, val);
+        }
+
+        bool zclip = false;
+        uint zaddr = 0;
+        if (cfg.ZEnabled)
+        {
+            int xOffs = unchecked(cfg.ZOffX + (int)x);
+            int yOffs = unchecked(cfg.ZOffY + (int)y);
+            zclip = (xOffs < 0)
+                || (yOffs < 0)
+                || (unchecked((uint)xOffs) >= cfg.ZClipX)
+                || (unchecked((uint)yOffs) >= cfg.ZClipY);
+            zaddr = unchecked(
+                cfg.ZBaseAddr
+                + ((unchecked((uint)xOffs) + (unchecked((uint)yOffs) * cfg.DstStride)) * 2u));
+        }
+
+        bool zclipdis = zclip && cfg.DiscardZClip;
+        if (zclipdis)
+        {
+            status |= DbStatusZClip;
+        }
+
+        bool zpixout = true;
+        bool zbufout = false;
+        if (cfg.ZEnabled && !zclip)
+        {
+            _statZBufferLoads++;
+            int zdiff = unchecked((int)(w - ReadBus16(zaddr)));
+            if (zdiff > 0)
+            {
+                zpixout = (cfg.ZCtrl & DbZCtrlZFuncOutGt) != 0;
+                zbufout = (cfg.ZCtrl & DbZCtrlZBufOutGt) != 0;
+                status |= DbStatusZFuncGt;
+            }
+            else if (zdiff == 0)
+            {
+                zpixout = (cfg.ZCtrl & DbZCtrlZPixOutEq) != 0;
+                zbufout = (cfg.ZCtrl & DbZCtrlZBufOutEq) != 0;
+                status |= DbStatusZFuncEq;
+            }
+            else
+            {
+                zpixout = (cfg.ZCtrl & DbZCtrlZPixOutLt) != 0;
+                zbufout = (cfg.ZCtrl & DbZCtrlZBufOutLt) != 0;
+                status |= DbStatusZFuncLt;
+            }
+        }
+
+        bool ssbdis = cfg.DiscardSsb && ssb == 0;
+        bool adis = cfg.DiscardA && texA == 0;
+        bool rgbdis = cfg.DiscardRgb
+            && red == 0
+            && green == 0
+            && blue == 0;
+        bool dis = fbclipdis || winclipdis || zclipdis || ssbdis || adis || rgbdis;
+
+        if (!dis)
+        {
+            if (zbufout && cfg.ZOutEn)
+            {
+                _statZBufferStores++;
+                WriteBus16(zaddr, (ushort)(w & 0xFFFFu));
+            }
+
+            if (zpixout && cfg.DestOutEn)
+            {
+                WriteDstPixel16(cfg, x, y, red, green, blue, ssb);
+            }
+        }
+
+        db[DbStatus] = status;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void WriteDstPixel16(
+        in DestinationPipeline cfg,
+        uint x,
+        uint y,
+        byte red,
+        byte green,
+        byte blue,
+        byte ssb)
+    {
+        uint mask = cfg.DestOutMask;
+        uint dstAddr = unchecked(cfg.DstBase + (((y * cfg.DstStride) + x) * 2u));
+        if (mask == 0xFu)
+        {
+            ushort full = (ushort)((ssb << 15) | ((red >> 3) << 10) | ((green >> 3) << 5) | (blue >> 3));
+            WriteBus16(dstAddr, full);
+            _statPixelStores++;
+            return;
+        }
+
+        ushort old = ReadBus16(dstAddr);
+        byte sdsbA = (byte)((old >> 15) & 1u);
+        byte sr = (byte)((old >> 10) & 0x1Fu);
+        byte sg = (byte)((old >> 5) & 0x1Fu);
+        byte sb = (byte)(old & 0x1Fu);
+        ushort output = 0;
+        output |= (ushort)(((mask & 8u) != 0 ? ssb : sdsbA) << 15);
+        output |= (ushort)(((mask & 4u) != 0 ? red >> 3 : sr) << 10);
+        output |= (ushort)(((mask & 2u) != 0 ? green >> 3 : sg) << 5);
+        output |= (ushort)((mask & 1u) != 0 ? blue >> 3 : sb);
+        WriteBus16(dstAddr, output);
+        _statPixelStores++;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void DestinationBlendFastDispatch(
+        in DestinationPipeline cfg,
+        byte fastMode,
+        uint x,
+        uint y,
+        uint w,
+        Rgba tiColor,
+        byte ssb)
+    {
+
+        if (fastMode == 1)
+        {
+            DestinationBlendSimpleZClip(in cfg, x, y, w, tiColor, ssb);
+        }
+        else if (fastMode == 3)
+        {
+            DestinationBlendFastBlend(in cfg, x, y, w, tiColor, ssb);
+        }
+        else
+        {
+            DestinationBlend(in cfg, x, y, w, tiColor, ssb);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void DestinationBlendFastBlend(
+        in DestinationPipeline cfg,
+        uint x,
+        uint y,
+        uint w,
+        Rgba tiColor,
+        byte ssb)
+    {
+        uint[] db = _db;
+        uint status = db[DbStatus];
+        bool fbclipdis = (x >= cfg.FbClipX) || (y >= cfg.FbClipY);
+        if (fbclipdis)
+        {
+            status |= DbStatusFbClip;
+        }
+
+        bool winclipdis = false;
+        if (cfg.WinClipEn != 0)
+        {
+            bool inside = (x >= cfg.XMin) && (x < cfg.XMax) && (y >= cfg.YMin) && (y < cfg.YMax);
+            winclipdis = (cfg.WinClipIn && inside) || (cfg.WinClipOut && !inside);
+            if (winclipdis)
+            {
+                status |= DbStatusWinClip;
+            }
+        }
+
+        byte sr = 0;
+        byte sg = 0;
+        byte sb = 0;
+        if (cfg.SrcConstantPath)
+        {
+            uint cnst = cfg.ConstIn;
+            sr = (byte)((cnst >> 16) & 0xFFu);
+            sg = (byte)((cnst >> 8) & 0xFFu);
+            sb = (byte)(cnst & 0xFFu);
+        }
+        else if (cfg.SrcRead)
+        {
+            int xOffs = unchecked(cfg.SrcOffX + (int)x);
+            int yOffs = unchecked(cfg.SrcOffY + (int)y);
+            uint addr = unchecked(
+                (unchecked((uint)yOffs) * cfg.SrcStride) + unchecked((uint)xOffs));
+            if (cfg.Src32)
+            {
+                uint srcVal = ReadBus32(unchecked(cfg.SrcBaseAddr + (addr * 4u)));
+                sr = (byte)((srcVal >> 16) & 0xFFu);
+                sg = (byte)((srcVal >> 8) & 0xFFu);
+                sb = (byte)(srcVal & 0xFFu);
+            }
+            else
+            {
+                uint srcVal = ReadBus16(unchecked(cfg.SrcBaseAddr + (addr * 2u)));
+                byte r = (byte)(((srcVal >> 10) & 0x1Fu) << 3);
+                byte g = (byte)(((srcVal >> 5) & 0x1Fu) << 3);
+                byte b = (byte)((srcVal & 0x1Fu) << 3);
+                if (cfg.SrcMsbRep)
+                {
+                    r = (byte)(r | (r >> 5));
+                    g = (byte)(g | (g >> 5));
+                    b = (byte)(b | (b >> 5));
+                }
+
+                sr = r;
+                sg = g;
+                sb = b;
+            }
+
+            _statPixelLoads++;
+        }
+
+        uint tcoef = tiColor.A;
+        byte ro;
+        byte go;
+        byte bo;
+        if (cfg.SrcMultKind == 2)
+        {
+            uint cnst0 = cfg.SrcCoefConst0;
+            uint cnst1 = cfg.SrcCoefConst1;
+            byte c0b = (byte)(cnst0 & 0xFFu);
+            byte c0g = (byte)((cnst0 >> 8) & 0xFFu);
+            byte c0r = (byte)((cnst0 >> 16) & 0xFFu);
+            byte c1b = (byte)(cnst1 & 0xFFu);
+            byte c1g = (byte)((cnst1 >> 8) & 0xFFu);
+            byte c1r = (byte)((cnst1 >> 16) & 0xFFu);
+            bool useConst1 = ssb != 0;
+            ro = BlendFastChannel(tiColor.R, sr, tcoef, useConst1 ? c1r : c0r);
+            go = BlendFastChannel(tiColor.G, sg, tcoef, useConst1 ? c1g : c0g);
+            bo = BlendFastChannel(tiColor.B, sb, tcoef, useConst1 ? c1b : c0b);
+        }
+        else
+        {
+            byte scoef = unchecked((byte)~tiColor.A);
+            ro = BlendFastChannel(tiColor.R, sr, tcoef, scoef);
+            go = BlendFastChannel(tiColor.G, sg, tcoef, scoef);
+            bo = BlendFastChannel(tiColor.B, sb, tcoef, scoef);
+        }
+
+        _dbStateTexPath.A = tiColor.A;
+
+        bool zclip = false;
+        uint zaddr = 0;
+        if (cfg.ZEnabled)
+        {
+            int xOffs = unchecked(cfg.ZOffX + (int)x);
+            int yOffs = unchecked(cfg.ZOffY + (int)y);
+            zclip = (xOffs < 0)
+                || (yOffs < 0)
+                || (unchecked((uint)xOffs) >= cfg.ZClipX)
+                || (unchecked((uint)yOffs) >= cfg.ZClipY);
+            zaddr = unchecked(
+                cfg.ZBaseAddr
+                + ((unchecked((uint)xOffs) + (unchecked((uint)yOffs) * cfg.DstStride)) * 2u));
+        }
+
+        bool zclipdis = zclip && cfg.DiscardZClip;
+        if (zclipdis)
+        {
+            status |= DbStatusZClip;
+        }
+
+        bool zpixout = true;
+        bool zbufout = false;
+        if (cfg.ZEnabled && !zclip)
+        {
+            _statZBufferLoads++;
+            int zdiff = unchecked((int)(w - ReadBus16(zaddr)));
+            if (zdiff > 0)
+            {
+                zpixout = (cfg.ZCtrl & DbZCtrlZFuncOutGt) != 0;
+                zbufout = (cfg.ZCtrl & DbZCtrlZBufOutGt) != 0;
+                status |= DbStatusZFuncGt;
+            }
+            else if (zdiff == 0)
+            {
+                zpixout = (cfg.ZCtrl & DbZCtrlZPixOutEq) != 0;
+                zbufout = (cfg.ZCtrl & DbZCtrlZBufOutEq) != 0;
+                status |= DbStatusZFuncEq;
+            }
+            else
+            {
+                zpixout = (cfg.ZCtrl & DbZCtrlZPixOutLt) != 0;
+                zbufout = (cfg.ZCtrl & DbZCtrlZBufOutLt) != 0;
+                status |= DbStatusZFuncLt;
+            }
+        }
+
+        bool ssbdis = cfg.DiscardSsb && ssb == 0;
+        bool adis = cfg.DiscardA && tiColor.A == 0;
+        bool rgbdis = cfg.DiscardRgb
+            && ro == 0
+            && go == 0
+            && bo == 0;
+        bool dis = fbclipdis || winclipdis || zclipdis || ssbdis || adis || rgbdis;
+
+        if (!dis)
+        {
+            if (zbufout && cfg.ZOutEn)
+            {
+                _statZBufferStores++;
+                WriteBus16(zaddr, (ushort)(w & 0xFFFFu));
+            }
+
+            if (zpixout && cfg.DestOutEn)
+            {
+                if (cfg.Dst32)
+                {
+                    uint dstAddr = unchecked(
+                        cfg.DstBase
+                        + ((((y * cfg.DstStride) + x) * 4u)));
+                    uint output = ((uint)(0x80u | (tiColor.A >> 1)) << 24)
+                        | ((uint)ro << 16)
+                        | ((uint)go << 8)
+                        | bo;
+                    WriteBus32(dstAddr, output);
+                }
+                else
+                {
+                    uint dstAddr = unchecked(
+                        cfg.DstBase
+                        + ((((y * cfg.DstStride) + x) * 2u)));
+                    ushort output = (ushort)(
+                        (1u << 15)
+                        | ((uint)(ro >> 3) << 10)
+                        | ((uint)(go >> 3) << 5)
+                        | (uint)(bo >> 3));
+                    WriteBus16(dstAddr, output);
+                }
+
+                _statPixelStores++;
+            }
+        }
+
+        db[DbStatus] = status;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static byte BlendFastChannel(byte ct, byte cs, uint tcoef, uint scoef)
+    {
+        uint tm;
+        if (tcoef == 255)
+        {
+            tm = ct;
+        }
+        else if (ct == 255)
+        {
+            tm = tcoef;
+        }
+        else
+        {
+            tm = (tcoef * ct) >> 8;
+        }
+
+        uint sm;
+        if (scoef == 255)
+        {
+            sm = cs;
+        }
+        else if (cs == 255)
+        {
+            sm = scoef;
+        }
+        else
+        {
+            sm = (scoef * cs) >> 8;
+        }
+
+        uint sum = tm + sm;
+        return unchecked((byte)(sum > 255 ? 255 : sum));
+    }
+
+    private void SelectSrcPixel(in DestinationPipeline cfg)
+    {
+        if (cfg.SrcRead && cfg.BlendEnabled)
+        {
+            int xOffs = unchecked(cfg.SrcOffX + (int)_dbStateX);
+            int yOffs = unchecked(cfg.SrcOffY + (int)_dbStateY);
+            uint addr = unchecked((unchecked((uint)yOffs) * cfg.SrcStride) + unchecked((uint)xOffs));
+            if (cfg.Src32)
+            {
+                uint srcAddr = unchecked(cfg.SrcBaseAddr + (addr * 4u));
                 uint srcVal = ReadBus32(srcAddr);
                 byte alpha = (byte)(((srcVal >> 24) & 0x7Fu) << 1);
-                if ((db[DbSrcCtrl] & DbSrcCntlMsbRep) != 0)
+                if (cfg.SrcMsbRep)
                 {
                     alpha = (byte)(alpha | ((alpha >> 6) & 1));
                 }
@@ -367,7 +909,7 @@ public sealed partial class M2TriangleEngine
             }
             else
             {
-                uint srcAddr = unchecked(db[DbSrcBaseAddr] + (addr * 2u));
+                uint srcAddr = unchecked(cfg.SrcBaseAddr + (addr * 2u));
                 uint srcVal = ReadBus16(srcAddr);
                 byte red = (byte)((srcVal >> 10) & 0x1Fu);
                 byte green = (byte)((srcVal >> 5) & 0x1Fu);
@@ -377,7 +919,7 @@ public sealed partial class M2TriangleEngine
                 red = (byte)(red << 3);
                 green = (byte)(green << 3);
                 blue = (byte)(blue << 3);
-                if ((db[DbSrcCtrl] & DbSrcCntlMsbRep) != 0)
+                if (cfg.SrcMsbRep)
                 {
                     red = (byte)(red | (red >> 5));
                     green = (byte)(green | (green >> 5));
@@ -402,7 +944,7 @@ public sealed partial class M2TriangleEngine
             _dbStateSrc.A = 0;
         }
 
-        switch ((db[DbSrcMultCntl] & DbSrcMultCntlInSelMask) >> DbSrcMultCntlInSelShift)
+        switch (cfg.SrcInSel)
         {
             case DbSrcMultCntlInSelSrc:
                 _dbStateSrcPath.R = _dbStateSrc.R;
@@ -411,7 +953,7 @@ public sealed partial class M2TriangleEngine
                 break;
             case DbSrcMultCntlInSelConstant:
                 {
-                    uint cnst = db[DbConstIn];
+                    uint cnst = cfg.ConstIn;
                     _dbStateSrcPath.R = (byte)((cnst >> 16) & 0xFFu);
                     _dbStateSrcPath.G = (byte)((cnst >> 8) & 0xFFu);
                     _dbStateSrcPath.B = (byte)(cnst & 0xFFu);
@@ -429,7 +971,7 @@ public sealed partial class M2TriangleEngine
                 break;
         }
 
-        if ((db[DbSrcMultCntl] & DbSrcMultCntlSrcRJust) != 0)
+        if (cfg.SrcRJust)
         {
             _dbStateSrcPath.R = (byte)(_dbStateSrcPath.R >> 3);
             _dbStateSrcPath.G = (byte)(_dbStateSrcPath.G >> 3);
@@ -439,37 +981,11 @@ public sealed partial class M2TriangleEngine
         _dbStateSrcPath.A = _dbStateSrc.A;
     }
 
-    private void SelectTexPixel()
+    private void SelectTexPixel(in DestinationPipeline cfg)
     {
-        uint[] db = _db;
-        uint cntl;
-        if (_dbStateTi.A == 0)
-        {
-            cntl = (db[DbSrcAlphaCtrl] >> 4) & 3u;
-        }
-        else if (_dbStateTi.A == 255)
-        {
-            cntl = db[DbSrcAlphaCtrl] & 3u;
-        }
-        else
-        {
-            cntl = (db[DbSrcAlphaCtrl] >> 2) & 3u;
-        }
+        _dbStateTexPath.A = SelectAlphaValue(cfg.AlphaCtrl, _dbStateTi.A, _dbStateTexPath.A);
 
-        switch (cntl)
-        {
-            case 0:
-                _dbStateTexPath.A = _dbStateTi.A;
-                break;
-            case 1:
-                _dbStateTexPath.A = 255;
-                break;
-            case 2:
-                _dbStateTexPath.A = 0;
-                break;
-        }
-
-        switch ((db[DbTxtMultCntl] & DbTxtMultCntlInSelMask) >> DbTxtMultCntlInSelShift)
+        switch (cfg.TxtInSel)
         {
             case DbTxtMultCntlInSelCti:
                 _dbStateTexPath.R = _dbStateTi.R;
@@ -478,7 +994,7 @@ public sealed partial class M2TriangleEngine
                 break;
             case DbTxtMultCntlInSelConstant:
                 {
-                    uint cnst = db[DbConstIn];
+                    uint cnst = cfg.ConstIn;
                     _dbStateTexPath.R = (byte)((cnst >> 16) & 0xFFu);
                     _dbStateTexPath.G = (byte)((cnst >> 8) & 0xFFu);
                     _dbStateTexPath.B = (byte)(cnst & 0xFFu);
@@ -496,7 +1012,7 @@ public sealed partial class M2TriangleEngine
                 break;
         }
 
-        if ((db[DbTxtMultCntl] & DbTxtMultCntlTxtRJust) != 0)
+        if (cfg.TxtRJust)
         {
             _dbStateTexPath.R = (byte)(_dbStateTexPath.R >> 3);
             _dbStateTexPath.G = (byte)(_dbStateTexPath.G >> 3);
@@ -504,14 +1020,12 @@ public sealed partial class M2TriangleEngine
         }
     }
 
-    private void SelectAlphaDsb(uint userGenCtrl, uint masterMode)
+    private void SelectAlphaDsb(in DestinationPipeline cfg)
     {
-        uint[] db = _db;
-        if ((userGenCtrl & DbUserGenCtrlBlendEn) != 0
-            && (masterMode & MasterModeDblend) == 0)
+        if (cfg.BlendEnabled)
         {
             uint sel = 0;
-            switch ((db[DbDstAlphaCtrl] & DbDstAlphaCtrlAdestConstCntlMask) >> DbDstAlphaCtrlAdestConstCntlShift)
+            switch (cfg.DstAdestConstCntl)
             {
                 case 0:
                     sel = _dbStateSsb;
@@ -521,10 +1035,8 @@ public sealed partial class M2TriangleEngine
                     break;
             }
 
-            byte aconst = sel != 0
-                ? (byte)(db[DbDstAlphaConst] & DbDstAlphaConstConst1Mask)
-                : (byte)((db[DbDstAlphaConst] & DbDstAlphaConstConst0Mask) >> DbDstAlphaConstConst0Shift);
-            switch (db[DbDstAlphaCtrl] & DbDstAlphaCtrlAdestSelMask)
+            byte aconst = sel != 0 ? cfg.DstAlphaConst1 : cfg.DstAlphaConst0;
+            switch (cfg.DstAdestSel)
             {
                 case 0:
                     _dbStateDst.A = _dbStateTexPath.A;
@@ -540,13 +1052,13 @@ public sealed partial class M2TriangleEngine
                     break;
             }
 
-            switch (db[DbSsbDsbCtrl] & DbSsbDsbCtrlDsbSelMask)
+            switch (cfg.DsbSel)
             {
                 case DbSsbDsbCtrlDsbSelSsb:
                     _dbStateDsb = _dbStateSsb;
                     break;
                 case DbSsbDsbCtrlDsbSelConstant:
-                    _dbStateDsb = (byte)((db[DbSsbDsbCtrl] & DbSsbDsbCtrlDsbConst) >> 2);
+                    _dbStateDsb = cfg.DsbConst;
                     break;
                 case DbSsbDsbCtrlDsbSelSrc:
                     break;
@@ -560,6 +1072,7 @@ public sealed partial class M2TriangleEngine
     }
 
     private byte ColorBlend(
+        in DestinationPipeline cfg,
         byte ct,
         byte cti,
         byte cs,
@@ -569,8 +1082,8 @@ public sealed partial class M2TriangleEngine
         byte dm20,
         byte dm21)
     {
-        byte tcoef = GetTexCoef(csrc, dm10, dm11);
-        byte scoef = GetSrcCoef(cti, dm20, dm21);
+        byte tcoef = GetTexCoef(in cfg, csrc, dm10, dm11);
+        byte scoef = GetSrcCoef(in cfg, cti, dm20, dm21);
         uint tm;
         uint sm;
         if (tcoef == 255)
@@ -599,13 +1112,13 @@ public sealed partial class M2TriangleEngine
             sm = (uint)(scoef * cs) >> 8;
         }
 
-        return AluCalc((ushort)tm, (ushort)sm);
+        return AluCalc(in cfg, (ushort)tm, (ushort)sm);
     }
 
-    private byte GetSrcCoef(byte cti, byte dm2const0, byte dm2const1)
+    private byte GetSrcCoef(in DestinationPipeline cfg, byte cti, byte dm2const0, byte dm2const1)
     {
         uint sel = 0;
-        switch ((_db[DbSrcMultCntl] & DbSrcMultCntlSrcConstCntlMask) >> DbSrcMultCntlSrcConstCntlShift)
+        switch (cfg.SrcConstCntl)
         {
             case DbSrcMultCntlSrcConstCntlTexSsb:
                 sel = _dbStateSsb;
@@ -617,7 +1130,7 @@ public sealed partial class M2TriangleEngine
 
         byte cnst = sel != 0 ? dm2const1 : dm2const0;
         byte coef = 0;
-        switch ((_db[DbSrcMultCntl] & DbSrcMultCntlCoefSelMask) >> DbSrcMultCntlCoefSelShift)
+        switch (cfg.SrcCoefSel)
         {
             case DbSrcMultCntlCoefSelAti:
                 coef = _dbStateTexPath.A;
@@ -633,27 +1146,25 @@ public sealed partial class M2TriangleEngine
                 break;
         }
 
-        return ((_db[DbSrcMultCntl] & DbSrcMultCntlSrcCoefCmp) != 0)
-            ? unchecked((byte)~coef)
-            : coef;
+        return cfg.SrcCoefCmp ? unchecked((byte)~coef) : coef;
     }
 
-    private byte GetTexCoef(byte cs, byte dm1const0, byte dm1const1)
+    private byte GetTexCoef(in DestinationPipeline cfg, byte cs, byte dm1const0, byte dm1const1)
     {
         uint sel = 0;
-        uint cntl = (_db[DbTxtMultCntl] & DbTxtMultCntlTxtConstCntlMask) >> DbTxtMultCntlTxtConstCntlShift;
-        if (cntl == DbTxtMultCntlTxtConstCntlTexSsb)
+        switch (cfg.TxtConstCntl)
         {
-            sel = _dbStateSsb;
-        }
-        else if (cntl == DbTxtMultCntlTxtConstCntlSrcDsb)
-        {
-            sel = _dbStateDsb;
+            case DbTxtMultCntlTxtConstCntlTexSsb:
+                sel = _dbStateSsb;
+                break;
+            case DbTxtMultCntlTxtConstCntlSrcDsb:
+                sel = _dbStateDsb;
+                break;
         }
 
         byte cnst = sel != 0 ? dm1const1 : dm1const0;
         byte coef = 0;
-        switch ((_db[DbTxtMultCntl] & DbTxtMultCntlCoefSelMask) >> DbTxtMultCntlCoefSelShift)
+        switch (cfg.TxtCoefSel)
         {
             case DbTxtMultCntlCoefSelAti:
                 coef = _dbStateTexPath.A;
@@ -669,33 +1180,48 @@ public sealed partial class M2TriangleEngine
                 break;
         }
 
-        return ((_db[DbTxtMultCntl] & DbTxtMultCntlTxtCoefCmp) != 0)
-            ? unchecked((byte)~coef)
-            : coef;
+        return cfg.TxtCoefCmp ? unchecked((byte)~coef) : coef;
     }
 
+    private static readonly byte[] DitherTable = CreateDitherTable();
+
+    private static byte[] CreateDitherTable()
+    {
+        var table = new byte[16 * 256];
+        for (int d = 0; d < 16; d++)
+        {
+            int signValue = (d & 8) != 0 ? -8 + (d & 7) : d;
+            for (int input = 0; input < 256; input++)
+            {
+                int result = input + signValue;
+                if (result > 255)
+                {
+                    result = 255;
+                }
+                else if (result < 0)
+                {
+                    result = 0;
+                }
+
+                table[(d << 8) | input] = (byte)result;
+            }
+        }
+
+        return table;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static byte Dither(byte input, byte ditherValue)
     {
-        int signValue = (ditherValue & 8) != 0 ? -8 + (ditherValue & 7) : ditherValue;
-        int result = input + signValue;
-        if (result > 255)
-        {
-            result = 255;
-        }
-        else if (result < 0)
-        {
-            result = 0;
-        }
-
-        return (byte)result;
+        return DitherTable[((ditherValue & 0xFu) << 8) | input];
     }
 
-    private byte AluCalc(ushort a, ushort b)
+    private static byte AluCalc(in DestinationPipeline cfg, ushort a, ushort b)
     {
         int result = 0;
         uint carry = 0;
         uint borrow = 0;
-        uint cntl = (_db[DbAluCtrl] & DbAluCntlAluOpMask) >> DbAluCntlAluOpShift;
+        uint cntl = cfg.AluOp;
         if ((cntl & 8) == 0)
         {
             if ((cntl & 4) == 0)
@@ -732,30 +1258,19 @@ public sealed partial class M2TriangleEngine
         }
 
         result &= 0x1FF;
+        sbyte aluShift = cfg.AluShift;
         uint blendout;
-        switch ((_db[DbAluCtrl] & DbAluCntlFinalDivideMask) >> 0)
+        if (aluShift > 0)
         {
-            case 1:
-                blendout = unchecked((uint)result << 1);
-                break;
-            case 2:
-                blendout = unchecked((uint)result << 2);
-                break;
-            case 3:
-                blendout = unchecked((uint)result << 3);
-                break;
-            case 7:
-                blendout = unchecked((uint)result >> 1);
-                break;
-            case 6:
-                blendout = unchecked((uint)result >> 2);
-                break;
-            case 5:
-                blendout = unchecked((uint)result >> 3);
-                break;
-            default:
-                blendout = unchecked((uint)result);
-                break;
+            blendout = unchecked((uint)result << aluShift);
+        }
+        else if (aluShift < 0)
+        {
+            blendout = unchecked((uint)result >> -aluShift);
+        }
+        else
+        {
+            blendout = unchecked((uint)result);
         }
 
         if (blendout > 255)
@@ -788,36 +1303,58 @@ public sealed partial class M2TriangleEngine
             uint dstAddr = unchecked(
                 cfg.DstBase
                 + (((y * cfg.DstStride) + x) * 4u));
-            uint old = ReadBus32(dstAddr);
-            byte sdsbA = (byte)((old >> 24) & 0xFFu);
-            byte sr = (byte)((old >> 16) & 0xFFu);
-            byte sg = (byte)((old >> 8) & 0xFFu);
-            byte sb = (byte)(old & 0xFFu);
-            uint output = 0;
-            output |= ((mask & 8u) != 0
-                ? unchecked((uint)((_dbStateDsb << 7) | (_dbStateDst.A >> 1)))
-                : sdsbA) << 24;
-            output |= (uint)((mask & 4u) != 0 ? _dbStateDst.R : sr) << 16;
-            output |= (uint)((mask & 2u) != 0 ? _dbStateDst.G : sg) << 8;
-            output |= (mask & 1u) != 0 ? _dbStateDst.B : sb;
-            WriteBus32(dstAddr, output);
+            if (mask == 0xFu)
+            {
+                uint full = unchecked((uint)((_dbStateDsb << 7) | (_dbStateDst.A >> 1))) << 24
+                    | ((uint)_dbStateDst.R << 16)
+                    | ((uint)_dbStateDst.G << 8)
+                    | _dbStateDst.B;
+                WriteBus32(dstAddr, full);
+            }
+            else
+            {
+                uint old = ReadBus32(dstAddr);
+                byte sdsbA = (byte)((old >> 24) & 0xFFu);
+                byte sr = (byte)((old >> 16) & 0xFFu);
+                byte sg = (byte)((old >> 8) & 0xFFu);
+                byte sb = (byte)(old & 0xFFu);
+                uint output = 0;
+                output |= ((mask & 8u) != 0
+                    ? unchecked((uint)((_dbStateDsb << 7) | (_dbStateDst.A >> 1)))
+                    : sdsbA) << 24;
+                output |= (uint)((mask & 4u) != 0 ? _dbStateDst.R : sr) << 16;
+                output |= (uint)((mask & 2u) != 0 ? _dbStateDst.G : sg) << 8;
+                output |= (mask & 1u) != 0 ? _dbStateDst.B : sb;
+                WriteBus32(dstAddr, output);
+            }
         }
         else
         {
             uint dstAddr = unchecked(
                 cfg.DstBase
                 + (((y * cfg.DstStride) + x) * 2u));
-            ushort old = ReadBus16(dstAddr);
-            byte sdsbA = (byte)((old >> 15) & 1u);
-            byte sr = (byte)((old >> 10) & 0x1Fu);
-            byte sg = (byte)((old >> 5) & 0x1Fu);
-            byte sb = (byte)(old & 0x1Fu);
-            ushort output = 0;
-            output |= (ushort)(((mask & 8u) != 0 ? _dbStateDsb : sdsbA) << 15);
-            output |= (ushort)(((mask & 4u) != 0 ? _dbStateDst.R >> 3 : sr) << 10);
-            output |= (ushort)(((mask & 2u) != 0 ? _dbStateDst.G >> 3 : sg) << 5);
-            output |= (ushort)((mask & 1u) != 0 ? _dbStateDst.B >> 3 : sb);
-            WriteBus16(dstAddr, output);
+            if (mask == 0xFu)
+            {
+                ushort full = (ushort)((_dbStateDsb << 15)
+                    | ((_dbStateDst.R >> 3) << 10)
+                    | ((_dbStateDst.G >> 3) << 5)
+                    | (_dbStateDst.B >> 3));
+                WriteBus16(dstAddr, full);
+            }
+            else
+            {
+                ushort old = ReadBus16(dstAddr);
+                byte sdsbA = (byte)((old >> 15) & 1u);
+                byte sr = (byte)((old >> 10) & 0x1Fu);
+                byte sg = (byte)((old >> 5) & 0x1Fu);
+                byte sb = (byte)(old & 0x1Fu);
+                ushort output = 0;
+                output |= (ushort)(((mask & 8u) != 0 ? _dbStateDsb : sdsbA) << 15);
+                output |= (ushort)(((mask & 4u) != 0 ? _dbStateDst.R >> 3 : sr) << 10);
+                output |= (ushort)(((mask & 2u) != 0 ? _dbStateDst.G >> 3 : sg) << 5);
+                output |= (ushort)((mask & 1u) != 0 ? _dbStateDst.B >> 3 : sb);
+                WriteBus16(dstAddr, output);
+            }
         }
 
         _statPixelStores++;

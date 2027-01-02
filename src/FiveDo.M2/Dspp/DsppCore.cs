@@ -104,14 +104,17 @@ internal sealed class DsppCore : IM2Stateful
     private uint _noiseState = DefaultNoiseSeed;
     private int _skipCycles;
     private uint _codeRevision = 1;
+    private uint _fifoDmaReadyMask;
+    private int _pollLoopPc = -1;
+    private int _pollLoopImmediate;
+    private uint _pollLoopRevision;
+    private bool _pollLoopPrimed;
 
     private sealed class OperandTemplate
     {
         public uint Revision;
         public int NumOps;
-        public byte[] Kinds = [];
-        public int[] Values = [];
-        public byte[] Flags = [];
+        public OperandSlot[] Slots = [];
         public int SlotCount;
     }
 
@@ -161,25 +164,104 @@ internal sealed class DsppCore : IM2Stateful
         _partialInt = 0;
         UpdateHostInterrupt();
         SetRbase(0, 0);
+        RebuildFifoDmaReadyMask();
+        _pollLoopPrimed = false;
+    }
+
+    private void ScanPollLoops()
+    {
+        _pollLoopRevision = _codeRevision;
+        _pollLoopPc = -1;
+        _pollLoopPrimed = false;
+        for (int pc = 0; pc < CodeWordCount; pc++)
+        {
+            ushort op1 = _code[pc];
+            if ((op1 & 0x8000) != 0
+                || ((op1 >> 13) & 3) != 2
+                || ((op1 >> 10) & 3) != 1
+                || ((op1 >> 8) & 3) != 2
+                || ((op1 >> 4) & 0xF) != 4
+                || (op1 & 0xF) != 0)
+            {
+                continue;
+            }
+
+            ushort operand1 = _code[(pc + 1) & (int)PcMask];
+            if ((operand1 & 0xE000) != 0x8000
+                || (operand1 & 0x0C00) != 0
+                || (operand1 & 0x03FF) != 0x03DF)
+            {
+                continue;
+            }
+
+            ushort operand2 = _code[(pc + 2) & (int)PcMask];
+            if ((operand2 & 0xC000) != 0xC000)
+            {
+                continue;
+            }
+
+            ushort branch = _code[(pc + 3) & (int)PcMask];
+            if ((branch & 0x8000) == 0
+                || ((branch >> 13) & 3) != 3
+                || ((branch >> 10) & 7) != 2
+                || (branch & 0x03FF) != (pc & 0x3FF))
+            {
+                continue;
+            }
+
+            int immediate;
+            if ((operand2 & 0x2000) != 0)
+            {
+                immediate = (operand2 & 0x1FFF) << 3;
+            }
+            else
+            {
+                immediate = (operand2 & 0x1000) != 0
+                    ? 0xE000 | (operand2 & 0x1FFF)
+                    : operand2 & 0x1FFF;
+            }
+
+            _pollLoopPc = pc;
+            _pollLoopImmediate = immediate;
+            return;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool PollLoopTaken()
+    {
+        uint operandA = unchecked((uint)(ushort)_outputFifoCount << 4) & 0x000F_FFFFu;
+        uint operandB = unchecked((uint)(ushort)_pollLoopImmediate << 4) & 0x000F_FFFFu;
+        uint result = unchecked(operandA - operandB);
+        bool over = (operandA & 0x80000u) == ((~operandB) & 0x80000u)
+            && (operandA & 0x80000u) != (result & 0x80000u);
+        bool neg = (result & 0x80000u) != 0;
+        return neg == over;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void RunCycles(int cycles)
     {
-        while (cycles > 0)
+        if (cycles <= 0)
         {
-            if (_skipCycles > 0)
-            {
-                int skip = Math.Min(cycles, _skipCycles);
-                _skipCycles -= skip;
-                _tclock = unchecked((ushort)(_tclock - skip));
-                cycles -= skip;
-                continue;
-            }
+            return;
+        }
 
-            if ((_dspxControl & DspxControlGwillling) == 0)
+        if ((_dspxControl & DspxControlGwillling) == 0)
+        {
+            while (cycles > 0)
             {
-                if ((_dspxChannelEnable & ~_dspxChannelComplete) == 0)
+                int skip = _skipCycles;
+                if (skip > 0)
+                {
+                    int count = cycles < skip ? cycles : skip;
+                    _skipCycles = skip - count;
+                    _tclock = unchecked((ushort)(_tclock - count));
+                    cycles -= count;
+                    continue;
+                }
+
+                if (_fifoDmaReadyMask == 0)
                 {
                     _tclock = unchecked((ushort)(_tclock - cycles));
                     return;
@@ -188,17 +270,114 @@ internal sealed class DsppCore : IM2Stateful
                 _tclock = unchecked((ushort)(_tclock - 1));
                 UpdateFifoDma();
                 cycles--;
+            }
+
+            return;
+        }
+
+        if (_pollLoopRevision != _codeRevision)
+        {
+            ScanPollLoops();
+        }
+
+        while (cycles > 0)
+        {
+            int skip = _skipCycles;
+            if (skip > 0)
+            {
+                int count = cycles < skip ? cycles : skip;
+                _skipCycles = skip - count;
+                _tclock = unchecked((ushort)(_tclock - count));
+                cycles -= count;
                 continue;
             }
 
+            if (_pollLoopPc >= 0
+                && _pc == (ushort)_pollLoopPc
+                && _fifoDmaReadyMask == 0
+                && _writeback < 0)
+            {
+                if (_pollLoopPrimed)
+                {
+                    if (cycles >= 4 && PollLoopTaken())
+                    {
+                        int pairs = cycles / 4;
+                        uint delta = unchecked((uint)pairs * 6u);
+                        _tclock = unchecked((ushort)(_tclock - (ushort)delta));
+                        cycles -= pairs * 4;
+                        _pollLoopPrimed = false;
+                        continue;
+                    }
+
+                    _pollLoopPrimed = false;
+                }
+                else if (cycles >= 8 && PollLoopTaken())
+                {
+                    _pollLoopPrimed = true;
+                }
+            }
+
             _tclock = unchecked((ushort)(_tclock - 1));
-            if ((_dspxChannelEnable & ~_dspxChannelComplete) != 0)
+            if (_fifoDmaReadyMask != 0)
             {
                 UpdateFifoDma();
             }
 
             ExecuteOne();
             cycles--;
+            skip = _skipCycles;
+            if (skip > 0)
+            {
+                int count = cycles < skip ? cycles : skip;
+                _skipCycles = skip - count;
+                _tclock = unchecked((ushort)(_tclock - count));
+                cycles -= count;
+            }
+        }
+
+        _pollLoopPrimed = false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void RefreshFifoDmaReady(int channel)
+    {
+        uint bit = 1u << channel;
+        if ((_dspxChannelEnable & ~_dspxChannelComplete & bit) == 0)
+        {
+            _fifoDmaReadyMask &= ~bit;
+            return;
+        }
+
+        DmaChannel dma = _channels[channel];
+        bool ready = (_dspxChannelDirection & bit) != 0
+            ? dma.Depth >= 4
+            : dma.Depth <= 4;
+        if (ready)
+        {
+            _fifoDmaReadyMask |= bit;
+        }
+        else
+        {
+            _fifoDmaReadyMask &= ~bit;
+        }
+    }
+
+    private void RefreshFifoDmaReadyBits(uint bits)
+    {
+        while (bits != 0)
+        {
+            int channel = BitOperations.TrailingZeroCount(bits);
+            RefreshFifoDmaReady(channel);
+            bits &= bits - 1;
+        }
+    }
+
+    private void RebuildFifoDmaReadyMask()
+    {
+        _fifoDmaReadyMask = 0;
+        for (int channel = 0; channel < DmaChannelCount; channel++)
+        {
+            RefreshFifoDmaReady(channel);
         }
     }
 
@@ -439,6 +618,8 @@ internal sealed class DsppCore : IM2Stateful
         _oscPhase = reader.ReadUInt32();
         _oscFreq = reader.ReadUInt32();
         _noiseState = reader.ReadUInt32();
+        RebuildFifoDmaReadyMask();
+        _pollLoopPrimed = false;
     }
 
     private static void SaveChannel(IStateWriter writer, DmaChannel dma)
@@ -935,15 +1116,14 @@ internal sealed class DsppCore : IM2Stateful
             _operandTemplates[templateKey] = template;
         }
 
-        MemoryMarshal.Cast<Operand, long>(_operands).Fill(-1L);
         _opidx = 0;
-        byte[] kinds = template.Kinds;
-        int[] values = template.Values;
-        byte[] flags = template.Flags;
+        OperandSlot[] slots = template.Slots;
+        Operand[] operands = _operands;
         int slot = 0;
         for (int i = 0; i < template.SlotCount; i++)
         {
-            byte flag = flags[i];
+            ref OperandSlot operand = ref slots[i];
+            byte flag = operand.Flags;
             if ((flag & 1) != 0)
             {
                 _pc = unchecked((ushort)(_pc + 1));
@@ -951,14 +1131,16 @@ internal sealed class DsppCore : IM2Stateful
                 _skipCycles++;
             }
 
-            switch (kinds[i])
+            switch (operand.Kind)
             {
                 case 0:
-                    _operands[slot++].Value = values[i];
+                    operands[slot].Value = operand.Value;
+                    operands[slot].Addr = -1;
+                    slot++;
                     break;
                 case 1:
                     {
-                        uint addr = (uint)values[i];
+                        uint addr = (uint)operand.Value;
                         if ((flag & 2) != 0)
                         {
                             addr = ReadDataWord(addr);
@@ -969,12 +1151,14 @@ internal sealed class DsppCore : IM2Stateful
                             _writeback = unchecked((int)addr);
                         }
 
-                        _operands[slot++].Addr = unchecked((int)addr);
+                        operands[slot].Value = -1;
+                        operands[slot].Addr = unchecked((int)addr);
+                        slot++;
                         break;
                     }
                 default:
                     {
-                        uint addr = TranslateReg((uint)values[i]);
+                        uint addr = TranslateReg((uint)operand.Value);
                         if ((flag & 2) != 0)
                         {
                             addr = ReadDataWord(addr);
@@ -985,7 +1169,9 @@ internal sealed class DsppCore : IM2Stateful
                             _writeback = unchecked((int)addr);
                         }
 
-                        _operands[slot++].Addr = unchecked((int)addr);
+                        operands[slot].Value = -1;
+                        operands[slot].Addr = unchecked((int)addr);
+                        slot++;
                         break;
                     }
             }
@@ -994,9 +1180,7 @@ internal sealed class DsppCore : IM2Stateful
 
     private OperandTemplate BuildOperandTemplate(uint pc, int numops)
     {
-        var kinds = new List<byte>();
-        var values = new List<int>();
-        var flags = new List<byte>();
+        var slots = new List<OperandSlot>();
         uint cursor = (pc + 1) & PcMask;
         int opidx = 0;
         while (opidx < numops)
@@ -1020,9 +1204,12 @@ internal sealed class DsppCore : IM2Stateful
                             : operand & 0x1FFF;
                     }
 
-                    kinds.Add(0);
-                    values.Add(val);
-                    flags.Add((byte)(startsWord ? 1 : 0));
+                    slots.Add(new OperandSlot
+                    {
+                        Kind = 0,
+                        Flags = (byte)(startsWord ? 1 : 0),
+                        Value = val,
+                    });
                     opidx++;
                 }
                 else if ((operand & 0xE000) == 0x8000)
@@ -1030,20 +1217,23 @@ internal sealed class DsppCore : IM2Stateful
                     byte flag = (byte)((startsWord ? 1 : 0)
                         | ((operand & 0x0400) != 0 ? 2 : 0)
                         | ((operand & 0x0800) != 0 ? 4 : 0));
-                    kinds.Add(1);
-                    values.Add(operand & 0x03FF);
-                    flags.Add(flag);
+                    slots.Add(new OperandSlot
+                    {
+                        Kind = 1,
+                        Flags = flag,
+                        Value = operand & 0x03FF,
+                    });
                     opidx++;
                 }
                 else if ((operand & 0xE000) == 0xA000)
                 {
                     int numregs = (operand & 0x0400) != 0 ? 2 : 1;
-                    AddRegisterSlots(kinds, values, flags, operand, numregs, ref opidx, ref startsWord);
+                    AddRegisterSlots(slots, operand, numregs, ref opidx, ref startsWord);
                 }
             }
             else
             {
-                AddRegisterSlots(kinds, values, flags, operand, 3, ref opidx, ref startsWord);
+                AddRegisterSlots(slots, operand, 3, ref opidx, ref startsWord);
             }
         }
 
@@ -1051,17 +1241,13 @@ internal sealed class DsppCore : IM2Stateful
         {
             Revision = _codeRevision,
             NumOps = numops,
-            Kinds = kinds.ToArray(),
-            Values = values.ToArray(),
-            Flags = flags.ToArray(),
-            SlotCount = kinds.Count,
+            Slots = slots.ToArray(),
+            SlotCount = slots.Count,
         };
     }
 
     private static void AddRegisterSlots(
-        List<byte> kinds,
-        List<int> values,
-        List<byte> flags,
+        List<OperandSlot> slots,
         ushort operand,
         int numregs,
         ref int opidx,
@@ -1091,9 +1277,12 @@ internal sealed class DsppCore : IM2Stateful
             byte flag = (byte)((startsWord ? 1 : 0)
                 | ((regdi & 0x10) != 0 ? 2 : 0)
                 | (writeback ? 4 : 0));
-            kinds.Add(2);
-            values.Add((int)(regdi & 0xF));
-            flags.Add(flag);
+            slots.Add(new OperandSlot
+            {
+                Kind = 2,
+                Flags = flag,
+                Value = (int)(regdi & 0xF),
+            });
             startsWord = false;
             opidx++;
         }
@@ -1420,17 +1609,21 @@ internal sealed class DsppCore : IM2Stateful
                 break;
             case 0x1800:
                 _dspxChannelEnable |= data;
+                RefreshFifoDmaReadyBits(data);
                 UpdateHostInterrupt();
                 break;
             case 0x1801:
                 _dspxChannelEnable &= ~data;
+                RefreshFifoDmaReadyBits(data);
                 UpdateHostInterrupt();
                 break;
             case 0x1802:
                 _dspxChannelDirection |= data;
+                RefreshFifoDmaReadyBits(data);
                 break;
             case 0x1803:
                 _dspxChannelDirection &= ~data;
+                RefreshFifoDmaReadyBits(data);
                 break;
             case 0x1804:
                 _dspxChannel8bit |= data;
@@ -1636,6 +1829,7 @@ internal sealed class DsppCore : IM2Stateful
         {
             dma.DmaPtr = (dma.DmaPtr + 1) & DmaFifoMask;
             dma.Depth++;
+            RefreshFifoDmaReady(channel);
         }
         else
         {
@@ -1651,6 +1845,7 @@ internal sealed class DsppCore : IM2Stateful
         {
             dma.DsppPtr = (dma.DsppPtr + 1) & DmaFifoMask;
             dma.Depth++;
+            RefreshFifoDmaReady(channel);
         }
         else
         {
@@ -1666,6 +1861,7 @@ internal sealed class DsppCore : IM2Stateful
             ushort data = dma.Fifo[dma.DsppPtr];
             dma.DsppPtr = (dma.DsppPtr + 1) & DmaFifoMask;
             dma.Depth--;
+            RefreshFifoDmaReady(channel);
             if (dma.Depth == 0 && (_dspxChannelComplete & (1u << channel)) != 0)
             {
                 _consumedInt |= 1u << channel;
@@ -1689,6 +1885,7 @@ internal sealed class DsppCore : IM2Stateful
         {
             dma.DmaPtr = (dma.DmaPtr + 1) & DmaFifoMask;
             dma.Depth--;
+            RefreshFifoDmaReady(channel);
         }
 
         return data;
@@ -1802,37 +1999,33 @@ internal sealed class DsppCore : IM2Stateful
 
             _dspxChannelComplete &= ~channelMask;
             _dmanextInt |= channelMask;
+            RefreshFifoDmaReady(channel);
             UpdateHostInterrupt();
             DmaRolloverHandler?.Invoke(channel);
         }
         else
         {
             _dspxChannelEnable &= ~channelMask;
+            RefreshFifoDmaReady(channel);
         }
     }
 
     private void UpdateFifoDma()
     {
-        uint mask = _dspxChannelEnable & ~_dspxChannelComplete;
-        while (mask != 0)
+        uint mask = _fifoDmaReadyMask;
+        if (mask == 0)
         {
-            int channel = BitOperations.Log2(mask);
-            DmaChannel dma = _channels[channel];
-            if ((_dspxChannelDirection & (1u << channel)) != 0)
-            {
-                if (dma.Depth >= 4)
-                {
-                    ServiceOutputDma(channel);
-                    break;
-                }
-            }
-            else if (dma.Depth <= 4)
-            {
-                ServiceInputDma(channel);
-                break;
-            }
+            return;
+        }
 
-            mask &= (1u << channel) - 1;
+        int channel = BitOperations.Log2(mask);
+        if ((_dspxChannelDirection & (1u << channel)) != 0)
+        {
+            ServiceOutputDma(channel);
+        }
+        else
+        {
+            ServiceInputDma(channel);
         }
     }
 
@@ -1843,6 +2036,7 @@ internal sealed class DsppCore : IM2Stateful
         dma.DmaPtr = 0;
         dma.DsppPtr = 0;
         dma.Depth = 0;
+        RefreshFifoDmaReady(channel);
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -1850,6 +2044,14 @@ internal sealed class DsppCore : IM2Stateful
     {
         public int Value;
         public int Addr;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct OperandSlot
+    {
+        public int Value;
+        public byte Kind;
+        public byte Flags;
     }
 
     private sealed class DmaChannel

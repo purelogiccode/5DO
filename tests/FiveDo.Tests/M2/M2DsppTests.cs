@@ -308,6 +308,39 @@ public sealed class M2DsppTests
     }
 
     [Fact]
+    public void Dspp_FifoPollLoopAccelerationPreservesStateAndCycles()
+    {
+        var dspp = new M2Dspp();
+        dspp.WriteHostWord(0x181C, ControlGwillling);
+        // PC 0: 4640 83DF C007 E800 reads outputFifoCount (0x3DF), subtracts 7,
+        // and loops back to PC 0 while the result has matching sign/overflow flags.
+        dspp.WriteHostWord(0x000, 0x4640);
+        dspp.WriteHostWord(0x001, 0x83DF);
+        dspp.WriteHostWord(0x002, 0xC007);
+        dspp.WriteHostWord(0x003, 0xE800);
+        for (int i = 0; i < 4; i++)
+        {
+            dspp.WriteHostWord(0x7D7, 1); // push two output samples each
+        }
+
+        Assert.Equal(8, dspp.OutputFifoCount);
+        dspp.RunCycles(1000);
+        Assert.Equal(0, dspp.Pc);
+        Assert.Equal(16u, dspp.Acc);
+        Assert.Equal(8, dspp.OutputFifoCount);
+        Assert.Equal(unchecked((ushort)-1500), dspp.ReadHostWord(0x7F7));
+
+        var writer = new StateWriter();
+        dspp.Save(writer);
+        var restored = new M2Dspp();
+        restored.Load(new StateReader(writer.ToArray()));
+        Assert.Equal(dspp.Pc, restored.Pc);
+        Assert.Equal(dspp.Acc, restored.Acc);
+        Assert.Equal(dspp.OutputFifoCount, restored.OutputFifoCount);
+        Assert.Equal(dspp.ReadHostWord(0x7F7), restored.ReadHostWord(0x7F7));
+    }
+
+    [Fact]
     public void Dspp_StateRoundTrips()
     {
         var original = new M2Dspp();

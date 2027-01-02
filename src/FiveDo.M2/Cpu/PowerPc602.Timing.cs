@@ -232,9 +232,7 @@ public sealed partial class PowerPc602
 
                 if (blockCompleted
                     && !_sliceExited
-                    && !_externalControlTransfer
-                    && (block.LinearNextBlock is not null
-                        || block.BranchTargetBlock is not null))
+                    && !_externalControlTransfer)
                 {
                     nextLocalBlock = TryResolveLocalNextFast(block, _pc);
                     if (nextLocalBlock is null)
@@ -517,6 +515,28 @@ public sealed partial class PowerPc602
             {
                 HandleCpuException(exception, instruction.Pc, instruction.Cycles);
                 return false;
+            }
+
+            if (instruction.TimingOp == PpcTimingOp.Normal && !instruction.EndsSequence)
+            {
+                if (_scheduler is not null && _scheduler.ConsumeAbortRequest())
+                {
+                    _sliceAborted = true;
+                }
+
+                _pendingCycles += instruction.Cycles;
+                if (_softResetPending)
+                {
+                    ApplyDeferredSoftReset();
+                    return false;
+                }
+
+                if (_pc != unchecked(instruction.Pc + 4))
+                {
+                    return false;
+                }
+
+                continue;
             }
 
             bool stop = ApplyInstructionTiming(instruction, preflushed);

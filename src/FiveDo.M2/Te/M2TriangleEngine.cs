@@ -893,28 +893,6 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         return (address - M2Constants.MainRamBaseAddress) & mask;
     }
 
-    private uint ReadTramRawWord(uint rawIndex)
-    {
-        uint wordIndex = (rawIndex & (TramWords - 1)) ^ 1u;
-        uint offset = wordIndex << 2;
-        byte[] tram = _tramData;
-        return ((uint)tram[offset] << 24)
-            | ((uint)tram[offset + 1] << 16)
-            | ((uint)tram[offset + 2] << 8)
-            | tram[offset + 3];
-    }
-
-    private void WriteTramRawWord(uint rawIndex, uint value)
-    {
-        uint wordIndex = (rawIndex & (TramWords - 1)) ^ 1u;
-        uint offset = wordIndex << 2;
-        byte[] tram = _tramData;
-        tram[offset] = (byte)(value >> 24);
-        tram[offset + 1] = (byte)(value >> 16);
-        tram[offset + 2] = (byte)(value >> 8);
-        tram[offset + 3] = (byte)value;
-    }
-
     private byte ReadTramRawByte(uint rawByteAddress)
     {
         uint cpuByteOffset = (rawByteAddress & (TramBytes - 1)) ^ 7u;
