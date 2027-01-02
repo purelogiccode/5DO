@@ -322,12 +322,21 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     `a4d0341c` confirmed as the 2.24x/2.25x regression commit; warm reference medians are
     Polystars 31403.870 ms (0.510x) / Total Vice 27816.062 ms (0.575x), with the ranked
     hotspot ledger and counter/profile evidence recorded in the benchmark README.
-  - Remaining: interpreter fallback and per-block dispatch optimization (notably
-    PO/TLB-heavy code paths and multi-block idle loops), audio/CDE DMA batching
-    evaluation, and broader real-time coverage for Evil Night, Hell Night, Heat of
-    Eleven, and World Soccer (local 30 s runs remain roughly 59-79 s wall in the
-    2026-12-31 measurements; Polystars/Total Vice are below real time in the 2027-01-01
-    snapshot after the PO/MMU work).
+    Phase 2 (2027-01-01, G1 passed): block-level PO fetch guards avoid repeated
+    `TryLookupProtectionOnlyCache`/BAT translations, JIT inline identity and
+    protection-only data-memory fast paths with slow-handler side exits, inline block
+    lookup/validation, batched JIT pc/cycle/instruction bookkeeping, and an exact
+    canonical `MSR[POW]` idle-loop fast path. Both 950-frame attract runs are now above
+    real time (>1.0x, medians in the benchmark README) with identical checksums
+    (`1DBCA925` / `BDE36783`), all M2 tests pass (including new idle-loop, fetch-guard,
+    and bus-observer differential tests), and state version 25 is unchanged. Remaining
+    wall time is ~40% CPU dispatch/JIT/interpreter/validation work (Phase 3) and ~59%
+    TE/DSPP execution (Phase 4).
+  - Remaining: Phase 3 interpreter fallback and per-block dispatch/linking optimization
+    (notably unsupported opcodes, superblocks/loop chains, and multi-block idle loops);
+    Phase 4 audio/CDE DMA batching, TE/DSPP work, and broader real-time coverage for Evil
+    Night, Hell Night, Heat of Eleven, and World Soccer (local 30 s runs remain roughly
+    59-79 s wall in the 2026-12-31 measurements).
   - Done when: benchmark baseline/gate is committed, interpreter vs cached/JIT execution
     is differentially clean, and every arcade title has documented real-time coverage or
     a stated gap.

@@ -19,6 +19,12 @@ public sealed partial class PowerPc602
         SlowSprWrite,
     }
 
+    private enum IdleLoopOutcome : byte
+    {
+        SliceExited,
+        Interrupt,
+    }
+
     private int _pendingCycles;
     private bool _checkInts;
     private ulong _runTarget;
@@ -53,6 +59,7 @@ public sealed partial class PowerPc602
         _runTarget = targetTime;
         _sliceExited = false;
         _sliceAborted = false;
+        RefreshMemoryInlineKind();
         _scheduler?.BeginCpuExecution(_cycles);
         if (_scheduler is null)
         {
@@ -70,8 +77,29 @@ public sealed partial class PowerPc602
 
             DecodedBlock? nextLocalBlock = null;
             bool nextLocalNeedsValidation = false;
+            bool idleLoopProbeAttempted = false;
             while (!_sliceExited)
             {
+                if (!idleLoopProbeAttempted
+                    && counters is null
+                    && (_msr & MsrPow) != 0
+                    && _pendingCycles == 0
+                    && !_checkInts
+                    && _scheduler is not null)
+                {
+                    idleLoopProbeAttempted = true;
+                    if (TryGetIdleLoop(_pc, out IdleLoopInfo idleLoop, out int idleState))
+                    {
+                        IdleLoopOutcome idleOutcome = RunIdleLoopSlice(idleLoop, idleState);
+                        if (idleOutcome == IdleLoopOutcome.SliceExited || _sliceExited)
+                        {
+                            break;
+                        }
+
+                        continue;
+                    }
+                }
+
                 DecodedBlock block;
                 bool validateLocalEntry = nextLocalNeedsValidation;
                 nextLocalNeedsValidation = false;
@@ -97,7 +125,6 @@ public sealed partial class PowerPc602
                     }
 
                     if (block.TlbCheck
-                        && (block.Mode & ModeDataTranslation) != 0
                         && !CheckAndRefillBlockTlb(block, out bool tlbRecompile)
                         && tlbRecompile)
                     {
@@ -111,6 +138,18 @@ public sealed partial class PowerPc602
                 }
 
                 _externalControlTransfer = false;
+
+                if (block.Jit is not null && block.JitInlineGeneration != _memoryInlineKindGeneration)
+                {
+                    if (block.JitInlineKind == _memoryInlineKind)
+                    {
+                        block.JitInlineGeneration = _memoryInlineKindGeneration;
+                    }
+                    else
+                    {
+                        block.Jit = null;
+                    }
+                }
 
                 if (block.Jit is null)
                 {
@@ -178,6 +217,7 @@ public sealed partial class PowerPc602
                             if (faultIndex < block.Instructions.Length && block.Instructions[faultIndex].Pc == faultPc)
                             {
                                 faultCycles = block.Instructions[faultIndex].Cycles;
+                                _instructionsExecuted += faultIndex + 1;
                             }
                         }
 
@@ -216,9 +256,18 @@ public sealed partial class PowerPc602
                     ApplyDeferredSoftReset();
                 }
 
-                if (blockCompleted && !_sliceExited && !_externalControlTransfer)
+                if (blockCompleted
+                    && !_sliceExited
+                    && !_externalControlTransfer
+                    && (block.LinearNextBlock is not null
+                        || block.BranchTargetBlock is not null))
                 {
-                    nextLocalBlock = ResolveLocalNext(block, _pc);
+                    nextLocalBlock = TryResolveLocalNextFast(block, _pc);
+                    if (nextLocalBlock is null)
+                    {
+                        nextLocalBlock = ResolveLocalNext(block, _pc);
+                    }
+
                     if (nextLocalBlock is not null && nextLocalBlock.IsSequenceStart)
                     {
                         // Always validate a sequence entry reached locally. MAME skips
@@ -257,6 +306,132 @@ public sealed partial class PowerPc602
         }
 
         RunToTime(target);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsOutOfCyclesAt(ulong cycles)
+    {
+        return _strictOutOfCycles ? cycles > _runTarget : cycles >= _runTarget;
+    }
+
+    private IdleLoopOutcome RunIdleLoopSlice(IdleLoopInfo loop, int state)
+    {
+        _externalControlTransfer = false;
+        PollSchedulerAbort();
+        if (loop.HasFetchTlb && loop.FetchLruBit != 0)
+        {
+            if (loop.FetchLruSet)
+            {
+                _itlbLruMask |= loop.FetchLruBit;
+            }
+            else
+            {
+                _itlbLruMask &= ~loop.FetchLruBit;
+            }
+        }
+
+        ulong cycles = _cycles;
+        long instructions = _instructionsExecuted;
+        bool lastBranchTaken = _lastBranchTaken;
+        if (state == 2)
+        {
+            instructions++;
+            lastBranchTaken = true;
+            state = 0;
+        }
+        else if (state == 1)
+        {
+            instructions++;
+            cycles++;
+            if (_sliceAborted || IsOutOfCyclesAt(cycles))
+            {
+                _cycles = cycles;
+                _instructionsExecuted = instructions;
+                _lastBranchTaken = lastBranchTaken;
+                _pc = loop.BranchPc;
+                _sliceExited = true;
+                return IdleLoopOutcome.SliceExited;
+            }
+
+            instructions++;
+            lastBranchTaken = true;
+            state = 0;
+        }
+
+        if (state == 0)
+        {
+            bool irqWillFire = (_irqPending & 0x07u) != 0 && (_msr & MsrEe) != 0;
+            if (!irqWillFire && !_sliceAborted)
+            {
+                ulong skipIterations = 0;
+                if (_strictOutOfCycles)
+                {
+                    if (_runTarget >= cycles)
+                    {
+                        skipIterations = (_runTarget - cycles) / 5;
+                    }
+                }
+                else if (_runTarget > cycles)
+                {
+                    skipIterations = (_runTarget - 1 - cycles) / 5;
+                }
+
+                if (skipIterations > 0)
+                {
+                    cycles += skipIterations * 5;
+                    instructions += (long)skipIterations * 6;
+                    _msr |= MsrPow;
+                    _gpr[loop.SysReg] = _msr;
+                    lastBranchTaken = true;
+                }
+            }
+
+            _msr |= MsrPow;
+            _gpr[loop.SysReg] = _msr;
+            instructions += 4;
+            cycles += 4;
+
+            if (irqWillFire)
+            {
+                _cycles = cycles;
+                _instructionsExecuted = instructions;
+                _lastBranchTaken = false;
+                TakeInterrupt(loop.IsyncPc);
+                _checkInts = false;
+                if (IsOutOfCycles())
+                {
+                    _sliceExited = true;
+                }
+
+                return IdleLoopOutcome.Interrupt;
+            }
+
+            if (_sliceAborted || IsOutOfCyclesAt(cycles))
+            {
+                _cycles = cycles;
+                _instructionsExecuted = instructions;
+                _lastBranchTaken = lastBranchTaken;
+                _pc = loop.IsyncPc;
+                _sliceExited = true;
+                return IdleLoopOutcome.SliceExited;
+            }
+
+            cycles++;
+            instructions++;
+            _cycles = cycles;
+            _instructionsExecuted = instructions;
+            _lastBranchTaken = lastBranchTaken;
+            _pc = loop.BranchPc;
+            _sliceExited = true;
+            return IdleLoopOutcome.SliceExited;
+        }
+
+        _cycles = cycles;
+        _instructionsExecuted = instructions;
+        _lastBranchTaken = lastBranchTaken;
+        _pc = loop.StartPc;
+        _sliceExited = true;
+        return IdleLoopOutcome.SliceExited;
     }
 
     /// <summary>

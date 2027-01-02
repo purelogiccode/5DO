@@ -300,6 +300,83 @@ reduction pulled early as needed for G1), while items 3-6 stay in Phases 3-4. Ph
 success remains the G1 gate (Polystars and Total Vice >=0.85x with identical checksums),
 measured against the warm reference medians above (0.510x / 0.575x).
 
+## Phase 2 results - PO/TLB/translation recovery and idle-loop guard (2027-01-01)
+
+Local artifacts (gitignored): `artifacts/m2-bench/phase2/`. All runs were sequential
+Release headless runs on the reference host above.
+
+### Changes
+
+- **Block-level PO fetch guard:** each decoded block caches the validated translation
+  signature, PO-cache generation, and fetch LRU way/bit. Repeated block entries stop
+  re-running `TryLookupProtectionOnlyCache` and BAT `TranslateAddress` while state is
+  unchanged, and revalidate through the existing slow path on translation/PO/TLB/code
+  changes and checksum failures. This removes the dominant repeated fetch translation
+  cost observed in Phase 1.
+- **JIT data-memory fast paths:** JIT memory instructions compile identity direct-byte
+  paths and protection-only cache-validated paths with alignment/bounds/code-page guards
+  and slow-handler side exits. Inline-kind generation tracking invalidates/recompiles
+  host-only JIT delegates when translation context or bus observer state changes; no JIT
+  state is serialized and `DataMappingSensitive` state remains unchanged.
+- **Dispatch/validation hot path:** inlined `GetBlock`/`ValidateHashBlock` fast checks,
+  batched JIT PC/cycle/instruction bookkeeping with exact early-exit and fault counts,
+  and precompiled fast SPR/instruction helpers; the compile check remains off the
+  already-compiled path.
+- **Exact canonical `MSR[POW]` idle-loop fast path:** recognizes the OS idle loop
+  (`sync; mfmsr rN; oris rN,rN,POW; mtmsr rN; isync; b start`) from validated decoded
+  blocks, preserves exact cycle/instruction counts, slice overshoot, scheduler abort and
+  interrupt delivery/resume semantics, falls back to normal dispatch on any guard
+  mismatch, and is disabled while `--counters` is attached so counter profiles still
+  measure normal dispatch. Multi-block/other idle loops remain Phase 3 work.
+- **Threshold sweep (ledger item 2):** lowering `JitCompileThreshold` to 1,024 regressed
+  400-frame Polystars/Total Vice by ~5-10% (more short/cold blocks compiled); 65,536 was
+  neutral/slightly faster within noise, so 16,384 is retained. The interpreter remains
+  the oracle.
+- **State determinism:** cross-window branch-target link caching was measured and
+  reverted because it made serialized validation stamps depend on host cache history;
+  window-local links remain deterministic and save/resume state stays byte-identical.
+- **Added tests:** `IdleLoopFastPath_MatchesCounterPathIncludingInterrupts`,
+  `ProtectionOnly_BlockFetchGuardRevalidatesAfterTlbProtectionChange`, and
+  `RunCycles_RecompilesInlineMemoryWhenBusAccessObserverIsAttached` (in addition to the
+  existing M2 checkpoint/save-resume suite).
+
+### 5-run warm results (950-frame attract, reference host)
+
+| Workload | All-5 median | All-5 min-max | Warm-4 median | Warm-4 min-max | Warm-4 real-time | Checksum |
+|---|---:|---:|---:|---:|---:|---|
+| `polystar` attract 950 f | 15457.6 ms | 15212.3-15688.0 ms | 15402.8 ms | 15212.3-15688.0 ms | 1.039x | `400BC8E8:400BDB04:1DBCA925` |
+| `totlvice` attract 950 f | 13820.2 ms | 13677.8-14049.6 ms | 13831.3 ms | 13817.2-14049.6 ms | 1.157x | `4005BD68:40010F0C:BDE36783` |
+
+Raw per-run wall times (ms): Polystars `15568.6, 15688.0, 15348.0, 15457.6, 15212.3`;
+Total Vice `13677.8, 14049.6, 13820.2, 13817.2, 13842.5`. Emulated window is
+`16004.043 ms`. The first run is retained in the all-5 median; warm-4 excludes it per the
+Phase 1 protocol. Against the Phase 1 warm medians (31403.870 ms / 27816.062 ms) this is
+about 2.0x faster on both titles.
+
+### Phase 2 exit (G1)
+
+**G1: PASS.** Both 950-frame attract medians exceed 0.85x (Polystars 1.039x warm-4 /
+1.035x all-5; Total Vice 1.157x warm-4 / 1.158x all-5) with identical checksums
+(`400BC8E8:400BDB04:1DBCA925` and `4005BD68:40010F0C:BDE36783`). The full solution suite
+passes 4,187/4,187 tests (including the new idle-loop, PO fetch-guard, and bus-observer
+tests), `dotnet format --verify-no-changes` is clean, `jb inspectcode` reports zero
+warnings at WARNING severity, and machine state version 25 is unchanged. Profiling
+attributes 40.0% of remaining wall time to CPU1 non-TE + CPU2 dispatch/JIT/interpreter/
+validation work (Phase 3) and 58.3% to TE+DSPP execution (Phase 4), so Phase 3 proceeds in
+pure C# with no native-fallback escalation.
+
+### Remaining attribution after Phase 2
+
+Representative `--timings` run (Polystars 950 f, 15.53 s wall, ratio 1.0304x):
+TE execute 5.64 s (36.3% wall, nested in CPU1), DSPP 3.42 s (22.0%), CPU1 non-TE
+5.54 s (35.7%), CPU2 0.67 s (4.3%), scheduler 0.19 s (1.2%). CPU1 non-TE + CPU2 is
+40.0% of wall time (Phase 3 dispatch/JIT/interpreter/validation items); TE + DSPP is
+58.3% (Phase 4). Speedscope main-thread self time for a representative 950-frame run is led by
+`PowerPc602.RunToTime` 20.8% (dispatch/idle-loop guard validation), TE
+`WalkSpan`/`GetTextureColor`/`TextureBlend`/`DestinationBlend` ~36%, DSPP
+`ParseOperands`/`ExecuteOne`/`ExecuteArithmetic` and the inlined machine DSPP loop ~22%,
+`ExecuteBlock`/`ExecuteInstruction` ~5.5%, and dynamic JIT blocks ~4.6%.
+
 ### Ledger template (for later phases)
 
 | Commit | Date | Host | Scenario | Flags | Elapsed ms | ms/unit | Warm real-time | Checksum | Notes |

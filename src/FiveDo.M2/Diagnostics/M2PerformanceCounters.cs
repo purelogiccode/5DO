@@ -51,6 +51,21 @@ public sealed class M2CpuPerformanceCounters
     /// <summary>Gets the number of JIT self-loop block entries.</summary>
     public long JitSelfLoopEntries { get; internal set; }
 
+    /// <summary>Gets the number of local-next resolution attempts.</summary>
+    public long LocalChainAttempts { get; internal set; }
+
+    /// <summary>Gets the number of local-next attempts rejected by validity or mode checks.</summary>
+    public long LocalChainRejectedState { get; internal set; }
+
+    /// <summary>Gets the number of local-next attempts rejected because the branch does not allow chaining.</summary>
+    public long LocalChainRejectedModeChange { get; internal set; }
+
+    /// <summary>Gets the number of local-next attempts that resolved to no compatible block.</summary>
+    public long LocalChainRejectedNext { get; internal set; }
+
+    /// <summary>Gets the number of local-next attempts that resolved successfully.</summary>
+    public long LocalChainSuccesses { get; internal set; }
+
     /// <summary>Gets the total number of interpreter block entries.</summary>
     public long InterpreterBlockEntries { get; internal set; }
 
@@ -71,6 +86,18 @@ public sealed class M2CpuPerformanceCounters
 
     /// <summary>Gets the number of protection-only cache hits.</summary>
     public long PoCacheFastHits { get; internal set; }
+
+    /// <summary>Gets the number of protection-only cache hits with key=1 (LRU updates).</summary>
+    public long PoCacheKeyHits { get; internal set; }
+
+    /// <summary>Gets the number of protection-only cache hits with key=0 (identity bypass).</summary>
+    public long PoCacheKeylessHits { get; internal set; }
+
+    /// <summary>Gets the number of JIT blocks emitted with identity inline memory paths.</summary>
+    public long JitInlineIdentityBlocks { get; internal set; }
+
+    /// <summary>Gets the number of JIT blocks emitted with protection-only inline memory paths.</summary>
+    public long JitInlinePoBlocks { get; internal set; }
 
     /// <summary>Gets the number of virtual-TLB fast-path data hits.</summary>
     public long VtlbFastHits { get; internal set; }

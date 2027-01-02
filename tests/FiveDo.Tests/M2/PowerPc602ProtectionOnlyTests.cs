@@ -493,6 +493,34 @@ public sealed class PowerPc602ProtectionOnlyTests
     }
 
     [Fact]
+    public void ProtectionOnly_BlockFetchGuardRevalidatesAfterTlbProtectionChange()
+    {
+        PowerPc602 cpu = CreateCpu(out M2Memory memory);
+        cpu.Spr[SprHid0] = 0x81;
+        cpu.Sr[0] = 0x4000_0000; // Ks=1
+        memory.WriteUInt32(0x3000, DForm(0x0E, 5, 5, 1)); // addi r5,r5,1
+        memory.WriteUInt32(0x3004, 0x4BFF_FFFC); // b 0x3000
+        memory.WriteUInt32(0x0400, 0x4800_0000); // b . (ISI vector)
+        LoadTlb(cpu, memory, 0x3000, instruction: true, rpa: 0xEFFF_FFFF, way1: false);
+        cpu.Msr = 0x30; // IR + DR
+        cpu.Pc = 0x3000;
+        cpu.Gpr[5] = 0;
+
+        cpu.RunCycles(60_000);
+        Assert.True(cpu.Gpr[5] > 10_000);
+
+        LoadTlb(cpu, memory, 0x3000, instruction: true, rpa: 0xFFFF_FFFF, way1: false);
+        cpu.Msr = 0x30;
+        cpu.Pc = 0x3000;
+        cpu.Gpr[5] = 0;
+        cpu.RunCycles(8);
+
+        Assert.Equal(0u, cpu.Gpr[5]);
+        Assert.Equal(0x3000u, cpu.Srr0);
+        Assert.Equal(0x0400u, cpu.Pc);
+    }
+
+    [Fact]
     public void ProtectionOnly_StateRoundTripsArchitecturalTlbAndTgpr()
     {
         PowerPc602 cpu = CreateCpu(out M2Memory memory);

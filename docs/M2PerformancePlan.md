@@ -1,6 +1,6 @@
 # 3DO M2 Performance Plan (M2-B)
 
-**Status:** proposed work plan, 2027-01-01
+**Status:** Phases 0-2 complete (2027-01-01); G1 passed; Phase 3 next
 **Scope:** real-time arcade performance for the pure C# `FiveDo.M2` sibling core (`M2-B` in [ImplementationPlan.md](ImplementationPlan.md) §2.9)
 **Related:** [Create3doM2Core.md](Create3doM2Core.md) §10, [Compatibility.md](Compatibility.md) §10.41, [KnownIssues.md](KnownIssues.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`
 
@@ -168,23 +168,43 @@ guard/validation hoisting, and the under-threshold interpreter quick win), measu
 the warm reference medians (Polystars 0.510x, Total Vice 0.575x). Defer superblock/loop
 linking to Phase 3 and TE/DSPP to Phase 4.
 
-- [ ] Block-level guard for PO/TLB/translation state: validate at block entry (or
+- [x] Block-level guard for PO/TLB/translation state: validate at block entry (or
       sequence entry) against generation counters, compile the direct fast path, and side
-      exit on generation change instead of checking per instruction/access.
-- [ ] Compile data/fetch translation fast paths into JIT blocks (direct RAM access plus
+      exit on generation change instead of checking per instruction/access. Block-level PO
+      fetch guards cache the validated translation signature, PO-cache generation, and
+      fetch LRU way/bit; protection-only block entry avoids repeating
+      `TryLookupProtectionOnlyCache`/BAT `TranslateAddress` for unchanged state and
+      revalidates on translation/PO/TLB generation changes. Validation failure falls back
+      to the normal entry path/recompile.
+- [x] Compile data/fetch translation fast paths into JIT blocks (direct RAM access plus
       inline bounds/translation checks; call the slow path only on miss, MMU exception, or
-      PO transition).
-- [ ] Cache block physical mapping/TLB entries; remove remaining translation-signature
+      PO transition). JIT memory ops compile identity direct-byte paths and protection-only
+      cache-validated paths with alignment/bounds/code-page guards and slow-handler side
+      exits; the host-only inline-kind generation invalidates/recompiles delegates when
+      translation context or bus observer state changes without serializing JIT state.
+- [x] Cache block physical mapping/TLB entries; remove remaining translation-signature
       recomputation when unrelated `MSR` bits change; extend per-code-page write
-      generation validation to PO translation state.
-- [ ] Cover PO/TLB-heavy blocks in the JIT, or split them at guard side exits, so whole
-      blocks stop falling back to the interpreter.
-- [ ] Pull forward the measured under-threshold interpreter quick win: lower/replace the
+      generation validation to PO translation state. Fetch guards use the existing
+      translation signature and PO-cache generation; `MSR` changes outside
+      IR/DR/PR/AP602 do not refresh the translation signature. Code-page write generations
+      remain the checksum-validation authority.
+- [x] Cover PO/TLB-heavy blocks in the JIT, or split them at guard side exits, so whole
+      blocks stop falling back to the interpreter. Memory instruction specs carry width,
+      signedness, update, indexed and store metadata into JIT emission; unsupported or
+      guarded cases side-exit to the existing handlers instead of disabling whole-block JIT.
+- [x] Pull forward the measured under-threshold interpreter quick win: lower/replace the
       16,384-hit compile threshold or compile hot blocks earlier. Phase 1 counters show
       96-99% of interpreter block entries are below threshold while JIT compile cost is only
       3.3-10.5 ms per run; keep the interpreter as oracle and preserve deterministic state.
-- [ ] Keep JIT compile bookkeeping off the hot path for already-compiled blocks and tune
+      Measured threshold sweep (Polystars/Total Vice 400 f): 1,024 hits regressed ~5-10%
+      (more short/cold blocks compiled and delegate overhead), 65,536 was neutral/slightly
+      faster within noise, so 16,384 is retained; remaining interpreter entries are handled
+      by the exact idle-loop fast path or deferred to Phase 3 opcode coverage.
+- [x] Keep JIT compile bookkeeping off the hot path for already-compiled blocks and tune
       `JitCompileThreshold` only if measured warmup improves without compile-time cost.
+      Hot-path block lookup/checksum validation is inlined, pure-inline JIT instruction
+      groups batch PC/instruction/cycle bookkeeping, and the compile check remains behind
+      the null-delegate path; no threshold change was justified by the sweep.
 
 Guardrails: the interpreter remains the oracle; add/extend differential tests in
 `PowerPc602BlockJitTests` and `PowerPc602ProtectionOnlyTests` for every new guard and side
@@ -193,7 +213,18 @@ exit; MAME trace/checkpoint hashes must stay identical; no state-format change.
 **Exit (G1):** Polystars and Total Vice 950-frame attract ≥0.85x each with identical
 checksums and all tests passing, or the §7 early escalation triggers.
 
-### Phase 3 — JIT coverage, linking, and loop acceleration (5–10 days)
+**Phase 2 complete (2027-01-01):** G1 passed. Reference-host 950-frame attract medians of
+five Release headless runs (warm-4): Polystars 950 f warm-4 median 15402.8 ms (1.039x; all-5 median 15457.6 ms, 1.035x;
+warm range 15212.3-15688.0 ms; checksum `400BC8E8:400BDB04:1DBCA925`), Total Vice 950 f
+warm-4 median 13831.3 ms (1.157x; all-5 median 13820.2 ms, 1.158x; warm range
+13817.2-14049.6 ms; checksum `4005BD68:40010F0C:BDE36783`), about 2.0x faster than the
+Phase 1 warm medians. Full solution suite passes 4,187/4,187 tests (including new
+idle-loop, PO fetch-guard, and bus-observer differential tests); `dotnet format
+--verify-no-changes` and `jb inspectcode` are clean; state version 25 is unchanged.
+Speedscope/timings attribution: CPU1 non-TE + CPU2 is 40.0% of remaining wall time
+(Phase 3 dispatch/JIT/interpreter/validation), TE execute 36.3%, DSPP 22.0% (Phase 4).
+
+### Phase 3 - JIT coverage, linking, and loop acceleration (5-10 days)
 
 - [ ] Implement remaining JIT instruction support for hot unsupported opcodes measured in
       Phase 1; lower or replace the 16,384-hit compile threshold where measurements show

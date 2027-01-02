@@ -1,3 +1,5 @@
+using System;
+using System.Buffers.Binary;
 using FiveDo.Core;
 using FiveDo.M2;
 using FiveDo.M2.Cpu;
@@ -35,6 +37,30 @@ public sealed class M2PerformanceCounterTests
         Assert.True(timings.DsppMs > 0);
         Assert.True(timings.TimerMs.ContainsKey("bda-dac"));
         Assert.True(timings.AudioMs > 0);
+    }
+
+    [Fact]
+    public void IdleLoopFastPath_MatchesCounterPathIncludingInterrupts()
+    {
+        M2BoardConfig config = M2BoardConfig.CreatePolystar();
+        byte[] bootRom = CreateIdleLoopBootRom();
+        var plain = new M2Machine(config, bootRom);
+        var profiled = new M2Machine(config, bootRom);
+        ArmIdleLoopInterrupts(plain);
+        ArmIdleLoopInterrupts(profiled);
+        M2PerformanceCounters counters = profiled.EnablePerformanceCounters();
+        ulong target = M2Timing.FromMilliseconds(5);
+
+        plain.RunUntilTime(target);
+        profiled.RunUntilTime(target);
+
+        Assert.Equal(SaveState(plain), SaveState(profiled));
+        Assert.NotEqual(0u, plain.Cpu1.Msr & 0x0004_0000u);
+        Assert.NotEqual(0u, plain.Cpu2.Msr & 0x0004_0000u);
+        Assert.True(counters.Cpu1.InterruptDeliveries > 0);
+        Assert.True(counters.Cpu1.JitBlockEntries + counters.Cpu1.InterpreterBlockEntries > 0);
+        Assert.Equal(0L, plain.Cpu1.JitBlocksCompiled);
+        Assert.True(profiled.Cpu1.JitBlocksCompiled > 0);
     }
 
     [Fact]
@@ -79,6 +105,35 @@ public sealed class M2PerformanceCounterTests
         // 0x4800_0000: b . (spin at the reset vector offset 0x100).
         bootRom[0x100] = 0x48;
         return bootRom;
+    }
+
+    private static byte[] CreateIdleLoopBootRom()
+    {
+        var bootRom = new byte[0x600];
+        WriteWord(0x100, 0x6063_8040); // ori r3,r3,0x8040 (EE + IP)
+        WriteWord(0x104, 0x7C60_0124); // mtmsr r3
+        WriteWord(0x108, 0x4800_0018); // b 0x120
+        WriteWord(0x120, 0x7C00_04AC); // sync
+        WriteWord(0x124, 0x7FE0_00A6); // mfmsr r31
+        WriteWord(0x128, 0x67FF_0004); // oris r31,r31,4 (POW)
+        WriteWord(0x12C, 0x7FE0_0124); // mtmsr r31
+        WriteWord(0x130, 0x4C00_012C); // isync
+        WriteWord(0x134, 0x4BFF_FFEC); // b 0x120
+        WriteWord(0x500, 0x4C00_0064); // rfi
+        return bootRom;
+
+        void WriteWord(int offset, uint value)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(bootRom.AsSpan(offset, sizeof(uint)), value);
+        }
+    }
+
+    private static void ArmIdleLoopInterrupts(M2Machine machine)
+    {
+        M2Timer assertTimer = machine.Scheduler.CreateTimer("test-irq-a", _ => machine.Cpu1.SetExternalInterrupt(true));
+        M2Timer clearTimer = machine.Scheduler.CreateTimer("test-irq-b", _ => machine.Cpu1.SetExternalInterrupt(false));
+        assertTimer.ScheduleAt(20_000);
+        clearTimer.ScheduleAt(20_050);
     }
 
     private static byte[] SaveState(M2Machine machine)

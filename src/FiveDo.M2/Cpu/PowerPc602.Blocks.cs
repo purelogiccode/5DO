@@ -27,8 +27,12 @@ public sealed partial class PowerPc602
     private uint _codeWriteGeneration;
     private long _jitBlocksCompiled;
     private long _jitCompileTicks;
+    private JitMemoryInlineKind _memoryInlineKind;
+    private uint _memoryInlineKindGeneration;
+    private bool _memoryInlineKindValid;
     private uint _translationGeneration;
     private uint _translationSignature;
+    private IdleLoopInfo? _idleLoopInfo;
     private readonly byte[] _ramCodePageFlags;
     private readonly uint[] _ramCodePageWriteGeneration = new uint[RamCodePageCount];
     private const uint RamCodePageBase = M2Constants.MainRamBaseAddress >> 12;
@@ -121,6 +125,21 @@ public sealed partial class PowerPc602
         }
     }
 
+    private sealed class IdleLoopInfo
+    {
+        public uint Mode;
+        public uint StartPc;
+        public uint IsyncPc;
+        public uint BranchPc;
+        public int SysReg;
+        public DecodedBlock StartBlock = null!;
+        public DecodedBlock IsyncBlock = null!;
+        public DecodedBlock BranchBlock = null!;
+        public bool HasFetchTlb;
+        public uint FetchLruBit;
+        public bool FetchLruSet;
+    }
+
     private sealed class DecodedBlock
     {
         public DecodedBlock(
@@ -168,6 +187,16 @@ public sealed partial class PowerPc602
 
         public uint CachedTlbEntry { get; set; }
 
+        public bool FetchGuardValid { get; set; }
+
+        public uint FetchGuardSignature { get; set; }
+
+        public uint PoFetchGeneration { get; set; }
+
+        public uint PoFetchLruBit { get; set; }
+
+        public bool PoFetchLruSet { get; set; }
+
         public bool Invalid { get; set; }
 
         public DecodedBlock? LinearNextBlock { get; set; }
@@ -175,6 +204,10 @@ public sealed partial class PowerPc602
         public DecodedBlock? BranchTargetBlock { get; set; }
 
         public bool JitSelfLoop { get; set; }
+
+        public JitMemoryInlineKind JitInlineKind { get; set; }
+
+        public uint JitInlineGeneration { get; set; }
     }
 
     /// <summary>Gets the number of instruction blocks compiled to managed IL since construction.</summary>
@@ -354,6 +387,7 @@ public sealed partial class PowerPc602
         return _ramCodePageWriteGeneration[physicalPage - RamCodePageBase];
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private DecodedBlock GetBlock(uint pc)
     {
         M2CpuPerformanceCounters? counters = PerformanceCounters;
@@ -363,8 +397,30 @@ public sealed partial class PowerPc602
         }
 
         uint mode = CurrentMode();
-        ulong key = HashKey(mode, pc);
         int slot = CacheSlot(mode, pc);
+        DecodedBlock? cached = _blockCache[slot];
+        if (cached is not null
+            && !cached.Invalid
+            && cached.StartPc == pc
+            && cached.Mode == mode
+            && !cached.Window.Invalid
+            && ValidateHashBlock(cached))
+        {
+            if (counters is not null)
+            {
+                counters.BlockCacheHits++;
+            }
+
+            return cached;
+        }
+
+        return GetBlockSlow(pc, mode, slot);
+    }
+
+    private DecodedBlock GetBlockSlow(uint pc, uint mode, int slot)
+    {
+        M2CpuPerformanceCounters? counters = PerformanceCounters;
+        ulong key = HashKey(mode, pc);
         DecodedBlock? cached = _blockCache[slot];
         if (cached is not null && !cached.Invalid && cached.StartPc == pc && cached.Mode == mode && !cached.Window.Invalid)
         {
@@ -435,7 +491,21 @@ public sealed partial class PowerPc602
         throw new CpuException(ExceptionProgram, 0, 0);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool ValidateHashBlock(DecodedBlock block)
+    {
+        CompiledSequence sequence = block.Sequence;
+        if (block.TranslationSignature == _translationSignature
+            && (!sequence.ValidateChecksum
+                || (!sequence.ChecksumValidationPending && sequence.ChecksumGeneration == _codeWriteGeneration)))
+        {
+            return true;
+        }
+
+        return ValidateHashBlockSlow(block);
+    }
+
+    private bool ValidateHashBlockSlow(DecodedBlock block)
     {
         CompiledSequence sequence = block.Sequence;
         if (block.TranslationSignature != _translationSignature)
@@ -450,7 +520,8 @@ public sealed partial class PowerPc602
                 return false;
             }
 
-            if (physical != block.PhysicalStart || (block.DataMappingSensitive && !CanInlineRamMemory()))
+            if (physical != block.PhysicalStart
+                || (block.DataMappingSensitive && !CanInlineRamMemory()))
             {
                 return false;
             }
@@ -797,7 +868,9 @@ public sealed partial class PowerPc602
         {
             TranslationSignature = _translationSignature,
             JitLimit = allJit ? decoded.Length : 0,
-            TlbCheck = decoded.Length > 0 && decoded[0].ValidateTlb,
+            TlbCheck = decoded.Length > 0
+                && decoded[0].ValidateTlb
+                && (window.Mode & ModeDataTranslation) != 0,
             CachedTlbEntry = decoded.Length > 0 ? VtlbGetEntry(decoded[0].Pc >> VtlbPageShift) : 0,
         };
 
@@ -879,10 +952,266 @@ public sealed partial class PowerPc602
         return false;
     }
 
-    private DecodedBlock? ResolveLocalNext(DecodedBlock block, uint nextPc)
+    private bool TryGetIdleLoop(uint pc, out IdleLoopInfo loop, out int state)
+    {
+        uint mode = CurrentMode();
+        IdleLoopInfo? cached = _idleLoopInfo;
+        if (cached is not null
+            && cached.Mode == mode
+            && (pc == cached.StartPc || pc == cached.IsyncPc || pc == cached.BranchPc))
+        {
+            if (ValidateIdleLoop(cached))
+            {
+                loop = cached;
+                state = pc == cached.StartPc ? 0 : pc == cached.IsyncPc ? 1 : 2;
+                return true;
+            }
+
+            _idleLoopInfo = null;
+        }
+
+        if (!TryDetectIdleLoop(mode, pc, out IdleLoopInfo? detected)
+            || !ValidateIdleLoop(detected))
+        {
+            loop = null!;
+            state = 0;
+            return false;
+        }
+
+        _idleLoopInfo = detected;
+        loop = detected;
+        state = pc == detected.StartPc ? 0 : pc == detected.IsyncPc ? 1 : 2;
+        return true;
+    }
+
+    private bool TryDetectIdleLoop(uint mode, uint pc, [NotNullWhen(true)] out IdleLoopInfo? loop)
+    {
+        loop = null;
+        uint[] candidates = [pc, unchecked(pc - 16), unchecked(pc - 20)];
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            uint startPc = candidates[i];
+            if (i > 0 && startPc == pc)
+            {
+                continue;
+            }
+
+            if (!TryValidateIdleLoopBlocks(mode, startPc, out IdleLoopInfo? candidate))
+            {
+                continue;
+            }
+
+            if (pc != candidate.StartPc && pc != candidate.IsyncPc && pc != candidate.BranchPc)
+            {
+                continue;
+            }
+
+            loop = candidate;
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool TryValidateIdleLoopBlocks(uint mode, uint startPc, [NotNullWhen(true)] out IdleLoopInfo? loop)
+    {
+        loop = null;
+        if (!_blocksByPc.TryGetValue(HashKey(mode, startPc), out DecodedBlock? startBlock)
+            || !_blocksByPc.TryGetValue(HashKey(mode, unchecked(startPc + 16)), out DecodedBlock? isyncBlock)
+            || !_blocksByPc.TryGetValue(HashKey(mode, unchecked(startPc + 20)), out DecodedBlock? branchBlock))
+        {
+            return false;
+        }
+
+        if (startBlock.Mode != mode
+            || isyncBlock.Mode != mode
+            || branchBlock.Mode != mode
+            || !startBlock.IsSequenceStart
+            || !isyncBlock.IsSequenceStart
+            || !branchBlock.IsSequenceStart
+            || startBlock.StartPc != startPc
+            || isyncBlock.StartPc != unchecked(startPc + 16)
+            || branchBlock.StartPc != unchecked(startPc + 20))
+        {
+            return false;
+        }
+
+        DecodedInstruction[] startInstructions = startBlock.Instructions;
+        if (startInstructions.Length != 4)
+        {
+            return false;
+        }
+
+        if (startInstructions[0].Pc != startPc
+            || startInstructions[0].Raw != 0x7C00_04ACu
+            || startInstructions[0].Cycles != 1
+            || startInstructions[0].TimingOp != PpcTimingOp.Normal)
+        {
+            return false;
+        }
+
+        uint mfmsrRaw = startInstructions[1].Raw;
+        if ((mfmsrRaw >> 26) != 0x1F
+            || ((mfmsrRaw >> 1) & 0x3FF) != 0x053)
+        {
+            return false;
+        }
+
+        int sysReg = (int)((mfmsrRaw >> 21) & 0x1F);
+        if (mfmsrRaw != (0x7C00_00A6u | ((uint)sysReg << 21))
+            || startInstructions[1].Pc != unchecked(startPc + 4)
+            || startInstructions[1].Cycles != 1
+            || startInstructions[1].TimingOp != PpcTimingOp.Normal)
+        {
+            return false;
+        }
+
+        uint orisExpected = 0x6400_0000u | ((uint)sysReg << 21) | ((uint)sysReg << 16) | 4u;
+        if (startInstructions[2].Raw != orisExpected
+            || startInstructions[2].Pc != unchecked(startPc + 8)
+            || startInstructions[2].Cycles != 1
+            || startInstructions[2].TimingOp != PpcTimingOp.Normal)
+        {
+            return false;
+        }
+
+        uint mtmsrExpected = 0x7C00_0124u | ((uint)sysReg << 21);
+        if (startInstructions[3].Raw != mtmsrExpected
+            || startInstructions[3].Pc != unchecked(startPc + 12)
+            || startInstructions[3].Cycles != 1
+            || startInstructions[3].TimingOp != PpcTimingOp.Mtmsr
+            || !startInstructions[3].BlockEnd)
+        {
+            return false;
+        }
+
+        DecodedInstruction[] isyncInstructions = isyncBlock.Instructions;
+        if (isyncInstructions.Length != 1
+            || isyncInstructions[0].Pc != unchecked(startPc + 16)
+            || isyncInstructions[0].Raw != 0x4C00_012Cu
+            || isyncInstructions[0].Cycles != 1
+            || isyncInstructions[0].TimingOp != PpcTimingOp.Normal
+            || !isyncInstructions[0].EndsSequence
+            || !isyncInstructions[0].BlockEnd)
+        {
+            return false;
+        }
+
+        DecodedInstruction[] branchInstructions = branchBlock.Instructions;
+        if (branchInstructions.Length != 1)
+        {
+            return false;
+        }
+
+        DecodedInstruction branch = branchInstructions[0];
+        if (branch.Pc != unchecked(startPc + 20)
+            || (branch.Raw >> 26) != 0x12
+            || (branch.Raw & 3u) != 0
+            || BranchTargetPc(branch.Raw, branch.Pc) != startPc
+            || branch.Cycles != 0
+            || branch.TimingOp != PpcTimingOp.Branch
+            || !branch.UnconditionalBranch
+            || !branch.EndsSequence
+            || !branch.BlockEnd)
+        {
+            return false;
+        }
+
+        loop = new IdleLoopInfo
+        {
+            Mode = mode,
+            StartPc = startPc,
+            IsyncPc = unchecked(startPc + 16),
+            BranchPc = unchecked(startPc + 20),
+            SysReg = sysReg,
+            StartBlock = startBlock,
+            IsyncBlock = isyncBlock,
+            BranchBlock = branchBlock,
+        };
+        return true;
+    }
+
+    private bool ValidateIdleLoop(IdleLoopInfo loop)
+    {
+        if (loop.StartBlock.Invalid
+            || loop.StartBlock.Window.Invalid
+            || loop.IsyncBlock.Invalid
+            || loop.IsyncBlock.Window.Invalid
+            || loop.BranchBlock.Invalid
+            || loop.BranchBlock.Window.Invalid
+            || loop.StartBlock.Mode != loop.Mode
+            || loop.IsyncBlock.Mode != loop.Mode
+            || loop.BranchBlock.Mode != loop.Mode
+            || !_blocksByPc.TryGetValue(HashKey(loop.Mode, loop.StartPc), out DecodedBlock? currentStart)
+            || !ReferenceEquals(currentStart, loop.StartBlock)
+            || !_blocksByPc.TryGetValue(HashKey(loop.Mode, loop.IsyncPc), out DecodedBlock? currentIsync)
+            || !ReferenceEquals(currentIsync, loop.IsyncBlock)
+            || !_blocksByPc.TryGetValue(HashKey(loop.Mode, loop.BranchPc), out DecodedBlock? currentBranch)
+            || !ReferenceEquals(currentBranch, loop.BranchBlock))
+        {
+            return false;
+        }
+
+        if (!ValidateHashBlock(loop.StartBlock)
+            || !ValidateHashBlock(loop.IsyncBlock)
+            || !ValidateHashBlock(loop.BranchBlock))
+        {
+            return false;
+        }
+
+        bool startTlb = loop.StartBlock.TlbCheck;
+        bool isyncTlb = loop.IsyncBlock.TlbCheck;
+        bool branchTlb = loop.BranchBlock.TlbCheck;
+        if (startTlb != isyncTlb || startTlb != branchTlb)
+        {
+            return false;
+        }
+
+        if (!startTlb)
+        {
+            loop.HasFetchTlb = false;
+            loop.FetchLruBit = 0;
+            loop.FetchLruSet = false;
+            return true;
+        }
+
+        if (!IsProtectionOnlyMode()
+            || !loop.StartBlock.FetchGuardValid
+            || !loop.IsyncBlock.FetchGuardValid
+            || !loop.BranchBlock.FetchGuardValid
+            || loop.StartBlock.FetchGuardSignature != _translationSignature
+            || loop.IsyncBlock.FetchGuardSignature != _translationSignature
+            || loop.BranchBlock.FetchGuardSignature != _translationSignature
+            || loop.StartBlock.PoFetchGeneration != _poCacheGeneration
+            || loop.IsyncBlock.PoFetchGeneration != _poCacheGeneration
+            || loop.BranchBlock.PoFetchGeneration != _poCacheGeneration)
+        {
+            return false;
+        }
+
+        uint lruBit = loop.StartBlock.PoFetchLruBit;
+        bool lruSet = loop.StartBlock.PoFetchLruSet;
+        if (loop.IsyncBlock.PoFetchLruBit != lruBit
+            || loop.IsyncBlock.PoFetchLruSet != lruSet
+            || loop.BranchBlock.PoFetchLruBit != lruBit
+            || loop.BranchBlock.PoFetchLruSet != lruSet)
+        {
+            return false;
+        }
+
+        loop.HasFetchTlb = true;
+        loop.FetchLruBit = lruBit;
+        loop.FetchLruSet = lruSet;
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private DecodedBlock? TryResolveLocalNextFast(DecodedBlock block, uint nextPc)
     {
         CompiledWindow window = block.Window;
-        if (window.Invalid || block.Invalid || block.TranslationSignature != _translationSignature
+        if (window.Invalid
+            || block.Invalid
+            || block.TranslationSignature != _translationSignature
             || window.Mode != CurrentMode())
         {
             return null;
@@ -891,6 +1220,67 @@ public sealed partial class PowerPc602
         DecodedInstruction last = block.Instructions[^1];
         if (last.CanChangeModes && last.TimingOp != PpcTimingOp.Mtmsr)
         {
+            return null;
+        }
+
+        DecodedBlock? next;
+        if (last.TimingOp is PpcTimingOp.Branch or PpcTimingOp.BranchConditional)
+        {
+            next = _lastBranchTaken ? block.BranchTargetBlock : block.LinearNextBlock;
+        }
+        else if (last.TimingOp == PpcTimingOp.RegisterBranch)
+        {
+            if (_lastBranchTaken)
+            {
+                return null;
+            }
+
+            next = block.LinearNextBlock;
+        }
+        else
+        {
+            next = block.LinearNextBlock;
+        }
+
+        if (next is null
+            || next.Invalid
+            || next.Window.Invalid
+            || next.StartPc != nextPc)
+        {
+            return null;
+        }
+
+        return next;
+    }
+
+    private DecodedBlock? ResolveLocalNext(DecodedBlock block, uint nextPc)
+    {
+        M2CpuPerformanceCounters? counters = PerformanceCounters;
+        if (counters is not null)
+        {
+            counters.LocalChainAttempts++;
+        }
+
+        CompiledWindow window = block.Window;
+        if (window.Invalid || block.Invalid || block.TranslationSignature != _translationSignature
+            || window.Mode != CurrentMode())
+        {
+            if (counters is not null)
+            {
+                counters.LocalChainRejectedState++;
+            }
+
+            return null;
+        }
+
+        DecodedInstruction last = block.Instructions[^1];
+        if (last.CanChangeModes && last.TimingOp != PpcTimingOp.Mtmsr)
+        {
+            if (counters is not null)
+            {
+                counters.LocalChainRejectedModeChange++;
+            }
+
             return null;
         }
 
@@ -906,7 +1296,17 @@ public sealed partial class PowerPc602
             || next.Window.Invalid
             || next.StartPc != nextPc)
         {
+            if (counters is not null)
+            {
+                counters.LocalChainRejectedNext++;
+            }
+
             return null;
+        }
+
+        if (counters is not null)
+        {
+            counters.LocalChainSuccesses++;
         }
 
         return next;
@@ -1449,7 +1849,7 @@ public sealed partial class PowerPc602
                 TranslationSignature = translationSignatures[blockIndex],
                 Invalid = (blockFlags[blockIndex] & 0x01) != 0,
                 DataMappingSensitive = (blockFlags[blockIndex] & 0x02) != 0,
-                TlbCheck = instructions[0].ValidateTlb,
+                TlbCheck = instructions[0].ValidateTlb && (window.Mode & ModeDataTranslation) != 0,
                 JitLimit = allJit ? instructions.Length : 0,
             };
             sequence.Blocks.Add(block);

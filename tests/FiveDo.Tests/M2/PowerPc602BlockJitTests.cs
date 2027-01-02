@@ -220,6 +220,51 @@ public sealed class PowerPc602BlockJitTests
     }
 
     [Fact]
+    public void RunCycles_RecompilesInlineMemoryWhenBusAccessObserverIsAttached()
+    {
+        uint[] program =
+        [
+            Addi(3, 0, 0),
+            Addis(4, 0, 0x4000),
+            Ori(4, 4, 0x2000),
+            Addi(5, 0, 50_000),
+            LoadWord(6, 4, 0),
+            StoreWord(6, 4, 8),
+            Addi(5, 5, -1),
+            CompareImmediate(0x0A, 0, 5, 0),
+            BranchConditional(4, 2, -16),
+            Branch(0),
+        ];
+
+        var bus = new M2Bus { ZeroFillUnmapped = true };
+        var ram = new M2Memory(0x10000);
+        WriteProgram(ram, program);
+        bus.Map(RamBase, (uint)ram.Size, ram, "program");
+        var cpu = new PowerPc602(bus, ram)
+        {
+            Pc = ProgramAddress,
+            Msr = 0,
+        };
+
+        cpu.RunCycles(1_000_000);
+        Assert.True(cpu.JitBlocksCompiled > 0);
+        Assert.Equal(0u, ram.ReadUInt32(0x2008));
+
+        int observed = 0;
+        bus.AccessObserver = (_, _, _) => observed++;
+        ram.WriteUInt32(0x2000, 0x1234_5678);
+        ram.WriteUInt32(0x2008, 0);
+        cpu.Pc = ProgramAddress;
+        cpu.Gpr[3] = 0;
+        cpu.Gpr[4] = RamBase + 0x2000;
+        cpu.Gpr[5] = 10_000;
+        cpu.RunCycles(200_000);
+
+        Assert.True(observed > 0);
+        Assert.Equal(0x1234_5678u, ram.ReadUInt32(0x2008));
+    }
+
+    [Fact]
     public void SharedCodePageFlags_InvalidateUnchangedPeerBlocks()
     {
         var ram = new M2Memory(0x10000);

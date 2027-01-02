@@ -158,12 +158,20 @@ public sealed partial class PowerPc602
             return false;
         }
 
+        bool protection = (entry & PoCacheProtectionBit) != 0;
+
         if (PerformanceCounters is { } counters)
         {
             counters.PoCacheFastHits++;
+            if ((entry & PoCacheKeyBit) != 0)
+            {
+                counters.PoCacheKeyHits++;
+            }
+            else
+            {
+                counters.PoCacheKeylessHits++;
+            }
         }
-
-        bool protection = (entry & PoCacheProtectionBit) != 0;
         bool key = (entry & PoCacheKeyBit) != 0;
         if (key)
         {
@@ -206,6 +214,7 @@ public sealed partial class PowerPc602
         {
             _poItlbCache = new uint[VtlbEntryCount];
             _poDtlbCache = new uint[VtlbEntryCount];
+            RefreshMemoryInlineKind();
         }
 
         uint flags = (protection ? PoCacheProtectionBit : 0u)

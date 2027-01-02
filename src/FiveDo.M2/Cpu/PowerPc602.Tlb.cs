@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using FiveDo.Core;
 
 namespace FiveDo.M2.Cpu;
@@ -39,6 +40,7 @@ public sealed partial class PowerPc602
 
     private void FlushVtlbDynamic()
     {
+        RefreshMemoryInlineKind();
         InvalidateProtectionOnlyCache();
         if (_vtlbTable is null || _vtlbLive is null)
         {
@@ -90,6 +92,58 @@ public sealed partial class PowerPc602
 
         entry |= 1u << (int)intention;
         table[pageIndex] = entry;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool TryFastValidatePoDataAccess(uint effectiveAddress, bool isWrite)
+    {
+        uint[]? cache = _poDtlbCache;
+        if (cache is null)
+        {
+            return false;
+        }
+
+        uint entry = cache[effectiveAddress >> VtlbPageShift];
+        if ((entry >> (int)PoCacheGenerationShift) != _poCacheGeneration)
+        {
+            return false;
+        }
+
+        bool protection = (entry & PoCacheProtectionBit) != 0;
+        if (isWrite && !protection)
+        {
+            return false;
+        }
+
+        bool key = (entry & PoCacheKeyBit) != 0;
+        if (PerformanceCounters is { } counters)
+        {
+            counters.PoCacheFastHits++;
+            if (key)
+            {
+                counters.PoCacheKeyHits++;
+            }
+            else
+            {
+                counters.PoCacheKeylessHits++;
+            }
+        }
+
+        if (key)
+        {
+            int way = (entry & PoCacheWayBit) != 0 ? 1 : 0;
+            uint bit = 1u << (int)((effectiveAddress >> 17) & 0xFu);
+            if (way == 0)
+            {
+                _dtlbLruMask |= bit;
+            }
+            else
+            {
+                _dtlbLruMask &= ~bit;
+            }
+        }
+
+        return true;
     }
 
     private uint TranslateDataAddress(uint effectiveAddress, bool isWrite)
@@ -149,19 +203,56 @@ public sealed partial class PowerPc602
         return (entry & 0xFFFF_F000u) | (effectiveAddress & 0x0000_0FFFu);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool CheckAndRefillBlockTlb(DecodedBlock block, out bool recompile)
     {
         recompile = false;
-        if (!block.TlbCheck || (block.Mode & ModeDataTranslation) == 0)
+        if (block.FetchGuardValid
+            && block.FetchGuardSignature == _translationSignature
+            && block.PoFetchGeneration == _poCacheGeneration)
         {
+            if (block.PoFetchLruBit != 0)
+            {
+                if (block.PoFetchLruSet)
+                {
+                    _itlbLruMask |= block.PoFetchLruBit;
+                }
+                else
+                {
+                    _itlbLruMask &= ~block.PoFetchLruBit;
+                }
+            }
+
             return true;
         }
 
+        return CheckAndRefillBlockTlbSlow(block, out recompile);
+    }
+
+    private bool CheckAndRefillBlockTlbSlow(DecodedBlock block, out bool recompile)
+    {
+        recompile = false;
         if (IsProtectionOnlyMode())
         {
             if (!TryLookupProtectionOnlyCache(instruction: true, block.StartPc, M2CpuAccessType.Fetch))
             {
                 _ = TranslateAddress(block.StartPc, M2CpuAccessType.Fetch);
+            }
+
+            block.FetchGuardValid = true;
+            block.FetchGuardSignature = _translationSignature;
+            block.PoFetchGeneration = _poCacheGeneration;
+            block.PoFetchLruBit = 0;
+            uint[]? cache = _poItlbCache;
+            if (cache is not null)
+            {
+                uint entry = cache[block.StartPc >> VtlbPageShift];
+                if ((entry >> (int)PoCacheGenerationShift) == _poCacheGeneration
+                    && (entry & PoCacheKeyBit) != 0)
+                {
+                    block.PoFetchLruBit = 1u << (int)((block.StartPc >> 17) & 0xFu);
+                    block.PoFetchLruSet = (entry & PoCacheWayBit) == 0;
+                }
             }
 
             return true;
