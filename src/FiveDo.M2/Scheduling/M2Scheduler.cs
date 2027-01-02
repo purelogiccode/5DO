@@ -67,9 +67,13 @@ public sealed class M2Scheduler : IM2Stateful
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool ConsumeAbortRequest()
     {
-        bool aborted = _abortPending;
+        if (!_abortPending)
+        {
+            return false;
+        }
+
         _abortPending = false;
-        return aborted;
+        return true;
     }
 
     /// <summary>Gets the number of registered timers.</summary>

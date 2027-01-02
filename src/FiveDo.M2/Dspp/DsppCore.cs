@@ -799,14 +799,14 @@ internal sealed class DsppCore : IM2Stateful
                 return 0;
             case 6:
                 {
-                    int extraCycles = ParseOperands(1);
+                    int extraCycles = ParseOperandsFast(1);
                     WriteDataWord(_op & PcMask, ReadNextOperand());
                     return extraCycles;
                 }
 
             case 7:
                 {
-                    int extraCycles = ParseOperands(1);
+                    int extraCycles = ParseOperandsFast(1);
                     WriteDataWord(ReadDataWord(_op & PcMask), ReadNextOperand());
                     return extraCycles;
                 }
@@ -825,7 +825,7 @@ internal sealed class DsppCore : IM2Stateful
             addr = ReadDataWord(addr);
         }
 
-        int extraCycles = ParseOperands(1);
+        int extraCycles = ParseOperandsFast(1);
         WriteDataWord(addr, ReadNextOperand());
         return extraCycles;
     }
@@ -935,7 +935,7 @@ internal sealed class DsppCore : IM2Stateful
             numops++;
         }
 
-        int extraCycles = ParseOperands((int)numops);
+        int extraCycles = ParseOperandsFast((int)numops);
 
         int mulRes = 0;
         if (muxa == 3 || muxb == 3)
@@ -1117,6 +1117,37 @@ internal sealed class DsppCore : IM2Stateful
         }
 
         return extraCycles;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int ParseOperandsFast(int numops)
+    {
+        uint templateKey = unchecked((uint)(_pc - 1)) & PcMask;
+        OperandTemplate? template = _operandTemplates[templateKey];
+        if (template is not null
+            && template.Revision == _codeRevision
+            && template.NumOps == numops
+            && template.StaticOperands is { } staticOperands)
+        {
+            _opidx = 0;
+            Operand[] destination = _operands;
+            for (int i = 0; i < staticOperands.Length; i++)
+            {
+                destination[i] = staticOperands[i];
+            }
+
+            int wordCount = template.WordCount;
+            _pc = unchecked((ushort)(_pc + wordCount));
+            _tclock = unchecked((ushort)(_tclock - wordCount));
+            if (template.StaticWriteback != int.MinValue)
+            {
+                _writeback = template.StaticWriteback;
+            }
+
+            return wordCount;
+        }
+
+        return ParseOperands(numops);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]

@@ -883,14 +883,37 @@ public sealed partial class M2TriangleEngine
                     kind = 9;
                 }
             }
+            else if (s.PerspectiveOff)
+            {
+                kind = 7;
+            }
+            else if (s.PointSimple && s.BlendMode == 7)
+            {
+                kind = 13;
+            }
+            else if (s.BilinearSimple && s.BlendMode == 7)
+            {
+                kind = 14;
+            }
+            else if (s.BilinearSimple && s.BlendMode == 3)
+            {
+                kind = 15;
+            }
             else
             {
-                kind = s.PerspectiveOff ? (byte)7 : (byte)8;
+                kind = 8;
             }
         }
-        else if (!s.TextureEnabled && s.ShadingEnabled && !s.ZEnabled)
+        else if (!s.TextureEnabled && s.ShadingEnabled)
         {
-            kind = s.BlendMode == 2 ? (byte)10 : (byte)11;
+            if (!s.ZEnabled)
+            {
+                kind = s.BlendMode == 2 ? (byte)10 : (byte)11;
+            }
+            else
+            {
+                kind = s.BlendMode == 2 ? (byte)12 : (byte)0;
+            }
         }
         else
         {
@@ -981,6 +1004,18 @@ public sealed partial class M2TriangleEngine
                 break;
             case 11:
                 WalkSpanShadedSolid(y, xs, xe, r, g, b, a);
+                break;
+            case 12:
+                WalkSpanShadedSolidZ(y, xs, xe, r, g, b, a, w);
+                break;
+            case 13:
+                WalkSpanShadedTexturedPerspectiveZPointBlend7(y, xs, xe, r, g, b, a, uw, vw, w);
+                break;
+            case 14:
+                WalkSpanShadedTexturedPerspectiveZBilinearBlend7(y, xs, xe, r, g, b, a, uw, vw, w);
+                break;
+            case 15:
+                WalkSpanShadedTexturedPerspectiveZBilinearBlend3(y, xs, xe, r, g, b, a, uw, vw, w);
                 break;
             default:
                 WalkSpanGeneral(y, xs, xe, r, g, b, a, uw, vw, w);
@@ -1086,6 +1121,105 @@ public sealed partial class M2TriangleEngine
         }
         _db[DbStatus] = destStatus;
         _statTexelReads += unchecked((uint)count);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void WalkSpanShadedSolidZ(
+        uint y,
+        uint xs,
+        uint xe,
+        int r,
+        int g,
+        int b,
+        int a,
+        uint w)
+    {
+        byte fastDest = _spanContext.FastDest;
+        if (fastDest == 0)
+        {
+            WalkSpanShadedSolidZCore<DestinationBlendWriter0>(y, xs, xe, r, g, b, a, w);
+        }
+        else if (fastDest == 1)
+        {
+            WalkSpanShadedSolidZCore<DestinationBlendWriter1>(y, xs, xe, r, g, b, a, w);
+        }
+        else if (fastDest == 3)
+        {
+            WalkSpanShadedSolidZCore<DestinationBlendWriter3>(y, xs, xe, r, g, b, a, w);
+        }
+        else if (fastDest == 4)
+        {
+            WalkSpanShadedSolidZCore<DestinationBlendWriter4>(y, xs, xe, r, g, b, a, w);
+        }
+        else if (fastDest == 5)
+        {
+            WalkSpanShadedSolidZCore<DestinationBlendWriter5>(y, xs, xe, r, g, b, a, w);
+        }
+        else
+        {
+            WalkSpanShadedSolidZCore<DestinationBlendWriterGeneral>(y, xs, xe, r, g, b, a, w);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void WalkSpanShadedSolidZCore<TWriter>(
+        uint y,
+        uint xs,
+        uint xe,
+        int r,
+        int g,
+        int b,
+        int a,
+        uint w)
+        where TWriter : struct, IDestinationBlendWriter
+    {
+        ref readonly SpanContext s = ref _spanContext;
+        ref readonly DestinationPipeline destinationPipeline = ref _destinationPipeline;
+        int stepR = s.StepR;
+        int stepG = s.StepG;
+        int stepB = s.StepB;
+        int stepA = s.StepA;
+        uint stepW = s.StepW;
+        uint stepX = s.StepX;
+        int depthShift = s.DepthShiftValue;
+        int count = stepX == 1u ? (int)(xe - xs) : (int)(xs - xe);
+        bool skipShadeClamp = RangeWithin(r, stepR, count, 0x0007_FFFF)
+            && RangeWithin(g, stepG, count, 0x0007_FFFF)
+            && RangeWithin(b, stepB, count, 0x0007_FFFF)
+            && RangeWithin(a, stepA, count, 0x0007_FFFF);
+        bool skipWClamp = RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
+        uint destStatus = _db[DbStatus];
+        while (xs != xe)
+        {
+            uint w16 = ((w >> depthShift) >> 7) & 0xFFFF;
+            var texout = new Rgba
+            {
+                R = unchecked((byte)(r >> 11)),
+                G = unchecked((byte)(g >> 11)),
+                B = unchecked((byte)(b >> 11)),
+                A = unchecked((byte)(a >> 11)),
+            };
+            TWriter.Write(this, in destinationPipeline, xs, y, w16, texout, 0, ref destStatus);
+            r = unchecked(r + stepR);
+            g = unchecked(g + stepG);
+            b = unchecked(b + stepB);
+            a = unchecked(a + stepA);
+            w = unchecked(w + stepW);
+            xs = unchecked(xs + stepX);
+            if (!skipShadeClamp)
+            {
+                r = ClampColor(r);
+                g = ClampColor(g);
+                b = ClampColor(b);
+                a = ClampColor(a);
+            }
+
+            if (!skipWClamp)
+            {
+                w = ClampUnsignedAsSigned(w, 0x007F_FFFF);
+            }
+        }
+        _db[DbStatus] = destStatus;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -2602,6 +2736,86 @@ public sealed partial class M2TriangleEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void WalkSpanShadedTexturedPerspectiveZPointBlend7(
+        uint y,
+        uint xs,
+        uint xe,
+        int r,
+        int g,
+        int b,
+        int a,
+        uint uw,
+        uint vw,
+        uint w)
+    {
+        byte fastDest = _spanContext.FastDest;
+        if (fastDest == 0)
+        {
+            WalkSpanShadedTexturedPerspectiveZMode7PointCore<DestinationBlendWriter0>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (fastDest == 1)
+        {
+            WalkSpanShadedTexturedPerspectiveZMode7PointCore<DestinationBlendWriter1>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (fastDest == 3)
+        {
+            WalkSpanShadedTexturedPerspectiveZMode7PointCore<DestinationBlendWriter3>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (fastDest == 4)
+        {
+            WalkSpanShadedTexturedPerspectiveZMode7PointCore<DestinationBlendWriter4>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (fastDest == 5)
+        {
+            WalkSpanShadedTexturedPerspectiveZMode7PointCore<DestinationBlendWriter5>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else
+        {
+            WalkSpanShadedTexturedPerspectiveZMode7PointCore<DestinationBlendWriterGeneral>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void WalkSpanShadedTexturedPerspectiveZBilinearBlend7(
+        uint y,
+        uint xs,
+        uint xe,
+        int r,
+        int g,
+        int b,
+        int a,
+        uint uw,
+        uint vw,
+        uint w)
+    {
+        byte fastDest = _spanContext.FastDest;
+        if (fastDest == 0)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<DestinationBlendWriter0>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (fastDest == 1)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<DestinationBlendWriter1>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (fastDest == 3)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<DestinationBlendWriter3>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (fastDest == 4)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<DestinationBlendWriter4>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (fastDest == 5)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<DestinationBlendWriter5>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<DestinationBlendWriterGeneral>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<TWriter>(
         uint y,
         uint xs,
@@ -2788,6 +3002,46 @@ public sealed partial class M2TriangleEngine
 
         _db[DbStatus] = destStatus;
         _statTexelReads += unchecked((uint)count * 4u);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void WalkSpanShadedTexturedPerspectiveZBilinearBlend3(
+        uint y,
+        uint xs,
+        uint xe,
+        int r,
+        int g,
+        int b,
+        int a,
+        uint uw,
+        uint vw,
+        uint w)
+    {
+        byte fastDest = _spanContext.FastDest;
+        if (fastDest == 0)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<DestinationBlendWriter0>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (fastDest == 1)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<DestinationBlendWriter1>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (fastDest == 3)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<DestinationBlendWriter3>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (fastDest == 4)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<DestinationBlendWriter4>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (fastDest == 5)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<DestinationBlendWriter5>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<DestinationBlendWriterGeneral>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -3256,15 +3510,8 @@ public sealed partial class M2TriangleEngine
             return false;
         }
 
-        if (count == 1)
-        {
-            return start >= 0 && start <= max;
-        }
-
         long end = start + ((long)step * (count - 1));
-        long low = Math.Min(start, end);
-        long high = Math.Max(start, end);
-        return low >= 0 && high <= max;
+        return (uint)start <= (ulong)max && (ulong)end <= (ulong)max;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
