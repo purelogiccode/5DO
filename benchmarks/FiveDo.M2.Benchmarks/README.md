@@ -30,7 +30,7 @@ dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release -- --mode polyst
 
 # Regression/checksum gate against the committed reference baseline
 dotnet run --project benchmarks/FiveDo.M2.Benchmarks -c Release -- --mode all --json `
-  --baseline benchmarks/FiveDo.M2.Benchmarks/baselines/m2-perf-2027-01-01-win-x64.json --threshold 0.15
+  --baseline benchmarks/FiveDo.M2.Benchmarks/baselines/m2-perf-2027-01-02-win-x64.json --threshold 0.15
 ```
 
 Options:
@@ -109,11 +109,11 @@ gate timing runs; `--timings` is also profiling-only.
 
 ## Reference host
 
-The committed baseline JSON (`baselines/m2-perf-2027-01-01-win-x64.json`) was captured
-sequentially on:
+The final committed baseline JSON (`baselines/m2-perf-2027-01-02-win-x64.json`) was
+captured sequentially on:
 
 - **CPU:** AMD Ryzen 9 7900 12-Core Processor (12 cores / 24 logical processors)
-- **RAM:** 31 GB
+- **RAM:** 31 GB visible
 - **OS:** Windows 11 Pro 10.0.26300 (Windows 10.0.26300 reported by .NET)
 - **Runtime:** .NET 11.0.1 (SDK 11.0.100)
 - **Power plan:** High performance
@@ -122,7 +122,9 @@ Measurement protocol: Release build, no debugger, sequential runs (no concurrent
 or benchmark), warmups where applicable, and the `--baseline` gate compares `msPerUnit` and
 checksums. The committed baseline JSON is a single reference pass per scenario; formal gate
 runs should repeat each scenario 5 times and compare medians. Host timing is noisy; always
-record the host and runtime with new numbers.
+record the host and runtime with new numbers. The earlier 2027-01-01 baseline
+(`baselines/m2-perf-2027-01-01-win-x64.json`) is retained as the historical
+pre-optimization regression reference.
 
 ## Measured baseline (reference host, 2027-01-01)
 
@@ -641,3 +643,88 @@ Short synthetic reruns after the second pass showed host background-load varianc
   0 warnings.
 - All §5 frame-hash anchors and benchmark checksums unchanged; the `heatof11` B harness
   checksum remains `ED58B97D` as documented above.
+
+## Phase 5 final acceptance (2027-01-02)
+
+Final five-run sequential sweep on the reference host above with the Release build at
+commit `ca654750` (local artifacts `artifacts/m2-bench/phase5/final-sweep/`). This section
+supersedes the earlier Phase 4 and post-Phase-4 tables above. Every gated scenario is
+above the 1.15x headroom target: medians span **1.3176x-2.6372x** and the worst single
+run is **1.3056x** real time. All frame hashes and benchmark checksums are unchanged.
+
+| Scenario | Window | Emulated ms | Median ms | Min-max ms | Real-time | Checksum |
+|---|---|---:|---:|---:|---:|---|
+| `polystar` A (boot/attract 950 f) | 0-16 s | 16004.043 | 7123.9 | 6963.6-7220.2 | **2.2465x** | `400BC8E8:400BDB04:1DBCA925` |
+| `polystar` B (Stage 1 gameplay) | 28-42 s | 14000 | 7228.7 | 7128.5-7415.2 | **1.9367x** | `400C11B8:400C0DD0:727BC213` |
+| `totlvice` A (boot/attract 950 f) | 0-16 s | 16004.043 | 7334.6 | 7245.6-7585.6 | **2.1820x** | `4005BD68:40010F0C:BDE36783` |
+| `totlvice` B (STORE ROBBERY) | 28-40 s | 12000 | 6161.4 | 5960.5-6203.2 | **1.9476x** | `400115A0:40010F08:1A1A395F` |
+| `btltryst` A (attract/FMV) | 0-22 s | 22000 | 11116.7 | 11087.0-11266.2 | **1.9790x** | `4001164C:40010F74:7AE1E4BA` |
+| `btltryst` B (select/VS/Stage 1) | 22-30 s | 8000 | 6071.5 | 5936.1-6099.5 | **1.3176x** | `4001164C:40010F78:A9D9EAAA` |
+| `heatof11` A (attract/team select) | 0-24 s | 24000 | 12017.5 | 11516.2-12142.0 | **1.9971x** | `400DB29C:40010F74:E253CA9C` |
+| `heatof11` B (Brazil through kickoff) | 24-65 s | 41000 | 24928.7 | 24777.0-26360.8 | **1.6447x** | `4001164C:40010F74:ED58B97D` |
+| `heatof11` C (Japan path) | 56-70 s | 14000 | 10536.4 | 10475.9-10723.0 | **1.3287x** | `4001164C:40010F74:B2B8BEEC` |
+| `evilngt` attract/start | 0-44 s | 44000 | 16684.1 | 16645.8-17013.1 | **2.6372x** | `4001164C:40010F74:A2FAC9C9` |
+| `evilngt` gameplay (light gun) | 44-65 s | 21000 | 11392.2 | 11158.2-11510.4 | **1.8434x** | `40059D20:40010F74:918E673F` |
+| `hellngt` attract/start | 0-44 s | 44000 | 20977.7 | 20189.0-21075.5 | **2.0975x** | `40011650:40010F74:A0C08FB5` |
+| `hellngt` gameplay (light gun) | 44-65 s | 21000 | 12286.8 | 12071.8-12356.6 | **1.7091x** | `40011650:40010F74:C586889E` |
+
+Final five-run medians improved 4.9-12.5% in wall time versus Phase 4 on every scenario.
+Cold 0-to-window-end boot passes at the same commit: Polystars 0-42 s 20072.3 ms
+(**2.0924x**, `727BC213`), Total Vice 0-40 s 17367.8 ms (**2.3031x**, `1A1A395F`), Battle
+Tryst 0-30 s 16615.4 ms (**1.8056x**, `A9D9EAAA`), Heat of Eleven Brazil 0-65 s
+36209.1 ms (**1.7951x**, `ED58B97D`), Heat of Eleven Japan 0-70 s 39820.5 ms
+(**1.7579x**, `B2B8BEEC`), Evil Night 0-65 s 27265.5 ms (**2.3840x**, `918E673F`), Hell
+Night 0-65 s 32037.0 ms (**2.0289x**, `C586889E`).
+
+### Final synthetic 5-run medians (reference host)
+
+| Workload | Median | Min-max | Throughput / ratio | Checksum |
+|---|---:|---:|---:|---|
+| `cpu` 10M cycles | 53.80 ms | 53.47-55.54 ms | ~169.0 MIPS | `40001010:6A5A2920` |
+| `te/solid-shaded` 60 f | 26.39 ms | 25.52-40.00 ms | 0.440 ms/frame | `FFB39FFD889D3139` |
+| `te/textured-point` 30 f | 9.28 ms | 8.83-14.49 ms | 0.309 ms/frame | `9A2AD1A03311AB86` |
+| `machine/synthetic-busy-loop` 180 f | 533.10 ms | 527.89-565.28 ms | **5.69x** real time | `FFF00118:FFF00118:C0CA990` |
+
+Synthetic allocations remain 0 B for CPU, 95,960 B for the cold default-warmup machine
+run, 508,024 B for solid TE, and 31,864 B for textured TE. The final synthetic sweep ran
+amid intermittent host background load; clean single runs were CPU 53.47 ms
+(~170.0 MIPS), solid 25.52 ms, textured 8.83 ms, and machine 527.89 ms (**5.74x**) with
+the same checksums.
+
+### Phase 5 validation
+
+- **Build and tests:** Debug and Release solution builds 0 warnings/0 errors; full Debug
+  and Release suites 4,193/4,193; M2 filter 268/268 including save/resume byte equality
+  and all frame-hash anchors. State version 31 unchanged.
+- **Formatting and analysis:** `dotnet format --verify-no-changes` clean;
+  `jb inspectcode --severity=WARNING` 0 results.
+- **Media-free CLI selftest:** `FiveDo.Cli selftest --json` 21/21 checks including 6/6
+  M2 checks (`m2 board catalog resolves`, state/container round-trips, input profile
+  mapping, input-script parse, storage paths).
+- **M2 save/resume smoke:** `m2 smoke --frames 30 --json` passed verified/match for all
+  six sets (`polystar`, `totlvice`, `btltryst`, `heatof11`, `evilngt`, `hellngt`).
+- **Bundles:** win-x64 ZIP and linux-x64 tar.gz built from commit `ca654750`
+  (self-contained single-file apphosts, no PDB or non-packaging XML files,
+  `docs/M2-Notices.md` present). The extracted Windows bundle reported `5DO 1.28.3`,
+  passed CLI selftest 21/21 (6/6 M2) and frontend `--smoke-test`
+  (`FRONTEND SMOKE OK 1.28.3`). The linux-x64 bundle under WSL Ubuntu 24.04 + Xvfb
+  reported `5DO 1.28.3`, passed CLI selftest 21/21 (6/6 M2), and wrote
+  `FRONTEND SMOKE OK 1.28.3`.
+- **Desktop runner/audio pacing:** a headless harness exercised the desktop
+  `M2SessionRunner` core thread with frame and `M2CoreAudioSink` callbacks and OpenAL Soft's
+  null output device (the automated Windows session exposes no default playback endpoint)
+  for Polystars and Total Vice after a 4 s warmup over 10 s. Polystars paced 608 fields at
+  59.373 fields/s (**1.0002x** of 59.36 Hz), with 44,105.5 audio frames/s, 0 dropped
+  samples, 0 underruns, 0 AL errors, and 94,433 non-zero audio frames (11.3 s CD-DA title
+  track). Total Vice paced 591 fields at 58.885 fields/s (**0.9920x**), with 43,691.7
+  audio frames/s and 0 dropped samples/0 underruns/0 AL errors. Both kept real-time pacing
+  without audio queue starvation.
+- **Baseline gate:** `baselines/m2-perf-2027-01-02-win-x64.json` captures one reference
+  pass per synthetic and local 950-frame attract workload; its checksums match and the
+  `--baseline` gate passes with `--threshold 0.15`. The six local 950-frame attract modes
+  ran in 6.88-7.75 s wall (2.06-2.33x).
+- **Remaining gaps:** `M2-A` deeper gameplay/audio/NVRAM and World Soccer Championship
+  JAA DEVICE CHECK media; `M2-C` decision-gated TE/CDE/VDU hardware extensions; `M2-D`
+  release-tag five-bundle publication evidence; `M2-E` home card-media/PAL edges. Cross-block
+  superblock/direct-call linking remains deferred; native fallback was rejected by G2. A
+  real-device M2 desktop audio soak was not run on this automated session.

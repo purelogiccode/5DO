@@ -1,5 +1,30 @@
 # Project Status and Next Steps
 
+**2027-01-02, 3DO M2 `M2-B` performance gate closed:**
+The final five-run acceptance sweep at commit `ca654750` on the reference host (Ryzen 9
+7900, 31 GB visible RAM, Windows 11 build 26300, .NET 11.0.1, High performance) put all 13
+gated scenarios at **1.3176x-2.6372x** median real time, with the worst single run at
+**1.3056x**: Polystars A 2.2465x / B 1.9367x, Total Vice A 2.1820x / B 1.9476x, Battle
+Tryst A 1.9790x / B 1.3176x, Heat of Eleven A 1.9971x / B 1.6447x / C 1.3287x, Evil
+Night attract 2.6372x / gameplay 1.8434x, and Hell Night attract 2.0975x / gameplay
+1.7091x. Cold boot-to-window passes are 1.7579x-2.3840x with every frame hash/checksum
+unchanged. Synthetic five-run medians are CPU 53.80 ms (~169.0 MIPS; clean best 53.47 ms /
+~170.0 MIPS), solid TE 26.39 ms (best 25.52 ms), textured TE 9.28 ms (best 8.83 ms), and
+machine 533.10 ms / 5.69x (best 527.89 ms / 5.74x). The final regression baseline is
+`benchmarks/FiveDo.M2.Benchmarks/baselines/m2-perf-2027-01-02-win-x64.json` (the
+2027-01-01 baseline remains for history). Validation: Debug and Release builds 0
+warnings/0 errors, Debug and Release suites **4,193/4,193** (M2 268/268), `dotnet format`
+clean, `jb inspectcode --severity=WARNING` 0 results, state version 31 unchanged, CLI
+`selftest` 21/21 (6/6 M2 checks), `m2 smoke` save/resume match on all six sets,
+win-x64/linux-x64 bundle smoke (CLI selftest 6/6 M2, frontend `FRONTEND SMOKE OK 1.28.3`,
+`docs/M2-Notices.md`, no PDB/XML), and desktop `M2SessionRunner`/audio pacing of 1.0002x
+(Polystars) and 0.9920x (Total Vice) with 0 dropped samples/0 underruns/0 AL errors on
+OpenAL Soft's null device (no default playback endpoint in the automated session).
+Remaining work is outside `M2-B`: `M2-A` deeper title/NVRAM and World Soccer JAA media,
+`M2-C` decision-gated hardware extensions, `M2-D` release-tag five-bundle evidence, and
+`M2-E` home card-media/PAL edges; optional cross-block superblock/direct-call linking is
+deferred and a real-device desktop M2 audio soak was not run.
+
 **2027-01-01, 3DO M2 sibling core merged into `master`:**
 The pure C# `FiveDo.M2` sibling core is merged into `master` (branch
 `research/3do-m2-core` merged and deleted; integration/CI commit `c7bb66fb`) with

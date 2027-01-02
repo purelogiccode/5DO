@@ -185,8 +185,8 @@ bundles; see [Create3doM2Core.md](docs/Create3doM2Core.md) and
 | Version | `1.28.3` (released 2026-12-27) |
 | Validated platform | **Windows x64, Linux x64, and macOS arm64 GPU**; Linux arm64 and Windows arm64 pass runtime smoke |
 | Build/publish targets | Windows/Linux x64+arm64 and macOS arm64 (DMG); Intel macOS is unsupported |
-| Automated tests | **4,090 tests** on `master` (includes **246 M2 tests**) |
-| 3DO M2 sibling core | Merged into `master`: pure C# `FiveDo.M2` (state version 30), all six Konami arcade sets at attract/gameplay checkpoints, Battle Tryst FMV, home FZ-35S prototype boot; integrated into desktop UI, CLI, library, diagnostics, and the five-bundle release workflows; deeper title and performance work remains open |
+| Automated tests | **4,193 tests** on `master` (includes **268 M2 tests**) |
+| 3DO M2 sibling core | Merged into `master`: pure C# `FiveDo.M2` (state version 31), all six Konami arcade sets at attract/gameplay checkpoints, Battle Tryst FMV, home FZ-35S prototype boot; integrated into desktop UI, CLI, library, diagnostics, and the five-bundle release workflows; `M2-B` performance gate closed 2027-01-02 with every gated scenario at **1.3176x-2.6372x** median real time; deeper title/media work remains under `M2-A`/`M2-C`/`M2-D`/`M2-E` |
 | Optical media | 1,366 local CHDs opened and track-probed; **496 unique titles fully sector-verified**; 26-case BIOS matrix; 3 audio-only CHDs; `disc audio` exports CD-DA to WAV; physical Red Book CD-DA verified on a real drive |
 | Disc containers | ISO, BIN, CUE+BIN, CHD (parent/child), CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, and ISO/BIN/CUE+BIN inside ZIP/7z |
 | Save states | Per-game `<save>/<GAMEID>/slot-NN.*` directories with legacy migration, ten numbered slots plus a rolling autosave with validated startup resume; manual slots are never overwritten |

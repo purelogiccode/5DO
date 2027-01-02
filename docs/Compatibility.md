@@ -18,7 +18,9 @@ and integrated into the 5DO desktop UI, CLI, library scanner, diagnostics, and a
 release-bundle workflows. It is on `master` for the next release and is not part of the
 already-published v1.28.3 bundles. Six Konami M2 arcade sets reach attract/gameplay
 checkpoints with save/resume parity and the FZ-35S/prototype track boots signed home
-media; deeper title/performance work remains open; see §10.41 and
+media; the `M2-B` performance gate closed on 2027-01-02 with every gated scenario at
+≥1.31x median real time (268 M2 tests, 4,193 solution tests, state version 31), while
+deeper title/media work remains under `M2-A`/`M2-C`/`M2-D`/`M2-E`; see §10.41 and
 [Create3doM2Core.md](Create3doM2Core.md).
 
 **Previous release (2026-12-22):** v1.28.2 fixes ReShade overlay mouse input on the
@@ -2359,7 +2361,8 @@ The published 1.28.3 Linux tarball SHA-256 values are
 
 The pure C# `FiveDo.M2` sibling core is merged into `master` (branch
 `research/3do-m2-core` merged and deleted; integration/CI commit `c7bb66fb`; 246 M2
-tests, 4,090 solution tests, machine state version 30) and is validated with local
+tests, 4,090 solution tests, machine state version 30 at merge; current `master` has 268
+M2 tests, 4,193 solution tests, and state version 31) and is validated with local
 user-supplied MAME sets/CHDs, home BIOS, and prototype media; no copyrighted media is
 committed and media-gated tests skip cleanly when absent. Desktop integration is
 shipped on `master`: **File > Boot 3DO M2 Set...** loads a ROM ZIP
@@ -2394,11 +2397,11 @@ behavioral references only.
 
 | Konami M2 set | Validated on the C# core | Remaining |
 |---|---|---|
-| `polystar` - Tobe! Polystars | Boot/attract through 15 s pixel-identical to MAME; coin/start/stage 1 gameplay; save/resume and audio checkpoints | Deeper gameplay/NVRAM persistence; real-time headroom (~0.48x on the 2027-01-01 local snapshot) |
-| `totlvice` - Total Vice (EBA) | Attract, level select, STORE ROBBERY gameplay and YMZ/DSPP/CD-DA audio through 40 s with MAME parity; regional AAB/JAD/UAC/AAC/EAC shared stop points and save/resume | Regional dumps/protection and long-run gameplay/audio transitions; deeper NVRAM; real-time headroom (~0.52x) |
-| `btltryst` — Battle Tryst | Attract/gameplay; MPEG-1 FMV from ~15.2 s (~30 pictures/s, zero decode errors) and FMV checkpoints; character select/VS/Stage 1 gameplay; service-menu BOOKKEEPING clock; 15–18 s opening audio | Remaining service pages, longer audio, deeper gameplay, NVRAM persistence |
-| `heatof11` — Heat of Eleven '98 | Attract; Brazil and Japan team-select paths through match kickoff (dual-CPU interleave fix); service-menu SYSTEM CLOCK; 40–65 s audio hashes | Moving-gameplay MAME audio parity once input-frame injection is exact; remaining service pages/longer gameplay |
-| `evilngt` / `hellngt` — Evil Night / Hell Night | Attract; coin/start, Course Select, Chapter 1, light-gun gameplay/reload/continue/game-over (through 80 s / 104 s); service-menu SYSTEM CLOCK; 40–65 s audio captures (Evil aligned ~0.99; Hell no-trigger exact through 55–57.5 s) | Richer aim/P2 reload behavior, 512x384 ArcRes gameplay checks, longer audio windows |
+| `polystar` - Tobe! Polystars | Boot/attract through 15 s pixel-identical to MAME; coin/start/stage 1 gameplay; save/resume and audio checkpoints; 2027-01-02 M2-B A 2.25x / B 1.94x | Deeper gameplay/NVRAM persistence |
+| `totlvice` - Total Vice (EBA) | Attract, level select, STORE ROBBERY gameplay and YMZ/DSPP/CD-DA audio through 40 s with MAME parity; regional AAB/JAD/UAC/AAC/EAC shared stop points and save/resume; 2027-01-02 M2-B A 2.18x / B 1.95x | Regional dumps/protection and long-run gameplay/audio transitions; deeper NVRAM |
+| `btltryst` — Battle Tryst | Attract/gameplay; MPEG-1 FMV from ~15.2 s (~30 pictures/s, zero decode errors) and FMV checkpoints; character select/VS/Stage 1 gameplay; service-menu BOOKKEEPING clock; 15–18 s opening audio; 2027-01-02 M2-B A 1.98x / B 1.32x | Remaining service pages, longer audio, deeper gameplay, NVRAM persistence |
+| `heatof11` — Heat of Eleven '98 | Attract; Brazil and Japan team-select paths through match kickoff (dual-CPU interleave fix); service-menu SYSTEM CLOCK; 40–65 s audio hashes; 2027-01-02 M2-B A 2.00x / B 1.64x / C 1.33x | Moving-gameplay MAME audio parity once input-frame injection is exact; remaining service pages/longer gameplay |
+| `evilngt` / `hellngt` — Evil Night / Hell Night | Attract; coin/start, Course Select, Chapter 1, light-gun gameplay/reload/continue/game-over (through 80 s / 104 s); service-menu SYSTEM CLOCK; 40–65 s audio captures (Evil aligned ~0.99; Hell no-trigger exact through 55–57.5 s); 2027-01-02 M2-B Evil 2.64x/1.84x, Hell 2.10x/1.71x | Richer aim/P2 reload behavior, 512x384 ArcRes gameplay checks, longer audio windows |
 | `World Soccer Championship JAA` | Raw cue/bin with Heat board config pins DEVICE CHECK (`VER.: JAA`) and black-screen checkpoints at 5/10/12 s | Matching boot/protection media or shared stopping-point confirmation |
 
 Home FZ-35S / prototype track: the verified FZ-35S BIOS boots through DIPIR, OperaFS,
@@ -2412,17 +2415,31 @@ Wait` screen; `imsa racing.chd` is a 16-byte-shifted dump and Oldsmobile disc 1 
 missing/nodump. Physical/signed MicroCard/PCMCIA media validation, host-side pad audio
 routing, PAL/vertical interpolation, and EEPROM/NVRAM behavior remain open.
 
-Performance: the 2027-01-01 `M2-B` pass improved the synthetic machine from 2.61 s to
-2.10 s for 180 frames (`1.44x` real time), Polystars 950 frames from 40.44 s to 33.59 s
-(`0.476x`, hash `1DBCA925`), and Total Vice 950 frames to 30.49 s (`0.525x`); the
-earlier ~0.91-0.95x/~1.10x figures predate the PO/MMU work. All arcade titles remain
-below real time in the current local snapshot (Evil Night, Hell Night, Heat of Eleven,
-and World Soccer 30 s runs are roughly 59-79 s wall in the 2026-12-31 measurements);
-interpreter fallback around PO/TLB-heavy paths and idle-loop dispatch remain open
-targets. Full evidence, hashes, oracle commands, and gaps:
-[Create3doM2Core.md](Create3doM2Core.md),
-[M2MpegDesign.md](M2MpegDesign.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`,
-`tools/m2-oracle/README.md`, and `tests/FiveDo.Tests/M2/`.
+Performance (2027-01-02 `M2-B` closed): the final five-run acceptance sweep on the
+reference host (Ryzen 9 7900, 31 GB visible RAM, Windows 11 build 26300, .NET 11.0.1,
+High performance) puts every gated scenario at **1.3176x-2.6372x** median real time,
+with the worst single run at **1.3056x**: Polystars A 2.2465x / B 1.9367x, Total Vice A
+2.1820x / B 1.9476x, Battle Tryst A 1.9790x / B 1.3176x, Heat of Eleven A 1.9971x / B
+1.6447x / C 1.3287x, Evil Night attract 2.6372x / gameplay 1.8434x, Hell Night attract
+2.0975x / gameplay 1.7091x. Cold boot-to-window passes are 1.7579x-2.3840x with unchanged
+frame hashes/checksums. Synthetic five-run medians are CPU 53.80 ms (~169.0 MIPS; clean
+best 53.47 ms / ~170.0 MIPS), solid TE 26.39 ms (best 25.52 ms), textured TE 9.28 ms
+(best 8.83 ms), and machine 533.10 ms / 5.69x (best 527.89 ms / 5.74x). Full Debug and
+Release suites pass 4,193/4,193 (M2 268/268), format/InspectCode are clean, state version
+31 and save/resume bytes are unchanged, CLI `selftest` passes 21/21 (6/6 M2 checks),
+`m2 smoke` save/resume matches on all six sets, win-x64/linux-x64 bundles pass CLI and
+frontend smoke, and the desktop `M2SessionRunner`/audio bridge kept 1.0002x (Polystars)
+and 0.9920x (Total Vice) pacing with 0 dropped samples and 0 underruns on OpenAL Soft's
+null device. The final regression baseline is
+`benchmarks/FiveDo.M2.Benchmarks/baselines/m2-perf-2027-01-02-win-x64.json`; the earlier
+2027-01-01 snapshot figures (0.48x/0.52x) are superseded. Remaining gaps are outside
+`M2-B`: `M2-A` deeper title/NVRAM and World Soccer JAA DEVICE CHECK media, `M2-C`
+decision-gated TE/CDE/VDU hardware extensions, `M2-D` release-tag five-bundle evidence,
+`M2-E` home card-media/PAL edges, deferred cross-block superblock/direct-call linking,
+and no real-device desktop M2 audio soak. Full evidence, hashes, oracle commands, and
+gaps: [Create3doM2Core.md](Create3doM2Core.md), [M2MpegDesign.md](M2MpegDesign.md),
+`benchmarks/FiveDo.M2.Benchmarks/README.md`, `tools/m2-oracle/README.md`, and
+`tests/FiveDo.Tests/M2/`.
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

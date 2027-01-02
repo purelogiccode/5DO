@@ -1,6 +1,6 @@
 # 3DO M2 Performance Plan (M2-B)
 
-**Status:** Phases 0-4 complete (2027-01-02); post-Phase-4 optimization follow-up complete; G1 and G2 passed; Phase 5 next
+**Status:** Phases 0-5 complete (2027-01-02); G1 and G2 passed; M2-B closed with all gated scenarios ≥1.31x median and ≥1.30x worst single run
 **Scope:** real-time arcade performance for the pure C# `FiveDo.M2` sibling core (`M2-B` in [ImplementationPlan.md](ImplementationPlan.md) §2.9)
 **Related:** [Create3doM2Core.md](Create3doM2Core.md) §10, [Compatibility.md](Compatibility.md) §10.41, [KnownIssues.md](KnownIssues.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`
 
@@ -37,10 +37,10 @@ offload, and a native rewrite unless the §7 gate is met.
 - **Reference host:** the current dev x64 host used for the 2027-01-01 numbers. Freeze
   its CPU model, core/thread count, RAM, OS build, .NET version, and power plan in the
   baseline JSON and benchmark README.
-- **Minimum host (to finalize in Phase 5):** provisional target is a 4+ core x64 desktop
-  from ~2021 or newer (Ryzen 5 5600 / Core i5-11400 class), 16 GB RAM, .NET 11, Release
-  build, default tiered JIT/PGO. Measurements are not tuned to one machine only; if
-  available, one second x64 host is recorded as a sanity check.
+- **Minimum host (finalized in Phase 5 as a recommendation, not a measured gate):** 4+
+  core x64 desktop from ~2021 or newer (Ryzen 5 5600 / Core i5-11400 class), 16 GB RAM,
+  .NET 11, Release build, default tiered JIT/PGO. Only the reference host was measured for
+  the final acceptance sweep; a second x64 host was not available.
 - **Protocol:** Release build; no debugger attached; run benchmarks sequentially with no
   parallel build/test; one warmup; median of 5 runs per scenario. Record ms/frame,
   real-time ratio, checksum, and allocated bytes. Local-media runs use gitignored media
@@ -352,21 +352,47 @@ version 31 and all checksums/anchors unchanged.
 
 ### Phase 5 — Validation, documentation, and closure (3–5 days)
 
-- [ ] Final 5-run acceptance sweep on the reference host; record minimum-host/second-host
+- [x] Final 5-run acceptance sweep on the reference host; record minimum-host/second-host
       result if available.
-- [ ] Run release gates: Release build, full test suite, `dotnet format` verify,
+- [x] Run release gates: Release build, full test suite, `dotnet format` verify,
       InspectCode warning gate, M2 media-free selftests, bundle smoke (Windows + Linux at
       minimum), desktop smoke with real-time Polystars and one additional title, audio
       pacing check.
-- [ ] Commit the final baseline JSON; update [Compatibility.md](Compatibility.md) §10.41,
+- [x] Commit the final baseline JSON; update [Compatibility.md](Compatibility.md) §10.41,
       [KnownIssues.md](KnownIssues.md), [Status.md](Status.md), `ImplementationPlan.md`
       M2-B, and the benchmark README table with per-title results, host spec, and
       remaining non-arcade gaps.
-- [ ] Verify state version/determinism unchanged (or bump the state version only if
+- [x] Verify state version/determinism unchanged (or bump the state version only if
       serialization genuinely changed, which this plan does not expect).
 
 **Exit:** M2-B done-when line satisfied; plan closed or remaining gaps explicitly
 documented.
+
+**Phase 5 complete (2027-01-02): exit met; M2-B closed.** Final five-run acceptance
+sweep at commit `ca654750` on the reference host measured 1.3176x-2.6372x median across
+all 13 gated scenarios (worst single run 1.3056x): Polystars A 2.2465x / B 1.9367x, Total
+Vice A 2.1820x / B 1.9476x, Battle Tryst A 1.9790x / B 1.3176x, Heat of Eleven A 1.9971x /
+B 1.6447x / C 1.3287x, Evil Night attract 2.6372x / gameplay 1.8434x, Hell Night attract
+2.0975x / gameplay 1.7091x. Cold boot-to-window passes are 1.7579x-2.3840x. Synthetic
+five-run medians are CPU 53.80 ms (~169.0 MIPS; clean best 53.47 ms / ~170.0 MIPS), solid
+TE 26.39 ms (clean best 25.52 ms), textured TE 9.28 ms (clean best 8.83 ms), and machine
+533.10 ms / 5.69x (clean best 527.89 ms / 5.74x). Final baseline JSON:
+`benchmarks/FiveDo.M2.Benchmarks/baselines/m2-perf-2027-01-02-win-x64.json` (passes the
+`--baseline` gate at 15%; the 2027-01-01 baseline remains for history). No second x64
+host was available for the optional minimum-host check. Release gates passed: Debug and
+Release builds 0 warnings/0 errors, Debug and Release suites 4,193/4,193, M2 268/268,
+format clean, InspectCode 0 warnings, CLI selftest 21/21 (6/6 M2 checks), `m2 smoke`
+save/resume match on all six sets, and win-x64/linux-x64 bundle smoke (CLI selftest and
+frontend `--smoke-test`, no PDB/XML, `docs/M2-Notices.md` present). The desktop
+`M2SessionRunner`/`M2CoreAudioSink` pacing check after 4 s warmup over 10 s measured
+Polystars 59.373 fields/s (1.0002x) / 44,105.5 audio frames/s and Total Vice 58.885
+fields/s (0.9920x) / 43,691.7 audio frames/s, both with 0 dropped samples, 0 underruns,
+and 0 AL errors on OpenAL Soft's null device (no default playback endpoint in the
+automated session). State version 31, determinism, save/resume bytes, and all checkpoints
+are unchanged. Residual gaps are outside M2-B: `M2-A` title depth/NVRAM and World Soccer
+JAA media, `M2-C` decision-gated hardware extensions, `M2-D` release-tag bundle evidence,
+`M2-E` home media/PAL edges, plus deferred cross-block superblock/direct-call linking and
+no real-device desktop audio soak.
 
 ---
 

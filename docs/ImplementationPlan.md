@@ -1,9 +1,9 @@
 # 5DO Implementation Plan
 
-**Snapshot:** 2027-01-01
+**Snapshot:** 2027-01-02
 **Release:** v1.28.3 (3DO baseline; crash-report and dependency maintenance)
-**M2 status:** pure C# 3DO M2 sibling core merged into `master` on 2027-01-01 (`research/3do-m2-core` branch merged and deleted); state version 30; desktop/CLI/library/diagnostics/bundle integration shipped; release-tag five-bundle evidence remains open.
-**Suite:** 4,090/4,090 (includes 246 M2 tests)
+**M2 status:** pure C# 3DO M2 sibling core merged into `master` on 2027-01-01 (`research/3do-m2-core` branch merged and deleted); state version 31; desktop/CLI/library/diagnostics/bundle integration shipped; `M2-B` performance gate closed 2027-01-02 (all gated scenarios ≥1.31x median); release-tag five-bundle evidence remains open.
+**Suite:** 4,193/4,193 (includes 268 M2 tests)
 
 This is the single plan and completed-feature record for both the 3DO emulator and the
 `FiveDo.M2` sibling core on `master` (merged from `research/3do-m2-core`). Open work is listed first. Each
@@ -27,11 +27,11 @@ measurement.
    into `master` and tracked in §2.9/§4.8. Landed: PPC602 interpreter/JIT/MMU,
    BDA/VDU/TE/audio/CDE/MPEG, all six Konami arcade attract/gameplay checkpoints, the
    home FZ-35S/prototype boot track, and M2-D desktop/CLI/library/diagnostics/bundle
-   integration (CI five-bundle build passed on `c7bb66fb`). Remaining: `M2-D` release-tag
-   five-bundle publication/evidence, `M2-A` deeper per-title gameplay/service/NVRAM
-   validation, `M2-B` performance on non-Polystars/Total-Vice titles, `M2-E` home
-   card-media/PAL edges, and decision-gated `M2-C`. See
-   [Create3doM2Core.md](Create3doM2Core.md).
+   integration (CI five-bundle build passed on `c7bb66fb`). `M2-B` performance closed on
+   2027-01-02 with every gated scenario at 1.3176x-2.6372x median (worst single run
+   1.3056x). Remaining: `M2-D` release-tag five-bundle publication/evidence, `M2-A`
+   deeper per-title gameplay/service/NVRAM validation, `M2-E` home card-media/PAL edges,
+   and decision-gated `M2-C`. See [Create3doM2Core.md](Create3doM2Core.md).
 2. **Architecture hardening (P0, complete 2026-12-20):** `ARCH-01` through `ARCH-10` are
    complete (§4.7). The review fixes landed on `master` (merged from
    `feat/architecture-hardening`), with tests and documentation recorded in §4.7.
@@ -226,8 +226,8 @@ neither is current work.
 
 ### 2.9 P1/P2 — 3DO M2 sibling core (merged on `master`)
 
-The pure C# `FiveDo.M2` sibling core is merged into `master` (state version 30; the
-`research/3do-m2-core` branch was merged and deleted on 2027-01-01). Design boundaries,
+The pure C# `FiveDo.M2` sibling core is merged into `master` (current state version 31;
+the `research/3do-m2-core` branch was merged and deleted on 2027-01-01). Design boundaries,
 hardware notes, evidence, and per-title detail remain in
 [Create3doM2Core.md](Create3doM2Core.md). Rules: no ROMs, BIOS files, CHDs, game assets,
 source archives, or local captures in tracked files (keep user media under the gitignored
@@ -302,7 +302,7 @@ reference only; bump `M2Machine` state versions with round-trip tests.
   - Done when: per-title workstream A/C/D exit criteria are met and user-facing status is
     recorded in [Compatibility.md](Compatibility.md) and [KnownIssues.md](KnownIssues.md).
 
-- [ ] **M2-B - Performance and benchmark gate** - **Partial**, M.
+- [x] **M2-B - Performance and benchmark gate** - **Complete (2027-01-02)**, M.
   - Plan: [M2PerformancePlan.md](M2PerformancePlan.md) — phases, profiling steps,
     per-title acceptance benchmarks, and the native-fallback go/no-go gate.
   - Shipped: `benchmarks/FiveDo.M2.Benchmarks`; host-only PPC602 decoded block cache and
@@ -373,13 +373,27 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     53.42 ms / ~170.2 MIPS, machine 528.57 ms / 5.74x (clean second-pass reruns reached
     53.11 ms and 522.38 ms / 5.80x). Full suite 4193/4193 and M2 268/268 pass,
     format/InspectCode clean, state version 31 unchanged.
-  - Remaining: Phase 5 final five-run acceptance sweep and baseline JSON refresh,
-    bundle/desktop validation, and Compatibility/KnownIssues/Status closure. Optional
-    cross-block superblock/direct-call linking remains deferred; native fallback was
-    rejected for this cycle by G2.
+    Phase 5 (2027-01-02, exit met): final five-run acceptance sweep put all 13 gated
+    scenarios at 1.3176x-2.6372x median (worst single run 1.3056x), with cold
+    boot-to-window passes at 1.7579x-2.3840x and unchanged hashes/checksums; synthetic
+    medians CPU 53.80 ms (~169.0 MIPS; clean best 53.47 ms / ~170.0 MIPS), solid TE
+    26.39 ms, textured TE 9.28 ms, machine 533.10 ms / 5.69x. Final baseline
+    `benchmarks/FiveDo.M2.Benchmarks/baselines/m2-perf-2027-01-02-win-x64.json`
+    committed and passing the 15% `--baseline` gate. Debug/Release builds clean, full
+    suites 4,193/4,193 (M2 268/268), format/InspectCode clean, CLI selftest 21/21 (6/6
+    M2), `m2 smoke` all six sets matched, win-x64/linux-x64 bundle smoke passed, and
+    desktop `M2SessionRunner`/audio pacing held 1.0002x (Polystars) and 0.9920x (Total
+    Vice) with 0 dropped samples/0 underruns on OpenAL Soft's null device. State version
+    31 and save/resume bytes unchanged.
+  - Remaining/deferred (outside M2-B): `M2-A` deeper title/NVRAM validation and World
+    Soccer JAA DEVICE CHECK media, `M2-C` decision-gated hardware extensions, `M2-D`
+    release-tag five-bundle evidence, `M2-E` home card-media/PAL edges, optional
+    cross-block superblock/direct-call linking, and a real-device desktop M2 audio soak.
+    Native fallback was rejected for this cycle by G2.
   - Done when: benchmark baseline/gate is committed, interpreter vs cached/JIT execution
     is differentially clean, and every arcade title has documented real-time coverage or
-    a stated gap.
+    a stated gap. **Met 2027-01-02** for the gated Konami M2 §5 scenarios; World Soccer
+    JAA remains an explicitly documented non-gated M2-A dependency.
 
 - [ ] **M2-E — Home FZ-35S / prototype track** — **Partial**, P2/P3.
   - Shipped: FZ-35S BIOS boot through DIPIR/OperaFS/`System.m2`; signed `ponponland`
@@ -450,7 +464,7 @@ and published Windows setup installers):
   PPC602 interpreter/JIT/PO-TLB, BDA/VDU/TE/audio/CDE/MPEG, all six Konami arcade sets
   through attract and gameplay checkpoints, the FZ-35S/home-prototype boot/storage/input
   track, and desktop/CLI/library/diagnostics/bundle integration. Remaining work is
-  `M2-A` through `M2-E` in §2.9.
+  `M2-A`, `M2-C`, `M2-D`, and `M2-E` in §2.9.
 
 Detailed current evidence is in [Status.md](Status.md), [Compatibility.md](Compatibility.md),
 [TestCorpus.md](TestCorpus.md), and [KnownIssues.md](KnownIssues.md). Detailed pre-2026-12-11
@@ -1061,8 +1075,10 @@ Pure C# sibling core under `src/FiveDo.M2` (no C/C++ sidecar or native dependenc
 not extend `FiveDoMachine` or reuse 3DO ARM/CEL types). The branch baseline is
 `d1656570` (2027-01-01), merged with v1.28.3; desktop/CLI/library/diagnostics/bundle
 integration followed on `master` (CI run `53161696145` passed on `c7bb66fb`); 246 M2
-tests, 4,090 solution tests, and state version 30. Open follow-up work is
-`M2-A` through `M2-E` in §2.9. Evidence and detailed hardware notes:
+tests, 4,090 solution tests, and state version 30 at merge; current `master` has 268 M2
+tests, 4,193 solution tests, and state version 31 with `M2-B` performance closed on
+2027-01-02. Open follow-up work is
+`M2-A`, `M2-C`, `M2-D`, and `M2-E` in §2.9. Evidence and detailed hardware notes:
 [Create3doM2Core.md](Create3doM2Core.md), [M2MpegDesign.md](M2MpegDesign.md),
 `benchmarks/FiveDo.M2.Benchmarks/README.md`, `tools/m2-oracle/README.md`, and
 `tests/FiveDo.Tests/M2/`. State/quality gates: deterministic state round-trip tests for
@@ -1218,8 +1234,9 @@ its signed, silent-apply phase is deferred with `UX-16` (owner decision 2026-12-
 pre-tag architecture work remains open. **3DO M2 sibling core:** M0–M7, benchmark/JIT,
 arcade checkpoints, the home track, and desktop/CLI/library/diagnostics/bundle
 integration (`M2-D`) are landed and merged into `master` (§4.8); release-tag five-bundle
-evidence remains, with `M2-A`/`M2-B` active in parallel and `M2-C`/`M2-E` edges after
-the arcade path. The remaining order:
+evidence remains, with `M2-A` active in parallel and `M2-C`/`M2-E` edges after
+the arcade path; `M2-B` performance closed on 2027-01-02 (all gated scenarios
+≥1.31x median). The remaining order:
 
 1. **Compliance and evidence:** `REL-14` runs in parallel as an external review. Keep the
    completed 414-title `TEST-09` baseline current before changing emulation behavior; the
@@ -1257,9 +1274,9 @@ the arcade path. The remaining order:
 13. **3DO M2 sibling core (merged into `master`):** pure C# core, all six arcade
     attract/gameplay checkpoints, MPEG, benchmark/JIT, and the home FZ-35S track are
     complete (`M2-01` through `M2-08`), and desktop/CLI/library/diagnostics/bundle
-    integration is shipped. Remaining: release-tag five-bundle evidence and `M2-A`
-    arcade depth, `M2-B` performance, `M2-E` home edges, and `M2-C` decision-gated
-    extensions tracked in §2.9.
+    integration is shipped; `M2-B` performance closed on 2027-01-02 (all gated scenarios
+    1.3176x-2.6372x median). Remaining: release-tag five-bundle evidence and `M2-A`
+    arcade depth, `M2-E` home edges, and `M2-C` decision-gated extensions tracked in §2.9.
 
 **Stop rule:** do not start P2/P3 product work or new architecture refactors while a P0
 compliance item, a P1 platform smoke, or a packaging gate is failing. M2 work must keep

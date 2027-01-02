@@ -113,10 +113,11 @@ checksums are attached, and legal/attribution sign-off is recorded.
 ## 3DO M2 sibling core (merged into `master`, 2027-01-01)
 
 The pure C# `FiveDo.M2` core is merged into `master` and integrated into the 5DO
-desktop UI, CLI, library scanner, diagnostics, and release-bundle workflows (246 M2
-tests, 4,090 solution tests, state version 30); the 3DO issues above remain unchanged.
-See [Compatibility.md](Compatibility.md) §10.41 and
-[Create3doM2Core.md](Create3doM2Core.md).
+desktop UI, CLI, library scanner, diagnostics, and release-bundle workflows (current
+`master`: 268 M2 tests, 4,193 solution tests, state version 31); the 3DO issues above
+remain unchanged. The 2027-01-02 `M2-B` performance gate is closed: every gated Konami
+scenario is between 1.3176x and 2.6372x median real time on the reference host. See
+[Compatibility.md](Compatibility.md) §10.41 and [Create3doM2Core.md](Create3doM2Core.md).
 
 - **5DO integration:** desktop access starts with **File > Boot 3DO M2 Set...**
   and runs inside the unified `MainWindow` emulation view (BGRA bitmap presenter with
@@ -143,22 +144,27 @@ See [Compatibility.md](Compatibility.md) §10.41 and
   on `c7bb66fb` with all five bundle builds (M2 selftest checks in the Windows/Linux
   bundle gates and `docs/M2-Notices.md` validation), Linux packages, and platform
   runtime validation. Tagged release publication/final five-bundle evidence and deeper
-  M2 title/performance work remain open (`M2-D`/`M2-B` in
-  [ImplementationPlan.md](ImplementationPlan.md) §2.9). The 2027-01-01 performance pass
-  cut local Polystars 950-frame wall time from 40.44 s to 33.59 s and synthetic machine
-  180-frame time from 2.61 s to 2.10 s, but all arcade titles remain below real time on
-  the dev host; interpreter fallback on PO/TLB-heavy code and multi-block idle/spin
-  loops are the main remaining gaps.
+  M2 title work remain open (`M2-D`/`M2-A` in
+  [ImplementationPlan.md](ImplementationPlan.md) §2.9). The 2027-01-02 `M2-B` final
+  acceptance sweep closed with all 13 gated scenarios at 1.3176x-2.6372x median real
+  time (worst single run 1.3056x), unchanged hashes/checksums, a committed final baseline
+  JSON, passing win-x64/linux-x64 bundle smoke, and desktop runner pacing of 1.0002x
+  (Polystars) and 0.9920x (Total Vice) with 0 dropped samples/0 underruns on OpenAL
+  Soft's null device.
 - **Arcade depth:** Total Vice AAB/JAD/UAC regional dumps stop at the same solid-green
   screen as MAME; World Soccer Championship JAA stops at DEVICE CHECK; Battle Tryst and
   Heat of Eleven still need longer gameplay/audio and remaining service-menu pages;
   NVRAM/EEPROM defaults, persistence, and reset-to-default tests are incomplete; Heat of
   Eleven moving-gameplay audio parity needs frame-exact MAME input injection.
-- **Performance:** in the 2027-01-01 dev x64 snapshot Polystars runs 950 frames in
-  33.59 s (`0.476x` real-time speed) and Total Vice in 30.49 s (`0.525x`); Evil Night,
-  Hell Night, Heat of Eleven, and World Soccer remain below real time (local 30 s runs
-  ~59–79 s wall). Interpreter fallback/PO-TLB paths and audio/CDE batching remain
-  optimizable.
+- **Performance:** the 2027-01-02 `M2-B` gate is closed on the reference host (Ryzen 9
+  7900, Windows 11, .NET 11): all 13 gated scenarios run at 1.3176x-2.6372x median real
+  time (worst single run 1.3056x), with cold boot-to-window passes at 1.7579x-2.3840x
+  and unchanged frame hashes/checksums. The desktop `M2SessionRunner` pacing check kept
+  real-time field and audio rates with 0 dropped samples/0 underruns for Polystars and
+  Total Vice, but used OpenAL Soft's null device because the automated Windows session
+  exposes no default playback endpoint; a real-device desktop M2 audio soak was not run.
+  Deferred performance work is optional cross-block superblock/direct-call linking;
+  native fallback was rejected by G2.
 - **TE/hardware limits at MAME parity:** `long` and `point` vertex formats throw
   `NotSupportedException`; LOD/linear/quasi-trilinear filters, some expansion/ALU/Z
   status details, and TE timing/DMA/cache are not modeled beyond MAME; remaining CDE

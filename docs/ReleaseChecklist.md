@@ -117,6 +117,36 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       `linux-arm64`, `osx-arm64` DMG) and record the cross-platform M2 self-test bundle
       evidence for the release tag.
 
+## 3DO M2 performance gate (M2-B, 2027-01-02)
+
+- [x] Final five-run acceptance sweep at commit `ca654750` on the reference host (Ryzen 9
+      7900, 31 GB visible RAM, Windows 11 build 26300, .NET 11.0.1, High performance):
+      all 13 gated §5 scenarios at **1.3176x-2.6372x** median real time (worst single run
+      **1.3056x**), cold boot-to-window passes at 1.7579x-2.3840x, every frame hash and
+      checksum unchanged (`artifacts/m2-bench/phase5/final-sweep/`).
+- [x] Commit final baseline `benchmarks/FiveDo.M2.Benchmarks/baselines/m2-perf-2027-01-02-win-x64.json`
+      (synthetic + six local 950-frame attract workloads); `--baseline --threshold 0.15`
+      passes.
+- [x] Debug and Release solution builds 0 warnings/0 errors; full Debug and Release suites
+      **4,193/4,193** (M2 268/268); `dotnet format --verify-no-changes` clean;
+      `jb inspectcode --severity=WARNING` 0 results; state version 31 and save/resume
+      bytes unchanged.
+- [x] M2 media-free selftests: `FiveDo.Cli selftest --json` 21/21 including 6/6 M2 checks;
+      `m2 smoke --frames 30 --json` save/resume match on all six sets.
+- [x] Bundle smoke from commit `ca654750`: win-x64 ZIP (extracted CLI selftest 21/21, 6/6
+      M2; frontend `FRONTEND SMOKE OK 1.28.3`) and linux-x64 tar.gz under WSL Ubuntu 24.04
+      + Xvfb (CLI selftest 21/21, 6/6 M2; frontend `FRONTEND SMOKE OK 1.28.3`); both contain
+      `docs/M2-Notices.md` and no PDB/non-packaging XML.
+- [x] Desktop runner/audio pacing: `M2SessionRunner` + `M2CoreAudioSink` with OpenAL Soft
+      null device (automated Windows session has no default playback endpoint), 4 s
+      warmup + 10 s measurement: Polystars 59.373 fields/s (1.0002x), 44,105.5 audio
+      frames/s; Total Vice 58.885 fields/s (0.9920x), 43,691.7 audio frames/s; both 0
+      dropped samples/0 underruns/0 AL errors. A real-device desktop M2 audio soak was not
+      run.
+- [x] Update benchmark README, Compatibility §10.41, KnownIssues, Status,
+      ImplementationPlan M2-B, and README status table; residual gaps are outside M2-B
+      (`M2-A`/`M2-C`/`M2-D`/`M2-E`, optional cross-block linking).
+
 ## 1.28.3 crash-report and dependency maintenance gate
 
 - [x] Fix the desktop DirectInput enumeration-worker shutdown crash (#71391): store the
