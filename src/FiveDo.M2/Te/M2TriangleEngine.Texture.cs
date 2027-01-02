@@ -1326,6 +1326,7 @@ public sealed partial class M2TriangleEngine
             return 8u;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void FetchFour(
             ref byte tramRef,
             ref uint pipRef,
@@ -1375,6 +1376,7 @@ public sealed partial class M2TriangleEngine
             return 6u;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void FetchFour(
             ref byte tramRef,
             ref uint pipRef,
@@ -1408,6 +1410,7 @@ public sealed partial class M2TriangleEngine
             return 2u;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void FetchFour(
             ref byte tramRef,
             ref uint pipRef,
@@ -1440,6 +1443,7 @@ public sealed partial class M2TriangleEngine
             return samplerDepth;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void FetchFour(
             ref byte tramRef,
             ref uint pipRef,
