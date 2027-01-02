@@ -2450,7 +2450,14 @@ PerspectiveZ spans, inlined cached DSPP operand templates, scheduler abort early
 improved 12 of 13 scenarios by 0.4-7.8% further (latest 1.3564x-2.9034x median; worst
 single run 1.3318x) and lowered synthetic medians to CPU 53.73 ms (~169.2 MIPS), solid TE
 9.70 ms, textured point TE 5.25 ms, and machine 538.00 ms / 5.636x with unchanged
-checksums. Full evidence,
+checksums. A third pass at commits `488dc39b`/`29f4870d` (per-triangle destination
+dispatch in a generic `WalkEdgesCore`, zero-length span skip, point perspective blend 1/3
+kernels, depth-specialized bilinear readers, compressed TEXLOAD word runs, DSPP inline
+data-RAM paths, and removal of the redundant interpreter normal-instruction abort poll)
+measured paired TC0 gains of 3.2-5.9% across the gameplay windows, byte-identical save
+states, and unchanged checksums; its absolute five-run sweep ran under an unrelated host
+batch (raw 1.26x-2.68x, synthetic CPU 59.17 ms / ~153.7 MIPS) and is documented with the
+host-load caveat in the benchmark README. Full evidence,
 hashes, oracle commands, and gaps: [Create3doM2Core.md](Create3doM2Core.md),
 [M2MpegDesign.md](M2MpegDesign.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`,
 `tools/m2-oracle/README.md`, and `tests/FiveDo.Tests/M2/`.

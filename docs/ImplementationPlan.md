@@ -2,7 +2,7 @@
 
 **Snapshot:** 2027-01-02
 **Release:** v1.28.3 (3DO baseline; crash-report and dependency maintenance)
-**M2 status:** pure C# 3DO M2 sibling core merged into `master` on 2027-01-01 (`research/3do-m2-core` branch merged and deleted); state version 31; desktop/CLI/library/diagnostics/bundle integration shipped; `M2-B` performance gate closed 2027-01-02 (all gated scenarios ≥1.31x median); release-tag five-bundle evidence remains open.
+**M2 status:** pure C# 3DO M2 sibling core merged into `master` on 2027-01-01 (`research/3do-m2-core` branch merged and deleted); state version 31; desktop/CLI/library/diagnostics/bundle integration shipped; `M2-B` performance gate closed 2027-01-02 (Phase-5 sweep 1.3176x–2.6372x median; post-gate passes `5e634b85`/`d153ff87` 1.3564x–2.9034x median); release-tag five-bundle evidence, cross-platform perf/pacing evidence, and a real-device M2 audio soak remain open.
 **Suite:** 4,193/4,193 (includes 268 M2 tests)
 
 This is the single plan and completed-feature record for both the 3DO emulator and the
@@ -28,10 +28,14 @@ measurement.
    BDA/VDU/TE/audio/CDE/MPEG, all six Konami arcade attract/gameplay checkpoints, the
    home FZ-35S/prototype boot track, and M2-D desktop/CLI/library/diagnostics/bundle
    integration (CI five-bundle build passed on `c7bb66fb`). `M2-B` performance closed on
-   2027-01-02 with every gated scenario at 1.3176x-2.6372x median (worst single run
-   1.3056x). Remaining: `M2-D` release-tag five-bundle publication/evidence, `M2-A`
-   deeper per-title gameplay/service/NVRAM validation, `M2-E` home card-media/PAL edges,
-   and decision-gated `M2-C`. See [Create3doM2Core.md](Create3doM2Core.md).
+   2027-01-02 (Phase-5 sweep every gated scenario 1.3176x-2.6372x median, worst single
+   run 1.3056x; the two post-gate passes at `5e634b85`/`d153ff87` moved the range to
+   1.3564x-2.9034x, worst single run 1.3318x). Remaining order: `M2-D` release-tag
+   five-bundle evidence (tracked in [ReleaseChecklist.md](ReleaseChecklist.md)),
+   cross-platform performance/pacing evidence, and a real-device desktop M2 audio soak;
+   `M2-A` per-title gameplay/service/NVRAM depth (arcade NVRAM owned there); `M2-E` home
+   card-media/PAL edges plus an owner decision on unsigned-prototype RSA protection;
+   decision-gated `M2-C`. See [Create3doM2Core.md](Create3doM2Core.md).
 2. **Architecture hardening (P0, complete 2026-12-20):** `ARCH-01` through `ARCH-10` are
    complete (§4.7). The review fixes landed on `master` (merged from
    `feat/architecture-hardening`), with tests and documentation recorded in §4.7.
@@ -281,11 +285,25 @@ reference only; bump `M2Machine` state versions with round-trip tests.
       all six M2 checks; CI run `53161696145` passed all five bundle builds on
       `c7bb66fb` (with M2 selftest checks in the Windows/Linux bundle gates and
       `docs/M2-Notices.md` validation). Remaining: run the full release tag build and
-      record the published five-bundle release evidence.
+      record the published five-bundle release evidence. Tracked as the open item in
+      [ReleaseChecklist.md](ReleaseChecklist.md) "3DO M2 integration gate"; mark this
+      item complete when that checklist item lands.
+    - [ ] Record cross-platform M2 performance/pacing evidence (`win-arm64`,
+      `linux-x64`, `linux-arm64`, and `osx-arm64` if reachable): run the committed M2
+      benchmark synthetic workloads plus at least one 950-frame attract scenario, and a
+      desktop `M2SessionRunner` pacing check, and compare against the baseline. `M2-B`
+      measured only win-x64 on the Ryzen 9 7900 reference host and the tightest gated
+      scenarios have ~1.33x headroom; record results, or a documented gap, in
+      Compatibility §10.41 and KnownIssues.
+    - [ ] Run a real-device desktop M2 audio soak (`M2SessionRunner` + live OpenAL
+      playback endpoint, e.g. on the bare-metal Linux GPU host or a Windows host with a
+      playback device) and record fields/s, audio frames/s, dropped samples, and
+      underruns; the 2027-01-02 pacing check used OpenAL Soft's null device only.
     - [X] Update user-facing compatibility/known-issues/release docs and licensing
       notices when M2 ships.
   - Done when: M2 launches from the desktop UI and CLI with input, saves, NVRAM,
-    packaging, docs, and no 3DO regressions.
+    packaging, docs, cross-platform performance/pacing evidence, real-device audio soak,
+    and no 3DO regressions.
 
 - [ ] **M2-A — Arcade title depth and validation** — **Partial**, L.
   - Shipped: all six Konami sets boot/attract with MAME-aligned checkpoints; Polystars
@@ -293,14 +311,25 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     BOOKKEEPING; Evil Night and Hell Night light-gun gameplay/reload/service menus and
     audio; Heat of Eleven '98 Brazil and Japan gameplay paths, service menu and audio;
     Total Vice regional stop checkpoints; World Soccer JAA DEVICE CHECK checkpoints.
-  - Remaining: deeper/longer gameplay and remaining service-menu pages; NVRAM/EEPROM
-    defaults, writes, persistence, and reset-to-default behavior; working Total Vice
-    AAB/JAD/UAC regional media/protection/audio transitions; World Soccer matching
-    boot/protection media; Battle Tryst longer audio and deeper gameplay; Heat of Eleven
-    moving-gameplay audio parity once MAME input-frame injection is exact; parent/clone
-    ROM/EEPROM/catalog resolution and regional-media parity tests.
-  - Done when: per-title workstream A/C/D exit criteria are met and user-facing status is
-    recorded in [Compatibility.md](Compatibility.md) and [KnownIssues.md](KnownIssues.md).
+  - Remaining (arcade NVRAM belongs here: 93C46 EEPROM, M48T58 timekeeper, battery
+    images, defaults/writes/reset; home SplitterJr/RTC EEPROM stays under `M2-E`):
+    - [ ] Arcade NVRAM/EEPROM defaults, writes, persistence, and reset-to-default
+      behavior validated per set and recorded in Compatibility/KnownIssues.
+    - [ ] Polystars: deeper gameplay beyond the Stage 1 checkpoints.
+    - [ ] Total Vice: working AAB/JAD/UAC regional media/protection/audio transitions,
+      long-run gameplay/audio transitions, and deeper NVRAM.
+    - [ ] Battle Tryst: deeper gameplay, remaining service-menu pages, and longer audio
+      windows.
+    - [ ] Heat of Eleven '98: moving-gameplay audio parity once MAME input-frame
+      injection is exact, remaining service-menu pages, and longer gameplay.
+    - [ ] Evil Night / Hell Night: richer aim/P2 reload behavior, 512x384 ArcRes gameplay
+      checks, and longer audio windows.
+    - [ ] World Soccer Championship JAA: obtain matching boot/protection media and a
+      shared stopping point, or close as a documented non-gated gap.
+    - [ ] Parent/clone ROM/EEPROM/catalog resolution and regional-media parity tests.
+  - Done when: per-title workstream A/C/D exit criteria are met, every remaining checkbox
+    above is closed or explicitly documented as a non-gated gap, and user-facing status
+    is recorded in [Compatibility.md](Compatibility.md) and [KnownIssues.md](KnownIssues.md).
 
 - [x] **M2-B - Performance and benchmark gate** - **Complete (2027-01-02)**, M.
   - Plan: [M2PerformancePlan.md](M2PerformancePlan.md) — phases, profiling steps,
@@ -409,6 +438,24 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     suites 4,193/4,193, M2 268/268, format/InspectCode clean, state version 31 and all
     checksums unchanged; 15% baseline gate passes for synthetic and all six local
     950-frame attract modes.
+    Third post-Phase-5 optimization pass (2027-01-02, commits `488dc39b` / `29f4870d`):
+    generic `WalkEdgesCore<TWriter>` per-triangle destination dispatch in the TE scanline
+    loop, zero-length span skip, point PerspectiveZ blend 1/3 span kernels, per-span
+    depth-specialized bilinear texel readers for Blend 7/3 and Affine Mode 1, compressed
+    TEXLOAD full-word constant runs and bulk MMDMA texture copies, DSPP inline data-RAM
+    fast paths with local `ExecuteArithmetic` operand index and exact unrolled
+    static-operand copy, and removal of the redundant interpreter `Normal` abort poll.
+    Paired TC0 A/B medians against `1fb32fce`: polystar-B -3.2%, totlvice-B -5.9%,
+    btltryst-B -4.1%, heatof11-C -3.8%, evilngt-B -3.5%, hellngt-B -3.6%; default-runtime
+    paired B runs showed -2.8% to -6.3% on polystar/totlvice/evilngt/hellngt. The five-run
+    absolute sweep ran while an unrelated host batch (`XGrid` core-select plus builds) was
+    active, depressing raw medians ~5-10% (raw 1.26x-2.68x; synthetic CPU 59.17 ms /
+    ~153.7 MIPS vs 53.73 ms quiet) with all checksums unchanged. Full Debug/Release suites
+    4,193/4,193, M2 268/268, format/InspectCode clean, state version 31 and all six
+    save-state files byte-identical to the pre-pass commit at 500 ms; 15% baseline gate
+    passes for synthetic and isolated local 950-frame attract modes. Rejected: JIT RAM
+    `Unsafe`/endian rewrite, removing the post-block abort poll, `TexCoordGenPerspectiveW`,
+    and cached DSPP arithmetic decode metadata.
   - Remaining/deferred (outside M2-B): `M2-A` deeper title/NVRAM validation and World
     Soccer JAA DEVICE CHECK media, `M2-C` decision-gated hardware extensions, `M2-D`
     release-tag five-bundle evidence, `M2-E` home card-media/PAL edges, optional
@@ -426,19 +473,29 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     analog-stick/steering-wheel/light-gun/splitter/keyboard pods; SplitterJr RTC/NVRAM,
     MicroSlot/MicroCard, PCMCIA, CDE DMA/GPIO/unique-ID, and TE regular `TEXLOAD`;
     Oldsmobile disc 2 and unsigned prototype checkpoints.
-  - Remaining: physical/signed MicroCard and PCMCIA card media validation and
-    persistence; host-side pad audio routing; PAL/vertical-interpolation refinement;
-    EEPROM/NVRAM behavior; broader prototype media validation (`multimega`,
-    `poly-wip4`, and `shootr2d` remain on the unsigned RSA screen; `imsa racing.chd` is
-    a 16-byte-shifted dump; Oldsmobile disc 1 is missing/nodump).
-  - Done when: home-track exit criteria for saved media, storage, video, and prototype
-    coverage are recorded without blocking arcade delivery.
+  - Remaining:
+    - [ ] **Owner decision (unsigned prototypes):** `multimega`, `poly-wip4`, and
+      `shootr2d` stop at the retail-RSA `Please Wait` screen. Choose either a
+      signed-media-only scope (document them as unsupported for now) or explicitly
+      approve investigation of the RSA/protection path; no bypass work starts without
+      that decision.
+    - [ ] Physical/signed MicroCard and PCMCIA card media validation and persistence.
+    - [ ] Host-side pad audio routing; PAL/vertical-interpolation refinement.
+    - [ ] Home EEPROM/NVRAM behavior (SplitterJr RTC/NVRAM; arcade NVRAM is owned by
+      `M2-A`).
+    - [ ] Broader prototype media validation: Oldsmobile disc 2 partial boot, Oldsmobile
+      disc 1 missing/nodump, and `imsa racing.chd` 16-byte-shifted dump.
+  - Done when: the owner decision is recorded, home-track exit criteria for saved media,
+    storage, video, NVRAM, and prototype coverage are met or documented as gaps, and
+    results are recorded without blocking arcade delivery.
 
 - [ ] **M2-C — Hardware-accurate extensions** — **Candidate (decision-gated)**, M/L.
   - Matching MAME is the baseline; implement beyond it only when required by a title or
-    explicitly prioritized. Remaining: TE long/point vertex formats, LOD/filter variants,
-    Z/blend/color corrections, TE timing/DMA/cache model; remaining CDE register/control
-    quirks; VDU PAL/raw raster timing and vertical interpolation filtering.
+    explicitly prioritized. TE `long`/`point` vertex formats are also unsupported in
+    MAME, so they do not block MAME parity. Remaining: TE long/point vertex formats,
+    LOD/filter variants, Z/blend/color corrections, TE timing/DMA/cache model; remaining
+    CDE register/control quirks; VDU PAL/raw raster timing and vertical interpolation
+    filtering.
 
 ---
 
@@ -1101,7 +1158,8 @@ not extend `FiveDoMachine` or reuse 3DO ARM/CEL types). The branch baseline is
 integration followed on `master` (CI run `53161696145` passed on `c7bb66fb`); 246 M2
 tests, 4,090 solution tests, and state version 30 at merge; current `master` has 268 M2
 tests, 4,193 solution tests, and state version 31 with `M2-B` performance closed on
-2027-01-02. Open follow-up work is
+2027-01-02 (Phase-5 sweep 1.3176x-2.6372x median; post-gate passes
+`5e634b85`/`d153ff87` 1.3564x-2.9034x median). Open follow-up work is
 `M2-A`, `M2-C`, `M2-D`, and `M2-E` in §2.9. Evidence and detailed hardware notes:
 [Create3doM2Core.md](Create3doM2Core.md), [M2MpegDesign.md](M2MpegDesign.md),
 `benchmarks/FiveDo.M2.Benchmarks/README.md`, `tools/m2-oracle/README.md`, and
@@ -1259,8 +1317,8 @@ pre-tag architecture work remains open. **3DO M2 sibling core:** M0–M7, benchm
 arcade checkpoints, the home track, and desktop/CLI/library/diagnostics/bundle
 integration (`M2-D`) are landed and merged into `master` (§4.8); release-tag five-bundle
 evidence remains, with `M2-A` active in parallel and `M2-C`/`M2-E` edges after
-the arcade path; `M2-B` performance closed on 2027-01-02 (all gated scenarios
-≥1.31x median). The remaining order:
+the arcade path; `M2-B` performance closed on 2027-01-02 (Phase-5 1.3176x-2.6372x
+median; post-gate passes 1.3564x-2.9034x median). The remaining order:
 
 1. **Compliance and evidence:** `REL-14` runs in parallel as an external review. Keep the
    completed 414-title `TEST-09` baseline current before changing emulation behavior; the
@@ -1298,9 +1356,12 @@ the arcade path; `M2-B` performance closed on 2027-01-02 (all gated scenarios
 13. **3DO M2 sibling core (merged into `master`):** pure C# core, all six arcade
     attract/gameplay checkpoints, MPEG, benchmark/JIT, and the home FZ-35S track are
     complete (`M2-01` through `M2-08`), and desktop/CLI/library/diagnostics/bundle
-    integration is shipped; `M2-B` performance closed on 2027-01-02 (all gated scenarios
-    1.3176x-2.6372x median). Remaining: release-tag five-bundle evidence and `M2-A`
-    arcade depth, `M2-E` home edges, and `M2-C` decision-gated extensions tracked in §2.9.
+    integration is shipped; `M2-B` performance closed on 2027-01-02 (Phase-5 sweep
+    1.3176x-2.6372x median; post-gate passes `5e634b85`/`d153ff87` 1.3564x-2.9034x
+    median). Remaining: release-tag five-bundle evidence ([ReleaseChecklist.md](ReleaseChecklist.md)),
+    cross-platform perf/pacing evidence, real-device audio soak, `M2-A` arcade depth
+    (including arcade NVRAM), `M2-E` home edges plus the unsigned-prototype decision, and
+    `M2-C` decision-gated extensions tracked in §2.9.
 
 **Stop rule:** do not start P2/P3 product work or new architecture refactors while a P0
 compliance item, a P1 platform smoke, or a packaging gate is failing. M2 work must keep

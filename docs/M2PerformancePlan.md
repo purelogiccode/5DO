@@ -1,6 +1,6 @@
 # 3DO M2 Performance Plan (M2-B)
 
-**Status:** Phases 0-5 complete (2027-01-02); G1 and G2 passed; M2-B closed with all gated scenarios ≥1.31x median and ≥1.30x worst single run; post-Phase-5 optimization passes complete (commits `5e634b85` and `d153ff87`, all gated scenarios ≥1.35x median)
+**Status:** Phases 0-5 complete (2027-01-02); G1 and G2 passed; M2-B closed with all gated scenarios ≥1.31x median and ≥1.30x worst single run; post-Phase-5 optimization passes complete (commits `5e634b85`, `d153ff87`, `488dc39b`, and `29f4870d`; latest quiet-host sweep 1.36x-2.90x median, with the third pass measuring a further 3.2-5.9% paired TC0 gain)
 **Scope:** real-time arcade performance for the pure C# `FiveDo.M2` sibling core (`M2-B` in [ImplementationPlan.md](ImplementationPlan.md) §2.9)
 **Related:** [Create3doM2Core.md](Create3doM2Core.md) §10, [Compatibility.md](Compatibility.md) §10.41, [KnownIssues.md](KnownIssues.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`
 
@@ -429,6 +429,30 @@ suites 4,193/4,193, M2 268/268, format/InspectCode clean, and the baseline gate 
 15% for synthetic and all six local 950-frame attract modes. Forcing
 `AggressiveInlining` on internal `FlushTiming` regressed Heat/Polystars by 2.8-3.8% in
 paired TC0 runs and was reverted.
+
+**Third post-Phase-5 optimization pass (2027-01-02, commits `488dc39b` / `29f4870d`):**
+per-triangle destination-writer dispatch into a generic `WalkEdgesCore<TWriter>` scanline
+loop (removing per-span `WalkSpan` frames/wrappers) and entire-zero-length span skipping;
+point PerspectiveZ blend 1/3 span kernels with per-writer dispatch; depth-specialized
+bilinear texel readers selected once per span for PerspectiveZ Blend 7/3 and Affine
+Mode 1; compressed TEXLOAD full-word constant/transparent runs (6-bit and 8-bit TRAM) plus
+bulk MMDMA TRAM/PIP copies; DSPP inline data-RAM fast paths, local arithmetic operand
+index, and `ParseOperandSlots`/unrolled static-operand copy preserving exact save-state
+bytes; and removal of the redundant interpreter `Normal` scheduler-abort poll. Paired TC0
+A/B medians against `1fb32fce` improved polystar-B -3.2%, totlvice-B -5.9%, btltryst-B
+-4.1%, heatof11-C -3.8%, evilngt-B -3.5%, and hellngt-B -3.6%. The five-run absolute sweep
+ran while an unrelated host batch (`XGrid` core-select plus intermittent builds) was
+active; synthetic CPU measured 59.17 ms (~153.7 MIPS) versus 53.73 ms (~169.2 MIPS) on
+the quiet host, depressing absolute medians roughly 5-10% (raw medians 1.26x-2.68x, all
+checksums unchanged). Default-runtime paired B runs still measured polystar-B -2.8%,
+totlvice-B -2.9%, evilngt-B -4.8%, and hellngt-B -6.3%. Full Debug/Release suites
+4,193/4,193, M2 268/268, format/InspectCode clean, state version 31 and all checksums
+unchanged; save states at 500 ms were byte-identical to the pre-pass commit on all six
+sets, and the 15% baseline gate passes for synthetic and (with isolated processes) all six
+local 950-frame attract modes. Rejected after measurement: JIT RAM `Unsafe`/endian-swap
+rewrite (neutral to +0.4%), removing the per-block abort poll (neutral/slightly worse),
+`TexCoordGenPerspectiveW` (heat-C +0.8%), and cached DSPP arithmetic decode metadata
+(neutral to +0.6% Evil Night).
 
 ---
 

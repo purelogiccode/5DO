@@ -875,3 +875,99 @@ median was +0.5% within host variance. Allocations remain 0 B (CPU), 95,960 B (m
   `--threshold 0.15` (4 synthetic workloads); each of the six local 950-frame attract
   modes also passes its baseline entry (6.62-7.64 s wall, 2.10-2.42x) with matching
   checksums.
+
+## Third post-Phase-5 TE/DSPP/CPU optimization pass (2027-01-02)
+
+Follow-up pass at commits `488dc39b` and `29f4870d` (local artifacts
+`artifacts/m2-bench/phase8/`). Paired TC0 A/B runs against the pre-pass commit
+`1fb32fce` (5 alternating runs per scenario at 3 s windows) measured median wall-time
+improvements of **polystar-B -3.2%, totlvice-B -5.9%, btltryst-B -4.1%, heatof11-C
+-3.8%, evilngt-B -3.5%, and hellngt-B -3.6%**. Two commits were required because
+`29f4870d` only adds `AggressiveInlining` to the new bilinear depth-reader structs.
+
+### Third post-Phase-5 changes
+
+- **TE span dispatch and empty spans:** `WalkEdges` now dispatches once per triangle on
+  the destination writer into a generic `WalkEdgesCore<TWriter>` scanline loop, removing
+  the per-span `WalkSpan` call and wrapper dispatch; zero-length spans bypass the span
+  walker entirely. Dead `WalkSpan` wrappers and unused `SpanContext` fields were removed.
+- **TE span specializations:** added point-sampled PerspectiveZ blend 1 and blend 3
+  kernels (Kinds 16/17) with per-writer dispatch; depth-specialized bilinear texel
+  readers (`BilinearDepth8/6/2/GeneralReader`) are selected once per span for
+  PerspectiveZ Blend 7/3 and Affine Mode 1, replacing per-pixel depth branching.
+- **TE texture upload:** compressed TEXLOAD hoists source constants/type registers and
+  writes constant/transparent 6-bit and 8-bit TRAM runs a full 32-bit word at a time
+  (16-texel `UInt128` pattern for 6-bit, repeated byte for 8-bit); MMDMA loads perform
+  bulk 8-byte endian-swapped TRAM copies and aligned 32-bit RAM-to-PIP copies.
+- **DSPP:** inline the data-RAM fast path in `ReadDataWord`/`WriteDataWord` with
+  no-inline slow helpers; keep the operand index local in `ExecuteArithmetic`; split dynamic
+  operand parsing into `ParseOperandSlots`; and use an unrolled `CopyStaticOperands` that
+  preserves the exact serialized operand-cache bytes.
+- **CPU interpreter:** removed the redundant scheduler abort poll on pure `Normal`
+  instructions in `ExecuteBlock`; device/timer-scheduling memory, branch, mtmsr, sc, and
+  rfi paths retain their existing abort handling.
+- **Measured but not retained:** rewriting JIT-inline RAM loads/stores with
+  `Unsafe`/`ReverseEndianness` helpers was neutral to +0.4% (reverted with its reflection
+  wiring); removing the post-JIT-block abort poll was neutral to slightly worse (reverted);
+  a dedicated `TexCoordGenPerspectiveW` branchless wrapper regressed `heatof11-C` by 0.8%
+  (reverted); cached arithmetic-template decode fields in DSPP were neutral to +0.6% on
+  Evil Night (reverted); skipping the static operand copy changed dead operand-cache bytes
+  in save states and was replaced by the exact unrolled copy.
+
+### Third post-Phase-5 official 5-run sweep (host-load caveat)
+
+Another unrelated host workload (an `XGrid` core-select batch plus intermittent builds,
+typically 1-3 busy logical CPUs) was active throughout this sweep. Synthetic CPU measured
+59.17 ms (~153.7 MIPS) versus 53.73 ms (~169.2 MIPS) in the quiet-host phase-7 sweep, so
+the absolute medians below are depressed roughly 5-10% relative to the earlier tables and
+should not be compared directly with them. Paired runs under identical conditions confirm
+the relative gains above and gave default-runtime B-window deltas of polystar-B -2.8%,
+totlvice-B -2.9%, btltryst-B -0.1%, evilngt-B -4.8%, and hellngt-B -6.3% (heatof11-C
+noisy under load; paired TC0 -3.8%). All checksums are unchanged.
+
+| Scenario | Window | Emulated ms | Median ms | Min-max ms | Real-time | Checksum |
+|---|---|---:|---:|---:|---:|---|
+| `polystar` A (boot/attract 950 f) | 0-16 s | 16004.043 | 6970.0 | 6733.9-7257.6 | 2.2961x | `400BC8E8:400BDB04:1DBCA925` |
+| `polystar` B (Stage 1 gameplay) | 28-42 s | 14000 | 7706.3 | 7283.5-8022.1 | 1.8167x | `400C11B8:400C0DD0:727BC213` |
+| `totlvice` A (boot/attract 950 f) | 0-16 s | 16004.043 | 6766.3 | 6627.6-7193.2 | 2.3653x | `4005BD68:40010F0C:BDE36783` |
+| `totlvice` B (STORE ROBBERY) | 28-40 s | 12000 | 5666.8 | 5481.3-5873.6 | 2.1176x | `400115A0:40010F08:1A1A395F` |
+| `btltryst` A (attract/FMV) | 0-22 s | 22000 | 11678.5 | 10608.4-15495.5 | 1.8838x | `4001164C:40010F74:7AE1E4BA` |
+| `btltryst` B (select/VS/Stage 1) | 22-30 s | 8000 | 6360.2 | 6343.1-6380.3 | 1.2578x | `4001164C:40010F78:A9D9EAAA` |
+| `heatof11` A (attract/team select) | 0-24 s | 24000 | 11242.2 | 10959.9-12839.2 | 2.1348x | `400DB29C:40010F74:E253CA9C` |
+| `heatof11` B (Brazil through kickoff) | 24-65 s | 41000 | 24258.9 | 23670.7-24433.7 | 1.6901x | `4001164C:40010F74:ED58B97D` |
+| `heatof11` C (Japan path) | 56-70 s | 14000 | 10211.1 | 10070.2-10454.9 | 1.3711x | `4001164C:40010F74:B2B8BEEC` |
+| `evilngt` attract/start | 0-44 s | 44000 | 16411.7 | 15714.7-16676.2 | 2.6810x | `4001164C:40010F74:A2FAC9C9` |
+| `evilngt` gameplay (light gun) | 44-65 s | 21000 | 11387.2 | 10400.1-12026.3 | 1.8442x | `40059D20:40010F74:918E673F` |
+| `hellngt` attract/start | 0-44 s | 44000 | 19667.1 | 18852.9-20845.6 | 2.2372x | `40011650:40010F74:A0C08FB5` |
+| `hellngt` gameplay (light gun) | 44-65 s | 21000 | 11912.4 | 11050.1-12355.1 | 1.7629x | `40011650:40010F74:C586889E` |
+
+### Third post-Phase-5 synthetic medians (host-load caveat)
+
+Five-run sequential medians measured with the same active host workload (benchmark
+process placed at High priority on cores 20-23 for synthetic isolation):
+
+| Workload | Median | Min-max | Throughput / ratio | Checksum |
+|---|---:|---:|---:|---|
+| `cpu` 10M cycles | 59.17 ms | 55.41-65.05 ms | ~153.7 MIPS | `40001010:6A5A2920` |
+| `te/solid-shaded` 60 f | 9.90 ms | 9.72-10.24 ms | 0.165 ms/frame | `FFB39FFD889D3139` |
+| `te/textured-point` 30 f | 5.46 ms | 5.29-5.54 ms | 0.182 ms/frame | `9A2AD1A03311AB86` |
+| `machine/synthetic-busy-loop` 180 f | 571.75 ms | 569.19-581.56 ms | **5.304x** real time | `FFF00118:FFF00118:C0CA990` |
+
+Allocations remain 0 B (CPU), 95,960 B (machine), 508,024 B (solid TE), and 31,864 B
+(textured TE) with unchanged checksums.
+
+### Third post-Phase-5 validation
+
+- **Build and tests:** Debug and Release solution builds 0 warnings/0 errors; full Debug
+  and Release suites 4,193/4,193; M2 filter 268/268 including save/resume byte equality
+  and all frame-hash anchors. State version 31 unchanged.
+- **Save-state bytes:** 500 ms end-of-run save states compared byte-for-byte against the
+  pre-pass commit were identical for all six sets (`polystar`, `totlvice`, `btltryst`,
+  `heatof11`, `evilngt`, `hellngt`), including the DSPP operand-cache tail.
+- **Formatting and analysis:** `dotnet format --verify-no-changes` clean;
+  `jb inspectcode --severity=WARNING` reports 0 results.
+- **Baseline gate:** `--mode all --baseline ... --threshold 0.15` passes (4 synthetic
+  workloads). With the benchmark process isolated from the concurrent host load, all six
+  local 950-frame attract modes also pass their baseline entries (7.26-8.84 ms/frame,
+  matching checksums); unisolated local runs exceed the 15% window while the unrelated
+  host batch is active.

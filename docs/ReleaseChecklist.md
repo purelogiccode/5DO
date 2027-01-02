@@ -115,7 +115,16 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       PDB/XML) passed; trimmed win-x64 CLI publish also passed all M2 selftest checks.
 - [ ] Run the full five-bundle release build (`win-x64`, `win-arm64`, `linux-x64`,
       `linux-arm64`, `osx-arm64` DMG) and record the cross-platform M2 self-test bundle
-      evidence for the release tag.
+      evidence for the release tag (tracked as `M2-D` in
+      [ImplementationPlan.md](ImplementationPlan.md) §2.9).
+- [ ] Record cross-platform M2 performance/pacing evidence (`win-arm64`, `linux-x64`,
+      `linux-arm64`, and `osx-arm64` if reachable): M2 benchmark synthetic workloads plus
+      at least one 950-frame attract scenario, and a desktop `M2SessionRunner` pacing
+      check, recorded in Compatibility §10.41 and KnownIssues. `M2-B` measured only
+      win-x64 on the reference host and the tightest gated scenarios have ~1.33x headroom.
+- [ ] Run a real-device desktop M2 audio soak (`M2SessionRunner` + live OpenAL playback
+      endpoint) and record fields/s, audio frames/s, dropped samples, and underruns; the
+      2027-01-02 pacing check used OpenAL Soft's null device only.
 
 ## 3DO M2 performance gate (M2-B, 2027-01-02)
 
@@ -143,9 +152,26 @@ run, screenshot, or recorded hash), not just an intention. Update `docs/Status.m
       frames/s; Total Vice 58.885 fields/s (0.9920x), 43,691.7 audio frames/s; both 0
       dropped samples/0 underruns/0 AL errors. A real-device desktop M2 audio soak was not
       run.
+- [x] Post-Phase-5 optimization passes at `5e634b85` and `d153ff87` improved 12/13 gated
+      scenarios to **1.3564x-2.9034x** median real time (worst single run **1.3318x**)
+      with synthetic medians CPU 53.73 ms (~169.2 MIPS), solid TE 9.70 ms, textured
+      point TE 5.25 ms, and machine 538.00 ms / 5.636x; frame hashes/checksums and state
+      version 31 unchanged, 15% baseline gate passing. The committed baseline JSON stays
+      the Phase-5 `ca654750` capture used for regression gating.
+- [x] Third post-Phase-5 pass (`488dc39b`/`29f4870d`): generic `WalkEdgesCore` span
+      dispatch, zero-length span skip, point PerspectiveZ blend 1/3 kernels,
+      depth-specialized bilinear readers, compressed TEXLOAD full-word constant runs,
+      DSPP inline data-RAM paths, and interpreter normal-instruction abort-poll removal.
+      Paired TC0 gameplay-window medians -3.2% to -5.9% with unchanged checksums and
+      byte-identical save states; the five-run absolute sweep ran under concurrent external
+      host load (raw 1.26x-2.68x; synthetic CPU 59.17 ms vs 53.73 ms quiet), documented in
+      the benchmark README. Full Debug/Release suites 4,193/4,193, M2 268/268,
+      format/InspectCode clean, state version 31, 15% baseline gate passes for synthetic
+      and isolated local attract runs.
 - [x] Update benchmark README, Compatibility §10.41, KnownIssues, Status,
       ImplementationPlan M2-B, and README status table; residual gaps are outside M2-B
-      (`M2-A`/`M2-C`/`M2-D`/`M2-E`, optional cross-block linking).
+      (`M2-A`/`M2-C`/`M2-D`/`M2-E`, optional cross-block linking). Cross-platform
+      perf/pacing evidence and the real-device audio soak are open `M2-D` items above.
 
 ## 1.28.3 crash-report and dependency maintenance gate
 

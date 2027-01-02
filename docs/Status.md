@@ -1,5 +1,21 @@
 # Project Status and Next Steps
 
+**2027-01-02, 3DO M2 third post-Phase-5 optimization pass (commits `488dc39b` / `29f4870d`):**
+Per-triangle destination-writer dispatch into a generic `WalkEdgesCore<TWriter>` scanline
+loop, zero-length span skip, point PerspectiveZ blend 1/3 span kernels, depth-specialized
+bilinear texel readers selected once per span, compressed TEXLOAD full-word constant runs
+and bulk MMDMA texture copies, DSPP inline data-RAM fast paths/local operand index/unrolled
+exact static-operand copy, and removal of the redundant interpreter `Normal` abort poll.
+Paired TC0 A/B medians against `1fb32fce`: polystar-B -3.2%, totlvice-B -5.9%, btltryst-B
+-4.1%, heatof11-C -3.8%, evilngt-B -3.5%, hellngt-B -3.6%; default-runtime paired B runs
+showed -2.8% to -6.3% on polystar/totlvice/evilngt/hellngt. The five-run absolute sweep ran
+during an active unrelated host batch (`XGrid` core-select plus builds), depressing raw
+medians ~5-10% (raw 1.26x-2.68x, synthetic CPU 59.17 ms / ~153.7 MIPS vs 53.73 ms /
+~169.2 MIPS quiet); all checksums unchanged. Full Debug/Release suites pass 4,193/4,193
+(M2 268/268), format/InspectCode clean, state version 31, save states byte-identical to
+the pre-pass commit on all six sets at 500 ms, and the 15% baseline gate passes for
+synthetic and isolated local attract runs.
+
 **2027-01-02, 3DO M2 second post-Phase-5 optimization pass (commit `d153ff87`):**
 Unsigned endpoint range check in TE spans, solid-shaded Z-blend span specialization,
 per-span destination-writer dispatch for point/blend 7 and bilinear/blend 3/7

@@ -115,8 +115,10 @@ checksums are attached, and legal/attribution sign-off is recorded.
 The pure C# `FiveDo.M2` core is merged into `master` and integrated into the 5DO
 desktop UI, CLI, library scanner, diagnostics, and release-bundle workflows (current
 `master`: 268 M2 tests, 4,193 solution tests, state version 31); the 3DO issues above
-remain unchanged. The 2027-01-02 `M2-B` performance gate is closed: every gated Konami
-scenario is between 1.3176x and 2.6372x median real time on the reference host. See
+remain unchanged. The 2027-01-02 `M2-B` performance gate is closed: the Phase-5 sweep
+put every gated Konami scenario at 1.3176x-2.6372x median real time on the reference
+host, and the two post-gate passes at `5e634b85`/`d153ff87` moved the range to
+1.3564x-2.9034x (worst single run 1.3318x). See
 [Compatibility.md](Compatibility.md) §10.41 and [Create3doM2Core.md](Create3doM2Core.md).
 
 - **5DO integration:** desktop access starts with **File > Boot 3DO M2 Set...**
@@ -150,19 +152,30 @@ scenario is between 1.3176x and 2.6372x median real time on the reference host. 
   time (worst single run 1.3056x), unchanged hashes/checksums, a committed final baseline
   JSON, passing win-x64/linux-x64 bundle smoke, and desktop runner pacing of 1.0002x
   (Polystars) and 0.9920x (Total Vice) with 0 dropped samples/0 underruns on OpenAL
-  Soft's null device.
+  Soft's null device; post-gate passes `5e634b85`/`d153ff87` improved the range to
+  1.3564x-2.9034x median (worst single run 1.3318x).
 - **Arcade depth:** Total Vice AAB/JAD/UAC regional dumps stop at the same solid-green
   screen as MAME; World Soccer Championship JAA stops at DEVICE CHECK; Battle Tryst and
   Heat of Eleven still need longer gameplay/audio and remaining service-menu pages;
-  NVRAM/EEPROM defaults, persistence, and reset-to-default tests are incomplete; Heat of
-  Eleven moving-gameplay audio parity needs frame-exact MAME input injection.
+  arcade NVRAM/EEPROM defaults, persistence, and reset-to-default tests are incomplete
+  (owned by `M2-A`; home SplitterJr/RTC EEPROM stays under `M2-E`); Heat of Eleven
+  moving-gameplay audio parity needs frame-exact MAME input injection. The per-title
+  checklist is in [ImplementationPlan.md](ImplementationPlan.md) §2.9.
+- **Cross-platform performance/pacing:** `M2-B` and both post-gate passes measured only
+  win-x64 on the reference host (Ryzen 9 7900). `win-arm64`, `linux-x64`, `linux-arm64`,
+  and `osx-arm64` M2 benchmark/pacing results are not yet recorded; with the tightest
+  gated scenarios at ~1.33x headroom, those platforms need evidence before claiming
+  real-time parity (tracked as an `M2-D` item).
 - **Performance:** the 2027-01-02 `M2-B` gate is closed on the reference host (Ryzen 9
-  7900, Windows 11, .NET 11): all 13 gated scenarios run at 1.3176x-2.6372x median real
-  time (worst single run 1.3056x), with cold boot-to-window passes at 1.7579x-2.3840x
-  and unchanged frame hashes/checksums. The desktop `M2SessionRunner` pacing check kept
+  7900, Windows 11, .NET 11): the Phase-5 sweep ran all 13 gated scenarios at
+  1.3176x-2.6372x median real time (worst single run 1.3056x), with cold boot-to-window
+  passes at 1.7579x-2.3840x and unchanged frame hashes/checksums; after the two
+  post-gate passes below, the latest medians are 1.3564x-2.9034x (worst single run
+  1.3318x). The desktop `M2SessionRunner` pacing check kept
   real-time field and audio rates with 0 dropped samples/0 underruns for Polystars and
   Total Vice, but used OpenAL Soft's null device because the automated Windows session
-  exposes no default playback endpoint; a real-device desktop M2 audio soak was not run.
+  exposes no default playback endpoint; a real-device desktop M2 audio soak was not run
+  (tracked as an `M2-D` item).
   Deferred performance work is optional cross-block superblock/direct-call linking;
   native fallback was rejected by G2. A post-Phase-5 optimization pass at commit
   `5e634b85` improved 12 of 13 gated scenarios by 0.5-6.4% over the Phase 5 medians
@@ -171,16 +184,26 @@ scenario is between 1.3176x and 2.6372x median real time on the reference host. 
   `d153ff87` improved 12 of 13 scenarios by 0.4-7.8% further (latest range
   1.3564x-2.9034x; worst single run 1.3318x) and lowered synthetic medians to CPU
   53.73 ms (~169.2 MIPS), solid TE 9.70 ms, textured point TE 5.25 ms, and machine
-  538.00 ms / 5.636x, all with unchanged frame hashes/checksums and state version 31.
+  538.00 ms / 5.636x, all with unchanged frame hashes/checksums and state version 31. A
+  third pass at commits `488dc39b`/`29f4870d` (generic `WalkEdgesCore` destination
+  dispatch, zero-length span skip, point perspective blend 1/3 kernels, depth-specialized
+  bilinear readers, compressed TEXLOAD full-word constant runs, DSPP inline data-RAM
+  paths, and normal-instruction abort-poll removal) measured paired TC0 gains of 3.2-5.9%
+  on the gameplay windows; its raw five-run sweep ran under an unrelated active host batch
+  (`XGrid` core-select plus builds), so absolute medians were depressed ~5-10% (raw
+  1.26x-2.68x, synthetic CPU 59.17 ms / ~153.7 MIPS) although all checksums and
+  byte-identical save states were preserved.
 - **TE/hardware limits at MAME parity:** `long` and `point` vertex formats throw
   `NotSupportedException`; LOD/linear/quasi-trilinear filters, some expansion/ALU/Z
   status details, and TE timing/DMA/cache are not modeled beyond MAME; remaining CDE
   register/blocking quirks and VDU PAL/vertical-interpolation refinement are open.
 - **Home track:** physical/signed MicroCard and PCMCIA card media validation and
-  persistence, host-side pad audio routing, and EEPROM/NVRAM behavior remain open.
+  persistence, host-side pad audio routing, and home EEPROM/NVRAM behavior remain open.
   Unsigned `multimega`, `poly-wip4`, and `shootr2d` stop at the retail-RSA `Please Wait`
   screen; Oldsmobile disc 2 is partially mapped; `imsa racing.chd` has a documented
-  16-byte dump offset and Oldsmobile disc 1 is missing/nodump.
+  16-byte dump offset and Oldsmobile disc 1 is missing/nodump. An owner decision on the
+  unsigned-prototype RSA path (signed-media-only scope vs. approved investigation) is
+  pending in [ImplementationPlan.md](ImplementationPlan.md) §2.9 `M2-E`.
 - **Licensing/media boundary:** ROMs, BIOS images, CHDs, prototype discs, and local
   captures are never committed; tests needing them are media-gated and skip cleanly.
   MAME BSD-3-Clause code is audited/ported; MiSTer GPL-3 RTL/helpers and Portfolio OS
