@@ -329,14 +329,28 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     canonical `MSR[POW]` idle-loop fast path. Both 950-frame attract runs are now above
     real time (>1.0x, medians in the benchmark README) with identical checksums
     (`1DBCA925` / `BDE36783`), all M2 tests pass (including new idle-loop, fetch-guard,
-    and bus-observer differential tests), and state version 25 is unchanged. Remaining
+    and bus-observer differential tests), and state version 31 is unchanged. Remaining
     wall time is ~40% CPU dispatch/JIT/interpreter/validation work (Phase 3) and ~59%
     TE/DSPP execution (Phase 4).
-  - Remaining: Phase 3 interpreter fallback and per-block dispatch/linking optimization
-    (notably unsupported opcodes, superblocks/loop chains, and multi-block idle loops);
-    Phase 4 audio/CDE DMA batching, TE/DSPP work, and broader real-time coverage for Evil
-    Night, Hell Night, Heat of Eleven, and World Soccer (local 30 s runs remain roughly
-    59-79 s wall in the 2026-12-31 measurements).
+    Phase 3 (2027-01-02, G2 passed): expanded JIT coverage (inline add/mullw/rlwinm,
+    conditional self-loops and branch inlining, all-SPR mtspr, sc, rfi, and Group31
+    handlers), bus-observer refresh hook, inline StepCycle fast path and dispatch
+    cleanups, PO cache preallocation on PO-mode entry, DAC event ring buffer and
+    incremental source index, DSPP operand-template cache, bulk skip-cycle handling,
+    and TE span/texture/blend fast paths. G2 synthetic medians are CPU 58.874 ms /
+    154.4 MIPS (0 allocations; check `40001010:6A5A2920`), machine 628.6 ms / 4.8238x
+    real time (`FFF00118:FFF00118:C0CA990`), steady-state `--warmup 150/200` 0 allocated
+    bytes. Both 950-frame attract medians exceed 1.0x (Polystars 11427.9 ms / 1.4004x;
+    Total Vice 11658.6 ms / 1.3727x) with unchanged checksums (`1DBCA925` / `BDE36783`),
+    and all six 30 s windows are ≥0.95x (Polystars 1.1458x, Total Vice 1.1294x, Battle
+    Tryst 1.1991x, Heat of Eleven 0.9675x, Evil Night 1.4638x, Hell Night 1.2897x) with
+    identical checksums. Polystars gameplay 28-42 s is 0.8347x (`727BC213`, TE+DSPP
+    dominated) and Total Vice 28-40 s is 1.0413x (`1A1A395F`), recorded for Phase 4.
+  - Remaining: Phase 4 TE/DSPP/MPEG work for the remaining gated gameplay/FMV windows
+    (Polystars 28-42 s, Battle Tryst FMV, Evil Night/Hell Night/Heat of Eleven scripted
+    windows) and optional cross-block superblock/direct-call linking; Phase 5 final
+    five-run acceptance sweep, bundle/desktop validation, and Compatibility/KnownIssues/
+    Status closure. Native fallback rejected for this cycle by G2.
   - Done when: benchmark baseline/gate is committed, interpreter vs cached/JIT execution
     is differentially clean, and every arcade title has documented real-time coverage or
     a stated gap.

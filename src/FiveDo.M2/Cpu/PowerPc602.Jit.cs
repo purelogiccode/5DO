@@ -15,6 +15,9 @@ public sealed partial class PowerPc602
         Addi,
         Addis,
         Mulli,
+        Add,
+        Mullw,
+        RotateLeftImmediate,
         Ori,
         Oris,
         Xori,
@@ -30,6 +33,8 @@ public sealed partial class PowerPc602
         Branch,
         RegisterBranch,
         CrLogical,
+        Sc,
+        Rfi,
         Mtmsr,
         Mfmsr,
         NoOp,
@@ -67,6 +72,8 @@ public sealed partial class PowerPc602
         ?? throw new MissingFieldException(typeof(M2Memory).FullName, "_data");
     private static readonly MethodInfo JitValidatePoDataAccessMethod = GetJitMethod(nameof(TryFastValidatePoDataAccess), typeof(uint), typeof(bool));
     private static readonly FieldInfo JitCrField = GetJitField("_cr");
+    private static readonly FieldInfo JitSprField = GetJitField("_spr");
+    private static readonly FieldInfo JitLastBranchTakenField = GetJitField("_lastBranchTaken");
     private static readonly FieldInfo JitPcField = GetJitField("_pc");
     private static readonly FieldInfo JitInstructionsExecutedField = GetJitField("_instructionsExecuted");
     private static readonly FieldInfo JitPendingCyclesField = GetJitField("_pendingCycles");
@@ -77,6 +84,10 @@ public sealed partial class PowerPc602
     private static readonly MethodInfo JitCanContinueSelfLoopMethod = GetJitMethod(nameof(JitCanContinueSelfLoop), typeof(uint));
     private static readonly MethodInfo JitAfterSequenceMethod = GetJitMethod(nameof(JitAfterSequence), typeof(uint));
     private static readonly MethodInfo JitAfterMtmsrMethod = GetJitMethod(nameof(JitAfterMtmsr), typeof(uint));
+    private static readonly MethodInfo JitExecuteScMethod = GetJitMethod(nameof(JitExecuteSc), typeof(uint));
+    private static readonly MethodInfo JitExecuteRfiMethod = GetJitMethod(nameof(JitExecuteRfi), typeof(uint));
+    private static readonly MethodInfo JitAfterRfiMethod = GetJitMethod(nameof(JitAfterRfi));
+    private static readonly MethodInfo JitGroup1FMethod = GetJitMethod(nameof(ExecuteGroup1F), typeof(uint));
     private static readonly MethodInfo JitSetMsrMethod = GetJitMethod(nameof(SetMsr), typeof(uint));
 
     private static readonly MethodInfo JitSetCrFieldCompareMethod = GetJitMethod(nameof(SetCrFieldCompare), typeof(int), typeof(bool), typeof(uint), typeof(uint));
@@ -85,7 +96,6 @@ public sealed partial class PowerPc602
     private static readonly MethodInfo JitSubficMethod = GetJitMethod(nameof(ExecuteSubfic), typeof(uint));
     private static readonly MethodInfo JitAddicMethod = GetJitMethod(nameof(ExecuteAddic), typeof(uint), typeof(bool));
     private static readonly MethodInfo JitRlwimiMethod = GetJitMethod(nameof(ExecuteRlwimi), typeof(uint));
-    private static readonly MethodInfo JitRlwinmMethod = GetJitMethod(nameof(ExecuteRlwinm), typeof(uint));
     private static readonly MethodInfo JitRlwnmMethod = GetJitMethod(nameof(ExecuteRlwnm), typeof(uint));
     private static readonly MethodInfo JitAddMethod = GetJitMethod(nameof(ExecuteAdd), typeof(uint), typeof(bool), typeof(bool));
     private static readonly MethodInfo JitAddcMethod = GetJitMethod(nameof(ExecuteAddc), typeof(uint), typeof(bool), typeof(bool));
@@ -134,7 +144,6 @@ public sealed partial class PowerPc602
     private static readonly MethodInfo JitGroup3BMethod = GetJitMethod(nameof(ExecuteGroup3B), typeof(uint));
     private static readonly MethodInfo JitGroup3FMethod = GetJitMethod(nameof(ExecuteGroup3F), typeof(uint));
     private static readonly MethodInfo JitBranchConditionalMethod = GetJitMethod(nameof(ExecuteBranchConditional), typeof(uint), typeof(uint), typeof(bool), typeof(bool));
-    private static readonly MethodInfo JitBranchMethod = GetJitMethod(nameof(ExecuteBranch), typeof(uint), typeof(uint));
     private static readonly MethodInfo JitGroup13Method = GetJitMethod(nameof(ExecuteGroup13), typeof(uint), typeof(uint));
     private static readonly MethodInfo JitMfsprMethod = GetJitMethod(nameof(ExecuteMfspr), typeof(uint));
     private static readonly MethodInfo JitMtsprMethod = GetJitMethod(nameof(ExecuteMtspr), typeof(uint));
@@ -198,6 +207,9 @@ public sealed partial class PowerPc602
             case 0x10:
                 spec.Kind = JitKind.BranchConditional;
                 return true;
+            case 0x11:
+                spec.Kind = JitKind.Sc;
+                return true;
             case 0x12:
                 spec.Kind = JitKind.Branch;
                 return true;
@@ -216,6 +228,12 @@ public sealed partial class PowerPc602
                         return true;
                     }
 
+                    if (xo13 == 0x032)
+                    {
+                        spec.Kind = JitKind.Rfi;
+                        return true;
+                    }
+
                     if (xo13 == 0x096)
                     {
                         spec.Kind = JitKind.NoOp;
@@ -229,7 +247,7 @@ public sealed partial class PowerPc602
                 spec = Handler(JitSpecFor(raw, JitKind.Handler), JitRlwimiMethod, 0, false, false, rc, false);
                 return true;
             case 0x15:
-                spec = Handler(JitSpecFor(raw, JitKind.Handler), JitRlwinmMethod, 0, false, false, rc, false);
+                spec.Kind = JitKind.RotateLeftImmediate;
                 return true;
             case 0x17:
                 spec = Handler(JitSpecFor(raw, JitKind.Handler), JitRlwnmMethod, 0, false, false, rc, false);
@@ -363,16 +381,8 @@ public sealed partial class PowerPc602
                 spec = Handler(spec, JitMftbMethod, 0, false, false, false, false);
                 return true;
             case 0x1D3:
-                {
-                    uint spr = unchecked((uint)SprField(raw));
-                    if (spr is SprXer or SprLr or SprCtr or SprSprg0 or SprSprg1 or SprSprg2 or SprSprg3 or SprPvr)
-                    {
-                        spec = Handler(spec, JitMtsprMethod, 0, false, false, false, false);
-                        return true;
-                    }
-
-                    return false;
-                }
+                spec = Handler(spec, JitMtsprMethod, 0, false, false, false, false);
+                return true;
 
             case 0x036:
             case 0x056:
@@ -384,6 +394,18 @@ public sealed partial class PowerPc602
             case 0x236:
                 spec.Kind = JitKind.NoOp;
                 return true;
+            case 0x096:
+            case 0x200:
+            case 0x253:
+            case 0x293:
+            case 0x254:
+            case 0x274:
+            case 0x3D2:
+            case 0x3D6:
+            case 0x3F2:
+            case 0x3F6:
+                spec = Handler(spec, JitGroup1FMethod, 0, false, false, false, false);
+                return true;
             case 0x04B:
                 spec = Handler(spec, JitMulhwMethod, 1, rc, false, rc, false);
                 return true;
@@ -391,6 +413,15 @@ public sealed partial class PowerPc602
                 spec = Handler(spec, JitMulhwuMethod, 1, rc, false, rc, false);
                 return true;
             case 0x0EB:
+                if (!oe)
+                {
+                    spec.Kind = JitKind.Mullw;
+                    spec.Aux1 = rc;
+                    return true;
+                }
+
+                spec = Handler(spec, JitMullwMethod, 2, oe, rc, rc, false);
+                return true;
             case 0x2EB:
                 spec = Handler(spec, JitMullwMethod, 2, oe, rc, rc, false);
                 return true;
@@ -403,6 +434,9 @@ public sealed partial class PowerPc602
                 spec = Handler(spec, JitDivwMethod, 2, oe, rc, rc, false);
                 return true;
             case 0x10A:
+                spec.Kind = JitKind.Add;
+                spec.Aux1 = rc;
+                return true;
             case 0x30A:
                 spec = Handler(spec, JitAddMethod, 2, oe, rc, rc, false);
                 return true;
@@ -713,8 +747,21 @@ public sealed partial class PowerPc602
         return JitMemoryInlineKind.None;
     }
 
+    private void OnBusAccessObserverChanged(object? sender, EventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        RefreshMemoryInlineKind();
+    }
+
     private void RefreshMemoryInlineKind()
     {
+        if (IsProtectionOnlyMode() && _fastRam is not null && _poItlbCache is null)
+        {
+            _poItlbCache = new uint[VtlbEntryCount];
+            _poDtlbCache = new uint[VtlbEntryCount];
+        }
+
         JitMemoryInlineKind kind = GetMemoryInlineKind();
         if (!_memoryInlineKindValid || kind != _memoryInlineKind)
         {
@@ -827,6 +874,33 @@ public sealed partial class PowerPc602
         return FlushTiming(allowExit: true, nextPc);
     }
 
+    private void JitExecuteSc(uint pc)
+    {
+        PollSchedulerAbort();
+        _pendingCycles = 0;
+        _checkInts = false;
+        _spr[SprSrr0] = unchecked(pc + 4);
+        _spr[SprSrr1] = _msr & MsrMask;
+        SetMsr(_msr & ~(MsrIr | MsrDr | MsrPr | MsrEe | MsrPow | MsrTgpr));
+        _pc = ExceptionVectorBase() | ExceptionVector(ExceptionSyscall);
+    }
+
+    private void JitExecuteRfi(uint pc)
+    {
+        _ = pc;
+        uint nextMsr = (_msr & ~MsrMask) | (_spr[SprSrr1] & MsrMask);
+        nextMsr &= ~MsrTgpr;
+        SetMsr(nextMsr);
+        _pc = _spr[SprSrr0] & ~3u;
+    }
+
+    private void JitAfterRfi()
+    {
+        PollSchedulerAbort();
+        _checkInts = true;
+        FlushTiming(allowExit: true, _pc);
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool JitCanContinueSelfLoop(uint expectedPc)
     {
@@ -851,7 +925,6 @@ public sealed partial class PowerPc602
         {
             DecodedInstruction lastInstruction = instructions[count - 1];
             bool selfLoop = ReferenceEquals(block.BranchTargetBlock, block)
-                && lastInstruction.UnconditionalBranch
                 && lastInstruction.TimingOp is PpcTimingOp.Branch or PpcTimingOp.BranchConditional;
             var method = new DynamicMethod(
                 FormattableString.Invariant($"Ppc602Jit_{startPc:X8}"),
@@ -876,6 +949,7 @@ public sealed partial class PowerPc602
             ILGenerator il = method.GetILGenerator();
             LocalBuilder valueLocal = il.DeclareLocal(typeof(uint));
             LocalBuilder operandLocal = il.DeclareLocal(typeof(uint));
+            LocalBuilder condLocal = il.DeclareLocal(typeof(int));
             LocalBuilder? ramBytesLocal = null;
             LocalBuilder? offsetLocal = null;
             if (inlineKind != JitMemoryInlineKind.None)
@@ -907,6 +981,7 @@ public sealed partial class PowerPc602
 
                 bool slowSpr = instruction.TimingOp is PpcTimingOp.SlowSprRead or PpcTimingOp.SlowSprWrite;
                 bool pureInline = spec.Kind is JitKind.Addi or JitKind.Addis or JitKind.Mulli
+                    or JitKind.Add or JitKind.Mullw or JitKind.RotateLeftImmediate
                     or JitKind.Ori or JitKind.Oris or JitKind.Xori or JitKind.Xoris
                     or JitKind.AndiDot or JitKind.AndisDot or JitKind.CompareImm
                     or JitKind.CompareReg or JitKind.Mfcr or JitKind.BinaryLogic
@@ -940,6 +1015,7 @@ public sealed partial class PowerPc602
                         instruction.Pc,
                         valueLocal,
                         operandLocal,
+                        condLocal,
                         inlineKind,
                         _fastRam?.Size ?? 0,
                         ramBytesLocal,
@@ -987,7 +1063,7 @@ public sealed partial class PowerPc602
                                 il.Emit(OpCodes.Ldc_I4, unchecked((int)block.StartPc));
                                 il.Emit(OpCodes.Call, JitCanContinueSelfLoopMethod);
                                 il.Emit(OpCodes.Brtrue, loopStartLabel);
-                                il.Emit(OpCodes.Br, earlyReturnLabel);
+                                il.Emit(OpCodes.Br, instruction.UnconditionalBranch ? earlyReturnLabel : returnLabel);
                             }
                             else
                             {
@@ -1009,11 +1085,17 @@ public sealed partial class PowerPc602
                             il.Emit(OpCodes.Br, returnLabel);
                             break;
                         case PpcTimingOp.Sc:
+                            accumulatedCycles = 0;
+                            EmitAddInstructions(il, completedInstructions);
+                            il.Emit(OpCodes.Br, returnLabel);
+                            break;
                         case PpcTimingOp.Rfi:
                             accumulatedCycles += instruction.Cycles;
                             EmitAddPending(il, accumulatedCycles);
                             accumulatedCycles = 0;
                             EmitAddInstructions(il, completedInstructions);
+                            il.Emit(OpCodes.Ldarg_0);
+                            il.Emit(OpCodes.Call, JitAfterRfiMethod);
                             il.Emit(OpCodes.Br, returnLabel);
                             break;
                         default:
@@ -1172,6 +1254,7 @@ public sealed partial class PowerPc602
         uint pc,
         LocalBuilder valueLocal,
         LocalBuilder operandLocal,
+        LocalBuilder condLocal,
         JitMemoryInlineKind inlineKind,
         int ramFastSize,
         LocalBuilder? ramBytesLocal,
@@ -1201,6 +1284,60 @@ public sealed partial class PowerPc602
                 il.Emit(OpCodes.Stloc, valueLocal);
                 EmitStoreGpr(il, Rd(raw), valueLocal);
                 return true;
+            case JitKind.Add:
+                EmitLoadGpr(il, Ra(raw));
+                EmitLoadGpr(il, Rb(raw));
+                il.Emit(OpCodes.Add);
+                il.Emit(OpCodes.Stloc, valueLocal);
+                EmitStoreGpr(il, Rd(raw), valueLocal);
+                if (spec.Aux1)
+                {
+                    EmitSetCr0FromResult(il, valueLocal);
+                }
+
+                return true;
+            case JitKind.Mullw:
+                EmitLoadGpr(il, Ra(raw));
+                EmitLoadGpr(il, Rb(raw));
+                il.Emit(OpCodes.Mul);
+                il.Emit(OpCodes.Stloc, valueLocal);
+                EmitStoreGpr(il, Rd(raw), valueLocal);
+                if (spec.Aux1)
+                {
+                    EmitSetCr0FromResult(il, valueLocal);
+                }
+
+                return true;
+            case JitKind.RotateLeftImmediate:
+                {
+                    int shift = (int)((raw >> 11) & 0x1F);
+                    uint mb = (raw >> 6) & 0x1F;
+                    uint me = (raw >> 1) & 0x1F;
+                    uint mask = RlwMask(mb, me);
+                    EmitLoadGpr(il, Rs(raw));
+                    if (shift != 0)
+                    {
+                        il.Emit(OpCodes.Stloc, valueLocal);
+                        il.Emit(OpCodes.Ldloc, valueLocal);
+                        il.Emit(OpCodes.Ldc_I4, shift);
+                        il.Emit(OpCodes.Shl);
+                        il.Emit(OpCodes.Ldloc, valueLocal);
+                        il.Emit(OpCodes.Ldc_I4, 32 - shift);
+                        il.Emit(OpCodes.Shr_Un);
+                        il.Emit(OpCodes.Or);
+                    }
+
+                    EmitUInt32Constant(il, mask);
+                    il.Emit(OpCodes.And);
+                    il.Emit(OpCodes.Stloc, valueLocal);
+                    EmitStoreGpr(il, Ra(raw), valueLocal);
+                    if ((raw & 1) != 0)
+                    {
+                        EmitSetCr0FromResult(il, valueLocal);
+                    }
+
+                    return true;
+                }
             case JitKind.Ori:
                 EmitLoadGpr(il, Rs(raw));
                 EmitUInt32Constant(il, Uimm(raw));
@@ -1335,19 +1472,85 @@ public sealed partial class PowerPc602
 
                 return true;
             case JitKind.BranchConditional:
-                il.Emit(OpCodes.Ldarg_0);
-                il.Emit(OpCodes.Ldc_I4, unchecked((int)raw));
-                il.Emit(OpCodes.Ldc_I4, unchecked((int)pc));
-                il.Emit(OpCodes.Ldc_I4_0);
-                il.Emit(OpCodes.Ldc_I4_0);
-                il.Emit(OpCodes.Call, JitBranchConditionalMethod);
-                return true;
+                {
+                    uint bo = (raw >> 21) & 0x1F;
+                    uint bi = (raw >> 16) & 0x1F;
+                    bool link = (raw & 1) != 0;
+                    il.Emit(OpCodes.Ldc_I4_1);
+                    il.Emit(OpCodes.Stloc, condLocal);
+                    if ((bo & 0x04) == 0)
+                    {
+                        EmitLoadSpr(il, SprCtr);
+                        il.Emit(OpCodes.Ldc_I4_1);
+                        il.Emit(OpCodes.Sub);
+                        il.Emit(OpCodes.Stloc, valueLocal);
+                        EmitStoreSpr(il, SprCtr, valueLocal);
+                        il.Emit(OpCodes.Ldloc, condLocal);
+                        il.Emit(OpCodes.Ldloc, valueLocal);
+                        if ((bo & 0x02) != 0)
+                        {
+                            il.Emit(OpCodes.Ldc_I4_0);
+                            il.Emit(OpCodes.Ceq);
+                        }
+                        else
+                        {
+                            il.Emit(OpCodes.Ldc_I4_0);
+                            il.Emit(OpCodes.Cgt_Un);
+                        }
+
+                        il.Emit(OpCodes.And);
+                        il.Emit(OpCodes.Stloc, condLocal);
+                    }
+
+                    if ((bo & 0x10) == 0)
+                    {
+                        il.Emit(OpCodes.Ldarg_0);
+                        il.Emit(OpCodes.Ldfld, JitCrField);
+                        EmitUInt32Constant(il, 0x8000_0000u >> (int)bi);
+                        il.Emit(OpCodes.And);
+                        il.Emit(OpCodes.Ldc_I4_0);
+                        il.Emit((bo & 0x08) != 0 ? OpCodes.Cgt_Un : OpCodes.Ceq);
+                        il.Emit(OpCodes.Stloc, operandLocal);
+                        il.Emit(OpCodes.Ldloc, condLocal);
+                        il.Emit(OpCodes.Ldloc, operandLocal);
+                        il.Emit(OpCodes.And);
+                        il.Emit(OpCodes.Stloc, condLocal);
+                    }
+
+                    if (link)
+                    {
+                        il.Emit(OpCodes.Ldc_I4, unchecked((int)(pc + 4)));
+                        il.Emit(OpCodes.Stloc, valueLocal);
+                        EmitStoreSpr(il, SprLr, valueLocal);
+                    }
+
+                    il.Emit(OpCodes.Ldarg_0);
+                    il.Emit(OpCodes.Ldloc, condLocal);
+                    il.Emit(OpCodes.Ldc_I4_0);
+                    il.Emit(OpCodes.Cgt_Un);
+                    il.Emit(OpCodes.Stfld, JitLastBranchTakenField);
+                    Label notTakenLabel = il.DefineLabel();
+                    il.Emit(OpCodes.Ldloc, condLocal);
+                    il.Emit(OpCodes.Brfalse, notTakenLabel);
+                    EmitWritePc(il, BranchTargetPc(raw, pc));
+                    il.MarkLabel(notTakenLabel);
+                    return true;
+                }
             case JitKind.Branch:
-                il.Emit(OpCodes.Ldarg_0);
-                il.Emit(OpCodes.Ldc_I4, unchecked((int)raw));
-                il.Emit(OpCodes.Ldc_I4, unchecked((int)pc));
-                il.Emit(OpCodes.Call, JitBranchMethod);
-                return true;
+                {
+                    if ((raw & 1) != 0)
+                    {
+                        il.Emit(OpCodes.Ldc_I4, unchecked((int)(pc + 4)));
+                        il.Emit(OpCodes.Stloc, valueLocal);
+                        EmitStoreSpr(il, SprLr, valueLocal);
+                    }
+
+                    il.Emit(OpCodes.Ldarg_0);
+                    il.Emit(OpCodes.Ldc_I4_1);
+                    il.Emit(OpCodes.Stfld, JitLastBranchTakenField);
+                    EmitWritePc(il, BranchTargetPc(raw, pc));
+                    return true;
+                }
             case JitKind.RegisterBranch:
                 {
                     bool toLr = ((raw >> 1) & 0x3FF) == 0x010;
@@ -1365,6 +1568,16 @@ public sealed partial class PowerPc602
                 il.Emit(OpCodes.Ldc_I4, unchecked((int)raw));
                 il.Emit(OpCodes.Ldc_I4, unchecked((int)pc));
                 il.Emit(OpCodes.Call, JitGroup13Method);
+                return true;
+            case JitKind.Sc:
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Ldc_I4, unchecked((int)pc));
+                il.Emit(OpCodes.Call, JitExecuteScMethod);
+                return true;
+            case JitKind.Rfi:
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Ldc_I4, unchecked((int)pc));
+                il.Emit(OpCodes.Call, JitExecuteRfiMethod);
                 return true;
             case JitKind.Mtmsr:
                 il.Emit(OpCodes.Ldarg_0);
@@ -1555,6 +1768,23 @@ public sealed partial class PowerPc602
         EmitHandlerCall(il, spec, raw);
         il.MarkLabel(doneLabel);
         return true;
+    }
+
+    private static void EmitLoadSpr(ILGenerator il, uint spr)
+    {
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldfld, JitSprField);
+        il.Emit(OpCodes.Ldc_I4, unchecked((int)spr));
+        il.Emit(OpCodes.Ldelem_U4);
+    }
+
+    private static void EmitStoreSpr(ILGenerator il, uint spr, LocalBuilder valueLocal)
+    {
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldfld, JitSprField);
+        il.Emit(OpCodes.Ldc_I4, unchecked((int)spr));
+        il.Emit(OpCodes.Ldloc, valueLocal);
+        il.Emit(OpCodes.Stelem_I4);
     }
 
     private static void EmitLoadMemoryBase(ILGenerator il, int ra, bool update)

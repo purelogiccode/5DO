@@ -35,7 +35,19 @@ public sealed class M2Bus : IM2MemoryBus
 
     /// <summary>Gets or sets an optional diagnostic callback invoked for every bus access as (address, width, isWrite).</summary>
     // ReSharper disable once UnusedAutoPropertyAccessor.Global
-    public Action<uint, int, bool>? AccessObserver { get; set; }
+    public Action<uint, int, bool>? AccessObserver
+    {
+        get => _accessObserver;
+        set
+        {
+            _accessObserver = value;
+            AccessObserverChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private Action<uint, int, bool>? _accessObserver;
+
+    internal event EventHandler? AccessObserverChanged;
 
     /// <summary>Gets or sets an optional callback invoked after every bus write for code-cache invalidation.</summary>
     internal Action<uint, int>? CodeWriteObserver { get; set; }
@@ -212,6 +224,24 @@ public sealed class M2Bus : IM2MemoryBus
         {
             observer(address, width);
         }
+    }
+
+    internal M2Memory? FindMemoryRegion(uint baseAddress, uint maxSize)
+    {
+        foreach (M2BusRegion region in _regions)
+        {
+            if (region.BaseAddress != baseAddress
+                || region.Device is not M2Memory memory
+                || (uint)memory.Size > maxSize
+                || region.EndAddress != baseAddress + (ulong)memory.Size)
+            {
+                continue;
+            }
+
+            return memory;
+        }
+
+        return null;
     }
 
     private T ZeroRead<T>(uint address, int width)

@@ -1,5 +1,7 @@
 using System;
 using System.Buffers.Binary;
+using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace FiveDo.M2;
 
@@ -483,16 +485,22 @@ public sealed partial class M2TriangleEngine
             uint winv = NrInvert(w, out uint wshift);
             uint uwshift = 0;
             uint vwshift = 0;
-            while (uw < 0x0040_0000 && uwshift < 7)
+            if (uw < 0x0040_0000u)
             {
-                uw <<= 1;
-                uwshift++;
+                int shifts = uw == 0
+                    ? 7
+                    : Math.Clamp(22 - (31 - BitOperations.LeadingZeroCount(uw)), 0, 7);
+                uw <<= shifts;
+                uwshift = (uint)shifts;
             }
 
-            while (vw < 0x0040_0000 && vwshift < 7)
+            if (vw < 0x0040_0000u)
             {
-                vw <<= 1;
-                vwshift++;
+                int shifts = vw == 0
+                    ? 7
+                    : Math.Clamp(22 - (31 - BitOperations.LeadingZeroCount(vw)), 0, 7);
+                vw <<= shifts;
+                vwshift = (uint)shifts;
             }
 
             uint normalizedUw = uw >> 7;
@@ -539,12 +547,7 @@ public sealed partial class M2TriangleEngine
             return 0;
         }
 
-        int shift = 0;
-        while ((num << shift) < 0x0080_0000u)
-        {
-            shift++;
-        }
-
+        int shift = Math.Max(0, BitOperations.LeadingZeroCount(num) - 8);
         shiftAmount = (uint)shift;
         uint shfnum = num << shift;
         uint original = shfnum >> 8;
@@ -555,12 +558,6 @@ public sealed partial class M2TriangleEngine
         m = firstGuess * m;
         m >>= 8;
         return m;
-    }
-
-    private uint LodCalc()
-    {
-        // MAME's lod_calc always returns zero; multiple LOD selection is not implemented.
-        return 0;
     }
 
     private uint GetTramBitdepth()
@@ -586,12 +583,179 @@ public sealed partial class M2TriangleEngine
         return bitdepth;
     }
 
+    private readonly struct TextureBlendPipeline
+    {
+        public byte Mode { get; init; }
+        public uint CASel { get; init; }
+        public uint CBSel { get; init; }
+        public uint CTSel { get; init; }
+        public uint COSel { get; init; }
+        public uint AASel { get; init; }
+        public uint ABSel { get; init; }
+        public uint AOSel { get; init; }
+        public bool BlendOpLerp { get; init; }
+        public uint SrcConst2 { get; init; }
+        public uint SrcConst3 { get; init; }
+    }
+
+    private TextureBlendPipeline CreateTextureBlendPipeline()
+    {
+        uint texTabCntl = _tm[TmTexTabCntl];
+        uint caSel = (texTabCntl & TxtTabCntlCAselMask) >> TxtTabCntlCAselShift;
+        uint cbSel = (texTabCntl & TxtTabCntlCBselMask) >> TxtTabCntlCBselShift;
+        uint ctSel = (texTabCntl & TxtTabCntlCTselMask) >> TxtTabCntlCTselShift;
+        uint coSel = (texTabCntl & TxtTabCntlCOselMask) >> TxtTabCntlCOselShift;
+        uint aaSel = (texTabCntl & TxtTabCntlAAselMask) >> TxtTabCntlAAselShift;
+        uint abSel = (texTabCntl & TxtTabCntlABselMask) >> TxtTabCntlABselShift;
+        uint aoSel = (texTabCntl & TxtTabCntlAOselMask) >> TxtTabCntlAOselShift;
+        bool lerp = ((texTabCntl & TxtTabCntlBlendOpMask) >> TxtTabCntlBlendOpShift) == TxtTabCntlBlendOpLerp;
+        byte mode = 0;
+        if (coSel == TxtTabCntlCOSelCt && aoSel == TxtTabCntlAOSelAt)
+        {
+            mode = 1;
+        }
+        else if (coSel == TxtTabCntlCOSelCiter && aoSel == TxtTabCntlAOSelAiter)
+        {
+            mode = 2;
+        }
+        else if (caSel == TxtTabCntlAbtselCiter
+            && cbSel == TxtTabCntlAbtselCt
+            && coSel == TxtTabCntlCOSelBlend
+            && !lerp
+            && aoSel == TxtTabCntlAOSelAt)
+        {
+            mode = 3;
+        }
+
+        return new TextureBlendPipeline
+        {
+            Mode = mode,
+            CASel = caSel,
+            CBSel = cbSel,
+            CTSel = ctSel,
+            COSel = coSel,
+            AASel = aaSel,
+            ABSel = abSel,
+            AOSel = aoSel,
+            BlendOpLerp = lerp,
+            SrcConst2 = _tm[TmTexSrcConst2],
+            SrcConst3 = _tm[TmTexSrcConst3],
+        };
+    }
+
+    private readonly struct TextureSampler
+    {
+        public bool Enabled { get; init; }
+        public uint Filter { get; init; }
+        public uint Depth { get; init; }
+        public uint DepthMask { get; init; }
+        public uint UMask { get; init; }
+        public uint VMask { get; init; }
+        public uint UMax { get; init; }
+        public uint UMaxPlusOne { get; init; }
+        public uint VMax { get; init; }
+        public uint LodShift { get; init; }
+        public uint BaseAddr { get; init; }
+        public bool Literal { get; init; }
+        public bool ColorOn { get; init; }
+        public bool AlphaOn { get; init; }
+        public bool SsbOn { get; init; }
+        public bool IndexMode { get; init; }
+        public bool SimpleIndexPip { get; init; }
+        public bool AlphaDepth4 { get; init; }
+        public uint CDepth { get; init; }
+        public uint ADepth { get; init; }
+        public uint CMask { get; init; }
+        public uint AMask { get; init; }
+        public uint PipIndexOffset { get; init; }
+        public uint ColorSel { get; init; }
+        public uint AlphaSel { get; init; }
+        public uint SsbSel { get; init; }
+        public uint SrcConst0 { get; init; }
+        public uint SrcConst1 { get; init; }
+    }
+
+    private TextureSampler CreateTextureSampler(bool textureEnabled)
+    {
+        uint texType = _tm[TmTexExpType];
+        uint cDepth = (texType & TxtExpFormCdepthMask) >> TxtExpFormCdepthShift;
+        uint aDepth = (texType & TxtExpFormAdepthMask) >> TxtExpFormAdepthShift;
+        bool literal = (texType & TxtExpFormLiteral) != 0;
+        bool colorOn = (texType & TxtExpFormColorOn) != 0;
+        bool indexOn = (texType & TxtExpFormIndexOn) != 0;
+        bool alphaOn = (texType & TxtExpFormAlphaOn) != 0;
+        bool ssbOn = (texType & TxtExpFormSsbOn) != 0;
+        uint bitdepth = 0;
+        if (colorOn)
+        {
+            bitdepth += literal ? cDepth * 3u : cDepth;
+        }
+
+        if (alphaOn)
+        {
+            bitdepth += aDepth;
+        }
+
+        if (ssbOn)
+        {
+            bitdepth++;
+        }
+
+        uint uvMask = _tm[TmUvMask];
+        uint uMask = (uvMask & TxtUvMaskUMaskMask) >> TxtUvMaskUMaskShift;
+        uint vMask = uvMask & TxtUvMaskVMaskMask;
+        uint uvMax = _tm[TmUvMax];
+        uint pipCntl = _tm[TmTexPipCntl];
+        uint colorSel = (pipCntl & TxtPipCntlColorSelMask) >> TxtPipCntlColorSelShift;
+        uint alphaSel = (pipCntl & TxtPipCntlAlphaSelMask) >> TxtPipCntlAlphaSelShift;
+        uint ssbSel = (pipCntl & TxtPipCntlSsbSelMask) >> TxtPipCntlSsbSelShift;
+        bool simpleIndexPip = indexOn
+            && !literal
+            && !alphaOn
+            && !ssbOn
+            && colorSel == TxtPipCntlSelPip
+            && alphaSel == TxtPipCntlSelPip
+            && ssbSel == TxtPipCntlSelPip;
+        return new TextureSampler
+        {
+            Enabled = textureEnabled,
+            Filter = textureEnabled
+                ? (_tm[TmTexAddrCntl] >> TxtAddrCntlR12FilterSelShift) & TxtAddrCntlFilterSelMask
+                : 0u,
+            Depth = bitdepth,
+            DepthMask = (uint)MaskBits(bitdepth),
+            UMask = uMask,
+            VMask = vMask,
+            UMax = ((uvMax & TxtUvMaxUMaxMask) >> TxtUvMaxUMaxShift) & uMask,
+            UMaxPlusOne = (((uvMax & TxtUvMaxUMaxMask) >> TxtUvMaxUMaxShift) & uMask) + 1u,
+            VMax = (uvMax & TxtUvMaxVMaxMask) & vMask,
+            LodShift = _tm[TmTexAddrCntl] & TxtAddrCntlLodMaxMask & 3u,
+            BaseAddr = _tm[TmTexLodBase0],
+            Literal = literal,
+            ColorOn = colorOn,
+            AlphaOn = alphaOn,
+            SsbOn = ssbOn,
+            IndexMode = indexOn && !literal,
+            SimpleIndexPip = simpleIndexPip,
+            AlphaDepth4 = aDepth == 4,
+            CDepth = cDepth,
+            ADepth = aDepth,
+            CMask = (1u << (int)cDepth) - 1u,
+            AMask = (1u << (int)aDepth) - 1u,
+            PipIndexOffset = pipCntl & TxtPipCntlIndexOffset,
+            ColorSel = colorSel,
+            AlphaSel = alphaSel,
+            SsbSel = ssbSel,
+            SrcConst0 = _tm[TmTexSrcConst0],
+            SrcConst1 = _tm[TmTexSrcConst1],
+        };
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void GetTextureColor(
         uint u,
         uint v,
-        uint lod,
-        uint texdepth,
-        uint filter,
+        in TextureSampler sampler,
         out uint r,
         out uint g,
         out uint b,
@@ -603,88 +767,116 @@ public sealed partial class M2TriangleEngine
         b = 0;
         a = 0;
         s = 0;
-        switch (filter)
+        switch (sampler.Filter)
         {
             case TxtAddrCntlFilterSelPoint:
             case TxtAddrCntlFilterSelLinear:
-                AddrCalc(u, v, lod, out uint texaddr, out uint texbit, texdepth);
-                GetTexel(texaddr, texbit, texdepth, out r, out g, out b, out a, out s);
+                AddrCalc(u, v, in sampler, out uint texaddr, out uint texbit);
+                GetTexel(texaddr, texbit, in sampler, out r, out g, out b, out a, out s);
                 break;
             case TxtAddrCntlFilterSelBilinear:
             case TxtAddrCntlFilterSelQuasiTri:
-                AddrCalc(u, v, lod, out texaddr, out texbit, texdepth);
-                GetTexel(texaddr, texbit, texdepth, out uint r0, out uint g0, out uint b0, out uint a0, out uint s0);
-                AddrCalc(u + 0x10, v, lod, out texaddr, out texbit, texdepth);
-                GetTexel(texaddr, texbit, texdepth, out uint r1, out uint g1, out uint b1, out uint a1, out uint s1);
-                AddrCalc(u, v + 0x10, lod, out texaddr, out texbit, texdepth);
-                GetTexel(texaddr, texbit, texdepth, out uint r2, out uint g2, out uint b2, out uint a2, out uint s2);
-                AddrCalc(u + 0x10, v + 0x10, lod, out texaddr, out texbit, texdepth);
-                GetTexel(texaddr, texbit, texdepth, out uint r3, out uint g3, out uint b3, out uint a3, out uint s3);
+                {
+                    uint uRaw = u >> 4;
+                    uint vRaw = v >> 4;
+                    uint u0 = uRaw & sampler.UMask;
+                    if (u0 > sampler.UMax)
+                    {
+                        u0 = sampler.UMax;
+                    }
 
-                uint ufrac = u & 0xFu;
-                uint vfrac = v & 0xFu;
-                uint omUfrac = 0x10u - ufrac;
-                uint omVfrac = 0x10u - vfrac;
-                s0 *= 0xFFu;
-                s1 *= 0xFFu;
-                s2 *= 0xFFu;
-                s3 *= 0xFFu;
-                uint rl = (r0 * omUfrac) + (r1 * ufrac);
-                uint gl = (g0 * omUfrac) + (g1 * ufrac);
-                uint bl = (b0 * omUfrac) + (b1 * ufrac);
-                uint al = (a0 * omUfrac) + (a1 * ufrac);
-                uint sl = (s0 * omUfrac) + (s1 * ufrac);
-                uint ru = (r2 * omUfrac) + (r3 * ufrac);
-                uint gu = (g2 * omUfrac) + (g3 * ufrac);
-                uint bu = (b2 * omUfrac) + (b3 * ufrac);
-                uint au = (a2 * omUfrac) + (a3 * ufrac);
-                uint su = (s2 * omUfrac) + (s3 * ufrac);
-                r = ((rl * omVfrac) + (ru * vfrac)) >> 8;
-                g = ((gl * omVfrac) + (gu * vfrac)) >> 8;
-                b = ((bl * omVfrac) + (bu * vfrac)) >> 8;
-                a = ((al * omVfrac) + (au * vfrac)) >> 8;
-                s = ((sl * omVfrac) + (su * vfrac)) >> 10 != 0 ? 1u : 0u;
-                break;
+                    uint u1 = (uRaw + 1u) & sampler.UMask;
+                    if (u1 > sampler.UMax)
+                    {
+                        u1 = sampler.UMax;
+                    }
+
+                    uint v0 = vRaw & sampler.VMask;
+                    if (v0 > sampler.VMax)
+                    {
+                        v0 = sampler.VMax;
+                    }
+
+                    uint v1 = (vRaw + 1u) & sampler.VMask;
+                    if (v1 > sampler.VMax)
+                    {
+                        v1 = sampler.VMax;
+                    }
+
+                    AddrFromClamped(u0, v0, in sampler, out texaddr, out texbit);
+                    GetTexel(texaddr, texbit, in sampler, out uint r0, out uint g0, out uint b0, out uint a0, out uint s0);
+                    AddrFromClamped(u1, v0, in sampler, out texaddr, out texbit);
+                    GetTexel(texaddr, texbit, in sampler, out uint r1, out uint g1, out uint b1, out uint a1, out uint s1);
+                    AddrFromClamped(u0, v1, in sampler, out texaddr, out texbit);
+                    GetTexel(texaddr, texbit, in sampler, out uint r2, out uint g2, out uint b2, out uint a2, out uint s2);
+                    AddrFromClamped(u1, v1, in sampler, out texaddr, out texbit);
+                    GetTexel(texaddr, texbit, in sampler, out uint r3, out uint g3, out uint b3, out uint a3, out uint s3);
+
+                    uint ufrac = u & 0xFu;
+                    uint vfrac = v & 0xFu;
+                    uint omUfrac = 0x10u - ufrac;
+                    uint omVfrac = 0x10u - vfrac;
+                    s0 *= 0xFFu;
+                    s1 *= 0xFFu;
+                    s2 *= 0xFFu;
+                    s3 *= 0xFFu;
+                    uint rl = (r0 * omUfrac) + (r1 * ufrac);
+                    uint gl = (g0 * omUfrac) + (g1 * ufrac);
+                    uint bl = (b0 * omUfrac) + (b1 * ufrac);
+                    uint al = (a0 * omUfrac) + (a1 * ufrac);
+                    uint sl = (s0 * omUfrac) + (s1 * ufrac);
+                    uint ru = (r2 * omUfrac) + (r3 * ufrac);
+                    uint gu = (g2 * omUfrac) + (g3 * ufrac);
+                    uint bu = (b2 * omUfrac) + (b3 * ufrac);
+                    uint au = (a2 * omUfrac) + (a3 * ufrac);
+                    uint su = (s2 * omUfrac) + (s3 * ufrac);
+                    r = ((rl * omVfrac) + (ru * vfrac)) >> 8;
+                    g = ((gl * omVfrac) + (gu * vfrac)) >> 8;
+                    b = ((bl * omVfrac) + (bu * vfrac)) >> 8;
+                    a = ((al * omVfrac) + (au * vfrac)) >> 8;
+                    s = ((sl * omVfrac) + (su * vfrac)) >> 10 != 0 ? 1u : 0u;
+                    break;
+                }
         }
     }
 
-    private void AddrCalc(uint u, uint v, uint lod, out uint texAddr, out uint texBit, uint tdepth)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AddrCalc(uint u, uint v, in TextureSampler sampler, out uint texAddr, out uint texBit)
     {
-        uint uMask = (_tm[TmUvMask] & TxtUvMaskUMaskMask) >> TxtUvMaskUMaskShift;
-        uint vMask = _tm[TmUvMask] & TxtUvMaskVMaskMask;
-        uint uMax = (_tm[TmUvMax] & TxtUvMaxUMaxMask) >> TxtUvMaxUMaxShift;
-        uint vMax = _tm[TmUvMax] & TxtUvMaxVMaxMask;
-        uint u0 = u >> 4;
-        uint v0 = v >> 4;
-        u0 &= uMask;
-        v0 &= vMask;
-        uMax &= uMask;
-        vMax &= vMask;
-        u0 = Math.Min(u0, uMax);
-        v0 = Math.Min(v0, vMax);
-
-        uint lodMax = _tm[TmTexAddrCntl] & TxtAddrCntlLodMaxMask;
-        uint lodShift = unchecked((lodMax - lod) & 3u);
-        uint vOffset = unchecked((v0 * (uMax + 1u)) << (int)lodShift);
-        uint offset = unchecked((vOffset + u0) >> (int)lodShift);
-        offset = unchecked(offset * tdepth);
-        uint baseAddr = lod switch
+        uint u0 = (u >> 4) & sampler.UMask;
+        uint v0 = (v >> 4) & sampler.VMask;
+        uint uMax = sampler.UMax;
+        uint vMax = sampler.VMax;
+        if (u0 > uMax)
         {
-            0 => _tm[TmTexLodBase0],
-            1 => _tm[TmTexLodBase1],
-            2 => _tm[TmTexLodBase2],
-            3 => _tm[TmTexLodBase3],
-            _ => 0u,
-        };
-        uint adsum = unchecked((baseAddr << 3) + offset);
-        texAddr = adsum / 32u;
+            u0 = uMax;
+        }
+
+        if (v0 > vMax)
+        {
+            v0 = vMax;
+        }
+
+        AddrFromClamped(u0, v0, in sampler, out texAddr, out texBit);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AddrFromClamped(uint u0, uint v0, in TextureSampler sampler, out uint texAddr, out uint texBit)
+    {
+        uint lodShift = sampler.LodShift;
+        uint vOffset = unchecked((v0 * sampler.UMaxPlusOne) << (int)lodShift);
+        uint offset = unchecked((vOffset + u0) >> (int)lodShift);
+        offset = unchecked(offset * sampler.Depth);
+        uint adsum = unchecked((sampler.BaseAddr << 3) + offset);
+        texAddr = adsum >> 5;
         texBit = adsum & 31u;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void GetTexel(
         uint texAddr,
         uint texBit,
-        uint tdepth,
+        in TextureSampler sampler,
         out uint r,
         out uint g,
         out uint b,
@@ -696,35 +888,33 @@ public sealed partial class M2TriangleEngine
         b = 0;
         a = 0;
         ssb = 0;
-        uint texType = _tm[TmTexExpType];
         _statTexelReads++;
-        uint texel = ReadTramBits(texAddr, texBit, tdepth);
-
-        uint cDepth = (texType & TxtExpFormCdepthMask) >> TxtExpFormCdepthShift;
-        uint aDepth = (texType & TxtExpFormAdepthMask) >> TxtExpFormAdepthShift;
-        uint iDepth = cDepth;
+        uint texel = ReadTramBits(texAddr, texBit, in sampler);
+        if (sampler.SimpleIndexPip)
+        {
+            uint pipIdx = texel & sampler.CMask;
+            uint pipVal = _pip[(sampler.PipIndexOffset + pipIdx) & 0xFFu];
+            r = (pipVal >> 16) & 0xFFu;
+            g = (pipVal >> 8) & 0xFFu;
+            b = pipVal & 0xFFu;
+            uint alpha = (pipVal >> 24) & 0x7Fu;
+            a = (alpha << 1) | (alpha >> 6);
+            ssb = (pipVal >> 31) & 1u;
+            return;
+        }
 
         byte rtex;
         byte gtex;
         byte btex;
-        if ((texType & TxtExpFormLiteral) != 0)
+        if (sampler.Literal && sampler.ColorOn)
         {
-            if ((texType & TxtExpFormColorOn) != 0)
-            {
-                uint mask = (1u << (int)cDepth) - 1u;
-                btex = (byte)(texel & mask);
-                texel >>= (int)cDepth;
-                gtex = (byte)(texel & mask);
-                texel >>= (int)cDepth;
-                rtex = (byte)(texel & mask);
-                texel >>= (int)cDepth;
-            }
-            else
-            {
-                rtex = 0;
-                gtex = 0;
-                btex = 0;
-            }
+            uint mask = sampler.CMask;
+            btex = (byte)(texel & mask);
+            texel >>= (int)sampler.CDepth;
+            gtex = (byte)(texel & mask);
+            texel >>= (int)sampler.CDepth;
+            rtex = (byte)(texel & mask);
+            texel >>= (int)sampler.CDepth;
         }
         else
         {
@@ -738,38 +928,37 @@ public sealed partial class M2TriangleEngine
         byte bpip = 0;
         byte apip = 0;
         byte ssbpip = 0;
-        if ((texType & TxtExpFormIndexOn) != 0 && (texType & TxtExpFormLiteral) == 0)
+        if (sampler.IndexMode)
         {
-            uint pipIdx = texel & ((1u << (int)iDepth) - 1u);
-            uint pipAddr = (_tm[TmTexPipCntl] & TxtPipCntlIndexOffset) + pipIdx;
-            uint pipVal = _pip[pipAddr & 0xFFu];
+            uint pipIdx = texel & sampler.CMask;
+            uint pipAddr = (sampler.PipIndexOffset + pipIdx) & 0xFFu;
+            uint pipVal = _pip[pipAddr];
             bpip = (byte)(pipVal & 0xFFu);
             gpip = (byte)((pipVal >> 8) & 0xFFu);
             rpip = (byte)((pipVal >> 16) & 0xFFu);
             apip = (byte)((pipVal >> 24) & 0x7Fu);
             ssbpip = (byte)(pipVal >> 31);
-            texel >>= (int)iDepth;
+            texel >>= (int)sampler.CDepth;
         }
 
         byte atex = 0;
-        if ((texType & TxtExpFormAlphaOn) != 0)
+        if (sampler.AlphaOn)
         {
-            uint mask = (1u << (int)aDepth) - 1u;
-            atex = (byte)(texel & mask);
-            if (aDepth == 4)
+            atex = (byte)(texel & sampler.AMask);
+            if (sampler.AlphaDepth4)
             {
                 atex = (byte)((atex << 3) | (atex >> 1));
             }
 
-            texel >>= (int)aDepth;
+            texel >>= (int)sampler.ADepth;
         }
 
-        byte ssbtex = (texType & TxtExpFormSsbOn) != 0 ? (byte)(texel & 1u) : (byte)0;
-        switch ((_tm[TmTexPipCntl] & TxtPipCntlSsbSelMask) >> TxtPipCntlSsbSelShift)
+        byte ssbtex = sampler.SsbOn ? (byte)(texel & 1u) : (byte)0;
+        switch (sampler.SsbSel)
         {
             case TxtPipCntlSelConstant:
                 {
-                    uint cnst = ssbtex != 0 ? _tm[TmTexSrcConst1] : _tm[TmTexSrcConst0];
+                    uint cnst = ssbtex != 0 ? sampler.SrcConst1 : sampler.SrcConst0;
                     ssb = cnst >> 31;
                     break;
                 }
@@ -781,11 +970,11 @@ public sealed partial class M2TriangleEngine
                 break;
         }
 
-        switch ((_tm[TmTexPipCntl] & TxtPipCntlColorSelMask) >> TxtPipCntlColorSelShift)
+        switch (sampler.ColorSel)
         {
             case TxtPipCntlSelConstant:
                 {
-                    uint cnst = ssb != 0 ? _tm[TmTexSrcConst1] : _tm[TmTexSrcConst0];
+                    uint cnst = ssb != 0 ? sampler.SrcConst1 : sampler.SrcConst0;
                     r = (cnst >> 16) & 0xFFu;
                     g = (cnst >> 8) & 0xFFu;
                     b = cnst & 0xFFu;
@@ -803,11 +992,11 @@ public sealed partial class M2TriangleEngine
                 break;
         }
 
-        switch ((_tm[TmTexPipCntl] & TxtPipCntlAlphaSelMask) >> TxtPipCntlAlphaSelShift)
+        switch (sampler.AlphaSel)
         {
             case TxtPipCntlSelConstant:
                 {
-                    uint cnst = ssb != 0 ? _tm[TmTexSrcConst1] : _tm[TmTexSrcConst0];
+                    uint cnst = ssb != 0 ? sampler.SrcConst1 : sampler.SrcConst0;
                     a = (cnst >> 24) & 0x7Fu;
                     break;
                 }
@@ -822,8 +1011,10 @@ public sealed partial class M2TriangleEngine
         a = (a << 1) | (a >> 6);
     }
 
-    private uint ReadTramBits(uint rawWordAddress, uint bitOffset, uint bitCount)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private uint ReadTramBits(uint rawWordAddress, uint bitOffset, in TextureSampler sampler)
     {
+        uint bitCount = sampler.Depth;
         if (bitCount == 0)
         {
             return 0;
@@ -833,14 +1024,14 @@ public sealed partial class M2TriangleEngine
         if (bitOffset + bitCount <= 32u)
         {
             int shift = (int)(32u - bitOffset - bitCount);
-            return (uint)((word0 >> shift) & MaskBits(bitCount));
+            return (word0 >> shift) & sampler.DepthMask;
         }
 
         uint word1 = BinaryPrimitives.ReverseEndianness(ReadTramRawWord(rawWordAddress + 1));
         ulong stream = ((ulong)word0 << 32) | word1;
         int longShift = (int)(64u - bitOffset - bitCount);
         ulong value = stream >> longShift;
-        return bitCount == 32u ? (uint)value : (uint)(value & MaskBits(bitCount));
+        return bitCount == 32u ? (uint)value : (uint)(value & sampler.DepthMask);
     }
 
     private static ulong MaskBits(uint bitCount)
@@ -878,6 +1069,7 @@ public sealed partial class M2TriangleEngine
         return (byte)((a * b) >> 8);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void TextureBlend(
         uint ri,
         uint gi,
@@ -888,12 +1080,34 @@ public sealed partial class M2TriangleEngine
         uint bt,
         uint at,
         uint ssbt,
+        in TextureBlendPipeline pipeline,
         out uint ro,
         out uint go,
         out uint bo,
         out uint ao)
     {
-        uint texTabCntl = _tm[TmTexTabCntl];
+        switch (pipeline.Mode)
+        {
+            case 1:
+                ro = rt;
+                go = gt;
+                bo = bt;
+                ao = at;
+                return;
+            case 2:
+                ro = ri;
+                go = gi;
+                bo = bi;
+                ao = ai;
+                return;
+            case 3:
+                ro = Multiply((byte)ri, (byte)rt);
+                go = Multiply((byte)gi, (byte)gt);
+                bo = Multiply((byte)bi, (byte)bt);
+                ao = at;
+                return;
+        }
+
         uint rbl;
         uint gbl;
         uint bbl;
@@ -908,7 +1122,7 @@ public sealed partial class M2TriangleEngine
         uint tg;
         uint tb;
         SelectLerp(
-            (texTabCntl & TxtTabCntlCAselMask) >> TxtTabCntlCAselShift,
+            pipeline.CASel,
             ri,
             gi,
             bi,
@@ -918,11 +1132,12 @@ public sealed partial class M2TriangleEngine
             bt,
             at,
             ssbt,
+            in pipeline,
             out ar,
             out ag,
             out ab);
         SelectLerp(
-            (texTabCntl & TxtTabCntlCBselMask) >> TxtTabCntlCBselShift,
+            pipeline.CBSel,
             ri,
             gi,
             bi,
@@ -932,11 +1147,12 @@ public sealed partial class M2TriangleEngine
             bt,
             at,
             ssbt,
+            in pipeline,
             out br,
             out bg,
             out bb);
         SelectLerp(
-            (texTabCntl & TxtTabCntlCTselMask) >> TxtTabCntlCTselShift,
+            pipeline.CTSel,
             ri,
             gi,
             bi,
@@ -946,11 +1162,12 @@ public sealed partial class M2TriangleEngine
             bt,
             at,
             ssbt,
+            in pipeline,
             out tr,
             out tg,
             out tb);
 
-        if (((texTabCntl & TxtTabCntlBlendOpMask) >> TxtTabCntlBlendOpShift) == TxtTabCntlBlendOpLerp)
+        if (pipeline.BlendOpLerp)
         {
             rbl = Lerp((byte)ar, (byte)br, (byte)tr);
             gbl = Lerp((byte)ag, (byte)bg, (byte)tg);
@@ -959,16 +1176,18 @@ public sealed partial class M2TriangleEngine
         else
         {
             SelectMul(
-                (texTabCntl & TxtTabCntlAAselMask) >> TxtTabCntlAAselShift,
+                pipeline.AASel,
                 ai,
                 at,
                 ssbt,
+                in pipeline,
                 out uint aa);
             SelectMul(
-                (texTabCntl & TxtTabCntlABselMask) >> TxtTabCntlABselShift,
+                pipeline.ABSel,
                 ai,
                 at,
                 ssbt,
+                in pipeline,
                 out uint ba);
             rbl = Multiply((byte)ar, (byte)br);
             gbl = Multiply((byte)ag, (byte)bg);
@@ -976,7 +1195,7 @@ public sealed partial class M2TriangleEngine
             abl = Multiply((byte)aa, (byte)ba);
         }
 
-        switch ((texTabCntl & TxtTabCntlCOselMask) >> TxtTabCntlCOselShift)
+        switch (pipeline.COSel)
         {
             case TxtTabCntlCOSelCiter:
                 ro = ri;
@@ -1000,7 +1219,7 @@ public sealed partial class M2TriangleEngine
                 break;
         }
 
-        switch ((texTabCntl & TxtTabCntlAOselMask) >> TxtTabCntlAOselShift)
+        switch (pipeline.AOSel)
         {
             case TxtTabCntlAOSelAiter:
                 ao = ai;
@@ -1028,6 +1247,7 @@ public sealed partial class M2TriangleEngine
         uint bt,
         uint at,
         uint ssbt,
+        in TextureBlendPipeline pipeline,
         out uint ar,
         out uint ag,
         out uint ab)
@@ -1056,7 +1276,7 @@ public sealed partial class M2TriangleEngine
                 break;
             case TxtTabCntlAbtselAconst:
                 {
-                    uint cnst = ssbt != 0 ? _tm[TmTexSrcConst3] : _tm[TmTexSrcConst2];
+                    uint cnst = ssbt != 0 ? pipeline.SrcConst3 : pipeline.SrcConst2;
                     byte aval = (byte)((cnst >> 24) & 0x7Fu);
                     aval = (byte)((aval << 1) | (aval >> 6));
                     ar = aval;
@@ -1066,7 +1286,7 @@ public sealed partial class M2TriangleEngine
                 }
             case TxtTabCntlAbtselCconst:
                 {
-                    uint cnst = ssbt != 0 ? _tm[TmTexSrcConst3] : _tm[TmTexSrcConst2];
+                    uint cnst = ssbt != 0 ? pipeline.SrcConst3 : pipeline.SrcConst2;
                     ar = (cnst >> 16) & 0xFFu;
                     ag = (cnst >> 8) & 0xFFu;
                     ab = cnst & 0xFFu;
@@ -1080,7 +1300,7 @@ public sealed partial class M2TriangleEngine
         }
     }
 
-    private void SelectMul(uint sel, uint ai, uint at, uint ssbt, out uint value)
+    private void SelectMul(uint sel, uint ai, uint at, uint ssbt, in TextureBlendPipeline pipeline, out uint value)
     {
         switch (sel)
         {
@@ -1092,7 +1312,7 @@ public sealed partial class M2TriangleEngine
                 break;
             case TxtTabCntlAAbselAconst:
                 {
-                    uint cnst = ssbt != 0 ? _tm[TmTexSrcConst3] : _tm[TmTexSrcConst2];
+                    uint cnst = ssbt != 0 ? pipeline.SrcConst3 : pipeline.SrcConst2;
                     byte aval = (byte)((cnst >> 24) & 0x7Fu);
                     value = (byte)((aval << 1) | (aval >> 6));
                     break;

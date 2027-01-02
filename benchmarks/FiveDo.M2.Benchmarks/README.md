@@ -360,7 +360,7 @@ about 2.0x faster on both titles.
 (`400BC8E8:400BDB04:1DBCA925` and `4005BD68:40010F0C:BDE36783`). The full solution suite
 passes 4,187/4,187 tests (including the new idle-loop, PO fetch-guard, and bus-observer
 tests), `dotnet format --verify-no-changes` is clean, `jb inspectcode` reports zero
-warnings at WARNING severity, and machine state version 25 is unchanged. Profiling
+warnings at WARNING severity, and machine state version 31 is unchanged. Profiling
 attributes 40.0% of remaining wall time to CPU1 non-TE + CPU2 dispatch/JIT/interpreter/
 validation work (Phase 3) and 58.3% to TE+DSPP execution (Phase 4), so Phase 3 proceeds in
 pure C# with no native-fallback escalation.
@@ -381,3 +381,89 @@ TE execute 5.64 s (36.3% wall, nested in CPU1), DSPP 3.42 s (22.0%), CPU1 non-TE
 
 | Commit | Date | Host | Scenario | Flags | Elapsed ms | ms/unit | Warm real-time | Checksum | Notes |
 |---|---|---|---|---|---:|---:|---:|---|---|
+
+## Phase 3 results - JIT coverage, dispatch cleanup, and G2 (2027-01-02)
+
+Local artifacts (gitignored): `artifacts/m2-bench/phase3/`. Sequential Release headless
+runs on the reference host; synthetic and attract runs were taken while the host was
+otherwise idle (CPU outlier noted). All checksums/hashes match the Phase 0/2 anchors.
+
+### Changes
+
+- **JIT instruction coverage:** inline `add` (including `.` and non-`oe` forms),
+  `mullw` (non-`oe`), and `rlwinm` (including `.`), inline `b`/`bc` with exact CR/CTR,
+  link, PC, and `_lastBranchTaken` semantics, conditional branch-to-self loops that stay
+  in one compiled delegate, `mtspr` handlers for every SPR, `sc`, `rfi`, and Group31
+  runtime handlers (`mcrxr`, `mfsr`/`mfsrin`, `stwcx.`, Esa/Dsa, `tlbl*`, `icbi`,
+  `dcbz`, `dcbi`, etc.). Unsupported interpreter entries in the Polystars 1 s state
+  window are 163 / 1.17M (~0.014%); a 4,096-hit threshold sweep compiled 186 blocks
+  instead of 23 but did not reduce interpreter entries, so 16,384 is retained.
+- **Dispatch and compile cleanup:** inlined the `StepCycle` fast path and removed its
+  redundant `_strictOutOfCycles` store, extracted cold JIT compilation into
+  `TryCompileJitBlock`, made `CurrentMode` branchless, cached the `M2Bus` reference for
+  observer handling, and replaced per-`RunToTime` observer polling with the bus
+  `AccessObserverChanged` event. `GetBlock`/window-local chaining remains deterministic
+  and state-neutral. Full cross-block superblocks/direct-call linking is deferred as
+  lower value after the G2 thresholds were met.
+- **Zero steady-state allocations:** PO host caches are allocated when protection-only
+  mode is entered (before the measured window), DAC event storage is a pre-allocated
+  ring, and source-time calculation is incremental with an exact 128-bit fallback. The
+  synthetic machine reports `allocatedBytes: 0` with `--warmup 150` and `--warmup 200`;
+  cold default-warmup runs retain one-time JIT compilation bytes (~181 KB) and CPU mode
+  reports 0.
+- **Measured Phase 4 pull-forward needed for G2 30 s windows:** TE span fast paths
+  (solid, affine, perspective+z, texture-blend mode shortcuts, sampler/texel
+  preprocessing, pipeline caching, exact clamp elision when span bounds prove no clamp,
+  direct big-endian RAM/Tram access, simple 16bpp destination path), DSPP operand
+  templates/cache with code-revision invalidation and bulk skip-cycle handling, DAC/lo-fi
+  resampler optimizations, and audio source-time incrementalization. All remain
+  pixel/sample/timing exact per the full M2 checkpoint and differential suites.
+
+### G2 synthetic 5-run results
+
+| Workload | Median | Min-max | Ratio / throughput | Allocated | Checksum |
+|---|---:|---:|---:|---:|---|
+| `cpu` 10M cycles | 58.874 ms | 55.586-73.888 ms | 154.414 MIPS (3.20x baseline) | 0 | `40001010:6A5A2920` |
+| `machine` 180 f | 628.6 ms | 606.1-677.5 ms | 4.8238x real time | 181,008 B cold | `FFF00118:FFF00118:C0CA990` |
+
+Machine `--warmup 150` / `--warmup 200` measured 0 allocated bytes (ratios 5.80x / 5.33x
+at capture). The CPU max run included a background host outlier; min/median both clear
+the ≥2.5x (~≥120 MIPS) gate.
+
+### 950-frame attract 5-run results
+
+| Workload | All-5 median | Min-max | Real-time | Checksum |
+|---|---:|---:|---:|---|
+| `polystar` attract 950 f | 11427.9 ms | 11281.7-11606.2 ms | 1.4004x | `400BC8E8:400BDB04:1DBCA925` |
+| `totlvice` attract 950 f | 11658.6 ms | 11406.4-11746.1 ms | 1.3727x | `4005BD68:40010F0C:BDE36783` |
+
+Raw wall times (ms): Polystars `11427.9, 11299.2, 11606.2, 11525.7, 11281.7`; Total Vice
+`11583.6, 11658.6, 11746.1, 11406.4, 11687.0`. Against the Phase 2 medians this is
+~1.35x / ~1.19x faster and both are above 1.00x.
+
+### 30 s boot windows (one final reference pass per set)
+
+| Set | Elapsed | Real-time | Checksum |
+|---|---:|---:|---|
+| `polystar` | 26181.8 ms | 1.1458x | `400115A0:40010F0C:0FFAA3C7` |
+| `totlvice` | 26562.7 ms | 1.1294x | `400115A0:40010F08:D5599949` |
+| `btltryst` | 25018.8 ms | 1.1991x | `4001164C:40010F74:C5071597` |
+| `heatof11` | 31007.4 ms | 0.9675x | `40011650:40010F78:AB85EE46` |
+| `evilngt` | 20495.3 ms | 1.4638x | `40059D18:40010F74:5A3A2BF3` |
+| `hellngt` | 23260.6 ms | 1.2897x | `40059D04:40010F74:112F0BCD` |
+
+All six are ≥0.95x (five ≥1.0x), exceeding the G2 4-of-6 requirement; checksums match
+the earlier baseline runs.
+
+### Gameplay-state handoff (Phase 4 baseline)
+
+- Polystars 28-42 s: 16773.1 ms, **0.8347x**, checksum `400C11B8:400C0DD0:727BC213`;
+  timings: TE 8188 ms (48.8%), DSPP 4474 ms (26.7%), CPU2 1422 ms.
+- Total Vice 28-40 s: 11523.9 ms, **1.0413x**, checksum `400115A0:40010F08:1A1A395F`;
+  timings: TE 3557 ms, DSPP 5223 ms.
+
+Phase 3/G2 validation: M2 suite 267/267, full solution suite 4,192/4,192 tests PASS, `dotnet format
+--verify-no-changes` clean, `jb inspectcode` 0 warnings, state version 31 unchanged,
+new JIT differential and DSPP cache-invalidation tests green. G2 passes; no §7 native
+fallback is triggered. Phase 4 should continue TE/DSPP/MPEG work for remaining gameplay
+and FMV windows and optional cross-block linking.

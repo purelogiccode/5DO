@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using FiveDo.Core;
 
 namespace FiveDo.M2;
@@ -166,13 +167,16 @@ internal sealed class M2LofiResampler : IM2Stateful
     /// <summary>Generates one destination-rate stereo output frame.</summary>
     /// <param name="left">Receives the left sample before routing gain.</param>
     /// <param name="right">Receives the right sample before routing gain.</param>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void GenerateFrame(out float left, out float right)
     {
         int phase = (int)(_phase >> 12);
-        float f0Inverse = InterpolationTable[0][0x1000 - phase];
-        float f1Inverse = InterpolationTable[1][0x1000 - phase];
-        float f1 = InterpolationTable[1][phase];
-        float f0 = InterpolationTable[0][phase];
+        float[] table0 = InterpolationTable[0];
+        float[] table1 = InterpolationTable[1];
+        float f0Inverse = table0[0x1000 - phase];
+        float f1Inverse = table1[0x1000 - phase];
+        float f1 = table1[phase];
+        float f0 = table0[phase];
         left = (-_s0Left * f0Inverse) + (_s1Left * f1Inverse) + (_s2Left * f1) - (_s3Left * f0);
         right = (-_s0Right * f0Inverse) + (_s1Right * f1Inverse) + (_s2Right * f1) - (_s3Right * f0);
 
@@ -227,6 +231,7 @@ internal sealed class M2LofiResampler : IM2Stateful
         _s3Right = reader.ReadSingle();
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void ReadSourceTap(out float left, out float right)
     {
         _source(_sourceChunk);

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using FiveDo.Core;
 
 namespace FiveDo.M2.Cpu;
@@ -149,7 +150,13 @@ public sealed partial class PowerPc602 : IM2Stateful
         _ramCodePageFlags = ramCodePageFlags ?? new byte[0x1000];
         if (bus is M2Bus m2Bus)
         {
+            if (_fastRam is null)
+            {
+                _fastRam = m2Bus.FindMemoryRegion(M2Constants.MainRamBaseAddress, M2Constants.MainRamMaxSize);
+            }
+
             m2Bus.CodeWriteObserver += NotifyCodeWrite;
+            m2Bus.AccessObserverChanged += OnBusAccessObserverChanged;
         }
 
         if (_scheduler is not null)
@@ -342,6 +349,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         _spr[SprHid0] = 1;
         ScheduleDecrementerTimer();
         InvalidateCodeCache();
+        RefreshMemoryInlineKind();
     }
 
     internal void RequestSoftReset()
@@ -381,6 +389,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         ResetInstructionTimingState();
         ScheduleDecrementerTimer();
         InvalidateCodeCache();
+        RefreshMemoryInlineKind();
     }
 
     /// <summary>Executes one instruction or delivers a pending interrupt.</summary>
@@ -451,6 +460,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void UpdateDecrementer()
     {
         if (_scheduler is not null)
@@ -663,6 +673,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         }
 
         LoadCodeCache(reader);
+        RefreshMemoryInlineKind();
     }
 
     private static bool PageAccessAllowed(M2CpuAccessType accessType, int key, uint protbits)

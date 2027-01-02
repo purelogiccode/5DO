@@ -41,6 +41,7 @@ public sealed partial class PowerPc602
     /// Advances the CPU through a MAME-compatible scheduler timeslice ending at
     /// <paramref name="targetTime"/> absolute CPU clock ticks.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal bool RunToTime(ulong targetTime, bool strictOutOfCycles = false)
     {
         _strictOutOfCycles = strictOutOfCycles;
@@ -56,12 +57,12 @@ public sealed partial class PowerPc602
         }
 
         M2CpuPerformanceCounters? counters = PerformanceCounters;
+        M2Scheduler? scheduler = _scheduler;
         _runTarget = targetTime;
         _sliceExited = false;
         _sliceAborted = false;
-        RefreshMemoryInlineKind();
-        _scheduler?.BeginCpuExecution(_cycles);
-        if (_scheduler is null)
+        scheduler?.BeginCpuExecution(_cycles);
+        if (scheduler is null)
         {
             UpdateDecrementer();
         }
@@ -80,12 +81,12 @@ public sealed partial class PowerPc602
             bool idleLoopProbeAttempted = false;
             while (!_sliceExited)
             {
-                if (!idleLoopProbeAttempted
+                if ((_msr & MsrPow) != 0
+                    && !idleLoopProbeAttempted
                     && counters is null
-                    && (_msr & MsrPow) != 0
                     && _pendingCycles == 0
                     && !_checkInts
-                    && _scheduler is not null)
+                    && scheduler is not null)
                 {
                     idleLoopProbeAttempted = true;
                     if (TryGetIdleLoop(_pc, out IdleLoopInfo idleLoop, out int idleState))
@@ -139,7 +140,8 @@ public sealed partial class PowerPc602
 
                 _externalControlTransfer = false;
 
-                if (block.Jit is not null && block.JitInlineGeneration != _memoryInlineKindGeneration)
+                JitBlockDelegate? jit = block.Jit;
+                if (jit is not null && block.JitInlineGeneration != _memoryInlineKindGeneration)
                 {
                     if (block.JitInlineKind == _memoryInlineKind)
                     {
@@ -148,45 +150,17 @@ public sealed partial class PowerPc602
                     else
                     {
                         block.Jit = null;
+                        jit = null;
                     }
                 }
 
-                if (block.Jit is null)
+                if (jit is null)
                 {
-                    block.HitCount++;
-                    if (!block.JitCompileFailed && block.JitLimit >= JitMinInstructions && block.HitCount >= JitCompileThreshold)
-                    {
-                        long compileStart = Stopwatch.GetTimestamp();
-                        JitBlockDelegate? compiled = CompileJitBlock(block);
-                        long compileTicks = Stopwatch.GetTimestamp() - compileStart;
-                        _jitCompileTicks += compileTicks;
-                        if (counters is not null)
-                        {
-                            counters.JitCompileTicks += compileTicks;
-                        }
-
-                        if (compiled is not null)
-                        {
-                            block.Jit = compiled;
-                            _jitBlocksCompiled++;
-                            if (counters is not null)
-                            {
-                                counters.JitBlocksCompiled++;
-                            }
-                        }
-                        else
-                        {
-                            block.JitCompileFailed = true;
-                            if (counters is not null)
-                            {
-                                counters.JitCompileFailures++;
-                            }
-                        }
-                    }
+                    jit = TryCompileJitBlock(block, counters);
                 }
 
                 bool blockCompleted;
-                if (block.Jit is not null)
+                if (jit is not null)
                 {
                     if (counters is not null)
                     {
@@ -204,7 +178,7 @@ public sealed partial class PowerPc602
 
                     try
                     {
-                        blockCompleted = block.Jit(this) == 0;
+                        blockCompleted = jit(this) == 0;
                     }
                     catch (CpuException exception)
                     {
@@ -224,7 +198,7 @@ public sealed partial class PowerPc602
                         HandleCpuException(exception, faultPc, faultCycles);
                     }
 
-                    if (_scheduler is not null && _scheduler.ConsumeAbortRequest())
+                    if (scheduler is not null && scheduler.ConsumeAbortRequest())
                     {
                         _sliceAborted = true;
                     }
@@ -281,7 +255,7 @@ public sealed partial class PowerPc602
         }
         finally
         {
-            _scheduler?.EndCpuExecution();
+            scheduler?.EndCpuExecution();
         }
 
         return _sliceExited && _cycles < targetTime;
@@ -292,26 +266,73 @@ public sealed partial class PowerPc602
     /// model: unflushed instruction costs accumulate until a sequence or memory
     /// boundary commits them, and exception handlers discard pending cycles.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void StepCycle()
     {
-        ulong target;
         if (_scheduler is not null)
         {
-            target = _scheduler.BaseTime + 1;
-        }
-        else
-        {
-            _standaloneTime++;
-            target = _standaloneTime;
+            StepCycleScheduled();
+            return;
         }
 
-        RunToTime(target);
+        _standaloneTime++;
+        if (!_softResetPending && _standaloneTime <= _cycles)
+        {
+            return;
+        }
+
+        RunToTime(_standaloneTime);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void StepCycleScheduled()
+    {
+        RunToTime(_scheduler!.BaseTime + 1);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsOutOfCyclesAt(ulong cycles)
     {
         return _strictOutOfCycles ? cycles > _runTarget : cycles >= _runTarget;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private JitBlockDelegate? TryCompileJitBlock(DecodedBlock block, M2CpuPerformanceCounters? counters)
+    {
+        block.HitCount++;
+        if (block.JitCompileFailed || block.JitLimit < JitMinInstructions || block.HitCount < JitCompileThreshold)
+        {
+            return null;
+        }
+
+        long compileStart = Stopwatch.GetTimestamp();
+        JitBlockDelegate? compiled = CompileJitBlock(block);
+        long compileTicks = Stopwatch.GetTimestamp() - compileStart;
+        _jitCompileTicks += compileTicks;
+        if (counters is not null)
+        {
+            counters.JitCompileTicks += compileTicks;
+        }
+
+        if (compiled is not null)
+        {
+            block.Jit = compiled;
+            _jitBlocksCompiled++;
+            if (counters is not null)
+            {
+                counters.JitBlocksCompiled++;
+            }
+
+            return compiled;
+        }
+
+        block.JitCompileFailed = true;
+        if (counters is not null)
+        {
+            counters.JitCompileFailures++;
+        }
+
+        return null;
     }
 
     private IdleLoopOutcome RunIdleLoopSlice(IdleLoopInfo loop, int state)
@@ -459,6 +480,7 @@ public sealed partial class PowerPc602
         RunToTime(target);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private bool ExecuteBlock(DecodedBlock block)
     {
         int index = 0;

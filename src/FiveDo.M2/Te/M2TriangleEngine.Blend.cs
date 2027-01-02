@@ -1,202 +1,309 @@
+using System.Runtime.CompilerServices;
+
 namespace FiveDo.M2;
 
 public sealed partial class M2TriangleEngine
 {
-    private void DestinationBlend(uint x, uint y, uint w, Rgba tiColor, byte ssb)
+    private readonly struct DestinationPipeline
+    {
+        public bool BlendEnabled { get; init; }
+        public uint UserGenCtrl { get; init; }
+        public uint MasterMode { get; init; }
+        public uint DestOutMask { get; init; }
+        public bool DestOutEn { get; init; }
+        public uint FbClipX { get; init; }
+        public uint FbClipY { get; init; }
+        public uint WinClipEn { get; init; }
+        public uint XMin { get; init; }
+        public uint XMax { get; init; }
+        public uint YMin { get; init; }
+        public uint YMax { get; init; }
+        public bool DitherEnabled { get; init; }
+        public uint DitherMatA { get; init; }
+        public uint DitherMatB { get; init; }
+        public bool ZEnabled { get; init; }
+        public bool ZOutEn { get; init; }
+        public int ZOffX { get; init; }
+        public int ZOffY { get; init; }
+        public uint ZClipX { get; init; }
+        public uint ZClipY { get; init; }
+        public uint ZBaseAddr { get; init; }
+        public uint DstStride { get; init; }
+        public uint ZCtrl { get; init; }
+        public uint DiscardCtrl { get; init; }
+        public bool Dst32 { get; init; }
+        public uint DstBase { get; init; }
+        public uint AlphaCtrl { get; init; }
+    }
+
+    private DestinationPipeline CreateDestinationPipeline()
     {
         uint[] db = _db;
         uint userGenCtrl = db[DbUserGenCtrl];
         uint masterMode = _gc[GcMasterMode];
+        uint fbClip = db[DbFbClip];
+        uint xWinClip = db[DbXWinClip];
+        uint yWinClip = db[DbYWinClip];
+        uint zOffset = db[DbZOffset];
+        uint zClip = db[DbZClip];
+        return new DestinationPipeline
+        {
+            BlendEnabled = (userGenCtrl & DbUserGenCtrlBlendEn) != 0
+                && (masterMode & MasterModeDblend) == 0,
+            UserGenCtrl = userGenCtrl,
+            MasterMode = masterMode,
+            DestOutMask = userGenCtrl & DbUserGenCtrlDestOutMask,
+            DestOutEn = (db[DbSuperGenCtrl] & DbSuperGenCtrlDestOutEn) != 0,
+            FbClipX = (fbClip & DbFbClipXMask) >> DbFbClipXShift,
+            FbClipY = fbClip & DbFbClipYMask,
+            WinClipEn = userGenCtrl & (DbUserGenCtrlWClipInEn | DbUserGenCtrlWClipOutEn),
+            XMin = (xWinClip & DbXWinClipXMinMask) >> DbXWinClipXMinShift,
+            XMax = xWinClip & DbXWinClipXMaxMask,
+            YMin = (yWinClip & DbYWinClipYMinMask) >> DbYWinClipYMinShift,
+            YMax = yWinClip & DbYWinClipYMaxMask,
+            DitherEnabled = (userGenCtrl & DbUserGenCtrlDitherEn) != 0,
+            DitherMatA = db[DbDitherMatA],
+            DitherMatB = db[DbDitherMatB],
+            ZEnabled = (masterMode & MasterModeDzbuf) == 0
+                && (userGenCtrl & DbUserGenCtrlZBufEn) != 0,
+            ZOutEn = (userGenCtrl & DbUserGenCtrlZOutEn) != 0,
+            ZOffX = SignExtend12((zOffset & DbZOffsXMask) >> DbZOffsXShift),
+            ZOffY = SignExtend12(zOffset & DbZOffsYMask),
+            ZClipX = (zClip & DbZClipXMask) >> DbZClipXShift,
+            ZClipY = zClip & DbZClipYMask,
+            ZBaseAddr = db[DbZBaseAddr],
+            DstStride = db[DbDstXStride],
+            ZCtrl = db[DbZCtrl],
+            DiscardCtrl = db[DbDiscardCtrl],
+            Dst32 = (db[DbDstCtrl] & DbDestCntl32Bpp) != 0,
+            DstBase = db[DbDstBaseAddr],
+            AlphaCtrl = db[DbSrcAlphaCtrl],
+        };
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void DestinationBlend(in DestinationPipeline cfg, uint x, uint y, uint w, Rgba tiColor, byte ssb)
+    {
+        if (!cfg.BlendEnabled
+            && !cfg.DitherEnabled
+            && !cfg.ZEnabled
+            && cfg.WinClipEn == 0
+            && cfg.DiscardCtrl == 0
+            && !cfg.Dst32
+            && cfg.DestOutEn)
+        {
+            if (x >= cfg.FbClipX || y >= cfg.FbClipY)
+            {
+                _db[DbStatus] |= DbStatusFbClip;
+                return;
+            }
+
+            uint alphaCtrl = cfg.AlphaCtrl;
+            uint alphaSelect = tiColor.A == 0
+                ? (alphaCtrl >> 4) & 3u
+                : tiColor.A == 255 ? alphaCtrl & 3u : (alphaCtrl >> 2) & 3u;
+            switch (alphaSelect)
+            {
+                case 0:
+                    _dbStateTexPath.A = tiColor.A;
+                    break;
+                case 1:
+                    _dbStateTexPath.A = 255;
+                    break;
+                case 2:
+                    _dbStateTexPath.A = 0;
+                    break;
+            }
+
+            uint mask = cfg.DestOutMask;
+            uint dstAddr = unchecked(cfg.DstBase + (((y * cfg.DstStride) + x) * 2u));
+            ushort old = mask == 0xFu ? (ushort)0 : ReadBus16(dstAddr);
+            byte sdsbA = (byte)((old >> 15) & 1u);
+            byte sr = (byte)((old >> 10) & 0x1Fu);
+            byte sg = (byte)((old >> 5) & 0x1Fu);
+            byte sb = (byte)(old & 0x1Fu);
+            ushort output = 0;
+            output |= (ushort)(((mask & 8u) != 0 ? ssb : sdsbA) << 15);
+            output |= (ushort)(((mask & 4u) != 0 ? tiColor.R >> 3 : sr) << 10);
+            output |= (ushort)(((mask & 2u) != 0 ? tiColor.G >> 3 : sg) << 5);
+            output |= (ushort)((mask & 1u) != 0 ? tiColor.B >> 3 : sb);
+            WriteBus16(dstAddr, output);
+            _statPixelStores++;
+            return;
+        }
+
+        uint[] db = _db;
         _dbStateX = x;
         _dbStateY = y;
         _dbStateTi = tiColor;
         _dbStateSsb = ssb;
+        uint status = db[DbStatus];
 
-        bool fbclipdis;
-        bool winclipdis;
-        bool zclip;
-        bool zclipdis;
-        uint zaddr;
+        bool fbclipdis = (x >= cfg.FbClipX) || (y >= cfg.FbClipY);
+        if (fbclipdis)
         {
-            uint xclip = (db[DbFbClip] & DbFbClipXMask) >> DbFbClipXShift;
-            uint yclip = db[DbFbClip] & DbFbClipYMask;
-            fbclipdis = (x >= xclip) || (y >= yclip);
-            if (fbclipdis)
+            status |= DbStatusFbClip;
+        }
+
+        bool winclipdis = false;
+        if (cfg.WinClipEn != 0)
+        {
+            bool inside = (x >= cfg.XMin) && (x < cfg.XMax) && (y >= cfg.YMin) && (y < cfg.YMax);
+            winclipdis = (((cfg.UserGenCtrl & DbUserGenCtrlWClipInEn) != 0) && inside)
+                || (((cfg.UserGenCtrl & DbUserGenCtrlWClipOutEn) != 0) && !inside);
+            if (winclipdis)
             {
-                db[DbStatus] |= DbStatusFbClip;
+                status |= DbStatusWinClip;
             }
         }
 
+        if (cfg.BlendEnabled)
         {
-            uint winClipEn = userGenCtrl & (DbUserGenCtrlWClipInEn | DbUserGenCtrlWClipOutEn);
-            winclipdis = false;
-            if (winClipEn != 0)
-            {
-                uint xmin = (db[DbXWinClip] & DbXWinClipXMinMask) >> DbXWinClipXMinShift;
-                uint xmax = db[DbXWinClip] & DbXWinClipXMaxMask;
-                uint ymin = (db[DbYWinClip] & DbYWinClipYMinMask) >> DbYWinClipYMinShift;
-                uint ymax = db[DbYWinClip] & DbYWinClipYMaxMask;
-                bool inside = (x >= xmin) && (x < xmax) && (y >= ymin) && (y < ymax);
-                winclipdis = (((userGenCtrl & DbUserGenCtrlWClipInEn) != 0) && inside)
-                    || (((userGenCtrl & DbUserGenCtrlWClipOutEn) != 0) && !inside);
-                if (winclipdis)
-                {
-                    db[DbStatus] |= DbStatusWinClip;
-                }
-            }
-        }
-
-        bool blendEnabled = (userGenCtrl & DbUserGenCtrlBlendEn) != 0
-            && (masterMode & MasterModeDblend) == 0;
-        if (blendEnabled)
-        {
-            SelectSrcPixel(userGenCtrl, masterMode);
-        }
-
-        SelectTexPixel();
-        SelectAlphaDsb(userGenCtrl, masterMode);
-
-        {
-            uint dm10;
-            uint dm11;
-            uint dm20;
-            uint dm21;
+            SelectSrcPixel(cfg.UserGenCtrl, cfg.MasterMode);
+            SelectTexPixel();
+            SelectAlphaDsb(cfg.UserGenCtrl, cfg.MasterMode);
             uint txtcnst0 = db[DbTxtCoefConst0];
             uint txtcnst1 = db[DbTxtCoefConst1];
             uint srccnst0 = db[DbSrcCoefConst0];
             uint srccnst1 = db[DbSrcCoefConst1];
-            if (blendEnabled)
-            {
-                dm10 = txtcnst0 & 0xFFu;
-                txtcnst0 >>= 8;
-                dm11 = txtcnst1 & 0xFFu;
-                txtcnst1 >>= 8;
-                dm20 = srccnst0 & 0xFFu;
-                srccnst0 >>= 8;
-                dm21 = srccnst1 & 0xFFu;
-                srccnst1 >>= 8;
-                _dbStateBlend.B = ColorBlend(
-                    _dbStateTexPath.B,
-                    _dbStateTi.B,
-                    _dbStateSrcPath.B,
-                    _dbStateSrc.B,
-                    (byte)dm10,
-                    (byte)dm11,
-                    (byte)dm20,
-                    (byte)dm21);
+            uint dm10 = txtcnst0 & 0xFFu;
+            txtcnst0 >>= 8;
+            uint dm11 = txtcnst1 & 0xFFu;
+            txtcnst1 >>= 8;
+            uint dm20 = srccnst0 & 0xFFu;
+            srccnst0 >>= 8;
+            uint dm21 = srccnst1 & 0xFFu;
+            srccnst1 >>= 8;
+            _dbStateBlend.B = ColorBlend(
+                _dbStateTexPath.B,
+                _dbStateTi.B,
+                _dbStateSrcPath.B,
+                _dbStateSrc.B,
+                (byte)dm10,
+                (byte)dm11,
+                (byte)dm20,
+                (byte)dm21);
 
-                dm10 = txtcnst0 & 0xFFu;
-                txtcnst0 >>= 8;
-                dm11 = txtcnst1 & 0xFFu;
-                txtcnst1 >>= 8;
-                dm20 = srccnst0 & 0xFFu;
-                srccnst0 >>= 8;
-                dm21 = srccnst1 & 0xFFu;
-                srccnst1 >>= 8;
-                _dbStateBlend.G = ColorBlend(
-                    _dbStateTexPath.G,
-                    _dbStateTi.G,
-                    _dbStateSrcPath.G,
-                    _dbStateSrc.G,
-                    (byte)dm10,
-                    (byte)dm11,
-                    (byte)dm20,
-                    (byte)dm21);
+            dm10 = txtcnst0 & 0xFFu;
+            txtcnst0 >>= 8;
+            dm11 = txtcnst1 & 0xFFu;
+            txtcnst1 >>= 8;
+            dm20 = srccnst0 & 0xFFu;
+            srccnst0 >>= 8;
+            dm21 = srccnst1 & 0xFFu;
+            srccnst1 >>= 8;
+            _dbStateBlend.G = ColorBlend(
+                _dbStateTexPath.G,
+                _dbStateTi.G,
+                _dbStateSrcPath.G,
+                _dbStateSrc.G,
+                (byte)dm10,
+                (byte)dm11,
+                (byte)dm20,
+                (byte)dm21);
 
-                dm10 = txtcnst0 & 0xFFu;
-                dm11 = txtcnst1 & 0xFFu;
-                dm20 = srccnst0 & 0xFFu;
-                dm21 = srccnst1 & 0xFFu;
-                _dbStateBlend.R = ColorBlend(
-                    _dbStateTexPath.R,
-                    _dbStateTi.R,
-                    _dbStateSrcPath.R,
-                    _dbStateSrc.R,
-                    (byte)dm10,
-                    (byte)dm11,
-                    (byte)dm20,
-                    (byte)dm21);
-            }
-            else
-            {
-                _dbStateBlend.R = _dbStateTi.R;
-                _dbStateBlend.G = _dbStateTi.G;
-                _dbStateBlend.B = _dbStateTi.B;
-            }
-
-            if ((userGenCtrl & DbUserGenCtrlDitherEn) != 0)
-            {
-                uint dithX = x & 3u;
-                uint dithY = y & 3u;
-                uint dithMtx = (dithY & 2u) != 0 ? db[DbDitherMatB] : db[DbDitherMatA];
-                uint idx = 7u ^ (((dithY & 1u) << 2) | dithX);
-                byte val = (byte)((dithMtx >> (int)(idx * 4u)) & 0xFu);
-                _dbStateDst.R = Dither(_dbStateBlend.R, val);
-                _dbStateDst.G = Dither(_dbStateBlend.G, val);
-                _dbStateDst.B = Dither(_dbStateBlend.B, val);
-            }
-            else
-            {
-                _dbStateDst.R = _dbStateBlend.R;
-                _dbStateDst.G = _dbStateBlend.G;
-                _dbStateDst.B = _dbStateBlend.B;
-            }
-        }
-
-        if (((masterMode & MasterModeDzbuf) == 0)
-            && ((userGenCtrl & DbUserGenCtrlZBufEn) != 0))
-        {
-            int xOffs = SignExtend12((db[DbZOffset] & DbZOffsXMask) >> DbZOffsXShift);
-            int yOffs = SignExtend12(db[DbZOffset] & DbZOffsYMask);
-            xOffs = unchecked(xOffs + (int)_dbStateX);
-            yOffs = unchecked(yOffs + (int)_dbStateY);
-            uint xClip = (db[DbZClip] & DbZClipXMask) >> DbZClipXShift;
-            uint yClip = db[DbZClip] & DbZClipYMask;
-            zclip = (xOffs < 0)
-                || (yOffs < 0)
-                || (unchecked((uint)xOffs) >= xClip)
-                || (unchecked((uint)yOffs) >= yClip);
-            zaddr = unchecked(
-                db[DbZBaseAddr]
-                + ((unchecked((uint)xOffs) + (unchecked((uint)yOffs) * db[DbDstXStride])) * 2u));
+            dm10 = txtcnst0 & 0xFFu;
+            dm11 = txtcnst1 & 0xFFu;
+            dm20 = srccnst0 & 0xFFu;
+            dm21 = srccnst1 & 0xFFu;
+            _dbStateBlend.R = ColorBlend(
+                _dbStateTexPath.R,
+                _dbStateTi.R,
+                _dbStateSrcPath.R,
+                _dbStateSrc.R,
+                (byte)dm10,
+                (byte)dm11,
+                (byte)dm20,
+                (byte)dm21);
         }
         else
         {
-            zaddr = 0;
-            zclip = false;
+            uint alphaCtrl = cfg.AlphaCtrl;
+            uint alphaSelect = tiColor.A == 0
+                ? (alphaCtrl >> 4) & 3u
+                : tiColor.A == 255 ? alphaCtrl & 3u : (alphaCtrl >> 2) & 3u;
+            switch (alphaSelect)
+            {
+                case 0:
+                    _dbStateTexPath.A = tiColor.A;
+                    break;
+                case 1:
+                    _dbStateTexPath.A = 255;
+                    break;
+                case 2:
+                    _dbStateTexPath.A = 0;
+                    break;
+            }
+
+            _dbStateDst.A = _dbStateTexPath.A;
+            _dbStateDsb = ssb;
+            _dbStateBlend.R = tiColor.R;
+            _dbStateBlend.G = tiColor.G;
+            _dbStateBlend.B = tiColor.B;
         }
 
-        zclipdis = zclip && ((db[DbDiscardCtrl] & DbDiscardCtrlZClipDisEn) != 0);
+        if (cfg.DitherEnabled)
+        {
+            uint dithX = x & 3u;
+            uint dithY = y & 3u;
+            uint dithMtx = (dithY & 2u) != 0 ? cfg.DitherMatB : cfg.DitherMatA;
+            uint idx = 7u ^ (((dithY & 1u) << 2) | dithX);
+            byte val = (byte)((dithMtx >> (int)(idx * 4u)) & 0xFu);
+            _dbStateDst.R = Dither(_dbStateBlend.R, val);
+            _dbStateDst.G = Dither(_dbStateBlend.G, val);
+            _dbStateDst.B = Dither(_dbStateBlend.B, val);
+        }
+        else
+        {
+            _dbStateDst.R = _dbStateBlend.R;
+            _dbStateDst.G = _dbStateBlend.G;
+            _dbStateDst.B = _dbStateBlend.B;
+        }
+
+        bool zclip = false;
+        uint zaddr = 0;
+        if (cfg.ZEnabled)
+        {
+            int xOffs = unchecked(cfg.ZOffX + (int)x);
+            int yOffs = unchecked(cfg.ZOffY + (int)y);
+            zclip = (xOffs < 0)
+                || (yOffs < 0)
+                || (unchecked((uint)xOffs) >= cfg.ZClipX)
+                || (unchecked((uint)yOffs) >= cfg.ZClipY);
+            zaddr = unchecked(
+                cfg.ZBaseAddr
+                + ((unchecked((uint)xOffs) + (unchecked((uint)yOffs) * cfg.DstStride)) * 2u));
+        }
+
+        bool zclipdis = zclip && ((cfg.DiscardCtrl & DbDiscardCtrlZClipDisEn) != 0);
         if (zclipdis)
         {
-            db[DbStatus] |= DbStatusZClip;
+            status |= DbStatusZClip;
         }
 
         bool zpixout;
         bool zbufout;
-        if (((masterMode & MasterModeDzbuf) == 0)
-            && ((userGenCtrl & DbUserGenCtrlZBufEn) != 0)
-            && !zclip)
+        if (cfg.ZEnabled && !zclip)
         {
             _statZBufferLoads++;
             int zdiff = unchecked((int)(w - ReadBus16(zaddr)));
             if (zdiff > 0)
             {
-                zpixout = (db[DbZCtrl] & DbZCtrlZFuncOutGt) != 0;
-                zbufout = (db[DbZCtrl] & DbZCtrlZBufOutGt) != 0;
-                db[DbStatus] |= DbStatusZFuncGt;
+                zpixout = (cfg.ZCtrl & DbZCtrlZFuncOutGt) != 0;
+                zbufout = (cfg.ZCtrl & DbZCtrlZBufOutGt) != 0;
+                status |= DbStatusZFuncGt;
             }
             else if (zdiff == 0)
             {
-                zpixout = (db[DbZCtrl] & DbZCtrlZPixOutEq) != 0;
-                zbufout = (db[DbZCtrl] & DbZCtrlZBufOutEq) != 0;
-                db[DbStatus] |= DbStatusZFuncEq;
+                zpixout = (cfg.ZCtrl & DbZCtrlZPixOutEq) != 0;
+                zbufout = (cfg.ZCtrl & DbZCtrlZBufOutEq) != 0;
+                status |= DbStatusZFuncEq;
             }
             else
             {
-                zpixout = (db[DbZCtrl] & DbZCtrlZPixOutLt) != 0;
-                zbufout = (db[DbZCtrl] & DbZCtrlZBufOutLt) != 0;
-                db[DbStatus] |= DbStatusZFuncLt;
+                zpixout = (cfg.ZCtrl & DbZCtrlZPixOutLt) != 0;
+                zbufout = (cfg.ZCtrl & DbZCtrlZBufOutLt) != 0;
+                status |= DbStatusZFuncLt;
             }
         }
         else
@@ -205,30 +312,29 @@ public sealed partial class M2TriangleEngine
             zbufout = false;
         }
 
-        bool dis;
-        {
-            bool ssbdis = ((db[DbDiscardCtrl] & DbDiscardCtrlSsbDisEn) != 0) && (_dbStateSsb == 0);
-            bool adis = ((db[DbDiscardCtrl] & DbDiscardCtrlAdisEn) != 0) && (_dbStateDst.A == 0);
-            bool rgbdis = ((db[DbDiscardCtrl] & DbDiscardCtrlRgbDisEn) != 0)
-                && (_dbStateDst.R == 0)
-                && (_dbStateDst.G == 0)
-                && (_dbStateDst.B == 0);
-            dis = fbclipdis || winclipdis || zclipdis || ssbdis || adis || rgbdis;
-        }
+        bool ssbdis = ((cfg.DiscardCtrl & DbDiscardCtrlSsbDisEn) != 0) && (_dbStateSsb == 0);
+        bool adis = ((cfg.DiscardCtrl & DbDiscardCtrlAdisEn) != 0) && (_dbStateDst.A == 0);
+        bool rgbdis = ((cfg.DiscardCtrl & DbDiscardCtrlRgbDisEn) != 0)
+            && (_dbStateDst.R == 0)
+            && (_dbStateDst.G == 0)
+            && (_dbStateDst.B == 0);
+        bool dis = fbclipdis || winclipdis || zclipdis || ssbdis || adis || rgbdis;
 
         if (!dis)
         {
-            if (zbufout && ((userGenCtrl & DbUserGenCtrlZOutEn) != 0))
+            if (zbufout && cfg.ZOutEn)
             {
                 _statZBufferStores++;
                 WriteBus16(zaddr, (ushort)(w & 0xFFFFu));
             }
 
-            if (zpixout && ((db[DbSuperGenCtrl] & DbSuperGenCtrlDestOutEn) != 0))
+            if (zpixout && cfg.DestOutEn)
             {
-                WriteDstPixel(userGenCtrl);
+                WriteDstPixel(in cfg, x, y);
             }
         }
+
+        db[DbStatus] = status;
     }
 
     private void SelectSrcPixel(uint userGenCtrl, uint masterMode)
@@ -674,15 +780,14 @@ public sealed partial class M2TriangleEngine
         return (byte)(blendout & 0xFFu);
     }
 
-    private void WriteDstPixel(uint userGenCtrl)
+    private void WriteDstPixel(in DestinationPipeline cfg, uint x, uint y)
     {
-        uint[] db = _db;
-        uint mask = userGenCtrl & DbUserGenCtrlDestOutMask;
-        if ((db[DbDstCtrl] & DbDestCntl32Bpp) != 0)
+        uint mask = cfg.DestOutMask;
+        if (cfg.Dst32)
         {
             uint dstAddr = unchecked(
-                db[DbDstBaseAddr]
-                + (((_dbStateY * db[DbDstXStride]) + _dbStateX) * 4u));
+                cfg.DstBase
+                + (((y * cfg.DstStride) + x) * 4u));
             uint old = ReadBus32(dstAddr);
             byte sdsbA = (byte)((old >> 24) & 0xFFu);
             byte sr = (byte)((old >> 16) & 0xFFu);
@@ -700,8 +805,8 @@ public sealed partial class M2TriangleEngine
         else
         {
             uint dstAddr = unchecked(
-                db[DbDstBaseAddr]
-                + (((_dbStateY * db[DbDstXStride]) + _dbStateX) * 2u));
+                cfg.DstBase
+                + (((y * cfg.DstStride) + x) * 2u));
             ushort old = ReadBus16(dstAddr);
             byte sdsbA = (byte)((old >> 15) & 1u);
             byte sr = (byte)((old >> 10) & 0x1Fu);

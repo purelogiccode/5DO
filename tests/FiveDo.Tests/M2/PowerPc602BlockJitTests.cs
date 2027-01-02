@@ -295,6 +295,183 @@ public sealed class PowerPc602BlockJitTests
         Assert.InRange(delta, 3900u, 4100u);
     }
 
+    [Fact]
+    public void RunCycles_MatchesStepCycle_ForInlineArithmeticRotatesAndRcBits()
+    {
+        uint[] program =
+        [
+            Addi(3, 0, 1),
+            Addi(4, 0, 0),
+            Addi(5, 0, 20_000),
+            Addis(1, 0, 0x4000),
+            Ori(1, 1, 0x2000),
+            Addi(3, 3, 0x1357),
+            XForm(0x10A, 6, 3, 4) | 1, // add. r6,r3,r4
+            XForm(0x0EB, 7, 6, 3) | 1, // mullw. r7,r6,r3
+            Rlwinm(8, 7, 0, 0, 31),
+            Rlwinm(9, 7, 3, 1, 31),
+            Rlwinm(10, 7, 31, 0, 0),
+            Rlwinm(11, 7, 16, 8, 23) | 1,
+            Rlwinm(12, 11, 7, 20, 12) | 1,
+            StoreWord(12, 1, 0),
+            Addi(5, 5, -1),
+            CompareImmediate(0x0A, 0, 5, 0),
+            BranchConditional(4, 2, -44),
+            Branch(0),
+        ];
+
+        var reference = CreateFastCpu(program, out M2Memory referenceRam);
+        var tested = CreateFastCpu(program, out M2Memory testedRam);
+        const int cycles = 500_000;
+        for (int i = 0; i < cycles; i++)
+        {
+            reference.StepCycle();
+        }
+
+        tested.RunCycles(cycles);
+
+        Assert.True(tested.JitBlocksCompiled > 0);
+        Assert.Equal(SaveCpu(reference), SaveCpu(tested));
+        Assert.Equal(reference.InstructionsExecuted, tested.InstructionsExecuted);
+        Assert.Equal(referenceRam.Span.ToArray(), testedRam.Span.ToArray());
+    }
+
+    [Fact]
+    public void RunCycles_MatchesStepCycle_ForSystemSprAndGroup31Handlers()
+    {
+        uint[] program =
+        [
+            Addi(1, 0, 0),
+            Addis(1, 0, 0x4000),
+            Ori(1, 1, 0x2000),
+            Addi(3, 0, 0),
+            Addi(4, 0, 20_000),
+            Addi(3, 3, 0x1234),
+            MtSpr(0x111, 3), // mtspr SPRG1,r3 (slow SPR write)
+            MfSpr(5, 0x111),
+            MtSpr(0x01A, 5), // mtspr SRR0,r5
+            MfSpr(6, 0x01A),
+            MfSr(7, 0),
+            Mcrxr(1),
+            Stwcx(3, 1, 0),
+            Addi(4, 4, -1),
+            CompareImmediate(0x0A, 0, 4, 0),
+            BranchConditional(4, 2, -40),
+            Branch(0),
+        ];
+
+        var reference = CreateFastCpu(program, out M2Memory referenceRam);
+        var tested = CreateFastCpu(program, out M2Memory testedRam);
+        const int cycles = 500_000;
+        for (int i = 0; i < cycles; i++)
+        {
+            reference.StepCycle();
+        }
+
+        tested.RunCycles(cycles);
+
+        Assert.True(tested.JitBlocksCompiled > 0);
+        Assert.Equal(SaveCpu(reference), SaveCpu(tested));
+        Assert.Equal(reference.InstructionsExecuted, tested.InstructionsExecuted);
+        Assert.Equal(referenceRam.Span.ToArray(), testedRam.Span.ToArray());
+    }
+
+    [Fact]
+    public void RunCycles_MatchesStepCycle_ForScAndRfiHandlers()
+    {
+        uint[] program =
+        [
+            Addi(3, 0, 0),
+            Addi(4, 0, 20_000),
+            Addi(3, 3, 1),
+            Sc(),
+            Addi(4, 4, -1),
+            CompareImmediate(0x0A, 0, 4, 0),
+            BranchConditional(4, 2, -16),
+            Branch(0),
+        ];
+
+        var busReference = new M2Bus { ZeroFillUnmapped = true };
+        var ramReference = new M2Memory(0x10000);
+        WriteProgram(ramReference, program);
+        busReference.Map(RamBase, (uint)ramReference.Size, ramReference, "program");
+        var vectorReference = new M2Memory(0x100);
+        vectorReference.WriteUInt32(0, Rfi());
+        busReference.Map(0x0C00, (uint)vectorReference.Size, vectorReference, "vector");
+        var reference = new PowerPc602(busReference, ramReference)
+        {
+            Pc = ProgramAddress,
+            Msr = 0,
+        };
+
+        var busTested = new M2Bus { ZeroFillUnmapped = true };
+        var ramTested = new M2Memory(0x10000);
+        WriteProgram(ramTested, program);
+        busTested.Map(RamBase, (uint)ramTested.Size, ramTested, "program");
+        var vectorTested = new M2Memory(0x100);
+        vectorTested.WriteUInt32(0, Rfi());
+        busTested.Map(0x0C00, (uint)vectorTested.Size, vectorTested, "vector");
+        var tested = new PowerPc602(busTested, ramTested)
+        {
+            Pc = ProgramAddress,
+            Msr = 0,
+        };
+
+        const int cycles = 400_000;
+        for (int i = 0; i < cycles; i++)
+        {
+            reference.StepCycle();
+        }
+
+        tested.RunCycles(cycles);
+
+        Assert.True(tested.JitBlocksCompiled >= 2);
+        Assert.Equal(SaveCpu(reference), SaveCpu(tested));
+        Assert.Equal(reference.InstructionsExecuted, tested.InstructionsExecuted);
+        Assert.Equal(ramReference.Span.ToArray(), ramTested.Span.ToArray());
+    }
+
+    [Fact]
+    public void RunCycles_MatchesStepCycle_ForConditionalSelfLoopJit()
+    {
+        uint[] ctrProgram =
+        [
+            Addi(3, 0, 0),
+            Addi(4, 0, 20_000),
+            MtCtr(4),
+            BranchConditional(0x10, 0, 0), // bdnz to self
+            Addi(3, 3, 1),
+            Branch(0),
+        ];
+        AssertConditionalSelfLoopMatches(ctrProgram, 100_000);
+
+        uint[] crProgram =
+        [
+            Addi(3, 0, 1),
+            CompareImmediate(0x0A, 0, 3, 0),
+            BranchConditional(4, 2, 0), // beq? CR0 EQ is false when r3 != 0, BO=4 branches on false
+            Branch(0),
+        ];
+        AssertConditionalSelfLoopMatches(crProgram, 100_000);
+    }
+
+    private static void AssertConditionalSelfLoopMatches(uint[] program, int cycles)
+    {
+        var reference = CreateFastCpu(program, out M2Memory referenceRam);
+        var tested = CreateFastCpu(program, out M2Memory testedRam);
+        for (int i = 0; i < cycles; i++)
+        {
+            reference.StepCycle();
+        }
+
+        tested.RunCycles((ulong)cycles);
+
+        Assert.True(tested.JitBlocksCompiled > 0);
+        Assert.Equal(SaveCpu(reference), SaveCpu(tested));
+        Assert.Equal(reference.InstructionsExecuted, tested.InstructionsExecuted);
+        Assert.Equal(referenceRam.Span.ToArray(), testedRam.Span.ToArray());
+    }
+
     private static PowerPc602 CreateFastCpu(uint[] program, out M2Memory ram, bool mapExceptionVector = false)
     {
         var bus = new M2Bus { ZeroFillUnmapped = true };
@@ -395,6 +572,35 @@ public sealed class PowerPc602BlockJitTests
     {
         return XForm(0x1D3, rs, 0, 0) | SprBits(0x009);
     }
+
+    private static uint MtSpr(uint spr, int rs)
+    {
+        return XForm(0x1D3, rs, 0, 0) | SprBits(spr);
+    }
+
+    private static uint MfSpr(int rd, uint spr)
+    {
+        return XForm(0x153, rd, 0, 0) | SprBits(spr);
+    }
+
+    private static uint MfSr(int rd, int sr)
+    {
+        return (0x1Fu << 26) | ((uint)rd << 21) | ((uint)sr << 16) | (0x253u << 1);
+    }
+
+    private static uint Mcrxr(int crfd)
+    {
+        return (0x1Fu << 26) | ((uint)crfd << 23) | (0x200u << 1);
+    }
+
+    private static uint Stwcx(int rs, int ra, int rb)
+    {
+        return XForm(0x096, rs, ra, rb) | 1;
+    }
+
+    private static uint Sc() => 0x11u << 26;
+
+    private static uint Rfi() => (0x13u << 26) | (0x032u << 1);
 
     private static uint SprBits(uint spr)
     {

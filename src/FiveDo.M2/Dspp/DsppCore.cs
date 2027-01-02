@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using FiveDo.Core;
 
@@ -48,6 +50,7 @@ internal sealed class DsppCore : IM2Stateful
 
     private readonly ushort[] _code = new ushort[CodeWordCount];
     private readonly ushort[] _data = new ushort[DataRamWordCount];
+    private readonly OperandTemplate?[] _operandTemplates = new OperandTemplate?[CodeWordCount];
     private readonly DmaChannel[] _channels = new DmaChannel[DmaChannelCount];
     private readonly ushort[] _outputs = new ushort[OutputCount];
     private readonly ushort[] _outputFifo = new ushort[OutputFifoDepth];
@@ -100,6 +103,17 @@ internal sealed class DsppCore : IM2Stateful
     private uint _outputFifoCount;
     private uint _noiseState = DefaultNoiseSeed;
     private int _skipCycles;
+    private uint _codeRevision = 1;
+
+    private sealed class OperandTemplate
+    {
+        public uint Revision;
+        public int NumOps;
+        public byte[] Kinds = [];
+        public int[] Values = [];
+        public byte[] Flags = [];
+        public int SlotCount;
+    }
 
     public DsppCore()
     {
@@ -149,11 +163,42 @@ internal sealed class DsppCore : IM2Stateful
         SetRbase(0, 0);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void RunCycles(int cycles)
     {
-        for (int i = 0; i < cycles; i++)
+        while (cycles > 0)
         {
-            Tick();
+            if (_skipCycles > 0)
+            {
+                int skip = Math.Min(cycles, _skipCycles);
+                _skipCycles -= skip;
+                _tclock = unchecked((ushort)(_tclock - skip));
+                cycles -= skip;
+                continue;
+            }
+
+            if ((_dspxControl & DspxControlGwillling) == 0)
+            {
+                if ((_dspxChannelEnable & ~_dspxChannelComplete) == 0)
+                {
+                    _tclock = unchecked((ushort)(_tclock - cycles));
+                    return;
+                }
+
+                _tclock = unchecked((ushort)(_tclock - 1));
+                UpdateFifoDma();
+                cycles--;
+                continue;
+            }
+
+            _tclock = unchecked((ushort)(_tclock - 1));
+            if ((_dspxChannelEnable & ~_dspxChannelComplete) != 0)
+            {
+                UpdateFifoDma();
+            }
+
+            ExecuteOne();
+            cycles--;
         }
     }
 
@@ -182,6 +227,7 @@ internal sealed class DsppCore : IM2Stateful
         if (wordOffset < 0x400)
         {
             _code[wordOffset] = unchecked((ushort)data);
+            _codeRevision++;
         }
         else if (wordOffset < 0x800)
         {
@@ -309,6 +355,9 @@ internal sealed class DsppCore : IM2Stateful
             _code[i] = reader.ReadUInt16();
         }
 
+        _codeRevision++;
+        Array.Clear(_operandTemplates);
+
         for (int i = 0; i < _data.Length; i++)
         {
             _data[i] = reader.ReadUInt16();
@@ -432,28 +481,7 @@ internal sealed class DsppCore : IM2Stateful
         dma.Depth = reader.ReadUInt32();
     }
 
-    private void Tick()
-    {
-        _tclock = unchecked((ushort)(_tclock - 1));
-        if (_skipCycles > 0)
-        {
-            _skipCycles--;
-            return;
-        }
-
-        UpdateFifoDma();
-        if ((_dspxControl & DspxControlGwillling) != 0)
-        {
-            ExecuteOne();
-        }
-    }
-
-    private void ExtraWordCycle()
-    {
-        _tclock = unchecked((ushort)(_tclock - 1));
-        _skipCycles++;
-    }
-
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort ReadCodeWord(uint pc)
     {
         return _code[pc & PcMask];
@@ -529,6 +557,7 @@ internal sealed class DsppCore : IM2Stateful
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void ExecuteOne()
     {
         _op = ReadCodeWord(_pc);
@@ -543,6 +572,7 @@ internal sealed class DsppCore : IM2Stateful
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void ExecuteControl()
     {
         uint mode = (uint)((_op >> 13) & 3);
@@ -693,6 +723,7 @@ internal sealed class DsppCore : IM2Stateful
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void ExecuteArithmetic()
     {
         uint numops = (uint)((_op >> 13) & 3);
@@ -893,23 +924,86 @@ internal sealed class DsppCore : IM2Stateful
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void ParseOperands(int numops)
     {
-        for (int i = 0; i < MaxOperands; i++)
+        uint templateKey = unchecked((uint)(_pc - 1)) & PcMask;
+        OperandTemplate? template = _operandTemplates[templateKey];
+        if (template is null || template.Revision != _codeRevision || template.NumOps != numops)
         {
-            _operands[i].Value = -1;
-            _operands[i].Addr = -1;
+            template = BuildOperandTemplate(templateKey, numops);
+            _operandTemplates[templateKey] = template;
         }
 
+        MemoryMarshal.Cast<Operand, long>(_operands).Fill(-1L);
         _opidx = 0;
+        byte[] kinds = template.Kinds;
+        int[] values = template.Values;
+        byte[] flags = template.Flags;
+        int slot = 0;
+        for (int i = 0; i < template.SlotCount; i++)
+        {
+            byte flag = flags[i];
+            if ((flag & 1) != 0)
+            {
+                _pc = unchecked((ushort)(_pc + 1));
+                _tclock = unchecked((ushort)(_tclock - 1));
+                _skipCycles++;
+            }
+
+            switch (kinds[i])
+            {
+                case 0:
+                    _operands[slot++].Value = values[i];
+                    break;
+                case 1:
+                    {
+                        uint addr = (uint)values[i];
+                        if ((flag & 2) != 0)
+                        {
+                            addr = ReadDataWord(addr);
+                        }
+
+                        if ((flag & 4) != 0)
+                        {
+                            _writeback = unchecked((int)addr);
+                        }
+
+                        _operands[slot++].Addr = unchecked((int)addr);
+                        break;
+                    }
+                default:
+                    {
+                        uint addr = TranslateReg((uint)values[i]);
+                        if ((flag & 2) != 0)
+                        {
+                            addr = ReadDataWord(addr);
+                        }
+
+                        if ((flag & 4) != 0)
+                        {
+                            _writeback = unchecked((int)addr);
+                        }
+
+                        _operands[slot++].Addr = unchecked((int)addr);
+                        break;
+                    }
+            }
+        }
+    }
+
+    private OperandTemplate BuildOperandTemplate(uint pc, int numops)
+    {
+        var kinds = new List<byte>();
+        var values = new List<int>();
+        var flags = new List<byte>();
+        uint cursor = (pc + 1) & PcMask;
         int opidx = 0;
-        int numregs = 0;
         while (opidx < numops)
         {
-            ushort operand = ReadCodeWord(_pc);
-            _pc = unchecked((ushort)(_pc + 1));
-            ExtraWordCycle();
-
+            ushort operand = _code[cursor & PcMask];
+            cursor++;
+            bool startsWord = true;
             if ((operand & 0x8000) != 0)
             {
                 if ((operand & 0xC000) == 0xC000)
@@ -926,70 +1020,86 @@ internal sealed class DsppCore : IM2Stateful
                             : operand & 0x1FFF;
                     }
 
-                    _operands[opidx++].Value = val;
+                    kinds.Add(0);
+                    values.Add(val);
+                    flags.Add((byte)(startsWord ? 1 : 0));
+                    opidx++;
                 }
                 else if ((operand & 0xE000) == 0x8000)
                 {
-                    uint addr = (uint)(operand & 0x03FF);
-                    if ((operand & 0x0400) != 0)
-                    {
-                        addr = ReadDataWord(addr);
-                    }
-
-                    _operands[opidx].Addr = unchecked((int)addr);
-                    if ((operand & 0x0800) != 0)
-                    {
-                        _writeback = unchecked((int)addr);
-                    }
-
+                    byte flag = (byte)((startsWord ? 1 : 0)
+                        | ((operand & 0x0400) != 0 ? 2 : 0)
+                        | ((operand & 0x0800) != 0 ? 4 : 0));
+                    kinds.Add(1);
+                    values.Add(operand & 0x03FF);
+                    flags.Add(flag);
                     opidx++;
                 }
                 else if ((operand & 0xE000) == 0xA000)
                 {
-                    numregs = (operand & 0x0400) != 0 ? 2 : 1;
+                    int numregs = (operand & 0x0400) != 0 ? 2 : 1;
+                    AddRegisterSlots(kinds, values, flags, operand, numregs, ref opidx, ref startsWord);
                 }
             }
             else
             {
-                numregs = 3;
+                AddRegisterSlots(kinds, values, flags, operand, 3, ref opidx, ref startsWord);
             }
+        }
 
-            if (numregs > 0)
+        return new OperandTemplate
+        {
+            Revision = _codeRevision,
+            NumOps = numops,
+            Kinds = kinds.ToArray(),
+            Values = values.ToArray(),
+            Flags = flags.ToArray(),
+            SlotCount = kinds.Count,
+        };
+    }
+
+    private static void AddRegisterSlots(
+        List<byte> kinds,
+        List<int> values,
+        List<byte> flags,
+        ushort operand,
+        int numregs,
+        ref int opidx,
+        ref bool startsWord)
+    {
+        for (int i = 0; i < numregs; i++)
+        {
+            int shifter = ((numregs - i) - 1) * 5;
+            uint regdi = (uint)(operand >> shifter) & 0x1F;
+            bool writeback = false;
+            if (numregs == 2)
             {
-                for (int i = 0; i < numregs; i++)
+                if (i == 0 && (operand & 0x1000) != 0)
                 {
-                    int shifter = ((numregs - i) - 1) * 5;
-                    uint regdi = (uint)(operand >> shifter) & 0x1F;
-                    uint addr = TranslateReg(regdi & 0xF);
-                    if ((regdi & 0x10) != 0)
-                    {
-                        addr = ReadDataWord(addr);
-                    }
-
-                    if (numregs == 2)
-                    {
-                        if (i == 0 && (operand & 0x1000) != 0)
-                        {
-                            _writeback = unchecked((int)addr);
-                        }
-                        else if (i == 1 && (operand & 0x0800) != 0)
-                        {
-                            _writeback = unchecked((int)addr);
-                        }
-                    }
-                    else if (numregs == 1 && (operand & 0x0800) != 0)
-                    {
-                        _writeback = unchecked((int)addr);
-                    }
-
-                    _operands[opidx++].Addr = unchecked((int)addr);
+                    writeback = true;
                 }
-
-                numregs = 0;
+                else if (i == 1 && (operand & 0x0800) != 0)
+                {
+                    writeback = true;
+                }
             }
+            else if (numregs == 1 && (operand & 0x0800) != 0)
+            {
+                writeback = true;
+            }
+
+            byte flag = (byte)((startsWord ? 1 : 0)
+                | ((regdi & 0x10) != 0 ? 2 : 0)
+                | (writeback ? 4 : 0));
+            kinds.Add(2);
+            values.Add((int)(regdi & 0xF));
+            flags.Add(flag);
+            startsWord = false;
+            opidx++;
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort ReadNextOperand()
     {
         int value = _operands[_opidx].Value;
@@ -1002,6 +1112,7 @@ internal sealed class DsppCore : IM2Stateful
         return unchecked((ushort)value);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteNextOperand(ushort value)
     {
         int addr = _operands[_opidx].Addr;
@@ -1077,6 +1188,7 @@ internal sealed class DsppCore : IM2Stateful
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort TranslateReg(uint reg)
     {
         uint group = (reg >> 2) & 3;

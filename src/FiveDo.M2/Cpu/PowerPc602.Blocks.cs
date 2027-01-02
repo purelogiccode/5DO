@@ -266,25 +266,13 @@ public sealed partial class PowerPc602
         UpdateTranslationSignature();
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private uint CurrentMode()
     {
-        uint mode = 0;
-        if ((_msr & 0x1u) != 0)
-        {
-            mode |= ModeLittleEndian;
-        }
-
-        if ((_msr & MsrDr) != 0)
-        {
-            mode |= ModeDataTranslation;
-        }
-
-        if (IsUserTranslationAccess())
-        {
-            mode |= ModeUser;
-        }
-
-        return mode;
+        uint msr = _msr;
+        return (msr & ModeLittleEndian)
+            | ((msr >> 3) & ModeDataTranslation)
+            | ((msr >> 12) & ModeUser);
     }
 
     private static ulong HashKey(uint mode, uint pc) => ((ulong)mode << 32) | pc;

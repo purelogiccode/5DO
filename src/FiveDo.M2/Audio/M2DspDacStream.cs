@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using FiveDo.Core;
 
@@ -26,9 +26,15 @@ internal sealed class M2DspDacStream : IM2Stateful
     private readonly M2LofiResampler _resampler;
     private readonly long _initialDestinationSample;
     private readonly long _initialSourceSample;
-    private readonly List<DacEvent> _events = [];
+    private DacEvent[] _events = new DacEvent[MaxSerializedEvents];
+    private int _eventHead;
+    private int _eventCount;
     private long _nextSourceSample;
     private ulong _timelineOriginTicks;
+    private ulong _sourceIndexAnchorElapsed;
+    private ulong _sourceIndexAnchorValue;
+    private ulong _sourceIndexRemainder;
+    private bool _sourceIndexIncrementalValid;
 
     /// <summary>Initializes the DSPP DAC/lofi stream timeline.</summary>
     /// <param name="initialDacDelayTicks">Absolute tick of the first BDA DAC timer pull.</param>
@@ -40,7 +46,7 @@ internal sealed class M2DspDacStream : IM2Stateful
             DestinationSampleRate,
             _initialDestinationSample);
         _nextSourceSample = _initialSourceSample;
-        _events.Add(new DacEvent(0, 0f, 0f));
+        AddEvent(new DacEvent(0, 0f, 0f));
         _resampler = new M2LofiResampler(
             NativeSampleRate,
             DestinationSampleRate,
@@ -53,8 +59,10 @@ internal sealed class M2DspDacStream : IM2Stateful
     public void Reset(ulong timelineOriginTicks = 0)
     {
         _timelineOriginTicks = timelineOriginTicks;
-        _events.Clear();
-        _events.Add(new DacEvent(0, 0f, 0f));
+        _sourceIndexIncrementalValid = false;
+        _eventHead = 0;
+        _eventCount = 0;
+        AddEvent(new DacEvent(0, 0f, 0f));
         _nextSourceSample = _initialSourceSample;
         _resampler.ResetToDestination(_initialDestinationSample);
     }
@@ -65,6 +73,7 @@ internal sealed class M2DspDacStream : IM2Stateful
     /// <param name="rightSample">Signed 16-bit DSPP right FIFO sample.</param>
     /// <param name="left">Receives the resampled left sample before speaker mixing.</param>
     /// <param name="right">Receives the resampled right sample before speaker mixing.</param>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void ProcessSample(
         ulong machineTimeTicks,
         short leftSample,
@@ -77,19 +86,46 @@ internal sealed class M2DspDacStream : IM2Stateful
         ulong elapsed = machineTimeTicks >= _timelineOriginTicks
             ? machineTimeTicks - _timelineOriginTicks
             : 0;
-        ulong sourceIndex = (ulong)(((UInt128)elapsed * NativeSampleRate) / M2Timing.TicksPerSecond);
+        ulong sourceIndex;
+        if (_sourceIndexIncrementalValid && elapsed >= _sourceIndexAnchorElapsed)
+        {
+            ulong delta = elapsed - _sourceIndexAnchorElapsed;
+            if (delta <= (ulong.MaxValue - _sourceIndexRemainder) / NativeSampleRate)
+            {
+                ulong total = _sourceIndexRemainder + (delta * NativeSampleRate);
+                sourceIndex = _sourceIndexAnchorValue + (total / M2Timing.TicksPerSecond);
+                _sourceIndexRemainder = total % M2Timing.TicksPerSecond;
+                _sourceIndexAnchorElapsed = elapsed;
+                _sourceIndexAnchorValue = sourceIndex;
+            }
+            else
+            {
+                sourceIndex = RecomputeSourceIndex(elapsed, out _sourceIndexRemainder);
+                _sourceIndexAnchorElapsed = elapsed;
+                _sourceIndexAnchorValue = sourceIndex;
+            }
+        }
+        else
+        {
+            sourceIndex = RecomputeSourceIndex(elapsed, out _sourceIndexRemainder);
+            _sourceIndexAnchorElapsed = elapsed;
+            _sourceIndexAnchorValue = sourceIndex;
+            _sourceIndexIncrementalValid = true;
+        }
+
         long eventStart = checked((long)sourceIndex + 1);
-        DacEvent last = _events[^1];
+        int mask = _events.Length - 1;
+        DacEvent last = _events[(_eventHead + _eventCount - 1) & mask];
         if (BitConverter.SingleToInt32Bits(leftValue) != BitConverter.SingleToInt32Bits(last.Left)
             || BitConverter.SingleToInt32Bits(rightValue) != BitConverter.SingleToInt32Bits(last.Right))
         {
-            if (eventStart == last.StartIndex && _events.Count > 1)
+            if (eventStart == last.StartIndex && _eventCount > 1)
             {
-                _events[^1] = new DacEvent(eventStart, leftValue, rightValue);
+                _events[(_eventHead + _eventCount - 1) & mask] = new DacEvent(eventStart, leftValue, rightValue);
             }
             else if (eventStart > last.StartIndex)
             {
-                _events.Add(new DacEvent(eventStart, leftValue, rightValue));
+                AddEvent(new DacEvent(eventStart, leftValue, rightValue));
             }
         }
 
@@ -103,9 +139,11 @@ internal sealed class M2DspDacStream : IM2Stateful
         _resampler.Save(writer);
         writer.WriteUInt64(_timelineOriginTicks);
         writer.WriteInt64(_nextSourceSample);
-        writer.WriteInt32(_events.Count);
-        foreach (DacEvent dacEvent in _events)
+        int mask = _events.Length - 1;
+        writer.WriteInt32(_eventCount);
+        for (int i = 0; i < _eventCount; i++)
         {
+            DacEvent dacEvent = _events[(_eventHead + i) & mask];
             writer.WriteInt64(dacEvent.StartIndex);
             writer.WriteSingle(dacEvent.Left);
             writer.WriteSingle(dacEvent.Right);
@@ -125,7 +163,9 @@ internal sealed class M2DspDacStream : IM2Stateful
             throw new InvalidOperationException("M2 DSPP DAC timeline event count is out of range.");
         }
 
-        _events.Clear();
+        _eventHead = 0;
+        _eventCount = 0;
+        _sourceIndexIncrementalValid = false;
         long lastStart = -1;
         for (int i = 0; i < count; i++)
         {
@@ -137,38 +177,102 @@ internal sealed class M2DspDacStream : IM2Stateful
                 throw new InvalidOperationException("M2 DSPP DAC timeline events are out of order.");
             }
 
-            _events.Add(new DacEvent(startIndex, left, right));
+            AddEvent(new DacEvent(startIndex, left, right));
             lastStart = startIndex;
         }
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong RecomputeSourceIndex(ulong elapsed, out ulong remainder)
+    {
+        UInt128 total = (UInt128)elapsed * NativeSampleRate;
+        UInt128 quotient = total / M2Timing.TicksPerSecond;
+        remainder = (ulong)(total - (quotient * M2Timing.TicksPerSecond));
+        return (ulong)quotient;
+    }
+
+    private void AddEvent(DacEvent value)
+    {
+        if (_eventCount == _events.Length)
+        {
+            GrowEvents();
+        }
+
+        int mask = _events.Length - 1;
+        _events[(_eventHead + _eventCount) & mask] = value;
+        _eventCount++;
+    }
+
+    private void GrowEvents()
+    {
+        DacEvent[] oldEvents = _events;
+        int oldMask = oldEvents.Length - 1;
+        var newEvents = new DacEvent[oldEvents.Length * 2];
+        for (int i = 0; i < _eventCount; i++)
+        {
+            newEvents[i] = oldEvents[(_eventHead + i) & oldMask];
+        }
+
+        _events = newEvents;
+        _eventHead = 0;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void ReadSourceSamples(Span<float> stereo)
     {
-        int frames = stereo.Length / 2;
-        long sample = _nextSourceSample;
-        for (int i = 0; i < frames; i++, sample++)
+        int totalFrames = stereo.Length / 2;
+        int framesDone = 0;
+        long sampleStart = _nextSourceSample;
+        while (framesDone < totalFrames)
         {
-            if (sample < 0)
+            long current = sampleStart + framesDone;
+            if (current < 0)
             {
-                stereo[i * 2] = 0f;
-                stereo[(i * 2) + 1] = 0f;
+                int zeroFrames = (int)Math.Min(totalFrames - framesDone, -current);
+                stereo.Slice(framesDone * 2, zeroFrames * 2).Clear();
+                framesDone += zeroFrames;
                 continue;
             }
 
-            while (_events.Count > 1 && _events[1].StartIndex <= sample)
+            int mask = _events.Length - 1;
+            while (_eventCount > 1 && _events[(_eventHead + 1) & mask].StartIndex <= current)
             {
-                _events.RemoveAt(0);
+                _eventHead = (_eventHead + 1) & mask;
+                _eventCount--;
             }
 
-            DacEvent active = _events[0];
-            stereo[i * 2] = active.Left;
-            stereo[(i * 2) + 1] = active.Right;
+            DacEvent active = _events[_eventHead];
+            int remaining = totalFrames - framesDone;
+            int segmentFrames = remaining;
+            if (_eventCount > 1)
+            {
+                long nextChange = _events[(_eventHead + 1) & mask].StartIndex;
+                long delta = nextChange - current;
+                if (delta < segmentFrames)
+                {
+                    segmentFrames = (int)Math.Max(1, delta);
+                }
+            }
+
+            float left = active.Left;
+            float right = active.Right;
+            int dest = framesDone * 2;
+            int end = dest + (segmentFrames * 2);
+            for (int i = dest; i < end; i += 2)
+            {
+                stereo[i] = left;
+                stereo[i + 1] = right;
+            }
+
+            framesDone += segmentFrames;
         }
 
-        _nextSourceSample = sample;
-        while (_events.Count > 1 && _events[1].StartIndex <= _nextSourceSample)
+        _nextSourceSample = sampleStart + totalFrames;
+        int finalMask = _events.Length - 1;
+        while (_eventCount > 1 && _events[(_eventHead + 1) & finalMask].StartIndex <= _nextSourceSample)
         {
-            _events.RemoveAt(0);
+            _eventHead = (_eventHead + 1) & finalMask;
+            _eventCount--;
         }
     }
 

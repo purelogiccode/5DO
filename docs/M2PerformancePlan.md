@@ -1,6 +1,6 @@
 # 3DO M2 Performance Plan (M2-B)
 
-**Status:** Phases 0-2 complete (2027-01-01); G1 passed; Phase 3 next
+**Status:** Phases 0-3 complete (2027-01-02); G1 and G2 passed; Phase 4 next
 **Scope:** real-time arcade performance for the pure C# `FiveDo.M2` sibling core (`M2-B` in [ImplementationPlan.md](ImplementationPlan.md) §2.9)
 **Related:** [Create3doM2Core.md](Create3doM2Core.md) §10, [Compatibility.md](Compatibility.md) §10.41, [KnownIssues.md](KnownIssues.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`
 
@@ -220,29 +220,67 @@ warm-4 median 13831.3 ms (1.157x; all-5 median 13820.2 ms, 1.158x; warm range
 13817.2-14049.6 ms; checksum `4005BD68:40010F0C:BDE36783`), about 2.0x faster than the
 Phase 1 warm medians. Full solution suite passes 4,187/4,187 tests (including new
 idle-loop, PO fetch-guard, and bus-observer differential tests); `dotnet format
---verify-no-changes` and `jb inspectcode` are clean; state version 25 is unchanged.
+--verify-no-changes` and `jb inspectcode` are clean; state version 31 is unchanged.
 Speedscope/timings attribution: CPU1 non-TE + CPU2 is 40.0% of remaining wall time
 (Phase 3 dispatch/JIT/interpreter/validation), TE execute 36.3%, DSPP 22.0% (Phase 4).
 
 ### Phase 3 - JIT coverage, linking, and loop acceleration (5-10 days)
 
-- [ ] Implement remaining JIT instruction support for hot unsupported opcodes measured in
+- [x] Implement remaining JIT instruction support for hot unsupported opcodes measured in
       Phase 1; lower or replace the 16,384-hit compile threshold where measurements show
-      warmup gains without regressions.
-- [ ] Compile superblocks/loop chains and link static block successors directly, removing
-      per-block delegate dispatch and dispatch bookkeeping; maintain invalidation across
-      links.
-- [ ] Accelerate multi-block idle/spin loops with exact cycle accounting and explicit
+      warmup gains without regressions. Phase 3 added inline Add/Mullw/rlwinm (including
+      rc), inline Branch/BranchConditional, Mtspr for every SPR, Sc, Rfi, and Group31
+      handler coverage (Mcrxr, Mfsr/Mfsrin, Stwcx, Esa/Dsa, Tlbl*, Icbi/Dcbz, etc.);
+      unsupported interpreter entries in the Polystars state window fell to 163 of 1.17M
+      entries (~0.014%). A threshold sweep at 4,096 compiled 186 blocks instead of 23
+      but did not reduce interpreter entries and was not retained; 16,384 remains.
+- [ ] Compile superblocks and link static block successors directly across records.
+      Partial: JIT blocks now self-loop in place for conditional branch targets
+      (including CTR/CR exits) and share the existing deterministic window-local
+      successor links; block dispatch/validation was shortened (inline StepCycle fast
+      path, cold-path compile extraction, branchless mode, bus-observer event). Full
+      cross-block superblock/direct-call chaining was deferred because G2 passed without
+      it; carry it into Phase 4 only if profiling justifies the complexity.
+- [x] Accelerate multi-block idle/spin loops with exact cycle accounting and explicit
       exit conditions (interrupt, scheduler slice end, TLB/PO/code generation change).
-      Never approximate guest timing or interrupt latency.
-- [ ] Ensure steady-state `M2Machine` benchmark reports zero managed allocations; trim
-      remaining scheduler/dispatch overhead.
-- [ ] Apply any remaining CPU hot-path items from the Phase 1 ledger.
+      Never approximate guest timing or interrupt latency. The Phase 2 canonical
+      multi-block `MSR[POW]` idle loop remains; Phase 3 generalizes JIT conditional
+      self-loops with exact slice, interrupt, and code-generation exits.
+- [x] Ensure steady-state `M2Machine` benchmark reports zero managed allocations; trim
+      remaining scheduler/dispatch overhead. With `--warmup 150`/`200` the synthetic
+      machine benchmark reports `allocatedBytes: 0`; cold 180-frame runs include the
+      one-time JIT delegate compile (~181 KB), and CPU mode reports 0. PO cache host
+      arrays are allocated when protection-only mode is entered (state load/boot) before
+      the measured window.
+- [x] Apply any remaining CPU hot-path items from the Phase 1 ledger. Dispatch/validation
+      hot paths, exact hook for JIT compilation, DAC ring-buffer/event and incremental
+      source-index work, DSPP operand-template cache and bulk skip-cycle handling,
+      and TE span/texture/blend fast paths were added to close G2 and the 30 s gates;
+      remaining TE/DSPP/FMV work stays in Phase 4.
 
 **Exit (G2):** synthetic CPU ≥2.5x baseline (~≥120 MIPS), synthetic machine ≥3.0x
 real-time; Polystars and Total Vice gated scenarios ≥1.00x; at least 4 of 6 arcade sets
 ≥0.95x in 30 s windows; hashes identical and differential tests clean. Otherwise the
 §7 native gate applies.
+
+**Phase 3 complete (2027-01-02): G2 PASS.** Release 5-run medians on the reference host:
+synthetic CPU 58.874 ms / **154.4 MIPS** (3.20x the 188.646 ms baseline; min 55.586 ms /
+163.5 MIPS; checksum `40001010:6A5A2920`, 0 allocated bytes); synthetic machine 628.6 ms /
+**4.8238x real time** (3.45x faster than baseline; checksum
+`FFF00118:FFF00118:C0CA990`); steady-state `--warmup 150`/`200` reports 0 allocated
+bytes. Polystars 950-frame attract median 11427.9 ms (**1.4004x**, range
+11281.7-11606.2 ms, checksum `400BC8E8:400BDB04:1DBCA925`) and Total Vice 950-frame
+attract median 11658.6 ms (**1.3727x**, range 11406.4-11746.1 ms, checksum
+`4005BD68:40010F0C:BDE36783`), both above 1.00x and ~1.2-1.35x faster than Phase 2. All
+six 30 s windows are ≥0.95x (five ≥1.0x): Polystars 1.1458x, Total Vice 1.1294x,
+Battle Tryst 1.1991x, Heat of Eleven 0.9675x, Evil Night 1.4638x, Hell Night 1.2897x,
+with all six checksums identical to the pre-change runs. Gameplay-window handoff:
+Total Vice 28-40 s is already 1.0413x (`1A1A395F`), Polystars 28-42 s is 0.8347x
+(`727BC213`, TE 48.8% + DSPP 26.7% of wall) for Phase 4. M2 tests pass 267/267
+(including the new conditional-self-loop, inline arithmetic/branch, sc/rfi, Group31
+handler, and DSPP template-cache tests); full solution suite, `dotnet format
+--verify-no-changes`, and `jb inspectcode` (0 warnings) are clean; state version 31 is
+unchanged. G2 does not trigger the §7 native fallback; proceed to Phase 4.
 
 ### Phase 4 — Per-title gameplay/FMV windows and remaining subsystems (5–10 days)
 

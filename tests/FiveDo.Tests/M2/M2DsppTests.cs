@@ -279,6 +279,35 @@ public sealed class M2DsppTests
     }
 
     [Fact]
+    public void Dspp_OperandTemplateCacheTracksCodeWritesAndDataReads()
+    {
+        var dspp = new M2Dspp();
+        dspp.WriteHostWord(0x181C, ControlGwillling);
+        WriteProgram(
+            dspp,
+            EncodeArithmetic(1, 1, 0, 0, 0),
+            0xC123);
+        dspp.RunCycles(2);
+        Assert.Equal(0x1230u, dspp.Acc);
+
+        dspp.WriteHostWord(0x7EE, 0); // reset PC to 0
+        dspp.WriteHostWord(0x1, 0xC456); // rewrite operand word
+        dspp.RunCycles(2);
+        Assert.Equal(0x4560u, dspp.Acc);
+
+        dspp.WriteHostWord(0x405, 0x0020); // data RAM at address 5
+        dspp.WriteHostWord(0x7EE, 0);
+        dspp.WriteHostWord(0x1, 0x8005); // operand [5]
+        dspp.RunCycles(4);
+        Assert.Equal(0x0200u, dspp.Acc);
+
+        dspp.WriteHostWord(0x405, 0x0040);
+        dspp.WriteHostWord(0x7EE, 0);
+        dspp.RunCycles(4);
+        Assert.Equal(0x0400u, dspp.Acc);
+    }
+
+    [Fact]
     public void Dspp_StateRoundTrips()
     {
         var original = new M2Dspp();

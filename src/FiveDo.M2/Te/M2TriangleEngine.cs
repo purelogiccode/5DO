@@ -83,9 +83,6 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
     private const int TmTexTabCntl = 4;
     private const int TmTexLdDstBase = 5;
     private const int TmTexLodBase0 = 5;
-    private const int TmTexLodBase1 = 6;
-    private const int TmTexLodBase2 = 7;
-    private const int TmTexLodBase3 = 8;
     private const int TmTexLdSrcBase = 9;
     private const int TmTexByteCnt = 10;
     private const int TmUvMax = 11;
@@ -399,6 +396,9 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
     ];
 
     private readonly M2Memory? _mainRam;
+    private readonly byte[]? _mainRamData;
+    private readonly uint _ramMask;
+    private readonly byte[] _tramData;
     private readonly M2Timer _doneTimer;
     private readonly uint[] _gc = new uint[GcWords];
     private readonly uint[] _se = new uint[SeWords];
@@ -422,6 +422,11 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
     private Rgba _dbStateBlend;
     private Rgba _dbStateDst;
 
+    private bool _renderPipelinesValid;
+    private DestinationPipeline _destinationPipeline;
+    private TextureSampler _textureSampler;
+    private TextureBlendPipeline _textureBlendPipeline;
+
     // Per-list statistics used by MAME's TEST_TIMING command-done delay.
     private uint _statTrianglesProcessed;
     private uint _statTexelReads;
@@ -439,7 +444,10 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
     {
         ArgumentNullException.ThrowIfNull(scheduler);
         _mainRam = mainRam;
+        _mainRamData = mainRam?.Data;
+        _ramMask = mainRam is null ? 0u : (uint)(mainRam.Size - 1);
         Tram = new M2Memory(TramBytes);
+        _tramData = Tram.Data;
         _doneTimer = scheduler.CreateTimer("te-done", OnCommandDone);
         Reset();
     }
@@ -488,6 +496,7 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         _doneTimer.Cancel();
         ResetStatistics();
         ClearDuplicateBlendState();
+        _renderPipelinesValid = false;
         UpdateInterrupts();
     }
 
@@ -585,6 +594,7 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         byte[] tram = new byte[Tram.Size];
         reader.ReadBytes(tram);
         Tram.Load(tram);
+        _renderPipelinesValid = false;
     }
 
     private enum TeState : byte
@@ -637,6 +647,11 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         uint reg = wordOffset & 0x1FF;
         uint mode = (wordOffset >> 9) & 3;
         _registerWriteCount++;
+        if (unit is 0 or 3 or 4)
+        {
+            _renderPipelinesValid = false;
+        }
+
         switch (unit)
         {
             case 0:
@@ -818,34 +833,52 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         _dbStateDst = default;
     }
 
+    private byte[] GetRamData()
+    {
+        return _mainRamData
+            ?? throw new InvalidOperationException("M2 Triangle Engine execution requires main RAM to be supplied at construction.");
+    }
+
     private byte ReadBus8(uint address)
     {
-        M2Memory ram = GetRam();
-        return ram.ReadByte(GetRamOffsetFor(ram, address));
+        byte[] ram = GetRamData();
+        uint offset = (address - M2Constants.MainRamBaseAddress) & _ramMask;
+        return ram[offset];
     }
 
     private ushort ReadBus16(uint address)
     {
-        M2Memory ram = GetRam();
-        return ram.ReadUInt16(GetRamOffsetFor(ram, address));
+        byte[] ram = GetRamData();
+        uint offset = (address - M2Constants.MainRamBaseAddress) & _ramMask;
+        return (ushort)((ram[offset] << 8) | ram[offset + 1]);
     }
 
     private uint ReadBus32(uint address)
     {
-        M2Memory ram = GetRam();
-        return ram.ReadUInt32(GetRamOffsetFor(ram, address));
+        byte[] ram = GetRamData();
+        uint offset = (address - M2Constants.MainRamBaseAddress) & _ramMask;
+        return ((uint)ram[offset] << 24)
+            | ((uint)ram[offset + 1] << 16)
+            | ((uint)ram[offset + 2] << 8)
+            | ram[offset + 3];
     }
 
     private void WriteBus16(uint address, ushort value)
     {
-        M2Memory ram = GetRam();
-        ram.WriteUInt16(GetRamOffsetFor(ram, address), value);
+        byte[] ram = GetRamData();
+        uint offset = (address - M2Constants.MainRamBaseAddress) & _ramMask;
+        ram[offset] = (byte)(value >> 8);
+        ram[offset + 1] = (byte)value;
     }
 
     private void WriteBus32(uint address, uint value)
     {
-        M2Memory ram = GetRam();
-        ram.WriteUInt32(GetRamOffsetFor(ram, address), value);
+        byte[] ram = GetRamData();
+        uint offset = (address - M2Constants.MainRamBaseAddress) & _ramMask;
+        ram[offset] = (byte)(value >> 24);
+        ram[offset + 1] = (byte)(value >> 16);
+        ram[offset + 2] = (byte)(value >> 8);
+        ram[offset + 3] = (byte)value;
     }
 
     private M2Memory GetRam()
@@ -863,25 +896,35 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
     private uint ReadTramRawWord(uint rawIndex)
     {
         uint wordIndex = (rawIndex & (TramWords - 1)) ^ 1u;
-        return Tram.ReadUInt32(wordIndex << 2);
+        uint offset = wordIndex << 2;
+        byte[] tram = _tramData;
+        return ((uint)tram[offset] << 24)
+            | ((uint)tram[offset + 1] << 16)
+            | ((uint)tram[offset + 2] << 8)
+            | tram[offset + 3];
     }
 
     private void WriteTramRawWord(uint rawIndex, uint value)
     {
         uint wordIndex = (rawIndex & (TramWords - 1)) ^ 1u;
-        Tram.WriteUInt32(wordIndex << 2, value);
+        uint offset = wordIndex << 2;
+        byte[] tram = _tramData;
+        tram[offset] = (byte)(value >> 24);
+        tram[offset + 1] = (byte)(value >> 16);
+        tram[offset + 2] = (byte)(value >> 8);
+        tram[offset + 3] = (byte)value;
     }
 
     private byte ReadTramRawByte(uint rawByteAddress)
     {
         uint cpuByteOffset = (rawByteAddress & (TramBytes - 1)) ^ 7u;
-        return Tram.ReadByte(cpuByteOffset);
+        return _tramData[cpuByteOffset];
     }
 
     private void WriteTramRawByte(uint rawByteAddress, byte value)
     {
         uint cpuByteOffset = (rawByteAddress & (TramBytes - 1)) ^ 7u;
-        Tram.WriteByte(cpuByteOffset, value);
+        _tramData[cpuByteOffset] = value;
     }
 
     private void WritePipRam32(uint address, uint value)

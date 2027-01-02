@@ -32,6 +32,9 @@ public sealed class M2Memory : IM2BusDevice
     /// <summary>Gets a writable view of the memory contents for same-assembly fast paths.</summary>
     internal Span<byte> WritableSpan => _data;
 
+    /// <summary>Gets the backing byte array for same-assembly fast paths.</summary>
+    internal byte[] Data => _data;
+
     /// <summary>Copies bytes into the start of the memory.</summary>
     /// <param name="source">Bytes to load.</param>
     /// <exception cref="ArgumentException">Thrown when <paramref name="source"/> is larger than the memory.</exception>
