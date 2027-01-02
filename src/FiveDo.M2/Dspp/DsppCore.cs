@@ -673,6 +673,7 @@ internal sealed class DsppCore : IM2Stateful
         return _code[pc & PcMask];
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort ReadDataWord(uint addr)
     {
         uint word = addr & PcMask;
@@ -681,6 +682,12 @@ internal sealed class DsppCore : IM2Stateful
             return _data[word];
         }
 
+        return ReadDataWordSlow(word);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ushort ReadDataWordSlow(uint word)
+    {
         if (word == 0x2F0 || word == 0x2F1)
         {
             return InputRead();
@@ -703,6 +710,7 @@ internal sealed class DsppCore : IM2Stateful
         };
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteDataWord(uint addr, ushort data)
     {
         uint word = addr & PcMask;
@@ -712,6 +720,12 @@ internal sealed class DsppCore : IM2Stateful
             return;
         }
 
+        WriteDataWordSlow(word, data);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WriteDataWordSlow(uint word, ushort data)
+    {
         if (word < 0x2E8)
         {
             OutputWrite(word - 0x2E0, data);
@@ -936,13 +950,15 @@ internal sealed class DsppCore : IM2Stateful
         }
 
         int extraCycles = ParseOperandsFast((int)numops);
+        Operand[] operands = _operands;
+        int opidx = 0;
 
         int mulRes = 0;
         if (muxa == 3 || muxb == 3)
         {
             uint mulSel = (uint)((_op >> 12) & 1);
-            int op1 = unchecked((short)ReadNextOperand());
-            ushort op2Raw = mulSel != 0 ? ReadNextOperand() : unchecked((ushort)(_acc >> 4));
+            int op1 = unchecked((short)ReadNextOperand(operands, ref opidx));
+            ushort op2Raw = mulSel != 0 ? ReadNextOperand(operands, ref opidx) : unchecked((ushort)(_acc >> 4));
             int op2 = unchecked((short)op2Raw);
             mulRes = (op1 * op2) >> 11;
         }
@@ -955,7 +971,7 @@ internal sealed class DsppCore : IM2Stateful
                 break;
             case 1:
             case 2:
-                aluA = ReadNextOperand() << 4;
+                aluA = ReadNextOperand(operands, ref opidx) << 4;
                 break;
             default:
                 aluA = mulRes;
@@ -970,7 +986,7 @@ internal sealed class DsppCore : IM2Stateful
                 break;
             case 1:
             case 2:
-                aluB = ReadNextOperand() << 4;
+                aluB = ReadNextOperand(operands, ref opidx) << 4;
                 break;
             default:
                 aluB = mulRes;
@@ -1071,7 +1087,7 @@ internal sealed class DsppCore : IM2Stateful
 
         if (barrelCode == 8)
         {
-            barrelCode = ReadNextOperand();
+            barrelCode = ReadNextOperand(operands, ref opidx);
         }
 
         if ((barrelCode & 8) != 0)
@@ -1111,11 +1127,19 @@ internal sealed class DsppCore : IM2Stateful
             WriteDataWord((uint)_writeback, unchecked((ushort)(_acc >> 4)));
             _writeback = -1;
         }
-        else if (_opidx < (int)numops)
+        else if (opidx < (int)numops)
         {
-            WriteNextOperand(unchecked((ushort)(_acc >> 4)));
+            int addr = operands[opidx].Addr;
+            if (addr < 0)
+            {
+                throw new InvalidOperationException("DSPP write operand has no destination address.");
+            }
+
+            WriteDataWord((uint)addr, unchecked((ushort)(_acc >> 4)));
+            opidx++;
         }
 
+        _opidx = opidx;
         return extraCycles;
     }
 
@@ -1126,25 +1150,24 @@ internal sealed class DsppCore : IM2Stateful
         OperandTemplate? template = _operandTemplates[templateKey];
         if (template is not null
             && template.Revision == _codeRevision
-            && template.NumOps == numops
-            && template.StaticOperands is { } staticOperands)
+            && template.NumOps == numops)
         {
-            _opidx = 0;
-            Operand[] destination = _operands;
-            for (int i = 0; i < staticOperands.Length; i++)
+            if (template.StaticOperands is { } staticOperands)
             {
-                destination[i] = staticOperands[i];
+                _opidx = 0;
+                CopyStaticOperands(staticOperands);
+                int wordCount = template.WordCount;
+                _pc = unchecked((ushort)(_pc + wordCount));
+                _tclock = unchecked((ushort)(_tclock - wordCount));
+                if (template.StaticWriteback != int.MinValue)
+                {
+                    _writeback = template.StaticWriteback;
+                }
+
+                return wordCount;
             }
 
-            int wordCount = template.WordCount;
-            _pc = unchecked((ushort)(_pc + wordCount));
-            _tclock = unchecked((ushort)(_tclock - wordCount));
-            if (template.StaticWriteback != int.MinValue)
-            {
-                _writeback = template.StaticWriteback;
-            }
-
-            return wordCount;
+            return ParseOperandSlots(template);
         }
 
         return ParseOperands(numops);
@@ -1161,15 +1184,10 @@ internal sealed class DsppCore : IM2Stateful
             _operandTemplates[templateKey] = template;
         }
 
-        _opidx = 0;
         if (template.StaticOperands is { } staticOperands)
         {
-            Operand[] destination = _operands;
-            for (int i = 0; i < staticOperands.Length; i++)
-            {
-                destination[i] = staticOperands[i];
-            }
-
+            _opidx = 0;
+            CopyStaticOperands(staticOperands);
             int wordCount = template.WordCount;
             _pc = unchecked((ushort)(_pc + wordCount));
             _tclock = unchecked((ushort)(_tclock - wordCount));
@@ -1181,6 +1199,53 @@ internal sealed class DsppCore : IM2Stateful
             return wordCount;
         }
 
+        return ParseOperandSlots(template);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void CopyStaticOperands(Operand[] source)
+    {
+        Operand[] destination = _operands;
+        int count = source.Length;
+        if (count == 0)
+        {
+            return;
+        }
+
+        destination[0] = source[0];
+        if (count == 1)
+        {
+            return;
+        }
+
+        destination[1] = source[1];
+        if (count == 2)
+        {
+            return;
+        }
+
+        destination[2] = source[2];
+        if (count == 3)
+        {
+            return;
+        }
+
+        destination[3] = source[3];
+        if (count == 4)
+        {
+            return;
+        }
+
+        for (int i = 4; i < count; i++)
+        {
+            destination[i] = source[i];
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private int ParseOperandSlots(OperandTemplate template)
+    {
+        _opidx = 0;
         OperandSlot[] slots = template.Slots;
         Operand[] operands = _operands;
         int slot = 0;
@@ -1396,27 +1461,28 @@ internal sealed class DsppCore : IM2Stateful
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort ReadNextOperand()
     {
-        int value = _operands[_opidx].Value;
+        int index = _opidx;
+        int value = _operands[index].Value;
         if (value < 0)
         {
-            value = ReadDataWord((uint)_operands[_opidx].Addr);
+            value = ReadDataWord((uint)_operands[index].Addr);
         }
 
-        _opidx++;
+        _opidx = index + 1;
         return unchecked((ushort)value);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void WriteNextOperand(ushort value)
+    private ushort ReadNextOperand(Operand[] operands, ref int index)
     {
-        int addr = _operands[_opidx].Addr;
-        if (addr < 0)
+        int value = operands[index].Value;
+        if (value < 0)
         {
-            throw new InvalidOperationException("DSPP write operand has no destination address.");
+            value = ReadDataWord((uint)operands[index].Addr);
         }
 
-        WriteDataWord((uint)addr, value);
-        _opidx++;
+        index++;
+        return unchecked((ushort)value);
     }
 
     private void PushPc()

@@ -842,14 +842,6 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private byte ReadBus8(uint address)
-    {
-        byte[] ram = GetRamData();
-        uint offset = (address - M2Constants.MainRamBaseAddress) & _ramMask;
-        return ram[offset];
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort ReadBus16(uint address)
     {
         byte[] ram = GetRamData();

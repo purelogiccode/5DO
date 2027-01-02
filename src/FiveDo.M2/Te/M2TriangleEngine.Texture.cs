@@ -45,6 +45,12 @@ public sealed partial class M2TriangleEngine
             return;
         }
 
+        uint srcConst0 = _tm[TmTexSrcConst0];
+        uint srcConst1 = _tm[TmTexSrcConst1];
+        uint srcConst2 = _tm[TmTexSrcConst2];
+        uint srcConst3 = _tm[TmTexSrcConst3];
+        uint srcType01 = _tm[TmTexSrcType01];
+        uint srcType23 = _tm[TmTexSrcType23];
         M2Memory ram = GetRam();
         var reader = new CompressedBitReader(
             ram.Data,
@@ -59,13 +65,13 @@ public sealed partial class M2TriangleEngine
             uint type = (cntl >> 6) & 3u;
             uint cnst = type switch
             {
-                0 => _tm[TmTexSrcConst0],
-                1 => _tm[TmTexSrcConst1],
-                2 => _tm[TmTexSrcConst2],
-                _ => _tm[TmTexSrcConst3],
+                0 => srcConst0,
+                1 => srcConst1,
+                2 => srcConst2,
+                _ => srcConst3,
             };
 
-            uint srcType = (type & 2u) != 0 ? _tm[TmTexSrcType23] : _tm[TmTexSrcType01];
+            uint srcType = (type & 2u) != 0 ? srcType23 : srcType01;
             if ((type & 1u) != 0)
             {
                 srcType >>= 16;
@@ -86,11 +92,7 @@ public sealed partial class M2TriangleEngine
             if (isTransparent)
             {
                 uint value = ExpandCompressedTexel(srcType, cnst, true, 0, 0, 0, dstType);
-                for (uint i = 0; i < cnt; i++)
-                {
-                    WriteTramRawBits(dstAddr, value, (int)dstBits);
-                    dstAddr += dstBits;
-                }
+                dstAddr = WriteTramConstantRun(dstAddr, value, cnt, dstBits);
             }
             else if (isString)
             {
@@ -112,11 +114,7 @@ public sealed partial class M2TriangleEngine
                 uint rawColor = hasColor ? reader.ReadBits(srcColorBits) : 0u;
                 statTexelBytes += 4u;
                 uint value = ExpandCompressedTexel(srcType, cnst, false, rawColor, rawAlpha, rawSsb, dstType);
-                for (uint i = 0; i < cnt; i++)
-                {
-                    WriteTramRawBits(dstAddr, value, (int)dstBits);
-                    dstAddr += dstBits;
-                }
+                dstAddr = WriteTramConstantRun(dstAddr, value, cnt, dstBits);
             }
 
             texels = unchecked(texels - (int)cnt);
@@ -292,6 +290,87 @@ public sealed partial class M2TriangleEngine
         }
 
         return bitCount >= 32u ? uint.MaxValue : (1u << (int)bitCount) - 1u;
+    }
+
+    private static readonly UInt128 Repeat6TexelPattern = CreateRepeat6TexelPattern();
+
+    private static UInt128 CreateRepeat6TexelPattern()
+    {
+        UInt128 pattern = 0;
+        for (int i = 0; i < 16; i++)
+        {
+            pattern |= (UInt128)1 << (6 * i);
+        }
+
+        return pattern;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private uint WriteTramConstantRun(uint dstAddr, uint value, uint count, uint dstBits)
+    {
+        if (dstBits == 8u)
+        {
+            while (count > 0 && (dstAddr & 31u) != 0)
+            {
+                WriteTramRawBits(dstAddr, value, 8);
+                dstAddr += 8u;
+                count--;
+            }
+
+            if (count >= 4)
+            {
+                uint component = value & 0xFFu;
+                uint word = component | (component << 8) | (component << 16) | (component << 24);
+                while (count >= 4)
+                {
+                    WriteTramRawWord(dstAddr, word);
+                    dstAddr += 32u;
+                    count -= 4;
+                }
+            }
+        }
+        else if (dstBits == 6u)
+        {
+            while (count > 0 && (dstAddr & 31u) != 0)
+            {
+                WriteTramRawBits(dstAddr, value, 6);
+                dstAddr += 6u;
+                count--;
+            }
+
+            if (count >= 16)
+            {
+                UInt128 pattern = (value & 0x3Fu) * Repeat6TexelPattern;
+                uint word0 = (uint)(pattern >> 64);
+                uint word1 = (uint)(pattern >> 32);
+                uint word2 = (uint)pattern;
+                while (count >= 16)
+                {
+                    WriteTramRawWord(dstAddr, word0);
+                    WriteTramRawWord(dstAddr + 32u, word1);
+                    WriteTramRawWord(dstAddr + 64u, word2);
+                    dstAddr += 96u;
+                    count -= 16;
+                }
+            }
+        }
+
+        while (count > 0)
+        {
+            WriteTramRawBits(dstAddr, value, (int)dstBits);
+            dstAddr += dstBits;
+            count--;
+        }
+
+        return dstAddr;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void WriteTramRawWord(uint rawWordAddress, uint value)
+    {
+        uint wordIndex = rawWordAddress >> 5;
+        uint byteOffset = (((wordIndex & (TramWords - 1)) ^ 1u) << 2);
+        WriteTramWord(_tramData, byteOffset, value);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -483,19 +562,79 @@ public sealed partial class M2TriangleEngine
         uint bytes = _tm[TmTexByteCnt];
         if ((_tm[TmTexCntl] & TxtCntlMmdmaTramOn) != 0)
         {
-            while (bytes > 0)
+            if (bytes == 0)
             {
-                uint data = ReadBus8(srcAddr);
-                WriteTramRawByte(dstAddr, (byte)data);
-                dstAddr++;
-                srcAddr++;
-                bytes--;
-                _statTexelBytes++;
+                return;
             }
+
+            byte[] ram = GetRamData();
+            byte[] tram = _tramData;
+            uint ramMask = _ramMask;
+            uint srcOffset = (srcAddr - M2Constants.MainRamBaseAddress) & ramMask;
+            uint dstOffset = dstAddr & (TramBytes - 1);
+            uint remaining = bytes;
+            while (remaining > 0 && (dstOffset & 7u) != 0)
+            {
+                tram[dstOffset ^ 7u] = ram[srcOffset];
+                srcOffset = (srcOffset + 1u) & ramMask;
+                dstOffset = (dstOffset + 1u) & (TramBytes - 1);
+                remaining--;
+            }
+
+            while (remaining >= 8)
+            {
+                ulong value = Unsafe.ReadUnaligned<ulong>(
+                    ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)srcOffset));
+                Unsafe.WriteUnaligned(
+                    ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(tram), (nint)dstOffset),
+                    BinaryPrimitives.ReverseEndianness(value));
+                srcOffset = (srcOffset + 8u) & ramMask;
+                dstOffset = (dstOffset + 8u) & (TramBytes - 1);
+                remaining -= 8;
+            }
+
+            while (remaining > 0)
+            {
+                tram[dstOffset ^ 7u] = ram[srcOffset];
+                srcOffset = (srcOffset + 1u) & ramMask;
+                dstOffset = (dstOffset + 1u) & (TramBytes - 1);
+                remaining--;
+            }
+
+            _statTexelBytes += bytes;
         }
         else if ((_tm[TmTexCntl] & TxtCntlMmdmaPipOn) != 0)
         {
             bytes &= ~3u;
+            if (bytes == 0)
+            {
+                return;
+            }
+
+            uint dstOffset = dstAddr & 0x3FF;
+            if (BitConverter.IsLittleEndian && (dstOffset & 3u) == 0)
+            {
+                byte[] ram = GetRamData();
+                uint ramMask = _ramMask;
+                uint srcOffset = (srcAddr - M2Constants.MainRamBaseAddress) & ramMask;
+                ref uint pipRef = ref MemoryMarshal.GetArrayDataReference(_pip);
+                uint remaining = bytes;
+                while (remaining > 0)
+                {
+                    uint data = ((uint)ram[srcOffset] << 24)
+                        | ((uint)ram[srcOffset + 1] << 16)
+                        | ((uint)ram[srcOffset + 2] << 8)
+                        | ram[srcOffset + 3];
+                    srcOffset = (srcOffset + 4u) & ramMask;
+                    Unsafe.Add(ref pipRef, (int)(dstOffset >> 2)) = data;
+                    dstOffset = (dstOffset + 4u) & 0x3FF;
+                    remaining -= 4;
+                }
+
+                _statTexelBytes += bytes;
+                return;
+            }
+
             while (bytes > 0)
             {
                 uint data = ReadBus32(srcAddr);
@@ -1156,6 +1295,207 @@ public sealed partial class M2TriangleEngine
         uint b1 = Unsafe.Add(ref tramRef, (nint)(((byteAddr + 1u) & (TramBytes - 1)) ^ 7u));
         uint value = (b0 << 8) | b1;
         return (value >> (10 - (int)(adsum & 7u))) & 0x3Fu;
+    }
+
+    private interface ISimpleBilinearTexelReader
+    {
+        static abstract uint ResolveDepth(uint samplerDepth);
+
+        static abstract void FetchFour(
+            ref byte tramRef,
+            ref uint pipRef,
+            uint ad0,
+            uint ad1,
+            uint ad2,
+            uint ad3,
+            uint depth,
+            uint depthMask,
+            uint pipOffset,
+            uint cMask,
+            out uint p0,
+            out uint p1,
+            out uint p2,
+            out uint p3);
+    }
+
+    private readonly struct BilinearDepth8Reader : ISimpleBilinearTexelReader
+    {
+        public static uint ResolveDepth(uint samplerDepth)
+        {
+            _ = samplerDepth;
+            return 8u;
+        }
+
+        public static void FetchFour(
+            ref byte tramRef,
+            ref uint pipRef,
+            uint ad0,
+            uint ad1,
+            uint ad2,
+            uint ad3,
+            uint depth,
+            uint depthMask,
+            uint pipOffset,
+            uint cMask,
+            out uint p0,
+            out uint p1,
+            out uint p2,
+            out uint p3)
+        {
+            _ = depth;
+            _ = depthMask;
+            p0 = FetchPipAt(
+                ref pipRef,
+                Unsafe.Add(ref tramRef, (nint)(((ad0 >> 3) & (TramBytes - 1)) ^ 7u)),
+                pipOffset,
+                cMask);
+            p1 = FetchPipAt(
+                ref pipRef,
+                Unsafe.Add(ref tramRef, (nint)(((ad1 >> 3) & (TramBytes - 1)) ^ 7u)),
+                pipOffset,
+                cMask);
+            p2 = FetchPipAt(
+                ref pipRef,
+                Unsafe.Add(ref tramRef, (nint)(((ad2 >> 3) & (TramBytes - 1)) ^ 7u)),
+                pipOffset,
+                cMask);
+            p3 = FetchPipAt(
+                ref pipRef,
+                Unsafe.Add(ref tramRef, (nint)(((ad3 >> 3) & (TramBytes - 1)) ^ 7u)),
+                pipOffset,
+                cMask);
+        }
+    }
+
+    private readonly struct BilinearDepth6Reader : ISimpleBilinearTexelReader
+    {
+        public static uint ResolveDepth(uint samplerDepth)
+        {
+            _ = samplerDepth;
+            return 6u;
+        }
+
+        public static void FetchFour(
+            ref byte tramRef,
+            ref uint pipRef,
+            uint ad0,
+            uint ad1,
+            uint ad2,
+            uint ad3,
+            uint depth,
+            uint depthMask,
+            uint pipOffset,
+            uint cMask,
+            out uint p0,
+            out uint p1,
+            out uint p2,
+            out uint p3)
+        {
+            _ = depth;
+            _ = depthMask;
+            p0 = FetchPipAt(ref pipRef, ReadSixBitTexel(ref tramRef, ad0), pipOffset, cMask);
+            p1 = FetchPipAt(ref pipRef, ReadSixBitTexel(ref tramRef, ad1), pipOffset, cMask);
+            p2 = FetchPipAt(ref pipRef, ReadSixBitTexel(ref tramRef, ad2), pipOffset, cMask);
+            p3 = FetchPipAt(ref pipRef, ReadSixBitTexel(ref tramRef, ad3), pipOffset, cMask);
+        }
+    }
+
+    private readonly struct BilinearDepth2Reader : ISimpleBilinearTexelReader
+    {
+        public static uint ResolveDepth(uint samplerDepth)
+        {
+            _ = samplerDepth;
+            return 2u;
+        }
+
+        public static void FetchFour(
+            ref byte tramRef,
+            ref uint pipRef,
+            uint ad0,
+            uint ad1,
+            uint ad2,
+            uint ad3,
+            uint depth,
+            uint depthMask,
+            uint pipOffset,
+            uint cMask,
+            out uint p0,
+            out uint p1,
+            out uint p2,
+            out uint p3)
+        {
+            _ = depth;
+            _ = depthMask;
+            p0 = FetchPipAt(ref pipRef, ReadTwoBitTexel(ref tramRef, ad0), pipOffset, cMask);
+            p1 = FetchPipAt(ref pipRef, ReadTwoBitTexel(ref tramRef, ad1), pipOffset, cMask);
+            p2 = FetchPipAt(ref pipRef, ReadTwoBitTexel(ref tramRef, ad2), pipOffset, cMask);
+            p3 = FetchPipAt(ref pipRef, ReadTwoBitTexel(ref tramRef, ad3), pipOffset, cMask);
+        }
+    }
+
+    private readonly struct BilinearGeneralReader : ISimpleBilinearTexelReader
+    {
+        public static uint ResolveDepth(uint samplerDepth)
+        {
+            return samplerDepth;
+        }
+
+        public static void FetchFour(
+            ref byte tramRef,
+            ref uint pipRef,
+            uint ad0,
+            uint ad1,
+            uint ad2,
+            uint ad3,
+            uint depth,
+            uint depthMask,
+            uint pipOffset,
+            uint cMask,
+            out uint p0,
+            out uint p1,
+            out uint p2,
+            out uint p3)
+        {
+            FetchGenericPipValue(ref tramRef, ref pipRef, ad0, depth, depthMask, pipOffset, cMask, out p0);
+            FetchGenericPipValue(ref tramRef, ref pipRef, ad1, depth, depthMask, pipOffset, cMask, out p1);
+            FetchGenericPipValue(ref tramRef, ref pipRef, ad2, depth, depthMask, pipOffset, cMask, out p2);
+            FetchGenericPipValue(ref tramRef, ref pipRef, ad3, depth, depthMask, pipOffset, cMask, out p3);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void FetchFourSimplePipValues<TReader>(
+        ref byte tramRef,
+        ref uint pipRef,
+        uint ad0,
+        uint ad1,
+        uint ad2,
+        uint ad3,
+        uint depth,
+        uint depthMask,
+        uint pipOffset,
+        uint cMask,
+        out uint p0,
+        out uint p1,
+        out uint p2,
+        out uint p3)
+        where TReader : struct, ISimpleBilinearTexelReader
+    {
+        TReader.FetchFour(
+            ref tramRef,
+            ref pipRef,
+            ad0,
+            ad1,
+            ad2,
+            ad3,
+            depth,
+            depthMask,
+            pipOffset,
+            cMask,
+            out p0,
+            out p1,
+            out p2,
+            out p3);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

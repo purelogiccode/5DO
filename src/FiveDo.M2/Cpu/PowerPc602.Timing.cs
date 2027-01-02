@@ -489,7 +489,6 @@ public sealed partial class PowerPc602
         int index = 0;
         DecodedInstruction[] instructions = block.Instructions;
         int length = instructions.Length;
-        M2Scheduler? scheduler = _scheduler;
         while (index < length)
         {
             ref readonly DecodedInstruction instruction = ref instructions[index++];
@@ -527,11 +526,6 @@ public sealed partial class PowerPc602
 
             if (timingOp == PpcTimingOp.Normal && !endsSequence)
             {
-                if (scheduler is not null && scheduler.ConsumeAbortRequest())
-                {
-                    _sliceAborted = true;
-                }
-
                 _pendingCycles += cycles;
                 if (_softResetPending)
                 {

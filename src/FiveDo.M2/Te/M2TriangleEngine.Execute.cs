@@ -10,7 +10,6 @@ public sealed partial class M2TriangleEngine
 
     private struct SpanContext
     {
-        public bool ScanLr;
         public bool TextureEnabled;
         public bool ShadingEnabled;
         public bool ZEnabled;
@@ -27,13 +26,6 @@ public sealed partial class M2TriangleEngine
         public uint StepVw;
         public uint StepW;
         public uint StepX;
-        public int DdxRi;
-        public int DdxGi;
-        public int DdxBi;
-        public int DdxAi;
-        public uint DdxUw;
-        public uint DdxVw;
-        public uint DdxW;
         public bool PointSimple;
         public bool BilinearSimple;
         public byte BlendMode;
@@ -566,6 +558,35 @@ public sealed partial class M2TriangleEngine
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void WalkEdges(uint wrange)
     {
+        EnsureRenderPipelines();
+        InitializeSpanContext(wrange);
+        switch (_spanContext.FastDest)
+        {
+            case 0:
+                WalkEdgesCore<DestinationBlendWriter0>();
+                break;
+            case 1:
+                WalkEdgesCore<DestinationBlendWriter1>();
+                break;
+            case 3:
+                WalkEdgesCore<DestinationBlendWriter3>();
+                break;
+            case 4:
+                WalkEdgesCore<DestinationBlendWriter4>();
+                break;
+            case 5:
+                WalkEdgesCore<DestinationBlendWriter5>();
+                break;
+            default:
+                WalkEdgesCore<DestinationBlendWriterGeneral>();
+                break;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void WalkEdgesCore<TWriter>()
+        where TWriter : struct, IDestinationBlendWriter
+    {
         uint[] es = _es;
         uint[] gc = _gc;
         uint esCntl = es[EsCntl];
@@ -681,8 +702,7 @@ public sealed partial class M2TriangleEngine
             xe = xs;
         }
 
-        EnsureRenderPipelines();
-        InitializeSpanContext(wrange);
+        byte kind = _spanContext.Kind;
         uint yStep = duScan ? 0xFFFF_FFFFu : 1u;
         int altR = unchecked((scanLr ? slopeRPlusDdx : slopeRMinusDdx) - slopeRStep);
         int altG = unchecked((scanLr ? slopeGPlusDdx : slopeGMinusDdx) - slopeGStep);
@@ -694,18 +714,258 @@ public sealed partial class M2TriangleEngine
 
         do
         {
-            WalkSpan(
-                omitRight,
-                y,
-                xs,
-                xe,
-                r,
-                g,
-                b,
-                a,
-                unchecked((uint)uw),
-                unchecked((uint)vw),
-                unchecked((uint)w));
+            uint spanXs = xs;
+            uint spanXe = scanLr ? unchecked(xe + 1u) : unchecked(xe - 1u);
+            int spanR = r;
+            int spanG = g;
+            int spanB = b;
+            int spanA = a;
+            uint spanUw = unchecked((uint)uw);
+            uint spanVw = unchecked((uint)vw);
+            uint spanW = unchecked((uint)w);
+            if (omitRight)
+            {
+                if (scanLr)
+                {
+                    spanXe = unchecked(spanXe - 1u);
+                }
+                else
+                {
+                    spanXs = unchecked(spanXs - 1u);
+                    spanR = unchecked(spanR - unchecked((int)ddxR));
+                    spanG = unchecked(spanG - unchecked((int)ddxG));
+                    spanB = unchecked(spanB - unchecked((int)ddxB));
+                    spanA = unchecked(spanA - unchecked((int)ddxA));
+                    spanUw = unchecked(spanUw - ddxUw);
+                    spanVw = unchecked(spanVw - ddxVw);
+                    spanW = unchecked(spanW - ddxW);
+                }
+            }
+
+            if (spanXs != spanXe)
+            {
+                switch (kind)
+                {
+                    case 1:
+                        WalkSpanShadedTexturedAffinePointMode4Core<TWriter>(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanUw,
+                            spanVw,
+                            in _textureSampler);
+                        break;
+                    case 2:
+                        WalkSpanShadedTexturedAffinePointMode5Core<TWriter>(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA,
+                            spanUw,
+                            spanVw,
+                            in _textureSampler);
+                        break;
+                    case 3:
+                        WalkSpanShadedTexturedAffineBilinearMode1Core<TWriter>(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanUw,
+                            spanVw,
+                            in _textureSampler);
+                        break;
+                    case 4:
+                        WalkSpanShadedTexturedAffineBilinearMode3(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanUw,
+                            spanVw,
+                            in _textureSampler);
+                        break;
+                    case 5:
+                        WalkSpanShadedTexturedAffineBilinearMode6(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanA,
+                            spanUw,
+                            spanVw,
+                            in _textureSampler);
+                        break;
+                    case 6:
+                        WalkSpanShadedTexturedAffine(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA,
+                            spanUw,
+                            spanVw);
+                        break;
+                    case 7:
+                        WalkSpanShadedTexturedAffineZ(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA,
+                            spanUw,
+                            spanVw,
+                            spanW);
+                        break;
+                    case 8:
+                        WalkSpanShadedTexturedPerspectiveZCore<TWriter>(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA,
+                            spanUw,
+                            spanVw,
+                            spanW);
+                        break;
+                    case 9:
+                        WalkSpanShadedTexturedPerspective(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA,
+                            spanUw,
+                            spanVw,
+                            spanW);
+                        break;
+                    case 10:
+                        WalkSpanShadedSolidMode2Core<TWriter>(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA);
+                        break;
+                    case 11:
+                        WalkSpanShadedSolid(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA);
+                        break;
+                    case 12:
+                        WalkSpanShadedSolidZCore<TWriter>(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA,
+                            spanW);
+                        break;
+                    case 13:
+                        WalkSpanShadedTexturedPerspectiveZMode7PointCore<TWriter>(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA,
+                            spanUw,
+                            spanVw,
+                            spanW);
+                        break;
+                    case 14:
+                        WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<TWriter>(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA,
+                            spanUw,
+                            spanVw,
+                            spanW);
+                        break;
+                    case 15:
+                        WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<TWriter>(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA,
+                            spanUw,
+                            spanVw,
+                            spanW);
+                        break;
+                    case 16:
+                        WalkSpanShadedTexturedPerspectiveZPointBlend3Core<TWriter>(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA,
+                            spanUw,
+                            spanVw,
+                            spanW);
+                        break;
+                    case 17:
+                        WalkSpanShadedTexturedPerspectiveZPointBlend1Core<TWriter>(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA,
+                            spanUw,
+                            spanVw,
+                            spanW);
+                        break;
+                    default:
+                        WalkSpanGeneralCore<TWriter>(
+                            y,
+                            spanXs,
+                            spanXe,
+                            spanR,
+                            spanG,
+                            spanB,
+                            spanA,
+                            spanUw,
+                            spanVw,
+                            spanW);
+                        break;
+                }
+
+            }
+
             omitRight = false;
             cfShort = unchecked(cfShort + xystep);
             cfLong = unchecked(cfLong + esXystepLong);
@@ -804,7 +1064,6 @@ public sealed partial class M2TriangleEngine
     {
         ref SpanContext s = ref _spanContext;
         bool scanLr = _es[EsR2L] == 0;
-        s.ScanLr = scanLr;
         s.TextureEnabled = _textureSampler.Enabled;
         s.ShadingEnabled = (_gc[GcMasterMode] & MasterModeDshade) == 0;
         s.ZEnabled = _destinationPipeline.ZEnabled;
@@ -824,13 +1083,6 @@ public sealed partial class M2TriangleEngine
         int ddxGi = unchecked((int)ddxG);
         int ddxBi = unchecked((int)ddxB);
         int ddxAi = unchecked((int)ddxA);
-        s.DdxRi = ddxRi;
-        s.DdxGi = ddxGi;
-        s.DdxBi = ddxBi;
-        s.DdxAi = ddxAi;
-        s.DdxUw = ddxUw;
-        s.DdxVw = ddxVw;
-        s.DdxW = ddxW;
         s.StepR = scanLr ? ddxRi : unchecked(-ddxRi);
         s.StepG = scanLr ? ddxGi : unchecked(-ddxGi);
         s.StepB = scanLr ? ddxBi : unchecked(-ddxBi);
@@ -891,6 +1143,14 @@ public sealed partial class M2TriangleEngine
             {
                 kind = 13;
             }
+            else if (s.PointSimple && s.BlendMode == 3)
+            {
+                kind = 16;
+            }
+            else if (s.PointSimple && s.BlendMode == 1)
+            {
+                kind = 17;
+            }
             else if (s.BilinearSimple && s.BlendMode == 7)
             {
                 kind = 14;
@@ -933,95 +1193,6 @@ public sealed partial class M2TriangleEngine
         return lr ? v < 0 : v > 0;
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveOptimization | MethodImplOptions.NoInlining)]
-    private void WalkSpan(
-        bool omitRight,
-        uint y,
-        uint xs,
-        uint xe,
-        int r,
-        int g,
-        int b,
-        int a,
-        uint uw,
-        uint vw,
-        uint w)
-    {
-        ref readonly SpanContext s = ref _spanContext;
-        bool scanLr = s.ScanLr;
-        xe = scanLr ? unchecked(xe + 1u) : unchecked(xe - 1u);
-        if (omitRight)
-        {
-            if (scanLr)
-            {
-                xe = unchecked(xe - 1u);
-            }
-            else
-            {
-                xs = unchecked(xs - 1u);
-                r = unchecked(r - s.DdxRi);
-                g = unchecked(g - s.DdxGi);
-                b = unchecked(b - s.DdxBi);
-                a = unchecked(a - s.DdxAi);
-                uw = unchecked(uw - s.DdxUw);
-                vw = unchecked(vw - s.DdxVw);
-                w = unchecked(w - s.DdxW);
-            }
-        }
-
-
-        switch (s.Kind)
-        {
-            case 1:
-                WalkSpanShadedTexturedAffinePointMode4(y, xs, xe, r, g, b, uw, vw, in _textureSampler);
-                break;
-            case 2:
-                WalkSpanShadedTexturedAffinePointMode5(y, xs, xe, r, g, b, a, uw, vw, in _textureSampler);
-                break;
-            case 3:
-                WalkSpanShadedTexturedAffineBilinearMode1(y, xs, xe, uw, vw, in _textureSampler);
-                break;
-            case 4:
-                WalkSpanShadedTexturedAffineBilinearMode3(y, xs, xe, r, g, b, uw, vw, in _textureSampler);
-                break;
-            case 5:
-                WalkSpanShadedTexturedAffineBilinearMode6(y, xs, xe, a, uw, vw, in _textureSampler);
-                break;
-            case 6:
-                WalkSpanShadedTexturedAffine(y, xs, xe, r, g, b, a, uw, vw);
-                break;
-            case 7:
-                WalkSpanShadedTexturedAffineZ(y, xs, xe, r, g, b, a, uw, vw, w);
-                break;
-            case 8:
-                WalkSpanShadedTexturedPerspectiveZ(y, xs, xe, r, g, b, a, uw, vw, w);
-                break;
-            case 9:
-                WalkSpanShadedTexturedPerspective(y, xs, xe, r, g, b, a, uw, vw, w);
-                break;
-            case 10:
-                WalkSpanShadedSolidMode2(y, xs, xe, r, g, b, a);
-                break;
-            case 11:
-                WalkSpanShadedSolid(y, xs, xe, r, g, b, a);
-                break;
-            case 12:
-                WalkSpanShadedSolidZ(y, xs, xe, r, g, b, a, w);
-                break;
-            case 13:
-                WalkSpanShadedTexturedPerspectiveZPointBlend7(y, xs, xe, r, g, b, a, uw, vw, w);
-                break;
-            case 14:
-                WalkSpanShadedTexturedPerspectiveZBilinearBlend7(y, xs, xe, r, g, b, a, uw, vw, w);
-                break;
-            case 15:
-                WalkSpanShadedTexturedPerspectiveZBilinearBlend3(y, xs, xe, r, g, b, a, uw, vw, w);
-                break;
-            default:
-                WalkSpanGeneral(y, xs, xe, r, g, b, a, uw, vw, w);
-                break;
-        }
-    }
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void WalkSpanShadedTexturedPerspectiveZMode7PointCore<TWriter>(
         uint y,
@@ -1124,7 +1295,7 @@ public sealed partial class M2TriangleEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void WalkSpanShadedSolidZ(
+    private void WalkSpanShadedTexturedPerspectiveZPointBlend3Core<TWriter>(
         uint y,
         uint xs,
         uint xe,
@@ -1132,33 +1303,197 @@ public sealed partial class M2TriangleEngine
         int g,
         int b,
         int a,
+        uint uw,
+        uint vw,
         uint w)
+        where TWriter : struct, IDestinationBlendWriter
     {
-        byte fastDest = _spanContext.FastDest;
-        if (fastDest == 0)
+        ref readonly SpanContext s = ref _spanContext;
+        TextureSampler textureSampler = _textureSampler;
+        ref readonly DestinationPipeline destinationPipeline = ref _destinationPipeline;
+        int stepR = s.StepR;
+        int stepG = s.StepG;
+        int stepB = s.StepB;
+        int stepA = s.StepA;
+        uint stepUw = s.StepUw;
+        uint stepVw = s.StepVw;
+        uint stepW = s.StepW;
+        uint stepX = s.StepX;
+        uint wrange = s.Wrange;
+        int depthShift = s.DepthShiftValue;
+        int count = stepX == 1u ? (int)(xe - xs) : (int)(xs - xe);
+        bool skipShadeClamp = RangeWithin(r, stepR, count, 0x0007_FFFF)
+            && RangeWithin(g, stepG, count, 0x0007_FFFF)
+            && RangeWithin(b, stepB, count, 0x0007_FFFF)
+            && RangeWithin(a, stepA, count, 0x0007_FFFF);
+        bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
+            && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF)
+            && RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
+        bool flatW = stepW == 0;
+        uint flatWinv = 0;
+        uint flatWshift = 0;
+        uint flatW16 = 0;
+        if (flatW)
         {
-            WalkSpanShadedSolidZCore<DestinationBlendWriter0>(y, xs, xe, r, g, b, a, w);
+            flatWinv = NrInvert(w, out flatWshift);
+            flatW16 = ((w >> depthShift) >> 7) & 0xFFFF;
         }
-        else if (fastDest == 1)
+
+        uint destStatus = _db[DbStatus];
+        ref byte tramRef = ref MemoryMarshal.GetArrayDataReference(_tramData);
+        ref uint pipRef = ref MemoryMarshal.GetArrayDataReference(_pip);
+        while (xs != xe)
         {
-            WalkSpanShadedSolidZCore<DestinationBlendWriter1>(y, xs, xe, r, g, b, a, w);
+            uint w16;
+            uint u;
+            uint v;
+            if (flatW)
+            {
+                w16 = flatW16;
+                TexCoordGenPerspective(uw, vw, flatWinv, flatWshift, out u, out v);
+            }
+            else
+            {
+                uint normalizedW = w >> depthShift;
+                w16 = (normalizedW >> 7) & 0xFFFF;
+                TexCoordGen(wrange, uw, vw, w, out u, out v);
+            }
+
+            GetTextureColorPointSimplePipRef(ref tramRef, ref pipRef, u, v, in textureSampler, out uint rt, out uint gt, out uint bt, out uint at, out uint ssbt);
+            var texout = new Rgba
+            {
+                R = Multiply((byte)(r >> 11), (byte)rt),
+                G = Multiply((byte)(g >> 11), (byte)gt),
+                B = Multiply((byte)(b >> 11), (byte)bt),
+                A = unchecked((byte)at),
+            };
+            TWriter.Write(this, in destinationPipeline, xs, y, w16, texout, unchecked((byte)ssbt), ref destStatus);
+            r = unchecked(r + stepR);
+            g = unchecked(g + stepG);
+            b = unchecked(b + stepB);
+            a = unchecked(a + stepA);
+            uw = unchecked(uw + stepUw);
+            vw = unchecked(vw + stepVw);
+            w = unchecked(w + stepW);
+            xs = unchecked(xs + stepX);
+            if (!skipShadeClamp)
+            {
+                r = ClampColor(r);
+                g = ClampColor(g);
+                b = ClampColor(b);
+                a = ClampColor(a);
+            }
+
+            if (!skipTexClamp)
+            {
+                uw = ClampUnsignedAsSigned(uw, 0x007F_FFFF);
+                vw = ClampUnsignedAsSigned(vw, 0x007F_FFFF);
+                w = ClampUnsignedAsSigned(w, 0x007F_FFFF);
+            }
         }
-        else if (fastDest == 3)
+        _db[DbStatus] = destStatus;
+        _statTexelReads += unchecked((uint)count);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void WalkSpanShadedTexturedPerspectiveZPointBlend1Core<TWriter>(
+        uint y,
+        uint xs,
+        uint xe,
+        int r,
+        int g,
+        int b,
+        int a,
+        uint uw,
+        uint vw,
+        uint w)
+        where TWriter : struct, IDestinationBlendWriter
+    {
+        ref readonly SpanContext s = ref _spanContext;
+        TextureSampler textureSampler = _textureSampler;
+        ref readonly DestinationPipeline destinationPipeline = ref _destinationPipeline;
+        int stepR = s.StepR;
+        int stepG = s.StepG;
+        int stepB = s.StepB;
+        int stepA = s.StepA;
+        uint stepUw = s.StepUw;
+        uint stepVw = s.StepVw;
+        uint stepW = s.StepW;
+        uint stepX = s.StepX;
+        uint wrange = s.Wrange;
+        int depthShift = s.DepthShiftValue;
+        int count = stepX == 1u ? (int)(xe - xs) : (int)(xs - xe);
+        bool skipShadeClamp = RangeWithin(r, stepR, count, 0x0007_FFFF)
+            && RangeWithin(g, stepG, count, 0x0007_FFFF)
+            && RangeWithin(b, stepB, count, 0x0007_FFFF)
+            && RangeWithin(a, stepA, count, 0x0007_FFFF);
+        bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
+            && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF)
+            && RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
+        bool flatW = stepW == 0;
+        uint flatWinv = 0;
+        uint flatWshift = 0;
+        uint flatW16 = 0;
+        if (flatW)
         {
-            WalkSpanShadedSolidZCore<DestinationBlendWriter3>(y, xs, xe, r, g, b, a, w);
+            flatWinv = NrInvert(w, out flatWshift);
+            flatW16 = ((w >> depthShift) >> 7) & 0xFFFF;
         }
-        else if (fastDest == 4)
+
+        uint destStatus = _db[DbStatus];
+        ref byte tramRef = ref MemoryMarshal.GetArrayDataReference(_tramData);
+        ref uint pipRef = ref MemoryMarshal.GetArrayDataReference(_pip);
+        while (xs != xe)
         {
-            WalkSpanShadedSolidZCore<DestinationBlendWriter4>(y, xs, xe, r, g, b, a, w);
+            uint w16;
+            uint u;
+            uint v;
+            if (flatW)
+            {
+                w16 = flatW16;
+                TexCoordGenPerspective(uw, vw, flatWinv, flatWshift, out u, out v);
+            }
+            else
+            {
+                uint normalizedW = w >> depthShift;
+                w16 = (normalizedW >> 7) & 0xFFFF;
+                TexCoordGen(wrange, uw, vw, w, out u, out v);
+            }
+
+            GetTextureColorPointSimplePipRef(ref tramRef, ref pipRef, u, v, in textureSampler, out uint rt, out uint gt, out uint bt, out uint at, out uint ssbt);
+            var texout = new Rgba
+            {
+                R = unchecked((byte)rt),
+                G = unchecked((byte)gt),
+                B = unchecked((byte)bt),
+                A = unchecked((byte)at),
+            };
+            TWriter.Write(this, in destinationPipeline, xs, y, w16, texout, unchecked((byte)ssbt), ref destStatus);
+            r = unchecked(r + stepR);
+            g = unchecked(g + stepG);
+            b = unchecked(b + stepB);
+            a = unchecked(a + stepA);
+            uw = unchecked(uw + stepUw);
+            vw = unchecked(vw + stepVw);
+            w = unchecked(w + stepW);
+            xs = unchecked(xs + stepX);
+            if (!skipShadeClamp)
+            {
+                r = ClampColor(r);
+                g = ClampColor(g);
+                b = ClampColor(b);
+                a = ClampColor(a);
+            }
+
+            if (!skipTexClamp)
+            {
+                uw = ClampUnsignedAsSigned(uw, 0x007F_FFFF);
+                vw = ClampUnsignedAsSigned(vw, 0x007F_FFFF);
+                w = ClampUnsignedAsSigned(w, 0x007F_FFFF);
+            }
         }
-        else if (fastDest == 5)
-        {
-            WalkSpanShadedSolidZCore<DestinationBlendWriter5>(y, xs, xe, r, g, b, a, w);
-        }
-        else
-        {
-            WalkSpanShadedSolidZCore<DestinationBlendWriterGeneral>(y, xs, xe, r, g, b, a, w);
-        }
+        _db[DbStatus] = destStatus;
+        _statTexelReads += unchecked((uint)count);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1220,46 +1555,6 @@ public sealed partial class M2TriangleEngine
             }
         }
         _db[DbStatus] = destStatus;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void WalkSpanGeneral(
-        uint y,
-        uint xs,
-        uint xe,
-        int r,
-        int g,
-        int b,
-        int a,
-        uint uw,
-        uint vw,
-        uint w)
-    {
-        byte fastDest = _spanContext.FastDest;
-        if (fastDest == 0)
-        {
-            WalkSpanGeneralCore<DestinationBlendWriter0>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 1)
-        {
-            WalkSpanGeneralCore<DestinationBlendWriter1>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 3)
-        {
-            WalkSpanGeneralCore<DestinationBlendWriter3>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 4)
-        {
-            WalkSpanGeneralCore<DestinationBlendWriter4>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 5)
-        {
-            WalkSpanGeneralCore<DestinationBlendWriter5>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else
-        {
-            WalkSpanGeneralCore<DestinationBlendWriterGeneral>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1585,45 +1880,6 @@ public sealed partial class M2TriangleEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void WalkSpanShadedTexturedAffinePointMode4(
-        uint y,
-        uint xs,
-        uint xe,
-        int r,
-        int g,
-        int b,
-        uint uw,
-        uint vw,
-        in TextureSampler textureSampler)
-    {
-        byte fastDest = _spanContext.FastDest;
-        if (fastDest == 0)
-        {
-            WalkSpanShadedTexturedAffinePointMode4Core<DestinationBlendWriter0>(y, xs, xe, r, g, b, uw, vw, in textureSampler);
-        }
-        else if (fastDest == 1)
-        {
-            WalkSpanShadedTexturedAffinePointMode4Core<DestinationBlendWriter1>(y, xs, xe, r, g, b, uw, vw, in textureSampler);
-        }
-        else if (fastDest == 3)
-        {
-            WalkSpanShadedTexturedAffinePointMode4Core<DestinationBlendWriter3>(y, xs, xe, r, g, b, uw, vw, in textureSampler);
-        }
-        else if (fastDest == 4)
-        {
-            WalkSpanShadedTexturedAffinePointMode4Core<DestinationBlendWriter4>(y, xs, xe, r, g, b, uw, vw, in textureSampler);
-        }
-        else if (fastDest == 5)
-        {
-            WalkSpanShadedTexturedAffinePointMode4Core<DestinationBlendWriter5>(y, xs, xe, r, g, b, uw, vw, in textureSampler);
-        }
-        else
-        {
-            WalkSpanShadedTexturedAffinePointMode4Core<DestinationBlendWriterGeneral>(y, xs, xe, r, g, b, uw, vw, in textureSampler);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void WalkSpanShadedTexturedAffinePointMode4Core<TWriter>(
         uint y,
         uint xs,
@@ -1740,46 +1996,6 @@ public sealed partial class M2TriangleEngine
         }
         _db[DbStatus] = destStatus;
         _statTexelReads += unchecked((uint)count);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void WalkSpanShadedTexturedAffinePointMode5(
-        uint y,
-        uint xs,
-        uint xe,
-        int r,
-        int g,
-        int b,
-        int a,
-        uint uw,
-        uint vw,
-        in TextureSampler textureSampler)
-    {
-        byte fastDest = _spanContext.FastDest;
-        if (fastDest == 0)
-        {
-            WalkSpanShadedTexturedAffinePointMode5Core<DestinationBlendWriter0>(y, xs, xe, r, g, b, a, uw, vw, in textureSampler);
-        }
-        else if (fastDest == 1)
-        {
-            WalkSpanShadedTexturedAffinePointMode5Core<DestinationBlendWriter1>(y, xs, xe, r, g, b, a, uw, vw, in textureSampler);
-        }
-        else if (fastDest == 3)
-        {
-            WalkSpanShadedTexturedAffinePointMode5Core<DestinationBlendWriter3>(y, xs, xe, r, g, b, a, uw, vw, in textureSampler);
-        }
-        else if (fastDest == 4)
-        {
-            WalkSpanShadedTexturedAffinePointMode5Core<DestinationBlendWriter4>(y, xs, xe, r, g, b, a, uw, vw, in textureSampler);
-        }
-        else if (fastDest == 5)
-        {
-            WalkSpanShadedTexturedAffinePointMode5Core<DestinationBlendWriter5>(y, xs, xe, r, g, b, a, uw, vw, in textureSampler);
-        }
-        else
-        {
-            WalkSpanShadedTexturedAffinePointMode5Core<DestinationBlendWriterGeneral>(y, xs, xe, r, g, b, a, uw, vw, in textureSampler);
-        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1908,42 +2124,6 @@ public sealed partial class M2TriangleEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void WalkSpanShadedTexturedAffineBilinearMode1(
-        uint y,
-        uint xs,
-        uint xe,
-        uint uw,
-        uint vw,
-        in TextureSampler textureSampler)
-    {
-        byte fastDest = _spanContext.FastDest;
-        if (fastDest == 0)
-        {
-            WalkSpanShadedTexturedAffineBilinearMode1Core<DestinationBlendWriter0>(y, xs, xe, uw, vw, in textureSampler);
-        }
-        else if (fastDest == 1)
-        {
-            WalkSpanShadedTexturedAffineBilinearMode1Core<DestinationBlendWriter1>(y, xs, xe, uw, vw, in textureSampler);
-        }
-        else if (fastDest == 3)
-        {
-            WalkSpanShadedTexturedAffineBilinearMode1Core<DestinationBlendWriter3>(y, xs, xe, uw, vw, in textureSampler);
-        }
-        else if (fastDest == 4)
-        {
-            WalkSpanShadedTexturedAffineBilinearMode1Core<DestinationBlendWriter4>(y, xs, xe, uw, vw, in textureSampler);
-        }
-        else if (fastDest == 5)
-        {
-            WalkSpanShadedTexturedAffineBilinearMode1Core<DestinationBlendWriter5>(y, xs, xe, uw, vw, in textureSampler);
-        }
-        else
-        {
-            WalkSpanShadedTexturedAffineBilinearMode1Core<DestinationBlendWriterGeneral>(y, xs, xe, uw, vw, in textureSampler);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void WalkSpanShadedTexturedAffineBilinearMode1Core<TWriter>(
         uint y,
         uint xs,
@@ -1952,6 +2132,36 @@ public sealed partial class M2TriangleEngine
         uint vw,
         in TextureSampler textureSampler)
         where TWriter : struct, IDestinationBlendWriter
+    {
+        uint depth = textureSampler.Depth;
+        if (depth == 8u)
+        {
+            WalkSpanShadedTexturedAffineBilinearMode1Core<TWriter, BilinearDepth8Reader>(y, xs, xe, uw, vw, in textureSampler);
+        }
+        else if (depth == 6u)
+        {
+            WalkSpanShadedTexturedAffineBilinearMode1Core<TWriter, BilinearDepth6Reader>(y, xs, xe, uw, vw, in textureSampler);
+        }
+        else if (depth == 2u)
+        {
+            WalkSpanShadedTexturedAffineBilinearMode1Core<TWriter, BilinearDepth2Reader>(y, xs, xe, uw, vw, in textureSampler);
+        }
+        else
+        {
+            WalkSpanShadedTexturedAffineBilinearMode1Core<TWriter, BilinearGeneralReader>(y, xs, xe, uw, vw, in textureSampler);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void WalkSpanShadedTexturedAffineBilinearMode1Core<TWriter, TReader>(
+        uint y,
+        uint xs,
+        uint xe,
+        uint uw,
+        uint vw,
+        in TextureSampler textureSampler)
+        where TWriter : struct, IDestinationBlendWriter
+        where TReader : struct, ISimpleBilinearTexelReader
     {
         TextureSampler ts = textureSampler;
         ref readonly SpanContext s = ref _spanContext;
@@ -1969,7 +2179,7 @@ public sealed partial class M2TriangleEngine
         uint vMax = ts.VMax;
         uint vStep = ts.VStep;
         int lodShift = (int)ts.LodShift;
-        uint depth = ts.Depth;
+        uint depth = TReader.ResolveDepth(ts.Depth);
         uint depthMask = ts.DepthMask;
         uint baseAddressBits = ts.BaseAddressBits;
         uint pipOffset = ts.PipIndexOffset;
@@ -2013,7 +2223,7 @@ public sealed partial class M2TriangleEngine
 
             uint row0 = unchecked(v0 * vStep);
             uint row1 = unchecked(v1 * vStep);
-            FetchFourSimplePipValues(
+            FetchFourSimplePipValues<TReader>(
                 ref tramRef,
                 ref pipRef,
                 unchecked(baseAddressBits + (((unchecked(row0 + u0)) >> lodShift) * depth)),
@@ -2447,43 +2657,6 @@ public sealed partial class M2TriangleEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void WalkSpanShadedSolidMode2(
-        uint y,
-        uint xs,
-        uint xe,
-        int r,
-        int g,
-        int b,
-        int a)
-    {
-        byte fastDest = _spanContext.FastDest;
-        if (fastDest == 0)
-        {
-            WalkSpanShadedSolidMode2Core<DestinationBlendWriter0>(y, xs, xe, r, g, b, a);
-        }
-        else if (fastDest == 1)
-        {
-            WalkSpanShadedSolidMode2Core<DestinationBlendWriter1>(y, xs, xe, r, g, b, a);
-        }
-        else if (fastDest == 3)
-        {
-            WalkSpanShadedSolidMode2Core<DestinationBlendWriter3>(y, xs, xe, r, g, b, a);
-        }
-        else if (fastDest == 4)
-        {
-            WalkSpanShadedSolidMode2Core<DestinationBlendWriter4>(y, xs, xe, r, g, b, a);
-        }
-        else if (fastDest == 5)
-        {
-            WalkSpanShadedSolidMode2Core<DestinationBlendWriter5>(y, xs, xe, r, g, b, a);
-        }
-        else
-        {
-            WalkSpanShadedSolidMode2Core<DestinationBlendWriterGeneral>(y, xs, xe, r, g, b, a);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void WalkSpanShadedSolidMode2Core<TWriter>(
         uint y,
         uint xs,
@@ -2736,86 +2909,6 @@ public sealed partial class M2TriangleEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void WalkSpanShadedTexturedPerspectiveZPointBlend7(
-        uint y,
-        uint xs,
-        uint xe,
-        int r,
-        int g,
-        int b,
-        int a,
-        uint uw,
-        uint vw,
-        uint w)
-    {
-        byte fastDest = _spanContext.FastDest;
-        if (fastDest == 0)
-        {
-            WalkSpanShadedTexturedPerspectiveZMode7PointCore<DestinationBlendWriter0>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 1)
-        {
-            WalkSpanShadedTexturedPerspectiveZMode7PointCore<DestinationBlendWriter1>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 3)
-        {
-            WalkSpanShadedTexturedPerspectiveZMode7PointCore<DestinationBlendWriter3>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 4)
-        {
-            WalkSpanShadedTexturedPerspectiveZMode7PointCore<DestinationBlendWriter4>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 5)
-        {
-            WalkSpanShadedTexturedPerspectiveZMode7PointCore<DestinationBlendWriter5>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else
-        {
-            WalkSpanShadedTexturedPerspectiveZMode7PointCore<DestinationBlendWriterGeneral>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void WalkSpanShadedTexturedPerspectiveZBilinearBlend7(
-        uint y,
-        uint xs,
-        uint xe,
-        int r,
-        int g,
-        int b,
-        int a,
-        uint uw,
-        uint vw,
-        uint w)
-    {
-        byte fastDest = _spanContext.FastDest;
-        if (fastDest == 0)
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<DestinationBlendWriter0>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 1)
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<DestinationBlendWriter1>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 3)
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<DestinationBlendWriter3>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 4)
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<DestinationBlendWriter4>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 5)
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<DestinationBlendWriter5>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<DestinationBlendWriterGeneral>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<TWriter>(
         uint y,
         uint xs,
@@ -2828,6 +2921,40 @@ public sealed partial class M2TriangleEngine
         uint vw,
         uint w)
         where TWriter : struct, IDestinationBlendWriter
+    {
+        uint depth = _textureSampler.Depth;
+        if (depth == 8u)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<TWriter, BilinearDepth8Reader>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (depth == 6u)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<TWriter, BilinearDepth6Reader>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (depth == 2u)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<TWriter, BilinearDepth2Reader>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<TWriter, BilinearGeneralReader>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<TWriter, TReader>(
+        uint y,
+        uint xs,
+        uint xe,
+        int r,
+        int g,
+        int b,
+        int a,
+        uint uw,
+        uint vw,
+        uint w)
+        where TWriter : struct, IDestinationBlendWriter
+        where TReader : struct, ISimpleBilinearTexelReader
     {
         ref readonly SpanContext s = ref _spanContext;
         TextureSampler textureSampler = _textureSampler;
@@ -2866,7 +2993,7 @@ public sealed partial class M2TriangleEngine
         uint vMax = textureSampler.VMax;
         uint vStep = textureSampler.VStep;
         int lodShift = (int)textureSampler.LodShift;
-        uint depth = textureSampler.Depth;
+        uint depth = TReader.ResolveDepth(textureSampler.Depth);
         uint depthMask = textureSampler.DepthMask;
         uint baseAddressBits = textureSampler.BaseAddressBits;
         uint pipOffset = textureSampler.PipIndexOffset;
@@ -2923,7 +3050,7 @@ public sealed partial class M2TriangleEngine
 
             uint row0 = unchecked(v0 * vStep);
             uint row1 = unchecked(v1 * vStep);
-            FetchFourSimplePipValues(
+            FetchFourSimplePipValues<TReader>(
                 ref tramRef,
                 ref pipRef,
                 unchecked(baseAddressBits + (((unchecked(row0 + u0)) >> lodShift) * depth)),
@@ -3005,46 +3132,6 @@ public sealed partial class M2TriangleEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void WalkSpanShadedTexturedPerspectiveZBilinearBlend3(
-        uint y,
-        uint xs,
-        uint xe,
-        int r,
-        int g,
-        int b,
-        int a,
-        uint uw,
-        uint vw,
-        uint w)
-    {
-        byte fastDest = _spanContext.FastDest;
-        if (fastDest == 0)
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<DestinationBlendWriter0>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 1)
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<DestinationBlendWriter1>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 3)
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<DestinationBlendWriter3>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 4)
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<DestinationBlendWriter4>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 5)
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<DestinationBlendWriter5>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<DestinationBlendWriterGeneral>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<TWriter>(
         uint y,
         uint xs,
@@ -3057,6 +3144,40 @@ public sealed partial class M2TriangleEngine
         uint vw,
         uint w)
         where TWriter : struct, IDestinationBlendWriter
+    {
+        uint depth = _textureSampler.Depth;
+        if (depth == 8u)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<TWriter, BilinearDepth8Reader>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (depth == 6u)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<TWriter, BilinearDepth6Reader>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else if (depth == 2u)
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<TWriter, BilinearDepth2Reader>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+        else
+        {
+            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<TWriter, BilinearGeneralReader>(y, xs, xe, r, g, b, a, uw, vw, w);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<TWriter, TReader>(
+        uint y,
+        uint xs,
+        uint xe,
+        int r,
+        int g,
+        int b,
+        int a,
+        uint uw,
+        uint vw,
+        uint w)
+        where TWriter : struct, IDestinationBlendWriter
+        where TReader : struct, ISimpleBilinearTexelReader
     {
         ref readonly SpanContext s = ref _spanContext;
         TextureSampler textureSampler = _textureSampler;
@@ -3095,7 +3216,7 @@ public sealed partial class M2TriangleEngine
         uint vMax = textureSampler.VMax;
         uint vStep = textureSampler.VStep;
         int lodShift = (int)textureSampler.LodShift;
-        uint depth = textureSampler.Depth;
+        uint depth = TReader.ResolveDepth(textureSampler.Depth);
         uint depthMask = textureSampler.DepthMask;
         uint baseAddressBits = textureSampler.BaseAddressBits;
         uint pipOffset = textureSampler.PipIndexOffset;
@@ -3152,7 +3273,7 @@ public sealed partial class M2TriangleEngine
 
             uint row0 = unchecked(v0 * vStep);
             uint row1 = unchecked(v1 * vStep);
-            FetchFourSimplePipValues(
+            FetchFourSimplePipValues<TReader>(
                 ref tramRef,
                 ref pipRef,
                 unchecked(baseAddressBits + (((unchecked(row0 + u0)) >> lodShift) * depth)),
@@ -3234,46 +3355,6 @@ public sealed partial class M2TriangleEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void WalkSpanShadedTexturedPerspectiveZ(
-        uint y,
-        uint xs,
-        uint xe,
-        int r,
-        int g,
-        int b,
-        int a,
-        uint uw,
-        uint vw,
-        uint w)
-    {
-        byte fastDest = _spanContext.FastDest;
-        if (fastDest == 0)
-        {
-            WalkSpanShadedTexturedPerspectiveZCore<DestinationBlendWriter0>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 1)
-        {
-            WalkSpanShadedTexturedPerspectiveZCore<DestinationBlendWriter1>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 3)
-        {
-            WalkSpanShadedTexturedPerspectiveZCore<DestinationBlendWriter3>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 4)
-        {
-            WalkSpanShadedTexturedPerspectiveZCore<DestinationBlendWriter4>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else if (fastDest == 5)
-        {
-            WalkSpanShadedTexturedPerspectiveZCore<DestinationBlendWriter5>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-        else
-        {
-            WalkSpanShadedTexturedPerspectiveZCore<DestinationBlendWriterGeneral>(y, xs, xe, r, g, b, a, uw, vw, w);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void WalkSpanShadedTexturedPerspectiveZCore<TWriter>(
         uint y,
         uint xs,
@@ -3302,31 +3383,11 @@ public sealed partial class M2TriangleEngine
         uint wrange = s.Wrange;
         int depthShift = s.DepthShiftValue;
         int blendMode = textureBlendPipeline.Mode;
-        if (blendMode == 7
-            && textureSampler.SimpleIndexPip
-            && textureSampler.Filter <= TxtAddrCntlFilterSelLinear)
-        {
-            WalkSpanShadedTexturedPerspectiveZMode7PointCore<TWriter>(y, xs, xe, r, g, b, a, uw, vw, w);
-            return;
-        }
-
         bool simplePoint = textureSampler.SimpleIndexPip
             && textureSampler.Filter <= TxtAddrCntlFilterSelLinear;
         bool simpleBilinear = textureSampler.SimpleIndexPip
             && textureSampler.Filter >= TxtAddrCntlFilterSelBilinear
             && textureSampler.Filter <= TxtAddrCntlFilterSelQuasiTri;
-        if (simpleBilinear && blendMode == 7)
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend7Core<TWriter>(y, xs, xe, r, g, b, a, uw, vw, w);
-            return;
-        }
-
-        if (simpleBilinear && blendMode == 3)
-        {
-            WalkSpanShadedTexturedPerspectiveZBilinearBlend3Core<TWriter>(y, xs, xe, r, g, b, a, uw, vw, w);
-            return;
-        }
-
         int count = stepX == 1u ? (int)(xe - xs) : (int)(xs - xe);
         bool skipShadeClamp = RangeWithin(r, stepR, count, 0x0007_FFFF)
             && RangeWithin(g, stepG, count, 0x0007_FFFF)
