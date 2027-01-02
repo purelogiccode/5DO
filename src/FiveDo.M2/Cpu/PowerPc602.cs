@@ -124,6 +124,7 @@ public sealed partial class PowerPc602 : IM2Stateful
     private uint _cr;
     private uint _pc;
     private uint _msr;
+    private uint _currentMode;
     private uint _xer;
     private uint _fpscr;
     private uint _irqPending;
@@ -332,6 +333,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         _cr = 0;
         _pc = 0xFFF0_0100;
         _msr = MsrIp;
+        UpdateCurrentMode();
         _xer = 0;
         _fpscr = 0;
         _irqPending = 0;
@@ -376,6 +378,7 @@ public sealed partial class PowerPc602 : IM2Stateful
 
         _pc = 0xFFF0_0100;
         _msr = MsrIp;
+        UpdateCurrentMode();
         _spr[SprSrr0] = 0;
         _spr[SprSrr1] = 0;
         _spr[SprHid0] = 1;
@@ -633,6 +636,7 @@ public sealed partial class PowerPc602 : IM2Stateful
         ArgumentNullException.ThrowIfNull(reader);
         _pc = reader.ReadUInt32();
         _msr = reader.ReadUInt32();
+        UpdateCurrentMode();
         _cr = reader.ReadUInt32();
         _xer = reader.ReadUInt32();
         _fpscr = reader.ReadUInt32();

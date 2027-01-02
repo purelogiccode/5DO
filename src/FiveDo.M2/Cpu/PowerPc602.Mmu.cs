@@ -73,6 +73,7 @@ public sealed partial class PowerPc602
         bool oldTgpr = (oldMsr & MsrTgpr) != 0;
         bool newTgpr = (value & MsrTgpr) != 0;
         _msr = value;
+        UpdateCurrentMode();
         if (oldTgpr != newTgpr)
         {
             SwapTgpr();

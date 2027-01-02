@@ -554,3 +554,77 @@ unchanged).
   0 warnings; state version 31 unchanged.
 - Local allocations remain reported per window (data/media loading and audio buffers in
   boot/state runs); synthetic steady-state machine/CPU allocations remain unchanged.
+
+## Post-Phase-4 optimization pass and re-sweep (2027-01-02)
+
+Local artifacts (gitignored): `artifacts/m2-bench/phase5/`. Sequential Release headless
+runs on the reference host; this section supersedes the Phase 4 timings above.
+
+### Changes
+
+- **CPU:** `ExecuteBlock` keeps a `ref readonly` view of each decoded instruction instead
+  of copying the 28-byte struct per instruction, checks block validity once at entry, and
+  passes timing fields explicitly to `ApplyInstructionTiming`; `CurrentMode` is cached and
+  refreshed on MSR reset/load/`SetMsr`. No guest-visible timing or state change.
+- **DSPP:** pending skip-cycle consumption is hoisted to `RunCycles` entry (the loop only
+  produces leftover skip when it exhausts the slice) and `ParseOperands` accumulates
+  operand-word skip counts locally before committing them; exact cycle accounting is
+  unchanged.
+- **TE:** perspective/perspective+Z spans hoist simple-point/simple-bilinear and blend
+  mode dispatch, use a specialized mode-7 point loop, and precompute `NrInvert`/`wshift`
+  (plus `w16`) for constant-W spans via `TexCoordGenPerspective`; `TexCoordGen` uses
+  `BitOperations.Log2`; RAM bus accessors (`GetRamData`, `ReadBus*`, `WriteBus*`), tram
+  helpers, `WriteTramRawBits`, `NrInvert`, and general blend helpers
+  (`SelectSrcPixel`/`SelectTexPixel`/`SelectAlphaDsb`/`ColorBlend`/`GetSrcCoef`/
+  `GetTexCoef`/`AluCalc`) are inlined; `DestinationBlend` writes `DbStatus` once per span
+  via a `ref uint` accumulator; `FastMode 0` has a dedicated method; texel-read stats
+  are batched per span; aligned `WritePipRam32` uses a direct word store.
+- **Measured but not retained:** branchless two-word `ReadTramBits` (extra loads
+  regressed TE) and manual inlining of the bilinear sampler loop (code-size/register
+  pressure regressed Heat of Eleven/Battle Tryst).
+
+### Updated five-run scenario medians (reference host)
+
+| Scenario | Window | Emulated ms | Median ms | Min-max ms | Real-time | Checksum |
+|---|---|---:|---:|---:|---:|---|
+| `polystar` A (boot/attract 950 f) | 0-16 s | 16004.043 | 7304.0 | 7109.1-7468.6 | **2.1911x** | `400BC8E8:400BDB04:1DBCA925` |
+| `polystar` B (Stage 1 gameplay) | 28-42 s | 14000 | 7652.5 | 7463.8-7702.7 | **1.8295x** | `400C11B8:400C0DD0:727BC213` |
+| `totlvice` A (boot/attract 950 f) | 0-16 s | 16004.043 | 7354.2 | 7335.7-7456.3 | **2.1762x** | `4005BD68:40010F0C:BDE36783` |
+| `totlvice` B (STORE ROBBERY) | 28-40 s | 12000 | 6278.5 | 6030.5-6330.2 | **1.9113x** | `400115A0:40010F08:1A1A395F` |
+| `btltryst` A (attract/FMV) | 0-22 s | 22000 | 11665.3 | 11291.6-12795.1 | **1.8859x** | `4001164C:40010F74:7AE1E4BA` |
+| `btltryst` B (select/VS/Stage 1) | 22-30 s | 8000 | 6099.5 | 6074.3-6122.8 | **1.3116x** | `4001164C:40010F78:A9D9EAAA` |
+| `heatof11` A (attract/team select) | 0-24 s | 24000 | 12085.6 | 12001.9-12137.3 | **1.9858x** | `400DB29C:40010F74:E253CA9C` |
+| `heatof11` B (Brazil through kickoff) | 24-65 s | 41000 | 26138.2 | 25952.9-26190.1 | **1.5686x** | `4001164C:40010F74:ED58B97D` |
+| `heatof11` C (Japan path) | 56-70 s | 14000 | 11046.8 | 10944.9-11079.2 | **1.2673x** | `4001164C:40010F74:B2B8BEEC` |
+| `evilngt` attract/start | 0-44 s | 44000 | 16957.3 | 16880.5-17606.6 | **2.5948x** | `4001164C:40010F74:A2FAC9C9` |
+| `evilngt` gameplay (light gun) | 44-65 s | 21000 | 11775.3 | 11559.6-11939.1 | **1.7834x** | `40059D20:40010F74:918E673F` |
+| `hellngt` attract/start | 0-44 s | 44000 | 20813.8 | 20415.9-21014.1 | **2.1140x** | `40011650:40010F74:A0C08FB5` |
+| `hellngt` gameplay (light gun) | 44-65 s | 21000 | 12813.9 | 12499.8-12887.3 | **1.6388x** | `40011650:40010F74:C586889E` |
+
+Every scenario improved by 4.6-10.3% versus the Phase 4 medians; no scenario regressed.
+Cold 0-to-window-end boot passes: Polystars 0-42 s 20685.0 ms (**2.0305x**, `727BC213`),
+Total Vice 0-40 s 17779.7 ms (**2.2498x**, `1A1A395F`), Battle Tryst 0-30 s 17353.1 ms
+(**1.7288x**, `A9D9EAAA`), Heat of Eleven Brazil 0-65 s 38282.7 ms (**1.6979x**,
+`ED58B97D`), Heat of Eleven Japan 0-70 s 41441.5 ms (**1.6891x**, `B2B8BEEC`), Evil
+Night 0-65 s 27946.1 ms (**2.3259x**, `918E673F`), Hell Night 0-65 s 32360.7 ms
+(**2.0086x**, `C586889E`).
+
+### Updated synthetic 5-run medians
+
+| Workload | Median | Min-max | Throughput / ratio | Checksum |
+|---|---:|---:|---:|---|
+| `cpu` 10M cycles | 53.42 ms | 52.52-55.09 ms | ~170.2 MIPS | `40001010:6A5A2920` |
+| `te/solid-shaded` 60 f | 25.15 ms | 25.00-38.80 ms | 0.419 ms/frame | `FFB39FFD889D3139` |
+| `te/textured-point` 30 f | 8.86 ms | 8.78-10.70 ms | 0.295 ms/frame | `9A2AD1A03311AB86` |
+| `machine/synthetic-busy-loop` 180 f | 528.57 ms | 524.29-529.68 ms | **5.74x** real time | `FFF00118:FFF00118:C0CA990` |
+
+Synthetic machine allocated 95,960 B in the cold default-warmup run; CPU allocation is 0.
+
+### Validation
+
+- Full solution suite 4,193/4,193 tests pass; M2 268/268 including save/resume byte
+  equality and all frame-hash anchors. State version 31 unchanged.
+- `dotnet format --verify-no-changes` clean; `jb inspectcode --severity=WARNING` reports
+  0 warnings.
+- All §5 frame-hash anchors and benchmark checksums unchanged; the `heatof11` B harness
+  checksum remains `ED58B97D` as documented above.

@@ -273,8 +273,14 @@ public sealed partial class PowerPc602
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private uint CurrentMode()
     {
+        return _currentMode;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void UpdateCurrentMode()
+    {
         uint msr = _msr;
-        return (msr & ModeLittleEndian)
+        _currentMode = (msr & ModeLittleEndian)
             | ((msr >> 3) & ModeDataTranslation)
             | ((msr >> 12) & ModeUser);
     }

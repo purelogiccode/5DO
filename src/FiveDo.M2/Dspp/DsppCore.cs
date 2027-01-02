@@ -280,18 +280,17 @@ internal sealed class DsppCore : IM2Stateful
             ScanPollLoops();
         }
 
+        int pendingSkip = _skipCycles;
+        if (pendingSkip > 0)
+        {
+            int initialCount = cycles < pendingSkip ? cycles : pendingSkip;
+            _skipCycles = pendingSkip - initialCount;
+            _tclock = unchecked((ushort)(_tclock - initialCount));
+            cycles -= initialCount;
+        }
+
         while (cycles > 0)
         {
-            int skip = _skipCycles;
-            if (skip > 0)
-            {
-                int count = cycles < skip ? cycles : skip;
-                _skipCycles = skip - count;
-                _tclock = unchecked((ushort)(_tclock - count));
-                cycles -= count;
-                continue;
-            }
-
             if (_pollLoopPc >= 0
                 && _pc == (ushort)_pollLoopPc
                 && _fifoDmaReadyMask == 0
@@ -325,7 +324,7 @@ internal sealed class DsppCore : IM2Stateful
 
             ExecuteOne();
             cycles--;
-            skip = _skipCycles;
+            int skip = _skipCycles;
             if (skip > 0)
             {
                 int count = cycles < skip ? cycles : skip;
@@ -1120,6 +1119,7 @@ internal sealed class DsppCore : IM2Stateful
         OperandSlot[] slots = template.Slots;
         Operand[] operands = _operands;
         int slot = 0;
+        int skipCycles = 0;
         for (int i = 0; i < template.SlotCount; i++)
         {
             ref OperandSlot operand = ref slots[i];
@@ -1128,7 +1128,7 @@ internal sealed class DsppCore : IM2Stateful
             {
                 _pc = unchecked((ushort)(_pc + 1));
                 _tclock = unchecked((ushort)(_tclock - 1));
-                _skipCycles++;
+                skipCycles++;
             }
 
             switch (operand.Kind)
@@ -1176,6 +1176,8 @@ internal sealed class DsppCore : IM2Stateful
                     }
             }
         }
+
+        _skipCycles += skipCycles;
     }
 
     private OperandTemplate BuildOperandTemplate(uint pc, int numops)

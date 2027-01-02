@@ -357,6 +357,17 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     Hell Night gameplay 1.5280x) with all anchors/checksums unchanged; single
     boot-to-window passes are 1.55-2.19x. Full solution suite 4193/4193, M2 268/268,
     format and InspectCode clean (0 warnings), state version 31 unchanged.
+    Post-Phase-4 follow-up (2027-01-02): ExecuteBlock ref-readonly instruction access and
+    entry-only invalidation check, cached CPU current mode, DSPP pending-skip hoist and
+    operand skip accumulation, TE perspective sampler/blend hoisting, constant-W
+    TexCoordGenPerspective, mode-7 point span loop, span-batched DbStatus/texel stats,
+    inlined TE bus/tram/blend helpers, dedicated FastMode 0 path, and aligned PIP word
+    stores. Re-sweep five-run medians improved 4.6-10.3% on every scenario (Polystars A
+    2.1911x / B 1.8295x, Total Vice A 2.1762x / B 1.9113x, Battle Tryst A 1.8859x /
+    B 1.3116x, Heat of Eleven A 1.9858x / B 1.5686x / C 1.2673x, Evil Night gameplay
+    1.7834x, Hell Night gameplay 1.6388x); synthetic CPU 53.42 ms / ~170.2 MIPS, machine
+    528.57 ms / 5.74x. Full suite 4193/4193 and M2 268/268 pass, format/InspectCode
+    clean, state version 31 unchanged.
   - Remaining: Phase 5 final five-run acceptance sweep and baseline JSON refresh,
     bundle/desktop validation, and Compatibility/KnownIssues/Status closure. Optional
     cross-block superblock/direct-call linking remains deferred; native fallback was

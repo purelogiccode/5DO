@@ -987,6 +987,105 @@ public sealed partial class M2TriangleEngine
         }
     }
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void WalkSpanShadedTexturedPerspectiveZMode7Point(
+        uint y,
+        uint xs,
+        uint xe,
+        int r,
+        int g,
+        int b,
+        int a,
+        uint uw,
+        uint vw,
+        uint w)
+    {
+        ref readonly SpanContext s = ref _spanContext;
+        byte fastDest = s.FastDest;
+        TextureSampler textureSampler = _textureSampler;
+        ref readonly DestinationPipeline destinationPipeline = ref _destinationPipeline;
+        int stepR = s.StepR;
+        int stepG = s.StepG;
+        int stepB = s.StepB;
+        int stepA = s.StepA;
+        uint stepUw = s.StepUw;
+        uint stepVw = s.StepVw;
+        uint stepW = s.StepW;
+        uint stepX = s.StepX;
+        uint wrange = s.Wrange;
+        int depthShift = s.DepthShiftValue;
+        int count = stepX == 1u ? (int)(xe - xs) : (int)(xs - xe);
+        bool skipShadeClamp = RangeWithin(r, stepR, count, 0x0007_FFFF)
+            && RangeWithin(g, stepG, count, 0x0007_FFFF)
+            && RangeWithin(b, stepB, count, 0x0007_FFFF)
+            && RangeWithin(a, stepA, count, 0x0007_FFFF);
+        bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
+            && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF)
+            && RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
+        bool flatW = stepW == 0;
+        uint flatWinv = 0;
+        uint flatWshift = 0;
+        uint flatW16 = 0;
+        if (flatW)
+        {
+            flatWinv = NrInvert(w, out flatWshift);
+            flatW16 = ((w >> depthShift) >> 7) & 0xFFFF;
+        }
+
+        uint destStatus = _db[DbStatus];
+        while (xs != xe)
+        {
+            uint w16;
+            uint u;
+            uint v;
+            if (flatW)
+            {
+                w16 = flatW16;
+                TexCoordGenPerspective(uw, vw, flatWinv, flatWshift, out u, out v);
+            }
+            else
+            {
+                uint normalizedW = w >> depthShift;
+                w16 = (normalizedW >> 7) & 0xFFFF;
+                TexCoordGen(wrange, uw, vw, w, out u, out v);
+            }
+
+            GetTextureColorPointSimplePip(u, v, in textureSampler, out uint rt, out uint gt, out uint bt, out _, out uint ssbt);
+            var texout = new Rgba
+            {
+                R = Multiply((byte)(r >> 11), (byte)rt),
+                G = Multiply((byte)(g >> 11), (byte)gt),
+                B = Multiply((byte)(b >> 11), (byte)bt),
+                A = unchecked((byte)(a >> 11)),
+            };
+            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, w16, texout, unchecked((byte)ssbt), ref destStatus);
+            r = unchecked(r + stepR);
+            g = unchecked(g + stepG);
+            b = unchecked(b + stepB);
+            a = unchecked(a + stepA);
+            uw = unchecked(uw + stepUw);
+            vw = unchecked(vw + stepVw);
+            w = unchecked(w + stepW);
+            xs = unchecked(xs + stepX);
+            if (!skipShadeClamp)
+            {
+                r = ClampColor(r);
+                g = ClampColor(g);
+                b = ClampColor(b);
+                a = ClampColor(a);
+            }
+
+            if (!skipTexClamp)
+            {
+                uw = ClampUnsignedAsSigned(uw, 0x007F_FFFF);
+                vw = ClampUnsignedAsSigned(vw, 0x007F_FFFF);
+                w = ClampUnsignedAsSigned(w, 0x007F_FFFF);
+            }
+        }
+        _db[DbStatus] = destStatus;
+        _statTexelReads += unchecked((uint)count);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void WalkSpanGeneral(
         uint y,
         uint xs,
@@ -1021,6 +1120,7 @@ public sealed partial class M2TriangleEngine
         TextureSampler textureSampler = _textureSampler;
         ref readonly TextureBlendPipeline textureBlendPipeline = ref _textureBlendPipeline;
 
+        uint destStatus = _db[DbStatus];
         while (xs != xe)
         {
             uint sx = xs;
@@ -1108,7 +1208,7 @@ public sealed partial class M2TriangleEngine
                 B = unchecked((byte)bo),
                 A = unchecked((byte)ao),
             };
-            DestinationBlendFastDispatch(in destinationPipeline, fastDest, sx, sy, w16, texout, unchecked((byte)ssbo));
+            DestinationBlendFastDispatch(in destinationPipeline, fastDest, sx, sy, w16, texout, unchecked((byte)ssbo), ref destStatus);
 
             if (shadingEnabled)
             {
@@ -1150,6 +1250,7 @@ public sealed partial class M2TriangleEngine
                 w = ClampUnsignedAsSigned(w, 0x007F_FFFF);
             }
         }
+        _db[DbStatus] = destStatus;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1185,6 +1286,7 @@ public sealed partial class M2TriangleEngine
             && RangeWithin(g, stepG, count, 0x0007_FFFF)
             && RangeWithin(b, stepB, count, 0x0007_FFFF)
             && RangeWithin(a, stepA, count, 0x0007_FFFF);
+        uint destStatus = _db[DbStatus];
         while (xs != xe)
         {
             uint u = uw >> textureShift;
@@ -1280,7 +1382,7 @@ public sealed partial class M2TriangleEngine
                 B = unchecked((byte)bo),
                 A = unchecked((byte)ao),
             };
-            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt));
+            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt), ref destStatus);
             r = unchecked(r + stepR);
             g = unchecked(g + stepG);
             b = unchecked(b + stepB);
@@ -1302,6 +1404,7 @@ public sealed partial class M2TriangleEngine
                 vw = ClampUnsignedAsSigned(vw, 0x007F_FFFF);
             }
         }
+        _db[DbStatus] = destStatus;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1333,6 +1436,7 @@ public sealed partial class M2TriangleEngine
             && RangeWithin(b, stepB, count, 0x0007_FFFF);
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF);
+        uint destStatus = _db[DbStatus];
         while (xs != xe)
         {
             uint u = uw >> textureShift;
@@ -1353,7 +1457,7 @@ public sealed partial class M2TriangleEngine
                 B = Multiply((byte)(b >> 11), (byte)bt),
                 A = 0,
             };
-            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt));
+            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt), ref destStatus);
             r = unchecked(r + stepR);
             g = unchecked(g + stepG);
             b = unchecked(b + stepB);
@@ -1373,6 +1477,8 @@ public sealed partial class M2TriangleEngine
                 vw = ClampUnsignedAsSigned(vw, 0x007F_FFFF);
             }
         }
+        _db[DbStatus] = destStatus;
+        _statTexelReads += unchecked((uint)count);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1407,6 +1513,7 @@ public sealed partial class M2TriangleEngine
             && RangeWithin(a, stepA, count, 0x0007_FFFF);
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF);
+        uint destStatus = _db[DbStatus];
         while (xs != xe)
         {
             uint u = uw >> textureShift;
@@ -1427,7 +1534,7 @@ public sealed partial class M2TriangleEngine
                 B = Multiply((byte)(b >> 11), (byte)bt),
                 A = Multiply((byte)(a >> 11), (byte)at),
             };
-            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt));
+            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt), ref destStatus);
             r = unchecked(r + stepR);
             g = unchecked(g + stepG);
             b = unchecked(b + stepB);
@@ -1449,6 +1556,8 @@ public sealed partial class M2TriangleEngine
                 vw = ClampUnsignedAsSigned(vw, 0x007F_FFFF);
             }
         }
+        _db[DbStatus] = destStatus;
+        _statTexelReads += unchecked((uint)count);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1471,6 +1580,7 @@ public sealed partial class M2TriangleEngine
         int count = stepX == 1u ? (int)(xe - xs) : (int)(xs - xe);
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF);
+        uint destStatus = _db[DbStatus];
         while (xs != xe)
         {
             uint u = uw >> textureShift;
@@ -1491,7 +1601,7 @@ public sealed partial class M2TriangleEngine
                 B = unchecked((byte)bt),
                 A = unchecked((byte)at),
             };
-            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt));
+            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt), ref destStatus);
             uw = unchecked(uw + stepUw);
             vw = unchecked(vw + stepVw);
             xs = unchecked(xs + stepX);
@@ -1501,6 +1611,8 @@ public sealed partial class M2TriangleEngine
                 vw = ClampUnsignedAsSigned(vw, 0x007F_FFFF);
             }
         }
+        _db[DbStatus] = destStatus;
+        _statTexelReads += unchecked((uint)count * 4u);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1532,6 +1644,7 @@ public sealed partial class M2TriangleEngine
             && RangeWithin(b, stepB, count, 0x0007_FFFF);
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF);
+        uint destStatus = _db[DbStatus];
         while (xs != xe)
         {
             uint u = uw >> textureShift;
@@ -1552,7 +1665,7 @@ public sealed partial class M2TriangleEngine
                 B = Multiply((byte)(b >> 11), (byte)bt),
                 A = unchecked((byte)at),
             };
-            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt));
+            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt), ref destStatus);
             r = unchecked(r + stepR);
             g = unchecked(g + stepG);
             b = unchecked(b + stepB);
@@ -1572,6 +1685,8 @@ public sealed partial class M2TriangleEngine
                 vw = ClampUnsignedAsSigned(vw, 0x007F_FFFF);
             }
         }
+        _db[DbStatus] = destStatus;
+        _statTexelReads += unchecked((uint)count * 4u);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1597,6 +1712,7 @@ public sealed partial class M2TriangleEngine
         bool skipAClamp = RangeWithin(a, stepA, count, 0x0007_FFFF);
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF);
+        uint destStatus = _db[DbStatus];
         while (xs != xe)
         {
             uint u = uw >> textureShift;
@@ -1617,7 +1733,7 @@ public sealed partial class M2TriangleEngine
                 B = unchecked((byte)bt),
                 A = Multiply((byte)(a >> 11), (byte)at),
             };
-            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt));
+            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt), ref destStatus);
             a = unchecked(a + stepA);
             uw = unchecked(uw + stepUw);
             vw = unchecked(vw + stepVw);
@@ -1633,6 +1749,8 @@ public sealed partial class M2TriangleEngine
                 vw = ClampUnsignedAsSigned(vw, 0x007F_FFFF);
             }
         }
+        _db[DbStatus] = destStatus;
+        _statTexelReads += unchecked((uint)count * 4u);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1671,6 +1789,7 @@ public sealed partial class M2TriangleEngine
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
+        uint destStatus = _db[DbStatus];
         while (xs != xe)
         {
             uint normalizedW = w >> depthShift;
@@ -1768,7 +1887,7 @@ public sealed partial class M2TriangleEngine
                 B = unchecked((byte)bo),
                 A = unchecked((byte)ao),
             };
-            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, w16, texout, unchecked((byte)ssbt));
+            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, w16, texout, unchecked((byte)ssbt), ref destStatus);
             r = unchecked(r + stepR);
             g = unchecked(g + stepG);
             b = unchecked(b + stepB);
@@ -1792,6 +1911,7 @@ public sealed partial class M2TriangleEngine
                 w = ClampUnsignedAsSigned(w, 0x007F_FFFF);
             }
         }
+        _db[DbStatus] = destStatus;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1818,6 +1938,7 @@ public sealed partial class M2TriangleEngine
             && RangeWithin(g, stepG, count, 0x0007_FFFF)
             && RangeWithin(b, stepB, count, 0x0007_FFFF)
             && RangeWithin(a, stepA, count, 0x0007_FFFF);
+        uint destStatus = _db[DbStatus];
         while (xs != xe)
         {
             uint ri = unchecked((uint)(r >> 11));
@@ -1847,7 +1968,7 @@ public sealed partial class M2TriangleEngine
                 B = unchecked((byte)bo),
                 A = unchecked((byte)ao),
             };
-            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, 0);
+            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, 0, ref destStatus);
             r = unchecked(r + stepR);
             g = unchecked(g + stepG);
             b = unchecked(b + stepB);
@@ -1861,6 +1982,7 @@ public sealed partial class M2TriangleEngine
                 a = ClampColor(a);
             }
         }
+        _db[DbStatus] = destStatus;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1886,6 +2008,7 @@ public sealed partial class M2TriangleEngine
             && RangeWithin(g, stepG, count, 0x0007_FFFF)
             && RangeWithin(b, stepB, count, 0x0007_FFFF)
             && RangeWithin(a, stepA, count, 0x0007_FFFF);
+        uint destStatus = _db[DbStatus];
         while (xs != xe)
         {
             var texout = new Rgba
@@ -1895,7 +2018,7 @@ public sealed partial class M2TriangleEngine
                 B = unchecked((byte)(b >> 11)),
                 A = unchecked((byte)(a >> 11)),
             };
-            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, 0);
+            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, 0, ref destStatus);
             r = unchecked(r + stepR);
             g = unchecked(g + stepG);
             b = unchecked(b + stepB);
@@ -1909,6 +2032,7 @@ public sealed partial class M2TriangleEngine
                 a = ClampColor(a);
             }
         }
+        _db[DbStatus] = destStatus;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1939,6 +2063,11 @@ public sealed partial class M2TriangleEngine
         uint wrange = s.Wrange;
         int blendMode = textureBlendPipeline.Mode;
         byte fastDest = s.FastDest;
+        bool simplePoint = textureSampler.SimpleIndexPip
+            && textureSampler.Filter <= TxtAddrCntlFilterSelLinear;
+        bool simpleBilinear = textureSampler.SimpleIndexPip
+            && textureSampler.Filter >= TxtAddrCntlFilterSelBilinear
+            && textureSampler.Filter <= TxtAddrCntlFilterSelQuasiTri;
         int count = stepX == 1u ? (int)(xe - xs) : (int)(xs - xe);
         bool skipShadeClamp = RangeWithin(r, stepR, count, 0x0007_FFFF)
             && RangeWithin(g, stepG, count, 0x0007_FFFF)
@@ -1947,10 +2076,46 @@ public sealed partial class M2TriangleEngine
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
+        bool flatW = stepW == 0;
+        uint flatWinv = 0;
+        uint flatWshift = 0;
+        if (flatW)
+        {
+            flatWinv = NrInvert(w, out flatWshift);
+        }
+
+        uint destStatus = _db[DbStatus];
         while (xs != xe)
         {
-            TexCoordGen(wrange, uw, vw, w, out uint u, out uint v);
-            GetTextureColor(u, v, in textureSampler, out uint rt, out uint gt, out uint bt, out uint at, out uint ssbt);
+            uint u;
+            uint v;
+            if (flatW)
+            {
+                TexCoordGenPerspective(uw, vw, flatWinv, flatWshift, out u, out v);
+            }
+            else
+            {
+                TexCoordGen(wrange, uw, vw, w, out u, out v);
+            }
+
+            uint rt;
+            uint gt;
+            uint bt;
+            uint at;
+            uint ssbt;
+            if (simplePoint)
+            {
+                GetTextureColorPointSimplePip(u, v, in textureSampler, out rt, out gt, out bt, out at, out ssbt);
+            }
+            else if (simpleBilinear)
+            {
+                GetTextureColorBilinearSimplePip(u, v, in textureSampler, out rt, out gt, out bt, out at, out ssbt);
+            }
+            else
+            {
+                GetTextureColor(u, v, in textureSampler, out rt, out gt, out bt, out at, out ssbt);
+            }
+
             uint ri = unchecked((uint)(r >> 11));
             uint gi = unchecked((uint)(g >> 11));
             uint bi = unchecked((uint)(b >> 11));
@@ -1959,79 +2124,73 @@ public sealed partial class M2TriangleEngine
             uint go;
             uint bo;
             uint ao;
-            if (blendMode == 3)
+            switch (blendMode)
             {
-                ro = Multiply((byte)ri, (byte)rt);
-                go = Multiply((byte)gi, (byte)gt);
-                bo = Multiply((byte)bi, (byte)bt);
-                ao = at;
-            }
-            else if (blendMode == 4)
-            {
-                ro = Multiply((byte)ri, (byte)rt);
-                go = Multiply((byte)gi, (byte)gt);
-                bo = Multiply((byte)bi, (byte)bt);
-                ao = 0;
-            }
-            else if (blendMode == 5)
-            {
-                ro = Multiply((byte)ri, (byte)rt);
-                go = Multiply((byte)gi, (byte)gt);
-                bo = Multiply((byte)bi, (byte)bt);
-                ao = Multiply((byte)ai, (byte)at);
-            }
-            else if (blendMode == 6)
-            {
-                ro = rt;
-                go = gt;
-                bo = bt;
-                ao = Multiply((byte)ai, (byte)at);
-            }
-            else if (blendMode == 2)
-            {
-                ro = ri;
-                go = gi;
-                bo = bi;
-                ao = ai;
-            }
-            else if (blendMode == 7)
-            {
-                ro = Multiply((byte)ri, (byte)rt);
-                go = Multiply((byte)gi, (byte)gt);
-                bo = Multiply((byte)bi, (byte)bt);
-                ao = ai;
-            }
-            else if (blendMode == 9)
-            {
-                ro = rt;
-                go = gt;
-                bo = bt;
-                ao = ai;
-            }
-            else if (blendMode == 1)
-            {
-                ro = rt;
-                go = gt;
-                bo = bt;
-                ao = at;
-            }
-            else
-            {
-                TextureBlend(
-                    ri,
-                    gi,
-                    bi,
-                    ai,
-                    rt,
-                    gt,
-                    bt,
-                    at,
-                    ssbt,
-                    in textureBlendPipeline,
-                    out ro,
-                    out go,
-                    out bo,
-                    out ao);
+                case 3:
+                    ro = Multiply((byte)ri, (byte)rt);
+                    go = Multiply((byte)gi, (byte)gt);
+                    bo = Multiply((byte)bi, (byte)bt);
+                    ao = at;
+                    break;
+                case 4:
+                    ro = Multiply((byte)ri, (byte)rt);
+                    go = Multiply((byte)gi, (byte)gt);
+                    bo = Multiply((byte)bi, (byte)bt);
+                    ao = 0;
+                    break;
+                case 5:
+                    ro = Multiply((byte)ri, (byte)rt);
+                    go = Multiply((byte)gi, (byte)gt);
+                    bo = Multiply((byte)bi, (byte)bt);
+                    ao = Multiply((byte)ai, (byte)at);
+                    break;
+                case 6:
+                    ro = rt;
+                    go = gt;
+                    bo = bt;
+                    ao = Multiply((byte)ai, (byte)at);
+                    break;
+                case 2:
+                    ro = ri;
+                    go = gi;
+                    bo = bi;
+                    ao = ai;
+                    break;
+                case 7:
+                    ro = Multiply((byte)ri, (byte)rt);
+                    go = Multiply((byte)gi, (byte)gt);
+                    bo = Multiply((byte)bi, (byte)bt);
+                    ao = ai;
+                    break;
+                case 9:
+                    ro = rt;
+                    go = gt;
+                    bo = bt;
+                    ao = ai;
+                    break;
+                case 1:
+                    ro = rt;
+                    go = gt;
+                    bo = bt;
+                    ao = at;
+                    break;
+                default:
+                    TextureBlend(
+                        ri,
+                        gi,
+                        bi,
+                        ai,
+                        rt,
+                        gt,
+                        bt,
+                        at,
+                        ssbt,
+                        in textureBlendPipeline,
+                        out ro,
+                        out go,
+                        out bo,
+                        out ao);
+                    break;
             }
 
             var texout = new Rgba
@@ -2041,7 +2200,7 @@ public sealed partial class M2TriangleEngine
                 B = unchecked((byte)bo),
                 A = unchecked((byte)ao),
             };
-            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt));
+            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, 0, texout, unchecked((byte)ssbt), ref destStatus);
             r = unchecked(r + stepR);
             g = unchecked(g + stepG);
             b = unchecked(b + stepB);
@@ -2064,6 +2223,15 @@ public sealed partial class M2TriangleEngine
                 vw = ClampUnsignedAsSigned(vw, 0x007F_FFFF);
                 w = ClampUnsignedAsSigned(w, 0x007F_FFFF);
             }
+        }
+        _db[DbStatus] = destStatus;
+        if (simplePoint)
+        {
+            _statTexelReads += unchecked((uint)count);
+        }
+        else if (simpleBilinear)
+        {
+            _statTexelReads += unchecked((uint)count * 4u);
         }
     }
 
@@ -2095,6 +2263,20 @@ public sealed partial class M2TriangleEngine
         uint stepX = s.StepX;
         uint wrange = s.Wrange;
         int depthShift = s.DepthShiftValue;
+        int blendMode = textureBlendPipeline.Mode;
+        if (blendMode == 7
+            && textureSampler.SimpleIndexPip
+            && textureSampler.Filter <= TxtAddrCntlFilterSelLinear)
+        {
+            WalkSpanShadedTexturedPerspectiveZMode7Point(y, xs, xe, r, g, b, a, uw, vw, w);
+            return;
+        }
+
+        bool simplePoint = textureSampler.SimpleIndexPip
+            && textureSampler.Filter <= TxtAddrCntlFilterSelLinear;
+        bool simpleBilinear = textureSampler.SimpleIndexPip
+            && textureSampler.Filter >= TxtAddrCntlFilterSelBilinear
+            && textureSampler.Filter <= TxtAddrCntlFilterSelQuasiTri;
         int count = stepX == 1u ? (int)(xe - xs) : (int)(xs - xe);
         bool skipShadeClamp = RangeWithin(r, stepR, count, 0x0007_FFFF)
             && RangeWithin(g, stepG, count, 0x0007_FFFF)
@@ -2103,12 +2285,52 @@ public sealed partial class M2TriangleEngine
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
+        bool flatW = stepW == 0;
+        uint flatWinv = 0;
+        uint flatWshift = 0;
+        uint flatW16 = 0;
+        if (flatW)
+        {
+            flatWinv = NrInvert(w, out flatWshift);
+            flatW16 = ((w >> depthShift) >> 7) & 0xFFFF;
+        }
+
+        uint destStatus = _db[DbStatus];
         while (xs != xe)
         {
-            uint normalizedW = w >> depthShift;
-            uint w16 = (normalizedW >> 7) & 0xFFFF;
-            TexCoordGen(wrange, uw, vw, w, out uint u, out uint v);
-            GetTextureColor(u, v, in textureSampler, out uint rt, out uint gt, out uint bt, out uint at, out uint ssbt);
+            uint w16;
+            uint u;
+            uint v;
+            if (flatW)
+            {
+                w16 = flatW16;
+                TexCoordGenPerspective(uw, vw, flatWinv, flatWshift, out u, out v);
+            }
+            else
+            {
+                uint normalizedW = w >> depthShift;
+                w16 = (normalizedW >> 7) & 0xFFFF;
+                TexCoordGen(wrange, uw, vw, w, out u, out v);
+            }
+
+            uint rt;
+            uint gt;
+            uint bt;
+            uint at;
+            uint ssbt;
+            if (simplePoint)
+            {
+                GetTextureColorPointSimplePip(u, v, in textureSampler, out rt, out gt, out bt, out at, out ssbt);
+            }
+            else if (simpleBilinear)
+            {
+                GetTextureColorBilinearSimplePip(u, v, in textureSampler, out rt, out gt, out bt, out at, out ssbt);
+            }
+            else
+            {
+                GetTextureColor(u, v, in textureSampler, out rt, out gt, out bt, out at, out ssbt);
+            }
+
             uint ri = unchecked((uint)(r >> 11));
             uint gi = unchecked((uint)(g >> 11));
             uint bi = unchecked((uint)(b >> 11));
@@ -2117,79 +2339,73 @@ public sealed partial class M2TriangleEngine
             uint go;
             uint bo;
             uint ao;
-            if (textureBlendPipeline.Mode == 3)
+            switch (blendMode)
             {
-                ro = Multiply((byte)ri, (byte)rt);
-                go = Multiply((byte)gi, (byte)gt);
-                bo = Multiply((byte)bi, (byte)bt);
-                ao = at;
-            }
-            else if (textureBlendPipeline.Mode == 4)
-            {
-                ro = Multiply((byte)ri, (byte)rt);
-                go = Multiply((byte)gi, (byte)gt);
-                bo = Multiply((byte)bi, (byte)bt);
-                ao = 0;
-            }
-            else if (textureBlendPipeline.Mode == 5)
-            {
-                ro = Multiply((byte)ri, (byte)rt);
-                go = Multiply((byte)gi, (byte)gt);
-                bo = Multiply((byte)bi, (byte)bt);
-                ao = Multiply((byte)ai, (byte)at);
-            }
-            else if (textureBlendPipeline.Mode == 6)
-            {
-                ro = rt;
-                go = gt;
-                bo = bt;
-                ao = Multiply((byte)ai, (byte)at);
-            }
-            else if (textureBlendPipeline.Mode == 2)
-            {
-                ro = ri;
-                go = gi;
-                bo = bi;
-                ao = ai;
-            }
-            else if (textureBlendPipeline.Mode == 7)
-            {
-                ro = Multiply((byte)ri, (byte)rt);
-                go = Multiply((byte)gi, (byte)gt);
-                bo = Multiply((byte)bi, (byte)bt);
-                ao = ai;
-            }
-            else if (textureBlendPipeline.Mode == 9)
-            {
-                ro = rt;
-                go = gt;
-                bo = bt;
-                ao = ai;
-            }
-            else if (textureBlendPipeline.Mode == 1)
-            {
-                ro = rt;
-                go = gt;
-                bo = bt;
-                ao = at;
-            }
-            else
-            {
-                TextureBlend(
-                    ri,
-                    gi,
-                    bi,
-                    ai,
-                    rt,
-                    gt,
-                    bt,
-                    at,
-                    ssbt,
-                    in textureBlendPipeline,
-                    out ro,
-                    out go,
-                    out bo,
-                    out ao);
+                case 3:
+                    ro = Multiply((byte)ri, (byte)rt);
+                    go = Multiply((byte)gi, (byte)gt);
+                    bo = Multiply((byte)bi, (byte)bt);
+                    ao = at;
+                    break;
+                case 4:
+                    ro = Multiply((byte)ri, (byte)rt);
+                    go = Multiply((byte)gi, (byte)gt);
+                    bo = Multiply((byte)bi, (byte)bt);
+                    ao = 0;
+                    break;
+                case 5:
+                    ro = Multiply((byte)ri, (byte)rt);
+                    go = Multiply((byte)gi, (byte)gt);
+                    bo = Multiply((byte)bi, (byte)bt);
+                    ao = Multiply((byte)ai, (byte)at);
+                    break;
+                case 6:
+                    ro = rt;
+                    go = gt;
+                    bo = bt;
+                    ao = Multiply((byte)ai, (byte)at);
+                    break;
+                case 2:
+                    ro = ri;
+                    go = gi;
+                    bo = bi;
+                    ao = ai;
+                    break;
+                case 7:
+                    ro = Multiply((byte)ri, (byte)rt);
+                    go = Multiply((byte)gi, (byte)gt);
+                    bo = Multiply((byte)bi, (byte)bt);
+                    ao = ai;
+                    break;
+                case 9:
+                    ro = rt;
+                    go = gt;
+                    bo = bt;
+                    ao = ai;
+                    break;
+                case 1:
+                    ro = rt;
+                    go = gt;
+                    bo = bt;
+                    ao = at;
+                    break;
+                default:
+                    TextureBlend(
+                        ri,
+                        gi,
+                        bi,
+                        ai,
+                        rt,
+                        gt,
+                        bt,
+                        at,
+                        ssbt,
+                        in textureBlendPipeline,
+                        out ro,
+                        out go,
+                        out bo,
+                        out ao);
+                    break;
             }
 
             var texout = new Rgba
@@ -2199,7 +2415,7 @@ public sealed partial class M2TriangleEngine
                 B = unchecked((byte)bo),
                 A = unchecked((byte)ao),
             };
-            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, w16, texout, unchecked((byte)ssbt));
+            DestinationBlendFastDispatch(in destinationPipeline, fastDest, xs, y, w16, texout, unchecked((byte)ssbt), ref destStatus);
             r = unchecked(r + stepR);
             g = unchecked(g + stepG);
             b = unchecked(b + stepB);
@@ -2222,6 +2438,15 @@ public sealed partial class M2TriangleEngine
                 vw = ClampUnsignedAsSigned(vw, 0x007F_FFFF);
                 w = ClampUnsignedAsSigned(w, 0x007F_FFFF);
             }
+        }
+        _db[DbStatus] = destStatus;
+        if (simplePoint)
+        {
+            _statTexelReads += unchecked((uint)count);
+        }
+        else if (simpleBilinear)
+        {
+            _statTexelReads += unchecked((uint)count * 4u);
         }
     }
 

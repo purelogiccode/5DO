@@ -1,6 +1,6 @@
 # 3DO M2 Performance Plan (M2-B)
 
-**Status:** Phases 0-4 complete (2027-01-02); G1 and G2 passed; Phase 5 next
+**Status:** Phases 0-4 complete (2027-01-02); post-Phase-4 optimization follow-up complete; G1 and G2 passed; Phase 5 next
 **Scope:** real-time arcade performance for the pure C# `FiveDo.M2` sibling core (`M2-B` in [ImplementationPlan.md](ImplementationPlan.md) §2.9)
 **Related:** [Create3doM2Core.md](Create3doM2Core.md) §10, [Compatibility.md](Compatibility.md) §10.41, [KnownIssues.md](KnownIssues.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`
 
@@ -325,6 +325,20 @@ unchanged, and save/resume state bytes remain identical. §5 frame-hash anchors 
 benchmark baseline checksums are unchanged; the heatof11 B 24-65 s benchmark checksum
 `...:ED58B97D` matches the pre-Phase-4 run while the full suite validates all anchors
 including 65,000 ms `0x63427FFB`.
+
+**Post-Phase-4 optimization follow-up (2027-01-02):** hot-path pass over the remaining
+phase-4 profiles: `ExecuteBlock` ref-readonly instruction access and entry-only
+invalidation check, cached current CPU mode, DSPP pending-skip hoist and operand skip
+accumulation, TE perspective simple-sampler/blend-mode hoisting, constant-W
+`TexCoordGenPerspective`, mode-7 point span loop, span-batched DbStatus writeback and
+texel-read statistics, inlined TE RAM/tram/blend helpers, dedicated FastMode 0 path, and
+aligned PIP word stores. Re-sweep five-run medians improved 4.6-10.3% on every scenario:
+Polystars A 2.1911x / B 1.8295x, Total Vice A 2.1762x / B 1.9113x, Battle Tryst A
+1.8859x / B 1.3116x, Heat of Eleven A 1.9858x / B 1.5686x / C 1.2673x, Evil Night
+attract 2.5948x / gameplay 1.7834x, Hell Night attract 2.1140x / gameplay 1.6388x.
+Synthetic medians: CPU 53.42 ms (~170.2 MIPS), solid TE 25.15 ms, textured TE 8.86 ms,
+machine 528.57 ms / 5.74x. Full solution suite 4193/4193 and M2 268/268 pass; format and
+InspectCode clean; state version 31 and all checksums/anchors unchanged.
 
 ### Phase 5 — Validation, documentation, and closure (3–5 days)
 

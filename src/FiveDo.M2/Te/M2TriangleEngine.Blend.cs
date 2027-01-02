@@ -275,55 +275,12 @@ public sealed partial class M2TriangleEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void DestinationBlend(in DestinationPipeline cfg, uint x, uint y, uint w, Rgba tiColor, byte ssb)
+    private void DestinationBlend(in DestinationPipeline cfg, uint x, uint y, uint w, Rgba tiColor, byte ssb, ref uint status)
     {
-        if (cfg.FastMode == 3)
-        {
-            DestinationBlendFastBlend(in cfg, x, y, w, tiColor, ssb);
-            return;
-        }
-
-        if (cfg.FastMode == 0)
-        {
-            if (x >= cfg.FbClipX || y >= cfg.FbClipY)
-            {
-                _db[DbStatus] |= DbStatusFbClip;
-                return;
-            }
-
-            uint alphaCtrl = cfg.AlphaCtrl;
-            uint alphaSelect = tiColor.A == 0
-                ? (alphaCtrl >> 4) & 3u
-                : tiColor.A == 255 ? alphaCtrl & 3u : (alphaCtrl >> 2) & 3u;
-            switch (alphaSelect)
-            {
-                case 0:
-                    _dbStateTexPath.A = tiColor.A;
-                    break;
-                case 1:
-                    _dbStateTexPath.A = 255;
-                    break;
-                case 2:
-                    _dbStateTexPath.A = 0;
-                    break;
-            }
-
-            WriteDstPixel16(cfg, x, y, tiColor.R, tiColor.G, tiColor.B, ssb);
-            return;
-        }
-
-        if (cfg.FastMode == 1)
-        {
-            DestinationBlendSimpleZClip(in cfg, x, y, w, tiColor, ssb);
-            return;
-        }
-
-        uint[] db = _db;
         _dbStateX = x;
         _dbStateY = y;
         _dbStateTi = tiColor;
         _dbStateSsb = ssb;
-        uint status = db[DbStatus];
 
         bool fbclipdis = (x >= cfg.FbClipX) || (y >= cfg.FbClipY);
         if (fbclipdis)
@@ -475,8 +432,6 @@ public sealed partial class M2TriangleEngine
                 WriteDstPixel(in cfg, x, y);
             }
         }
-
-        db[DbStatus] = status;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -486,10 +441,9 @@ public sealed partial class M2TriangleEngine
         uint y,
         uint w,
         Rgba tiColor,
-        byte ssb)
+        byte ssb,
+        ref uint status)
     {
-        uint[] db = _db;
-        uint status = db[DbStatus];
         bool fbclipdis = (x >= cfg.FbClipX) || (y >= cfg.FbClipY);
         if (fbclipdis)
         {
@@ -589,8 +543,6 @@ public sealed partial class M2TriangleEngine
                 WriteDstPixel16(cfg, x, y, red, green, blue, ssb);
             }
         }
-
-        db[DbStatus] = status;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -635,21 +587,44 @@ public sealed partial class M2TriangleEngine
         uint y,
         uint w,
         Rgba tiColor,
-        byte ssb)
+        byte ssb,
+        ref uint status)
     {
-
         if (fastMode == 1)
         {
-            DestinationBlendSimpleZClip(in cfg, x, y, w, tiColor, ssb);
+            DestinationBlendSimpleZClip(in cfg, x, y, w, tiColor, ssb, ref status);
         }
         else if (fastMode == 3)
         {
-            DestinationBlendFastBlend(in cfg, x, y, w, tiColor, ssb);
+            DestinationBlendFastBlend(in cfg, x, y, w, tiColor, ssb, ref status);
+        }
+        else if (fastMode == 0)
+        {
+            DestinationBlendFast0(in cfg, x, y, tiColor, ssb, ref status);
         }
         else
         {
-            DestinationBlend(in cfg, x, y, w, tiColor, ssb);
+            DestinationBlend(in cfg, x, y, w, tiColor, ssb, ref status);
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void DestinationBlendFast0(
+        in DestinationPipeline cfg,
+        uint x,
+        uint y,
+        Rgba tiColor,
+        byte ssb,
+        ref uint status)
+    {
+        if (x >= cfg.FbClipX || y >= cfg.FbClipY)
+        {
+            status |= DbStatusFbClip;
+            return;
+        }
+
+        _dbStateTexPath.A = SelectAlphaValue(cfg.AlphaCtrl, tiColor.A, _dbStateTexPath.A);
+        WriteDstPixel16(cfg, x, y, tiColor.R, tiColor.G, tiColor.B, ssb);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -659,10 +634,9 @@ public sealed partial class M2TriangleEngine
         uint y,
         uint w,
         Rgba tiColor,
-        byte ssb)
+        byte ssb,
+        ref uint status)
     {
-        uint[] db = _db;
-        uint status = db[DbStatus];
         bool fbclipdis = (x >= cfg.FbClipX) || (y >= cfg.FbClipY);
         if (fbclipdis)
         {
@@ -845,8 +819,6 @@ public sealed partial class M2TriangleEngine
                 _statPixelStores++;
             }
         }
-
-        db[DbStatus] = status;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -884,6 +856,7 @@ public sealed partial class M2TriangleEngine
         return unchecked((byte)(sum > 255 ? 255 : sum));
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void SelectSrcPixel(in DestinationPipeline cfg)
     {
         if (cfg.SrcRead && cfg.BlendEnabled)
@@ -981,6 +954,7 @@ public sealed partial class M2TriangleEngine
         _dbStateSrcPath.A = _dbStateSrc.A;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void SelectTexPixel(in DestinationPipeline cfg)
     {
         _dbStateTexPath.A = SelectAlphaValue(cfg.AlphaCtrl, _dbStateTi.A, _dbStateTexPath.A);
@@ -1020,6 +994,7 @@ public sealed partial class M2TriangleEngine
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void SelectAlphaDsb(in DestinationPipeline cfg)
     {
         if (cfg.BlendEnabled)
@@ -1071,6 +1046,7 @@ public sealed partial class M2TriangleEngine
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte ColorBlend(
         in DestinationPipeline cfg,
         byte ct,
@@ -1115,6 +1091,7 @@ public sealed partial class M2TriangleEngine
         return AluCalc(in cfg, (ushort)tm, (ushort)sm);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte GetSrcCoef(in DestinationPipeline cfg, byte cti, byte dm2const0, byte dm2const1)
     {
         uint sel = 0;
@@ -1149,6 +1126,7 @@ public sealed partial class M2TriangleEngine
         return cfg.SrcCoefCmp ? unchecked((byte)~coef) : coef;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte GetTexCoef(in DestinationPipeline cfg, byte cs, byte dm1const0, byte dm1const1)
     {
         uint sel = 0;
@@ -1216,6 +1194,7 @@ public sealed partial class M2TriangleEngine
         return DitherTable[((ditherValue & 0xFu) << 8) | input];
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static byte AluCalc(in DestinationPipeline cfg, ushort a, ushort b)
     {
         int result = 0;

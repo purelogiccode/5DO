@@ -51,6 +51,7 @@ public sealed partial class M2TriangleEngine
             (uint)(ram.Size - 1),
             GetRamOffsetFor(ram, srcAddr),
             (int)bitOffs);
+        uint statTexelBytes = 0;
 
         while (texels > 0)
         {
@@ -98,7 +99,7 @@ public sealed partial class M2TriangleEngine
                     uint rawSsb = hasSsb ? reader.ReadBits(1) : 0u;
                     uint rawAlpha = hasAlpha ? reader.ReadBits(srcAdepth) : 0u;
                     uint rawColor = hasColor ? reader.ReadBits(srcColorBits) : 0u;
-                    _statTexelBytes += 4;
+                    statTexelBytes += 4u;
                     uint value = ExpandCompressedTexel(srcType, cnst, false, rawColor, rawAlpha, rawSsb, dstType);
                     WriteTramRawBits(dstAddr, value, (int)dstBits);
                     dstAddr += dstBits;
@@ -109,7 +110,7 @@ public sealed partial class M2TriangleEngine
                 uint rawSsb = hasSsb ? reader.ReadBits(1) : 0u;
                 uint rawAlpha = hasAlpha ? reader.ReadBits(srcAdepth) : 0u;
                 uint rawColor = hasColor ? reader.ReadBits(srcColorBits) : 0u;
-                _statTexelBytes += 4;
+                statTexelBytes += 4u;
                 uint value = ExpandCompressedTexel(srcType, cnst, false, rawColor, rawAlpha, rawSsb, dstType);
                 for (uint i = 0; i < cnt; i++)
                 {
@@ -120,6 +121,8 @@ public sealed partial class M2TriangleEngine
 
             texels = unchecked(texels - (int)cnt);
         }
+
+        _statTexelBytes = unchecked(_statTexelBytes + statTexelBytes);
     }
 
     private static uint ExpandCompressedTexel(
@@ -291,6 +294,7 @@ public sealed partial class M2TriangleEngine
         return bitCount >= 32u ? uint.MaxValue : (1u << (int)bitCount) - 1u;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteTramRawBits(uint rawBitAddress, uint value, int bitCount)
     {
         if (bitCount <= 0)
@@ -531,7 +535,7 @@ public sealed partial class M2TriangleEngine
             {
                 int shifts = uw == 0
                     ? 7
-                    : Math.Clamp(22 - (31 - BitOperations.LeadingZeroCount(uw)), 0, 7);
+                    : Math.Min(7, 22 - BitOperations.Log2(uw));
                 uw <<= shifts;
                 uwshift = (uint)shifts;
             }
@@ -540,7 +544,7 @@ public sealed partial class M2TriangleEngine
             {
                 int shifts = vw == 0
                     ? 7
-                    : Math.Clamp(22 - (31 - BitOperations.LeadingZeroCount(vw)), 0, 7);
+                    : Math.Min(7, 22 - BitOperations.Log2(vw));
                 vw <<= shifts;
                 vwshift = (uint)shifts;
             }
@@ -581,6 +585,61 @@ public sealed partial class M2TriangleEngine
         vo >>= 2;
     }
 
+    private static void TexCoordGenPerspective(
+        uint uw,
+        uint vw,
+        uint winv,
+        uint wshift,
+        out uint uo,
+        out uint vo)
+    {
+        uint uwshift = 0;
+        uint vwshift = 0;
+        if (uw < 0x0040_0000u)
+        {
+            int shifts = uw == 0
+                ? 7
+                : Math.Min(7, 22 - BitOperations.Log2(uw));
+            uw <<= shifts;
+            uwshift = (uint)shifts;
+        }
+
+        if (vw < 0x0040_0000u)
+        {
+            int shifts = vw == 0
+                ? 7
+                : Math.Min(7, 22 - BitOperations.Log2(vw));
+            vw <<= shifts;
+            vwshift = (uint)shifts;
+        }
+
+        uint normalizedUw = uw >> 7;
+        uint normalizedVw = vw >> 7;
+        ulong ur = (ulong)normalizedUw * winv;
+        ulong vr = (ulong)normalizedVw * winv;
+        if (uwshift > wshift)
+        {
+            ur >>= (int)(uwshift - wshift);
+        }
+        else
+        {
+            ur <<= (int)(wshift - uwshift);
+        }
+
+        if (vwshift > wshift)
+        {
+            vr >>= (int)(vwshift - wshift);
+        }
+        else
+        {
+            vr <<= (int)(wshift - vwshift);
+        }
+
+        uo = (uint)(ur >> 20) >> 2;
+        vo = (uint)(vr >> 20) >> 2;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static uint NrInvert(uint num, out uint shiftAmount)
     {
         if (num == 0)
@@ -852,12 +911,14 @@ public sealed partial class M2TriangleEngine
             uint filter = sampler.Filter;
             if (filter <= TxtAddrCntlFilterSelLinear)
             {
+                _statTexelReads++;
                 GetTextureColorPointSimplePip(u, v, in sampler, out r, out g, out b, out a, out s);
                 return;
             }
 
             if (filter <= TxtAddrCntlFilterSelQuasiTri)
             {
+                _statTexelReads += 4u;
                 GetTextureColorBilinearSimplePip(u, v, in sampler, out r, out g, out b, out a, out s);
                 return;
             }
@@ -1080,6 +1141,13 @@ public sealed partial class M2TriangleEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private uint ReadPipValue(uint index)
+    {
+        ref uint pipRef = ref MemoryMarshal.GetArrayDataReference(_pip);
+        return Unsafe.Add(ref pipRef, (int)(index & 0xFFu));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void GetTexelSimplePip(
         uint texAddr,
         uint texBit,
@@ -1090,9 +1158,8 @@ public sealed partial class M2TriangleEngine
         out uint a,
         out uint ssb)
     {
-        _statTexelReads++;
         uint texel = ReadTramBits(texAddr, texBit, in sampler);
-        uint pipVal = _pip[unchecked((sampler.PipIndexOffset + (texel & sampler.CMask)) & 0xFFu)];
+        uint pipVal = ReadPipValue((sampler.PipIndexOffset + (texel & sampler.CMask)) & 0xFFu);
         r = (pipVal >> 16) & 0xFFu;
         g = (pipVal >> 8) & 0xFFu;
         b = pipVal & 0xFFu;
@@ -1122,7 +1189,7 @@ public sealed partial class M2TriangleEngine
         if (sampler.SimpleIndexPip)
         {
             uint pipIdx = texel & sampler.CMask;
-            uint pipVal = _pip[(sampler.PipIndexOffset + pipIdx) & 0xFFu];
+            uint pipVal = ReadPipValue(sampler.PipIndexOffset + pipIdx);
             r = (pipVal >> 16) & 0xFFu;
             g = (pipVal >> 8) & 0xFFu;
             b = pipVal & 0xFFu;

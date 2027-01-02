@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using FiveDo.Core;
 
@@ -833,12 +834,14 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         _dbStateDst = default;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte[] GetRamData()
     {
         return _mainRamData
             ?? throw new InvalidOperationException("M2 Triangle Engine execution requires main RAM to be supplied at construction.");
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte ReadBus8(uint address)
     {
         byte[] ram = GetRamData();
@@ -846,6 +849,7 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         return ram[offset];
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort ReadBus16(uint address)
     {
         byte[] ram = GetRamData();
@@ -853,6 +857,7 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         return (ushort)((ram[offset] << 8) | ram[offset + 1]);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private uint ReadBus32(uint address)
     {
         byte[] ram = GetRamData();
@@ -863,6 +868,7 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
             | ram[offset + 3];
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteBus16(uint address, ushort value)
     {
         byte[] ram = GetRamData();
@@ -871,6 +877,7 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         ram[offset + 1] = (byte)value;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteBus32(uint address, uint value)
     {
         byte[] ram = GetRamData();
@@ -893,12 +900,14 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         return (address - M2Constants.MainRamBaseAddress) & mask;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte ReadTramRawByte(uint rawByteAddress)
     {
         uint cpuByteOffset = (rawByteAddress & (TramBytes - 1)) ^ 7u;
         return _tramData[cpuByteOffset];
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteTramRawByte(uint rawByteAddress, byte value)
     {
         uint cpuByteOffset = (rawByteAddress & (TramBytes - 1)) ^ 7u;
@@ -908,6 +917,12 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
     private void WritePipRam32(uint address, uint value)
     {
         uint offset = address & 0x3FF;
+        if (BitConverter.IsLittleEndian && (offset & 3u) == 0 && offset <= 0x3FCu)
+        {
+            _pip[offset >> 2] = value;
+            return;
+        }
+
         for (int i = 0; i < 4; i++)
         {
             uint byteOffset = (offset + (uint)i) & 0x3FF;

@@ -481,24 +481,31 @@ public sealed partial class PowerPc602
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private bool ExecuteBlock(DecodedBlock block)
     {
-        int index = 0;
-        while (!_sliceExited && index < block.Instructions.Length)
+        if (block.Invalid)
         {
-            if (block.Invalid)
-            {
-                return false;
-            }
+            return false;
+        }
 
-            DecodedInstruction instruction = block.Instructions[index++];
-            if (instruction.Pc != _pc)
+        int index = 0;
+        DecodedInstruction[] instructions = block.Instructions;
+        int length = instructions.Length;
+        M2Scheduler? scheduler = _scheduler;
+        while (index < length)
+        {
+            ref readonly DecodedInstruction instruction = ref instructions[index++];
+            uint instructionPc = instruction.Pc;
+            if (instructionPc != _pc)
             {
                 return false;
             }
 
             bool preflushed = false;
-            if (instruction.TimingOp is PpcTimingOp.SlowSprRead or PpcTimingOp.SlowSprWrite)
+            PpcTimingOp timingOp = instruction.TimingOp;
+            int cycles = instruction.Cycles;
+            bool endsSequence = instruction.EndsSequence;
+            if (timingOp is PpcTimingOp.SlowSprRead or PpcTimingOp.SlowSprWrite)
             {
-                if (PreFlushSlowSpr(instruction.Pc, instruction.Cycles))
+                if (PreFlushSlowSpr(instructionPc, cycles))
                 {
                     return false;
                 }
@@ -506,32 +513,33 @@ public sealed partial class PowerPc602
                 preflushed = true;
             }
 
-            _pc = unchecked(instruction.Pc + 4);
+            uint instructionRaw = instruction.Raw;
+            _pc = unchecked(instructionPc + 4);
             try
             {
-                ExecuteInstruction(instruction.Raw, instruction.Pc);
+                ExecuteInstruction(instructionRaw, instructionPc);
             }
             catch (CpuException exception)
             {
-                HandleCpuException(exception, instruction.Pc, instruction.Cycles);
+                HandleCpuException(exception, instructionPc, cycles);
                 return false;
             }
 
-            if (instruction.TimingOp == PpcTimingOp.Normal && !instruction.EndsSequence)
+            if (timingOp == PpcTimingOp.Normal && !endsSequence)
             {
-                if (_scheduler is not null && _scheduler.ConsumeAbortRequest())
+                if (scheduler is not null && scheduler.ConsumeAbortRequest())
                 {
                     _sliceAborted = true;
                 }
 
-                _pendingCycles += instruction.Cycles;
+                _pendingCycles += cycles;
                 if (_softResetPending)
                 {
                     ApplyDeferredSoftReset();
                     return false;
                 }
 
-                if (_pc != unchecked(instruction.Pc + 4))
+                if (_pc != unchecked(instructionPc + 4))
                 {
                     return false;
                 }
@@ -539,7 +547,13 @@ public sealed partial class PowerPc602
                 continue;
             }
 
-            bool stop = ApplyInstructionTiming(instruction, preflushed);
+            bool stop = ApplyInstructionTiming(
+                timingOp,
+                instructionPc,
+                cycles,
+                instruction.UnconditionalBranch,
+                endsSequence,
+                preflushed);
             if (_softResetPending)
             {
                 ApplyDeferredSoftReset();
@@ -548,7 +562,7 @@ public sealed partial class PowerPc602
 
             if (stop)
             {
-                return index >= block.Instructions.Length;
+                return index >= length;
             }
         }
 
@@ -611,23 +625,29 @@ public sealed partial class PowerPc602
         return false;
     }
 
-    private bool ApplyInstructionTiming(DecodedInstruction instruction, bool preflushed)
+    private bool ApplyInstructionTiming(
+        PpcTimingOp timingOp,
+        uint instructionPc,
+        int cycles,
+        bool unconditionalBranch,
+        bool endsSequence,
+        bool preflushed)
     {
         PollSchedulerAbort();
-        switch (instruction.TimingOp)
+        switch (timingOp)
         {
             case PpcTimingOp.SlowSprRead:
                 return false;
             case PpcTimingOp.SlowSprWrite:
                 _checkInts = true;
-                return FlushTiming(allowExit: true, unchecked(instruction.Pc + 4)) || instruction.EndsSequence;
+                return FlushTiming(allowExit: true, unchecked(instructionPc + 4)) || endsSequence;
             case PpcTimingOp.Sc:
                 _pendingCycles = 0;
                 _checkInts = false;
                 return true;
             case PpcTimingOp.Rfi:
                 {
-                    _pendingCycles += instruction.Cycles;
+                    _pendingCycles += cycles;
                     _checkInts = true;
                     uint returnPc = _pc;
                     FlushTiming(allowExit: true, returnPc);
@@ -635,50 +655,50 @@ public sealed partial class PowerPc602
                 }
 
             case PpcTimingOp.Mtmsr:
-                _pendingCycles += instruction.Cycles;
+                _pendingCycles += cycles;
                 _checkInts = true;
-                FlushTiming(allowExit: true, unchecked(instruction.Pc + 4));
+                FlushTiming(allowExit: true, unchecked(instructionPc + 4));
                 return true;
             case PpcTimingOp.BranchConditional:
             case PpcTimingOp.Branch:
             case PpcTimingOp.RegisterBranch:
                 {
-                    _pendingCycles += instruction.Cycles;
-                    bool taken = instruction.UnconditionalBranch || _lastBranchTaken;
+                    _pendingCycles += cycles;
+                    bool taken = unconditionalBranch || _lastBranchTaken;
                     if (taken)
                     {
                         FlushTiming(allowExit: true, _pc);
                     }
-                    else if (instruction.EndsSequence)
+                    else if (endsSequence)
                     {
-                        FlushTiming(allowExit: true, unchecked(instruction.Pc + 4));
+                        FlushTiming(allowExit: true, unchecked(instructionPc + 4));
                     }
 
                     return true;
                 }
 
             case PpcTimingOp.Memory:
-                _pendingCycles += instruction.Cycles;
-                if (FlushTiming(allowExit: true, unchecked(instruction.Pc + 4)))
+                _pendingCycles += cycles;
+                if (FlushTiming(allowExit: true, unchecked(instructionPc + 4)))
                 {
                     return true;
                 }
 
-                return instruction.EndsSequence || _pc != unchecked(instruction.Pc + 4);
+                return endsSequence || _pc != unchecked(instructionPc + 4);
             default:
                 if (preflushed)
                 {
-                    return instruction.EndsSequence;
+                    return endsSequence;
                 }
 
-                _pendingCycles += instruction.Cycles;
-                if (instruction.EndsSequence)
+                _pendingCycles += cycles;
+                if (endsSequence)
                 {
-                    FlushTiming(allowExit: true, unchecked(instruction.Pc + 4));
+                    FlushTiming(allowExit: true, unchecked(instructionPc + 4));
                     return true;
                 }
 
-                return _pc != unchecked(instruction.Pc + 4);
+                return _pc != unchecked(instructionPc + 4);
         }
     }
 
